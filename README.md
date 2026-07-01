@@ -29,7 +29,10 @@ website/
   _headers                    ← Cloudflare Pages headers config
   favicon.ico, icon-*.png, og-image.png
 app/
-  index.html                  ← production Decision Engine app — vanilla JS, no build step, no React runtime
+  index.html                  ← Decision Engine app — vanilla JS, no build step, no React runtime
+                                 Canvas is a live editor: add/reorder/delete nodes per lane, edit
+                                 title/subtitle/lane/engine and detail fields, DSL tab regenerates live.
+                                 State is in-memory only (no persistence, no backend yet).
   _headers                    ← Cloudflare Pages headers config
 ```
 
@@ -83,6 +86,6 @@ Every action, from any engine, passes through a gate. A workflow that skips the 
 
 ## Status
 
-v0 - architecture and interactive prototype complete. Not yet built: the adapter auth handshake for external connectors (Power Automate / n8n / Tines), multi-tenant policy inheritance.
+v0 - architecture and interactive prototype complete. `app/` now has a live in-browser workflow editor (Canvas add/edit/reorder/delete, editable Inspector, live DSL). Not yet built: persistence/backend wiring for the app, the adapter auth handshake for external connectors (Power Automate / n8n / Tines), multi-tenant policy inheritance.
 
 See `spec/00-master-architecture.md` for the full build-status table.

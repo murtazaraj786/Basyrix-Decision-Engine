@@ -72,6 +72,18 @@
   .field-v{font-size:12px;color:#C5CAD3;line-height:1.5;}
   .resolve-btn{margin-top:6px;width:100%;display:flex;align-items:center;justify-content:center;gap:6px;padding:9px 12px;border-radius:8px;border:1px solid #FFB02044;background:#FFB02012;color:var(--amber);font-size:12px;font-weight:500;}
   .resolve-btn svg{width:13px;height:13px;}
+  .delete-btn{border-color:#FF5C5C44;background:#FF5C5C12;color:var(--red);}
+
+  .node-toolbar{display:flex;gap:4px;margin-top:8px;}
+  .icon-btn{width:20px;height:20px;display:flex;align-items:center;justify-content:center;border-radius:5px;background:transparent;border:1px solid var(--border);color:var(--muted);flex-shrink:0;}
+  .icon-btn:hover{background:#232830;color:var(--text);}
+  .icon-btn svg{width:11px;height:11px;}
+  .field-input{width:100%;background:var(--panel-2);border:1px solid var(--border);border-radius:6px;padding:6px 8px;font-size:12px;color:var(--text);font-family:inherit;}
+  .field-input.mono{font-family:'IBM Plex Mono',monospace;}
+  textarea.field-input{resize:vertical;line-height:1.5;}
+  .field-row{display:flex;gap:6px;align-items:center;margin-bottom:6px;}
+  .field-row .field-input{flex:1;}
+  .empty-inspector{font-size:12px;color:var(--muted);line-height:1.6;}
 
   /* DSL */
   pre.dsl{font-size:12.5px;line-height:1.7;color:#C5CAD3;background:var(--panel-2);border:1px solid var(--border);border-radius:10px;padding:20px;white-space:pre-wrap;}
@@ -272,19 +284,24 @@ function renderCanvas(wf) {
   wf.nodes.forEach(n => byLane[n.lane].push(n));
 
   const lanesHtml = LANES.map(lane => {
-    const nodes = byLane[lane.key].map(n => {
+    const laneNodes = byLane[lane.key];
+    const nodes = laneNodes.map((n, idx) => {
       const isSel = state.selected === n.id;
       let flags = "";
       if (lane.key === "gate") flags += `<div class="flag" style="color:${lane.accent}">${icon("lock")}<span class="mono">HARD STOP</span></div>`;
       if (n.crossEngine) flags += `<div class="flag" style="color:#FFB020">${icon("arrow-right-left")}<span class="mono">CROSS-ENGINE</span></div>`;
-      return `<div class="node-card" style="border-color:${isSel ? lane.accent : (n.crossEngine ? "#FFB02066" : "var(--border)")};${isSel ? `background:${lane.accent}14;` : ""}" onclick="selectNode('${n.id}')">
+      const upBtn = idx === 0 ? "" : `<button class="icon-btn" title="Move up" onclick="event.stopPropagation();moveNode('${attrJs(n.id)}',-1)">${icon("chevron-up")}</button>`;
+      const downBtn = idx === laneNodes.length - 1 ? "" : `<button class="icon-btn" title="Move down" onclick="event.stopPropagation();moveNode('${attrJs(n.id)}',1)">${icon("chevron-down")}</button>`;
+      const delBtn = `<button class="icon-btn" title="Delete node" onclick="event.stopPropagation();removeNode('${attrJs(n.id)}')">${icon("trash-2")}</button>`;
+      return `<div class="node-card" style="border-color:${isSel ? lane.accent : (n.crossEngine ? "#FFB02066" : "var(--border)")};${isSel ? `background:${lane.accent}14;` : ""}" onclick="selectNode('${attrJs(n.id)}')">
         ${flags}
-        <div class="node-title">${n.title}</div>
-        <div class="node-sub mono">${n.subtitle}</div>
+        <div class="node-title">${escapeHtml(n.title)}</div>
+        <div class="node-sub mono">${escapeHtml(n.subtitle)}</div>
         <div class="node-engine mono">${ENGINE_LABEL[n.engine]}</div>
+        <div class="node-toolbar">${upBtn}${downBtn}${delBtn}</div>
       </div>`;
     }).join("");
-    const addBtn = lane.key === "action" ? `<button class="add-node">${icon("plus")}Add node</button>` : "";
+    const addBtn = `<button class="add-node" onclick="addNode('${lane.key}')">${icon("plus")}Add node</button>`;
     return `<div class="lane">
       <div class="lane-head" style="border-bottom:2px solid ${lane.accent}33"><span style="color:${lane.accent}">${icon(lane.icon)}</span><span style="color:${lane.accent}">${lane.label}</span></div>
       <div class="lane-nodes">${nodes}${addBtn}</div>
@@ -295,27 +312,70 @@ function renderCanvas(wf) {
     ? "This run originates in DataOps and dispatches into a SecOps connector — one gate, one DSL, no bespoke integration between the two engines."
     : "Every path from a Reason lane into an Action lane must cross a Gate — enforced at parse time, not left to the author.";
 
-  const selectedNode = wf.nodes.find(n => n.id === state.selected) || wf.nodes[0];
+  const canvasHtml = `<div class="lanes">
+      <div class="lanes-row">${lanesHtml}</div>
+      <div class="banner">${icon("shield-check", `style="color:var(--amber)"`)}<span>${bannerText}</span></div>
+    </div>`;
+
+  const selectedNode = wf.nodes.find(n => n.id === state.selected);
+  if (!selectedNode) {
+    return `<div class="canvas-wrap">
+      ${canvasHtml}
+      <div class="inspector">
+        <div class="inspector-label">Inspector</div>
+        <div class="empty-inspector">No node selected. Add a node to a lane, or click an existing node to edit it.</div>
+      </div>
+    </div>`;
+  }
+
   const laneOf = LANES.find(l => l.key === selectedNode.lane);
-  const fields = Object.entries(selectedNode.detail).map(([k, v]) => {
-    const val = Array.isArray(v) ? v.map(i => `<div>· ${i}</div>`).join("") : v;
-    return `<div class="field"><div class="field-k mono">${k}</div><div class="field-v mono">${val}</div></div>`;
+  const laneOptions = LANES.map(l => `<option value="${l.key}" ${l.key === selectedNode.lane ? "selected" : ""}>${l.label}</option>`).join("");
+  const engineOptions = Object.entries(ENGINE_LABEL).map(([k, label]) => `<option value="${k}" ${k === selectedNode.engine ? "selected" : ""}>${label}</option>`).join("");
+
+  const detailRows = Object.entries(selectedNode.detail).map(([k, v]) => {
+    const isArray = Array.isArray(v);
+    const valueInput = isArray
+      ? `<textarea class="field-input mono" rows="3" onchange="updateDetailField('${attrJs(selectedNode.id)}','${attrJs(k)}', this.value.split('\\n').filter(Boolean), true)">${escapeHtml(v.join("\n"))}</textarea>`
+      : `<input class="field-input mono" value="${escapeAttr(v)}" onchange="updateDetailField('${attrJs(selectedNode.id)}','${attrJs(k)}', this.value)"/>`;
+    return `<div class="field">
+      <div class="field-row">
+        <input class="field-input mono" value="${escapeAttr(k)}" title="Field name" onchange="renameDetailKey('${attrJs(selectedNode.id)}','${attrJs(k)}', this.value)"/>
+        <button class="icon-btn" title="Remove field" onclick="removeDetailField('${attrJs(selectedNode.id)}','${attrJs(k)}')">${icon("x")}</button>
+      </div>
+      ${valueInput}
+    </div>`;
   }).join("");
+
   const resolveBtn = (selectedNode.lane === "gate" && POLICIES[selectedNode.detail.policy_ref])
     ? `<button class="resolve-btn" onclick="setView('policy')">${icon("book-lock")}Resolve full policy</button>` : "";
 
   return `<div class="canvas-wrap">
-    <div class="lanes">
-      <div class="lanes-row">${lanesHtml}</div>
-      <div class="banner">${icon("shield-check", `style="color:var(--amber)"`)}<span>${bannerText}</span></div>
-    </div>
+    ${canvasHtml}
     <div class="inspector">
       <div class="inspector-label">Inspector</div>
-      <div class="inspector-title" style="color:${laneOf.accent}">${icon(laneOf.icon)}<span style="color:var(--text)">${selectedNode.title}</span></div>
-      <div class="inspector-id mono">${selectedNode.id}</div>
-      <div class="inspector-badge mono">${ENGINE_LABEL[selectedNode.engine]}</div>
-      ${fields}
+      <div class="inspector-title" style="color:${laneOf.accent}">${icon(laneOf.icon)}</div>
+      <div class="field">
+        <div class="field-k mono">TITLE</div>
+        <input class="field-input" value="${escapeAttr(selectedNode.title)}" onchange="updateNodeField('${attrJs(selectedNode.id)}','title', this.value)"/>
+      </div>
+      <div class="field">
+        <div class="field-k mono">SUBTITLE</div>
+        <input class="field-input mono" value="${escapeAttr(selectedNode.subtitle)}" onchange="updateNodeField('${attrJs(selectedNode.id)}','subtitle', this.value)"/>
+      </div>
+      <div class="field">
+        <div class="field-k mono">LANE</div>
+        <select class="field-input mono" onchange="updateNodeField('${attrJs(selectedNode.id)}','lane', this.value)">${laneOptions}</select>
+      </div>
+      <div class="field">
+        <div class="field-k mono">ENGINE</div>
+        <select class="field-input mono" onchange="updateNodeField('${attrJs(selectedNode.id)}','engine', this.value)">${engineOptions}</select>
+      </div>
+      <div class="inspector-id mono">${escapeHtml(selectedNode.id)}</div>
+      <div class="field-k mono" style="margin-top:8px;margin-bottom:8px">DETAIL FIELDS</div>
+      ${detailRows}
+      <button class="add-node" style="width:100%;justify-content:center;margin-bottom:14px" onclick="addDetailField('${attrJs(selectedNode.id)}')">${icon("plus")}Add field</button>
       ${resolveBtn}
+      <button class="resolve-btn delete-btn" style="margin-top:8px" onclick="removeNode('${attrJs(selectedNode.id)}')">${icon("trash-2")}Delete node</button>
     </div>
   </div>`;
 }
@@ -399,13 +459,93 @@ function renderCompliance() {
 }
 
 function escapeHtml(s) {
-  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+function escapeAttr(s) {
+  return String(s).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+// Escapes a value for embedding as a '...' JS-string literal inside a "..." HTML attribute.
+function attrJs(s) {
+  return String(s).replace(/\\/g, "\\\\").replace(/'/g, "\\'").replace(/\n/g, "\\n").replace(/"/g, "&quot;");
 }
 
 // ---- event handlers ----
 function setView(v) { state.view = v; render(); }
-function setWorkflow(id) { state.wfId = id; state.selected = WORKFLOWS[id].nodes[0].id; render(); }
+function setWorkflow(id) { state.wfId = id; state.selected = WORKFLOWS[id].nodes[0]?.id ?? null; render(); }
 function selectNode(id) { state.selected = id; render(); }
+
+function addNode(laneKey) {
+  const wf = WORKFLOWS[state.wfId];
+  const id = `node_${Math.random().toString(36).slice(2, 7)}`;
+  wf.nodes.push({ id, lane: laneKey, title: "New node", subtitle: "", engine: wf.engine_origin, detail: {} });
+  state.selected = id;
+  render();
+}
+
+function removeNode(id) {
+  const wf = WORKFLOWS[state.wfId];
+  wf.nodes = wf.nodes.filter(n => n.id !== id);
+  if (state.selected === id) state.selected = wf.nodes[0]?.id ?? null;
+  render();
+}
+
+function moveNode(id, dir) {
+  const wf = WORKFLOWS[state.wfId];
+  const node = wf.nodes.find(n => n.id === id);
+  if (!node) return;
+  const laneNodes = wf.nodes.filter(n => n.lane === node.lane);
+  const swapWith = laneNodes[laneNodes.indexOf(node) + dir];
+  if (!swapWith) return;
+  const i = wf.nodes.indexOf(node), j = wf.nodes.indexOf(swapWith);
+  [wf.nodes[i], wf.nodes[j]] = [wf.nodes[j], wf.nodes[i]];
+  render();
+}
+
+function updateNodeField(id, field, value) {
+  const wf = WORKFLOWS[state.wfId];
+  const node = wf.nodes.find(n => n.id === id);
+  if (!node) return;
+  node[field] = value;
+  render();
+}
+
+function updateDetailField(id, key, value) {
+  const wf = WORKFLOWS[state.wfId];
+  const node = wf.nodes.find(n => n.id === id);
+  if (!node) return;
+  node.detail[key] = value;
+  render();
+}
+
+function renameDetailKey(id, oldKey, newKey) {
+  const wf = WORKFLOWS[state.wfId];
+  const node = wf.nodes.find(n => n.id === id);
+  if (!node || !newKey || newKey === oldKey) { render(); return; }
+  const reordered = {};
+  Object.entries(node.detail).forEach(([k, v]) => { reordered[k === oldKey ? newKey : k] = v; });
+  node.detail = reordered;
+  render();
+}
+
+function removeDetailField(id, key) {
+  const wf = WORKFLOWS[state.wfId];
+  const node = wf.nodes.find(n => n.id === id);
+  if (!node) return;
+  delete node.detail[key];
+  render();
+}
+
+function addDetailField(id) {
+  const wf = WORKFLOWS[state.wfId];
+  const node = wf.nodes.find(n => n.id === id);
+  if (!node) return;
+  let key = "new_field", i = 1;
+  while (key in node.detail) key = `new_field_${i++}`;
+  node.detail[key] = "";
+  render();
+}
 function toggleDrift(id) {
   const c = CONTROLS.find(x => x.id === id);
   const isDrifting = (state.staleness[id] ?? c.lastEvidenceHoursAgo) > c.windowHours;
