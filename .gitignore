@@ -1,0 +1,19 @@
+# Node
+node_modules/
+dist/
+coverage/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+
+# .NET
+bin/
+obj/
+
+# IDE/OS
+.vscode/
+.DS_Store
+Thumbs.db
