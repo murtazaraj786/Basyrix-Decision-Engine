@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://soc-monitor.local/schemas/dashboard-event.schema.json",
+  "title": "DashboardEvent",
+  "type": "object",
+  "required": [
+    "event_id",
+    "timestamp",
+    "customer_id",
+    "category",
+    "title",
+    "severity",
+    "confidence",
+    "source_systems",
+    "status",
+    "summary",
+    "linked_records"
+  ],
+  "properties": {
+    "event_id": { "type": "string", "minLength": 1 },
+    "timestamp": { "type": "string", "format": "date-time" },
+    "customer_id": { "type": "string", "minLength": 1 },
+    "category": { "type": "string", "minLength": 1 },
+    "title": { "type": "string", "minLength": 1 },
+    "severity": { "type": "string", "enum": ["low", "medium", "high", "critical"] },
+    "confidence": { "type": "number", "minimum": 0, "maximum": 1 },
+    "source_systems": {
+      "type": "array",
+      "items": { "type": "string" },
+      "minItems": 1
+    },
+    "status": { "type": "string", "minLength": 1 },
+    "summary": { "type": "string" },
+    "linked_records": {
+      "type": "object",
+      "additionalProperties": true
+    }
+  },
+  "additionalProperties": false
+}

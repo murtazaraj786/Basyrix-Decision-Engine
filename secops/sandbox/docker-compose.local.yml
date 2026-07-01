@@ -1,0 +1,22 @@
+version: '3.9'
+services:
+  sandbox-webapp:
+    build:
+      context: ./src/webapp
+      dockerfile: Dockerfile
+    container_name: sandbox-webapp
+    ports:
+      - "8080:8080"
+    environment:
+      - PORT=8080
+      - APP_ENV=local
+      - SOC_WEBHOOK_URL=${SOC_WEBHOOK_URL:-}
+      - SOC_WEBHOOK_TOKEN=${SOC_WEBHOOK_TOKEN:-}
+      - SOC_MONITOR_PLATFORM_URL=${SOC_MONITOR_PLATFORM_URL:-http://localhost:5173}
+      - SOC_MONITOR_INGEST_URL=${SOC_MONITOR_INGEST_URL:-http://127.0.0.1:8000/ingest/torq/dashboard-event}
+      - SOC_MONITOR_TOKEN=${SOC_MONITOR_TOKEN:-}
+      - SOC_MONITOR_AUTH_TYPE=${SOC_MONITOR_AUTH_TYPE:-apikey}
+      - SOC_MONITOR_API_KEY_HEADER=${SOC_MONITOR_API_KEY_HEADER:-x-api-key}
+      - SOC_MONITOR_INGEST_MODE=${SOC_MONITOR_INGEST_MODE:-dashboard-event}
+      - SOC_MONITOR_CUSTOMER_ID=${SOC_MONITOR_CUSTOMER_ID:-Customer A}
+    restart: unless-stopped

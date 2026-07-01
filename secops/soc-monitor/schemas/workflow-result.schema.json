@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://soc-monitor.local/schemas/workflow-result.schema.json",
+  "title": "WorkflowResult",
+  "type": "object",
+  "required": [
+    "id",
+    "workflow_name",
+    "status",
+    "started_at",
+    "decisions",
+    "actions_taken",
+    "errors"
+  ],
+  "properties": {
+    "id": { "type": "string", "minLength": 1 },
+    "workflow_name": { "type": "string", "minLength": 1 },
+    "source_event_id": { "type": ["string", "null"] },
+    "status": { "type": "string", "minLength": 1 },
+    "started_at": { "type": "string", "format": "date-time" },
+    "completed_at": { "type": ["string", "null"], "format": "date-time" },
+    "decisions": {
+      "type": "array",
+      "items": { "type": "object", "additionalProperties": true }
+    },
+    "actions_taken": {
+      "type": "array",
+      "items": { "type": "object", "additionalProperties": true }
+    },
+    "errors": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "ticket_id": { "type": ["string", "null"] },
+    "dashboard_event_id": { "type": ["string", "null"] }
+  },
+  "additionalProperties": false
+}

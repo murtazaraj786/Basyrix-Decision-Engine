@@ -84,6 +84,8 @@
   .field-row{display:flex;gap:6px;align-items:center;margin-bottom:6px;}
   .field-row .field-input{flex:1;}
   .empty-inspector{font-size:12px;color:var(--muted);line-height:1.6;}
+  .node-card[draggable="true"]{cursor:grab;}
+  .node-card.drag-over{outline:2px dashed var(--cyan);outline-offset:3px;}
 
   /* DSL */
   pre.dsl{font-size:12.5px;line-height:1.7;color:#C5CAD3;background:var(--panel-2);border:1px solid var(--border);border-radius:10px;padding:20px;white-space:pre-wrap;}
@@ -220,6 +222,44 @@ let state = {
   staleness: {},
 };
 
+let _dragId = null;
+
+function initDnD() {
+  _dragId = null;
+  document.querySelectorAll('.node-card').forEach(card => {
+    card.addEventListener('dragstart', e => {
+      _dragId = card.dataset.id;
+      e.dataTransfer.effectAllowed = 'move';
+    });
+    card.addEventListener('dragend', () => {
+      _dragId = null;
+      document.querySelectorAll('.node-card.drag-over').forEach(c => c.classList.remove('drag-over'));
+    });
+    card.addEventListener('dragover', e => {
+      if (!_dragId || card.dataset.id === _dragId) return;
+      const wf = WORKFLOWS[state.wfId];
+      const dragNode = wf.nodes.find(n => n.id === _dragId);
+      if (!dragNode || card.dataset.lane !== dragNode.lane) return;
+      e.preventDefault();
+      document.querySelectorAll('.node-card.drag-over').forEach(c => c.classList.remove('drag-over'));
+      card.classList.add('drag-over');
+    });
+    card.addEventListener('drop', e => {
+      e.preventDefault();
+      const dropId = card.dataset.id;
+      if (!_dragId || dropId === _dragId) return;
+      const wf = WORKFLOWS[state.wfId];
+      const dragNode = wf.nodes.find(n => n.id === _dragId);
+      if (!dragNode || card.dataset.lane !== dragNode.lane) return;
+      wf.nodes = wf.nodes.filter(n => n.id !== _dragId);
+      const dropIdx = wf.nodes.findIndex(n => n.id === dropId);
+      if (dropIdx === -1) wf.nodes.push(dragNode);
+      else wf.nodes.splice(dropIdx, 0, dragNode);
+      render();
+    });
+  });
+}
+
 function toYaml(node) {
   const lines = [`id: ${node.id}`, `type: ${node.lane}`, `engine: ${node.engine}`];
   Object.entries(node.detail).forEach(([k, v]) => {
@@ -269,6 +309,7 @@ function render() {
 
   renderMain(wf);
   lucide.createIcons();
+  initDnD();
 }
 
 function renderMain(wf) {
@@ -290,15 +331,13 @@ function renderCanvas(wf) {
       let flags = "";
       if (lane.key === "gate") flags += `<div class="flag" style="color:${lane.accent}">${icon("lock")}<span class="mono">HARD STOP</span></div>`;
       if (n.crossEngine) flags += `<div class="flag" style="color:#FFB020">${icon("arrow-right-left")}<span class="mono">CROSS-ENGINE</span></div>`;
-      const upBtn = idx === 0 ? "" : `<button class="icon-btn" title="Move up" onclick="event.stopPropagation();moveNode('${attrJs(n.id)}',-1)">${icon("chevron-up")}</button>`;
-      const downBtn = idx === laneNodes.length - 1 ? "" : `<button class="icon-btn" title="Move down" onclick="event.stopPropagation();moveNode('${attrJs(n.id)}',1)">${icon("chevron-down")}</button>`;
       const delBtn = `<button class="icon-btn" title="Delete node" onclick="event.stopPropagation();removeNode('${attrJs(n.id)}')">${icon("trash-2")}</button>`;
-      return `<div class="node-card" style="border-color:${isSel ? lane.accent : (n.crossEngine ? "#FFB02066" : "var(--border)")};${isSel ? `background:${lane.accent}14;` : ""}" onclick="selectNode('${attrJs(n.id)}')">
+      return `<div class="node-card" draggable="true" data-id="${escapeAttr(n.id)}" data-lane="${escapeAttr(n.lane)}" style="border-color:${isSel ? lane.accent : (n.crossEngine ? "#FFB02066" : "var(--border)")};${isSel ? `background:${lane.accent}14;` : ""}" onclick="selectNode('${attrJs(n.id)}')">
         ${flags}
         <div class="node-title">${escapeHtml(n.title)}</div>
         <div class="node-sub mono">${escapeHtml(n.subtitle)}</div>
         <div class="node-engine mono">${ENGINE_LABEL[n.engine]}</div>
-        <div class="node-toolbar">${upBtn}${downBtn}${delBtn}</div>
+        <div class="node-toolbar">${delBtn}</div>
       </div>`;
     }).join("");
     const addBtn = `<button class="add-node" onclick="addNode('${lane.key}')">${icon("plus")}Add node</button>`;

@@ -1,0 +1,534 @@
+﻿{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.5",
+  "serialNumber": "urn:uuid:8ecac5d5-6d62-4f5d-bf98-3d4e4a6571e1",
+  "version": 1,
+  "metadata": {
+    "timestamp": "2026-06-29T00:00:00Z",
+    "tools": [
+      {
+        "vendor": "OpenAI Codex",
+        "name": "repo-derived Azure usage SBOM",
+        "version": "1"
+      }
+    ],
+    "component": {
+      "type": "application",
+      "bom-ref": "pkg:generic/azure-cyber-sandbox",
+      "name": "Azure Cyber Sandbox",
+      "version": "poc",
+      "description": "Repo-backed Azure CAPE PoC and SOC triage web app deployment."
+    }
+  },
+  "components": [
+    {
+      "type": "framework",
+      "bom-ref": "azure-resource-manager-bicep",
+      "name": "Azure Resource Manager Bicep",
+      "description": "Infrastructure-as-code templates used by infra/main.bicep and infra/webapp/main.bicep.",
+      "properties": [
+        {
+          "name": "approval.scope",
+          "value": "deployment-tooling"
+        }
+      ]
+    },
+    {
+      "type": "application",
+      "bom-ref": "azure-cli",
+      "name": "Azure CLI",
+      "description": "Used by deployment, validation, web app deployment, image creation, and evidence scripts.",
+      "properties": [
+        {
+          "name": "approval.scope",
+          "value": "operator-tooling"
+        }
+      ]
+    },
+    {
+      "type": "operating-system",
+      "bom-ref": "azure-marketplace-ubuntu-jammy",
+      "name": "Ubuntu Server Jammy 22.04 LTS Gen2",
+      "supplier": {
+        "name": "Canonical"
+      },
+      "version": "latest",
+      "description": "Fallback CAPE host marketplace image.",
+      "properties": [
+        {
+          "name": "azure.publisher",
+          "value": "Canonical"
+        },
+        {
+          "name": "azure.offer",
+          "value": "0001-com-ubuntu-server-jammy"
+        },
+        {
+          "name": "azure.sku",
+          "value": "22_04-lts-gen2"
+        },
+        {
+          "name": "approval.note",
+          "value": "Pin exact image version before production approval."
+        }
+      ]
+    },
+    {
+      "type": "operating-system",
+      "bom-ref": "azure-marketplace-windows-10-worker",
+      "name": "Windows 10 22H2 Pro Gen2",
+      "supplier": {
+        "name": "MicrosoftWindowsDesktop"
+      },
+      "version": "latest",
+      "description": "Fallback CAPE worker marketplace image when a custom image is not supplied.",
+      "properties": [
+        {
+          "name": "azure.publisher",
+          "value": "MicrosoftWindowsDesktop"
+        },
+        {
+          "name": "azure.offer",
+          "value": "Windows-10"
+        },
+        {
+          "name": "azure.sku",
+          "value": "win10-22h2-pro-g2"
+        },
+        {
+          "name": "approval.note",
+          "value": "Requires Microsoft licensing and exact version pinning if used."
+        }
+      ]
+    },
+    {
+      "type": "operating-system",
+      "bom-ref": "azure-compute-gallery-cape-host-1.0.2",
+      "name": "CAPEGoldImages/cape-host",
+      "version": "1.0.2",
+      "description": "Specialized clean CAPE host image captured from capepoc001-cape-host.",
+      "properties": [
+        {
+          "name": "azure.gallery",
+          "value": "CAPEGoldImages"
+        },
+        {
+          "name": "azure.galleryImageDefinition",
+          "value": "cape-host"
+        },
+        {
+          "name": "azure.osType",
+          "value": "Linux"
+        },
+        {
+          "name": "azure.osState",
+          "value": "Specialized"
+        },
+        {
+          "name": "azure.hyperVGeneration",
+          "value": "V2"
+        },
+        {
+          "name": "capturedDate",
+          "value": "2026-06-26"
+        }
+      ]
+    },
+    {
+      "type": "operating-system",
+      "bom-ref": "azure-compute-gallery-cape-worker-win-v1-1.0.2",
+      "name": "CAPEGoldImages/cape-worker-win-v1",
+      "version": "1.0.2",
+      "description": "Specialized clean CAPE Windows worker image captured from capepoc001-cape-worker-01.",
+      "properties": [
+        {
+          "name": "azure.gallery",
+          "value": "CAPEGoldImages"
+        },
+        {
+          "name": "azure.galleryImageDefinition",
+          "value": "cape-worker-win-v1"
+        },
+        {
+          "name": "azure.osType",
+          "value": "Windows"
+        },
+        {
+          "name": "azure.osState",
+          "value": "Specialized"
+        },
+        {
+          "name": "azure.hyperVGeneration",
+          "value": "V1"
+        },
+        {
+          "name": "capturedDate",
+          "value": "2026-06-26"
+        }
+      ]
+    },
+    {
+      "type": "platform",
+      "bom-ref": "azure-app-service-node-24-lts",
+      "name": "Azure App Service Linux Node runtime",
+      "version": "NODE|24-lts",
+      "description": "Runtime setting for the SOC operator web app."
+    }
+  ],
+  "services": [
+    {
+      "bom-ref": "svc-microsoft-network",
+      "provider": {
+        "name": "Microsoft.Network"
+      },
+      "name": "Azure Networking",
+      "description": "VNet, subnets, NSGs, NICs, route tables, public IPs, Firewall, Bastion, and Private DNS.",
+      "data": [
+        {
+          "name": "network configuration",
+          "classification": "security-configuration"
+        }
+      ],
+      "properties": [
+        {
+          "name": "resourceTypes",
+          "value": "networkSecurityGroups,virtualNetworks,networkInterfaces,routeTables,virtualNetworks/subnets,publicIPAddresses,firewallPolicies,azureFirewalls,bastionHosts,privateDnsZones,privateDnsZones/virtualNetworkLinks"
+        }
+      ]
+    },
+    {
+      "bom-ref": "svc-microsoft-compute",
+      "provider": {
+        "name": "Microsoft.Compute"
+      },
+      "name": "Azure Compute",
+      "description": "CAPE host VM, CAPE worker VM, and optional CAPE worker VMSS.",
+      "data": [
+        {
+          "name": "malware-analysis runtime",
+          "classification": "high-risk-security-workload"
+        }
+      ],
+      "properties": [
+        {
+          "name": "resourceTypes",
+          "value": "virtualMachines,virtualMachineScaleSets"
+        },
+        {
+          "name": "defaultVmSize",
+          "value": "Standard_D2s_v3"
+        }
+      ]
+    },
+    {
+      "bom-ref": "svc-microsoft-storage",
+      "provider": {
+        "name": "Microsoft.Storage"
+      },
+      "name": "Azure Storage",
+      "description": "Evidence storage account and private evidence blob container.",
+      "data": [
+        {
+          "name": "sandbox evidence",
+          "classification": "malware-analysis-evidence"
+        }
+      ],
+      "properties": [
+        {
+          "name": "sku",
+          "value": "Standard_LRS"
+        },
+        {
+          "name": "httpsOnly",
+          "value": "true"
+        },
+        {
+          "name": "minimumTlsVersion",
+          "value": "TLS1_2"
+        },
+        {
+          "name": "publicBlobAccess",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "bom-ref": "svc-microsoft-keyvault",
+      "provider": {
+        "name": "Microsoft.KeyVault"
+      },
+      "name": "Azure Key Vault",
+      "description": "Key Vault and optional SOC webhook secrets.",
+      "data": [
+        {
+          "name": "secrets",
+          "classification": "secret"
+        }
+      ],
+      "authenticated": true,
+      "properties": [
+        {
+          "name": "sku",
+          "value": "standard"
+        },
+        {
+          "name": "enableRbacAuthorization",
+          "value": "true"
+        },
+        {
+          "name": "publicNetworkAccess",
+          "value": "Enabled"
+        }
+      ]
+    },
+    {
+      "bom-ref": "svc-microsoft-web",
+      "provider": {
+        "name": "Microsoft.Web"
+      },
+      "name": "Azure App Service",
+      "description": "Linux App Service Plan and SOC web app.",
+      "data": [
+        {
+          "name": "submission metadata",
+          "classification": "security-case-data"
+        }
+      ],
+      "authenticated": true,
+      "properties": [
+        {
+          "name": "defaultSku",
+          "value": "B1"
+        },
+        {
+          "name": "httpsOnly",
+          "value": "true"
+        },
+        {
+          "name": "ftpsState",
+          "value": "Disabled"
+        },
+        {
+          "name": "minTlsVersion",
+          "value": "1.2"
+        }
+      ]
+    },
+    {
+      "bom-ref": "svc-microsoft-insights",
+      "provider": {
+        "name": "Microsoft.Insights"
+      },
+      "name": "Azure Monitor / Application Insights",
+      "description": "Application Insights for web app telemetry and optional autoscale settings for CAPE worker VMSS.",
+      "data": [
+        {
+          "name": "application telemetry",
+          "classification": "operational-telemetry"
+        }
+      ]
+    },
+    {
+      "bom-ref": "svc-microsoft-operationalinsights",
+      "provider": {
+        "name": "Microsoft.OperationalInsights"
+      },
+      "name": "Log Analytics",
+      "description": "Optional Log Analytics workspace.",
+      "data": [
+        {
+          "name": "security and platform logs",
+          "classification": "security-telemetry"
+        }
+      ],
+      "properties": [
+        {
+          "name": "retentionInDays",
+          "value": "90"
+        },
+        {
+          "name": "sku",
+          "value": "PerGB2018"
+        }
+      ]
+    },
+    {
+      "bom-ref": "svc-microsoft-sentinel",
+      "provider": {
+        "name": "Microsoft.OperationsManagement"
+      },
+      "name": "Microsoft Sentinel Solution",
+      "description": "Conditional SecurityInsights solution for Log Analytics workspace.",
+      "properties": [
+        {
+          "name": "product",
+          "value": "OMSGallery/SecurityInsights"
+        }
+      ]
+    },
+    {
+      "bom-ref": "svc-microsoft-authorization",
+      "provider": {
+        "name": "Microsoft.Authorization"
+      },
+      "name": "Azure RBAC role assignments",
+      "description": "Optional CAPE machinery service principal Contributor and VNet Reader assignments.",
+      "authenticated": true,
+      "properties": [
+        {
+          "name": "roleDefinitionIds",
+          "value": "b24988ac-6180-42a0-ab88-20f7382dd24c,acdd72a7-3385-48ef-bd42-f606fba81ae7"
+        }
+      ]
+    }
+  ],
+  "dependencies": [
+    {
+      "ref": "pkg:generic/azure-cyber-sandbox",
+      "dependsOn": [
+        "azure-resource-manager-bicep",
+        "azure-cli",
+        "svc-microsoft-network",
+        "svc-microsoft-compute",
+        "svc-microsoft-storage",
+        "svc-microsoft-keyvault",
+        "svc-microsoft-web"
+      ]
+    },
+    {
+      "ref": "svc-microsoft-compute",
+      "dependsOn": [
+        "azure-marketplace-ubuntu-jammy",
+        "azure-marketplace-windows-10-worker",
+        "azure-compute-gallery-cape-host-1.0.2",
+        "azure-compute-gallery-cape-worker-win-v1-1.0.2"
+      ]
+    },
+    {
+      "ref": "svc-microsoft-web",
+      "dependsOn": [
+        "azure-app-service-node-24-lts",
+        "svc-microsoft-keyvault",
+        "svc-microsoft-insights"
+      ]
+    },
+    {
+      "ref": "svc-microsoft-sentinel",
+      "dependsOn": [
+        "svc-microsoft-operationalinsights"
+      ]
+    }
+  ],
+  "properties": [
+    {
+      "name": "cost.currency",
+      "value": "GBP"
+    },
+    {
+      "name": "cost.region",
+      "value": "westeurope"
+    },
+    {
+      "name": "cost.source",
+      "value": "Azure Retail Prices API"
+    },
+    {
+      "name": "cost.queriedDate",
+      "value": "2026-06-29"
+    },
+    {
+      "name": "cost.monthlyHours",
+      "value": "730"
+    },
+    {
+      "name": "cost.vm.standard_d2s_v5.linux.hourly_gbp",
+      "value": "0.0857"
+    },
+    {
+      "name": "cost.vm.standard_d2s_v5.windows.hourly_gbp",
+      "value": "0.1543"
+    },
+    {
+      "name": "cost.vm.standard_d2s_v3.linux.hourly_gbp",
+      "value": "0.0894"
+    },
+    {
+      "name": "cost.vm.standard_d2s_v3.windows.hourly_gbp",
+      "value": "0.1580"
+    },
+    {
+      "name": "cost.appservice.linux_b1.hourly_gbp",
+      "value": "0.0134"
+    },
+    {
+      "name": "cost.bastion.basic_gateway.hourly_gbp",
+      "value": "0.1416"
+    },
+    {
+      "name": "cost.firewall.standard_deployment.hourly_gbp",
+      "value": "0.9315"
+    },
+    {
+      "name": "cost.firewall.standard_data_processed.gbp_per_gb",
+      "value": "0.0119"
+    },
+    {
+      "name": "cost.storage.hot_lrs_data_stored.gbp_per_gb_month",
+      "value": "0.0134-0.0146"
+    },
+    {
+      "name": "cost.disk.p10_lrs.gbp_per_month",
+      "value": "16.1556"
+    },
+    {
+      "name": "cost.scenario.webapp_only.monthly_gbp",
+      "value": "9.78"
+    },
+    {
+      "name": "cost.scenario.cape_poc_24x7.monthly_gbp_before_usage",
+      "value": "184.98"
+    },
+    {
+      "name": "cost.scenario.cape_poc_current_d2s_v3_24x7.monthly_gbp_before_usage",
+      "value": "190.38"
+    },
+    {
+      "name": "cost.scenario.cape_poc_plus_firewall.monthly_gbp_before_usage",
+      "value": "864.98"
+    },
+    {
+      "name": "cost.scenario.cape_poc_plus_bastion.monthly_gbp_before_usage",
+      "value": "288.35"
+    },
+    {
+      "name": "cost.scenario.full_greenfield.monthly_gbp_before_usage",
+      "value": "968.35"
+    },
+    {
+      "name": "cost.caveat",
+      "value": "Public retail estimates only; excludes EA/MCA discounts, reservations, Azure Hybrid Benefit, taxes, storage transactions, logs, bandwidth, Sentinel ingestion, and exact managed disk sizes."
+    }
+  ],
+  "externalReferences": [
+    {
+      "type": "documentation",
+      "url": "file:docs/azure-usage-sbom.md"
+    },
+    {
+      "type": "other",
+      "url": "file:infra/main.bicep",
+      "comment": "Primary Azure infrastructure template."
+    },
+    {
+      "type": "other",
+      "url": "file:infra/webapp/main.bicep",
+      "comment": "Web app Azure infrastructure template."
+    },
+    {
+      "type": "other",
+      "url": "file:infra/cape/gold-images.json",
+      "comment": "CAPE Azure Compute Gallery image metadata."
+    }
+  ]
+}
+

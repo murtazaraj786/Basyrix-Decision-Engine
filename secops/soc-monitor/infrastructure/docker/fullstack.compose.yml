@@ -1,0 +1,113 @@
+services:
+  frontend:
+    build:
+      context: ../..
+      dockerfile: frontend/Dockerfile
+    container_name: soc-monitor-frontend
+    restart: unless-stopped
+    environment:
+      VITE_API_BASE_URL: http://localhost:8000
+    ports:
+      - "5173:5173"
+    depends_on:
+      - backend
+
+  backend:
+    build:
+      context: ../..
+      dockerfile: backend/Dockerfile
+    container_name: soc-monitor-backend
+    restart: unless-stopped
+    environment:
+      SOC_MONITOR_ENV: development
+      SOC_MONITOR_VERSION: 0.1.0
+      TORQ_INGEST_API_KEY: replace-with-local-dev-key
+      MISP_BASE_URL: http://misp-core
+      MISP_VERIFY_TLS: "false"
+      MISP_API_KEY: ""
+      SOC_MISP_SCHEDULER_ENABLED: "false"
+      SOC_MISP_SCHEDULER_INTERVAL_SECONDS: "900"
+      SOC_MISP_SCHEDULER_MAX_PER_FEED: "25"
+      SOC_MISP_SCHEDULER_SYNC_LIMIT: "2500"
+      SOC_INDICATOR_MAX_AGE_HOURS: "168"
+      SOC_FRONTEND_ORIGINS: http://localhost:5173,http://127.0.0.1:5173
+    ports:
+      - "8000:8000"
+    depends_on:
+      - misp-core
+
+  db:
+    image: mariadb:10.11
+    container_name: soc-monitor-misp-db
+    restart: unless-stopped
+    environment:
+      MARIADB_ROOT_PASSWORD: misp-root
+      MARIADB_DATABASE: misp
+      MARIADB_USER: misp
+      MARIADB_PASSWORD: misp-password
+    volumes:
+      - misp_mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mariadb-admin", "ping", "-h", "localhost", "-uroot", "-pmisp-root"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    container_name: soc-monitor-misp-redis
+    restart: unless-stopped
+    command: ["redis-server", "--save", "60", "1000"]
+    volumes:
+      - misp_redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+
+  misp-modules:
+    image: ghcr.io/misp/misp-docker/misp-modules:latest
+    container_name: soc-monitor-misp-modules
+    restart: unless-stopped
+
+  misp-core:
+    image: ghcr.io/misp/misp-docker/misp-core:latest
+    container_name: soc-monitor-misp
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      BASE_URL: http://localhost:8081
+      DISABLE_SSL_REDIRECT: "true"
+      ADMIN_EMAIL: admin@admin.test
+      ADMIN_PASSWORD: admin
+      ADMIN_ORG: SOC Monitor
+      MYSQL_HOST: db
+      MYSQL_PORT: "3306"
+      MYSQL_DATABASE: misp
+      MYSQL_USER: misp
+      MYSQL_PASSWORD: misp-password
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      ENABLE_REDIS_EMPTY_PASSWORD: "true"
+      MISP_MODULES_FQDN: http://misp-modules
+    ports:
+      - "8081:80"
+      - "8443:443"
+    volumes:
+      - misp_config:/var/www/MISP/app/Config
+      - misp_logs:/var/www/MISP/app/tmp/logs
+      - misp_files:/var/www/MISP/app/files
+      - misp_gnupg:/var/www/MISP/.gnupg
+
+volumes:
+  misp_mysql_data:
+  misp_redis_data:
+  misp_config:
+  misp_logs:
+  misp_files:
+  misp_gnupg:

@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://soc-monitor.local/schemas/indicator.schema.json",
+  "title": "Indicator",
+  "type": "object",
+  "required": ["id", "value", "type", "source", "confidence", "severity", "first_seen", "last_seen", "status"],
+  "properties": {
+    "id": { "type": "string" },
+    "value": { "type": "string" },
+    "type": { "type": "string" },
+    "source": { "type": "string" },
+    "confidence": { "type": "number", "minimum": 0, "maximum": 1 },
+    "severity": { "type": "string" },
+    "first_seen": { "type": "string", "format": "date-time" },
+    "last_seen": { "type": "string", "format": "date-time" },
+    "expiry": { "type": ["string", "null"], "format": "date-time" },
+    "tags": { "type": "array", "items": { "type": "string" } },
+    "misp_event_id": { "type": ["string", "null"] },
+    "sighting_count": { "type": "integer", "minimum": 0 },
+    "status": { "type": "string" }
+  },
+  "additionalProperties": false
+}

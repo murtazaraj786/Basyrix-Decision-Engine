@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://soc-monitor.local/schemas/asset.schema.json",
+  "title": "Asset",
+  "type": "object",
+  "required": ["id", "customer_id", "hostname", "ip_address", "exposure", "business_criticality", "owner", "last_seen"],
+  "properties": {
+    "id": { "type": "string" },
+    "customer_id": { "type": "string" },
+    "hostname": { "type": "string" },
+    "ip_address": { "type": "string" },
+    "exposure": { "type": "string" },
+    "business_criticality": { "type": "string" },
+    "owner": { "type": "string" },
+    "fortra_asset_id": { "type": ["string", "null"] },
+    "vulnerabilities": { "type": "array", "items": { "type": "string" } },
+    "last_seen": { "type": "string", "format": "date-time" }
+  },
+  "additionalProperties": false
+}

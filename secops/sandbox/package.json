@@ -1,0 +1,22 @@
+{
+  "name": "cyber-sandbox-soc-webapp",
+  "version": "0.1.0",
+  "private": true,
+  "description": "SOC-oriented malware triage and case export web app starter",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node -r dotenv/config server.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "axios": "^1.18.1",
+    "express": "^5.2.1",
+    "helmet": "^8.0.0",
+    "multer": "^2.2.0",
+    "nanoid": "^5.1.15",
+    "unzipper": "^0.12.5"
+  }
+}

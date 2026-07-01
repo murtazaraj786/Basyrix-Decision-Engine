@@ -1,0 +1,5 @@
+Copy and paste this tomorrow to pick up where we left off:
+
+I need to finish the Azure CAPE webapp deployment for the PoC. The webapp container is crashing at startup because npm install isn't running in the Azure container, causing "Error: Cannot find module 'express'". The deployment completes successfully but the site startup hangs and times out. Current approach (startup script) isn't working. My options are: (1) Add a Dockerfile with RUN npm install, (2) Use .deployment file with OrchestrationRules, or (3) Deploy with prebuilt node_modules. Let's fix this and get the webapp online so I can test CAPE sample submission. The webapp code is in src/webapp/ and deployment script is in scripts/deploy-webapp-code.ps1. CAPE host is running at 10.80.20.4:8090. Get the app working ASAP - once it's online, test /api/health, then test malware submission to complete the PoC.
+
+That summarizes everything needed to jump back in. The memory file has all the technical details. Good luck tomorrow!

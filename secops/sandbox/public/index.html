@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Basyrix — SecOps Triage Workbench</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div class="bg-noise"></div>
+    <header class="hero">
+      <div style="display:flex;align-items:center;gap:12px;margin-bottom:4px">
+        <div style="width:28px;height:28px;border-radius:6px;background:linear-gradient(135deg,#00D9FF,#8B7FFF);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;color:#0A0C10;font-family:'IBM Plex Mono',monospace">B</div>
+        <span style="font-size:11px;color:#8890A0;font-family:'IBM Plex Mono',monospace;letter-spacing:0.5px">BASYRIX / SECOPS</span>
+      </div>
+      <h1>SecOps Triage Workbench</h1>
+      <p>Sample intake, scoring, IOC extraction, and SOC export — SecOps layer of the Basyrix Decision Engine.</p>
+    </header>
+
+    <main class="layout">
+      <section class="panel">
+        <h2>New Submission</h2>
+        <form id="submission-form">
+          <label>Sample Name<input id="sampleName" required /></label>
+          <label>Source<input id="source" placeholder="email, endpoint, upload" required /></label>
+
+          <label>Artifact Type
+            <select id="artifact_type">
+              <option value="unknown">unknown</option>
+              <option value="url">url</option>
+              <option value="exe">exe</option>
+              <option value="dll">dll</option>
+              <option value="msi">msi</option>
+              <option value="docm">docm</option>
+              <option value="xlsm">xlsm</option>
+              <option value="ps1">ps1</option>
+              <option value="js">js</option>
+              <option value="vbs">vbs</option>
+              <option value="html">html</option>
+              <option value="htm">htm</option>
+              <option value="file">file</option>
+              <option value="pdf">pdf</option>
+              <option value="zip">zip</option>
+              <option value="hash">hash</option>
+              <option value="sha256">sha256</option>
+            </select>
+          </label>
+
+          <div id="url-row" class="hidden">
+            <label>URL<input id="url" placeholder="https://" /></label>
+          </div>
+
+          <div id="file-row" class="hidden">
+            <label>File
+              <div class="file-drop" id="file-drop">
+                <input id="file" type="file" />
+                <span id="file-label">Choose file or drag here</span>
+              </div>
+            </label>
+          </div>
+
+          <label>SHA256<input id="sha256" placeholder="optional hash" /></label>
+          <label>Notes<textarea id="notes" rows="3" placeholder="observed behavior or campaign notes"></textarea></label>
+
+          <div class="form-row">
+            <label class="inline"><input id="sensitive" type="checkbox" /> Mark as sensitive (blocks external submission)</label>
+          </div>
+
+          <details class="advanced">
+            <summary>Advanced</summary>
+            <label>Request Engine Override
+              <select id="requested_engine">
+                <option value="">(auto-route)</option>
+                <option value="localMockEngine">localMockEngine</option>
+                <option value="lookyloo">lookyloo</option>
+                <option value="cape">cape</option>
+                <option value="assemblyline">assemblyline</option>
+              </select>
+            </label>
+          </details>
+
+          <button type="submit">Queue Sample</button>
+        </form>
+      </section>
+
+      <section class="panel">
+        <div class="panel-header">
+          <div>
+            <h2>Operations</h2>
+            <p class="panel-kicker">Live sandbox posture, engine readiness, and queue control.</p>
+          </div>
+          <button id="refresh-btn" class="ghost" title="Refresh queue and operations status">Refresh</button>
+        </div>
+
+        <div id="ops-summary" class="ops-grid" aria-live="polite"></div>
+
+        <section class="interactive-shell" aria-labelledby="interactive-title">
+          <div class="interactive-screen">
+            <div class="screen-bar">
+              <span></span><span></span><span></span>
+              <strong id="interactive-title">Interactive Sandbox</strong>
+            </div>
+            <div class="screen-body">
+              <div class="screen-reticle"></div>
+              <div>
+                <p id="interactive-status" class="screen-status">Checking Bastion handoff...</p>
+                <p id="interactive-detail" class="screen-detail">Session controls appear here when enabled.</p>
+              </div>
+            </div>
+          </div>
+          <div class="interactive-controls">
+            <div class="control-row">
+              <span class="control-label">Mode</span>
+              <span id="interactive-mode" class="control-value">placeholder</span>
+            </div>
+            <div class="control-row">
+              <span class="control-label">Target</span>
+              <span id="interactive-target" class="control-value">not configured</span>
+            </div>
+            <div class="control-row">
+              <span class="control-label">Bastion</span>
+              <span id="interactive-bastion" class="control-value">not configured</span>
+            </div>
+            <button id="interactive-open" class="secondary" disabled>Open Session</button>
+          </div>
+        </section>
+
+        <div id="engine-status" class="engine-strip"></div>
+
+        <section class="evidence-dashboard">
+          <div class="evidence-panel">
+            <div class="mini-panel-header">
+              <h2>Screenshots</h2>
+              <span id="screenshot-count" class="mini-count">0</span>
+            </div>
+            <div id="screenshot-panel" class="screenshot-grid"></div>
+          </div>
+
+          <div class="evidence-panel">
+            <div class="mini-panel-header">
+              <h2>Full Report</h2>
+              <button id="copy-report" class="ghost" disabled title="Copy selected report JSON">Copy</button>
+            </div>
+            <select id="report-select" class="report-select" aria-label="Select report"></select>
+            <pre id="report-output" class="report-output">No analysis report available.</pre>
+          </div>
+        </section>
+
+        <div class="queue-toolbar">
+          <label>Search<input id="queue-search" placeholder="name, source, hash, engine" /></label>
+          <label>Status
+            <select id="queue-status">
+              <option value="">all</option>
+              <option value="queued">queued</option>
+              <option value="analyzed">analyzed</option>
+              <option value="enriched">enriched</option>
+            </select>
+          </label>
+          <label>Verdict
+            <select id="queue-verdict">
+              <option value="">all</option>
+              <option value="malicious">malicious</option>
+              <option value="suspicious">suspicious</option>
+              <option value="clean">clean</option>
+              <option value="unknown">unknown</option>
+              <option value="pending">pending</option>
+            </select>
+          </label>
+        </div>
+
+        <h2 class="queue-title">Queue</h2>
+        <div id="list" class="list"></div>
+      </section>
+    </main>
+
+    <template id="item-template">
+      <article class="item">
+        <div class="item-header">
+          <h3 class="name"></h3>
+          <span class="verdict-badge"></span>
+          <span class="malscore-badge hidden"></span>
+          <span class="analyzing-indicator hidden">⏳ Analyzing...</span>
+        </div>
+        <p class="meta"></p>
+        <p class="score"></p>
+        <p class="engine-row"></p>
+        <p class="iocs"></p>
+        <p class="intel"></p>
+        <p class="file-info"></p>
+        <div class="evidence-refs hidden"></div>
+        <p class="main"></p>
+        <div class="actions">
+          <button class="analyze">Analyze</button>
+          <button class="enrich">Enrich Intel</button>
+          <button class="publish-main">Publish</button>
+          <button class="export">Export SOC</button>
+          <button class="toggle-details ghost">▶ Details</button>
+          <button class="delete-item ghost btn-danger">✕ Delete</button>
+        </div>
+        <div class="item-details hidden">
+          <div class="detail-section signatures-section hidden">
+            <div class="detail-header">Signatures</div>
+            <div class="signatures-list"></div>
+          </div>
+          <div class="detail-section network-section hidden">
+            <div class="detail-header">Network Contacts</div>
+            <div class="network-hosts"></div>
+          </div>
+          <div class="detail-section process-section hidden">
+            <div class="detail-header">Processes</div>
+            <div class="process-list"></div>
+          </div>
+          <div class="detail-section screenshots-section hidden">
+            <div class="detail-header">Screenshots</div>
+            <div class="screenshots-gallery"></div>
+          </div>
+          <div class="detail-section downloads-section hidden">
+            <div class="detail-header">Downloads</div>
+            <div class="download-row"></div>
+          </div>
+        </div>
+      </article>
+    </template>
+
+    <!-- Screenshot lightbox — shown/hidden via .hidden class -->
+    <div id="lightbox" class="lightbox hidden" role="dialog" aria-modal="true" aria-label="Screenshot viewer">
+      <button class="lightbox-close" id="lightbox-close" aria-label="Close">✕</button>
+      <button class="lightbox-nav lightbox-prev" id="lightbox-prev" aria-label="Previous">&#8249;</button>
+      <div class="lightbox-content">
+        <div class="lightbox-header">
+          <span id="lightbox-title"></span>
+          <span id="lightbox-counter"></span>
+        </div>
+        <img id="lightbox-img" src="" alt="" />
+      </div>
+      <button class="lightbox-nav lightbox-next" id="lightbox-next" aria-label="Next">&#8250;</button>
+    </div>
+
+    <script src="app.js"></script>
+  </body>
+</html>

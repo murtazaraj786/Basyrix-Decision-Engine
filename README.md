@@ -30,10 +30,31 @@ website/
   favicon.ico, icon-*.png, og-image.png
 app/
   index.html                  ← Decision Engine app — vanilla JS, no build step, no React runtime
-                                 Canvas is a live editor: add/reorder/delete nodes per lane, edit
-                                 title/subtitle/lane/engine and detail fields, DSL tab regenerates live.
-                                 State is in-memory only (no persistence, no backend yet).
+                                 Canvas is a live editor: drag-and-drop reorder nodes within a lane,
+                                 add/delete nodes, edit title/subtitle/lane/engine and detail fields,
+                                 DSL tab regenerates live. State is in-memory only (no backend yet).
   _headers                    ← Cloudflare Pages headers config
+secops/
+  sandbox/                    ← SecOps Triage Workbench (from Sandbox repo, Basyrix-themed)
+    public/index.html           Web UI — sample intake, engine routing, queue, evidence view
+    public/styles.css           Basyrix dark theme
+    public/app.js               Frontend logic
+    engines/                    Pluggable engine registry (localMockEngine, lookyloo, cape, assemblyline)
+    services/                   Engine router, analysis, SOC client, intel enrichment
+    server.js                   Express server
+    infra/                      Azure Bicep + CAPE lab scripts
+    scripts/                    PowerShell deploy/validate/teardown
+    docs/                       Runbooks, integration contract, threat intel blueprint
+  soc-monitor/                ← SOC Monitor / Threat Intel Platform (Basyrix-themed)
+    backend/app/main.py         FastAPI — MISP sync, Torq/Cyble ingest, SQLite/Azure SQL store
+    backend/requirements.txt
+    frontend/src/App.tsx        React 7-tab dashboard (SOC Command, Threat Intel, Vulnerability,
+                                IOC Feed, Workflow Health, Cases, Sandbox)
+    frontend/src/components/    SocMap (2D MapLibre), SocGlobe (3D globe threat map)
+    frontend/src/styles.css     Basyrix dark theme
+    schemas/                    JSON schemas for findings, indicators, workflow results, assets
+    docs/, integrations/,
+    infrastructure/, scripts/
 ```
 
 Deploy the site with `npx wrangler pages deploy website --project-name=basyrix` from the repo root.
@@ -84,8 +105,29 @@ trigger → reason (LLM) → GATE → action → audit
 
 Every action, from any engine, passes through a gate. A workflow that skips the gate before an action node fails to compile. A policy that can't resolve its conditions denies by default. A compliance control with no fresh audit evidence in its evaluation window shows `drift`, not `compliant` — silence is treated as unproven.
 
+## SecOps layer
+
+`secops/` plugs the sandbox and SOC monitor into the Decision Engine as the security execution layer:
+
+```
+secops/sandbox/     → sample intake, IOC extraction, multi-engine triage
+                       engines: localMockEngine (dev), Lookyloo (URLs), CAPE (malware detonation), Assemblyline
+secops/soc-monitor/ → MISP/Torq ingest, threat intel, SOC command, live globe threat map
+                       publishes findings and indicators back into the Decision Engine audit trail
+```
+
+The `sandbox/engines/` registry (`localMockEngine`, `lookyloo`, `cape`, `assemblyline`) is the pluggable execution layer that the Decision Engine DSL references via `engine:` fields on action nodes. SOC Monitor indicators and events feed into the compliance posture via the same `governance.data.*` and `governance.identity.*` policy refs used in the canvas.
+
+Both UIs are Basyrix-themed (dark palette: `--bg:#0A0C10`, `--cyan:#00D9FF`, `--violet:#8B7FFF`).
+
 ## Status
 
-v0 - architecture and interactive prototype complete. `app/` now has a live in-browser workflow editor (Canvas add/edit/reorder/delete, editable Inspector, live DSL). Not yet built: persistence/backend wiring for the app, the adapter auth handshake for external connectors (Power Automate / n8n / Tines), multi-tenant policy inheritance.
+v0 — architecture, interactive prototype, and SecOps layer integrated.
+
+- `app/` — live in-browser workflow editor (drag-and-drop Canvas, editable Inspector, live DSL, Policy-as-Code view, Compliance-as-Code view with drift simulation)
+- `secops/sandbox/` — SOC triage workbench, pluggable sandbox engine registry, Azure CAPE infra
+- `secops/soc-monitor/` — FastAPI threat intel backend, React 7-tab SOC dashboard, 2D/3D globe
+
+Not yet built: backend persistence for `app/`, adapter auth handshake for external connectors (Power Automate / n8n / Tines), multi-tenant policy inheritance, live bridge wiring from SOC Monitor indicators into the Decision Engine gate.
 
 See `spec/00-master-architecture.md` for the full build-status table.

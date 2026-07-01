@@ -1,0 +1,67 @@
+{
+  "gallery": {
+    "resourceGroup": "RG-CAPE-POC-WEU-001",
+    "name": "CAPEGoldImages",
+    "location": "westeurope"
+  },
+  "images": {
+    "capeHost": {
+      "definition": "cape-host",
+      "osType": "Linux",
+      "osState": "Specialized",
+      "hyperVGeneration": "V2",
+      "versions": [
+        {
+          "version": "1.0.3",
+          "capturedDate": "2026-06-30",
+          "sourceVm": "capepoc001-cape-host",
+          "imageId": "/subscriptions/012b9202-c654-4a3d-9a2b-98d2b1bd64cd/resourceGroups/RG-CAPE-POC-WEU-001/providers/Microsoft.Compute/galleries/CAPEGoldImages/images/cape-host/versions/1.0.3",
+          "notes": "Current configured CAPE host capture taken before VM teardown. Browser baseline exclusion tooling installed under /opt/cape-tools, direct browser URL helper uses CAPE exclude_sigs at submission source, custom CAPE browser-content signatures are installed under /opt/CAPEv2/custom/signatures, and snapshot reset helper is installed at /opt/CAPEv2/restore-worker-snapshot.sh."
+        }
+      ]
+    },
+    "capeWorkerWinV1": {
+      "definition": "cape-worker-win-v1",
+      "osType": "Windows",
+      "osState": "Specialized",
+      "hyperVGeneration": "V1",
+      "versions": [
+        {
+          "version": "1.0.3",
+          "capturedDate": "2026-06-30",
+          "sourceVm": "capepoc001-cape-worker-01",
+          "imageId": "/subscriptions/012b9202-c654-4a3d-9a2b-98d2b1bd64cd/resourceGroups/RG-CAPE-POC-WEU-001/providers/Microsoft.Compute/galleries/CAPEGoldImages/images/cape-worker-win-v1/versions/1.0.3",
+          "notes": "Current configured Windows worker capture taken from the snapshot-restored worker before VM teardown. Specialized V1 Windows 10 image."
+        }
+      ]
+    }
+  },
+  "workerSnapshot": {
+    "name": "capepoc001-cape-worker-01-clean-20260630-1223",
+    "id": "/subscriptions/012b9202-c654-4a3d-9a2b-98d2b1bd64cd/resourceGroups/RG-CAPE-POC-WEU-001/providers/Microsoft.Compute/snapshots/capepoc001-cape-worker-01-clean-20260630-1223",
+    "createdUtc": "2026-06-30T11:23:33Z",
+    "sku": "Standard_LRS",
+    "sourceDisk": "capepoc001-cape-worker-01_OsDisk_1_e6ad80d01e2146bd9836dfe4255a8002 (deleted after later captures)",
+    "notes": "Primary reset source for CAPE analysis runs. Each run restores from this snapshot via OS disk swap (see infra/cape/scripts/restore-worker-snapshot.sh). Worker state at capture: CAPE agent init, chrome/browser runtime artifacts removed, python=1 only. This is the active reset path until golden images are rebuilt."
+  },
+  "teardownSnapshots": {
+    "capturedUtc": "2026-06-30T13:44:49Z",
+    "host": {
+      "name": "capepoc001-cape-host-os-20260630-1444",
+      "id": "/subscriptions/012b9202-c654-4a3d-9a2b-98d2b1bd64cd/resourceGroups/RG-CAPE-POC-WEU-001/providers/Microsoft.Compute/snapshots/capepoc001-cape-host-os-20260630-1444",
+      "sku": "Standard_LRS",
+      "sourceDisk": "capepoc001-cape-host_OsDisk_1_02a2392dfee34ae3a4ccdce7f17195be (deleted after capture)"
+    },
+    "worker": {
+      "name": "capepoc001-cape-worker-os-20260630-1444",
+      "id": "/subscriptions/012b9202-c654-4a3d-9a2b-98d2b1bd64cd/resourceGroups/RG-CAPE-POC-WEU-001/providers/Microsoft.Compute/snapshots/capepoc001-cape-worker-os-20260630-1444",
+      "sku": "Standard_LRS",
+      "sourceDisk": "worker-restore-20260630123112 (deleted after capture)"
+    }
+  },
+  "usage": {
+    "workerReset": "Run /opt/CAPEv2/restore-worker-snapshot.sh on the CAPE host. Called automatically by CAPE physical.py stop() in FOG-free mode.",
+    "newWorker": "az vm create -g RG-CAPE-POC-WEU-001 -n <new-worker-name> --specialized --image /subscriptions/012b9202-c654-4a3d-9a2b-98d2b1bd64cd/resourceGroups/RG-CAPE-POC-WEU-001/providers/Microsoft.Compute/galleries/CAPEGoldImages/images/cape-worker-win-v1/versions/1.0.3 --vnet-name <vnet> --subnet <worker-subnet> --private-ip-address <static-ip> --no-public-ip-address",
+    "newHost": "az vm create -g RG-CAPE-POC-WEU-001 -n <new-host-name> --specialized --image /subscriptions/012b9202-c654-4a3d-9a2b-98d2b1bd64cd/resourceGroups/RG-CAPE-POC-WEU-001/providers/Microsoft.Compute/galleries/CAPEGoldImages/images/cape-host/versions/1.0.3 --vnet-name <vnet> --subnet <management-subnet>"
+  }
+}

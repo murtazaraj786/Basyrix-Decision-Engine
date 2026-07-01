@@ -1,0 +1,179 @@
+# SOC Monitor
+
+SOC Monitor is a SOC-focused monitoring, intelligence, and automation platform powered by curated workflow outputs from Torq.
+
+## Architecture Summary
+
+- Torq is the primary SOAR and control plane.
+- Cyble, Fortra, MISP, Microsoft Sentinel, and Microsoft Defender feed into Torq workflows.
+- SOC Monitor consumes curated outputs from Torq, not noisy raw telemetry where avoidable.
+
+## MVP Scope
+
+- Backend API skeleton (FastAPI).
+- Frontend dashboard shell (React + TypeScript + Vite).
+- Core schemas for Torq dashboard event and workflow results.
+- Dashboard endpoints and Torq ingestion endpoints.
+- Test fixtures and CI workflow baseline.
+
+## Quick Start
+
+### Backend
+
+1. Create a Python virtual environment.
+2. Install dependencies:
+   - `pip install -r backend/requirements.txt`
+3. Run API:
+   - `uvicorn app.main:app --reload --app-dir backend`
+
+Or use the one-click script:
+
+- `powershell -ExecutionPolicy Bypass -File .\scripts\dev-backend.ps1`
+
+### Frontend
+
+1. From `frontend`, install dependencies:
+   - `npm install`
+2. Run dev server:
+   - `npm run dev`
+
+Or use the one-click script:
+
+- `powershell -ExecutionPolicy Bypass -File .\scripts\dev-frontend.ps1`
+
+## VS Code Tasks
+
+Use `Terminal -> Run Task` and select one of:
+
+- `SOC: Frontend Dev`
+- `SOC: Backend Dev`
+- `SOC: MISP Up`
+
+## Persistence And Database Configuration
+
+SOC Monitor now supports persistent storage for backend entities (dashboard events, workflow results, indicators).
+
+### Storage backends
+
+- `SOC_STORE_BACKEND=memory`: legacy in-memory behavior (data lost on restart)
+- `SOC_STORE_BACKEND=sql`: persistent SQL database behavior
+
+### Local persistent default
+
+`scripts/dev-backend.ps1` now defaults to SQL persistence with SQLite:
+
+- `SOC_STORE_BACKEND=sql`
+- `SOC_DATABASE_URL=sqlite:///./backend/data/soc_monitor.db`
+
+This means local backend data survives restarts by default.
+
+### Azure SQL (App Service compatible)
+
+For Azure App Service + Azure SQL, configure either:
+
+1. `SOC_DATABASE_URL` as a SQLAlchemy URL (for example using `mssql+pyodbc`), or
+2. `AZURE_SQL_CONNECTIONSTRING` as an ODBC-style SQL Server connection string.
+
+If `AZURE_SQL_CONNECTIONSTRING` is set, the backend automatically converts it to SQLAlchemy format and uses `ODBC Driver 18 for SQL Server`.
+
+Recommended Microsoft Entra auth patterns:
+
+- Local dev: `Authentication=ActiveDirectoryDefault;Encrypt=yes;TrustServerCertificate=no;`
+- App Service managed identity: `Authentication=ActiveDirectoryMSI;Encrypt=yes;TrustServerCertificate=no;`
+
+Example App Service setting:
+
+`AZURE_SQL_CONNECTIONSTRING=Server=tcp:<server>.database.windows.net,1433;Database=<db>;Authentication=ActiveDirectoryMSI;Encrypt=yes;TrustServerCertificate=no;Connection Timeout=30;`
+
+For user-assigned managed identity, include `User Id=<managed-identity-client-id>` and set `AZURE_CLIENT_ID`.
+- `SOC: MISP Down`
+- `SOC: MISP Status`
+
+These call the scripts in `scripts/` and are configured in `.vscode/tasks.json`.
+
+## Local MISP For Testing
+
+This repo now includes a local MISP test stack via Docker Compose.
+
+1. Install Docker Desktop and start Docker.
+2. Start MISP:
+   - `powershell -ExecutionPolicy Bypass -File .\scripts\dev-misp.ps1 -Action up`
+3. Check status:
+   - `powershell -ExecutionPolicy Bypass -File .\scripts\dev-misp.ps1 -Action status`
+4. Open MISP:
+   - `http://localhost:8081`
+5. Seed curated IOC feed into MISP and sync to SOC Monitor backend:
+   - `Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:8000/integrations/misp/seed-curated"`
+   - `Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:8000/integrations/misp/sync?limit=300"`
+6. Import known external threat feeds into MISP, then sync:
+   - `Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:8000/integrations/misp/import-known-feeds?max_per_feed=50"`
+   - `Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:8000/integrations/misp/sync?limit=500"`
+
+Automatic operations:
+
+- Backend scheduler can auto-import and sync every 15 minutes by default.
+- Configure with `SOC_MISP_SCHEDULER_*` environment variables.
+- Indicators older than `SOC_INDICATOR_MAX_AGE_HOURS` are automatically expired from the in-memory store.
+
+Compose file location:
+
+- `infrastructure/docker/misp.compose.yml`
+
+Notes:
+
+- First startup may take a few minutes.
+- Default local login for first run is `admin@admin.test` / `admin`.
+- Container data persists in the named Docker volumes in the compose file.
+- Stop MISP when finished:
+  - `powershell -ExecutionPolicy Bypass -File .\scripts\dev-misp.ps1 -Action down`
+
+## Full Project Containerization
+
+You can now run the full stack (frontend + backend + MISP) via Docker Compose.
+
+Compose file location:
+
+- `infrastructure/docker/fullstack.compose.yml`
+
+Run from repo root:
+
+1. Start full stack:
+   - `docker compose -f infrastructure/docker/fullstack.compose.yml up -d --build`
+2. Check services:
+   - `docker compose -f infrastructure/docker/fullstack.compose.yml ps`
+3. Stop full stack:
+   - `docker compose -f infrastructure/docker/fullstack.compose.yml down`
+
+Default service URLs:
+
+- Frontend: `http://localhost:5173`
+- Backend: `http://localhost:8000`
+- MISP: `http://localhost:8081`
+
+Notes:
+
+- Backend scheduler is disabled by default in this compose setup to avoid failed import loops before a MISP API key is configured.
+- To enable scheduler imports/sync in containers, set `MISP_API_KEY` and `SOC_MISP_SCHEDULER_ENABLED=true` in the backend service environment.
+
+## Initial Endpoints
+
+- `GET /health`
+- `GET /version`
+- `GET /dashboard/summary`
+- `POST /ingest/torq/dashboard-event`
+
+## Current Screenshots
+
+### Frontend Dashboard (Current)
+
+![SOC Monitor frontend dashboard](docs/screenshots/frontend-dashboard-current.png)
+
+### Backend API Docs (Current)
+
+![SOC Monitor backend Swagger UI](docs/screenshots/backend-swagger-current.png)
+
+## Security Notes
+
+- Torq ingest currently supports API key placeholder validation.
+- Use `.env.example` for local configuration defaults.
+- Do not commit real secrets.
