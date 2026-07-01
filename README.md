@@ -24,7 +24,17 @@ policy/
   compliance-as-code.md       ← maps policies to DORA / FCA SYSC / GDPR / PRA controls, drift detection
 builder/
   DecisionEngineBuilder.jsx   ← interactive reference implementation (Canvas / DSL / Policy / Compliance views)
+website/
+  index.html                  ← production marketing site (self-contained, deploy as-is)
+  _headers                    ← Cloudflare Pages headers config
+  favicon.ico, icon-*.png, og-image.png
+app/
+  index.html                  ← production Decision Engine app — vanilla JS, no build step, no React runtime
+  _headers                    ← Cloudflare Pages headers config
 ```
+
+Deploy the site with `npx wrangler pages deploy website --project-name=basyrix` from the repo root.
+Deploy the app with `npx wrangler pages deploy app --project-name=basyrix-decision-engine` from the repo root.
 
 ## Quick Start
 
