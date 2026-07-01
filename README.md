@@ -1,5 +1,9 @@
 # Basyrix Decision Engine
 
+**"AI can execute. Basyrix authorizes."**
+
+v0 architecture for Basyrix's universal orchestration and governance engine - the backbone underneath GovernanceOps, AI Ops, SecOps, DataOps, and FinOps. One DSL, one gate mechanism, one audit trail, shared across all five engines.
+
 Polyglot starter monorepo for decision-engine services.
 
 ## Services
@@ -7,6 +11,20 @@ Polyglot starter monorepo for decision-engine services.
 - `services/node-api`: Node.js + TypeScript (Express)
 - `services/python-api`: Python (FastAPI)
 - `services/dotnet-api`: .NET 8 Minimal API
+
+## Structure
+
+```
+spec/
+  00-master-architecture.md   ← start here — full trace through every layer
+  01-fabric-backbone.md       ← positioning + backbone/cross-engine fabric framing
+  02-workflow-dsl.md          ← the workflow schema every engine compiles decisions into
+policy/
+  policy-as-code.md           ← policy schema, fail-closed default, versioning/rollback
+  compliance-as-code.md       ← maps policies to DORA / FCA SYSC / GDPR / PRA controls, drift detection
+builder/
+  DecisionEngineBuilder.jsx   ← interactive reference implementation (Canvas / DSL / Policy / Compliance views)
+```
 
 ## Quick Start
 
@@ -40,3 +58,21 @@ dotnet run --urls http://localhost:8002
 - Node: `npm test` in `services/node-api`
 - Python: `pytest` in `services/python-api`
 - .NET: `dotnet test` in `services/dotnet-api`
+
+## Core model
+
+```
+trigger → reason (LLM) → GATE → action → audit
+                            │
+                    resolves a Policy-as-Code
+                    policy, fail-closed if
+                    unresolvable
+```
+
+Every action, from any engine, passes through a gate. A workflow that skips the gate before an action node fails to compile. A policy that can't resolve its conditions denies by default. A compliance control with no fresh audit evidence in its evaluation window shows `drift`, not `compliant` — silence is treated as unproven.
+
+## Status
+
+v0 - architecture and interactive prototype complete. Not yet built: the adapter auth handshake for external connectors (Power Automate / n8n / Tines), multi-tenant policy inheritance.
+
+See `spec/00-master-architecture.md` for the full build-status table.
