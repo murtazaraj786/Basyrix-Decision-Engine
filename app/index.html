@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Basyrix — Decision Engine</title>
-<meta name="description" content="Basyrix Decision Engine — the fabric and backbone shared by GovernanceOps, AI Ops, SecOps, DataOps, and FinOps. One DSL, one gate, one audit trail.">
+<meta name="description" content="Basyrix Decision Engine — five independent engines (GovernanceOps, AI Ops, SecOps, DataOps, FinOps), each with its own DSL compiler, policy gate, and audit trail.">
 <meta name="theme-color" content="#0A0C10">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
@@ -141,6 +141,13 @@ const ENGINE_LABEL = {
   governance: "GovernanceOps", ai_ops: "AI Ops", secops: "SecOps", dataops: "DataOps", finops: "FinOps",
 };
 
+// Each engine is a fully independent Cloudflare Worker — own DSL compiler,
+// own policy gate, own D1 audit trail. No shared runtime between them.
+// See services/README.md in the repo for the full split.
+const ENGINE_BACKEND = {
+  governance: "govops-api", ai_ops: "aiops-api", secops: "secops-api", dataops: "dataops-api", finops: "finops-api",
+};
+
 const WORKFLOWS = {
   "wf-001": {
     name: "Suspicious OIDC token reuse → isolate + notify",
@@ -178,6 +185,24 @@ const WORKFLOWS = {
         detail: { log_fields: ["assess_severity.rationale", "policy_check.result", "quarantine_action.status"] } },
     ],
   },
+  "wf-003": {
+    name: "Policy-as-Code change request → review + apply",
+    engine_origin: "governance",
+    nodes: [
+      { id: "trigger", lane: "trigger", title: "governance.policy_change_request", subtitle: "ticket: submitted", engine: "governance",
+        detail: { type: "ticket", source: "governance.policy_change_request", filter: "status: submitted" } },
+      { id: "change_review", lane: "reason", title: "Review change request", subtitle: "approve vs reject", engine: "governance",
+        detail: { prompt: "Assess whether this Policy-as-Code change request should be approved: does the justification match the diff, does it widen or narrow authorization, and does the approver role fit the blast radius?", output: "{ decision: approved|rejected, confidence: float }", rationale_required: true, note: "approver_role is supplied out-of-band, not inferred by the reasoner" } },
+      { id: "policy_check", lane: "gate", title: "policy_change_approval", subtitle: "governance meta-gate", engine: "governance",
+        detail: { policy_ref: "governance.policy_change_approval", on_deny: "escalate", on_allow: "apply_change" } },
+      { id: "apply_change", lane: "action", title: "apply_policy_version", subtitle: "native · governance", engine: "governance",
+        detail: { connector: "native", target: "governance", operation: "apply_policy_version", credential_mode: "thin_proxy", requires_gate: "policy_check" } },
+      { id: "notify_action", lane: "action", title: "governance_notify_flow", subtitle: "adapter · power_automate", engine: "governance",
+        detail: { connector: "adapter", target: "power_automate.governance_notify_flow", operation: "trigger", credential_mode: "thin_proxy", requires_gate: "policy_check" } },
+      { id: "log", lane: "audit", title: "lineage.write", subtitle: "closes the run", engine: "governance",
+        detail: { log_fields: ["change_review.rationale", "policy_check.result", "apply_change.status"] } },
+    ],
+  },
 };
 
 const POLICIES = {
@@ -204,6 +229,18 @@ const POLICIES = {
     review_cycle: "quarterly",
     history: [
       { version: "1.0", change: "Initial residency enforcement policy", date: "2026-04-01" },
+    ],
+  },
+  "governance.policy_change_approval": {
+    version: "1.0",
+    description: "Gates changes to policies themselves — policy edits are not exempt from the fabric they govern. The meta-gate, running on GovOps's own independent engine.",
+    severity: "critical",
+    conditions: ["change_review.decision equals approved", "change_review.approver_role in [Head of GovernanceOps, CISO]"],
+    escalation: "governance-oncall · 60 min SLA",
+    owner: "Head of GovernanceOps",
+    review_cycle: "quarterly",
+    history: [
+      { version: "1.0", change: "Initial policy-change approval meta-gate", date: "2026-07-08" },
     ],
   },
 };
@@ -304,6 +341,7 @@ function render() {
       </div>
       <div class="header-right">
         <div class="origin-pill"><span class="k mono">origin</span><span class="v mono">${ENGINE_LABEL[wf.engine_origin]}</span></div>
+        <div class="origin-pill" title="Independent Cloudflare Worker — own DSL compiler, own gate, own D1 audit trail"><span class="k mono">engine</span><span class="v mono">${ENGINE_BACKEND[wf.engine_origin]}</span></div>
         <a class="nav-link" href="automation.html">${icon("workflow")}Hyper-Automation</a>
         <div class="tabbar">${tabs}</div>
       </div>
@@ -352,8 +390,10 @@ function renderCanvas(wf) {
   }).join("");
 
   const bannerText = state.wfId === "wf-002"
-    ? "This run originates in DataOps and dispatches into a SecOps connector — one gate, one DSL, no bespoke integration between the two engines."
-    : "Every path from a Reason lane into an Action lane must cross a Gate — enforced at parse time, not left to the author.";
+    ? "This run originates in DataOps and dispatches into a SecOps connector — each engine runs its own independent compiler, gate, and D1 audit trail (no shared runtime), so the same invariant is enforced separately in both, not via one shared engine in the middle."
+    : state.wfId === "wf-003"
+    ? "This is the meta-gate: governance.policy_change_approval governs edits to policies themselves, running on GovOps's own independent engine — policy changes are not exempt from the fabric they govern."
+    : `Every path from a Reason lane into an Action lane must cross a Gate — enforced at parse time by ${ENGINE_BACKEND[wf.engine_origin]}'s own compiler, not left to the author.`;
 
   const canvasHtml = `<div class="lanes">
       <div class="lanes-row">${lanesHtml}</div>
@@ -425,7 +465,7 @@ function renderCanvas(wf) {
 
 function renderDsl(wf) {
   const nodesYaml = wf.nodes.map(n => `\n    - ${toYaml(n).split("\n").join("\n      ")}`).join("");
-  const yaml = `workflow:\n  id: ${state.wfId}\n  name: "${wf.name}"\n  engine_origin: ${wf.engine_origin}\n  version: "0.1"\n\n  nodes:${nodesYaml}`;
+  const yaml = `workflow:\n  id: ${state.wfId}\n  name: "${wf.name}"\n  engine_origin: ${wf.engine_origin}\n  runs_on: ${ENGINE_BACKEND[wf.engine_origin]}\n  version: "0.1"\n\n  nodes:${nodesYaml}`;
   return `<div class="view"><pre class="dsl mono">${escapeHtml(yaml)}</pre></div>`;
 }
 
@@ -455,7 +495,7 @@ function renderPolicy() {
     </div>`;
   }).join("");
   return `<div class="view">
-    <div class="inspector-label">Policy library — fail-closed on unresolved conditions</div>
+    <div class="inspector-label">Policy library — fail-closed on unresolved conditions, evaluated by each policy's own engine (see "engine" pill above)</div>
     ${cards}
   </div>`;
 }
@@ -490,13 +530,13 @@ function renderCompliance() {
 
   return `<div class="view">
     <div class="comp-head">
-      <div class="inspector-label" style="margin-bottom:0">Compliance posture — derived from Fabric audit records, not hand-set</div>
+      <div class="inspector-label" style="margin-bottom:0">Compliance posture — derived from each engine's own audit trail, not hand-set. GovOps has no controls mapped yet.</div>
       <span class="mono" style="font-size:10.5px;color:var(--dim)">click a control to simulate evidence going stale</span>
     </div>
     ${rows}
     ${driftBanner}
     <div class="banner" style="margin-top:12px">
-      <span>One policy, multiple controls: <span class="mono" style="color:#C5CAD3">governance.identity.auto_isolate_v2</span> alone services both a DORA and an FCA SYSC control from the same gate check.</span>
+      <span>One policy, multiple controls: <span class="mono" style="color:#C5CAD3">governance.identity.auto_isolate_v2</span> alone services both a DORA and an FCA SYSC control from the same engine's audit trail (secops-api).</span>
     </div>
   </div>`;
 }
