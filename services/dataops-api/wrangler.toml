@@ -1,0 +1,22 @@
+name = "basyrix-dataops-api"
+main = "src/index.ts"
+compatibility_date = "2025-04-01"
+compatibility_flags = ["nodejs_compat"]
+
+[[d1_databases]]
+binding = "AUDIT_DB"
+database_name = "basyrix-dataops-audit"
+database_id = "ac97116d-f34c-4bdf-9229-e6d7b8af3c9b"
+
+[ai]
+binding = "AI"
+
+[vars]
+BASYRIX_LLM_PROVIDER = "workers_ai"
+BASYRIX_LLM_MODEL = "@cf/meta/llama-3.1-8b-instruct-fast"
+BASYRIX_REASONER_MODE = "auto"
+
+# Secrets (set via `wrangler secret put <NAME>`, not committed here):
+#   BASYRIX_LLM_BASE_URL, BASYRIX_LLM_API_KEY       — self_hosted provider
+#   AZURE_FOUNDRY_ENDPOINT, AZURE_FOUNDRY_API_KEY   — azure_foundry provider
+#   AZURE_FOUNDRY_API_VERSION                       — optional, defaults to 2024-05-01-preview
