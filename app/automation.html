@@ -1,0 +1,860 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Basyrix Hyper-Automation</title>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#0A0C10;--surface:#0F1117;--surface2:#161B26;--surface3:#1E2433;
+  --border:#1E2D40;--cyan:#00D9FF;--violet:#8B7FFF;--green:#10B981;
+  --amber:#F59E0B;--red:#EF4444;--text:#E2E8F0;--muted:#64748B;--dim:#94A3B8
+}
+html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:13px}
+#app{display:grid;grid-template-rows:48px 1fr 190px;height:100vh}
+
+/* ── Header ── */
+.hdr{display:flex;align-items:center;gap:12px;padding:0 16px;background:var(--surface);border-bottom:1px solid var(--border)}
+.logo{display:flex;align-items:center;gap:8px;font-weight:700;font-size:14px;color:var(--cyan);letter-spacing:-.02em;flex-shrink:0}
+.wf-name{flex:1;display:flex;align-items:center;gap:8px}
+.wf-name input{background:transparent;border:none;color:var(--text);font-size:14px;font-weight:600;outline:none;padding:4px 8px;border-radius:4px;transition:background .15s;min-width:180px}
+.wf-name input:hover,.wf-name input:focus{background:var(--surface3)}
+.nav-link{font-size:11px;color:var(--muted);text-decoration:none;padding:4px 8px;border-radius:4px;transition:all .12s}
+.nav-link:hover{color:var(--cyan);background:var(--surface3)}
+.hdr-actions{display:flex;gap:6px}
+.btn{display:inline-flex;align-items:center;gap:5px;padding:6px 12px;border-radius:6px;border:none;font-size:12px;font-weight:600;cursor:pointer;transition:all .15s;white-space:nowrap}
+.btn-primary{background:var(--cyan);color:#000}
+.btn-primary:hover{background:#00B8D9}
+.btn-ghost{background:transparent;color:var(--dim);border:1px solid var(--border)}
+.btn-ghost:hover{background:var(--surface2);color:var(--text)}
+.btn-violet{background:var(--violet);color:#fff}
+.btn-violet:hover{background:#7A6FEE}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.sdot{width:7px;height:7px;border-radius:50%;flex-shrink:0}
+.sdot-idle{background:var(--muted)}
+.sdot-run{background:var(--violet);animation:blink 1s ease-in-out infinite}
+.sdot-ok{background:var(--green)}
+.sdot-err{background:var(--red)}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
+
+/* ── Workspace ── */
+.workspace{display:grid;grid-template-columns:220px 1fr 280px;overflow:hidden}
+
+/* ── Palette ── */
+.palette{background:var(--surface);border-right:1px solid var(--border);overflow-y:auto;padding:10px 6px}
+.pal-section{margin-bottom:14px}
+.pal-label{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);padding:0 8px;margin-bottom:6px}
+.pal-item{display:flex;align-items:center;gap:9px;padding:7px 9px;border-radius:6px;cursor:pointer;transition:background .12s;user-select:none}
+.pal-item:hover{background:var(--surface2)}
+.pal-ico{width:28px;height:28px;border-radius:6px;display:flex;align-items:center;justify-content:center;flex-shrink:0;font-size:13px}
+.pal-info{flex:1;min-width:0}
+.pal-name{font-size:12px;font-weight:500;color:var(--text)}
+.pal-desc{font-size:10px;color:var(--muted);margin-top:1px}
+
+/* ── Canvas ── */
+.canvas-wrap{overflow:auto;padding:28px 24px;background:var(--bg);position:relative}
+.canvas{min-height:100%;display:flex;flex-direction:column;align-items:center}
+.connector{width:2px;height:28px;background:var(--border);margin:0 auto;position:relative}
+.connector::after{content:'';position:absolute;bottom:-5px;left:50%;transform:translateX(-50%);border-left:5px solid transparent;border-right:5px solid transparent;border-top:6px solid var(--border)}
+.add-btn{width:26px;height:26px;border-radius:50%;background:var(--surface3);border:2px solid var(--border);color:var(--muted);font-size:15px;display:flex;align-items:center;justify-content:center;cursor:pointer;transition:all .15s;margin:3px auto}
+.add-btn:hover{background:var(--surface2);border-color:var(--cyan);color:var(--cyan)}
+
+/* ── Trigger node ── */
+.trig-node{width:380px;background:linear-gradient(135deg,#0F1A2E 0%,var(--surface) 100%);border:1.5px solid #00D9FF33;border-radius:10px;overflow:hidden;cursor:pointer;transition:border-color .15s}
+.trig-node:hover{border-color:var(--cyan)}
+.trig-node.sel{border-color:var(--cyan);box-shadow:0 0 0 1px #00D9FF22}
+.trig-hdr{display:flex;align-items:center;gap:10px;padding:10px 12px}
+.trig-badge{font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.1em;color:var(--cyan);background:#00D9FF11;padding:2px 6px;border-radius:3px}
+
+/* ── Step node ── */
+.step-node{width:380px;background:var(--surface);border:1.5px solid var(--border);border-radius:10px;overflow:hidden;cursor:pointer;transition:border-color .15s,box-shadow .15s;position:relative}
+.step-node:hover{border-color:var(--surface3)}
+.step-node.sel{border-color:var(--cyan);box-shadow:0 0 0 1px #00D9FF1A}
+.step-node.s-run{border-color:var(--violet);box-shadow:0 0 14px #8B7FFF33;animation:pulse-ring 1.5s ease-out infinite}
+.step-node.s-ok{border-color:var(--green)}
+.step-node.s-err{border-color:var(--red)}
+@keyframes pulse-ring{0%{box-shadow:0 0 0 0 #8B7FFF44}70%{box-shadow:0 0 0 10px transparent}100%{box-shadow:0 0 0 0 transparent}}
+.step-hdr{display:flex;align-items:center;gap:10px;padding:10px 12px}
+.step-ico{width:32px;height:32px;border-radius:7px;display:flex;align-items:center;justify-content:center;font-size:15px;flex-shrink:0}
+.step-info{flex:1;min-width:0}
+.step-name{font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.step-type{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+.step-acts{display:flex;gap:3px;opacity:0;transition:opacity .12s}
+.step-node:hover .step-acts,.step-node.sel .step-acts{opacity:1}
+.trig-node .step-acts{opacity:0;transition:opacity .12s}
+.trig-node:hover .step-acts,.trig-node.sel .step-acts{opacity:1}
+.act-btn{width:24px;height:24px;border-radius:4px;background:transparent;border:none;color:var(--muted);display:flex;align-items:center;justify-content:center;cursor:pointer;transition:all .12s;font-size:12px}
+.act-btn:hover{background:var(--surface3);color:var(--text)}
+.act-btn.del:hover{background:#EF444420;color:var(--red)}
+.step-summary{padding:5px 12px 9px;font-size:11px;color:var(--muted);border-top:1px solid var(--border);display:flex;gap:8px;flex-wrap:wrap}
+.tag{display:inline-flex;align-items:center;background:var(--surface2);color:var(--dim);padding:2px 7px;border-radius:4px;font-size:10px;font-family:'SF Mono','Fira Code',monospace}
+
+/* ── Condition branches ── */
+.cond-wrap{width:100%;display:flex;flex-direction:column;align-items:center}
+.branches{display:flex;align-items:flex-start;justify-content:center;gap:0;width:100%}
+.branch{display:flex;flex-direction:column;align-items:center;min-width:420px;padding:0 16px;position:relative}
+.branch-lbl{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;padding:3px 10px;border-radius:10px;margin-bottom:6px}
+.br-t .branch-lbl{color:var(--green);background:#10B98112}
+.br-f .branch-lbl{color:var(--red);background:#EF444412}
+.branch-sep{width:1px;background:var(--border);min-height:60px;margin-top:28px}
+.merge-line{height:2px;background:var(--border);width:100%}
+
+/* ── Inspector ── */
+.inspector{background:var(--surface);border-left:1px solid var(--border);overflow-y:auto;display:flex;flex-direction:column}
+.insp-hdr{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--border);position:sticky;top:0;background:var(--surface);z-index:5}
+.insp-title{font-size:13px;font-weight:700}
+.insp-body{padding:14px;flex:1}
+.insp-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:48px 20px;color:var(--muted);text-align:center;height:100%}
+.fg{margin-bottom:13px}
+.fl{display:block;font-size:10px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;margin-bottom:4px}
+.fi,.fsel,.fta{width:100%;padding:7px 10px;background:var(--surface2);border:1px solid var(--border);border-radius:6px;color:var(--text);font-size:12px;outline:none;transition:border-color .15s;font-family:inherit}
+.fi:focus,.fsel:focus,.fta:focus{border-color:var(--cyan)}
+.fta{resize:vertical;min-height:68px;font-family:'SF Mono','Fira Code',monospace;font-size:11px}
+.fsel{cursor:pointer;appearance:none}
+
+/* ── Bottom panel ── */
+.btm{background:var(--surface);border-top:1px solid var(--border);display:flex;flex-direction:column}
+.ptabs{display:flex;border-bottom:1px solid var(--border)}
+.ptab{padding:7px 15px;font-size:11px;font-weight:600;color:var(--muted);cursor:pointer;border-bottom:2px solid transparent;transition:all .12s;text-transform:uppercase;letter-spacing:.06em}
+.ptab.on{color:var(--cyan);border-bottom-color:var(--cyan)}
+.ptab:hover:not(.on){color:var(--text)}
+.pbody{flex:1;overflow:auto}
+.dsl-out{margin:0;padding:10px 16px;background:transparent;color:#A8C7FA;font-family:'SF Mono','Fira Code',monospace;font-size:11px;line-height:1.6;white-space:pre;overflow-x:auto}
+.run-log{padding:6px;display:flex;flex-direction:column;gap:3px}
+.log-e{display:flex;align-items:flex-start;gap:10px;padding:5px 8px;border-radius:4px;font-size:11px}
+.log-e.info{color:var(--dim)}
+.log-e.ok{color:var(--green);background:#10B98108}
+.log-e.run{color:var(--violet);background:#8B7FFF08}
+.log-e.err{color:var(--red);background:#EF444408}
+.lt{font-family:'SF Mono',monospace;font-size:10px;color:var(--muted);flex-shrink:0;padding-top:1px}
+.lm{flex:1}
+.eng-panel{padding:12px 14px}
+.eng-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin-top:8px}
+.eng-card{background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:9px;text-align:center;cursor:pointer;transition:all .15s}
+.eng-card:hover{border-color:var(--violet);background:var(--surface3)}
+.eng-card.connected{border-color:#10B98130}
+.eng-logo{font-size:18px;margin-bottom:3px}
+.eng-name{font-size:11px;font-weight:600}
+.eng-stat{font-size:9px;color:var(--muted);margin-top:2px}
+.eng-stat.ok{color:var(--green)}
+
+/* ── Empty canvas ── */
+.empty-cv{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:80px 40px;color:var(--muted);text-align:center}
+.empty-cv-ico{font-size:44px;opacity:.25}
+
+/* ── Modal ── */
+.modal-ov{position:fixed;inset:0;z-index:200;background:#000A;display:flex;align-items:center;justify-content:center}
+.modal{background:var(--surface2);border:1px solid var(--border);border-radius:12px;width:460px;max-height:80vh;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 20px 60px #00000060}
+.modal-hdr{display:flex;align-items:center;justify-content:space-between;padding:14px 18px;border-bottom:1px solid var(--border)}
+.modal-title{font-size:14px;font-weight:700}
+.modal-body{padding:14px 18px;overflow-y:auto;flex:1}
+.modal-ftr{padding:10px 18px;border-top:1px solid var(--border);display:flex;gap:8px;justify-content:flex-end}
+.type-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:7px}
+.type-opt{display:flex;align-items:center;gap:9px;padding:9px;border-radius:7px;cursor:pointer;border:1.5px solid var(--border);background:var(--surface);transition:all .12s}
+.type-opt:hover{border-color:var(--cyan);background:var(--surface3)}
+.type-opt.sel{border-color:var(--cyan);background:#00D9FF09}
+
+::-webkit-scrollbar{width:5px;height:5px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:var(--surface3);border-radius:3px}
+</style>
+</head>
+<body>
+<div id="app">
+
+<!-- Header -->
+<header class="hdr">
+  <div class="logo">
+    <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
+      <rect width="20" height="20" rx="5" fill="#00D9FF" opacity=".12"/>
+      <path d="M10 3L17 7V13L10 17L3 13V7L10 3Z" stroke="#00D9FF" stroke-width="1.5" fill="none"/>
+      <circle cx="10" cy="10" r="2" fill="#00D9FF"/>
+    </svg>
+    Hyper-Automation
+  </div>
+  <div class="wf-name">
+    <input type="text" id="wf-name-input" value="New Workflow" spellcheck="false"/>
+    <div class="sdot sdot-idle" id="sdot"></div>
+  </div>
+  <a class="nav-link" href="index.html">← Decision Engine</a>
+  <div class="hdr-actions">
+    <button class="btn btn-ghost" onclick="loadExample()">Load Example</button>
+    <button class="btn btn-ghost" onclick="doExport()">Export JSON</button>
+    <button class="btn btn-ghost" onclick="doImport()">Import</button>
+    <button class="btn btn-violet" id="sim-btn" onclick="simulate()">&#9654; Simulate</button>
+  </div>
+</header>
+
+<!-- Workspace -->
+<div class="workspace">
+
+  <!-- Palette -->
+  <aside class="palette">
+    <div class="pal-section">
+      <div class="pal-label">Triggers</div>
+      <div class="pal-item" onclick="setTrigger('webhook')">
+        <div class="pal-ico" style="background:#00D9FF14;color:#00D9FF">&#9889;</div>
+        <div class="pal-info"><div class="pal-name">Webhook</div><div class="pal-desc">HTTP endpoint</div></div>
+      </div>
+      <div class="pal-item" onclick="setTrigger('schedule')">
+        <div class="pal-ico" style="background:#8B7FFF14;color:#8B7FFF">&#128336;</div>
+        <div class="pal-info"><div class="pal-name">Schedule</div><div class="pal-desc">Cron / interval</div></div>
+      </div>
+      <div class="pal-item" onclick="setTrigger('event')">
+        <div class="pal-ico" style="background:#F59E0B14;color:#F59E0B">&#128276;</div>
+        <div class="pal-info"><div class="pal-name">Platform Event</div><div class="pal-desc">Alert, incident, change</div></div>
+      </div>
+      <div class="pal-item" onclick="setTrigger('manual')">
+        <div class="pal-ico" style="background:#10B98114;color:#10B981">&#9654;</div>
+        <div class="pal-info"><div class="pal-name">Manual</div><div class="pal-desc">On-demand run</div></div>
+      </div>
+    </div>
+    <div class="pal-section">
+      <div class="pal-label">Actions</div>
+      <div class="pal-item" onclick="quickAdd('http')">
+        <div class="pal-ico" style="background:#00D9FF14;color:#00D9FF">&#127758;</div>
+        <div class="pal-info"><div class="pal-name">HTTP Request</div><div class="pal-desc">Call any REST API</div></div>
+      </div>
+      <div class="pal-item" onclick="quickAdd('gate')">
+        <div class="pal-ico" style="background:#EF444414;color:#EF4444">&#128737;</div>
+        <div class="pal-info"><div class="pal-name">Gate Check</div><div class="pal-desc">Basyrix policy gate</div></div>
+      </div>
+      <div class="pal-item" onclick="quickAdd('condition')">
+        <div class="pal-ico" style="background:#F59E0B14;color:#F59E0B">&#8918;</div>
+        <div class="pal-info"><div class="pal-name">Condition</div><div class="pal-desc">Branch on expression</div></div>
+      </div>
+      <div class="pal-item" onclick="quickAdd('ai_analyze')">
+        <div class="pal-ico" style="background:#8B7FFF14;color:#8B7FFF">&#10022;</div>
+        <div class="pal-info"><div class="pal-name">AI Analyze</div><div class="pal-desc">LLM reasoning step</div></div>
+      </div>
+      <div class="pal-item" onclick="quickAdd('engine_call')">
+        <div class="pal-ico" style="background:#00D9FF0D;color:#00D9FF">&#9881;</div>
+        <div class="pal-info"><div class="pal-name">Engine Call</div><div class="pal-desc">Torq / Logic Apps / n8n</div></div>
+      </div>
+      <div class="pal-item" onclick="quickAdd('transform')">
+        <div class="pal-ico" style="background:#10B98114;color:#10B981">&#8635;</div>
+        <div class="pal-info"><div class="pal-name">Transform</div><div class="pal-desc">Map / reshape data</div></div>
+      </div>
+      <div class="pal-item" onclick="quickAdd('notify')">
+        <div class="pal-ico" style="background:#8B7FFF14;color:#8B7FFF">&#128232;</div>
+        <div class="pal-info"><div class="pal-name">Notify</div><div class="pal-desc">Slack / Teams / email</div></div>
+      </div>
+      <div class="pal-item" onclick="quickAdd('set_variable')">
+        <div class="pal-ico" style="background:#64748B14;color:#94A3B8">$</div>
+        <div class="pal-info"><div class="pal-name">Set Variable</div><div class="pal-desc">Store a value</div></div>
+      </div>
+      <div class="pal-item" onclick="quickAdd('delay')">
+        <div class="pal-ico" style="background:#64748B14;color:#94A3B8">&#9202;</div>
+        <div class="pal-info"><div class="pal-name">Delay</div><div class="pal-desc">Wait / throttle</div></div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Canvas -->
+  <main class="canvas-wrap">
+    <div class="canvas" id="canvas"></div>
+  </main>
+
+  <!-- Inspector -->
+  <aside class="inspector">
+    <div class="insp-hdr">
+      <span class="insp-title">Inspector</span>
+    </div>
+    <div class="insp-body" id="insp-body">
+      <div class="insp-empty">
+        <div style="font-size:30px;opacity:.25">&#8855;</div>
+        <div style="font-size:13px;font-weight:600;color:var(--dim)">Nothing selected</div>
+        <div style="font-size:11px">Click a step to configure it</div>
+      </div>
+    </div>
+  </aside>
+</div>
+
+<!-- Bottom panel -->
+<div class="btm">
+  <div class="ptabs">
+    <div class="ptab on" id="tab-dsl-btn" onclick="switchTab('dsl',this)">DSL Output</div>
+    <div class="ptab" id="tab-log-btn" onclick="switchTab('log',this)">Run Log</div>
+    <div class="ptab" id="tab-eng-btn" onclick="switchTab('eng',this)">Engines</div>
+  </div>
+  <div class="pbody">
+    <div id="pane-dsl"><pre class="dsl-out" id="dsl-out">Add a trigger to begin.</pre></div>
+    <div id="pane-log" style="display:none"><div class="run-log" id="run-log"><div class="log-e info"><span class="lt">--:--:--</span><span class="lm">No simulation run yet.</span></div></div></div>
+    <div id="pane-eng" style="display:none">
+      <div class="eng-panel">
+        <div style="font-size:11px;color:var(--muted)">Engine adapters — Engine Call steps dispatch through these connectors.</div>
+        <div class="eng-grid" id="eng-grid"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal -->
+<div class="modal-ov" id="modal" style="display:none" onclick="maybeCloseModal(event)">
+  <div class="modal" onclick="event.stopPropagation()">
+    <div class="modal-hdr">
+      <span class="modal-title" id="modal-title">Add Step</span>
+      <button class="act-btn" onclick="closeModal()">&#10005;</button>
+    </div>
+    <div class="modal-body" id="modal-body"></div>
+    <div class="modal-ftr">
+      <button class="btn btn-ghost" onclick="closeModal()">Cancel</button>
+      <button class="btn btn-primary" id="modal-ok" onclick="">Add Step</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ── Constants ──────────────────────────────────────────────────────────────
+const TYPES = {
+  http:        {label:'HTTP Request',  ico:'&#127758;', color:'#00D9FF', bg:'#00D9FF14'},
+  gate:        {label:'Gate Check',    ico:'&#128737;', color:'#EF4444', bg:'#EF444414'},
+  condition:   {label:'Condition',     ico:'&#8918;',   color:'#F59E0B', bg:'#F59E0B14'},
+  ai_analyze:  {label:'AI Analyze',    ico:'&#10022;',  color:'#8B7FFF', bg:'#8B7FFF14'},
+  engine_call: {label:'Engine Call',   ico:'&#9881;',   color:'#00D9FF', bg:'#00D9FF0D'},
+  transform:   {label:'Transform',     ico:'&#8635;',   color:'#10B981', bg:'#10B98114'},
+  notify:      {label:'Notify',        ico:'&#128232;', color:'#8B7FFF', bg:'#8B7FFF14'},
+  set_variable:{label:'Set Variable',  ico:'$',         color:'#94A3B8', bg:'#64748B14'},
+  delay:       {label:'Delay',         ico:'&#9202;',   color:'#94A3B8', bg:'#64748B14'},
+};
+const TRIGS = {
+  webhook:  {label:'Webhook Trigger',  ico:'&#9889;',   color:'#00D9FF'},
+  schedule: {label:'Schedule',         ico:'&#128336;', color:'#8B7FFF'},
+  event:    {label:'Platform Event',   ico:'&#128276;', color:'#F59E0B'},
+  manual:   {label:'Manual Trigger',   ico:'&#9654;',   color:'#10B981'},
+};
+const ENGINES = [
+  {id:'torq',          name:'Torq',           ico:'&#9889;',   st:'connected'},
+  {id:'power_automate',name:'Power Automate', ico:'&#9881;',   st:'disconnected'},
+  {id:'logic_apps',    name:'Logic Apps',     ico:'&#128311;', st:'disconnected'},
+  {id:'n8n',           name:'n8n',            ico:'&#128279;', st:'disconnected'},
+  {id:'tines',         name:'Tines',          ico:'&#128274;', st:'disconnected'},
+  {id:'pagerduty',     name:'PagerDuty',      ico:'&#128680;', st:'disconnected'},
+];
+
+// ── State ──────────────────────────────────────────────────────────────────
+const S = {
+  wf: {id:uid(), name:'New Workflow', version:'1.0', trigger:null, steps:[]},
+  sel: null,
+  running: false,
+  log: [],
+};
+
+function uid() { return 'step-' + Math.random().toString(36).slice(2,9); }
+
+// ── Default configs ────────────────────────────────────────────────────────
+function defCfg(t) {
+  const m = {
+    http:         {method:'GET', url:'https://api.example.com/resource', headers:'{}', body:''},
+    gate:         {policy_ref:'governance.security.default', context:'{{trigger.payload}}', fail_action:'deny'},
+    condition:    {expression:'{{steps.previous.status}} == "success"', true_label:'True', false_label:'False'},
+    ai_analyze:   {model:'claude-sonnet-5', system_prompt:'You are a security analyst.', user_prompt:'{{trigger.payload}}', output_key:'ai_result'},
+    engine_call:  {engine:'torq', workflow_id:'', inputs:'{}'},
+    transform:    {engine:'jmespath', expression:'data.items[*].id', output_key:'result'},
+    notify:       {channel:'slack', message:'Workflow: {{workflow.name}} completed', webhook_url:''},
+    set_variable: {name:'my_var', value:'{{trigger.payload.id}}'},
+    delay:        {duration:5, unit:'seconds'},
+  };
+  return m[t] || {};
+}
+function defTrigCfg(t) {
+  const m = {
+    webhook:  {path:'/webhook/'+uid().replace('step-',''), method:'POST', auth:'hmac_sha256'},
+    schedule: {cron:'0 9 * * 1-5', timezone:'UTC'},
+    event:    {event_type:'alert.created', source:'basyrix.*', filter:''},
+    manual:   {description:'Run with optional payload'},
+  };
+  return m[t] || {};
+}
+
+// ── Render ─────────────────────────────────────────────────────────────────
+function render() {
+  const cv = document.getElementById('canvas');
+  const wf = S.wf;
+  if (!wf.trigger && !wf.steps.length) {
+    cv.innerHTML = `<div class="empty-cv"><div class="empty-cv-ico">&#9889;</div><div style="font-size:15px;font-weight:700;color:var(--dim)">Start with a trigger</div><div style="font-size:12px">Choose a trigger from the left panel, then add action steps.</div></div>`;
+    updateDSL(); renderEngines(); return;
+  }
+  let h = '';
+  if (wf.trigger) h += renderTrig(wf.trigger);
+  if (wf.trigger || wf.steps.length) { h += addBtn(null); h += renderSteps(wf.steps, null); }
+  cv.innerHTML = h;
+  updateDSL(); renderEngines();
+}
+
+function renderTrig(t) {
+  const d = TRIGS[t.type] || {};
+  const sel = S.sel === '__trig__' ? ' sel' : '';
+  return `<div class="trig-node${sel}" onclick="pick('__trig__')">
+    <div class="trig-hdr">
+      <div class="step-ico" style="background:${d.color}14;color:${d.color}">${d.ico}</div>
+      <div class="step-info">
+        <div class="step-name">${x(t.name||d.label)}</div>
+        <div class="step-type"><span class="trig-badge">TRIGGER</span> ${d.label}</div>
+      </div>
+      <div class="step-acts">
+        <button class="act-btn del" onclick="event.stopPropagation();removeTrig()" title="Remove">&#10005;</button>
+      </div>
+    </div>
+    <div class="step-summary">${trigSum(t)}</div>
+  </div>`;
+}
+
+function renderSteps(steps, _parent) {
+  return steps.map(s => renderStep(s)).join('');
+}
+
+function renderStep(s) {
+  if (s.type === 'condition') return renderCond(s);
+  const d = TYPES[s.type] || {};
+  const sel = S.sel === s.id ? ' sel' : '';
+  const sc = s._s ? ` s-${s._s}` : '';
+  return `<div class="step-node${sel}${sc}" id="${s.id}" onclick="pick('${s.id}')">
+    <div class="step-hdr">
+      <div class="step-ico" style="background:${d.bg};color:${d.color}">${d.ico}</div>
+      <div class="step-info">
+        <div class="step-name">${x(s.name)}</div>
+        <div class="step-type">${d.label}</div>
+      </div>
+      <div class="step-acts">
+        <button class="act-btn" onclick="event.stopPropagation();mv('${s.id}',-1)" title="Up">&#8593;</button>
+        <button class="act-btn" onclick="event.stopPropagation();mv('${s.id}',1)" title="Down">&#8595;</button>
+        <button class="act-btn del" onclick="event.stopPropagation();rm('${s.id}')" title="Delete">&#10005;</button>
+      </div>
+    </div>
+    <div class="step-summary">${stepSum(s)}</div>
+  </div>${addBtn(s.id)}`;
+}
+
+function renderCond(s) {
+  const d = TYPES.condition;
+  const sel = S.sel === s.id ? ' sel' : '';
+  const sc = s._s ? ` s-${s._s}` : '';
+  const tb = s.branches?.true || [];
+  const fb = s.branches?.false || [];
+  return `<div class="step-node${sel}${sc}" id="${s.id}" style="width:380px" onclick="pick('${s.id}')">
+    <div class="step-hdr">
+      <div class="step-ico" style="background:${d.bg};color:${d.color}">${d.ico}</div>
+      <div class="step-info">
+        <div class="step-name">${x(s.name)}</div>
+        <div class="step-type">${d.label}</div>
+      </div>
+      <div class="step-acts">
+        <button class="act-btn del" onclick="event.stopPropagation();rm('${s.id}')" title="Delete">&#10005;</button>
+      </div>
+    </div>
+    <div class="step-summary"><span class="tag">${x(s.config.expression||'expression')}</span></div>
+  </div>
+  <div class="branches">
+    <div class="branch br-t">
+      <div style="height:28px;width:2px;background:var(--border);margin:0 auto"></div>
+      <div class="branch-lbl">&#10003; ${x(s.config.true_label||'True')}</div>
+      ${tb.map(renderStep).join('')}
+      <button class="add-btn" onclick="event.stopPropagation();addInBranch('${s.id}','true')" title="Add step">+</button>
+    </div>
+    <div class="branch-sep"></div>
+    <div class="branch br-f">
+      <div style="height:28px;width:2px;background:var(--border);margin:0 auto"></div>
+      <div class="branch-lbl">&#10007; ${x(s.config.false_label||'False')}</div>
+      ${fb.map(renderStep).join('')}
+      <button class="add-btn" onclick="event.stopPropagation();addInBranch('${s.id}','false')" title="Add step">+</button>
+    </div>
+  </div>
+  <div class="merge-line"></div>
+  ${addBtn(s.id)}`;
+}
+
+function addBtn(after) {
+  const enc = JSON.stringify(after);
+  return `<div class="connector"></div><button class="add-btn" onclick="showModal(${enc})" title="Add step here">+</button><div style="height:6px"></div>`;
+}
+
+function trigSum(t) {
+  const c = t.config || {};
+  if (t.type==='webhook') return `<span class="tag">${c.method||'POST'} ${c.path||'/webhook'}</span><span class="tag">auth: ${c.auth||'hmac'}</span>`;
+  if (t.type==='schedule') return `<span class="tag">${c.cron||'* * * * *'}</span><span class="tag">${c.timezone||'UTC'}</span>`;
+  if (t.type==='event') return `<span class="tag">${c.event_type||'alert.*'}</span><span class="tag">src: ${c.source||'*'}</span>`;
+  return `<span class="tag">manual</span>`;
+}
+
+function stepSum(s) {
+  const c = s.config || {};
+  switch(s.type) {
+    case 'http': return `<span class="tag">${c.method||'GET'}</span><span class="tag">${(c.url||'').slice(0,40)}${(c.url||'').length>40?'…':''}</span>`;
+    case 'gate': return `<span class="tag">policy: ${c.policy_ref||'default'}</span><span class="tag">on-fail: ${c.fail_action||'deny'}</span>`;
+    case 'ai_analyze': return `<span class="tag">${c.model||'claude-sonnet-5'}</span><span class="tag">→ ${c.output_key||'ai_result'}</span>`;
+    case 'engine_call': return `<span class="tag">engine: ${c.engine||'torq'}</span>${c.workflow_id?`<span class="tag">${c.workflow_id}</span>`:''}`;
+    case 'transform': return `<span class="tag">${c.engine||'jmespath'}</span><span class="tag">→ ${c.output_key||'result'}</span>`;
+    case 'notify': return `<span class="tag">${c.channel||'slack'}</span>`;
+    case 'set_variable': return `<span class="tag">$${c.name||'var'} = ${(c.value||'').slice(0,22)}</span>`;
+    case 'delay': return `<span class="tag">wait ${c.duration||5} ${c.unit||'seconds'}</span>`;
+    default: return '';
+  }
+}
+
+// ── Inspector ──────────────────────────────────────────────────────────────
+function pick(id) {
+  S.sel = id; renderInsp(); render();
+}
+
+function renderInsp() {
+  const b = document.getElementById('insp-body');
+  if (!S.sel) { b.innerHTML = `<div class="insp-empty"><div style="font-size:30px;opacity:.25">&#8855;</div><div style="font-size:13px;font-weight:600;color:var(--dim)">Nothing selected</div><div style="font-size:11px">Click a step to configure</div></div>`; return; }
+  if (S.sel === '__trig__') { b.innerHTML = inspTrig(S.wf.trigger); return; }
+  const s = find(S.sel); if (!s) return;
+  b.innerHTML = inspStep(s);
+}
+
+function fld(label, input) { return `<div class="fg"><label class="fl">${label}</label>${input}</div>`; }
+function inp(key, val, path) { return `<input class="fi" value="${x(val)}" oninput="upCfg('${path}','${key}',this.value)"/>`; }
+function ta(key, val, path) { return `<textarea class="fta" oninput="upCfg('${path}','${key}',this.value)">${x(val)}</textarea>`; }
+function sel(key, val, opts, path) { return `<select class="fsel" onchange="upCfg('${path}','${key}',this.value)">${opts.map(o=>`<option${val===o?' selected':''}>${o}</option>`).join('')}</select>`; }
+
+function inspTrig(t) {
+  const d = TRIGS[t.type]||{}; const c = t.config||{};
+  let f = fld('Name', `<input class="fi" value="${x(t.name||d.label)}" oninput="upTrig('name',this.value)"/>`);
+  if (t.type==='webhook') {
+    f += fld('Path', `<input class="fi" value="${x(c.path||'')}" oninput="upTrigCfg('path',this.value)"/>`);
+    f += fld('Method', `<select class="fsel" onchange="upTrigCfg('method',this.value)">${['POST','GET','PUT','PATCH'].map(m=>`<option${c.method===m?' selected':''}>${m}</option>`).join('')}</select>`);
+    f += fld('Auth', `<select class="fsel" onchange="upTrigCfg('auth',this.value)">${['hmac_sha256','bearer','api_key','none'].map(a=>`<option${c.auth===a?' selected':''}>${a}</option>`).join('')}</select>`);
+  } else if (t.type==='schedule') {
+    f += fld('Cron', `<input class="fi" value="${x(c.cron||'')}" oninput="upTrigCfg('cron',this.value)" placeholder="0 9 * * 1-5"/>`);
+    f += fld('Timezone', `<input class="fi" value="${x(c.timezone||'UTC')}" oninput="upTrigCfg('timezone',this.value)"/>`);
+  } else if (t.type==='event') {
+    f += fld('Event Type', `<select class="fsel" onchange="upTrigCfg('event_type',this.value)">${['alert.created','alert.updated','incident.created','finding.created','change.approved','change.rejected'].map(e=>`<option${c.event_type===e?' selected':''}>${e}</option>`).join('')}</select>`);
+    f += fld('Source Pattern', `<input class="fi" value="${x(c.source||'')}" oninput="upTrigCfg('source',this.value)" placeholder="basyrix.*"/>`);
+    f += fld('Filter', `<input class="fi" value="${x(c.filter||'')}" oninput="upTrigCfg('filter',this.value)" placeholder='payload.severity == "critical"'/>`);
+  }
+  return `<div style="display:flex;align-items:center;gap:8px;margin-bottom:14px;padding:9px;background:var(--surface2);border-radius:7px"><span style="font-size:18px">${d.ico}</span><div><div style="font-size:12px;font-weight:700;color:${d.color}">${d.label}</div><div style="font-size:10px;color:var(--muted)">Trigger</div></div></div>${f}`;
+}
+
+function inspStep(s) {
+  const d = TYPES[s.type]||{}; const c = s.config||{};
+  let f = fld('Step Name', `<input class="fi" value="${x(s.name)}" oninput="upStep('${s.id}','name',this.value)"/>`);
+  switch(s.type) {
+    case 'http':
+      f += fld('Method', `<select class="fsel" onchange="upStepCfg('${s.id}','method',this.value)">${['GET','POST','PUT','PATCH','DELETE'].map(m=>`<option${c.method===m?' selected':''}>${m}</option>`).join('')}</select>`);
+      f += fld('URL', `<input class="fi" value="${x(c.url||'')}" oninput="upStepCfg('${s.id}','url',this.value)" placeholder="https://api.example.com/..."/>`);
+      f += fld('Headers (JSON)', `<textarea class="fta" oninput="upStepCfg('${s.id}','headers',this.value)">${x(c.headers||'{}')}</textarea>`);
+      f += fld('Body', `<textarea class="fta" oninput="upStepCfg('${s.id}','body',this.value)">${x(c.body||'')}</textarea>`);
+      break;
+    case 'gate':
+      f += fld('Policy Reference', `<input class="fi" value="${x(c.policy_ref||'')}" oninput="upStepCfg('${s.id}','policy_ref',this.value)" placeholder="governance.security.default"/>`);
+      f += fld('Context', `<textarea class="fta" oninput="upStepCfg('${s.id}','context',this.value)">${x(c.context||'')}</textarea>`);
+      f += fld('On Failure', `<select class="fsel" onchange="upStepCfg('${s.id}','fail_action',this.value)">${['deny','escalate','allow'].map(a=>`<option${c.fail_action===a?' selected':''}>${a}</option>`).join('')}</select>`);
+      break;
+    case 'condition':
+      f += fld('Expression', `<textarea class="fta" oninput="upStepCfg('${s.id}','expression',this.value)">${x(c.expression||'')}</textarea>`);
+      f += fld('True Branch Label', `<input class="fi" value="${x(c.true_label||'True')}" oninput="upStepCfg('${s.id}','true_label',this.value)"/>`);
+      f += fld('False Branch Label', `<input class="fi" value="${x(c.false_label||'False')}" oninput="upStepCfg('${s.id}','false_label',this.value)"/>`);
+      break;
+    case 'ai_analyze':
+      f += fld('Model', `<select class="fsel" onchange="upStepCfg('${s.id}','model',this.value)">${['claude-sonnet-5','claude-opus-4-8','claude-haiku-4-5'].map(m=>`<option${c.model===m?' selected':''}>${m}</option>`).join('')}</select>`);
+      f += fld('System Prompt', `<textarea class="fta" oninput="upStepCfg('${s.id}','system_prompt',this.value)">${x(c.system_prompt||'')}</textarea>`);
+      f += fld('User Prompt', `<textarea class="fta" oninput="upStepCfg('${s.id}','user_prompt',this.value)">${x(c.user_prompt||'')}</textarea>`);
+      f += fld('Output Key', `<input class="fi" value="${x(c.output_key||'ai_result')}" oninput="upStepCfg('${s.id}','output_key',this.value)"/>`);
+      break;
+    case 'engine_call':
+      f += fld('Engine', `<select class="fsel" onchange="upStepCfg('${s.id}','engine',this.value)">${['torq','power_automate','logic_apps','n8n','tines'].map(e=>`<option${c.engine===e?' selected':''}>${e}</option>`).join('')}</select>`);
+      f += fld('Workflow / Flow ID', `<input class="fi" value="${x(c.workflow_id||'')}" oninput="upStepCfg('${s.id}','workflow_id',this.value)" placeholder="wf-abc123"/>`);
+      f += fld('Inputs (JSON)', `<textarea class="fta" oninput="upStepCfg('${s.id}','inputs',this.value)">${x(c.inputs||'{}')}</textarea>`);
+      break;
+    case 'transform':
+      f += fld('Engine', `<select class="fsel" onchange="upStepCfg('${s.id}','engine',this.value)">${['jmespath','jsonata','jq'].map(e=>`<option${c.engine===e?' selected':''}>${e}</option>`).join('')}</select>`);
+      f += fld('Expression', `<textarea class="fta" oninput="upStepCfg('${s.id}','expression',this.value)">${x(c.expression||'')}</textarea>`);
+      f += fld('Output Key', `<input class="fi" value="${x(c.output_key||'result')}" oninput="upStepCfg('${s.id}','output_key',this.value)"/>`);
+      break;
+    case 'notify':
+      f += fld('Channel', `<select class="fsel" onchange="upStepCfg('${s.id}','channel',this.value)">${['slack','teams','email','pagerduty','webhook'].map(c2=>`<option${c.channel===c2?' selected':''}>${c2}</option>`).join('')}</select>`);
+      f += fld('Message', `<textarea class="fta" oninput="upStepCfg('${s.id}','message',this.value)">${x(c.message||'')}</textarea>`);
+      f += fld('Webhook URL', `<input class="fi" value="${x(c.webhook_url||'')}" oninput="upStepCfg('${s.id}','webhook_url',this.value)" placeholder="https://hooks.slack.com/..."/>`);
+      break;
+    case 'set_variable':
+      f += fld('Name', `<input class="fi" value="${x(c.name||'')}" oninput="upStepCfg('${s.id}','name',this.value)" placeholder="my_variable"/>`);
+      f += fld('Value / Expression', `<textarea class="fta" oninput="upStepCfg('${s.id}','value',this.value)">${x(c.value||'')}</textarea>`);
+      break;
+    case 'delay':
+      f += fld('Duration', `<input class="fi" type="number" value="${c.duration||5}" oninput="upStepCfg('${s.id}','duration',+this.value)"/>`);
+      f += fld('Unit', `<select class="fsel" onchange="upStepCfg('${s.id}','unit',this.value)">${['seconds','minutes','hours','days'].map(u=>`<option${c.unit===u?' selected':''}>${u}</option>`).join('')}</select>`);
+      break;
+  }
+  return `<div style="display:flex;align-items:center;gap:8px;margin-bottom:14px;padding:9px;background:var(--surface2);border-radius:7px"><div class="step-ico" style="width:30px;height:30px;background:${d.bg};color:${d.color}">${d.ico}</div><div><div style="font-size:12px;font-weight:700;color:${d.color}">${d.label}</div><div style="font-size:10px;color:var(--muted)">${s.id}</div></div></div>${f}`;
+}
+
+// ── Mutations ──────────────────────────────────────────────────────────────
+function setTrigger(type) {
+  S.wf.trigger = {type, name:TRIGS[type]?.label||type, config:defTrigCfg(type)};
+  S.sel = '__trig__'; render(); renderInsp();
+}
+function removeTrig() {
+  S.wf.trigger = null;
+  if (S.sel === '__trig__') S.sel = null;
+  render(); renderInsp();
+}
+function upTrig(k,v) { if (S.wf.trigger) { S.wf.trigger[k]=v; updateDSL(); } }
+function upTrigCfg(k,v) { if (S.wf.trigger) { S.wf.trigger.config[k]=v; updateDSL(); } }
+function upStep(id,k,v) { const s=find(id); if(s){s[k]=v; updateDSL();} }
+function upStepCfg(id,k,v) { const s=find(id); if(s){s.config[k]=v; updateDSL(); if(k==='expression'||k==='true_label'||k==='false_label') render();} }
+function upCfg(path,k,v) { /* generic fallback */ }
+
+function addStep(type, afterId, branchInfo) {
+  const s = {id:uid(), type, name:TYPES[type]?.label||type, config:defCfg(type), _s:null};
+  if (type==='condition') s.branches = {true:[],false:[]};
+  if (branchInfo) {
+    const p = find(branchInfo.id);
+    if (p?.branches) p.branches[branchInfo.branch].push(s);
+  } else if (afterId===null||afterId===undefined) {
+    S.wf.steps.push(s);
+  } else {
+    const idx = S.wf.steps.findIndex(st=>st.id===afterId);
+    S.wf.steps.splice(idx===-1?S.wf.steps.length:idx+1, 0, s);
+  }
+  S.sel = s.id; render(); renderInsp();
+}
+
+function addInBranch(condId, branch) {
+  showModal(condId, {id:condId, branch});
+}
+
+function quickAdd(type) { addStep(type, null, null); }
+
+function rm(id) {
+  S.wf.steps = rmFrom(S.wf.steps, id);
+  if (S.sel===id) S.sel=null;
+  render(); renderInsp();
+}
+function rmFrom(steps, id) {
+  return steps.filter(s => {
+    if (s.id===id) return false;
+    if (s.branches) {
+      s.branches.true = rmFrom(s.branches.true||[], id);
+      s.branches.false = rmFrom(s.branches.false||[], id);
+    }
+    return true;
+  });
+}
+
+function mv(id, dir) {
+  const i = S.wf.steps.findIndex(s=>s.id===id);
+  if (i===-1) return;
+  const ni = i+dir;
+  if (ni<0||ni>=S.wf.steps.length) return;
+  [S.wf.steps[i],S.wf.steps[ni]] = [S.wf.steps[ni],S.wf.steps[i]];
+  render();
+}
+
+function find(id, steps) {
+  steps = steps || S.wf.steps;
+  for (const s of steps) {
+    if (s.id===id) return s;
+    if (s.branches) {
+      const f = find(id, s.branches.true||[]) || find(id, s.branches.false||[]);
+      if (f) return f;
+    }
+  }
+  return null;
+}
+
+// ── Modal ──────────────────────────────────────────────────────────────────
+let _mAfter = null, _mBranch = null;
+
+function showModal(afterId, branchInfo) {
+  _mAfter = afterId; _mBranch = branchInfo || null;
+  let selType = null;
+  document.getElementById('modal-title').textContent = 'Choose Step Type';
+  document.getElementById('modal-body').innerHTML = `<div class="type-grid">${Object.entries(TYPES).map(([t,d])=>`<div class="type-opt" id="to-${t}" onclick="selType('${t}')">
+    <div class="step-ico" style="background:${d.bg};color:${d.color};width:30px;height:30px">${d.ico}</div>
+    <div><div style="font-size:12px;font-weight:600">${d.label}</div></div>
+  </div>`).join('')}</div>`;
+  window._selType = null;
+  window.selType = (t) => {
+    window._selType = t;
+    document.querySelectorAll('.type-opt').forEach(el=>el.classList.remove('sel'));
+    const el = document.getElementById('to-'+t); if(el) el.classList.add('sel');
+  };
+  document.getElementById('modal-ok').onclick = () => {
+    if (!window._selType) return;
+    const t = window._selType;
+    closeModal();
+    addStep(t, _mAfter, _mBranch);
+  };
+  document.getElementById('modal').style.display = 'flex';
+}
+
+function maybeCloseModal(e) { if(e.target===document.getElementById('modal')) closeModal(); }
+function closeModal() { document.getElementById('modal').style.display='none'; }
+
+// ── DSL ────────────────────────────────────────────────────────────────────
+function updateDSL() {
+  const el = document.getElementById('dsl-out');
+  const wf = S.wf;
+  if (!wf.trigger && !wf.steps.length) { el.textContent='Add a trigger to begin.'; return; }
+  el.textContent = toYAML(wf);
+}
+
+function toYAML(wf) {
+  const L = [];
+  const name = document.getElementById('wf-name-input')?.value || wf.name;
+  L.push('# Basyrix Hyper-Automation Workflow');
+  L.push(`id: ${wf.id}`); L.push(`name: ${JSON.stringify(name)}`); L.push(`version: "${wf.version}"`);
+  if (wf.trigger) {
+    L.push(''); L.push('trigger:');
+    L.push(`  type: ${wf.trigger.type}`);
+    L.push(`  name: ${JSON.stringify(wf.trigger.name||'')}`);
+    L.push('  config:');
+    for (const [k,v] of Object.entries(wf.trigger.config||{})) L.push(`    ${k}: ${JSON.stringify(v)}`);
+  }
+  if (wf.steps.length) { L.push(''); L.push('steps:'); stepsYAML(wf.steps, L, 1); }
+  return L.join('\n');
+}
+
+function stepsYAML(steps, L, d) {
+  const p = '  '.repeat(d), p2 = '  '.repeat(d+1), p3 = '  '.repeat(d+2);
+  for (const s of steps) {
+    L.push(`${p}- id: ${s.id}`);
+    L.push(`${p2}type: ${s.type}`);
+    L.push(`${p2}name: ${JSON.stringify(s.name)}`);
+    const cfgEntries = Object.entries(s.config||{}).filter(([,v])=>v!==''&&v!=null);
+    if (cfgEntries.length) { L.push(`${p2}config:`); cfgEntries.forEach(([k,v])=>L.push(`${p3}${k}: ${JSON.stringify(String(v))}`)); }
+    if (s.type==='condition'&&s.branches) {
+      L.push(`${p2}branches:`);
+      if ((s.branches.true||[]).length) { L.push(`${p3}true:`); stepsYAML(s.branches.true, L, d+3); }
+      if ((s.branches.false||[]).length) { L.push(`${p3}false:`); stepsYAML(s.branches.false, L, d+3); }
+    }
+  }
+}
+
+// ── Tabs ───────────────────────────────────────────────────────────────────
+function switchTab(t, el) {
+  document.querySelectorAll('.ptab').forEach(b=>b.classList.remove('on'));
+  el.classList.add('on');
+  ['dsl','log','eng'].forEach(id => {
+    const p = document.getElementById('pane-'+id);
+    if (p) p.style.display = id===t?'block':'none';
+  });
+}
+
+// ── Engines ────────────────────────────────────────────────────────────────
+function renderEngines() {
+  const g = document.getElementById('eng-grid'); if(!g) return;
+  g.innerHTML = ENGINES.map(e=>`<div class="eng-card${e.st==='connected'?' connected':''}" onclick="alert('Engine: ${e.name}\\nStatus: ${e.st}\\n\\nConfigure credentials in environment settings.')"><div class="eng-logo">${e.ico}</div><div class="eng-name">${e.name}</div><div class="eng-stat${e.st==='connected'?' ok':''}">&#9679; ${e.st}</div></div>`).join('');
+}
+
+// ── Simulation ─────────────────────────────────────────────────────────────
+async function simulate() {
+  if (S.running) return;
+  if (!S.wf.trigger) { alert('Add a trigger first.'); return; }
+  switchTab('log', document.getElementById('tab-log-btn'));
+  S.running=true; S.log=[];
+  const dot=document.getElementById('sdot'), btn=document.getElementById('sim-btn');
+  dot.className='sdot sdot-run'; btn.textContent='&#9646;&#9646; Running…'; btn.disabled=true;
+  const log=(msg,type='info')=>{
+    const t=new Date().toTimeString().slice(0,8); S.log.push({msg,type,t});
+    const el=document.getElementById('run-log');
+    el.innerHTML=S.log.map(e=>`<div class="log-e ${e.type}"><span class="lt">${e.t}</span><span class="lm">${e.msg}</span></div>`).join('');
+    el.scrollTop=el.scrollHeight;
+  };
+  const w=ms=>new Promise(r=>setTimeout(r,ms));
+  log(`&#9654; Starting: "${S.wf.name}"`);
+  await w(300);
+  const tr=S.wf.trigger;
+  log(`&#9889; Trigger: ${TRIGS[tr.type]?.label} fired`,'run');
+  await w(500); log('&#10003; Payload received','ok');
+  let ok=true;
+  for (const s of S.wf.steps) { if(!ok) break; ok=await simStep(s,log,w); }
+  await w(200);
+  log(ok?'&#10003; Workflow completed successfully':'&#10007; Workflow terminated', ok?'ok':'err');
+  S.running=false;
+  dot.className=`sdot sdot-${ok?'ok':'err'}`;
+  btn.innerHTML='&#9654; Simulate'; btn.disabled=false;
+  setTimeout(()=>{ resetSt(S.wf.steps); render(); dot.className='sdot sdot-idle'; }, 3500);
+}
+
+async function simStep(s,log,w) {
+  const d=TYPES[s.type]||{};
+  s._s='run'; render(); await w(40);
+  log(`${d.ico} Running: ${s.name}`,'run'); await w(600+Math.random()*400);
+  if (s.type==='gate') {
+    const ok=Math.random()>.12;
+    s._s=ok?'ok':'err'; render();
+    log(ok?`&#10003; Gate ALLOWED: ${s.config.policy_ref}`:(`&#10007; Gate DENIED: ${s.config.policy_ref} → ${s.config.fail_action}`), ok?'ok':'err');
+    return ok || s.config.fail_action==='allow';
+  }
+  if (s.type==='condition') {
+    const res=Math.random()>.5;
+    log(`&#8918; Condition: ${res?s.config.true_label:s.config.false_label}`,'info');
+    s._s='ok'; render();
+    const branch=res?(s.branches?.true||[]):(s.branches?.false||[]);
+    for (const bs of branch) { const ok=await simStep(bs,log,w); if(!ok) return false; }
+    return true;
+  }
+  if (s.type==='engine_call') log(`&#9881; Dispatching to ${s.config.engine}: ${s.config.workflow_id||'(no id)'}`, 'info');
+  if (s.type==='ai_analyze') { log(`&#10022; Reasoning with ${s.config.model}…`,'run'); await w(500); }
+  s._s='ok'; render(); await w(150);
+  log(`&#10003; ${s.name} complete`,'ok');
+  return true;
+}
+
+function resetSt(steps) {
+  for (const s of steps) {
+    s._s=null;
+    if(s.branches){resetSt(s.branches.true||[]);resetSt(s.branches.false||[]);}
+  }
+}
+
+// ── Import / Export ────────────────────────────────────────────────────────
+function doExport() {
+  const wf=JSON.parse(JSON.stringify(S.wf)); cleanSt(wf.steps);
+  const blob=new Blob([JSON.stringify(wf,null,2)],{type:'application/json'});
+  const a=document.createElement('a'); a.href=URL.createObjectURL(blob);
+  a.download=(wf.name||'workflow').replace(/\s+/g,'-').toLowerCase()+'.json'; a.click();
+}
+function cleanSt(steps){steps.forEach(s=>{delete s._s;if(s.branches){cleanSt(s.branches.true||[]);cleanSt(s.branches.false||[])}});}
+function doImport(){
+  const inp=document.createElement('input'); inp.type='file'; inp.accept='.json';
+  inp.onchange=e=>{
+    const f=e.target.files[0]; if(!f) return;
+    const r=new FileReader(); r.onload=ev=>{
+      try{ const wf=JSON.parse(ev.target.result); if(!wf.steps)wf.steps=[];
+        Object.assign(S.wf,wf); S.sel=null; render(); renderInsp();
+        document.getElementById('wf-name-input').value=wf.name||'Imported';
+      }catch(err){alert('Invalid JSON: '+err.message);}
+    }; r.readAsText(f);
+  }; inp.click();
+}
+
+// ── Example ────────────────────────────────────────────────────────────────
+function loadExample(){
+  const id1=uid(),id2=uid(),id3=uid(),id4=uid(),id5=uid(),id6=uid();
+  S.wf={
+    id:uid(), name:'SOC Alert Triage', version:'1.0',
+    trigger:{type:'event',name:'Security Alert',config:{event_type:'alert.created',source:'basyrix.secops.*',filter:'payload.severity == "critical"'}},
+    steps:[
+      {id:id1,type:'ai_analyze',name:'Triage Analysis',config:{model:'claude-sonnet-5',system_prompt:'You are a SOC analyst. Classify the alert, assess severity, and recommend an action.',user_prompt:'{{trigger.payload}}',output_key:'triage'},_s:null},
+      {id:id2,type:'gate',name:'Gate: Auto-Remediation Policy',config:{policy_ref:'governance.security.auto_remediate',context:'{{steps.triage}}',fail_action:'escalate'},_s:null},
+      {id:id3,type:'condition',name:'Severity Check',config:{expression:'{{steps.triage.severity}} == "critical"',true_label:'Critical',false_label:'Medium / Low'},branches:{
+        true:[
+          {id:id4,type:'engine_call',name:'Isolate via Torq',config:{engine:'torq',workflow_id:'isolate-endpoint-v2',inputs:'{"device_id":"{{trigger.payload.device_id}}"}'},_s:null},
+          {id:id5,type:'notify',name:'Alert SOC (PagerDuty)',config:{channel:'pagerduty',message:'CRITICAL: {{trigger.payload.title}} — endpoint isolated.\nTriage: {{steps.triage.summary}}',webhook_url:''},_s:null}
+        ],
+        false:[
+          {id:id6,type:'notify',name:'Notify Slack',config:{channel:'slack',message:'Security alert: {{trigger.payload.title}}\nSeverity: {{steps.triage.severity}}',webhook_url:''},_s:null}
+        ]
+      },_s:null}
+    ]
+  };
+  S.sel=null;
+  document.getElementById('wf-name-input').value=S.wf.name;
+  render(); renderInsp();
+}
+
+// ── Helpers ────────────────────────────────────────────────────────────────
+function x(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+
+document.getElementById('wf-name-input').addEventListener('input',e=>{S.wf.name=e.target.value;updateDSL();});
+
+loadExample();
+</script>
+</body>
+</html>
