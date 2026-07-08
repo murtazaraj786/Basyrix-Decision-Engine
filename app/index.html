@@ -30,6 +30,9 @@
   .origin-pill{display:flex;align-items:center;gap:6px;padding:5px 10px;border-radius:6px;background:var(--panel);border:1px solid var(--border);}
   .origin-pill .k{font-size:10.5px;color:var(--dim);}
   .origin-pill .v{font-size:11.5px;font-weight:500;}
+  .nav-link{display:flex;align-items:center;gap:6px;font-size:11.5px;color:var(--muted);text-decoration:none;padding:6px 10px;border-radius:6px;border:1px solid var(--border);background:var(--panel);transition:all 120ms ease;}
+  .nav-link:hover{color:var(--cyan);border-color:#00D9FF44;}
+  .nav-link svg{width:13px;height:13px;}
   .tabbar{display:flex;gap:4px;background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:3px;}
   .tab{display:flex;align-items:center;gap:6px;padding:6px 12px;border-radius:6px;border:none;font-size:12.5px;font-weight:500;background:transparent;color:var(--muted);}
   .tab.active{background:#232830;color:var(--text);}
@@ -301,6 +304,7 @@ function render() {
       </div>
       <div class="header-right">
         <div class="origin-pill"><span class="k mono">origin</span><span class="v mono">${ENGINE_LABEL[wf.engine_origin]}</span></div>
+        <a class="nav-link" href="automation.html">${icon("workflow")}Hyper-Automation</a>
         <div class="tabbar">${tabs}</div>
       </div>
     </header>
