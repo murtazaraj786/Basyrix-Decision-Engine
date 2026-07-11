@@ -1,0 +1,736 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Basyrix — Decision Engine v0</title>
+<meta name="description" content="Basyrix Decision Engine v0 — canvas wired to live Cloudflare Worker API (POST /runs, GET /compliance).">
+<meta name="theme-color" content="#0A0C10">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://unpkg.com/lucide@1.24.0/dist/umd/lucide.js"></script>
+<style>
+  :root{
+    --bg:#0A0C10; --panel:#14171D; --panel-2:#0D0F13; --border:#232830;
+    --text:#E8EAED; --muted:#8890A0; --dim:#565D6B;
+    --cyan:#00D9FF; --violet:#8B7FFF; --amber:#FFB020; --green:#34D399; --slate:#6B7280; --red:#FF5C5C;
+  }
+  *{box-sizing:border-box;margin:0;padding:0;}
+  html,body{background:var(--bg);color:var(--text);font-family:'Inter',sans-serif;height:100%;}
+  .mono{font-family:'IBM Plex Mono',monospace;}
+  button,select{cursor:pointer;font-family:inherit;}
+  #app{min-height:100vh;display:flex;flex-direction:column;}
+
+  header{border-bottom:1px solid var(--border);padding:16px 24px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;}
+  .brand{display:flex;align-items:center;gap:12px;}
+  .brand-mark{width:28px;height:28px;border-radius:6px;background:linear-gradient(135deg,var(--cyan),var(--violet));display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;color:var(--bg);}
+  .brand-title{font-size:14px;font-weight:600;letter-spacing:0.2px;}
+  .brand-sub{margin-top:2px;font-size:11px;color:var(--muted);background:transparent;border:none;padding:0;}
+  .header-right{display:flex;align-items:center;gap:12px;flex-wrap:wrap;}
+  .origin-pill{display:flex;align-items:center;gap:6px;padding:5px 10px;border-radius:6px;background:var(--panel);border:1px solid var(--border);}
+  .origin-pill .k{font-size:10.5px;color:var(--dim);}
+  .origin-pill .v{font-size:11.5px;font-weight:500;}
+  .tabbar{display:flex;gap:4px;background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:3px;}
+  .tab{display:flex;align-items:center;gap:6px;padding:6px 12px;border-radius:6px;border:none;font-size:12.5px;font-weight:500;background:transparent;color:var(--muted);}
+  .tab.active{background:#232830;color:var(--text);}
+  .tab svg{width:14px;height:14px;}
+
+  main{flex:1;display:flex;overflow:hidden;}
+  .view{flex:1;padding:24px;overflow:auto;}
+
+  /* Canvas */
+  .canvas-wrap{flex:1;display:flex;overflow:hidden;}
+  .lanes{flex:1;padding:28px 24px;overflow-x:auto;}
+  .lanes-row{display:flex;gap:18px;min-width:980px;}
+  .lane{flex:1;min-width:175px;}
+  .lane-head{display:flex;align-items:center;gap:6px;margin-bottom:14px;padding-bottom:8px;}
+  .lane-head span{font-size:11px;font-weight:500;text-transform:uppercase;letter-spacing:0.8px;}
+  .lane-head svg{width:14px;height:14px;}
+  .lane-nodes{display:flex;flex-direction:column;gap:12px;}
+  .node-card{border-radius:10px;padding:12px 13px;cursor:pointer;transition:transform 120ms ease,border-color 120ms ease;background:var(--panel);border:1px solid var(--border);}
+  .node-card:hover{transform:translateY(-2px);}
+  .node-card .flag{display:flex;align-items:center;gap:4px;margin-bottom:6px;}
+  .node-card .flag svg{width:11px;height:11px;}
+  .node-card .flag span{font-size:9.5px;letter-spacing:0.5px;}
+  .node-title{font-size:13px;font-weight:600;margin-bottom:3px;}
+  .node-sub{font-size:11px;color:var(--muted);margin-bottom:6px;}
+  .node-engine{font-size:9.5px;color:var(--dim);}
+  .add-node{display:flex;align-items:center;gap:6px;padding:10px 12px;border-radius:10px;border:1px dashed #333944;background:transparent;color:var(--muted);font-size:12px;}
+  .banner{margin-top:28px;padding:12px 16px;background:var(--panel);border:1px solid var(--border);border-radius:10px;display:flex;align-items:center;gap:8px;}
+  .banner svg{width:14px;height:14px;flex-shrink:0;}
+  .banner span{font-size:12.5px;color:var(--muted);}
+
+  .inspector{width:320px;border-left:1px solid var(--border);padding:20px;background:var(--panel-2);overflow-y:auto;}
+  .inspector-label{font-size:11px;text-transform:uppercase;letter-spacing:0.8px;color:var(--muted);margin-bottom:14px;}
+  .inspector-title{display:flex;align-items:center;gap:8px;margin-bottom:4px;}
+  .inspector-title svg{width:16px;height:16px;}
+  .inspector-title span{font-size:15px;font-weight:600;}
+  .inspector-id{font-size:11.5px;color:var(--muted);margin-bottom:4px;}
+  .inspector-badge{display:inline-block;margin-bottom:16px;padding:3px 8px;border-radius:5px;background:#232830;font-size:10.5px;color:#C5CAD3;}
+  .field{margin-bottom:12px;}
+  .field-k{font-size:10.5px;color:var(--dim);margin-bottom:3px;text-transform:uppercase;letter-spacing:0.5px;}
+  .field-v{font-size:12px;color:#C5CAD3;line-height:1.5;}
+  .resolve-btn{margin-top:6px;width:100%;display:flex;align-items:center;justify-content:center;gap:6px;padding:9px 12px;border-radius:8px;border:1px solid #FFB02044;background:#FFB02012;color:var(--amber);font-size:12px;font-weight:500;}
+  .resolve-btn svg{width:13px;height:13px;}
+  .delete-btn{border-color:#FF5C5C44;background:#FF5C5C12;color:var(--red);}
+
+  .node-toolbar{display:flex;gap:4px;margin-top:8px;}
+  .icon-btn{width:20px;height:20px;display:flex;align-items:center;justify-content:center;border-radius:5px;background:transparent;border:1px solid var(--border);color:var(--muted);flex-shrink:0;}
+  .icon-btn:hover{background:#232830;color:var(--text);}
+  .icon-btn svg{width:11px;height:11px;}
+  .field-input{width:100%;background:var(--panel-2);border:1px solid var(--border);border-radius:6px;padding:6px 8px;font-size:12px;color:var(--text);font-family:inherit;}
+  .field-input.mono{font-family:'IBM Plex Mono',monospace;}
+  textarea.field-input{resize:vertical;line-height:1.5;}
+  .field-row{display:flex;gap:6px;align-items:center;margin-bottom:6px;}
+  .field-row .field-input{flex:1;}
+  .empty-inspector{font-size:12px;color:var(--muted);line-height:1.6;}
+
+  /* DSL */
+  pre.dsl{font-size:12.5px;line-height:1.7;color:#C5CAD3;background:var(--panel-2);border:1px solid var(--border);border-radius:10px;padding:20px;white-space:pre-wrap;}
+
+  /* Policy */
+  .policy-card{border:1px solid var(--border);border-radius:10px;padding:18px;background:var(--panel);margin-bottom:16px;}
+  .policy-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;}
+  .policy-id{font-size:13px;font-weight:600;color:var(--amber);}
+  .sev{font-size:10.5px;padding:2px 8px;border-radius:5px;}
+  .policy-desc{font-size:12.5px;color:#C5CAD3;margin-bottom:12px;}
+  .policy-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+  .policy-grid .k{font-size:10px;color:var(--dim);}
+  .policy-grid .v{font-size:11.5px;color:var(--muted);}
+  .history{margin-top:14px;padding-top:12px;border-top:1px solid var(--border);}
+  .history-row{display:flex;gap:10px;margin-bottom:8px;align-items:flex-start;}
+  .history-v{font-size:10.5px;min-width:32px;}
+  .history-change{font-size:11.5px;color:var(--muted);}
+  .history-date{font-size:10px;color:var(--dim);}
+
+  /* Compliance */
+  .comp-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;flex-wrap:wrap;gap:8px;}
+  .control{cursor:pointer;display:flex;align-items:center;gap:14px;border:1px solid var(--border);border-radius:10px;padding:14px 16px;background:var(--panel);margin-bottom:10px;}
+  .control.drift{border-color:#FF5C5C55;background:#FF5C5C0C;}
+  .control-bar{width:6px;height:36px;border-radius:3px;flex-shrink:0;}
+  .control-fw{font-size:12px;font-weight:600;}
+  .control-id{font-size:11px;color:var(--dim);}
+  .control-title{font-size:12.5px;color:#C5CAD3;}
+  .control-meta{font-size:10.5px;color:var(--dim);margin-top:3px;}
+  .status-pill{display:flex;align-items:center;gap:5px;padding:4px 10px;border-radius:6px;flex-shrink:0;}
+  .status-pill svg{width:12px;height:12px;}
+  .status-pill span{font-size:10.5px;}
+  .drift-banner{margin-top:16px;padding:12px 16px;background:#FF5C5C12;border:1px solid #FF5C5C33;border-radius:10px;display:flex;align-items:center;gap:8px;}
+  .drift-banner svg{width:14px;height:14px;flex-shrink:0;}
+  .drift-banner span{font-size:12.5px;color:#FF9E9E;}
+
+  /* Run */
+  .run-panel{border:1px solid var(--border);border-radius:10px;padding:16px;background:var(--panel);margin-bottom:20px;}
+  textarea.run-input{width:100%;min-height:120px;}
+  .run-actions{display:flex;align-items:center;gap:12px;margin-top:10px;flex-wrap:wrap;}
+  .run-btn{display:flex;align-items:center;gap:6px;padding:8px 14px;border-radius:8px;border:1px solid #00D9FF44;background:#00D9FF12;color:var(--cyan);font-size:12.5px;font-weight:600;}
+  .run-btn:disabled{opacity:0.6;cursor:default;}
+  .run-btn.small{padding:5px 10px;font-size:11.5px;}
+  .run-btn svg{width:14px;height:14px;}
+  .run-btn .spin{animation:spin 0.8s linear infinite;}
+  @keyframes spin{to{transform:rotate(360deg);}}
+  .run-error{margin-top:10px;padding:10px 12px;border-radius:8px;background:#FF5C5C12;border:1px solid #FF5C5C33;color:#FF9E9E;font-size:12px;white-space:pre-wrap;}
+  .run-trace{display:flex;flex-direction:column;gap:10px;}
+  .run-node{border:1px solid var(--border);border-radius:8px;padding:12px 14px;background:var(--panel);}
+  .run-node-head{display:flex;align-items:center;gap:8px;margin-bottom:8px;}
+  .run-node-head svg{width:14px;height:14px;}
+  .run-node-id{font-size:12.5px;font-weight:600;}
+  .run-node-type{font-size:10px;text-transform:uppercase;letter-spacing:0.5px;margin-left:auto;}
+  .run-kv{display:flex;gap:10px;margin-bottom:6px;align-items:baseline;}
+  .run-kv .k{min-width:90px;flex-shrink:0;font-size:10px;color:var(--dim);}
+  .run-kv .v{font-size:12px;color:#C5CAD3;}
+  .run-conds{display:flex;flex-direction:column;gap:4px;margin:6px 0;}
+  .run-cond{display:flex;align-items:center;gap:6px;}
+  .run-cond svg{width:12px;height:12px;flex-shrink:0;}
+  .run-cond span{font-size:11px;color:var(--muted);}
+  .run-badge{display:inline-block;margin-top:4px;padding:3px 8px;border-radius:5px;background:#8B7FFF1A;color:var(--violet);font-size:10.5px;}
+</style>
+</head>
+<body>
+<div id="app"></div>
+
+<script>
+const LANES = [
+  { key: "trigger", label: "Trigger", accent: "#00D9FF", icon: "zap" },
+  { key: "reason", label: "Reason", accent: "#8B7FFF", icon: "brain" },
+  { key: "gate", label: "Gate", accent: "#FFB020", icon: "shield-check" },
+  { key: "action", label: "Action", accent: "#34D399", icon: "play-circle" },
+  { key: "audit", label: "Audit", accent: "#6B7280", icon: "scroll-text" },
+];
+
+const ENGINE_LABEL = {
+  governance: "GovernanceOps", ai_ops: "AI Ops", secops: "SecOps", dataops: "DataOps", finops: "FinOps",
+};
+
+const WORKFLOWS = {
+  "wf-001": {
+    name: "Suspicious OIDC token reuse → isolate + notify",
+    engine_origin: "secops",
+    nodes: [
+      { id: "trigger", lane: "trigger", title: "sentinel.alert", subtitle: "oidc_token_anomaly", engine: "secops",
+        detail: { type: "log_event", source: "sentinel.alert", filter: "alert_type: oidc_token_anomaly" } },
+      { id: "triage", lane: "reason", title: "Assess token reuse", subtitle: "compromise vs benign", engine: "secops",
+        detail: { prompt: "Assess whether this OIDC token reuse indicates credential compromise vs benign multi-device login.", output: "{ decision: compromise|benign, confidence: float }", rationale_required: true } },
+      { id: "policy_check", lane: "gate", title: "auto_isolate_v2", subtitle: "governance.identity", engine: "governance",
+        detail: { policy_ref: "governance.identity.auto_isolate_v2", on_deny: "escalate", on_allow: "isolate_action" } },
+      { id: "isolate_action", lane: "action", title: "revoke_token", subtitle: "native · sentinel", engine: "secops",
+        detail: { connector: "native", target: "sentinel", operation: "revoke_token", credential_mode: "thin_proxy", requires_gate: "policy_check" } },
+      { id: "notify_action", lane: "action", title: "security_notify_flow", subtitle: "adapter · power_automate", engine: "secops",
+        detail: { connector: "adapter", target: "power_automate.security_notify_flow", operation: "trigger", credential_mode: "thin_proxy", requires_gate: "policy_check" } },
+      { id: "log", lane: "audit", title: "lineage.write", subtitle: "closes the run", engine: "secops",
+        detail: { log_fields: ["triage.rationale", "policy_check.result", "isolate_action.status", "notify_action.status"] } },
+    ],
+  },
+  "wf-002": {
+    name: "Data residency violation → quarantine workload",
+    engine_origin: "dataops",
+    nodes: [
+      { id: "trigger", lane: "trigger", title: "dataops.residency_scan", subtitle: "workload_region_mismatch", engine: "dataops",
+        detail: { type: "log_event", source: "dataops.residency_scan", filter: "finding: workload_region_mismatch" } },
+      { id: "assess_severity", lane: "reason", title: "Assess region mismatch", subtitle: "violation vs benign sync", engine: "dataops",
+        detail: { prompt: "Determine whether this region mismatch is a residency policy violation or a benign latency-based replica sync.", output: "{ decision: violation|benign, confidence: float }", rationale_required: true } },
+      { id: "policy_check", lane: "gate", title: "residency_enforce_v1", subtitle: "governance.data", engine: "governance",
+        detail: { policy_ref: "governance.data.residency_enforce_v1", on_deny: "escalate", on_allow: "quarantine_action" } },
+      { id: "quarantine_action", lane: "action", title: "quarantine_workload", subtitle: "native · secops", engine: "secops", crossEngine: true,
+        detail: { connector: "native", target: "secops", operation: "quarantine_workload", credential_mode: "thin_proxy", requires_gate: "policy_check" } },
+      { id: "notify_action", lane: "action", title: "dataops_notify_workflow", subtitle: "adapter · n8n", engine: "dataops",
+        detail: { connector: "adapter", target: "n8n.dataops_notify_workflow", operation: "trigger", credential_mode: "thin_proxy", requires_gate: "policy_check" } },
+      { id: "log", lane: "audit", title: "lineage.write", subtitle: "closes the run", engine: "dataops",
+        detail: { log_fields: ["assess_severity.rationale", "policy_check.result", "quarantine_action.status"] } },
+    ],
+  },
+};
+
+const POLICIES = {
+  "governance.identity.auto_isolate_v2": {
+    version: "2.1",
+    description: "Authorizes automatic token revocation when OIDC reuse is assessed as likely credential compromise.",
+    severity: "critical",
+    conditions: ["triage.decision equals compromise", "triage.confidence gte 0.75"],
+    escalation: "soc-oncall · 15 min SLA",
+    owner: "Head of SecOps",
+    review_cycle: "quarterly",
+    history: [
+      { version: "2.0", change: "Initial auto-isolate authorization, confidence threshold 0.60", date: "2026-03-14" },
+      { version: "2.1", change: "Raised confidence threshold to 0.75 after false-positive review", date: "2026-06-02" },
+    ],
+  },
+  "governance.data.residency_enforce_v1": {
+    version: "1.0",
+    description: "Authorizes workload quarantine when a residency scan finds a genuine region mismatch, not a benign replica sync.",
+    severity: "high",
+    conditions: ["assess_severity.decision equals violation", "assess_severity.confidence gte 0.7"],
+    escalation: "data-governance-oncall · 30 min SLA",
+    owner: "Head of Data Governance",
+    review_cycle: "quarterly",
+    history: [
+      { version: "1.0", change: "Initial residency enforcement policy", date: "2026-04-01" },
+    ],
+  },
+};
+
+const FRAMEWORK_COLOR = { DORA: "#00D9FF", FCA_SYSC: "#8B7FFF", GDPR: "#34D399", PRA_OUTSOURCING: "#FFB020" };
+
+// Example trigger events for the Run tab
+const RUN_EXAMPLES = {
+  "wf-001": {
+    alert_type: "oidc_token_anomaly",
+    token_id: "tok-9231",
+    geo_velocity: "impossible: New York to Singapore in 4 minutes",
+    device_fingerprint: "unrecognized, new device",
+  },
+  "wf-002": {
+    finding: "workload_region_mismatch",
+    region: "us-east-1",
+    note: "Primary workload persisted outside the approved region with no replica justification",
+  },
+};
+
+// ---- state ----
+let state = {
+  wfId: "wf-001",
+  selected: "policy_check",
+  view: "canvas",
+  runByWf: {},
+  compliance: { loading: false, error: null, data: null },
+};
+
+function toYaml(node) {
+  const lines = [`id: ${node.id}`, `type: ${node.lane}`, `engine: ${node.engine}`];
+  Object.entries(node.detail).forEach(([k, v]) => {
+    if (Array.isArray(v)) { lines.push(`${k}:`); v.forEach((i) => lines.push(`  - ${i}`)); }
+    else lines.push(`${k}: ${v}`);
+  });
+  return lines.join("\n");
+}
+
+function icon(name, attrs) {
+  return `<i data-lucide="${name}" ${attrs || ""}></i>`;
+}
+
+function render() {
+  const wf = WORKFLOWS[state.wfId];
+  const app = document.getElementById("app");
+
+  const tabs = [
+    ["canvas", "layout-grid", "Canvas"],
+    ["dsl", "code-2", "DSL"],
+    ["run", "play", "Run"],
+    ["policy", "book-lock", "Policy"],
+    ["compliance", "file-check-2", "Compliance"],
+  ].map(([key, ic, label]) =>
+    `<button class="tab ${state.view === key ? "active" : ""}" onclick="setView('${key}')">${icon(ic)}${label}</button>`
+  ).join("");
+
+  const wfOptions = Object.entries(WORKFLOWS).map(([id, w]) =>
+    `<option value="${id}" ${id === state.wfId ? "selected" : ""}>${id} · ${w.name}</option>`
+  ).join("");
+
+  app.innerHTML = `
+    <header>
+      <div class="brand">
+        <div class="brand-mark">B</div>
+        <div>
+          <div class="brand-title">Basyrix Decision Engine v0</div>
+          <select class="brand-sub mono" onchange="setWorkflow(this.value)">${wfOptions}</select>
+        </div>
+      </div>
+      <div class="header-right">
+        <div class="origin-pill"><span class="k mono">origin</span><span class="v mono">${ENGINE_LABEL[wf.engine_origin]}</span></div>
+        <div class="tabbar">${tabs}</div>
+      </div>
+    </header>
+    <main id="main"></main>
+  `;
+
+  renderMain(wf);
+  lucide.createIcons();
+}
+
+function renderMain(wf) {
+  const main = document.getElementById("main");
+  if (state.view === "canvas") main.innerHTML = renderCanvas(wf);
+  else if (state.view === "dsl") main.innerHTML = renderDsl(wf);
+  else if (state.view === "run") main.innerHTML = renderRun(wf);
+  else if (state.view === "policy") main.innerHTML = renderPolicy();
+  else main.innerHTML = renderCompliance();
+}
+
+function renderCanvas(wf) {
+  const byLane = {}; LANES.forEach(l => byLane[l.key] = []);
+  wf.nodes.forEach(n => byLane[n.lane].push(n));
+
+  const lanesHtml = LANES.map(lane => {
+    const laneNodes = byLane[lane.key];
+    const nodes = laneNodes.map((n, idx) => {
+      const isSel = state.selected === n.id;
+      let flags = "";
+      if (lane.key === "gate") flags += `<div class="flag" style="color:${lane.accent}">${icon("lock")}<span class="mono">HARD STOP</span></div>`;
+      if (n.crossEngine) flags += `<div class="flag" style="color:#FFB020">${icon("arrow-right-left")}<span class="mono">CROSS-ENGINE</span></div>`;
+      const upBtn = idx === 0 ? "" : `<button class="icon-btn" title="Move up" onclick="event.stopPropagation();moveNode('${attrJs(n.id)}',-1)">${icon("chevron-up")}</button>`;
+      const downBtn = idx === laneNodes.length - 1 ? "" : `<button class="icon-btn" title="Move down" onclick="event.stopPropagation();moveNode('${attrJs(n.id)}',1)">${icon("chevron-down")}</button>`;
+      const delBtn = `<button class="icon-btn" title="Delete node" onclick="event.stopPropagation();removeNode('${attrJs(n.id)}')">${icon("trash-2")}</button>`;
+      return `<div class="node-card" style="border-color:${isSel ? lane.accent : (n.crossEngine ? "#FFB02066" : "var(--border)")};${isSel ? `background:${lane.accent}14;` : ""}" onclick="selectNode('${attrJs(n.id)}')">
+        ${flags}
+        <div class="node-title">${escapeHtml(n.title)}</div>
+        <div class="node-sub mono">${escapeHtml(n.subtitle)}</div>
+        <div class="node-engine mono">${ENGINE_LABEL[n.engine]}</div>
+        <div class="node-toolbar">${upBtn}${downBtn}${delBtn}</div>
+      </div>`;
+    }).join("");
+    const addBtn = `<button class="add-node" onclick="addNode('${lane.key}')">${icon("plus")}Add node</button>`;
+    return `<div class="lane">
+      <div class="lane-head" style="border-bottom:2px solid ${lane.accent}33"><span style="color:${lane.accent}">${icon(lane.icon)}</span><span style="color:${lane.accent}">${lane.label}</span></div>
+      <div class="lane-nodes">${nodes}${addBtn}</div>
+    </div>`;
+  }).join("");
+
+  const bannerText = state.wfId === "wf-002"
+    ? "This run originates in DataOps and dispatches into a SecOps connector — one gate, one DSL, no bespoke integration between the two engines."
+    : "Every path from a Reason lane into an Action lane must cross a Gate — enforced at parse time, not left to the author.";
+
+  const canvasHtml = `<div class="lanes">
+      <div class="lanes-row">${lanesHtml}</div>
+      <div class="banner">${icon("shield-check", `style="color:var(--amber)"`)}<span>${bannerText}</span></div>
+    </div>`;
+
+  const selectedNode = wf.nodes.find(n => n.id === state.selected);
+  if (!selectedNode) {
+    return `<div class="canvas-wrap">
+      ${canvasHtml}
+      <div class="inspector">
+        <div class="inspector-label">Inspector</div>
+        <div class="empty-inspector">No node selected. Add a node to a lane, or click an existing node to edit it.</div>
+      </div>
+    </div>`;
+  }
+
+  const laneOf = LANES.find(l => l.key === selectedNode.lane);
+  const laneOptions = LANES.map(l => `<option value="${l.key}" ${l.key === selectedNode.lane ? "selected" : ""}>${l.label}</option>`).join("");
+  const engineOptions = Object.entries(ENGINE_LABEL).map(([k, label]) => `<option value="${k}" ${k === selectedNode.engine ? "selected" : ""}>${label}</option>`).join("");
+
+  const detailRows = Object.entries(selectedNode.detail).map(([k, v]) => {
+    const isArray = Array.isArray(v);
+    const valueInput = isArray
+      ? `<textarea class="field-input mono" rows="3" onchange="updateDetailField('${attrJs(selectedNode.id)}','${attrJs(k)}', this.value.split('\\n').filter(Boolean), true)">${escapeHtml(v.join("\n"))}</textarea>`
+      : `<input class="field-input mono" value="${escapeAttr(v)}" onchange="updateDetailField('${attrJs(selectedNode.id)}','${attrJs(k)}', this.value)"/>`;
+    return `<div class="field">
+      <div class="field-row">
+        <input class="field-input mono" value="${escapeAttr(k)}" title="Field name" onchange="renameDetailKey('${attrJs(selectedNode.id)}','${attrJs(k)}', this.value)"/>
+        <button class="icon-btn" title="Remove field" onclick="removeDetailField('${attrJs(selectedNode.id)}','${attrJs(k)}')">${icon("x")}</button>
+      </div>
+      ${valueInput}
+    </div>`;
+  }).join("");
+
+  const resolveBtn = (selectedNode.lane === "gate" && POLICIES[selectedNode.detail.policy_ref])
+    ? `<button class="resolve-btn" onclick="setView('policy')">${icon("book-lock")}Resolve full policy</button>` : "";
+
+  return `<div class="canvas-wrap">
+    ${canvasHtml}
+    <div class="inspector">
+      <div class="inspector-label">Inspector</div>
+      <div class="inspector-title" style="color:${laneOf.accent}">${icon(laneOf.icon)}</div>
+      <div class="field">
+        <div class="field-k mono">TITLE</div>
+        <input class="field-input" value="${escapeAttr(selectedNode.title)}" onchange="updateNodeField('${attrJs(selectedNode.id)}','title', this.value)"/>
+      </div>
+      <div class="field">
+        <div class="field-k mono">SUBTITLE</div>
+        <input class="field-input mono" value="${escapeAttr(selectedNode.subtitle)}" onchange="updateNodeField('${attrJs(selectedNode.id)}','subtitle', this.value)"/>
+      </div>
+      <div class="field">
+        <div class="field-k mono">LANE</div>
+        <select class="field-input mono" onchange="updateNodeField('${attrJs(selectedNode.id)}','lane', this.value)">${laneOptions}</select>
+      </div>
+      <div class="field">
+        <div class="field-k mono">ENGINE</div>
+        <select class="field-input mono" onchange="updateNodeField('${attrJs(selectedNode.id)}','engine', this.value)">${engineOptions}</select>
+      </div>
+      <div class="inspector-id mono">${escapeHtml(selectedNode.id)}</div>
+      <div class="field-k mono" style="margin-top:8px;margin-bottom:8px">DETAIL FIELDS</div>
+      ${detailRows}
+      <button class="add-node" style="width:100%;justify-content:center;margin-bottom:14px" onclick="addDetailField('${attrJs(selectedNode.id)}')">${icon("plus")}Add field</button>
+      ${resolveBtn}
+      <button class="resolve-btn delete-btn" style="margin-top:8px" onclick="removeNode('${attrJs(selectedNode.id)}')">${icon("trash-2")}Delete node</button>
+    </div>
+  </div>`;
+}
+
+function renderDsl(wf) {
+  const nodesYaml = wf.nodes.map(n => `\n    - ${toYaml(n).split("\n").join("\n      ")}`).join("");
+  const yaml = `workflow:\n  id: ${state.wfId}\n  name: "${wf.name}"\n  engine_origin: ${wf.engine_origin}\n  version: "0.1"\n\n  nodes:${nodesYaml}`;
+  return `<div class="view"><pre class="dsl mono">${escapeHtml(yaml)}</pre></div>`;
+}
+
+function getRunState(wfId) {
+  if (!state.runByWf[wfId]) {
+    state.runByWf[wfId] = {
+      input: JSON.stringify(RUN_EXAMPLES[wfId] || {}, null, 2),
+      loading: false,
+      error: null,
+      result: null,
+    };
+  }
+  return state.runByWf[wfId];
+}
+
+function updateRunInput(wfId, value) {
+  getRunState(wfId).input = value;
+}
+
+async function runWorkflow(wfId) {
+  const rs = getRunState(wfId);
+  let triggerEvent;
+  try {
+    triggerEvent = JSON.parse(rs.input);
+  } catch (e) {
+    rs.error = "Trigger event is not valid JSON: " + e.message;
+    rs.result = null;
+    render();
+    return;
+  }
+  rs.loading = true; rs.error = null; render();
+  try {
+    const res = await fetch("/runs", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ workflow_id: wfId, trigger_event: triggerEvent }),
+    });
+    const body = await res.json();
+    if (!res.ok) {
+      rs.error = typeof body.detail === "string" ? body.detail : JSON.stringify(body.detail, null, 2);
+      rs.result = null;
+    } else {
+      rs.result = body;
+    }
+  } catch (e) {
+    rs.error = "Network error calling /runs: " + e.message;
+    rs.result = null;
+  } finally {
+    rs.loading = false;
+    render();
+  }
+}
+
+function renderRunNode(id, n) {
+  const lane = LANES.find(l => l.key === n.type) || LANES[1];
+  let body = "";
+  if (n.type === "reason") {
+    const o = n.output || {};
+    const confidence = typeof o.confidence === "number" ? o.confidence.toFixed(2) : o.confidence;
+    const reasonerBadge = o.reasoner
+      ? `<div class="run-badge mono">via ${escapeHtml(o.reasoner.provider)} · ${escapeHtml(o.reasoner.model)} (${escapeHtml(o.reasoner.mode)})</div>`
+      : "";
+    body = `<div class="run-kv"><span class="k mono">DECISION</span><span class="v mono">${escapeHtml(o.decision)} · confidence ${escapeHtml(confidence)}</span></div>
+      <div class="run-kv"><span class="k mono">RATIONALE</span><span class="v">${escapeHtml(o.rationale || "")}</span></div>
+      ${reasonerBadge}`;
+  } else if (n.type === "gate") {
+    const d = n.decision || {};
+    const conditions = (d.conditions || []).map(c =>
+      `<div class="run-cond">${icon(c.met ? "check" : "x", `style="color:${c.met ? "var(--green)" : "var(--red)"}"`)}` +
+      `<span class="mono">${escapeHtml(c.field)} ${escapeHtml(c.operator)} ${escapeHtml(JSON.stringify(c.expected))} — got ${escapeHtml(JSON.stringify(c.actual))}</span></div>`
+    ).join("");
+    const resultColor = d.result === "allow" ? "var(--green)" : "var(--red)";
+    body = `<div class="run-kv"><span class="k mono">RESULT</span><span class="v mono" style="color:${resultColor}">${escapeHtml(d.result)}${d.fail_closed ? " (fail-closed)" : ""}</span></div>
+      <div class="run-kv"><span class="k mono">REASON</span><span class="v">${escapeHtml(d.reason || "")}</span></div>
+      <div class="run-conds">${conditions}</div>
+      ${n.escalated_to ? `<div class="run-kv"><span class="k mono">ESCALATED TO</span><span class="v mono">${escapeHtml(n.escalated_to)}</span></div>` : ""}`;
+  } else if (n.type === "action") {
+    const statusColor = n.status === "executed" ? "var(--green)" : (n.status === "skipped" ? "var(--dim)" : "var(--red)");
+    body = `<div class="run-kv"><span class="k mono">STATUS</span><span class="v mono" style="color:${statusColor}">${escapeHtml(n.status)}</span></div>
+      ${n.dispatch ? `<div class="run-kv"><span class="k mono">DISPATCH</span><span class="v mono">${escapeHtml(n.dispatch.mode)} · ${escapeHtml(n.dispatch.target)}.${escapeHtml(n.dispatch.operation)}</span></div>` : ""}`;
+  } else if (n.type === "audit") {
+    body = `<div class="run-kv"><span class="k mono">AUDIT ID</span><span class="v mono">${escapeHtml(n.audit_id)}</span></div>`;
+  }
+  return `<div class="run-node" style="border-left:3px solid ${lane.accent}">
+    <div class="run-node-head"><span style="color:${lane.accent}">${icon(lane.icon)}</span><span class="run-node-id mono">${escapeHtml(id)}</span><span class="run-node-type mono" style="color:${lane.accent}">${escapeHtml(n.type)}</span></div>
+    ${body}
+  </div>`;
+}
+
+function renderRun(wf) {
+  const rs = getRunState(state.wfId);
+  const nodesHtml = rs.result ? Object.entries(rs.result.nodes).map(([id, n]) => renderRunNode(id, n)).join("") : "";
+  const haltedBadge = rs.result
+    ? `<span class="mono" style="padding:3px 8px;border-radius:5px;background:${rs.result.halted ? "#FF5C5C22" : "#34D39918"};color:${rs.result.halted ? "var(--red)" : "var(--green)"};">${rs.result.halted ? "halted" : "completed"}</span>`
+    : "";
+  return `<div class="view">
+    <div class="inspector-label">Run this workflow against the live engine — trigger → reason (LLM) → gate → action → audit</div>
+    <div class="run-panel">
+      <div class="field-k mono" style="margin-bottom:6px">TRIGGER EVENT (JSON)</div>
+      <textarea class="field-input mono run-input" rows="7" onchange="updateRunInput('${attrJs(state.wfId)}', this.value)">${escapeHtml(rs.input)}</textarea>
+      <div class="run-actions">
+        <button class="run-btn" onclick="runWorkflow('${attrJs(state.wfId)}')" ${rs.loading ? "disabled" : ""}>${icon(rs.loading ? "loader-2" : "play", rs.loading ? `class="spin"` : "")}${rs.loading ? "Running…" : "Run workflow"}</button>
+        ${haltedBadge}
+      </div>
+      ${rs.error ? `<div class="run-error mono">${escapeHtml(rs.error)}</div>` : ""}
+    </div>
+    ${rs.result ? `<div class="run-trace">${nodesHtml}</div>` : ""}
+  </div>`;
+}
+
+function renderPolicy() {
+  const cards = Object.entries(POLICIES).map(([id, p]) => {
+    const sevColor = p.severity === "critical" ? "#FF5C5C" : "#FFB020";
+    const sevBg = p.severity === "critical" ? "#FF5C5C22" : "#FFB02022";
+    const conditions = p.conditions.map(c => `<div class="v mono">· ${c}</div>`).join("");
+    const history = p.history.map(h => `<div class="history-row">
+        <span class="history-v mono" style="color:${h.version === p.version ? "var(--amber)" : "var(--dim)"}" >v${h.version}</span>
+        <div><div class="history-change">${h.change}</div><div class="history-date mono">${h.date}</div></div>
+      </div>`).join("");
+    return `<div class="policy-card">
+      <div class="policy-top"><span class="policy-id mono">${id}</span><span class="sev mono" style="background:${sevBg};color:${sevColor}">${p.severity}</span></div>
+      <div class="policy-desc">${p.description}</div>
+      <div class="policy-grid">
+        <div><div class="k mono">CONDITIONS</div>${conditions}</div>
+        <div><div class="k mono">ESCALATION</div><div class="v mono">${p.escalation}</div></div>
+        <div><div class="k mono">OWNER</div><div class="v mono">${p.owner}</div></div>
+        <div><div class="k mono">REVIEW</div><div class="v mono">${p.review_cycle} · v${p.version}</div></div>
+      </div>
+      <div class="history">
+        <div class="k mono" style="margin-bottom:8px">VERSION HISTORY</div>
+        ${history}
+        <div class="k mono" style="margin-top:4px">rollback requires: governance.policy_change_approval</div>
+      </div>
+    </div>`;
+  }).join("");
+  return `<div class="view">
+    <div class="inspector-label">Policy library — fail-closed on unresolved conditions</div>
+    ${cards}
+  </div>`;
+}
+
+function relativeTime(iso) {
+  const mins = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
+  if (mins < 1) return "just now";
+  if (mins < 60) return `${mins}m ago`;
+  const hours = Math.round(mins / 60);
+  if (hours < 24) return `${hours}h ago`;
+  return `${Math.round(hours / 24)}d ago`;
+}
+
+async function loadCompliance() {
+  state.compliance.loading = true;
+  state.compliance.error = null;
+  render();
+  try {
+    const res = await fetch("/compliance");
+    const body = await res.json();
+    if (!res.ok) throw new Error(typeof body.detail === "string" ? body.detail : "request failed");
+    state.compliance.data = body;
+  } catch (e) {
+    state.compliance.error = "Could not load live compliance status: " + e.message;
+  } finally {
+    state.compliance.loading = false;
+    render();
+  }
+}
+
+function renderCompliance() {
+  const c = state.compliance;
+  if (c.loading && !c.data) {
+    return `<div class="view"><div class="inspector-label">Loading live compliance status…</div></div>`;
+  }
+  if (c.error && !c.data) {
+    return `<div class="view">
+      <div class="inspector-label">Compliance posture — computed live from the Fabric audit log in D1, not hand-set</div>
+      <div class="run-error mono">${escapeHtml(c.error)}</div>
+      <button class="run-btn" style="margin-top:10px" onclick="loadCompliance()">${icon("refresh-cw")}Retry</button>
+    </div>`;
+  }
+
+  const controls = c.data || [];
+  const rows = controls.map(ctrl => {
+    const status = ctrl.status;
+    const color = status === "compliant" ? "var(--green)" : status === "drift" ? "var(--red)" : "var(--slate)";
+    const bg = status === "compliant" ? "#34D39918" : status === "drift" ? "#FF5C5C1E" : "#6B728022";
+    const ic = status === "compliant" ? "check-circle-2" : status === "drift" ? "alert-triangle" : "help-circle";
+    const evidence = ctrl.last_evidence_at ? relativeTime(ctrl.last_evidence_at) : "no evidence yet";
+    const windowHours = Math.round(ctrl.drift_detection.evaluation_window_minutes / 60);
+    const fw = FRAMEWORK_COLOR[ctrl.framework] || "var(--muted)";
+    return `<div class="control ${status === "drift" ? "drift" : ""}">
+      <div class="control-bar" style="background:${fw}"></div>
+      <div style="flex:1">
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:3px">
+          <span class="control-fw mono" style="color:${fw}">${escapeHtml(ctrl.framework)}</span>
+          <span class="control-id mono">${escapeHtml(ctrl.id)}</span>
+        </div>
+        <div class="control-title">${escapeHtml(ctrl.title)}</div>
+        <div class="control-meta mono">via ${escapeHtml((ctrl.mapped_policies || []).join(", "))} · last evidence ${evidence} (window ${windowHours}h)</div>
+      </div>
+      <div class="status-pill" style="background:${bg}">${icon(ic, `style="color:${color}"`)}<span class="mono" style="color:${color}">${escapeHtml(status)}</span></div>
+    </div>`;
+  }).join("");
+
+  const anyDrift = controls.some(ctrl => ctrl.status === "drift");
+  const driftBanner = anyDrift ? `<div class="drift-banner">${icon("alert-triangle")}<span>Drift detected — evidence exists but is stale past the control's evaluation window. Paged to the control's <span class="mono">on_drift.channel</span>. No violation occurred; the control simply stopped producing fresh evidence, which is treated as unproven, not passing.</span></div>` : "";
+
+  return `<div class="view">
+    <div class="comp-head">
+      <div class="inspector-label" style="margin-bottom:0">Compliance posture — computed live from the Fabric audit log in D1, not hand-set</div>
+      <button class="run-btn small" onclick="loadCompliance()">${icon("refresh-cw")}Refresh</button>
+    </div>
+    ${rows}
+    ${driftBanner}
+    <div class="banner" style="margin-top:12px">
+      <span>One policy, multiple controls: <span class="mono" style="color:#C5CAD3">governance.identity.auto_isolate_v2</span> alone services both a DORA and an FCA SYSC control from the same gate check. Run wf-001 or wf-002 on the <span class="mono">Run</span> tab to generate fresh evidence.</span>
+    </div>
+  </div>`;
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+function escapeAttr(s) {
+  return String(s).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+function attrJs(s) {
+  return String(s).replace(/\\/g, "\\\\").replace(/'/g, "\\'").replace(/\n/g, "\\n").replace(/"/g, "&quot;");
+}
+
+// ---- event handlers ----
+function setView(v) {
+  state.view = v;
+  if (v === "compliance") loadCompliance();
+  render();
+}
+function setWorkflow(id) { state.wfId = id; state.selected = WORKFLOWS[id].nodes[0]?.id ?? null; render(); }
+function selectNode(id) { state.selected = id; render(); }
+
+function addNode(laneKey) {
+  const wf = WORKFLOWS[state.wfId];
+  const id = `node_${Math.random().toString(36).slice(2, 7)}`;
+  wf.nodes.push({ id, lane: laneKey, title: "New node", subtitle: "", engine: wf.engine_origin, detail: {} });
+  state.selected = id;
+  render();
+}
+
+function removeNode(id) {
+  const wf = WORKFLOWS[state.wfId];
+  wf.nodes = wf.nodes.filter(n => n.id !== id);
+  if (state.selected === id) state.selected = wf.nodes[0]?.id ?? null;
+  render();
+}
+
+function moveNode(id, dir) {
+  const wf = WORKFLOWS[state.wfId];
+  const node = wf.nodes.find(n => n.id === id);
+  if (!node) return;
+  const laneNodes = wf.nodes.filter(n => n.lane === node.lane);
+  const swapWith = laneNodes[laneNodes.indexOf(node) + dir];
+  if (!swapWith) return;
+  const i = wf.nodes.indexOf(node), j = wf.nodes.indexOf(swapWith);
+  [wf.nodes[i], wf.nodes[j]] = [wf.nodes[j], wf.nodes[i]];
+  render();
+}
+
+function updateNodeField(id, field, value) {
+  const wf = WORKFLOWS[state.wfId];
+  const node = wf.nodes.find(n => n.id === id);
+  if (!node) return;
+  node[field] = value;
+  render();
+}
+
+function updateDetailField(id, key, value) {
+  const wf = WORKFLOWS[state.wfId];
+  const node = wf.nodes.find(n => n.id === id);
+  if (!node) return;
+  node.detail[key] = value;
+  render();
+}
+
+function renameDetailKey(id, oldKey, newKey) {
+  const wf = WORKFLOWS[state.wfId];
+  const node = wf.nodes.find(n => n.id === id);
+  if (!node || !newKey || newKey === oldKey) { render(); return; }
+  const reordered = {};
+  Object.entries(node.detail).forEach(([k, v]) => { reordered[k === oldKey ? newKey : k] = v; });
+  node.detail = reordered;
+  render();
+}
+
+function removeDetailField(id, key) {
+  const wf = WORKFLOWS[state.wfId];
+  const node = wf.nodes.find(n => n.id === id);
+  if (!node) return;
+  delete node.detail[key];
+  render();
+}
+
+function addDetailField(id) {
+  const wf = WORKFLOWS[state.wfId];
+  const node = wf.nodes.find(n => n.id === id);
+  if (!node) return;
+  let key = "new_field", i = 1;
+  while (key in node.detail) key = `new_field_${i++}`;
+  node.detail[key] = "";
+  render();
+}
+render();
+</script>
+</body>
+</html>
