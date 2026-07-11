@@ -11,6 +11,12 @@ import {
   type CompiledWorkflow,
 } from "./engine";
 import { CONTROLS, DEFAULT_SYSTEM_PROMPT, POLICIES, REASONERS, WORKFLOW_DOCUMENTS } from "./data";
+import {
+  FocusValidationError,
+  SUPPORTED_FOCUS_VERSIONS,
+  normalizeFocusBatch,
+  normalizeFocusRecord,
+} from "./focus";
 import type { Env } from "./env";
 
 const WORKFLOWS = new Map<string, CompiledWorkflow>(
@@ -20,9 +26,78 @@ const WORKFLOWS = new Map<string, CompiledWorkflow>(
   })
 );
 
+function isJsonObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
 const app = new Hono<{ Bindings: Env }>();
 
 app.get("/health", (c) => c.json({ service: "finops-api", status: "ok" }));
+
+app.get("/focus", (c) =>
+  c.json({
+    schema: "FinOps Open Cost and Usage Specification",
+    supported_versions: SUPPORTED_FOCUS_VERSIONS,
+    profile: "basyrix-focus-cost-usage-v1",
+    routes: ["POST /focus/normalize", "POST /focus/evaluate"],
+    conformance_note: "Basyrix validates its ingestion profile; this endpoint is not a full FOCUS conformance validator.",
+  })
+);
+
+app.post("/focus/normalize", async (c) => {
+  let body: unknown;
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json({ detail: "body must be JSON" }, 400);
+  }
+  if (!isJsonObject(body) || typeof body.focus_version !== "string" || !("records" in body)) {
+    return c.json({ detail: "focus_version and records are required" }, 400);
+  }
+
+  try {
+    return c.json(normalizeFocusBatch(body.records, body.focus_version));
+  } catch (error) {
+    if (error instanceof FocusValidationError) {
+      return c.json({ detail: { errors: error.issues } }, 422);
+    }
+    throw error;
+  }
+});
+
+app.post("/focus/evaluate", async (c) => {
+  let body: unknown;
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json({ detail: "body must be JSON" }, 400);
+  }
+  if (!isJsonObject(body) || typeof body.focus_version !== "string" || !("record" in body)) {
+    return c.json({ detail: "focus_version and record are required" }, 400);
+  }
+  if (body.policy_ref !== undefined && typeof body.policy_ref !== "string") {
+    return c.json({ detail: "policy_ref must be a string when supplied" }, 400);
+  }
+
+  try {
+    const focus = normalizeFocusRecord(body.record, body.focus_version);
+    const policyRef = body.policy_ref ?? "governance.finops.focus_cost_ownership_v1";
+    const decision = evaluatePolicy(POLICIES, policyRef, { trigger: { focus } });
+    const record = await writeAudit(c.env.AUDIT_DB, {
+      workflow_id: "focus-direct-evaluation",
+      policy_id: decision.policy_id,
+      policy_version: decision.policy_version,
+      result: decision.result,
+      log_fields: { focus, reason: decision.reason },
+    });
+    return c.json({ focus, decision, audit_id: record.audit_id });
+  } catch (error) {
+    if (error instanceof FocusValidationError) {
+      return c.json({ detail: { errors: error.issues } }, 422);
+    }
+    throw error;
+  }
+});
 
 app.post("/workflows/compile", async (c) => {
   let document: unknown;
