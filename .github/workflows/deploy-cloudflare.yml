@@ -25,7 +25,7 @@ jobs:
           command: pages deploy app --project-name=basyrix-decision-engine
 
   deploy-appv2:
-    name: Deploy appv0/ -> appv2
+    name: Deploy appv0/ -> basyrix-decision-engine-v2
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -35,10 +35,10 @@ jobs:
             "https://api.cloudflare.com/client/v4/accounts/${{ secrets.CLOUDFLARE_ACCOUNT_ID }}/pages/projects" \
             -H "Authorization: Bearer ${{ secrets.CLOUDFLARE_API_TOKEN }}" \
             -H "Content-Type: application/json" \
-            --data '{"name":"appv2","production_branch":"main"}' || true
+            --data '{"name":"basyrix-decision-engine-v2","production_branch":"main"}' || true
       - name: Deploy
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: pages deploy appv0 --project-name=appv2
+          command: pages deploy appv0 --project-name=basyrix-decision-engine-v2
