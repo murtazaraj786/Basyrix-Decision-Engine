@@ -1,0 +1,61 @@
+name = "basyrix-decision-engine"
+main = "src/index.ts"
+
+# compatibility_date: INFERRED, NOT CONFIRMED. The compiled bundle does not
+# encode the compatibility_date used at deploy time, and this session had no
+# Cloudflare API token to read it back from the dashboard/API. This is the
+# prior reconstruction's best-effort placeholder value only -- re-confirm
+# against the actual dashboard config before ever redeploying from this file.
+compatibility_date = "2025-04-01"
+
+# compatibility_flags: "nodejs_compat" IS CONFIRMED, not just inferred.
+# The fresh live-bundle pull (2026-07-11) contains unenv's Node.js
+# polyfills (process, console, tty, stream, events) -- wrangler only injects
+# those when "nodejs_compat" is in the deployed compatibility_flags, so its
+# presence here is verified fact, not a guess. Whether any *other* flags are
+# also set is NOT verifiable from the bundle and remains unknown.
+compatibility_flags = ["nodejs_compat"]
+
+# Serves app/ (Decision Engine canvas + Hyper-Automation designer) for any
+# request the Hono API above doesn't claim. Confirmed by code
+# (`app.notFound((c) => c.env.ASSETS.fetch(c.req.raw))`) and by the original
+# recovery README's description of this Worker's role. The `directory` path
+# itself (pointing at the repo's `app/`) is INFERRED, NOT CONFIRMED -- the
+# bundle proves an ASSETS binding exists and is used, but not which local
+# directory wrangler was pointed at when it was last deployed.
+[assets]
+directory = "../../app"
+binding = "ASSETS"
+
+# D1 binding: CONFIRMED. Matches `d1_databases_list` for this account --
+# database "basyrix-audit", this exact uuid -- and the binding name AUDIT_DB
+# is confirmed by code (`c.env.AUDIT_DB` throughout engine.ts/index.ts).
+[[d1_databases]]
+binding = "AUDIT_DB"
+database_name = "basyrix-audit"
+database_id = "f61565d8-7dd5-43eb-b17c-df63b453be32"
+
+# Workers AI binding: CONFIRMED by code (`env.AI.run(...)` in engine.ts's
+# liveReason, and `env.AI !== undefined` in providerConfigured). The binding
+# name "AI" is what the code expects; not independently verified against the
+# dashboard beyond that the code requires a binding with this name to work.
+[ai]
+binding = "AI"
+
+# [vars]: NOT CONFIRMED. Nothing below is read from the actual configured
+# Cloudflare dashboard vars -- this session had no API token to fetch them.
+# These are simply the `??` fallback DEFAULTS baked into the bundled code
+# (see engine.ts: resolveReasoner, providerConfigured, and index.ts's
+# /reasoners routes) reproduced here as a documented starting point. The
+# real production Worker may have different values configured, or none
+# (in which case these code defaults are exactly what it falls back to).
+[vars]
+BASYRIX_LLM_PROVIDER = "workers_ai"
+BASYRIX_LLM_MODEL = "@cf/meta/llama-3.1-8b-instruct-fast"
+BASYRIX_REASONER_MODE = "auto"
+
+# Secrets (set via `wrangler secret put <NAME>`, not committed here, and not
+# verifiable without dashboard/API access):
+#   BASYRIX_LLM_BASE_URL, BASYRIX_LLM_API_KEY       — self_hosted provider
+#   AZURE_FOUNDRY_ENDPOINT, AZURE_FOUNDRY_API_KEY   — azure_foundry provider
+#   AZURE_FOUNDRY_API_VERSION                       — optional, defaults to 2024-05-01-preview

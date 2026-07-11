@@ -38,6 +38,12 @@ touched or redeployed. Cutting production traffic over from that monolith to
 these five split services -- and retiring it -- is a separate decision for
 later, not made as part of this split.
 
+That original Worker's source is now captured in git for the first time at
+`services/legacy-monolith-api/`, verified line-by-line against a fresh pull
+of the live deployed bundle -- see that directory's README for the
+verification details and for which `wrangler.toml` fields remain
+unconfirmed inferences.
+
 ## Testing
 
 Every service has `vitest` wired up, run per-service:
