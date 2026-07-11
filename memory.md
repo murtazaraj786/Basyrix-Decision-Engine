@@ -6,13 +6,25 @@ history.
 
 ## What this repo is
 
-The core of the **Basyrix** platform: a governance/decision-engine product built
-around a DSL compiler, fail-closed Policy-as-Code evaluation, gated workflow
-execution, and a D1-backed audit trail with compliance drift detection. The repo
-also contains a separate SecOps product layer under `secops/`: a threat-
-intelligence/SOC analyst platform and a malware/URL triage sandbox. Those SecOps
-apps are not additional governance engines and must not be confused with the five
-independent Cloudflare Worker engines described below.
+The core of the **Basyrix product platform**: a governance and decision engine
+that automates major sources of operational friction and streamlines governed
+execution across SecOps, DataOps, GovernanceOps, AI Ops, and FinOps. It turns
+events and operational context into explainable decisions, fail-closed policy
+evaluations, gated actions, automated workflows, and auditable outcomes.
+
+Basyrix must be framed as a **product suite**, not as a consultancy, managed
+service, or loose collection of technical services. The Decision Engine,
+domain engines, workflow designer, Threat Intelligence Platform, and Sandbox
+are products or product modules. Professional services may eventually support
+onboarding and integration, but they are not the core identity or primary value
+proposition.
+
+The repo is built around a DSL compiler, fail-closed Policy-as-Code evaluation,
+gated workflow execution, and D1-backed audit trails with compliance drift
+detection. It also contains SecOps products under `secops/`: a Threat
+Intelligence Platform/SOC analyst workbench and a malware/URL triage Sandbox.
+Those products are not additional governance engines and must not be confused
+with the five independent Cloudflare Worker product engines described below.
 
 **Sibling repos in the same platform** (separate GitHub repos, same account
 `murtazaraj786`):
@@ -24,7 +36,47 @@ independent Cloudflare Worker engines described below.
 - `Torq.io-Hyper-Automation` — **explicitly unrelated to Basyrix**, per direct
   instruction from the project owner. Do not treat it as part of this platform.
 
-## Architecture: 5 fully independent engines
+## Product model and positioning
+
+The platform automates operational decision paths that would otherwise require
+manual triage, repeated portal switching, cross-team handoffs, approval chasing,
+policy interpretation, evidence collection, and audit reconstruction.
+
+Core product flow:
+
+```
+event / trigger
+      ↓
+context, enrichment, and reasoning
+      ↓
+fail-closed policy gate
+      ↓
+approved action or orchestrated workflow
+      ↓
+audit evidence, decision rationale, and control status
+```
+
+Current product family inside this repo:
+
+- **Basyrix Decision Engine** — the governed automation foundation, DSL, policy
+  gate, workflow execution, reasoning, and audit model.
+- **Basyrix SecOps** — security decisions and governed response automation.
+- **Basyrix DataOps** — data residency and data-governance decisions.
+- **Basyrix GovernanceOps** — policy-change governance and approval controls.
+- **Basyrix AI Ops** — AI operational governance product engine; currently an
+  empty scaffold awaiting product content.
+- **Basyrix FinOps** — financial-governance automation product engine; currently
+  an empty scaffold awaiting product content.
+- **Basyrix Threat Intelligence Platform** — analyst-facing intelligence,
+  correlation, IOC, case, vulnerability, and workflow fusion product.
+- **Basyrix Sandbox** — suspicious-file, URL, hash, and artefact triage,
+  detonation-orchestration, evidence, and verdict product.
+
+The `services/` directory name is a technical repository convention for
+independently deployed Workers and starter APIs. It does **not** mean these
+should be commercially positioned as professional or managed services.
+
+## Architecture: 5 fully independent product engines
 
 The platform is split into 5 independent Cloudflare Workers, each with its own
 DSL compiler, policy gate, D1 audit trail, and deploy target — **no shared
@@ -32,7 +84,7 @@ runtime or shared audit database between them**. This was a deliberate
 architecture decision (overriding earlier spec docs that described "one shared
 engine" — those docs are now stale, see Open Items below).
 
-| Service | Engine | D1 database | Content |
+| Deployment path | Product engine | D1 database | Content |
 |---|---|---|---|
 | `services/secops-api/` | SecOps | `basyrix-audit` (pre-existing prod DB) | `governance.identity.auto_isolate_v2` policy, `wf-001` (OIDC token reuse → isolate + notify) |
 | `services/dataops-api/` | DataOps | `basyrix-dataops-audit` | `governance.data.residency_enforce_v1`, `wf-002` (residency violation → quarantine) |
@@ -40,9 +92,9 @@ engine" — those docs are now stale, see Open Items below).
 | `services/aiops-api/` | AI Ops | `basyrix-aiops-audit` | **Empty scaffold** — no policies/workflows yet |
 | `services/finops-api/` | FinOps | `basyrix-finops-audit` | **Empty scaffold** — no policies/workflows yet |
 
-Each service's `src/engine.ts` (DSL compiler, fail-closed policy evaluator,
-topological workflow executor, D1 audit read/write, multi-provider LLM
-reasoning) is a **verbatim duplicate** across all five — deliberate, not
+Each Worker deployment's `src/engine.ts` (DSL compiler, fail-closed policy
+evaluator, topological workflow executor, D1 audit read/write, multi-provider
+LLM reasoning) is a **verbatim duplicate** across all five — deliberate, not
 drift. `src/data.ts` is the only file that actually differs (policies,
 controls, workflows, reasoner configs each engine owns). All 5 are deployed
 live to Cloudflare and have committed `wrangler.toml` files.
@@ -86,16 +138,17 @@ redeploying from this source.
 - `lucide` CDN script was pinned to `1.24.0` (was unpinned `@latest` — a
   supply-chain/breakage risk flagged in `AUDIT.md`).
 
-## SecOps product layer (`secops/`): TI platform and sandbox
+## SecOps products (`secops/`): Threat Intelligence Platform and Sandbox
 
-The two applications under `secops/` are an analyst-facing security operations
-layer. They are separate from `services/secops-api/`: they do not share its D1
-runtime automatically, are not extra Decision Engine workers, and should not be
-counted among the five independent governance engines.
+The two applications under `secops/` are analyst-facing security operations
+products powered by the wider Basyrix decision-automation model. They are
+separate from `services/secops-api/`: they do not share its D1 runtime
+automatically, are not extra Decision Engine Workers, and should not be counted
+among the five independent governance engines.
 
-### `secops/sandbox/` — SOC Triage Workbench / sandbox orchestration
+### `secops/sandbox/` — Basyrix Sandbox / SOC Triage Workbench
 
-A Node.js 20 + Express application with a Basyrix-themed static web UI for
+A Node.js 20 + Express product with a Basyrix-themed static web UI for
 submitting and triaging suspicious artefacts.
 
 **Implemented in the repo:**
@@ -111,8 +164,8 @@ submitting and triaging suspicious artefacts.
   extraction, queue metrics, and analyst case state.
 - Optional HTTP Basic Auth through `APP_AUTH_USER` / `APP_AUTH_PASS`; the app
   logs a warning and is unauthenticated if they are absent.
-- A SOC Monitor publishing contract. By default, sandbox cases are mapped to the
-  SOC Monitor `DashboardEvent` schema and sent to
+- A Threat Intelligence Platform publishing contract. By default, sandbox cases
+  are mapped to the SOC Monitor `DashboardEvent` schema and sent to
   `/ingest/torq/dashboard-event` with category `Threat Intel`; bearer and custom
   API-key authentication modes are supported, as is raw-payload mode.
 
@@ -128,10 +181,10 @@ submitting and triaging suspicious artefacts.
 - Do **not** assume the Azure/CAPE environment is currently deployed or production
   ready merely because deployment scripts and checklists exist.
 
-### `secops/soc-monitor/` — Threat Intelligence Platform / analyst workbench
+### `secops/soc-monitor/` — Basyrix Threat Intelligence Platform
 
-A FastAPI backend plus React analyst dashboard intended to become the central
-SOC fusion and threat-intelligence workspace.
+A FastAPI backend plus React analyst product intended to become the central SOC
+fusion, threat-intelligence, investigation, and operational decision workspace.
 
 **Implemented in the repo:**
 - FastAPI API with MISP synchronisation, known-feed import support, Torq/Cyble
@@ -143,10 +196,12 @@ SOC fusion and threat-intelligence workspace.
 - 2D MapLibre and 3D globe visualisations for threat activity.
 
 **Product boundary and roadmap:**
-- SOC Monitor is designed as the analyst-facing fusion layer, not a replacement
-  for Microsoft Sentinel, Defender XDR, Torq, MISP, ServiceNow, Halo, Cyble, or
-  vulnerability-management tools. Torq remains the intended primary SOAR and
-  workflow control plane.
+- The Threat Intelligence Platform is designed as the analyst-facing fusion and
+  decision layer, not a replacement for Microsoft Sentinel, Defender XDR, Torq,
+  MISP, ServiceNow, Halo, Cyble, or vulnerability-management tools. It reduces
+  operational friction by bringing their curated outputs, decisions, approvals,
+  workflows, and evidence into one governed product experience.
+- Torq remains the currently intended primary SOAR and workflow control plane.
 - The design requires multi-customer separation, bounded AI context, analyst
   approval before destructive actions or external artefact submission, and a
   complete audit trail.
@@ -154,22 +209,22 @@ SOC fusion and threat-intelligence workspace.
   vulnerability and workflow views, sandbox submissions, analyst history, and a
   future security AI assistant for summarisation, KQL/detection ideas, runbook
   guidance, and customer-update drafting.
-- The sandbox-to-SOC-Monitor event contract exists, but the live bridge from SOC
-  Monitor findings/indicators into the Decision Engine gate and audit trail is
-  still incomplete. Treat README language implying that this bridge already
+- The Sandbox-to-Threat-Intelligence-Platform event contract exists, but the live
+  bridge from findings/indicators into the Decision Engine gate and audit trail
+  is still incomplete. Treat README language implying that this bridge already
   publishes into the Decision Engine as architectural intent, not confirmed live
   wiring.
 - Neither `secops/sandbox/` nor `secops/soc-monitor/` is currently included in the
   repository's main `.github/workflows/ci.yml`. Their test, deployment, and live
-  service status must be checked independently before making production claims.
+  product status must be checked independently before making production claims.
 
 ## Polyglot starter services
 
 `services/node-api`, `services/python-api`, `services/dotnet-api` — each a
-minimal single-`/health`-endpoint service (**not** the real DSL/policy engine —
-that only exists in the 5 independent engines above and the legacy monolith).
-All three had broken CI (see `AUDIT.md` for the original findings); all three
-are now fixed:
+minimal single-`/health`-endpoint technical starter (**not** the real DSL/policy
+product engine — that only exists in the 5 independent engines above and the
+legacy monolith). All three had broken CI (see `AUDIT.md` for the original
+findings); all three are now fixed:
 - **node-api**: added `@types/supertest`, generated `package-lock.json`, bumped
   vitest 2→4 (cleared critical/high CVEs), added `vitest.config.ts` (build
   output was leaking into test discovery).
@@ -209,8 +264,8 @@ actually issues. See `services/README.md` for full detail.
 1. **`README.md`, `spec/00-master-architecture.md`,
    `spec/01-fabric-backbone.md`, and `policy/policy-as-code.md`** still describe
    the pre-split "one DSL, one gate, one shared audit trail" model. Stale — needs
-   a rewrite pass to match the 5-independent-engines architecture while also
-   documenting the separate SecOps TI/sandbox product layer.
+   a rewrite pass to match the 5-independent-engines architecture and the wider
+   Basyrix product suite, including the Threat Intelligence Platform and Sandbox.
 2. **CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID** GitHub secrets not set —
    blocks automated deploy via `deploy-cloudflare.yml`.
 3. **AI Ops and FinOps engines are empty** — no policies, controls, or
@@ -226,10 +281,12 @@ actually issues. See `services/README.md` for full detail.
 7. **`app/_headers` CSP** still doesn't have parity with `website/_headers`'s
    full CSP/HSTS/COOP/Permissions-Policy set (the lucide CDN pin addressed the
    *version* risk `AUDIT.md` flagged, not this separate header-hardening gap).
-8. **SecOps application CI** — add tests/jobs for `secops/sandbox/` and
+8. **SecOps product CI** — add tests/jobs for `secops/sandbox/` and
    `secops/soc-monitor/`; current green CI does not validate them.
-9. **SOC Monitor ↔ Decision Engine bridge** — live policy-gate/audit wiring is
-   still incomplete and should not be presented as production-complete.
-10. **SecOps deployment status** — confirm and document whether SOC Monitor,
-    the sandbox web app, CAPE, Lookyloo, and Assemblyline are running anywhere;
-    repository assets alone do not establish a live environment.
+9. **Threat Intelligence Platform ↔ Decision Engine bridge** — live
+   policy-gate/audit wiring is still incomplete and should not be presented as
+   production-complete.
+10. **SecOps product deployment status** — confirm and document whether the
+    Threat Intelligence Platform, Sandbox web app, CAPE, Lookyloo, and
+    Assemblyline are running anywhere; repository assets alone do not establish
+    a live environment.
