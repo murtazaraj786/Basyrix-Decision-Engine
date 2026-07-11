@@ -1,0 +1,83 @@
+/**
+ * Minimal in-memory stand-in for the Workers D1 binding, covering only the
+ * query shapes engine.ts actually issues against the `audit` table. Not a
+ * SQL engine — each prepared statement is matched by shape, not parsed.
+ * Swap for @cloudflare/vitest-pool-workers + a real D1 binding if the audit
+ * SQL surface grows past what this fake understands.
+ */
+export interface AuditRow {
+  audit_id: string;
+  ts: string;
+  workflow_id: string | null;
+  policy_id: string | null;
+  policy_version: string | null;
+  result: string;
+  log_fields: string;
+}
+
+class FakeStatement {
+  constructor(
+    private readonly db: FakeD1,
+    private readonly sql: string,
+    private readonly binds: unknown[] = []
+  ) {}
+
+  bind(...values: unknown[]): FakeStatement {
+    return new FakeStatement(this.db, this.sql, values);
+  }
+
+  async run(): Promise<{ success: true }> {
+    const sql = this.sql.trim();
+    if (/^CREATE TABLE/i.test(sql)) return { success: true };
+    if (/^INSERT INTO audit/i.test(sql)) {
+      const [audit_id, ts, workflow_id, policy_id, policy_version, result, log_fields] = this.binds as [
+        string,
+        string,
+        string | null,
+        string | null,
+        string | null,
+        string,
+        string,
+      ];
+      this.db.rows.push({ audit_id, ts, workflow_id, policy_id, policy_version, result, log_fields });
+      return { success: true };
+    }
+    throw new Error(`FakeD1: unsupported statement for .run(): ${sql}`);
+  }
+
+  async all<T = Record<string, unknown>>(): Promise<{ results: T[] }> {
+    const sql = this.sql.trim();
+    if (/^SELECT \* FROM audit/i.test(sql)) {
+      let rows = [...this.db.rows];
+      let bindIndex = 0;
+      if (sql.includes("workflow_id = ?")) {
+        rows = rows.filter((r) => r.workflow_id === this.binds[bindIndex++]);
+      }
+      if (sql.includes("policy_id = ?")) {
+        rows = rows.filter((r) => r.policy_id === this.binds[bindIndex++]);
+      }
+      rows.sort((a, b) => (a.ts < b.ts ? -1 : a.ts > b.ts ? 1 : 0));
+      return { results: rows as unknown as T[] };
+    }
+    throw new Error(`FakeD1: unsupported statement for .all(): ${sql}`);
+  }
+
+  async first<T = Record<string, unknown>>(): Promise<T | null> {
+    const sql = this.sql.trim();
+    if (/^SELECT MAX\(ts\) AS newest FROM audit WHERE policy_id = \?/i.test(sql)) {
+      const policyId = this.binds[0];
+      const matching = this.db.rows.filter((r) => r.policy_id === policyId);
+      const newest = matching.reduce<string | null>((max, r) => (!max || r.ts > max ? r.ts : max), null);
+      return { newest } as unknown as T;
+    }
+    throw new Error(`FakeD1: unsupported statement for .first(): ${sql}`);
+  }
+}
+
+export class FakeD1 {
+  rows: AuditRow[] = [];
+
+  prepare(sql: string): FakeStatement {
+    return new FakeStatement(this, sql);
+  }
+}

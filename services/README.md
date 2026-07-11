@@ -38,6 +38,45 @@ touched or redeployed. Cutting production traffic over from that monolith to
 these five split services -- and retiring it -- is a separate decision for
 later, not made as part of this split.
 
+## Testing
+
+Every service has `vitest` wired up, run per-service:
+
+```bash
+cd services/<name>-api
+npm install
+npm run test          # one-shot
+npm run test:watch    # TDD loop
+```
+
+`test/fake-d1.ts` is a hand-rolled in-memory stand-in for the D1 binding --
+it matches the exact query shapes `engine.ts` issues against the `audit`
+table (nothing more), which keeps tests fast and dependency-free instead of
+pulling in `@cloudflare/vitest-pool-workers` + a real `workerd`/miniflare
+process. If a service's SQL surface grows past what the fake understands,
+extend `fake-d1.ts` rather than reaching for the heavier pool-workers setup
+unless the extra fidelity is actually needed.
+
+`test/engine.test.ts` is currently identical across all five services --
+expected, since `engine.ts` is a verbatim duplicate everywhere (see above).
+It covers the invariants `compileWorkflow` enforces at compile time (gate
+required on every action, gate must be in the action's dependency chain, no
+cycles, audit required as terminal node, `rationale_required` and
+`credential_mode` not author-configurable), `evaluatePolicy`'s fail-closed
+behavior (unresolved field, unresolvable comparison, unknown `policy_ref`
+all deny), `controlStatus`'s compliant/drift/gap classification, and
+`executeRun`'s gate-allow/gate-deny paths end to end against the fake D1.
+
+**Going forward, new engine behavior is written test-first**: add or extend
+a `test/*.test.ts` case that encodes the requirement and watch it fail,
+then implement against it. This applies to real content going into
+`aiops-api` and `finops-api` (both empty scaffolds today) and to any new
+policies, workflows, or compiler rules added to `secops-api`,
+`dataops-api`, or `govops-api`. Code that predates this convention
+(`data.ts` seed content, the Hono routes in `index.ts`, everything outside
+`services/`) is not being retrofitted wholesale -- it gets tests when it's
+next touched, not as a separate cleanup pass.
+
 ## Not yet done
 
 - `spec/00-master-architecture.md`, `spec/01-fabric-backbone.md`, and
