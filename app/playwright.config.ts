@@ -1,0 +1,30 @@
+import { existsSync } from "node:fs";
+import { defineConfig, devices } from "@playwright/test";
+
+// This repo's dev sandbox pre-installs Chromium outside Playwright's own
+// managed cache to avoid a redundant download; point at it when present.
+// Elsewhere (e.g. GitHub Actions), fall back to Playwright's own browser,
+// installed via `npx playwright install --with-deps chromium`.
+const sandboxChromium = "/opt/pw-browsers/chromium";
+const executablePath = existsSync(sandboxChromium) ? sandboxChromium : undefined;
+
+export default defineConfig({
+  testDir: "./test",
+  webServer: {
+    command: "npx --yes http-server . -p 4173 -c-1",
+    port: 4173,
+    reuseExistingServer: !process.env.CI,
+  },
+  use: {
+    baseURL: "http://localhost:4173",
+  },
+  projects: [
+    {
+      name: "chromium",
+      use: {
+        ...devices["Desktop Chrome"],
+        launchOptions: { executablePath },
+      },
+    },
+  ],
+});
