@@ -8,6 +8,7 @@ on:
     paths:
       - 'website/**'
       - 'app/**'
+      - 'appv0/**'
       - '.github/workflows/deploy-cloudflare.yml'
   workflow_dispatch: {}
 
@@ -35,3 +36,22 @@ jobs:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           command: pages deploy app --project-name=basyrix-decision-engine
+
+  deploy-appv2:
+    name: Deploy appv0/ -> appv2
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Ensure Pages project exists
+        uses: cloudflare/wrangler-action@v3
+        continue-on-error: true
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages project create appv2 --production-branch=main
+      - name: Deploy
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy appv0 --project-name=appv2
