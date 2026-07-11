@@ -8,7 +8,11 @@ history.
 
 The core of the **Basyrix** platform: a governance/decision-engine product built
 around a DSL compiler, fail-closed Policy-as-Code evaluation, gated workflow
-execution, and a D1-backed audit trail with compliance drift detection.
+execution, and a D1-backed audit trail with compliance drift detection. The repo
+also contains a separate SecOps product layer under `secops/`: a threat-
+intelligence/SOC analyst platform and a malware/URL triage sandbox. Those SecOps
+apps are not additional governance engines and must not be confused with the five
+independent Cloudflare Worker engines described below.
 
 **Sibling repos in the same platform** (separate GitHub repos, same account
 `murtazaraj786`):
@@ -82,6 +86,83 @@ redeploying from this source.
 - `lucide` CDN script was pinned to `1.24.0` (was unpinned `@latest` — a
   supply-chain/breakage risk flagged in `AUDIT.md`).
 
+## SecOps product layer (`secops/`): TI platform and sandbox
+
+The two applications under `secops/` are an analyst-facing security operations
+layer. They are separate from `services/secops-api/`: they do not share its D1
+runtime automatically, are not extra Decision Engine workers, and should not be
+counted among the five independent governance engines.
+
+### `secops/sandbox/` — SOC Triage Workbench / sandbox orchestration
+
+A Node.js 20 + Express application with a Basyrix-themed static web UI for
+submitting and triaging suspicious artefacts.
+
+**Implemented in the repo:**
+- Intake/routing for files, URLs, hashes, and metadata, with a 50 MB in-memory
+  upload limit.
+- ZIP handling with path traversal filtering and configurable entry, per-file,
+  and total extracted-size limits.
+- Persistent submission metadata in a JSON-backed `PersistentMap`; raw file
+  buffers are intentionally excluded from persistence.
+- A pluggable engine registry for `localMockEngine`, Lookyloo, CAPE, and
+  Assemblyline, plus routing by artefact type, requested engine, and sensitivity.
+- Normalised engine summaries/evidence references, local risk scoring, IOC
+  extraction, queue metrics, and analyst case state.
+- Optional HTTP Basic Auth through `APP_AUTH_USER` / `APP_AUTH_PASS`; the app
+  logs a warning and is unauthenticated if they are absent.
+- A SOC Monitor publishing contract. By default, sandbox cases are mapped to the
+  SOC Monitor `DashboardEvent` schema and sent to
+  `/ingest/torq/dashboard-event` with category `Threat Intel`; bearer and custom
+  API-key authentication modes are supported, as is raw-payload mode.
+
+**Infrastructure and plans:**
+- `infra/` and `scripts/` contain Azure Bicep/deployment assets and CAPE
+  red-network lab automation, including host/worker image creation, Windows
+  analysis VM setup, known-good reset flows, and custom signatures.
+- `docs/threat-intel-platform-blueprint.md` defines the wider target: artefact
+  intake, detonation orchestration, static/behavioural analysis, entity and
+  campaign knowledge, graph correlation, prioritisation, and SIEM/SOAR export.
+  Its graph store, actor/campaign clustering, advanced hunt pivots, and feedback
+  learning are roadmap capabilities, not proof of completed production features.
+- Do **not** assume the Azure/CAPE environment is currently deployed or production
+  ready merely because deployment scripts and checklists exist.
+
+### `secops/soc-monitor/` — Threat Intelligence Platform / analyst workbench
+
+A FastAPI backend plus React analyst dashboard intended to become the central
+SOC fusion and threat-intelligence workspace.
+
+**Implemented in the repo:**
+- FastAPI API with MISP synchronisation, known-feed import support, Torq/Cyble
+  dashboard-event ingestion, indicator/workflow models, and a configurable data
+  store with SQLite/Azure SQL support.
+- Sandbox client integration and normalisation of sandbox jobs/results.
+- A React dashboard with seven main surfaces: SOC Command, Threat Intel,
+  Vulnerability, IOC Feed, Workflow Health, Cases, and Sandbox.
+- 2D MapLibre and 3D globe visualisations for threat activity.
+
+**Product boundary and roadmap:**
+- SOC Monitor is designed as the analyst-facing fusion layer, not a replacement
+  for Microsoft Sentinel, Defender XDR, Torq, MISP, ServiceNow, Halo, Cyble, or
+  vulnerability-management tools. Torq remains the intended primary SOAR and
+  workflow control plane.
+- The design requires multi-customer separation, bounded AI context, analyst
+  approval before destructive actions or external artefact submission, and a
+  complete audit trail.
+- The central-workbench plan includes alert/incident/case queues, threat intel,
+  vulnerability and workflow views, sandbox submissions, analyst history, and a
+  future security AI assistant for summarisation, KQL/detection ideas, runbook
+  guidance, and customer-update drafting.
+- The sandbox-to-SOC-Monitor event contract exists, but the live bridge from SOC
+  Monitor findings/indicators into the Decision Engine gate and audit trail is
+  still incomplete. Treat README language implying that this bridge already
+  publishes into the Decision Engine as architectural intent, not confirmed live
+  wiring.
+- Neither `secops/sandbox/` nor `secops/soc-monitor/` is currently included in the
+  repository's main `.github/workflows/ci.yml`. Their test, deployment, and live
+  service status must be checked independently before making production claims.
+
 ## Polyglot starter services
 
 `services/node-api`, `services/python-api`, `services/dotnet-api` — each a
@@ -108,6 +189,9 @@ typecheck+test for all 5 engine services. **`CLOUDFLARE_API_TOKEN` and
 Cloudflare deploys so far have been done manually via the Cloudflare MCP tools /
 a one-time pasted API token (never committed).
 
+The current CI file does **not** test `secops/sandbox/` or
+`secops/soc-monitor/`.
+
 ## TDD convention (adopted this session, going forward only)
 
 New engine behavior is written test-first from here on — this applies directly
@@ -122,10 +206,11 @@ actually issues. See `services/README.md` for full detail.
 
 ## Open items / not yet done
 
-1. **`spec/00-master-architecture.md`, `spec/01-fabric-backbone.md`,
-   `policy/policy-as-code.md`** still describe the pre-split "one DSL, one
-   gate, one shared audit trail" model. Stale — needs a rewrite pass to match
-   the 5-independent-engines architecture.
+1. **`README.md`, `spec/00-master-architecture.md`,
+   `spec/01-fabric-backbone.md`, and `policy/policy-as-code.md`** still describe
+   the pre-split "one DSL, one gate, one shared audit trail" model. Stale — needs
+   a rewrite pass to match the 5-independent-engines architecture while also
+   documenting the separate SecOps TI/sandbox product layer.
 2. **CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID** GitHub secrets not set —
    blocks automated deploy via `deploy-cloudflare.yml`.
 3. **AI Ops and FinOps engines are empty** — no policies, controls, or
@@ -141,3 +226,10 @@ actually issues. See `services/README.md` for full detail.
 7. **`app/_headers` CSP** still doesn't have parity with `website/_headers`'s
    full CSP/HSTS/COOP/Permissions-Policy set (the lucide CDN pin addressed the
    *version* risk `AUDIT.md` flagged, not this separate header-hardening gap).
+8. **SecOps application CI** — add tests/jobs for `secops/sandbox/` and
+   `secops/soc-monitor/`; current green CI does not validate them.
+9. **SOC Monitor ↔ Decision Engine bridge** — live policy-gate/audit wiring is
+   still incomplete and should not be presented as production-complete.
+10. **SecOps deployment status** — confirm and document whether SOC Monitor,
+    the sandbox web app, CAPE, Lookyloo, and Assemblyline are running anywhere;
+    repository assets alone do not establish a live environment.
