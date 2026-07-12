@@ -288,6 +288,23 @@ public URL, no CORS:
   single gateway Worker in front of all five.
 - `automation.html`'s CSP `connect-src` changed from `none` to `self`.
 
+### `POST /runs` inline-workflow bug fixed (2026-07-12)
+
+Found only once real traffic hit the inline-workflow path live: `POST /runs`'s
+`{workflow: {...}}` branch called `compileWorkflow(body.workflow)`, but
+`compileWorkflow` expects its argument to itself have a `.workflow` property
+— so the handler actually required a doubly-nested
+`{"workflow": {"workflow": {...fields}}}` body, inconsistent with
+`/workflows/compile`'s (correct) single-nested `{"workflow": {...fields}}`
+contract. Zero test coverage existed for this HTTP path — `engine.test.ts`
+only calls `compileWorkflow`/`executeRun` directly, and `appv0` only ever
+uses `workflow_id`, never inline `workflow` — so this shipped unnoticed until
+`automation.html`'s live Simulate call hit it. Fixed to
+`compileWorkflow({ workflow: body.workflow })` across all 5 services, each
+now with a same-origin `test/index.test.ts` exercising the real Hono route
+via `app.request()` (not just the underlying engine functions) — 2 tests per
+service, 273 tests total across the 5 engines.
+
 ### Cloudflare Pages
 
 `.github/workflows/deploy-cloudflare.yml` deploys:

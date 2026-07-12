@@ -307,7 +307,7 @@ app.post("/runs", async (c) => {
     workflow = stored;
   } else {
     try {
-      workflow = compileWorkflow(body.workflow);
+      workflow = compileWorkflow({ workflow: body.workflow });
     } catch (error) {
       if (error instanceof CompileError) return c.json({ detail: { errors: error.errors } }, 422);
       throw error;
