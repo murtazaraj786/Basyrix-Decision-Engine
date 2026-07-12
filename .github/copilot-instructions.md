@@ -1,105 +1,65 @@
-<!-- Use this file to provide workspace-specific custom instructions to Copilot. For more details, visit https://code.visualstudio.com/docs/copilot/copilot-customization#_use-a-githubcopilotinstructionsmd-file -->
-- [ ] Verify that the copilot-instructions.md file in the .github directory is created.
+# Copilot instructions — Basyrix Decision Engine
 
-- [ ] Clarify Project Requirements
-	<!-- Ask for project type, language, and frameworks if not specified. Skip if already provided. -->
+Read `memory.md` at the repo root first — it is the canonical, up-to-date
+source of truth for this project's architecture, conventions, and open work.
+This file is a condensed pointer to it, not a replacement.
 
-- [ ] Scaffold the Project
-	<!--
-	Ensure that the previous step has been marked as completed.
-	Call project setup tool with projectType parameter.
-	Run scaffolding command to create project files and folders.
-	Use '.' as the working directory.
-	If no appropriate projectType is available, search documentation using available tools.
-	Otherwise, create the project structure manually using available file creation tools.
-	-->
+## What this is
 
-- [ ] Customize the Project
-	<!--
-	Verify that all previous steps have been completed successfully and you have marked the step as completed.
-	Develop a plan to modify codebase according to user requirements.
-	Apply modifications using appropriate tools and user-provided references.
-	Skip this step for "Hello World" projects.
-	-->
+A governed Decision Engine product: five **independent** Cloudflare Workers
+(SecOps, DataOps, GovernanceOps, AI Ops, FinOps), each with its own DSL
+compiler, D1 audit database, and deployment target — no shared runtime, no
+shared audit database. `src/engine.ts` is deliberately duplicated verbatim
+across all five (`services/*-api/src/engine.ts`); when you change engine
+behavior, make the same change in all five and keep their test files in sync.
 
-- [ ] Install Required Extensions
-	<!-- ONLY install extensions mentioned in the project setup information. Skip this step otherwise and mark as completed. -->
+## The DSL (Fabric)
 
-- [ ] Compile the Project
-	<!--
-	Verify that all previous steps have been completed.
-	Install any missing dependencies.
-	Run diagnostics and resolve any issues.
-	Check for markdown files in project folder for relevant instructions on how to do this.
-	-->
+Every workflow compiles to: `trigger -> [reason]* -> gate -> [loop|condition]*
+-> action -> audit`. Non-negotiable, enforced at compile time, not by
+convention:
+- Every `action` needs a `gate` in its dependency chain (`requires_gate`).
+- Every `reason` node must emit `rationale`.
+- Every path terminates in `audit`.
+- Policies fail closed on unresolved fields — never silently pass.
+- `loop` and `condition` bodies are gated **once**, upstream — never
+  re-authorized per iteration or per branch.
+- `condition` fails closed to its `false` branch (not a run-halt) on an
+  unresolved/type-incompatible comparison — different from `loop`'s hard
+  fail-closed halt, because a condition is control flow, not an
+  authorization decision.
 
-- [ ] Create and Run Task
-	<!--
-	Verify that all previous steps have been completed.
-	Check https://code.visualstudio.com/docs/debugtest/tasks to determine if the project needs a task. If so, use the create_and_run_task to create and launch a task based on package.json, README.md, and project structure.
-	Skip this step otherwise.
-	 -->
+Full schema and worked examples: `spec/02-workflow-dsl.md`.
 
-- [ ] Launch the Project
-	<!--
-	Verify that all previous steps have been completed.
-	Prompt user for debug mode, launch only if confirmed.
-	 -->
+## Conventions
 
-- [ ] Ensure Documentation is Complete
-	<!--
-	Verify that all previous steps have been completed.
-	Verify that README.md and the copilot-instructions.md file in the .github directory exists and contains current project information.
-	Clean up the copilot-instructions.md file in the .github directory by removing all HTML comments.
-	 -->
+- **Test-first.** New engine behavior gets a failing test before the fix.
+  Plain Vitest + a hand-rolled in-memory fake D1 (`test/fake-d1.ts`), not the
+  Workers test pool.
+- Don't add abstractions, comments, or fallbacks beyond what's asked.
+- Never guess at Cloudflare Pages/Workers behavior — verify live with curl
+  after deploying; several "should work per docs" assumptions (static-first
+  serving, `context.next()` status codes) turned out to be wrong in practice
+  in this project's history.
 
-<!--
-## Execution Guidelines
-PROGRESS TRACKING:
-- If any tools are available to manage the above todo list, use it to track progress through this checklist.
-- After completing each step, mark it complete and add a summary.
-- Read current todo list status before starting each new step.
+## Deployment topology
 
-COMMUNICATION RULES:
-- Avoid verbose explanations or printing full command outputs.
-- If a step is skipped, state that briefly (e.g. "No extensions needed").
-- Do not explain project structure unless asked.
-- Keep explanations concise and focused.
+- `app/` and `appv0/` are Cloudflare Pages sites. Each has its own
+  `wrangler.toml` (service binding to `basyrix-secops-api`) and a catch-all
+  `functions/[[path]].ts` that proxies an **explicit allowlist** of API path
+  prefixes to that Worker; everything else falls through to `context.next()`
+  for static/SPA-fallback handling. Do not rely on status-code sniffing for
+  this routing — Cloudflare Pages returns 200 + `index.html` for unmatched
+  paths by default, not a clean 404.
+- `.github/workflows/deploy-cloudflare.yml` deploys the two Pages sites.
+  `.github/workflows/deploy-workers.yml` deploys the five engine Workers.
+  Both trigger on push to `main` or `claude/basyrix-platform-dev-bt0kmz`.
+- Only `basyrix-secops-api` is proxied to from either frontend today — the
+  other four engines are deployed but not reachable from any UI yet.
 
-DEVELOPMENT RULES:
-- Use '.' as the working directory unless user specifies otherwise.
-- Avoid adding media or external links unless explicitly requested.
-- Use placeholders only with a note that they should be replaced.
-- Use VS Code API tool only for VS Code extension projects.
-- Once the project is created, it is already opened in Visual Studio Code—do not suggest commands to open this project in Visual Studio again.
+## Before you consider something "done"
 
-FOLDER CREATION RULES:
-- Always use the current directory as the project root.
-- If you are running any terminal commands, use the '.' argument to ensure that the current working directory is used ALWAYS.
-- Do not create a new folder unless the user explicitly requests it besides a .vscode folder for a tasks.json file.
-- If any of the scaffolding commands mention that the folder name is not correct, let the user know to create a new folder with the correct name and then reopen it again in vscode.
-
-EXTENSION INSTALLATION RULES:
-- Only install extensions specified by the project setup information. DO NOT INSTALL any other extensions.
-
-PROJECT CONTENT RULES:
-- If the user has not specified project details, assume they want a "Hello World" project as a starting point.
-- Avoid adding links of any type (URLs, files, folders, etc.) or integrations that are not explicitly required.
-- Avoid generating images, videos, or any other media files unless explicitly requested.
-- If you need to use any media assets as placeholders, let the user know that these are placeholders and should be replaced with the actual assets later.
-- Ensure all generated components serve a clear purpose within the user's requested workflow.
-- If a feature is assumed but not confirmed, prompt the user for clarification before including it.
-- If you are working on a VS Code extension, use the VS Code API tool with a query to find relevant VS Code API references and samples related to that query.
-
-TASK COMPLETION RULES:
-- Your task is complete when:
-  - Project is successfully scaffolded and compiled without errors
-  - copilot-instructions.md file in the .github directory exists in the project
-  - README.md file exists and is up to date
-  - User is provided with clear instructions to debug/launch the project
-
-Before starting a new task in the above plan, update progress in the plan.
--->
-- Work through each checklist item systematically.
-- Keep communication concise and focused.
-- Follow development best practices.
+Curl the live URL. A green test suite does not prove a Cloudflare Pages
+Function or a Worker deploy actually works in production — this repo's
+history has multiple examples of code that passed every test locally and
+still 404'd or silently misrouted once deployed, until checked live.
