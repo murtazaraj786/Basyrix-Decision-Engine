@@ -1,0 +1,38 @@
+name: Deploy Engine Workers
+
+on:
+  push:
+    branches:
+      - main
+      - claude/basyrix-platform-dev-bt0kmz
+    paths:
+      - 'services/secops-api/**'
+      - 'services/dataops-api/**'
+      - 'services/govops-api/**'
+      - 'services/aiops-api/**'
+      - 'services/finops-api/**'
+      - '.github/workflows/deploy-workers.yml'
+  workflow_dispatch: {}
+
+jobs:
+  deploy:
+    name: Deploy ${{ matrix.service }}
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        service: [secops-api, dataops-api, govops-api, aiops-api, finops-api]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Install dependencies
+        working-directory: services/${{ matrix.service }}
+        run: npm ci
+      - name: Deploy
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: services/${{ matrix.service }}
+          command: deploy

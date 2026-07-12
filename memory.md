@@ -365,15 +365,21 @@ TypeScript typecheck and Vitest.
 New engine behavior is test-first. Tests use plain Vitest and a hand-written
 in-memory fake D1 rather than the Workers test pool.
 
-Repository secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` are set,
-but the deployment workflow currently covers Pages only, not Worker services.
+Repository secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` are set.
+`.github/workflows/deploy-workers.yml` (added 2026-07-12) deploys all 5 engine
+Workers (matrix job, `npm ci` + `wrangler deploy` per service) on push to
+`main`/the dev branch or `workflow_dispatch` — added specifically to ship a
+`POST /runs` bugfix (see "Live backend wiring" above) that lived only in
+source until a Worker was actually redeployed. The legacy monolith is still
+not covered by any deploy CI.
 
 ## Open items
 
 1. Rewrite stale root `README.md`, `spec/00-master-architecture.md`,
    `spec/01-fabric-backbone.md`, and `policy/policy-as-code.md` for the current
    independent-engine product architecture.
-2. Add Worker deployment CI for the five product engines.
+2. ~~Add Worker deployment CI for the five product engines.~~ Done
+   2026-07-12 — see CI section.
 3. Add test-first AI Ops product content.
 4. Build direct FinOps connectors:
    - Azure Storage manifests and partitions;
