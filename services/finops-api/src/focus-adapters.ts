@@ -124,13 +124,13 @@ function prepareGcpRecord(record: unknown): Record<string, unknown> {
   return prepared;
 }
 
-function normalizeAdaptedBatch(
+function normalizeAdaptedBatch<T extends AdapterName>(
   records: unknown,
   version: string,
-  adapter: AdapterName,
+  adapter: T,
   prepare: (record: unknown) => Record<string, unknown>,
   maxRecords = 1_000
-): FocusBatchResult & { adapter: AdapterName } {
+): FocusBatchResult & { adapter: T } {
   if (!Array.isArray(records)) throw new FocusValidationError(["records must be an array"]);
   const prepared = records.map((record, index) => {
     try {
