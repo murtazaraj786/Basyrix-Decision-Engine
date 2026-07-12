@@ -389,3 +389,12 @@ is not retrofitted wholesale; it receives tests when touched.
 13. Add visual designer support (in `app/` and/or `appv0/`) for authoring
     `loop` and multi-stage workflows — the DSL/engine support exists
     (2026-07-12) but neither canvas app can author these node types yet.
+14. **Rename and clarify the two deployed Pages sites** — current names are
+    confusing:
+    - `basyrix-decision-engine` (deploys `app/`) — the original static canvas
+    - `basyrix-decision-engine-v2` (deploys `appv0/`) — the API-wired v0 canvas
+    The names are misleading ("v2" deploys from `appv0/`; "v0" isn't in the
+    name at all). Agree on proper product names (e.g. "Decision Engine Studio",
+    "Workflow Designer v0", etc.), rename the Cloudflare Pages projects and
+    deploy job names in `.github/workflows/deploy-cloudflare.yml`, and update
+    the source directory names (`app/`, `appv0/`) to match.
