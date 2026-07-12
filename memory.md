@@ -268,9 +268,11 @@ public URL, no CORS:
   Function forwarding any request with no matching static file to that Worker.
   Static assets (`index.html`, `automation.html`/`automation`) are served
   first by Pages and never reach the Function.
-- `deploy-cloudflare.yml`'s `wrangler pages deploy` commands pass
-  `--config app/wrangler.toml` / `--config appv0/wrangler.toml` so the binding
-  is picked up.
+- `deploy-cloudflare.yml`'s deploy steps set `workingDirectory: app` /
+  `workingDirectory: appv0` and run `pages deploy .` — Wrangler's Pages
+  command rejects `--config <custom path>` outright ("Pages does not support
+  custom paths for the `wrangler.toml` configuration file"), so the binding
+  is only picked up by running from inside the directory that owns it.
 - Only binds to `basyrix-secops-api`. Extending to the other four engines
   needs either more bindings + path-prefix routing in the Function, or a
   single gateway Worker in front of all five.
