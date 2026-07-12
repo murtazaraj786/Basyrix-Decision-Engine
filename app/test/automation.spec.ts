@@ -50,13 +50,16 @@ test.describe("automation.html — Hyper-Automation designer", () => {
     await expect(page.locator("#pane-log")).toBeHidden();
   });
 
-  test("Simulate switches to the run log and starts logging", async ({ page }) => {
+  test("Simulate switches to the run log and compiles against the engine", async ({ page }) => {
     await page.goto("/automation.html");
 
     await page.locator("#sim-btn").click();
     await expect(page.locator("#pane-log")).toBeVisible();
 
+    // Simulate now compiles to real Fabric DSL and calls the live Decision Engine
+    // (via functions/[[path]].ts -> secops-api); this static-file test server has
+    // no such backend, so this only asserts the compile call is actually attempted.
     const runLog = page.locator("#run-log");
-    await expect(runLog).toContainText("Starting:", { timeout: 5000 });
+    await expect(runLog).toContainText("Compiling against the live Decision Engine", { timeout: 5000 });
   });
 });

@@ -1,0 +1,9 @@
+name = "basyrix-decision-engine"
+compatibility_date = "2025-04-01"
+pages_build_output_dir = "."
+
+# Lets app/functions/[[path]].ts forward API calls (/runs, /workflows, /compliance, ...)
+# straight to the deployed secops-api Worker with no public URL and no CORS.
+[[services]]
+binding = "SECOPS_API"
+service = "basyrix-secops-api"

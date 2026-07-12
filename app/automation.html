@@ -280,7 +280,13 @@ html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--text);fon
   </div>
   <div class="pbody">
     <div id="pane-dsl"><pre class="dsl-out" id="dsl-out">Add a trigger to begin.</pre></div>
-    <div id="pane-log" style="display:none"><div class="run-log" id="run-log"><div class="log-e info"><span class="lt">--:--:--</span><span class="lm">No simulation run yet.</span></div></div></div>
+    <div id="pane-log" style="display:none">
+      <div style="padding:10px 16px;border-bottom:1px solid var(--border)">
+        <div class="fl" style="margin-bottom:4px">Trigger payload (JSON) — sent as trigger_event to the live engine</div>
+        <textarea class="fta" id="trigger-payload" style="min-height:52px;width:100%" oninput="S.triggerPayload=this.value">{}</textarea>
+      </div>
+      <div class="run-log" id="run-log"><div class="log-e info"><span class="lt">--:--:--</span><span class="lm">No run yet — click Simulate to compile and run this workflow against the live Decision Engine.</span></div></div>
+    </div>
     <div id="pane-eng" style="display:none">
       <div class="eng-panel">
         <div style="font-size:11px;color:var(--muted)">Engine adapters — Engine Call steps dispatch through these connectors.</div>
@@ -339,6 +345,7 @@ const S = {
   sel: null,
   running: false,
   log: [],
+  triggerPayload: '{}',
 };
 
 function uid() { return 'step-' + Math.random().toString(36).slice(2,9); }
@@ -348,8 +355,8 @@ function defCfg(t) {
   const m = {
     http:         {method:'GET', url:'https://api.example.com/resource', headers:'{}', body:''},
     gate:         {policy_ref:'governance.security.default', context:'{{trigger.payload}}', fail_action:'deny'},
-    condition:    {expression:'{{steps.previous.status}} == "success"', true_label:'True', false_label:'False'},
-    ai_analyze:   {model:'claude-sonnet-5', system_prompt:'You are a security analyst.', user_prompt:'{{trigger.payload}}', output_key:'ai_result'},
+    condition:    {field:'trigger.severity', operator:'equals', value:'critical', true_label:'True', false_label:'False'},
+    ai_analyze:   {model:'claude-sonnet-5', system_prompt:'You are a security analyst.', user_prompt:'{{trigger.payload}}', output_key:'ai_result', decision_options:'proceed|stop'},
     engine_call:  {engine:'torq', workflow_id:'', inputs:'{}'},
     transform:    {engine:'jmespath', expression:'data.items[*].id', output_key:'result'},
     notify:       {channel:'slack', message:'Workflow: {{workflow.name}} completed', webhook_url:''},
@@ -444,7 +451,7 @@ function renderCond(s) {
         <button class="act-btn del" onclick="event.stopPropagation();rm('${s.id}')" title="Delete">&#10005;</button>
       </div>
     </div>
-    <div class="step-summary"><span class="tag">${x(s.config.expression||'expression')}</span></div>
+    <div class="step-summary"><span class="tag">${x(s.config.field||'field')}</span><span class="tag">${x(s.config.operator||'equals')}</span><span class="tag">${x(JSON.stringify(s.config.value))}</span></div>
   </div>
   <div class="branches">
     <div class="branch br-t">
@@ -545,7 +552,9 @@ function inspStep(s) {
       f += fld('On Failure', `<select class="fsel" onchange="upStepCfg('${s.id}','fail_action',this.value)">${['deny','escalate','allow'].map(a=>`<option${c.fail_action===a?' selected':''}>${a}</option>`).join('')}</select>`);
       break;
     case 'condition':
-      f += fld('Expression', `<textarea class="fta" oninput="upStepCfg('${s.id}','expression',this.value)">${x(c.expression||'')}</textarea>`);
+      f += fld('Field (context path)', `<input class="fi" value="${x(c.field||'')}" oninput="upStepCfg('${s.id}','field',this.value)" placeholder="triage.decision"/>`);
+      f += fld('Operator', `<select class="fsel" onchange="upStepCfg('${s.id}','operator',this.value)">${['equals','in','gte','lte','contains'].map(o=>`<option${c.operator===o?' selected':''}>${o}</option>`).join('')}</select>`);
+      f += fld('Value', `<input class="fi" value="${x(c.value===undefined?'':c.value)}" oninput="upStepCfg('${s.id}','value',this.value)" placeholder="critical"/>`);
       f += fld('True Branch Label', `<input class="fi" value="${x(c.true_label||'True')}" oninput="upStepCfg('${s.id}','true_label',this.value)"/>`);
       f += fld('False Branch Label', `<input class="fi" value="${x(c.false_label||'False')}" oninput="upStepCfg('${s.id}','false_label',this.value)"/>`);
       break;
@@ -554,6 +563,7 @@ function inspStep(s) {
       f += fld('System Prompt', `<textarea class="fta" oninput="upStepCfg('${s.id}','system_prompt',this.value)">${x(c.system_prompt||'')}</textarea>`);
       f += fld('User Prompt', `<textarea class="fta" oninput="upStepCfg('${s.id}','user_prompt',this.value)">${x(c.user_prompt||'')}</textarea>`);
       f += fld('Output Key', `<input class="fi" value="${x(c.output_key||'ai_result')}" oninput="upStepCfg('${s.id}','output_key',this.value)"/>`);
+      f += fld('Decision Options (pipe-separated)', `<input class="fi" value="${x(c.decision_options||'proceed|stop')}" oninput="upStepCfg('${s.id}','decision_options',this.value)" placeholder="critical|high|medium|low"/>`);
       break;
     case 'engine_call':
       f += fld('Engine', `<select class="fsel" onchange="upStepCfg('${s.id}','engine',this.value)">${['torq','power_automate','logic_apps','n8n','tines'].map(e=>`<option${c.engine===e?' selected':''}>${e}</option>`).join('')}</select>`);
@@ -595,7 +605,7 @@ function removeTrig() {
 function upTrig(k,v) { if (S.wf.trigger) { S.wf.trigger[k]=v; updateDSL(); } }
 function upTrigCfg(k,v) { if (S.wf.trigger) { S.wf.trigger.config[k]=v; updateDSL(); } }
 function upStep(id,k,v) { const s=find(id); if(s){s[k]=v; updateDSL();} }
-function upStepCfg(id,k,v) { const s=find(id); if(s){s.config[k]=v; updateDSL(); if(k==='expression'||k==='true_label'||k==='false_label') render();} }
+function upStepCfg(id,k,v) { const s=find(id); if(s){s.config[k]=v; updateDSL(); if(['field','operator','value','true_label','false_label'].includes(k)) render();} }
 function upCfg(path,k,v) { /* generic fallback */ }
 
 function addStep(type, afterId, branchInfo) {
@@ -685,44 +695,138 @@ function showModal(afterId, branchInfo) {
 function maybeCloseModal(e) { if(e.target===document.getElementById('modal')) closeModal(); }
 function closeModal() { document.getElementById('modal').style.display='none'; }
 
-// ── DSL ────────────────────────────────────────────────────────────────────
+// ── Fabric DSL compiler ────────────────────────────────────────────────────
+// Compiles this canvas's steps into the real Fabric DSL (spec/02-workflow-dsl.md) —
+// the exact document that /workflows/compile validates and /runs executes. Gates
+// authorize once, upstream, and stay "active" for every step that follows until a
+// later Gate Check step replaces them — including inside condition branches, the
+// same "gated once" posture the engine itself enforces for loop bodies.
+const FABRIC_ENGINE_ORIGIN = 'secops';
+
+function idFor(step) {
+  if (step.type === 'ai_analyze' && step.config?.output_key) return step.config.output_key;
+  return step.id;
+}
+
+function safeJSON(s, fallback) {
+  if (typeof s !== 'string' || !s.trim()) return fallback;
+  try { return JSON.parse(s); } catch { return fallback; }
+}
+
+function fabricTrigger(t) {
+  if (!t) return { type: 'manual' };
+  const c = t.config || {};
+  if (t.type === 'webhook') return { type: 'webhook', source: c.path || 'webhook.inbound' };
+  if (t.type === 'schedule') return { type: 'schedule', source: c.cron || '* * * * *' };
+  if (t.type === 'event') {
+    const filter = { event_type: c.event_type || 'alert.created' };
+    if (c.source) filter.source_pattern = c.source;
+    if (c.filter) filter.expression = c.filter;
+    return { type: 'log_event', source: c.source || c.event_type || 'platform.event', filter };
+  }
+  return { type: 'manual' };
+}
+
+function compileActionNode(id, depends_on, s, gate, warnings) {
+  const c = s.config || {};
+  const base = { id, type: 'action', depends_on, ...(gate ? { requires_gate: gate } : {}) };
+  if (!gate) warnings.push(`action '${s.name}': no Gate Check upstream — Fabric requires policy authorization before every action, this will fail to compile`);
+  if (s.type === 'http') {
+    return { ...base, connector: { mode: 'adapter', target: 'http', operation: c.method || 'GET', params: { url: c.url || '', headers: safeJSON(c.headers, {}), body: c.body || '' } } };
+  }
+  if (s.type === 'engine_call') {
+    return { ...base, connector: { mode: 'adapter', target: `${c.engine || 'n8n'}.${c.workflow_id || 'default'}`, operation: 'trigger', params: safeJSON(c.inputs, {}), credential_mode: 'thin_proxy' } };
+  }
+  if (s.type === 'notify') {
+    return { ...base, connector: { mode: 'adapter', target: `notify.${c.channel || 'slack'}`, operation: 'send', params: { message: c.message || '', webhook_url: c.webhook_url || '' }, credential_mode: 'thin_proxy' } };
+  }
+  if (s.type === 'transform') {
+    return { ...base, connector: { mode: 'native', target: 'transform', operation: c.engine || 'jmespath', params: { expression: c.expression || '', output_key: c.output_key || 'result' } } };
+  }
+  if (s.type === 'set_variable') {
+    return { ...base, connector: { mode: 'native', target: 'context', operation: 'set_variable', params: { name: c.name || 'var', value: c.value || '' } } };
+  }
+  return { ...base, connector: { mode: 'native', target: 'timer', operation: 'delay', params: { duration: c.duration || 5, unit: c.unit || 'seconds' } } }; // delay
+}
+
+function compileSteps(steps, prevId, activeGate, nodes, warnings) {
+  let prev = prevId, gate = activeGate;
+  const topIds = [];
+  for (const s of steps) {
+    const id = idFor(s);
+    const depends_on = prev ? [prev] : [];
+    if (s.type === 'gate') {
+      let on_deny = s.config.fail_action === 'escalate' ? 'escalate' : 'halt';
+      if (s.config.fail_action === 'allow') {
+        warnings.push(`gate '${s.name}': Fabric does not support fail-open gates — 'allow' was substituted with 'escalate'`);
+        on_deny = 'escalate';
+      }
+      nodes.push({ id, type: 'gate', depends_on, policy_ref: s.config.policy_ref || 'governance.security.default', on_deny });
+      gate = id;
+    } else if (s.type === 'ai_analyze') {
+      nodes.push({
+        id, type: 'reason', depends_on,
+        prompt: [s.config.system_prompt, s.config.user_prompt].filter(Boolean).join('\n\n') || 'Assess the trigger event.',
+        inputs: ['trigger'],
+        output_schema: { decision: s.config.decision_options || 'proceed|stop', confidence: 'float' },
+        rationale_required: true,
+      });
+    } else if (s.type === 'condition') {
+      const branches = {
+        true: compileSteps(s.branches?.true || [], id, gate, nodes, warnings).ids,
+        false: compileSteps(s.branches?.false || [], id, gate, nodes, warnings).ids,
+      };
+      nodes.push({
+        id, type: 'condition', depends_on,
+        field: s.config.field || 'trigger.value',
+        operator: s.config.operator || 'equals',
+        value: safeJSON(s.config.value, s.config.value),
+        branches,
+      });
+    } else {
+      nodes.push(compileActionNode(id, depends_on, s, gate, warnings));
+    }
+    prev = id;
+    topIds.push(id);
+  }
+  return { ids: topIds, lastId: prev, gate };
+}
+
+function auditLogFields(nodes) {
+  const fields = [];
+  for (const n of nodes) {
+    if (n.type === 'reason') fields.push(`${n.id}.rationale`);
+    if (n.type === 'gate') fields.push(`${n.id}.result`);
+    if (n.type === 'condition') fields.push(`${n.id}.branch`);
+  }
+  return fields;
+}
+
+function compileToFabric(wf) {
+  const nodes = [];
+  const warnings = [];
+  const { ids: topIds } = compileSteps(wf.steps || [], null, null, nodes, warnings);
+  nodes.push({ id: 'audit_log', type: 'audit', depends_on: topIds, log_fields: auditLogFields(nodes) });
+  return {
+    document: {
+      workflow: {
+        id: wf.id, name: wf.name, engine_origin: FABRIC_ENGINE_ORIGIN, version: wf.version || '0.1',
+        trigger: fabricTrigger(wf.trigger),
+        nodes,
+      },
+    },
+    warnings,
+  };
+}
+
+// ── DSL tab ────────────────────────────────────────────────────────────────
 function updateDSL() {
   const el = document.getElementById('dsl-out');
   const wf = S.wf;
   if (!wf.trigger && !wf.steps.length) { el.textContent='Add a trigger to begin.'; return; }
-  el.textContent = toYAML(wf);
-}
-
-function toYAML(wf) {
-  const L = [];
-  const name = document.getElementById('wf-name-input')?.value || wf.name;
-  L.push('# Basyrix Hyper-Automation Workflow');
-  L.push(`id: ${wf.id}`); L.push(`name: ${JSON.stringify(name)}`); L.push(`version: "${wf.version}"`);
-  if (wf.trigger) {
-    L.push(''); L.push('trigger:');
-    L.push(`  type: ${wf.trigger.type}`);
-    L.push(`  name: ${JSON.stringify(wf.trigger.name||'')}`);
-    L.push('  config:');
-    for (const [k,v] of Object.entries(wf.trigger.config||{})) L.push(`    ${k}: ${JSON.stringify(v)}`);
-  }
-  if (wf.steps.length) { L.push(''); L.push('steps:'); stepsYAML(wf.steps, L, 1); }
-  return L.join('\n');
-}
-
-function stepsYAML(steps, L, d) {
-  const p = '  '.repeat(d), p2 = '  '.repeat(d+1), p3 = '  '.repeat(d+2);
-  for (const s of steps) {
-    L.push(`${p}- id: ${s.id}`);
-    L.push(`${p2}type: ${s.type}`);
-    L.push(`${p2}name: ${JSON.stringify(s.name)}`);
-    const cfgEntries = Object.entries(s.config||{}).filter(([,v])=>v!==''&&v!=null);
-    if (cfgEntries.length) { L.push(`${p2}config:`); cfgEntries.forEach(([k,v])=>L.push(`${p3}${k}: ${JSON.stringify(String(v))}`)); }
-    if (s.type==='condition'&&s.branches) {
-      L.push(`${p2}branches:`);
-      if ((s.branches.true||[]).length) { L.push(`${p3}true:`); stepsYAML(s.branches.true, L, d+3); }
-      if ((s.branches.false||[]).length) { L.push(`${p3}false:`); stepsYAML(s.branches.false, L, d+3); }
-    }
-  }
+  const { document: doc, warnings } = compileToFabric(wf);
+  const warnLines = warnings.length ? warnings.map(w=>'# ⚠ '+w).join('\n')+'\n\n' : '';
+  el.textContent = warnLines + '# Compiled Fabric DSL — this exact document is what POSTs to /workflows/compile and /runs\n' + JSON.stringify(doc, null, 2);
 }
 
 // ── Tabs ───────────────────────────────────────────────────────────────────
@@ -741,59 +845,25 @@ function renderEngines() {
   g.innerHTML = ENGINES.map(e=>`<div class="eng-card${e.st==='connected'?' connected':''}" onclick="alert('Engine: ${e.name}\\nStatus: ${e.st}\\n\\nConfigure credentials in environment settings.')"><div class="eng-logo">${e.ico}</div><div class="eng-name">${e.name}</div><div class="eng-stat${e.st==='connected'?' ok':''}">&#9679; ${e.st}</div></div>`).join('');
 }
 
-// ── Simulation ─────────────────────────────────────────────────────────────
-async function simulate() {
-  if (S.running) return;
-  if (!S.wf.trigger) { alert('Add a trigger first.'); return; }
-  switchTab('log', document.getElementById('tab-log-btn'));
-  S.running=true; S.log=[];
-  const dot=document.getElementById('sdot'), btn=document.getElementById('sim-btn');
-  dot.className='sdot sdot-run'; btn.textContent='&#9646;&#9646; Running…'; btn.disabled=true;
-  const log=(msg,type='info')=>{
-    const t=new Date().toTimeString().slice(0,8); S.log.push({msg,type,t});
-    const el=document.getElementById('run-log');
-    el.innerHTML=S.log.map(e=>`<div class="log-e ${e.type}"><span class="lt">${e.t}</span><span class="lm">${e.msg}</span></div>`).join('');
-    el.scrollTop=el.scrollHeight;
-  };
-  const w=ms=>new Promise(r=>setTimeout(r,ms));
-  log(`&#9654; Starting: "${S.wf.name}"`);
-  await w(300);
-  const tr=S.wf.trigger;
-  log(`&#9889; Trigger: ${TRIGS[tr.type]?.label} fired`,'run');
-  await w(500); log('&#10003; Payload received','ok');
-  let ok=true;
-  for (const s of S.wf.steps) { if(!ok) break; ok=await simStep(s,log,w); }
-  await w(200);
-  log(ok?'&#10003; Workflow completed successfully':'&#10007; Workflow terminated', ok?'ok':'err');
-  S.running=false;
-  dot.className=`sdot sdot-${ok?'ok':'err'}`;
-  btn.innerHTML='&#9654; Simulate'; btn.disabled=false;
-  setTimeout(()=>{ resetSt(S.wf.steps); render(); dot.className='sdot sdot-idle'; }, 3500);
+// ── Run (live) ─────────────────────────────────────────────────────────────
+// "Simulate" is a legacy label -- this compiles the canvas to real Fabric DSL and
+// executes it against the live Decision Engine over the same-origin Pages Function
+// proxy (functions/[[path]].ts -> basyrix-secops-api). Nothing here is mocked.
+function appendLog(msg, type) {
+  const t = new Date().toTimeString().slice(0,8);
+  S.log.push({msg, type: type||'info', t});
+  const el = document.getElementById('run-log');
+  el.innerHTML = S.log.map(e=>`<div class="log-e ${e.type}"><span class="lt">${e.t}</span><span class="lm">${e.msg}</span></div>`).join('');
+  el.scrollTop = el.scrollHeight;
 }
 
-async function simStep(s,log,w) {
-  const d=TYPES[s.type]||{};
-  s._s='run'; render(); await w(40);
-  log(`${d.ico} Running: ${s.name}`,'run'); await w(600+Math.random()*400);
-  if (s.type==='gate') {
-    const ok=Math.random()>.12;
-    s._s=ok?'ok':'err'; render();
-    log(ok?`&#10003; Gate ALLOWED: ${s.config.policy_ref}`:(`&#10007; Gate DENIED: ${s.config.policy_ref} → ${s.config.fail_action}`), ok?'ok':'err');
-    return ok || s.config.fail_action==='allow';
-  }
-  if (s.type==='condition') {
-    const res=Math.random()>.5;
-    log(`&#8918; Condition: ${res?s.config.true_label:s.config.false_label}`,'info');
-    s._s='ok'; render();
-    const branch=res?(s.branches?.true||[]):(s.branches?.false||[]);
-    for (const bs of branch) { const ok=await simStep(bs,log,w); if(!ok) return false; }
-    return true;
-  }
-  if (s.type==='engine_call') log(`&#9881; Dispatching to ${s.config.engine}: ${s.config.workflow_id||'(no id)'}`, 'info');
-  if (s.type==='ai_analyze') { log(`&#10022; Reasoning with ${s.config.model}…`,'run'); await w(500); }
-  s._s='ok'; render(); await w(150);
-  log(`&#10003; ${s.name} complete`,'ok');
-  return true;
+function finishRun(ok) {
+  S.running = false;
+  const dot = document.getElementById('sdot'), btn = document.getElementById('sim-btn');
+  dot.className = `sdot sdot-${ok?'ok':'err'}`;
+  btn.innerHTML = '&#9654; Simulate'; btn.disabled = false;
+  render();
+  setTimeout(()=>{ resetSt(S.wf.steps); render(); dot.className='sdot sdot-idle'; }, 4500);
 }
 
 function resetSt(steps) {
@@ -801,6 +871,95 @@ function resetSt(steps) {
     s._s=null;
     if(s.branches){resetSt(s.branches.true||[]);resetSt(s.branches.false||[]);}
   }
+}
+
+function walkForResult(steps, nodes) {
+  for (const s of steps) {
+    const r = nodes[idFor(s)];
+    if (!r) { s._s = null; continue; }
+    if (r.status === 'skipped_branch') {
+      s._s = null;
+      appendLog('&#8943; skipped: '+s.name, 'info');
+      if (s.branches) { walkForResult(s.branches.true||[], nodes); walkForResult(s.branches.false||[], nodes); }
+      continue;
+    }
+    if (r.type === 'reason') {
+      s._s = 'ok';
+      appendLog(`&#10022; ${s.name} &rarr; ${x(r.output.decision)} (confidence ${r.output.confidence}) &mdash; "${x(r.output.rationale)}"`, 'ok');
+    } else if (r.type === 'gate') {
+      const allowed = r.decision?.result === 'allow';
+      s._s = allowed ? 'ok' : 'err';
+      appendLog((allowed?'&#10003; Gate ALLOWED: ':'&#10007; Gate DENIED: ')+x(s.name)+' &mdash; '+x(r.decision?.reason||''), allowed?'ok':'err');
+    } else if (r.type === 'condition') {
+      s._s = 'ok';
+      const label = r.branch === 'true' ? (s.config.true_label||'True') : (s.config.false_label||'False');
+      appendLog(`&#8918; ${x(s.name)} &rarr; ${x(label)}${r.fail_closed ? ' (fail-closed)' : ''}`, 'info');
+      if (s.branches) { walkForResult(s.branches.true||[], nodes); walkForResult(s.branches.false||[], nodes); }
+    } else if (r.type === 'action') {
+      const authorized = r.status === 'executed';
+      s._s = authorized ? 'ok' : 'err';
+      const dispatch = r.dispatch ? ` &rarr; ${r.dispatch.mode} ${r.dispatch.target}.${r.dispatch.operation}` : '';
+      appendLog((authorized?'&#10003; ':'&#10007; ')+x(s.name)+': '+r.status+dispatch, authorized?'ok':'err');
+    } else if (r.type === 'audit') {
+      appendLog('&#128220; Audit written &mdash; '+x(r.audit_id), 'ok');
+    }
+    render();
+  }
+}
+
+async function simulate() {
+  if (S.running) return;
+  if (!S.wf.trigger) { alert('Add a trigger first.'); return; }
+  switchTab('log', document.getElementById('tab-log-btn'));
+  S.running = true; S.log = [];
+  const dot = document.getElementById('sdot'), btn = document.getElementById('sim-btn');
+  dot.className = 'sdot sdot-run'; btn.innerHTML = '&#9646;&#9646; Running&hellip;'; btn.disabled = true;
+
+  let triggerEvent;
+  try {
+    triggerEvent = JSON.parse(S.triggerPayload || '{}');
+  } catch (e) {
+    appendLog('&#10007; Trigger payload is not valid JSON: '+x(e.message), 'err');
+    finishRun(false); return;
+  }
+
+  const { document: doc, warnings } = compileToFabric(S.wf);
+  warnings.forEach(w => appendLog('&#9888; '+x(w), 'info'));
+
+  appendLog('&#9654; Compiling against the live Decision Engine&hellip;');
+  let compileBody;
+  try {
+    const r = await fetch('/workflows/compile', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(doc) });
+    compileBody = await r.json();
+    if (!r.ok) {
+      const errs = compileBody?.detail?.errors || [typeof compileBody?.detail === 'string' ? compileBody.detail : 'compile failed'];
+      errs.forEach(e => appendLog('&#10007; '+x(e), 'err'));
+      finishRun(false); return;
+    }
+  } catch (e) {
+    appendLog('&#10007; Network error calling /workflows/compile: '+x(e.message), 'err');
+    finishRun(false); return;
+  }
+  appendLog(`&#10003; Compiled &mdash; ${compileBody.workflow.nodes.length} nodes`, 'ok');
+
+  appendLog(`&#9889; Dispatching to live engine (${FABRIC_ENGINE_ORIGIN})&hellip;`, 'run');
+  let run;
+  try {
+    const r = await fetch('/runs', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ workflow: doc.workflow, trigger_event: triggerEvent }) });
+    run = await r.json();
+    if (!r.ok) {
+      const errs = run?.detail?.errors || [typeof run?.detail === 'string' ? run.detail : JSON.stringify(run?.detail)];
+      errs.forEach(e => appendLog('&#10007; '+x(e), 'err'));
+      finishRun(false); return;
+    }
+  } catch (e) {
+    appendLog('&#10007; Network error calling /runs: '+x(e.message), 'err');
+    finishRun(false); return;
+  }
+
+  walkForResult(S.wf.steps, run.nodes || {});
+  appendLog(run.halted ? '&#10007; Workflow halted (gate denied)' : '&#10003; Workflow completed', run.halted ? 'err' : 'ok');
+  finishRun(!run.halted);
 }
 
 // ── Import / Export ────────────────────────────────────────────────────────
@@ -831,9 +990,9 @@ function loadExample(){
     id:uid(), name:'SOC Alert Triage', version:'1.0',
     trigger:{type:'event',name:'Security Alert',config:{event_type:'alert.created',source:'basyrix.secops.*',filter:'payload.severity == "critical"'}},
     steps:[
-      {id:id1,type:'ai_analyze',name:'Triage Analysis',config:{model:'claude-sonnet-5',system_prompt:'You are a SOC analyst. Classify the alert, assess severity, and recommend an action.',user_prompt:'{{trigger.payload}}',output_key:'triage'},_s:null},
+      {id:id1,type:'ai_analyze',name:'Triage Analysis',config:{model:'claude-sonnet-5',system_prompt:'You are a SOC analyst. Classify the alert, assess severity, and recommend an action.',user_prompt:'{{trigger.payload}}',output_key:'triage',decision_options:'critical|high|medium|low'},_s:null},
       {id:id2,type:'gate',name:'Gate: Auto-Remediation Policy',config:{policy_ref:'governance.security.auto_remediate',context:'{{steps.triage}}',fail_action:'escalate'},_s:null},
-      {id:id3,type:'condition',name:'Severity Check',config:{expression:'{{steps.triage.severity}} == "critical"',true_label:'Critical',false_label:'Medium / Low'},branches:{
+      {id:id3,type:'condition',name:'Severity Check',config:{field:'triage.decision',operator:'equals',value:'critical',true_label:'Critical',false_label:'Medium / Low'},branches:{
         true:[
           {id:id4,type:'engine_call',name:'Isolate via Torq',config:{engine:'torq',workflow_id:'isolate-endpoint-v2',inputs:'{"device_id":"{{trigger.payload.device_id}}"}'},_s:null},
           {id:id5,type:'notify',name:'Alert SOC (PagerDuty)',config:{channel:'pagerduty',message:'CRITICAL: {{trigger.payload.title}} — endpoint isolated.\nTriage: {{steps.triage.summary}}',webhook_url:''},_s:null}

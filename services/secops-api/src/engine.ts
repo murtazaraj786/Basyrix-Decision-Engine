@@ -2,8 +2,9 @@ import type { Env } from "./env";
 
 export const ENGINES = ["governance", "ai_ops", "secops", "dataops", "finops"] as const;
 export const TRIGGER_TYPES = ["webhook", "schedule", "log_event", "ticket", "manual"] as const;
-export const NODE_TYPES = ["reason", "gate", "action", "audit", "loop"] as const;
+export const NODE_TYPES = ["reason", "gate", "action", "audit", "loop", "condition"] as const;
 export const LOOP_BODY_NODE_TYPES = ["reason", "action"] as const;
+export const CONDITION_BODY_NODE_TYPES = ["reason", "action", "condition"] as const;
 const DEFAULT_MAX_ITERATIONS = 100;
 
 export type Engine = (typeof ENGINES)[number];
@@ -38,6 +39,11 @@ export interface WorkflowNode {
   over?: string;
   body?: string[];
   max_iterations?: number;
+  // condition
+  field?: string;
+  operator?: PolicyCondition["operator"];
+  value?: unknown;
+  branches?: { true?: string[]; false?: string[] };
   // stage (any node type)
   stage?: string;
   [key: string]: unknown;
@@ -272,6 +278,20 @@ export function compileWorkflow(document: unknown): CompiledWorkflow {
         errors.push(`loop '${raw.id}': body is required and must be a non-empty list of node ids`);
       }
     }
+    if (type === "condition") {
+      if (typeof raw.field !== "string" || !raw.field) {
+        errors.push(`condition '${raw.id}': field is required (a context field path to evaluate)`);
+      }
+      if (typeof raw.operator !== "string" || !raw.operator) {
+        errors.push(`condition '${raw.id}': operator is required`);
+      }
+      const branches = isRecord(raw.branches) ? raw.branches : {};
+      const trueBranch = Array.isArray(branches.true) ? branches.true : [];
+      const falseBranch = Array.isArray(branches.false) ? branches.false : [];
+      if (trueBranch.length === 0 && falseBranch.length === 0) {
+        errors.push(`condition '${raw.id}': branches.true and branches.false cannot both be empty`);
+      }
+    }
 
     const normalized: WorkflowNode = { ...(raw as object), depends_on } as WorkflowNode;
     if (type === "gate") normalized.on_deny = (raw.on_deny as any) ?? "halt";
@@ -280,6 +300,13 @@ export function compileWorkflow(document: unknown): CompiledWorkflow {
     }
     if (type === "audit") normalized.log_fields = (raw.log_fields as string[]) ?? [];
     if (type === "loop") normalized.max_iterations = (raw.max_iterations as number) ?? DEFAULT_MAX_ITERATIONS;
+    if (type === "condition") {
+      const branches = isRecord(raw.branches) ? raw.branches : {};
+      normalized.branches = {
+        true: Array.isArray(branches.true) ? (branches.true as string[]) : [],
+        false: Array.isArray(branches.false) ? (branches.false as string[]) : [],
+      };
+    }
     nodes.push(normalized);
   }
 
@@ -299,6 +326,25 @@ export function compileWorkflow(document: unknown): CompiledWorkflow {
       loopBodyIds.add(bodyId);
     }
   }
+
+  const conditionBodyIds = new Set<string>();
+  for (const node of nodes) {
+    if (node.type !== "condition") continue;
+    for (const branchName of ["true", "false"] as const) {
+      for (const bodyId of node.branches?.[branchName] ?? []) {
+        const bodyNode = byId.get(bodyId);
+        if (!bodyNode) {
+          errors.push(`condition '${node.id}': branches.${branchName} references unknown node '${bodyId}'`);
+        } else if (!CONDITION_BODY_NODE_TYPES.includes(bodyNode.type as any)) {
+          errors.push(
+            `condition '${node.id}': branch node '${bodyId}' has type '${bodyNode.type}' — condition branch nodes must be type reason, action, or condition`
+          );
+        }
+        conditionBodyIds.add(bodyId);
+      }
+    }
+  }
+  const bodyIds = new Set<string>([...loopBodyIds, ...conditionBodyIds]);
 
   const deps = new Map<string, string[]>();
   for (const node of nodes) {
@@ -332,7 +378,7 @@ export function compileWorkflow(document: unknown): CompiledWorkflow {
     errors.push("workflow has no audit node — every run must write to lineage");
   }
   for (const node of nodes) {
-    if (loopBodyIds.has(node.id)) continue; // internal to a loop's iteration, not an independent path terminal
+    if (bodyIds.has(node.id)) continue; // internal to a loop iteration or condition branch, not an independent path terminal
     if (!dependedOn.has(node.id) && node.type !== "audit") {
       errors.push(`terminal node '${node.id}' is type '${node.type}' — audit is required as the terminal node on every path`);
     }
@@ -851,6 +897,102 @@ async function executeBodyNode(
   return { type: "action", status, dispatch };
 }
 
+/** Marks a skipped branch's body node — and, recursively, any nested condition's own branch bodies — without executing it. */
+function markSkippedBranch(id: string, byId: Map<string, WorkflowNode>, nodeResults: Record<string, unknown>): void {
+  const node = byId.get(id);
+  if (!node) return;
+  nodeResults[id] = { type: node.type, status: "skipped_branch" };
+  if (node.type === "condition") {
+    for (const branchName of ["true", "false"] as const) {
+      for (const nestedId of node.branches?.[branchName] ?? []) markSkippedBranch(nestedId, byId, nodeResults);
+    }
+  }
+}
+
+/**
+ * Evaluates a condition node's field/operator/value against run context and executes only the
+ * matched branch's body nodes (reason/action, or recursively another condition for nesting). An
+ * unresolved field or a type-incompatible comparison fails closed to the false branch — the same
+ * "don't act on an unproven condition" posture as gate, rather than halting the whole run.
+ */
+async function executeConditionNode(
+  env: Env,
+  reasoners: Record<string, ReasonerConfig>,
+  defaultSystemPrompt: string,
+  workflow: CompiledWorkflow,
+  node: WorkflowNode,
+  triggerEvent: Record<string, unknown>,
+  context: Record<string, unknown>,
+  gateResults: Record<string, string>,
+  reasonOutputs: Record<string, ReasonOutput>,
+  byId: Map<string, WorkflowNode>,
+  nodeResults: Record<string, unknown>
+): Promise<unknown> {
+  const { resolved, value } = resolveField(node.field!, context);
+  let met = false;
+  let failClosed = false;
+  if (!resolved) {
+    failClosed = true;
+  } else {
+    try {
+      met = check({ field: node.field!, operator: node.operator!, value: node.value }, value);
+    } catch {
+      failClosed = true;
+    }
+  }
+  const branch: "true" | "false" = !failClosed && met ? "true" : "false";
+  const otherBranch: "true" | "false" = branch === "true" ? "false" : "true";
+
+  for (const id of node.branches?.[otherBranch] ?? []) markSkippedBranch(id, byId, nodeResults);
+
+  const results: Record<string, unknown> = {};
+  for (const id of node.branches?.[branch] ?? []) {
+    const bodyNode = byId.get(id)!;
+    const result =
+      bodyNode.type === "condition"
+        ? await executeConditionNode(
+            env,
+            reasoners,
+            defaultSystemPrompt,
+            workflow,
+            bodyNode,
+            triggerEvent,
+            context,
+            gateResults,
+            reasonOutputs,
+            byId,
+            nodeResults
+          )
+        : await executeBodyNode(
+            env,
+            reasoners,
+            defaultSystemPrompt,
+            workflow,
+            bodyNode,
+            triggerEvent,
+            context,
+            gateResults,
+            reasonOutputs
+          );
+    results[id] = result;
+    nodeResults[id] = result;
+  }
+
+  const outcome = {
+    type: "condition",
+    field: node.field,
+    operator: node.operator,
+    expected: node.value,
+    actual: resolved ? value : null,
+    met,
+    branch,
+    fail_closed: failClosed,
+    results,
+  };
+  context[node.id] = { branch, met, fail_closed: failClosed };
+  return outcome;
+}
+
 export async function executeRun(
   env: Env,
   policies: Record<string, Policy>,
@@ -867,12 +1009,35 @@ export async function executeRun(
 
   const byId = new Map(workflow.nodes.map((n) => [n.id, n]));
   const loopBodyIds = new Set<string>();
+  const conditionBodyIds = new Set<string>();
   for (const n of workflow.nodes) {
     if (n.type === "loop") for (const id of n.body ?? []) loopBodyIds.add(id);
+    if (n.type === "condition") {
+      for (const branchName of ["true", "false"] as const) {
+        for (const id of n.branches?.[branchName] ?? []) conditionBodyIds.add(id);
+      }
+    }
   }
+  const bodyIds = new Set<string>([...loopBodyIds, ...conditionBodyIds]);
 
   for (const node of topologicalOrder(workflow)) {
-    if (loopBodyIds.has(node.id)) continue; // executed inside its owning loop node, not here
+    if (bodyIds.has(node.id)) continue; // executed inside its owning loop or condition node, not here
+    if (node.type === "condition") {
+      nodeResults[node.id] = await executeConditionNode(
+        env,
+        reasoners,
+        defaultSystemPrompt,
+        workflow,
+        node,
+        triggerEvent,
+        context,
+        gateResults,
+        reasonOutputs,
+        byId,
+        nodeResults
+      );
+      continue;
+    }
     if (node.type === "loop") {
       const { resolved, value } = resolveField(node.over!, context);
       if (!resolved || !Array.isArray(value)) {

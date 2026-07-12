@@ -1,0 +1,7 @@
+name = "basyrix-decision-engine-v2"
+compatibility_date = "2025-04-01"
+pages_build_output_dir = "."
+
+[[services]]
+binding = "SECOPS_API"
+service = "basyrix-secops-api"

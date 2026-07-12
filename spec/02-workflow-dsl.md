@@ -11,9 +11,10 @@ Fabric is the shared backbone **and** the cross-engine fabric — the one substr
 | `gate` | GovernanceOps policy check — hard stop, non-bypassable |
 | `action` | Executes via native connector or external adapter |
 | `loop` | Iterates a `reason`/`action` body once per item in a resolved array |
+| `condition` | Branches to a `true` or `false` body based on a context field comparison; branches may nest |
 | `audit` | Terminal node — writes the full run to the lineage log |
 
-Every run is: `trigger → [reason]* → gate → [loop]* → action → audit`. `gate` is mandatory before any `action` node — this is enforced at the schema level, not left to workflow authors to remember. `loop` bodies are gated once, upstream, not per iteration — see "Loops" below for why.
+Every run is: `trigger → [reason]* → gate → [loop|condition]* → action → audit`. `gate` is mandatory before any `action` node — this is enforced at the schema level, not left to workflow authors to remember. `loop` bodies are gated once, upstream, not per iteration — see "Loops" below for why. `condition` branches inherit the same gate authorization rather than re-requesting it per branch, for the same reason.
 
 ## Schema
 
@@ -58,6 +59,14 @@ workflow:
       body: [string]                # node ids to execute once per item -- must be type reason or action
       max_iterations: int           # default 100 -- resolved array longer than this fails closed
 
+      # type: condition
+      field: string                 # context field path to evaluate (e.g. "triage.decision")
+      operator: enum                 # equals | in | gte | lte | contains
+      value: any                    # value to compare 'field' against
+      branches:
+        true: [string]               # node ids to execute if the comparison is met -- reason, action, or condition
+        false: [string]              # node ids to execute otherwise -- at least one of true/false must be non-empty
+
       # type: audit
       log_fields: [string]         # which upstream outputs to persist
 
@@ -79,6 +88,16 @@ workflow:
 - **`max_iterations` is a hard cap, not a soft warning.** A resolved array longer than the cap fails the run closed rather than running an unbounded/unexpectedly large batch of actions.
 
 Each iteration gets `item` (the current array element) and `index` in its context, in addition to everything the outer run already resolved (trigger, upstream reason/gate outputs) — so loop-body `reason` prompts and `action` params can reference the current item.
+
+## Conditions
+
+`condition` evaluates `field`/`operator`/`value` against run context and executes only the matched branch's body — the visual-designer equivalent of the branching diamond in a Torq/Logic Apps canvas, but compiled into the same DSL every engine already runs. Design choices, deliberate:
+
+- **Fails closed to the `false` branch, not the whole run.** An unresolved `field` or a type-incompatible comparison (e.g. `gte` against a string) does not halt the workflow the way an unresolvable `loop.over` does — it takes the `false` branch and marks the result `fail_closed: true`. A condition is control flow, not an authorization decision; the safe default is "don't take the branch you can't prove," not "kill the run," which is why this posture differs from `loop`'s hard fail-closed halt.
+- **Branches inherit the gate active before the condition — not a fresh one per branch.** Same rationale as loop bodies: one policy decision authorizes everything the condition fans out to, on either branch.
+- **Branch nodes may be `reason`, `action`, or another `condition` — nesting is native, not a workaround.** A branch containing a nested `condition` (e.g. "if IPv4 → is it in the block list? if yes → …") compiles and runs directly; the parent branch's node list is just the nested condition's id, and the nested condition owns its own `branches`.
+- **The branch not taken is not executed — its nodes are recorded as `skipped_branch` in the run trace,** including, recursively, every node inside a nested condition that itself sits inside the skipped branch. Nothing in a skipped branch touches context, dispatches a connector, or is billed/audited as having run.
+- **Branch body nodes are not independent path terminals**, exactly like loop body nodes — the `condition` node itself is what the rest of the graph (typically `audit`) depends on downstream, not its branch children.
 
 ## Multi-stage workflows
 
@@ -311,3 +330,69 @@ Notes:
 - `revoke_action` is `revoke_each`'s loop body — it doesn't appear as its own top-level path; it runs once per item in `assess.affected_hosts`, each run getting `{{item}}` bound to the current host.
 - `notify_n8n` and `notify_power_automate` are two independent adapter connectors dispatched off the same gate decision — Fabric's connector layer is dual-mode (native + adapter) and multi-target, not locked to one external tool.
 - Every `response`-stage node depends only on `triage`-stage or `response`-stage nodes — a `response`-stage node depending on something not yet decided in `triage` would fail to compile.
+
+## Example — branching condition, compiled from the Hyper-Automation designer
+
+This is what `app/automation.html`'s canvas actually compiles to and runs when its Condition step branches — the true/false diamond a Torq or Logic Apps user would recognize, expressed as this DSL's native `condition` node rather than a separate visual-only construct:
+
+```yaml
+workflow:
+  id: wf-004
+  name: "Severity check → isolate + page, or notify only"
+  engine_origin: secops
+  version: "0.1"
+
+  trigger:
+    type: log_event
+    source: "basyrix.secops.alert.created"
+    filter: { event_type: "alert.created" }
+
+  nodes:
+    - id: triage
+      type: reason
+      prompt: "Classify the alert, assess severity, and recommend an action."
+      inputs: ["trigger"]
+      output_schema: { decision: "critical|high|medium|low", confidence: "float" }
+      rationale_required: true
+
+    - id: policy_check
+      type: gate
+      depends_on: ["triage"]
+      policy_ref: "governance.security.auto_remediate"
+      on_deny: escalate
+
+    - id: severity_check
+      type: condition
+      depends_on: ["policy_check"]
+      field: "triage.decision"
+      operator: equals
+      value: "critical"
+      branches:
+        true: ["isolate_action", "page_soc"]
+        false: ["notify_slack"]
+
+    - id: isolate_action
+      type: action
+      depends_on: ["severity_check"]
+      requires_gate: "policy_check"
+      connector: { mode: adapter, target: "torq.isolate-endpoint-v2", operation: "trigger", credential_mode: thin_proxy }
+
+    - id: page_soc
+      type: action
+      depends_on: ["severity_check"]
+      requires_gate: "policy_check"
+      connector: { mode: adapter, target: "notify.pagerduty", operation: "send", credential_mode: thin_proxy }
+
+    - id: notify_slack
+      type: action
+      depends_on: ["severity_check"]
+      requires_gate: "policy_check"
+      connector: { mode: adapter, target: "notify.slack", operation: "send", credential_mode: thin_proxy }
+
+    - id: audit_log
+      type: audit
+      depends_on: ["triage", "policy_check", "severity_check"]
+      log_fields: ["triage.rationale", "policy_check.result", "severity_check.branch"]
+```
+
+Only one of `{isolate_action, page_soc}` or `{notify_slack}` executes per run — the other side is recorded in the run trace as `skipped_branch`, never dispatched, never billed against a connector.

@@ -22,7 +22,7 @@ jobs:
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: pages deploy app --project-name=basyrix-decision-engine
+          command: pages deploy app --project-name=basyrix-decision-engine --config app/wrangler.toml
 
   deploy-appv2:
     name: Deploy appv0/ -> basyrix-decision-engine-v2
@@ -41,4 +41,4 @@ jobs:
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: pages deploy appv0 --project-name=basyrix-decision-engine-v2
+          command: pages deploy appv0 --project-name=basyrix-decision-engine-v2 --config appv0/wrangler.toml

@@ -232,18 +232,120 @@ that directory's README before redeploying from this source.
 
 - `app/index.html` — Decision Engine canvas (workflow editor UI, in-memory only, no backend)
 - `app/automation.html` — Hyper-Automation workflow designer (Power Automate/Torq-style
-  visual builder: triggers, conditions, branching, live DSL/YAML output, run
-  simulation)
+  visual builder: triggers, conditions with true/false branching, DSL output,
+  run). **Now wired to the live Decision Engine** (2026-07-12) — see below.
 - `appv0/index.html` — newer canvas app, wired to the **live Cloudflare Worker
-  API** (`POST /runs`, `GET /compliance`) rather than in-memory only. Added by
-  a separate session; not yet feature-matched with `app/` (e.g. no
-  `automation.html` equivalent).
-- **Neither the loop nor stages DSL additions above have any visual designer
-  support yet** in either `app/` or `appv0/` — both are still flat-node canvases.
+  API** (`POST /runs`, `GET /compliance`). Added by a separate session; not yet
+  feature-matched with `app/` (e.g. no `automation.html` equivalent, no
+  condition/loop authoring).
+- **Neither the loop nor the `condition` DSL node has visual designer support in
+  `appv0/`** — still a flat-node canvas. `app/automation.html` is the one app
+  that authors real branching (`condition`); neither app authors `loop` yet.
 - Both `app/` have Playwright smoke tests (`app/test/`, `app/playwright.config.ts`):
   console/network error checks, DOM presence, nav, tab switching, and Simulate.
 - CDN calls are stubbed via `page.route()` for deterministic tests.
 - `lucide` CDN script was pinned to `1.24.0` (was unpinned `@latest`).
+
+### `automation.html` is now a real Fabric DSL authoring tool (2026-07-12)
+
+Previously the canvas compiled to an ad-hoc, unused YAML-ish format and
+"Simulate" was a client-side `setTimeout`/`Math.random()` fake with no backend
+call at all — it looked functional but never touched the engine. As of
+2026-07-12 it compiles to and runs against the **real** Fabric DSL:
+
+- `compileToFabric(wf)` in `app/automation.html` maps every step type to a real
+  Fabric node: `ai_analyze`→`reason`, `gate`→`gate`, `condition`→`condition`
+  (new node type, see below), `http`/`engine_call`/`notify`/`transform`/
+  `set_variable`/`delay`→`action` with a type-appropriate `connector.target`.
+  Gates stay "active" for every step downstream until a later Gate Check step
+  replaces them, including inside condition branches — same posture the engine
+  itself enforces for loop bodies. An `audit` node is synthesized automatically
+  (the UI has no explicit audit step — matches the "gate is enforced, not
+  optional" philosophy already baked into the DSL).
+- The Condition step's config changed from a freeform `expression` string to
+  structured `field`/`operator`/`value` — a direct, unambiguous mapping to the
+  engine's real `condition` node instead of a string that would need parsing.
+- `ai_analyze` steps gained a `decision_options` field (pipe-separated) so the
+  compiled `reason` node's `output_schema.decision` is real and controllable —
+  needed so a downstream `condition` can actually branch on the reasoner's
+  output in both mock and live-LLM modes.
+- The "Simulate" button (label kept for continuity) now: compiles via
+  `compileToFabric`, dry-validates via `POST /workflows/compile`, then executes
+  via `POST /runs`, and renders the *actual* run trace (gate allow/deny with
+  real policy reasons, reason rationale, which branch a condition took and
+  whether it was `fail_closed`, action `executed`/`not_authorized`/
+  `skipped_branch`, the audit id) — not a fake log.
+- A "Trigger payload (JSON)" textarea was added to the Run Log tab, feeding
+  `trigger_event` on `/runs`.
+- CSP on `/automation.html` and `/automation` was `connect-src 'none'`
+  (self-contained, no fetches at all) — changed to `connect-src 'self'` so the
+  same-origin calls above are actually allowed by the browser.
+- Verified end-to-end: extracted the compiled `loadExample()` document via a
+  headless Chromium run and fed it directly through the real
+  `compileWorkflow`/`executeRun` in `services/secops-api/src/engine.ts` — both
+  branches (critical → isolate+page, non-critical → notify-only) compile and
+  execute correctly, including the audit write.
+
+### `condition` node type added to the Fabric DSL (2026-07-12)
+
+TDD'd the same way `loop` was: true/false branching with nesting, added to
+`engine.ts` and `engine.test.ts` verbatim across all 5 engine services (240
+tests total, all green). Design, matching the "Loops" section's rationale
+style — full writeup in `spec/02-workflow-dsl.md` under "Conditions":
+
+- `field`/`operator`/`value` (operator reuses `PolicyCondition`'s
+  `equals|in|gte|lte|contains`) evaluated against run context; `branches:
+  {true: [ids], false: [ids]}`.
+- **Fails closed to the `false` branch, not the whole run** — deliberately
+  different from `loop`'s hard-halt fail-closed posture. A condition is
+  control flow, not an authorization decision; unresolved/type-incompatible
+  comparisons take the safe "don't act" branch and continue, flagged
+  `fail_closed: true`, rather than killing the run.
+- Branches inherit the gate active before the condition (same "gated once
+  upstream" rule as loop bodies) — no per-branch re-authorization.
+- Branch nodes may be `reason`, `action`, or **another `condition`** — nesting
+  is native (the exact "if IPv4 → is it in the block list?" shape from a
+  Torq-style canvas), not a workaround.
+- The branch not taken is recorded as `skipped_branch` in the run trace,
+  recursively for anything nested inside it — nothing in a skipped branch
+  touches context or dispatches a connector.
+- Branch body nodes are exempted from the "terminal node must be audit" check,
+  same mechanism as loop body nodes (`bodyIds` in `engine.ts` now merges
+  `loopBodyIds` and `conditionBodyIds`).
+
+### Live backend connectivity: Pages Functions service-binding proxy (2026-07-12)
+
+Both Pages sites called `fetch("/runs")` etc. against their own static-file
+origin with **nothing behind those paths** — `/runs` 405'd in production;
+`appv0`'s "wired to the live API" claim and `automation.html`'s CSP
+(`connect-src 'none'`, which would have blocked it anyway) were both
+aspirational, not actually connected. Root cause: all 5 engine Workers (and
+the legacy monolith) *are* deployed (`basyrix-secops-api`, `-dataops-api`,
+`-govops-api`, `-aiops-api`, `-finops-api` — confirmed live via the Cloudflare
+account), but nothing routed the Pages domains to them — no custom domain, no
+Worker route (routes need a zone; `*.pages.dev` has none), no proxy.
+
+Fixed with Cloudflare's native Pages↔Workers integration — a Pages Function
+service binding, no public URL, no CORS, same-origin from the browser:
+
+- `app/wrangler.toml`, `appv0/wrangler.toml` — unified Pages config
+  (`pages_build_output_dir = "."`) with `[[services]] binding = "SECOPS_API",
+  service = "basyrix-secops-api"`.
+- `app/functions/[[path]].ts`, `appv0/functions/[[path]].ts` — catch-all Pages
+  Function forwarding any request with no matching static file straight to the
+  bound Worker (`context.env.SECOPS_API.fetch(context.request)`). Cloudflare
+  Pages serves static assets first, so this only fires for the API surface
+  (`/runs`, `/workflows`, `/workflows/compile`, `/compliance`, `/policies`,
+  `/decisions`, `/audit`, `/health`, `/reasoners`) — `/index.html`,
+  `/automation.html`/`/automation` are unaffected.
+- `.github/workflows/deploy-cloudflare.yml` — both `wrangler pages deploy`
+  commands now pass `--config app/wrangler.toml` /
+  `--config appv0/wrangler.toml` so the service binding is picked up.
+- This only proxies to `basyrix-secops-api`, not the other 4 engines — correct
+  for now since both frontends only ever call secops-api endpoints. Extending
+  to DataOps/GovOps/AI Ops/FinOps would mean either more bindings + routing by
+  path prefix in the Function, or (cleaner long-term) a single gateway Worker
+  in front of all 5 that the Pages Functions bind to instead.
 
 ### Live Cloudflare Pages deployment (added 2026-07-12)
 
@@ -386,9 +488,11 @@ is not retrofitted wholesale; it receives tests when touched.
     CAPE, Lookyloo, and Assemblyline.
 12. Validate and deploy the new FinOps FOCUS endpoints before marketing them as
     production-live.
-13. Add visual designer support (in `app/` and/or `appv0/`) for authoring
-    `loop` and multi-stage workflows — the DSL/engine support exists
-    (2026-07-12) but neither canvas app can author these node types yet.
+13. ~~Add visual designer support (in `app/` and/or `appv0/`) for authoring...~~
+    Partly done 2026-07-12 — `app/automation.html` now authors real `condition`
+    (branching) nodes and runs live. Still open: no `loop` authoring in either
+    app, no `condition` authoring in `appv0/`, no multi-stage (`stages`)
+    authoring in either.
 14. **Rename and clarify the two deployed Pages sites** — current names are
     confusing:
     - `basyrix-decision-engine` (deploys `app/`) — the original static canvas
@@ -398,3 +502,15 @@ is not retrofitted wholesale; it receives tests when touched.
     "Workflow Designer v0", etc.), rename the Cloudflare Pages projects and
     deploy job names in `.github/workflows/deploy-cloudflare.yml`, and update
     the source directory names (`app/`, `appv0/`) to match.
+15. `appv0/` still has no `condition`/`loop`/`stages` authoring and no
+    equivalent of `automation.html`'s branching canvas — it only edits the
+    flat wf-001/wf-002-style node lanes.
+16. The Pages Function service-binding proxy (`app/functions/[[path]].ts`,
+    `appv0/functions/[[path]].ts`) only binds to `basyrix-secops-api`. If any
+    workflow needs to originate from (not just dispatch into) DataOps,
+    GovOps, AI Ops, or FinOps, either add more service bindings + path-prefix
+    routing in the Function, or put a single gateway Worker in front of all 5
+    engines and bind to that instead.
+17. Rotate the Cloudflare API token that was pasted into a prior chat
+    transcript in this session (see that session's history) — token value
+    intentionally not repeated here.

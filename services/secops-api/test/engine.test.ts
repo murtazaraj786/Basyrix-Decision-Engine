@@ -461,3 +461,193 @@ describe("executeRun — loop node", () => {
     expect(loopResult.iterations[0].results.isolate_action.status).toBe("not_authorized");
   });
 });
+
+function conditionDoc(overrides: Partial<WorkflowDocument["workflow"]> = {}): WorkflowDocument {
+  return {
+    workflow: {
+      id: "wf-condition-test",
+      name: "Condition test workflow",
+      engine_origin: "secops",
+      version: "0.1",
+      trigger: { type: "log_event" },
+      nodes: [
+        { id: "triage", type: "reason", depends_on: [], prompt: "assess", output_schema: { decision: "a|b" } },
+        { id: "gate", type: "gate", depends_on: ["triage"], policy_ref: "test.policy" },
+        {
+          id: "check_decision",
+          type: "condition",
+          depends_on: ["gate"],
+          field: "triage.decision",
+          operator: "equals",
+          value: "a",
+          branches: { true: ["act_true"], false: ["act_false"] },
+        },
+        {
+          id: "act_true",
+          type: "action",
+          depends_on: ["check_decision"],
+          requires_gate: "gate",
+          connector: { mode: "native", target: "svc", operation: "true_op" },
+        },
+        {
+          id: "act_false",
+          type: "action",
+          depends_on: ["check_decision"],
+          requires_gate: "gate",
+          connector: { mode: "native", target: "svc", operation: "false_op" },
+        },
+        { id: "log", type: "audit", depends_on: ["check_decision"], log_fields: ["triage.decision"] },
+      ],
+      ...overrides,
+    },
+  } as WorkflowDocument;
+}
+
+describe("compileWorkflow — condition node", () => {
+  it("compiles a well-formed condition node", () => {
+    const compiled = compileWorkflow(conditionDoc());
+    expect(compiled.nodes.find((n) => n.id === "check_decision")?.type).toBe("condition");
+  });
+
+  it("rejects a condition with no field", () => {
+    const doc = conditionDoc();
+    delete (doc.workflow.nodes[2] as any).field;
+    expect(() => compileWorkflow(doc)).toThrow(/field.*required|required.*field/i);
+  });
+
+  it("rejects a condition with no operator", () => {
+    const doc = conditionDoc();
+    delete (doc.workflow.nodes[2] as any).operator;
+    expect(() => compileWorkflow(doc)).toThrow(/operator/i);
+  });
+
+  it("rejects a condition whose branches are both empty", () => {
+    const doc = conditionDoc();
+    (doc.workflow.nodes[2] as any).branches = { true: [], false: [] };
+    expect(() => compileWorkflow(doc)).toThrow(/branches/i);
+  });
+
+  it("rejects a condition branch referencing an unknown node id", () => {
+    const doc = conditionDoc();
+    (doc.workflow.nodes[2] as any).branches = { true: ["does_not_exist"], false: ["act_false"] };
+    expect(() => compileWorkflow(doc)).toThrow(/does_not_exist/);
+  });
+
+  it("rejects a condition branch node that is not type reason, action, or condition", () => {
+    const doc = conditionDoc();
+    (doc.workflow.nodes[2] as any).branches = { true: ["gate"], false: ["act_false"] };
+    expect(() => compileWorkflow(doc)).toThrow(/branch/i);
+  });
+
+  it("does not require branch body nodes to independently terminate in audit", () => {
+    expect(() => compileWorkflow(conditionDoc())).not.toThrow();
+  });
+
+  it("supports a nested condition inside a branch", () => {
+    const doc = conditionDoc();
+    doc.workflow.nodes.push({
+      id: "nested_check",
+      type: "condition",
+      depends_on: ["check_decision"],
+      field: "triage.confidence",
+      operator: "gte",
+      value: 0.5,
+      branches: { true: ["act_true"] },
+    } as any);
+    (doc.workflow.nodes[2] as any).branches = { true: ["nested_check"], false: ["act_false"] };
+    expect(() => compileWorkflow(doc)).not.toThrow();
+  });
+});
+
+describe("executeRun — condition node", () => {
+  // A gate policy that always allows, so these tests exercise branch selection in isolation
+  // from gate authorization (already covered by "executeRun — loop node").
+  const ALWAYS_ALLOW_POLICY: Policy = {
+    id: "test.always_allow",
+    version: "1.0",
+    description: "test",
+    applies_to: ["secops"],
+    severity: "low",
+    conditions: [{ field: "triage.confidence", operator: "gte", value: 0 }],
+    effect: "allow",
+    owner: "test",
+    review_cycle: "quarterly",
+  };
+  const policies = { "test.policy": ALWAYS_ALLOW_POLICY };
+  const baseEnv = (db: FakeD1): Env => ({ AUDIT_DB: db as unknown as D1Database } as Env);
+  const reasonOutputs = { triage: { decision: "a", confidence: 0.9, rationale: "matches known IOC" } };
+
+  it("takes the true branch when the condition is met, skipping the false branch", async () => {
+    const db = new FakeD1();
+    const workflow = compileWorkflow(conditionDoc());
+    const run = await executeRun(baseEnv(db), policies, {}, "system prompt", workflow, {}, reasonOutputs);
+    const result = run.nodes.check_decision as any;
+    expect(result.branch).toBe("true");
+    expect(result.fail_closed).toBe(false);
+    expect((run.nodes.act_true as any).status).toBe("executed");
+    expect((run.nodes.act_false as any).status).toBe("skipped_branch");
+  });
+
+  it("takes the false branch when the condition is not met", async () => {
+    const db = new FakeD1();
+    const workflow = compileWorkflow(conditionDoc());
+    const run = await executeRun(
+      baseEnv(db),
+      policies,
+      {},
+      "system prompt",
+      workflow,
+      {},
+      { triage: { decision: "b", confidence: 0.9, rationale: "does not match" } }
+    );
+    const result = run.nodes.check_decision as any;
+    expect(result.branch).toBe("false");
+    expect((run.nodes.act_false as any).status).toBe("executed");
+    expect((run.nodes.act_true as any).status).toBe("skipped_branch");
+  });
+
+  it("fails closed to the false branch when the field is unresolved", async () => {
+    const db = new FakeD1();
+    const doc = conditionDoc();
+    (doc.workflow.nodes[2] as any).field = "triage.does_not_exist";
+    const workflow = compileWorkflow(doc);
+    const run = await executeRun(baseEnv(db), policies, {}, "system prompt", workflow, {}, reasonOutputs);
+    const result = run.nodes.check_decision as any;
+    expect(result.branch).toBe("false");
+    expect(result.fail_closed).toBe(true);
+    expect((run.nodes.act_false as any).status).toBe("executed");
+  });
+
+  it("fails closed to the false branch when the comparison is type-incompatible", async () => {
+    const db = new FakeD1();
+    const doc = conditionDoc();
+    (doc.workflow.nodes[2] as any).operator = "gte";
+    (doc.workflow.nodes[2] as any).value = 5;
+    const workflow = compileWorkflow(doc);
+    const run = await executeRun(baseEnv(db), policies, {}, "system prompt", workflow, {}, reasonOutputs);
+    const result = run.nodes.check_decision as any;
+    expect(result.branch).toBe("false");
+    expect(result.fail_closed).toBe(true);
+  });
+
+  it("recursively skips a nested condition's own branch bodies when its parent branch is not taken", async () => {
+    const db = new FakeD1();
+    const doc = conditionDoc();
+    doc.workflow.nodes = doc.workflow.nodes.filter((n) => n.id !== "act_false"); // unused in this fixture
+    doc.workflow.nodes.push({
+      id: "nested_check",
+      type: "condition",
+      depends_on: ["check_decision"],
+      field: "triage.confidence",
+      operator: "gte",
+      value: 0.5,
+      branches: { true: ["act_true"] },
+    } as any);
+    (doc.workflow.nodes[2] as any).branches = { true: ["act_true"], false: ["nested_check"] };
+    const workflow = compileWorkflow(doc);
+    // decision "a" takes the true branch, so nested_check (in the false branch) never runs
+    const run = await executeRun(baseEnv(db), policies, {}, "system prompt", workflow, {}, reasonOutputs);
+    expect(run.nodes.nested_check).toEqual({ type: "condition", status: "skipped_branch" });
+    expect(run.nodes.act_true).toEqual(expect.objectContaining({ status: "executed" }));
+  });
+});
