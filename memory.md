@@ -265,12 +265,19 @@ public URL, no CORS:
 - `app/wrangler.toml`, `appv0/wrangler.toml` — unified Pages config binding
   `SECOPS_API` to the deployed `basyrix-secops-api` Worker.
 - `app/functions/[[path]].ts`, `appv0/functions/[[path]].ts` — catch-all Pages
-  Function forwarding any request with no matching static file to that Worker.
-  **A `[[path]]` Function is invoked for every request, including ones with a
-  matching static file** — Pages does not silently prefer the asset. Discovered
-  live: `/index.html` and `/automation` both 404'd (forwarded straight to
-  secops-api's Hono app, which has no such routes) until the Function called
-  `context.next()` first and only fell back to the Worker on a 404 from that.
+  Function routing by an **explicit allowlist** of the Decision Engine's real
+  API path prefixes (`/runs`, `/workflows`, `/compliance`, `/policies`,
+  `/decisions`, `/audit`, `/health`, `/reasoners`); everything else calls
+  `context.next()` for normal static/SPA-fallback handling. Two things had to
+  be discovered live before landing here: (1) a `[[path]]` Function runs for
+  *every* request, including ones with a matching static file — Pages does
+  not silently prefer the asset, so blindly forwarding everything to the
+  Worker 404'd `/index.html` and `/automation` (Hono has no such routes); (2)
+  `context.next()`'s response status can't be used to detect "no static
+  match" either — Cloudflare Pages' default 404 handling serves `index.html`
+  with a **200**, SPA-style, for any unmatched path, so a status-code check
+  would have silently swallowed `/health` and every other real API call as
+  "already served."
 - `deploy-cloudflare.yml`'s deploy steps set `workingDirectory: app` /
   `workingDirectory: appv0` and run `pages deploy .` — Wrangler's Pages
   command rejects `--config <custom path>` outright ("Pages does not support
