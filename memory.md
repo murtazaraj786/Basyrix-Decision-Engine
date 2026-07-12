@@ -243,21 +243,25 @@ folder's README before redeployment.
 
 ### All sites and Workers, at a glance (as of 2026-07-12)
 
-| Name | Type | URL / ID | Source | Status |
+Account's `workers.dev` subdomain is `basyrix` — every Worker is directly
+reachable at `https://<script-name>.basyrix.workers.dev/` in addition to
+whatever's bound to it via Pages/custom domain. All URLs below curl-verified live.
+
+| Name | Type | URL | Source | Status |
 |---|---|---|---|---|
-| Decision Engine canvas | Pages | `basyrix-decision-engine.pages.dev` | `app/index.html` | Live, static |
-| Hyper-Automation designer | page on above | `.../automation` | `app/automation.html` | Live, wired to real engine |
-| Decision Engine v0 | Pages | `basyrix-decision-engine-v2.pages.dev` | `appv0/index.html` | Live, wired to real engine |
-| Marketing site | Pages | `basyrix.pages.dev` | `website/` | Live, **not auto-deployed** (removed from CI scope) |
-| SecOps API | Worker | `basyrix-secops-api` | `services/secops-api/` | Live; both Pages apps proxy to this one |
-| DataOps API | Worker | `basyrix-dataops-api` | `services/dataops-api/` | Live; no frontend proxies to it yet |
-| GovernanceOps API | Worker | `basyrix-govops-api` | `services/govops-api/` | Live; no frontend proxies to it yet |
-| AI Ops API | Worker | `basyrix-aiops-api` | `services/aiops-api/` | Live (empty scaffold); no frontend proxies to it |
-| FinOps API | Worker | `basyrix-finops-api` | `services/finops-api/` | Live; no frontend proxies to it yet |
-| Legacy monolith | Worker | script `basyrix-decision-engine` (id `8eb9368e…`) | `services/legacy-monolith-api/` | Live; **name-collides** with the Pages project above (open item 16) |
-| Basyrix Sandbox | app, not Cloudflare | — | `secops/sandbox/` | Deployment status unconfirmed |
-| Threat Intelligence Platform | app, not Cloudflare | — | `secops/soc-monitor/` | Deployment status unconfirmed |
-| `v1` | Worker | script `v1` (id `c14a107e…`) | unknown | Exists live, unreferenced anywhere in this repo — see open item 20 |
+| Decision Engine canvas | Pages | https://basyrix-decision-engine.pages.dev | `app/index.html` | Live, static |
+| Hyper-Automation designer | page on above | https://basyrix-decision-engine.pages.dev/automation | `app/automation.html` | Live, wired to real engine |
+| Decision Engine v0 | Pages | https://basyrix-decision-engine-v2.pages.dev | `appv0/index.html` | Live, wired to real engine |
+| Marketing site (Pages copy) | Pages | https://basyrix.pages.dev | `website/` | Live, **not auto-deployed** (removed from CI scope) |
+| Marketing site (production) | Worker, custom domain | https://basyrix.com (served by Worker script `v1`, https://v1.basyrix.workers.dev) | unknown — not in this repo | Live. **Same page title/content as the Pages copy above** — likely the same site deployed two different ways (Worker w/ custom domain vs. Pages); which is authoritative is unconfirmed. See open item 20. |
+| SecOps API | Worker | https://basyrix-secops-api.basyrix.workers.dev (proxied, no direct link, from both Pages apps) | `services/secops-api/` | Live; both Pages apps proxy to this one |
+| DataOps API | Worker | https://basyrix-dataops-api.basyrix.workers.dev | `services/dataops-api/` | Live; no frontend proxies to it yet |
+| GovernanceOps API | Worker | https://basyrix-govops-api.basyrix.workers.dev | `services/govops-api/` | Live; no frontend proxies to it yet |
+| AI Ops API | Worker | https://basyrix-aiops-api.basyrix.workers.dev | `services/aiops-api/` | Live (empty scaffold); no frontend proxies to it |
+| FinOps API | Worker | https://basyrix-finops-api.basyrix.workers.dev | `services/finops-api/` | Live; no frontend proxies to it yet |
+| Legacy monolith | Worker | https://basyrix-decision-engine.basyrix.workers.dev (script id `8eb9368e…`) | `services/legacy-monolith-api/` | Live; **name-collides** with the Pages project above (open item 16) |
+| Basyrix Sandbox | app, not Cloudflare | — (not found via workers.dev/Pages) | `secops/sandbox/` | Deployment status unconfirmed |
+| Threat Intelligence Platform | app, not Cloudflare | — (not found via workers.dev/Pages) | `secops/soc-monitor/` | Deployment status unconfirmed |
 
 - `app/` — original static Decision Engine canvas plus `automation.html`, the
   Hyper-Automation (Torq/Logic Apps-style) workflow designer.
@@ -432,10 +436,13 @@ not covered by any deploy CI.
     GovOps, AI Ops, or FinOps rather than just being dispatched into from them.
 19. Rotate the Cloudflare API token that was pasted into an earlier chat
     transcript this session (value intentionally not repeated here).
-20. Investigate the Cloudflare Worker named `v1` (id `c14a107e…`) — exists
-    live in the account, not referenced anywhere in this repo or its history
-    as far as this session traced. Possibly orphaned/a stale test deploy;
-    confirm before deleting.
+20. Resolve the marketing-site duplication: the Worker `v1` serves
+    `basyrix.com` (custom domain) with the same title/content as the
+    `website/` Pages project's own `basyrix.pages.dev` deployment. Not in
+    this repo's source as far as this session traced — find where `v1`'s
+    source lives, confirm which of the two is actually authoritative/current,
+    and retire or reconcile the other so there's one source of truth for the
+    marketing site.
 21. Delete three fully-superseded git branches — an assistant session
     attempted this 2026-07-12 and got a 403 on `git push --delete` (delete
     isn't in this session's credential scope); needs a human with delete
