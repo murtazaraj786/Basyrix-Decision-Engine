@@ -12,10 +12,17 @@ import {
 } from "./engine";
 import { CONTROLS, DEFAULT_SYSTEM_PROMPT, POLICIES, REASONERS, WORKFLOW_DOCUMENTS } from "./data";
 import {
+  normalizeAzureFocusBatch,
+  normalizeAzureFocusRecord,
+  normalizeGcpFocusBatch,
+  normalizeGcpFocusRecord,
+} from "./focus-adapters";
+import {
   FocusValidationError,
   SUPPORTED_FOCUS_VERSIONS,
   normalizeFocusBatch,
   normalizeFocusRecord,
+  type FocusDecisionContext,
 } from "./focus";
 import type { Env } from "./env";
 
@@ -30,6 +37,23 @@ function isJsonObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+async function writeFocusDecision(
+  db: D1Database,
+  focus: FocusDecisionContext,
+  policyRef: string,
+  workflowId: string
+): Promise<Record<string, unknown>> {
+  const decision = evaluatePolicy(POLICIES, policyRef, { trigger: { focus } });
+  const audit = await writeAudit(db, {
+    workflow_id: workflowId,
+    policy_id: decision.policy_id,
+    policy_version: decision.policy_version,
+    result: decision.result,
+    log_fields: { focus, reason: decision.reason },
+  });
+  return { focus, decision, audit_id: audit.audit_id };
+}
+
 const app = new Hono<{ Bindings: Env }>();
 
 app.get("/health", (c) => c.json({ service: "finops-api", status: "ok" }));
@@ -39,7 +63,26 @@ app.get("/focus", (c) =>
     schema: "FinOps Open Cost and Usage Specification",
     supported_versions: SUPPORTED_FOCUS_VERSIONS,
     profile: "basyrix-focus-cost-usage-v1",
-    routes: ["POST /focus/normalize", "POST /focus/evaluate"],
+    adapters: {
+      azure: {
+        source: "Azure Cost Management FOCUS export",
+        transport: "Azure Storage CSV or Parquet",
+        routes: ["POST /focus/azure/normalize", "POST /focus/azure/evaluate"],
+      },
+      gcp: {
+        source: "Google Cloud Billing FOCUS usage cost export",
+        transport: "BigQuery immutable linked dataset",
+        routes: ["POST /focus/gcp/normalize", "POST /focus/gcp/evaluate"],
+      },
+    },
+    routes: [
+      "POST /focus/normalize",
+      "POST /focus/evaluate",
+      "POST /focus/azure/normalize",
+      "POST /focus/azure/evaluate",
+      "POST /focus/gcp/normalize",
+      "POST /focus/gcp/evaluate",
+    ],
     conformance_note: "Basyrix validates its ingestion profile; this endpoint is not a full FOCUS conformance validator.",
   })
 );
@@ -58,9 +101,7 @@ app.post("/focus/normalize", async (c) => {
   try {
     return c.json(normalizeFocusBatch(body.records, body.focus_version));
   } catch (error) {
-    if (error instanceof FocusValidationError) {
-      return c.json({ detail: { errors: error.issues } }, 422);
-    }
+    if (error instanceof FocusValidationError) return c.json({ detail: { errors: error.issues } }, 422);
     throw error;
   }
 });
@@ -81,20 +122,109 @@ app.post("/focus/evaluate", async (c) => {
 
   try {
     const focus = normalizeFocusRecord(body.record, body.focus_version);
-    const policyRef = body.policy_ref ?? "governance.finops.focus_cost_ownership_v1";
-    const decision = evaluatePolicy(POLICIES, policyRef, { trigger: { focus } });
-    const record = await writeAudit(c.env.AUDIT_DB, {
-      workflow_id: "focus-direct-evaluation",
-      policy_id: decision.policy_id,
-      policy_version: decision.policy_version,
-      result: decision.result,
-      log_fields: { focus, reason: decision.reason },
-    });
-    return c.json({ focus, decision, audit_id: record.audit_id });
+    const result = await writeFocusDecision(
+      c.env.AUDIT_DB,
+      focus,
+      body.policy_ref ?? "governance.finops.focus_cost_ownership_v1",
+      "focus-direct-evaluation"
+    );
+    return c.json(result);
   } catch (error) {
-    if (error instanceof FocusValidationError) {
-      return c.json({ detail: { errors: error.issues } }, 422);
-    }
+    if (error instanceof FocusValidationError) return c.json({ detail: { errors: error.issues } }, 422);
+    throw error;
+  }
+});
+
+app.post("/focus/azure/normalize", async (c) => {
+  let body: unknown;
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json({ detail: "body must be JSON" }, 400);
+  }
+  if (!isJsonObject(body) || typeof body.focus_version !== "string" || !("records" in body)) {
+    return c.json({ detail: "focus_version and records are required" }, 400);
+  }
+  try {
+    return c.json(normalizeAzureFocusBatch(body.records, body.focus_version));
+  } catch (error) {
+    if (error instanceof FocusValidationError) return c.json({ detail: { errors: error.issues } }, 422);
+    throw error;
+  }
+});
+
+app.post("/focus/azure/evaluate", async (c) => {
+  let body: unknown;
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json({ detail: "body must be JSON" }, 400);
+  }
+  if (!isJsonObject(body) || typeof body.focus_version !== "string" || !("record" in body)) {
+    return c.json({ detail: "focus_version and record are required" }, 400);
+  }
+  if (body.policy_ref !== undefined && typeof body.policy_ref !== "string") {
+    return c.json({ detail: "policy_ref must be a string when supplied" }, 400);
+  }
+  try {
+    const focus = normalizeAzureFocusRecord(body.record, body.focus_version);
+    return c.json(
+      await writeFocusDecision(
+        c.env.AUDIT_DB,
+        focus,
+        body.policy_ref ?? "governance.finops.focus_cost_ownership_v1",
+        "focus-azure-evaluation"
+      )
+    );
+  } catch (error) {
+    if (error instanceof FocusValidationError) return c.json({ detail: { errors: error.issues } }, 422);
+    throw error;
+  }
+});
+
+app.post("/focus/gcp/normalize", async (c) => {
+  let body: unknown;
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json({ detail: "body must be JSON" }, 400);
+  }
+  if (!isJsonObject(body) || typeof body.focus_version !== "string" || !("records" in body)) {
+    return c.json({ detail: "focus_version and records are required" }, 400);
+  }
+  try {
+    return c.json(normalizeGcpFocusBatch(body.records, body.focus_version));
+  } catch (error) {
+    if (error instanceof FocusValidationError) return c.json({ detail: { errors: error.issues } }, 422);
+    throw error;
+  }
+});
+
+app.post("/focus/gcp/evaluate", async (c) => {
+  let body: unknown;
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json({ detail: "body must be JSON" }, 400);
+  }
+  if (!isJsonObject(body) || typeof body.focus_version !== "string" || !("record" in body)) {
+    return c.json({ detail: "focus_version and record are required" }, 400);
+  }
+  if (body.policy_ref !== undefined && typeof body.policy_ref !== "string") {
+    return c.json({ detail: "policy_ref must be a string when supplied" }, 400);
+  }
+  try {
+    const focus = normalizeGcpFocusRecord(body.record, body.focus_version);
+    return c.json(
+      await writeFocusDecision(
+        c.env.AUDIT_DB,
+        focus,
+        body.policy_ref ?? "governance.finops.focus_cost_ownership_v1",
+        "focus-gcp-evaluation"
+      )
+    );
+  } catch (error) {
+    if (error instanceof FocusValidationError) return c.json({ detail: { errors: error.issues } }, 422);
     throw error;
   }
 });

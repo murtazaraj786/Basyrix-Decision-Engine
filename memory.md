@@ -1,516 +1,376 @@
 # memory.md — Basyrix-Decision-Engine
 
-Last updated: 2026-07-11. Written as persistent context for any assistant (Claude,
-Copilot, ChatGPT, etc.) picking up work on this repo without prior conversation
-history.
+Last updated: 2026-07-12. Persistent context for any assistant or engineer
+continuing work on this repository.
 
-## What this repo is
+## Product identity
 
-The core of the **Basyrix product platform**: a governance and decision engine
-that automates major sources of operational friction and streamlines governed
-execution across SecOps, DataOps, GovernanceOps, AI Ops, and FinOps. It turns
-events and operational context into explainable decisions, fail-closed policy
-evaluations, gated actions, automated workflows, and auditable outcomes.
+Basyrix is a **product suite**, not a consultancy or managed-service bundle. It
+is centred on a governed Decision Engine that automates major sources of
+operational friction across SecOps, DataOps, GovernanceOps, AI Ops, and FinOps.
+It turns events and operational context into explainable decisions,
+fail-closed policy evaluations, gated actions, automated workflows, and
+auditable outcomes.
 
-Basyrix must be framed as a **product suite**, not as a consultancy, managed
-service, or loose collection of technical services. The Decision Engine,
-domain engines, workflow designer, Threat Intelligence Platform, and Sandbox
-are products or product modules. Professional services may eventually support
-onboarding and integration, but they are not the core identity or primary value
-proposition.
+Core flow:
 
-The repo is built around a DSL compiler, fail-closed Policy-as-Code evaluation,
-gated workflow execution, and D1-backed audit trails with compliance drift
-detection. It also contains SecOps products under `secops/`: a Threat
-Intelligence Platform/SOC analyst workbench and a malware/URL triage Sandbox.
-Those products are not additional governance engines and must not be confused
-with the five independent Cloudflare Worker product engines described below.
-
-**Sibling repos in the same platform** (separate GitHub repos, same account
-`murtazaraj786`):
-- `purview-manager` — unrelated-in-content Python CLI for provisioning Microsoft
-  Purview accounts via Azure SDKs. Not part of the Decision Engine's runtime.
-- `SecurityBaselines` (in progress, see below) — Microsoft security configuration
-  baselines (Intune/MDE/MDO/MDCA/Purview), a separate concern from this repo's
-  governance-engine code.
-- `Torq.io-Hyper-Automation` — **explicitly unrelated to Basyrix**, per direct
-  instruction from the project owner. Do not treat it as part of this platform.
-
-## Product model and positioning
-
-The platform automates operational decision paths that would otherwise require
-manual triage, repeated portal switching, cross-team handoffs, approval chasing,
-policy interpretation, evidence collection, and audit reconstruction.
-
-Core product flow:
-
-```
+```text
 event / trigger
-      ↓
-context, enrichment, and reasoning
-      ↓
-fail-closed policy gate
-      ↓
-approved action or orchestrated workflow
-      ↓
-audit evidence, decision rationale, and control status
+      -> context, enrichment, and reasoning
+      -> fail-closed policy gate
+      -> approved action or orchestrated workflow
+      -> audit evidence, rationale, and control status
 ```
 
-Current product family inside this repo:
+Current product family in this repository:
 
-- **Basyrix Decision Engine** — the governed automation foundation, DSL, policy
-  gate, workflow execution, reasoning, and audit model.
-- **Basyrix SecOps** — security decisions and governed response automation.
-- **Basyrix DataOps** — data residency and data-governance decisions.
-- **Basyrix GovernanceOps** — policy-change governance and approval controls.
-- **Basyrix AI Ops** — AI operational governance product engine; currently an
-  empty scaffold awaiting product content.
-- **Basyrix FinOps** — FOCUS-normalised cloud and technology cost governance,
-  beginning with accountable ownership of material spend.
-- **Basyrix Threat Intelligence Platform** — analyst-facing intelligence,
-  correlation, IOC, case, vulnerability, and workflow fusion product.
-- **Basyrix Sandbox** — suspicious-file, URL, hash, and artefact triage,
-  detonation-orchestration, evidence, and verdict product.
+- **Basyrix Decision Engine** — DSL, reasoning, policy gates, workflows, audit.
+- **Basyrix SecOps** — governed security response decisions.
+- **Basyrix DataOps** — data-residency and data-governance decisions.
+- **Basyrix GovernanceOps** — policy-change approvals and governance controls.
+- **Basyrix AI Ops** — independent product engine, currently an empty scaffold.
+- **Basyrix FinOps** — FOCUS-normalised multicloud cost governance.
+- **Basyrix Threat Intelligence Platform** — analyst intelligence and case
+  fusion product.
+- **Basyrix Sandbox** — suspicious artefact triage and detonation orchestration.
 
-The `services/` directory name is a technical repository convention for
-independently deployed Workers and starter APIs. It does **not** mean these
-should be commercially positioned as professional or managed services.
+The `services/` directory name is a technical deployment convention. It does
+not mean the product engines are professional services.
 
-## Architecture: 5 fully independent product engines
+## Related repositories
 
-The platform is split into 5 independent Cloudflare Workers, each with its own
-DSL compiler, policy gate, D1 audit trail, and deploy target — **no shared
-runtime or shared audit database between them**. This was a deliberate
-architecture decision (overriding earlier spec docs that described "one shared
-engine" — those docs are now stale, see Open Items below).
+GitHub account: `murtazaraj786`.
 
-| Deployment path | Product engine | D1 database | Content |
+- `purview-manager` — standalone Azure Purview provisioning CLI; not part of the
+  Decision Engine runtime.
+- `SecurityBaselines` — Microsoft security baselines for Intune, MDE, MDO,
+  MDCA, and Purview; separate product/repository concern.
+- `Torq.io-Hyper-Automation` — explicitly unrelated to Basyrix. Ignore it.
+- `IntuneBaseline` — superseded by `SecurityBaselines`, pending deletion if not
+  already removed.
+
+## Five independent product engines
+
+The platform is split into five independent Cloudflare Workers. Each owns its
+DSL compiler, policy gate, D1 audit database, deployment target, policies, and
+workflows. There is no shared runtime or shared audit database.
+
+| Deployment | Product engine | D1 database | Seed content |
 |---|---|---|---|
-| `services/secops-api/` | SecOps | `basyrix-audit` (pre-existing prod DB) | `governance.identity.auto_isolate_v2` policy, `wf-001` (OIDC token reuse → isolate + notify) |
-| `services/dataops-api/` | DataOps | `basyrix-dataops-audit` | `governance.data.residency_enforce_v1`, `wf-002` (residency violation → quarantine) |
-| `services/govops-api/` | GovernanceOps | `basyrix-govops-audit` | `governance.policy_change_approval` (meta-gate policy), `wf-003` (policy change → review + apply) |
-| `services/aiops-api/` | AI Ops | `basyrix-aiops-audit` | **Empty scaffold** — no policies/workflows yet |
-| `services/finops-api/` | FinOps | `basyrix-finops-audit` | FOCUS 1.2–1.4 normalisation; `governance.finops.focus_cost_ownership_v1`; `wf-fin-001` (material unowned cost → governed remediation ticket) |
+| `services/secops-api/` | SecOps | `basyrix-audit` | `governance.identity.auto_isolate_v2`, `wf-001` |
+| `services/dataops-api/` | DataOps | `basyrix-dataops-audit` | `governance.data.residency_enforce_v1`, `wf-002` |
+| `services/govops-api/` | GovernanceOps | `basyrix-govops-audit` | `governance.policy_change_approval`, `wf-003` |
+| `services/aiops-api/` | AI Ops | `basyrix-aiops-audit` | Empty scaffold |
+| `services/finops-api/` | FinOps | `basyrix-finops-audit` | FOCUS profile, ownership policy, `wf-fin-001` |
 
-Each Worker deployment's `src/engine.ts` (DSL compiler, fail-closed policy
-evaluator, topological workflow executor, D1 audit read/write, multi-provider
-LLM reasoning) is a **verbatim duplicate** across all five — deliberate, not
-drift. `src/data.ts` is the file that differs by product engine (policies,
-controls, workflows, reasoner configs). FinOps additionally owns `src/focus.ts`
-for its provider-neutral ingestion boundary. All 5 Workers have committed
-`wrangler.toml` files and were previously deployed live; changes must still be
-redeployed before claiming the new FinOps content is live.
+`src/engine.ts` is deliberately duplicated across all five Workers. There is no
+shared engine package. Domain content lives in each engine's `src/data.ts`.
+FinOps additionally owns `src/focus.ts` and `src/focus-adapters.ts`.
 
-### Core invariants enforced by `compileWorkflow` (not left to workflow authors)
-- Every `action` node needs a `requires_gate` pointing at a `gate` node in its
-  dependency chain.
-- Every path terminates in an `audit` node.
-- `rationale_required` on `reason` nodes is fixed `true` — no silent LLM decisions.
-- `credential_mode` on action connectors is fixed to `thin_proxy`.
-- No dependency cycles.
-- `loop` bodies must be type `reason` or `action` only; body node ids must
-  exist and are exempt from the audit-terminal rule (they're internal to their
-  owning loop, not independent paths).
-- If `workflow.stages` is declared, a node cannot `depends_on` a node in a
-  later-declared stage — enforced at compile time, not a convention.
+All Workers have committed `wrangler.toml` files. Source changes must be
+redeployed before being described as live production behavior.
 
-`evaluatePolicy` and `controlStatus` are **fail-closed**: unresolved
-conditions, missing `policy_ref`, or stale audit evidence all deny/drift, never
-silently pass. `loop` follows the same posture: an `over` field that doesn't
-resolve to an array, or a resolved array longer than `max_iterations`
-(default 100), fails the run closed rather than skipping or truncating
-silently.
+## Engine invariants
 
-### Fabric DSL: `loop` and `stages` (added 2026-07-12)
+`compileWorkflow` and runtime evaluation enforce:
 
-Extends the DSL (`spec/02-workflow-dsl.md`) with two constructs needed for
-"proper loops/steps/multistage" parity with Torq/Power Automate/n8n-style
-builders:
+- Every action requires a gate in its dependency chain.
+- Every execution path terminates in audit evidence.
+- Reason nodes always require rationale.
+- Action credentials use the fixed `thin_proxy` model.
+- Dependency cycles are rejected.
+- Policies fail closed when fields or policy references cannot be resolved.
+- Missing or stale control evidence produces `gap` or `drift`, never assumed
+  compliance.
+- Loop bodies may contain reason/action nodes only.
+- Loop sources must resolve to arrays and cannot exceed `max_iterations`
+  (default 100); failures halt closed.
+- Declared workflow stages cannot depend on later stages.
 
-- **`loop` node type** — iterates a `reason`/`action` body once per item in
-  an array resolved from run context (e.g. a triage node's
-  `affected_hosts` list). Gated **once, upstream** of the loop, not per
-  iteration — one policy decision authorizes the whole batch; this is a
-  deliberate choice preserving "one gate, one authorization" rather than
-  letting per-item gate re-evaluation blur into an un-audit-able mix of
-  allow/deny outcomes within a single run. Each iteration's context gets
-  `item` and `index`. `max_iterations` (default 100) is a hard fail-closed
-  cap, not a soft warning.
-- **`stages`** — optional top-level ordered list; nodes opt in via
-  `stage: <id>`. When declared, enforced at compile time: a node cannot
-  depend on a node in a later stage. Workflows that don't declare `stages`
-  are unaffected (backward compatible).
-- Implemented in `engine.ts` (verbatim-duplicated across all 5 services, per
-  convention) with TDD: 14 new tests in `test/engine.test.ts` (compile-time
-  validation + `executeRun` iteration/fail-closed behavior), written failing
-  first. All 5 services: 35/35 tests green, clean typecheck.
-- `spec/02-workflow-dsl.md` gained a full worked example (`wf-003`) showing
-  a gated loop fanning out over N hosts plus two parallel adapter
-  connectors — `n8n.security_revoke_batch_workflow` and
-  `power_automate.security_incident_flow` — formalizing n8n and Power
-  Automate as the two named v0 connector adapter targets from
-  `spec/01-fabric-backbone.md`'s Action/Connector Layer.
-- **Not yet done**: no visual designer support for authoring loops/stages
-  (`app/` and `appv0/` are flat-node canvases today, no loop/stage node
-  type in their UI); no live engine redeploy has happened since this
-  change (see CI/deploy section — `CLOUDFLARE_API_TOKEN`/`ACCOUNT_ID` are
-  set for the *Pages* deploy workflow, not yet wired to a Workers deploy
-  for the 5 engine services).
+## Loop, condition, and stage DSL
 
-## FinOps product: FOCUS cost governance
+Added 2026-07-12:
 
-Basyrix FinOps now uses **FOCUS (FinOps Open Cost and Usage Specification)** as
-its provider-neutral cost-and-usage boundary. FOCUS 1.4 is the latest public
-specification, ratified on 2026-06-04. AWS currently exports FOCUS 1.2, so
-Basyrix accepts declared versions 1.2, 1.3, and 1.4 and retains the source
-version in every normalised decision context.
+- `loop` node type with per-iteration `item` and `index` context.
+- `condition` node type: `field`/`operator`/`value` comparison branching to
+  `branches.true`/`branches.false`, nestable (a branch may itself contain a
+  `condition`). Fails closed to the `false` branch (not a run-halt) when the
+  field is unresolved or the comparison is type-incompatible — deliberately
+  softer than loop's hard fail-closed halt, since a condition is control flow,
+  not an authorization decision.
+- One upstream gate authorizes the whole loop batch or all condition branches
+  — never re-requested per iteration or per branch.
+- Hard fail-closed iteration cap on loops.
+- Optional ordered `stages` list with compile-time dependency enforcement.
+- Tests cover compilation, execution, and fail-closed behavior for both `loop`
+  and `condition` across all five engines (240 engine tests total).
+- `spec/02-workflow-dsl.md` includes worked gated-loop and branching-condition
+  examples with named n8n and Power Automate adapter targets.
 
-### Implemented
+`app/automation.html` authors real `condition` nodes and runs them live (see
+Frontends below). Not yet implemented: `loop` or `stages` authoring in either
+`app/` or `appv0/`, or `condition` authoring in `appv0/`.
 
-- `services/finops-api/src/focus.ts`
-  - Basyrix Cost and Usage ingestion profile.
-  - Required-field, finite-number, timestamp, period-order, tag-shape, and
-    supported-version validation.
-  - Provider-neutral normalisation of account, service, resource, location,
-    charge, cost, and tag fields.
-  - Ownership extraction from normalised tag aliases.
-  - List-to-effective discount amount/rate derivation where `ListCost` exists.
-  - Batch summaries grouped by currency; unlike currencies are never combined.
-  - 1,000-row HTTP request limit.
-- API routes:
-  - `GET /focus` — support/profile discovery.
-  - `POST /focus/normalize` — batch validation and normalisation.
-  - `POST /focus/evaluate` — single-row normalisation, fail-closed policy
-    evaluation, and D1 audit write.
-- Seed policy: `governance.finops.focus_cost_ownership_v1`.
-  - Allows the ownership-remediation action only when
-    `trigger.focus.effective_cost >= 25` and `owner_present == false`.
-  - The £/$/currency-unit 25 threshold is an initial product default, not a
-    universal FinOps mandate; it must become tenant-configurable.
-- Seed control: `finops.focus.cost_ownership`.
-- Seed workflow: `wf-fin-001`, a non-destructive path:
+## Basyrix FinOps and FOCUS
 
-```
-normalised FOCUS cost row
-  → rationale-bearing ownership assessment
-  → deterministic policy gate
-  → create ownership-remediation ticket
-  → audit
+Basyrix FinOps uses the **FinOps Open Cost and Usage Specification (FOCUS)** as
+its provider-neutral cost boundary. The ingestion profile accepts declared
+FOCUS 1.2, 1.3, and 1.4 rows and retains the declared version in every decision
+context.
+
+### Shared FOCUS profile
+
+`services/finops-api/src/focus.ts` implements:
+
+- strict required-field validation;
+- finite-number validation;
+- ISO-8601 charge-period validation;
+- provider-neutral account, service, resource, region, cost, and tag context;
+- ownership extraction from owner/cost-owner/resource-owner/service-owner/
+  application-owner/team tag variants;
+- list-to-effective discount amount and rate;
+- currency-safe batch summaries that never combine unlike currencies;
+- a 1,000-row synchronous request cap.
+
+Generic routes:
+
+```text
+GET  /focus
+POST /focus/normalize
+POST /focus/evaluate
 ```
 
-- Tests were written first in `test/focus.test.ts` and `test/data.test.ts`.
-- Detailed design and API documentation:
-  `services/finops-api/docs/focus-integration.md`.
+### Azure Cost Management adapter
 
-### Boundaries and not-yet-built items
+Implemented in `services/finops-api/src/focus-adapters.ts`:
 
-- This is a **Basyrix ingestion profile**, not a full FOCUS conformance
-  validator. Use the official validator/provider conformance reports at the
-  data-generator boundary.
-- There is not yet an AWS S3/Athena connector, Azure adapter, GCP adapter, R2
-  large-file path, recommendation ingestion model, or tenant configuration UI.
-- No shutdown, deletion, resize, or commitment-purchase action is implemented.
-  Destructive or financially binding actions require explicit approval,
-  customer-owned credentials, rollback design, and audit evidence.
-- The new FinOps content is source-controlled but must be tested in CI and
-  deployed before being presented as live production functionality.
+- Adapts supplied Azure Cost Management FOCUS rows.
+- Coerces `BilledCost`, `EffectiveCost`, and `ListCost` from numeric strings
+  produced by CSV parsing.
+- Accepts `Tags` as an object or JSON-encoded object string.
+- Preserves provider metadata and defaults to `Microsoft Azure` only on the
+  explicit Azure route when provider metadata is absent.
+- Uses the same shared validation, policy, and audit path.
 
-## The legacy monolith
+Routes:
 
-`services/legacy-monolith-api/` — the **original** combined Worker
-(`basyrix-decision-engine`, script id `8eb9368ebb7d4de0a78941d6d55d712f`) that
-predates the 5-engine split. It was live in production with real D1/Workers AI
-bindings but had **zero source control** for most of this project's history.
-Its source was reconstructed by reading the deployed bundle and verified
-line-by-line against a fresh pull of the live bundle with no discrepancies. It
-is **still running in production, untouched**, separate from the 5 new engines.
-No decision has been made on retiring it. Several `wrangler.toml` fields
-(compatibility_date, exact configured vars) remain unconfirmed inferences — see
-that directory's README before redeploying from this source.
+```text
+POST /focus/azure/normalize
+POST /focus/azure/evaluate
+```
 
-## Frontend (`app/`, `appv0/`)
+Azure Cost Management can export FOCUS cost-and-usage data to Azure Storage as
+CSV or Parquet with partition manifests. **Not yet implemented:** Blob access,
+manifest discovery, partition fan-in, CSV/Parquet decoding, scheduled pulls, or
+Azure credential storage.
 
-- `app/index.html` — Decision Engine canvas (workflow editor UI, in-memory only, no backend)
-- `app/automation.html` — Hyper-Automation workflow designer (Power Automate/Torq-style
-  visual builder: triggers, conditions with true/false branching, DSL output,
-  run). **Now wired to the live Decision Engine** (2026-07-12) — see below.
-- `appv0/index.html` — newer canvas app, wired to the **live Cloudflare Worker
-  API** (`POST /runs`, `GET /compliance`). Added by a separate session; not yet
-  feature-matched with `app/` (e.g. no `automation.html` equivalent, no
-  condition/loop authoring).
-- **Neither the loop nor the `condition` DSL node has visual designer support in
-  `appv0/`** — still a flat-node canvas. `app/automation.html` is the one app
-  that authors real branching (`condition`); neither app authors `loop` yet.
-- Both `app/` have Playwright smoke tests (`app/test/`, `app/playwright.config.ts`):
-  console/network error checks, DOM presence, nav, tab switching, and Simulate.
-- CDN calls are stubbed via `page.route()` for deterministic tests.
-- `lucide` CDN script was pinned to `1.24.0` (was unpinned `@latest`).
+### Google Cloud Billing adapter
 
-### `automation.html` is now a real Fabric DSL authoring tool (2026-07-12)
+Implemented in `services/finops-api/src/focus-adapters.ts`:
 
-Previously the canvas compiled to an ad-hoc, unused YAML-ish format and
-"Simulate" was a client-side `setTimeout`/`Math.random()` fake with no backend
-call at all — it looked functional but never touched the engine. As of
-2026-07-12 it compiles to and runs against the **real** Fabric DSL:
+- Adapts supplied Google Cloud BigQuery FOCUS query-result rows.
+- Coerces BigQuery NUMERIC values represented as strings.
+- Converts repeated `x_Tags`, `x_Labels`, and `x_ProjectLabels` key/value records
+  into the shared FOCUS `Tags` object.
+- Ownership precedence: standard `Tags`, direct `x_Tags`, resource `x_Labels`,
+  then `x_ProjectLabels`.
+- Accepts `Key`/`Value` and `key`/`value` JSON representations.
+- Rejects malformed extension records instead of silently dropping them.
+- Preserves provider metadata and defaults to `Google Cloud` only on the
+  explicit GCP route.
 
-- `compileToFabric(wf)` in `app/automation.html` maps every step type to a real
-  Fabric node: `ai_analyze`→`reason`, `gate`→`gate`, `condition`→`condition`
-  (new node type, see below), `http`/`engine_call`/`notify`/`transform`/
-  `set_variable`/`delay`→`action` with a type-appropriate `connector.target`.
-  Gates stay "active" for every step downstream until a later Gate Check step
-  replaces them, including inside condition branches — same posture the engine
-  itself enforces for loop bodies. An `audit` node is synthesized automatically
-  (the UI has no explicit audit step — matches the "gate is enforced, not
-  optional" philosophy already baked into the DSL).
-- The Condition step's config changed from a freeform `expression` string to
-  structured `field`/`operator`/`value` — a direct, unambiguous mapping to the
-  engine's real `condition` node instead of a string that would need parsing.
-- `ai_analyze` steps gained a `decision_options` field (pipe-separated) so the
-  compiled `reason` node's `output_schema.decision` is real and controllable —
-  needed so a downstream `condition` can actually branch on the reasoner's
-  output in both mock and live-LLM modes.
-- The "Simulate" button (label kept for continuity) now: compiles via
-  `compileToFabric`, dry-validates via `POST /workflows/compile`, then executes
-  via `POST /runs`, and renders the *actual* run trace (gate allow/deny with
-  real policy reasons, reason rationale, which branch a condition took and
-  whether it was `fail_closed`, action `executed`/`not_authorized`/
-  `skipped_branch`, the audit id) — not a fake log.
-- A "Trigger payload (JSON)" textarea was added to the Run Log tab, feeding
-  `trigger_event` on `/runs`.
-- CSP on `/automation.html` and `/automation` was `connect-src 'none'`
-  (self-contained, no fetches at all) — changed to `connect-src 'self'` so the
-  same-origin calls above are actually allowed by the browser.
-- Verified end-to-end: extracted the compiled `loadExample()` document via a
-  headless Chromium run and fed it directly through the real
-  `compileWorkflow`/`executeRun` in `services/secops-api/src/engine.ts` — both
-  branches (critical → isolate+page, non-critical → notify-only) compile and
-  execute correctly, including the audit write.
+Routes:
 
-### `condition` node type added to the Fabric DSL (2026-07-12)
+```text
+POST /focus/gcp/normalize
+POST /focus/gcp/evaluate
+```
 
-TDD'd the same way `loop` was: true/false branching with nesting, added to
-`engine.ts` and `engine.test.ts` verbatim across all 5 engine services (240
-tests total, all green). Design, matching the "Loops" section's rationale
-style — full writeup in `spec/02-workflow-dsl.md` under "Conditions":
+Google's FOCUS usage-cost export is currently a Preview immutable linked
+BigQuery dataset and documents FOCUS 1.2 conformance gaps. **Not yet
+implemented:** BigQuery authentication/query execution, linked-dataset
+discovery, scheduled ingestion, long-term retention copying, or GCP credential
+storage.
 
-- `field`/`operator`/`value` (operator reuses `PolicyCondition`'s
-  `equals|in|gte|lte|contains`) evaluated against run context; `branches:
-  {true: [ids], false: [ids]}`.
-- **Fails closed to the `false` branch, not the whole run** — deliberately
-  different from `loop`'s hard-halt fail-closed posture. A condition is
-  control flow, not an authorization decision; unresolved/type-incompatible
-  comparisons take the safe "don't act" branch and continue, flagged
-  `fail_closed: true`, rather than killing the run.
-- Branches inherit the gate active before the condition (same "gated once
-  upstream" rule as loop bodies) — no per-branch re-authorization.
-- Branch nodes may be `reason`, `action`, or **another `condition`** — nesting
-  is native (the exact "if IPv4 → is it in the block list?" shape from a
-  Torq-style canvas), not a workaround.
-- The branch not taken is recorded as `skipped_branch` in the run trace,
-  recursively for anything nested inside it — nothing in a skipped branch
-  touches context or dispatches a connector.
-- Branch body nodes are exempted from the "terminal node must be audit" check,
-  same mechanism as loop body nodes (`bodyIds` in `engine.ts` now merges
-  `loopBodyIds` and `conditionBodyIds`).
+### FinOps policy and workflow
 
-### Live backend connectivity: Pages Functions service-binding proxy (2026-07-12)
+Seed policy: `governance.finops.focus_cost_ownership_v1`.
 
-Both Pages sites called `fetch("/runs")` etc. against their own static-file
-origin with **nothing behind those paths** — `/runs` 405'd in production;
-`appv0`'s "wired to the live API" claim and `automation.html`'s CSP
-(`connect-src 'none'`, which would have blocked it anyway) were both
-aspirational, not actually connected. Root cause: all 5 engine Workers (and
-the legacy monolith) *are* deployed (`basyrix-secops-api`, `-dataops-api`,
-`-govops-api`, `-aiops-api`, `-finops-api` — confirmed live via the Cloudflare
-account), but nothing routed the Pages domains to them — no custom domain, no
-Worker route (routes need a zone; `*.pages.dev` has none), no proxy.
+It allows a remediation-ticket action only when:
 
-Fixed with Cloudflare's native Pages↔Workers integration — a Pages Function
-service binding, no public URL, no CORS, same-origin from the browser:
+- `trigger.focus.effective_cost >= 25`; and
+- `trigger.focus.owner_present == false`.
 
-- `app/wrangler.toml`, `appv0/wrangler.toml` — unified Pages config
-  (`pages_build_output_dir = "."`) with `[[services]] binding = "SECOPS_API",
-  service = "basyrix-secops-api"`.
+The threshold is an initial product default, not a universal FinOps standard.
+It must become tenant configurable.
+
+Seed control: `finops.focus.cost_ownership`.
+
+Seed workflow: `wf-fin-001`:
+
+```text
+normalised FOCUS row
+  -> ownership-priority reasoning with rationale
+  -> deterministic policy gate
+  -> create ownership-remediation ticket
+  -> D1 audit evidence
+```
+
+This workflow is intentionally non-destructive. No shutdown, deletion, resize,
+or commitment purchase is implemented.
+
+Documentation:
+
+- `services/finops-api/docs/focus-integration.md`
+- `services/finops-api/docs/focus-cloud-adapters.md`
+
+Tests:
+
+- `test/focus.test.ts`
+- `test/focus-adapters.test.ts`
+- `test/data.test.ts`
+
+## Legacy monolith
+
+`services/legacy-monolith-api/` is the original combined Worker
+(`basyrix-decision-engine`, script id
+`8eb9368ebb7d4de0a78941d6d55d712f`). Its source was reconstructed from the live
+bundle and verified line-by-line. It remains deployed and untouched. Retirement
+has not been decided. Some `wrangler.toml` values remain inferred; read that
+folder's README before redeployment.
+
+## Frontends
+
+- `app/` — original static Decision Engine canvas plus `automation.html`, the
+  Hyper-Automation (Torq/Logic Apps-style) workflow designer.
+- `appv0/` — newer API-wired canvas calling `/runs` and `/compliance`.
+- `app/automation.html` authors real `condition` (branching) nodes and its
+  "Simulate" button runs the compiled workflow live against the engine — see
+  "Live backend wiring" below. Neither app authors `loop` or `stages` yet;
+  `appv0/` doesn't author `condition` either.
+- `app/` has Playwright smoke tests and pinned `lucide` CDN usage.
+
+### Live backend wiring (fixed 2026-07-12)
+
+Both apps called `fetch("/runs")` etc. against their own Pages origin with
+nothing behind those paths — `/runs` 405'd in production, and
+`automation.html`'s CSP (`connect-src 'none'`) would have blocked the calls
+outright even if a route existed. All 5 engine Workers are deployed, but
+nothing routed the Pages domains to them: no custom domain, no Worker route
+(`*.pages.dev` has no zone to attach one to), no proxy.
+
+Fixed with a Cloudflare Pages Function service binding — same-origin, no
+public URL, no CORS:
+
+- `app/wrangler.toml`, `appv0/wrangler.toml` — unified Pages config binding
+  `SECOPS_API` to the deployed `basyrix-secops-api` Worker.
 - `app/functions/[[path]].ts`, `appv0/functions/[[path]].ts` — catch-all Pages
-  Function forwarding any request with no matching static file straight to the
-  bound Worker (`context.env.SECOPS_API.fetch(context.request)`). Cloudflare
-  Pages serves static assets first, so this only fires for the API surface
-  (`/runs`, `/workflows`, `/workflows/compile`, `/compliance`, `/policies`,
-  `/decisions`, `/audit`, `/health`, `/reasoners`) — `/index.html`,
-  `/automation.html`/`/automation` are unaffected.
-- `.github/workflows/deploy-cloudflare.yml` — both `wrangler pages deploy`
-  commands now pass `--config app/wrangler.toml` /
-  `--config appv0/wrangler.toml` so the service binding is picked up.
-- This only proxies to `basyrix-secops-api`, not the other 4 engines — correct
-  for now since both frontends only ever call secops-api endpoints. Extending
-  to DataOps/GovOps/AI Ops/FinOps would mean either more bindings + routing by
-  path prefix in the Function, or (cleaner long-term) a single gateway Worker
-  in front of all 5 that the Pages Functions bind to instead.
+  Function forwarding any request with no matching static file to that Worker.
+  Static assets (`index.html`, `automation.html`/`automation`) are served
+  first by Pages and never reach the Function.
+- `deploy-cloudflare.yml`'s `wrangler pages deploy` commands pass
+  `--config app/wrangler.toml` / `--config appv0/wrangler.toml` so the binding
+  is picked up.
+- Only binds to `basyrix-secops-api`. Extending to the other four engines
+  needs either more bindings + path-prefix routing in the Function, or a
+  single gateway Worker in front of all five.
+- `automation.html`'s CSP `connect-src` changed from `none` to `self`.
 
-### Live Cloudflare Pages deployment (added 2026-07-12)
+### Cloudflare Pages
 
-`.github/workflows/deploy-cloudflare.yml` deploys on push to `main`/the dev
-branch (paths: `app/**`, `appv0/**`) and via manual `workflow_dispatch`:
+`.github/workflows/deploy-cloudflare.yml` deploys:
 
-- `app/` → Pages project `basyrix-decision-engine` →
-  `https://basyrix-decision-engine.pages.dev`
-- `appv0/` → Pages project `basyrix-decision-engine-v2` →
-  `https://basyrix-decision-engine-v2.pages.dev`
+- `app/` to `basyrix-decision-engine.pages.dev`.
+- `appv0/` to `basyrix-decision-engine-v2.pages.dev`.
 
-Notes for whoever touches this next:
-- `wrangler pages project create` (v3.90.0, via `cloudflare/wrangler-action@v3`)
-  has a bug where it drops the account ID from its API request
-  (`/accounts//pages/projects`, empty segment) even though the immediately
-  following `pages deploy` step resolves the same `accountId` input
-  correctly. Worked around by creating the project via a direct
-  `curl -X POST .../accounts/<id>/pages/projects` call instead of the
-  wrangler subcommand — see the `Ensure Pages project exists` step.
-- The project was originally going to be named `appv2`, but that name was
-  **already taken globally** on `*.pages.dev` by an unrelated company —
-  Cloudflare silently accepted the create call and suffixed the actual
-  project to `appv2-cyp` with no error, which is why the project is now
-  named `basyrix-decision-engine-v2` instead. If a future deploy ever lands
-  on an unexpected suffixed domain again, check for a global name collision
-  first, not a config bug.
-- `website/` (the marketing site → Pages project `basyrix`) was intentionally
-  **removed** from this workflow's scope — only `app/`+`appv0/` deploy from
-  it now, per explicit instruction ("remove other jobs, nothing else should
-  deploy").
+Only Pages are deployed automatically. The five engine Workers and legacy
+monolith are not deployed by CI. The current project/source names are confusing
+and should be renamed together once product names are agreed.
 
-## SecOps products (`secops/`): Threat Intelligence Platform and Sandbox
+## SecOps products
 
-The two applications under `secops/` are analyst-facing security operations
-products powered by the wider Basyrix decision-automation model. They are
-separate from `services/secops-api/`: they do not share its D1 runtime
-automatically, are not extra Decision Engine Workers, and should not be counted
-among the five independent governance engines.
+### Basyrix Sandbox
 
-### `secops/sandbox/` — Basyrix Sandbox / SOC Triage Workbench
+`secops/sandbox/` is a Node/Express triage product with:
 
-A Node.js 20 + Express product with a Basyrix-themed static web UI for
-submitting and triaging suspicious artefacts.
+- file, URL, hash, metadata, and ZIP intake;
+- bounded upload/extraction controls;
+- pluggable local mock, Lookyloo, CAPE, and Assemblyline engines;
+- normalized verdict/evidence output, IOC extraction, queue metrics, and cases;
+- optional Basic Auth;
+- publishing contract into the Threat Intelligence Platform;
+- Azure/CAPE deployment assets and red-network scripts.
 
-**Implemented in the repo:**
-- Intake/routing for files, URLs, hashes, and metadata, with a 50 MB in-memory
-  upload limit.
-- ZIP handling with path traversal filtering and configurable entry, per-file,
-  and total extracted-size limits.
-- Persistent submission metadata in a JSON-backed `PersistentMap`; raw file
-  buffers are intentionally excluded from persistence.
-- Pluggable engines: local mock, Lookyloo, CAPE, and Assemblyline.
-- Normalised summaries/evidence, local risk scoring, IOC extraction, queue
-  metrics, and analyst case state.
-- Optional HTTP Basic Auth; unauthenticated if its variables are absent.
-- Threat Intelligence Platform publishing contract via DashboardEvent or raw
-  payload, with bearer/custom API-key support.
+Scripts do not prove the Azure/CAPE environment is currently deployed or
+production ready.
 
-**Infrastructure and plans:**
-- Azure Bicep/deployment assets and CAPE red-network lab automation exist.
-- The blueprint covers detonation, static/behavioural analysis, graph
-  correlation, actor/campaign clustering, prioritisation, hunt pivots, and
-  SIEM/SOAR export. Several of those are roadmap capabilities.
-- Do not assume the Azure/CAPE environment is deployed or production-ready just
-  because scripts and checklists exist.
+### Basyrix Threat Intelligence Platform
 
-### `secops/soc-monitor/` — Basyrix Threat Intelligence Platform
+`secops/soc-monitor/` is a FastAPI plus React analyst workbench with:
 
-A FastAPI backend plus React analyst product intended to become the central SOC
-fusion, threat-intelligence, investigation, and operational decision workspace.
+- MISP synchronization and known-feed import;
+- Torq/Cyble ingestion;
+- SQLite/Azure SQL storage;
+- sandbox integration;
+- SOC Command, Threat Intel, Vulnerability, IOC Feed, Workflow Health, Cases,
+  and Sandbox surfaces;
+- 2D MapLibre and 3D globe visualizations.
 
-**Implemented in the repo:**
-- MISP synchronisation, known-feed import, Torq/Cyble ingestion, indicator and
-  workflow models, SQLite/Azure SQL storage.
-- Sandbox client integration and job/result normalisation.
-- Seven dashboard surfaces: SOC Command, Threat Intel, Vulnerability, IOC Feed,
-  Workflow Health, Cases, and Sandbox.
-- 2D MapLibre and 3D globe visualisations.
+It is a fusion/decision layer, not a replacement for Sentinel, Defender XDR,
+Torq, MISP, ServiceNow, Halo, Cyble, or vulnerability platforms. The live TI
+Platform-to-Decision-Engine policy/audit bridge remains incomplete.
 
-**Product boundary and roadmap:**
-- It is a fusion and decision layer, not a replacement for Sentinel, Defender
-  XDR, Torq, MISP, ServiceNow, Halo, Cyble, or vulnerability tools.
-- Torq remains the currently intended primary SOAR/workflow control plane.
-- Multi-customer separation, bounded AI context, analyst approvals, and complete
-  audit trails are design requirements.
-- The Sandbox-to-TI event contract exists, but the live bridge from findings and
-  indicators into the Decision Engine gate/audit trail is incomplete.
-- Neither SecOps app is included in the main CI workflow; verify test,
-  deployment, and live status independently before production claims.
+The Sandbox and TI Platform are not currently covered by the main CI workflow.
 
-## Polyglot starter services
+## Polyglot starters
 
-`services/node-api`, `services/python-api`, `services/dotnet-api` are minimal
-single-`/health`-endpoint technical starters, not the real product engine.
-All had broken CI and are now fixed:
-- Node: typings/lockfile added, Vitest upgraded, build output excluded.
-- .NET: missing Xunit import and implicit usings fixed.
-- Python: `pyproject.toml` adds project root for plain `pytest` in CI.
+`services/node-api`, `services/python-api`, and `services/dotnet-api` are minimal
+health-only starters, not the real engine. Their previous CI failures were fixed.
 
-## CI
+## CI and testing
 
-`.github/workflows/ci.yml` has 8 jobs: node-api, python-api, dotnet-api,
-app-frontend, and a matrix job for all 5 engines. The FinOps matrix entry runs
-its typecheck and all Vitest files, including the FOCUS tests.
+`.github/workflows/ci.yml` has eight jobs covering the three polyglot starters,
+frontend Playwright tests, and a five-engine matrix. Each engine matrix job runs
+TypeScript typecheck and Vitest.
 
-`CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` **are** now set as GitHub
-repo secrets (plain repository secrets, not environment-scoped) and
-`deploy-cloudflare.yml` deploys successfully — see the Pages deployment note
-above. This only covers `app/`/`appv0/` Pages deploys; there is still no CI
-job that deploys the 5 engine Workers or the legacy monolith. The current CI
-also does not test `secops/sandbox/` or `secops/soc-monitor/`.
+New engine behavior is test-first. Tests use plain Vitest and a hand-written
+in-memory fake D1 rather than the Workers test pool.
 
-## TDD convention
+Repository secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` are set,
+but the deployment workflow currently covers Pages only, not Worker services.
 
-New engine behavior is written test-first. Plain Vitest plus the hand-rolled
-in-memory fake D1 is used rather than the Workers pool. Existing untested code
-is not retrofitted wholesale; it receives tests when touched.
+## Open items
 
-## Open items / not yet done
-
-1. Rewrite stale `README.md`, `spec/00-master-architecture.md`,
-   `spec/01-fabric-backbone.md`, and `policy/policy-as-code.md` for the five
-   independent engines and wider product suite.
-2. ~~Set `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` GitHub secrets.~~
-   Done 2026-07-12 — see CI section. Still open: no Workers deploy CI (only
-   the 2 Pages sites deploy automatically).
-3. AI Ops remains empty and needs test-first product content.
-4. FinOps next increments: AWS FOCUS 1.2 S3/Athena ingestion, Azure/GCP adapters,
-   R2/Queue large-file ingestion, tenant-configurable thresholds/tag aliases,
-   recommendation models, and FOCUS 1.4 invoice/commitment reconciliation.
-5. Decide legacy monolith retirement.
-6. Update `policy/security-baseline-requirements.md` to point to the separate
-   SecurityBaselines repo.
-7. Fix 9 stale spec filename cross-references in `AUDIT.md`.
-8. Bring `app/_headers` to CSP/security-header parity with `website/_headers`.
-9. Add CI for the Threat Intelligence Platform and Sandbox.
-10. Complete the Threat Intelligence Platform ↔ Decision Engine policy/audit
-    bridge.
-11. Confirm and document live deployment status for the TI Platform, Sandbox,
-    CAPE, Lookyloo, and Assemblyline.
-12. Validate and deploy the new FinOps FOCUS endpoints before marketing them as
-    production-live.
-13. ~~Add visual designer support (in `app/` and/or `appv0/`) for authoring...~~
-    Partly done 2026-07-12 — `app/automation.html` now authors real `condition`
-    (branching) nodes and runs live. Still open: no `loop` authoring in either
-    app, no `condition` authoring in `appv0/`, no multi-stage (`stages`)
-    authoring in either.
-14. **Rename and clarify the two deployed Pages sites** — current names are
-    confusing:
-    - `basyrix-decision-engine` (deploys `app/`) — the original static canvas
-    - `basyrix-decision-engine-v2` (deploys `appv0/`) — the API-wired v0 canvas
-    The names are misleading ("v2" deploys from `appv0/`; "v0" isn't in the
-    name at all). Agree on proper product names (e.g. "Decision Engine Studio",
-    "Workflow Designer v0", etc.), rename the Cloudflare Pages projects and
-    deploy job names in `.github/workflows/deploy-cloudflare.yml`, and update
-    the source directory names (`app/`, `appv0/`) to match.
-15. `appv0/` still has no `condition`/`loop`/`stages` authoring and no
-    equivalent of `automation.html`'s branching canvas — it only edits the
-    flat wf-001/wf-002-style node lanes.
-16. The Pages Function service-binding proxy (`app/functions/[[path]].ts`,
-    `appv0/functions/[[path]].ts`) only binds to `basyrix-secops-api`. If any
-    workflow needs to originate from (not just dispatch into) DataOps,
-    GovOps, AI Ops, or FinOps, either add more service bindings + path-prefix
-    routing in the Function, or put a single gateway Worker in front of all 5
-    engines and bind to that instead.
-17. Rotate the Cloudflare API token that was pasted into a prior chat
-    transcript in this session (see that session's history) — token value
-    intentionally not repeated here.
+1. Rewrite stale root `README.md`, `spec/00-master-architecture.md`,
+   `spec/01-fabric-backbone.md`, and `policy/policy-as-code.md` for the current
+   independent-engine product architecture.
+2. Add Worker deployment CI for the five product engines.
+3. Add test-first AI Ops product content.
+4. Build direct FinOps connectors:
+   - Azure Storage manifests and partitions;
+   - GCP BigQuery customer-controlled view;
+   - AWS FOCUS S3/Athena.
+5. Add R2/Queue large-file ingestion, row-level rejection reporting, connector
+   freshness/cursors, and reconciliation audit evidence.
+6. Make FinOps materiality thresholds and ownership aliases tenant configurable.
+7. Add recommendation models for idle resources, rightsizing, budgets, and
+   commitment purchases with customer-owned execution adapters.
+8. Add FOCUS 1.4 invoice and commitment reconciliation.
+9. Decide legacy monolith retirement.
+10. Point `policy/security-baseline-requirements.md` at `SecurityBaselines`.
+11. Fix stale filename references in `AUDIT.md`.
+12. Bring `app/_headers` to full CSP/security-header parity.
+13. Add CI and confirm deployment status for the TI Platform and Sandbox.
+14. Complete the TI Platform-to-Decision-Engine bridge.
+15. Add visual designer support for `loop` and `stages` in `app/` and
+    `appv0/`, and for `condition` in `appv0/` — `automation.html` covers
+    `condition` only (2026-07-12).
+16. Rename the two Pages projects and source directories to clear product names.
+17. Validate CI and redeploy FinOps before marketing Azure/GCP adapter behavior
+    as production-live.
+18. Extend the Pages Function service-binding proxy (currently
+    `basyrix-secops-api` only) to the other four engines, or replace it with a
+    single gateway Worker, if a workflow needs to originate from DataOps,
+    GovOps, AI Ops, or FinOps rather than just being dispatched into from them.
+19. Rotate the Cloudflare API token that was pasted into an earlier chat
+    transcript this session (value intentionally not repeated here).
