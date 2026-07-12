@@ -108,10 +108,54 @@ redeployed before claiming the new FinOps content is live.
 - `rationale_required` on `reason` nodes is fixed `true` — no silent LLM decisions.
 - `credential_mode` on action connectors is fixed to `thin_proxy`.
 - No dependency cycles.
+- `loop` bodies must be type `reason` or `action` only; body node ids must
+  exist and are exempt from the audit-terminal rule (they're internal to their
+  owning loop, not independent paths).
+- If `workflow.stages` is declared, a node cannot `depends_on` a node in a
+  later-declared stage — enforced at compile time, not a convention.
 
 `evaluatePolicy` and `controlStatus` are **fail-closed**: unresolved
 conditions, missing `policy_ref`, or stale audit evidence all deny/drift, never
-silently pass.
+silently pass. `loop` follows the same posture: an `over` field that doesn't
+resolve to an array, or a resolved array longer than `max_iterations`
+(default 100), fails the run closed rather than skipping or truncating
+silently.
+
+### Fabric DSL: `loop` and `stages` (added 2026-07-12)
+
+Extends the DSL (`spec/02-workflow-dsl.md`) with two constructs needed for
+"proper loops/steps/multistage" parity with Torq/Power Automate/n8n-style
+builders:
+
+- **`loop` node type** — iterates a `reason`/`action` body once per item in
+  an array resolved from run context (e.g. a triage node's
+  `affected_hosts` list). Gated **once, upstream** of the loop, not per
+  iteration — one policy decision authorizes the whole batch; this is a
+  deliberate choice preserving "one gate, one authorization" rather than
+  letting per-item gate re-evaluation blur into an un-audit-able mix of
+  allow/deny outcomes within a single run. Each iteration's context gets
+  `item` and `index`. `max_iterations` (default 100) is a hard fail-closed
+  cap, not a soft warning.
+- **`stages`** — optional top-level ordered list; nodes opt in via
+  `stage: <id>`. When declared, enforced at compile time: a node cannot
+  depend on a node in a later stage. Workflows that don't declare `stages`
+  are unaffected (backward compatible).
+- Implemented in `engine.ts` (verbatim-duplicated across all 5 services, per
+  convention) with TDD: 14 new tests in `test/engine.test.ts` (compile-time
+  validation + `executeRun` iteration/fail-closed behavior), written failing
+  first. All 5 services: 35/35 tests green, clean typecheck.
+- `spec/02-workflow-dsl.md` gained a full worked example (`wf-003`) showing
+  a gated loop fanning out over N hosts plus two parallel adapter
+  connectors — `n8n.security_revoke_batch_workflow` and
+  `power_automate.security_incident_flow` — formalizing n8n and Power
+  Automate as the two named v0 connector adapter targets from
+  `spec/01-fabric-backbone.md`'s Action/Connector Layer.
+- **Not yet done**: no visual designer support for authoring loops/stages
+  (`app/` and `appv0/` are flat-node canvases today, no loop/stage node
+  type in their UI); no live engine redeploy has happened since this
+  change (see CI/deploy section — `CLOUDFLARE_API_TOKEN`/`ACCOUNT_ID` are
+  set for the *Pages* deploy workflow, not yet wired to a Workers deploy
+  for the 5 engine services).
 
 ## FinOps product: FOCUS cost governance
 
@@ -184,16 +228,52 @@ No decision has been made on retiring it. Several `wrangler.toml` fields
 (compatibility_date, exact configured vars) remain unconfirmed inferences — see
 that directory's README before redeploying from this source.
 
-## Frontend (`app/`)
+## Frontend (`app/`, `appv0/`)
 
-- `index.html` — Decision Engine canvas (workflow editor UI)
-- `automation.html` — Hyper-Automation workflow designer (Power Automate/Torq-style
+- `app/index.html` — Decision Engine canvas (workflow editor UI, in-memory only, no backend)
+- `app/automation.html` — Hyper-Automation workflow designer (Power Automate/Torq-style
   visual builder: triggers, conditions, branching, live DSL/YAML output, run
   simulation)
-- Both have Playwright smoke tests (`app/test/`, `app/playwright.config.ts`):
+- `appv0/index.html` — newer canvas app, wired to the **live Cloudflare Worker
+  API** (`POST /runs`, `GET /compliance`) rather than in-memory only. Added by
+  a separate session; not yet feature-matched with `app/` (e.g. no
+  `automation.html` equivalent).
+- **Neither the loop nor stages DSL additions above have any visual designer
+  support yet** in either `app/` or `appv0/` — both are still flat-node canvases.
+- Both `app/` have Playwright smoke tests (`app/test/`, `app/playwright.config.ts`):
   console/network error checks, DOM presence, nav, tab switching, and Simulate.
 - CDN calls are stubbed via `page.route()` for deterministic tests.
 - `lucide` CDN script was pinned to `1.24.0` (was unpinned `@latest`).
+
+### Live Cloudflare Pages deployment (added 2026-07-12)
+
+`.github/workflows/deploy-cloudflare.yml` deploys on push to `main`/the dev
+branch (paths: `app/**`, `appv0/**`) and via manual `workflow_dispatch`:
+
+- `app/` → Pages project `basyrix-decision-engine` →
+  `https://basyrix-decision-engine.pages.dev`
+- `appv0/` → Pages project `basyrix-decision-engine-v2` →
+  `https://basyrix-decision-engine-v2.pages.dev`
+
+Notes for whoever touches this next:
+- `wrangler pages project create` (v3.90.0, via `cloudflare/wrangler-action@v3`)
+  has a bug where it drops the account ID from its API request
+  (`/accounts//pages/projects`, empty segment) even though the immediately
+  following `pages deploy` step resolves the same `accountId` input
+  correctly. Worked around by creating the project via a direct
+  `curl -X POST .../accounts/<id>/pages/projects` call instead of the
+  wrangler subcommand — see the `Ensure Pages project exists` step.
+- The project was originally going to be named `appv2`, but that name was
+  **already taken globally** on `*.pages.dev` by an unrelated company —
+  Cloudflare silently accepted the create call and suffixed the actual
+  project to `appv2-cyp` with no error, which is why the project is now
+  named `basyrix-decision-engine-v2` instead. If a future deploy ever lands
+  on an unexpected suffixed domain again, check for a global name collision
+  first, not a config bug.
+- `website/` (the marketing site → Pages project `basyrix`) was intentionally
+  **removed** from this workflow's scope — only `app/`+`appv0/` deploy from
+  it now, per explicit instruction ("remove other jobs, nothing else should
+  deploy").
 
 ## SecOps products (`secops/`): Threat Intelligence Platform and Sandbox
 
@@ -269,8 +349,11 @@ All had broken CI and are now fixed:
 app-frontend, and a matrix job for all 5 engines. The FinOps matrix entry runs
 its typecheck and all Vitest files, including the FOCUS tests.
 
-`CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` are not set as GitHub repo
-secrets, so `deploy-cloudflare.yml` cannot deploy automatically. The current CI
+`CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` **are** now set as GitHub
+repo secrets (plain repository secrets, not environment-scoped) and
+`deploy-cloudflare.yml` deploys successfully — see the Pages deployment note
+above. This only covers `app/`/`appv0/` Pages deploys; there is still no CI
+job that deploys the 5 engine Workers or the legacy monolith. The current CI
 also does not test `secops/sandbox/` or `secops/soc-monitor/`.
 
 ## TDD convention
@@ -284,7 +367,9 @@ is not retrofitted wholesale; it receives tests when touched.
 1. Rewrite stale `README.md`, `spec/00-master-architecture.md`,
    `spec/01-fabric-backbone.md`, and `policy/policy-as-code.md` for the five
    independent engines and wider product suite.
-2. Set `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` GitHub secrets.
+2. ~~Set `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` GitHub secrets.~~
+   Done 2026-07-12 — see CI section. Still open: no Workers deploy CI (only
+   the 2 Pages sites deploy automatically).
 3. AI Ops remains empty and needs test-first product content.
 4. FinOps next increments: AWS FOCUS 1.2 S3/Athena ingestion, Azure/GCP adapters,
    R2/Queue large-file ingestion, tenant-configurable thresholds/tag aliases,
@@ -301,3 +386,6 @@ is not retrofitted wholesale; it receives tests when touched.
     CAPE, Lookyloo, and Assemblyline.
 12. Validate and deploy the new FinOps FOCUS endpoints before marketing them as
     production-live.
+13. Add visual designer support (in `app/` and/or `appv0/`) for authoring
+    `loop` and multi-stage workflows — the DSL/engine support exists
+    (2026-07-12) but neither canvas app can author these node types yet.

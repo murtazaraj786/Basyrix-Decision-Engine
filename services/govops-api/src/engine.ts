@@ -2,7 +2,9 @@ import type { Env } from "./env";
 
 export const ENGINES = ["governance", "ai_ops", "secops", "dataops", "finops"] as const;
 export const TRIGGER_TYPES = ["webhook", "schedule", "log_event", "ticket", "manual"] as const;
-export const NODE_TYPES = ["reason", "gate", "action", "audit"] as const;
+export const NODE_TYPES = ["reason", "gate", "action", "audit", "loop"] as const;
+export const LOOP_BODY_NODE_TYPES = ["reason", "action"] as const;
+const DEFAULT_MAX_ITERATIONS = 100;
 
 export type Engine = (typeof ENGINES)[number];
 export type TriggerType = (typeof TRIGGER_TYPES)[number];
@@ -32,7 +34,18 @@ export interface WorkflowNode {
   requires_gate?: string;
   // audit
   log_fields?: string[];
+  // loop
+  over?: string;
+  body?: string[];
+  max_iterations?: number;
+  // stage (any node type)
+  stage?: string;
   [key: string]: unknown;
+}
+
+export interface WorkflowStage {
+  id: string;
+  name: string;
 }
 
 export interface WorkflowDocument {
@@ -43,6 +56,7 @@ export interface WorkflowDocument {
     version: string;
     trigger: { type: TriggerType; source?: string; filter?: Record<string, unknown> };
     nodes: WorkflowNode[];
+    stages?: WorkflowStage[];
   };
 }
 
@@ -53,6 +67,7 @@ export interface CompiledWorkflow {
   version: string;
   trigger: WorkflowDocument["workflow"]["trigger"];
   nodes: WorkflowNode[];
+  stages?: WorkflowStage[];
 }
 
 export interface PolicyCondition {
@@ -249,6 +264,14 @@ export function compileWorkflow(document: unknown): CompiledWorkflow {
         errors.push(`action '${raw.id}': credential_mode is fixed to thin_proxy`);
       }
     }
+    if (type === "loop") {
+      if (typeof raw.over !== "string" || !raw.over) {
+        errors.push(`loop '${raw.id}': over is required (a context field path resolving to an array)`);
+      }
+      if (!Array.isArray(raw.body) || raw.body.length === 0) {
+        errors.push(`loop '${raw.id}': body is required and must be a non-empty list of node ids`);
+      }
+    }
 
     const normalized: WorkflowNode = { ...(raw as object), depends_on } as WorkflowNode;
     if (type === "gate") normalized.on_deny = (raw.on_deny as any) ?? "halt";
@@ -256,11 +279,26 @@ export function compileWorkflow(document: unknown): CompiledWorkflow {
       normalized.connector = { credential_mode: "thin_proxy", ...(raw.connector as any) };
     }
     if (type === "audit") normalized.log_fields = (raw.log_fields as string[]) ?? [];
+    if (type === "loop") normalized.max_iterations = (raw.max_iterations as number) ?? DEFAULT_MAX_ITERATIONS;
     nodes.push(normalized);
   }
 
   const byId = new Map(nodes.map((n) => [n.id, n]));
   if (byId.size !== nodes.length) errors.push("duplicate node ids");
+
+  const loopBodyIds = new Set<string>();
+  for (const node of nodes) {
+    if (node.type !== "loop" || !Array.isArray(node.body)) continue;
+    for (const bodyId of node.body) {
+      const bodyNode = byId.get(bodyId);
+      if (!bodyNode) {
+        errors.push(`loop '${node.id}': body references unknown node '${bodyId}'`);
+      } else if (!LOOP_BODY_NODE_TYPES.includes(bodyNode.type as any)) {
+        errors.push(`loop '${node.id}': body node '${bodyId}' has type '${bodyNode.type}' — loop body nodes must be type reason or action`);
+      }
+      loopBodyIds.add(bodyId);
+    }
+  }
 
   const deps = new Map<string, string[]>();
   for (const node of nodes) {
@@ -294,13 +332,37 @@ export function compileWorkflow(document: unknown): CompiledWorkflow {
     errors.push("workflow has no audit node — every run must write to lineage");
   }
   for (const node of nodes) {
+    if (loopBodyIds.has(node.id)) continue; // internal to a loop's iteration, not an independent path terminal
     if (!dependedOn.has(node.id) && node.type !== "audit") {
       errors.push(`terminal node '${node.id}' is type '${node.type}' — audit is required as the terminal node on every path`);
     }
   }
 
+  const stages = Array.isArray(wf.stages) ? (wf.stages as WorkflowStage[]) : undefined;
+  if (stages) {
+    const stageOrder = new Map(stages.map((s, i) => [s.id, i]));
+    for (const node of nodes) {
+      if (node.stage === undefined) continue;
+      if (!stageOrder.has(node.stage)) {
+        errors.push(`node '${node.id}': stage '${node.stage}' is not declared in workflow.stages`);
+        continue;
+      }
+      const nodeStageIndex = stageOrder.get(node.stage)!;
+      for (const dep of node.depends_on) {
+        const depNode = byId.get(dep);
+        if (!depNode || depNode.stage === undefined || !stageOrder.has(depNode.stage)) continue;
+        const depStageIndex = stageOrder.get(depNode.stage)!;
+        if (depStageIndex > nodeStageIndex) {
+          errors.push(
+            `node '${node.id}' (stage '${node.stage}') depends on '${dep}' which is in a later stage ('${depNode.stage}') — stages must execute in declared order`
+          );
+        }
+      }
+    }
+  }
+
   if (errors.length > 0) throw new CompileError(errors);
-  return { ...wf, nodes } as CompiledWorkflow;
+  return { ...wf, nodes, ...(stages ? { stages } : {}) } as CompiledWorkflow;
 }
 
 function resolveField(field: string, context: Record<string, unknown>): { resolved: boolean; value: unknown } {
@@ -746,6 +808,49 @@ function topologicalOrder(workflow: CompiledWorkflow): WorkflowNode[] {
  * nodes only dispatch when their requires_gate resolved to "allow"; audit nodes write
  * the run's evidence to D1 — the only place gate outcomes become audit-trail fact.
  */
+/** Executes a single reason/action node against the given context; shared between the top-level run and loop-body iterations. */
+async function executeBodyNode(
+  env: Env,
+  reasoners: Record<string, ReasonerConfig>,
+  defaultSystemPrompt: string,
+  workflow: CompiledWorkflow,
+  node: WorkflowNode,
+  triggerEvent: Record<string, unknown>,
+  context: Record<string, unknown>,
+  gateResults: Record<string, string>,
+  reasonOutputs: Record<string, ReasonOutput>
+): Promise<unknown> {
+  if (node.type === "reason") {
+    let output = reasonOutputs[node.id];
+    if (output === undefined) {
+      try {
+        output = await reason(env, reasoners, defaultSystemPrompt, workflow, node, triggerEvent);
+      } catch (error) {
+        if (error instanceof ReasonerError) throw new RunError(error.message);
+        throw error;
+      }
+    }
+    if (typeof output.rationale !== "string" || output.rationale.length === 0) {
+      throw new RunError(`reason node '${node.id}' output has no rationale — no silent LLM decisions`);
+    }
+    context[node.id] = output;
+    return { type: "reason", output };
+  }
+  // type === "action"
+  const authorized = gateResults[node.requires_gate ?? ""] === "allow";
+  const status = authorized ? "executed" : "not_authorized";
+  const dispatch = authorized
+    ? {
+        mode: node.connector!.mode,
+        target: node.connector!.target,
+        operation: node.connector!.operation,
+        ...(node.connector!.mode === "adapter" ? { credential_mode: node.connector!.credential_mode } : {}),
+      }
+    : null;
+  context[node.id] = { status };
+  return { type: "action", status, dispatch };
+}
+
 export async function executeRun(
   env: Env,
   policies: Record<string, Policy>,
@@ -760,7 +865,50 @@ export async function executeRun(
   const gateResults: Record<string, string> = {};
   let halted = false;
 
+  const byId = new Map(workflow.nodes.map((n) => [n.id, n]));
+  const loopBodyIds = new Set<string>();
+  for (const n of workflow.nodes) {
+    if (n.type === "loop") for (const id of n.body ?? []) loopBodyIds.add(id);
+  }
+
   for (const node of topologicalOrder(workflow)) {
+    if (loopBodyIds.has(node.id)) continue; // executed inside its owning loop node, not here
+    if (node.type === "loop") {
+      const { resolved, value } = resolveField(node.over!, context);
+      if (!resolved || !Array.isArray(value)) {
+        throw new RunError(`loop '${node.id}': 'over' field '${node.over}' did not resolve to an array — fail-closed`);
+      }
+      const maxIterations = node.max_iterations ?? DEFAULT_MAX_ITERATIONS;
+      if (value.length > maxIterations) {
+        throw new RunError(
+          `loop '${node.id}': resolved array has ${value.length} items, exceeding max_iterations (${maxIterations}) — fail-closed`
+        );
+      }
+      const bodyNodes = (node.body ?? []).map((id) => byId.get(id)!).filter(Boolean);
+      const iterations: Array<{ index: number; item: unknown; results: Record<string, unknown> }> = [];
+      for (let index = 0; index < value.length; index++) {
+        const item = value[index];
+        const iterContext: Record<string, unknown> = { ...context, item, index };
+        const iterResults: Record<string, unknown> = {};
+        for (const bodyNode of bodyNodes) {
+          iterResults[bodyNode.id] = await executeBodyNode(
+            env,
+            reasoners,
+            defaultSystemPrompt,
+            workflow,
+            bodyNode,
+            triggerEvent,
+            iterContext,
+            gateResults,
+            reasonOutputs
+          );
+        }
+        iterations.push({ index, item, results: iterResults });
+      }
+      context[node.id] = { count: value.length, iterations };
+      nodeResults[node.id] = { type: "loop", over: node.over, count: value.length, iterations };
+      continue;
+    }
     if (node.type === "reason") {
       let output = reasonOutputs[node.id];
       if (output === undefined) {

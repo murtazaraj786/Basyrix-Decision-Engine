@@ -121,6 +121,118 @@ describe("compileWorkflow", () => {
   });
 });
 
+function loopDoc(overrides: Partial<WorkflowDocument["workflow"]> = {}): WorkflowDocument {
+  return {
+    workflow: {
+      id: "wf-loop-test",
+      name: "Loop test workflow",
+      engine_origin: "secops",
+      version: "0.1",
+      trigger: { type: "log_event" },
+      nodes: [
+        { id: "triage", type: "reason", depends_on: [], prompt: "assess", output_schema: { decision: "a|b" } },
+        { id: "gate", type: "gate", depends_on: ["triage"], policy_ref: "test.policy" },
+        {
+          id: "isolate_each",
+          type: "loop",
+          depends_on: ["gate"],
+          over: "trigger.targets",
+          body: ["isolate_action"],
+        },
+        {
+          id: "isolate_action",
+          type: "action",
+          depends_on: ["isolate_each"],
+          requires_gate: "gate",
+          connector: { mode: "native", target: "svc", operation: "isolate" },
+        },
+        { id: "log", type: "audit", depends_on: ["isolate_each"], log_fields: ["triage.decision"] },
+      ],
+      ...overrides,
+    },
+  } as WorkflowDocument;
+}
+
+describe("compileWorkflow — loop node", () => {
+  it("compiles a well-formed loop node", () => {
+    const compiled = compileWorkflow(loopDoc());
+    expect(compiled.nodes.find((n) => n.id === "isolate_each")?.type).toBe("loop");
+  });
+
+  it("rejects a loop with no 'over'", () => {
+    const doc = loopDoc();
+    delete (doc.workflow.nodes[2] as any).over;
+    expect(() => compileWorkflow(doc)).toThrow(/over.*required|required.*over/i);
+  });
+
+  it("rejects a loop with an empty body", () => {
+    const doc = loopDoc();
+    (doc.workflow.nodes[2] as any).body = [];
+    expect(() => compileWorkflow(doc)).toThrow(/body/i);
+  });
+
+  it("rejects a loop whose body references an unknown node id", () => {
+    const doc = loopDoc();
+    (doc.workflow.nodes[2] as any).body = ["does_not_exist"];
+    expect(() => compileWorkflow(doc)).toThrow(/does_not_exist/);
+  });
+
+  it("rejects a loop body node that is not type 'reason' or 'action'", () => {
+    const doc = loopDoc();
+    (doc.workflow.nodes[2] as any).body = ["gate"];
+    expect(() => compileWorkflow(doc)).toThrow(/loop body/i);
+  });
+
+  it("does not require loop body nodes to independently terminate in audit", () => {
+    // isolate_action (a body node) has nothing depending on it directly other than
+    // via the loop's iteration semantics -- it should NOT trip the
+    // "terminal node must be audit" rule.
+    expect(() => compileWorkflow(loopDoc())).not.toThrow();
+  });
+});
+
+describe("compileWorkflow — stages", () => {
+  function stagedDoc(): WorkflowDocument {
+    const doc = loopDoc();
+    (doc.workflow as any).stages = [
+      { id: "triage_stage", name: "Triage" },
+      { id: "response_stage", name: "Response" },
+    ];
+    (doc.workflow.nodes[0] as any).stage = "triage_stage"; // triage
+    (doc.workflow.nodes[1] as any).stage = "triage_stage"; // gate
+    (doc.workflow.nodes[2] as any).stage = "response_stage"; // isolate_each (loop)
+    (doc.workflow.nodes[3] as any).stage = "response_stage"; // isolate_action
+    (doc.workflow.nodes[4] as any).stage = "response_stage"; // log
+    return doc;
+  }
+
+  it("compiles a workflow with declared stages in order", () => {
+    expect(() => compileWorkflow(stagedDoc())).not.toThrow();
+  });
+
+  it("rejects a node whose stage is not declared in workflow.stages", () => {
+    const doc = stagedDoc();
+    (doc.workflow.nodes[0] as any).stage = "no_such_stage";
+    expect(() => compileWorkflow(doc)).toThrow(/no_such_stage/);
+  });
+
+  it("rejects a node depending on a node in a later stage", () => {
+    const doc = stagedDoc();
+    // A new triage_stage node that reaches forward into response_stage -- backwards,
+    // without introducing a dependency cycle.
+    doc.workflow.nodes.push({
+      id: "premature",
+      type: "reason",
+      depends_on: ["isolate_action"],
+      stage: "triage_stage",
+      prompt: "assess early",
+      output_schema: { decision: "a|b" },
+    } as any);
+    (doc.workflow.nodes[4] as any).depends_on = ["isolate_each", "premature"]; // keep log's terminal-node coverage
+    expect(() => compileWorkflow(doc)).toThrow(/later stage/);
+  });
+});
+
 describe("evaluatePolicy", () => {
   const policies = { "test.policy": TEST_POLICY };
 
@@ -267,5 +379,85 @@ describe("executeRun", () => {
         triage: { decision: "compromise", confidence: 0.9, rationale: "" },
       })
     ).rejects.toThrow(/no rationale/);
+  });
+});
+
+describe("executeRun — loop node", () => {
+  const policies = { "test.policy": TEST_POLICY };
+  const baseEnv = (db: FakeD1): Env => ({ AUDIT_DB: db as unknown as D1Database } as Env);
+  const reasonOutputs = { triage: { decision: "compromise", confidence: 0.9, rationale: "matches known IOC" } };
+
+  it("executes the loop body once per item in the resolved array", async () => {
+    const db = new FakeD1();
+    const workflow = compileWorkflow(loopDoc());
+    const run = await executeRun(
+      baseEnv(db),
+      policies,
+      {},
+      "system prompt",
+      workflow,
+      { targets: ["host-a", "host-b", "host-c"] },
+      reasonOutputs
+    );
+    expect(run.halted).toBe(false);
+    const loopResult = run.nodes.isolate_each as any;
+    expect(loopResult.type).toBe("loop");
+    expect(loopResult.count).toBe(3);
+    expect(loopResult.iterations).toHaveLength(3);
+    expect(loopResult.iterations[0].item).toBe("host-a");
+    expect(loopResult.iterations[0].results.isolate_action.status).toBe("executed");
+    expect(loopResult.iterations[2].item).toBe("host-c");
+  });
+
+  it("does not execute the loop body at all when the resolved array is empty", async () => {
+    const db = new FakeD1();
+    const workflow = compileWorkflow(loopDoc());
+    const run = await executeRun(baseEnv(db), policies, {}, "system prompt", workflow, { targets: [] }, reasonOutputs);
+    const loopResult = run.nodes.isolate_each as any;
+    expect(loopResult.count).toBe(0);
+    expect(loopResult.iterations).toHaveLength(0);
+  });
+
+  it("fails closed when 'over' does not resolve to an array", async () => {
+    const db = new FakeD1();
+    const workflow = compileWorkflow(loopDoc());
+    await expect(
+      executeRun(baseEnv(db), policies, {}, "system prompt", workflow, { targets: "not-an-array" }, reasonOutputs)
+    ).rejects.toThrow(/did not resolve to an array/);
+  });
+
+  it("fails closed when the resolved array exceeds max_iterations", async () => {
+    const db = new FakeD1();
+    const doc = loopDoc();
+    (doc.workflow.nodes[2] as any).max_iterations = 2;
+    const workflow = compileWorkflow(doc);
+    await expect(
+      executeRun(
+        baseEnv(db),
+        policies,
+        {},
+        "system prompt",
+        workflow,
+        { targets: ["a", "b", "c"] },
+        reasonOutputs
+      )
+    ).rejects.toThrow(/max_iterations/);
+  });
+
+  it("leaves loop body actions not_authorized when the upstream gate denies", async () => {
+    const db = new FakeD1();
+    const workflow = compileWorkflow(loopDoc());
+    const run = await executeRun(
+      baseEnv(db),
+      policies,
+      {},
+      "system prompt",
+      workflow,
+      { targets: ["host-a"] },
+      { triage: { decision: "benign", confidence: 0.9, rationale: "normal multi-device login" } }
+    );
+    expect(run.halted).toBe(true);
+    const loopResult = run.nodes.isolate_each as any;
+    expect(loopResult.iterations[0].results.isolate_action.status).toBe("not_authorized");
   });
 });

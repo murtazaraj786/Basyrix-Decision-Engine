@@ -10,9 +10,10 @@ Fabric is the shared backbone **and** the cross-engine fabric — the one substr
 | `reason` | LLM node — triage, classify, or decide; must emit `rationale` |
 | `gate` | GovernanceOps policy check — hard stop, non-bypassable |
 | `action` | Executes via native connector or external adapter |
+| `loop` | Iterates a `reason`/`action` body once per item in a resolved array |
 | `audit` | Terminal node — writes the full run to the lineage log |
 
-Every run is: `trigger → [reason]* → gate → action → audit`. `gate` is mandatory before any `action` node — this is enforced at the schema level, not left to workflow authors to remember.
+Every run is: `trigger → [reason]* → gate → [loop]* → action → audit`. `gate` is mandatory before any `action` node — this is enforced at the schema level, not left to workflow authors to remember. `loop` bodies are gated once, upstream, not per iteration — see "Loops" below for why.
 
 ## Schema
 
@@ -52,9 +53,38 @@ workflow:
         params: object
       requires_gate: string        # id of the gate node that authorized this action
 
+      # type: loop
+      over: string                 # context field path resolving to an array (e.g. "trigger.targets")
+      body: [string]                # node ids to execute once per item -- must be type reason or action
+      max_iterations: int           # default 100 -- resolved array longer than this fails closed
+
       # type: audit
       log_fields: [string]         # which upstream outputs to persist
+
+      # any node type
+      stage: string                 # optional -- id of an entry in workflow.stages
+
+  stages:                          # optional -- declares multi-stage sequencing
+    - id: string
+      name: string
 ```
+
+## Loops
+
+`loop` iterates a `reason`/`action` body once per item in an array resolved from run context (a prior `reason` node's structured output, or a trigger field — e.g. a triage node that returns a list of affected hosts). Design choices, deliberate:
+
+- **Gated once, not per iteration.** The `gate` node authorizing a loop's actions sits *upstream* of the loop, not inside it — one policy decision covers the whole batch. Re-evaluating the gate per item would let a single borderline case silently produce a mix of allowed/denied actions in one run with no single audit-able decision; gating upstream keeps "one policy check, one authorization" intact, matching the rest of the DSL's gate semantics.
+- **Body nodes are restricted to `reason` and `action`.** No nested `loop`, no `gate`, no `audit` inside a body — keeps iteration semantics simple and avoids re-litigating the gate-before-action and audit-terminal invariants per iteration. A loop's body nodes are *not* independent path terminals themselves — the loop node they belong to is what the rest of the graph depends on downstream.
+- **`over` must resolve to an actual array at run time — fail-closed, not silently skipped.** An unresolvable field or a non-array value halts the run with an error, the same posture as an unresolvable policy condition denying rather than passing.
+- **`max_iterations` is a hard cap, not a soft warning.** A resolved array longer than the cap fails the run closed rather than running an unbounded/unexpectedly large batch of actions.
+
+Each iteration gets `item` (the current array element) and `index` in its context, in addition to everything the outer run already resolved (trigger, upstream reason/gate outputs) — so loop-body `reason` prompts and `action` params can reference the current item.
+
+## Multi-stage workflows
+
+`stages` is optional, declared once at the top level as an ordered list; nodes opt in via a `stage: <id>` field. When `stages` is present, it's enforced, not cosmetic: **a node cannot depend on a node in a later-declared stage** — dependency edges may only point at the same stage or an earlier one. This is what makes "Stage 1: Triage, Stage 2: Response" a real sequencing guarantee rather than a label a workflow author could silently violate by wiring a Stage 1 node to consume a Stage 2 output.
+
+Workflows that don't declare `stages` are unaffected — `stage` fields are ignored when no `workflow.stages` list exists, so existing workflows (wf-001, wf-002 below) compile unchanged.
 
 ## Example — SecOps run, adapter connector
 
@@ -185,3 +215,99 @@ workflow:
 ```
 
 `engine_origin: dataops` with a `target: secops` action node is the whole point — one gate, one DSL, no custom DataOps↔SecOps integration required.
+
+## Example — multi-stage loop, n8n + Power Automate adapters
+
+Proves the other two claims: a gate authorizing a batch once, a `loop` fanning that authorization out over N items instead of the workflow author hand-rolling N action nodes, and multi-stage sequencing enforced at compile time rather than left as a convention.
+
+```yaml
+workflow:
+  id: wf-003
+  name: "Mass credential exposure → revoke each affected token, notify via n8n and Power Automate"
+  engine_origin: secops
+  version: "0.1"
+
+  stages:
+    - id: triage
+      name: "Triage"
+    - id: response
+      name: "Response"
+
+  trigger:
+    type: log_event
+    source: "sentinel.alert"
+    filter:
+      alert_type: "bulk_credential_exposure"
+
+  nodes:
+    - id: assess
+      type: reason
+      stage: triage
+      prompt: "Determine whether the exposed token list represents active compromise vs a benign key-rotation event, and confirm the affected host list."
+      inputs: ["trigger"]
+      output_schema: { decision: "compromise|benign", confidence: "float", affected_hosts: "array" }
+      rationale_required: true
+
+    - id: policy_check
+      type: gate
+      stage: triage
+      depends_on: ["assess"]
+      policy_ref: "governance.identity.bulk_revoke_v1"
+      on_deny: escalate
+      on_allow: revoke_each
+
+    # One gate decision authorizes the whole batch -- see "Loops" above for why
+    # loops aren't gated per iteration.
+    - id: revoke_each
+      type: loop
+      stage: response
+      depends_on: ["policy_check"]
+      over: "assess.affected_hosts"
+      body: ["revoke_action"]
+      max_iterations: 250
+
+    - id: revoke_action
+      type: action
+      depends_on: ["revoke_each"]
+      requires_gate: "policy_check"
+      connector:
+        mode: native
+        target: "sentinel"
+        operation: "revoke_token"
+        params: { host: "{{item}}" }        # {{item}} = current loop iteration value
+
+    - id: notify_n8n
+      type: action
+      stage: response
+      depends_on: ["revoke_each"]
+      requires_gate: "policy_check"
+      connector:
+        mode: adapter
+        target: "n8n.security_revoke_batch_workflow"
+        operation: "trigger"
+        params: { channel: "soc-oncall", host_count: "{{revoke_each.count}}" }
+        credential_mode: thin_proxy
+
+    - id: notify_power_automate
+      type: action
+      stage: response
+      depends_on: ["revoke_each"]
+      requires_gate: "policy_check"
+      connector:
+        mode: adapter
+        target: "power_automate.security_incident_flow"
+        operation: "trigger"
+        params: { severity: "high" }
+        credential_mode: thin_proxy
+
+    - id: log
+      type: audit
+      stage: response
+      depends_on: ["revoke_each", "notify_n8n", "notify_power_automate"]
+      log_fields: ["assess.rationale", "policy_check.result", "revoke_each.count"]
+```
+
+Notes:
+- `revoke_action` is `revoke_each`'s loop body — it doesn't appear as its own top-level path; it runs once per item in `assess.affected_hosts`, each run getting `{{item}}` bound to the current host.
+- `notify_n8n` and `notify_power_automate` are two independent adapter connectors dispatched off the same gate decision — Fabric's connector layer is dual-mode (native + adapter) and multi-target, not locked to one external tool.
+- Every `response`-stage node depends only on `triage`-stage or `response`-stage nodes — a `response`-stage node depending on something not yet decided in `triage` would fail to compile.
