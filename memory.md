@@ -252,8 +252,7 @@ whatever's bound to it via Pages/custom domain. All URLs below curl-verified liv
 | Decision Engine canvas | Pages | https://basyrix-decision-engine.pages.dev | `app/index.html` | Live, static |
 | Hyper-Automation designer | page on above | https://basyrix-decision-engine.pages.dev/automation | `app/automation.html` | Live, wired to real engine |
 | Decision Engine v0 | Pages | https://basyrix-decision-engine-v2.pages.dev | `appv0/index.html` | Live, wired to real engine |
-| Marketing site (Pages copy) | Pages | https://basyrix.pages.dev | `website/` | Live, **not auto-deployed** (removed from CI scope) |
-| Marketing site (production) | Worker, custom domain | https://basyrix.com (served by Worker script `v1`, https://v1.basyrix.workers.dev) | unknown — not in this repo | Live. **Same page title/content as the Pages copy above** — likely the same site deployed two different ways (Worker w/ custom domain vs. Pages); which is authoritative is unconfirmed. See open item 20. |
+| Marketing site | Worker, custom domain | https://basyrix.com (served by Worker script `v1`, https://v1.basyrix.workers.dev) | unknown — not in this repo | Live, authoritative. Decided 2026-07-12: this is production; the duplicate `website/` source and its `basyrix.pages.dev` Pages deployment were retired (source removed from this repo — see below; the live Pages *project* itself still needs manual deletion, no tool available to do it from here). |
 | SecOps API | Worker | https://basyrix-secops-api.basyrix.workers.dev (proxied, no direct link, from both Pages apps) | `services/secops-api/` | Live; both Pages apps proxy to this one |
 | DataOps API | Worker | https://basyrix-dataops-api.basyrix.workers.dev | `services/dataops-api/` | Live; no frontend proxies to it yet |
 | GovernanceOps API | Worker | https://basyrix-govops-api.basyrix.workers.dev | `services/govops-api/` | Live; no frontend proxies to it yet |
@@ -436,13 +435,18 @@ not covered by any deploy CI.
     GovOps, AI Ops, or FinOps rather than just being dispatched into from them.
 19. Rotate the Cloudflare API token that was pasted into an earlier chat
     transcript this session (value intentionally not repeated here).
-20. Resolve the marketing-site duplication: the Worker `v1` serves
-    `basyrix.com` (custom domain) with the same title/content as the
-    `website/` Pages project's own `basyrix.pages.dev` deployment. Not in
-    this repo's source as far as this session traced — find where `v1`'s
-    source lives, confirm which of the two is actually authoritative/current,
-    and retire or reconcile the other so there's one source of truth for the
-    marketing site.
+20. **Marketing-site duplication — partly resolved 2026-07-12.** User decided
+    `v1`/`basyrix.com` is production; `website/` was the duplicate. Its
+    source was deleted from this repo (was already out of the Pages deploy
+    CI's scope, so this doesn't change what's live). Still open:
+    - Manually delete the `basyrix.pages.dev` Pages project in the Cloudflare
+      dashboard — no MCP/CLI tool available from this session could do it
+      (Cloudflare Developer Platform tools only expose delete for
+      D1/KV/R2/Hyperdrive, not Pages projects or Workers).
+    - Find where the `v1` Worker's source actually lives (not in this repo)
+      and bring it under version control here, or document where it's
+      maintained — right now the live production marketing site has no
+      known source of truth at all.
 21. Delete three fully-superseded git branches — an assistant session
     attempted this 2026-07-12 and got a 403 on `git push --delete` (delete
     isn't in this session's credential scope); needs a human with delete

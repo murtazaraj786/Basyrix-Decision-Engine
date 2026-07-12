@@ -24,10 +24,6 @@ policy/
   compliance-as-code.md       ← maps policies to DORA / FCA SYSC / GDPR / PRA controls, drift detection
 builder/
   DecisionEngineBuilder.jsx   ← interactive reference implementation (Canvas / DSL / Policy / Compliance views)
-website/
-  index.html                  ← production marketing site (self-contained, deploy as-is)
-  _headers                    ← Cloudflare Pages headers config
-  favicon.ico, icon-*.png, og-image.png
 app/
   index.html                  ← Decision Engine app — vanilla JS, no build step, no React runtime
                                  Canvas is a live editor: drag-and-drop reorder nodes within a lane,
