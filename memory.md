@@ -241,6 +241,24 @@ folder's README before redeployment.
 
 ## Frontends
 
+### All sites and Workers, at a glance (as of 2026-07-12)
+
+| Name | Type | URL / ID | Source | Status |
+|---|---|---|---|---|
+| Decision Engine canvas | Pages | `basyrix-decision-engine.pages.dev` | `app/index.html` | Live, static |
+| Hyper-Automation designer | page on above | `.../automation` | `app/automation.html` | Live, wired to real engine |
+| Decision Engine v0 | Pages | `basyrix-decision-engine-v2.pages.dev` | `appv0/index.html` | Live, wired to real engine |
+| Marketing site | Pages | `basyrix.pages.dev` | `website/` | Live, **not auto-deployed** (removed from CI scope) |
+| SecOps API | Worker | `basyrix-secops-api` | `services/secops-api/` | Live; both Pages apps proxy to this one |
+| DataOps API | Worker | `basyrix-dataops-api` | `services/dataops-api/` | Live; no frontend proxies to it yet |
+| GovernanceOps API | Worker | `basyrix-govops-api` | `services/govops-api/` | Live; no frontend proxies to it yet |
+| AI Ops API | Worker | `basyrix-aiops-api` | `services/aiops-api/` | Live (empty scaffold); no frontend proxies to it |
+| FinOps API | Worker | `basyrix-finops-api` | `services/finops-api/` | Live; no frontend proxies to it yet |
+| Legacy monolith | Worker | script `basyrix-decision-engine` (id `8eb9368e…`) | `services/legacy-monolith-api/` | Live; **name-collides** with the Pages project above (open item 16) |
+| Basyrix Sandbox | app, not Cloudflare | — | `secops/sandbox/` | Deployment status unconfirmed |
+| Threat Intelligence Platform | app, not Cloudflare | — | `secops/soc-monitor/` | Deployment status unconfirmed |
+| `v1` | Worker | script `v1` (id `c14a107e…`) | unknown | Exists live, unreferenced anywhere in this repo — see open item 20 |
+
 - `app/` — original static Decision Engine canvas plus `automation.html`, the
   Hyper-Automation (Torq/Logic Apps-style) workflow designer.
 - `appv0/` — newer API-wired canvas calling `/runs` and `/compliance`.
@@ -400,7 +418,12 @@ not covered by any deploy CI.
 15. Add visual designer support for `loop` and `stages` in `app/` and
     `appv0/`, and for `condition` in `appv0/` — `automation.html` covers
     `condition` only (2026-07-12).
-16. Rename the two Pages projects and source directories to clear product names.
+16. Rename the two Pages projects and source directories to clear product
+    names. Also resolves a second collision found 2026-07-12: the Worker
+    script named `basyrix-decision-engine` (id `8eb9368e…`, the legacy
+    monolith) has the exact same name as the `basyrix-decision-engine` Pages
+    *project* (deploys `app/`) — they are unrelated, both live, both
+    reachable by that name in the Cloudflare dashboard.
 17. Validate CI and redeploy FinOps before marketing Azure/GCP adapter behavior
     as production-live.
 18. Extend the Pages Function service-binding proxy (currently
@@ -409,3 +432,19 @@ not covered by any deploy CI.
     GovOps, AI Ops, or FinOps rather than just being dispatched into from them.
 19. Rotate the Cloudflare API token that was pasted into an earlier chat
     transcript this session (value intentionally not repeated here).
+20. Investigate the Cloudflare Worker named `v1` (id `c14a107e…`) — exists
+    live in the account, not referenced anywhere in this repo or its history
+    as far as this session traced. Possibly orphaned/a stale test deploy;
+    confirm before deleting.
+21. Delete three fully-superseded git branches — an assistant session
+    attempted this 2026-07-12 and got a 403 on `git push --delete` (delete
+    isn't in this session's credential scope); needs a human with delete
+    rights, via GitHub's UI or `git push origin --delete <branch>`:
+    - `claude/basyrix-build-audit-yivp3f` — abandoned early single-Worker
+      (`services/worker/`) architecture that predates the 5-engine split;
+      merging it would remove the current architecture, not extend it.
+    - `feature/focus-azure-gcp`, `feature/focus-finops` — both fully
+      squash-merged into `main` already (diffs against `main` are empty or a
+      strict subset).
+    Keep `main` and `claude/basyrix-platform-dev-bt0kmz` (the designated dev
+    branch, kept in lockstep with `main`).
