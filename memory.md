@@ -266,8 +266,11 @@ public URL, no CORS:
   `SECOPS_API` to the deployed `basyrix-secops-api` Worker.
 - `app/functions/[[path]].ts`, `appv0/functions/[[path]].ts` — catch-all Pages
   Function forwarding any request with no matching static file to that Worker.
-  Static assets (`index.html`, `automation.html`/`automation`) are served
-  first by Pages and never reach the Function.
+  **A `[[path]]` Function is invoked for every request, including ones with a
+  matching static file** — Pages does not silently prefer the asset. Discovered
+  live: `/index.html` and `/automation` both 404'd (forwarded straight to
+  secops-api's Hono app, which has no such routes) until the Function called
+  `context.next()` first and only fell back to the Worker on a 404 from that.
 - `deploy-cloudflare.yml`'s deploy steps set `workingDirectory: app` /
   `workingDirectory: appv0` and run `pages deploy .` — Wrangler's Pages
   command rejects `--config <custom path>` outright ("Pages does not support
