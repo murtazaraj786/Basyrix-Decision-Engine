@@ -361,9 +361,13 @@ Implemented across the five engines:
 
 ## Current live-state summary
 
-As of 2026-07-12:
+As of 2026-07-22:
 
-- `basyrix.com` is the authoritative marketing site, served by Worker script `v1`.
+- `basyrix.com` is **still** served by Worker script `v1` for now. User decided
+  2026-07-22 the old marketing content "can go" and asked for a placeholder
+  reflecting the current build — see "Marketing placeholder" below. **The
+  domain has not been cut over yet** — `v1` is still what's live at
+  `basyrix.com` as of this writing.
 - The `v1` marketing-site source is not currently known to be version-controlled in this repository.
 - `app/` Decision Engine canvas is live on Cloudflare Pages.
 - `app/automation.html` is live and wired to the real SecOps Worker through a Pages Function service binding.
@@ -374,6 +378,33 @@ As of 2026-07-12:
 - Sandbox deployment status is unconfirmed.
 - the SOC Monitor to Decision Engine policy/audit bridge is incomplete.
 - the legacy monolith remains deployed and has not been retired.
+
+## Marketing placeholder (added 2026-07-22)
+
+`website/` (recreated — was deleted 2026-07-12 when it was a duplicate of the
+`v1` Worker's content; now holds new, different content) is a deliberately
+minimal single-page placeholder: mark, "Basyrix Decision Engine", the MVP1
+tagline ("Reduce the noise. Add the context. Automate the toil. Keep people
+in control."), an "In active development" status pill, and the AI-governance
+principle line. No fetches, no external scripts — `_headers` sets
+`connect-src 'none'`, `script-src 'none'`.
+
+Deploys via a new `deploy-marketing-placeholder` job in
+`deploy-cloudflare.yml` to a **new** Pages project, `basyrix-marketing`
+(deliberately not reusing the old, now-deleted `basyrix` project name).
+
+**Not yet done — needs a human with dashboard/zone access, no tool available
+from any assistant session could do this:**
+- Confirm `basyrix-marketing.pages.dev` actually deploys and resolves before
+  touching anything live-facing.
+- Cut the `basyrix.com` custom domain over from the `v1` Worker to the
+  `basyrix-marketing` Pages project. This is the step that actually replaces
+  what visitors see — recreating `website/` and deploying it to its own
+  `.pages.dev` URL does **not** by itself change what's live at
+  `basyrix.com`.
+- Decide what happens to the `v1` Worker once the domain is cut over —
+  delete it, or leave it running unused. No tool available could delete a
+  Worker either.
 
 Do not claim SOC Monitor or Sandbox are production-live without fresh verification.
 
@@ -439,7 +470,11 @@ GitHub account: `murtazaraj786`.
 7. Add CI/deployment coverage for SOC Monitor and Sandbox.
 8. Add operational-situation queue, investigation detail, compliance evidence, AI governance, and relief metrics.
 9. Build a synthetic pilot/demo tenant and repeatable demo scripts.
-10. Update the production marketing site to the SecOps Decision Engine proposition once its source is recovered and version-controlled.
+10. ~~Update the production marketing site...~~ Placeholder built and
+    version-controlled 2026-07-22 (`website/`, deploys to
+    `basyrix-marketing.pages.dev`). Still open: verify that deploy actually
+    resolves, then cut `basyrix.com`'s custom domain over from `v1` to it —
+    needs dashboard/zone access no assistant session has had so far.
 11. Rotate the previously exposed Cloudflare API token if not already rotated.
 12. Decide legacy-monolith retirement later; do not make it an MVP blocker unless it creates a live conflict.
 13. Preserve FinOps and other engine work without allowing it to distract from MVP 1.

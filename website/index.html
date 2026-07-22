@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Basyrix — Decision Engine</title>
+<meta name="description" content="Basyrix Decision Engine — governed AI-assisted security operations. Reduce the noise. Add the context. Automate the toil. Keep people in control.">
+<meta name="theme-color" content="#0A0C10">
+<style>
+  *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+  :root{
+    --bg:#0A0C10;--panel:#14171D;--border:#232830;
+    --text:#E8EAED;--muted:#8890A0;--dim:#565D6B;
+    --cyan:#00D9FF;--violet:#8B7FFF;--green:#34D399;
+  }
+  html,body{height:100%}
+  body{
+    background:var(--bg);color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
+    display:flex;flex-direction:column;min-height:100vh;
+  }
+  .mono{font-family:'SF Mono','IBM Plex Mono','Fira Code',ui-monospace,monospace}
+
+  main{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:32px;text-align:center}
+
+  .mark{
+    width:56px;height:56px;border-radius:14px;margin-bottom:28px;
+    background:linear-gradient(135deg,var(--cyan),var(--violet));
+    display:flex;align-items:center;justify-content:center;
+    font-weight:700;font-size:24px;color:var(--bg);
+  }
+
+  h1{font-size:clamp(26px,4vw,38px);font-weight:650;letter-spacing:-0.01em;margin-bottom:14px;text-wrap:balance}
+
+  .tagline{font-size:17px;color:var(--muted);max-width:46ch;line-height:1.55;margin-bottom:6px}
+  .supporting{font-size:13px;color:var(--dim);margin-bottom:36px;letter-spacing:0.01em}
+
+  .status{
+    display:inline-flex;align-items:center;gap:8px;
+    padding:7px 14px;border-radius:20px;
+    background:rgba(52,211,153,0.1);border:1px solid rgba(52,211,153,0.3);
+    font-size:12.5px;color:var(--green);font-weight:600;
+  }
+  .status .dot{width:6px;height:6px;border-radius:50%;background:var(--green);animation:pulse 2s ease-in-out infinite}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:0.4}}
+
+  .principle{
+    margin-top:44px;padding:18px 22px;border:1px solid var(--border);border-radius:12px;
+    background:var(--panel);max-width:52ch;
+  }
+  .principle p{font-size:13.5px;color:var(--muted);line-height:1.6}
+  .principle p b{color:var(--text);font-weight:600}
+
+  footer{padding:20px;text-align:center;font-size:11.5px;color:var(--dim)}
+
+  @media (prefers-reduced-motion:reduce){.status .dot{animation:none}}
+</style>
+</head>
+<body>
+<main>
+  <div class="mark">B</div>
+  <h1>Basyrix Decision Engine</h1>
+  <p class="tagline">Reduce the noise. Add the context. Automate the toil. Keep people in control.</p>
+  <p class="supporting mono">Automate the toil. Amplify the team.</p>
+
+  <span class="status"><span class="dot"></span>In active development</span>
+
+  <div class="principle">
+    <p><b>AI reasons. Policy authorises. Humans control consequential actions.</b><br>
+    Automation executes. Basyrix proves what happened.</p>
+  </div>
+</main>
+<footer>Basyrix — this page is a placeholder, not the final site.</footer>
+</body>
+</html>

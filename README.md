@@ -24,6 +24,10 @@ policy/
   compliance-as-code.md       ← maps policies to DORA / FCA SYSC / GDPR / PRA controls, drift detection
 builder/
   DecisionEngineBuilder.jsx   ← interactive reference implementation (Canvas / DSL / Policy / Compliance views)
+website/
+  index.html                  ← marketing placeholder (deploys to basyrix-marketing.pages.dev) —
+                                 not yet the domain basyrix.com actually points to, see memory.md
+  _headers                    ← Cloudflare Pages headers config
 app/
   index.html                  ← Decision Engine app — vanilla JS, no build step, no React runtime
                                  Canvas is a live editor: drag-and-drop reorder nodes within a lane,

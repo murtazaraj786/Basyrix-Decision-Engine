@@ -8,6 +8,7 @@ on:
     paths:
       - 'app/**'
       - 'appv0/**'
+      - 'website/**'
       - '.github/workflows/deploy-cloudflare.yml'
   workflow_dispatch: {}
 
@@ -47,3 +48,23 @@ jobs:
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           workingDirectory: appv0
           command: pages deploy . --project-name=basyrix-decision-engine-v2
+
+  deploy-marketing-placeholder:
+    name: Deploy website/ -> basyrix-marketing (placeholder)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Ensure Pages project exists
+        run: |
+          curl -s -X POST \
+            "https://api.cloudflare.com/client/v4/accounts/${{ secrets.CLOUDFLARE_ACCOUNT_ID }}/pages/projects" \
+            -H "Authorization: Bearer ${{ secrets.CLOUDFLARE_API_TOKEN }}" \
+            -H "Content-Type: application/json" \
+            --data '{"name":"basyrix-marketing","production_branch":"main"}' || true
+      - name: Deploy
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: website
+          command: pages deploy . --project-name=basyrix-marketing
