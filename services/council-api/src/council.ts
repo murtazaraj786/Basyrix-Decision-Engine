@@ -1,0 +1,294 @@
+import type { Env } from "./env";
+import { resolveMode, callLive, type CouncilMember } from "./reasoners";
+import { evaluatePolicy, type Policy, type PolicyDecision } from "./policy";
+
+/**
+ * The council deliberation pipeline (the llm-council pattern, adapted): every member answers
+ * independently -> answers are anonymized and every member ranks them -> a distinct chairman
+ * role synthesizes a final answer -> a Basyrix-native governance gate decides whether the
+ * synthesis may be treated as auto-authorized, using a `consensus_score` computed from actual
+ * ranking agreement (not an LLM's self-reported confidence) -- the same "don't trust an
+ * unverifiable self-report, compute the fact" posture the rest of Basyrix takes toward
+ * fail-closed policy evaluation.
+ */
+export class CouncilError extends Error {}
+
+export interface MemberResponse {
+  member_id: string;
+  label: string;
+  answer: string;
+  rationale: string;
+  error?: string;
+}
+
+export interface PeerRanking {
+  ranker_id: string;
+  ranked_labels: string[];
+  rationale: string;
+  error?: string;
+}
+
+export interface ChairmanSynthesis {
+  chairman_id: string;
+  final_answer: string;
+  rationale: string;
+}
+
+export interface DeliberationRecord {
+  session_id: string;
+  query: string;
+  members: CouncilMember[];
+  chairman_id: string;
+  responses: MemberResponse[];
+  rankings: PeerRanking[];
+  synthesis: ChairmanSynthesis;
+  consensus_score: number;
+  gate_decision: PolicyDecision | null;
+  halted: boolean;
+  created_at: string;
+}
+
+export interface RunCouncilOptions {
+  members: CouncilMember[];
+  chairman: CouncilMember;
+  query: string;
+  policies: Record<string, Policy>;
+  /** Policy ref gating whether the synthesis may be auto-published; omit to skip gating entirely. */
+  gatePolicyRef?: string;
+  env: Env;
+  /** Test hook: force a specific member's raw model output (any stage), to exercise malformed-response handling. */
+  mockOverrides?: Record<string, string>;
+  now?: () => Date;
+}
+
+const RESPOND_SYSTEM_PROMPT =
+  "RESPOND_STAGE: You are one independent member of a council of models. Answer the user's question " +
+  'directly and concisely. Respond with ONLY a JSON object {"answer": "<your answer>", "rationale": ' +
+  '"<concise evidence-based justification>"} and nothing else — no prose, no code fences.';
+
+const RANK_SYSTEM_PROMPT =
+  "RANK_STAGE: You will see several anonymized candidate answers to the same question, labeled " +
+  '"Response A", "Response B", etc. Rank them from best to worst by accuracy and insight. Respond with ' +
+  'ONLY a JSON object {"ranked_labels": ["Response X", ...], "rationale": "<why this order>"} listing ' +
+  "every label exactly once, best first, and nothing else.";
+
+const SYNTHESIZE_SYSTEM_PROMPT =
+  "SYNTHESIZE_STAGE: You are the council's chairman. You will see every member's answer and rationale, " +
+  "plus how the members ranked each other. Synthesize one final answer that reflects the council's best " +
+  'collective judgment. Respond with ONLY a JSON object {"final_answer": "<synthesized answer>", ' +
+  '"rationale": "<how you weighed the responses and rankings>"} and nothing else.';
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function parseJsonLoose(text: string): unknown {
+  let candidate = text.trim();
+  const fenced = candidate.match(/```(?:json)?\s*(\{[\s\S]*?\})\s*```/);
+  if (fenced) candidate = fenced[1];
+  else if (!candidate.startsWith("{")) {
+    const brace = candidate.match(/\{[\s\S]*\}/);
+    if (brace) candidate = brace[0];
+  }
+  return JSON.parse(candidate);
+}
+
+/** Deterministic mock text, good enough to parse cleanly at every stage — lets full deliberations run in dev/CI with no live credentials. */
+function mockText(systemPrompt: string, userPrompt: string): string {
+  if (systemPrompt.startsWith("RESPOND_STAGE")) {
+    return JSON.stringify({
+      answer: `Mock answer to: ${userPrompt.slice(0, 80)}`,
+      rationale: "Deterministic mock rationale based on the query.",
+    });
+  }
+  if (systemPrompt.startsWith("RANK_STAGE")) {
+    const labels = [...new Set([...userPrompt.matchAll(/Response [A-Z]/g)].map((m) => m[0]))];
+    return JSON.stringify({ ranked_labels: labels, rationale: "Deterministic mock ranking in presented order." });
+  }
+  return JSON.stringify({
+    final_answer: "Mock synthesized answer combining the council's responses.",
+    rationale: "Deterministic mock synthesis rationale.",
+  });
+}
+
+async function getMemberText(
+  env: Env,
+  member: CouncilMember,
+  systemPrompt: string,
+  userPrompt: string,
+  override?: string
+): Promise<string> {
+  if (override !== undefined) return override;
+  const mode = resolveMode(env, member.provider);
+  return mode === "mock" ? mockText(systemPrompt, userPrompt) : callLive(env, member, systemPrompt, userPrompt);
+}
+
+function shuffle<T>(items: T[]): T[] {
+  const arr = [...items];
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+const LABEL_POOL = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("").map((l) => `Response ${l}`);
+
+export async function runCouncil(options: RunCouncilOptions): Promise<DeliberationRecord> {
+  const { members, chairman, query, policies, gatePolicyRef, env, mockOverrides = {}, now = () => new Date() } = options;
+
+  if (members.length < 2) {
+    throw new CouncilError("a council needs at least 2 members — a single-member 'council' is just one model, not a deliberation");
+  }
+  if (!query.trim()) {
+    throw new CouncilError("query must not be empty");
+  }
+
+  // Stage 1: independent responses.
+  const labelAssignment = shuffle(LABEL_POOL.slice(0, members.length));
+  const responses: MemberResponse[] = [];
+  for (let i = 0; i < members.length; i++) {
+    const member = members[i];
+    const label = labelAssignment[i];
+    const text = await getMemberText(env, member, RESPOND_SYSTEM_PROMPT, query, mockOverrides[member.id]);
+    try {
+      const parsed = parseJsonLoose(text);
+      if (!isRecord(parsed) || typeof parsed.answer !== "string" || typeof parsed.rationale !== "string" || !parsed.rationale) {
+        throw new Error("missing answer/rationale");
+      }
+      responses.push({ member_id: member.id, label, answer: parsed.answer, rationale: parsed.rationale });
+    } catch {
+      responses.push({
+        member_id: member.id,
+        label,
+        answer: "",
+        rationale: "",
+        error: "response did not parse as {answer, rationale} with a non-empty rationale — no silent LLM decisions, fail-closed",
+      });
+    }
+  }
+
+  const validResponses = responses.filter((r) => !r.error);
+  if (validResponses.length === 0) {
+    throw new CouncilError("every council member's response was malformed — nothing valid to deliberate on, fail-closed");
+  }
+
+  // Stage 2: anonymized peer ranking. Every member ranks the *valid* responses (never their own
+  // identity is disclosed — labels only), regardless of whether their own response errored.
+  const rankPrompt =
+    `Question: ${query}\n\n` +
+    validResponses.map((r) => `${r.label}:\n${r.answer}`).join("\n\n");
+  const rankings: PeerRanking[] = [];
+  for (const member of members) {
+    const text = await getMemberText(env, member, RANK_SYSTEM_PROMPT, rankPrompt, mockOverrides[member.id]);
+    try {
+      const parsed = parseJsonLoose(text);
+      const validLabels = new Set(validResponses.map((r) => r.label));
+      if (
+        !isRecord(parsed) ||
+        !Array.isArray(parsed.ranked_labels) ||
+        parsed.ranked_labels.length !== validLabels.size ||
+        !parsed.ranked_labels.every((l: unknown) => typeof l === "string" && validLabels.has(l)) ||
+        new Set(parsed.ranked_labels).size !== validLabels.size ||
+        typeof parsed.rationale !== "string" ||
+        !parsed.rationale
+      ) {
+        throw new Error("malformed ranking");
+      }
+      rankings.push({ ranker_id: member.id, ranked_labels: parsed.ranked_labels as string[], rationale: parsed.rationale });
+    } catch {
+      rankings.push({
+        ranker_id: member.id,
+        ranked_labels: [],
+        rationale: "",
+        error: "ranking did not parse as a complete, valid permutation of the presented labels — fail-closed",
+      });
+    }
+  }
+
+  // consensus_score is computed here, deterministically, from actual ranking agreement — never
+  // taken as an LLM's self-reported confidence.
+  const validRankings = rankings.filter((r) => !r.error);
+  const consensus_score = computeConsensusScore(validRankings);
+
+  // Stage 3: chairman synthesis. Identities are disclosed here (unlike peer ranking) since the
+  // chairman's job is honest synthesis, not bias-free comparison.
+  const synthesisPrompt =
+    `Question: ${query}\n\n` +
+    `Member responses:\n` +
+    validResponses.map((r) => `[${r.member_id}] ${r.answer}\nRationale: ${r.rationale}`).join("\n\n") +
+    `\n\nPeer rankings (by label):\n` +
+    validRankings.map((r) => `[${r.ranker_id}] ranked: ${r.ranked_labels.join(" > ")} — ${r.rationale}`).join("\n");
+  const chairmanText = await getMemberText(env, chairman, SYNTHESIZE_SYSTEM_PROMPT, synthesisPrompt, mockOverrides[chairman.id]);
+  const chairmanParsed = parseJsonLoose(chairmanText);
+  if (
+    !isRecord(chairmanParsed) ||
+    typeof chairmanParsed.final_answer !== "string" ||
+    typeof chairmanParsed.rationale !== "string" ||
+    !chairmanParsed.rationale
+  ) {
+    throw new CouncilError("chairman synthesis did not parse as {final_answer, rationale} — no silent LLM decisions, fail-closed");
+  }
+  const synthesis: ChairmanSynthesis = {
+    chairman_id: chairman.id,
+    final_answer: chairmanParsed.final_answer,
+    rationale: chairmanParsed.rationale,
+  };
+
+  // Governance gate: does this deliberation's consensus meet the bar to auto-publish the
+  // synthesis? Optional — a caller that only wants the deliberation trace can omit gatePolicyRef.
+  let gate_decision: PolicyDecision | null = null;
+  let halted = false;
+  if (gatePolicyRef) {
+    gate_decision = evaluatePolicy(policies, gatePolicyRef, { consensus_score, query, member_count: validResponses.length });
+    halted = gate_decision.result !== "allow";
+  }
+
+  return {
+    session_id: crypto.randomUUID(),
+    query,
+    members,
+    chairman_id: chairman.id,
+    responses,
+    rankings,
+    synthesis,
+    consensus_score,
+    gate_decision,
+    halted,
+    created_at: now().toISOString(),
+  };
+}
+
+/** Agreement on the top pick: fraction of valid rankings whose #1 choice matches the most common #1 choice. 0 when there are no valid rankings — absence of signal is not treated as consensus. */
+function computeConsensusScore(validRankings: PeerRanking[]): number {
+  if (validRankings.length === 0) return 0;
+  const topPicks = validRankings.map((r) => r.ranked_labels[0]);
+  const counts = new Map<string, number>();
+  for (const label of topPicks) counts.set(label, (counts.get(label) ?? 0) + 1);
+  const modeCount = Math.max(...counts.values());
+  return modeCount / validRankings.length;
+}
+
+const SCHEMA = `CREATE TABLE IF NOT EXISTS council_sessions (
+  session_id TEXT PRIMARY KEY, ts TEXT NOT NULL, query TEXT NOT NULL, record TEXT NOT NULL)`;
+
+let schemaReady = false;
+async function ensureSchema(db: D1Database): Promise<void> {
+  if (schemaReady) return;
+  await db.prepare(SCHEMA).run();
+  schemaReady = true;
+}
+
+export async function writeSession(db: D1Database, record: DeliberationRecord): Promise<void> {
+  await ensureSchema(db);
+  await db
+    .prepare("INSERT INTO council_sessions (session_id, ts, query, record) VALUES (?, ?, ?, ?)")
+    .bind(record.session_id, record.created_at, record.query, JSON.stringify(record))
+    .run();
+}
+
+export async function getSession(db: D1Database, sessionId: string): Promise<DeliberationRecord | null> {
+  await ensureSchema(db);
+  const row = await db.prepare("SELECT * FROM council_sessions WHERE session_id = ?").bind(sessionId).first<{ record: string }>();
+  return row ? (JSON.parse(row.record) as DeliberationRecord) : null;
+}

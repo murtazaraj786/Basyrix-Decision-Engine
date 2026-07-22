@@ -1,0 +1,25 @@
+name = "basyrix-council-api"
+main = "src/index.ts"
+compatibility_date = "2025-04-01"
+compatibility_flags = ["nodejs_compat"]
+
+[[d1_databases]]
+binding = "COUNCIL_DB"
+database_name = "basyrix-council-audit"
+database_id = "3a68fb0a-8cf4-40e0-b385-b6678a636284"
+
+[ai]
+binding = "AI"
+
+[vars]
+BASYRIX_LLM_PROVIDER = "workers_ai"
+BASYRIX_LLM_MODEL = "@cf/meta/llama-3.1-8b-instruct-fast"
+BASYRIX_REASONER_MODE = "auto"
+
+# Secrets (set via `wrangler secret put <NAME>`, not committed here):
+#   BASYRIX_LLM_BASE_URL, BASYRIX_LLM_API_KEY       — self_hosted provider
+#   AZURE_FOUNDRY_ENDPOINT, AZURE_FOUNDRY_API_KEY   — azure_foundry provider
+#   AZURE_FOUNDRY_API_VERSION                       — optional, defaults to 2024-05-01-preview
+#   OPENROUTER_API_KEY                              — openrouter provider (lets a council mix models
+#                                                      across vendors in one deliberation, matching
+#                                                      llm-council's model flexibility)

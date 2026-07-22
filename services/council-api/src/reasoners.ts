@@ -1,0 +1,109 @@
+import type { Env } from "./env";
+
+export type Provider = "workers_ai" | "self_hosted" | "azure_foundry" | "openrouter";
+
+export interface CouncilMember {
+  id: string;
+  provider: Provider;
+  model: string;
+  system_prompt?: string;
+}
+
+export class ReasonerError extends Error {}
+
+export function providerConfigured(env: Env, provider: Provider): boolean {
+  if (provider === "workers_ai") return env.AI !== undefined;
+  if (provider === "self_hosted") return Boolean(env.BASYRIX_LLM_BASE_URL);
+  if (provider === "azure_foundry") return Boolean(env.AZURE_FOUNDRY_ENDPOINT && env.AZURE_FOUNDRY_API_KEY);
+  if (provider === "openrouter") return Boolean(env.OPENROUTER_API_KEY);
+  return false;
+}
+
+/** "auto" picks live reasoning when the resolved provider is configured, otherwise falls back to the deterministic mock reasoner -- lets deliberations run in dev/CI without credentials. */
+export function resolveMode(env: Env, provider: Provider): "live" | "mock" {
+  const requested = env.BASYRIX_REASONER_MODE ?? "auto";
+  return requested === "auto" ? (providerConfigured(env, provider) ? "live" : "mock") : requested;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+async function chatCompletions(
+  url: string,
+  headers: Record<string, string>,
+  body: Record<string, unknown>,
+  label: string
+): Promise<string> {
+  const response = await fetch(url, {
+    method: "POST",
+    headers: { "content-type": "application/json", ...headers },
+    body: JSON.stringify(body),
+  });
+  if (!response.ok) {
+    throw new ReasonerError(`${label} failed: HTTP ${response.status} ${(await response.text()).slice(0, 200)}`);
+  }
+  const payload = await response.json<any>();
+  const content = payload.choices?.[0]?.message?.content;
+  if (typeof content !== "string") {
+    throw new ReasonerError(`${label} returned an unexpected response shape`);
+  }
+  return content;
+}
+
+/** Calls a council member's live provider and returns its raw text response — parsing/validating the response shape (answer, ranking, synthesis) is the caller's job, since it differs per deliberation stage. */
+export async function callLive(env: Env, member: CouncilMember, systemPrompt: string, userPrompt: string): Promise<string> {
+  const messages = [
+    { role: "system", content: systemPrompt },
+    { role: "user", content: userPrompt },
+  ];
+
+  if (member.provider === "workers_ai") {
+    if (!env.AI) throw new ReasonerError("workers_ai provider needs the AI binding");
+    let result: unknown;
+    try {
+      result = await env.AI.run(member.model as any, { messages, max_tokens: 2048, temperature: 0 } as any);
+    } catch (error) {
+      throw new ReasonerError(`workers_ai call to ${member.model} failed: ${error}`);
+    }
+    const response = isRecord(result) ? (result as any).response : undefined;
+    if (typeof response === "string") return response;
+    if (isRecord(response)) return JSON.stringify(response);
+    throw new ReasonerError(`workers_ai returned no text from ${member.model}`);
+  }
+
+  if (member.provider === "self_hosted") {
+    if (!env.BASYRIX_LLM_BASE_URL) throw new ReasonerError("self_hosted provider needs BASYRIX_LLM_BASE_URL");
+    const headers: Record<string, string> = {};
+    if (env.BASYRIX_LLM_API_KEY) headers.Authorization = `Bearer ${env.BASYRIX_LLM_API_KEY}`;
+    return chatCompletions(
+      `${env.BASYRIX_LLM_BASE_URL.replace(/\/$/, "")}/chat/completions`,
+      headers,
+      { model: member.model, max_tokens: 2048, temperature: 0, messages },
+      `self_hosted call to ${member.model}`
+    );
+  }
+
+  if (member.provider === "azure_foundry") {
+    if (!env.AZURE_FOUNDRY_ENDPOINT || !env.AZURE_FOUNDRY_API_KEY) {
+      throw new ReasonerError("azure_foundry provider needs AZURE_FOUNDRY_ENDPOINT and AZURE_FOUNDRY_API_KEY");
+    }
+    const apiVersion = env.AZURE_FOUNDRY_API_VERSION ?? "2024-05-01-preview";
+    return chatCompletions(
+      `${env.AZURE_FOUNDRY_ENDPOINT.replace(/\/$/, "")}/models/chat/completions?api-version=${apiVersion}`,
+      { "api-key": env.AZURE_FOUNDRY_API_KEY },
+      { model: member.model, max_tokens: 2048, temperature: 0, messages },
+      `azure_foundry call to ${member.model}`
+    );
+  }
+
+  // openrouter -- lets one council mix models across vendors (OpenAI, Anthropic, Google, ...) behind a single
+  // API key, matching llm-council's model flexibility rather than Basyrix's other engines' single-vendor providers.
+  if (!env.OPENROUTER_API_KEY) throw new ReasonerError("openrouter provider needs OPENROUTER_API_KEY");
+  return chatCompletions(
+    "https://openrouter.ai/api/v1/chat/completions",
+    { Authorization: `Bearer ${env.OPENROUTER_API_KEY}` },
+    { model: member.model, max_tokens: 2048, temperature: 0, messages },
+    `openrouter call to ${member.model}`
+  );
+}

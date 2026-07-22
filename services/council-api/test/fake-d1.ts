@@ -1,0 +1,84 @@
+/**
+ * Minimal in-memory stand-in for the Workers D1 binding, covering only the query
+ * shapes council.ts and workspace.ts actually issue. Not a SQL engine — each
+ * prepared statement is matched by shape, not parsed. Two tables, both storing
+ * their payload as a JSON blob (`record`/`data`) rather than a wide schema:
+ * council_sessions is append-only like the other engines' audit table, but
+ * workspaces are mutable (tasks get updated), so it needs an UPDATE path too.
+ */
+export interface SessionRow {
+  session_id: string;
+  ts: string;
+  query: string;
+  record: string;
+}
+
+export interface WorkspaceRow {
+  workspace_id: string;
+  ts: string;
+  updated_at: string;
+  data: string;
+}
+
+class FakeStatement {
+  constructor(
+    private readonly db: FakeD1,
+    private readonly sql: string,
+    private readonly binds: unknown[] = []
+  ) {}
+
+  bind(...values: unknown[]): FakeStatement {
+    return new FakeStatement(this.db, this.sql, values);
+  }
+
+  async run(): Promise<{ success: true }> {
+    const sql = this.sql.trim();
+    if (/^CREATE TABLE/i.test(sql)) return { success: true };
+
+    if (/^INSERT INTO council_sessions/i.test(sql)) {
+      const [session_id, ts, query, record] = this.binds as [string, string, string, string];
+      this.db.sessions.push({ session_id, ts, query, record });
+      return { success: true };
+    }
+
+    if (/^INSERT INTO workspaces/i.test(sql)) {
+      const [workspace_id, ts, updated_at, data] = this.binds as [string, string, string, string];
+      this.db.workspaces.push({ workspace_id, ts, updated_at, data });
+      return { success: true };
+    }
+
+    if (/^UPDATE workspaces SET/i.test(sql)) {
+      const [data, updated_at, workspace_id] = this.binds as [string, string, string];
+      const row = this.db.workspaces.find((w) => w.workspace_id === workspace_id);
+      if (row) {
+        row.data = data;
+        row.updated_at = updated_at;
+      }
+      return { success: true };
+    }
+
+    throw new Error(`FakeD1: unsupported statement for .run(): ${sql}`);
+  }
+
+  async first<T = Record<string, unknown>>(): Promise<T | null> {
+    const sql = this.sql.trim();
+    if (/^SELECT \* FROM council_sessions WHERE session_id = \?/i.test(sql)) {
+      const row = this.db.sessions.find((s) => s.session_id === this.binds[0]);
+      return (row as unknown as T) ?? null;
+    }
+    if (/^SELECT \* FROM workspaces WHERE workspace_id = \?/i.test(sql)) {
+      const row = this.db.workspaces.find((w) => w.workspace_id === this.binds[0]);
+      return (row as unknown as T) ?? null;
+    }
+    throw new Error(`FakeD1: unsupported statement for .first(): ${sql}`);
+  }
+}
+
+export class FakeD1 {
+  sessions: SessionRow[] = [];
+  workspaces: WorkspaceRow[] = [];
+
+  prepare(sql: string): FakeStatement {
+    return new FakeStatement(this, sql);
+  }
+}

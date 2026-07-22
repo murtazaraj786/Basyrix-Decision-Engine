@@ -1,8 +1,9 @@
 # services/
 
-Five independent engines, one repo. Each is its own Cloudflare Worker with its
-own DSL compiler, policy gate, D1 audit trail, and deploy target -- no shared
-runtime or shared audit database between them:
+Five independent DSL-engine services plus one deliberation/orchestration
+service, one repo. The five DSL engines are each their own Cloudflare Worker
+with its own DSL compiler, policy gate, D1 audit trail, and deploy target --
+no shared runtime or shared audit database between them:
 
 | Service | Engine | D1 database | Seeded content |
 |---|---|---|---|
@@ -11,6 +12,12 @@ runtime or shared audit database between them:
 | `govops-api/` | GovernanceOps | `basyrix-govops-audit` | `governance.policy_change_approval` policy, `wf-003` |
 | `aiops-api/` | AI Ops | `basyrix-aiops-audit` | empty scaffold -- no content defined yet |
 | `finops-api/` | FinOps | `basyrix-finops-audit` | empty scaffold -- no content defined yet |
+| `council-api/` | Basyrix Council (multi-model deliberation + shared workspace, added 2026-07-22) | `basyrix-council-audit` | `governance.council.auto_publish_v1` policy — see `llmcouncil.md` at repo root |
+
+`council-api/` does not duplicate `engine.ts` -- its execution model (fan out
+→ anonymized peer ranking → chairman synthesis) is a different shape from the
+Fabric DSL the other five compile and run, so it doesn't force-fit it. See
+`llmcouncil.md` for why and `services/council-api/README.md` for its API.
 
 Each service's `src/engine.ts` (DSL compiler, fail-closed policy evaluator,
 topological workflow executor, D1 audit read/write, multi-provider LLM

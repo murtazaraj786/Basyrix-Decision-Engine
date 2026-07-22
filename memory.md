@@ -70,6 +70,51 @@ FinOps additionally owns `src/focus.ts` and `src/focus-adapters.ts`.
 All Workers have committed `wrangler.toml` files. Source changes must be
 redeployed before being described as live production behavior.
 
+## Sixth product engine: Basyrix Council
+
+Added 2026-07-22. `services/council-api/` — multi-model deliberation
+(llm-council pattern: independent responses → anonymized peer ranking →
+chairman synthesis) combined with a shared workspace (Tutti pattern: shared
+context + tasks across participants), governed by a real fail-closed policy
+gate. Full design writeup: `llmcouncil.md` at repo root; API reference and
+local dev: `services/council-api/README.md`.
+
+- D1 database: `basyrix-council-audit` (created 2026-07-22, uuid
+  `3a68fb0a-8cf4-40e0-b385-b6678a636284`).
+- **Does not duplicate `engine.ts`** — deliberation (fan out → rank →
+  synthesize) isn't the gate/action/loop/condition/audit DSL the other five
+  compile and run, so it doesn't force-fit that shape. What's ported (not
+  imported — still no shared package) is a scoped-down copy of the fail-closed
+  policy evaluator in `src/policy.ts`, because "an unresolved condition
+  denies, it never silently passes" applies here too.
+- `consensus_score` is **computed** from actual peer-ranking agreement
+  (fraction of rankings whose top pick matches the mode), never an LLM's
+  self-reported confidence. `governance.council.auto_publish_v1` gates on
+  `consensus_score >= 0.7` before a synthesis is authorized as auto-approved;
+  below that, the deliberation still runs and audits, it just doesn't trigger
+  anything downstream automatically.
+- Adds a 4th reasoner provider beyond the other engines' 3 (`workers_ai` /
+  `self_hosted` / `azure_foundry`): **`openrouter`**, specifically so one
+  council can mix vendors under one API key, matching llm-council's own model
+  flexibility. Needs `OPENROUTER_API_KEY` as a secret; untested against a real
+  OpenRouter account so far (mock-mode tested only).
+- `POST /workspaces/:id/decompose` (Tutti's "goal to tasks") runs a full
+  council deliberation to produce the task breakdown, rather than one model's
+  guess — the same `runCouncil` primitive `POST /council/deliberate` uses for
+  a standalone question.
+- TDD throughout: 48 tests (`policy`, `reasoners`, `council`, `workspace`,
+  `index` HTTP-layer via `app.request()`), own `test/fake-d1.ts` (two tables:
+  append-only `council_sessions`, mutable `workspaces`). All passing locally;
+  typecheck clean.
+- **Not yet:** deployed and curl-verified live (implemented/tested locally
+  only as of 2026-07-22 — confirm the same way every other engine's
+  deployment was confirmed before describing this as live); any frontend (no
+  canvas, no proxy from `app/`/`appv0/`); Tutti's fuller surface (GUI, app
+  ecosystem, real-time push, multi-device tier); wiring a council
+  deliberation as a `reason`-equivalent inside another engine's Fabric
+  workflow (architecturally straightforward via cross-engine dispatch, not
+  built).
+
 ## Engine invariants
 
 `compileWorkflow` and runtime evaluation enforce:
@@ -380,19 +425,20 @@ health-only starters, not the real engine. Their previous CI failures were fixed
 ## CI and testing
 
 `.github/workflows/ci.yml` has eight jobs covering the three polyglot starters,
-frontend Playwright tests, and a five-engine matrix. Each engine matrix job runs
-TypeScript typecheck and Vitest.
+frontend Playwright tests, and an engine matrix — **six** engines as of
+2026-07-22 (`council-api` added alongside the original five). Each engine
+matrix job runs TypeScript typecheck and Vitest.
 
 New engine behavior is test-first. Tests use plain Vitest and a hand-written
 in-memory fake D1 rather than the Workers test pool.
 
 Repository secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` are set.
-`.github/workflows/deploy-workers.yml` (added 2026-07-12) deploys all 5 engine
-Workers (matrix job, `npm ci` + `wrangler deploy` per service) on push to
-`main`/the dev branch or `workflow_dispatch` — added specifically to ship a
-`POST /runs` bugfix (see "Live backend wiring" above) that lived only in
-source until a Worker was actually redeployed. The legacy monolith is still
-not covered by any deploy CI.
+`.github/workflows/deploy-workers.yml` (added 2026-07-12, `council-api` added
+to its matrix 2026-07-22) deploys all 6 engine Workers (matrix job, `npm ci` +
+`wrangler deploy` per service) on push to `main`/the dev branch or
+`workflow_dispatch` — added specifically to ship a `POST /runs` bugfix (see
+"Live backend wiring" above) that lived only in source until a Worker was
+actually redeployed. The legacy monolith is still not covered by any deploy CI.
 
 ## Open items
 
@@ -459,3 +505,15 @@ not covered by any deploy CI.
       strict subset).
     Keep `main` and `claude/basyrix-platform-dev-bt0kmz` (the designated dev
     branch, kept in lockstep with `main`).
+22. Deploy `council-api` and curl-verify it live (`GET /health` at minimum,
+    ideally a real `POST /council/deliberate` round trip) — implemented and
+    unit-tested locally as of 2026-07-22 but not yet confirmed live, same bar
+    every other engine's deployment was held to. Add its live URL to the
+    sites/Workers table once confirmed.
+23. Wire a real `OPENROUTER_API_KEY` into `council-api` and verify at least
+    one live cross-vendor deliberation — the `openrouter` provider path is
+    implemented and passes in mock mode only so far.
+24. No frontend proxies to `council-api` yet — extend the Pages Function
+    allowlist (`app/functions/[[path]].ts`, `appv0/functions/[[path]].ts`) or
+    add a dedicated UI, same open question as items already logged for the
+    other four unproxied engines (item 18).
