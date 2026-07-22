@@ -24,16 +24,24 @@ interface Env {
 }
 
 const SECOPS_PATH_PREFIXES = ["/runs", "/workflows", "/compliance", "/policies", "/decisions", "/audit", "/health", "/reasoners"];
-const COUNCIL_PATH_PREFIXES = ["/council", "/workspaces"];
 const AUTOMATIONS_PATH_PREFIXES = ["/automations"];
 
 function matchesPrefix(pathname: string, prefixes: string[]): boolean {
   return prefixes.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
 }
 
+// council-api has no bare "GET /council" route (only /council/deliberate, /council/sessions/:id) --
+// matching "/council" exactly would collide with Cloudflare Pages' clean-URL redirect of
+// council.html -> /council, hijacking the static page request into a 404 from the Worker instead
+// of letting it fall through to context.next(). "/workspaces" has no such collision (no
+// workspaces.html page exists) so its bare exact match (POST /workspaces) stays legitimate.
+function matchesCouncilApi(pathname: string): boolean {
+  return pathname === "/workspaces" || pathname.startsWith("/workspaces/") || pathname.startsWith("/council/");
+}
+
 export const onRequest: PagesFunction<Env> = async (context) => {
   const { pathname } = new URL(context.request.url);
-  if (matchesPrefix(pathname, COUNCIL_PATH_PREFIXES)) return context.env.COUNCIL_API.fetch(context.request);
+  if (matchesCouncilApi(pathname)) return context.env.COUNCIL_API.fetch(context.request);
   if (matchesPrefix(pathname, AUTOMATIONS_PATH_PREFIXES)) return context.env.AUTOMATIONS_API.fetch(context.request);
   if (matchesPrefix(pathname, SECOPS_PATH_PREFIXES)) return context.env.SECOPS_API.fetch(context.request);
   return context.next();
