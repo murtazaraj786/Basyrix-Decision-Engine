@@ -33,6 +33,11 @@ app/
                                  Canvas is a live editor: drag-and-drop reorder nodes within a lane,
                                  add/delete nodes, edit title/subtitle/lane/engine and detail fields,
                                  DSL tab regenerates live. State is in-memory only (no backend yet).
+  automation.html              ← Hyper-Automation designer — compiles to real Fabric DSL and runs
+                                 against the live secops-api engine; saved workflows + run history
+                                 persist via automations-api (services/automations-api/)
+  council.html                 ← Basyrix Council — shared workspace + deliberated decisions,
+                                 wired to council-api (services/council-api/); see llmcouncil.md
   _headers                    ← Cloudflare Pages headers config
 secops/
   sandbox/                    ← SecOps Triage Workbench (from Sandbox repo, Basyrix-themed)

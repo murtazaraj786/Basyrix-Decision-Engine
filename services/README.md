@@ -1,23 +1,31 @@
 # services/
 
-Five independent DSL-engine services plus one deliberation/orchestration
-service, one repo. The five DSL engines are each their own Cloudflare Worker
+Five independent DSL-engine services, plus one deliberation/orchestration
+service (`council-api`) and one plain persistence service (`automations-api`),
+one repo. The five DSL engines are each their own Cloudflare Worker
 with its own DSL compiler, policy gate, D1 audit trail, and deploy target --
 no shared runtime or shared audit database between them:
 
 | Service | Engine | D1 database | Seeded content |
 |---|---|---|---|
-| `secops-api/` | SecOps | `basyrix-audit` (existing prod DB) | `governance.identity.auto_isolate_v2` policy, `wf-001` |
-| `dataops-api/` | DataOps | `basyrix-dataops-audit` | `governance.data.residency_enforce_v1` policy, `wf-002` |
-| `govops-api/` | GovernanceOps | `basyrix-govops-audit` | `governance.policy_change_approval` policy, `wf-003` |
-| `aiops-api/` | AI Ops | `basyrix-aiops-audit` | empty scaffold -- no content defined yet |
-| `finops-api/` | FinOps | `basyrix-finops-audit` | empty scaffold -- no content defined yet |
-| `council-api/` | Basyrix Council (multi-model deliberation + shared workspace, added 2026-07-22) | `basyrix-council-audit` | `governance.council.auto_publish_v1` policy — see `llmcouncil.md` at repo root |
+| `secops-api/` | SecOps | `basyrix-secops` | `governance.identity.auto_isolate_v2` policy, `wf-001` |
+| `dataops-api/` | DataOps | `basyrix-dataops` | `governance.data.residency_enforce_v1` policy, `wf-002` |
+| `govops-api/` | GovernanceOps | `basyrix-govops` | `governance.policy_change_approval` policy, `wf-003` |
+| `aiops-api/` | AI Ops | `basyrix-aiops` | empty scaffold -- no content defined yet |
+| `finops-api/` | FinOps | `basyrix-finops` | empty scaffold -- no content defined yet |
+| `council-api/` | Basyrix Council (multi-model deliberation + shared workspace, added 2026-07-22) | `basyrix-council` | `governance.council.auto_publish_v1` policy — see `llmcouncil.md` at repo root |
+| `automations-api/` | Saved-workflow persistence for `app/automation.html` (added 2026-07-22) | `basyrix-automations` | no seeded content — a pure CRUD store, see its own README |
 
-`council-api/` does not duplicate `engine.ts` -- its execution model (fan out
-→ anonymized peer ranking → chairman synthesis) is a different shape from the
-Fabric DSL the other five compile and run, so it doesn't force-fit it. See
-`llmcouncil.md` for why and `services/council-api/README.md` for its API.
+Database names dropped the `-audit` suffix on 2026-07-22 (all were still
+empty at the time, 0 tables each — a plain rename via delete-and-recreate,
+no data migration needed). `secops-api` also stopped sharing a database with
+`legacy-monolith-api` in the same pass — see its own README for why.
+
+`council-api/` and `automations-api/` do not duplicate `engine.ts` -- their
+execution models (deliberation fan-out/rank/synthesize; plain CRUD) are
+different shapes from the Fabric DSL the other five compile and run, so
+neither force-fits it. See `llmcouncil.md` for `council-api`'s reasoning and
+`services/automations-api/README.md` for the other.
 
 Each service's `src/engine.ts` (DSL compiler, fail-closed policy evaluator,
 topological workflow executor, D1 audit read/write, multi-provider LLM

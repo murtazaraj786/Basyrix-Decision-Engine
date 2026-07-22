@@ -1,6 +1,6 @@
 import type { Env } from "./env";
 
-export type Provider = "workers_ai" | "self_hosted" | "azure_foundry" | "openrouter";
+export type Provider = "workers_ai" | "self_hosted" | "azure_foundry" | "openrouter" | "anthropic" | "openai";
 
 export interface CouncilMember {
   id: string;
@@ -16,6 +16,8 @@ export function providerConfigured(env: Env, provider: Provider): boolean {
   if (provider === "self_hosted") return Boolean(env.BASYRIX_LLM_BASE_URL);
   if (provider === "azure_foundry") return Boolean(env.AZURE_FOUNDRY_ENDPOINT && env.AZURE_FOUNDRY_API_KEY);
   if (provider === "openrouter") return Boolean(env.OPENROUTER_API_KEY);
+  if (provider === "anthropic") return Boolean(env.ANTHROPIC_API_KEY);
+  if (provider === "openai") return Boolean(env.OPENAI_API_KEY);
   return false;
 }
 
@@ -97,8 +99,45 @@ export async function callLive(env: Env, member: CouncilMember, systemPrompt: st
     );
   }
 
+  if (member.provider === "openai") {
+    if (!env.OPENAI_API_KEY) throw new ReasonerError("openai provider needs OPENAI_API_KEY");
+    return chatCompletions(
+      "https://api.openai.com/v1/chat/completions",
+      { Authorization: `Bearer ${env.OPENAI_API_KEY}` },
+      { model: member.model, max_tokens: 2048, temperature: 0, messages },
+      `openai call to ${member.model}`
+    );
+  }
+
+  if (member.provider === "anthropic") {
+    if (!env.ANTHROPIC_API_KEY) throw new ReasonerError("anthropic provider needs ANTHROPIC_API_KEY");
+    const response = await fetch("https://api.anthropic.com/v1/messages", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-api-key": env.ANTHROPIC_API_KEY,
+        "anthropic-version": "2023-06-01",
+      },
+      body: JSON.stringify({
+        model: member.model,
+        max_tokens: 2048,
+        system: systemPrompt,
+        messages: [{ role: "user", content: userPrompt }],
+      }),
+    });
+    if (!response.ok) {
+      throw new ReasonerError(`anthropic call to ${member.model} failed: HTTP ${response.status} ${(await response.text()).slice(0, 200)}`);
+    }
+    const payload = await response.json<any>();
+    const block = Array.isArray(payload.content) ? payload.content.find((b: any) => b?.type === "text") : undefined;
+    if (typeof block?.text !== "string") {
+      throw new ReasonerError(`anthropic returned an unexpected response shape from ${member.model}`);
+    }
+    return block.text;
+  }
+
   // openrouter -- lets one council mix models across vendors (OpenAI, Anthropic, Google, ...) behind a single
-  // API key, matching llm-council's model flexibility rather than Basyrix's other engines' single-vendor providers.
+  // API key, for whichever model isn't worth a dedicated native integration.
   if (!env.OPENROUTER_API_KEY) throw new ReasonerError("openrouter provider needs OPENROUTER_API_KEY");
   return chatCompletions(
     "https://openrouter.ai/api/v1/chat/completions",

@@ -12,6 +12,7 @@ on:
       - 'services/aiops-api/**'
       - 'services/finops-api/**'
       - 'services/council-api/**'
+      - 'services/automations-api/**'
       - '.github/workflows/deploy-workers.yml'
   workflow_dispatch: {}
 
@@ -21,7 +22,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        service: [secops-api, dataops-api, govops-api, aiops-api, finops-api, council-api]
+        service: [secops-api, dataops-api, govops-api, aiops-api, finops-api, council-api, automations-api]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

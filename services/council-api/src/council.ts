@@ -34,6 +34,14 @@ export interface ChairmanSynthesis {
   rationale: string;
 }
 
+export interface MemberVerification {
+  member_id: string;
+  verified: boolean;
+  issues: string;
+  rationale: string;
+  error?: string;
+}
+
 export interface DeliberationRecord {
   session_id: string;
   query: string;
@@ -43,6 +51,8 @@ export interface DeliberationRecord {
   rankings: PeerRanking[];
   synthesis: ChairmanSynthesis;
   consensus_score: number;
+  verifications: MemberVerification[];
+  verification_score: number;
   gate_decision: PolicyDecision | null;
   halted: boolean;
   created_at: string;
@@ -78,6 +88,12 @@ const SYNTHESIZE_SYSTEM_PROMPT =
   'collective judgment. Respond with ONLY a JSON object {"final_answer": "<synthesized answer>", ' +
   '"rationale": "<how you weighed the responses and rankings>"} and nothing else.';
 
+const VERIFY_SYSTEM_PROMPT =
+  "VERIFY_STAGE: You are independently fact-checking the council's final synthesized answer against the " +
+  "original member responses. Look for unsupported claims, factual errors, or logical gaps the synthesis " +
+  'introduced. Respond with ONLY a JSON object {"verified": <true|false>, "issues": "<specific problems ' +
+  'found, or an empty string if none>", "rationale": "<why you reached this verdict>"} and nothing else.';
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -104,6 +120,9 @@ function mockText(systemPrompt: string, userPrompt: string): string {
   if (systemPrompt.startsWith("RANK_STAGE")) {
     const labels = [...new Set([...userPrompt.matchAll(/Response [A-Z]/g)].map((m) => m[0]))];
     return JSON.stringify({ ranked_labels: labels, rationale: "Deterministic mock ranking in presented order." });
+  }
+  if (systemPrompt.startsWith("VERIFY_STAGE")) {
+    return JSON.stringify({ verified: true, issues: "", rationale: "Deterministic mock verification found no issues." });
   }
   return JSON.stringify({
     final_answer: "Mock synthesized answer combining the council's responses.",
@@ -235,12 +254,54 @@ export async function runCouncil(options: RunCouncilOptions): Promise<Deliberati
     rationale: chairmanParsed.rationale,
   };
 
-  // Governance gate: does this deliberation's consensus meet the bar to auto-publish the
-  // synthesis? Optional — a caller that only wants the deliberation trace can omit gatePolicyRef.
+  // Stage 4: independent verification. Every member fact-checks the chairman's synthesis against
+  // the original responses — a synthesis is not "the answer" just because it was produced; it has
+  // to survive a second, independent look before it counts as verified.
+  const verifyPrompt =
+    `Question: ${query}\n\n` +
+    `Final synthesized answer: ${synthesis.final_answer}\nSynthesis rationale: ${synthesis.rationale}\n\n` +
+    `Original member responses:\n` +
+    validResponses.map((r) => `[${r.member_id}] ${r.answer}`).join("\n");
+  const verifications: MemberVerification[] = [];
+  for (const member of members) {
+    const text = await getMemberText(env, member, VERIFY_SYSTEM_PROMPT, verifyPrompt, mockOverrides[member.id]);
+    try {
+      const parsed = parseJsonLoose(text);
+      if (
+        !isRecord(parsed) ||
+        typeof parsed.verified !== "boolean" ||
+        typeof parsed.issues !== "string" ||
+        typeof parsed.rationale !== "string" ||
+        !parsed.rationale
+      ) {
+        throw new Error("malformed verification");
+      }
+      verifications.push({ member_id: member.id, verified: parsed.verified, issues: parsed.issues, rationale: parsed.rationale });
+    } catch {
+      verifications.push({
+        member_id: member.id,
+        verified: false,
+        issues: "",
+        rationale: "",
+        error: "verification did not parse as {verified, issues, rationale} — fail-closed, treated as not verified",
+      });
+    }
+  }
+  // Same posture as consensus_score: computed from actual verdicts, and a parse failure counts
+  // against verification, never silently drops out of the denominator.
+  const verification_score = verifications.filter((v) => v.verified && !v.error).length / verifications.length;
+
+  // Governance gate: does this deliberation's consensus AND verification meet the bar to
+  // auto-publish the synthesis? Optional — a caller that only wants the trace can omit gatePolicyRef.
   let gate_decision: PolicyDecision | null = null;
   let halted = false;
   if (gatePolicyRef) {
-    gate_decision = evaluatePolicy(policies, gatePolicyRef, { consensus_score, query, member_count: validResponses.length });
+    gate_decision = evaluatePolicy(policies, gatePolicyRef, {
+      consensus_score,
+      verification_score,
+      query,
+      member_count: validResponses.length,
+    });
     halted = gate_decision.result !== "allow";
   }
 
@@ -253,6 +314,8 @@ export async function runCouncil(options: RunCouncilOptions): Promise<Deliberati
     rankings,
     synthesis,
     consensus_score,
+    verifications,
+    verification_score,
     gate_decision,
     halted,
     created_at: now().toISOString(),

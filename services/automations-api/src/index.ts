@@ -1,0 +1,92 @@
+import { Hono } from "hono";
+import {
+  listWorkflows,
+  createWorkflow,
+  getWorkflow,
+  updateWorkflow,
+  deleteWorkflow,
+  addRun,
+  listRuns,
+  StoreError,
+} from "./store";
+import type { Env } from "./env";
+
+const app = new Hono<{ Bindings: Env }>();
+
+app.get("/health", (c) => c.json({ service: "automations-api", status: "ok" }));
+
+app.get("/automations", async (c) => c.json(await listWorkflows(c.env.AUTOMATIONS_DB)));
+
+app.post("/automations", async (c) => {
+  const body = await c.req.json();
+  if (typeof body.name !== "string" || !body.name.trim()) {
+    return c.json({ detail: "name is required" }, 400);
+  }
+  if (body.workflow === undefined) {
+    return c.json({ detail: "workflow is required" }, 400);
+  }
+  const saved = await createWorkflow(c.env.AUTOMATIONS_DB, {
+    name: body.name,
+    trigger_event: typeof body.trigger_event === "string" ? body.trigger_event : "{}",
+    workflow: body.workflow,
+  });
+  return c.json(saved);
+});
+
+app.get("/automations/:id", async (c) => {
+  const wf = await getWorkflow(c.env.AUTOMATIONS_DB, c.req.param("id"));
+  return wf ? c.json(wf) : c.json({ detail: `no saved workflow '${c.req.param("id")}'` }, 404);
+});
+
+app.put("/automations/:id", async (c) => {
+  const body = await c.req.json();
+  try {
+    const updated = await updateWorkflow(c.env.AUTOMATIONS_DB, c.req.param("id"), {
+      name: body.name,
+      trigger_event: body.trigger_event,
+      workflow: body.workflow,
+    });
+    return c.json(updated);
+  } catch (error) {
+    if (error instanceof StoreError) return c.json({ detail: error.message }, 404);
+    throw error;
+  }
+});
+
+app.delete("/automations/:id", async (c) => {
+  try {
+    await deleteWorkflow(c.env.AUTOMATIONS_DB, c.req.param("id"));
+    return c.json({ deleted: true });
+  } catch (error) {
+    if (error instanceof StoreError) return c.json({ detail: error.message }, 404);
+    throw error;
+  }
+});
+
+app.post("/automations/:id/runs", async (c) => {
+  const body = await c.req.json();
+  if (typeof body.summary !== "string" || !body.summary.trim()) {
+    return c.json({ detail: "summary is required" }, 400);
+  }
+  try {
+    const run = await addRun(c.env.AUTOMATIONS_DB, c.req.param("id"), {
+      halted: Boolean(body.halted),
+      summary: body.summary,
+    });
+    return c.json(run);
+  } catch (error) {
+    if (error instanceof StoreError) return c.json({ detail: error.message }, 404);
+    throw error;
+  }
+});
+
+app.get("/automations/:id/runs", async (c) => {
+  try {
+    return c.json(await listRuns(c.env.AUTOMATIONS_DB, c.req.param("id")));
+  } catch (error) {
+    if (error instanceof StoreError) return c.json({ detail: error.message }, 404);
+    throw error;
+  }
+});
+
+export default app;

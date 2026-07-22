@@ -3,10 +3,14 @@ main = "src/index.ts"
 compatibility_date = "2025-04-01"
 compatibility_flags = ["nodejs_compat"]
 
+# Its own dedicated D1 -- until 2026-07-22 this pointed at "basyrix-audit", the
+# same database services/legacy-monolith-api/wrangler.toml still uses, an
+# accidental holdover from before the per-engine naming convention existed.
+# Both empty (0 tables) at the time of the split, so no data was at risk.
 [[d1_databases]]
 binding = "AUDIT_DB"
-database_name = "basyrix-audit"
-database_id = "f61565d8-7dd5-43eb-b17c-df63b453be32"
+database_name = "basyrix-secops"
+database_id = "28b64c70-c37d-4849-af5d-8d9de042a68b"
 
 [ai]
 binding = "AI"

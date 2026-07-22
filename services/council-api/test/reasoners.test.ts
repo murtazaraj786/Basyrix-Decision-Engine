@@ -22,6 +22,16 @@ describe("providerConfigured", () => {
     expect(providerConfigured({ OPENROUTER_API_KEY: "k" } as Env, "openrouter")).toBe(true);
     expect(providerConfigured({} as Env, "openrouter")).toBe(false);
   });
+
+  it("anthropic is configured only when ANTHROPIC_API_KEY is set", () => {
+    expect(providerConfigured({ ANTHROPIC_API_KEY: "k" } as Env, "anthropic")).toBe(true);
+    expect(providerConfigured({} as Env, "anthropic")).toBe(false);
+  });
+
+  it("openai is configured only when OPENAI_API_KEY is set", () => {
+    expect(providerConfigured({ OPENAI_API_KEY: "k" } as Env, "openai")).toBe(true);
+    expect(providerConfigured({} as Env, "openai")).toBe(false);
+  });
 });
 
 describe("resolveMode", () => {
@@ -80,5 +90,47 @@ describe("callLive", () => {
     const text = await callLive(env, orMember, "system", "user");
     expect(text).toBe("openrouter reply");
     expect(fetchMock).toHaveBeenCalledWith("https://openrouter.ai/api/v1/chat/completions", expect.any(Object));
+  });
+
+  it("openai calls api.openai.com with the member's model", async () => {
+    fetchMock.mockResolvedValue(
+      new Response(JSON.stringify({ choices: [{ message: { content: "openai reply" } }] }), { status: 200 })
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const oaMember: CouncilMember = { id: "m3", provider: "openai", model: "gpt-5" };
+    const env: Env = { OPENAI_API_KEY: "k" } as Env;
+    const text = await callLive(env, oaMember, "system", "user");
+    expect(text).toBe("openai reply");
+    expect(fetchMock).toHaveBeenCalledWith("https://api.openai.com/v1/chat/completions", expect.any(Object));
+  });
+
+  it("throws ReasonerError when openai has no OPENAI_API_KEY", async () => {
+    const oaMember: CouncilMember = { id: "m3", provider: "openai", model: "gpt-5" };
+    await expect(callLive({} as Env, oaMember, "system", "user")).rejects.toThrow(/OPENAI_API_KEY/);
+  });
+
+  it("anthropic calls api.anthropic.com and extracts the text content block", async () => {
+    fetchMock.mockResolvedValue(
+      new Response(JSON.stringify({ content: [{ type: "text", text: "claude reply" }] }), { status: 200 })
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const anMember: CouncilMember = { id: "m4", provider: "anthropic", model: "claude-sonnet-5" };
+    const env: Env = { ANTHROPIC_API_KEY: "k" } as Env;
+    const text = await callLive(env, anMember, "system", "user");
+    expect(text).toBe("claude reply");
+    expect(fetchMock).toHaveBeenCalledWith("https://api.anthropic.com/v1/messages", expect.any(Object));
+  });
+
+  it("throws ReasonerError when anthropic has no ANTHROPIC_API_KEY", async () => {
+    const anMember: CouncilMember = { id: "m4", provider: "anthropic", model: "claude-sonnet-5" };
+    await expect(callLive({} as Env, anMember, "system", "user")).rejects.toThrow(/ANTHROPIC_API_KEY/);
+  });
+
+  it("throws ReasonerError when anthropic's response has no text content block", async () => {
+    fetchMock.mockResolvedValue(new Response(JSON.stringify({ content: [{ type: "image" }] }), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const anMember: CouncilMember = { id: "m4", provider: "anthropic", model: "claude-sonnet-5" };
+    const env: Env = { ANTHROPIC_API_KEY: "k" } as Env;
+    await expect(callLive(env, anMember, "system", "user")).rejects.toThrow(ReasonerError);
   });
 });

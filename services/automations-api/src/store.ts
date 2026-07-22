@@ -1,0 +1,148 @@
+/**
+ * Persistence for app/automation.html's designer: named, saved workflow definitions (so a
+ * workflow survives a page refresh instead of living only in the canvas's in-memory state) and a
+ * history of runs against each one. This service doesn't compile or execute Fabric DSL -- it just
+ * stores whatever JSON the designer built (`workflow`) opaquely; secops-api remains the only thing
+ * that actually understands the DSL.
+ */
+export class StoreError extends Error {}
+
+export interface SavedWorkflow {
+  id: string;
+  name: string;
+  trigger_event: string;
+  workflow: unknown;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface WorkflowSummary {
+  id: string;
+  name: string;
+  updated_at: string;
+}
+
+export interface WorkflowRunRecord {
+  id: string;
+  workflow_id: string;
+  ts: string;
+  halted: boolean;
+  summary: string;
+}
+
+const SCHEMA = [
+  `CREATE TABLE IF NOT EXISTS saved_workflows (
+    id TEXT PRIMARY KEY, name TEXT NOT NULL, trigger_event TEXT NOT NULL,
+    workflow TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS workflow_runs (
+    id TEXT PRIMARY KEY, workflow_id TEXT NOT NULL, ts TEXT NOT NULL,
+    halted INTEGER NOT NULL, summary TEXT NOT NULL)`,
+];
+
+let schemaReady = false;
+async function ensureSchema(db: D1Database): Promise<void> {
+  if (schemaReady) return;
+  for (const stmt of SCHEMA) await db.prepare(stmt).run();
+  schemaReady = true;
+}
+
+function toWorkflow(row: { id: string; name: string; trigger_event: string; workflow: string; created_at: string; updated_at: string }): SavedWorkflow {
+  return { ...row, workflow: JSON.parse(row.workflow) };
+}
+
+export async function listWorkflows(db: D1Database): Promise<WorkflowSummary[]> {
+  await ensureSchema(db);
+  const { results } = await db
+    .prepare("SELECT id, name, updated_at FROM saved_workflows ORDER BY updated_at DESC")
+    .all<WorkflowSummary>();
+  return results ?? [];
+}
+
+export async function createWorkflow(
+  db: D1Database,
+  input: { name: string; trigger_event: string; workflow: unknown }
+): Promise<SavedWorkflow> {
+  await ensureSchema(db);
+  const now = new Date().toISOString();
+  const row = {
+    id: crypto.randomUUID(),
+    name: input.name,
+    trigger_event: input.trigger_event,
+    workflow: input.workflow,
+    created_at: now,
+    updated_at: now,
+  };
+  await db
+    .prepare("INSERT INTO saved_workflows (id, name, trigger_event, workflow, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)")
+    .bind(row.id, row.name, row.trigger_event, JSON.stringify(row.workflow), row.created_at, row.updated_at)
+    .run();
+  return row;
+}
+
+export async function getWorkflow(db: D1Database, id: string): Promise<SavedWorkflow | null> {
+  await ensureSchema(db);
+  const row = await db.prepare("SELECT * FROM saved_workflows WHERE id = ?").bind(id).first<Parameters<typeof toWorkflow>[0]>();
+  return row ? toWorkflow(row) : null;
+}
+
+export async function updateWorkflow(
+  db: D1Database,
+  id: string,
+  patch: { name?: string; trigger_event?: string; workflow?: unknown }
+): Promise<SavedWorkflow> {
+  const existing = await getWorkflow(db, id);
+  if (!existing) throw new StoreError(`no saved workflow '${id}'`);
+  const updated: SavedWorkflow = {
+    ...existing,
+    name: patch.name ?? existing.name,
+    trigger_event: patch.trigger_event ?? existing.trigger_event,
+    workflow: patch.workflow ?? existing.workflow,
+    updated_at: new Date().toISOString(),
+  };
+  await db
+    .prepare("UPDATE saved_workflows SET name = ?, trigger_event = ?, workflow = ?, updated_at = ? WHERE id = ?")
+    .bind(updated.name, updated.trigger_event, JSON.stringify(updated.workflow), updated.updated_at, id)
+    .run();
+  return updated;
+}
+
+export async function deleteWorkflow(db: D1Database, id: string): Promise<void> {
+  const existing = await getWorkflow(db, id);
+  if (!existing) throw new StoreError(`no saved workflow '${id}'`);
+  await ensureSchema(db);
+  await db.prepare("DELETE FROM saved_workflows WHERE id = ?").bind(id).run();
+  await db.prepare("DELETE FROM workflow_runs WHERE workflow_id = ?").bind(id).run();
+}
+
+export async function addRun(
+  db: D1Database,
+  workflowId: string,
+  input: { halted: boolean; summary: string }
+): Promise<WorkflowRunRecord> {
+  const existing = await getWorkflow(db, workflowId);
+  if (!existing) throw new StoreError(`no saved workflow '${workflowId}'`);
+  await ensureSchema(db);
+  const run: WorkflowRunRecord = {
+    id: crypto.randomUUID(),
+    workflow_id: workflowId,
+    ts: new Date().toISOString(),
+    halted: input.halted,
+    summary: input.summary,
+  };
+  await db
+    .prepare("INSERT INTO workflow_runs (id, workflow_id, ts, halted, summary) VALUES (?, ?, ?, ?, ?)")
+    .bind(run.id, run.workflow_id, run.ts, run.halted ? 1 : 0, run.summary)
+    .run();
+  return run;
+}
+
+export async function listRuns(db: D1Database, workflowId: string): Promise<WorkflowRunRecord[]> {
+  const existing = await getWorkflow(db, workflowId);
+  if (!existing) throw new StoreError(`no saved workflow '${workflowId}'`);
+  await ensureSchema(db);
+  const { results } = await db
+    .prepare("SELECT * FROM workflow_runs WHERE workflow_id = ? ORDER BY ts DESC")
+    .bind(workflowId)
+    .all<{ id: string; workflow_id: string; ts: string; halted: number; summary: string }>();
+  return (results ?? []).map((r) => ({ ...r, halted: Boolean(r.halted) }));
+}

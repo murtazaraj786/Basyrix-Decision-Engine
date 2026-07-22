@@ -3,7 +3,7 @@
 Basyrix FinOps is the independent financial-governance product engine in the
 Decision Engine suite. It combines a FOCUS-normalised cost model, deterministic
 Policy-as-Code gates, governed workflows, and its own D1 audit trail
-(`basyrix-finops-audit`).
+(`basyrix-finops`).
 
 The product does not aim to replace AWS Cost Explorer, Azure Cost Management,
 GCP Billing, or native recommendation engines. Those systems produce billing,

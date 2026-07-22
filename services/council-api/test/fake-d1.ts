@@ -41,9 +41,11 @@ class FakeStatement {
       return { success: true };
     }
 
-    if (/^INSERT INTO workspaces/i.test(sql)) {
+    if (/^INSERT (OR IGNORE )?INTO workspaces/i.test(sql)) {
       const [workspace_id, ts, updated_at, data] = this.binds as [string, string, string, string];
-      this.db.workspaces.push({ workspace_id, ts, updated_at, data });
+      const isIgnore = /^INSERT OR IGNORE/i.test(sql);
+      const exists = this.db.workspaces.some((w) => w.workspace_id === workspace_id);
+      if (!(isIgnore && exists)) this.db.workspaces.push({ workspace_id, ts, updated_at, data });
       return { success: true };
     }
 

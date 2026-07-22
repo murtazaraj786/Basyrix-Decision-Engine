@@ -38,19 +38,27 @@ query
      never an LLM's self-reported confidence
   -> a distinct chairman role synthesizes a final answer + rationale
      from every response and ranking
+  -> every member independently re-verifies the chairman's synthesis
+     against the original responses (fact-check pass, not a rubber stamp);
+     verification_score is computed from actual verdicts the same way
+     consensus_score is — never self-reported
   -> governance.council.auto_publish_v1 gates whether the synthesis is
-     authorized to be treated as auto-approved (consensus_score >= 0.7),
-     fail-closed on an unresolved/incomparable score
-  -> the full record (every response, every ranking, the synthesis, the
-     gate decision) is audited to D1 (basyrix-council-audit)
+     authorized to be treated as auto-approved (consensus_score >= 0.7
+     AND verification_score >= 0.7), fail-closed on either being
+     unresolved/incomparable
+  -> the full record (every response, ranking, the synthesis, every
+     verification, the gate decision) is audited to D1
+     (basyrix-council-audit)
 ```
 
 Every stage requires a non-empty `rationale` — a member's or the
 chairman's response that doesn't parse as `{answer, rationale}` (or
-`{ranked_labels, rationale}`, or `{final_answer, rationale}`) is recorded as
-**errored**, not silently dropped or treated as a valid abstention. This
-mirrors the Fabric DSL's "no silent LLM decisions" invariant exactly, applied
-to a different execution shape.
+`{ranked_labels, rationale}`, or `{final_answer, rationale}`, or
+`{verified, issues, rationale}`) is recorded as **errored**, not silently
+dropped or treated as a valid abstention (a malformed verification counts
+as `verified: false`, dragging the score down rather than being excluded
+from it). This mirrors the Fabric DSL's "no silent LLM decisions" invariant
+exactly, applied to a different execution shape.
 
 ## Where this deliberately diverges from the two reference projects
 
@@ -59,10 +67,11 @@ to a different execution shape.
 | Consensus signal | none — the chairman just decides | n/a | computed from real ranking agreement, distinct from the chairman's own text |
 | Authorization before consequence | none — chairman's answer is the answer | approvals exist but are workflow-level, not deliberation-level | a real fail-closed policy gate (`governance.council.auto_publish_v1`) sits between synthesis and "this is authorized to act on" |
 | Audit trail | local JSON file per conversation | n/a | D1-backed deliberation record — every response, ranking, and synthesis, queryable by session id |
-| Model access | OpenRouter only | n/a | `workers_ai` / `self_hosted` / `azure_foundry` / `openrouter` — same 4-provider abstraction as the other 5 engines, plus `openrouter` specifically to match llm-council's cross-vendor flexibility |
+| Model access | OpenRouter only | n/a | 6 providers — native `anthropic` and `openai`, plus `workers_ai` / `self_hosted` / `azure_foundry` / `openrouter` (for whichever model isn't worth a dedicated integration) — and a key can be supplied per-request (BYOK), not just via this deployment's own `wrangler secret` |
+| Verification | none — the chairman's synthesis is trusted as-is | n/a | a mandatory 4th stage: every member independently fact-checks the synthesis against the original responses before anything is eligible to be marked authorized |
 | Task planning | n/a | single model breaks a goal into tasks | the council (deliberation, not one model) breaks a goal into tasks |
 | Runtime | local FastAPI + React, one process | Go daemon + TypeScript apps, local-first | a Cloudflare Worker, same deployment shape as the other 5 engines |
-| Collaboration surface | none (Q&A only) | full GUI, app ecosystem, real-time multi-device | backend data model + API only — no GUI, no real-time push (see Not yet implemented) |
+| Collaboration surface | none (Q&A only) | full GUI, app ecosystem, real-time multi-device | `app/council.html` — one shared "main" workspace everyone lands in by default, plus deliberation; no real-time push yet (see Not yet implemented) |
 
 ## Why this isn't `engine.ts` again
 
@@ -99,22 +108,70 @@ alone. Refining it (e.g. full Kendall tau / Spearman correlation across the
 whole ranking, not just the top pick) is open roadmap work, not a
 correctness gap in what's shipped.
 
+## The shared workspace
+
+`GET /workspaces/main` is get-or-create on a well-known id (`"main"`,
+not a random UUID) — anyone hitting it lands in the same workspace with no
+out-of-band coordination, which is the point: "one workspace where we can
+all collaborate," not one private workspace per browser tab. Regular
+`POST /workspaces` (random id) still exists for anyone who wants an isolated
+scratch workspace instead.
+
+## Bring-your-own-key (BYOK)
+
+`POST /council/deliberate` and `POST /workspaces/:id/decompose` both accept
+an optional `api_keys: { anthropic, openai, openrouter }` field. When
+present, it overlays onto this deployment's own env for that call only —
+`withApiKeyOverrides()` in `index.ts` builds a shallow-merged env object
+that `runCouncil`/`decomposeGoal` never distinguish from a real `wrangler
+secret`. Nothing from `api_keys` is ever written to D1 or logged; only the
+resulting `DeliberationRecord` (members/responses/rankings/synthesis/
+verifications) persists. `app/council.html`'s Settings panel is the
+reference client: it stores keys in the browser's `localStorage` only and
+sends them with each request — this is how someone brings their own Claude
+or OpenAI key without an admin having to run `wrangler secret put` on the
+shared deployment.
+
 ## Testing
 
 TDD throughout, plain Vitest + a service-specific `test/fake-d1.ts` (two
 tables: `council_sessions` append-only, `workspaces` mutable) — same
 conventions as the other five engines, scoped to this service's own schema.
-48 tests across `policy.test.ts`, `reasoners.test.ts`, `council.test.ts`,
-`workspace.test.ts`, and `index.test.ts` (HTTP layer via `app.request()`).
+`policy.test.ts`, `reasoners.test.ts`, `council.test.ts`, `workspace.test.ts`,
+and `index.test.ts` (HTTP layer via `app.request()`) — 64 tests as of the
+verification-stage/BYOK/shared-workspace addition (2026-07-22), up from the
+original 48.
+
+## Frontend
+
+`app/council.html` — vanilla JS, no build step, same pattern as
+`app/index.html`/`app/automation.html`. Left column is the shared
+workspace (tasks, context, add-your-own-note/task); center is the
+deliberation composer ("Ask the Council" for a standalone question,
+"Turn into tasks" to run `decomposeGoal` and land tasks straight in the
+shared workspace) plus the full result trace (responses, rankings,
+synthesis, verification, consensus/verification score gauges, gate
+decision); right column is council composition (add/remove members, pick
+each one's provider + model, pick the chairman) and the Settings modal for
+BYOK keys. Wired to the live `basyrix-council-api` Worker via
+`app/functions/[[path]].ts` (a second service binding, `COUNCIL_API`,
+alongside the existing `SECOPS_API` one) — `/council/*` and `/workspaces/*`
+route to it, same same-origin/no-CORS proxy pattern the other two pages
+already use for `secops-api`. Playwright smoke tests in
+`app/test/council.spec.ts`.
 
 ## Roadmap (not yet built)
 
-- Live-verified multi-vendor deliberation via `openrouter` in production
-  (implemented and tested in mock mode only so far).
-- Any frontend — no canvas, no chat UI, no proxy from `app/`/`appv0/` yet.
+- Live-verified multi-vendor deliberation in production against real
+  provider credentials (implemented and tested in mock mode + against
+  mocked HTTP responses only so far — no session in this repo has run it
+  against a live Anthropic/OpenAI/OpenRouter account).
 - Tutti's fuller surface: app ecosystem, real-time push, multi-device/
-  multi-user tier.
-- A richer consensus metric than top-pick agreement.
+  multi-user presence (the shared workspace exists; live collaboration
+  while multiple people have it open at once does not — every client polls
+  on its own action, there's no push/websocket layer).
+- A richer consensus/verification metric than top-pick agreement /
+  verified-fraction.
 - Wiring a council deliberation as a `reason`-equivalent *inside* a Fabric DSL
   workflow in one of the other five engines (e.g. a SecOps triage step that
   deliberates instead of asking one model) — architecturally straightforward

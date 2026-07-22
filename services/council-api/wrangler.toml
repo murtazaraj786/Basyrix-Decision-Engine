@@ -5,8 +5,8 @@ compatibility_flags = ["nodejs_compat"]
 
 [[d1_databases]]
 binding = "COUNCIL_DB"
-database_name = "basyrix-council-audit"
-database_id = "3a68fb0a-8cf4-40e0-b385-b6678a636284"
+database_name = "basyrix-council"
+database_id = "f03819fd-524d-4631-a30d-3de6d41547b7"
 
 [ai]
 binding = "AI"
@@ -21,5 +21,12 @@ BASYRIX_REASONER_MODE = "auto"
 #   AZURE_FOUNDRY_ENDPOINT, AZURE_FOUNDRY_API_KEY   — azure_foundry provider
 #   AZURE_FOUNDRY_API_VERSION                       — optional, defaults to 2024-05-01-preview
 #   OPENROUTER_API_KEY                              — openrouter provider (lets a council mix models
-#                                                      across vendors in one deliberation, matching
-#                                                      llm-council's model flexibility)
+#                                                      across vendors in one deliberation)
+#   ANTHROPIC_API_KEY                               — anthropic provider (native Messages API)
+#   OPENAI_API_KEY                                  — openai provider (native chat/completions)
+#
+# Any of the above can also be supplied per-request instead of (or as well as) a deployment-wide
+# secret: POST /council/deliberate and /workspaces/:id/decompose accept a body field
+# `api_keys: { anthropic, openai, openrouter }` that overlays onto env for that call only — never
+# written to D1, never logged. This is how council.html's own Settings panel lets someone bring
+# their own key straight from the browser without an admin having to run `wrangler secret put`.

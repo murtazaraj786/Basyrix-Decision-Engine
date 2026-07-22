@@ -3,7 +3,7 @@ import type { Control, Policy, ReasonerConfig, WorkflowDocument } from "./engine
 // Empty scaffold: no AI Ops policy, control, or workflow content has been
 // defined anywhere in the Basyrix platform yet. The compiler/gate/audit
 // machinery in engine.ts is fully functional against this engine's own D1
-// database (basyrix-aiops-audit) as soon as real content is added here.
+// database (basyrix-aiops) as soon as real content is added here.
 export const POLICIES: Record<string, Policy> = {};
 export const CONTROLS: Record<string, Control> = {};
 export const WORKFLOW_DOCUMENTS: WorkflowDocument[] = [];

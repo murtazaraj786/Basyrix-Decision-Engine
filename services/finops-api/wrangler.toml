@@ -5,8 +5,8 @@ compatibility_flags = ["nodejs_compat"]
 
 [[d1_databases]]
 binding = "AUDIT_DB"
-database_name = "basyrix-finops-audit"
-database_id = "8308196a-e841-4fd9-90ab-e99e1e48d8c6"
+database_name = "basyrix-finops"
+database_id = "83e211ff-2452-486f-970c-5eef05d19716"
 
 [ai]
 binding = "AI"

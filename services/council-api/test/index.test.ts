@@ -47,6 +47,39 @@ describe("POST /council/deliberate", () => {
     );
     expect(res.status).toBe(400);
   });
+
+  it("includes the verification stage in the returned record", async () => {
+    const db = new FakeD1();
+    const res = await app.request(
+      "/council/deliberate",
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ query: "test query", members: MEMBERS, chairman: CHAIRMAN }) },
+      TEST_ENV(db)
+    );
+    const body = await res.json();
+    expect(body.verifications).toHaveLength(2);
+    expect(typeof body.verification_score).toBe("number");
+  });
+
+  it("accepts per-request api_keys without persisting them into the session record", async () => {
+    const db = new FakeD1();
+    const res = await app.request(
+      "/council/deliberate",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          query: "test query",
+          members: MEMBERS,
+          chairman: CHAIRMAN,
+          api_keys: { anthropic: "sk-test-should-not-be-stored" },
+        }),
+      },
+      TEST_ENV(db)
+    );
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(JSON.stringify(body)).not.toContain("sk-test-should-not-be-stored");
+  });
 });
 
 describe("GET /council/sessions/:id", () => {
@@ -67,6 +100,25 @@ describe("GET /council/sessions/:id", () => {
   it("404s for an unknown session id", async () => {
     const res = await app.request("/council/sessions/does-not-exist", {}, TEST_ENV(new FakeD1()));
     expect(res.status).toBe(404);
+  });
+});
+
+describe("GET /workspaces/main", () => {
+  it("creates the shared workspace on first access and returns the same one thereafter", async () => {
+    const db = new FakeD1();
+    const first = await app.request("/workspaces/main", {}, TEST_ENV(db));
+    expect(first.status).toBe(200);
+    const firstBody = await first.json();
+    expect(firstBody.workspace_id).toBe("main");
+
+    await app.request(
+      "/workspaces/main/tasks",
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title: "shared task" }) },
+      TEST_ENV(db)
+    );
+    const second = await app.request("/workspaces/main", {}, TEST_ENV(db));
+    const secondBody = await second.json();
+    expect(secondBody.tasks).toHaveLength(1);
   });
 });
 

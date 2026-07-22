@@ -30,9 +30,9 @@ where this deliberately diverges from both reference projects.
   still runs, still synthesizes, still gets audited — it just isn't
   authorized to trigger anything downstream automatically. Fails closed on an
   unresolved/incomparable score, exactly like every other Basyrix gate.
-- **Every response, ranking, and the synthesis are audited to D1**
-  (`basyrix-council-audit`) as one deliberation record — not a local JSON
-  file (llm-council's approach) and not ephemeral chat history.
+- **Every response, ranking, verification, and the synthesis are audited to
+  D1** (`basyrix-council`) as one deliberation record — not a local JSON file
+  (llm-council's approach) and not ephemeral chat history.
 - **Goal decomposition is deliberated, not single-model.** Tutti's "goal to
   tasks" feature exists here as `POST /workspaces/:id/decompose`, but the
   breakdown comes from a full council deliberation, not one model's guess.
@@ -43,33 +43,52 @@ where this deliberately diverges from both reference projects.
 GET  /health
 GET  /policies
 
-POST /council/deliberate           { query, members?, chairman?, gate_policy_ref? }
+POST /council/deliberate           { query, members?, chairman?, gate_policy_ref?, api_keys? }
 GET  /council/sessions/:id
 
 POST /workspaces                   { name, participants? }
+GET  /workspaces/main               get-or-create the shared workspace (well-known id "main")
 GET  /workspaces/:id
 POST /workspaces/:id/context       { type, content, added_by }
 POST /workspaces/:id/tasks         { title, assigned_to? }
 PATCH /workspaces/:id/tasks/:taskId { status?, assigned_to? }
-POST /workspaces/:id/decompose     { goal, members?, chairman? }
+POST /workspaces/:id/decompose     { goal, members?, chairman?, api_keys? }
 ```
 
 `members`/`chairman` default to `DEFAULT_MEMBERS`/`DEFAULT_CHAIRMAN` in
 `src/data.ts` (three `workers_ai` members) if omitted — a real deployment
-should pass real, distinct members, ideally across providers via the
-`openrouter` provider (see below), the same way llm-council mixes vendors.
+should pass real, distinct members across providers, the same way
+llm-council mixes vendors.
+
+`api_keys: { anthropic?, openai?, openrouter? }` on the two deliberation
+routes lets a caller bring its own key for that single request instead of
+relying on this deployment's own `wrangler secret` values — see "Providers"
+below. Never persisted: the D1 record only ever stores the resulting
+`members`/`responses`/`rankings`/`synthesis`/`verifications`, never the keys
+used to produce them.
+
+A deliberation record now also includes `verifications` and
+`verification_score` — a fourth, independent fact-checking stage after the
+chairman's synthesis (see "What makes this a Basyrix product" above). The
+seed `governance.council.auto_publish_v1` policy requires both
+`consensus_score >= 0.7` **and** `verification_score >= 0.7`.
 
 ## Providers
 
 Reuses the multi-provider reasoner pattern from the other five engines
-(`workers_ai` / `self_hosted` / `azure_foundry`), plus a fourth,
-council-specific provider: **`openrouter`**. OpenRouter is what actually
-makes a "council" meaningful — one API key, many vendors' models — matching
-llm-council's own design rather than Basyrix's other engines, which only ever
-talk to one configured vendor at a time. Requires `OPENROUTER_API_KEY` as a
-secret (`wrangler secret put OPENROUTER_API_KEY`); with no live provider
-configured, `BASYRIX_REASONER_MODE=auto` falls back to a deterministic mock
-reasoner, same as every other engine.
+(`workers_ai` / `self_hosted` / `azure_foundry`), plus two native integrations
+and a catch-all:
+
+- **`anthropic`** — calls the Messages API directly (`ANTHROPIC_API_KEY`).
+- **`openai`** — calls `chat/completions` directly (`OPENAI_API_KEY`).
+- **`openrouter`** — one API key, many vendors' models, for whichever
+  provider isn't worth a dedicated integration (`OPENROUTER_API_KEY`).
+
+Each key can be set as a deployment-wide `wrangler secret`, or supplied
+per-request via `api_keys` on `/council/deliberate` and
+`/workspaces/:id/decompose` (BYOK — see API above). With no live provider
+configured either way, `BASYRIX_REASONER_MODE=auto` falls back to a
+deterministic mock reasoner, same as every other engine.
 
 ## Independent runtime
 

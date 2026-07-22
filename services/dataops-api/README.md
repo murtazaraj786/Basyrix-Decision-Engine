@@ -8,7 +8,7 @@ here is a deliberate duplicate of the same file in `secops-api/`,
 
 ## D1 database
 
-`basyrix-dataops-audit` — created fresh as part of the split into independent
+`basyrix-dataops` — created fresh as part of the split into independent
 engines (previously, DataOps's audit records would have shared the single
 `basyrix-audit` database with every other engine on the pre-split monolith).
 

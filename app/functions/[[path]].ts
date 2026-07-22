@@ -5,20 +5,36 @@
  * work either: Cloudflare Pages' default 404 handling serves index.html with
  * a 200 for unmatched paths (single-page-app style), so an unmatched /health
  * would look "found" and never reach the Worker below. Route by an explicit
- * allowlist of the Decision Engine's real API paths instead -- everything
- * else falls through to context.next() for normal static/SPA-fallback
- * handling. Forwarded to the secops-api Worker over a service binding -- no
- * public URL, no CORS, same-origin from the browser's point of view.
+ * allowlist of real API paths per backend instead -- everything else falls
+ * through to context.next() for normal static/SPA-fallback handling. Forwarded
+ * over service bindings -- no public URL, no CORS, same-origin from the
+ * browser's point of view.
+ *
+ * secops-api, council-api, and automations-api are three independent Workers,
+ * each with their own /health route; only automations-api's is reachable
+ * through this proxy (under /automations/*) since the prefix lists below
+ * don't overlap otherwise -- hit each Worker's own
+ * basyrix-<service>.<subdomain>.workers.dev URL directly for an
+ * out-of-band health check on the other two.
  */
 interface Env {
   SECOPS_API: Fetcher;
+  COUNCIL_API: Fetcher;
+  AUTOMATIONS_API: Fetcher;
 }
 
-const API_PATH_PREFIXES = ["/runs", "/workflows", "/compliance", "/policies", "/decisions", "/audit", "/health", "/reasoners"];
+const SECOPS_PATH_PREFIXES = ["/runs", "/workflows", "/compliance", "/policies", "/decisions", "/audit", "/health", "/reasoners"];
+const COUNCIL_PATH_PREFIXES = ["/council", "/workspaces"];
+const AUTOMATIONS_PATH_PREFIXES = ["/automations"];
+
+function matchesPrefix(pathname: string, prefixes: string[]): boolean {
+  return prefixes.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
+}
 
 export const onRequest: PagesFunction<Env> = async (context) => {
   const { pathname } = new URL(context.request.url);
-  const isApiRequest = API_PATH_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
-  if (!isApiRequest) return context.next();
-  return context.env.SECOPS_API.fetch(context.request);
+  if (matchesPrefix(pathname, COUNCIL_PATH_PREFIXES)) return context.env.COUNCIL_API.fetch(context.request);
+  if (matchesPrefix(pathname, AUTOMATIONS_PATH_PREFIXES)) return context.env.AUTOMATIONS_API.fetch(context.request);
+  if (matchesPrefix(pathname, SECOPS_PATH_PREFIXES)) return context.env.SECOPS_API.fetch(context.request);
+  return context.next();
 };

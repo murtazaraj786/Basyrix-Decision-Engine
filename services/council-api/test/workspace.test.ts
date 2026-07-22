@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   createWorkspace,
   getWorkspace,
+  getOrCreateMainWorkspace,
+  MAIN_WORKSPACE_ID,
   addContext,
   addTask,
   updateTask,
@@ -32,6 +34,23 @@ describe("workspace — CRUD", () => {
   it("returns null for an unknown workspace id", async () => {
     const db = new FakeD1();
     expect(await getWorkspace(db as unknown as D1Database, "nope")).toBeNull();
+  });
+});
+
+describe("workspace — the shared 'main' workspace", () => {
+  it("creates it on first access with the well-known id", async () => {
+    const db = new FakeD1();
+    const ws = await getOrCreateMainWorkspace(db as unknown as D1Database);
+    expect(ws.workspace_id).toBe(MAIN_WORKSPACE_ID);
+  });
+
+  it("returns the same workspace on repeated access instead of recreating it", async () => {
+    const db = new FakeD1();
+    const first = await getOrCreateMainWorkspace(db as unknown as D1Database);
+    await addTask(db as unknown as D1Database, first.workspace_id, { title: "already here" });
+    const second = await getOrCreateMainWorkspace(db as unknown as D1Database);
+    expect(second.workspace_id).toBe(MAIN_WORKSPACE_ID);
+    expect(second.tasks).toHaveLength(1);
   });
 });
 

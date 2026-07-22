@@ -9,7 +9,7 @@ deliberate duplicate of the same file in `secops-api/`, `dataops-api/`,
 
 ## D1 database
 
-`basyrix-govops-audit` — created fresh as part of the split into independent
+`basyrix-govops` — created fresh as part of the split into independent
 engines.
 
 ## Recovery + gap-fill note

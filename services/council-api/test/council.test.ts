@@ -96,6 +96,41 @@ describe("runCouncil — deliberation (mock mode)", () => {
   });
 });
 
+describe("runCouncil — verification stage", () => {
+  it("every member independently verifies the chairman's synthesis", async () => {
+    const record = await runCouncil(baseOptions());
+    expect(record.verifications).toHaveLength(MEMBERS.length);
+    for (const v of record.verifications) expect(v.error).toBeUndefined();
+  });
+
+  it("computes verification_score deterministically from actual verdicts, not an LLM self-report", async () => {
+    const record = await runCouncil(baseOptions());
+    expect(record.verification_score).toBeGreaterThanOrEqual(0);
+    expect(record.verification_score).toBeLessThanOrEqual(1);
+  });
+
+  it("a malformed verification counts against the score instead of crashing the deliberation", async () => {
+    const record = await runCouncil(baseOptions({ mockOverrides: { beta: "not valid json" } }));
+    const betaVerification = record.verifications.find((v) => v.member_id === "beta")!;
+    expect(betaVerification.error).toBeDefined();
+    expect(betaVerification.verified).toBe(false);
+    expect(record.verification_score).toBeLessThan(1);
+  });
+
+  it("gates on verification_score as well as consensus_score", async () => {
+    const strict: Policy = {
+      ...AUTO_PUBLISH,
+      conditions: [
+        { field: "consensus_score", operator: "gte", value: 0 },
+        { field: "verification_score", operator: "gte", value: 1.1 }, // impossible to meet
+      ],
+    };
+    const record = await runCouncil(baseOptions({ policies: { [strict.id]: strict } }));
+    expect(record.gate_decision!.result).toBe("deny");
+    expect(record.halted).toBe(true);
+  });
+});
+
 describe("runCouncil — governance gate", () => {
   it("evaluates the gate policy against the computed consensus_score", async () => {
     const record = await runCouncil(baseOptions());

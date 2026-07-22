@@ -6,8 +6,11 @@ export const POLICIES: Record<string, Policy> = {
     id: "governance.council.auto_publish_v1",
     version: "1.0",
     description:
-      "Authorizes treating a council's synthesized answer as auto-approved only when the council's own peer rankings agreed on a top response. Below the threshold, the synthesis is still produced and audited, but is not authorized to trigger any downstream action automatically.",
-    conditions: [{ field: "consensus_score", operator: "gte", value: 0.7 }],
+      "Authorizes treating a council's synthesized answer as auto-approved only when the council's own peer rankings agreed on a top response AND an independent verification pass found no issues. Below either threshold, the synthesis is still produced and audited, but is not authorized to trigger any downstream action automatically.",
+    conditions: [
+      { field: "consensus_score", operator: "gte", value: 0.7 },
+      { field: "verification_score", operator: "gte", value: 0.7 },
+    ],
     effect: "allow",
     owner: "Head of Governance",
     review_cycle: "quarterly",

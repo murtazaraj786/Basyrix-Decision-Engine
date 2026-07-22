@@ -62,4 +62,25 @@ test.describe("automation.html — Hyper-Automation designer", () => {
     const runLog = page.locator("#run-log");
     await expect(runLog).toContainText("Compiling against the live Decision Engine", { timeout: 5000 });
   });
+
+  // This static-file test server has no automations-api backend behind it (that only exists via
+  // functions/[[path]].ts -> AUTOMATIONS_API in a real Pages deploy), so both of these surface a
+  // failure rather than silently succeeding or hanging.
+  test("Workflows opens the library and surfaces the failure without a backend", async ({ page }) => {
+    await page.goto("/automation.html");
+    await page.getByRole("button", { name: "Workflows" }).click();
+    await expect(page.locator("#modal")).toBeVisible();
+    await expect(page.locator("#modal-body")).toContainText(/automations library/i, { timeout: 5000 });
+  });
+
+  test("Save attempts to persist the workflow and surfaces the failure without a backend", async ({ page }) => {
+    await page.goto("/automation.html");
+    let alertMessage = "";
+    page.once("dialog", async (dialog) => {
+      alertMessage = dialog.message();
+      await dialog.accept();
+    });
+    await page.locator("#save-btn").click();
+    await expect.poll(() => alertMessage).toContain("Could not save this workflow");
+  });
 });

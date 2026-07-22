@@ -2,7 +2,7 @@
 
 AI Ops's independent slice of the Decision Engine. Fully functional DSL
 compiler, fail-closed gate evaluator, and D1-backed audit trail (own
-database: `basyrix-aiops-audit`) — currently running with **zero seeded
+database: `basyrix-aiops`) — currently running with **zero seeded
 policies, controls, or workflows**.
 
 This is a deliberate empty scaffold, not an oversight: no AI Ops policy or

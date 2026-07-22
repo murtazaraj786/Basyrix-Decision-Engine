@@ -96,6 +96,34 @@ export async function getWorkspace(db: D1Database, workspaceId: string): Promise
   return loadRaw(db, workspaceId);
 }
 
+/** The one shared workspace every caller collaborates in by default — a well-known id instead of a random
+ * UUID, so anyone hitting GET /workspaces/main lands in the same place with no out-of-band coordination. */
+export const MAIN_WORKSPACE_ID = "main";
+
+export async function getOrCreateMainWorkspace(db: D1Database): Promise<Workspace> {
+  const existing = await loadRaw(db, MAIN_WORKSPACE_ID);
+  if (existing) return existing;
+  await ensureSchema(db);
+  const now = new Date().toISOString();
+  const ws: Workspace = {
+    workspace_id: MAIN_WORKSPACE_ID,
+    name: "Basyrix Council — Shared Workspace",
+    participants: [],
+    context: [],
+    tasks: [],
+    created_at: now,
+    updated_at: now,
+  };
+  // OR IGNORE: two concurrent first-callers can both race past the `existing` check above; the
+  // loser's insert is a no-op rather than a primary-key error, and the re-fetch below returns
+  // whichever row actually won.
+  await db
+    .prepare("INSERT OR IGNORE INTO workspaces (workspace_id, ts, updated_at, data) VALUES (?, ?, ?, ?)")
+    .bind(ws.workspace_id, now, now, JSON.stringify(ws))
+    .run();
+  return (await loadRaw(db, MAIN_WORKSPACE_ID))!;
+}
+
 export async function addContext(
   db: D1Database,
   workspaceId: string,

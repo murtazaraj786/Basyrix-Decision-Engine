@@ -7,3 +7,15 @@ pages_build_output_dir = "."
 [[services]]
 binding = "SECOPS_API"
 service = "basyrix-secops-api"
+
+# Lets app/functions/[[path]].ts forward /council/* and /workspaces/* straight to the
+# deployed council-api Worker, for council.html.
+[[services]]
+binding = "COUNCIL_API"
+service = "basyrix-council-api"
+
+# Lets app/functions/[[path]].ts forward /automations/* straight to the deployed
+# automations-api Worker, for automation.html's saved-workflow library.
+[[services]]
+binding = "AUTOMATIONS_API"
+service = "basyrix-automations-api"

@@ -373,7 +373,11 @@ As of 2026-07-22:
 - `app/automation.html` is live and wired to the real SecOps Worker through a Pages Function service binding.
 - `appv0/` is live and wired to the SecOps Worker.
 - all five engine Workers are deployed.
-- Worker deployment CI exists for all five engines.
+- Worker deployment CI exists for all five engines, plus `council-api` and `automations-api`.
+- `app/council.html` (shared workspace + council deliberation) and `automation.html`'s new
+  Workflows/Save controls (backed by `automations-api`) were built and pushed this session —
+  their live status must be freshly curl-verified, not assumed from CI green, per this repo's
+  own "verify live, don't guess" convention.
 - SOC Monitor deployment status is unconfirmed.
 - Sandbox deployment status is unconfirmed.
 - the SOC Monitor to Decision Engine policy/audit bridge is incomplete.
@@ -420,10 +424,15 @@ Do not claim SOC Monitor or Sandbox are production-live without fresh verificati
 
 ## CI and testing
 
-- `.github/workflows/ci.yml` covers polyglot starters, frontend Playwright tests, and a five-engine matrix.
-- `.github/workflows/deploy-workers.yml` deploys all five engine Workers.
+- `.github/workflows/ci.yml` covers polyglot starters, frontend Playwright tests, and a
+  seven-service matrix (five DSL engines + `council-api` + `automations-api`).
+- `.github/workflows/deploy-workers.yml` deploys all seven Workers.
+- `.github/workflows/deploy-cloudflare.yml` deploys `app/`, `appv0/`, and `website/`.
 - engine behaviour is test-first.
-- the five engines have HTTP route and engine tests.
+- the five DSL engines have HTTP route and engine tests; `council-api` (64 tests) and
+  `automations-api` (22 tests) have their own HTTP-layer + logic tests via the same
+  hand-rolled fake-D1 pattern.
+- `app/` has Playwright smoke tests for `index.html`, `automation.html`, and `council.html`.
 - SOC Monitor and Sandbox still need dedicated CI and deployment verification.
 
 ## FinOps state
@@ -438,12 +447,31 @@ Direct cloud authentication, scheduled ingestion, storage manifests, BigQuery ex
 
 `services/council-api/` is a sixth service: multi-model deliberation (the
 [llm-council](https://github.com/karpathy/llm-council) pattern — independent
-responses, anonymized peer ranking, chairman synthesis) combined with a
-shared workspace (the [Tutti](https://github.com/tutti-os/tutti) pattern —
-shared context and tasks across participants), gated by a fail-closed policy
-(`governance.council.auto_publish_v1`) on a `consensus_score` computed from
-actual ranking agreement, not an LLM's self-report. Full design writeup:
-`llmcouncil.md`. API and local dev: `services/council-api/README.md`.
+responses, anonymized peer ranking, chairman synthesis), a fourth
+independent-verification stage (every member fact-checks the synthesis
+before anything counts as authorized), and a shared workspace (the
+[Tutti](https://github.com/tutti-os/tutti) pattern — shared context and
+tasks across participants, landed by default in one well-known "main"
+workspace so multiple people/sessions collaborate in the same place with no
+coordination). Gated by a fail-closed policy
+(`governance.council.auto_publish_v1`) requiring both `consensus_score >= 0.7`
+and `verification_score >= 0.7`, both computed from actual agreement/verdicts,
+never an LLM's self-report. Full design writeup: `llmcouncil.md`. API and
+local dev: `services/council-api/README.md`.
+
+Providers: `workers_ai` / `self_hosted` / `azure_foundry` / `openrouter`,
+plus native `anthropic` and `openai` integrations. Any of the three
+API-key-based providers can be supplied **per-request** (`api_keys` on the
+deliberate/decompose routes) instead of a deployment-wide `wrangler secret` —
+BYOK, never persisted server-side.
+
+Frontend: `app/council.html` — shared workspace panel (tasks/context),
+deliberation composer ("Ask the Council" / "Turn into tasks"), full result
+trace (responses/rankings/synthesis/verification/scores/gate decision),
+council composition (add/remove members, per-member provider+model, pick
+chairman), and a Settings modal for BYOK keys (stored in the browser's
+`localStorage` only). Wired via `app/functions/[[path]].ts`'s `COUNCIL_API`
+service binding (`/council/*`, `/workspaces/*`).
 
 Built at the user's direct, explicit request in the same session that
 produced this document's MVP 1 rewrite — the two aren't reconciled with each
@@ -451,14 +479,53 @@ other. **This reads as exactly the kind of "standalone broad AI Ops product"
 the MVP 1 non-goals list above says not to build right now.** Flagging this
 tension rather than quietly resolving it either way:
 
-- Implemented, TDD'd (48 tests, own `test/fake-d1.ts`), typecheck clean,
-  added to `ci.yml`'s matrix and `deploy-workers.yml`'s matrix.
-- **Not deployed, not proxied from any frontend, not part of any MVP 1
-  golden path.** Doesn't touch `secops-api` or any MVP 1 file.
+- Implemented, TDD'd (64 backend tests + 6 Playwright UI tests), typecheck
+  clean, added to `ci.yml`'s matrix and `deploy-workers.yml`'s matrix, and
+  (as of this same session) has a real frontend proxied from `app/`.
+- **Not yet confirmed live** as of the point this section was last edited —
+  see "Current live-state summary" for whether that's since been verified.
+  Doesn't touch `secops-api` or any MVP 1 file.
 - Whether this ships as a real Basyrix product, stays a personal tool, gets
   paused until after the SecOps launch, or gets reconciled into the MVP 1
   scope some other way is an open decision for whoever owns that call next —
   it was not decided as part of building it.
+
+## Automations persistence — built 2026-07-22
+
+`services/automations-api/` is a seventh service: a plain CRUD persistence
+layer for `app/automation.html`'s designer. Before this, a workflow built in
+the canvas lived only in browser memory — a refresh lost it, and there was
+no history of what a past run actually did. This service adds:
+
+- `GET/POST /automations`, `GET/PUT/DELETE /automations/:id` — save, load,
+  rename, and delete named workflow definitions (stored opaquely; this
+  service has no opinion on what a valid Fabric DSL workflow looks like —
+  `secops-api`'s `/workflows/compile` still owns that validation).
+- `POST/GET /automations/:id/runs` — a one-line summary logged after each
+  live `Simulate` run (fire-and-forget from the frontend; a logging failure
+  never blocks or fails the run itself).
+
+Does **not** duplicate `engine.ts` and does **not** compile or execute
+anything — same reasoning as `council-api` not force-fitting the Fabric DSL
+shape (see `llmcouncil.md`). D1: `basyrix-automations`. Frontend: three new
+controls in `app/automation.html` (**Workflows**, **Save**, automatic run
+logging), wired via the same `[[path]].ts` proxy's new `AUTOMATIONS_API`
+binding. TDD'd (22 tests), typecheck clean, added to `ci.yml`'s matrix and
+`deploy-workers.yml`'s matrix. Not yet confirmed live as of this section's
+last edit — see "Current live-state summary".
+
+## D1 database naming (renamed 2026-07-22)
+
+Every engine's D1 database dropped the `-audit` suffix (`basyrix-secops`,
+`basyrix-dataops`, `basyrix-govops`, `basyrix-aiops`, `basyrix-finops`,
+`basyrix-council`, `basyrix-automations`) — a plain delete-and-recreate,
+since every one of them was still empty (0 tables) at the time, so nothing
+migrated. In the same pass, `secops-api` was split off `basyrix-audit`, the
+database it had been accidentally sharing with `legacy-monolith-api` since
+before the per-engine naming convention existed (also empty, so no data was
+at risk in decoupling them). `legacy-monolith-api` still uses `basyrix-audit`
+unchanged — it's still what serves `basyrix.com` live, so that binding was
+deliberately left alone.
 
 ## Related repositories
 

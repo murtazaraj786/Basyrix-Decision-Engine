@@ -154,6 +154,13 @@ html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--text);fon
 .type-opt{display:flex;align-items:center;gap:9px;padding:9px;border-radius:7px;cursor:pointer;border:1.5px solid var(--border);background:var(--surface);transition:all .12s}
 .type-opt:hover{border-color:var(--cyan);background:var(--surface3)}
 .type-opt.sel{border-color:var(--cyan);background:#00D9FF09}
+.wf-row{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:7px;border:1px solid var(--border);margin-bottom:6px}
+.wf-row-info{flex:1;min-width:0}
+.wf-row-name{font-size:12.5px;font-weight:600;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wf-row-meta{font-size:10px;color:var(--muted);margin-top:1px}
+.wf-row-acts{display:flex;gap:4px;flex-shrink:0}
+.wf-empty{padding:20px;text-align:center;color:var(--muted);font-size:12px}
+.wf-banner{padding:8px 12px;border-radius:6px;font-size:11px;margin-bottom:10px;background:#EF444414;color:#FCA5A5;border:1px solid #EF444433}
 
 ::-webkit-scrollbar{width:5px;height:5px}
 ::-webkit-scrollbar-track{background:transparent}
@@ -178,8 +185,11 @@ html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--text);fon
     <div class="sdot sdot-idle" id="sdot"></div>
   </div>
   <a class="nav-link" href="index.html">← Decision Engine</a>
+  <a class="nav-link" href="council.html">Council</a>
   <div class="hdr-actions">
     <button class="btn btn-ghost" onclick="loadExample()">Load Example</button>
+    <button class="btn btn-ghost" onclick="openLibrary()">Workflows</button>
+    <button class="btn btn-ghost" onclick="saveCurrent()" id="save-btn">Save</button>
     <button class="btn btn-ghost" onclick="doExport()">Export JSON</button>
     <button class="btn btn-ghost" onclick="doImport()">Import</button>
     <button class="btn btn-violet" id="sim-btn" onclick="simulate()">&#9654; Simulate</button>
@@ -346,6 +356,7 @@ const S = {
   running: false,
   log: [],
   triggerPayload: '{}',
+  savedId: null, // set once this canvas has been saved to (or loaded from) the automations-api library
 };
 
 function uid() { return 'step-' + Math.random().toString(36).slice(2,9); }
@@ -672,6 +683,8 @@ let _mAfter = null, _mBranch = null;
 function showModal(afterId, branchInfo) {
   _mAfter = afterId; _mBranch = branchInfo || null;
   let selType = null;
+  document.getElementById('modal-ok').style.display = '';
+  document.getElementById('modal-ok').textContent = 'Add Step';
   document.getElementById('modal-title').textContent = 'Choose Step Type';
   document.getElementById('modal-body').innerHTML = `<div class="type-grid">${Object.entries(TYPES).map(([t,d])=>`<div class="type-opt" id="to-${t}" onclick="selType('${t}')">
     <div class="step-ico" style="background:${d.bg};color:${d.color};width:30px;height:30px">${d.ico}</div>
@@ -959,6 +972,8 @@ async function simulate() {
 
   walkForResult(S.wf.steps, run.nodes || {});
   appendLog(run.halted ? '&#10007; Workflow halted (gate denied)' : '&#10003; Workflow completed', run.halted ? 'err' : 'ok');
+  const nodeCount = Object.keys(run.nodes || {}).length;
+  logRunHistory(run.halted, run.halted ? `Halted — gate denied (${nodeCount} node(s) reached)` : `Completed — ${nodeCount} node(s) executed`);
   finishRun(!run.halted);
 }
 
@@ -981,6 +996,95 @@ function doImport(){
       }catch(err){alert('Invalid JSON: '+err.message);}
     }; r.readAsText(f);
   }; inp.click();
+}
+
+// ── Saved workflow library (persisted via automations-api) ────────────────
+// A cleaned copy of the canvas state (no run-status flags) is what actually
+// gets saved -- _s is transient render state, not part of the workflow definition.
+function cleanWf(wf){ const c=JSON.parse(JSON.stringify(wf)); cleanSt(c.steps); return c; }
+
+async function saveCurrent(){
+  const btn = document.getElementById('save-btn');
+  btn.disabled = true; const label = btn.textContent; btn.textContent = 'Saving…';
+  try {
+    const body = { name: S.wf.name || 'Untitled workflow', trigger_event: S.triggerPayload || '{}', workflow: cleanWf(S.wf) };
+    const url = S.savedId ? `/automations/${S.savedId}` : '/automations';
+    const r = await fetch(url, { method: S.savedId ? 'PUT' : 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(body) });
+    const saved = await r.json();
+    if (!r.ok) throw new Error(saved?.detail || ('HTTP ' + r.status));
+    S.savedId = saved.id;
+    btn.textContent = 'Saved ✓';
+  } catch (e) {
+    alert('Could not save this workflow: ' + e.message + '\n\nIs basyrix-automations-api deployed and bound?');
+    btn.textContent = label;
+  } finally {
+    setTimeout(()=>{ btn.textContent = 'Save'; btn.disabled = false; }, 1500);
+  }
+}
+
+async function openLibrary(){
+  document.getElementById('modal-title').textContent = 'Saved Workflows';
+  const body = document.getElementById('modal-body');
+  body.innerHTML = '<div class="wf-empty">Loading…</div>';
+  document.getElementById('modal-ok').style.display = 'none';
+  document.getElementById('modal').style.display = 'flex';
+  try {
+    const r = await fetch('/automations');
+    const list = await r.json();
+    if (!r.ok) throw new Error(list?.detail || ('HTTP ' + r.status));
+    if (list.length === 0) {
+      body.innerHTML = '<div class="wf-empty">No saved workflows yet. Click <b>Save</b> to add this one.</div>';
+      return;
+    }
+    body.innerHTML = list.map(w => `
+      <div class="wf-row">
+        <div class="wf-row-info">
+          <div class="wf-row-name">${x(w.name)}</div>
+          <div class="wf-row-meta">updated ${new Date(w.updated_at).toLocaleString()}</div>
+        </div>
+        <div class="wf-row-acts">
+          <button class="btn btn-ghost" style="padding:5px 10px;font-size:11px" onclick="loadSaved('${w.id}')">Load</button>
+          <button class="btn btn-ghost" style="padding:5px 10px;font-size:11px" onclick="deleteSaved('${w.id}')">Delete</button>
+        </div>
+      </div>`).join('');
+  } catch (e) {
+    body.innerHTML = `<div class="wf-banner">Couldn't reach the automations library (${x(e.message)}). Is basyrix-automations-api deployed and bound?</div>`;
+  }
+}
+
+async function loadSaved(id){
+  try {
+    const r = await fetch(`/automations/${id}`);
+    const saved = await r.json();
+    if (!r.ok) throw new Error(saved?.detail || ('HTTP ' + r.status));
+    S.wf = saved.workflow; if (!S.wf.steps) S.wf.steps = [];
+    S.savedId = saved.id; S.sel = null; S.triggerPayload = saved.trigger_event || '{}';
+    document.getElementById('trigger-payload').value = S.triggerPayload;
+    document.getElementById('wf-name-input').value = S.wf.name || saved.name;
+    closeModal(); render(); renderInsp();
+  } catch (e) {
+    alert('Could not load that workflow: ' + e.message);
+  }
+}
+
+async function deleteSaved(id){
+  if (!confirm('Delete this saved workflow? This does not affect anything currently on the canvas.')) return;
+  try {
+    const r = await fetch(`/automations/${id}`, { method: 'DELETE' });
+    if (!r.ok) { const b = await r.json(); throw new Error(b?.detail || ('HTTP ' + r.status)); }
+    if (S.savedId === id) S.savedId = null;
+    openLibrary();
+  } catch (e) {
+    alert('Could not delete that workflow: ' + e.message);
+  }
+}
+
+// Fire-and-forget: logs this run's outcome to the saved workflow's history, if it has one.
+// Never blocks or fails the actual run -- history is a convenience view, not load-bearing.
+function logRunHistory(halted, summary){
+  if (!S.savedId) return;
+  fetch(`/automations/${S.savedId}/runs`, { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ halted, summary }) })
+    .catch(()=>{});
 }
 
 // ── Example ────────────────────────────────────────────────────────────────

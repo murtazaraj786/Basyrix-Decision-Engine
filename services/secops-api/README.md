@@ -8,11 +8,12 @@ is a deliberate duplicate of the same file in `dataops-api/`, `govops-api/`,
 
 ## D1 database
 
-Uses `basyrix-audit` — the **existing production database** that was already
-bound to the pre-split `basyrix-decision-engine` Worker. It's reused here
-rather than replaced, since it already holds (or will hold) real SecOps audit
-evidence. The other four engines each got a freshly created, empty D1
-database as part of this split.
+Uses `basyrix-secops` (its own dedicated database, created 2026-07-22). Until
+then this pointed at `basyrix-audit` — the same database
+`services/legacy-monolith-api/` still uses — an accidental holdover from
+before the per-engine naming convention existed, not an intentional shared
+audit trail. Both were empty (0 tables) at the time of the split, so no data
+was at risk in decoupling them.
 
 ## Recovery note
 

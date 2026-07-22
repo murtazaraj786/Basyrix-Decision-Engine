@@ -1,0 +1,587 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Basyrix Council</title>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#0A0C10;--surface:#0F1117;--surface2:#161B26;--surface3:#1E2433;
+  --border:#1E2D40;--cyan:#00D9FF;--violet:#8B7FFF;--green:#10B981;
+  --amber:#F59E0B;--red:#EF4444;--text:#E2E8F0;--muted:#64748B;--dim:#94A3B8
+}
+html,body{height:100%;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:13px}
+#app{display:grid;grid-template-rows:48px 1fr;height:100vh;overflow:hidden}
+.mono{font-family:'SF Mono','Fira Code',monospace}
+
+/* header */
+.hdr{display:flex;align-items:center;gap:12px;padding:0 16px;background:var(--surface);border-bottom:1px solid var(--border)}
+.logo{display:flex;align-items:center;gap:8px;font-weight:700;font-size:14px;color:var(--cyan);letter-spacing:-.02em;flex-shrink:0}
+.hdr-title{flex:1;font-size:13px;font-weight:600;color:var(--text)}
+.nav-link{font-size:11px;color:var(--muted);text-decoration:none;padding:4px 8px;border-radius:4px;transition:all .12s}
+.nav-link:hover{color:var(--cyan);background:var(--surface3)}
+.hdr-actions{display:flex;gap:6px;align-items:center}
+.btn{display:inline-flex;align-items:center;gap:5px;padding:6px 12px;border-radius:6px;border:none;font-size:12px;font-weight:600;cursor:pointer;transition:all .15s;white-space:nowrap;font-family:inherit}
+.btn-primary{background:var(--cyan);color:#000}
+.btn-primary:hover{background:#00B8D9}
+.btn-violet{background:var(--violet);color:#fff}
+.btn-violet:hover{background:#7A6FEE}
+.btn-ghost{background:transparent;color:var(--dim);border:1px solid var(--border)}
+.btn-ghost:hover{background:var(--surface2);color:var(--text)}
+.btn-sm{padding:4px 9px;font-size:11px}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+
+/* layout */
+.workspace{display:grid;grid-template-columns:260px 1fr 300px;overflow:hidden}
+.col{overflow-y:auto}
+.col-left{background:var(--surface);border-right:1px solid var(--border);padding:14px}
+.col-right{background:var(--surface);border-left:1px solid var(--border);padding:14px}
+.col-main{padding:20px 24px;display:flex;flex-direction:column;gap:16px;max-width:920px}
+
+.section-label{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin-bottom:8px}
+.card{background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:12px}
+.card + .card{margin-top:8px}
+
+/* workspace panel */
+.ws-name{font-size:13px;font-weight:700;margin-bottom:2px}
+.ws-meta{font-size:10px;color:var(--muted);margin-bottom:16px}
+.you-row{display:flex;gap:6px;margin-bottom:16px}
+.you-row input{flex:1}
+.task{display:flex;align-items:flex-start;gap:8px;padding:8px 0;border-bottom:1px solid var(--border);font-size:12px}
+.task:last-child{border-bottom:none}
+.task-check{width:15px;height:15px;border-radius:4px;border:1.5px solid var(--border);flex-shrink:0;margin-top:1px;cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:10px;transition:all .12s}
+.task-check.done{background:var(--green);border-color:var(--green);color:#04140c}
+.task-body{flex:1;min-width:0}
+.task-title{color:var(--text)}
+.task-title.done{color:var(--muted);text-decoration:line-through}
+.task-sub{font-size:10px;color:var(--muted);margin-top:2px}
+.ctx-entry{padding:8px 0;border-bottom:1px solid var(--border);font-size:11.5px}
+.ctx-entry:last-child{border-bottom:none}
+.ctx-meta{display:flex;justify-content:space-between;font-size:10px;color:var(--muted);margin-bottom:3px}
+.ctx-tag{background:var(--surface3);color:var(--dim);padding:1px 6px;border-radius:4px;font-size:9px;text-transform:uppercase;letter-spacing:.05em}
+.empty-note{color:var(--muted);font-size:11px;padding:8px 0}
+.add-row{display:flex;gap:6px;margin-top:10px}
+.add-row input{flex:1}
+
+/* form controls */
+input,select,textarea{background:var(--surface3);border:1px solid var(--border);border-radius:6px;color:var(--text);font-size:12px;padding:6px 9px;outline:none;transition:border-color .15s;font-family:inherit}
+input:focus,select:focus,textarea:focus{border-color:var(--cyan)}
+textarea{resize:vertical;width:100%}
+select{cursor:pointer}
+label.fl{display:block;font-size:10px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;margin-bottom:4px}
+
+/* composer */
+.composer{background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:16px}
+.composer textarea{min-height:80px;font-size:13px}
+.composer-actions{display:flex;justify-content:space-between;align-items:center;margin-top:10px}
+.composer-btns{display:flex;gap:8px}
+.hint{font-size:10.5px;color:var(--muted)}
+
+/* results */
+.result{display:flex;flex-direction:column;gap:14px}
+.stage{background:var(--surface2);border:1px solid var(--border);border-radius:8px;overflow:hidden}
+.stage-hdr{padding:9px 13px;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--dim);background:var(--surface3);display:flex;align-items:center;justify-content:space-between}
+.stage-body{padding:12px 13px}
+.member-card{border:1px solid var(--border);border-radius:6px;padding:9px 11px;margin-bottom:8px}
+.member-card:last-child{margin-bottom:0}
+.member-card.err{border-color:#EF444455;background:#EF444408}
+.member-card-hdr{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:11px;margin-bottom:5px}
+.member-id{font-weight:700;color:var(--cyan)}
+.member-label{color:var(--muted);font-size:10px}
+.member-answer{font-size:12px;line-height:1.5;margin-bottom:5px}
+.member-rationale{font-size:11px;color:var(--dim);font-style:italic}
+.member-err{font-size:11px;color:var(--red)}
+.rank-row{display:flex;align-items:baseline;gap:8px;font-size:11.5px;padding:5px 0;border-bottom:1px solid var(--border)}
+.rank-row:last-child{border-bottom:none}
+.rank-order{font-family:'SF Mono','Fira Code',monospace;color:var(--violet);flex-shrink:0}
+.synthesis-text{font-size:13.5px;line-height:1.6;margin-bottom:8px}
+.synthesis-rationale{font-size:11.5px;color:var(--dim);font-style:italic;padding-top:8px;border-top:1px solid var(--border)}
+
+/* scores + gate */
+.scores{display:flex;gap:10px;flex-wrap:wrap}
+.score-tile{flex:1;min-width:140px;background:var(--surface3);border-radius:8px;padding:10px 12px}
+.score-label{font-size:9.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin-bottom:4px}
+.score-value{font-size:20px;font-weight:700;font-family:'SF Mono','Fira Code',monospace}
+.score-bar{height:4px;border-radius:2px;background:var(--border);margin-top:6px;overflow:hidden}
+.score-bar-fill{height:100%;border-radius:2px;transition:width .3s}
+.gate-badge{display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border-radius:6px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.05em}
+.gate-allow{background:#10B98118;color:var(--green)}
+.gate-deny{background:#EF444418;color:var(--red)}
+.gate-reason{font-size:11px;color:var(--muted);margin-top:6px}
+.verify-row{display:flex;align-items:flex-start;gap:8px;font-size:11.5px;padding:5px 0;border-bottom:1px solid var(--border)}
+.verify-row:last-child{border-bottom:none}
+.vdot{width:8px;height:8px;border-radius:50%;flex-shrink:0;margin-top:3px}
+.vdot.ok{background:var(--green)}.vdot.bad{background:var(--red)}
+
+/* council composition */
+.member-row{display:flex;gap:6px;align-items:center;margin-bottom:6px}
+.member-row select{width:108px;flex-shrink:0;font-size:11px;padding:5px 6px}
+.member-row input{flex:1;font-size:11px;padding:5px 7px}
+.member-row .rm{background:transparent;border:none;color:var(--muted);cursor:pointer;font-size:14px;flex-shrink:0;padding:0 4px}
+.member-row .rm:hover{color:var(--red)}
+.chairman-pick{margin-top:10px}
+.chairman-pick select{width:100%}
+
+/* status banner */
+.banner{padding:9px 13px;border-radius:6px;font-size:11.5px;margin-bottom:12px;display:none}
+.banner.show{display:block}
+.banner.error{background:#EF444414;color:#FCA5A5;border:1px solid #EF444433}
+.banner.info{background:#00D9FF10;color:var(--cyan);border:1px solid #00D9FF33}
+
+/* modal */
+.modal-veil{position:fixed;inset:0;background:#000a;display:none;align-items:center;justify-content:center;z-index:20}
+.modal-veil.show{display:flex}
+.modal{width:380px;background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:18px}
+.modal h2{font-size:13px;margin-bottom:4px}
+.modal p.sub{font-size:11px;color:var(--muted);margin-bottom:14px;line-height:1.5}
+.modal .fg{margin-bottom:10px}
+.modal .fg input{width:100%}
+.modal-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:14px}
+
+.spin{display:inline-block;width:12px;height:12px;border:2px solid #ffffff44;border-top-color:#fff;border-radius:50%;animation:spin .6s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+::-webkit-scrollbar{width:9px;height:9px}
+::-webkit-scrollbar-thumb{background:var(--surface3);border-radius:5px}
+</style>
+</head>
+<body>
+<div id="app">
+
+  <div class="hdr">
+    <div class="logo">⬡ BASYRIX</div>
+    <div class="hdr-title">Council — shared workspace &amp; deliberated decisions</div>
+    <a class="nav-link" href="/index.html">Decision Engine</a>
+    <a class="nav-link" href="/automation.html">Hyper-Automation</a>
+    <div class="hdr-actions">
+      <button class="btn btn-ghost btn-sm" id="settings-btn">⚙ Providers</button>
+    </div>
+  </div>
+
+  <div class="workspace">
+
+    <!-- LEFT: shared workspace -->
+    <div class="col col-left">
+      <div class="ws-name" id="ws-name">Shared Workspace</div>
+      <div class="ws-meta" id="ws-meta">loading…</div>
+
+      <div class="you-row">
+        <input id="you-input" type="text" placeholder="Your name" maxlength="40">
+      </div>
+
+      <div class="section-label">Tasks</div>
+      <div id="task-list"><div class="empty-note">No tasks yet.</div></div>
+      <div class="add-row">
+        <input id="task-input" type="text" placeholder="Add a task…" maxlength="200">
+        <button class="btn btn-ghost btn-sm" id="task-add-btn">Add</button>
+      </div>
+
+      <div class="section-label" style="margin-top:18px">Context</div>
+      <div id="ctx-list"><div class="empty-note">No context yet.</div></div>
+      <div class="add-row">
+        <input id="ctx-input" type="text" placeholder="Add a note…" maxlength="500">
+        <button class="btn btn-ghost btn-sm" id="ctx-add-btn">Add</button>
+      </div>
+    </div>
+
+    <!-- CENTER: composer + deliberation result -->
+    <div class="col col-main">
+      <div class="banner" id="banner"></div>
+
+      <div class="composer">
+        <label class="fl">Ask the council</label>
+        <textarea id="query-input" placeholder="What are we deciding? e.g. Should we isolate host-42, or is it a false positive?"></textarea>
+        <div class="composer-actions">
+          <span class="hint">Every response is independently ranked, synthesized, then re-verified before it's marked authorized.</span>
+          <div class="composer-btns">
+            <button class="btn btn-ghost" id="decompose-btn">Turn into tasks</button>
+            <button class="btn btn-primary" id="deliberate-btn">Ask the Council</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="result-area"></div>
+    </div>
+
+    <!-- RIGHT: council composition -->
+    <div class="col col-right">
+      <div class="section-label">Council members</div>
+      <div id="member-list"></div>
+      <button class="btn btn-ghost btn-sm" id="add-member-btn" style="width:100%;justify-content:center;margin-top:6px">+ Add member</button>
+
+      <div class="chairman-pick">
+        <label class="fl">Chairman (synthesizes the final answer)</label>
+        <select id="chairman-provider"></select>
+        <input id="chairman-model" type="text" placeholder="model" style="width:100%;margin-top:6px" value="@cf/meta/llama-3.1-8b-instruct-fast">
+      </div>
+
+      <div class="section-label" style="margin-top:18px">Governance gate</div>
+      <div class="card" style="font-size:11px;color:var(--dim);line-height:1.5">
+        <span class="mono" style="color:var(--cyan)">governance.council.auto_publish_v1</span> —
+        auto-publish requires peer-ranking consensus <b>and</b> independent verification to both
+        clear 0.7. Below either bar the synthesis is still produced and audited, just not
+        auto-authorized.
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- Settings modal: BYOK provider keys -->
+<div class="modal-veil" id="settings-veil">
+  <div class="modal">
+    <h2>Provider API keys</h2>
+    <p class="sub">Stored only in this browser (localStorage) and sent with each request to authorize that call — never saved server-side, never written to the audit trail. Leave a field blank to fall back to this deployment's own configured key (if any), or to run that provider in deterministic mock mode.</p>
+    <div class="fg"><label class="fl">Anthropic API key</label><input id="key-anthropic" type="password" placeholder="sk-ant-…" autocomplete="off"></div>
+    <div class="fg"><label class="fl">OpenAI API key</label><input id="key-openai" type="password" placeholder="sk-…" autocomplete="off"></div>
+    <div class="fg"><label class="fl">OpenRouter API key</label><input id="key-openrouter" type="password" placeholder="sk-or-…" autocomplete="off"></div>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" id="settings-cancel">Cancel</button>
+      <button class="btn btn-primary" id="settings-save">Save</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const PROVIDERS = ["workers_ai", "anthropic", "openai", "openrouter", "azure_foundry", "self_hosted"];
+const DEFAULT_MODEL_HINT = {
+  workers_ai: "@cf/meta/llama-3.1-8b-instruct-fast",
+  anthropic: "claude-sonnet-5",
+  openai: "gpt-5",
+  openrouter: "openai/gpt-5",
+  azure_foundry: "gpt-4o",
+  self_hosted: "local-model",
+};
+
+let members = load("basyrix_council_members", [
+  { id: "member-1", provider: "workers_ai", model: DEFAULT_MODEL_HINT.workers_ai },
+  { id: "member-2", provider: "workers_ai", model: DEFAULT_MODEL_HINT.workers_ai },
+  { id: "member-3", provider: "workers_ai", model: DEFAULT_MODEL_HINT.workers_ai },
+]);
+let chairman = load("basyrix_council_chairman", { id: "chairman", provider: "workers_ai", model: DEFAULT_MODEL_HINT.workers_ai });
+
+function load(key, fallback) {
+  try { const v = JSON.parse(localStorage.getItem(key)); return v ?? fallback; } catch { return fallback; }
+}
+function save(key, value) { localStorage.setItem(key, JSON.stringify(value)); }
+function apiKeys() {
+  return {
+    anthropic: localStorage.getItem("basyrix_key_anthropic") || undefined,
+    openai: localStorage.getItem("basyrix_key_openai") || undefined,
+    openrouter: localStorage.getItem("basyrix_key_openrouter") || undefined,
+  };
+}
+function youName() { return localStorage.getItem("basyrix_council_you") || "you"; }
+
+function banner(msg, kind) {
+  const el = document.getElementById("banner");
+  el.textContent = msg;
+  el.className = "banner show " + kind;
+}
+function clearBanner() {
+  const el = document.getElementById("banner");
+  el.className = "banner";
+}
+
+async function api(path, opts) {
+  const res = await fetch(path, opts);
+  let body = null;
+  try { body = await res.json(); } catch {}
+  if (!res.ok) throw new Error((body && body.detail) || ("HTTP " + res.status));
+  return body;
+}
+
+/* ---------- workspace panel ---------- */
+async function loadWorkspace() {
+  try {
+    const ws = await api("/workspaces/main");
+    renderWorkspace(ws);
+    clearBanner();
+  } catch (e) {
+    banner("Couldn't reach the council API (" + e.message + "). Is basyrix-council-api deployed and bound?", "error");
+  }
+}
+
+function renderWorkspace(ws) {
+  document.getElementById("ws-name").textContent = ws.name;
+  document.getElementById("ws-meta").textContent = ws.tasks.length + " task" + (ws.tasks.length === 1 ? "" : "s") + " · " + ws.context.length + " context " + (ws.context.length === 1 ? "entry" : "entries");
+
+  const taskList = document.getElementById("task-list");
+  taskList.innerHTML = "";
+  if (ws.tasks.length === 0) {
+    taskList.innerHTML = '<div class="empty-note">No tasks yet.</div>';
+  } else {
+    for (const t of ws.tasks.slice().reverse()) {
+      const row = document.createElement("div");
+      row.className = "task";
+      const done = t.status === "done";
+      row.innerHTML =
+        '<div class="task-check' + (done ? " done" : "") + '" data-id="' + t.id + '" data-status="' + t.status + '">' + (done ? "✓" : "") + '</div>' +
+        '<div class="task-body">' +
+          '<div class="task-title' + (done ? " done" : "") + '">' + escapeHtml(t.title) + '</div>' +
+          '<div class="task-sub">' + t.status + (t.assigned_to ? " · " + escapeHtml(t.assigned_to) : "") + '</div>' +
+        '</div>';
+      row.querySelector(".task-check").addEventListener("click", () => toggleTask(t.id, t.status));
+      taskList.appendChild(row);
+    }
+  }
+
+  const ctxList = document.getElementById("ctx-list");
+  ctxList.innerHTML = "";
+  if (ws.context.length === 0) {
+    ctxList.innerHTML = '<div class="empty-note">No context yet.</div>';
+  } else {
+    for (const c of ws.context.slice().reverse()) {
+      const row = document.createElement("div");
+      row.className = "ctx-entry";
+      row.innerHTML =
+        '<div class="ctx-meta"><span>' + escapeHtml(c.added_by) + '</span><span class="ctx-tag">' + c.type + '</span></div>' +
+        '<div>' + escapeHtml(c.content) + '</div>';
+      ctxList.appendChild(row);
+    }
+  }
+}
+
+async function toggleTask(id, currentStatus) {
+  const status = currentStatus === "done" ? "pending" : "done";
+  try {
+    const ws = await api("/workspaces/main/tasks/" + id, {
+      method: "PATCH", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status }),
+    });
+    renderWorkspace(ws);
+  } catch (e) { banner("Couldn't update the task (" + e.message + ").", "error"); }
+}
+
+document.getElementById("task-add-btn").addEventListener("click", async () => {
+  const input = document.getElementById("task-input");
+  const title = input.value.trim();
+  if (!title) return;
+  try {
+    const ws = await api("/workspaces/main/tasks", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ title, assigned_to: youName() }),
+    });
+    input.value = "";
+    renderWorkspace(ws);
+  } catch (e) { banner("Couldn't add the task (" + e.message + ").", "error"); }
+});
+
+document.getElementById("ctx-add-btn").addEventListener("click", async () => {
+  const input = document.getElementById("ctx-input");
+  const content = input.value.trim();
+  if (!content) return;
+  try {
+    const ws = await api("/workspaces/main/context", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ type: "note", content, added_by: youName() }),
+    });
+    input.value = "";
+    renderWorkspace(ws);
+  } catch (e) { banner("Couldn't add context (" + e.message + ").", "error"); }
+});
+
+const youInput = document.getElementById("you-input");
+youInput.value = localStorage.getItem("basyrix_council_you") || "";
+youInput.addEventListener("change", () => localStorage.setItem("basyrix_council_you", youInput.value.trim()));
+
+/* ---------- council composition ---------- */
+function providerOptions(selected) {
+  return PROVIDERS.map((p) => '<option value="' + p + '"' + (p === selected ? " selected" : "") + '>' + p + '</option>').join("");
+}
+
+function renderMembers() {
+  const list = document.getElementById("member-list");
+  list.innerHTML = "";
+  members.forEach((m, i) => {
+    const row = document.createElement("div");
+    row.className = "member-row";
+    row.innerHTML =
+      '<select class="m-provider">' + providerOptions(m.provider) + '</select>' +
+      '<input class="m-model" type="text" value="' + escapeAttr(m.model) + '">' +
+      '<button class="rm" title="Remove member">✕</button>';
+    row.querySelector(".m-provider").addEventListener("change", (e) => {
+      m.provider = e.target.value;
+      if (!m.model || Object.values(DEFAULT_MODEL_HINT).includes(m.model)) m.model = DEFAULT_MODEL_HINT[m.provider];
+      row.querySelector(".m-model").value = m.model;
+      save("basyrix_council_members", members);
+    });
+    row.querySelector(".m-model").addEventListener("change", (e) => { m.model = e.target.value; save("basyrix_council_members", members); });
+    row.querySelector(".rm").addEventListener("click", () => {
+      if (members.length <= 2) { banner("A council needs at least 2 members.", "error"); return; }
+      members.splice(i, 1);
+      save("basyrix_council_members", members);
+      renderMembers();
+    });
+    list.appendChild(row);
+  });
+}
+
+document.getElementById("add-member-btn").addEventListener("click", () => {
+  members.push({ id: "member-" + (members.length + 1) + "-" + Math.random().toString(36).slice(2, 6), provider: "workers_ai", model: DEFAULT_MODEL_HINT.workers_ai });
+  save("basyrix_council_members", members);
+  renderMembers();
+});
+
+const chairmanProviderSel = document.getElementById("chairman-provider");
+chairmanProviderSel.innerHTML = providerOptions(chairman.provider);
+document.getElementById("chairman-model").value = chairman.model;
+chairmanProviderSel.addEventListener("change", (e) => {
+  chairman.provider = e.target.value;
+  chairman.model = DEFAULT_MODEL_HINT[chairman.provider];
+  document.getElementById("chairman-model").value = chairman.model;
+  save("basyrix_council_chairman", chairman);
+});
+document.getElementById("chairman-model").addEventListener("change", (e) => { chairman.model = e.target.value; save("basyrix_council_chairman", chairman); });
+
+/* ---------- settings modal (BYOK) ---------- */
+const settingsVeil = document.getElementById("settings-veil");
+document.getElementById("settings-btn").addEventListener("click", () => {
+  document.getElementById("key-anthropic").value = localStorage.getItem("basyrix_key_anthropic") || "";
+  document.getElementById("key-openai").value = localStorage.getItem("basyrix_key_openai") || "";
+  document.getElementById("key-openrouter").value = localStorage.getItem("basyrix_key_openrouter") || "";
+  settingsVeil.classList.add("show");
+});
+document.getElementById("settings-cancel").addEventListener("click", () => settingsVeil.classList.remove("show"));
+document.getElementById("settings-save").addEventListener("click", () => {
+  setOrClear("basyrix_key_anthropic", document.getElementById("key-anthropic").value.trim());
+  setOrClear("basyrix_key_openai", document.getElementById("key-openai").value.trim());
+  setOrClear("basyrix_key_openrouter", document.getElementById("key-openrouter").value.trim());
+  settingsVeil.classList.remove("show");
+});
+function setOrClear(key, value) { if (value) localStorage.setItem(key, value); else localStorage.removeItem(key); }
+
+/* ---------- deliberation ---------- */
+function escapeHtml(s) { return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
+function escapeAttr(s) { return escapeHtml(s); }
+
+function scoreColor(v) { return v >= 0.7 ? "var(--green)" : v >= 0.4 ? "var(--amber)" : "var(--red)"; }
+
+function renderResult(record) {
+  const area = document.getElementById("result-area");
+  const gateHtml = record.gate_decision
+    ? '<div class="stage"><div class="stage-hdr">Governance gate</div><div class="stage-body">' +
+        '<span class="gate-badge ' + (record.gate_decision.result === "allow" ? "gate-allow" : "gate-deny") + '">' +
+          (record.gate_decision.result === "allow" ? "✓ Authorized to auto-publish" : "✕ Not authorized — human review required") +
+        '</span>' +
+        '<div class="gate-reason">' + escapeHtml(record.gate_decision.reason) + (record.gate_decision.fail_closed ? " (fail-closed)" : "") + '</div>' +
+      '</div></div>'
+    : "";
+
+  area.innerHTML =
+    '<div class="result">' +
+
+      '<div class="scores">' +
+        scoreTile("Consensus", record.consensus_score) +
+        scoreTile("Verification", record.verification_score) +
+      '</div>' +
+
+      '<div class="stage"><div class="stage-hdr">Independent responses <span>' + record.responses.length + '</span></div><div class="stage-body">' +
+        record.responses.map((r) =>
+          '<div class="member-card' + (r.error ? " err" : "") + '">' +
+            '<div class="member-card-hdr"><span class="member-id">' + escapeHtml(r.member_id) + '</span><span class="member-label">' + r.label + '</span></div>' +
+            (r.error
+              ? '<div class="member-err">⚠ ' + escapeHtml(r.error) + '</div>'
+              : '<div class="member-answer">' + escapeHtml(r.answer) + '</div><div class="member-rationale">' + escapeHtml(r.rationale) + '</div>')
+          + '</div>'
+        ).join("") +
+      '</div></div>' +
+
+      '<div class="stage"><div class="stage-hdr">Peer ranking (anonymized)</div><div class="stage-body">' +
+        record.rankings.map((r) =>
+          r.error
+            ? '<div class="rank-row"><span class="member-err">⚠ ' + escapeHtml(r.ranker_id) + ': ' + escapeHtml(r.error) + '</span></div>'
+            : '<div class="rank-row"><span class="rank-order">' + r.ranked_labels.join(" › ") + '</span><span style="color:var(--muted)">— ' + escapeHtml(r.ranker_id) + '</span></div>'
+        ).join("") +
+      '</div></div>' +
+
+      '<div class="stage"><div class="stage-hdr">Chairman synthesis <span>' + escapeHtml(record.synthesis.chairman_id) + '</span></div><div class="stage-body">' +
+        '<div class="synthesis-text">' + escapeHtml(record.synthesis.final_answer) + '</div>' +
+        '<div class="synthesis-rationale">' + escapeHtml(record.synthesis.rationale) + '</div>' +
+      '</div></div>' +
+
+      '<div class="stage"><div class="stage-hdr">Independent verification <span>' + record.verifications.filter(v => v.verified && !v.error).length + '/' + record.verifications.length + ' verified</span></div><div class="stage-body">' +
+        record.verifications.map((v) =>
+          '<div class="verify-row"><div class="vdot ' + (v.verified && !v.error ? "ok" : "bad") + '"></div><div>' +
+            '<b>' + escapeHtml(v.member_id) + '</b>: ' +
+            (v.error ? escapeHtml(v.error) : (v.issues ? escapeHtml(v.issues) : escapeHtml(v.rationale))) +
+          '</div></div>'
+        ).join("") +
+      '</div></div>' +
+
+      gateHtml +
+
+      '<div style="display:flex;gap:8px">' +
+        '<button class="btn btn-ghost btn-sm" id="log-to-ws-btn">Log this session to the shared workspace</button>' +
+      '</div>' +
+    '</div>';
+
+  document.getElementById("log-to-ws-btn").addEventListener("click", async () => {
+    try {
+      await api("/workspaces/main/context", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ type: "council_session", content: record.session_id, added_by: youName() }),
+      });
+      loadWorkspace();
+      banner("Logged session " + record.session_id + " to the shared workspace.", "info");
+    } catch (e) { banner("Couldn't log to the workspace (" + e.message + ").", "error"); }
+  });
+}
+
+function scoreTile(label, value) {
+  const pct = Math.round(value * 100);
+  return '<div class="score-tile">' +
+    '<div class="score-label">' + label + '</div>' +
+    '<div class="score-value" style="color:' + scoreColor(value) + '">' + pct + '%</div>' +
+    '<div class="score-bar"><div class="score-bar-fill" style="width:' + pct + '%;background:' + scoreColor(value) + '"></div></div>' +
+  '</div>';
+}
+
+async function runDeliberation() {
+  const query = document.getElementById("query-input").value.trim();
+  if (!query) { banner("Enter a question for the council first.", "error"); return; }
+  const btn = document.getElementById("deliberate-btn");
+  btn.disabled = true; btn.innerHTML = '<span class="spin"></span> Deliberating…';
+  clearBanner();
+  try {
+    const record = await api("/council/deliberate", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ query, members, chairman, gate_policy_ref: "governance.council.auto_publish_v1", api_keys: apiKeys() }),
+    });
+    renderResult(record);
+  } catch (e) {
+    banner("Deliberation failed: " + e.message, "error");
+  } finally {
+    btn.disabled = false; btn.textContent = "Ask the Council";
+  }
+}
+
+async function runDecompose() {
+  const goal = document.getElementById("query-input").value.trim();
+  if (!goal) { banner("Enter a goal to decompose first.", "error"); return; }
+  const btn = document.getElementById("decompose-btn");
+  btn.disabled = true; btn.innerHTML = '<span class="spin"></span> Decomposing…';
+  clearBanner();
+  try {
+    const result = await api("/workspaces/main/decompose", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ goal, members, chairman, api_keys: apiKeys() }),
+    });
+    renderResult(result.session);
+    renderWorkspace(result.workspace);
+    banner("Added " + (result.workspace.tasks.length) + " task(s) to the shared workspace from this deliberation.", "info");
+  } catch (e) {
+    banner("Decomposition failed: " + e.message, "error");
+  } finally {
+    btn.disabled = false; btn.textContent = "Turn into tasks";
+  }
+}
+
+document.getElementById("deliberate-btn").addEventListener("click", runDeliberation);
+document.getElementById("decompose-btn").addEventListener("click", runDecompose);
+
+renderMembers();
+loadWorkspace();
+</script>
+</body>
+</html>

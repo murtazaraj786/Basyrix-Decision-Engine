@@ -1,10 +1,36 @@
 import { Hono } from "hono";
 import { runCouncil, writeSession, getSession, CouncilError, type RunCouncilOptions } from "./council";
-import { createWorkspace, getWorkspace, addContext, addTask, updateTask, decomposeGoal, WorkspaceError } from "./workspace";
+import {
+  createWorkspace,
+  getWorkspace,
+  getOrCreateMainWorkspace,
+  addContext,
+  addTask,
+  updateTask,
+  decomposeGoal,
+  WorkspaceError,
+} from "./workspace";
 import { POLICIES, DEFAULT_MEMBERS, DEFAULT_CHAIRMAN } from "./data";
 import type { Env } from "./env";
 
 const app = new Hono<{ Bindings: Env }>();
+
+/**
+ * Lets a caller bring its own API key(s) for a single request instead of relying on this
+ * deployment's `wrangler secret` values — the request body's `api_keys` (e.g.
+ * `{ anthropic, openai, openrouter }`) overlay onto env for that call only. Never persisted:
+ * D1 only ever stores the resulting DeliberationRecord (members/responses/rankings/synthesis),
+ * never the env used to produce it.
+ */
+function withApiKeyOverrides(env: Env, apiKeys: unknown): Env {
+  if (typeof apiKeys !== "object" || apiKeys === null) return env;
+  const keys = apiKeys as Record<string, unknown>;
+  const overrides: Partial<Env> = {};
+  if (typeof keys.anthropic === "string" && keys.anthropic) overrides.ANTHROPIC_API_KEY = keys.anthropic;
+  if (typeof keys.openai === "string" && keys.openai) overrides.OPENAI_API_KEY = keys.openai;
+  if (typeof keys.openrouter === "string" && keys.openrouter) overrides.OPENROUTER_API_KEY = keys.openrouter;
+  return { ...env, ...overrides };
+}
 
 app.get("/health", (c) => c.json({ service: "council-api", status: "ok" }));
 
@@ -21,7 +47,7 @@ app.post("/council/deliberate", async (c) => {
     query: body.query,
     policies: POLICIES,
     gatePolicyRef: body.gate_policy_ref,
-    env: c.env,
+    env: withApiKeyOverrides(c.env, body.api_keys),
   };
   try {
     const record = await runCouncil(options);
@@ -44,6 +70,14 @@ app.post("/workspaces", async (c) => {
     return c.json({ detail: "name is required" }, 400);
   }
   const ws = await createWorkspace(c.env.COUNCIL_DB, { name: body.name, participants: body.participants ?? [] });
+  return c.json(ws);
+});
+
+// Registered ahead of the /:id param route below — a well-known shared workspace anyone can land
+// in with no prior coordination (create-if-missing), rather than every browser/session getting
+// its own private, disconnected workspace.
+app.get("/workspaces/main", async (c) => {
+  const ws = await getOrCreateMainWorkspace(c.env.COUNCIL_DB);
   return c.json(ws);
 });
 
@@ -102,7 +136,7 @@ app.post("/workspaces/:id/decompose", async (c) => {
       goal: body.goal,
       members: Array.isArray(body.members) && body.members.length > 0 ? body.members : DEFAULT_MEMBERS,
       chairman: body.chairman ?? DEFAULT_CHAIRMAN,
-      env: c.env,
+      env: withApiKeyOverrides(c.env, body.api_keys),
     });
     return c.json(result);
   } catch (error) {
