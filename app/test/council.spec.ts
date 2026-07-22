@@ -17,13 +17,14 @@ test.describe("council.html — Basyrix Council designer", () => {
 
   // This static-file test server has no council-api backend behind it (that only exists via
   // functions/[[path]].ts -> COUNCIL_API in a real Pages deploy), so the initial
-  // GET /workspaces/main call 404s -- this asserts the page surfaces that failure instead of
-  // silently showing an empty workspace as if it were real state.
-  test("surfaces a banner when the shared workspace can't be reached", async ({ page }) => {
+  // GET /workspaces/main and GET /council/chat calls both 404 -- this asserts the page surfaces
+  // that failure instead of silently showing empty state as if it were real. Both loads race the
+  // same #banner element, so whichever fails last wins the exact wording -- assert either.
+  test("surfaces a banner when the backend can't be reached", async ({ page }) => {
     await page.goto("/council.html");
     const banner = page.locator("#banner");
     await expect(banner).toHaveClass(/error/, { timeout: 5000 });
-    await expect(banner).toContainText(/council API/i);
+    await expect(banner).toContainText(/council API|shared chat/i);
   });
 
   test("defaults to a 3-member council and enforces a 2-member minimum", async ({ page }) => {
@@ -65,5 +66,20 @@ test.describe("council.html — Basyrix Council designer", () => {
     await expect(page.locator("#settings-veil")).not.toHaveClass(/show/);
     const stored = await page.evaluate(() => localStorage.getItem("basyrix_key_anthropic"));
     expect(stored).toBe("sk-ant-test-key");
+  });
+
+  test("Chat tab switches panes and attempts to send without a backend", async ({ page }) => {
+    await page.goto("/council.html");
+    await expect(page.locator("#pane-deliberate")).toBeVisible();
+    await expect(page.locator("#pane-chat")).toBeHidden();
+
+    await page.locator("#mode-chat-btn").click();
+    await expect(page.locator("#pane-chat")).toBeVisible();
+    await expect(page.locator("#pane-deliberate")).toBeHidden();
+
+    await page.locator("#chat-input").fill("hello group");
+    await page.locator("#chat-send-btn").click();
+    const banner = page.locator("#banner");
+    await expect(banner).toContainText(/couldn't send that message/i, { timeout: 5000 });
   });
 });

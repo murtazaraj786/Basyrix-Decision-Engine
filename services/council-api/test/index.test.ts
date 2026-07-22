@@ -103,6 +103,57 @@ describe("GET /council/sessions/:id", () => {
   });
 });
 
+describe("GET/POST /council/chat", () => {
+  it("creates the shared thread on first access", async () => {
+    const db = new FakeD1();
+    const res = await app.request("/council/chat", {}, TEST_ENV(db));
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.thread_id).toBe("main");
+    expect(body.messages).toEqual([]);
+  });
+
+  it("posts a message and gets every member's reply, visible on the next GET", async () => {
+    const db = new FakeD1();
+    const postRes = await app.request(
+      "/council/chat",
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ message: "hello council", members: MEMBERS }) },
+      TEST_ENV(db)
+    );
+    expect(postRes.status).toBe(200);
+    const posted = await postRes.json();
+    expect(posted.messages).toHaveLength(3);
+
+    const getRes = await app.request("/council/chat", {}, TEST_ENV(db));
+    const fetched = await getRes.json();
+    expect(fetched.messages).toHaveLength(3);
+  });
+
+  it("rejects a request missing a message", async () => {
+    const res = await app.request(
+      "/council/chat",
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ members: MEMBERS }) },
+      TEST_ENV(new FakeD1())
+    );
+    expect(res.status).toBe(400);
+  });
+
+  it("does not persist api_keys into the thread", async () => {
+    const db = new FakeD1();
+    const res = await app.request(
+      "/council/chat",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: "hi", members: MEMBERS, api_keys: { anthropic: "sk-test-should-not-be-stored" } }),
+      },
+      TEST_ENV(db)
+    );
+    const body = await res.json();
+    expect(JSON.stringify(body)).not.toContain("sk-test-should-not-be-stored");
+  });
+});
+
 describe("GET /workspaces/main", () => {
   it("creates the shared workspace on first access and returns the same one thereafter", async () => {
     const db = new FakeD1();

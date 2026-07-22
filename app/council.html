@@ -78,6 +78,24 @@ label.fl{display:block;font-size:10px;font-weight:700;color:var(--muted);text-tr
 .composer-btns{display:flex;gap:8px}
 .hint{font-size:10.5px;color:var(--muted)}
 
+/* mode tabs */
+.mode-tabs{display:flex;gap:4px;margin-bottom:14px;border-bottom:1px solid var(--border)}
+.mode-tab{background:transparent;border:none;color:var(--muted);font-size:12px;font-weight:600;padding:8px 4px;margin-right:16px;cursor:pointer;border-bottom:2px solid transparent;font-family:inherit}
+.mode-tab:hover{color:var(--text)}
+.mode-tab.on{color:var(--cyan);border-bottom-color:var(--cyan)}
+
+/* chat */
+#chat-thread{display:flex;flex-direction:column;gap:14px;margin-bottom:14px}
+.chat-turn-user{align-self:flex-end;max-width:80%;background:var(--surface3);border-radius:10px 10px 2px 10px;padding:9px 13px;font-size:13px}
+.chat-replies{display:flex;flex-direction:column;gap:8px}
+.chat-reply{border:1px solid var(--border);border-radius:10px 10px 10px 2px;padding:9px 13px;background:var(--surface2);max-width:88%}
+.chat-reply.err{border-color:#EF444455;background:#EF444408}
+.chat-reply-id{font-size:10px;font-weight:700;color:var(--cyan);text-transform:uppercase;letter-spacing:.05em;margin-bottom:4px}
+.chat-reply-text{font-size:13px;line-height:1.5;white-space:pre-wrap}
+.chat-composer{display:flex;gap:8px;align-items:flex-end;position:sticky;bottom:0;background:var(--bg);padding-top:6px}
+.chat-composer textarea{flex:1;min-height:44px;font-size:13px}
+.chat-empty{color:var(--muted);font-size:12px;padding:20px 0;text-align:center}
+
 /* results */
 .result{display:flex;flex-direction:column;gap:14px}
 .stage{background:var(--surface2);border:1px solid var(--border);border-radius:8px;overflow:hidden}
@@ -184,23 +202,39 @@ label.fl{display:block;font-size:10px;font-weight:700;color:var(--muted);text-tr
       </div>
     </div>
 
-    <!-- CENTER: composer + deliberation result -->
+    <!-- CENTER: mode tabs + composer/result or chat -->
     <div class="col col-main">
       <div class="banner" id="banner"></div>
 
-      <div class="composer">
-        <label class="fl">Ask the council</label>
-        <textarea id="query-input" placeholder="What are we deciding? e.g. Should we isolate host-42, or is it a false positive?"></textarea>
-        <div class="composer-actions">
-          <span class="hint">Every response is independently ranked, synthesized, then re-verified before it's marked authorized.</span>
-          <div class="composer-btns">
-            <button class="btn btn-ghost" id="decompose-btn">Turn into tasks</button>
-            <button class="btn btn-primary" id="deliberate-btn">Ask the Council</button>
-          </div>
-        </div>
+      <div class="mode-tabs">
+        <button class="mode-tab on" id="mode-deliberate-btn" onclick="switchMode('deliberate')">Deliberate</button>
+        <button class="mode-tab" id="mode-chat-btn" onclick="switchMode('chat')">Chat</button>
       </div>
 
-      <div id="result-area"></div>
+      <div id="pane-deliberate">
+        <div class="composer">
+          <label class="fl">Ask the council</label>
+          <textarea id="query-input" placeholder="What are we deciding? e.g. Should we isolate host-42, or is it a false positive?"></textarea>
+          <div class="composer-actions">
+            <span class="hint">Every response is independently ranked, synthesized, then re-verified before it's marked authorized.</span>
+            <div class="composer-btns">
+              <button class="btn btn-ghost" id="decompose-btn">Turn into tasks</button>
+              <button class="btn btn-primary" id="deliberate-btn">Ask the Council</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="result-area"></div>
+      </div>
+
+      <div id="pane-chat" style="display:none">
+        <div class="hint" style="margin-bottom:10px">Shared group chat — every model sees the whole conversation, including what the others just said, and can build on it. No ranking, no synthesis, no gate: just a fast, cross-model conversation.</div>
+        <div id="chat-thread"></div>
+        <div class="chat-composer">
+          <textarea id="chat-input" placeholder="Say something to the group…"></textarea>
+          <button class="btn btn-primary" id="chat-send-btn">Send</button>
+        </div>
+      </div>
     </div>
 
     <!-- RIGHT: council composition -->
@@ -580,8 +614,93 @@ async function runDecompose() {
 document.getElementById("deliberate-btn").addEventListener("click", runDeliberation);
 document.getElementById("decompose-btn").addEventListener("click", runDecompose);
 
+/* ---------- mode tabs ---------- */
+function switchMode(mode) {
+  document.getElementById("pane-deliberate").style.display = mode === "deliberate" ? "" : "none";
+  document.getElementById("pane-chat").style.display = mode === "chat" ? "" : "none";
+  document.getElementById("mode-deliberate-btn").classList.toggle("on", mode === "deliberate");
+  document.getElementById("mode-chat-btn").classList.toggle("on", mode === "chat");
+}
+
+/* ---------- shared group chat ---------- */
+async function loadChatThread() {
+  try {
+    const thread = await api("/council/chat");
+    renderChatThread(thread);
+  } catch (e) {
+    banner("Couldn't reach the shared chat (" + e.message + ").", "error");
+  }
+}
+
+function renderChatThread(thread) {
+  const el = document.getElementById("chat-thread");
+  if (thread.messages.length === 0) {
+    el.innerHTML = '<div class="chat-empty">No messages yet — say something to the group below.</div>';
+    return;
+  }
+  const html = [];
+  let i = 0;
+  while (i < thread.messages.length) {
+    const m = thread.messages[i];
+    if (m.role === "user") {
+      html.push('<div class="chat-turn-user">' + escapeHtml(m.content) + "</div>");
+      i++;
+      const replies = [];
+      while (i < thread.messages.length && thread.messages[i].role === "member") {
+        replies.push(thread.messages[i]);
+        i++;
+      }
+      html.push(
+        '<div class="chat-replies">' +
+          replies
+            .map(
+              (r) =>
+                '<div class="chat-reply' + (r.content.startsWith("⚠") ? " err" : "") + '">' +
+                  '<div class="chat-reply-id">' + escapeHtml(r.member_id) + "</div>" +
+                  '<div class="chat-reply-text">' + escapeHtml(r.content) + "</div>" +
+                "</div>"
+            )
+            .join("") +
+        "</div>"
+      );
+    } else {
+      i++;
+    }
+  }
+  el.innerHTML = html.join("");
+  el.scrollTop = el.scrollHeight;
+}
+
+async function sendChatMessage() {
+  const input = document.getElementById("chat-input");
+  const message = input.value.trim();
+  if (!message) return;
+  const btn = document.getElementById("chat-send-btn");
+  btn.disabled = true;
+  clearBanner();
+  try {
+    const thread = await api("/council/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message, members, api_keys: apiKeys() }),
+    });
+    input.value = "";
+    renderChatThread(thread);
+  } catch (e) {
+    banner("Couldn't send that message (" + e.message + ").", "error");
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+document.getElementById("chat-send-btn").addEventListener("click", sendChatMessage);
+document.getElementById("chat-input").addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendChatMessage(); }
+});
+
 renderMembers();
 loadWorkspace();
+loadChatThread();
 </script>
 </body>
 </html>

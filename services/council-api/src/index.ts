@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { runCouncil, writeSession, getSession, CouncilError, type RunCouncilOptions } from "./council";
+import { getOrCreateMainChatThread, postChatMessage, ChatError } from "./chat";
 import {
   createWorkspace,
   getWorkspace,
@@ -62,6 +63,29 @@ app.post("/council/deliberate", async (c) => {
 app.get("/council/sessions/:id", async (c) => {
   const record = await getSession(c.env.COUNCIL_DB, c.req.param("id"));
   return record ? c.json(record) : c.json({ detail: `no session '${c.req.param("id")}'` }, 404);
+});
+
+// The shared group chat -- every model sees the whole transcript and can react to what other
+// models said, unlike /council/deliberate's governed respond/rank/synthesize/verify pipeline.
+app.get("/council/chat", async (c) => c.json(await getOrCreateMainChatThread(c.env.COUNCIL_DB)));
+
+app.post("/council/chat", async (c) => {
+  const body = await c.req.json();
+  if (typeof body.message !== "string" || !body.message.trim()) {
+    return c.json({ detail: "message is required" }, 400);
+  }
+  try {
+    await getOrCreateMainChatThread(c.env.COUNCIL_DB); // create the thread on first use
+    const thread = await postChatMessage(c.env.COUNCIL_DB, "main", {
+      message: body.message,
+      members: Array.isArray(body.members) && body.members.length > 0 ? body.members : DEFAULT_MEMBERS,
+      env: withApiKeyOverrides(c.env, body.api_keys),
+    });
+    return c.json(thread);
+  } catch (error) {
+    if (error instanceof ChatError) return c.json({ detail: error.message }, 422);
+    throw error;
+  }
 });
 
 app.post("/workspaces", async (c) => {

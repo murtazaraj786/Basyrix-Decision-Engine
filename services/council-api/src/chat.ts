@@ -1,0 +1,138 @@
+import type { Env } from "./env";
+import { resolveMode, callLive, type CouncilMember } from "./reasoners";
+
+/**
+ * A shared, persistent group chat: multiple models (and one or more humans) in the same thread.
+ * Unlike runCouncil() (independent responses -> anonymized ranking -> chairman synthesis ->
+ * verification), this is deliberately lightweight -- every model just sees the full transcript,
+ * labeled by speaker, and replies in plain text. That visible cross-talk (a model can see and
+ * react to what another model just said, in the same turn's context) is the point: it's a group
+ * conversation to build on each other in, not a governed decision pipeline. There's no gate, no
+ * consensus score, no synthesis -- if a deliberated, authorized answer is what's needed, that's
+ * what runCouncil()/POST /council/deliberate is for.
+ */
+export class ChatError extends Error {}
+
+export interface ChatMessage {
+  id: string;
+  role: "user" | "member";
+  member_id?: string;
+  content: string;
+  created_at: string;
+}
+
+export interface ChatThread {
+  thread_id: string;
+  messages: ChatMessage[];
+  created_at: string;
+  updated_at: string;
+}
+
+const CHAT_SYSTEM_PROMPT =
+  "You are one of several AI models in a shared group chat with a human and other AI models. " +
+  "You can see the full conversation so far, including every other model's replies (each labeled " +
+  "by its model id). Build on what others said, disagree with them, or extend their point when " +
+  "it's useful -- reference another model by id when you're responding to something specific it " +
+  "said. Reply with your own plain-text message directly: no JSON, no preamble like 'As an AI...'.";
+
+function speakerLabel(message: ChatMessage): string {
+  return message.role === "user" ? "Human" : (message.member_id ?? "model");
+}
+
+function renderTranscript(history: ChatMessage[], latestUserMessage: string): string {
+  const lines = history.map((m) => `${speakerLabel(m)}: ${m.content}`);
+  lines.push(`Human: ${latestUserMessage}`);
+  return lines.join("\n\n");
+}
+
+/** Deterministic mock reply, good enough for dev/CI with no live credentials -- mirrors runCouncil's own mock fallback but for plain-text chat instead of the JSON-per-stage shape. */
+function mockReply(member: CouncilMember, latestUserMessage: string): string {
+  return `[mock:${member.provider}] ${member.id} acknowledges: "${latestUserMessage.slice(0, 80)}"`;
+}
+
+async function getMemberReply(env: Env, member: CouncilMember, transcript: string, latestUserMessage: string): Promise<string> {
+  const mode = resolveMode(env, member.provider);
+  return mode === "mock" ? mockReply(member, latestUserMessage) : callLive(env, member, CHAT_SYSTEM_PROMPT, transcript);
+}
+
+const SCHEMA = `CREATE TABLE IF NOT EXISTS chat_threads (
+  thread_id TEXT PRIMARY KEY, ts TEXT NOT NULL, updated_at TEXT NOT NULL, data TEXT NOT NULL)`;
+
+let schemaReady = false;
+async function ensureSchema(db: D1Database): Promise<void> {
+  if (schemaReady) return;
+  await db.prepare(SCHEMA).run();
+  schemaReady = true;
+}
+
+async function loadRaw(db: D1Database, threadId: string): Promise<ChatThread | null> {
+  await ensureSchema(db);
+  const row = await db.prepare("SELECT * FROM chat_threads WHERE thread_id = ?").bind(threadId).first<{ data: string }>();
+  return row ? (JSON.parse(row.data) as ChatThread) : null;
+}
+
+async function persist(db: D1Database, thread: ChatThread): Promise<void> {
+  thread.updated_at = new Date().toISOString();
+  await db
+    .prepare("UPDATE chat_threads SET data = ?, updated_at = ? WHERE thread_id = ?")
+    .bind(JSON.stringify(thread), thread.updated_at, thread.thread_id)
+    .run();
+}
+
+/** The one shared chat thread everyone lands in by default -- same well-known-id pattern as the "main" workspace. */
+export const MAIN_CHAT_THREAD_ID = "main";
+
+export async function getOrCreateMainChatThread(db: D1Database): Promise<ChatThread> {
+  const existing = await loadRaw(db, MAIN_CHAT_THREAD_ID);
+  if (existing) return existing;
+  await ensureSchema(db);
+  const now = new Date().toISOString();
+  const thread: ChatThread = { thread_id: MAIN_CHAT_THREAD_ID, messages: [], created_at: now, updated_at: now };
+  await db
+    .prepare("INSERT OR IGNORE INTO chat_threads (thread_id, ts, updated_at, data) VALUES (?, ?, ?, ?)")
+    .bind(thread.thread_id, now, now, JSON.stringify(thread))
+    .run();
+  return (await loadRaw(db, MAIN_CHAT_THREAD_ID))!;
+}
+
+export async function postChatMessage(
+  db: D1Database,
+  threadId: string,
+  input: { message: string; members: CouncilMember[]; env: Env }
+): Promise<ChatThread> {
+  if (!input.message.trim()) throw new ChatError("message must not be empty");
+  if (input.members.length === 0) throw new ChatError("chat needs at least 1 member");
+
+  const thread = await loadRaw(db, threadId);
+  if (!thread) throw new ChatError(`no chat thread '${threadId}'`);
+
+  const now = new Date().toISOString();
+  const transcript = renderTranscript(thread.messages, input.message);
+  thread.messages.push({ id: crypto.randomUUID(), role: "user", content: input.message, created_at: now });
+
+  // Every member replies to the same transcript snapshot (the human's message plus everything
+  // said before it) -- independent, parallel calls, since there's no ranking/ordering dependency
+  // the way there is between runCouncil()'s respond/rank/synthesize/verify stages.
+  const replies = await Promise.all(
+    input.members.map(async (member) => {
+      try {
+        const content = await getMemberReply(input.env, member, transcript, input.message);
+        return { member_id: member.id, content };
+      } catch (error) {
+        return { member_id: member.id, content: "", error: error instanceof Error ? error.message : String(error) };
+      }
+    })
+  );
+  for (const reply of replies) {
+    thread.messages.push({
+      id: crypto.randomUUID(),
+      role: "member",
+      member_id: reply.member_id,
+      content: reply.error ? `⚠ ${reply.error}` : reply.content,
+      created_at: new Date().toISOString(),
+    });
+  }
+
+  await persist(db, thread);
+  return thread;
+}

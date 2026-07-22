@@ -1,10 +1,10 @@
 /**
  * Minimal in-memory stand-in for the Workers D1 binding, covering only the query
- * shapes council.ts and workspace.ts actually issue. Not a SQL engine — each
- * prepared statement is matched by shape, not parsed. Two tables, both storing
+ * shapes council.ts, workspace.ts, and chat.ts actually issue. Not a SQL engine — each
+ * prepared statement is matched by shape, not parsed. Three tables, all storing
  * their payload as a JSON blob (`record`/`data`) rather than a wide schema:
  * council_sessions is append-only like the other engines' audit table, but
- * workspaces are mutable (tasks get updated), so it needs an UPDATE path too.
+ * workspaces and chat_threads are mutable, so they need an UPDATE path too.
  */
 export interface SessionRow {
   session_id: string;
@@ -15,6 +15,13 @@ export interface SessionRow {
 
 export interface WorkspaceRow {
   workspace_id: string;
+  ts: string;
+  updated_at: string;
+  data: string;
+}
+
+export interface ChatThreadRow {
+  thread_id: string;
   ts: string;
   updated_at: string;
   data: string;
@@ -59,6 +66,24 @@ class FakeStatement {
       return { success: true };
     }
 
+    if (/^INSERT (OR IGNORE )?INTO chat_threads/i.test(sql)) {
+      const [thread_id, ts, updated_at, data] = this.binds as [string, string, string, string];
+      const isIgnore = /^INSERT OR IGNORE/i.test(sql);
+      const exists = this.db.chatThreads.some((t) => t.thread_id === thread_id);
+      if (!(isIgnore && exists)) this.db.chatThreads.push({ thread_id, ts, updated_at, data });
+      return { success: true };
+    }
+
+    if (/^UPDATE chat_threads SET/i.test(sql)) {
+      const [data, updated_at, thread_id] = this.binds as [string, string, string];
+      const row = this.db.chatThreads.find((t) => t.thread_id === thread_id);
+      if (row) {
+        row.data = data;
+        row.updated_at = updated_at;
+      }
+      return { success: true };
+    }
+
     throw new Error(`FakeD1: unsupported statement for .run(): ${sql}`);
   }
 
@@ -72,6 +97,10 @@ class FakeStatement {
       const row = this.db.workspaces.find((w) => w.workspace_id === this.binds[0]);
       return (row as unknown as T) ?? null;
     }
+    if (/^SELECT \* FROM chat_threads WHERE thread_id = \?/i.test(sql)) {
+      const row = this.db.chatThreads.find((t) => t.thread_id === this.binds[0]);
+      return (row as unknown as T) ?? null;
+    }
     throw new Error(`FakeD1: unsupported statement for .first(): ${sql}`);
   }
 }
@@ -79,6 +108,7 @@ class FakeStatement {
 export class FakeD1 {
   sessions: SessionRow[] = [];
   workspaces: WorkspaceRow[] = [];
+  chatThreads: ChatThreadRow[] = [];
 
   prepare(sql: string): FakeStatement {
     return new FakeStatement(this, sql);

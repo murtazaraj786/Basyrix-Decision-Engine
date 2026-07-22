@@ -46,6 +46,9 @@ GET  /policies
 POST /council/deliberate           { query, members?, chairman?, gate_policy_ref?, api_keys? }
 GET  /council/sessions/:id
 
+GET  /council/chat                 get-or-create the shared group chat thread (well-known id "main")
+POST /council/chat                 { message, members?, api_keys? }
+
 POST /workspaces                   { name, participants? }
 GET  /workspaces/main               get-or-create the shared workspace (well-known id "main")
 GET  /workspaces/:id
@@ -72,6 +75,18 @@ A deliberation record now also includes `verifications` and
 chairman's synthesis (see "What makes this a Basyrix product" above). The
 seed `governance.council.auto_publish_v1` policy requires both
 `consensus_score >= 0.7` **and** `verification_score >= 0.7`.
+
+## Shared group chat vs. deliberation
+
+`/council/chat` and `/council/deliberate` are two different shapes on purpose. Deliberation
+(`runCouncil`) is the governed pipeline: independent responses → anonymized ranking → chairman
+synthesis → independent verification → fail-closed gate — built for a question that needs an
+authorized answer. Chat (`src/chat.ts`) is a plain, fast group conversation: every model sees the
+whole transcript (including what every other model just said, labeled by model id) and replies in
+its own plain-text voice — no ranking, no synthesis, no gate. That visible cross-model
+conversation is the "collaboration" — a model can react to or build on another model's last reply
+without any manual copy-pasting between them. Same shared-thread pattern as the "main" workspace
+(`GET /council/chat` is get-or-create on the well-known id `"main"`).
 
 ## Providers
 
