@@ -387,7 +387,17 @@ minimal single-page placeholder: mark, "Basyrix Decision Engine", the MVP1
 tagline ("Reduce the noise. Add the context. Automate the toil. Keep people
 in control."), an "In active development" status pill, and the AI-governance
 principle line. No fetches, no external scripts — `_headers` sets
-`connect-src 'none'`, `script-src 'none'`.
+`connect-src 'none'`, `script-src 'none'` (`img-src` allows `data:` for the
+inlined mark, see below).
+
+**Two different Basyrix marks exist in this codebase — don't conflate them.**
+`app/index.html`'s `.brand-mark` (flat cyan→violet gradient square, "B") is
+the internal product tools' mark. The one actually live at `basyrix.com` is
+a distinct shield emblem (blue/teal gradient, angular "B" monogram inside a
+shield outline, PNG asset). The placeholder initially shipped with the flat
+square mark, mistaken for "the" logo; corrected 2026-07-22 to embed the real
+shield PNG (extracted from `v1`'s live HTML as a base64 data URI — no other
+source for it is known) once the user pointed out the mismatch.
 
 Deploys via a new `deploy-marketing-placeholder` job in
 `deploy-cloudflare.yml` to a **new** Pages project, `basyrix-marketing`
