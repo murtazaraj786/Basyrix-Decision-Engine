@@ -597,3 +597,36 @@ around either. Reprioritized:
   token reuse) as real content. Next concrete step is expanding that content
   (more real policies/workflows), not more scaffolding — the engine
   mechanics already work, they just don't have much to point at yet.
+
+## SOC Monitor wired into secops-api as a telemetry sink (2026-07-23)
+
+User: "use soc monitor as a part of secops engine" / "not the sandbox that's a
+placeholder for future, just the soc monitor tooling" -- explicitly scoped to
+secops/soc-monitor/ only, not secops/sandbox/.
+
+Found that secops/soc-monitor/backend/app/models/schemas.py's WorkflowResult
+model and its POST /ingest/torq/workflow-result endpoint already existed,
+unused for this purpose -- designed (per the Torq-era docs/workflow-design.md)
+to receive results from Torq, but the shape matches a secops-api RunResult
+just as well; the auth check (_require_torq_api_key) doesn't care which
+control plane calls it.
+
+Built the bridge: services/secops-api/src/soc-monitor-bridge.ts flattens a
+RunResult into that exact WorkflowResult shape (gate/reason nodes ->
+decisions, action nodes -> actions_taken, a denied gate or an unauthorized
+action -> an errors entry) and POSTs it to SOC_MONITOR_INGEST_URL +
+/ingest/torq/workflow-result with an X-Api-Key header, fired via
+c.executionCtx.waitUntil() from the /runs handler in src/index.ts so it never
+adds latency to a real run. It's best-effort by design: no
+SOC_MONITOR_INGEST_URL configured (the default, since soc-monitor's own
+deployment is still unconfirmed) means the push is a silent no-op, and a
+failed fetch is swallowed rather than failing the run -- the D1 audit trail
+stays the actual source of truth regardless of whether soc-monitor is even
+reachable. 8 new tests in test/soc-monitor-bridge.test.ts cover the mapping
+and both the wired and no-op paths.
+
+This is results-out only, not the full bridge docs/mvp1-go-to-market.md
+describes -- no tenant ID on the payload, no correlation ID linking a run
+back to the finding/indicator that triggered it, and nothing feeds SOC
+Monitor's indicators/findings into secops-api's trigger_event context yet.
+Noted as still-open in that doc rather than checked off.

@@ -12,6 +12,7 @@ import {
 } from "./engine";
 import { CONTROLS, DEFAULT_SYSTEM_PROMPT, POLICIES, REASONERS, WORKFLOW_DOCUMENTS } from "./data";
 import type { Env } from "./env";
+import { buildSocMonitorWorkflowResult, pushToSocMonitor } from "./soc-monitor-bridge";
 
 const WORKFLOWS = new Map<string, CompiledWorkflow>(
   WORKFLOW_DOCUMENTS.map((doc) => {
@@ -108,6 +109,7 @@ app.post("/runs", async (c) => {
       throw error;
     }
   }
+  const startedAt = new Date();
   try {
     const run = await executeRun(
       c.env,
@@ -118,6 +120,13 @@ app.post("/runs", async (c) => {
       body.trigger_event ?? {},
       body.reason_outputs ?? {}
     );
+    const socResult = buildSocMonitorWorkflowResult(workflow, run, startedAt, new Date(), body.trigger_event?.id ?? null);
+    try {
+      c.executionCtx.waitUntil(pushToSocMonitor(c.env, socResult));
+    } catch {
+      // no ExecutionContext available (e.g. some test harnesses) -- fire and forget without waitUntil
+      void pushToSocMonitor(c.env, socResult);
+    }
     return c.json(run);
   } catch (error) {
     if (error instanceof RunError) return c.json({ detail: error.message }, 422);

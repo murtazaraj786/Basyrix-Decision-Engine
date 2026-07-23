@@ -188,6 +188,10 @@ The product must report customer-facing outcomes:
 
 - [ ] Define one canonical `OperationalSituation` schema linking alerts, entities, IOCs, assets, sandbox jobs, workflows, AI decisions, cases, and audit records.
 - [ ] Complete the SOC Monitor to SecOps Decision Engine bridge using correlation IDs and tenant IDs.
+      (2026-07-23: basic direction wired — secops-api pushes real WorkflowResults to SOC Monitor's
+      existing ingest endpoint after every run, see services/secops-api/src/soc-monitor-bridge.ts.
+      Still open: no tenant ID on the payload, no correlation ID linking a run back to the
+      finding/indicator that triggered it, and no indicators-in bridge yet — this is results-out only.)
 - [ ] Add a bounded AI context-packet builder for a selected alert/situation.
 - [ ] Implement AI alert summary, prioritisation, KQL suggestion, and next-action recommendation.
 - [ ] Persist AI provenance: provider/model, reasoner version, prompt version, context-source IDs, output, confidence, rationale, and timestamps.

@@ -368,6 +368,9 @@ def ingest_dashboard_event(payload: DashboardEvent, x_api_key: str | None = Head
 
 @app.post("/ingest/torq/workflow-result", response_model=IngestResult)
 def ingest_workflow_result(payload: WorkflowResult, x_api_key: str | None = Header(default=None)) -> IngestResult:
+    # Despite the path/env-var name (a Torq-era holdover), this endpoint now also receives real
+    # results from services/secops-api's own Decision Engine (see its src/soc-monitor-bridge.ts) --
+    # the auth check and payload shape don't care which control plane sent it.
     _require_torq_api_key(x_api_key)
     created = store.upsert_workflow_result(payload)
     msg = "created" if created else "updated"

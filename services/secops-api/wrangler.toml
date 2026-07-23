@@ -20,7 +20,15 @@ BASYRIX_LLM_PROVIDER = "workers_ai"
 BASYRIX_LLM_MODEL = "@cf/meta/llama-3.1-8b-instruct-fast"
 BASYRIX_REASONER_MODE = "auto"
 
+# SOC Monitor bridge (secops/soc-monitor/) -- optional, best-effort. Every /runs
+# execution POSTs a WorkflowResult to soc-monitor's dashboard when this is set;
+# left unset here since soc-monitor's own deployment isn't live yet. Set
+# SOC_MONITOR_INGEST_URL (a var, e.g. via `wrangler deploy --var
+# SOC_MONITOR_INGEST_URL:https://...`) once it is.
+# SOC_MONITOR_INGEST_URL = "https://soc-monitor.example.com"
+
 # Secrets (set via `wrangler secret put <NAME>`, not committed here):
 #   BASYRIX_LLM_BASE_URL, BASYRIX_LLM_API_KEY       — self_hosted provider
 #   AZURE_FOUNDRY_ENDPOINT, AZURE_FOUNDRY_API_KEY   — azure_foundry provider
 #   AZURE_FOUNDRY_API_VERSION                       — optional, defaults to 2024-05-01-preview
+#   SOC_MONITOR_INGEST_API_KEY                      — must match soc-monitor's TORQ_INGEST_API_KEY

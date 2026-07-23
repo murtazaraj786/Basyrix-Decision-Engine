@@ -15,4 +15,10 @@ export interface Env {
   AZURE_FOUNDRY_ENDPOINT?: string;
   AZURE_FOUNDRY_API_KEY?: string;
   AZURE_FOUNDRY_API_VERSION?: string;
+
+  /** Base URL of secops/soc-monitor's FastAPI backend. Unset = bridge is a no-op (soc-monitor is
+   * optional, best-effort telemetry — this engine's D1 audit trail is the real source of truth). */
+  SOC_MONITOR_INGEST_URL?: string;
+  /** Sent as X-Api-Key; must match soc-monitor's TORQ_INGEST_API_KEY env var. */
+  SOC_MONITOR_INGEST_API_KEY?: string;
 }
