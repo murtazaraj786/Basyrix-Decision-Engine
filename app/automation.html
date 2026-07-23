@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Basyrix Hyper-Automation</title>
+<link rel="icon" type="image/png" href="basyrix-logo.png">
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 :root{
@@ -17,6 +18,7 @@ html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--text);fon
 /* ── Header ── */
 .hdr{display:flex;align-items:center;gap:12px;padding:0 16px;background:var(--surface);border-bottom:1px solid var(--border)}
 .logo{display:flex;align-items:center;gap:8px;font-weight:700;font-size:14px;color:var(--cyan);letter-spacing:-.02em;flex-shrink:0}
+.logo img{width:20px;height:20px;object-fit:contain}
 .wf-name{flex:1;display:flex;align-items:center;gap:8px}
 .wf-name input{background:transparent;border:none;color:var(--text);font-size:14px;font-weight:600;outline:none;padding:4px 8px;border-radius:4px;transition:background .15s;min-width:180px}
 .wf-name input:hover,.wf-name input:focus{background:var(--surface3)}
@@ -173,11 +175,7 @@ html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--text);fon
 <!-- Header -->
 <header class="hdr">
   <div class="logo">
-    <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
-      <rect width="20" height="20" rx="5" fill="#00D9FF" opacity=".12"/>
-      <path d="M10 3L17 7V13L10 17L3 13V7L10 3Z" stroke="#00D9FF" stroke-width="1.5" fill="none"/>
-      <circle cx="10" cy="10" r="2" fill="#00D9FF"/>
-    </svg>
+    <img src="basyrix-logo.png" alt="Basyrix">
     Hyper-Automation
   </div>
   <div class="wf-name">

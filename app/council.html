@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Basyrix Council</title>
+<link rel="icon" type="image/png" href="basyrix-logo.png">
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 :root{
@@ -18,6 +19,7 @@ html,body{height:100%;background:var(--bg);color:var(--text);font-family:-apple-
 /* header */
 .hdr{display:flex;align-items:center;gap:12px;padding:0 16px;background:var(--surface);border-bottom:1px solid var(--border)}
 .logo{display:flex;align-items:center;gap:8px;font-weight:700;font-size:14px;color:var(--cyan);letter-spacing:-.02em;flex-shrink:0}
+.logo img{width:20px;height:20px;object-fit:contain}
 .hdr-title{flex:1;font-size:13px;font-weight:600;color:var(--text)}
 .nav-link{font-size:11px;color:var(--muted);text-decoration:none;padding:4px 8px;border-radius:4px;transition:all .12s}
 .nav-link:hover{color:var(--cyan);background:var(--surface3)}
@@ -167,7 +169,7 @@ label.fl{display:block;font-size:10px;font-weight:700;color:var(--muted);text-tr
 <div id="app">
 
   <div class="hdr">
-    <div class="logo">⬡ BASYRIX</div>
+    <div class="logo"><img src="basyrix-logo.png" alt="Basyrix"> BASYRIX</div>
     <div class="hdr-title">Council — shared workspace &amp; deliberated decisions</div>
     <a class="nav-link" href="/index.html">Decision Engine</a>
     <a class="nav-link" href="/automation.html">Hyper-Automation</a>
