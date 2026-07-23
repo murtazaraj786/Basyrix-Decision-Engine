@@ -801,12 +801,30 @@ Fixes made along the way:
   repo) -- `tsc` becomes a pure type-check gate, Vite/esbuild does the
   actual bundling, like it always should have.
 
-Deploys as a new Cloudflare Pages project (`soc-monitor`) via a new
+Deploys as a new Cloudflare Pages project via a new
 `deploy-soc-monitor-frontend` job in `deploy-cloudflare.yml`, building with
 `VITE_API_BASE_URL` baked in at build time pointing at the live Worker URL.
 Production build verified locally (456 modules, dist/ produced, no stray
-.js files) before pushing; live-deploy confirmation is the next step once
-CI runs.
+.js files) before pushing.
+
+**CI ran, all 4 deploy-cloudflare.yml jobs succeeded -- but the project
+name collided.** `soc-monitor.pages.dev` was already globally taken by an
+unrelated site (confirmed live: curling it returned someone else's French
+SOC/MDR marketing page, not ours) -- `*.pages.dev` names are global across
+all Cloudflare customers, like `*.workers.dev`. Cloudflare silently
+auto-suffixed our project to `soc-monitor-asf` instead of erroring.
+Confirmed the real one is live and correct: `https://soc-monitor-asf.pages.dev`
+loads `<title>SOC Monitor</title>`, its bundled JS contains the correct
+`basyrix-soc-monitor.basyrix.workers.dev` API URL (not a localhost
+fallback), and the Worker's CORS header (`access-control-allow-origin: *`)
+is present.
+
+Fixed the CI job to target `soc-monitor-asf` explicitly (both the "ensure
+project exists" curl and the `wrangler pages deploy --project-name=` flag)
+-- left as `soc-monitor` it would have silently created a **third**,
+differently-suffixed project on the next deploy instead of updating the one
+that's actually live, since there's no account-side record tying "the
+project we meant" to a name that was never actually available.
 
 Deliberately not bumped in this pass (unlike the earlier repo-wide
 dependency modernization): `frontend/`'s own deps (vite ^5.4, react ^18.3,

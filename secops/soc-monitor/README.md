@@ -184,6 +184,13 @@ areas (`/integrations/misp/status`, `/integrations/sandbox/*`) return an
 honest "not configured" response so their two widgets/tab show a clean
 disabled state instead of a stale or broken one.
 
+Live at **`https://soc-monitor-asf.pages.dev`** — not `soc-monitor.pages.dev`;
+that plain name was already globally taken by an unrelated site, so
+Cloudflare auto-suffixed ours. The CI job (`deploy-soc-monitor-frontend` in
+`deploy-cloudflare.yml`) targets `soc-monitor-asf` explicitly for this
+reason — don't "fix" it back to `soc-monitor`, that would silently spawn a
+new, different project on the next deploy instead of updating this one.
+
 ## Initial Endpoints
 
 - `GET /health`

@@ -79,7 +79,13 @@ jobs:
           command: pages deploy dist --project-name=soc-response-atlas
 
   deploy-soc-monitor-frontend:
-    name: Deploy secops/soc-monitor/frontend -> soc-monitor
+    # Project name is "soc-monitor-asf", not "soc-monitor" -- the plain name was already taken
+    # globally by an unrelated site on *.pages.dev (confirmed live: it resolved to someone else's
+    # French SOC/MDR marketing page) the first time this ran, so Cloudflare auto-suffixed ours.
+    # Keep targeting the same suffixed name on every future deploy, or a fresh --project-name=
+    # soc-monitor attempt will silently create yet another new, differently-suffixed project
+    # instead of updating this one.
+    name: Deploy secops/soc-monitor/frontend -> soc-monitor-asf
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -99,11 +105,11 @@ jobs:
             "https://api.cloudflare.com/client/v4/accounts/${{ secrets.CLOUDFLARE_ACCOUNT_ID }}/pages/projects" \
             -H "Authorization: Bearer ${{ secrets.CLOUDFLARE_API_TOKEN }}" \
             -H "Content-Type: application/json" \
-            --data '{"name":"soc-monitor","production_branch":"main"}' || true
+            --data '{"name":"soc-monitor-asf","production_branch":"main"}' || true
       - name: Deploy
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           workingDirectory: secops/soc-monitor/frontend
-          command: pages deploy dist --project-name=soc-monitor
+          command: pages deploy dist --project-name=soc-monitor-asf
