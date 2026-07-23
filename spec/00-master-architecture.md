@@ -1,5 +1,12 @@
 # Basyrix Decision Engine — Master Architecture (v0)
 
+> **Parked 2026-07-23.** The cross-engine "Fabric" backbone described below is
+> not the current build focus — it read as gimmicky ahead of having a real
+> engine + app + APIs behind it. Priority right now is Hyper-Automation
+> (`app/automation.html`) and the SecOps engine (`services/secops-api/`),
+> which already run for real. This doc, and `01-fabric-backbone.md`, stay in
+> git for when the cross-engine story is worth revisiting, not deleted.
+
 **"AI can execute. Basyrix authorizes."** This is the full stack that makes that literally true, not a slogan — one trace through it, top to bottom.
 
 ## The stack, in one picture

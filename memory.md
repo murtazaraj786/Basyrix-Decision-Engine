@@ -563,3 +563,37 @@ GitHub account: `murtazaraj786`.
 The launch story is not “replace analysts with AI.” It is:
 
 > Give overloaded teams fewer, better decisions and safely automate the repetitive work around them.
+
+## Fabric parked, marketing placeholder scrapped, SecOps + Hyper-Automation are the focus (2026-07-23)
+
+User call: the cross-engine "Fabric" backbone (`spec/00-master-architecture.md`,
+`spec/01-fabric-backbone.md`) read as gimmicky without a real engine + app +
+APIs behind it, and the marketing placeholder site was never worth keeping
+around either. Reprioritized:
+
+- **Marketing placeholder scrapped.** `website/` deleted, `deploy-marketing-
+  placeholder` job and its `website/**` trigger path removed from
+  `deploy-cloudflare.yml`. `basyrix-marketing.pages.dev` was never confirmed
+  live and `basyrix.com` was still served by the old `v1` Worker the whole
+  time (see "Marketing placeholder" entry above) — nothing user-facing
+  changes, this only removes a pipeline that was never cut over.
+- **Fabric/Decision Engine Canvas disconnected, not deleted.** `app/index.html`
+  (the drag-and-drop Canvas/DSL/Policy/Compliance demo) moved to
+  `app/fabric.html` — still in git, still reachable by direct URL, just no
+  longer linked from nav and no longer the front door. New `app/index.html`
+  is a thin redirect to `automation.html`. Nav links to the Canvas removed
+  from `automation.html` and `council.html`. `spec/00-master-architecture.md`
+  and `spec/01-fabric-backbone.md` got a "Parked" banner at the top rather
+  than being deleted — the cross-engine story can come back once there's a
+  real multi-engine build to back it, not before.
+- **Kept as-is, unaffected:** `app/council.html` (LLM Council) and
+  `app/automation.html` (Hyper-Automation) — both already have real
+  `fetch()`-backed execution against live Workers and were explicitly kept
+  per user instruction.
+- **Real focus going forward: Hyper-Automation + the SecOps engine.**
+  `services/secops-api/` already has a working DSL compiler, fail-closed
+  policy gate, D1 audit trail, and CI deploy — but only one policy
+  (`governance.identity.auto_isolate_v2`) and one workflow (`wf-001`, OIDC
+  token reuse) as real content. Next concrete step is expanding that content
+  (more real policies/workflows), not more scaffolding — the engine
+  mechanics already work, they just don't have much to point at yet.

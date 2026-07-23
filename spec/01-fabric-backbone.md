@@ -1,5 +1,8 @@
 # Basyrix Fabric — Universal Orchestration Engine (v0)
 
+> **Parked 2026-07-23.** Disconnected from the active build for now — see the
+> note at the top of `00-master-architecture.md`. Kept in git, not deleted.
+
 **Positioning:** Torq's execution model + Power Automate's breadth, minus the walled garden — with an LLM reasoning layer at every node, and every action gated by GovernanceOps before it fires.
 
 ## Where this sits

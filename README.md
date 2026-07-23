@@ -2,7 +2,13 @@
 
 **"AI can execute. Basyrix authorizes."**
 
-v0 architecture for Basyrix's universal orchestration and governance engine - the backbone underneath GovernanceOps, AI Ops, SecOps, DataOps, and FinOps. One DSL, one gate mechanism, one audit trail, shared across all five engines.
+Current focus: **Hyper-Automation** (`app/automation.html`) and the **SecOps
+engine** (`services/secops-api/`) — real workflows that compile, gate, run,
+and audit against a live Cloudflare Worker. The cross-engine "Fabric"
+backbone (one DSL/gate/audit shared across GovernanceOps/AI Ops/SecOps/
+DataOps/FinOps) is parked for now — see the note at the top of
+`spec/00-master-architecture.md` — until there's a real engine + app + APIs
+behind it, not just a canvas demo.
 
 Polyglot starter monorepo for decision-engine services.
 
@@ -16,23 +22,18 @@ Polyglot starter monorepo for decision-engine services.
 
 ```
 spec/
-  00-master-architecture.md   ← start here — full trace through every layer
-  01-fabric-backbone.md       ← positioning + backbone/cross-engine fabric framing
-  02-workflow-dsl.md          ← the workflow schema every engine compiles decisions into
+  00-master-architecture.md   ← full trace through every layer — cross-engine framing PARKED, see note at top
+  01-fabric-backbone.md       ← backbone/cross-engine fabric positioning — PARKED, see note at top
+  02-workflow-dsl.md          ← the workflow schema every engine compiles decisions into (still active)
 policy/
-  policy-as-code.md           ← policy schema, fail-closed default, versioning/rollback
+  policy-as-code.md           ← policy schema, fail-closed default, versioning/rollback (still active)
   compliance-as-code.md       ← maps policies to DORA / FCA SYSC / GDPR / PRA controls, drift detection
 builder/
   DecisionEngineBuilder.jsx   ← interactive reference implementation (Canvas / DSL / Policy / Compliance views)
-website/
-  index.html                  ← marketing placeholder (deploys to basyrix-marketing.pages.dev) —
-                                 not yet the domain basyrix.com actually points to, see memory.md
-  _headers                    ← Cloudflare Pages headers config
 app/
-  index.html                  ← Decision Engine app — vanilla JS, no build step, no React runtime
-                                 Canvas is a live editor: drag-and-drop reorder nodes within a lane,
-                                 add/delete nodes, edit title/subtitle/lane/engine and detail fields,
-                                 DSL tab regenerates live. State is in-memory only (no backend yet).
+  index.html                  ← thin redirect to automation.html (the real front door)
+  fabric.html                 ← the old Decision Engine Canvas (drag-and-drop nodes, live DSL/Policy/
+                                 Compliance tabs, in-memory only, no backend) — PARKED, kept but unlinked
   automation.html              ← Hyper-Automation designer — compiles to real Fabric DSL and runs
                                  against the live secops-api engine; saved workflows + run history
                                  persist via automations-api (services/automations-api/)
@@ -68,7 +69,6 @@ soc-response-atlas/               ← SOC Response Atlas — free, static-first 
                                      Pages project. See soc-response-atlas/README.md.
 ```
 
-Deploy the site with `npx wrangler pages deploy website --project-name=basyrix` from the repo root.
 Deploy the app with `npx wrangler pages deploy app --project-name=basyrix-decision-engine` from the repo root.
 
 ## Quick Start
@@ -133,12 +133,13 @@ Both UIs are Basyrix-themed (dark palette: `--bg:#0A0C10`, `--cyan:#00D9FF`, `--
 
 ## Status
 
-v0 — architecture, interactive prototype, and SecOps layer integrated.
-
-- `app/` — live in-browser workflow editor (drag-and-drop Canvas, editable Inspector, live DSL, Policy-as-Code view, Compliance-as-Code view with drift simulation)
+- `app/automation.html` — Hyper-Automation designer, compiles + runs real workflows against the live `secops-api` Worker
+- `app/council.html` — Basyrix Council, live multi-model deliberation against `council-api`
+- `app/fabric.html` — parked Decision Engine Canvas, in-memory only, no backend (see spec note)
+- `services/secops-api/` — the real SecOps engine: DSL compiler, fail-closed policy gate, D1 audit trail. Currently thin on content (1 policy, 1 workflow) — being built out next
 - `secops/sandbox/` — SOC triage workbench, pluggable sandbox engine registry, Azure CAPE infra
 - `secops/soc-monitor/` — FastAPI threat intel backend, React 7-tab SOC dashboard, 2D/3D globe
 
-Not yet built: backend persistence for `app/`, adapter auth handshake for external connectors (Power Automate / n8n / Tines), multi-tenant policy inheritance, live bridge wiring from SOC Monitor indicators into the Decision Engine gate.
+Not yet built: adapter auth handshake for external connectors (Power Automate / n8n / Tines), multi-tenant policy inheritance, live bridge wiring from SOC Monitor indicators into the SecOps engine's gate.
 
 See `spec/00-master-architecture.md` for the full build-status table.

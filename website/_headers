@@ -1,8 +1,0 @@
-# Cloudflare Pages headers for website/ (marketing placeholder)
-# No external scripts, no fetches -- CSP is as tight as it gets.
-
-/*
-  X-Content-Type-Options: nosniff
-  X-Frame-Options: DENY
-  Referrer-Policy: strict-origin-when-cross-origin
-  Content-Security-Policy: default-src 'self'; script-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; frame-ancestors 'none'; base-uri 'self'
