@@ -60,6 +60,12 @@ secops/
     schemas/                    JSON schemas for findings, indicators, workflow results, assets
     docs/, integrations/,
     infrastructure/, scripts/
+soc-response-atlas/               ← SOC Response Atlas — free, static-first MITRE ATT&CK / D3FEND
+                                     SOC response workbench. Separate product from the Fabric DSL
+                                     engines/Council/Automations above: Astro static site, YAML
+                                     recommendation packs validated with Zod, static JSON/Markdown
+                                     API generated at build time, no D1/Workers/auth. Own Cloudflare
+                                     Pages project. See soc-response-atlas/README.md.
 ```
 
 Deploy the site with `npx wrangler pages deploy website --project-name=basyrix` from the repo root.

@@ -1,0 +1,65 @@
+---
+import Base from "../layouts/Base.astro";
+---
+
+<Base title="Home">
+  <section class="flex flex-col gap-6 py-10">
+    <h1 class="font-display text-4xl font-semibold leading-tight text-slate-50 sm:text-5xl" style="text-wrap: balance;">
+      Turn MITRE ATT&amp;CK into SOC-ready response guidance.
+    </h1>
+    <p class="max-w-2xl text-lg text-slate-300">
+      Search any ATT&amp;CK technique and get D3FEND mappings, investigation steps, containment actions, KQL,
+      and Confluence-ready runbook content.
+    </p>
+    <div class="flex gap-4">
+      <a href="/attack/T1078" class="rounded-md bg-cyan px-5 py-2.5 font-medium text-ink hover:bg-cyan/90">
+        View T1078 — Valid Accounts
+      </a>
+      <a href="/api/index.json" class="rounded-md border border-line px-5 py-2.5 font-medium text-slate-200 hover:border-cyan">
+        View static API
+      </a>
+    </div>
+  </section>
+
+  <section class="grid gap-6 border-t border-line/60 py-10 sm:grid-cols-2">
+    <div>
+      <h2 class="font-display text-xl font-semibold text-slate-100">What it does</h2>
+      <p class="mt-2 text-sm text-slate-400">
+        For a given ATT&amp;CK technique, SOC Response Atlas gives you the D3FEND defensive mapping, concrete
+        investigation steps for Microsoft-centric environments, ready-to-run KQL, and a Confluence-ready
+        runbook block — all served as plain static JSON and Markdown files, no server required.
+      </p>
+    </div>
+    <div>
+      <h2 class="font-display text-xl font-semibold text-slate-100">The core loop</h2>
+      <p class="mt-2 font-mono text-sm text-cyan/90">
+        ATT&amp;CK technique &rarr; D3FEND mapping &rarr; SOC recommendation &rarr; KQL &rarr; Confluence export
+      </p>
+    </div>
+  </section>
+
+  <section class="border-t border-line/60 py-10">
+    <h2 class="font-display text-xl font-semibold text-slate-100">Example: T1078 — Valid Accounts</h2>
+    <p class="mt-2 max-w-2xl text-sm text-slate-400">
+      Adversaries may obtain and abuse credentials of existing accounts. Start here to see the full response
+      pack, D3FEND mappings, and static API output for this technique.
+    </p>
+    <a href="/attack/T1078" class="mt-4 inline-block text-cyan hover:underline">Open T1078 &rarr;</a>
+  </section>
+
+  <section class="border-t border-line/60 py-10">
+    <h2 class="font-display text-xl font-semibold text-slate-100">Free, forever</h2>
+    <ul class="mt-4 grid gap-2 text-sm text-slate-300 sm:grid-cols-2">
+      <li>Public technique pages with D3FEND mappings</li>
+      <li>Practical, Microsoft-focused investigation steps</li>
+      <li>KQL / SPL / ES|QL query snippets</li>
+      <li>Confluence-ready Markdown export</li>
+      <li>A static JSON API you can curl directly</li>
+      <li>No login, no rate limits, no paywall on the map</li>
+    </ul>
+    <p class="mt-6 max-w-2xl text-sm text-slate-500">
+      Want this tailored to your tenant, pushed straight to Confluence, or wired into Sentinel and ServiceNow?
+      That's the Basyrix SecOps Platform — the free map here always stays free.
+    </p>
+  </section>
+</Base>
