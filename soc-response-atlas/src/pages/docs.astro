@@ -44,11 +44,16 @@ curl https://atlas.basyrix.com/api/confluence/T1078.md</code></pre>
     <p class="mt-2 max-w-2xl text-sm text-slate-400">
       The matrix is the real MITRE ATT&CK Enterprise catalog -- all 15 tactics, 222 top-level techniques,
       imported directly from MITRE's own STIX data (<code class="text-cyan">scripts/import-mitre.ts</code>).
-      10 of those have a full recommendation pack so far: T1078, T1110, T1059, T1566, T1098, T1114, T1685,
-      T1003, T1021, T1486. Every other tile is real ATT&CK metadata (id, name, tactic) without a
-      recommendation pack yet — shown grey rather than hidden, so the matrix's shape is honest about
-      coverage instead of only showing what's finished.
+      Every technique has a recommendation pack, but at two honest depths, shown as different tile colors:
     </p>
+    <ul class="mt-3 max-w-2xl list-inside list-disc space-y-1 text-sm text-slate-400">
+      <li><span class="text-violet">Purple</span> (10 techniques) -- hand-authored: T1078, T1110, T1059,
+        T1566, T1098, T1114, T1685, T1003, T1021, T1486. Investigation steps, KQL, and escalation criteria
+        tuned per technique.</li>
+      <li><span class="text-amber">Amber</span> (212 techniques) -- generated: real MITRE description as
+        the summary, real D3FEND mapping(s) fetched live per technique, but templated operational sections
+        rather than hand-tuned ones.</li>
+    </ul>
   </section>
 
   <section class="mt-10">

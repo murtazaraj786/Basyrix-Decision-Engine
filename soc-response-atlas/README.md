@@ -14,9 +14,9 @@ free-tier-friendly rather than another Cloudflare Worker + D1 service. It
 lives in this repo as its own top-level folder and deploys as its own
 Cloudflare Pages project.
 
-## Status: Phase 1–3 (full matrix + 10 seed packs)
+## Status: full-coverage matrix, two-tier recommendation depth
 
-The core loop is built and proven end-to-end:
+The core loop is built and proven end-to-end, for every technique:
 
 ```text
 ATT&CK technique → D3FEND mapping → SOC recommendation → KQL → Confluence Markdown → static API response
@@ -28,21 +28,25 @@ ATT&CK technique → D3FEND mapping → SOC recommendation → KQL → Confluenc
   that, not the older 14-tactic layout), 222 top-level techniques, imported
   directly from MITRE's own STIX data (`scripts/import-mitre.ts`) — not a
   hand-curated subset. Client-side search (MiniSearch) over technique
-  ID/name/tactic/tooling. Tiles are colour-coded by real coverage — grey
-  (metadata only), amber (D3FEND mapping in progress), purple (full
-  recommendation + Confluence export), plus a red ring for high-priority
-  techniques — not a mock legend.
-- **10 seed recommendation packs**, each with the full section set (D3FEND
-  mappings, Microsoft + generic investigation steps, evidence to collect,
-  response actions with risk/automation-safe/approval-required flags,
-  KQL/SPL/ES|QL, automation-safe vs. approval-required actions, escalation
-  criteria, false positive considerations, Confluence export): `T1078` Valid
-  Accounts, `T1110` Brute Force, `T1059` Command and Scripting Interpreter,
-  `T1566` Phishing, `T1098` Account Manipulation, `T1114` Email Collection,
-  `T1685` Disable or Modify Tools, `T1003` OS Credential Dumping, `T1021`
-  Remote Services, `T1486` Data Encrypted for Impact. D3FEND mappings in
-  every pack are real, verified IDs/names fetched from MITRE's own
-  `d3fend.mitre.org` API (`scripts/fetch-d3fend-mapping.ts`) — not invented.
+  ID/name/tactic/tooling.
+- **Every technique has a recommendation pack** — zero grey tiles. Tiles are
+  colour-coded by real, honest depth, not a mock legend:
+  - **Purple (14 tiles / 10 techniques)** — hand-authored flagship packs:
+    `T1078` Valid Accounts, `T1110` Brute Force, `T1059` Command and
+    Scripting Interpreter, `T1566` Phishing, `T1098` Account Manipulation,
+    `T1114` Email Collection, `T1685` Disable or Modify Tools, `T1003` OS
+    Credential Dumping, `T1021` Remote Services, `T1486` Data Encrypted for
+    Impact. Tuned investigation steps, KQL, escalation criteria written
+    per-technique.
+  - **Amber (240 tiles / 212 techniques)** — generated packs
+    (`scripts/generate-draft-packs.ts`): real MITRE description as the
+    summary, real D3FEND mapping(s) fetched live per technique, but the
+    operational sections (investigation steps, KQL, escalation criteria)
+    are templated rather than hand-tuned — `status: draft` in the YAML
+    says so explicitly, and 82 of the 212 had no real D3FEND mapping
+    available at all, so they fall back to a generic Network Traffic
+    Analysis placeholder rather than a fabricated specific one.
+  - Plus a red ring for high-priority techniques.
 - **`/docs`** — what the static API is, available endpoints, curl examples,
   Confluence export usage, current coverage, and what the paid platform adds
   later.
@@ -56,7 +60,9 @@ technique ID stays valid forever — the pack was renamed to match.
 Not yet built: any of the "paid platform later" integrations below. Live
 sync is a manual re-run of the import scripts, not automatic (see "Matrix +
 search" below) — matches the spec's "no live MITRE/D3FEND sync during user
-requests" constraint.
+requests" constraint. Bringing an amber-tier pack up to flagship depth is a
+per-technique editorial task, not a script -- see "Recommendation pack
+format" below.
 
 ## Why static, why not D1/Workers
 
@@ -112,7 +118,7 @@ than generating a partial/incorrect page.
 
 ## Real MITRE data, not invented
 
-Two scripts pull from MITRE's own authoritative sources rather than
+Three scripts pull from MITRE's own authoritative sources rather than
 hand-written approximations:
 
 - **`scripts/import-mitre.ts`** fetches the official MITRE ATT&CK Enterprise
@@ -128,12 +134,23 @@ hand-written approximations:
   countermeasure techniques mapped to a given ATT&CK technique, deduped and
   printed for review — a human still picks which ones go in a pack and
   writes the SOC-facing `practical_action`/`tooling`, since that translation
-  layer is Basyrix's own content, not something either API provides.
+  layer is Basyrix's own content, not something either API provides. This is
+  the tool behind the 10 flagship packs.
+- **`scripts/generate-draft-packs.ts`** does the same D3FEND lookup but
+  automatically, for every technique that doesn't have a pack yet: picks up
+  to 4 D3FEND mappings across distinct categories (Detect/Harden/Evict/
+  Isolate/Restore/Deceive/Model), derives `practical_action` from a
+  category-based template plus the real D3FEND name, uses the technique's
+  real MITRE description as the `summary`, and fills the rest of the schema
+  with honestly generic operational content. Every pack it writes gets
+  `status: draft`. Re-run it any time new ATT&CK techniques appear and you
+  want baseline (amber-tier) coverage before someone writes the flagship
+  version.
 
-Neither script runs automatically during `npm run build` — both are meant
-to be run occasionally by a maintainer, with their output committed, so the
-Cloudflare Pages deploy never depends on live network access to MITRE's
-sites.
+None of the three scripts run automatically during `npm run build` — all
+are meant to be run occasionally by a maintainer, with their output
+committed, so the Cloudflare Pages deploy never depends on live network
+access to MITRE's sites.
 
 ## Matrix + search
 
@@ -149,9 +166,12 @@ which ones have a recommendation pack, and generates:
   tooling folded into `keywords`, consumed client-side by `/attack`'s search
   box via MiniSearch.
 
-A technique with no pack still shows on the matrix (grey, ATT&CK metadata
-only) rather than being hidden — the matrix is meant to be honest about
-what's covered so far, not just show the finished parts.
+A technique with no pack at all would show on the matrix as grey (ATT&CK
+metadata only) rather than being hidden -- that tier exists in the code and
+schema, it's just empty right now since every technique has at least a
+draft-tier pack. The matrix is meant to be honest about depth, not just
+presence: purple and amber are a real signal of how much work has gone into
+each technique, not a coat of paint.
 
 ## Local development
 
@@ -196,6 +216,16 @@ npx wrangler pages deploy dist --project-name=soc-response-atlas
 
 ## What's intentionally not here yet
 
+- Bringing the 212 amber-tier (`status: draft`) packs up to flagship depth —
+  each one needs a human to actually think through its investigation steps,
+  KQL, and escalation criteria the way the 10 purple ones got. The generator
+  gives real D3FEND data and a real MITRE description as a starting point,
+  not a finished analysis.
+- The 82 amber-tier techniques with no real D3FEND mapping at all fell back
+  to a generic placeholder (`D3-NTA` Network Traffic Analysis) rather than a
+  fabricated specific one -- worth a manual pass to see whether D3FEND
+  simply hasn't published a mapping yet, or whether these techniques
+  genuinely sit outside D3FEND's current countermeasure taxonomy.
 - Sub-techniques (e.g. `T1078.004` Cloud Accounts) aren't broken out as
   their own matrix tiles or recommendation packs yet — only the 222
   top-level techniques.

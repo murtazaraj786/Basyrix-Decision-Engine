@@ -1,0 +1,117 @@
+technique_id: T1531
+name: Account Access Removal
+priority: medium
+status: draft
+version: 0.1.0
+last_reviewed: 2026-07-23
+generated_by: SOC Response Atlas by Basyrix
+tactics:
+  - Impact
+platforms:
+  - Linux
+  - macOS
+  - Windows
+  - SaaS
+  - IaaS
+  - Office Suite
+  - ESXi
+summary: "Adversaries may interrupt availability of system and network resources by inhibiting access to accounts utilized by legitimate users. Accounts may be deleted, locked, or manipulated (ex: changed credentials, revoked permissions for SaaS platforms such as Sharepoint) to remove access to accounts. Adversaries may also subsequently log off and/or perform a [System Shutdown/Reboot](https://attack.mitre.org/techniques/T1529) to set malicious changes into place..."
+soc_recommendation: "Investigate Account Access Removal activity in the context of Impact: confirm scope, affected host/identity, and whether it matches expected administrative behaviour before deciding this is benign."
+d3fend_mappings:
+  - id: D3-AA
+    name: Agent Authentication
+    relationship: harden
+    practical_action: Apply Agent Authentication to reduce this technique's viability before an incident occurs.
+    tooling:
+      - Defender for Endpoint
+  - id: D3-AL
+    name: Account Locking
+    relationship: evict
+    practical_action: Use Account Locking to remove the adversary's foothold once this technique is confirmed.
+    tooling:
+      - Entra ID
+  - id: D3-UAP
+    name: User Account Permissions
+    relationship: isolate
+    practical_action: Apply User Account Permissions to contain the blast radius once this technique is observed.
+    tooling:
+      - Entra ID
+  - id: D3-ULA
+    name: Unlock Account
+    relationship: restore
+    practical_action: Use Unlock Account to recover affected systems or data after containment.
+    tooling:
+      - Entra ID
+investigation_steps:
+  microsoft:
+    - Review Defender for Endpoint / Defender XDR alerts and timeline for the affected host or identity.
+    - Check Sentinel analytics rules and incidents correlated with this technique.
+    - Review Entra ID sign-in and audit logs if the technique involves an identity or cloud resource.
+  generic:
+    - Confirm whether the observed account access removal activity matches expected administrative or application behaviour.
+    - Identify the host, account, or resource where the activity occurred and its business criticality.
+    - Check for related alerts before and after this activity to reconstruct the broader intrusion timeline.
+evidence_to_collect:
+  - Host or resource affected
+  - Account or identity involved
+  - Timestamp of the activity
+  - Related process, file, or network artifact
+  - Any preceding or follow-on alerts
+response_actions:
+  - name: Contain the affected host or account
+    category: Containment
+    risk: Medium
+    automation_safe: false
+    approval_required: true
+    tool: Defender for Endpoint / Entra ID
+    notes: Requires approval -- confirm malicious intent before isolating a host or disabling an account.
+  - name: Collect and preserve evidence
+    category: Investigation
+    risk: Low
+    automation_safe: true
+    approval_required: false
+    tool: Defender for Endpoint
+    notes: Safe -- read-only evidence collection.
+queries:
+  kql:
+    - name: Starting point for T1531
+      description: Generic starting query -- tune to the specific data source relevant to this technique.
+      query: |-
+        DeviceEvents
+        | where TimeGenerated > ago(24h)
+        | where ActionType has "<tune to T1531>"
+  spl: []
+  esql: []
+automation:
+  safe:
+    - Add recommendation as Sentinel incident comment.
+    - Run enrichment queries.
+    - Create ServiceNow SecOps task.
+  approval_required:
+    - Contain or disable the affected host/account.
+    - Any change to production configuration.
+escalation_criteria:
+  - Account Access Removal activity observed on a privileged account or critical system.
+  - Activity follows or precedes other suspicious behaviour in the same investigation.
+  - Automated triage cannot confidently rule out malicious intent.
+false_positive_considerations:
+  - Legitimate administrative or maintenance activity matching this pattern.
+  - Approved security testing or red team exercise.
+  - Known benign software producing similar telemetry.
+confluence:
+  title: T1531 - Account Access Removal Response Guidance
+  labels:
+    - mitre
+    - attack
+    - d3fend
+    - secops
+    - basyrix
+  sections:
+    - summary
+    - d3fend_mappings
+    - investigation_steps
+    - response_actions
+    - queries
+    - automation
+    - escalation_criteria
+    - false_positive_considerations

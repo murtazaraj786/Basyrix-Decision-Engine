@@ -1,0 +1,105 @@
+technique_id: T1491
+name: Defacement
+priority: medium
+status: draft
+version: 0.1.0
+last_reviewed: 2026-07-23
+generated_by: SOC Response Atlas by Basyrix
+tactics:
+  - Impact
+platforms:
+  - Windows
+  - IaaS
+  - Linux
+  - macOS
+  - ESXi
+summary: Adversaries may modify visual content available internally or externally to an enterprise network, thus affecting the integrity of the original content. Reasons for [Defacement](https://attack.mitre.org/techniques/T1491) include delivering messaging, intimidation, or claiming (possibly false) credit for an intrusion...
+soc_recommendation: "Investigate Defacement activity in the context of Impact: confirm scope, affected host/identity, and whether it matches expected administrative behaviour before deciding this is benign."
+d3fend_mappings:
+  - id: D3-NRAM
+    name: Network Resource Access Mediation
+    relationship: isolate
+    practical_action: Apply Network Resource Access Mediation to contain the blast radius once this technique is observed.
+    tooling:
+      - Sentinel
+      - Defender for Endpoint
+  - id: D3-DNR
+    name: Decoy Network Resource
+    relationship: deceive
+    practical_action: Deploy Decoy Network Resource to detect and mislead an adversary attempting this technique.
+    tooling:
+      - Sentinel
+      - Defender for Endpoint
+investigation_steps:
+  microsoft:
+    - Review Defender for Endpoint / Defender XDR alerts and timeline for the affected host or identity.
+    - Check Sentinel analytics rules and incidents correlated with this technique.
+    - Review Entra ID sign-in and audit logs if the technique involves an identity or cloud resource.
+  generic:
+    - Confirm whether the observed defacement activity matches expected administrative or application behaviour.
+    - Identify the host, account, or resource where the activity occurred and its business criticality.
+    - Check for related alerts before and after this activity to reconstruct the broader intrusion timeline.
+evidence_to_collect:
+  - Host or resource affected
+  - Account or identity involved
+  - Timestamp of the activity
+  - Related process, file, or network artifact
+  - Any preceding or follow-on alerts
+response_actions:
+  - name: Contain the affected host or account
+    category: Containment
+    risk: Medium
+    automation_safe: false
+    approval_required: true
+    tool: Defender for Endpoint / Entra ID
+    notes: Requires approval -- confirm malicious intent before isolating a host or disabling an account.
+  - name: Collect and preserve evidence
+    category: Investigation
+    risk: Low
+    automation_safe: true
+    approval_required: false
+    tool: Defender for Endpoint
+    notes: Safe -- read-only evidence collection.
+queries:
+  kql:
+    - name: Starting point for T1491
+      description: Generic starting query -- tune to the specific data source relevant to this technique.
+      query: |-
+        DeviceEvents
+        | where TimeGenerated > ago(24h)
+        | where ActionType has "<tune to T1491>"
+  spl: []
+  esql: []
+automation:
+  safe:
+    - Add recommendation as Sentinel incident comment.
+    - Run enrichment queries.
+    - Create ServiceNow SecOps task.
+  approval_required:
+    - Contain or disable the affected host/account.
+    - Any change to production configuration.
+escalation_criteria:
+  - Defacement activity observed on a privileged account or critical system.
+  - Activity follows or precedes other suspicious behaviour in the same investigation.
+  - Automated triage cannot confidently rule out malicious intent.
+false_positive_considerations:
+  - Legitimate administrative or maintenance activity matching this pattern.
+  - Approved security testing or red team exercise.
+  - Known benign software producing similar telemetry.
+confluence:
+  title: T1491 - Defacement Response Guidance
+  labels:
+    - mitre
+    - attack
+    - d3fend
+    - secops
+    - basyrix
+  sections:
+    - summary
+    - d3fend_mappings
+    - investigation_steps
+    - response_actions
+    - queries
+    - automation
+    - escalation_criteria
+    - false_positive_considerations

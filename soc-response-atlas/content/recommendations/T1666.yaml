@@ -1,0 +1,99 @@
+technique_id: T1666
+name: Modify Cloud Resource Hierarchy
+priority: medium
+status: draft
+version: 0.1.0
+last_reviewed: 2026-07-23
+generated_by: SOC Response Atlas by Basyrix
+tactics:
+  - Defense Impairment
+platforms:
+  - IaaS
+summary: Adversaries may attempt to modify hierarchical structures in infrastructure-as-a-service (IaaS) environments in order to evade defenses. IaaS environments often group resources into a hierarchy, enabling improved resource management and application of policies to relevant groups. Hierarchical structures differ among cloud providers...
+soc_recommendation: "Investigate Modify Cloud Resource Hierarchy activity in the context of Defense Impairment: confirm scope, affected host/identity, and whether it matches expected administrative behaviour before deciding this is benign."
+d3fend_mappings:
+  - id: D3-RC
+    name: Restore Configuration
+    relationship: restore
+    practical_action: Use Restore Configuration to recover affected systems or data after containment.
+    tooling:
+      - Defender for Endpoint
+  - id: D3-CI
+    name: Configuration Inventory
+    relationship: model
+    practical_action: Use Configuration Inventory to establish a baseline that makes this technique's deviations easier to spot.
+    tooling:
+      - Defender for Endpoint
+investigation_steps:
+  microsoft:
+    - Review Defender for Endpoint / Defender XDR alerts and timeline for the affected host or identity.
+    - Check Sentinel analytics rules and incidents correlated with this technique.
+    - Review Entra ID sign-in and audit logs if the technique involves an identity or cloud resource.
+  generic:
+    - Confirm whether the observed modify cloud resource hierarchy activity matches expected administrative or application behaviour.
+    - Identify the host, account, or resource where the activity occurred and its business criticality.
+    - Check for related alerts before and after this activity to reconstruct the broader intrusion timeline.
+evidence_to_collect:
+  - Host or resource affected
+  - Account or identity involved
+  - Timestamp of the activity
+  - Related process, file, or network artifact
+  - Any preceding or follow-on alerts
+response_actions:
+  - name: Contain the affected host or account
+    category: Containment
+    risk: Medium
+    automation_safe: false
+    approval_required: true
+    tool: Defender for Endpoint / Entra ID
+    notes: Requires approval -- confirm malicious intent before isolating a host or disabling an account.
+  - name: Collect and preserve evidence
+    category: Investigation
+    risk: Low
+    automation_safe: true
+    approval_required: false
+    tool: Defender for Endpoint
+    notes: Safe -- read-only evidence collection.
+queries:
+  kql:
+    - name: Starting point for T1666
+      description: Generic starting query -- tune to the specific data source relevant to this technique.
+      query: |-
+        DeviceEvents
+        | where TimeGenerated > ago(24h)
+        | where ActionType has "<tune to T1666>"
+  spl: []
+  esql: []
+automation:
+  safe:
+    - Add recommendation as Sentinel incident comment.
+    - Run enrichment queries.
+    - Create ServiceNow SecOps task.
+  approval_required:
+    - Contain or disable the affected host/account.
+    - Any change to production configuration.
+escalation_criteria:
+  - Modify Cloud Resource Hierarchy activity observed on a privileged account or critical system.
+  - Activity follows or precedes other suspicious behaviour in the same investigation.
+  - Automated triage cannot confidently rule out malicious intent.
+false_positive_considerations:
+  - Legitimate administrative or maintenance activity matching this pattern.
+  - Approved security testing or red team exercise.
+  - Known benign software producing similar telemetry.
+confluence:
+  title: T1666 - Modify Cloud Resource Hierarchy Response Guidance
+  labels:
+    - mitre
+    - attack
+    - d3fend
+    - secops
+    - basyrix
+  sections:
+    - summary
+    - d3fend_mappings
+    - investigation_steps
+    - response_actions
+    - queries
+    - automation
+    - escalation_criteria
+    - false_positive_considerations

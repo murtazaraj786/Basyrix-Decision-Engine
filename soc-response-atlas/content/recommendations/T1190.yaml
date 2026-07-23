@@ -1,0 +1,112 @@
+technique_id: T1190
+name: Exploit Public-Facing Application
+priority: medium
+status: draft
+version: 0.1.0
+last_reviewed: 2026-07-23
+generated_by: SOC Response Atlas by Basyrix
+tactics:
+  - Initial Access
+platforms:
+  - Containers
+  - ESXi
+  - IaaS
+  - Linux
+  - macOS
+  - Network Devices
+  - Windows
+summary: Adversaries may attempt to exploit a weakness in an Internet-facing host or system to initially access a network. The weakness in the system can be a software bug, a temporary glitch, or a misconfiguration. Exploited applications are often websites/web servers, but can also include databases (like SQL), standard services (like SMB or SSH), network device administration and management protocols (like SNMP and Smart Install), and any other system with Internet-accessible open sockets...
+soc_recommendation: "Investigate Exploit Public-Facing Application activity in the context of Initial Access: confirm scope, affected host/identity, and whether it matches expected administrative behaviour before deciding this is benign."
+d3fend_mappings:
+  - id: D3-UGLPA
+    name: User Geolocation Logon Pattern Analysis
+    relationship: detect
+    practical_action: Monitor for User Geolocation Logon Pattern Analysis indicators relevant to this technique.
+    tooling:
+      - Defender for Endpoint
+  - id: D3-PSEP
+    name: Process Segment Execution Prevention
+    relationship: harden
+    practical_action: Apply Process Segment Execution Prevention to reduce this technique's viability before an incident occurs.
+    tooling:
+      - Defender for Endpoint
+  - id: D3-NTF
+    name: Network Traffic Filtering
+    relationship: isolate
+    practical_action: Apply Network Traffic Filtering to contain the blast radius once this technique is observed.
+    tooling:
+      - Sentinel
+      - Defender for Endpoint
+investigation_steps:
+  microsoft:
+    - Review Defender for Endpoint / Defender XDR alerts and timeline for the affected host or identity.
+    - Check Sentinel analytics rules and incidents correlated with this technique.
+    - Review Entra ID sign-in and audit logs if the technique involves an identity or cloud resource.
+  generic:
+    - Confirm whether the observed exploit public-facing application activity matches expected administrative or application behaviour.
+    - Identify the host, account, or resource where the activity occurred and its business criticality.
+    - Check for related alerts before and after this activity to reconstruct the broader intrusion timeline.
+evidence_to_collect:
+  - Host or resource affected
+  - Account or identity involved
+  - Timestamp of the activity
+  - Related process, file, or network artifact
+  - Any preceding or follow-on alerts
+response_actions:
+  - name: Contain the affected host or account
+    category: Containment
+    risk: Medium
+    automation_safe: false
+    approval_required: true
+    tool: Defender for Endpoint / Entra ID
+    notes: Requires approval -- confirm malicious intent before isolating a host or disabling an account.
+  - name: Collect and preserve evidence
+    category: Investigation
+    risk: Low
+    automation_safe: true
+    approval_required: false
+    tool: Defender for Endpoint
+    notes: Safe -- read-only evidence collection.
+queries:
+  kql:
+    - name: Starting point for T1190
+      description: Generic starting query -- tune to the specific data source relevant to this technique.
+      query: |-
+        DeviceEvents
+        | where TimeGenerated > ago(24h)
+        | where ActionType has "<tune to T1190>"
+  spl: []
+  esql: []
+automation:
+  safe:
+    - Add recommendation as Sentinel incident comment.
+    - Run enrichment queries.
+    - Create ServiceNow SecOps task.
+  approval_required:
+    - Contain or disable the affected host/account.
+    - Any change to production configuration.
+escalation_criteria:
+  - Exploit Public-Facing Application activity observed on a privileged account or critical system.
+  - Activity follows or precedes other suspicious behaviour in the same investigation.
+  - Automated triage cannot confidently rule out malicious intent.
+false_positive_considerations:
+  - Legitimate administrative or maintenance activity matching this pattern.
+  - Approved security testing or red team exercise.
+  - Known benign software producing similar telemetry.
+confluence:
+  title: T1190 - Exploit Public-Facing Application Response Guidance
+  labels:
+    - mitre
+    - attack
+    - d3fend
+    - secops
+    - basyrix
+  sections:
+    - summary
+    - d3fend_mappings
+    - investigation_steps
+    - response_actions
+    - queries
+    - automation
+    - escalation_criteria
+    - false_positive_considerations

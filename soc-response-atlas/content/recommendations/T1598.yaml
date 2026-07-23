@@ -1,0 +1,94 @@
+technique_id: T1598
+name: Phishing for Information
+priority: medium
+status: draft
+version: 0.1.0
+last_reviewed: 2026-07-23
+generated_by: SOC Response Atlas by Basyrix
+tactics:
+  - Reconnaissance
+platforms:
+  - PRE
+summary: Adversaries may send phishing messages to elicit sensitive information that can be used during targeting. Phishing for information is an attempt to trick targets into divulging information, frequently credentials or other actionable information. Phishing for information is different from [Phishing](https://attack.mitre.org/techniques/T1566) in that the objective is gathering data from the victim rather than executing malicious code...
+soc_recommendation: "Investigate Phishing for Information activity in the context of Reconnaissance: confirm scope, affected host/identity, and whether it matches expected administrative behaviour before deciding this is benign."
+d3fend_mappings:
+  - id: D3-NTA
+    name: Network Traffic Analysis
+    relationship: detect
+    practical_action: Monitor for Network Traffic Analysis indicators relevant to this technique.
+    tooling:
+      - Sentinel
+      - Defender for Endpoint
+investigation_steps:
+  microsoft:
+    - Review Defender for Endpoint / Defender XDR alerts and timeline for the affected host or identity.
+    - Check Sentinel analytics rules and incidents correlated with this technique.
+    - Review Entra ID sign-in and audit logs if the technique involves an identity or cloud resource.
+  generic:
+    - Confirm whether the observed phishing for information activity matches expected administrative or application behaviour.
+    - Identify the host, account, or resource where the activity occurred and its business criticality.
+    - Check for related alerts before and after this activity to reconstruct the broader intrusion timeline.
+evidence_to_collect:
+  - Host or resource affected
+  - Account or identity involved
+  - Timestamp of the activity
+  - Related process, file, or network artifact
+  - Any preceding or follow-on alerts
+response_actions:
+  - name: Contain the affected host or account
+    category: Containment
+    risk: Medium
+    automation_safe: false
+    approval_required: true
+    tool: Defender for Endpoint / Entra ID
+    notes: Requires approval -- confirm malicious intent before isolating a host or disabling an account.
+  - name: Collect and preserve evidence
+    category: Investigation
+    risk: Low
+    automation_safe: true
+    approval_required: false
+    tool: Defender for Endpoint
+    notes: Safe -- read-only evidence collection.
+queries:
+  kql:
+    - name: Starting point for T1598
+      description: Generic starting query -- tune to the specific data source relevant to this technique.
+      query: |-
+        DeviceEvents
+        | where TimeGenerated > ago(24h)
+        | where ActionType has "<tune to T1598>"
+  spl: []
+  esql: []
+automation:
+  safe:
+    - Add recommendation as Sentinel incident comment.
+    - Run enrichment queries.
+    - Create ServiceNow SecOps task.
+  approval_required:
+    - Contain or disable the affected host/account.
+    - Any change to production configuration.
+escalation_criteria:
+  - Phishing for Information activity observed on a privileged account or critical system.
+  - Activity follows or precedes other suspicious behaviour in the same investigation.
+  - Automated triage cannot confidently rule out malicious intent.
+false_positive_considerations:
+  - Legitimate administrative or maintenance activity matching this pattern.
+  - Approved security testing or red team exercise.
+  - Known benign software producing similar telemetry.
+confluence:
+  title: T1598 - Phishing for Information Response Guidance
+  labels:
+    - mitre
+    - attack
+    - d3fend
+    - secops
+    - basyrix
+  sections:
+    - summary
+    - d3fend_mappings
+    - investigation_steps
+    - response_actions
+    - queries
+    - automation
+    - escalation_criteria
+    - false_positive_considerations
