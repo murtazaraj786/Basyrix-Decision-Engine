@@ -14,6 +14,15 @@ binding = "SOC_MONITOR_DB"
 database_name = "basyrix-soc-monitor"
 database_id = "bd473fd5-8cf6-4b1a-a7cb-5cde3d3cebab"
 
+# This Worker reuses the "basyrix-soc-monitor" script name from the abandoned Containers attempt,
+# which registered a "SocMonitorContainer" Durable Object class before that attempt failed at the
+# image-push step (see memory.md's 2026-07-23 entries). Cloudflare refuses to deploy a version that
+# drops a DO class some existing instance might depend on without an explicit migration -- there's
+# no real data behind it (that attempt never got past the auth failure), so deleting it is safe.
+[[migrations]]
+tag = "v2"
+deleted_classes = ["SocMonitorContainer"]
+
 # Secrets (set via `wrangler secret put <NAME>`, not committed here):
 #   TORQ_INGEST_API_KEY   — must match services/secops-api's SOC_MONITOR_INGEST_API_KEY exactly
 #   MISP_INGEST_API_KEY   — auth for the generic /ingest/misp/indicator endpoint (any feed source)
