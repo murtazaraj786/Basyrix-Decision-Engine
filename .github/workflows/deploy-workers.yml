@@ -46,9 +46,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      # Containers needs wrangler 4.x, which requires Node >=22 -- unlike the other jobs in this
+      # file (still on wrangler 3.90.0, fine with Node 20). Node 20 here made wrangler-action fall
+      # back to installing its own wrangler@3.90.0, which then conflicted with this package's
+      # @cloudflare/workers-types@^5 peer dependency and failed the job outright.
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
       - name: Install dependencies
         working-directory: secops/soc-monitor/container
         run: npm ci

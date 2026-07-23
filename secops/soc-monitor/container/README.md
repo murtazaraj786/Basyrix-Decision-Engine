@@ -16,6 +16,7 @@ No `SOC_STORE_BACKEND` or `DATABASE_URL` is set, so the backend defaults to its 
 
 - **Workers Paid plan** — Containers billing is not available on the Free plan. If `wrangler deploy` fails with a billing/plan error, that's why.
 - Docker (or a Docker-compatible daemon) available wherever `wrangler deploy` runs, to build and push the image. `ubuntu-latest` GitHub Actions runners have this preinstalled; a local dev sandbox without a Docker daemon cannot deploy this (confirmed during initial setup — `docker info` failed in the assistant's own sandbox, so this must be deployed via CI, not a local `wrangler deploy`).
+- **Node.js ≥22** — the `wrangler@^4.20.0` this package pins (needed for Containers support) requires it. This is newer than the Node 20 the other `services/*-api` jobs in `deploy-workers.yml` use; the `deploy-soc-monitor` job sets `node-version: '22'` specifically for this reason. Running `npx wrangler` under Node 20 makes `wrangler-action`/npm fall back to installing wrangler 3.x instead, which conflicts with this package's `@cloudflare/workers-types@^5` and fails outright — confirmed the hard way on the first CI run.
 
 ## Secrets
 
