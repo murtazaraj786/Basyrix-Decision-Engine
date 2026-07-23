@@ -1,0 +1,84 @@
+# secops/soc-monitor/worker
+
+A standalone, serverless Cloudflare Worker (Hono + D1 -- same pattern as every `services/*-api`
+engine) that ports the **real, DB-backed** endpoints from `secops/soc-monitor/backend`'s FastAPI
+app: dashboard events, ingested workflow results, and indicators. This is what's actually
+deployed to Cloudflare; the FastAPI backend stays in git for local dev/testing via
+`infrastructure/docker/fullstack.compose.yml`.
+
+## Why this exists instead of the FastAPI backend directly
+
+The FastAPI backend needs a real container (MISP client dependencies, a background sync
+scheduler, pyodbc/SQLAlchemy) -- it was first ported to Cloudflare as a
+[Container](https://developers.cloudflare.com/containers/), but that requires the Workers Paid
+plan, which this account isn't on. Rather than pay for that, this Worker reimplements the parts
+that are actually load-bearing for the rest of this repo (secops-api's workflow-result bridge)
+without carrying along MISP or the sandbox integration -- neither of which this Worker needs to
+run at all.
+
+## Deliberately not ported
+
+- **MISP client/scheduler.** MISP itself is a full PHP + MySQL + Redis platform (see
+  `infrastructure/docker/misp.compose.yml`), not something a Worker could reimplement. The
+  `indicators` table and its ingest endpoint (`POST /ingest/misp/indicator`) are kept -- they're
+  generic, accepting an indicator from any source -- there's just no automatic MISP sync feeding
+  them anymore. Point whatever feed you actually use at that endpoint instead.
+- **Sandbox integration** (`/integrations/sandbox/*`). Explicitly out of scope per an earlier
+  decision -- `secops/sandbox/` is parked as future work, not part of this.
+- **CORS/frontend origin config**, since no frontend is deployed against this Worker yet.
+
+## Ported as-is (including the placeholders)
+
+`/findings`, `/findings/{id}`, `/assets`, `/cases` were unimplemented stubs in the FastAPI backend
+too (empty lists / a `not-implemented` marker) -- not something lost in this port. `/customers`
+returns the same one static row. The `/actions/*` endpoints were fire-and-forget stubs there as
+well (`{"status": "queued"}`, no real logic) and stay that way here.
+
+## Data model
+
+Three D1 tables (`src/store.ts`): `dashboard_events`, `workflow_results`, `indicators`. Indicator
+upserts merge by a canonical `(source, type, value)` key exactly like the original
+`InMemoryStore` did -- best (highest) severity wins, confidence takes the max, `first_seen` takes
+the earliest and `last_seen` the latest across merges.
+
+## API
+
+`GET /health`, `GET /version`, `GET /dashboard/summary`, `GET /dashboard/threats`,
+`GET /dashboard/vulnerabilities`, `GET /dashboard/incidents`, `GET /dashboard/workflows`,
+`POST /ingest/torq/dashboard-event`, `POST /ingest/torq/workflow-result`, `POST /ingest/simulate`,
+`POST /ingest/misp/indicator`, `POST /ingest/misp/simulate`, `GET /indicators`,
+`GET /indicators/source-counts`, `GET /indicators/:id`, plus the placeholder routes listed above.
+
+## Secrets
+
+```bash
+npx wrangler secret put TORQ_INGEST_API_KEY
+# must match services/secops-api's SOC_MONITOR_INGEST_API_KEY exactly
+npx wrangler secret put MISP_INGEST_API_KEY
+# auth for the generic indicator-ingest endpoint -- any value, no MISP dependency
+```
+
+Then point `services/secops-api` at this deployment:
+
+```bash
+cd services/secops-api
+npx wrangler deploy --var SOC_MONITOR_INGEST_URL:https://<this-worker's-workers.dev-or-custom-domain>
+npx wrangler secret put SOC_MONITOR_INGEST_API_KEY   # same value as TORQ_INGEST_API_KEY above
+```
+
+## Local development
+
+```bash
+cd secops/soc-monitor/worker
+npm install
+npm run dev
+```
+
+## Deploy
+
+```bash
+npm run deploy
+```
+
+No Docker, no Containers, works on the Free plan. Wired into CI:
+`.github/workflows/deploy-workers.yml`'s `deploy-soc-monitor` job.

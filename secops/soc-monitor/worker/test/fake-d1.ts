@@ -1,0 +1,167 @@
+/**
+ * Minimal in-memory stand-in for the Workers D1 binding -- covers only the query shapes
+ * store.ts actually issues, across its three tables (workflow_results, dashboard_events,
+ * indicators). Not a general SQL engine.
+ */
+export interface WorkflowResultRow {
+  id: string;
+  workflow_name: string;
+  source_event_id: string | null;
+  status: string;
+  started_at: string;
+  completed_at: string | null;
+  decisions: string;
+  actions_taken: string;
+  errors: string;
+  ticket_id: string | null;
+  dashboard_event_id: string | null;
+}
+
+export interface DashboardEventRow {
+  event_id: string;
+  ts: string;
+  customer_id: string;
+  category: string;
+  title: string;
+  severity: string;
+  confidence: number;
+  source_systems: string;
+  status: string;
+  summary: string;
+  linked_records: string;
+}
+
+export interface IndicatorRow {
+  id: string;
+  canonical_key: string;
+  value: string;
+  indicator_type: string;
+  threat_level: string;
+  confidence: number;
+  source: string;
+  feed_source: string | null;
+  region: string | null;
+  first_seen: string | null;
+  last_seen: string | null;
+  ingested_at: string | null;
+}
+
+class FakeStatement {
+  constructor(
+    private readonly db: FakeD1,
+    private readonly sql: string,
+    private readonly binds: unknown[] = []
+  ) {}
+
+  bind(...values: unknown[]): FakeStatement {
+    return new FakeStatement(this.db, this.sql, values);
+  }
+
+  async run(): Promise<{ success: true }> {
+    const sql = this.sql.trim();
+    if (/^CREATE TABLE/i.test(sql)) return { success: true };
+
+    if (/^INSERT INTO workflow_results/i.test(sql)) {
+      const [id, workflow_name, source_event_id, status, started_at, completed_at, decisions, actions_taken, errors, ticket_id, dashboard_event_id] =
+        this.binds as [string, string, string | null, string, string, string | null, string, string, string, string | null, string | null];
+      const row: WorkflowResultRow = { id, workflow_name, source_event_id, status, started_at, completed_at, decisions, actions_taken, errors, ticket_id, dashboard_event_id };
+      const idx = this.db.workflowResults.findIndex((r) => r.id === id);
+      if (idx >= 0) this.db.workflowResults[idx] = row;
+      else this.db.workflowResults.push(row);
+      return { success: true };
+    }
+
+    if (/^INSERT INTO dashboard_events/i.test(sql)) {
+      const [event_id, ts, customer_id, category, title, severity, confidence, source_systems, status, summary, linked_records] =
+        this.binds as [string, string, string, string, string, string, number, string, string, string, string];
+      const row: DashboardEventRow = { event_id, ts, customer_id, category, title, severity, confidence, source_systems, status, summary, linked_records };
+      const idx = this.db.dashboardEvents.findIndex((r) => r.event_id === event_id);
+      if (idx >= 0) this.db.dashboardEvents[idx] = row;
+      else this.db.dashboardEvents.push(row);
+      return { success: true };
+    }
+
+    if (/^UPDATE indicators SET/i.test(sql)) {
+      const [threat_level, confidence, feed_source, region, first_seen, last_seen, ingested_at, canonical_key] =
+        this.binds as [string, number, string | null, string | null, string | null, string | null, string, string];
+      const row = this.db.indicators.find((r) => r.canonical_key === canonical_key);
+      if (row) Object.assign(row, { threat_level, confidence, feed_source, region, first_seen, last_seen, ingested_at });
+      return { success: true };
+    }
+
+    if (/^INSERT INTO indicators/i.test(sql)) {
+      const [id, canonical_key, value, indicator_type, threat_level, confidence, source, feed_source, region, first_seen, last_seen, ingested_at] =
+        this.binds as [string, string, string, string, string, number, string, string | null, string | null, string | null, string | null, string | null];
+      this.db.indicators.push({ id, canonical_key, value, indicator_type, threat_level, confidence, source, feed_source, region, first_seen, last_seen, ingested_at });
+      return { success: true };
+    }
+
+    throw new Error(`FakeD1: unsupported statement for .run(): ${sql}`);
+  }
+
+  async first<T = Record<string, unknown>>(): Promise<T | null> {
+    const sql = this.sql.trim();
+    if (/^SELECT id FROM workflow_results WHERE id = \?/i.test(sql)) {
+      const row = this.db.workflowResults.find((r) => r.id === this.binds[0]);
+      return (row ? { id: row.id } : null) as T | null;
+    }
+    if (/^SELECT \* FROM workflow_results WHERE id = \?/i.test(sql)) {
+      return (this.db.workflowResults.find((r) => r.id === this.binds[0]) as unknown as T) ?? null;
+    }
+    if (/^SELECT event_id FROM dashboard_events WHERE event_id = \?/i.test(sql)) {
+      const row = this.db.dashboardEvents.find((r) => r.event_id === this.binds[0]);
+      return (row ? { event_id: row.event_id } : null) as T | null;
+    }
+    if (/^SELECT \* FROM indicators WHERE canonical_key = \?/i.test(sql)) {
+      return (this.db.indicators.find((r) => r.canonical_key === this.binds[0]) as unknown as T) ?? null;
+    }
+    if (/^SELECT id FROM indicators WHERE id = \?/i.test(sql)) {
+      const row = this.db.indicators.find((r) => r.id === this.binds[0]);
+      return (row ? { id: row.id } : null) as T | null;
+    }
+    if (/^SELECT \* FROM indicators WHERE id = \?/i.test(sql)) {
+      return (this.db.indicators.find((r) => r.id === this.binds[0]) as unknown as T) ?? null;
+    }
+    throw new Error(`FakeD1: unsupported statement for .first(): ${sql}`);
+  }
+
+  async all<T = Record<string, unknown>>(): Promise<{ results: T[] }> {
+    const sql = this.sql.trim();
+    if (/^SELECT \* FROM workflow_results ORDER BY started_at DESC/i.test(sql)) {
+      const results = [...this.db.workflowResults].sort((a, b) => b.started_at.localeCompare(a.started_at));
+      return { results: results as unknown as T[] };
+    }
+    if (/^SELECT \* FROM dashboard_events ORDER BY ts DESC/i.test(sql)) {
+      const results = [...this.db.dashboardEvents].sort((a, b) => b.ts.localeCompare(a.ts));
+      return { results: results as unknown as T[] };
+    }
+    if (/^SELECT \* FROM indicators/i.test(sql)) {
+      let rows = [...this.db.indicators];
+      let bindIndex = 0;
+      if (sql.includes("LOWER(source) = LOWER(?)")) {
+        const wanted = String(this.binds[bindIndex++]).toLowerCase();
+        rows = rows.filter((r) => r.source.toLowerCase() === wanted);
+      }
+      if (sql.includes("COALESCE(last_seen, first_seen, ingested_at) >=")) {
+        const cutoff = String(this.binds[bindIndex++]);
+        rows = rows.filter((r) => {
+          const ref = r.last_seen ?? r.first_seen ?? r.ingested_at;
+          return !ref || ref >= cutoff;
+        });
+      }
+      rows.sort((a, b) => (b.last_seen ?? b.ingested_at ?? "").localeCompare(a.last_seen ?? a.ingested_at ?? ""));
+      return { results: rows as unknown as T[] };
+    }
+    throw new Error(`FakeD1: unsupported statement for .all(): ${sql}`);
+  }
+}
+
+export class FakeD1 {
+  workflowResults: WorkflowResultRow[] = [];
+  dashboardEvents: DashboardEventRow[] = [];
+  indicators: IndicatorRow[] = [];
+
+  prepare(sql: string): FakeStatement {
+    return new FakeStatement(this, sql);
+  }
+}

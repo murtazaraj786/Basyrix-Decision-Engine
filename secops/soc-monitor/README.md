@@ -155,14 +155,23 @@ Notes:
 - Backend scheduler is disabled by default in this compose setup to avoid failed import loops before a MISP API key is configured.
 - To enable scheduler imports/sync in containers, set `MISP_API_KEY` and `SOC_MISP_SCHEDULER_ENABLED=true` in the backend service environment.
 
-## Cloud Deployment (added 2026-07-23)
+## Cloud Deployment (updated 2026-07-23)
 
-The backend (only — not the frontend, MISP, or the sandbox stack) deploys to
-Cloudflare as a [Container](https://developers.cloudflare.com/containers/),
-giving `services/secops-api`'s workflow-result bridge a real endpoint to push
-to. See `container/README.md` for the full setup (secrets, storage caveats —
-it's in-memory only, not durable — and CI wiring). Requires the Workers Paid
-plan; the frontend and MISP are separate, not-yet-decided deployment targets.
+`worker/` is a standalone serverless Cloudflare Worker (Hono + D1, no Docker,
+no Containers, Free plan) that ports the real dashboard/workflow-result/
+indicator endpoints from this backend — giving `services/secops-api`'s
+workflow-result bridge a real, persistent (D1-backed, not in-memory) endpoint
+to push to. See `worker/README.md` for the full setup, what's deliberately
+not ported (MISP client/scheduler, sandbox integration), and CI wiring.
+
+A [Container](https://developers.cloudflare.com/containers/) deployment of
+the full FastAPI backend was tried first but requires the Workers Paid plan;
+this account isn't on it, so that approach was replaced with `worker/`
+instead of paying for Containers. The FastAPI backend itself (`backend/`)
+stays in git for local dev/testing via Docker Compose — it is not what's
+deployed to Cloudflare. The frontend and MISP remain separate, not-yet-decided
+deployment targets (MISP specifically can't reasonably run serverless at
+all — see `worker/README.md`).
 
 ## Initial Endpoints
 

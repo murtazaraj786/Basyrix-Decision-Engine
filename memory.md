@@ -705,3 +705,47 @@ not junk.
   not jumping to the real latest major 7.x) -- unverified across this many
   packages in one pass, separate risk from the wrangler/wrangler-types/vitest
   bumps that were actually needed to unblock Containers.
+
+## SOC Monitor: replaced Containers with a plain serverless Worker (2026-07-23)
+
+User confirmed the account is not on the Workers Paid plan and doesn't want to
+pay for it just for Containers -- "tear it up out of container and run it
+serverless." Also asked about running MISP serverless too; clarified that
+MISP itself (a full PHP+MySQL+Redis platform, see
+secops/soc-monitor/infrastructure/docker/misp.compose.yml) can't reasonably
+be reimplemented as a Worker -- it needs a real host somewhere, or should be
+dropped. User: "lets replace misp if we don't need it," then "build the
+whole stack serverless."
+
+Deleted secops/soc-monitor/container/ (the Containers attempt -- code was
+correct and tested, purely blocked on account/token permissions, but not
+worth paying for). Built secops/soc-monitor/worker/ instead: a standalone
+Hono + D1 Worker (same pattern as every services/*-api engine, Free-plan
+compatible, no Docker) porting the FastAPI backend's real DB-backed surface --
+dashboard_events, workflow_results, indicators tables, with the indicator
+upsert's canonical-key merge logic (best severity wins, confidence max,
+first/last_seen widen) ported faithfully. Real D1 database created:
+basyrix-soc-monitor (bd473fd5-8cf6-4b1a-a7cb-5cde3d3cebab).
+
+Deliberately not ported: MISP client/scheduler (dropped per user decision --
+the indicators table and its ingest endpoint stay generic, just with no
+automatic MISP sync anymore) and sandbox integration (separately out of
+scope, secops/sandbox/ stays parked). The placeholder stub routes
+(findings/assets/cases/customers/actions) were ported as-is since they were
+already unimplemented stubs in the FastAPI backend too -- nothing was lost.
+
+19 vitest tests (2 files) pass, typecheck clean, `wrangler deploy --dry-run`
+validates cleanly (no Docker needed at all now -- this is a plain Worker).
+CI updated: deploy-workers.yml's deploy-soc-monitor job now deploys
+secops/soc-monitor/worker/ directly, no Container/Docker step.
+
+Deferred: leaked-credential/dark-web monitoring (user asked, then said "not
+now, just note as future integration" -- see the task list; real dark-web
+crawling needs a paid vendor or HaveIBeenPwned's breach-lookup API, ask which
+when it's picked up).
+
+Still open, same as before: SOC_MONITOR_INGEST_URL/API_KEY need setting on
+services/secops-api once this Worker is actually deployed and its secrets
+are set (TORQ_INGEST_API_KEY, MISP_INGEST_API_KEY) -- not yet done, needs a
+live CI run + the account owner setting the wrangler secrets (no tool in any
+assistant session can set Worker secrets remotely).

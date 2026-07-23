@@ -1,18 +1,21 @@
 {
-  "name": "basyrix-soc-monitor-container",
+  "name": "basyrix-soc-monitor-worker",
   "private": true,
   "version": "0.1.0",
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest"
   },
   "dependencies": {
-    "@cloudflare/containers": "^0.3.7"
+    "hono": "^4.12.0"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20250101.0",
     "typescript": "^5.9.0",
+    "vitest": "^4.1.0",
     "wrangler": "^4.114.0"
   }
 }

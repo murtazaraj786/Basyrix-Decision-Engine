@@ -1,0 +1,19 @@
+name = "basyrix-soc-monitor"
+main = "src/index.ts"
+compatibility_date = "2025-04-01"
+compatibility_flags = ["nodejs_compat"]
+
+# Standalone serverless Worker port of secops/soc-monitor/backend's real (DB-backed) endpoints --
+# no Docker, no Containers, works on the Free plan. See ../backend/README (or the repo root
+# memory.md's 2026-07-23 entries) for why: MISP itself can't reasonably run serverless (full
+# PHP+MySQL+Redis platform), and Containers needs the Workers Paid plan this account isn't on.
+# The full FastAPI backend stays in git for local dev/testing (docker-compose, MISP integration,
+# sandbox integration when that's picked up) -- this Worker is the thing actually deployed.
+[[d1_databases]]
+binding = "SOC_MONITOR_DB"
+database_name = "basyrix-soc-monitor"
+database_id = "bd473fd5-8cf6-4b1a-a7cb-5cde3d3cebab"
+
+# Secrets (set via `wrangler secret put <NAME>`, not committed here):
+#   TORQ_INGEST_API_KEY   — must match services/secops-api's SOC_MONITOR_INGEST_API_KEY exactly
+#   MISP_INGEST_API_KEY   — auth for the generic /ingest/misp/indicator endpoint (any feed source)

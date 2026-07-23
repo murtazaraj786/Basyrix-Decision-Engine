@@ -1,0 +1,359 @@
+/**
+ * Persistence for the SOC Monitor serverless Worker -- a standalone Hono + D1 port of
+ * secops/soc-monitor/backend's real (DB-backed) surface: dashboard events, ingested workflow
+ * results, and indicators. No MISP client/scheduler and no sandbox integration here -- MISP
+ * itself can't reasonably run serverless (it's a full PHP+MySQL+Redis platform, not an API this
+ * Worker could reimplement) and sandbox integration is separately out of scope. The `indicators`
+ * table and its ingest endpoint remain generic -- they accept an indicator from any source, they
+ * just no longer have an automatic MISP sync feeding them.
+ */
+export class StoreError extends Error {}
+
+export interface WorkflowResult {
+  id: string;
+  workflow_name: string;
+  source_event_id: string | null;
+  status: string;
+  started_at: string;
+  completed_at: string | null;
+  decisions: Record<string, unknown>[];
+  actions_taken: Record<string, unknown>[];
+  errors: string[];
+  ticket_id: string | null;
+  dashboard_event_id: string | null;
+}
+
+export interface DashboardEvent {
+  event_id: string;
+  timestamp: string;
+  customer_id: string;
+  category: string;
+  title: string;
+  severity: string;
+  confidence: number;
+  source_systems: string[];
+  status: string;
+  summary: string;
+  linked_records: Record<string, unknown>;
+}
+
+export interface Indicator {
+  id: string;
+  value: string;
+  indicator_type: string;
+  threat_level: string;
+  confidence: number;
+  source: string;
+  feed_source: string | null;
+  region: string | null;
+  first_seen: string | null;
+  last_seen: string | null;
+  ingested_at: string | null;
+}
+
+export interface DashboardSummary {
+  total_events: number;
+  active_threats: number;
+  high_severity_alerts: number;
+  open_incidents: number;
+  assets_at_risk: number;
+  workflow_runs: number;
+  workflow_failures: number;
+}
+
+const SCHEMA = [
+  `CREATE TABLE IF NOT EXISTS workflow_results (
+    id TEXT PRIMARY KEY, workflow_name TEXT NOT NULL, source_event_id TEXT,
+    status TEXT NOT NULL, started_at TEXT NOT NULL, completed_at TEXT,
+    decisions TEXT NOT NULL, actions_taken TEXT NOT NULL, errors TEXT NOT NULL,
+    ticket_id TEXT, dashboard_event_id TEXT)`,
+  `CREATE TABLE IF NOT EXISTS dashboard_events (
+    event_id TEXT PRIMARY KEY, ts TEXT NOT NULL, customer_id TEXT NOT NULL,
+    category TEXT NOT NULL, title TEXT NOT NULL, severity TEXT NOT NULL,
+    confidence REAL NOT NULL, source_systems TEXT NOT NULL, status TEXT NOT NULL,
+    summary TEXT NOT NULL, linked_records TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS indicators (
+    id TEXT PRIMARY KEY, canonical_key TEXT NOT NULL, value TEXT NOT NULL,
+    indicator_type TEXT NOT NULL, threat_level TEXT NOT NULL, confidence REAL NOT NULL,
+    source TEXT NOT NULL, feed_source TEXT, region TEXT,
+    first_seen TEXT, last_seen TEXT, ingested_at TEXT)`,
+];
+
+let schemaReady = false;
+async function ensureSchema(db: D1Database): Promise<void> {
+  if (schemaReady) return;
+  for (const stmt of SCHEMA) await db.prepare(stmt).run();
+  schemaReady = true;
+}
+
+// ---- workflow results ----
+
+interface WorkflowResultRow {
+  id: string;
+  workflow_name: string;
+  source_event_id: string | null;
+  status: string;
+  started_at: string;
+  completed_at: string | null;
+  decisions: string;
+  actions_taken: string;
+  errors: string;
+  ticket_id: string | null;
+  dashboard_event_id: string | null;
+}
+
+function toWorkflowResult(row: WorkflowResultRow): WorkflowResult {
+  return { ...row, decisions: JSON.parse(row.decisions), actions_taken: JSON.parse(row.actions_taken), errors: JSON.parse(row.errors) };
+}
+
+/** Insert-or-update by id -- returns whether the row was newly created (true) or updated (false). */
+export async function upsertWorkflowResult(db: D1Database, input: WorkflowResult): Promise<boolean> {
+  await ensureSchema(db);
+  const existing = await db.prepare("SELECT id FROM workflow_results WHERE id = ?").bind(input.id).first<{ id: string }>();
+  await db
+    .prepare(
+      `INSERT INTO workflow_results
+        (id, workflow_name, source_event_id, status, started_at, completed_at, decisions, actions_taken, errors, ticket_id, dashboard_event_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(id) DO UPDATE SET
+        workflow_name = excluded.workflow_name, source_event_id = excluded.source_event_id,
+        status = excluded.status, started_at = excluded.started_at, completed_at = excluded.completed_at,
+        decisions = excluded.decisions, actions_taken = excluded.actions_taken, errors = excluded.errors,
+        ticket_id = excluded.ticket_id, dashboard_event_id = excluded.dashboard_event_id`
+    )
+    .bind(
+      input.id,
+      input.workflow_name,
+      input.source_event_id,
+      input.status,
+      input.started_at,
+      input.completed_at,
+      JSON.stringify(input.decisions),
+      JSON.stringify(input.actions_taken),
+      JSON.stringify(input.errors),
+      input.ticket_id,
+      input.dashboard_event_id
+    )
+    .run();
+  return existing === null;
+}
+
+export async function listWorkflowResults(db: D1Database): Promise<WorkflowResult[]> {
+  await ensureSchema(db);
+  const { results } = await db.prepare("SELECT * FROM workflow_results ORDER BY started_at DESC LIMIT 1000").all<WorkflowResultRow>();
+  return (results ?? []).map(toWorkflowResult);
+}
+
+// ---- dashboard events ----
+
+interface DashboardEventRow {
+  event_id: string;
+  ts: string;
+  customer_id: string;
+  category: string;
+  title: string;
+  severity: string;
+  confidence: number;
+  source_systems: string;
+  status: string;
+  summary: string;
+  linked_records: string;
+}
+
+function toDashboardEvent(row: DashboardEventRow): DashboardEvent {
+  return {
+    event_id: row.event_id,
+    timestamp: row.ts,
+    customer_id: row.customer_id,
+    category: row.category,
+    title: row.title,
+    severity: row.severity,
+    confidence: row.confidence,
+    source_systems: JSON.parse(row.source_systems),
+    status: row.status,
+    summary: row.summary,
+    linked_records: JSON.parse(row.linked_records),
+  };
+}
+
+export async function upsertDashboardEvent(db: D1Database, input: DashboardEvent): Promise<boolean> {
+  await ensureSchema(db);
+  const existing = await db.prepare("SELECT event_id FROM dashboard_events WHERE event_id = ?").bind(input.event_id).first<{ event_id: string }>();
+  await db
+    .prepare(
+      `INSERT INTO dashboard_events
+        (event_id, ts, customer_id, category, title, severity, confidence, source_systems, status, summary, linked_records)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(event_id) DO UPDATE SET
+        ts = excluded.ts, customer_id = excluded.customer_id, category = excluded.category,
+        title = excluded.title, severity = excluded.severity, confidence = excluded.confidence,
+        source_systems = excluded.source_systems, status = excluded.status, summary = excluded.summary,
+        linked_records = excluded.linked_records`
+    )
+    .bind(
+      input.event_id,
+      input.timestamp,
+      input.customer_id,
+      input.category,
+      input.title,
+      input.severity,
+      input.confidence,
+      JSON.stringify(input.source_systems),
+      input.status,
+      input.summary,
+      JSON.stringify(input.linked_records)
+    )
+    .run();
+  return existing === null;
+}
+
+export async function listDashboardEvents(db: D1Database): Promise<DashboardEvent[]> {
+  await ensureSchema(db);
+  const { results } = await db.prepare("SELECT * FROM dashboard_events ORDER BY ts DESC LIMIT 1000").all<DashboardEventRow>();
+  return (results ?? []).map(toDashboardEvent);
+}
+
+// ---- indicators ----
+
+interface IndicatorRow {
+  id: string;
+  canonical_key: string;
+  value: string;
+  indicator_type: string;
+  threat_level: string;
+  confidence: number;
+  source: string;
+  feed_source: string | null;
+  region: string | null;
+  first_seen: string | null;
+  last_seen: string | null;
+  ingested_at: string | null;
+}
+
+function toIndicator(row: IndicatorRow): Indicator {
+  const { canonical_key: _drop, ...rest } = row;
+  return rest;
+}
+
+function canonicalKey(indicator: Pick<Indicator, "source" | "indicator_type" | "value">): string {
+  return [indicator.source, indicator.indicator_type, indicator.value].map((s) => s.trim().toLowerCase()).join("|");
+}
+
+const SEVERITY_RANK: Record<string, number> = { low: 1, medium: 2, high: 3, critical: 4 };
+
+/** Insert-or-merge by canonical (source, type, value) key -- same dedup rule the original
+ * FastAPI InMemoryStore used: best (highest) severity wins, confidence takes the max, first_seen
+ * takes the earliest, last_seen takes the latest. Returns whether a brand-new indicator was
+ * created (true) or an existing one was merged into (false). */
+export async function upsertIndicator(db: D1Database, input: Indicator): Promise<boolean> {
+  await ensureSchema(db);
+  const key = canonicalKey(input);
+  const existing = await db.prepare("SELECT * FROM indicators WHERE canonical_key = ?").bind(key).first<IndicatorRow>();
+  const now = new Date().toISOString();
+
+  if (existing) {
+    const merged: Indicator = {
+      id: existing.id,
+      value: existing.value,
+      indicator_type: existing.indicator_type,
+      threat_level: (SEVERITY_RANK[existing.threat_level.toLowerCase()] ?? 0) > (SEVERITY_RANK[input.threat_level.toLowerCase()] ?? 0) ? existing.threat_level : input.threat_level,
+      confidence: Math.max(existing.confidence, input.confidence),
+      source: existing.source,
+      feed_source: input.feed_source ?? existing.feed_source,
+      region: input.region ?? existing.region,
+      first_seen: existing.first_seen && input.first_seen ? (existing.first_seen < input.first_seen ? existing.first_seen : input.first_seen) : input.first_seen ?? existing.first_seen,
+      last_seen: existing.last_seen && input.last_seen ? (existing.last_seen > input.last_seen ? existing.last_seen : input.last_seen) : input.last_seen ?? existing.last_seen,
+      ingested_at: input.ingested_at ?? now,
+    };
+    await db
+      .prepare(
+        `UPDATE indicators SET threat_level = ?, confidence = ?, feed_source = ?, region = ?, first_seen = ?, last_seen = ?, ingested_at = ? WHERE canonical_key = ?`
+      )
+      .bind(merged.threat_level, merged.confidence, merged.feed_source, merged.region, merged.first_seen, merged.last_seen, merged.ingested_at, key)
+      .run();
+    return false;
+  }
+
+  const normalized: Indicator = { ...input, ingested_at: input.ingested_at ?? now };
+  const priorById = await db.prepare("SELECT id FROM indicators WHERE id = ?").bind(normalized.id).first<{ id: string }>();
+  await db
+    .prepare(
+      `INSERT INTO indicators
+        (id, canonical_key, value, indicator_type, threat_level, confidence, source, feed_source, region, first_seen, last_seen, ingested_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    )
+    .bind(
+      normalized.id,
+      key,
+      normalized.value,
+      normalized.indicator_type,
+      normalized.threat_level,
+      normalized.confidence,
+      normalized.source,
+      normalized.feed_source,
+      normalized.region,
+      normalized.first_seen,
+      normalized.last_seen,
+      normalized.ingested_at
+    )
+    .run();
+  return priorById === null;
+}
+
+export async function listIndicators(db: D1Database, opts: { source?: string; maxAgeHours: number } = { maxAgeHours: 168 }): Promise<Indicator[]> {
+  await ensureSchema(db);
+  const clauses: string[] = [];
+  const binds: unknown[] = [];
+  if (opts.source) {
+    clauses.push("LOWER(source) = LOWER(?)");
+    binds.push(opts.source);
+  }
+  if (opts.maxAgeHours > 0) {
+    const cutoff = new Date(Date.now() - opts.maxAgeHours * 3_600_000).toISOString();
+    clauses.push("(COALESCE(last_seen, first_seen, ingested_at) >= ? OR COALESCE(last_seen, first_seen, ingested_at) IS NULL)");
+    binds.push(cutoff);
+  }
+  const where = clauses.length > 0 ? ` WHERE ${clauses.join(" AND ")}` : "";
+  const { results } = await db
+    .prepare(`SELECT * FROM indicators${where} ORDER BY COALESCE(last_seen, ingested_at) DESC`)
+    .bind(...binds)
+    .all<IndicatorRow>();
+  return (results ?? []).map(toIndicator);
+}
+
+export async function indicatorSourceCounts(db: D1Database, opts: { source?: string; maxAgeHours: number }): Promise<Record<string, number>> {
+  const indicators = await listIndicators(db, opts);
+  const counts: Record<string, number> = {};
+  for (const indicator of indicators) {
+    const bucket = (indicator.feed_source || indicator.source || "Unknown").trim();
+    counts[bucket] = (counts[bucket] ?? 0) + 1;
+  }
+  return Object.fromEntries(Object.entries(counts).sort((a, b) => b[1] - a[1]));
+}
+
+export async function getIndicator(db: D1Database, id: string): Promise<Indicator | null> {
+  await ensureSchema(db);
+  const row = await db.prepare("SELECT * FROM indicators WHERE id = ?").bind(id).first<IndicatorRow>();
+  return row ? toIndicator(row) : null;
+}
+
+// ---- summary ----
+
+export async function getSummary(db: D1Database): Promise<DashboardSummary> {
+  const events = await listDashboardEvents(db);
+  const workflows = await listWorkflowResults(db);
+  const severityCounts: Record<string, number> = {};
+  for (const e of events) {
+    const s = e.severity.toLowerCase();
+    severityCounts[s] = (severityCounts[s] ?? 0) + 1;
+  }
+  return {
+    total_events: events.length,
+    active_threats: events.filter((e) => e.category.toLowerCase() === "threat" && e.status.toLowerCase() === "active").length,
+    high_severity_alerts: (severityCounts.high ?? 0) + (severityCounts.critical ?? 0),
+    open_incidents: events.filter((e) => ["incident", "case"].includes(e.category.toLowerCase()) && e.status.toLowerCase() !== "closed").length,
+    assets_at_risk: events.filter((e) => e.category.toLowerCase() === "vulnerability").length,
+    workflow_runs: workflows.length,
+    workflow_failures: workflows.filter((w) => ["failed", "error"].includes(w.status.toLowerCase())).length,
+  };
+}

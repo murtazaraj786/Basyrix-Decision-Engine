@@ -13,8 +13,7 @@ on:
       - 'services/finops-api/**'
       - 'services/council-api/**'
       - 'services/automations-api/**'
-      - 'secops/soc-monitor/container/**'
-      - 'secops/soc-monitor/backend/**'
+      - 'secops/soc-monitor/worker/**'
       - '.github/workflows/deploy-workers.yml'
   workflow_dispatch: {}
 
@@ -27,8 +26,8 @@ jobs:
         service: [secops-api, dataops-api, govops-api, aiops-api, finops-api, council-api, automations-api]
     steps:
       - uses: actions/checkout@v4
-      # All seven services now pin wrangler ^4.114.0 (bumped from ^3.90.0), which requires
-      # Node >=22 -- see the deploy-soc-monitor job below for what happens on Node 20.
+      # All seven services pin wrangler ^4.114.0, which requires Node >=22 (Node 20 makes
+      # wrangler-action fall back to an incompatible wrangler 3.x and fail the job outright).
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -44,26 +43,20 @@ jobs:
           command: deploy
 
   deploy-soc-monitor:
-    name: Deploy secops/soc-monitor as a Container
+    name: Deploy secops/soc-monitor/worker (plain Worker, no Containers)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      # Containers needs wrangler 4.x, which requires Node >=22 -- unlike the other jobs in this
-      # file (still on wrangler 3.90.0, fine with Node 20). Node 20 here made wrangler-action fall
-      # back to installing its own wrangler@3.90.0, which then conflicted with this package's
-      # @cloudflare/workers-types@^5 peer dependency and failed the job outright.
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
       - name: Install dependencies
-        working-directory: secops/soc-monitor/container
+        working-directory: secops/soc-monitor/worker
         run: npm ci
-      # Containers builds the image from ../backend/Dockerfile via Docker, which ubuntu-latest
-      # runners have preinstalled and running -- no separate setup-docker step needed.
       - name: Deploy
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          workingDirectory: secops/soc-monitor/container
+          workingDirectory: secops/soc-monitor/worker
           command: deploy
