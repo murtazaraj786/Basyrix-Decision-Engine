@@ -1,6 +1,6 @@
 technique_id: T1133
 name: External Remote Services
-priority: medium
+priority: high
 status: draft
 version: 0.1.0
 last_reviewed: 2026-07-23
@@ -13,25 +13,47 @@ platforms:
   - Linux
   - macOS
   - Windows
-summary: Adversaries may leverage external-facing remote services to initially access and/or persist within a network. Remote services such as VPNs, Citrix, and other access mechanisms allow users to connect to internal enterprise network resources from external locations. There are often remote service gateways that manage connections and credential authentication for these services...
-soc_recommendation: "Investigate External Remote Services activity in the context of Persistence/Initial Access: confirm scope, affected host/identity, and whether it matches expected administrative behaviour before deciding this is benign."
+summary: Adversaries may leverage external-facing remote services to initially
+  access and/or persist within a network. Remote services such as VPNs, Citrix,
+  and other access mechanisms allow users to connect to internal enterprise
+  network resources from external locations. There are often remote service
+  gateways that manage connections and credential authentication for these
+  services...
+soc_recommendation: "Investigate External Remote Services activity in the
+  context of Persistence/Initial Access: confirm scope, affected host/identity,
+  and whether it matches expected administrative behaviour before deciding this
+  is benign."
 d3fend_mappings:
   - id: D3-ST
     name: Session Termination
     relationship: evict
-    practical_action: Use Session Termination to remove the adversary's foothold once this technique is confirmed.
+    practical_action: Use Session Termination to remove the adversary's foothold
+      once this technique is confirmed.
     tooling:
       - Sentinel
       - Defender for Endpoint
 investigation_steps:
   microsoft:
-    - Review Defender for Endpoint / Defender XDR alerts and timeline for the affected host or identity.
-    - Check Sentinel analytics rules and incidents correlated with this technique.
-    - Review Entra ID sign-in and audit logs if the technique involves an identity or cloud resource.
+    - Review Defender for Endpoint / Defender XDR alerts and timeline for the
+      affected host or identity.
+    - Check Sentinel analytics rules and incidents correlated with this
+      technique.
+    - Review Entra ID sign-in and audit logs if the technique involves an
+      identity or cloud resource.
   generic:
-    - Confirm whether the observed external remote services activity matches expected administrative or application behaviour.
-    - Identify the host, account, or resource where the activity occurred and its business criticality.
-    - Check for related alerts before and after this activity to reconstruct the broader intrusion timeline.
+    - Confirm whether the observed external remote services activity matches
+      expected administrative or application behaviour.
+    - Identify the host, account, or resource where the activity occurred and
+      its business criticality.
+    - Check for related alerts before and after this activity to reconstruct the
+      broader intrusion timeline.
+    - 'Real detection reference: "AWS Security Hub - Detect EC2 Security groups
+      allowing unrestricted high-risk ports" -- This query detects EC2 Security
+      Groups that allow unrestricted (0.0.0.0/0 or ::/0) ingress to high-risk
+      ports using AWS Security Hub control EC2.19 findings. Publicly exposed
+      management, database, and service ports (e.g., RDP 3389, SSH 22, SQL
+      1433/3306) significantly increase the risk of brute-force attacks,
+      exploitation, and lateral movement.'
 evidence_to_collect:
   - Host or resource affected
   - Account or identity involved
@@ -45,7 +67,8 @@ response_actions:
     automation_safe: false
     approval_required: true
     tool: Defender for Endpoint / Entra ID
-    notes: Requires approval -- confirm malicious intent before isolating a host or disabling an account.
+    notes: Requires approval -- confirm malicious intent before isolating a host or
+      disabling an account.
   - name: Collect and preserve evidence
     category: Investigation
     risk: Low
@@ -55,14 +78,92 @@ response_actions:
     notes: Safe -- read-only evidence collection.
 queries:
   kql:
-    - name: Starting point for T1133
-      description: Generic starting query -- tune to the specific data source relevant to this technique.
+    - name: d2b6fa0f-6a4c-4c48-8c64-5e2e1ac4e7b9 — AWS Security Hub - Detect EC2
+        Security groups allowing unrestricted high-risk ports
+      description: "This query detects EC2 Security Groups that allow unrestricted
+        (0.0.0.0/0 or ::/0) ingress to high-risk ports using AWS Security Hub
+        control EC2.19 findings. Publicly exposed management, database, and
+        service ports (e.g., RDP 3389, SSH 22, SQL 1433/3306) significantly
+        increase the risk of brute-force attacks, exploitation, and lateral
+        movement. (Source: Microsoft's official Azure-Sentinel Detections (MIT
+        licensed).)"
       query: |-
-        DeviceEvents
-        | where TimeGenerated > ago(24h)
-        | where ActionType has "<tune to T1133>"
+        let HighRiskPorts = dynamic([3389,20,23,110,143,3306,8080,1433,9200,9300,25,445,135,21,1434,4333,5432,5500,5601,22,3000,5000,8088,8888]);
+        AWSSecurityHubFindings
+        | where RecordState == "ACTIVE" and ComplianceStatus == "FAILED"
+        | where tostring(AwsSecurityFindingGeneratorId) == "security-control/EC2.19"
+              or tostring(ComplianceSecurityControlId) == "EC2.19"
+        | mv-expand Resource = Resources
+        | where tostring(Resource.Type) == "AwsEc2SecurityGroup"
+        | extend SGDetails = Resource.Details.AwsEc2SecurityGroup
+        | extend IpPermissions = SGDetails.IpPermissions
+        | mv-expand Perm = IpPermissions
+        | where toint(Perm.FromPort) in (HighRiskPorts)
+        | mv-expand Range = Perm.IpRanges
+        | where tostring(Range.CidrIp) in ("0.0.0.0/0", "::/0")
+        | summarize TimeGenerated = max(TimeGenerated), OpenHighRiskPorts = make_set(tostring(Perm.FromPort))
+            by AwsAccountId, AwsRegion, AwsSecurityFindingTitle, AwsSecurityFindingDescription,
+               AwsSecurityFindingId, ComplianceSecurityControlId, SecurityGroupId = tostring(SGDetails.GroupId), SecurityGroupARN = tostring(Resource.Id)
+        | extend OpenHighRiskPorts = strcat_array(OpenHighRiskPorts, ", ")
+    - name: 767f9dc4-3b01-11ec-8d3d-0242ac130003 — Apache - Apache 2.4.49 flaw
+        CVE-2021-41773
+      description: "Detects using Apache 2.4.49 flaw CVE-2021-41773' (Source:
+        Microsoft's official Azure-Sentinel Detections (MIT licensed).)"
+      query: |-
+        ApacheHTTPServer
+        | where HttpRequestMethod =~ "GET"
+        | where UrlOriginal has_all ("/cgi-bin/", "/%2e%2e/")
+        | where HttpStatusCode == "200" 
+        | extend UrlCustomEntity = UrlOriginal
+    - name: 54da6a42-3b00-11ec-8d3d-0242ac130003 — Apache - Command in URI
+      description: "Detects command in URI' (Source: Microsoft's official
+        Azure-Sentinel Detections (MIT licensed).)"
+      query: |-
+        let cmd_list = dynamic(['whoami', 'dpkg', 'useradd', 'sudo', 'cat']);
+        ApacheHTTPServer
+        | where UrlOriginal has_any (cmd_list)
+        | extend UrlCustomEntity = UrlOriginal
   spl: []
-  esql: []
+  esql:
+    - name: 53bb8f53-3550-4805-b6bd-728ded8d5564 — AWS Lambda Function URL Created
+        with Public Access
+      description: "(EQL) Identifies the creation or update of an AWS Lambda function
+        URL configured with an authentication type of NONE, which exposes the
+        function to unauthenticated invocation directly from the public
+        internet... (Source: Elastic's official detection-rules repository
+        (Elastic License v2).)"
+      query: >-
+        any where data_stream.dataset == "aws.cloudtrail"
+            and event.provider == "lambda.amazonaws.com"
+            and event.outcome == "success"
+            and not (user_agent.original : "*terraform*" or user_agent.original : "*pulumi*" or user_agent.original : "*ansible*")
+            and not (aws.cloudtrail.user_identity.arn : "*terraform*" or aws.cloudtrail.user_identity.arn : "*pulumi*" or aws.cloudtrail.user_identity.arn : "*ansible*")
+            and (event.action : "CreateFunctionUrlConfig*" or event.action : "UpdateFunctionUrlConfig*")
+            and stringContains(aws.cloudtrail.request_parameters, "authType=NONE")
+    - name: d8f2a1b3-c4e5-6789-abcd-ef0123456789 — Ollama API Accessed from External
+        Network
+      description: "(EQL) Detects when the Ollama LLM server accepts connections from
+        external IP addresses. Ollama lacks built-in authentication, so exposed
+        instances allow unauthenticated model theft, prompt injection, and
+        resource hijacking. (Source: Elastic's official detection-rules
+        repository (Elastic License v2).)"
+      query: |-
+        network where event.action == "connection_accepted" and
+          process.name in ("ollama", "ollama.exe") and
+          destination.port == 11434 and
+          source.ip != null and source.ip != "0.0.0.0" and
+          not cidrmatch(source.ip, 
+            "10.0.0.0/8", 
+            "127.0.0.0/8", 
+            "169.254.0.0/16", 
+            "172.16.0.0/12", 
+            "192.168.0.0/16",
+            "100.64.0.0/10",
+            "::1",
+            "fe80::/10",
+            "fc00::/7",
+            "ff00::/8"
+          )
 automation:
   safe:
     - Add recommendation as Sentinel incident comment.
@@ -72,8 +173,10 @@ automation:
     - Contain or disable the affected host/account.
     - Any change to production configuration.
 escalation_criteria:
-  - External Remote Services activity observed on a privileged account or critical system.
-  - Activity follows or precedes other suspicious behaviour in the same investigation.
+  - External Remote Services activity observed on a privileged account or
+    critical system.
+  - Activity follows or precedes other suspicious behaviour in the same
+    investigation.
   - Automated triage cannot confidently rule out malicious intent.
 false_positive_considerations:
   - Legitimate administrative or maintenance activity matching this pattern.

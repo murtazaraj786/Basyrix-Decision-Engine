@@ -1,6 +1,6 @@
 technique_id: T1204
 name: User Execution
-priority: medium
+priority: high
 status: draft
 version: 0.1.0
 last_reviewed: 2026-07-23
@@ -13,8 +13,14 @@ platforms:
   - macOS
   - IaaS
   - Containers
-summary: An adversary may rely upon specific actions by a user in order to gain execution. Users may be subjected to social engineering to get them to execute malicious code by, for example, opening a malicious document file or link. These user actions will typically be observed as follow-on behavior from forms of [Phishing](https://attack.mitre.org/techniques/T1566)...
-soc_recommendation: "Investigate User Execution activity in the context of Execution: confirm scope, affected host/identity, and whether it matches expected administrative behaviour before deciding this is benign."
+summary: An adversary may rely upon specific actions by a user in order to gain
+  execution. Users may be subjected to social engineering to get them to execute
+  malicious code by, for example, opening a malicious document file or link.
+  These user actions will typically be observed as follow-on behavior from forms
+  of [Phishing](https://attack.mitre.org/techniques/T1566)...
+soc_recommendation: "Investigate User Execution activity in the context of
+  Execution: confirm scope, affected host/identity, and whether it matches
+  expected administrative behaviour before deciding this is benign."
 d3fend_mappings:
   - id: D3-RPA
     name: Relay Pattern Analysis
@@ -25,31 +31,44 @@ d3fend_mappings:
   - id: D3-FE
     name: File Encryption
     relationship: harden
-    practical_action: Apply File Encryption to reduce this technique's viability before an incident occurs.
+    practical_action: Apply File Encryption to reduce this technique's viability
+      before an incident occurs.
     tooling:
       - Defender for Endpoint
   - id: D3-FEV
     name: File Eviction
     relationship: evict
-    practical_action: Use File Eviction to remove the adversary's foothold once this technique is confirmed.
+    practical_action: Use File Eviction to remove the adversary's foothold once this
+      technique is confirmed.
     tooling:
       - Defender for Endpoint
   - id: D3-OTF
     name: Outbound Traffic Filtering
     relationship: isolate
-    practical_action: Apply Outbound Traffic Filtering to contain the blast radius once this technique is observed.
+    practical_action: Apply Outbound Traffic Filtering to contain the blast radius
+      once this technique is observed.
     tooling:
       - Sentinel
       - Defender for Endpoint
 investigation_steps:
   microsoft:
-    - Review Defender for Endpoint / Defender XDR alerts and timeline for the affected host or identity.
-    - Check Sentinel analytics rules and incidents correlated with this technique.
-    - Review Entra ID sign-in and audit logs if the technique involves an identity or cloud resource.
+    - Review Defender for Endpoint / Defender XDR alerts and timeline for the
+      affected host or identity.
+    - Check Sentinel analytics rules and incidents correlated with this
+      technique.
+    - Review Entra ID sign-in and audit logs if the technique involves an
+      identity or cloud resource.
   generic:
-    - Confirm whether the observed user execution activity matches expected administrative or application behaviour.
-    - Identify the host, account, or resource where the activity occurred and its business criticality.
-    - Check for related alerts before and after this activity to reconstruct the broader intrusion timeline.
+    - Confirm whether the observed user execution activity matches expected
+      administrative or application behaviour.
+    - Identify the host, account, or resource where the activity occurred and
+      its business criticality.
+    - Check for related alerts before and after this activity to reconstruct the
+      broader intrusion timeline.
+    - 'Real detection reference: "User Execution of Malicious File, ISO, or LNK"
+      -- Flags suspicious file types commonly used to bypass Mark of the Web
+      after Microsoft blocked internet-sourced Office macros: mounted ISO/IMG
+      execution, LNK files spawning LOLBins, and OneNote macro execution.'
 evidence_to_collect:
   - Host or resource affected
   - Account or identity involved
@@ -63,7 +82,8 @@ response_actions:
     automation_safe: false
     approval_required: true
     tool: Defender for Endpoint / Entra ID
-    notes: Requires approval -- confirm malicious intent before isolating a host or disabling an account.
+    notes: Requires approval -- confirm malicious intent before isolating a host or
+      disabling an account.
   - name: Collect and preserve evidence
     category: Investigation
     risk: Low
@@ -73,14 +93,282 @@ response_actions:
     notes: Safe -- read-only evidence collection.
 queries:
   kql:
-    - name: Starting point for T1204
-      description: Generic starting query -- tune to the specific data source relevant to this technique.
+    - name: GEN-EX-003 — User Execution of Malicious File, ISO, or LNK
+      description: "Flags suspicious file types commonly used to bypass Mark of the
+        Web after Microsoft blocked internet-sourced Office macros: mounted
+        ISO/IMG execution, LNK files spawning LOLBins, and OneNote macro
+        execution. (Source: Bell Integration baseline detection library, mapped
+        via sub-technique T1204.002.)"
+      query: >-
+        let ISOExecution = (
+            DeviceProcessEvents
+            | where TimeGenerated >= ago(5m)
+            | where InitiatingProcessFolderPath has_any (":\\", "volume{")
+            | where FolderPath has_any ("AppData", "Temp", "Downloads", "Desktop")
+            | where InitiatingProcessFileName in~ (
+                "explorer.exe", "cmd.exe", "powershell.exe", "wscript.exe",
+                "cscript.exe", "mshta.exe", "regsvr32.exe", "rundll32.exe"
+            )
+            | project TimeGenerated, DeviceName, AccountName, FileName, ProcessCommandLine,
+                InitiatingProcessFolderPath, SHA256
+            | extend DetectionType = "ISO_Execution"
+        );
+
+        let LNKExecution = (
+            DeviceProcessEvents
+            | where TimeGenerated >= ago(5m)
+            | where InitiatingProcessFileName =~ "explorer.exe"
+            | where FileName in~ (
+                "powershell.exe", "cmd.exe", "wscript.exe", "cscript.exe",
+                "mshta.exe", "regsvr32.exe", "rundll32.exe", "certutil.exe"
+            )
+            | where ProcessCommandLine has_any (
+                "-EncodedCommand", "-enc ", "IEX", "DownloadString",
+                "WebClient", "FromBase64String", "hidden"
+            )
+            | project TimeGenerated, DeviceName, AccountName, FileName, ProcessCommandLine,
+                InitiatingProcessFolderPath = "", SHA256
+            | extend DetectionType = "LNK_LOLBin"
+        );
+
+        let OneNoteExec = (
+            DeviceProcessEvents
+            | where TimeGenerated >= ago(5m)
+            | where InitiatingProcessFileName =~ "ONENOTE.EXE"
+            | where FileName in~ ("cmd.exe", "powershell.exe", "wscript.exe", "cscript.exe", "mshta.exe")
+            | project TimeGenerated, DeviceName, AccountName, FileName, ProcessCommandLine,
+                InitiatingProcessFolderPath = "", SHA256
+            | extend DetectionType = "OneNote_Macro"
+        );
+
+        ISOExecution
+
+        | union LNKExecution
+
+        | union OneNoteExec
+
+        | extend timestamp = TimeGenerated,
+                 HostCustomEntity = DeviceName,
+                 AccountCustomEntity = AccountName
+        | order by TimeGenerated desc
+    - name: 0adab960-5565-4978-ba6d-044553e4acc4 — AWSCloudTrail - Successful API
+        executed from a Tor exit node
+      description: "Identifies successful AWS CloudTrail API activity originating from
+        an IP address identified as a TOR exit node in the external TOR list
+        hosted at
+        https://firewalliplists.gypthecat.com/lists/kusto/kusto-tor-exit.csv.zi\
+        p. The rule alerts only when CloudTrail indicates the request completed
+        successfully with no ErrorCode and no ErrorMessage, and the source IP is
+        present in the TOR exit node list. (Source: Microsoft's official
+        Azure-Sentinel Detections (MIT licensed).)"
       query: |-
-        DeviceEvents
-        | where TimeGenerated > ago(24h)
-        | where ActionType has "<tune to T1204>"
+        let TorNodes = (
+        externaldata (TorIP:string)
+        [h@'https://firewalliplists.gypthecat.com/lists/kusto/kusto-tor-exit.csv.zip']
+        with (ignoreFirstRecord=true));
+        AWSCloudTrail
+        | where SourceIpAddress in (TorNodes) and isempty(ErrorCode) and isempty(ErrorMessage)
+        | extend UserIdentityArn = iif(isempty(UserIdentityArn), tostring(parse_json(Resources)[0].ARN), UserIdentityArn)
+        | extend UserName = tostring(split(UserIdentityArn, '/')[-1])
+        | extend AccountName = case( UserIdentityPrincipalid == "Anonymous", "Anonymous", isempty(UserIdentityUserName), UserName, UserIdentityUserName)
+        | extend AccountName = iif(AccountName contains "@", tostring(split(AccountName, '@', 0)[0]), AccountName),
+            AccountUPNSuffix = iif(AccountName contains "@", tostring(split(AccountName, '@', 1)[0]), "")
+        | project TimeGenerated, SourceIpAddress, AccountName, AccountUPNSuffix, UserIdentityArn, UserIdentityUserName, UserIdentityPrincipalid, EventName, EventSource, AWSRegion, RecipientAccountId
+    - name: 504257c1-81e2-4609-8d40-b395e62f11c7 — High severity malicious activity
+        detected
+      description: "Identifies high severity malicious activity in Azure Firewall IDPS
+        logs. (Source: Microsoft's official Azure-Sentinel Detections (MIT
+        licensed).)"
+      query: >-
+        let TimeWindow   = 90d;    // How far back to look 
+
+        let HitThreshold = 10;     // Minimum hits to alert per SourceIp +
+        Category
+
+        let MinSeverity  = 1;      // Set Minimum Severity
+
+        let EnableCategoryFilter    = true;   // Filter 1: use
+        CategoriesOfInterest
+
+        let EnableDescriptionFilter = false;  // Filter 2: use
+        DescriptionsOfInterest
+
+        let EnableActionFilter      = false;  // Filter 3: use MatchActions
+
+        let CategoriesOfInterest    = dynamic([
+            "Targeted Malicious Activity was Detected",
+            "Exploit Kit Activity Detected",
+            "Domain Observed Used for C2 Detected",
+            "Successful Credential Theft Detected",
+            "Malware Command and Control Activity Detected",
+            "Executable code was detected",
+            "A Network Trojan was detected"
+        ]);
+
+        let DescriptionsOfInterest  = dynamic([
+            "targeted-activity",
+            "exploit-kit",
+            "domain-c2",
+            "credential-theft",
+            "command-and-control",
+            "shellcode-detect",
+            "trojan-activity"
+        ]);
+
+        let MatchActions = dynamic(["Deny", "alert"]);
+
+        AZFWIdpsSignature
+
+        | where TimeGenerated >= ago(TimeWindow)
+
+        | where Severity >= MinSeverity
+
+        // Filter 1: Category filter (optional)
+
+        | where (EnableCategoryFilter == false) or (Category has_any
+        (CategoriesOfInterest))
+
+        // Filter 2: Description filter (optional)
+
+        | where (EnableDescriptionFilter == false) or (Description has_any
+        (DescriptionsOfInterest))
+
+        // Filter 3: Action filter (optional)
+
+        | where (EnableActionFilter == false) or (Action in~ (MatchActions))
+
+        | summarize
+            StartTime   = min(TimeGenerated),
+            EndTime     = max(TimeGenerated),
+            TotalHits   = count(),
+            MaxSeverity = max(Severity),
+            Actions     = make_set(Action, 5),
+            Signatures  = make_set(SignatureId, 20),
+            Description = make_set(substring(tostring(Description), 0, 120), 3)
+            by SourceIp, ThreatCategory = Category
+        | where TotalHits >= HitThreshold
+
+        | project
+            StartTime,
+            EndTime,
+            SourceIp,
+            ThreatCategory,
+            TotalHits,
+            MaxSeverity,
+            Actions,
+            Signatures,
+            Description
+        | order by MaxSeverity desc, TotalHits desc
   spl: []
-  esql: []
+  esql:
+    - name: 28371aa1-14ed-46cf-ab5b-2fc7d1942278 — Potential Widespread Malware
+        Infection Across Multiple Hosts
+      description: "(ESQL) This rule uses alert data to determine when a malware
+        signature is triggered in multiple hosts. Analysts can use this to
+        prioritize triage and response, as this can potentially indicate a
+        widespread malware infection. (Source: Elastic's official
+        detection-rules repository (Elastic License v2).)"
+      query: >-
+        from logs-endpoint.alerts-*
+
+        | where event.code in ("malicious_file", "memory_signature",
+        "shellcode_thread") and rule.name is not null
+
+        | keep host.id, rule.name, event.code
+
+        | stats Esql.host_id_count_distinct = count_distinct(host.id) by
+        rule.name, event.code
+
+        | where Esql.host_id_count_distinct >= 3
+    - name: c5637438-e32d-4bb3-bc13-bd7932b3289f — Unusual Base64 Encoding/Decoding
+        Activity
+      description: "(ESQL) This rule leverages ESQL to detect unusual base64
+        encoding/decoding activity on Linux systems. Attackers may use base64
+        encoding/decoding to obfuscate data, such as command and control traffic
+        or payloads, to evade detection by host- or network-based security
+        controls. ESQL rules have limited fields available in its alert
+        documents... (Source: Elastic's official detection-rules repository
+        (Elastic License v2).)"
+      query: >-
+        from logs-endpoint.events.process-* metadata _id, _index, _version
+
+        | mv_expand event.action 
+
+        | where
+            host.os.type == "linux" and
+            event.type == "start" and
+            event.action == "exec" and (
+                (
+                    process.name in ("base64", "base64plain", "base64url", "base64mime", "base64pem", "base32", "base16") and
+                    process.command_line like "*-*d*"
+                ) or
+                (
+                    process.name == "openssl" and
+                    process.args == "enc" and
+                    process.args in ("-d", "-base64", "-a")
+                ) or
+                (
+                    process.name like "python*" and (
+                        (
+                            process.args == "base64" and
+                            process.args in ("-d", "-u", "-t")
+                        ) or
+                        (
+                            process.args == "-c" and
+                            process.command_line like "*base64*" and
+                            process.command_line like "*b64decode*"
+                        )
+                    )
+                ) or
+                (
+                    process.name like "perl*" and
+                    process.command_line like "*decode_base64*"
+                ) or
+                (
+                    process.name like "ruby*" and
+                    process.args == "-e" and
+                    process.command_line like "*Base64.decode64*"
+                )
+            )
+        | keep
+            @timestamp,
+            _id,
+            _index,
+            _version,
+            host.os.type,
+            event.type,
+            event.action,
+            process.name,
+            process.args,
+            process.command_line,
+            process.parent.name,
+            process.parent.command_line,
+            agent.id,
+            host.name,
+            data_stream.dataset,
+            data_stream.namespace
+        | stats
+            Esql.event_count = count(),
+            Esql.process_parent_name_values = values(process.parent.name),
+            Esql.process_parent_command_line_values = values(process.parent.command_line),
+            Esql.agent_id_count_distinct = count_distinct(agent.id),
+            Esql.host_name_values = values(host.name),
+            Esql.agent_id_values = values(agent.id),
+            Esql.data_stream_dataset_values = values(data_stream.dataset),
+            Esql.data_stream_namespace_values = values(data_stream.namespace)
+            by process.name, process.command_line
+        | where
+            Esql.agent_id_count_distinct == 1 and
+            Esql.event_count < 15
+        | sort Esql.event_count asc
+
+
+        // Extract unique values to ECS fields for alerts exclusion
+
+        | eval agent.id = mv_min(Esql.agent_id_values),
+               host.name = mv_min(Esql.host_name_values)
+
+        | keep agent.id, host.name, process.name, process.command_line, Esql.*
 automation:
   safe:
     - Add recommendation as Sentinel incident comment.
@@ -91,7 +379,8 @@ automation:
     - Any change to production configuration.
 escalation_criteria:
   - User Execution activity observed on a privileged account or critical system.
-  - Activity follows or precedes other suspicious behaviour in the same investigation.
+  - Activity follows or precedes other suspicious behaviour in the same
+    investigation.
   - Automated triage cannot confidently rule out malicious intent.
 false_positive_considerations:
   - Legitimate administrative or maintenance activity matching this pattern.

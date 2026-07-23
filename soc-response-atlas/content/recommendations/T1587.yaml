@@ -1,6 +1,6 @@
 technique_id: T1587
 name: Develop Capabilities
-priority: medium
+priority: high
 status: draft
 version: 0.1.0
 last_reviewed: 2026-07-23
@@ -9,8 +9,16 @@ tactics:
   - Resource Development
 platforms:
   - PRE
-summary: Adversaries may build capabilities that can be used during targeting. Rather than purchasing, freely downloading, or stealing capabilities, adversaries may develop their own capabilities in-house. This is the process of identifying development requirements and building solutions such as malware, exploits, and self-signed certificates. Adversaries may develop capabilities to support their operations throughout numerous phases of the adversary lifecycle...
-soc_recommendation: "Investigate Develop Capabilities activity in the context of Resource Development: confirm scope, affected host/identity, and whether it matches expected administrative behaviour before deciding this is benign."
+summary: Adversaries may build capabilities that can be used during targeting.
+  Rather than purchasing, freely downloading, or stealing capabilities,
+  adversaries may develop their own capabilities in-house. This is the process
+  of identifying development requirements and building solutions such as
+  malware, exploits, and self-signed certificates. Adversaries may develop
+  capabilities to support their operations throughout numerous phases of the
+  adversary lifecycle...
+soc_recommendation: "Investigate Develop Capabilities activity in the context of
+  Resource Development: confirm scope, affected host/identity, and whether it
+  matches expected administrative behaviour before deciding this is benign."
 d3fend_mappings:
   - id: D3-NTA
     name: Network Traffic Analysis
@@ -21,13 +29,21 @@ d3fend_mappings:
       - Defender for Endpoint
 investigation_steps:
   microsoft:
-    - Review Defender for Endpoint / Defender XDR alerts and timeline for the affected host or identity.
-    - Check Sentinel analytics rules and incidents correlated with this technique.
-    - Review Entra ID sign-in and audit logs if the technique involves an identity or cloud resource.
+    - Review Defender for Endpoint / Defender XDR alerts and timeline for the
+      affected host or identity.
+    - Check Sentinel analytics rules and incidents correlated with this
+      technique.
+    - Review Entra ID sign-in and audit logs if the technique involves an
+      identity or cloud resource.
   generic:
-    - Confirm whether the observed develop capabilities activity matches expected administrative or application behaviour.
-    - Identify the host, account, or resource where the activity occurred and its business criticality.
-    - Check for related alerts before and after this activity to reconstruct the broader intrusion timeline.
+    - Confirm whether the observed develop capabilities activity matches
+      expected administrative or application behaviour.
+    - Identify the host, account, or resource where the activity occurred and
+      its business criticality.
+    - Check for related alerts before and after this activity to reconstruct the
+      broader intrusion timeline.
+    - "Real detection reference: \"Cisco SDWAN - Maleware Events\" -- This
+      analytic rule will monitor Malware Events in Syslog and Netflow Data'"
 evidence_to_collect:
   - Host or resource affected
   - Account or identity involved
@@ -41,7 +57,8 @@ response_actions:
     automation_safe: false
     approval_required: true
     tool: Defender for Endpoint / Entra ID
-    notes: Requires approval -- confirm malicious intent before isolating a host or disabling an account.
+    notes: Requires approval -- confirm malicious intent before isolating a host or
+      disabling an account.
   - name: Collect and preserve evidence
     category: Investigation
     risk: Low
@@ -51,14 +68,185 @@ response_actions:
     notes: Safe -- read-only evidence collection.
 queries:
   kql:
-    - name: Starting point for T1587
-      description: Generic starting query -- tune to the specific data source relevant to this technique.
+    - name: cb14defd-3415-4420-a2e4-2dd0f3e07a86 — Cisco SDWAN - Maleware Events
+      description: "This analytic rule will monitor Malware Events in Syslog and
+        Netflow Data' (Source: Microsoft's official Azure-Sentinel Detections
+        (MIT licensed), mapped via sub-technique T1587.001.)"
       query: |-
-        DeviceEvents
-        | where TimeGenerated > ago(24h)
-        | where ActionType has "<tune to T1587>"
+        CiscoSyslogUTD
+        | where isnotempty(Malware) and Malware != "None"
+        | distinct Malware, SourceIP
+        | join kind=inner (CiscoSDWANNetflow
+        | where isnotempty(NetflowUsername)
+        | summarize arg_max(TimeStamp, NetflowUsername) by NetflowFwSrcAddrIpv4
+        | distinct 
+            ["Username"] = NetflowUsername,
+            ["SourceIP"] = NetflowFwSrcAddrIpv4) on SourceIP
+        | project Malware, SourceIP, Username
+    - name: 42e6f16a-7773-44cc-8668-8f648bd1aa4f — CYFIRMA - Social and Public
+        Exposure - Source Code Exposure on Public Repositories Rule
+      description: "\"This rule triggers when CYFIRMA detects source code related to
+        internal or enterprise domains exposed on public platforms like GitHub.
+        Such exposure may lead to intellectual property leakage or help
+        adversaries understand internal systems, increasing the risk of targeted
+        attacks.\" (Source: Microsoft's official Azure-Sentinel Detections (MIT
+        licensed), mapped via sub-technique T1587.001.)"
+      query: >-
+        // High severity - Social and Public Exposure - Source Code Exposure on
+        Public Repositories
+
+        let timeFrame = 5m;
+
+        CyfirmaSPESourceCodeAlerts_CL
+
+        | where severity == 'Critical' and TimeGenerated between (ago(timeFrame)
+        .. now())
+
+        | extend
+            Description=description,
+            FirstSeen=first_seen,
+            LastSeen=last_seen,
+            RiskScore=risk_score,
+            AlertUID=alert_uid,
+            UID=uid,
+            AssetType=asset_type,
+            AssetValue=signature,
+            Source=source,
+            Impact=impact,
+            Recommendation=recommendation,
+            ProviderName='CYFIRMA',
+            ProductName='DeCYFIR/DeTCT',
+            AlertTitle=Alert_title
+        | project
+            TimeGenerated,
+            Description,
+            RiskScore,
+            FirstSeen,
+            LastSeen,
+            AlertUID,
+            UID,
+            AssetType,
+            AssetValue,
+            Impact,
+            ProductName,
+            ProviderName,
+            AlertTitle
+    - name: 28e315a3-725d-4261-a6c2-e597d51541f4 — CYFIRMA - Social and Public
+        Exposure - Source Code Exposure on Public Repositories Rule
+      description: "\"This rule triggers when CYFIRMA detects source code related to
+        internal or enterprise domains exposed on public platforms like GitHub.
+        Such exposure may lead to intellectual property leakage or help
+        adversaries understand internal systems, increasing the risk of targeted
+        attacks.\" (Source: Microsoft's official Azure-Sentinel Detections (MIT
+        licensed), mapped via sub-technique T1587.001.)"
+      query: >-
+        // Medium severity - Social and Public Exposure - Source Code Exposure
+        on Public Repositories
+
+        let timeFrame = 5m;
+
+        CyfirmaSPESourceCodeAlerts_CL
+
+        | where severity == 'High' and TimeGenerated between (ago(timeFrame) ..
+        now())
+
+        | extend
+            Description=description,
+            FirstSeen=first_seen,
+            LastSeen=last_seen,
+            RiskScore=risk_score,
+            AlertUID=alert_uid,
+            UID=uid,
+            AssetType=asset_type,
+            AssetValue=signature,
+            Source=source,
+            Impact=impact,
+            Recommendation=recommendation,
+            ProviderName='CYFIRMA',
+            ProductName='DeCYFIR/DeTCT',
+            AlertTitle=Alert_title
+        | project
+            TimeGenerated,
+            Description,
+            RiskScore,
+            FirstSeen,
+            LastSeen,
+            AlertUID,
+            UID,
+            AssetType,
+            AssetValue,
+            Impact,
+            ProductName,
+            ProviderName,
+            AlertTitle
   spl: []
-  esql: []
+  esql:
+    - name: b2c3d4e5-f6a7-8901-bcde-f123456789ab — GenAI Process Compiling or
+        Generating Executables
+      description: "(EQL) Detects when GenAI tools spawn compilers or packaging tools
+        to generate executables. Attackers leverage local LLMs to autonomously
+        generate and compile malware, droppers, or implants. Python packaging
+        tools (pyinstaller, nuitka, pyarmor) are particularly high-risk as they
+        create standalone executables that can be deployed without
+        dependencies... (Source: Elastic's official detection-rules repository
+        (Elastic License v2).)"
+      query: >-
+        process where event.type == "start" and
+
+          // GenAI parent process
+          (
+            process.parent.name in (
+              "ollama.exe", "ollama", "Ollama",
+              "textgen.exe", "textgen", "text-generation-webui.exe", "oobabooga.exe",
+              "lmstudio.exe", "lmstudio", "LM Studio",
+              "claude.exe", "claude", "Claude",
+              "cursor.exe", "cursor", "Cursor", "Cursor Helper", "Cursor Helper (Plugin)",
+              "copilot.exe", "copilot", "Copilot",
+              "codex.exe", "codex",
+              "Jan", "jan.exe", "jan", "Jan Helper",
+              "gpt4all.exe", "gpt4all", "GPT4All",
+              "gemini-cli.exe", "gemini-cli",
+              "genaiscript.exe", "genaiscript",
+              "grok.exe", "grok",
+              "qwen.exe", "qwen",
+              "koboldcpp.exe", "koboldcpp", "KoboldCpp",
+              "llama-server", "llama-cli"
+            ) or
+            
+            // Node/Deno with GenAI frameworks
+            (process.parent.name in ("node.exe", "node", "deno.exe", "deno") and
+             process.parent.command_line like~ ("*mcp-server*", "*@modelcontextprotocol*", "*langchain*", "*autogpt*", "*babyagi*", "*agentgpt*", "*crewai*", "*semantic-kernel*", "*llama-index*", "*haystack*")) or
+            
+            // Python with GenAI frameworks
+            (process.parent.name like~ "python*" and
+             process.parent.command_line like~ ("*langchain*", "*autogpt*", "*babyagi*", "*agentgpt*", "*crewai*", "*semantic-kernel*", "*llama-index*", "*haystack*"))
+          ) and
+
+          // Compilation tools
+          (
+            // Python packaging
+            process.name in ("pyinstaller", "py2exe", "cx_Freeze", "nuitka", "pyarmor", "pkg") or
+            
+            // C/C++ compilation with output
+            (process.name in ("gcc", "g++", "clang", "clang++", "cl.exe") and
+             process.command_line like~ "*-o *" and
+             process.command_line like~ ("*.c *", "*.c", "*.cpp *", "*.cpp", "*.cc *", "*.cc", "*.m *", "*.m") and
+             not process.command_line like~ "*git*") or
+            
+            // Go compilation
+            (process.name == "go" and process.args == "build") or
+            
+            // Rust compilation
+            (process.name == "cargo" and process.args == "build") or
+            (process.name == "rustc" and process.command_line like~ "*-o *") or
+            
+            // .NET compilation
+            process.name in ("csc.exe", "vbc.exe", "msbuild.exe") or
+            (process.name == "dotnet" and process.args == "build") or
+            
+            // Java compilation
+            process.name == "javac"
+          )
 automation:
   safe:
     - Add recommendation as Sentinel incident comment.
@@ -68,8 +256,10 @@ automation:
     - Contain or disable the affected host/account.
     - Any change to production configuration.
 escalation_criteria:
-  - Develop Capabilities activity observed on a privileged account or critical system.
-  - Activity follows or precedes other suspicious behaviour in the same investigation.
+  - Develop Capabilities activity observed on a privileged account or critical
+    system.
+  - Activity follows or precedes other suspicious behaviour in the same
+    investigation.
   - Automated triage cannot confidently rule out malicious intent.
 false_positive_considerations:
   - Legitimate administrative or maintenance activity matching this pattern.

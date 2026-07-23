@@ -1,6 +1,6 @@
 technique_id: T1553
 name: Subvert Trust Controls
-priority: medium
+priority: high
 status: draft
 version: 0.1.0
 last_reviewed: 2026-07-23
@@ -11,36 +11,58 @@ platforms:
   - Linux
   - macOS
   - Windows
-summary: Adversaries may undermine security controls that will either warn users of untrusted activity or prevent execution of untrusted programs. Operating systems and security products may contain mechanisms to identify programs or websites as possessing some level of trust...
-soc_recommendation: "Investigate Subvert Trust Controls activity in the context of Defense Impairment: confirm scope, affected host/identity, and whether it matches expected administrative behaviour before deciding this is benign."
+summary: Adversaries may undermine security controls that will either warn users
+  of untrusted activity or prevent execution of untrusted programs. Operating
+  systems and security products may contain mechanisms to identify programs or
+  websites as possessing some level of trust...
+soc_recommendation: "Investigate Subvert Trust Controls activity in the context
+  of Defense Impairment: confirm scope, affected host/identity, and whether it
+  matches expected administrative behaviour before deciding this is benign."
 d3fend_mappings:
   - id: D3-CQ
     name: Content Quarantine
     relationship: isolate
-    practical_action: Apply Content Quarantine to contain the blast radius once this technique is observed.
+    practical_action: Apply Content Quarantine to contain the blast radius once this
+      technique is observed.
     tooling:
       - Defender for Endpoint
   - id: D3-RC
     name: Restore Configuration
     relationship: restore
-    practical_action: Use Restore Configuration to recover affected systems or data after containment.
+    practical_action: Use Restore Configuration to recover affected systems or data
+      after containment.
     tooling:
       - Defender for Endpoint
   - id: D3-CI
     name: Configuration Inventory
     relationship: model
-    practical_action: Use Configuration Inventory to establish a baseline that makes this technique's deviations easier to spot.
+    practical_action: Use Configuration Inventory to establish a baseline that makes
+      this technique's deviations easier to spot.
     tooling:
       - Defender for Endpoint
 investigation_steps:
   microsoft:
-    - Review Defender for Endpoint / Defender XDR alerts and timeline for the affected host or identity.
-    - Check Sentinel analytics rules and incidents correlated with this technique.
-    - Review Entra ID sign-in and audit logs if the technique involves an identity or cloud resource.
+    - Review Defender for Endpoint / Defender XDR alerts and timeline for the
+      affected host or identity.
+    - Check Sentinel analytics rules and incidents correlated with this
+      technique.
+    - Review Entra ID sign-in and audit logs if the technique involves an
+      identity or cloud resource.
   generic:
-    - Confirm whether the observed subvert trust controls activity matches expected administrative or application behaviour.
-    - Identify the host, account, or resource where the activity occurred and its business criticality.
-    - Check for related alerts before and after this activity to reconstruct the broader intrusion timeline.
+    - Confirm whether the observed subvert trust controls activity matches
+      expected administrative or application behaviour.
+    - Identify the host, account, or resource where the activity occurred and
+      its business criticality.
+    - Check for related alerts before and after this activity to reconstruct the
+      broader intrusion timeline.
+    - 'Real detection reference: "CYFIRMA - Attack Surface - Weak Certificate
+      Exposure - High Rule" -- "This alert indicates that a weak or insecure
+      SSL/TLS certificate has been detected on a public-facing asset monitored
+      by Cyfirma. Such certificates do not meet modern encryption standards and
+      are considered insecure, especially for handling sensitive transactions.
+      This exposure increases the risk of man-in-the-middle attacks and loss of
+      data integrity or confidentiality. Immediate remediation is advised by
+      replacing weak certificates with strong, industry-compliant ones."'
 evidence_to_collect:
   - Host or resource affected
   - Account or identity involved
@@ -54,7 +76,8 @@ response_actions:
     automation_safe: false
     approval_required: true
     tool: Defender for Endpoint / Entra ID
-    notes: Requires approval -- confirm malicious intent before isolating a host or disabling an account.
+    notes: Requires approval -- confirm malicious intent before isolating a host or
+      disabling an account.
   - name: Collect and preserve evidence
     category: Investigation
     risk: Low
@@ -64,14 +87,336 @@ response_actions:
     notes: Safe -- read-only evidence collection.
 queries:
   kql:
-    - name: Starting point for T1553
-      description: Generic starting query -- tune to the specific data source relevant to this technique.
-      query: |-
-        DeviceEvents
-        | where TimeGenerated > ago(24h)
-        | where ActionType has "<tune to T1553>"
+    - name: 3b5a1c0e-7f3a-4d47-8416-6c0b8b91e9ce — CYFIRMA - Attack Surface - Weak
+        Certificate Exposure - High Rule
+      description: "\"This alert indicates that a weak or insecure SSL/TLS certificate
+        has been detected on a public-facing asset monitored by Cyfirma. Such
+        certificates do not meet modern encryption standards and are considered
+        insecure, especially for handling sensitive transactions. This exposure
+        increases the risk of man-in-the-middle attacks and loss of data
+        integrity or confidentiality. Immediate remediation is advised by
+        replacing weak certificates with strong, industry-compliant ones.\"
+        (Source: Microsoft's official Azure-Sentinel Detections (MIT
+        licensed).)"
+      query: >-
+        // High Severity Weak Certificate Exposure Detected
+
+        let timeFrame = 5m;
+
+        CyfirmaASCertificatesAlerts_CL
+
+        | where severity == 'Critical' and TimeGenerated between (ago(timeFrame)
+        .. now())
+
+        | extend
+            Description=description,
+            FirstSeen=first_seen,
+            LastSeen=last_seen,
+            ValidFrom=valid_from,
+            ValidTo=valid_to,
+            RiskScore=risk_score,
+            Domain=sub_domain,
+            TopDomain=top_domain,
+            Protocols=protocols,
+            SelfSigned=self_signed,
+            AlertUID=alert_uid,
+            UID=uid,
+            CertificateData= cert_data,
+            CertificateHash=cert_hash,
+            IssuedBy=issued_by,
+            IssuedTo=issued_to,
+            ProviderName='CYFIRMA',
+            ProductName='DeCYFIR/DeTCT'
+        | project
+            TimeGenerated,
+            Description,
+            Domain,
+            TopDomain,
+            RiskScore,
+            FirstSeen,
+            LastSeen,
+            ValidFrom,
+            ValidTo,
+            Protocols,
+            SelfSigned,
+            CertificateData,
+            CertificateHash,
+            IssuedBy,
+            IssuedTo,
+            ProviderName,
+            ProductName
+    - name: 123fad02-6d9e-439e-8241-7a2fffa7e0a5 — CYFIRMA - High Severity Asset based
+        Vulnerabilities Rule Alert
+      description: "\"This rule detects high severity asset-based vulnerabilities from
+        CYFIRMA's vulnerability intelligence data. It identifies vulnerabilities
+        with a confidence score of 80 or higher, excluding those categorized as
+        'ATTACK_SURFACE_VULNERABILITY', and generates alerts for assets that may
+        be at risk.\" (Source: Microsoft's official Azure-Sentinel Detections
+        (MIT licensed).)"
+      query: >-
+        // High severity - Asset based Vulnerabilities
+
+        let timeFrame = 5m;
+
+        CyfirmaVulnerabilities_CL
+
+        | extend parsed = parse_json(extensions)
+
+        | extend extensionKeys = bag_keys(parsed)
+
+        | mv-expand extensionKeys
+
+        | extend extensionKeyStr = tostring(extensionKeys)
+
+        | extend ext = parsed[extensionKeyStr]
+
+        | extend props = ext.properties
+
+        | extend 
+            attack_complexity         = tostring(props.attack_complexity),
+            cvss_score                = toreal(props.cvss_score),
+            integrity_impact          = tostring(props.integrity_impact),
+            impact_score              = tostring(props.impact_score),
+            attack_vector             = tostring(props.attack_vector),
+            privileges_required       = tostring(props.privileges_required),
+            cvss_version              = tostring(props.cvss_version),
+            user_interaction          = tostring(props.user_interaction),
+            cvss_vector               = tostring(props.cvss_vector),
+            scope                     = tostring(props.scope),
+            confidentiality_impact    = tostring(props.confidentiality_impact),
+            exploitability_score      = toreal(props.exploitability_score),
+            products                  = tostring(props.products),
+            technologies              = tostring(props.technologies),
+            vendors                   = tostring(props.vendors),
+            confidence_score          = toint(confidence),
+            servers                   = tostring(props.servers),
+            vulnerability_type        = tostring(props.vulnerability_type),
+            vulnerability_category        = tostring(props.vulnerability_category),
+            NetworkIPs                = tostring(props.ips),
+            ProviderName              ='CYFIRMA',
+            ProductName               ='DeCYFIR/DeTCT'
+        | summarize arg_max(
+                        integrity_impact,
+                        TimeGenerated, 
+                        id,
+                        description,
+                        confidence_score,
+                        created,
+                        modified,
+                        attack_complexity,
+                        cvss_score,
+                        impact_score,
+                        attack_vector,
+                        privileges_required,
+                        cvss_version,
+                        user_interaction,
+                        cvss_vector,
+                        scope,
+                        confidentiality_impact,
+                        exploitability_score,
+                        products,
+                        technologies,
+                        vendors,
+                        ProviderName,
+                        ProductName,
+                        servers,
+                        NetworkIPs,
+                        vulnerability_type,
+                        vulnerability_category
+                    )
+            by name
+        | where confidence_score >= 80 and vulnerability_category !=
+        'ATTACK_SURFACE_VULNERABILITY' and TimeGenerated between (ago(timeFrame)
+        .. now())
+
+        | project 
+            TimeGenerated,
+            name,
+            confidence_score,
+            integrity_impact,
+            attack_complexity,
+            cvss_score,
+            impact_score,
+            attack_vector,
+            UID = id,
+            description,
+            created,
+            modified,
+            privileges_required,
+            cvss_version,
+            user_interaction,
+            cvss_vector,
+            scope,
+            confidentiality_impact,
+            exploitability_score,
+            products,
+            technologies,
+            vendors,
+            ProviderName,
+            ProductName,
+            servers,
+            NetworkIPs,
+            vulnerability_type,
+            vulnerability_category
+    - name: 6cc62c46-dd44-46d7-8681-8422f780eabd — CYFIRMA - High Severity Attack
+        Surface based Vulnerabilities Rule Alert
+      description: "\"This rule detects high severity attack surface-based
+        vulnerabilities from CYFIRMA's vulnerability intelligence data. It
+        identifies vulnerabilities with a confidence score of 80 or higher,
+        excluding those categorized as 'ASSET_VULNERABILITY', and generates
+        alerts for assets that may be at risk.\" (Source: Microsoft's official
+        Azure-Sentinel Detections (MIT licensed).)"
+      query: >-
+        // High severity - Attack Surface based Vulnerabilities
+
+        let timeFrame= 5m;
+
+        CyfirmaVulnerabilities_CL
+
+        | extend parsed = parse_json(extensions)
+
+        | extend extensionKeys = bag_keys(parsed)
+
+        | mv-expand extensionKeys
+
+        | extend extensionKeyStr = tostring(extensionKeys)
+
+        | extend ext = parsed[extensionKeyStr]
+
+        | extend props = ext.properties
+
+        | extend 
+            attack_complexity         = tostring(props.attack_complexity),
+            cvss_score                = toreal(props.cvss_score),
+            integrity_impact          = tostring(props.integrity_impact),
+            impact_score              = tostring(props.impact_score),
+            attack_vector             = tostring(props.attack_vector),
+            privileges_required       = tostring(props.privileges_required),
+            cvss_version              = tostring(props.cvss_version),
+            user_interaction          = tostring(props.user_interaction),
+            cvss_vector               = tostring(props.cvss_vector),
+            scope                     = tostring(props.scope),
+            confidentiality_impact    = tostring(props.confidentiality_impact),
+            exploitability_score      = toreal(props.exploitability_score),
+            products                  = tostring(props.products),
+            technologies              = tostring(props.technologies),
+            vendors                   = tostring(props.vendors),
+            confidence_score          = toint(confidence),
+            servers                   = tostring(props.servers),
+            vulnerability_type        = tostring(props.vulnerability_type),
+            vulnerability_category        = tostring(props.vulnerability_category),
+            NetworkIPs                = tostring(props.ips),
+            ProviderName              ='CYFIRMA',
+            ProductName               ='DeCYFIR/DeTCT'
+        | summarize arg_max(
+                        integrity_impact,
+                        TimeGenerated, 
+                        id,
+                        description,
+                        confidence_score,
+                        created,
+                        modified,
+                        attack_complexity,
+                        cvss_score,
+                        impact_score,
+                        attack_vector,
+                        privileges_required,
+                        cvss_version,
+                        user_interaction,
+                        cvss_vector,
+                        scope,
+                        confidentiality_impact,
+                        exploitability_score,
+                        products,
+                        technologies,
+                        vendors,
+                        ProviderName,
+                        ProductName,
+                        servers,
+                        NetworkIPs,
+                        vulnerability_type,
+                        vulnerability_category
+                    )
+            by name
+        | where confidence_score >= 80 and vulnerability_category ==
+        'ATTACK_SURFACE_VULNERABILITY' and TimeGenerated between (ago(timeFrame)
+        .. now())
+
+        | project 
+            TimeGenerated,
+            name,
+            confidence_score,
+            integrity_impact,
+            attack_complexity,
+            cvss_score,
+            impact_score,
+            attack_vector,
+            UID = id,
+            description,
+            created,
+            modified,
+            privileges_required,
+            cvss_version,
+            user_interaction,
+            cvss_vector,
+            scope,
+            confidentiality_impact,
+            exploitability_score,
+            products,
+            technologies,
+            vendors,
+            ProviderName,
+            ProductName,
+            servers,
+            NetworkIPs,
+            vulnerability_type,
+            vulnerability_category
   spl: []
-  esql: []
+  esql:
+    - name: 6da6f80f-fe41-4814-8010-453e6164bd40 — Suspicious Curl from macOS
+        Application
+      description: "(EQL) Detects the use of curl by a macOS application binary to
+        connect to a raw IP URI and download a second stage payload. Threat
+        actors often utilize a benign looking or legitimate application as a
+        first stage dropper. Curl is commonly used as it doesn't enforce
+        Gatekeeper checks. (Source: Elastic's official detection-rules
+        repository (Elastic License v2).)"
+      query: >-
+        process where host.os.type == "macos" and event.type == "start" and
+        event.action == "exec" and 
+          process.name in ("curl", "nscurl") and 
+          process.args in ("-o", "--output", "--download", "-dl", "-dir", "--directory") and
+          process.args regex~ """http.*:\/\/[0-9]{2,3}.[0-9]{2,3}.[0-9]{2,3}.[0-9]{2,3}\/.*""" and 
+          process.parent.name like~ ("bash", "sh", "zsh", "osascript", "tclsh*", "python*") and
+          process.Ext.effective_parent.executable like "/Applications/*" and
+          process.args_count <= 10 and 
+          not process.args like "/Applications/*" and
+          not process.Ext.effective_parent.executable in ("/Applications/iTerm.app/Contents/MacOS/iTerm2",
+                                                           "/Applications/Visual Studio Code.app/Contents/MacOS/Electron", 
+                                                           "/Applications/Warp.app/Contents/MacOS/stable")
+    - name: e7e0588b-2b55-4f88-afd1-cf98e95e0f58 — Suspicious Outbound Network
+        Connection via Unsigned Binary
+      description: "(EQL) Detects the execution of an unsigned or untrusted binary
+        followed by an outbound network connection to a raw IP address on a
+        non-standard port. Many malicious payloads will connect directly to C2
+        or a payload server using non-standard ports. (Source: Elastic's
+        official detection-rules repository (Elastic License v2).)"
+      query: >-
+        sequence by process.entity_id with maxspan=1m
+          [process where host.os.type == "macos" and event.type == "start" and event.action == "exec" and 
+            (process.code_signature.trusted == false or process.code_signature.exists == false) and
+            process.args_count == 1 and
+            not process.executable like "/opt/homebrew/*"]
+          [network where host.os.type == "macos" and event.type == "start" and 
+            destination.domain == null and 
+            not destination.port in (443, 80, 53, 22, 25, 587, 993, 465, 8080, 8200, 9200) and 
+            destination.port < 49152 and
+            not cidrmatch(destination.ip, "0.0.0.0", "240.0.0.0/4", "233.252.0.0/24", "224.0.0.0/4", 
+                          "198.19.0.0/16", "192.18.0.0/15", "192.0.0.0/24", "10.0.0.0/8", "127.0.0.0/8", 
+                          "169.254.0.0/16", "172.16.0.0/12", "192.0.2.0/24", "192.31.196.0/24", 
+                          "192.52.193.0/24", "192.168.0.0/16", "192.88.99.0/24", "100.64.0.0/10", 
+                          "192.175.48.0/24", "198.18.0.0/15", "198.51.100.0/24", "203.0.113.0/24",
+                          "::1", "FE80::/10", "FF00::/8")]
 automation:
   safe:
     - Add recommendation as Sentinel incident comment.
@@ -81,8 +426,10 @@ automation:
     - Contain or disable the affected host/account.
     - Any change to production configuration.
 escalation_criteria:
-  - Subvert Trust Controls activity observed on a privileged account or critical system.
-  - Activity follows or precedes other suspicious behaviour in the same investigation.
+  - Subvert Trust Controls activity observed on a privileged account or critical
+    system.
+  - Activity follows or precedes other suspicious behaviour in the same
+    investigation.
   - Automated triage cannot confidently rule out malicious intent.
 false_positive_considerations:
   - Legitimate administrative or maintenance activity matching this pattern.

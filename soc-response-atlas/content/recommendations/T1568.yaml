@@ -1,6 +1,6 @@
 technique_id: T1568
 name: Dynamic Resolution
-priority: medium
+priority: high
 status: draft
 version: 0.1.0
 last_reviewed: 2026-07-23
@@ -12,8 +12,16 @@ platforms:
   - Linux
   - macOS
   - Windows
-summary: Adversaries may dynamically establish connections to command and control infrastructure to evade common detections and remediations. This may be achieved by using malware that shares a common algorithm with the infrastructure the adversary uses to receive the malware's communications. These calculations can be used to dynamically adjust parameters such as the domain name, IP address, or port number the malware uses for command and control...
-soc_recommendation: "Investigate Dynamic Resolution activity in the context of Command and Control: confirm scope, affected host/identity, and whether it matches expected administrative behaviour before deciding this is benign."
+summary: Adversaries may dynamically establish connections to command and
+  control infrastructure to evade common detections and remediations. This may
+  be achieved by using malware that shares a common algorithm with the
+  infrastructure the adversary uses to receive the malware's communications.
+  These calculations can be used to dynamically adjust parameters such as the
+  domain name, IP address, or port number the malware uses for command and
+  control...
+soc_recommendation: "Investigate Dynamic Resolution activity in the context of
+  Command and Control: confirm scope, affected host/identity, and whether it
+  matches expected administrative behaviour before deciding this is benign."
 d3fend_mappings:
   - id: D3-RPA
     name: Relay Pattern Analysis
@@ -24,18 +32,28 @@ d3fend_mappings:
   - id: D3-DNSDL
     name: DNS Denylisting
     relationship: isolate
-    practical_action: Apply DNS Denylisting to contain the blast radius once this technique is observed.
+    practical_action: Apply DNS Denylisting to contain the blast radius once this
+      technique is observed.
     tooling:
       - Defender for Endpoint
 investigation_steps:
   microsoft:
-    - Review Defender for Endpoint / Defender XDR alerts and timeline for the affected host or identity.
-    - Check Sentinel analytics rules and incidents correlated with this technique.
-    - Review Entra ID sign-in and audit logs if the technique involves an identity or cloud resource.
+    - Review Defender for Endpoint / Defender XDR alerts and timeline for the
+      affected host or identity.
+    - Check Sentinel analytics rules and incidents correlated with this
+      technique.
+    - Review Entra ID sign-in and audit logs if the technique involves an
+      identity or cloud resource.
   generic:
-    - Confirm whether the observed dynamic resolution activity matches expected administrative or application behaviour.
-    - Identify the host, account, or resource where the activity occurred and its business criticality.
-    - Check for related alerts before and after this activity to reconstruct the broader intrusion timeline.
+    - Confirm whether the observed dynamic resolution activity matches expected
+      administrative or application behaviour.
+    - Identify the host, account, or resource where the activity occurred and
+      its business criticality.
+    - Check for related alerts before and after this activity to reconstruct the
+      broader intrusion timeline.
+    - 'Real detection reference: "DNS Tunnelling and DGA" -- Flags DNS
+      tunnelling (abnormally long high-entropy subdomains) and DGA malware
+      (high-volume failed resolutions for random-looking domains).'
 evidence_to_collect:
   - Host or resource affected
   - Account or identity involved
@@ -49,7 +67,8 @@ response_actions:
     automation_safe: false
     approval_required: true
     tool: Defender for Endpoint / Entra ID
-    notes: Requires approval -- confirm malicious intent before isolating a host or disabling an account.
+    notes: Requires approval -- confirm malicious intent before isolating a host or
+      disabling an account.
   - name: Collect and preserve evidence
     category: Investigation
     risk: Low
@@ -59,14 +78,231 @@ response_actions:
     notes: Safe -- read-only evidence collection.
 queries:
   kql:
-    - name: Starting point for T1568
-      description: Generic starting query -- tune to the specific data source relevant to this technique.
-      query: |-
-        DeviceEvents
-        | where TimeGenerated > ago(24h)
-        | where ActionType has "<tune to T1568>"
+    - name: GEN-CC-002 — DNS Tunnelling and DGA
+      description: "Flags DNS tunnelling (abnormally long high-entropy subdomains) and
+        DGA malware (high-volume failed resolutions for random-looking domains).
+        (Source: Bell Integration baseline detection library, mapped via
+        sub-technique T1568.002.)"
+      query: >-
+        let TrustedDomains = dynamic([
+            "microsoft.com", "windows.com", "office.com", "azure.com", "google.com",
+            "amazonaws.com", "akamai.com", "cloudflare.com", "digicert.com"
+        ]);
+
+        let Tunnelling = (
+            DeviceNetworkEvents
+            | where TimeGenerated >= ago(1h)
+            | where ActionType == "DnsQueryResponse"
+            | where not(RemoteUrl has_any (TrustedDomains))
+            | extend DomainLen = strlen(RemoteUrl)
+            | where DomainLen > 50 or RemoteUrl matches regex @"[a-z0-9]{20,}\."
+            | summarize QueryCount = count(), UniqueDomains = dcount(RemoteUrl), SampleDomains = make_set(RemoteUrl, 5)
+                by DeviceName, InitiatingProcessFileName
+            | where QueryCount > 30
+            | extend DetectionType = "DNS_Tunnelling"
+        );
+
+        let DGA = (
+            DeviceNetworkEvents
+            | where TimeGenerated >= ago(1h)
+            | where ActionType == "ConnectionFailed"
+            | where not(RemoteUrl has_any (TrustedDomains))
+            | summarize FailCount = count(), UniqueDomains = dcount(RemoteUrl), SampleDomains = make_set(RemoteUrl, 5)
+                by DeviceName, InitiatingProcessFileName
+            | where FailCount > 100 and UniqueDomains > 50
+            | extend DetectionType = "DGA_Pattern"
+        );
+
+        Tunnelling
+
+        | union DGA
+
+        | extend timestamp = now(), HostCustomEntity = DeviceName
+
+        | order by QueryCount desc
+    - name: 6b61b716-afd9-4f6c-ad00-965d5987cafd — CYFIRMA - High severity Command &
+        Control Network Indicators with Block Recommendation Rule
+      description: "\"This analytics rule detects network-based indicators identified
+        by CYFIRMA threat intelligence as associated with Command & Control (C2)
+        infrastructure. These may represent attacker-controlled endpoints used
+        to maintain persistence, exfiltrate data, or receive commands from
+        malware-infected hosts.\" (Source: Microsoft's official Azure-Sentinel
+        Detections (MIT licensed), mapped via sub-technique T1568.002.)"
+      query: >-
+        // Network Indicators query with Block Recommended Action and C2 Roles
+
+        let timeFrame= 5m;
+
+        CyfirmaIndicators_CL 
+
+        | where ConfidenceScore >= 80
+            and TimeGenerated between (ago(timeFrame) .. now())
+            and pattern !contains 'file:hashes' and RecommendedActions has 'Block' and (Roles contains 'c2' or Roles contains 'Command & Control')
+        | extend IPv4 = extract(@"ipv4-addr:value\s*=\s*'([^']+)'", 1, pattern)
+
+        | extend IPv6 = extract(@"ipv6-addr:value\s*=\s*'([^']+)'", 1, pattern)
+
+        | extend URL = extract(@"url:value\s*=\s*'([^']+)'", 1, pattern)
+
+        | extend Domain = extract(@"domain-name:value\s*=\s*'([^']+)'", 1,
+        pattern)
+
+        | extend parsed = parse_json(extensions)
+
+        | extend extensionKeys = bag_keys(parsed)
+
+        | mv-expand extensionKeys
+
+        | extend extensionKeyStr = tostring(extensionKeys)
+
+        | extend ext = parsed[extensionKeyStr]
+
+        | extend props = ext.properties
+
+        | extend 
+            extension_id = extensionKeyStr,
+            ASN_Owner = props.asn_owner,
+            ASN = props.asn,
+            ProviderName = 'CYFIRMA',
+            ProductName = 'DeCYFIR/DeTCT'
+        | project
+            IPv4,
+            IPv6,
+            URL,
+            Domain,
+            ThreatActors,
+            RecommendedActions,
+            Sources,
+            Roles,
+            Country,
+            IPAbuse,
+            name,
+            Description,
+            ConfidenceScore,
+            IndicatorID,
+            created,
+            modified,
+            valid_from,
+            Tags,
+            ThreatType,
+            TimeGenerated,
+            SecurityVendors,
+            ProductName,
+            ProviderName
+    - name: 6d8fb3fe-2501-4103-8137-34261fa3a596 — CYFIRMA - High severity Command &
+        Control Network Indicators with Monitor Recommendation Rule
+      description: "\"This analytics rule detects network-based indicators identified
+        by CYFIRMA threat intelligence as associated with Command & Control (C2)
+        infrastructure. These may represent attacker-controlled endpoints used
+        to maintain persistence, exfiltrate data, or receive commands from
+        malware-infected hosts.\" (Source: Microsoft's official Azure-Sentinel
+        Detections (MIT licensed), mapped via sub-technique T1568.002.)"
+      query: >-
+        // Network Indicators query with Monitor Recommended Action And C2 Roles
+
+        let timeFrame= 5m;
+
+        CyfirmaIndicators_CL 
+
+        | where ConfidenceScore >= 80
+            and TimeGenerated between (ago(timeFrame) .. now())
+            and pattern !contains 'file:hashes' and RecommendedActions has 'Monitor' and (Roles contains 'c2' or Roles contains 'Command & Control')
+        | extend IPv4 = extract(@"ipv4-addr:value\s*=\s*'([^']+)'", 1, pattern)
+
+        | extend IPv6 = extract(@"ipv6-addr:value\s*=\s*'([^']+)'", 1, pattern)
+
+        | extend URL = extract(@"url:value\s*=\s*'([^']+)'", 1, pattern)
+
+        | extend Domain = extract(@"domain-name:value\s*=\s*'([^']+)'", 1,
+        pattern)
+
+        | extend parsed = parse_json(extensions)
+
+        | extend extensionKeys = bag_keys(parsed)
+
+        | mv-expand extensionKeys
+
+        | extend extensionKeyStr = tostring(extensionKeys)
+
+        | extend ext = parsed[extensionKeyStr]
+
+        | extend props = ext.properties
+
+        | extend 
+            extension_id = extensionKeyStr,
+            ASN_Owner = props.asn_owner,
+            ASN = props.asn,
+            ProviderName = 'CYFIRMA',
+            ProductName = 'DeCYFIR/DeTCT'
+        | project
+            IPv4,
+            IPv6,
+            URL,
+            Domain,
+            ThreatActors,
+            RecommendedActions,
+            Sources,
+            Roles,
+            Country,
+            IPAbuse,
+            name,
+            Description,
+            ConfidenceScore,
+            IndicatorID,
+            created,
+            modified,
+            valid_from,
+            Tags,
+            ThreatType,
+            TimeGenerated,
+            SecurityVendors,
+            ProductName,
+            ProviderName
   spl: []
-  esql: []
+  esql:
+    - name: cf53f532-9cc9-445a-9ae7-fced307ec53c — Cobalt Strike Command and Control
+        Beacon
+      description: "(ESQL) Cobalt Strike is a threat emulation platform commonly
+        modified and used by adversaries to conduct network attack and
+        exploitation campaigns. This rule detects a network activity algorithm
+        leveraged by Cobalt Strike implant beacons for command and control.
+        (Source: Elastic's official detection-rules repository (Elastic License
+        v2).)"
+      query: >-
+        from packetbeat-*, filebeat-*, logs-network_traffic.* metadata _id,
+        _version, _index
+
+        | where (
+            (event.category in ("network", "network_traffic") and network.protocol in ("tls", "http")) or
+            data_stream.dataset in ("network_traffic.tls", "network_traffic.http")
+          )
+        | where destination.domain RLIKE "[a-z]{3}\\.stage\\.[0-9]{8}\\..*"
+
+        | keep @timestamp, destination.domain, source.ip, destination.ip,
+        network.protocol, data_stream.dataset, _id, _version, _index
+    - name: 4a4e23cf-78a2-449c-bac3-701924c269d3 — Possible FIN7 DGA Command and
+        Control Behavior
+      description: "(ESQL) This rule detects a known command and control pattern in
+        network events. The FIN7 threat group is known to use this command and
+        control technique, while maintaining persistence in their target's
+        network. (Source: Elastic's official detection-rules repository (Elastic
+        License v2).)"
+      query: >-
+        from packetbeat-*, filebeat-*, logs-network_traffic.*, logs-panw.panos*
+        metadata _id, _version, _index
+
+        | where (
+            data_stream.dataset in ("network_traffic.tls", "network_traffic.http") or
+            (event.category in ("network", "network_traffic") and network.protocol in ("tls", "http") and network.transport == "tcp")
+          )
+        | where destination.domain RLIKE
+        "[a-zA-Z]{4,5}\\.(pw|us|club|info|site|top)"
+
+        | where destination.domain != "zoom.us"
+
+        | keep @timestamp, destination.domain, source.ip, destination.ip,
+        network.protocol, network.transport, data_stream.dataset, _id, _version,
+        _index
 automation:
   safe:
     - Add recommendation as Sentinel incident comment.
@@ -76,8 +312,10 @@ automation:
     - Contain or disable the affected host/account.
     - Any change to production configuration.
 escalation_criteria:
-  - Dynamic Resolution activity observed on a privileged account or critical system.
-  - Activity follows or precedes other suspicious behaviour in the same investigation.
+  - Dynamic Resolution activity observed on a privileged account or critical
+    system.
+  - Activity follows or precedes other suspicious behaviour in the same
+    investigation.
   - Automated triage cannot confidently rule out malicious intent.
 false_positive_considerations:
   - Legitimate administrative or maintenance activity matching this pattern.

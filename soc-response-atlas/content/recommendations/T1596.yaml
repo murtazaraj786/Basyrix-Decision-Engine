@@ -9,8 +9,15 @@ tactics:
   - Reconnaissance
 platforms:
   - PRE
-summary: Adversaries may search freely available technical databases for information about victims that can be used during targeting. Information about victims may be available in online databases and repositories, such as registrations of domains/certificates as well as public collections of network data/artifacts gathered from traffic and/or scans. Adversaries may search in different open databases depending on what information they seek to gather...
-soc_recommendation: "Investigate Search Open Technical Databases activity in the context of Reconnaissance: confirm scope, affected host/identity, and whether it matches expected administrative behaviour before deciding this is benign."
+summary: Adversaries may search freely available technical databases for
+  information about victims that can be used during targeting. Information about
+  victims may be available in online databases and repositories, such as
+  registrations of domains/certificates as well as public collections of network
+  data/artifacts gathered from traffic and/or scans. Adversaries may search in
+  different open databases depending on what information they seek to gather...
+soc_recommendation: "Investigate Search Open Technical Databases activity in the
+  context of Reconnaissance: confirm scope, affected host/identity, and whether
+  it matches expected administrative behaviour before deciding this is benign."
 d3fend_mappings:
   - id: D3-NTA
     name: Network Traffic Analysis
@@ -21,13 +28,24 @@ d3fend_mappings:
       - Defender for Endpoint
 investigation_steps:
   microsoft:
-    - Review Defender for Endpoint / Defender XDR alerts and timeline for the affected host or identity.
-    - Check Sentinel analytics rules and incidents correlated with this technique.
-    - Review Entra ID sign-in and audit logs if the technique involves an identity or cloud resource.
+    - Review Defender for Endpoint / Defender XDR alerts and timeline for the
+      affected host or identity.
+    - Check Sentinel analytics rules and incidents correlated with this
+      technique.
+    - Review Entra ID sign-in and audit logs if the technique involves an
+      identity or cloud resource.
   generic:
-    - Confirm whether the observed search open technical databases activity matches expected administrative or application behaviour.
-    - Identify the host, account, or resource where the activity occurred and its business criticality.
-    - Check for related alerts before and after this activity to reconstruct the broader intrusion timeline.
+    - Confirm whether the observed search open technical databases activity
+      matches expected administrative or application behaviour.
+    - Identify the host, account, or resource where the activity occurred and
+      its business criticality.
+    - Check for related alerts before and after this activity to reconstruct the
+      broader intrusion timeline.
+    - "Real detection reference: \"AWSCloudTrail - Suspicious AWS CLI Command
+      Execution\" -- This detection focuses on identifying potentially
+      suspicious activities involving the execution of AWS Command Line
+      Interface (CLI) commands, particularly focusing on reconnaissance
+      operations.'"
 evidence_to_collect:
   - Host or resource affected
   - Account or identity involved
@@ -41,7 +59,8 @@ response_actions:
     automation_safe: false
     approval_required: true
     tool: Defender for Endpoint / Entra ID
-    notes: Requires approval -- confirm malicious intent before isolating a host or disabling an account.
+    notes: Requires approval -- confirm malicious intent before isolating a host or
+      disabling an account.
   - name: Collect and preserve evidence
     category: Investigation
     risk: Low
@@ -51,12 +70,88 @@ response_actions:
     notes: Safe -- read-only evidence collection.
 queries:
   kql:
-    - name: Starting point for T1596
-      description: Generic starting query -- tune to the specific data source relevant to this technique.
+    - name: 8c2dc344-9352-4ca1-8863-b1b7a5e09e59 — AWSCloudTrail - Suspicious AWS CLI
+        Command Execution
+      description: "This detection focuses on identifying potentially suspicious
+        activities involving the execution of AWS Command Line Interface (CLI)
+        commands, particularly focusing on reconnaissance operations.' (Source:
+        Microsoft's official Azure-Sentinel Detections (MIT licensed).)"
+      query: >-
+        let SuspiciousCommands= pack_array('iam.list-users', 'iam.list-groups',
+        'ec2.describe-vpcs', 'ec2.describe-subnets',
+        'route53.list-hosted-zones', 'kms.list-keys', 'kms.list-aliases',
+        'ecs.list-clusters', 'ecs.list-services', 'iam.list-roles',
+        'iam.get-user''iam.list-access-keys', 'ec2.describe-security-groups',
+        'ec2.describe-network-acls', 'ec2.describe-network-interfaces',
+        'ec2.describe-route-tables', 'ec2.describe-internet-gateways',
+        'ec2.describe-vpc-peering-connections',
+        'ec2.describe-network-interfaces', 'ec2.describe-network-interfaces',
+        'ec2.describe-transit-gateway-vpc-attachment', 'ec2.describe-vpc');
+
+        // Retrieve AWS CloudTrail events
+
+        AWSCloudTrail 
+
+        // Filter events with UserAgent starting with "aws-cli"
+
+        | where UserAgent startswith "aws-cli" 
+
+        // Extract the command from the UserAgent using string splitting
+
+        | extend command = tostring(split(UserAgent, "off command/", 1)[0])  
+
+        // Filter events based on predefined suspicious command list
+
+        | where command has_any (SuspiciousCommands)  
+
+        | extend UserIdentityArn = iif(isempty(UserIdentityArn),
+        tostring(parse_json(Resources)[0].ARN), UserIdentityArn)
+
+        | extend UserName = tostring(split(UserIdentityArn, '/')[-1])
+
+        | extend AccountName = case( UserIdentityPrincipalid == "Anonymous",
+        "Anonymous", isempty(UserIdentityUserName), UserName,
+        UserIdentityUserName)
+
+        | extend AccountName = iif(AccountName contains "@",
+        tostring(split(AccountName, '@', 0)[0]), AccountName),
+          AccountUPNSuffix = iif(AccountName contains "@", tostring(split(AccountName, '@', 1)[0]), "")
+        // Summarize relevant information for further analysis
+
+        | summarize 
+            CommadCount = dcount(command), 
+            EventCount = dcount(EventName), 
+            commands = make_list(command), 
+            Events = make_list(EventName) 
+            by 
+            bin(TimeGenerated, 1min), 
+            RecipientAccountId, AccountName, AccountUPNSuffix, 
+            UserIdentityUserName, 
+            SourceIpAddress, 
+            SessionMfaAuthenticated 
+        // Filter out results with a sufficient count of unique suspicious
+        commands in 1 min time window
+
+        | where CommadCount >= 8
+    - name: 9cb7c337-f175-4af6-b0e8-b6b7552d762d — Flare host results
+      description: "This query searches for events relating to IP, domain or host'
+        (Source: Microsoft's official Azure-Sentinel Detections (MIT
+        licensed).)"
       query: |-
-        DeviceEvents
-        | where TimeGenerated > ago(24h)
-        | where ActionType has "<tune to T1596>"
+        FireworkV2_CL
+        | where notempty(uid) and RiskScore >= 3
+        | extend index_name = split(uid, "/")[0]
+        | where index_name == "service"
+    - name: 1932DCFD-A32E-49F9-A212-5BCD084FBD78 — Cyble Advisory Alerts Advisory
+      description: "Generates Microsoft Sentinel incidents from Cyble Advisory service
+        alerts. Advisory alerts provide intelligence and context related to
+        monitored keywords.Severity is normalized using MappedSeverity for
+        downstream automation.' (Source: Microsoft's official Azure-Sentinel
+        Detections (MIT licensed).)"
+      query: |-
+        Alerts_advisory
+        | where Service == "advisory" 
+        | extend MappedSeverity = Severity
   spl: []
   esql: []
 automation:
@@ -68,8 +163,10 @@ automation:
     - Contain or disable the affected host/account.
     - Any change to production configuration.
 escalation_criteria:
-  - Search Open Technical Databases activity observed on a privileged account or critical system.
-  - Activity follows or precedes other suspicious behaviour in the same investigation.
+  - Search Open Technical Databases activity observed on a privileged account or
+    critical system.
+  - Activity follows or precedes other suspicious behaviour in the same
+    investigation.
   - Automated triage cannot confidently rule out malicious intent.
 false_positive_considerations:
   - Legitimate administrative or maintenance activity matching this pattern.

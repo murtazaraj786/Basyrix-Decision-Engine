@@ -1,6 +1,6 @@
 technique_id: T1202
 name: Indirect Command Execution
-priority: medium
+priority: high
 status: draft
 version: 0.1.0
 last_reviewed: 2026-07-23
@@ -9,8 +9,13 @@ tactics:
   - Stealth
 platforms:
   - Windows
-summary: Adversaries may abuse utilities that allow for command execution to bypass security restrictions that limit the use of command-line interpreters. Various Windows utilities may be used to execute commands, possibly without invoking [cmd](https://attack.mitre.org/software/S0106)...
-soc_recommendation: "Investigate Indirect Command Execution activity in the context of Stealth: confirm scope, affected host/identity, and whether it matches expected administrative behaviour before deciding this is benign."
+summary: Adversaries may abuse utilities that allow for command execution to
+  bypass security restrictions that limit the use of command-line interpreters.
+  Various Windows utilities may be used to execute commands, possibly without
+  invoking [cmd](https://attack.mitre.org/software/S0106)...
+soc_recommendation: "Investigate Indirect Command Execution activity in the
+  context of Stealth: confirm scope, affected host/identity, and whether it
+  matches expected administrative behaviour before deciding this is benign."
 d3fend_mappings:
   - id: D3-NTA
     name: Network Traffic Analysis
@@ -21,13 +26,23 @@ d3fend_mappings:
       - Defender for Endpoint
 investigation_steps:
   microsoft:
-    - Review Defender for Endpoint / Defender XDR alerts and timeline for the affected host or identity.
-    - Check Sentinel analytics rules and incidents correlated with this technique.
-    - Review Entra ID sign-in and audit logs if the technique involves an identity or cloud resource.
+    - Review Defender for Endpoint / Defender XDR alerts and timeline for the
+      affected host or identity.
+    - Check Sentinel analytics rules and incidents correlated with this
+      technique.
+    - Review Entra ID sign-in and audit logs if the technique involves an
+      identity or cloud resource.
   generic:
-    - Confirm whether the observed indirect command execution activity matches expected administrative or application behaviour.
-    - Identify the host, account, or resource where the activity occurred and its business criticality.
-    - Check for related alerts before and after this activity to reconstruct the broader intrusion timeline.
+    - Confirm whether the observed indirect command execution activity matches
+      expected administrative or application behaviour.
+    - Identify the host, account, or resource where the activity occurred and
+      its business criticality.
+    - Check for related alerts before and after this activity to reconstruct the
+      broader intrusion timeline.
+    - 'Real detection reference: "Proxy Execution via Console Window Host" --
+      Identifies abuse of the Console Window Host (conhost.exe) to execute
+      commands via proxy. This behavior is used as a defense evasion technique
+      to blend-in malicious activity with legitimate Windows software.'
 evidence_to_collect:
   - Host or resource affected
   - Account or identity involved
@@ -41,7 +56,8 @@ response_actions:
     automation_safe: false
     approval_required: true
     tool: Defender for Endpoint / Entra ID
-    notes: Requires approval -- confirm malicious intent before isolating a host or disabling an account.
+    notes: Requires approval -- confirm malicious intent before isolating a host or
+      disabling an account.
   - name: Collect and preserve evidence
     category: Investigation
     risk: Low
@@ -52,13 +68,57 @@ response_actions:
 queries:
   kql:
     - name: Starting point for T1202
-      description: Generic starting query -- tune to the specific data source relevant to this technique.
+      description: Generic starting query -- tune to the specific data source relevant
+        to this technique.
       query: |-
         DeviceEvents
         | where TimeGenerated > ago(24h)
         | where ActionType has "<tune to T1202>"
   spl: []
-  esql: []
+  esql:
+    - name: fcd16fe8-eb29-42b3-8aee-6c9ad777a2f6 — Proxy Execution via Console Window
+        Host
+      description: "(EQL) Identifies abuse of the Console Window Host (conhost.exe) to
+        execute commands via proxy. This behavior is used as a defense evasion
+        technique to blend-in malicious activity with legitimate Windows
+        software. (Source: Elastic's official detection-rules repository
+        (Elastic License v2).)"
+      query: >-
+        process where host.os.type == "windows" and event.type == "start" and
+         process.name : "conhost.exe" and process.args : "--headless" and
+          process.command_line : (
+            "*powershell*", "*cmd *", "*cmd.exe *", "*script*", "*mshta*", "*curl *", "*curl.exe *", "*^*^*^*",
+            "*.bat*", "*.cmd*", "*schtasks*", "*@SSL*", "*http*", "* \\\\*", "*.vbs*", "*.js*", "*mhsta*"
+          ) and
+          not (
+            /* Winget-AutoUpdate via ServiceUI */
+            process.parent.executable : "?:\\Program Files\\winget-autoupdate*\\serviceui.exe" or
+            /* Winget-AutoUpdate notification via Task Scheduler */
+            (
+              process.parent.executable : "?:\\Windows\\System32\\svchost.exe" and process.parent.args : "-s" and
+              process.parent.args : "Schedule" and process.command_line : "*WAU-Notify.ps1*"
+            ) or
+            /* Windows OpenSSH console host — SSH-specific detection handled by 8cd49fbc-a35a-4418-8688-133cc3a1e548 */
+            process.parent.executable : (
+              "?:\\Windows\\System32\\OpenSSH\\sshd.exe",
+              "?:\\Windows\\System32\\OpenSSH\\sshd-session.exe",
+              "?:\\Program Files\\OpenSSH*\\sshd.exe",
+              "?:\\Program Files\\OpenSSH*\\sshd-session.exe"
+            )
+          )
+    - name: 8cd49fbc-a35a-4418-8688-133cc3a1e548 — Proxy Execution via Windows OpenSSH
+      description: "(EQL) Identifies attempts to execute commands via proxy using the
+        Windows OpenSSH client. This may indicate an attempt to bypass
+        application control via trusted Windows binaries. (Source: Elastic's
+        official detection-rules repository (Elastic License v2).)"
+      query: >-
+        process where host.os.type == "windows" and event.type == "start" and
+        process.name : ("ssh.exe", "sftp.exe") and
+          process.command_line : (
+            "*Command=*powershell*", "*schtasks*", "*Command=*@echo off*", "*Command=*http*",
+            "*Command=*mshta*", "*Command=*msiexec*", "*Command=*cmd /c*", "*Command=*cmd.exe*",
+            "*Command=\"cmd /c*", "*LocalCommand=scp*&&*", "*LocalCommand=?scp*&&*", "*Command=*script*"
+          )
 automation:
   safe:
     - Add recommendation as Sentinel incident comment.
@@ -68,8 +128,10 @@ automation:
     - Contain or disable the affected host/account.
     - Any change to production configuration.
 escalation_criteria:
-  - Indirect Command Execution activity observed on a privileged account or critical system.
-  - Activity follows or precedes other suspicious behaviour in the same investigation.
+  - Indirect Command Execution activity observed on a privileged account or
+    critical system.
+  - Activity follows or precedes other suspicious behaviour in the same
+    investigation.
   - Automated triage cannot confidently rule out malicious intent.
 false_positive_considerations:
   - Legitimate administrative or maintenance activity matching this pattern.

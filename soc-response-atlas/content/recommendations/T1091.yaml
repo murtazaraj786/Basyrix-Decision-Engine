@@ -1,6 +1,6 @@
 technique_id: T1091
 name: Replication Through Removable Media
-priority: medium
+priority: low
 status: draft
 version: 0.1.0
 last_reviewed: 2026-07-23
@@ -10,36 +10,60 @@ tactics:
   - Initial Access
 platforms:
   - Windows
-summary: Adversaries may move onto systems, possibly those on disconnected or air-gapped networks, by copying malware to removable media and taking advantage of Autorun features when the media is inserted into a system and executes. In the case of Lateral Movement, this may occur through modification of executable files stored on removable media or by copying malware and renaming it to look like a legitimate file to trick users into executing it on a separate system...
-soc_recommendation: "Investigate Replication Through Removable Media activity in the context of Lateral Movement/Initial Access: confirm scope, affected host/identity, and whether it matches expected administrative behaviour before deciding this is benign."
+summary: Adversaries may move onto systems, possibly those on disconnected or
+  air-gapped networks, by copying malware to removable media and taking
+  advantage of Autorun features when the media is inserted into a system and
+  executes. In the case of Lateral Movement, this may occur through modification
+  of executable files stored on removable media or by copying malware and
+  renaming it to look like a legitimate file to trick users into executing it on
+  a separate system...
+soc_recommendation: "Investigate Replication Through Removable Media activity in
+  the context of Lateral Movement/Initial Access: confirm scope, affected
+  host/identity, and whether it matches expected administrative behaviour before
+  deciding this is benign."
 d3fend_mappings:
   - id: D3-RH
     name: Radiation Hardening
     relationship: harden
-    practical_action: Apply Radiation Hardening to reduce this technique's viability before an incident occurs.
+    practical_action: Apply Radiation Hardening to reduce this technique's viability
+      before an incident occurs.
     tooling:
       - Defender for Endpoint
   - id: D3-IOPR
     name: IO Port Restriction
     relationship: isolate
-    practical_action: Apply IO Port Restriction to contain the blast radius once this technique is observed.
+    practical_action: Apply IO Port Restriction to contain the blast radius once
+      this technique is observed.
     tooling:
       - Defender for Endpoint
   - id: D3-HCI
     name: Hardware Component Inventory
     relationship: model
-    practical_action: Use Hardware Component Inventory to establish a baseline that makes this technique's deviations easier to spot.
+    practical_action: Use Hardware Component Inventory to establish a baseline that
+      makes this technique's deviations easier to spot.
     tooling:
       - Defender for Endpoint
 investigation_steps:
   microsoft:
-    - Review Defender for Endpoint / Defender XDR alerts and timeline for the affected host or identity.
-    - Check Sentinel analytics rules and incidents correlated with this technique.
-    - Review Entra ID sign-in and audit logs if the technique involves an identity or cloud resource.
+    - Review Defender for Endpoint / Defender XDR alerts and timeline for the
+      affected host or identity.
+    - Check Sentinel analytics rules and incidents correlated with this
+      technique.
+    - Review Entra ID sign-in and audit logs if the technique involves an
+      identity or cloud resource.
   generic:
-    - Confirm whether the observed replication through removable media activity matches expected administrative or application behaviour.
-    - Identify the host, account, or resource where the activity occurred and its business criticality.
-    - Check for related alerts before and after this activity to reconstruct the broader intrusion timeline.
+    - Confirm whether the observed replication through removable media activity
+      matches expected administrative or application behaviour.
+    - Identify the host, account, or resource where the activity occurred and
+      its business criticality.
+    - Check for related alerts before and after this activity to reconstruct the
+      broader intrusion timeline.
+    - 'Real detection reference: "Execution from a Removable Media with Network
+      Connection" -- Identifies process execution from a removable media and by
+      an unusual process. Adversaries may move onto systems, possibly those on
+      disconnected or air-gapped networks, by copying malware to removable media
+      and taking advantage of Autorun features when the media is inserted into a
+      system and executes.'
 evidence_to_collect:
   - Host or resource affected
   - Account or identity involved
@@ -53,7 +77,8 @@ response_actions:
     automation_safe: false
     approval_required: true
     tool: Defender for Endpoint / Entra ID
-    notes: Requires approval -- confirm malicious intent before isolating a host or disabling an account.
+    notes: Requires approval -- confirm malicious intent before isolating a host or
+      disabling an account.
   - name: Collect and preserve evidence
     category: Investigation
     risk: Low
@@ -64,13 +89,41 @@ response_actions:
 queries:
   kql:
     - name: Starting point for T1091
-      description: Generic starting query -- tune to the specific data source relevant to this technique.
+      description: Generic starting query -- tune to the specific data source relevant
+        to this technique.
       query: |-
         DeviceEvents
         | where TimeGenerated > ago(24h)
         | where ActionType has "<tune to T1091>"
   spl: []
-  esql: []
+  esql:
+    - name: 1542fa53-955e-4330-8e4d-b2d812adeb5f — Execution from a Removable Media
+        with Network Connection
+      description: "(EQL) Identifies process execution from a removable media and by
+        an unusual process. Adversaries may move onto systems, possibly those on
+        disconnected or air-gapped networks, by copying malware to removable
+        media and taking advantage of Autorun features when the media is
+        inserted into a system and executes. (Source: Elastic's official
+        detection-rules repository (Elastic License v2).)"
+      query: >-
+        sequence by process.entity_id with maxspan=5m
+         [process where host.os.type == "windows" and event.action == "start" and
+
+          /* Direct Exec from USB */
+          (process.Ext.device.bus_type : "usb" or process.Ext.device.product_id : "USB *") and
+          (process.code_signature.trusted == false or process.code_signature.exists == false) and
+
+          not process.code_signature.status : ("errorExpired", "errorCode_endpoint*")]
+         [network where host.os.type == "windows" and event.action == "connection_attempted"]
+    - name: 483832a8-ffdd-4e11-8e96-e0224f7bda9b — New USB Storage Device Mounted
+      description: "(KUERY) Identifies newly seen removable devices by
+        device.serial_number and host.id using the Elastic Defend device mount
+        events. While this activity is not inherently malicious, analysts can
+        use those events to aid monitoring for data exfiltration over those
+        devices. (Source: Elastic's official detection-rules repository (Elastic
+        License v2).)"
+      query: host.os.type:(macos or windows) and event.type:device and
+        event.action:mount and event.outcome:success and volume.removable:true
 automation:
   safe:
     - Add recommendation as Sentinel incident comment.
@@ -80,8 +133,10 @@ automation:
     - Contain or disable the affected host/account.
     - Any change to production configuration.
 escalation_criteria:
-  - Replication Through Removable Media activity observed on a privileged account or critical system.
-  - Activity follows or precedes other suspicious behaviour in the same investigation.
+  - Replication Through Removable Media activity observed on a privileged
+    account or critical system.
+  - Activity follows or precedes other suspicious behaviour in the same
+    investigation.
   - Automated triage cannot confidently rule out malicious intent.
 false_positive_considerations:
   - Legitimate administrative or maintenance activity matching this pattern.

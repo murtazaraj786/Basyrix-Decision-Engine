@@ -1,6 +1,6 @@
 technique_id: T1037
 name: Boot or Logon Initialization Scripts
-priority: medium
+priority: high
 status: draft
 version: 0.1.0
 last_reviewed: 2026-07-23
@@ -14,8 +14,16 @@ platforms:
   - macOS
   - Network Devices
   - Windows
-summary: Adversaries may use scripts automatically executed at boot or logon initialization to establish persistence. Initialization scripts can be used to perform administrative functions, which may often execute other programs or send information to an internal logging server. These scripts can vary based on operating system and whether applied locally or remotely. Adversaries may use these scripts to maintain persistence on a single system...
-soc_recommendation: "Investigate Boot or Logon Initialization Scripts activity in the context of Persistence/Privilege Escalation: confirm scope, affected host/identity, and whether it matches expected administrative behaviour before deciding this is benign."
+summary: Adversaries may use scripts automatically executed at boot or logon
+  initialization to establish persistence. Initialization scripts can be used to
+  perform administrative functions, which may often execute other programs or
+  send information to an internal logging server. These scripts can vary based
+  on operating system and whether applied locally or remotely. Adversaries may
+  use these scripts to maintain persistence on a single system...
+soc_recommendation: "Investigate Boot or Logon Initialization Scripts activity
+  in the context of Persistence/Privilege Escalation: confirm scope, affected
+  host/identity, and whether it matches expected administrative behaviour before
+  deciding this is benign."
 d3fend_mappings:
   - id: D3-FA
     name: File Analysis
@@ -26,30 +34,45 @@ d3fend_mappings:
   - id: D3-FE
     name: File Encryption
     relationship: harden
-    practical_action: Apply File Encryption to reduce this technique's viability before an incident occurs.
+    practical_action: Apply File Encryption to reduce this technique's viability
+      before an incident occurs.
     tooling:
       - Defender for Endpoint
   - id: D3-FEV
     name: File Eviction
     relationship: evict
-    practical_action: Use File Eviction to remove the adversary's foothold once this technique is confirmed.
+    practical_action: Use File Eviction to remove the adversary's foothold once this
+      technique is confirmed.
     tooling:
       - Defender for Endpoint
   - id: D3-CF
     name: Content Filtering
     relationship: isolate
-    practical_action: Apply Content Filtering to contain the blast radius once this technique is observed.
+    practical_action: Apply Content Filtering to contain the blast radius once this
+      technique is observed.
     tooling:
       - Defender for Endpoint
 investigation_steps:
   microsoft:
-    - Review Defender for Endpoint / Defender XDR alerts and timeline for the affected host or identity.
-    - Check Sentinel analytics rules and incidents correlated with this technique.
-    - Review Entra ID sign-in and audit logs if the technique involves an identity or cloud resource.
+    - Review Defender for Endpoint / Defender XDR alerts and timeline for the
+      affected host or identity.
+    - Check Sentinel analytics rules and incidents correlated with this
+      technique.
+    - Review Entra ID sign-in and audit logs if the technique involves an
+      identity or cloud resource.
   generic:
-    - Confirm whether the observed boot or logon initialization scripts activity matches expected administrative or application behaviour.
-    - Identify the host, account, or resource where the activity occurred and its business criticality.
-    - Check for related alerts before and after this activity to reconstruct the broader intrusion timeline.
+    - Confirm whether the observed boot or logon initialization scripts activity
+      matches expected administrative or application behaviour.
+    - Identify the host, account, or resource where the activity occurred and
+      its business criticality.
+    - Check for related alerts before and after this activity to reconstruct the
+      broader intrusion timeline.
+    - "Real detection reference: \"Unusual Azure VM Extension Detected\" --
+      Identifies the first time a given VM extension name is created or updated
+      on an Azure virtual machine or VM scale set within the rule's lookback
+      window. VM extensions run with high privilege on the guest (SYSTEM on
+      Windows, root on Linux) and are a common code-execution and persistence
+      primitive..."
 evidence_to_collect:
   - Host or resource affected
   - Account or identity involved
@@ -63,7 +86,8 @@ response_actions:
     automation_safe: false
     approval_required: true
     tool: Defender for Endpoint / Entra ID
-    notes: Requires approval -- confirm malicious intent before isolating a host or disabling an account.
+    notes: Requires approval -- confirm malicious intent before isolating a host or
+      disabling an account.
   - name: Collect and preserve evidence
     category: Investigation
     risk: Low
@@ -74,13 +98,140 @@ response_actions:
 queries:
   kql:
     - name: Starting point for T1037
-      description: Generic starting query -- tune to the specific data source relevant to this technique.
+      description: Generic starting query -- tune to the specific data source relevant
+        to this technique.
       query: |-
         DeviceEvents
         | where TimeGenerated > ago(24h)
         | where ActionType has "<tune to T1037>"
   spl: []
-  esql: []
+  esql:
+    - name: d29b0a67-178d-4381-92c5-02e9fd9a6ef6 — Unusual Azure VM Extension Detected
+      description: "(ESQL) Identifies the first time a given VM extension name is
+        created or updated on an Azure virtual machine or VM scale set within
+        the rule's lookback window. VM extensions run with high privilege on the
+        guest (SYSTEM on Windows, root on Linux) and are a common code-execution
+        and persistence primitive... (Source: Elastic's official detection-rules
+        repository (Elastic License v2).)"
+      query: >-
+        FROM logs-azure.activitylogs-*
+
+        | WHERE event.dataset == "azure.activitylogs"
+            AND event.action IN (
+                "MICROSOFT.COMPUTE/VIRTUALMACHINES/EXTENSIONS/WRITE",
+                "MICROSOFT.COMPUTE/VIRTUALMACHINESCALESETS/EXTENSIONS/WRITE"
+            )
+            AND event.outcome IN ("success", "Success")
+        // azure.resource.name is "<host>/EXTENSIONS/<instance-name>"; the
+        instance name is attacker-controlled,
+
+        // so key on the host (first path element) rather than the spoofable
+        extension name
+
+        | EVAL Esql.vm_name = MV_FIRST(SPLIT(azure.resource.name, "/"))
+
+        | EVAL Esql.extension_name = MV_LAST(SPLIT(azure.resource.name, "/"))
+
+        | STATS Esql.first_time_seen = MIN(@timestamp),
+                Esql.last_time_seen = MAX(@timestamp),
+                Esql.event_count = COUNT(*),
+                Esql.resource_name_values = VALUES(azure.resource.name),
+                Esql.resource_id_values = VALUES(azure.resource.id),
+                Esql.principal_id_values = VALUES(azure.activitylogs.identity.authorization.evidence.principal_id),
+                Esql.principal_type_values = VALUES(azure.activitylogs.identity.authorization.evidence.principal_type),
+                Esql.appid_values = VALUES(azure.activitylogs.identity.claims.appid),
+                Esql.source_ip_values = VALUES(source.ip),
+                Esql.source_as_number_values = VALUES(source.`as`.number),
+                Esql.source_country_values = VALUES(source.geo.country_name),
+                Esql.subscription_id_values = VALUES(azure.subscription_id)
+                BY Esql.vm_name, Esql.extension_name
+        // new terms emulation: fire only when the (host, extension name) pair
+        is the single occurrence in the
+
+        // 7-day window (event_count == 1) and it is recent (within the schedule
+        interval + ingest-lag buffer)
+
+        | EVAL Esql.recent_minutes = DATE_DIFF("minute", Esql.first_time_seen,
+        NOW())
+
+        | WHERE Esql.recent_minutes <= 10 AND Esql.event_count == 1
+
+        // surface real fields for the analyst and rule exceptions
+
+        | EVAL azure.resource.name = MV_FIRST(Esql.resource_name_values),
+               azure.resource.id = MV_FIRST(Esql.resource_id_values),
+               source.ip = MV_FIRST(Esql.source_ip_values)
+        | KEEP azure.resource.name, azure.resource.id, source.ip, Esql.*
+    - name: c0136397-f82a-45e5-9b9f-a3651d77e21a — GenAI Process Accessing Sensitive
+        Files
+      description: "(EQL) Detects when GenAI tools access sensitive files such as
+        cloud credentials, SSH keys, browser password databases, or shell
+        configurations. Attackers leverage GenAI agents to systematically locate
+        and exfiltrate credentials, API keys, and tokens... (Source: Elastic's
+        official detection-rules repository (Elastic License v2).)"
+      query: >-
+        file where event.action in ("open", "creation", "modification") and
+        event.outcome == "success" and
+
+          // GenAI process 
+            (
+              process.name in~ (
+                "ollama.exe", "ollama",
+                "textgen.exe", "textgen", "text-generation-webui.exe", "oobabooga.exe",
+                "lmstudio.exe", "lmstudio", "LM Studio",
+                "claude.exe", "claude",
+                "cursor.exe", "cursor",
+                "copilot.exe", "copilot",
+                "codex.exe", "codex",
+                "jan.exe", "jan",
+                "gpt4all.exe", "gpt4all",
+                "gemini-cli.exe", "gemini-cli", "gemini.exe",
+                "genaiscript.exe", "genaiscript",
+                "grok.exe", "grok",
+                "qwen.exe", "qwen",
+                "koboldcpp.exe", "koboldcpp",
+                "llama-server", "llama-cli",
+                "windsurf.exe", "windsurf",
+                "zed.exe", "zed",
+                "opencode.exe", "opencode",
+                "goose.exe", "goose"
+              )
+            ) and
+
+          // Sensitive file paths
+          (
+            // Persistence via Shell configs
+            file.name in (".bashrc", ".bash_profile", ".zshrc", ".zshenv", ".zprofile", ".profile", ".bash_logout") or
+
+            // Credentials In Files 
+            file.name like~ 
+                         ("key?.db", 
+                          "logins.json", 
+                          "Login Data", 
+                          "Local State",
+                          "signons.sqlite",
+                          "Cookies", 
+                          "cookies.sqlite",
+                          "Cookies.binarycookies", 
+                          "login.keychain-db", 
+                          "System.keychain", 
+                          "credentials.db", 
+                          "credentials", 
+                          "access_tokens.db", 
+                          "accessTokens.json", 
+                          "azureProfile.json",
+                          "RDCMan.settings", 
+                          "known_hosts", 
+                          "KeePass.config.xml", 
+                          "Unattended.xml")
+          ) and not (
+            host.os.type == "windows" and
+            file.name like~ "Local State" and
+            file.path : (
+              "?:\\Users\\*\\AppData\\Roaming\\*\\Local State",
+              "?:\\Users\\*\\AppData\\Local\\Packages\\*\\LocalCache\\Roaming\\*\\Local State"
+            )
+          )
 automation:
   safe:
     - Add recommendation as Sentinel incident comment.
@@ -90,8 +241,10 @@ automation:
     - Contain or disable the affected host/account.
     - Any change to production configuration.
 escalation_criteria:
-  - Boot or Logon Initialization Scripts activity observed on a privileged account or critical system.
-  - Activity follows or precedes other suspicious behaviour in the same investigation.
+  - Boot or Logon Initialization Scripts activity observed on a privileged
+    account or critical system.
+  - Activity follows or precedes other suspicious behaviour in the same
+    investigation.
   - Automated triage cannot confidently rule out malicious intent.
 false_positive_considerations:
   - Legitimate administrative or maintenance activity matching this pattern.

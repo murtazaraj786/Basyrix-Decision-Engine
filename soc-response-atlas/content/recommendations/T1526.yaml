@@ -1,6 +1,6 @@
 technique_id: T1526
 name: Cloud Service Discovery
-priority: medium
+priority: high
 status: draft
 version: 0.1.0
 last_reviewed: 2026-07-23
@@ -12,30 +12,52 @@ platforms:
   - Identity Provider
   - Office Suite
   - SaaS
-summary: An adversary may attempt to enumerate the cloud services running on a system after gaining access. These methods can differ from platform-as-a-service (PaaS), to infrastructure-as-a-service (IaaS), or software-as-a-service (SaaS). Many services exist throughout the various cloud providers and can include Continuous Integration and Continuous Delivery (CI/CD), Lambda Functions, Entra ID, etc...
-soc_recommendation: "Investigate Cloud Service Discovery activity in the context of Discovery: confirm scope, affected host/identity, and whether it matches expected administrative behaviour before deciding this is benign."
+summary: An adversary may attempt to enumerate the cloud services running on a
+  system after gaining access. These methods can differ from
+  platform-as-a-service (PaaS), to infrastructure-as-a-service (IaaS), or
+  software-as-a-service (SaaS). Many services exist throughout the various cloud
+  providers and can include Continuous Integration and Continuous Delivery
+  (CI/CD), Lambda Functions, Entra ID, etc...
+soc_recommendation: "Investigate Cloud Service Discovery activity in the context
+  of Discovery: confirm scope, affected host/identity, and whether it matches
+  expected administrative behaviour before deciding this is benign."
 d3fend_mappings:
   - id: D3-RC
     name: Restore Configuration
     relationship: restore
-    practical_action: Use Restore Configuration to recover affected systems or data after containment.
+    practical_action: Use Restore Configuration to recover affected systems or data
+      after containment.
     tooling:
       - Defender for Endpoint
   - id: D3-CI
     name: Configuration Inventory
     relationship: model
-    practical_action: Use Configuration Inventory to establish a baseline that makes this technique's deviations easier to spot.
+    practical_action: Use Configuration Inventory to establish a baseline that makes
+      this technique's deviations easier to spot.
     tooling:
       - Defender for Endpoint
 investigation_steps:
   microsoft:
-    - Review Defender for Endpoint / Defender XDR alerts and timeline for the affected host or identity.
-    - Check Sentinel analytics rules and incidents correlated with this technique.
-    - Review Entra ID sign-in and audit logs if the technique involves an identity or cloud resource.
+    - Review Defender for Endpoint / Defender XDR alerts and timeline for the
+      affected host or identity.
+    - Check Sentinel analytics rules and incidents correlated with this
+      technique.
+    - Review Entra ID sign-in and audit logs if the technique involves an
+      identity or cloud resource.
   generic:
-    - Confirm whether the observed cloud service discovery activity matches expected administrative or application behaviour.
-    - Identify the host, account, or resource where the activity occurred and its business criticality.
-    - Check for related alerts before and after this activity to reconstruct the broader intrusion timeline.
+    - Confirm whether the observed cloud service discovery activity matches
+      expected administrative or application behaviour.
+    - Identify the host, account, or resource where the activity occurred and
+      its business criticality.
+    - Check for related alerts before and after this activity to reconstruct the
+      broader intrusion timeline.
+    - "Real detection reference: \"Suspicious VM Instance Creation Activity
+      Detected\" -- This detection identifies high-severity alerts across
+      various Microsoft security products, including Microsoft Defender XDR and
+      Microsoft Entra ID, and correlates them with instances of Google Cloud VM
+      creation. It focuses on instances where VMs were created within a short
+      timeframe of high-severity alerts, potentially indicating suspicious
+      activity.'"
 evidence_to_collect:
   - Host or resource affected
   - Account or identity involved
@@ -49,7 +71,8 @@ response_actions:
     automation_safe: false
     approval_required: true
     tool: Defender for Endpoint / Entra ID
-    notes: Requires approval -- confirm malicious intent before isolating a host or disabling an account.
+    notes: Requires approval -- confirm malicious intent before isolating a host or
+      disabling an account.
   - name: Collect and preserve evidence
     category: Investigation
     risk: Low
@@ -59,14 +82,343 @@ response_actions:
     notes: Safe -- read-only evidence collection.
 queries:
   kql:
-    - name: Starting point for T1526
-      description: Generic starting query -- tune to the specific data source relevant to this technique.
-      query: |-
-        DeviceEvents
-        | where TimeGenerated > ago(24h)
-        | where ActionType has "<tune to T1526>"
+    - name: 1cc0ba27-c5ca-411a-a779-fbc89e26be83 — Suspicious VM Instance Creation
+        Activity Detected
+      description: "This detection identifies high-severity alerts across various
+        Microsoft security products, including Microsoft Defender XDR and
+        Microsoft Entra ID, and correlates them with instances of Google Cloud
+        VM creation. It focuses on instances where VMs were created within a
+        short timeframe of high-severity alerts, potentially indicating
+        suspicious activity.' (Source: Microsoft's official Azure-Sentinel
+        Detections (MIT licensed).)"
+      query: >-
+        // Filter alerts from specific Microsoft security products with medium
+        and high severity
+
+        SecurityAlert 
+
+        | where ProductName in ("Microsoft 365 Defender", "Azure Active
+        Directory", "Microsoft Defender Advanced Threat Protection", "Microsoft
+        Cloud App Security", "Azure Active Directory Identity Protection",
+        "Microsoft Defender ATP")
+
+        | where AlertSeverity has_any ("Medium", "High")
+
+        // Parse JSON entities and extend AlertTimeGenerated
+
+        | extend Entities = parse_json(Entities),
+        AlertTimeGenerated=TimeGenerated
+
+        // Extract and process IP entities
+
+        | mv-apply Entity = Entities on 
+            ( 
+            where Entity.Type == 'ip' 
+            | extend EntityIp = tostring(Entity.Address) 
+            ) 
+        // Extract and process account entities
+
+        | mv-apply Entity = Entities on 
+            ( 
+            where Entity.Type == 'account' 
+            | extend AccountObjectId = tostring(Entity.AadUserId)
+            )
+        // Filter out records with empty EntityIp
+
+        | where isnotempty(EntityIp)
+
+        // Summarize data and create sets of entities and system alert IDs
+
+        | summarize Entitys=make_set(Entity),
+        SystemAlertIds=make_set(SystemAlertId)
+            by 
+            AlertName,
+            ProductName,
+            AlertSeverity,
+            EntityIp,
+            Tactics,
+            Techniques,
+            ProviderName,
+            AlertTime= bin(AlertTimeGenerated, 1d),
+            AccountObjectId
+        // Join with GCPAuditLogs for VM instance creation
+
+        | join kind=inner (
+            GCPAuditLogs
+            | where ServiceName == "compute.googleapis.com" and MethodName endswith "instances.insert"
+            | extend
+                GCPUserUPN= tostring(parse_json(AuthenticationInfo).principalEmail),
+                GCPUserIp = tostring(parse_json(RequestMetadata).callerIp),
+                GCPUserUA= tostring(parse_json(RequestMetadata).callerSuppliedUserAgent),
+                VMStatus =  tostring(parse_json(Response).status),
+                VMOperation=tostring(parse_json(Response).operationType),
+                VMName= tostring(parse_json(Request).name),
+                VMType = tostring(split(parse_json(Request).machineType, "/")[-1])
+            | where GCPUserUPN !has "gserviceaccount.com"
+            | where VMOperation == "insert" and isnotempty(GCPUserIp) and GCPUserIp != "private"
+            | project
+                GCPOperationTime=TimeGenerated,
+                VMName,
+                VMStatus,
+                MethodName,
+                GCPUserUPN,
+                ProjectId,
+                GCPUserIp,
+                GCPUserUA,
+                VMOperation,
+                VMType
+            )
+            on $left.EntityIp == $right.GCPUserIp 
+        // Join with IdentityInfo to enrich user identity details
+
+        | join kind=inner (IdentityInfo 
+            | distinct AccountObjectId, AccountUPN, JobTitle
+            )
+            on AccountObjectId 
+        // Calculate the time difference between the alert and VM creation for
+        further analysis
+
+        | extend TimeDiff= datetime_diff('day', AlertTime,
+        GCPOperationTime),Name = split(GCPUserUPN, "@")[0], UPNSuffix =
+        split(GCPUserUPN, "@")[1]
+    - name: 75647b58-bcc8-4eb5-9658-46698d3fa153 — AWSCloudTrail - SSM document is
+        publicly exposed
+      description: "Detects an AWS Systems Manager (SSM) document that has been made
+        publicly accessible, which could lead to sensitive information exposure.
+        Verify the document configurations and confirm the change was
+        authorized. (Source: Microsoft's official Azure-Sentinel Detections (MIT
+        licensed).)"
+      query: >-
+        AWSCloudTrail
+
+        | where  EventName == "ModifyDocumentPermission" and isempty(ErrorCode)
+        and isempty(ErrorMessage)
+
+        | where todynamic(parse_json(RequestParameters).["accountIdsToAdd"]) ==
+        '["all"]'
+
+        | extend UserIdentityArn = iif(isempty(UserIdentityArn),
+        tostring(parse_json(Resources)[0].ARN), UserIdentityArn)
+
+        | extend UserName = tostring(split(UserIdentityArn, '/')[-1])
+
+        | extend AccountName = case( UserIdentityPrincipalid == "Anonymous",
+        "Anonymous", isempty(UserIdentityUserName), UserName,
+        UserIdentityUserName)
+
+        | extend AccountName = iif(AccountName contains "@",
+        tostring(split(AccountName, '@', 0)[0]), AccountName),
+          AccountUPNSuffix = iif(AccountName contains "@", tostring(split(AccountName, '@', 1)[0]), "")  
+        | project TimeGenerated, EventName, EventTypeName,
+        UserIdentityAccountId, UserIdentityPrincipalid,
+        UserAgent,UserIdentityUserName, SessionMfaAuthenticated,
+        RecipientAccountId, AccountName, AccountUPNSuffix, SourceIpAddress,
+        AWSRegion, EventSource, AdditionalEventData, RequestParameters,
+        ResponseElements, UserIdentityArn
+    - name: 11650b85-d8cc-49c4-8c04-a8a739635983 — Dataverse - Honeypot instance
+        activity
+      description: "Identifies activities in a predefined Honeypot Dataverse instance.
+        Alerts when either sign-in to the Honeypot is detected or when monitored
+        Dataverse tables in the Honeypot are accessed. Note: Requires a
+        dedicated Honeypot Dataverse instance in Power Platform with auditing
+        enabled. (Source: Microsoft's official Azure-Sentinel Detections (MIT
+        licensed).)"
+      query: >-
+        let honeypot_dataverse_instances =
+        dynamic(["https://myinstance.crm.dynamics.com/"]);
+
+        let honeypot_authorized_users = dynamic(["scanner@mydomain.com"]);
+
+        let monitored_dataverse_entities = dynamic(["contact", "account",
+        "opportunity", "lead", "competitor"]);
+
+        let query_frequency = 1h;
+
+        DataverseActivity
+
+        | where TimeGenerated >= ago(query_frequency)
+
+        | where InstanceUrl in (honeypot_dataverse_instances)
+
+        | where UserId !in (honeypot_authorized_users)
+
+        | where UserId !endswith "@onmicrosoft.com"
+            and UserId != "Unknown"
+            and isnotempty(ClientIp)
+        | where Message in ("UserSignIn") or EntityName in
+        (monitored_dataverse_entities)
+
+        | summarize
+            TimeStart = min(TimeGenerated),
+            TimeEnd = max(TimeGenerated),
+            Entities = make_set(EntityName, 10),
+            Messages = make_set(Message, 10)
+            by UserId, ClientIp, InstanceUrl
+        | extend Severity = iif(array_length(set_difference(Messages,
+        dynamic(["UserSignIn"]))) > 0, "Medium", "Low")
+
+        | extend CloudAppId = int(32780)
+
+        | extend AccountName = tostring(split(UserId, '@')[0])
+
+        | extend UPNSuffix = tostring(split(UserId, '@')[1])
+
+        | project
+            TimeStart,
+            TimeEnd,
+            UserId,
+            ClientIp,
+            InstanceUrl,
+            Messages,
+            Entities,
+            Severity,
+            CloudAppId,
+            AccountName,
+            UPNSuffix
   spl: []
-  esql: []
+  esql:
+    - name: a1b2c3d4-e5f6-4789-a0b1-c2d3e4f5a6b7 — AWS Lateral Movement from
+        Kubernetes SA via AssumeRoleWithWebIdentity
+      description: "(ESQL) Detects when credentials issued through
+        `AssumeRoleWithWebIdentity` for a Kubernetes service account identity
+        are later used for several distinct AWS control-plane actions on the
+        same session access key... (Source: Elastic's official detection-rules
+        repository (Elastic License v2).)"
+      query: >-
+        FROM logs-aws.cloudtrail-*
+
+        | WHERE (event.action == "AssumeRoleWithWebIdentity" AND user.name like
+        "system:serviceaccount:*")
+          // S3 PutObject/GetObject is too  common in legit pod SA behavior 
+          OR (event.action IN ("ListBuckets", "DescribeInstances", "GetCallerIdentity",
+            "ListUsers", "ListRoles", "ListAttachedRolePolicies", "GetRolePolicy",
+            "GetSecretValue", "ListSecrets",
+            "GetParameters", "DescribeParameters", "ListKeys", "Decrypt",
+            "ListFunctions", "GetAuthorizationToken",
+            "SendCommand", "StartSession",
+            "CreateUser", "CreateAccessKey", "AttachRolePolicy", "CreateRole",
+            "PutRolePolicy", "UpdateAssumeRolePolicy",
+            "UpdateFunctionCode", "UpdateFunctionConfiguration", "ModifyInstanceAttribute",
+            "StopLogging", "DeleteTrail")
+            AND aws.cloudtrail.user_identity.type == "AssumedRole")
+        | GROK aws.cloudtrail.response_elements
+        "accessKeyId=%{NOTSPACE:issued_key_id},"
+
+        | EVAL access_key = COALESCE(issued_key_id,
+        aws.cloudtrail.user_identity.access_key_id)
+
+        | EVAL is_assume = CASE(event.action == "AssumeRoleWithWebIdentity", 1,
+        0)
+
+        | EVAL is_post_exploit = CASE(event.action !=
+        "AssumeRoleWithWebIdentity", 1, 0)
+
+        | EVAL phase = CASE(
+            event.action == "AssumeRoleWithWebIdentity", "initial_access",
+            event.action IN ("ListBuckets", "DescribeInstances", "ListUsers", "ListRoles",
+              "GetCallerIdentity", "ListAttachedRolePolicies", "GetRolePolicy",
+              "ListFunctions"), "recon",
+            event.action IN ("GetSecretValue", "ListSecrets", "GetParameters",
+              "GetAuthorizationToken", "Decrypt"), "credential_access",
+            event.action IN ("SendCommand", "StartSession"), "lateral_movement",
+            event.action IN ("CreateUser", "CreateAccessKey", "AttachRolePolicy",
+              "CreateRole", "PutRolePolicy", "UpdateAssumeRolePolicy",
+              "UpdateFunctionCode", "UpdateFunctionConfiguration",
+              "ModifyInstanceAttribute"), "persistence",
+            event.action IN ("StopLogging", "DeleteTrail"), "defense_evasion"
+          )
+        | STATS 
+            Esql.assume_count = SUM(is_assume),
+            Esql.post_exploit_count = COUNT_DISTINCT(event.action),
+            Esql.attack_phases = VALUES(phase),
+            Esql.event_action_values = VALUES(event.action),
+            Esql.source_ip_values = VALUES(source.ip),
+            Esql.source_as_organization_name_values = VALUES(source.as.organization.name),
+            Esql.user_name_values = VALUES(user.name),
+            Esql.user_agent_original_values = VALUES(user_agent.original),
+            Esql.cloud_account_id_values = VALUES(cloud.account.id),
+            Esql.data_stream_namespace_values = VALUES(data_stream.namespace),
+            Esql.first_seen = MIN(@timestamp),
+            Esql.last_seen = MAX(@timestamp),
+            Esql.total_calls = COUNT(*)
+          BY access_key
+        | WHERE access_key is not null and Esql.assume_count >= 1 AND
+        Esql.post_exploit_count >= 3
+
+        | EVAL aws.cloudtrail.user_identity.access_key_id = MV_FIRST(access_key)
+
+        | KEEP aws.cloudtrail.user_identity.access_key_id, Esql.*
+    - name: 80aa6cca-b343-457b-877e-5877cd71a1f8 — Azure AD Graph Potential
+        Enumeration (ROADrecon)
+      description: "(ESQL) Detects an Azure AD Graph (graph.windows.net) burst from a
+        user-agent identifying as \"aiohttp\" (the default HTTP library used by
+        ROADrecon's \"gather\" command) where a single calling identity issues
+        many requests in a short window. ROADrecon walks every interesting
+        directory object type via aiohttp, producing a large volume of requests
+        from one user / source IP / UA triple... (Source: Elastic's official
+        detection-rules repository (Elastic License v2).)"
+      query: >-
+        from logs-azure.aadgraphactivitylogs-* metadata _id, _version, _index
+
+
+        | where data_stream.dataset == "azure.aadgraphactivitylogs"
+          and to_lower(user_agent.original) like "*aiohttp*"
+
+        | eval Esql.target_endpoints = case(
+            url.path like "*/eligibleRoleAssignments*", "eligibleRoleAssignments",
+            url.path like "*/roleAssignments*",         "roleAssignments",
+            url.path like "*/users*",                   "users",
+            url.path like "*/groups*",                  "groups",
+            url.path like "*/servicePrincipals*",       "servicePrincipals",
+            url.path like "*/applications*",            "applications",
+            url.path like "*/devices*",                 "devices",
+            url.path like "*/directoryRoles*",          "directoryRoles",
+            url.path like "*/roleDefinitions*",         "roleDefinitions",
+            url.path like "*/administrativeUnits*",     "administrativeUnits",
+            url.path like "*/contacts*",                "contacts",
+            url.path like "*/oauth2PermissionGrants*",  "oauth2PermissionGrants",
+            url.path like "*/authorizationPolicy*",     "authorizationPolicy",
+            url.path like "*/settings*",                "settings",
+            url.path like "*/policies*",                "policies",
+            url.path like "*/tenantDetails*",           "tenantDetails",
+            "other"
+          )
+        | where Esql.target_endpoints != "other"
+
+
+        | eval Esql.time_window = date_trunc(1 minutes, @timestamp)
+
+
+        | stats
+            Esql.request_count                = count(*),
+            Esql.distinct_endpoints           = count_distinct(Esql.target_endpoints),
+            Esql.api_versions                 = values(azure.aadgraphactivitylogs.properties.api_version),
+            Esql.app_ids                      = values(azure.aadgraphactivitylogs.properties.app_id),
+            Esql.user_agent                   = values(user_agent.original),
+            Esql.http_methods                 = values(http.request.method),
+            Esql.status_codes                 = values(http.response.status_code),
+            Esql.source_ips                   = values(source.ip),
+            Esql.source_asn_orgs              = values(source.`as`.organization.name),
+            Esql.source_countries             = values(source.geo.country_name),
+            Esql.actor_types                  = values(azure.aadgraphactivitylogs.properties.actor_type),
+            Esql.client_auth_methods          = values(azure.aadgraphactivitylogs.properties.client_auth_method),
+            Esql.session_ids                  = values(azure.aadgraphactivitylogs.properties.session_id),
+            Esql.sign_in_activity_ids         = values(azure.aadgraphactivitylogs.properties.sign_in_activity_id),
+            Esql.scopes                       = values(azure.aadgraphactivitylogs.properties.scopes),
+            Esql.first_seen                   = min(@timestamp),
+            Esql.last_seen                    = max(@timestamp)
+          by
+            user.id,
+            azure.tenant_id,
+            Esql.time_window
+
+        | where Esql.distinct_endpoints >= 5
+
+
+        | keep
+            user.id,
+            azure.tenant_id,
+            Esql.*
 automation:
   safe:
     - Add recommendation as Sentinel incident comment.
@@ -76,8 +428,10 @@ automation:
     - Contain or disable the affected host/account.
     - Any change to production configuration.
 escalation_criteria:
-  - Cloud Service Discovery activity observed on a privileged account or critical system.
-  - Activity follows or precedes other suspicious behaviour in the same investigation.
+  - Cloud Service Discovery activity observed on a privileged account or
+    critical system.
+  - Activity follows or precedes other suspicious behaviour in the same
+    investigation.
   - Automated triage cannot confidently rule out malicious intent.
 false_positive_considerations:
   - Legitimate administrative or maintenance activity matching this pattern.

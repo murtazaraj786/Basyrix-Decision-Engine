@@ -1,6 +1,6 @@
 technique_id: T1528
 name: Steal Application Access Token
-priority: medium
+priority: high
 status: draft
 version: 0.1.0
 last_reviewed: 2026-07-23
@@ -13,42 +13,64 @@ platforms:
   - Identity Provider
   - Office Suite
   - SaaS
-summary: Adversaries can steal application access tokens as a means of acquiring credentials to access remote systems and resources. Application access tokens are used to make authorized API requests on behalf of a user or service and are commonly used as a way to access resources in cloud and container-based applications and software-as-a-service (SaaS)...
-soc_recommendation: "Investigate Steal Application Access Token activity in the context of Credential Access: confirm scope, affected host/identity, and whether it matches expected administrative behaviour before deciding this is benign."
+summary: Adversaries can steal application access tokens as a means of acquiring
+  credentials to access remote systems and resources. Application access tokens
+  are used to make authorized API requests on behalf of a user or service and
+  are commonly used as a way to access resources in cloud and container-based
+  applications and software-as-a-service (SaaS)...
+soc_recommendation: "Investigate Steal Application Access Token activity in the
+  context of Credential Access: confirm scope, affected host/identity, and
+  whether it matches expected administrative behaviour before deciding this is
+  benign."
 d3fend_mappings:
   - id: D3-CCSA
     name: Credential Compromise Scope Analysis
     relationship: detect
-    practical_action: Monitor for Credential Compromise Scope Analysis indicators relevant to this technique.
+    practical_action: Monitor for Credential Compromise Scope Analysis indicators
+      relevant to this technique.
     tooling:
       - Entra ID
   - id: D3-CH
     name: Credential Hardening
     relationship: harden
-    practical_action: Apply Credential Hardening to reduce this technique's viability before an incident occurs.
+    practical_action: Apply Credential Hardening to reduce this technique's
+      viability before an incident occurs.
     tooling:
       - Entra ID
   - id: D3-CR
     name: Credential Revocation
     relationship: evict
-    practical_action: Use Credential Revocation to remove the adversary's foothold once this technique is confirmed.
+    practical_action: Use Credential Revocation to remove the adversary's foothold
+      once this technique is confirmed.
     tooling:
       - Entra ID
   - id: D3-CTS
     name: Credential Transmission Scoping
     relationship: isolate
-    practical_action: Apply Credential Transmission Scoping to contain the blast radius once this technique is observed.
+    practical_action: Apply Credential Transmission Scoping to contain the blast
+      radius once this technique is observed.
     tooling:
       - Entra ID
 investigation_steps:
   microsoft:
-    - Review Defender for Endpoint / Defender XDR alerts and timeline for the affected host or identity.
-    - Check Sentinel analytics rules and incidents correlated with this technique.
-    - Review Entra ID sign-in and audit logs if the technique involves an identity or cloud resource.
+    - Review Defender for Endpoint / Defender XDR alerts and timeline for the
+      affected host or identity.
+    - Check Sentinel analytics rules and incidents correlated with this
+      technique.
+    - Review Entra ID sign-in and audit logs if the technique involves an
+      identity or cloud resource.
   generic:
-    - Confirm whether the observed steal application access token activity matches expected administrative or application behaviour.
-    - Identify the host, account, or resource where the activity occurred and its business criticality.
-    - Check for related alerts before and after this activity to reconstruct the broader intrusion timeline.
+    - Confirm whether the observed steal application access token activity
+      matches expected administrative or application behaviour.
+    - Identify the host, account, or resource where the activity occurred and
+      its business criticality.
+    - Check for related alerts before and after this activity to reconstruct the
+      broader intrusion timeline.
+    - "Real detection reference: \"Contrast ADR - DLP SQL Injection
+      Correlation\" -- Detects successful SQL injection attacks identified by
+      Contrast ADR and correlates them with WAF/DLP logs. This rule identifies
+      critical database security breaches that have bypassed initial defenses
+      and may result in data exfiltration or unauthorized database access.'"
 evidence_to_collect:
   - Host or resource affected
   - Account or identity involved
@@ -62,7 +84,8 @@ response_actions:
     automation_safe: false
     approval_required: true
     tool: Defender for Endpoint / Entra ID
-    notes: Requires approval -- confirm malicious intent before isolating a host or disabling an account.
+    notes: Requires approval -- confirm malicious intent before isolating a host or
+      disabling an account.
   - name: Collect and preserve evidence
     category: Investigation
     risk: Low
@@ -72,14 +95,241 @@ response_actions:
     notes: Safe -- read-only evidence collection.
 queries:
   kql:
-    - name: Starting point for T1528
-      description: Generic starting query -- tune to the specific data source relevant to this technique.
+    - name: 1aac7737-d52f-483d-b225-6a27c1b29a9e — Contrast ADR - DLP SQL Injection
+        Correlation
+      description: "Detects successful SQL injection attacks identified by Contrast
+        ADR and correlates them with WAF/DLP logs. This rule identifies critical
+        database security breaches that have bypassed initial defenses and may
+        result in data exfiltration or unauthorized database access.' (Source:
+        Microsoft's official Azure-Sentinel Detections (MIT licensed).)"
+      query: >-
+        ContrastADRAttackEvents_CL
+
+        | where result =~ "EXPLOITED" and rule =~ "SQL-INJECTION"
+
+        | project-rename hostname = host_hostname
+
+        //please add your DLP logs table in place of ContrastWAFLogs_CL and
+        hostname colomun in place of hostname below and uncomment the queries
+        below
+
+        //| join kind= inner (ContrastWAFLogs_CL | where TimeGenerated >=
+        ago(5m)) on hostname
+    - name: f948a32f-226c-4116-bddd-d95e91d97eb9 — Suspicious application consent
+        similar to O365 Attack Toolkit
+      description: "This will alert when a user consents to provide a
+        previously-unknown Azure application with the same OAuth permissions
+        used by the MDSec O365 Attack Toolkit
+        (https://github.com/mdsecactivebreach/o365-attack-toolkit). The default
+        permissions/scope for the MDSec O365 Attack toolkit change sometimes but
+        often include contacts.read, user.read, mail.read, notes.read.all,
+        mailboxsettings.readwrite, files.readwrite.all, mail.send, files.read,
+        and files.read.all. Consent to applications with these permissions
+        should be rare, especially as the knownApplications list is expanded,
+        especially as the knownApplications list is expanded. Public
+        contributions to expand this filter are welcome! For further information
+        on AuditLogs please see
+        https://docs.microsoft.com/azure/active-directory/reports-monitoring/re\
+        ference-audit-activities.' (Source: Microsoft's official Azure-Sentinel
+        Detections (MIT licensed).)"
       query: |-
-        DeviceEvents
-        | where TimeGenerated > ago(24h)
-        | where ActionType has "<tune to T1528>"
+        let detectionTime = 1d;
+        let joinLookback = 14d;
+        let threshold = 5;
+        let o365_attack_regex = "contacts.read|user.read|mail.read|notes.read.all|mailboxsettings.readwrite|Files.ReadWrite.All|mail.send|files.read|files.read.all";
+        let o365_attack = dynamic(["contacts.read", "user.read", "mail.read", "notes.read.all", "mailboxsettings.readwrite", "Files.ReadWrite.All", "mail.send", "files.read", "files.read.all"]);
+        AuditLogs
+        | where TimeGenerated > ago(detectionTime)
+        | where LoggedByService =~ "Core Directory"
+        | where Category =~ "ApplicationManagement"
+        | where OperationName =~ "Consent to application"
+        | mv-apply TargetResource = TargetResources on 
+          (
+              where TargetResource.type =~ "ServicePrincipal"
+              | extend AppDisplayName = tostring(TargetResource.displayName),
+                       AppClientId = tostring(TargetResource.id),
+                       props = TargetResource.modifiedProperties
+          )
+        | where AppClientId !in ((externaldata(knownAppClientId:string, knownAppDisplayName:string)[@"https://raw.githubusercontent.com/Azure/Azure-Sentinel/master/Sample%20Data/Feeds/Microsoft.OAuth.KnownApplications.csv"] with (format="csv"))) // NOTE: a MATCH from this list will cause the alert to NOT fire - please modify for your environment!
+        | mv-apply ConsentFull = props on 
+          (
+              where ConsentFull.displayName =~ "ConsentAction.Permissions"
+          )
+        | parse ConsentFull with * "ConsentType: " GrantConsentType ", Scope: " GrantScope1 ", CreatedDateTime" * "]" *
+        | where GrantConsentType != "AllPrincipals" // NOTE: we are ignoring if OAuth application was granted to all users via an admin - but admin due diligence should be audited occasionally
+        | where ConsentFull has_any (o365_attack)  
+        | extend GrantScopeCount = countof(tolower(GrantScope1), o365_attack_regex, 'regex')
+        | where GrantScopeCount > threshold
+        | extend GrantInitiatedByAppName = tostring(InitiatedBy.app.displayName)
+        | extend GrantInitiatedByAppServicePrincipalId = tostring(InitiatedBy.app.servicePrincipalId)
+        | extend GrantInitiatedByUserPrincipalName = tostring(InitiatedBy.user.userPrincipalName)
+        | extend GrantInitiatedByAadUserId = tostring(InitiatedBy.user.id)
+        | extend GrantIpAddress = iff(isnotempty(InitiatedBy.user.ipAddress), tostring(InitiatedBy.user.ipAddress), tostring(InitiatedBy.app.ipAddress))
+        | extend GrantInitiatedBy = iff(isnotempty(GrantInitiatedByUserPrincipalName), GrantInitiatedByUserPrincipalName, GrantInitiatedByAppName)
+        | mv-apply AdditionalDetail = AdditionalDetails on 
+          (
+              where AdditionalDetail.key =~ "User-Agent"
+              | extend GrantUserAgent = AdditionalDetail.value
+          )
+        | project TimeGenerated, GrantConsentType, GrantScope1, GrantInitiatedBy, AppDisplayName, GrantInitiatedByUserPrincipalName, GrantInitiatedByAadUserId, GrantInitiatedByAppName, GrantInitiatedByAppServicePrincipalId, GrantIpAddress, GrantUserAgent, AppClientId, OperationName, ConsentFull, CorrelationId
+        | join kind = leftouter (AuditLogs
+          | where TimeGenerated > ago(joinLookback)
+          | where LoggedByService =~ "Core Directory"
+          | where Category =~ "ApplicationManagement"
+          | where OperationName =~ "Add service principal"
+          | mv-apply TargetResource = TargetResources on 
+              (
+                  where TargetResource.type =~ "ServicePrincipal"
+                  | extend props = TargetResource.modifiedProperties,
+                          AppClientId = tostring(TargetResource.id)
+              )
+          | mv-apply Property = props on 
+              (
+                  where Property.displayName =~ "AppAddress" and Property.newValue has "AddressType"
+                  | extend AppReplyURLs = trim('"',tostring(Property.newValue))
+              )
+          | distinct AppClientId, tostring(AppReplyURLs)
+        ) on AppClientId
+        | join kind = innerunique (AuditLogs
+              | where TimeGenerated > ago(joinLookback)
+              | where LoggedByService =~ "Core Directory"
+              | where Category =~ "ApplicationManagement"
+              | where OperationName =~ "Add OAuth2PermissionGrant" or OperationName =~ "Add delegated permission grant"
+                  | mv-apply TargetResource = TargetResources on 
+                  (
+                      where TargetResource.type =~ "ServicePrincipal" and array_length(TargetResource.modifiedProperties) > 0 and isnotnull(TargetResource.displayName)
+                      | extend GrantAuthentication = tostring(TargetResource.displayName)
+                  )
+              | extend GrantOperation = OperationName
+              | project GrantAuthentication, GrantOperation, CorrelationId
+          ) on CorrelationId
+        | project TimeGenerated, GrantConsentType, GrantScope1, GrantInitiatedBy, AppDisplayName, AppReplyURLs, GrantInitiatedByUserPrincipalName, GrantInitiatedByAadUserId, GrantInitiatedByAppName, GrantInitiatedByAppServicePrincipalId, GrantIpAddress, GrantUserAgent, AppClientId, GrantAuthentication, OperationName, GrantOperation, CorrelationId, ConsentFull
+        | extend Name = tostring(split(GrantInitiatedByUserPrincipalName,'@',0)[0]), UPNSuffix = tostring(split(GrantInitiatedByUserPrincipalName,'@',1)[0])
+    - name: 8dcf7238-a7d0-4cfd-8d0c-b230e3cd9182 — Trust Monitor Event
+      description: "This query identifies when a new trust monitor event is detected.'
+        (Source: Microsoft's official Azure-Sentinel Detections (MIT
+        licensed).)"
+      query: >-
+        let timeframe = ago(5m);
+
+        DuoSecurityTrustMonitor_CL
+
+        | where TimeGenerated >= timeframe
+
+        | extend AccountName = tostring(split(surfaced_auth_user_name_s,
+        "@")[0]), AccountUPNSuffix = tostring(split(surfaced_auth_user_name_s,
+        "@")[1])
   spl: []
-  esql: []
+  esql:
+    - name: 2b9a3b7a-0891-4a89-abbe-dca753c403cd — Multi-Cloud CLI Token and
+        Credential Access Commands
+      description: "(ESQL) Correlates process telemetry for shells and major
+        cloud/Kubernetes CLIs when command lines match token or credential
+        material access patterns (GCP, Azure, AWS, GitHub, kubectl,
+        DigitalOcean, OCI). Flags hosts where multiple cloud targets appear
+        within a five-minute window. (Source: Elastic's official detection-rules
+        repository (Elastic License v2).)"
+      query: >-
+        FROM logs-endpoint.events.process-*, logs-system.security-*,
+        logs-windows.sysmon_operational-* METADATA _id, _index, _version
+
+        | WHERE event.category == "process" AND KQL(""" event.type : "start" and
+        not event.action : "fork" """)
+          AND process.command_line IS NOT NULL 
+          AND (
+            TO_LOWER(process.name) IN (
+              "cmd.exe", "powershell.exe", "pwsh.exe", 
+              "sh", "bash", "zsh", "dash", "fish", "ksh",
+              "gcloud", "gcloud.cmd", "az", "az.cmd", "azd", "azd.exe",
+              "gh", "gh.exe", "aws", "aws.exe",
+              "kubectl", "kubectl.exe",
+              "doctl", "doctl.exe",
+              "oci", "oci.exe"
+            ) OR
+            TO_LOWER(process.parent.name) IN (
+              "cmd.exe", "powershell.exe", "pwsh.exe",
+              "sh", "bash", "zsh", "dash", "fish", "ksh", "bun", "bun.exe", 
+              "node", "node.exe", "java", "java.exe"
+            )
+          )
+          AND process.command_line RLIKE """.*(config-helper\s.*--format|auth\s+print-access-token|auth\s+print-identity-token|auth\s+application-default\s+print|get-access-token\s.*--output|Get-AzAccessToken|azd\s+auth\s+token|az\s+account\s+get-access-token|gh\s+auth\s+(token|status)|aws\s+sts\s+(get-session-token|get-caller-identity|assume-role)|aws\s+configure\s+(export-credentials|list)|kubectl\s+config\s+view\s.*--raw|kubectl\s+get\s+secret|doctl\s+auth\s+(list|init)|oci\s+session\s+authenticate|oci\s+iam\s.*token).*"""
+        | EVAL cloud_target = CASE(
+            process.command_line RLIKE ".*(gcloud|config-helper|print-access-token|print-identity-token).*", "GCP",
+            process.command_line RLIKE ".*(azd auth|az account|Get-AzAccessToken).*", "AZURE",
+            process.command_line RLIKE ".*(aws sts|aws configure).*", "AWS",
+            process.command_line RLIKE ".*(gh auth).*", "GITHUB",
+            process.command_line RLIKE ".*(kubectl config|kubectl get secret).*", "KUBERNETES",
+            process.command_line RLIKE ".*(doctl).*", "DIGITALOCEAN",
+            process.command_line RLIKE ".*(oci session|oci iam).*", "ORACLE"
+          )
+        | WHERE cloud_target IS NOT NULL // drop unclassified events before
+        aggregation
+
+        | STATS
+            Esql.cloud_targets = VALUES(cloud_target),
+            Esql.unique_clouds = COUNT_DISTINCT(cloud_target),
+            Esql.process_command_line_values = VALUES(process.command_line),
+            Esql.process_parent_executable_values = VALUES(process.parent.executable),
+            Esql.first_seen = MIN(@timestamp),
+            Esql.last_seen = MAX(@timestamp),
+            Esql.event_count = COUNT(*)
+          BY host.name, host.id, user.name
+        | WHERE Esql.unique_clouds >= 2
+
+        | KEEP Esql.*, user.name, host.name, host.id
+    - name: 3db029b3-fbb7-4697-ad07-33cbfd5bd080 — Entra ID OAuth Device Code Flow
+        with Concurrent Sign-ins
+      description: "(ESQL) Identifies Entra ID device code authentication flows where
+        multiple user agents are observed within the same session. This pattern
+        is indicative of device code phishing, where an attacker's polling
+        client (e.g., Python script) and the victim's browser both appear in the
+        same authentication session... (Source: Elastic's official
+        detection-rules repository (Elastic License v2).)"
+      query: >-
+        from logs-azure.signinlogs-* metadata _id, _version, _index
+
+
+        | where event.category == "authentication" and data_stream.dataset ==
+        "azure.signinlogs" and
+                azure.signinlogs.properties.original_transfer_method == "deviceCodeFlow"
+
+        // Track events with deviceCode authentication protocol (browser auth)
+        vs polling client
+
+        | eval is_device_code_auth =
+        case(azure.signinlogs.properties.authentication_protocol ==
+        "deviceCode", 1, 0)
+
+
+        | stats Esql.count_logon = count(*),
+                Esql.device_code_auth_count = sum(is_device_code_auth),
+                Esql.timestamp_values = values(@timestamp),
+                Esql.source_ip_count_distinct = count_distinct(source.ip),
+                Esql.user_agent_count_distinct = count_distinct(user_agent.original),
+                Esql.user_agent_values = values(user_agent.original),
+                Esql.authentication_protocol_values = values(azure.signinlogs.properties.authentication_protocol),
+                Esql.azure_signinlogs_properties_client_app_values = values(azure.signinlogs.properties.app_display_name),
+                Esql.azure_signinlogs_properties_app_id_values = values(azure.signinlogs.properties.app_id),
+                Esql.azure_signinlogs_properties_resource_display_name_values = values(azure.signinlogs.properties.resource_display_name),
+                Esql.azure_signinlogs_properties_auth_requirement_values = values(azure.signinlogs.properties.authentication_requirement),
+                Esql.azure_signinlogs_properties_tenant_id = values(azure.tenant_id),
+                Esql.azure_signinlogs_properties_status_error_code_values = values(azure.signinlogs.properties.status.error_code),
+                Esql.message_values = values(message),
+                Esql.azure_signinlogs_properties_resource_id_values = values(azure.signinlogs.properties.resource_id),
+                Esql.source_ip_values = values(source.ip)
+                by azure.signinlogs.properties.session_id, azure.signinlogs.identity
+
+        // Require: 2+ events, at least one deviceCode auth protocol event, and
+        either 2+ IPs or 2+ user agents
+
+        | where Esql.count_logon >= 2 and Esql.device_code_auth_count >= 1 and
+        (Esql.source_ip_count_distinct >= 2 or Esql.user_agent_count_distinct >=
+        2)
+
+        | keep
+               Esql.*,
+               azure.signinlogs.properties.session_id,
+               azure.signinlogs.identity
 automation:
   safe:
     - Add recommendation as Sentinel incident comment.
@@ -89,8 +339,10 @@ automation:
     - Contain or disable the affected host/account.
     - Any change to production configuration.
 escalation_criteria:
-  - Steal Application Access Token activity observed on a privileged account or critical system.
-  - Activity follows or precedes other suspicious behaviour in the same investigation.
+  - Steal Application Access Token activity observed on a privileged account or
+    critical system.
+  - Activity follows or precedes other suspicious behaviour in the same
+    investigation.
   - Automated triage cannot confidently rule out malicious intent.
 false_positive_considerations:
   - Legitimate administrative or maintenance activity matching this pattern.

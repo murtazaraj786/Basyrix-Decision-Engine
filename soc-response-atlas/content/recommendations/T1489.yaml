@@ -1,6 +1,6 @@
 technique_id: T1489
 name: Service Stop
-priority: medium
+priority: high
 status: draft
 version: 0.1.0
 last_reviewed: 2026-07-23
@@ -13,8 +13,16 @@ platforms:
   - Linux
   - macOS
   - Windows
-summary: Adversaries may stop or disable services on a system to render those services unavailable to legitimate users. Stopping critical services or processes can inhibit or stop response to an incident or aid in the adversary's overall objectives to cause damage to the environment. Adversaries may accomplish this by disabling individual services of high importance to an organization, such as <code>MSExchangeIS</code>, which will make Exchange content inaccessible...
-soc_recommendation: "Investigate Service Stop activity in the context of Impact: confirm scope, affected host/identity, and whether it matches expected administrative behaviour before deciding this is benign."
+summary: Adversaries may stop or disable services on a system to render those
+  services unavailable to legitimate users. Stopping critical services or
+  processes can inhibit or stop response to an incident or aid in the
+  adversary's overall objectives to cause damage to the environment. Adversaries
+  may accomplish this by disabling individual services of high importance to an
+  organization, such as <code>MSExchangeIS</code>, which will make Exchange
+  content inaccessible...
+soc_recommendation: "Investigate Service Stop activity in the context of Impact:
+  confirm scope, affected host/identity, and whether it matches expected
+  administrative behaviour before deciding this is benign."
 d3fend_mappings:
   - id: D3-NTA
     name: Network Traffic Analysis
@@ -25,13 +33,28 @@ d3fend_mappings:
       - Defender for Endpoint
 investigation_steps:
   microsoft:
-    - Review Defender for Endpoint / Defender XDR alerts and timeline for the affected host or identity.
-    - Check Sentinel analytics rules and incidents correlated with this technique.
-    - Review Entra ID sign-in and audit logs if the technique involves an identity or cloud resource.
+    - Review Defender for Endpoint / Defender XDR alerts and timeline for the
+      affected host or identity.
+    - Check Sentinel analytics rules and incidents correlated with this
+      technique.
+    - Review Entra ID sign-in and audit logs if the technique involves an
+      identity or cloud resource.
   generic:
-    - Confirm whether the observed service stop activity matches expected administrative or application behaviour.
-    - Identify the host, account, or resource where the activity occurred and its business criticality.
-    - Check for related alerts before and after this activity to reconstruct the broader intrusion timeline.
+    - Confirm whether the observed service stop activity matches expected
+      administrative or application behaviour.
+    - Identify the host, account, or resource where the activity occurred and
+      its business criticality.
+    - Check for related alerts before and after this activity to reconstruct the
+      broader intrusion timeline.
+    - "Real detection reference: \"Common Event Format (CEF) via AMA - Critical
+      or High Severity Detections by User\" -- Creates an incident when a large
+      number of Critical or High severity CrowdStrike Falcon sensor detections
+      is triggered by a single user within 1 hour. The rule uses the
+      CrowdStrikeFalconEventStream table, filters for DetectionSummaryEvent
+      records with Severity set to Critical or High, and alerts when detections
+      for a single DstUserName exceed the configured threshold of 15. Review
+      DstHostName, SrcIpAddr, FileName, FileHash, and Message for investigation
+      context.'"
 evidence_to_collect:
   - Host or resource affected
   - Account or identity involved
@@ -45,7 +68,8 @@ response_actions:
     automation_safe: false
     approval_required: true
     tool: Defender for Endpoint / Entra ID
-    notes: Requires approval -- confirm malicious intent before isolating a host or disabling an account.
+    notes: Requires approval -- confirm malicious intent before isolating a host or
+      disabling an account.
   - name: Collect and preserve evidence
     category: Investigation
     risk: Low
@@ -55,14 +79,200 @@ response_actions:
     notes: Safe -- read-only evidence collection.
 queries:
   kql:
-    - name: Starting point for T1489
-      description: Generic starting query -- tune to the specific data source relevant to this technique.
-      query: |-
-        DeviceEvents
-        | where TimeGenerated > ago(24h)
-        | where ActionType has "<tune to T1489>"
+    - name: 4465ebde-b381-45f7-ad08-7d818070a11c — Common Event Format (CEF) via AMA -
+        Critical or High Severity Detections by User
+      description: "Creates an incident when a large number of Critical or High
+        severity CrowdStrike Falcon sensor detections is triggered by a single
+        user within 1 hour. The rule uses the CrowdStrikeFalconEventStream
+        table, filters for DetectionSummaryEvent records with Severity set to
+        Critical or High, and alerts when detections for a single DstUserName
+        exceed the configured threshold of 15. Review DstHostName, SrcIpAddr,
+        FileName, FileHash, and Message for investigation context.' (Source:
+        Microsoft's official Azure-Sentinel Detections (MIT licensed).)"
+      query: >-
+        let timeframe = 1h;
+
+        let threshold = 15; // update threshold value based on organization's
+        preference
+
+        let NotableEvents = CrowdStrikeFalconEventStream
+
+        | where TimeGenerated > ago(timeframe)
+
+        | where EventType == "DetectionSummaryEvent"
+
+        | where Severity in ("Critical", "High")
+
+        | summarize StartTimeUtc = min(TimeGenerated), EndTimeUtc =
+        max(TimeGenerated), Total = count() by DstUserName, DstHostName,
+        SrcIpAddr, FileName, FileHash, Message
+
+        | where Total > threshold;
+
+        NotableEvents
+
+        | extend timestamp = StartTimeUtc, AccountCustomEntity = DstUserName,
+        HostCustomEntity = DstHostName, IPCustomEntity = SrcIpAddr,
+        FileHashCustomEntity = FileHash, FileHashAlgo = "MD5"
+
+        | project timestamp, StartTimeUtc, EndTimeUtc, DstUserName, DstHostName,
+        SrcIpAddr, FileName, FileHash, FileHashAlgo, Message, Total,
+        AccountCustomEntity, HostCustomEntity, IPCustomEntity,
+        FileHashCustomEntity
+    - name: "b54123ef-cfa7-769e-a959-f437404a1192 — UniFi Site Manager: ISP Downtime"
+      description: "Identifies when the ISP connection experiences downtime, impacting
+        business operations and requiring documentation for SLA purposes.
+        (Source: Microsoft's official Azure-Sentinel Detections (MIT
+        licensed).)"
+      query: >-
+        // UniFi ISP Downtime Detection
+
+        let MinDowntimeSeconds = 60;
+
+        Unifi_SiteManager_ISPMetrics_CL
+
+        | where TimeGenerated > ago(30m)
+
+        | mv-expand period = Periods
+
+        | extend
+            metricTime = todatetime(period.metricTime),
+            downtime = toint(period.data.wan.downtime),
+            uptime = todouble(period.data.wan.uptime),
+            ispName = tostring(period.data.wan.ispName),
+            ispAsn = tostring(period.data.wan.ispAsn)
+        // De-duplicate Periods: each poll returns the same hour buckets, so
+        collapse to latest value per metricTime
+
+        | summarize arg_max(TimeGenerated, downtime, uptime, ispAsn) by
+        tostring(SiteId), ispName, metricTime
+
+        | where metricTime > ago(30m)
+
+        | where downtime > 0
+
+        | summarize
+            TotalDowntimeSeconds = sum(downtime),
+            EventCount = count(),
+            AvgUptime = round(avg(uptime), 2),
+            FirstSeen = min(metricTime),
+            LastSeen = max(metricTime)
+            by SiteId, ispName, ispAsn
+        | where TotalDowntimeSeconds >= MinDowntimeSeconds
+
+        | extend
+            TimeGenerated = now(),
+            DowntimeMinutes = round(TotalDowntimeSeconds / 60.0, 2)
+        | project
+            TimeGenerated,
+            SiteId = SiteId,
+            ISPName = ispName,
+            ISPAsn = ispAsn,
+            TotalDowntimeSeconds,
+            DowntimeMinutes,
+            AvgUptimePct = AvgUptime,
+            EventCount,
+            FirstSeen,
+            LastSeen
+    - name: "9283b576-5350-fca1-3979-dacb6acd1d16 — UniFi Site Manager: Multiple
+        Devices Offline"
+      description: "Identifies when multiple UniFi devices go offline simultaneously,
+        typically signaling a power outage, upstream connectivity failure, or
+        infrastructure issue requiring investigation. (Source: Microsoft's
+        official Azure-Sentinel Detections (MIT licensed).)"
+      query: >-
+        let prev_offline_ids = Unifi_SiteManager_Devices_CL
+            | where TimeGenerated between (ago(45m) .. ago(15m))
+            | summarize arg_max(TimeGenerated, *) by Id
+            | where Status == "offline"
+            | distinct Id;
+        Unifi_SiteManager_Devices_CL
+
+        | where TimeGenerated > ago(15m)
+
+        | summarize arg_max(TimeGenerated, *) by Id
+
+        | where Status == "offline"
+
+        | extend IsNew = Id !in (prev_offline_ids)
+
+        | summarize
+            OfflineDeviceCount = count(),
+            NewlyOfflineCount = countif(IsNew),
+            OfflineDevices = make_list(coalesce(Name, Id)),
+            NewlyOfflineDevices = make_list_if(coalesce(Name, Id), IsNew),
+            ProductLines = make_set(ProductLine)
+        | where OfflineDeviceCount >= 3
+
+        | where NewlyOfflineCount > 0
+
+        | extend
+            TimeGenerated = now(),
+            OfflineDeviceList = strcat_array(OfflineDevices, ", "),
+            NewlyOfflineList = strcat_array(NewlyOfflineDevices, ", "),
+            AffectedProductLines = strcat_array(ProductLines, ", ")
+        | extend Activity = strcat(NewlyOfflineCount, ' device(s) newly offline
+        (', OfflineDeviceCount, ' total offline): ', NewlyOfflineList)
+
+        | project
+            TimeGenerated,
+            OfflineDeviceCount,
+            NewlyOfflineCount,
+            OfflineDeviceList,
+            NewlyOfflineList,
+            AffectedProductLines,
+            Activity
   spl: []
-  esql: []
+  esql:
+    - name: 6641a5af-fb7e-487a-adc4-9e6503365318 — Suspicious Termination of ESXI
+        Process
+      description: "(EQL) Identifies instances where VMware processes, such as
+        \"vmware-vmx\" or \"vmx,\" are terminated on a Linux system by a
+        \"kill\" command. The rule monitors for the \"end\" event type, which
+        signifies the termination of a process... (Source: Elastic's official
+        detection-rules repository (Elastic License v2).)"
+      query: >-
+        process where host.os.type == "linux" and event.type == "end" and
+        process.name in ("vmware-vmx", "vmx")
+
+        and process.parent.name == "kill"
+    - name: b627cd12-dac4-11ec-9582-f661ea17fbcd — Elastic Agent Service Terminated
+      description: "(EQL) Identifies the Elastic endpoint agent has stopped and is no
+        longer running on the host. Adversaries may attempt to disable security
+        monitoring tools in an attempt to evade detection or prevention
+        capabilities during an intrusion. This may also indicate an issue with
+        the agent itself and should be addressed to ensure defensive measures
+        are back in a stable state. (Source: Elastic's official detection-rules
+        repository (Elastic License v2).)"
+      query: >-
+        process where event.type == "start" and
+
+        (
+          /* net, sc or wmic stopping or deleting Elastic Agent on Windows */
+          (
+            process.name : ("net.exe", "sc.exe", "wmic.exe","powershell.exe","taskkill.exe","PsKill.exe","ProcessHacker.exe") and
+            process.args : ("stopservice","uninstall", "stop", "disabled","Stop-Process","terminate","suspend") and
+            process.args : ("elasticendpoint", "Elastic Agent","elastic-agent","elastic-endpoint")
+          ) or
+
+          /* service or systemctl used to stop Elastic Agent on Linux */
+          (
+            process.name in ("systemctl", "service", "chkconfig", "update-rc.d") and
+            process.args : ("elastic-agent", "elastic-agent.service", "ElasticEndpoint") and
+            process.args : ("stop", "disable", "remove", "off", "kill", "mask") and
+            not (
+              process.parent.executable : "/opt/Elastic/Agent/data/elastic-agent-*/components/previous/elastic-endpoint" and
+              process.parent.args : "uninstall" and
+              process.parent.args : "--keepstate"
+            )
+          ) or
+          
+          /* pkill, killall used to stop Elastic Agent or Endpoint on Linux */
+          (process.name in ("pkill", "killall", "kill") and process.args : ("elastic-agent", "elastic-endpoint")) or
+
+          /* Unload Elastic Defend extension on MacOS */
+          (process.name : "kextunload" and process.args : "com.apple.iokit.EndpointSecurity")
+        )
 automation:
   safe:
     - Add recommendation as Sentinel incident comment.
@@ -73,7 +283,8 @@ automation:
     - Any change to production configuration.
 escalation_criteria:
   - Service Stop activity observed on a privileged account or critical system.
-  - Activity follows or precedes other suspicious behaviour in the same investigation.
+  - Activity follows or precedes other suspicious behaviour in the same
+    investigation.
   - Automated triage cannot confidently rule out malicious intent.
 false_positive_considerations:
   - Legitimate administrative or maintenance activity matching this pattern.

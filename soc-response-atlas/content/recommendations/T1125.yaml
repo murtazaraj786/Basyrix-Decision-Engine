@@ -11,8 +11,16 @@ platforms:
   - Linux
   - macOS
   - Windows
-summary: An adversary can leverage a computer's peripheral devices (e.g., integrated cameras or webcams) or applications (e.g., video call services) to capture video recordings for the purpose of gathering information. Images may also be captured from devices or applications, potentially in specified intervals, in lieu of video files. Malware or scripts may be used to interact with the devices through an available API provided by the operating system or an application to capture video or images...
-soc_recommendation: "Investigate Video Capture activity in the context of Collection: confirm scope, affected host/identity, and whether it matches expected administrative behaviour before deciding this is benign."
+summary: An adversary can leverage a computer's peripheral devices (e.g.,
+  integrated cameras or webcams) or applications (e.g., video call services) to
+  capture video recordings for the purpose of gathering information. Images may
+  also be captured from devices or applications, potentially in specified
+  intervals, in lieu of video files. Malware or scripts may be used to interact
+  with the devices through an available API provided by the operating system or
+  an application to capture video or images...
+soc_recommendation: "Investigate Video Capture activity in the context of
+  Collection: confirm scope, affected host/identity, and whether it matches
+  expected administrative behaviour before deciding this is benign."
 d3fend_mappings:
   - id: D3-IDA
     name: Input Device Analysis
@@ -23,30 +31,43 @@ d3fend_mappings:
   - id: D3-RH
     name: Radiation Hardening
     relationship: harden
-    practical_action: Apply Radiation Hardening to reduce this technique's viability before an incident occurs.
+    practical_action: Apply Radiation Hardening to reduce this technique's viability
+      before an incident occurs.
     tooling:
       - Defender for Endpoint
   - id: D3-IOPR
     name: IO Port Restriction
     relationship: isolate
-    practical_action: Apply IO Port Restriction to contain the blast radius once this technique is observed.
+    practical_action: Apply IO Port Restriction to contain the blast radius once
+      this technique is observed.
     tooling:
       - Defender for Endpoint
   - id: D3-HCI
     name: Hardware Component Inventory
     relationship: model
-    practical_action: Use Hardware Component Inventory to establish a baseline that makes this technique's deviations easier to spot.
+    practical_action: Use Hardware Component Inventory to establish a baseline that
+      makes this technique's deviations easier to spot.
     tooling:
       - Defender for Endpoint
 investigation_steps:
   microsoft:
-    - Review Defender for Endpoint / Defender XDR alerts and timeline for the affected host or identity.
-    - Check Sentinel analytics rules and incidents correlated with this technique.
-    - Review Entra ID sign-in and audit logs if the technique involves an identity or cloud resource.
+    - Review Defender for Endpoint / Defender XDR alerts and timeline for the
+      affected host or identity.
+    - Check Sentinel analytics rules and incidents correlated with this
+      technique.
+    - Review Entra ID sign-in and audit logs if the technique involves an
+      identity or cloud resource.
   generic:
-    - Confirm whether the observed video capture activity matches expected administrative or application behaviour.
-    - Identify the host, account, or resource where the activity occurred and its business criticality.
-    - Check for related alerts before and after this activity to reconstruct the broader intrusion timeline.
+    - Confirm whether the observed video capture activity matches expected
+      administrative or application behaviour.
+    - Identify the host, account, or resource where the activity occurred and
+      its business criticality.
+    - Check for related alerts before and after this activity to reconstruct the
+      broader intrusion timeline.
+    - "Real detection reference: \"Powershell Empire Cmdlets Executed in Command
+      Line\" -- This query identifies use of PowerShell Empire's cmdlets within
+      the command line data of the PowerShell process, indicating potential use
+      of the post-exploitation tool.'"
 evidence_to_collect:
   - Host or resource affected
   - Account or identity involved
@@ -60,7 +81,8 @@ response_actions:
     automation_safe: false
     approval_required: true
     tool: Defender for Endpoint / Entra ID
-    notes: Requires approval -- confirm malicious intent before isolating a host or disabling an account.
+    notes: Requires approval -- confirm malicious intent before isolating a host or
+      disabling an account.
   - name: Collect and preserve evidence
     category: Investigation
     risk: Low
@@ -70,14 +92,99 @@ response_actions:
     notes: Safe -- read-only evidence collection.
 queries:
   kql:
-    - name: Starting point for T1125
-      description: Generic starting query -- tune to the specific data source relevant to this technique.
+    - name: ef88eb96-861c-43a0-ab16-f3835a97c928 — Powershell Empire Cmdlets Executed
+        in Command Line
+      description: "This query identifies use of PowerShell Empire's cmdlets within
+        the command line data of the PowerShell process, indicating potential
+        use of the post-exploitation tool.' (Source: Microsoft's official
+        Azure-Sentinel Detections (MIT licensed).)"
       query: |-
-        DeviceEvents
-        | where TimeGenerated > ago(24h)
-        | where ActionType has "<tune to T1125>"
+        let regexEmpire = tostring(toscalar(externaldata(cmdlets:string)[@"https://raw.githubusercontent.com/Azure/Azure-Sentinel/master/Sample%20Data/Feeds/EmpireCommandString.txt"] with (format="txt")));
+        (union isfuzzy=true
+         (SecurityEvent
+        | where EventID == 4688
+        //consider filtering on filename if perf issues occur
+        //where FileName in~ ("powershell.exe","powershell_ise.exe","pwsh.exe")
+        | where not(ParentProcessName has_any ('gc_worker.exe', 'gc_service.exe'))
+        | where CommandLine has "-encodedCommand"
+        | parse kind=regex flags=i CommandLine with * "-EncodedCommand " encodedCommand
+        | extend encodedCommand = iff(encodedCommand has " ", tostring(split(encodedCommand, " ")[0]), encodedCommand)
+        // Note: currently the base64_decode_tostring function is limited to supporting UTF8
+        | extend decodedCommand = translate('\0','', base64_decode_tostring(substring(encodedCommand, 0, strlen(encodedCommand) -  (strlen(encodedCommand) %8)))), encodedCommand, CommandLine , strlen(encodedCommand)
+        | extend EfectiveCommand = iff(isnotempty(encodedCommand), decodedCommand, CommandLine)
+        | where EfectiveCommand matches regex regexEmpire
+        | project timestamp = TimeGenerated, Computer, SubjectUserName, SubjectDomainName, FileName = Process, EfectiveCommand, decodedCommand, encodedCommand, CommandLine, ParentProcessName
+        | extend HostName = split(Computer, '.', 0)[0], DnsDomain = strcat_array(array_slice(split(Computer, '.'), 1, -1), '.')
+        ),
+        (WindowsEvent
+        | where EventID == 4688
+        | where EventData has_any ("-encodedCommand", "powershell.exe","powershell_ise.exe","pwsh.exe")
+        | where not(EventData has_any ('gc_worker.exe', 'gc_service.exe'))
+        //consider filtering on filename if perf issues occur
+        //extend NewProcessName = tostring(EventData.NewProcessName)
+        //extend Process=tostring(split(NewProcessName, '\\')[-1])
+        //FileName = Process
+        //where FileName in~ ("powershell.exe","powershell_ise.exe","pwsh.exe")
+        | extend ParentProcessName = tostring(EventData.ParentProcessName)
+        | where not(ParentProcessName has_any ('gc_worker.exe', 'gc_service.exe'))
+        | extend CommandLine = tostring(EventData.CommandLine)
+        | where CommandLine has "-encodedCommand"
+        | parse kind=regex flags=i CommandLine with * "-EncodedCommand " encodedCommand
+        | extend encodedCommand = iff(encodedCommand has " ", tostring(split(encodedCommand, " ")[0]), encodedCommand)
+        // Note: currently the base64_decode_tostring function is limited to supporting UTF8
+        | extend decodedCommand = translate('\0','', base64_decode_tostring(substring(encodedCommand, 0, strlen(encodedCommand) -  (strlen(encodedCommand) %8)))), encodedCommand, CommandLine , strlen(encodedCommand)
+        | extend EfectiveCommand = iff(isnotempty(encodedCommand), decodedCommand, CommandLine)
+        | where EfectiveCommand matches regex regexEmpire
+        | extend SubjectUserName = tostring(EventData.SubjectUserName)
+        | extend SubjectDomainName = tostring(EventData.SubjectDomainName)
+        | extend NewProcessName = tostring(EventData.NewProcessName)
+        | extend Process=tostring(split(NewProcessName, '\\')[-1])
+        | project timestamp = TimeGenerated, Computer, SubjectUserName, SubjectDomainName, FileName = Process, EfectiveCommand, decodedCommand, encodedCommand, CommandLine, ParentProcessName
+        | extend HostName = split(Computer, '.', 0)[0], DnsDomain = strcat_array(array_slice(split(Computer, '.'), 1, -1), '.')
+        ))
   spl: []
-  esql: []
+  esql:
+    - name: eb44611f-62a8-4036-a5ef-587098be6c43 — PowerShell Script with Webcam Video
+        Capture Capabilities
+      description: "(KUERY) Detects PowerShell script block content that references
+        webcam capture APIs or video capture device objects. Attackers use
+        webcam recording to surveil victims or collect sensitive footage for
+        extortion. (Source: Elastic's official detection-rules repository
+        (Elastic License v2).)"
+      query: |-
+        event.category:process and host.os.type:windows and
+          powershell.file.script_block_text : (
+            "NewFrameEventHandler" or
+            "VideoCaptureDevice" or
+            "DirectX.Capture.Filters" or
+            "VideoCompressors" or
+            "Start-WebcamRecorder" or
+            (
+              ("capCreateCaptureWindowA" or
+               "capCreateCaptureWindow" or
+               "capGetDriverDescription") and
+              ("avicap32.dll" or "avicap32")
+            )
+          )
+    - name: 93dd73f9-3e59-45be-b023-c681273baf81 — Linux Video Recording or Screenshot
+        Activity Detected
+      description: "(KUERY) This rule monitors for the usage of the most common video
+        recording or screenshot utilities on unix systems by an uncommon process
+        parent. Adversaries may collect video or screenshot data from users or
+        systems for a variety of reasons including espionage, credential theft,
+        or reconnaissance. (Source: Elastic's official detection-rules
+        repository (Elastic License v2).)"
+      query: >-
+        event.category:process and host.os.type:"linux" and event.type:"start"
+        and event.action:("exec" or "exec_event" or "start") and
+
+        process.name:(
+          "gnome-screenshot" or "spectacle" or "xfce4-screenshooter" or "mate-screenshot" or "scrot" or "maim" or "import" or "grim" or
+          "grimshot" or "slurp" or "flameshot" or "shutter" or "ksnip" or "deepin-screenshot" or "simplescreenrecorder" or "kazam" or
+          "vokoscreen" or "recordmydesktop" or "obs" or "obs-studio"
+        ) and
+
+        not process.args:("-h" or "--help" or "--version")
 automation:
   safe:
     - Add recommendation as Sentinel incident comment.
@@ -88,7 +195,8 @@ automation:
     - Any change to production configuration.
 escalation_criteria:
   - Video Capture activity observed on a privileged account or critical system.
-  - Activity follows or precedes other suspicious behaviour in the same investigation.
+  - Activity follows or precedes other suspicious behaviour in the same
+    investigation.
   - Automated triage cannot confidently rule out malicious intent.
 false_positive_considerations:
   - Legitimate administrative or maintenance activity matching this pattern.

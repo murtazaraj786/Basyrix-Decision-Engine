@@ -1,6 +1,6 @@
 technique_id: T1590
 name: Gather Victim Network Information
-priority: medium
+priority: high
 status: draft
 version: 0.1.0
 last_reviewed: 2026-07-23
@@ -9,8 +9,14 @@ tactics:
   - Reconnaissance
 platforms:
   - PRE
-summary: "Adversaries may gather information about the victim's networks that can be used during targeting. Information about networks may include a variety of details, including administrative data (ex: IP ranges, domain names, etc.) as well as specifics regarding its topology and operations..."
-soc_recommendation: "Investigate Gather Victim Network Information activity in the context of Reconnaissance: confirm scope, affected host/identity, and whether it matches expected administrative behaviour before deciding this is benign."
+summary: "Adversaries may gather information about the victim's networks that
+  can be used during targeting. Information about networks may include a variety
+  of details, including administrative data (ex: IP ranges, domain names, etc.)
+  as well as specifics regarding its topology and operations..."
+soc_recommendation: "Investigate Gather Victim Network Information activity in
+  the context of Reconnaissance: confirm scope, affected host/identity, and
+  whether it matches expected administrative behaviour before deciding this is
+  benign."
 d3fend_mappings:
   - id: D3-NTA
     name: Network Traffic Analysis
@@ -21,13 +27,23 @@ d3fend_mappings:
       - Defender for Endpoint
 investigation_steps:
   microsoft:
-    - Review Defender for Endpoint / Defender XDR alerts and timeline for the affected host or identity.
-    - Check Sentinel analytics rules and incidents correlated with this technique.
-    - Review Entra ID sign-in and audit logs if the technique involves an identity or cloud resource.
+    - Review Defender for Endpoint / Defender XDR alerts and timeline for the
+      affected host or identity.
+    - Check Sentinel analytics rules and incidents correlated with this
+      technique.
+    - Review Entra ID sign-in and audit logs if the technique involves an
+      identity or cloud resource.
   generic:
-    - Confirm whether the observed gather victim network information activity matches expected administrative or application behaviour.
-    - Identify the host, account, or resource where the activity occurred and its business criticality.
-    - Check for related alerts before and after this activity to reconstruct the broader intrusion timeline.
+    - Confirm whether the observed gather victim network information activity
+      matches expected administrative or application behaviour.
+    - Identify the host, account, or resource where the activity occurred and
+      its business criticality.
+    - Check for related alerts before and after this activity to reconstruct the
+      broader intrusion timeline.
+    - "Real detection reference: \"External DNS Reconnaissance\" -- Flags
+      systematic DNS enumeration of the organisation's domain from an external
+      source - zone transfer attempts or rapid subdomain enumeration - often
+      preceding phishing infrastructure setup or external exploitation."
 evidence_to_collect:
   - Host or resource affected
   - Account or identity involved
@@ -41,7 +57,8 @@ response_actions:
     automation_safe: false
     approval_required: true
     tool: Defender for Endpoint / Entra ID
-    notes: Requires approval -- confirm malicious intent before isolating a host or disabling an account.
+    notes: Requires approval -- confirm malicious intent before isolating a host or
+      disabling an account.
   - name: Collect and preserve evidence
     category: Investigation
     risk: Low
@@ -51,12 +68,60 @@ response_actions:
     notes: Safe -- read-only evidence collection.
 queries:
   kql:
-    - name: Starting point for T1590
-      description: Generic starting query -- tune to the specific data source relevant to this technique.
+    - name: GEN-RC-004 — External DNS Reconnaissance
+      description: "Flags systematic DNS enumeration of the organisation's domain from
+        an external source - zone transfer attempts or rapid subdomain
+        enumeration - often preceding phishing infrastructure setup or external
+        exploitation. (Source: Bell Integration baseline detection library,
+        mapped via sub-technique T1590.002.)"
       query: |-
-        DeviceEvents
-        | where TimeGenerated > ago(24h)
-        | where ActionType has "<tune to T1590>"
+        DnsEvents
+        | where TimeGenerated >= ago(1h)
+        | where SubType == "LookupQuery"
+        | where (QueryType in ("AXFR", "IXFR") and ResultCode != 0)
+            or ClientIP !startswith "10." and ClientIP !startswith "192.168."
+        | summarize
+            QueryCount = count(),
+            UniqueNames = dcount(Name),
+            SampleNames = make_set(Name, 10)
+            by ClientIP, bin(TimeGenerated, 5m)
+        | where QueryCount > 100
+        | extend timestamp = TimeGenerated, IPCustomEntity = ClientIP
+        | order by QueryCount desc
+    - name: 1aac7737-d52f-483d-b225-6a27c1b29a9e — Contrast ADR - DLP SQL Injection
+        Correlation
+      description: "Detects successful SQL injection attacks identified by Contrast
+        ADR and correlates them with WAF/DLP logs. This rule identifies critical
+        database security breaches that have bypassed initial defenses and may
+        result in data exfiltration or unauthorized database access.' (Source:
+        Microsoft's official Azure-Sentinel Detections (MIT licensed).)"
+      query: >-
+        ContrastADRAttackEvents_CL
+
+        | where result =~ "EXPLOITED" and rule =~ "SQL-INJECTION"
+
+        | project-rename hostname = host_hostname
+
+        //please add your DLP logs table in place of ContrastWAFLogs_CL and
+        hostname colomun in place of hostname below and uncomment the queries
+        below
+
+        //| join kind= inner (ContrastWAFLogs_CL | where TimeGenerated >=
+        ago(5m)) on hostname
+    - name: cd8faa84-4464-4b4e-96dc-b22f50c27541 — Network Port Sweep from External
+        Network (ASIM Network Session schema)
+      description: "This detection rule detects scenarios when a particular port is
+        being scanned by multiple external sources. The rule utilize
+        [ASIM](https://aka.ms/AboutASIM) normalization, and is applied to any
+        source which supports the ASIM Network Session schema.' (Source:
+        Microsoft's official Azure-Sentinel Detections (MIT licensed).)"
+      query: |-
+        let lookback = 1h;
+        let threshold = 20;
+        _Im_NetworkSession(starttime=ago(lookback),endtime=now())
+        | where NetworkDirection == "Inbound"
+        | summarize make_set(DstIpAddr,100) by SrcIpAddr, DstPortNumber
+        | where array_length(set_DstIpAddr) > threshold
   spl: []
   esql: []
 automation:
@@ -68,8 +133,10 @@ automation:
     - Contain or disable the affected host/account.
     - Any change to production configuration.
 escalation_criteria:
-  - Gather Victim Network Information activity observed on a privileged account or critical system.
-  - Activity follows or precedes other suspicious behaviour in the same investigation.
+  - Gather Victim Network Information activity observed on a privileged account
+    or critical system.
+  - Activity follows or precedes other suspicious behaviour in the same
+    investigation.
   - Automated triage cannot confidently rule out malicious intent.
 false_positive_considerations:
   - Legitimate administrative or maintenance activity matching this pattern.

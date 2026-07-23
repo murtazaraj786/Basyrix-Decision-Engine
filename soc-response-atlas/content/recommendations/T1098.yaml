@@ -20,15 +20,15 @@ summary: >
 soc_recommendation: >
   Any unexpected credential, permission, or delegation change on an account
   should be treated as a potential persistence mechanism established after
-  compromise, especially when it grants broader access or a secondary path
-  back into the account.
+  compromise, especially when it grants broader access or a secondary path back
+  into the account.
 d3fend_mappings:
   - id: D3-DAM
     name: Domain Account Monitoring
     relationship: detect
     practical_action: >
-      Review role assignments, group membership changes, and OAuth app
-      consent grants for the account.
+      Review role assignments, group membership changes, and OAuth app consent
+      grants for the account.
     tooling:
       - Entra ID
       - AuditLogs
@@ -41,21 +41,32 @@ d3fend_mappings:
   - id: D3-MFA
     name: Multi-factor Authentication
     relationship: harden
-    practical_action: Confirm MFA is enforced and no unrecognized authentication method was added.
+    practical_action: Confirm MFA is enforced and no unrecognized authentication
+      method was added.
     tooling:
       - Entra ID
       - Entra ID
 investigation_steps:
   microsoft:
-    - Review AuditLogs for role assignment, group membership, and app consent changes for the account.
-    - Check MFA/authentication method registration changes (added phone numbers, authenticator apps, FIDO keys).
+    - Review AuditLogs for role assignment, group membership, and app consent
+      changes for the account.
+    - Check MFA/authentication method registration changes (added phone numbers,
+      authenticator apps, FIDO keys).
     - Review mailbox delegate and forwarding rule changes in Exchange.
-    - Check for newly created service principals or app registrations tied to the account.
-    - Correlate the change with the account's sign-in activity around the same time.
+    - Check for newly created service principals or app registrations tied to
+      the account.
+    - Correlate the change with the account's sign-in activity around the same
+      time.
   generic:
-    - Identify what changed (permission, credential, delegation, group membership) and who initiated it.
-    - Determine whether the change was authorized through a normal change process.
+    - Identify what changed (permission, credential, delegation, group
+      membership) and who initiated it.
+    - Determine whether the change was authorized through a normal change
+      process.
     - Check whether the change grants broader or secondary access.
+    - 'Real detection reference: "Service Principal Credential Added for
+      Persistence" -- Replaces the duplicated OAuth consent rule with a
+      cloud-persistence detector for new credentials, secrets, or certificates
+      added to applications/service principals.'
 evidence_to_collect:
   - Account affected
   - Type of change (credential/permission/delegation/group)
@@ -86,24 +97,171 @@ response_actions:
     notes: Safe once the added method/grant is confirmed attacker-controlled.
 queries:
   kql:
-    - name: Recent account/role/consent changes
-      description: Review audit log changes for the account.
-      query: |
+    - name: GEN-PS-001 — Service Principal Credential Added for Persistence
+      description: "Replaces the duplicated OAuth consent rule with a
+        cloud-persistence detector for new credentials, secrets, or certificates
+        added to applications/service principals. (Source: Bell Integration
+        baseline detection library, mapped via sub-technique T1098.003.)"
+      query: >-
+        let lookback = 1d;
+
+        let credentialOperations = dynamic([
+            "Add service principal credentials",
+            "Update service principal",
+            "Add application",
+            "Update application",
+            "Add key credential to application",
+            "Add password credential to application",
+            "Add service principal delegated permission grant"
+        ]);
+
+        let highRiskTerms = dynamic(["keyCredentials", "passwordCredentials",
+        "servicePrincipal", "federatedIdentityCredentials",
+        "AppRoleAssignment"]);
+
         AuditLogs
-        | where TimeGenerated > ago(24h)
-        | where TargetResources has "<user>"
-        | project TimeGenerated, OperationName, InitiatedBy, TargetResources
+
+        | where TimeGenerated >= ago(lookback)
+
+        | where OperationName has_any (credentialOperations)
+
+        | extend Actor = tostring(InitiatedBy.user.userPrincipalName),
+                 AppDisplayName = tostring(TargetResources[0].displayName),
+                 TargetId = tostring(TargetResources[0].id),
+                 ModifiedProperties = tostring(TargetResources[0].modifiedProperties),
+                 Details = tostring(AdditionalDetails)
+        | where ModifiedProperties has_any (highRiskTerms) or Details has_any
+        (highRiskTerms) or OperationName has_any ("credential", "permission
+        grant")
+
+        | project
+            TimeGenerated,
+            Actor,
+            AppDisplayName,
+            TargetId,
+            OperationName,
+            Result,
+            ModifiedProperties,
+            Details
+        | extend timestamp = TimeGenerated,
+                 AccountCustomEntity = Actor
+        | order by TimeGenerated desc
+    - name: GEN-PE-001 — Rapid Privileged Role Assignments by Actor
+      description: "Flags actors assigning multiple privileged roles in a short
+        period. (Source: Bell Integration baseline detection library.)"
+      query: >-
+        let lookback = 1d;
+
+        let assignmentThreshold = 3;
+
+        AuditLogs
+
+        | where TimeGenerated >= ago(lookback)
+
+        | where OperationName in~ ("Add member to role", "Add eligible member to
+        role")
+
+        | extend InitiatedByUPN = tostring(InitiatedBy.user.userPrincipalName)
+
+        | extend TargetRole = tostring(TargetResources[0].displayName)
+
+        | extend TargetUser = tostring(TargetResources[0].userPrincipalName)
+
+        | where isnotempty(InitiatedByUPN)
+
+        | summarize
+            StartTime = min(TimeGenerated),
+            EndTime = max(TimeGenerated),
+            RoleAssignmentCount = count(),
+            Roles = make_set(TargetRole, 20),
+            TargetUsers = make_set(TargetUser, 50)
+            by InitiatedByUPN
+        | where RoleAssignmentCount >= assignmentThreshold
+
+        | extend AccountName = tostring(split(InitiatedByUPN, "@")[0]),
+                 UPNSuffix = tostring(split(InitiatedByUPN, "@")[1])
+        | project StartTime, EndTime, InitiatedByUPN, AccountName, UPNSuffix,
+                  RoleAssignmentCount, Roles, TargetUsers
+        | extend timestamp = StartTime, AccountCustomEntity = InitiatedByUPN
+
+        | order by RoleAssignmentCount desc
+    - name: 979c42dd-533e-4ede-b18b-31a84ba8b3d6 — DSRM Account Abuse
+      description: "This query detects an abuse of the DSRM account in order to
+        maintain persistence and access to the organization's Active Directory.
+        Ref: https://adsecurity.org/?p=1785' (Source: Microsoft's official
+        Azure-Sentinel Detections (MIT licensed).)"
+      query: |-
+        Event
+        | where EventLog == "Microsoft-Windows-Sysmon/Operational" and EventID in (13)
+        | parse EventData with * 'ProcessId">' ProcessId "<"* 'Image">' Image "<" * 'TargetObject">' TargetObject "<" * 'Details">' Details "<" * 'User">' User "<" * 
+        | where TargetObject has ("HKLM\\System\\CurrentControlSet\\Control\\Lsa\\DsrmAdminLogonBehavior") and Details == "DWORD (0x00000002)"
+        | summarize StartTime = min(TimeGenerated), EndTime = max(TimeGenerated) by EventID, Computer, User, ProcessId, Image, TargetObject, Details, _ResourceId
+        | extend HostName = tostring(split(Computer, ".")[0]), DomainIndex = toint(indexof(Computer, '.'))
+        | extend HostNameDomain = iff(DomainIndex != -1, substring(Computer, DomainIndex + 1), Computer)
+        | extend AccountName = tostring(split(User, "\\")[1]), AccountNTDomain = tostring(split(User, "\\")[0])
+        | extend ImageFileName = tostring(split(Image, "\\")[-1])
+        | extend ImageDirectory = replace_string(Image, ImageFileName, "")
+        | project-away DomainIndex
   spl:
     - name: Account modification events
       description: Review account modification events in Splunk.
       query: |
         index=audit action="account_modified" user="<user>" earliest=-24h
   esql:
-    - name: Account change events
-      description: Review account attribute changes in Elastic.
-      query: |
-        FROM logs-audit*
-        | WHERE event.action == "account-modified" AND user.target.name == "<user>"
+    - name: 696015ef-718e-40ff-ac4a-cc2ba88dbeeb — AWS IAM User Created Access Keys
+        For Another User
+      description: "(ESQL) An adversary with access to a set of compromised
+        credentials may attempt to persist or escalate privileges by creating a
+        new set of credentials for an existing user. This rule looks for use of
+        the IAM `CreateAccessKey` API operation to create new programmatic
+        access keys for another IAM user. (Source: Elastic's official
+        detection-rules repository (Elastic License v2).)"
+      query: |-
+        from logs-aws.cloudtrail-* metadata _id, _version, _index
+        | where data_stream.dataset == "aws.cloudtrail"
+            and event.provider == "iam.amazonaws.com"
+            and event.action == "CreateAccessKey"
+            and event.outcome == "success"
+            and user.name != user.target.name
+        | keep
+            @timestamp,
+            cloud.account.id,
+            cloud.region,
+            event.provider,
+            event.action,
+            event.outcome,
+            data_stream.dataset,
+            user.name,
+            source.address,
+            source.ip,
+            user.target.name,
+            user_agent.original,
+            aws.cloudtrail.request_parameters,
+            aws.cloudtrail.response_elements,
+            aws.cloudtrail.user_identity.arn,
+            aws.cloudtrail.user_identity.type,
+            aws.cloudtrail.user_identity.access_key_id,
+            source.geo.*,
+            _id,
+            _version,
+            _index
+    - name: 71159cad-f8b3-4b3c-ac6e-9cab05594670 — AWS IAM Credentials Added to a
+        Bedrock API Key Phantom User
+      description: "(ESQL) Identifies standard IAM credentials being added to an
+        Amazon Bedrock API key phantom user, whose user name starts with
+        \"BedrockAPIKey-\": either a long-term access key (CreateAccessKey) or a
+        console password / login profile (CreateLoginProfile,
+        UpdateLoginProfile)... (Source: Elastic's official detection-rules
+        repository (Elastic License v2).)"
+      query: >-
+        FROM logs-aws.cloudtrail-* METADATA _id, _version, _index
+
+        | WHERE event.provider == "iam.amazonaws.com"
+            AND event.action IN ("CreateAccessKey", "CreateLoginProfile", "UpdateLoginProfile")
+            AND event.outcome == "success"
+            AND user.target.name LIKE "BedrockAPIKey-*"
+        | KEEP _id, _version, _index, @timestamp, aws.*, cloud.*, event.*,
+        source.*, user.*, user_agent.*
 automation:
   safe:
     - Add recommendation as Sentinel incident comment.

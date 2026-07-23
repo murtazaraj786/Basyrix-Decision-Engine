@@ -1,6 +1,6 @@
 technique_id: T1087
 name: Account Discovery
-priority: medium
+priority: high
 status: draft
 version: 0.1.0
 last_reviewed: 2026-07-23
@@ -16,8 +16,15 @@ platforms:
   - Office Suite
   - SaaS
   - Windows
-summary: Adversaries may attempt to get a listing of valid accounts, usernames, or email addresses on a system or within a compromised environment. This information can help adversaries determine which accounts exist, which can aid in follow-on behavior such as brute-forcing, spear-phishing attacks, or account takeovers (e.g., [Valid Accounts](https://attack.mitre.org/techniques/T1078))...
-soc_recommendation: "Investigate Account Discovery activity in the context of Discovery: confirm scope, affected host/identity, and whether it matches expected administrative behaviour before deciding this is benign."
+summary: Adversaries may attempt to get a listing of valid accounts, usernames,
+  or email addresses on a system or within a compromised environment. This
+  information can help adversaries determine which accounts exist, which can aid
+  in follow-on behavior such as brute-forcing, spear-phishing attacks, or
+  account takeovers (e.g., [Valid
+  Accounts](https://attack.mitre.org/techniques/T1078))...
+soc_recommendation: "Investigate Account Discovery activity in the context of
+  Discovery: confirm scope, affected host/identity, and whether it matches
+  expected administrative behaviour before deciding this is benign."
 d3fend_mappings:
   - id: D3-LAM
     name: Local Account Monitoring
@@ -28,30 +35,43 @@ d3fend_mappings:
   - id: D3-AA
     name: Agent Authentication
     relationship: harden
-    practical_action: Apply Agent Authentication to reduce this technique's viability before an incident occurs.
+    practical_action: Apply Agent Authentication to reduce this technique's
+      viability before an incident occurs.
     tooling:
       - Defender for Endpoint
   - id: D3-AL
     name: Account Locking
     relationship: evict
-    practical_action: Use Account Locking to remove the adversary's foothold once this technique is confirmed.
+    practical_action: Use Account Locking to remove the adversary's foothold once
+      this technique is confirmed.
     tooling:
       - Entra ID
   - id: D3-UAP
     name: User Account Permissions
     relationship: isolate
-    practical_action: Apply User Account Permissions to contain the blast radius once this technique is observed.
+    practical_action: Apply User Account Permissions to contain the blast radius
+      once this technique is observed.
     tooling:
       - Entra ID
 investigation_steps:
   microsoft:
-    - Review Defender for Endpoint / Defender XDR alerts and timeline for the affected host or identity.
-    - Check Sentinel analytics rules and incidents correlated with this technique.
-    - Review Entra ID sign-in and audit logs if the technique involves an identity or cloud resource.
+    - Review Defender for Endpoint / Defender XDR alerts and timeline for the
+      affected host or identity.
+    - Check Sentinel analytics rules and incidents correlated with this
+      technique.
+    - Review Entra ID sign-in and audit logs if the technique involves an
+      identity or cloud resource.
   generic:
-    - Confirm whether the observed account discovery activity matches expected administrative or application behaviour.
-    - Identify the host, account, or resource where the activity occurred and its business criticality.
-    - Check for related alerts before and after this activity to reconstruct the broader intrusion timeline.
+    - Confirm whether the observed account discovery activity matches expected
+      administrative or application behaviour.
+    - Identify the host, account, or resource where the activity occurred and
+      its business criticality.
+    - Check for related alerts before and after this activity to reconstruct the
+      broader intrusion timeline.
+    - 'Real detection reference: "AD Reconnaissance Tooling Execution" -- Flags
+      execution of common Active Directory enumeration tools (AdFind, dsquery,
+      BloodHound/SharpHound, PowerView) used for domain account and trust
+      discovery.'
 evidence_to_collect:
   - Host or resource affected
   - Account or identity involved
@@ -65,7 +85,8 @@ response_actions:
     automation_safe: false
     approval_required: true
     tool: Defender for Endpoint / Entra ID
-    notes: Requires approval -- confirm malicious intent before isolating a host or disabling an account.
+    notes: Requires approval -- confirm malicious intent before isolating a host or
+      disabling an account.
   - name: Collect and preserve evidence
     category: Investigation
     risk: Low
@@ -75,14 +96,199 @@ response_actions:
     notes: Safe -- read-only evidence collection.
 queries:
   kql:
-    - name: Starting point for T1087
-      description: Generic starting query -- tune to the specific data source relevant to this technique.
+    - name: GEN-DI-001 — AD Reconnaissance Tooling Execution
+      description: "Flags execution of common Active Directory enumeration tools
+        (AdFind, dsquery, BloodHound/SharpHound, PowerView) used for domain
+        account and trust discovery. (Source: Bell Integration baseline
+        detection library, mapped via sub-technique T1087.002.)"
+      query: >-
+        let ReconTools = dynamic([
+            "adfind.exe",
+            "dsquery.exe",
+            "sharphound.exe",
+            "bloodhound.exe"
+        ]);
+
+        let ReconCommandPatterns = dynamic([
+            "Get-DomainUser",
+            "Get-DomainGroup",
+            "Get-DomainTrust",
+            "Get-NetUser",
+            "Get-NetGroup",
+            "Invoke-BloodHound"
+        ]);
+
+        DeviceProcessEvents
+
+        | where TimeGenerated >= ago(1d)
+
+        | where FileName in~ (ReconTools) or ProcessCommandLine has_any
+        (ReconCommandPatterns)
+
+        | project
+            TimeGenerated,
+            DeviceName,
+            DeviceId,
+            AccountName,
+            FileName,
+            ProcessCommandLine,
+            InitiatingProcessFileName,
+            InitiatingProcessCommandLine
+        | extend timestamp = TimeGenerated,
+                 HostCustomEntity = DeviceName,
+                 AccountCustomEntity = AccountName
+        | order by TimeGenerated desc
+    - name: 25c86f99-0a91-4b7f-88f3-599a008e5ab8 — API - Account Takeover
+      description: "42Crunch API protection against account takeover' (Source:
+        Microsoft's official Azure-Sentinel Detections (MIT licensed).)"
+      query: >-
+        let firstRec = FortyTwoCrunchAPIProtection
+
+        | where TimeGenerated >= ago(5m) 
+
+        | project-away NonBlockingMode, SourcePort, DestinationPort, Query,
+        ApiId, RequestHeader, ResponseHeader, Errors, EventType, Uuid
+
+        | where (UriPath has "/api/register" or UriPath has "/api/reset") and
+        Status == 403;
+
+        let recCount = iff((toscalar(firstRec | count) >= 20), 1, 0);
+
+        firstRec | take recCount
+    - name: c63ae777-d5e0-4113-8c9a-c2c9d3d09fcd — Probable AdFind Recon Tool Usage
+      description: "This query identifies the host and account that executed AdFind,
+        by hash and filename, in addition to the flags commonly utilized by
+        various threat actors during the reconnaissance phase.' (Source:
+        Microsoft's official Azure-Sentinel Detections (MIT licensed), mapped
+        via sub-technique T1087.002.)"
       query: |-
-        DeviceEvents
-        | where TimeGenerated > ago(24h)
-        | where ActionType has "<tune to T1087>"
+        let args = dynamic(["objectcategory","domainlist","dcmodes","adinfo","trustdmp","computers_pwdnotreqd","Domain Admins", "objectcategory=person", "objectcategory=computer", "objectcategory=*","dclist"]);
+        let parentProcesses = dynamic(["pwsh.exe","powershell.exe","cmd.exe"]);
+        DeviceProcessEvents
+        //looks for execution from a shell
+        | where InitiatingProcessFileName in~ (parentProcesses)
+        // main filter
+        | where FileName =~ "AdFind.exe" or SHA256 == "c92c158d7c37fea795114fa6491fe5f145ad2f8c08776b18ae79db811e8e36a3"
+           // AdFind common Flags to check for from various threat actor TTPs
+            or ProcessCommandLine has_any (args)
+        | extend HostName = split(DeviceName, '.', 0)[0], DnsDomain = strcat_array(array_slice(split(DeviceName, '.'), 1, -1), '.'), FileHashAlgorithm = "SHA256"
   spl: []
-  esql: []
+  esql:
+    - name: 80aa6cca-b343-457b-877e-5877cd71a1f8 — Azure AD Graph Potential
+        Enumeration (ROADrecon)
+      description: "(ESQL) Detects an Azure AD Graph (graph.windows.net) burst from a
+        user-agent identifying as \"aiohttp\" (the default HTTP library used by
+        ROADrecon's \"gather\" command) where a single calling identity issues
+        many requests in a short window. ROADrecon walks every interesting
+        directory object type via aiohttp, producing a large volume of requests
+        from one user / source IP / UA triple... (Source: Elastic's official
+        detection-rules repository (Elastic License v2).)"
+      query: >-
+        from logs-azure.aadgraphactivitylogs-* metadata _id, _version, _index
+
+
+        | where data_stream.dataset == "azure.aadgraphactivitylogs"
+          and to_lower(user_agent.original) like "*aiohttp*"
+
+        | eval Esql.target_endpoints = case(
+            url.path like "*/eligibleRoleAssignments*", "eligibleRoleAssignments",
+            url.path like "*/roleAssignments*",         "roleAssignments",
+            url.path like "*/users*",                   "users",
+            url.path like "*/groups*",                  "groups",
+            url.path like "*/servicePrincipals*",       "servicePrincipals",
+            url.path like "*/applications*",            "applications",
+            url.path like "*/devices*",                 "devices",
+            url.path like "*/directoryRoles*",          "directoryRoles",
+            url.path like "*/roleDefinitions*",         "roleDefinitions",
+            url.path like "*/administrativeUnits*",     "administrativeUnits",
+            url.path like "*/contacts*",                "contacts",
+            url.path like "*/oauth2PermissionGrants*",  "oauth2PermissionGrants",
+            url.path like "*/authorizationPolicy*",     "authorizationPolicy",
+            url.path like "*/settings*",                "settings",
+            url.path like "*/policies*",                "policies",
+            url.path like "*/tenantDetails*",           "tenantDetails",
+            "other"
+          )
+        | where Esql.target_endpoints != "other"
+
+
+        | eval Esql.time_window = date_trunc(1 minutes, @timestamp)
+
+
+        | stats
+            Esql.request_count                = count(*),
+            Esql.distinct_endpoints           = count_distinct(Esql.target_endpoints),
+            Esql.api_versions                 = values(azure.aadgraphactivitylogs.properties.api_version),
+            Esql.app_ids                      = values(azure.aadgraphactivitylogs.properties.app_id),
+            Esql.user_agent                   = values(user_agent.original),
+            Esql.http_methods                 = values(http.request.method),
+            Esql.status_codes                 = values(http.response.status_code),
+            Esql.source_ips                   = values(source.ip),
+            Esql.source_asn_orgs              = values(source.`as`.organization.name),
+            Esql.source_countries             = values(source.geo.country_name),
+            Esql.actor_types                  = values(azure.aadgraphactivitylogs.properties.actor_type),
+            Esql.client_auth_methods          = values(azure.aadgraphactivitylogs.properties.client_auth_method),
+            Esql.session_ids                  = values(azure.aadgraphactivitylogs.properties.session_id),
+            Esql.sign_in_activity_ids         = values(azure.aadgraphactivitylogs.properties.sign_in_activity_id),
+            Esql.scopes                       = values(azure.aadgraphactivitylogs.properties.scopes),
+            Esql.first_seen                   = min(@timestamp),
+            Esql.last_seen                    = max(@timestamp)
+          by
+            user.id,
+            azure.tenant_id,
+            Esql.time_window
+
+        | where Esql.distinct_endpoints >= 5
+
+
+        | keep
+            user.id,
+            azure.tenant_id,
+            Esql.*
+    - name: 3aec394d-ed2a-4f3e-8ed3-4a2adea39f05 — Azure AD Graph Access with
+        Suspicious User-Agent
+      description: "(ESQL) Identifies Azure AD Graph (graph.windows.net) requests
+        originating from user-agent strings associated with offensive tooling,
+        scripting libraries, or generic HTTP clients. First-party Microsoft
+        components calling AAD Graph identify with specific user agents such as
+        \"Microsoft Azure Graph Client Library\", \"Microsoft ADO.NET Data
+        Services\", or \"Microsoft.OData.Client\"... (Source: Elastic's official
+        detection-rules repository (Elastic License v2).)"
+      query: |-
+        from logs-azure.aadgraphactivitylogs-* metadata _id, _version, _index
+
+        | where data_stream.dataset == "azure.aadgraphactivitylogs"
+            and azure.aadgraphactivitylogs.properties.actor_type == "User"
+            and user_agent.original is not null
+        | eval Esql.ua_lower = to_lower(user_agent.original)
+        | where Esql.ua_lower like "*fasthttp*"
+            or Esql.ua_lower like "*aiohttp*"
+            or Esql.ua_lower like "*hound*"
+            or Esql.ua_lower like "*aadinternals*"
+            or Esql.ua_lower like "*go-http-client*"
+            or Esql.ua_lower like "python*"
+            or Esql.ua_lower like "*curl/*"
+            or Esql.ua_lower like "*okhttp*"
+            or Esql.ua_lower like "*axios*"
+            or Esql.ua_lower like "*node-fetch*"
+            or Esql.ua_lower like "*go-resty*"
+            or Esql.ua_lower like "*bav2ropc*"
+            or Esql.ua_lower like "*undici*"
+        | keep
+            _id,
+            _version,
+            _index,
+            @timestamp,
+            user.id,
+            source.ip,
+            source.as.organization.name,
+            user_agent.original,
+            azure.aadgraphactivitylogs.properties.app_id,
+            azure.aadgraphactivitylogs.properties.api_version,
+            url.path,
+            http.response.status_code,
+            azure.tenant_id,
+            Esql.ua_lower
 automation:
   safe:
     - Add recommendation as Sentinel incident comment.
@@ -92,8 +298,10 @@ automation:
     - Contain or disable the affected host/account.
     - Any change to production configuration.
 escalation_criteria:
-  - Account Discovery activity observed on a privileged account or critical system.
-  - Activity follows or precedes other suspicious behaviour in the same investigation.
+  - Account Discovery activity observed on a privileged account or critical
+    system.
+  - Activity follows or precedes other suspicious behaviour in the same
+    investigation.
   - Automated triage cannot confidently rule out malicious intent.
 false_positive_considerations:
   - Legitimate administrative or maintenance activity matching this pattern.

@@ -1,6 +1,6 @@
 technique_id: T1008
 name: Fallback Channels
-priority: medium
+priority: high
 status: draft
 version: 0.1.0
 last_reviewed: 2026-07-23
@@ -12,31 +12,48 @@ platforms:
   - Linux
   - macOS
   - Windows
-summary: Adversaries may use fallback or alternate communication channels if the primary channel is compromised or inaccessible in order to maintain reliable command and control and to avoid data transfer thresholds.
-soc_recommendation: "Investigate Fallback Channels activity in the context of Command and Control: confirm scope, affected host/identity, and whether it matches expected administrative behaviour before deciding this is benign."
+summary: Adversaries may use fallback or alternate communication channels if the
+  primary channel is compromised or inaccessible in order to maintain reliable
+  command and control and to avoid data transfer thresholds.
+soc_recommendation: "Investigate Fallback Channels activity in the context of
+  Command and Control: confirm scope, affected host/identity, and whether it
+  matches expected administrative behaviour before deciding this is benign."
 d3fend_mappings:
   - id: D3-UGLPA
     name: User Geolocation Logon Pattern Analysis
     relationship: detect
-    practical_action: Monitor for User Geolocation Logon Pattern Analysis indicators relevant to this technique.
+    practical_action: Monitor for User Geolocation Logon Pattern Analysis indicators
+      relevant to this technique.
     tooling:
       - Defender for Endpoint
   - id: D3-NTF
     name: Network Traffic Filtering
     relationship: isolate
-    practical_action: Apply Network Traffic Filtering to contain the blast radius once this technique is observed.
+    practical_action: Apply Network Traffic Filtering to contain the blast radius
+      once this technique is observed.
     tooling:
       - Sentinel
       - Defender for Endpoint
 investigation_steps:
   microsoft:
-    - Review Defender for Endpoint / Defender XDR alerts and timeline for the affected host or identity.
-    - Check Sentinel analytics rules and incidents correlated with this technique.
-    - Review Entra ID sign-in and audit logs if the technique involves an identity or cloud resource.
+    - Review Defender for Endpoint / Defender XDR alerts and timeline for the
+      affected host or identity.
+    - Check Sentinel analytics rules and incidents correlated with this
+      technique.
+    - Review Entra ID sign-in and audit logs if the technique involves an
+      identity or cloud resource.
   generic:
-    - Confirm whether the observed fallback channels activity matches expected administrative or application behaviour.
-    - Identify the host, account, or resource where the activity occurred and its business criticality.
-    - Check for related alerts before and after this activity to reconstruct the broader intrusion timeline.
+    - Confirm whether the observed fallback channels activity matches expected
+      administrative or application behaviour.
+    - Identify the host, account, or resource where the activity occurred and
+      its business criticality.
+    - Check for related alerts before and after this activity to reconstruct the
+      broader intrusion timeline.
+    - "Real detection reference: \"Contrast ADR - Exploited Attack Event\" --
+      Detects successful exploitation of security vulnerabilities across all
+      environments as identified by Contrast ADR. This rule captures confirmed
+      exploited attacks that bypassed application security controls and require
+      security team investigation.'"
 evidence_to_collect:
   - Host or resource affected
   - Account or identity involved
@@ -50,7 +67,8 @@ response_actions:
     automation_safe: false
     approval_required: true
     tool: Defender for Endpoint / Entra ID
-    notes: Requires approval -- confirm malicious intent before isolating a host or disabling an account.
+    notes: Requires approval -- confirm malicious intent before isolating a host or
+      disabling an account.
   - name: Collect and preserve evidence
     category: Investigation
     risk: Low
@@ -60,12 +78,46 @@ response_actions:
     notes: Safe -- read-only evidence collection.
 queries:
   kql:
-    - name: Starting point for T1008
-      description: Generic starting query -- tune to the specific data source relevant to this technique.
+    - name: ae4f67a6-0713-4a26-ae61-284e67b408c1 — Contrast ADR - Exploited Attack
+        Event
+      description: "Detects successful exploitation of security vulnerabilities across
+        all environments as identified by Contrast ADR. This rule captures
+        confirmed exploited attacks that bypassed application security controls
+        and require security team investigation.' (Source: Microsoft's official
+        Azure-Sentinel Detections (MIT licensed).)"
       query: |-
-        DeviceEvents
-        | where TimeGenerated > ago(24h)
-        | where ActionType has "<tune to T1008>"
+        ContrastADRAttackEvents_CL
+        | where result =~ "exploited"
+    - name: 31417149-f3a2-4db4-9e5f-85e0a464f6a1 — Contrast ADR - Exploited Attack in
+        Production
+      description: "Detects successful exploitation of security vulnerabilities in
+        production environments as identified by Contrast ADR. This rule
+        triggers on confirmed exploited attacks in production systems, requiring
+        immediate incident response and remediation.' (Source: Microsoft's
+        official Azure-Sentinel Detections (MIT licensed).)"
+      query: |-
+        ContrastADRAttackEvents_CL
+        | where result =~ "exploited" and environment =~ "production"
+    - name: 1aac7737-d52f-483d-b225-6a27c1b29a9e — Contrast ADR - DLP SQL Injection
+        Correlation
+      description: "Detects successful SQL injection attacks identified by Contrast
+        ADR and correlates them with WAF/DLP logs. This rule identifies critical
+        database security breaches that have bypassed initial defenses and may
+        result in data exfiltration or unauthorized database access.' (Source:
+        Microsoft's official Azure-Sentinel Detections (MIT licensed).)"
+      query: >-
+        ContrastADRAttackEvents_CL
+
+        | where result =~ "EXPLOITED" and rule =~ "SQL-INJECTION"
+
+        | project-rename hostname = host_hostname
+
+        //please add your DLP logs table in place of ContrastWAFLogs_CL and
+        hostname colomun in place of hostname below and uncomment the queries
+        below
+
+        //| join kind= inner (ContrastWAFLogs_CL | where TimeGenerated >=
+        ago(5m)) on hostname
   spl: []
   esql: []
 automation:
@@ -77,8 +129,10 @@ automation:
     - Contain or disable the affected host/account.
     - Any change to production configuration.
 escalation_criteria:
-  - Fallback Channels activity observed on a privileged account or critical system.
-  - Activity follows or precedes other suspicious behaviour in the same investigation.
+  - Fallback Channels activity observed on a privileged account or critical
+    system.
+  - Activity follows or precedes other suspicious behaviour in the same
+    investigation.
   - Automated triage cannot confidently rule out malicious intent.
 false_positive_considerations:
   - Legitimate administrative or maintenance activity matching this pattern.

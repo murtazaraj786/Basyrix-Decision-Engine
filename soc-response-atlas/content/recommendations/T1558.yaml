@@ -1,6 +1,6 @@
 technique_id: T1558
 name: Steal or Forge Kerberos Tickets
-priority: medium
+priority: high
 status: draft
 version: 0.1.0
 last_reviewed: 2026-07-23
@@ -11,43 +11,65 @@ platforms:
   - Linux
   - macOS
   - Windows
-summary: "Adversaries may attempt to subvert Kerberos authentication by stealing or forging Kerberos tickets to enable [Pass the Ticket](https://attack.mitre.org/techniques/T1550/003). Kerberos is an authentication protocol widely used in modern Windows domain environments. In Kerberos environments, referred to as “realms”, there are three basic participants: client, service, and Key Distribution Center (KDC)..."
-soc_recommendation: "Investigate Steal or Forge Kerberos Tickets activity in the context of Credential Access: confirm scope, affected host/identity, and whether it matches expected administrative behaviour before deciding this is benign."
+summary: "Adversaries may attempt to subvert Kerberos authentication by stealing
+  or forging Kerberos tickets to enable [Pass the
+  Ticket](https://attack.mitre.org/techniques/T1550/003). Kerberos is an
+  authentication protocol widely used in modern Windows domain environments. In
+  Kerberos environments, referred to as “realms”, there are three basic
+  participants: client, service, and Key Distribution Center (KDC)..."
+soc_recommendation: "Investigate Steal or Forge Kerberos Tickets activity in the
+  context of Credential Access: confirm scope, affected host/identity, and
+  whether it matches expected administrative behaviour before deciding this is
+  benign."
 d3fend_mappings:
   - id: D3-UGLPA
     name: User Geolocation Logon Pattern Analysis
     relationship: detect
-    practical_action: Monitor for User Geolocation Logon Pattern Analysis indicators relevant to this technique.
+    practical_action: Monitor for User Geolocation Logon Pattern Analysis indicators
+      relevant to this technique.
     tooling:
       - Defender for Endpoint
   - id: D3-CH
     name: Credential Hardening
     relationship: harden
-    practical_action: Apply Credential Hardening to reduce this technique's viability before an incident occurs.
+    practical_action: Apply Credential Hardening to reduce this technique's
+      viability before an incident occurs.
     tooling:
       - Entra ID
   - id: D3-CR
     name: Credential Revocation
     relationship: evict
-    practical_action: Use Credential Revocation to remove the adversary's foothold once this technique is confirmed.
+    practical_action: Use Credential Revocation to remove the adversary's foothold
+      once this technique is confirmed.
     tooling:
       - Entra ID
   - id: D3-NTF
     name: Network Traffic Filtering
     relationship: isolate
-    practical_action: Apply Network Traffic Filtering to contain the blast radius once this technique is observed.
+    practical_action: Apply Network Traffic Filtering to contain the blast radius
+      once this technique is observed.
     tooling:
       - Sentinel
       - Defender for Endpoint
 investigation_steps:
   microsoft:
-    - Review Defender for Endpoint / Defender XDR alerts and timeline for the affected host or identity.
-    - Check Sentinel analytics rules and incidents correlated with this technique.
-    - Review Entra ID sign-in and audit logs if the technique involves an identity or cloud resource.
+    - Review Defender for Endpoint / Defender XDR alerts and timeline for the
+      affected host or identity.
+    - Check Sentinel analytics rules and incidents correlated with this
+      technique.
+    - Review Entra ID sign-in and audit logs if the technique involves an
+      identity or cloud resource.
   generic:
-    - Confirm whether the observed steal or forge kerberos tickets activity matches expected administrative or application behaviour.
-    - Identify the host, account, or resource where the activity occurred and its business criticality.
-    - Check for related alerts before and after this activity to reconstruct the broader intrusion timeline.
+    - Confirm whether the observed steal or forge kerberos tickets activity
+      matches expected administrative or application behaviour.
+    - Identify the host, account, or resource where the activity occurred and
+      its business criticality.
+    - Check for related alerts before and after this activity to reconstruct the
+      broader intrusion timeline.
+    - 'Real detection reference: "Kerberoasting - Abnormal RC4 Service Ticket
+      Requests" -- Flags an account requesting an unusually high number of
+      Kerberos service tickets using weak RC4 encryption, a hallmark of
+      Kerberoasting.'
 evidence_to_collect:
   - Host or resource affected
   - Account or identity involved
@@ -61,7 +83,8 @@ response_actions:
     automation_safe: false
     approval_required: true
     tool: Defender for Endpoint / Entra ID
-    notes: Requires approval -- confirm malicious intent before isolating a host or disabling an account.
+    notes: Requires approval -- confirm malicious intent before isolating a host or
+      disabling an account.
   - name: Collect and preserve evidence
     category: Investigation
     risk: Low
@@ -71,14 +94,100 @@ response_actions:
     notes: Safe -- read-only evidence collection.
 queries:
   kql:
-    - name: Starting point for T1558
-      description: Generic starting query -- tune to the specific data source relevant to this technique.
-      query: |-
-        DeviceEvents
-        | where TimeGenerated > ago(24h)
-        | where ActionType has "<tune to T1558>"
+    - name: GEN-CA-002 — Kerberoasting - Abnormal RC4 Service Ticket Requests
+      description: "Flags an account requesting an unusually high number of Kerberos
+        service tickets using weak RC4 encryption, a hallmark of Kerberoasting.
+        (Source: Bell Integration baseline detection library, mapped via
+        sub-technique T1558.003.)"
+      query: >-
+        let lookback = 1d;
+
+        let ticketThreshold = 10;
+
+        SecurityEvent
+
+        | where TimeGenerated >= ago(lookback)
+
+        | where EventID == 4769
+
+        | where TicketEncryptionType == "0x17"
+
+        | where ServiceName !endswith "$"
+
+        | where AccountType == "User"
+
+        | summarize
+            StartTime = min(TimeGenerated),
+            EndTime = max(TimeGenerated),
+            TicketRequestCount = count(),
+            DistinctServices = dcount(ServiceName),
+            Services = make_set(ServiceName, 50)
+            by TargetUserName, IpAddress
+        | where TicketRequestCount >= ticketThreshold and DistinctServices >= 3
+
+        | project StartTime, EndTime, TargetUserName, IpAddress,
+        TicketRequestCount, DistinctServices, Services
+
+        | extend timestamp = StartTime, AccountCustomEntity = TargetUserName,
+        IPCustomEntity = IpAddress
+
+        | order by TicketRequestCount desc
+    - name: 21ab3f52-6d79-47e3-97f8-ad65f2cb29fb — Alsid Golden Ticket
+      description: "Searches for Golden Ticket attacks' (Source: Microsoft's official
+        Azure-Sentinel Detections (MIT licensed), mapped via sub-technique
+        T1558.001.)"
+      query: >-
+        afad_parser
+
+        | where MessageType == 2 and Codename == "Golden Ticket"
+
+        | extend HostName = tostring(split(Host, '.', 0)[0]), DnsDomain =
+        tostring(strcat_array(array_slice(split(Host, '.'), 1, -1), '.'))
+    - name: 2a3b4c5d-6e7f-4a0b-8c1d-2e3f4a5b6c12 — Pathlock TDnR - Kerberos Keytab
+        Changes
+      description: "Detects changes to Kerberos keytab configuration in SAP, forwarded
+        by Pathlock Threat Detection and Response. Modifications to Kerberos
+        settings may indicate credential theft, SSO bypass attempts, or
+        persistent access mechanisms leveraging Kerberos delegation. (Source:
+        Microsoft's official Azure-Sentinel Detections (MIT licensed).)"
+      query: >-
+        Pathlock_TDnR_CL
+
+        | where DataSource == "CHANGEDOC_KERBEROS"
+
+        | project TimeGenerated, Sysid, DataSource, Eventid, Instance, Hostname,
+        Bname,
+                  Tcode, Report, Area, Subid, SrcIp, DestIp, AffectedUser, LogLine,
+                  MsgType, MsgId, MsgNo, MessageV1, MessageV2, MessageV3, MessageV4, CentralTs
   spl: []
-  esql: []
+  esql:
+    - name: ad88231f-e2ab-491c-8fc6-64746da26cfe — Kerberos Cached Credentials Dumping
+      description: "(EQL) Identifies the use of the Kerberos credential cache (kcc)
+        utility to dump locally cached Kerberos tickets. Adversaries may attempt
+        to dump credential material in the form of tickets that can be leveraged
+        for lateral movement. (Source: Elastic's official detection-rules
+        repository (Elastic License v2).)"
+      query: >-
+        process where host.os.type == "macos" and event.type in ("start",
+        "process_started") and
+          process.name == "kcc" and
+          process.args like~ "copy_cred_cache"
+    - name: 16904215-2c95-4ac8-bf5c-12354e047192 — Potential Kerberos Attack via
+        Bifrost
+      description: "(EQL) Identifies use of Bifrost, a known macOS Kerberos pentesting
+        tool, which can be used to dump cached Kerberos tickets or attempt
+        unauthorized authentication techniques such as pass-the-ticket/hash and
+        kerberoasting. (Source: Elastic's official detection-rules repository
+        (Elastic License v2).)"
+      query: >-
+        process where host.os.type == "macos" and event.type in ("start",
+        "process_started") and
+         process.args like~ "-action" and
+         (
+          process.args like~ ("-kerberoast", "askhash", "asktgs", "asktgt", "s4u") or
+          (process.args like~ "-ticket" and process.args like~ "ptt") or
+          (process.args like~ "dump" and process.args in~ ("tickets", "keytab"))
+         )
 automation:
   safe:
     - Add recommendation as Sentinel incident comment.
@@ -88,8 +197,10 @@ automation:
     - Contain or disable the affected host/account.
     - Any change to production configuration.
 escalation_criteria:
-  - Steal or Forge Kerberos Tickets activity observed on a privileged account or critical system.
-  - Activity follows or precedes other suspicious behaviour in the same investigation.
+  - Steal or Forge Kerberos Tickets activity observed on a privileged account or
+    critical system.
+  - Activity follows or precedes other suspicious behaviour in the same
+    investigation.
   - Automated triage cannot confidently rule out malicious intent.
 false_positive_considerations:
   - Legitimate administrative or maintenance activity matching this pattern.

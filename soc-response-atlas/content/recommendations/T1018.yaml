@@ -1,6 +1,6 @@
 technique_id: T1018
 name: Remote System Discovery
-priority: medium
+priority: high
 status: draft
 version: 0.1.0
 last_reviewed: 2026-07-23
@@ -13,8 +13,12 @@ platforms:
   - macOS
   - Network Devices
   - Windows
-summary: Adversaries may attempt to get a listing of other systems by IP address, hostname, or other logical identifier on a network that may be used for Lateral Movement from the current system...
-soc_recommendation: "Investigate Remote System Discovery activity in the context of Discovery: confirm scope, affected host/identity, and whether it matches expected administrative behaviour before deciding this is benign."
+summary: Adversaries may attempt to get a listing of other systems by IP
+  address, hostname, or other logical identifier on a network that may be used
+  for Lateral Movement from the current system...
+soc_recommendation: "Investigate Remote System Discovery activity in the context
+  of Discovery: confirm scope, affected host/identity, and whether it matches
+  expected administrative behaviour before deciding this is benign."
 d3fend_mappings:
   - id: D3-SCA
     name: System Call Analysis
@@ -25,30 +29,45 @@ d3fend_mappings:
   - id: D3-FE
     name: File Encryption
     relationship: harden
-    practical_action: Apply File Encryption to reduce this technique's viability before an incident occurs.
+    practical_action: Apply File Encryption to reduce this technique's viability
+      before an incident occurs.
     tooling:
       - Defender for Endpoint
   - id: D3-FEV
     name: File Eviction
     relationship: evict
-    practical_action: Use File Eviction to remove the adversary's foothold once this technique is confirmed.
+    practical_action: Use File Eviction to remove the adversary's foothold once this
+      technique is confirmed.
     tooling:
       - Defender for Endpoint
   - id: D3-SCF
     name: System Call Filtering
     relationship: isolate
-    practical_action: Apply System Call Filtering to contain the blast radius once this technique is observed.
+    practical_action: Apply System Call Filtering to contain the blast radius once
+      this technique is observed.
     tooling:
       - Defender for Endpoint
 investigation_steps:
   microsoft:
-    - Review Defender for Endpoint / Defender XDR alerts and timeline for the affected host or identity.
-    - Check Sentinel analytics rules and incidents correlated with this technique.
-    - Review Entra ID sign-in and audit logs if the technique involves an identity or cloud resource.
+    - Review Defender for Endpoint / Defender XDR alerts and timeline for the
+      affected host or identity.
+    - Check Sentinel analytics rules and incidents correlated with this
+      technique.
+    - Review Entra ID sign-in and audit logs if the technique involves an
+      identity or cloud resource.
   generic:
-    - Confirm whether the observed remote system discovery activity matches expected administrative or application behaviour.
-    - Identify the host, account, or resource where the activity occurred and its business criticality.
-    - Check for related alerts before and after this activity to reconstruct the broader intrusion timeline.
+    - Confirm whether the observed remote system discovery activity matches
+      expected administrative or application behaviour.
+    - Identify the host, account, or resource where the activity occurred and
+      its business criticality.
+    - Check for related alerts before and after this activity to reconstruct the
+      broader intrusion timeline.
+    - "Real detection reference: \"Probable AdFind Recon Tool Usage (Normalized
+      Process Events)\" -- Identifies the host and account that executed AdFind
+      by hash and filename in addition to common and unique flags that are used
+      by many threat actors in discovery. To use this analytics rule, make sure
+      you have deployed the [ASIM normalization
+      parsers](https://aka.ms/ASimProcessEvent)'"
 evidence_to_collect:
   - Host or resource affected
   - Account or identity involved
@@ -62,7 +81,8 @@ response_actions:
     automation_safe: false
     approval_required: true
     tool: Defender for Endpoint / Entra ID
-    notes: Requires approval -- confirm malicious intent before isolating a host or disabling an account.
+    notes: Requires approval -- confirm malicious intent before isolating a host or
+      disabling an account.
   - name: Collect and preserve evidence
     category: Investigation
     risk: Low
@@ -72,14 +92,148 @@ response_actions:
     notes: Safe -- read-only evidence collection.
 queries:
   kql:
-    - name: Starting point for T1018
-      description: Generic starting query -- tune to the specific data source relevant to this technique.
+    - name: 45076281-35ae-45e0-b443-c32aa0baf965 — Probable AdFind Recon Tool Usage
+        (Normalized Process Events)
+      description: "Identifies the host and account that executed AdFind by hash and
+        filename in addition to common and unique flags that are used by many
+        threat actors in discovery. To use this analytics rule, make sure you
+        have deployed the [ASIM normalization
+        parsers](https://aka.ms/ASimProcessEvent)' (Source: Microsoft's official
+        Azure-Sentinel Detections (MIT licensed).)"
       query: |-
-        DeviceEvents
-        | where TimeGenerated > ago(24h)
-        | where ActionType has "<tune to T1018>"
+        let args = dynamic(["objectcategory","domainlist","dcmodes","adinfo","trustdmp","computers_pwdnotreqd","Domain Admins", "objectcategory=person", "objectcategory=computer", "objectcategory=*","dclist"]);
+        let parentProcesses = dynamic(["pwsh.exe","powershell.exe","cmd.exe"]);
+        imProcessCreate
+        //looks for execution from a shell
+        | where ActingProcessName has_any (parentProcesses)
+        | extend ActingProcessFileName = tostring(split(ActingProcessName, '\\')[-1])
+        | where ActingProcessFileName in~ (parentProcesses)
+        // main filter
+        | where Process hassuffix "AdFind.exe" or TargetProcessSHA256 == "c92c158d7c37fea795114fa6491fe5f145ad2f8c08776b18ae79db811e8e36a3"
+        // AdFind common Flags to check for from various threat actor TTPs
+        or CommandLine has_any (args)
+        | extend AlgorithmType = "SHA256"
+        | extend AccountName = tostring(split(User, @'\')[1]), AccountNTDomain = tostring(split(User, @'\')[0])
+        | extend HostName = tostring(split(Dvc, ".")[0]), DomainIndex = toint(indexof(Dvc, '.'))
+        | extend HostNameDomain = iff(DomainIndex != -1, substring(Dvc, DomainIndex + 1), Dvc)
+        | project-away DomainIndex
+    - name: c63ae777-d5e0-4113-8c9a-c2c9d3d09fcd — Probable AdFind Recon Tool Usage
+      description: "This query identifies the host and account that executed AdFind,
+        by hash and filename, in addition to the flags commonly utilized by
+        various threat actors during the reconnaissance phase.' (Source:
+        Microsoft's official Azure-Sentinel Detections (MIT licensed).)"
+      query: |-
+        let args = dynamic(["objectcategory","domainlist","dcmodes","adinfo","trustdmp","computers_pwdnotreqd","Domain Admins", "objectcategory=person", "objectcategory=computer", "objectcategory=*","dclist"]);
+        let parentProcesses = dynamic(["pwsh.exe","powershell.exe","cmd.exe"]);
+        DeviceProcessEvents
+        //looks for execution from a shell
+        | where InitiatingProcessFileName in~ (parentProcesses)
+        // main filter
+        | where FileName =~ "AdFind.exe" or SHA256 == "c92c158d7c37fea795114fa6491fe5f145ad2f8c08776b18ae79db811e8e36a3"
+           // AdFind common Flags to check for from various threat actor TTPs
+            or ProcessCommandLine has_any (args)
+        | extend HostName = split(DeviceName, '.', 0)[0], DnsDomain = strcat_array(array_slice(split(DeviceName, '.'), 1, -1), '.'), FileHashAlgorithm = "SHA256"
+    - name: 3b22ac47-e02c-4599-a37a-57f965de17be — Claroty - Policy violation
+      description: "Detects Claroty policy violation events from ClarotyEvent when
+        EventOriginalType or EventType contains 'Policy Violation'. Use this
+        rule to identify policy enforcement events that may indicate
+        unauthorized discovery or prohibited network activity. This rule expects
+        ClarotyEvent data to be available in the workspace.' (Source:
+        Microsoft's official Azure-Sentinel Detections (MIT licensed).)"
+      query: >-
+        ClarotyEvent
+          | where EventOriginalType has 'Policy Violation' or EventType has 'Policy Violation'
+          | project TimeGenerated, DstIpAddr, EventOriginalType, EventType
+          | extend IPCustomEntity = DstIpAddr
   spl: []
-  esql: []
+  esql:
+    - name: 860f2a03-a1cf-48d6-a674-c6d62ae608a1 — Potential Subnet Scanning Activity
+        from Compromised Host
+      description: "(ESQL) This rule detects potential subnet scanning activity from a
+        compromised host. Subnet scanning is a common reconnaissance technique
+        used by attackers to identify live hosts within a network range. A
+        compromised host may exhibit subnet scanning behavior when an attacker
+        is attempting to map out the network topology, identify vulnerable
+        hosts, or prepare for further exploitation... (Source: Elastic's
+        official detection-rules repository (Elastic License v2).)"
+      query: >-
+        from logs-endpoint.events.network-* metadata _id, _index, _version
+
+        | mv_expand event.action
+
+        | where
+            host.os.type == "linux" and
+            event.type == "start" and
+            event.action == "connection_attempted" and
+            not (
+              process.executable in ("/usr/local/bin/prometheus", "/app/extra/chrome", "/usr/lib/virtualbox/VBoxHeadless", "/usr/bin/prometheus") or
+              process.executable like "/usr/local/prometheus/*/prometheus" or
+              process.executable like "/usr/share/elastic-agent/*" or
+              process.executable like "/var/lib/docker/overlay*connectord" or
+              process.executable like "/opt/rumble/bin/rumble-agent*" or
+              process.executable like "/opt/gitlab/*" or
+              process.executable like "/opt/google/chrome/chrome*" or
+              process.executable like "/snap/firefox/*/firefox" or
+              process.executable like "/var/lib/docker/overlay2/*/qbittorrent-nox"
+            )
+        | keep
+            @timestamp,
+            _id,
+            _index,
+            _version,
+            host.os.type,
+            event.type,
+            event.action,
+            process.executable,
+            destination.ip,
+            agent.id,
+            host.name,
+            data_stream.dataset,
+            data_stream.namespace
+
+        | stats
+            Esql.event_count = count(),
+            Esql.destination_ip_count_distinct = count_distinct(destination.ip),
+            Esql.agent_id_count_distinct = count_distinct(agent.id),
+            Esql.host_name_values = values(host.name),
+            Esql.agent_id_values = values(agent.id),
+            Esql.data_stream_dataset_values = values(data_stream.dataset),
+            Esql.data_stream_namespace_values = values(data_stream.namespace)
+          by process.executable
+
+        | where
+            Esql.agent_id_count_distinct == 1 and
+            Esql.destination_ip_count_distinct > 250
+        | sort Esql.event_count asc
+
+
+        // Extract unique values to ECS fields for alerts exclusion
+
+        | eval agent.id = mv_min(Esql.agent_id_values),
+               host.name = mv_min(Esql.host_name_values)
+
+        | keep agent.id, host.name, process.executable, Esql.*
+    - name: 9c951837-7d13-4b0c-be7a-f346623c8795 — Potential Enumeration via Active
+        Directory Web Service
+      description: "(EQL) Identifies processes loading Active Directory related
+        modules followed by a network connection to the ADWS dedicated TCP port.
+        Adversaries may abuse the ADWS Windows service that allows Active
+        Directory to be queried via this web service. (Source: Elastic's
+        official detection-rules repository (Elastic License v2).)"
+      query: >-
+        sequence by process.entity_id with maxspan=3m
+         [library where host.os.type == "windows" and
+          dll.name : ("System.DirectoryServices*.dll", "System.IdentityModel*.dll") and
+          not user.id in ("S-1-5-18", "S-1-5-19", "S-1-5-20") and
+          not process.executable :
+                        ("?:\\windows\\system32\\dsac.exe",
+                         "?:\\program files\\powershell\\?\\pwsh.exe",
+                         "?:\\windows\\system32\\windowspowershell\\*.exe",
+                         "?:\\windows\\syswow64\\windowspowershell\\*.exe",
+                         "?:\\program files\\microsoft monitoring agent\\*.exe",
+                         "?:\\windows\\adws\\microsoft.activedirectory.webservices.exe")]
+         [network where host.os.type == "windows" and destination.port == 9389 and source.port >= 49152 and
+          network.direction == "egress" and network.transport == "tcp" and not cidrmatch(destination.ip, "127.0.0.0/8", "::1/128")]
 automation:
   safe:
     - Add recommendation as Sentinel incident comment.
@@ -89,8 +243,10 @@ automation:
     - Contain or disable the affected host/account.
     - Any change to production configuration.
 escalation_criteria:
-  - Remote System Discovery activity observed on a privileged account or critical system.
-  - Activity follows or precedes other suspicious behaviour in the same investigation.
+  - Remote System Discovery activity observed on a privileged account or
+    critical system.
+  - Activity follows or precedes other suspicious behaviour in the same
+    investigation.
   - Automated triage cannot confidently rule out malicious intent.
 false_positive_considerations:
   - Legitimate administrative or maintenance activity matching this pattern.

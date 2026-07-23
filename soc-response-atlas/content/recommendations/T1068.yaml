@@ -1,6 +1,6 @@
 technique_id: T1068
 name: Exploitation for Privilege Escalation
-priority: medium
+priority: high
 status: draft
 version: 0.1.0
 last_reviewed: 2026-07-23
@@ -12,8 +12,15 @@ platforms:
   - Linux
   - macOS
   - Windows
-summary: Adversaries may exploit software vulnerabilities in an attempt to elevate privileges. Exploitation of a software vulnerability occurs when an adversary takes advantage of a programming error in a program, service, or within the operating system software or kernel itself to execute adversary-controlled code...
-soc_recommendation: "Investigate Exploitation for Privilege Escalation activity in the context of Privilege Escalation: confirm scope, affected host/identity, and whether it matches expected administrative behaviour before deciding this is benign."
+summary: Adversaries may exploit software vulnerabilities in an attempt to
+  elevate privileges. Exploitation of a software vulnerability occurs when an
+  adversary takes advantage of a programming error in a program, service, or
+  within the operating system software or kernel itself to execute
+  adversary-controlled code...
+soc_recommendation: "Investigate Exploitation for Privilege Escalation activity
+  in the context of Privilege Escalation: confirm scope, affected host/identity,
+  and whether it matches expected administrative behaviour before deciding this
+  is benign."
 d3fend_mappings:
   - id: D3-MBT
     name: Memory Boundary Tracking
@@ -24,18 +31,28 @@ d3fend_mappings:
   - id: D3-PSEP
     name: Process Segment Execution Prevention
     relationship: harden
-    practical_action: Apply Process Segment Execution Prevention to reduce this technique's viability before an incident occurs.
+    practical_action: Apply Process Segment Execution Prevention to reduce this
+      technique's viability before an incident occurs.
     tooling:
       - Defender for Endpoint
 investigation_steps:
   microsoft:
-    - Review Defender for Endpoint / Defender XDR alerts and timeline for the affected host or identity.
-    - Check Sentinel analytics rules and incidents correlated with this technique.
-    - Review Entra ID sign-in and audit logs if the technique involves an identity or cloud resource.
+    - Review Defender for Endpoint / Defender XDR alerts and timeline for the
+      affected host or identity.
+    - Check Sentinel analytics rules and incidents correlated with this
+      technique.
+    - Review Entra ID sign-in and audit logs if the technique involves an
+      identity or cloud resource.
   generic:
-    - Confirm whether the observed exploitation for privilege escalation activity matches expected administrative or application behaviour.
-    - Identify the host, account, or resource where the activity occurred and its business criticality.
-    - Check for related alerts before and after this activity to reconstruct the broader intrusion timeline.
+    - Confirm whether the observed exploitation for privilege escalation
+      activity matches expected administrative or application behaviour.
+    - Identify the host, account, or resource where the activity occurred and
+      its business criticality.
+    - Check for related alerts before and after this activity to reconstruct the
+      broader intrusion timeline.
+    - 'Real detection reference: "Vulnerable Driver Load (BYOVD)" -- Flags
+      loading of kernel drivers known to be abused for
+      Bring-Your-Own-Vulnerable-Driver privilege escalation.'
 evidence_to_collect:
   - Host or resource affected
   - Account or identity involved
@@ -49,7 +66,8 @@ response_actions:
     automation_safe: false
     approval_required: true
     tool: Defender for Endpoint / Entra ID
-    notes: Requires approval -- confirm malicious intent before isolating a host or disabling an account.
+    notes: Requires approval -- confirm malicious intent before isolating a host or
+      disabling an account.
   - name: Collect and preserve evidence
     category: Investigation
     risk: Low
@@ -59,14 +77,108 @@ response_actions:
     notes: Safe -- read-only evidence collection.
 queries:
   kql:
-    - name: Starting point for T1068
-      description: Generic starting query -- tune to the specific data source relevant to this technique.
+    - name: GEN-PE-005 — Vulnerable Driver Load (BYOVD)
+      description: "Flags loading of kernel drivers known to be abused for
+        Bring-Your-Own-Vulnerable-Driver privilege escalation. (Source: Bell
+        Integration baseline detection library.)"
       query: |-
+        let KnownVulnerableDrivers = dynamic([
+            "gdrv.sys",
+            "rtcore64.sys",
+            "dbutil_2_3.sys",
+            "atillk64.sys",
+            "winring0x64.sys",
+            "asrdrv104.sys",
+            "kprocesshacker.sys",
+            "procexp152.sys",
+            "zamguard64.sys",
+            "viragt64.sys"
+        ]);
         DeviceEvents
-        | where TimeGenerated > ago(24h)
-        | where ActionType has "<tune to T1068>"
+        | where TimeGenerated >= ago(1d)
+        | where ActionType == "DriverLoad"
+        | extend DriverFileName = tostring(AdditionalFields.DriverFileName)
+        | where isnotempty(DriverFileName)
+        | where DriverFileName has_any (KnownVulnerableDrivers)
+        | project
+            TimeGenerated,
+            DeviceName,
+            DeviceId,
+            AccountName,
+            DriverFileName,
+            InitiatingProcessFileName,
+            InitiatingProcessCommandLine,
+            InitiatingProcessSHA256,
+            FolderPath,
+            SHA256
+        | extend timestamp = TimeGenerated,
+                 HostCustomEntity = DeviceName,
+                 AccountCustomEntity = AccountName
+        | order by TimeGenerated desc
+    - name: e0ae5f9e-865b-41f5-98bb-c04113888e85 — Unused IaaS Policy
+      description: "The policy detects 'IaaS policies' that no one in the account has
+        been using during the last X days. (Source: Microsoft's official
+        Azure-Sentinel Detections (MIT licensed).)"
+      query: >-
+        Authomize_v2_CL
+
+        | where ingestion_time() >= ago(30m)
+
+        | extend EventID = id_s, Policy = policy_name_s, Severity =
+        severity_s,Description = description_s,Recommendation =
+        recommendation_s,URL = url_s,Tactics = tactics_s
+
+        | where Policy has "Unused IaaS Policy"
+
+        | project  EventID, Policy, Severity, Description, Recommendation, URL,
+        Category, Tactics
+    - name: 90502ac9-19a2-41f0-ba81-e352de90b61b — CTERA Mass Permissions Changes
+        Detection Analytic
+      description: "This analytic rule detects and alerts when access denied
+        operations generated by the CTERA Edge Filer goes over a predefined
+        threshold (Source: Microsoft's official Azure-Sentinel Detections (MIT
+        licensed).)"
+      query: >-
+        Syslog
+          | where ProcessName == 'gw-audit'
+          | extend
+              TenantName = extract("\"vportal\":\"([^\"]*)\"", 1, SyslogMessage),
+              UserName = extract("user=([^|]*)", 1, SyslogMessage),
+              Operation = extract("op=([^|]*)", 1, SyslogMessage),
+              EdgeFiler = extract("\"client\":\"([^\"]*)\"", 1, SyslogMessage),
+              RootPath = extract("rootPath=([^|]*)", 1, SyslogMessage),
+              Share = extract("share=([^|]*)", 1, SyslogMessage),
+              LocalPath = extract("path=([^|]*)", 1, SyslogMessage),
+              Timestamp = todatetime(extract("\"@timestamp\":\"([^\"]*)\"", 1, SyslogMessage))
+          | where Operation in ('ACLAdded', 'ACLDeleted', 'ACLProtectionAdded','chown', 'setsd', 'ACLProtectionDeleted', 'ACEChanged', 'setdacl')
+          | summarize Count = count() by UserName, bin(Timestamp, 5m)
+          | where Count > 5000
   spl: []
-  esql: []
+  esql:
+    - name: eb3150eb-e9fb-4a64-a0fc-aa66cdd35632 — Telnet Authentication Bypass via
+        User Environment Variable
+      description: "(EQL) Identifies potential exploitation of a Telnet remote
+        authentication bypass vulnerability (CVE-2026-24061) in GNU Inetutils
+        telnetd. The vulnerability allows unauthenticated access by supplying a
+        crafted `-f <username>` value via the `USER` environment variable,
+        resulting in a login process spawned with elevated privileges. (Source:
+        Elastic's official detection-rules repository (Elastic License v2).)"
+      query: >-
+        sequence by host.id with maxspan=1s
+         [process where host.os.type == "linux" and event.type == "start" and event.action in ("process_started", "executed") and process.name in ("telnetd", "xinetd")] by process.pid
+         [process where host.os.type == "linux" and event.type == "start" and event.action in ("process_started", "executed") and process.name == "login" and process.args : "-*f*"] by process.parent.pid
+    - name: ab7795cc-0e0b-4f9d-a934-1f17a58f869a — Potential Telnet Authentication
+        Bypass (CVE-2026-24061)
+      description: "(EQL) Identifies potential exploitation of a Telnet remote
+        authentication bypass vulnerability (CVE-2026-24061) in GNU Inetutils
+        telnetd. The vulnerability allows unauthenticated access by supplying a
+        crafted `-f <username>` value via the `USER` environment variable,
+        resulting in a login process spawned with elevated privileges. (Source:
+        Elastic's official detection-rules repository (Elastic License v2).)"
+      query: >-
+        process where host.os.type == "linux" and event.type == "start" and
+          event.action in ("exec", "exec_event", "start", "ProcessRollup2", "executed") and
+          process.name == "login" and process.parent.name in ("telnetd", "xinetd") and process.args : "-*f*"
 automation:
   safe:
     - Add recommendation as Sentinel incident comment.
@@ -76,8 +188,10 @@ automation:
     - Contain or disable the affected host/account.
     - Any change to production configuration.
 escalation_criteria:
-  - Exploitation for Privilege Escalation activity observed on a privileged account or critical system.
-  - Activity follows or precedes other suspicious behaviour in the same investigation.
+  - Exploitation for Privilege Escalation activity observed on a privileged
+    account or critical system.
+  - Activity follows or precedes other suspicious behaviour in the same
+    investigation.
   - Automated triage cannot confidently rule out malicious intent.
 false_positive_considerations:
   - Legitimate administrative or maintenance activity matching this pattern.

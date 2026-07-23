@@ -1,6 +1,6 @@
 technique_id: T1529
 name: System Shutdown/Reboot
-priority: medium
+priority: high
 status: draft
 version: 0.1.0
 last_reviewed: 2026-07-23
@@ -13,8 +13,16 @@ platforms:
   - macOS
   - Network Devices
   - Windows
-summary: Adversaries may shutdown/reboot systems to interrupt access to, or aid in the destruction of, those systems. Operating systems may contain commands to initiate a shutdown/reboot of a machine or network device. In some cases, these commands may also be used to initiate a shutdown/reboot of a remote computer or network device via [Network Device CLI](https://attack.mitre.org/techniques/T1059/008) (e.g. <code>reload</code>)...
-soc_recommendation: "Investigate System Shutdown/Reboot activity in the context of Impact: confirm scope, affected host/identity, and whether it matches expected administrative behaviour before deciding this is benign."
+summary: Adversaries may shutdown/reboot systems to interrupt access to, or aid
+  in the destruction of, those systems. Operating systems may contain commands
+  to initiate a shutdown/reboot of a machine or network device. In some cases,
+  these commands may also be used to initiate a shutdown/reboot of a remote
+  computer or network device via [Network Device
+  CLI](https://attack.mitre.org/techniques/T1059/008) (e.g.
+  <code>reload</code>)...
+soc_recommendation: "Investigate System Shutdown/Reboot activity in the context
+  of Impact: confirm scope, affected host/identity, and whether it matches
+  expected administrative behaviour before deciding this is benign."
 d3fend_mappings:
   - id: D3-NTA
     name: Network Traffic Analysis
@@ -25,13 +33,21 @@ d3fend_mappings:
       - Defender for Endpoint
 investigation_steps:
   microsoft:
-    - Review Defender for Endpoint / Defender XDR alerts and timeline for the affected host or identity.
-    - Check Sentinel analytics rules and incidents correlated with this technique.
-    - Review Entra ID sign-in and audit logs if the technique involves an identity or cloud resource.
+    - Review Defender for Endpoint / Defender XDR alerts and timeline for the
+      affected host or identity.
+    - Check Sentinel analytics rules and incidents correlated with this
+      technique.
+    - Review Entra ID sign-in and audit logs if the technique involves an
+      identity or cloud resource.
   generic:
-    - Confirm whether the observed system shutdown/reboot activity matches expected administrative or application behaviour.
-    - Identify the host, account, or resource where the activity occurred and its business criticality.
-    - Check for related alerts before and after this activity to reconstruct the broader intrusion timeline.
+    - Confirm whether the observed system shutdown/reboot activity matches
+      expected administrative or application behaviour.
+    - Identify the host, account, or resource where the activity occurred and
+      its business criticality.
+    - Check for related alerts before and after this activity to reconstruct the
+      broader intrusion timeline.
+    - "Real detection reference: \"Claroty - Asset Down\" -- Triggers asset is
+      down.'"
 evidence_to_collect:
   - Host or resource affected
   - Account or identity involved
@@ -45,7 +61,8 @@ response_actions:
     automation_safe: false
     approval_required: true
     tool: Defender for Endpoint / Entra ID
-    notes: Requires approval -- confirm malicious intent before isolating a host or disabling an account.
+    notes: Requires approval -- confirm malicious intent before isolating a host or
+      disabling an account.
   - name: Collect and preserve evidence
     category: Investigation
     risk: Low
@@ -55,14 +72,62 @@ response_actions:
     notes: Safe -- read-only evidence collection.
 queries:
   kql:
-    - name: Starting point for T1529
-      description: Generic starting query -- tune to the specific data source relevant to this technique.
+    - name: fd6e3416-0421-4166-adb9-186e555a7008 — Claroty - Asset Down
+      description: "Triggers asset is down.' (Source: Microsoft's official
+        Azure-Sentinel Detections (MIT licensed).)"
       query: |-
-        DeviceEvents
-        | where TimeGenerated > ago(24h)
-        | where ActionType has "<tune to T1529>"
+        ClarotyEvent
+        | where EventOriginalType has 'Asset Down' or EventType has 'Asset Down'
+        | project TimeGenerated, DstIpAddr
+        | extend IPCustomEntity = DstIpAddr
+    - name: 9a8b4321-e2be-449b-8227-a78227441b2a — Claroty - Critical baseline
+        deviation
+      description: "Detects Claroty events where EventOriginalType or EventType
+        indicates a Baseline Deviation and EventSeverity is 5, which represents
+        a critical deviation from baseline that may indicate disruptive or
+        unauthorized activity. (Source: Microsoft's official Azure-Sentinel
+        Detections (MIT licensed).)"
+      query: >-
+        ClarotyEvent
+
+        | where EventOriginalType has 'Baseline Deviation' or EventType has
+        'Baseline Deviation'
+
+        | where EventSeverity == '5'
+
+        | project TimeGenerated, DstIpAddr
+
+        | extend IPCustomEntity = DstIpAddr
+    - name: 252e651d-d825-480c-bdeb-8b239354577d — OCI - Multiple instances terminated
+      description: "Detects when multiple instances were terminated.' (Source:
+        Microsoft's official Azure-Sentinel Detections (MIT licensed).)"
+      query: |-
+        let threshold = 5;
+        OCILogs
+        | where data_eventName_s =~ 'TerminateInstance'
+        | summarize count() by SrcIpAddr, bin(TimeGenerated, 10m)
+        | where count_ >= threshold
+        | extend IPCustomEntity = SrcIpAddr
   spl: []
-  esql: []
+  esql:
+    - name: 83a1931d-8136-46fc-b7b9-2db4f639e014 — Azure Kubernetes Services (AKS)
+        Kubernetes Pods Deleted
+      description: "(KUERY) Identifies the deletion of Azure Kubernetes Pods.
+        Adversaries may delete a Kubernetes pod to disrupt the normal behavior
+        of the environment. (Source: Elastic's official detection-rules
+        repository (Elastic License v2).)"
+      query: |-
+        data_stream.dataset:azure.activitylogs and azure.activitylogs.operation_name:"MICROSOFT.KUBERNETES/CONNECTEDCLUSTERS/PODS/DELETE" and
+        event.outcome:(Success or success)
+    - name: bb4fe8d2-7ae2-475c-8b5d-55b449e4264f — Azure Resource Group Deleted
+      description: "(KUERY) Identifies the deletion of a resource group in Azure,
+        which includes all resources within the group. Deletion is permanent and
+        irreversible. An adversary may delete a resource group in an attempt to
+        evade defenses or intentionally destroy data. (Source: Elastic's
+        official detection-rules repository (Elastic License v2).)"
+      query: data_stream.dataset:azure.activitylogs and
+        azure.activitylogs.operation_name:"MICROSOFT.RESOURCES/SUBSCRIPTIONS/RESOURCEGROUPS/DELETE"
+        and event.outcome:(Success or success)
 automation:
   safe:
     - Add recommendation as Sentinel incident comment.
@@ -72,8 +137,10 @@ automation:
     - Contain or disable the affected host/account.
     - Any change to production configuration.
 escalation_criteria:
-  - System Shutdown/Reboot activity observed on a privileged account or critical system.
-  - Activity follows or precedes other suspicious behaviour in the same investigation.
+  - System Shutdown/Reboot activity observed on a privileged account or critical
+    system.
+  - Activity follows or precedes other suspicious behaviour in the same
+    investigation.
   - Automated triage cannot confidently rule out malicious intent.
 false_positive_considerations:
   - Legitimate administrative or maintenance activity matching this pattern.

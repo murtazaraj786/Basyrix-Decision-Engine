@@ -1,6 +1,6 @@
 technique_id: T1552
 name: Unsecured Credentials
-priority: medium
+priority: high
 status: draft
 version: 0.1.0
 last_reviewed: 2026-07-23
@@ -17,8 +17,16 @@ platforms:
   - Network Devices
   - Office Suite
   - Identity Provider
-summary: Adversaries may search compromised systems to find and obtain insecurely stored credentials. These credentials can be stored and/or misplaced in many locations on a system, including plaintext files (e.g. [Shell History](https://attack.mitre.org/techniques/T1552/003)), operating system or application-specific repositories (e.g. [Credentials in Registry](https://attack.mitre.org/techniques/T1552/002)), or other specialized files/artifacts (e.g...
-soc_recommendation: "Investigate Unsecured Credentials activity in the context of Credential Access: confirm scope, affected host/identity, and whether it matches expected administrative behaviour before deciding this is benign."
+summary: Adversaries may search compromised systems to find and obtain
+  insecurely stored credentials. These credentials can be stored and/or
+  misplaced in many locations on a system, including plaintext files (e.g.
+  [Shell History](https://attack.mitre.org/techniques/T1552/003)), operating
+  system or application-specific repositories (e.g. [Credentials in
+  Registry](https://attack.mitre.org/techniques/T1552/002)), or other
+  specialized files/artifacts (e.g...
+soc_recommendation: "Investigate Unsecured Credentials activity in the context
+  of Credential Access: confirm scope, affected host/identity, and whether it
+  matches expected administrative behaviour before deciding this is benign."
 d3fend_mappings:
   - id: D3-FA
     name: File Analysis
@@ -29,30 +37,43 @@ d3fend_mappings:
   - id: D3-FE
     name: File Encryption
     relationship: harden
-    practical_action: Apply File Encryption to reduce this technique's viability before an incident occurs.
+    practical_action: Apply File Encryption to reduce this technique's viability
+      before an incident occurs.
     tooling:
       - Defender for Endpoint
   - id: D3-FEV
     name: File Eviction
     relationship: evict
-    practical_action: Use File Eviction to remove the adversary's foothold once this technique is confirmed.
+    practical_action: Use File Eviction to remove the adversary's foothold once this
+      technique is confirmed.
     tooling:
       - Defender for Endpoint
   - id: D3-CF
     name: Content Filtering
     relationship: isolate
-    practical_action: Apply Content Filtering to contain the blast radius once this technique is observed.
+    practical_action: Apply Content Filtering to contain the blast radius once this
+      technique is observed.
     tooling:
       - Defender for Endpoint
 investigation_steps:
   microsoft:
-    - Review Defender for Endpoint / Defender XDR alerts and timeline for the affected host or identity.
-    - Check Sentinel analytics rules and incidents correlated with this technique.
-    - Review Entra ID sign-in and audit logs if the technique involves an identity or cloud resource.
+    - Review Defender for Endpoint / Defender XDR alerts and timeline for the
+      affected host or identity.
+    - Check Sentinel analytics rules and incidents correlated with this
+      technique.
+    - Review Entra ID sign-in and audit logs if the technique involves an
+      identity or cloud resource.
   generic:
-    - Confirm whether the observed unsecured credentials activity matches expected administrative or application behaviour.
-    - Identify the host, account, or resource where the activity occurred and its business criticality.
-    - Check for related alerts before and after this activity to reconstruct the broader intrusion timeline.
+    - Confirm whether the observed unsecured credentials activity matches
+      expected administrative or application behaviour.
+    - Identify the host, account, or resource where the activity occurred and
+      its business criticality.
+    - Check for related alerts before and after this activity to reconstruct the
+      broader intrusion timeline.
+    - 'Real detection reference: "Credentials in Files or Environment Variables"
+      -- Flags command-line searches for plaintext credentials in files, config
+      files, or environment variables - a common post-exploitation step to find
+      lateral movement or cloud escalation credentials.'
 evidence_to_collect:
   - Host or resource affected
   - Account or identity involved
@@ -66,7 +87,8 @@ response_actions:
     automation_safe: false
     approval_required: true
     tool: Defender for Endpoint / Entra ID
-    notes: Requires approval -- confirm malicious intent before isolating a host or disabling an account.
+    notes: Requires approval -- confirm malicious intent before isolating a host or
+      disabling an account.
   - name: Collect and preserve evidence
     category: Investigation
     risk: Low
@@ -76,14 +98,233 @@ response_actions:
     notes: Safe -- read-only evidence collection.
 queries:
   kql:
-    - name: Starting point for T1552
-      description: Generic starting query -- tune to the specific data source relevant to this technique.
-      query: |-
-        DeviceEvents
-        | where TimeGenerated > ago(24h)
-        | where ActionType has "<tune to T1552>"
+    - name: GEN-CA-006 — Credentials in Files or Environment Variables
+      description: "Flags command-line searches for plaintext credentials in files,
+        config files, or environment variables - a common post-exploitation step
+        to find lateral movement or cloud escalation credentials. (Source: Bell
+        Integration baseline detection library, mapped via sub-technique
+        T1552.001.)"
+      query: >-
+        DeviceProcessEvents
+
+        | where TimeGenerated >= ago(15m)
+
+        | where (FileName in~ ("findstr.exe", "rg.exe") and ProcessCommandLine
+        has_any (
+                "password", "passwd", "credential", "secret", "api_key", "apikey", "token", "connectionstring",
+                "pwd=", "pass=", "username=", "user=", "login="
+            ))
+            or (FileName in~ ("cmd.exe", "powershell.exe") and ProcessCommandLine has_any (
+                ".env", "credentials", "secrets.json", "accessTokens", "config.json", "web.config",
+                ".aws/credentials", ".azure", "vault", "keystore"
+            ) and ProcessCommandLine has_any ("type ", "cat ", "gc ", "Get-Content", "more "))
+            or (FileName =~ "powershell.exe" and ProcessCommandLine has_any (
+                "Get-ChildItem Env:", "[Environment]::GetEnvironmentVariable", "$env:", "dir env:"
+            ) and ProcessCommandLine has_any ("password", "secret", "key", "token"))
+        | project
+            TimeGenerated,
+            DeviceName,
+            AccountName,
+            FileName,
+            ProcessCommandLine,
+            SHA256
+        | extend timestamp = TimeGenerated,
+                 HostCustomEntity = DeviceName,
+                 AccountCustomEntity = AccountName
+        | order by TimeGenerated desc
+    - name: cfc1ae62-db63-4a3e-b88b-dc04030c2257 — AD FS Abnormal EKU object
+        identifier attribute
+      description: "This detection uses Security events from the \"AD FS Auditing\"
+        provider to detect suspicious object identifiers (OIDs) as part EventID
+        501 and specifically part of the Enhanced Key Usage attributes. This
+        query checks to see if you have any new OIDs in the last hour that have
+        not been seen in the previous day. New OIDs should be validated and OIDs
+        that are very long, as indicated by the OID_Length field, could also be
+        an indicator of malicious activity. In order to use this query you need
+        to enable AD FS auditing on the AD FS Server. References:
+        https://www.microsoft.com/security/blog/2022/08/24/magicweb-nobeliums-p\
+        ost-compromise-trick-to-authenticate-as-anyone/
+        https://docs.microsoft.com/windows-server/identity/ad-fs/troubleshootin\
+        g/ad-fs-tshoot-logging ' (Source: Microsoft's official Azure-Sentinel
+        Detections (MIT licensed).)"
+      query: >-
+        // change the starttime value for a longer period of known OIDs
+
+        let starttime = 1d;
+
+        // change the lookback value for a longer period of lookback for
+        suspicious/abnormal
+
+        let lookback = 1h;
+
+        let OIDList = SecurityEvent
+
+        | where TimeGenerated >= ago(starttime)
+
+        | where EventSourceName == 'AD FS Auditing'
+
+        | where EventID == 501
+
+        | where EventData has '/eku'
+
+        | extend OIDs = extract_all(@"<Data>([\d+\.]+)</Data>", EventData)
+
+        | mv-expand OIDs
+
+        | extend OID = tostring(OIDs)
+
+        | extend OID_Length = strlen(OID)
+
+        | project TimeGenerated, Computer, EventSourceName, EventID, OID,
+        OID_Length, EventData
+
+        ;
+
+        OIDList
+
+        | where TimeGenerated >= ago(lookback)
+
+        | join kind=leftanti (
+
+        OIDList
+
+        | where TimeGenerated between (ago(starttime) .. ago(lookback))
+
+        | summarize by OID
+
+        ) on OID
+
+        | extend HostName = tostring(split(Computer, ".")[0]), DomainIndex =
+        toint(indexof(Computer, '.'))
+
+        | extend HostNameDomain = iff(DomainIndex != -1, substring(Computer,
+        DomainIndex + 1), Computer)
+    - name: 2e3c4ad5-8cb3-4b46-88ff-a88367ee7eaa — Password Exfiltration over SCIM
+        application
+      description: "This rule detects suspicious sync events that occurred to
+        applications using SCIM for user provisioning. (Source: Microsoft's
+        official Azure-Sentinel Detections (MIT licensed).)"
+      query: >-
+        Authomize_v2_CL
+
+        | where ingestion_time() >= ago(30m)
+
+        | extend EventID = id_s, Policy = policy_name_s, Severity =
+        severity_s,Description = description_s,Recommendation =
+        recommendation_s,URL = url_s,Tactics = tactics_s
+
+        | where Policy has "Password Exfiltration over SCIM application"
+
+        | project  EventID, Policy, Severity, Description, Recommendation, URL,
+        Category, Tactics
   spl: []
-  esql: []
+  esql:
+    - name: b8e4c2a1-7f3d-4e9b-8c5a-1d0e6f2a4b8c — Potential Credential Discovery via
+        Recursive Grep
+      description: "(ESQL) Identifies recursive grep activity on Linux or macOS where
+        the command line suggests hunting for secrets, credentials, keys,
+        tokens, or sensitive paths (for example .env, .git, .aws)... (Source:
+        Elastic's official detection-rules repository (Elastic License v2).)"
+      query: >-
+        from logs-endpoint.events.process-* metadata _id, _version, _index
+
+        | where host.os.type in ("linux", "macos")
+          and event.category == "process"
+          and process.name in ("grep", "egrep")
+          and (to_lower(process.command_line) like "* -r*" or to_lower(process.command_line) like "*--recursive*")
+          and (
+            process.command_line like "*password*"
+            or process.command_line like "*passwd*"
+            or process.command_line like "*pwd*"
+            or process.command_line like "*secret*"
+            or process.command_line like "*token*"
+            or process.command_line like "*apikey*"
+            or process.command_line like "*api_key*"
+            or process.command_line like "*api.key*"
+            or process.command_line like "*access_key*"
+            or process.command_line like "*private_key*"
+            or process.command_line like "*client_secret*"
+            or process.command_line like "*credential*"
+            or process.command_line like "*auth*"
+            or process.command_line like "*bearer*"
+            or process.command_line like "*BEGIN*PRIVATE*KEY*"
+            or process.command_line like "*ssh-rsa*"
+            or process.command_line like "*ghp_*"
+            or process.command_line like "*github_pat*"
+            or process.command_line like "*xoxb-*"
+            or process.command_line like "*hooks.slack.com*"
+            or process.command_line like "*discord.com/api/webhooks*"
+            or process.command_line like "*/.aws/*"
+            or process.command_line like "*/.git/*"
+            or process.command_line like "*/.env*"
+          )
+          and (process.parent.command_line is null or not (to_lower(process.parent.command_line) like "*shell-snapshots*" and process.parent.name in ("bash", "sh", "zsh")))
+        | eval Esql.time_bucket = date_trunc(1 minute, @timestamp)
+
+        | stats Esql.unique_cmd = count_distinct(process.command_line),
+                Esql.cmd_values = values(process.command_line),
+                Esql.pcmd_values = values(process.parent.command_line)
+          by process.name, host.id, host.name, agent.id, process.parent.name, user.name, Esql.time_bucket
+        | where Esql.unique_cmd >= 3
+
+        | keep host.id, host.name, agent.id, user.name, process.parent.name,
+        Esql.*
+    - name: 2b9a3b7a-0891-4a89-abbe-dca753c403cd — Multi-Cloud CLI Token and
+        Credential Access Commands
+      description: "(ESQL) Correlates process telemetry for shells and major
+        cloud/Kubernetes CLIs when command lines match token or credential
+        material access patterns (GCP, Azure, AWS, GitHub, kubectl,
+        DigitalOcean, OCI). Flags hosts where multiple cloud targets appear
+        within a five-minute window. (Source: Elastic's official detection-rules
+        repository (Elastic License v2).)"
+      query: >-
+        FROM logs-endpoint.events.process-*, logs-system.security-*,
+        logs-windows.sysmon_operational-* METADATA _id, _index, _version
+
+        | WHERE event.category == "process" AND KQL(""" event.type : "start" and
+        not event.action : "fork" """)
+          AND process.command_line IS NOT NULL 
+          AND (
+            TO_LOWER(process.name) IN (
+              "cmd.exe", "powershell.exe", "pwsh.exe", 
+              "sh", "bash", "zsh", "dash", "fish", "ksh",
+              "gcloud", "gcloud.cmd", "az", "az.cmd", "azd", "azd.exe",
+              "gh", "gh.exe", "aws", "aws.exe",
+              "kubectl", "kubectl.exe",
+              "doctl", "doctl.exe",
+              "oci", "oci.exe"
+            ) OR
+            TO_LOWER(process.parent.name) IN (
+              "cmd.exe", "powershell.exe", "pwsh.exe",
+              "sh", "bash", "zsh", "dash", "fish", "ksh", "bun", "bun.exe", 
+              "node", "node.exe", "java", "java.exe"
+            )
+          )
+          AND process.command_line RLIKE """.*(config-helper\s.*--format|auth\s+print-access-token|auth\s+print-identity-token|auth\s+application-default\s+print|get-access-token\s.*--output|Get-AzAccessToken|azd\s+auth\s+token|az\s+account\s+get-access-token|gh\s+auth\s+(token|status)|aws\s+sts\s+(get-session-token|get-caller-identity|assume-role)|aws\s+configure\s+(export-credentials|list)|kubectl\s+config\s+view\s.*--raw|kubectl\s+get\s+secret|doctl\s+auth\s+(list|init)|oci\s+session\s+authenticate|oci\s+iam\s.*token).*"""
+        | EVAL cloud_target = CASE(
+            process.command_line RLIKE ".*(gcloud|config-helper|print-access-token|print-identity-token).*", "GCP",
+            process.command_line RLIKE ".*(azd auth|az account|Get-AzAccessToken).*", "AZURE",
+            process.command_line RLIKE ".*(aws sts|aws configure).*", "AWS",
+            process.command_line RLIKE ".*(gh auth).*", "GITHUB",
+            process.command_line RLIKE ".*(kubectl config|kubectl get secret).*", "KUBERNETES",
+            process.command_line RLIKE ".*(doctl).*", "DIGITALOCEAN",
+            process.command_line RLIKE ".*(oci session|oci iam).*", "ORACLE"
+          )
+        | WHERE cloud_target IS NOT NULL // drop unclassified events before
+        aggregation
+
+        | STATS
+            Esql.cloud_targets = VALUES(cloud_target),
+            Esql.unique_clouds = COUNT_DISTINCT(cloud_target),
+            Esql.process_command_line_values = VALUES(process.command_line),
+            Esql.process_parent_executable_values = VALUES(process.parent.executable),
+            Esql.first_seen = MIN(@timestamp),
+            Esql.last_seen = MAX(@timestamp),
+            Esql.event_count = COUNT(*)
+          BY host.name, host.id, user.name
+        | WHERE Esql.unique_clouds >= 2
+
+        | KEEP Esql.*, user.name, host.name, host.id
 automation:
   safe:
     - Add recommendation as Sentinel incident comment.
@@ -93,8 +334,10 @@ automation:
     - Contain or disable the affected host/account.
     - Any change to production configuration.
 escalation_criteria:
-  - Unsecured Credentials activity observed on a privileged account or critical system.
-  - Activity follows or precedes other suspicious behaviour in the same investigation.
+  - Unsecured Credentials activity observed on a privileged account or critical
+    system.
+  - Activity follows or precedes other suspicious behaviour in the same
+    investigation.
   - Automated triage cannot confidently rule out malicious intent.
 false_positive_considerations:
   - Legitimate administrative or maintenance activity matching this pattern.

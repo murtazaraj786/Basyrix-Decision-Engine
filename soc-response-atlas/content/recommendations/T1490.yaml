@@ -1,6 +1,6 @@
 technique_id: T1490
 name: Inhibit System Recovery
-priority: medium
+priority: high
 status: draft
 version: 0.1.0
 last_reviewed: 2026-07-23
@@ -15,13 +15,20 @@ platforms:
   - macOS
   - Network Devices
   - Windows
-summary: Adversaries may delete or remove built-in data and turn off services designed to aid in the recovery of a corrupted system to prevent recovery. This may deny access to available backups and recovery options. Operating systems may contain features that can help fix corrupted systems, such as a backup catalog, volume shadow copies, and automatic repair features...
-soc_recommendation: "Investigate Inhibit System Recovery activity in the context of Impact: confirm scope, affected host/identity, and whether it matches expected administrative behaviour before deciding this is benign."
+summary: Adversaries may delete or remove built-in data and turn off services
+  designed to aid in the recovery of a corrupted system to prevent recovery.
+  This may deny access to available backups and recovery options. Operating
+  systems may contain features that can help fix corrupted systems, such as a
+  backup catalog, volume shadow copies, and automatic repair features...
+soc_recommendation: "Investigate Inhibit System Recovery activity in the context
+  of Impact: confirm scope, affected host/identity, and whether it matches
+  expected administrative behaviour before deciding this is benign."
 d3fend_mappings:
   - id: D3-SU
     name: Software Update
     relationship: harden
-    practical_action: Apply Software Update to reduce this technique's viability before an incident occurs.
+    practical_action: Apply Software Update to reduce this technique's viability
+      before an incident occurs.
     tooling:
       - Defender for Endpoint
   - id: D3-RS
@@ -33,18 +40,30 @@ d3fend_mappings:
   - id: D3-SWI
     name: Software Inventory
     relationship: model
-    practical_action: Use Software Inventory to establish a baseline that makes this technique's deviations easier to spot.
+    practical_action: Use Software Inventory to establish a baseline that makes this
+      technique's deviations easier to spot.
     tooling:
       - Defender for Endpoint
 investigation_steps:
   microsoft:
-    - Review Defender for Endpoint / Defender XDR alerts and timeline for the affected host or identity.
-    - Check Sentinel analytics rules and incidents correlated with this technique.
-    - Review Entra ID sign-in and audit logs if the technique involves an identity or cloud resource.
+    - Review Defender for Endpoint / Defender XDR alerts and timeline for the
+      affected host or identity.
+    - Check Sentinel analytics rules and incidents correlated with this
+      technique.
+    - Review Entra ID sign-in and audit logs if the technique involves an
+      identity or cloud resource.
   generic:
-    - Confirm whether the observed inhibit system recovery activity matches expected administrative or application behaviour.
-    - Identify the host, account, or resource where the activity occurred and its business criticality.
-    - Check for related alerts before and after this activity to reconstruct the broader intrusion timeline.
+    - Confirm whether the observed inhibit system recovery activity matches
+      expected administrative or application behaviour.
+    - Identify the host, account, or resource where the activity occurred and
+      its business criticality.
+    - Check for related alerts before and after this activity to reconstruct the
+      broader intrusion timeline.
+    - 'Real detection reference: "Recovery Controls Disabled Without Encryption"
+      -- Standalone high-signal recovery sabotage rule. IM-002 covers ransomware
+      encryption plus recovery inhibition; this rule catches the earlier stage
+      where backups, shadow copies, or recovery controls are disabled before
+      encryption.'
 evidence_to_collect:
   - Host or resource affected
   - Account or identity involved
@@ -58,7 +77,8 @@ response_actions:
     automation_safe: false
     approval_required: true
     tool: Defender for Endpoint / Entra ID
-    notes: Requires approval -- confirm malicious intent before isolating a host or disabling an account.
+    notes: Requires approval -- confirm malicious intent before isolating a host or
+      disabling an account.
   - name: Collect and preserve evidence
     category: Investigation
     risk: Low
@@ -68,14 +88,193 @@ response_actions:
     notes: Safe -- read-only evidence collection.
 queries:
   kql:
-    - name: Starting point for T1490
-      description: Generic starting query -- tune to the specific data source relevant to this technique.
+    - name: GEN-IM-004 — Recovery Controls Disabled Without Encryption
+      description: "Standalone high-signal recovery sabotage rule. IM-002 covers
+        ransomware encryption plus recovery inhibition; this rule catches the
+        earlier stage where backups, shadow copies, or recovery controls are
+        disabled before encryption. (Source: Bell Integration baseline detection
+        library.)"
+      query: >-
+        let lookback = 1h;
+
+        let recoveryInhibitCommands = dynamic([
+            "vssadmin delete shadows",
+            "vssadmin.exe delete shadows",
+            "wmic shadowcopy delete",
+            "wbadmin delete catalog",
+            "wbadmin delete systemstatebackup",
+            "get-wmiobject win32_shadowcopy",
+            "get-ciminstance win32_shadowcopy",
+            "bcdedit /set",
+            "recoveryenabled no",
+            "bootstatuspolicy ignoreallfailures",
+            "schtasks.exe /change /tn \"\\microsoft\\windows\\systemrestore\\sr\" /disable",
+            "reg add \"hklm\\software\\policies\\microsoft\\windows nt\\systemrestore\"",
+            "disablesr"
+        ]);
+
+        DeviceProcessEvents
+
+        | where TimeGenerated >= ago(lookback)
+
+        | extend CommandLine = tolower(tostring(ProcessCommandLine))
+
+        | where CommandLine has_any (recoveryInhibitCommands)
+
+        | summarize
+            FirstSeen = min(TimeGenerated),
+            LastSeen = max(TimeGenerated),
+            CommandCount = dcount(CommandLine),
+            CommandSamples = make_set(ProcessCommandLine, 20),
+            Accounts = make_set(AccountName, 10),
+            ParentProcesses = make_set(InitiatingProcessFileName, 10)
+            by DeviceId, DeviceName
+        | project TimeGenerated = LastSeen, FirstSeen, LastSeen, DeviceId,
+        DeviceName, CommandCount, CommandSamples, Accounts, ParentProcesses
+
+        | extend timestamp = TimeGenerated,
+                 HostCustomEntity = DeviceName
+        | order by TimeGenerated desc
+    - name: GEN-IM-002 — Data Encrypted for Impact - Ransomware
+      description: "Detects ransomware-style mass encryption and folds in the
+        recovery-inhibition command coverage previously duplicated in IM-004.
+        (Source: Bell Integration baseline detection library.)"
+      query: >-
+        let detectionWindow = 1d;
+
+        let minEncryptedFiles = 20;
+
+        let suspiciousExtensions = dynamic([
+            "lockbit", "locked", "crypt", "crypto", "enc", "encrypted", "ryuk", "conti", "hive", "clop", "blackcat", "akira"
+        ]);
+
+        let recoveryInhibitCommands = dynamic([
+            "vssadmin delete shadows",
+            "vssadmin.exe delete shadows",
+            "wmic shadowcopy delete",
+            "wbadmin delete catalog",
+            "wbadmin delete systemstatebackup",
+            "get-wmiobject win32_shadowcopy",
+            "get-ciminstance win32_shadowcopy",
+            "bcdedit /set",
+            "recoveryenabled no",
+            "bootstatuspolicy ignoreallfailures",
+            "schtasks.exe /change /tn \"\\microsoft\\windows\\systemrestore\\sr\" /disable",
+            "reg add \"hklm\\software\\policies\\microsoft\\windows nt\\systemrestore\"",
+            "disablesr",
+            "wevtutil cl",
+            "fsutil usn deletejournal",
+            "cipher /w"
+        ]);
+
+        let RansomPrepCommands =
+            DeviceProcessEvents
+            | where TimeGenerated >= ago(detectionWindow)
+            | extend CommandLine = tolower(tostring(ProcessCommandLine))
+            | where CommandLine has_any (recoveryInhibitCommands)
+            | summarize
+                RansomPrepCommandCount = dcount(CommandLine),
+                RansomPrepCommandSamples = make_set(ProcessCommandLine, 20),
+                PrepFirstSeen = min(TimeGenerated),
+                PrepLastSeen = max(TimeGenerated),
+                PrepAccounts = make_set(AccountName, 10)
+                by DeviceId, DeviceName;
+        let MassEncryptionBehavior =
+            DeviceFileEvents
+            | where TimeGenerated >= ago(detectionWindow)
+            | where ActionType in~ ("FileCreated", "FileRenamed", "FileModified")
+            | extend FileExtension = tolower(tostring(split(FileName, ".")[-1]))
+            | where FileExtension in (suspiciousExtensions)
+            | summarize
+                EncryptedFileCount = count(),
+                SampleEncryptedFiles = make_set(FileName, 20),
+                AffectedPaths = make_set(FolderPath, 20),
+                EncryptionFirstSeen = min(TimeGenerated),
+                EncryptionLastSeen = max(TimeGenerated),
+                AccountsSeen = make_set(InitiatingProcessAccountName, 10)
+                by DeviceId, DeviceName
+            | where EncryptedFileCount >= minEncryptedFiles;
+        MassEncryptionBehavior
+
+        | join kind=fullouter RansomPrepCommands on DeviceId, DeviceName
+
+        | extend HasMassEncryption = coalesce(EncryptedFileCount, 0) >=
+        minEncryptedFiles,
+                 HasRansomPrep = coalesce(RansomPrepCommandCount, 0) > 0
+        | extend ConfidenceScore = iif(HasMassEncryption, iif(EncryptedFileCount
+        >= 50, 2, 1), 0) + iif(HasRansomPrep, 2, 0)
+
+        | where ConfidenceScore >= 2
+
+        | project
+            TimeGenerated = coalesce(EncryptionLastSeen, PrepLastSeen),
+            DeviceId,
+            DeviceName,
+            HasMassEncryption,
+            EncryptedFileCount,
+            SampleEncryptedFiles,
+            AffectedPaths,
+            AccountsSeen,
+            HasRansomPrep,
+            RansomPrepCommandCount,
+            RansomPrepCommandSamples,
+            PrepAccounts,
+            EncryptionFirstSeen,
+            EncryptionLastSeen,
+            PrepFirstSeen,
+            PrepLastSeen,
+            ConfidenceScore
+        | extend timestamp = TimeGenerated,
+                 HostCustomEntity = DeviceName
+        | order by ConfidenceScore desc, TimeGenerated desc
+    - name: 8d2b6f4c-1a37-4e9b-b5c8-7f0e3a2d9c14 — Gambit Security - Critical Policy
+        Issue Promotion
+      description: "Creates an incident when Gambit Security reports an Active,
+        High-severity policy issue in Microsoft Sentinel.' (Source: Microsoft's
+        official Azure-Sentinel Detections (MIT licensed).)"
       query: |-
-        DeviceEvents
-        | where TimeGenerated > ago(24h)
-        | where ActionType has "<tune to T1490>"
+        GambitPoliciesIssues
+        | where State == "Active" and Severity == "High"
   spl: []
-  esql: []
+  esql:
+    - name: 1a3f2a4c-12d0-4b88-961a-2711ee295637 — Potential System Tampering via File
+        Modification
+      description: "(EQL) Identifies attempts to delete or modify critical files used
+        during the boot process to prevent the system from booting. This may
+        indicate a destructive attack behavior. (Source: Elastic's official
+        detection-rules repository (Elastic License v2).)"
+      query: >-
+        file where host.os.type == "windows" and event.type in ("change",
+        "deletion") and
+          file.name : ("winload.exe", "winload.efi", "ntoskrnl.exe", "bootmgr") and
+          file.path : ("?:\\Windows\\*", "\\Device\\HarddiskVolume*\\Windows\\*") and
+          not process.executable : (
+            "?:\\Windows\\System32\\poqexec.exe",
+            "?:\\Windows\\System32\\wbengine.exe",
+            "?:\\Windows\\WinSxS\\???64_microsoft-windows-servicingstack_*\\tiworker.exe"
+          ) and
+          not file.path : (
+            "?:\\Windows\\WinSxS\\Temp\\InFlight\\*",
+            "?:\\Windows\\SoftwareDistribution\\Download*",
+            "?:\\Windows\\WinSxS\\amd64_microsoft-windows*",
+            "?:\\Windows\\SystemTemp\\*",
+            "?:\\Windows\\Temp\\????????.???\\*",
+            "?:\\Windows\\Temp\\*\\amd64_microsoft-windows-*",
+            "\\Device\\HarddiskVolume*\\Windows\\SoftwareDistribution\\Download*",
+            "?:\\Windows\\Temp\\BootImages\\{*}\\mount\\Windows\\*"
+          )
+    - name: 78e9b5d5-7c07-40a7-a591-3dbbf464c386 — Suspicious File Renamed via SMB
+      description: "(EQL) Identifies suspicious file rename operation by the virtual
+        System process. This may indicate a remote ransomware attack via the SMB
+        protocol. (Source: Elastic's official detection-rules repository
+        (Elastic License v2).)"
+      query: >-
+        sequence by host.id, file.extension with maxspan=1s
+         [file where host.os.type == "windows" and
+          event.action == "rename" and process.pid == 4 and user.id : ("S-1-5-21*", "S-1-12-*") and
+          file.extension != null and file.Ext.entropy >= 6 and file.path : "C:\\Users\\*" and
+          file.Ext.original.name : ("*.jpg", "*.bmp", "*.png", "*.pdf", "*.doc", "*.docx", "*.xls", "*.xlsx", "*.ppt", "*.pptx", "*.lnk") and
+          not file.extension : ("jpg", "bmp", "png", "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "lnk")] with runs=3
 automation:
   safe:
     - Add recommendation as Sentinel incident comment.
@@ -85,8 +284,10 @@ automation:
     - Contain or disable the affected host/account.
     - Any change to production configuration.
 escalation_criteria:
-  - Inhibit System Recovery activity observed on a privileged account or critical system.
-  - Activity follows or precedes other suspicious behaviour in the same investigation.
+  - Inhibit System Recovery activity observed on a privileged account or
+    critical system.
+  - Activity follows or precedes other suspicious behaviour in the same
+    investigation.
   - Automated triage cannot confidently rule out malicious intent.
 false_positive_considerations:
   - Legitimate administrative or maintenance activity matching this pattern.

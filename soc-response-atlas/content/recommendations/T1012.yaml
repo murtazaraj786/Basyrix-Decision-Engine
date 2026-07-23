@@ -9,8 +9,16 @@ tactics:
   - Discovery
 platforms:
   - Windows
-summary: Adversaries may interact with the Windows Registry to gather information about the system, configuration, and installed software. The Registry contains a significant amount of information about the operating system, configuration, software, and security. Information can easily be queried using the [Reg](https://attack.mitre.org/software/S0075) utility, though other means to access the Registry exist. Some of the information may help adversaries to further their operation within a network...
-soc_recommendation: "Investigate Query Registry activity in the context of Discovery: confirm scope, affected host/identity, and whether it matches expected administrative behaviour before deciding this is benign."
+summary: Adversaries may interact with the Windows Registry to gather
+  information about the system, configuration, and installed software. The
+  Registry contains a significant amount of information about the operating
+  system, configuration, software, and security. Information can easily be
+  queried using the [Reg](https://attack.mitre.org/software/S0075) utility,
+  though other means to access the Registry exist. Some of the information may
+  help adversaries to further their operation within a network...
+soc_recommendation: "Investigate Query Registry activity in the context of
+  Discovery: confirm scope, affected host/identity, and whether it matches
+  expected administrative behaviour before deciding this is benign."
 d3fend_mappings:
   - id: D3-SCA
     name: System Call Analysis
@@ -21,13 +29,15 @@ d3fend_mappings:
   - id: D3-SCP
     name: System Configuration Permissions
     relationship: harden
-    practical_action: Apply System Configuration Permissions to reduce this technique's viability before an incident occurs.
+    practical_action: Apply System Configuration Permissions to reduce this
+      technique's viability before an incident occurs.
     tooling:
       - Defender for Endpoint
   - id: D3-SCF
     name: System Call Filtering
     relationship: isolate
-    practical_action: Apply System Call Filtering to contain the blast radius once this technique is observed.
+    practical_action: Apply System Call Filtering to contain the blast radius once
+      this technique is observed.
     tooling:
       - Defender for Endpoint
   - id: D3-RD
@@ -38,13 +48,38 @@ d3fend_mappings:
       - Defender for Endpoint
 investigation_steps:
   microsoft:
-    - Review Defender for Endpoint / Defender XDR alerts and timeline for the affected host or identity.
-    - Check Sentinel analytics rules and incidents correlated with this technique.
-    - Review Entra ID sign-in and audit logs if the technique involves an identity or cloud resource.
+    - Review Defender for Endpoint / Defender XDR alerts and timeline for the
+      affected host or identity.
+    - Check Sentinel analytics rules and incidents correlated with this
+      technique.
+    - Review Entra ID sign-in and audit logs if the technique involves an
+      identity or cloud resource.
   generic:
-    - Confirm whether the observed query registry activity matches expected administrative or application behaviour.
-    - Identify the host, account, or resource where the activity occurred and its business criticality.
-    - Check for related alerts before and after this activity to reconstruct the broader intrusion timeline.
+    - Confirm whether the observed query registry activity matches expected
+      administrative or application behaviour.
+    - Identify the host, account, or resource where the activity occurred and
+      its business criticality.
+    - Check for related alerts before and after this activity to reconstruct the
+      broader intrusion timeline.
+    - "Real detection reference: \"Microsoft Entra ID Local Device Join
+      Information and Transport Key Registry Keys Access\" -- This detection
+      uses Windows security events to detect suspicious access attempts by the
+      same process to registry keys that provide information about an Microsoft
+      Entra ID joined or registered devices and Transport keys (tkpub / tkpriv).
+      This information can be used to export the Device Certificate (dkpub /
+      dkpriv) and Transport key (tkpub/tkpriv). These set of keys can be used to
+      impersonate existing Microsoft Entra ID joined devices. This detection
+      requires an access control entry (ACE) on the system access control list
+      (SACL) of the following securable objects:
+      HKLM:\\SYSTEM\\CurrentControlSet\\Control\\CloudDomainJoin (Microsoft
+      Entra ID joined devices) HKCU:\\SOFTWARE\\Microsoft\\Windows
+      NT\\CurrentVersion\\WorkplaceJoin (Microsoft Entra ID registered devices)
+      HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Cryptography\\Ngc\\KeyTranspor\
+      tKey (Transport Key) Make sure you set the SACL to propagate to its
+      sub-keys. You can find more information in here
+      https://github.com/OTRF/Set-AuditRule/blob/master/rules/registry/aad_conn\
+      ect_health_service_agent.yml Reference:
+      https://aadinternals.com/post/deviceidentity/'"
 evidence_to_collect:
   - Host or resource affected
   - Account or identity involved
@@ -58,7 +93,8 @@ response_actions:
     automation_safe: false
     approval_required: true
     tool: Defender for Endpoint / Entra ID
-    notes: Requires approval -- confirm malicious intent before isolating a host or disabling an account.
+    notes: Requires approval -- confirm malicious intent before isolating a host or
+      disabling an account.
   - name: Collect and preserve evidence
     category: Investigation
     risk: Low
@@ -68,14 +104,105 @@ response_actions:
     notes: Safe -- read-only evidence collection.
 queries:
   kql:
-    - name: Starting point for T1012
-      description: Generic starting query -- tune to the specific data source relevant to this technique.
+    - name: a356c8bd-c81d-428b-aa36-83be706be034 — Microsoft Entra ID Local Device
+        Join Information and Transport Key Registry Keys Access
+      description: "This detection uses Windows security events to detect suspicious
+        access attempts by the same process to registry keys that provide
+        information about an Microsoft Entra ID joined or registered devices and
+        Transport keys (tkpub / tkpriv). This information can be used to export
+        the Device Certificate (dkpub / dkpriv) and Transport key
+        (tkpub/tkpriv). These set of keys can be used to impersonate existing
+        Microsoft Entra ID joined devices. This detection requires an access
+        control entry (ACE) on the system access control list (SACL) of the
+        following securable objects:
+        HKLM:\\SYSTEM\\CurrentControlSet\\Control\\CloudDomainJoin (Microsoft
+        Entra ID joined devices) HKCU:\\SOFTWARE\\Microsoft\\Windows
+        NT\\CurrentVersion\\WorkplaceJoin (Microsoft Entra ID registered
+        devices)
+        HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Cryptography\\Ngc\\KeyTransp\
+        ortKey (Transport Key) Make sure you set the SACL to propagate to its
+        sub-keys. You can find more information in here
+        https://github.com/OTRF/Set-AuditRule/blob/master/rules/registry/aad_co\
+        nnect_health_service_agent.yml Reference:
+        https://aadinternals.com/post/deviceidentity/' (Source: Microsoft's
+        official Azure-Sentinel Detections (MIT licensed).)"
       query: |-
-        DeviceEvents
-        | where TimeGenerated > ago(24h)
-        | where ActionType has "<tune to T1012>"
+        // AADJoined or Register Device Registry Keys
+        let aadJoinRoot = "\\REGISTRY\\MACHINE\\SYSTEM\\ControlSet001\\Control\\CloudDomainJoin\\JoinInfo\\";
+        let aadRegisteredRoot = "\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\WorkplaceJoin";
+        // Transport Key Registry Key
+        let keyTransportKey = "\\REGISTRY\\MACHINE\\SYSTEM\\ControlSet001\\Control\\Cryptography\\Ngc\\KeyTransportKey\\";
+        (union isfuzzy=true
+        (
+        // Access to Object Requested
+        SecurityEvent
+        | where EventID == '4656'
+        | where EventData has aadJoinRoot or EventData has aadRegisteredRoot
+        | extend EventData = parse_xml(EventData).EventData.Data
+        | mv-expand bagexpansion=array EventData
+        | evaluate bag_unpack(EventData)
+        | extend Key = tostring(column_ifexists('@Name', "")), Value = column_ifexists('#text', "")
+        | evaluate pivot(Key, any(Value), TimeGenerated, Computer, EventID)
+        | where ObjectType == 'Key'
+        | where ObjectName startswith aadJoinRoot and SubjectLogonId != '0x3e7' //Local System
+        | extend ProcessId = column_ifexists("ProcessId", ""), Process = split(ProcessName, '\\', -1)[-1],Account = strcat(SubjectDomainName, "\\", SubjectUserName)
+        | join kind=innerunique (
+            SecurityEvent
+            | where EventID == '4656'
+            | where EventData has keyTransportKey
+            | extend EventData = parse_xml(EventData).EventData.Data
+            | mv-expand bagexpansion=array EventData
+            | evaluate bag_unpack(EventData)
+            | extend Key = tostring(column_ifexists('@Name', "")), Value = column_ifexists('#text', "")
+            | evaluate pivot(Key, any(Value), TimeGenerated, Computer, EventID)
+            | extend ObjectName = column_ifexists("ObjectName", ""),ObjectType = column_ifexists("ObjectType", "")
+            | where ObjectType == 'Key'
+            | where ObjectName startswith keyTransportKey and SubjectLogonId != '0x3e7' //Local System
+            | extend ProcessId = column_ifexists("ProcessId", ""), Process = split(ProcessName, '\\', -1)[-1],Account = strcat(SubjectDomainName, "\\", SubjectUserName)
+        ) on $left.Computer == $right.Computer and $left.SubjectLogonId == $right.SubjectLogonId and $left.ProcessId == $right.ProcessId
+        | project TimeGenerated, Computer, Account, SubjectDomainName, SubjectUserName, SubjectLogonId, ObjectName, tostring(Process), ProcessName, ProcessId, EventID
+        ),
+        // Accessing Object
+        (
+        SecurityEvent
+        | where EventID == '4663'
+        | where ObjectType == 'Key'
+        | where (ObjectName startswith aadJoinRoot or ObjectName contains aadRegisteredRoot) and SubjectLogonId != '0x3e7' //Local System
+        | extend Account = SubjectAccount
+        | join kind=innerunique (
+            SecurityEvent
+            | where EventID == '4663'
+            | where ObjectType == 'Key'
+            | where ObjectName has keyTransportKey and SubjectLogonId != '0x3e7' //Local System
+            | extend Account = SubjectAccount
+        ) on $left.Computer == $right.Computer and $left.SubjectLogonId == $right.SubjectLogonId and $left.ProcessId == $right.ProcessId
+        | project TimeGenerated, Computer, Account, SubjectDomainName, SubjectUserName, SubjectLogonId, ObjectName, Process, ProcessName, ProcessId, EventID
+        | extend HostName = tostring(split(Computer, '.', 0)[0]), DnsDomain = tostring(strcat_array(array_slice(split(Computer, '.'), 1, -1), '.'))
+        )
+        )
   spl: []
-  esql: []
+  esql:
+    - name: 770e0c4d-b998-41e5-a62e-c7901fd7f470 — Enumeration Command Spawned via
+        WMIPrvSE
+      description: "(EQL) Identifies native Windows host and network enumeration
+        commands spawned by the Windows Management Instrumentation Provider
+        Service (WMIPrvSE). (Source: Elastic's official detection-rules
+        repository (Elastic License v2).)"
+      query: >-
+        process where host.os.type == "windows" and event.type == "start" and
+        process.command_line != null and
+          process.name:
+          (
+            "arp.exe", "dsquery.exe", "dsget.exe", "gpresult.exe", "hostname.exe", "ipconfig.exe", "nbtstat.exe",
+            "net.exe", "net1.exe", "netsh.exe", "netstat.exe", "nltest.exe", "ping.exe", "qprocess.exe", "quser.exe",
+            "qwinsta.exe", "reg.exe", "sc.exe", "systeminfo.exe", "tasklist.exe", "tracert.exe", "whoami.exe"
+          ) and
+          process.parent.name:"wmiprvse.exe" and
+          not (
+            process.name : "sc.exe" and process.args : "RemoteRegistry" and process.args : "start=" and
+            process.args : ("demand", "disabled")
+          ) and
+          not process.args : "tenable_mw_scan"
 automation:
   safe:
     - Add recommendation as Sentinel incident comment.
@@ -86,7 +213,8 @@ automation:
     - Any change to production configuration.
 escalation_criteria:
   - Query Registry activity observed on a privileged account or critical system.
-  - Activity follows or precedes other suspicious behaviour in the same investigation.
+  - Activity follows or precedes other suspicious behaviour in the same
+    investigation.
   - Automated triage cannot confidently rule out malicious intent.
 false_positive_considerations:
   - Legitimate administrative or maintenance activity matching this pattern.

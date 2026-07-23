@@ -1,6 +1,6 @@
 technique_id: T1496
 name: Resource Hijacking
-priority: medium
+priority: high
 status: draft
 version: 0.1.0
 last_reviewed: 2026-07-23
@@ -14,8 +14,12 @@ platforms:
   - macOS
   - Containers
   - SaaS
-summary: Adversaries may leverage the resources of co-opted systems to complete resource-intensive tasks, which may impact system and/or hosted service availability. Resource hijacking may take a number of different forms...
-soc_recommendation: "Investigate Resource Hijacking activity in the context of Impact: confirm scope, affected host/identity, and whether it matches expected administrative behaviour before deciding this is benign."
+summary: Adversaries may leverage the resources of co-opted systems to complete
+  resource-intensive tasks, which may impact system and/or hosted service
+  availability. Resource hijacking may take a number of different forms...
+soc_recommendation: "Investigate Resource Hijacking activity in the context of
+  Impact: confirm scope, affected host/identity, and whether it matches expected
+  administrative behaviour before deciding this is benign."
 d3fend_mappings:
   - id: D3-NTA
     name: Network Traffic Analysis
@@ -26,13 +30,26 @@ d3fend_mappings:
       - Defender for Endpoint
 investigation_steps:
   microsoft:
-    - Review Defender for Endpoint / Defender XDR alerts and timeline for the affected host or identity.
-    - Check Sentinel analytics rules and incidents correlated with this technique.
-    - Review Entra ID sign-in and audit logs if the technique involves an identity or cloud resource.
+    - Review Defender for Endpoint / Defender XDR alerts and timeline for the
+      affected host or identity.
+    - Check Sentinel analytics rules and incidents correlated with this
+      technique.
+    - Review Entra ID sign-in and audit logs if the technique involves an
+      identity or cloud resource.
   generic:
-    - Confirm whether the observed resource hijacking activity matches expected administrative or application behaviour.
-    - Identify the host, account, or resource where the activity occurred and its business criticality.
-    - Check for related alerts before and after this activity to reconstruct the broader intrusion timeline.
+    - Confirm whether the observed resource hijacking activity matches expected
+      administrative or application behaviour.
+    - Identify the host, account, or resource where the activity occurred and
+      its business criticality.
+    - Check for related alerts before and after this activity to reconstruct the
+      broader intrusion timeline.
+    - "Real detection reference: \"Azure DevOps Personal Access Token (PAT)
+      misuse\" -- This Alert detects whenever a PAT is used in ways that PATs
+      are not normally used. May require an allow list and baselining. Reference
+      -
+      https://docs.microsoft.com/azure/devops/organizations/accounts/use-person\
+      al-access-tokens-to-authenticate?view=azure-devops&tabs=preview-page Use
+      this query for baselining: ADOAuditLogs | distinct OperationName'"
 evidence_to_collect:
   - Host or resource affected
   - Account or identity involved
@@ -46,7 +63,8 @@ response_actions:
     automation_safe: false
     approval_required: true
     tool: Defender for Endpoint / Entra ID
-    notes: Requires approval -- confirm malicious intent before isolating a host or disabling an account.
+    notes: Requires approval -- confirm malicious intent before isolating a host or
+      disabling an account.
   - name: Collect and preserve evidence
     category: Investigation
     risk: Low
@@ -56,14 +74,239 @@ response_actions:
     notes: Safe -- read-only evidence collection.
 queries:
   kql:
-    - name: Starting point for T1496
-      description: Generic starting query -- tune to the specific data source relevant to this technique.
+    - name: ac891683-53c3-4f86-86b4-c361708e2b2b — Azure DevOps Personal Access Token
+        (PAT) misuse
+      description: "This Alert detects whenever a PAT is used in ways that PATs are
+        not normally used. May require an allow list and baselining. Reference -
+        https://docs.microsoft.com/azure/devops/organizations/accounts/use-pers\
+        onal-access-tokens-to-authenticate?view=azure-devops&tabs=preview-page
+        Use this query for baselining: ADOAuditLogs | distinct OperationName'
+        (Source: Microsoft's official Azure-Sentinel Detections (MIT
+        licensed).)"
       query: |-
-        DeviceEvents
-        | where TimeGenerated > ago(24h)
-        | where ActionType has "<tune to T1496>"
+        // Allowlisted UPNs should likely stay empty
+        let AllowlistedUpns = datatable(UPN:string)['foo@bar.com', 'test@foo.com'];
+        // Operation Name parts that will alert
+        let HasAnyBlocklist = datatable(OperationNamePart:string)['Security.','Project.','AuditLog.','Extension.'];
+        // Distinct Operation Names that will flag
+        let HasExactBlocklist = datatable(OperationName:string)['Group.UpdateGroupMembership.Add','Library.ServiceConnectionExecuted','Pipelines.PipelineModified',
+        'Release.ReleasePipelineModified', 'Git.RefUpdatePoliciesBypassed'];
+        ADOAuditLogs
+        | where AuthenticationMechanism startswith "PAT" and (OperationName has_any (HasAnyBlocklist) or OperationName in (HasExactBlocklist))
+          and ActorUPN !in (AllowlistedUpns)
+        | project TimeGenerated, AuthenticationMechanism, ProjectName, ActorUPN, ActorDisplayName, IpAddress, UserAgent, OperationName, Details, Data
+        | extend timestamp = TimeGenerated
+        | extend AccountName = tostring(split(ActorUPN, "@")[0]), AccountUPNSuffix = tostring(split(ActorUPN, "@")[1])
+    - name: 441204ca-274f-43d2-aeda-53409b94f447 — CYFIRMA - High severity Trojan
+        Network Indicators - Block Recommended Rule
+      description: "\"This analytics rule detects network-based indicators flagged by
+        CYFIRMA threat intelligence as associated with Command & Control (C2)
+        infrastructure. These indicators may represent attacker-controlled
+        endpoints used for persistence, data exfiltration, or command delivery
+        to compromised systems.\" (Source: Microsoft's official Azure-Sentinel
+        Detections (MIT licensed).)"
+      query: >-
+        //Trojan Network Indicators - Block Recommended
+
+        let timeFrame= 5m;
+
+        CyfirmaIndicators_CL 
+
+        | where ConfidenceScore >= 80
+            and TimeGenerated between (ago(timeFrame) .. now())
+            and pattern !contains 'file:hashes' and RecommendedActions has 'Block' and Roles has 'Trojan'
+        | extend IPv4 = extract(@"ipv4-addr:value\s*=\s*'([^']+)'", 1, pattern)
+
+        | extend IPv6 = extract(@"ipv6-addr:value\s*=\s*'([^']+)'", 1, pattern)
+
+        | extend URL = extract(@"url:value\s*=\s*'([^']+)'", 1, pattern)
+
+        | extend Domain = extract(@"domain-name:value\s*=\s*'([^']+)'", 1,
+        pattern)
+
+        | extend parsed = parse_json(extensions)
+
+        | extend extensionKeys = bag_keys(parsed)
+
+        | mv-expand extensionKeys
+
+        | extend extensionKeyStr = tostring(extensionKeys)
+
+        | extend ext = parsed[extensionKeyStr]
+
+        | extend props = ext.properties
+
+        | extend 
+            extension_id = extensionKeyStr,
+            ASN_Owner = props.asn_owner,
+            ASN = props.asn,
+            ProviderName = 'CYFIRMA',
+            ProductName = 'DeCYFIR/DeTCT'
+        | project
+            IPv4,
+            IPv6,
+            URL,
+            Domain,
+            ThreatActors,
+            RecommendedActions,
+            Sources,
+            Roles,
+            Country,
+            IPAbuse,
+            name,
+            Description,
+            ConfidenceScore,
+            IndicatorID,
+            created,
+            modified,
+            valid_from,
+            Tags,
+            ThreatType,
+            TimeGenerated,
+            SecurityVendors,
+            ProductName,
+            ProviderName
+    - name: 89fd02b8-3c21-492c-a8de-b3e728d39119 — CYFIRMA - High severity Trojan
+        Network Indicators - Monitor Recommended Rule
+      description: "\"This analytics rule detects network-based indicators flagged by
+        CYFIRMA threat intelligence as associated with Command & Control (C2)
+        infrastructure. These indicators may represent attacker-controlled
+        endpoints used for persistence, data exfiltration, or command delivery
+        to compromised systems.\" (Source: Microsoft's official Azure-Sentinel
+        Detections (MIT licensed).)"
+      query: >-
+        //Trojan Network Indicators - Monitor Recommended 
+
+        let timeFrame= 5m;
+
+        CyfirmaIndicators_CL 
+
+        | where ConfidenceScore >= 80
+            and TimeGenerated between (ago(timeFrame) .. now())
+            and pattern !contains 'file:hashes' and RecommendedActions has 'Monitor' and Roles has 'Trojan'
+        | extend IPv4 = extract(@"ipv4-addr:value\s*=\s*'([^']+)'", 1, pattern)
+
+        | extend IPv6 = extract(@"ipv6-addr:value\s*=\s*'([^']+)'", 1, pattern)
+
+        | extend URL = extract(@"url:value\s*=\s*'([^']+)'", 1, pattern)
+
+        | extend Domain = extract(@"domain-name:value\s*=\s*'([^']+)'", 1,
+        pattern)
+
+        | extend parsed = parse_json(extensions)
+
+        | extend extensionKeys = bag_keys(parsed)
+
+        | mv-expand extensionKeys
+
+        | extend extensionKeyStr = tostring(extensionKeys)
+
+        | extend ext = parsed[extensionKeyStr]
+
+        | extend props = ext.properties
+
+        | extend 
+            extension_id = extensionKeyStr,
+            ASN_Owner = props.asn_owner,
+            ASN = props.asn,
+            ProviderName = 'CYFIRMA',
+            ProductName = 'DeCYFIR/DeTCT'
+        | project
+            IPv4,
+            IPv6,
+            URL,
+            Domain,
+            ThreatActors,
+            RecommendedActions,
+            Sources,
+            Roles,
+            Country,
+            IPAbuse,
+            name,
+            Description,
+            ConfidenceScore,
+            IndicatorID,
+            created,
+            modified,
+            valid_from,
+            Tags,
+            ThreatType,
+            TimeGenerated,
+            SecurityVendors,
+            ProductName,
+            ProviderName
   spl: []
-  esql: []
+  esql:
+    - name: f9de0949-94d8-441d-ae9a-8eb1e040acf2 — Newly Observed Process Exhibiting
+        High CPU Usage
+      description: "(ESQL) This rule alerts on processes exhibiting high CPU usage and
+        that are observed for the first time in the previous 5 days. A
+        previously unseen process consuming sustained CPU resources may indicate
+        suspicious activity such as cryptomining, exploit payload execution, or
+        other forms of resource abuse following host compromise... (Source:
+        Elastic's official detection-rules repository (Elastic License v2).)"
+      query: >-
+        FROM metrics-*
+
+        // more than 90% CPU use
+
+        | WHERE system.process.cpu.total.norm.pct >= 0.9 and process.name is not
+        null
+
+        | STATS Esql.total_count = count(*),
+                Esql.first_time_seen = MIN(@timestamp),
+                Esql.agent_id_values = COUNT_DISTINCT(agent.id),
+                Esql.system_process_cpu_total_norm_pct_values = MAX(system.process.cpu.total.norm.pct),
+                Esql.process_command_line_values = VALUES(process.command_line),
+                Esql.host_id_values = values(host.id), 
+                Esql.user_name_values = VALUES(user.name) by process.name
+        | eval Esql.recent = DATE_DIFF("minute", Esql.first_time_seen, now())
+
+        // first time seen is within 6m of the rule execution time and first
+        seen in the last 5 days as per the rule from schedule and limited to 1
+        unique hostg
+
+        | where Esql.recent <= 6 and Esql.agent_id_values == 1
+
+        // populate fields for rule exception
+
+        | eval host.id = MV_FIRST(Esql.host_id_values), 
+               process.command_line = MV_FIRST(Esql.process_command_line_values)
+        | keep host.id, process.name, process.command_line, Esql.*
+    - name: 3ca27e45-b0cd-417a-914c-d086869acd1b — AWS Potential Cryptomining via ECS
+        Task Definition Deployment
+      description: "(ESQL) Identifies a principal that, within a short window, both
+        registers an Amazon ECS task definition using a public / non-ECR
+        container image at a high CPU allocation (8 or 16 vCPU) AND launches ECS
+        workloads (RunTask, StartTask, or CreateService)... (Source: Elastic's
+        official detection-rules repository (Elastic License v2).)"
+      query: >-
+        FROM logs-aws.cloudtrail-*
+
+        | WHERE event.provider == "ecs.amazonaws.com"
+            AND event.action IN ("RegisterTaskDefinition", "RunTask", "StartTask", "CreateService")
+        | EVAL Esql.miner_register = CASE(
+                event.action == "RegisterTaskDefinition"
+                    AND (aws.cloudtrail.request_parameters RLIKE """.*image=(docker.io|index.docker.io|ghcr.io|quay.io|public.ecr.aws)/.*"""
+                        OR aws.cloudtrail.request_parameters RLIKE """.*image=[-a-zA-Z0-9_]+(/|[,} :]).*""")
+                    AND aws.cloudtrail.request_parameters RLIKE """.*cpu=(8192|16384)[,} ].*""", 1, 0),
+            Esql.task_run = CASE(event.action IN ("RunTask", "StartTask", "CreateService"), 1, 0)
+        | STATS Esql.miner_register_sum = SUM(Esql.miner_register),
+        Esql.task_run_sum = SUM(Esql.task_run), Esql.event_count = COUNT(*),
+                Esql.cloud_region_count_distinct = COUNT_DISTINCT(cloud.region), Esql.cloud_region_values = VALUES(cloud.region),
+                Esql.event_action_values = VALUES(event.action), Esql.source_ip_values = VALUES(source.ip),
+                Esql.source_as_number_values = VALUES(source.as.number), Esql.user_agent_original_values = VALUES(user_agent.original),
+                Esql.cloud_account_id_values = VALUES(cloud.account.id), Esql.aws_cloudtrail_user_identity_type_values = VALUES(aws.cloudtrail.user_identity.type),
+                Esql.timestamp_min = MIN(@timestamp), Esql.timestamp_max = MAX(@timestamp)
+                BY aws.cloudtrail.user_identity.arn
+        | WHERE Esql.miner_register_sum >= 1 AND Esql.task_run_sum >= 1
+
+        | KEEP aws.*, Esql.aws_cloudtrail_user_identity_type_values,
+        Esql.miner_register_sum, Esql.task_run_sum, Esql.event_count,
+        Esql.cloud_region_count_distinct, Esql.cloud_region_values,
+        Esql.event_action_values, Esql.source_ip_values,
+        Esql.source_as_number_values, Esql.user_agent_original_values,
+        Esql.cloud_account_id_values, Esql.timestamp_min, Esql.timestamp_max
 automation:
   safe:
     - Add recommendation as Sentinel incident comment.
@@ -73,8 +316,10 @@ automation:
     - Contain or disable the affected host/account.
     - Any change to production configuration.
 escalation_criteria:
-  - Resource Hijacking activity observed on a privileged account or critical system.
-  - Activity follows or precedes other suspicious behaviour in the same investigation.
+  - Resource Hijacking activity observed on a privileged account or critical
+    system.
+  - Activity follows or precedes other suspicious behaviour in the same
+    investigation.
   - Automated triage cannot confidently rule out malicious intent.
 false_positive_considerations:
   - Legitimate administrative or maintenance activity matching this pattern.

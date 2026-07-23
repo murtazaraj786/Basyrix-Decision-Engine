@@ -20,14 +20,14 @@ platforms:
 summary: >
   Adversaries may obtain and abuse credentials of existing accounts as a means
   of gaining initial access, persistence, privilege escalation, or defense
-  evasion. Compromised credentials can bypass access controls and blend in
-  with legitimate activity, making valid account abuse hard to detect with
+  evasion. Compromised credentials can bypass access controls and blend in with
+  legitimate activity, making valid account abuse hard to detect with
   signature-based tooling alone.
 soc_recommendation: >
-  Treat as potential account compromise. Validate sign-in activity, token
-  usage, MFA changes, device posture, privilege changes, mailbox rules, OAuth
-  grants, and lateral movement indicators before deciding whether this is
-  expected user behaviour or an active intrusion.
+  Treat as potential account compromise. Validate sign-in activity, token usage,
+  MFA changes, device posture, privilege changes, mailbox rules, OAuth grants,
+  and lateral movement indicators before deciding whether this is expected user
+  behaviour or an active intrusion.
 d3fend_mappings:
   - id: D3-DAM
     name: Domain Account Monitoring
@@ -43,16 +43,16 @@ d3fend_mappings:
     name: Local Account Monitoring
     relationship: detect
     practical_action: >
-      Review local account logon activity on the affected host for use of
-      the same credential outside the directory-managed path.
+      Review local account logon activity on the affected host for use of the
+      same credential outside the directory-managed path.
     tooling:
       - Defender for Endpoint
   - id: D3-AL
     name: Account Locking
     relationship: evict
     practical_action: >
-      Lock or disable the account once compromise is confirmed, and revoke
-      its active sessions and refresh tokens.
+      Lock or disable the account once compromise is confirmed, and revoke its
+      active sessions and refresh tokens.
     tooling:
       - Microsoft Graph
       - Entra ID
@@ -60,8 +60,8 @@ d3fend_mappings:
     name: User Account Permissions
     relationship: isolate
     practical_action: >
-      Review and, if needed, restrict the account's role assignments and
-      group memberships to limit what a compromised session can reach.
+      Review and, if needed, restrict the account's role assignments and group
+      memberships to limit what a compromised session can reach.
     tooling:
       - Entra ID
       - AuditLogs
@@ -79,6 +79,33 @@ investigation_steps:
     - Review recent successful and failed authentication events.
     - Check privilege changes after authentication.
     - Review access to sensitive systems.
+    - "Real detection reference: \"MFA Fatigue / Push Bombing (MFA Spamming)\"
+      -- Note: the Severity above is the ARM baseline (used when no success
+      follows the burst). The query itself computes a per-row Severity/Verdict
+      that escalates to Critical when the spam is followed by an eventual
+      approval - see the Verdict/Severity logic below and tune the analytics
+      rule's alert-severity mapping accordingly if you want Sentinel to reflect
+      it. Detects \"MFA fatigue\" / push-bombing: an attacker who already holds
+      a valid password repeatedly triggers MFA challenges for a user, hoping the
+      user eventually taps Approve out of annoyance or confusion. The signature
+      is a tight burst of DENIED or TIMED-OUT MFA challenges for the SAME user
+      in quick succession - the source IP is whatever the attacker is using to
+      replay the sign-in, not the victim's phone, so we correlate purely on
+      UserPrincipalName rather than IP. Bursts are grouped by session-gap
+      (row_cumsum), not a fixed tumbling bin: as long as consecutive
+      denials/timeouts are <= sessionGapMin apart they stay in the same burst,
+      so a spam run that starts at :58 and continues to :07 is still one
+      incident instead of being split across two windows. Two outcomes are
+      surfaced:   * Burst with NO subsequent approval        -> \"Attempted\"
+      (Medium/High)   * Burst followed by an eventual MFA success within
+      correlationWin     -> \"Succeeded\" (High/Critical) - the fatigue attack
+      worked.     Extra weight is given when the successful sign-in's IP was
+      never seen     in the burst itself (the user approved from their own
+      device while the     attacker's sign-in attempts came from elsewhere - or
+      the reverse: the     approval IS the attacker's own follow-up attempt
+      succeeding). Scope: SigninLogs only (interactive sign-ins).
+      Push/phone-call/passwordless MFA challenges are always interactive, so
+      non-interactive token refreshes are out of scope for this rule by design."
 evidence_to_collect:
   - User principal name
   - Source IP
@@ -100,8 +127,8 @@ response_actions:
     approval_required: false
     tool: Microsoft Graph
     notes: >
-      Safe for most confirmed suspicious sessions, but consider business
-      impact for executives and privileged users.
+      Safe for most confirmed suspicious sessions, but consider business impact
+      for executives and privileged users.
   - name: Reset password
     category: Containment
     risk: Medium
@@ -118,31 +145,611 @@ response_actions:
     notes: Use when compromise is confirmed or the account is actively being abused.
 queries:
   kql:
-    - name: Recent user sign-ins
-      description: Review successful and failed sign-ins for the user.
-      query: |
-        SigninLogs
-        | where UserPrincipalName =~ "<user>"
-        | where TimeGenerated > ago(24h)
-        | project TimeGenerated, UserPrincipalName, IPAddress, Location, AppDisplayName, ResultType, ResultDescription
-    - name: User audit activity
-      description: Review changes involving the user.
-      query: |
-        AuditLogs
-        | where TargetResources has "<user>"
-        | where TimeGenerated > ago(24h)
-        | project TimeGenerated, OperationName, InitiatedBy, TargetResources
+    - name: GEN-CA-007 — MFA Fatigue / Push Bombing (MFA Spamming)
+      description: "Note: the Severity above is the ARM baseline (used when no success
+        follows the burst). The query itself computes a per-row Severity/Verdict
+        that escalates to Critical when the spam is followed by an eventual
+        approval - see the Verdict/Severity logic below and tune the analytics
+        rule's alert-severity mapping accordingly if you want Sentinel to
+        reflect it. Detects \"MFA fatigue\" / push-bombing: an attacker who
+        already holds a valid password repeatedly triggers MFA challenges for a
+        user, hoping the user eventually taps Approve out of annoyance or
+        confusion. The signature is a tight burst of DENIED or TIMED-OUT MFA
+        challenges for the SAME user in quick succession - the source IP is
+        whatever the attacker is using to replay the sign-in, not the victim's
+        phone, so we correlate purely on UserPrincipalName rather than IP.
+        Bursts are grouped by session-gap (row_cumsum), not a fixed tumbling
+        bin: as long as consecutive denials/timeouts are <= sessionGapMin apart
+        they stay in the same burst, so a spam run that starts at :58 and
+        continues to :07 is still one incident instead of being split across two
+        windows. Two outcomes are surfaced:   * Burst with NO subsequent
+        approval        -> \"Attempted\" (Medium/High)   * Burst followed by an
+        eventual MFA success within correlationWin     -> \"Succeeded\"
+        (High/Critical) - the fatigue attack worked.     Extra weight is given
+        when the successful sign-in's IP was never seen     in the burst itself
+        (the user approved from their own device while the     attacker's
+        sign-in attempts came from elsewhere - or the reverse: the     approval
+        IS the attacker's own follow-up attempt succeeding). Scope: SigninLogs
+        only (interactive sign-ins). Push/phone-call/passwordless MFA challenges
+        are always interactive, so non-interactive token refreshes are out of
+        scope for this rule by design. (Source: Bell Integration baseline
+        detection library, mapped via sub-technique T1078.004.)"
+      query: >-
+        let sessionGapMin   = 5;     // max gap (minutes) between consecutive
+        denials/timeouts to stay in the same burst
+
+        let burstThreshold  = 4;     // minimum denied/timeout MFA challenges to
+        call it a burst
+
+        let multiIPThreshold = 2;    // distinct source IPs within a burst that
+        bumps severity even without a success
+
+        let correlationWin  = 30m;   // how long after the last denial an
+        approval still counts as "fatigue succeeded"
+
+        let lookback        = 1d;
+
+        let deniedPhrases   = dynamic(["denied", "declined"]);
+
+        let timeoutPhrases  = dynamic(["timeout", "timed out", "did not
+        respond", "no response"]);
+
+        let TrustedRanges =
+            _GetWatchlist("TrustedVPNRanges")
+            | extend VPNRange = tostring(column_ifexists("SearchKey", column_ifexists("Subnet", "")))
+            | where isnotempty(VPNRange)
+            | extend VPNRange = trim(" ", VPNRange)
+            | extend VPNRange = iff(VPNRange has "/", VPNRange, strcat(VPNRange, "/32"))
+            | summarize by VPNRange;
+        // --- Per-user exclusions ---
+
+        //   homeCountries : ISO 3166 alpha-2. Suppresses the alert only when
+        EVERY IP
+
+        //                   in the burst AND the eventual success (if any)
+        resolve to
+
+        //                   one of these countries - covers users with known
+        flaky
+
+        //                   connectivity who routinely fumble their own MFA
+        prompt.
+
+        // Currently EMPTY - no users excluded:
+
+        let userExclusions = dynamic([]);
+
+        let userHomeMap =
+            print arr = userExclusions
+            | mv-expand entry = arr
+            | where isnotempty(entry.homeCountries)
+            | project HomeUpn       = tolower(tostring(entry.upn)),
+                      HomeCountries = todynamic(tolower(tostring(entry.homeCountries)));
+        let signinLogsSource =
+            union isfuzzy=true SigninLogs,
+            (datatable(TimeGenerated:datetime, UserPrincipalName:string, UserId:string, IPAddress:string, LocationDetails:dynamic, AppDisplayName:string, ResultType:string, ResultDescription:string, AuthenticationRequirement:string, AuthenticationDetails:dynamic, UserAgent:string, ClientAppUsed:string)[]);
+        let mfaSteps =
+            signinLogsSource
+            | where TimeGenerated >= ago(lookback)
+            | where isnotempty(UserPrincipalName) and isnotempty(AuthenticationDetails)
+            | extend UserPrincipalName = tolower(UserPrincipalName)
+            | mv-expand Step = AuthenticationDetails
+            | extend StepMethod       = tostring(Step.authenticationMethod),
+                     StepSucceeded    = tobool(Step.succeeded),
+                     StepResultDetail = tolower(tostring(Step.authenticationStepResultDetail))
+            | where isnotempty(StepResultDetail)
+            | evaluate ipv4_lookup(TrustedRanges, IPAddress, VPNRange, false)
+            | extend IsTrustedVPNIP = isnotempty(VPNRange)
+            | extend LocationDetailsDyn = todynamic(column_ifexists("LocationDetails", dynamic({})))
+            | extend Location = tostring(LocationDetailsDyn.countryOrRegion)
+            | extend MfaOutcome = case(
+                    StepSucceeded,                              "Success",
+                    StepResultDetail has_any (deniedPhrases),    "Denied",
+                    StepResultDetail has_any (timeoutPhrases),   "Timeout",
+                    "Other")
+            | where MfaOutcome in ("Denied", "Timeout", "Success")
+            | project TimeGenerated, UserPrincipalName, UserId, IPAddress, Location, IsTrustedVPNIP,
+                      AppDisplayName, ClientAppUsed, UserAgent, StepMethod, StepResultDetail, MfaOutcome;
+        // --- Sessionize denials/timeouts per user by gap, not by fixed bin ---
+
+        let denials =
+            mfaSteps
+            | where MfaOutcome in ("Denied", "Timeout")
+            | order by UserPrincipalName asc, TimeGenerated asc
+            | extend PrevUser = prev(UserPrincipalName), PrevTime = prev(TimeGenerated)
+            | extend NewSession = iff(PrevUser != UserPrincipalName or isnull(PrevTime)
+                                       or datetime_diff("minute", TimeGenerated, PrevTime) > sessionGapMin, 1, 0)
+            | extend SessionId = row_cumsum(NewSession);
+        let bursts =
+            denials
+            | summarize
+                    BurstStart      = min(TimeGenerated),
+                    BurstEnd        = max(TimeGenerated),
+                    DenialCount     = count(),
+                    DeniedCount     = countif(MfaOutcome == "Denied"),
+                    TimeoutCount    = countif(MfaOutcome == "Timeout"),
+                    DistinctIPs     = dcount(IPAddress),
+                    BurstIPs        = make_set(IPAddress, 32),
+                    BurstLocations  = make_set(Location, 16),
+                    BurstApps       = make_set(AppDisplayName, 16),
+                    BurstMethods    = make_set(StepMethod, 8),
+                    AnyTrustedVPNIP = max(IsTrustedVPNIP)
+                by UserPrincipalName, UserId, SessionId
+            | where DenialCount >= burstThreshold
+            | project-away SessionId;
+        let successes =
+            mfaSteps
+            | where MfaOutcome == "Success"
+            | project SuccessTime = TimeGenerated, UserPrincipalName, SuccessIP = IPAddress,
+                      SuccessLocation = Location, SuccessIsTrustedVPNIP = IsTrustedVPNIP,
+                      SuccessApp = AppDisplayName, SuccessClientApp = ClientAppUsed, SuccessUA = UserAgent;
+        // Earliest qualifying approval AFTER the burst, within correlationWin.
+        Computed
+
+        // as its own scalar table (not a filtering join on bursts) so bursts
+        with NO
+
+        // matching success are never dropped - only enriched when one exists.
+
+        let burstSuccess =
+            bursts
+            | join kind=inner (successes) on UserPrincipalName
+            | where SuccessTime between (BurstEnd .. BurstEnd + correlationWin)
+            | summarize arg_min(SuccessTime, SuccessIP, SuccessLocation, SuccessIsTrustedVPNIP, SuccessApp, SuccessClientApp, SuccessUA)
+                by UserPrincipalName, BurstStart, BurstEnd;
+        bursts
+
+        | join kind=leftouter (burstSuccess) on UserPrincipalName, BurstStart,
+        BurstEnd
+
+        | extend FollowedBySuccess = isnotempty(SuccessTime)
+
+        | extend SuccessFromNewIP  = FollowedBySuccess and
+        not(set_has_element(BurstIPs, SuccessIP))
+
+        | extend Verdict = case(
+                FollowedBySuccess and SuccessFromNewIP, "MFA Fatigue - Succeeded (approval from new IP)",
+                FollowedBySuccess,                      "MFA Fatigue - Succeeded",
+                DistinctIPs >= multiIPThreshold,        "MFA Push Spam - Attempted (multi-IP)",
+                "MFA Push Spam - Attempted")
+        | extend Severity = case(
+                FollowedBySuccess and SuccessFromNewIP, "Critical",
+                FollowedBySuccess,                      "High",
+                DistinctIPs >= multiIPThreshold,         "High",
+                "Medium")
+        // --- Apply per-user home-country exclusion ---
+
+        // Drop only when the user is listed AND every burst location AND the
+        success
+
+        // location (if any) are all home countries.
+
+        | join kind=leftouter (userHomeMap) on $left.UserPrincipalName ==
+        $right.HomeUpn
+
+        | extend IsListed          = isnotempty(HomeUpn),
+                 BurstLocationsLc   = todynamic(tolower(tostring(BurstLocations))),
+                 SuccessLocationLc  = tolower(tostring(SuccessLocation))
+        | extend AllBurstHome = IsListed
+                              and array_length(set_difference(coalesce(BurstLocationsLc, dynamic([])),
+                                                                coalesce(HomeCountries, dynamic([])))) == 0,
+                 SuccessHome  = not(FollowedBySuccess)
+                              or (IsListed and set_has_element(HomeCountries, SuccessLocationLc))
+        | where not(IsListed and AllBurstHome and SuccessHome)
+
+        | project-away HomeUpn, HomeCountries, IsListed, BurstLocationsLc,
+        SuccessLocationLc, AllBurstHome, SuccessHome
+
+        | extend AccountName = tostring(split(UserPrincipalName, "@")[0]),
+                 UPNSuffix   = tostring(split(UserPrincipalName, "@")[1])
+        | project TimeGenerated = BurstEnd, UserPrincipalName, AccountName,
+        UPNSuffix, UserId,
+                  Verdict, Severity, BurstStart, BurstEnd, DenialCount, DeniedCount, TimeoutCount,
+                  DistinctIPs, BurstIPs, BurstLocations, BurstApps, BurstMethods, AnyTrustedVPNIP,
+                  FollowedBySuccess, SuccessTime, SuccessIP, SuccessFromNewIP, SuccessLocation,
+                  SuccessIsTrustedVPNIP, SuccessApp, SuccessClientApp, SuccessUA
+        | extend timestamp = TimeGenerated, AccountCustomEntity =
+        UserPrincipalName,
+                 IPCustomEntity = iff(FollowedBySuccess, SuccessIP, tostring(BurstIPs[0]))
+        | order by Severity asc, DenialCount desc, TimeGenerated desc
+    - name: GEN-IA-005 — Phishing Click Followed by Account Change
+      description: "Detects a user clicking a suspicious/phishing URL followed shortly
+        by account changes often seen after credential capture, such as MFA
+        method changes, password reset activity, or risky consent/registration
+        events. (Source: Bell Integration baseline detection library.)"
+      query: >-
+        let lookback = 1h;
+
+        let correlationWindow = 45m;
+
+        let suspiciousAccountOperations = dynamic([
+            "User registered security info",
+            "User changed default security info",
+            "User deleted security info",
+            "Admin registered security info",
+            "Reset password (self-service)",
+            "Reset user password",
+            "Change user password",
+            "Consent to application",
+            "Add app role assignment to service principal"
+        ]);
+
+        let urlClickEventsSource =
+            union isfuzzy=true UrlClickEvents,
+            (datatable(TimeGenerated:datetime, Url:string, AccountUpn:string, ThreatTypes:string, IsClickedThrough:string, ActionType:string, NetworkMessageId:string, IPAddress:string)[]);
+        let auditLogsSource =
+            union isfuzzy=true AuditLogs,
+            (datatable(TimeGenerated:datetime, OperationName:string, InitiatedBy:dynamic, TargetResources:dynamic, Result:string, AdditionalDetails:dynamic)[]);
+        let suspiciousClicks =
+            urlClickEventsSource
+            | where TimeGenerated >= ago(lookback)
+            | extend AccountUpn = tolower(tostring(column_ifexists("AccountUpn", ""))),
+                     Url = tostring(column_ifexists("Url", "")),
+                     ThreatTypes = tostring(column_ifexists("ThreatTypes", "")),
+                     IsClickedThrough = tolower(tostring(column_ifexists("IsClickedThrough", "false"))),
+                     ActionType = tostring(column_ifexists("ActionType", "")),
+                     ClickIP = tostring(column_ifexists("IPAddress", ""))
+            | where isnotempty(AccountUpn) and isnotempty(Url)
+            | where ThreatTypes has "Phish" or IsClickedThrough == "true" or ActionType in~ ("ClickAllowed", "ClickThrough")
+            | extend ParsedUrl = parse_url(Url),
+                     UrlHost = tolower(tostring(ParsedUrl.Host))
+            | project ClickTime = TimeGenerated, AccountUpn, Url, UrlHost, ThreatTypes, ActionType, IsClickedThrough, ClickIP, NetworkMessageId;
+        let accountChanges =
+            auditLogsSource
+            | where TimeGenerated >= ago(lookback)
+            | where OperationName has_any (suspiciousAccountOperations)
+            | extend Actor = tolower(tostring(InitiatedBy.user.userPrincipalName)),
+                     TargetUser = tolower(tostring(TargetResources[0].userPrincipalName)),
+                     TargetDisplayName = tostring(TargetResources[0].displayName),
+                     ChangeDetails = tostring(AdditionalDetails)
+            | extend CorrelationUser = coalesce(Actor, TargetUser)
+            | where isnotempty(CorrelationUser)
+            | project ChangeTime = TimeGenerated, CorrelationUser, Actor, TargetUser, TargetDisplayName, OperationName, Result, ChangeDetails;
+        suspiciousClicks
+
+        | join kind=inner accountChanges on $left.AccountUpn ==
+        $right.CorrelationUser
+
+        | where ChangeTime between (ClickTime .. ClickTime + correlationWindow)
+
+        | project
+            TimeGenerated = ChangeTime,
+            AccountUpn,
+            ClickTime,
+            ChangeTime,
+            Url,
+            UrlHost,
+            ThreatTypes,
+            ActionType,
+            ClickIP,
+            OperationName,
+            Actor,
+            TargetUser,
+            TargetDisplayName,
+            Result,
+            ChangeDetails,
+            NetworkMessageId
+        | extend AlertTitle = strcat("Phishing click followed by account change:
+        ", AccountUpn),
+                 timestamp = TimeGenerated,
+                 AccountCustomEntity = AccountUpn,
+                 IPCustomEntity = ClickIP,
+                 URLCustomEntity = Url
+        | order by TimeGenerated desc
+    - name: GEN-IA-016 — Valid Accounts - Impossible Travel
+      description: "Detects successful sign-ins from the same account where
+        consecutive locations imply impossible travel. The retired IA-001
+        distance guard and application, conditional access, user-agent, and
+        TrustedVPNRanges context are folded in here. --- Per-user exclusions
+        (same shape as IA-020/022/023/024) ---   homeCountries : ISO 3166
+        alpha-2. Suppress the alert when BOTH endpoints of                   the
+        \"impossible\" transition are declared home countries
+        for                   this UPN (e.g. user bounces between two corporate
+        VPN egress                   countries faster than physically possible -
+        not real travel).   noisyApps     : exact AppDisplayName strings. Drop
+        this UPN's sign-in events                   under those apps BEFORE
+        pairing, so background token-refresh /                   broker apps
+        that hop edge IPs don't manufacture false pairs. Example (commented out
+        - uncomment and edit when needed):   let userExclusions =
+        dynamic([       {\"upn\":\"jjanga@bell-integration.com\",        \"home\
+        Countries\":[\"IN\",\"GB\"],        \"noisyApps\":[\"Microsoft
+        Authentication Broker\",\"Windows Sign In\"]}   ]); (Source: Bell
+        Integration baseline detection library.)"
+      query: >-
+        let userExclusions = dynamic([]);
+
+        let userHomeMap =
+            print arr = userExclusions
+            | mv-expand entry = arr
+            | where isnotempty(entry.homeCountries)
+            | project HomeUpn       = tolower(tostring(entry.upn)),
+                      HomeCountries = todynamic(tolower(tostring(entry.homeCountries)));
+        let userNoisyAppsMap =
+            print arr = userExclusions
+            | mv-expand entry = arr
+            | where isnotempty(entry.noisyApps)
+            | project NoisyUpn  = tolower(tostring(entry.upn)),
+                      NoisyApps = todynamic(tolower(tostring(entry.noisyApps)));
+        //
+
+        let lookback = 1d;
+
+        let maxSpeedKmh = 900.0;
+
+        let minDistanceKm = 100.0;
+
+        let trustedRanges =
+            _GetWatchlist("TrustedVPNRanges")
+            | extend VPNRange = tostring(column_ifexists("SearchKey", column_ifexists("Subnet", "")))
+            | where isnotempty(VPNRange)
+            | extend VPNRange = trim(" ", VPNRange)
+            | extend VPNRange = iff(VPNRange has "/", VPNRange, strcat(VPNRange, "/32"))
+            | summarize by VPNRange;
+        let signinLogsSource =
+            union isfuzzy=true SigninLogs,
+            (datatable(TimeGenerated:datetime, ResultType:string, IPAddress:string, LocationDetails:dynamic, DeviceDetail:dynamic, UserPrincipalName:string, AppDisplayName:string, ConditionalAccessStatus:string, UserAgent:string)[]);
+        signinLogsSource
+
+        | where TimeGenerated >= ago(lookback)
+
+        | where tostring(ResultType) == "0"
+
+        | where isnotempty(UserPrincipalName) and isnotempty(IPAddress)
+
+        | extend LocationDetailsDyn = todynamic(LocationDetails),
+                 DeviceDetailDyn = todynamic(DeviceDetail)
+        | extend Lat = todouble(LocationDetailsDyn.geoCoordinates.latitude),
+                 Lon = todouble(LocationDetailsDyn.geoCoordinates.longitude),
+                 City = tostring(LocationDetailsDyn.city),
+                 Country = tostring(LocationDetailsDyn.countryOrRegion),
+                 DeviceName = tostring(DeviceDetailDyn.displayName),
+                 DeviceId = tostring(DeviceDetailDyn.deviceId),
+                 Browser = tostring(DeviceDetailDyn.browser),
+                 OperatingSystem = tostring(DeviceDetailDyn.operatingSystem),
+                 UserPrincipalName = tolower(UserPrincipalName)
+        | evaluate ipv4_lookup(trustedRanges, IPAddress, VPNRange, false)
+
+        | extend IsTrustedVPNIP = isnotempty(VPNRange)
+
+        | where isnotempty(Lat) and isnotempty(Lon)
+
+        // Drop sign-in events for apps the user has declared noisy, so
+        background
+
+        // token-refresh / broker traffic can't manufacture a false "impossible"
+        pair.
+
+        | join kind=leftouter (userNoisyAppsMap) on $left.UserPrincipalName ==
+        $right.NoisyUpn
+
+        | where isempty(NoisyUpn)
+             or not(set_has_element(coalesce(NoisyApps, dynamic([])), tolower(tostring(AppDisplayName))))
+        | project-away NoisyUpn, NoisyApps
+
+        | sort by UserPrincipalName asc, TimeGenerated asc
+
+        | serialize
+
+        | extend PrevTime = prev(TimeGenerated),
+                 PrevUser = prev(UserPrincipalName),
+                 PrevIP = prev(IPAddress),
+                 PrevLat = prev(Lat),
+                 PrevLon = prev(Lon),
+                 PrevCity = prev(City),
+                 PrevCountry = prev(Country),
+                 PrevDeviceName = prev(DeviceName),
+                 PrevDeviceId = prev(DeviceId),
+                 PrevAppDisplayName = prev(AppDisplayName),
+                 PrevConditionalAccessStatus = prev(ConditionalAccessStatus),
+                 PrevUserAgent = prev(UserAgent),
+                 PrevIsTrustedVPNIP = prev(IsTrustedVPNIP),
+                 PrevVPNRange = prev(VPNRange)
+        | where UserPrincipalName == PrevUser
+
+        | where IPAddress != PrevIP
+
+        | where isnotempty(PrevLat) and isnotempty(PrevLon)
+
+        | extend HoursBetween = abs(datetime_diff("second", TimeGenerated,
+        PrevTime)) / 3600.0
+
+        | where HoursBetween > 0
+
+        | extend DistanceKm = 6371.0 * 2 * asin(sqrt(
+            pow(sin((Lat - PrevLat) * pi() / 180.0 / 2.0), 2.0) +
+            cos(PrevLat * pi() / 180.0) * cos(Lat * pi() / 180.0) *
+            pow(sin((Lon - PrevLon) * pi() / 180.0 / 2.0), 2.0)
+        ))
+
+        | extend SpeedKmh = DistanceKm / HoursBetween
+
+        | where SpeedKmh > maxSpeedKmh and DistanceKm > minDistanceKm
+
+        | project
+            TimeGenerated,
+            UserPrincipalName,
+            FromTime = PrevTime,
+            FromIP = PrevIP,
+            FromCity = PrevCity,
+            FromCountry = PrevCountry,
+            FromDeviceName = PrevDeviceName,
+            FromDeviceId = PrevDeviceId,
+            FromAppDisplayName = PrevAppDisplayName,
+            FromConditionalAccessStatus = PrevConditionalAccessStatus,
+            FromUserAgent = PrevUserAgent,
+            FromIsTrustedVPNIP = PrevIsTrustedVPNIP,
+            FromVPNRange = PrevVPNRange,
+            ToIP = IPAddress,
+            ToCity = City,
+            ToCountry = Country,
+            ToDeviceName = DeviceName,
+            ToDeviceId = DeviceId,
+            ToAppDisplayName = AppDisplayName,
+            ToConditionalAccessStatus = ConditionalAccessStatus,
+            ToUserAgent = UserAgent,
+            ToIsTrustedVPNIP = IsTrustedVPNIP,
+            ToVPNRange = VPNRange,
+            TrustedVPNInPath = (coalesce(PrevIsTrustedVPNIP, false) or coalesce(IsTrustedVPNIP, false)),
+            DistanceKm = round(DistanceKm, 1),
+            HoursBetween = round(HoursBetween, 3),
+            SpeedKmh = round(SpeedKmh, 1)
+        // Suppress if BOTH the origin and destination country are on this
+        user's home
+
+        // country allow list (e.g. rapid bounce between two declared corporate
+        VPN
+
+        // egress countries - not genuine impossible travel).
+
+        | join kind=leftouter (userHomeMap) on $left.UserPrincipalName ==
+        $right.HomeUpn
+
+        | extend FromCountryLc = tolower(FromCountry), ToCountryLc =
+        tolower(ToCountry)
+
+        | extend IsHomeCountryPair = isnotempty(HomeUpn)
+                                   and set_has_element(coalesce(HomeCountries, dynamic([])), FromCountryLc)
+                                   and set_has_element(coalesce(HomeCountries, dynamic([])), ToCountryLc)
+        | where not(IsHomeCountryPair)
+
+        | project-away HomeUpn, HomeCountries, FromCountryLc, ToCountryLc,
+        IsHomeCountryPair
+
+        | extend AccountCustomEntity = UserPrincipalName,
+                 IPCustomEntity = ToIP,
+                 HostCustomEntity = ToDeviceName,
+                 timestamp = TimeGenerated
+        | order by SpeedKmh desc
   spl:
     - name: Recent authentication events
       description: Review recent authentication events in Splunk.
       query: |
         index=authentication user="<user>" earliest=-24h
   esql:
-    - name: Recent authentication events
-      description: Review recent authentication events in Elastic.
-      query: |
-        FROM logs-auth*
-        | WHERE user.name == "<user>"
+    - name: f0cc239b-67fa-46fc-89d4-f861753a40f5 — M365 or Entra ID Identity Sign-in
+        from a Suspicious Source
+      description: "(ESQL) This rule correlate Entra-ID or Microsoft 365 mail
+        successful sign-in events with network security alerts by source
+        address. Adversaries may trigger some network security alerts such as
+        reputation or other anomalies before accessing cloud resources. (Source:
+        Elastic's official detection-rules repository (Elastic License v2).)"
+      query: >-
+        from logs-o365.audit-*, logs-azure.signinlogs-*, .alerts-security.*
+
+        // filter for azure or m365 sign-in and external alerts with source.ip
+        not null
+
+        | where to_ip(source.ip) is not null
+          and (data_stream.dataset in ("o365.audit", "azure.signinlogs") or kibana.alert.rule.rule_id == "eb079c62-4481-4d6e-9643-3ca499df7aaa")
+          and not cidr_match(
+            to_ip(source.ip),
+            "10.0.0.0/8", "127.0.0.0/8", "169.254.0.0/16", "172.16.0.0/12", "192.0.0.0/24", "192.0.0.0/29",
+            "192.0.0.8/32", "192.0.0.9/32", "192.0.0.10/32", "192.0.0.170/32", "192.0.0.171/32", "192.0.2.0/24",
+            "192.31.196.0/24", "192.52.193.0/24", "192.168.0.0/16", "192.88.99.0/24", "224.0.0.0/4",
+            "100.64.0.0/10", "192.175.48.0/24", "198.18.0.0/15", "198.51.100.0/24", "203.0.113.0/24",
+            "240.0.0.0/4", "::1", "FE80::/10", "FF00::/8"
+          )
+
+        // capture relevant raw fields
+
+        | keep source.ip, event.action, event.outcome, data_stream.dataset,
+        kibana.alert.rule.rule_id, event.category
+
+
+        // classify each source ip based on alert type
+
+        | eval
+          Esql.source_ip_mail_access_case = case(data_stream.dataset == "o365.audit" and event.action == "MailItemsAccessed" and event.outcome == "success", to_ip(source.ip)),
+          Esql.source_ip_azure_signin_case = case(data_stream.dataset == "azure.signinlogs" and event.outcome == "success", to_ip(source.ip)),
+          Esql.source_ip_network_alert_case = case(kibana.alert.rule.rule_id == "eb079c62-4481-4d6e-9643-3ca499df7aaa" and not data_stream.dataset in ("o365.audit", "azure.signinlogs"), to_ip(source.ip))
+
+        // aggregate by source ip
+
+        | stats
+            Esql.event_count = count(*),
+            Esql.source_ip_mail_access_case_count_distinct = count_distinct(Esql.source_ip_mail_access_case),
+            Esql.source_ip_azure_signin_case_count_distinct = count_distinct(Esql.source_ip_azure_signin_case),
+            Esql.source_ip_network_alert_case_count_distinct = count_distinct(Esql.source_ip_network_alert_case),
+            Esql.data_stream_dataset_count_distinct = count_distinct(data_stream.dataset),
+            Esql.data_stream_dataset_values = values(data_stream.dataset),
+            Esql.kibana_alert_rule_id_values = values(kibana.alert.rule.rule_id),
+            Esql.event_category_values = values(event.category)
+          by Esql.source_ip = to_ip(source.ip)
+
+        // correlation condition
+
+        | where
+          Esql.source_ip_network_alert_case_count_distinct > 0
+          and Esql.data_stream_dataset_count_distinct >= 2
+          and (Esql.source_ip_mail_access_case_count_distinct > 0 or Esql.source_ip_azure_signin_case_count_distinct > 0)
+          and Esql.event_count <= 100
+    - name: 98cfaa44-83f0-4aba-90c4-363fb9d51a75 — AWS IAM Long-Term Access Key
+        Correlated with Elevated Detection Alerts
+      description: "(ESQL) Correlates open detection alerts that share the same
+        long-term IAM access key ID ( prefix AKIA). It fires when the rule AWS
+        Long-Term Access Key First Seen from Source IP (rule_id:
+        9f8e3c5e-f72e-4e91-93f6-e98a4fae3e4f) has triggered for that key and at
+        least one other open alert for the same key is medium, high, or critical
+        severity... (Source: Elastic's official detection-rules repository
+        (Elastic License v2).)"
+      query: >-
+        from .alerts-security.* METADATA _id, _version, _index
+
+
+        // Sibling rule: AWS Long-Term Access Key First Seen from Source IP
+
+        // rule_id = 9f8e3c5e-f72e-4e91-93f6-e98a4fae3e4f
+
+
+        | where kibana.alert.workflow_status == "open"
+            and event.kind == "signal"
+            and source.ip is not null
+            and kibana.alert.rule.name is not null
+            and not kibana.alert.rule.type in ("threat_match", "machine_learning")
+            and not kibana.alert.rule.name like "Deprecated - *"
+            and not KQL("""kibana.alert.rule.tags : "Rule Type: Higher-Order Rule" """)
+            and (
+                kibana.alert.rule.rule_id == "9f8e3c5e-f72e-4e91-93f6-e98a4fae3e4f"
+                or kibana.alert.risk_score >= 47
+                or kibana.alert.severity in ("medium", "high", "critical")
+            )
+
+        | eval Esql.is_long_term_key_new_ip_rule = kibana.alert.rule.rule_id ==
+        "9f8e3c5e-f72e-4e91-93f6-e98a4fae3e4f"
+
+        | eval Esql.is_other_elevated_rule = kibana.alert.rule.rule_id !=
+        "9f8e3c5e-f72e-4e91-93f6-e98a4fae3e4f"
+            and (
+                kibana.alert.risk_score >= 47
+                or kibana.alert.severity in ("medium", "high", "critical")
+            )
+
+        | stats
+            Esql.alert_count_long_term_key_new_ip_rule = SUM(CASE(Esql.is_long_term_key_new_ip_rule, 1, 0)),
+            Esql.alert_count_other_elevated_rule = SUM(CASE(Esql.is_other_elevated_rule, 1, 0)),
+            Esql.kibana_alert_rule_name_values = VALUES(kibana.alert.rule.name),
+            Esql.kibana_alert_rule_id_values = VALUES(kibana.alert.rule.rule_id),
+            Esql.kibana_alert_risk_score_values = VALUES(kibana.alert.risk_score),
+            Esql.kibana_alert_severity_values = VALUES(kibana.alert.severity),
+            Esql.user_entity_id_values = VALUES(user.entity.id),
+            Esql.timestamp_min = MIN(@timestamp),
+            Esql.timestamp_max = MAX(@timestamp)
+          by source.ip
+
+        | where Esql.alert_count_long_term_key_new_ip_rule > 0
+            and Esql.alert_count_other_elevated_rule > 0
+
+        | keep
+            source.ip,
+            Esql.alert_count_long_term_key_new_ip_rule,
+            Esql.alert_count_other_elevated_rule,
+            Esql.kibana_alert_rule_name_values,
+            Esql.kibana_alert_rule_id_values,
+            Esql.kibana_alert_risk_score_values,
+            Esql.kibana_alert_severity_values,
+            Esql.user_entity_id_values,
+            Esql.timestamp_min,
+            Esql.timestamp_max
 automation:
   safe:
     - Add recommendation as Sentinel incident comment.

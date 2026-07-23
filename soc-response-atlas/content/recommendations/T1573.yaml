@@ -1,6 +1,6 @@
 technique_id: T1573
 name: Encrypted Channel
-priority: medium
+priority: high
 status: draft
 version: 0.1.0
 last_reviewed: 2026-07-23
@@ -13,8 +13,14 @@ platforms:
   - macOS
   - Network Devices
   - Windows
-summary: Adversaries may employ an encryption algorithm to conceal command and control traffic rather than relying on any inherent protections provided by a communication protocol. Despite the use of a secure algorithm, these implementations may be vulnerable to reverse engineering if secret keys are encoded and/or generated within malware samples/configuration files.
-soc_recommendation: "Investigate Encrypted Channel activity in the context of Command and Control: confirm scope, affected host/identity, and whether it matches expected administrative behaviour before deciding this is benign."
+summary: Adversaries may employ an encryption algorithm to conceal command and
+  control traffic rather than relying on any inherent protections provided by a
+  communication protocol. Despite the use of a secure algorithm, these
+  implementations may be vulnerable to reverse engineering if secret keys are
+  encoded and/or generated within malware samples/configuration files.
+soc_recommendation: "Investigate Encrypted Channel activity in the context of
+  Command and Control: confirm scope, affected host/identity, and whether it
+  matches expected administrative behaviour before deciding this is benign."
 d3fend_mappings:
   - id: D3-FA
     name: File Analysis
@@ -25,30 +31,45 @@ d3fend_mappings:
   - id: D3-FE
     name: File Encryption
     relationship: harden
-    practical_action: Apply File Encryption to reduce this technique's viability before an incident occurs.
+    practical_action: Apply File Encryption to reduce this technique's viability
+      before an incident occurs.
     tooling:
       - Defender for Endpoint
   - id: D3-FEV
     name: File Eviction
     relationship: evict
-    practical_action: Use File Eviction to remove the adversary's foothold once this technique is confirmed.
+    practical_action: Use File Eviction to remove the adversary's foothold once this
+      technique is confirmed.
     tooling:
       - Defender for Endpoint
   - id: D3-CF
     name: Content Filtering
     relationship: isolate
-    practical_action: Apply Content Filtering to contain the blast radius once this technique is observed.
+    practical_action: Apply Content Filtering to contain the blast radius once this
+      technique is observed.
     tooling:
       - Defender for Endpoint
 investigation_steps:
   microsoft:
-    - Review Defender for Endpoint / Defender XDR alerts and timeline for the affected host or identity.
-    - Check Sentinel analytics rules and incidents correlated with this technique.
-    - Review Entra ID sign-in and audit logs if the technique involves an identity or cloud resource.
+    - Review Defender for Endpoint / Defender XDR alerts and timeline for the
+      affected host or identity.
+    - Check Sentinel analytics rules and incidents correlated with this
+      technique.
+    - Review Entra ID sign-in and audit logs if the technique involves an
+      identity or cloud resource.
   generic:
-    - Confirm whether the observed encrypted channel activity matches expected administrative or application behaviour.
-    - Identify the host, account, or resource where the activity occurred and its business criticality.
-    - Check for related alerts before and after this activity to reconstruct the broader intrusion timeline.
+    - Confirm whether the observed encrypted channel activity matches expected
+      administrative or application behaviour.
+    - Identify the host, account, or resource where the activity occurred and
+      its business criticality.
+    - Check for related alerts before and after this activity to reconstruct the
+      broader intrusion timeline.
+    - 'Real detection reference: "CYFIRMA - High severity Command & Control
+      Network Indicators with Block Recommendation Rule" -- "This analytics rule
+      detects network-based indicators identified by CYFIRMA threat intelligence
+      as associated with Command & Control (C2) infrastructure. These may
+      represent attacker-controlled endpoints used to maintain persistence,
+      exfiltrate data, or receive commands from malware-infected hosts."'
 evidence_to_collect:
   - Host or resource affected
   - Account or identity involved
@@ -62,7 +83,8 @@ response_actions:
     automation_safe: false
     approval_required: true
     tool: Defender for Endpoint / Entra ID
-    notes: Requires approval -- confirm malicious intent before isolating a host or disabling an account.
+    notes: Requires approval -- confirm malicious intent before isolating a host or
+      disabling an account.
   - name: Collect and preserve evidence
     category: Investigation
     risk: Low
@@ -72,14 +94,246 @@ response_actions:
     notes: Safe -- read-only evidence collection.
 queries:
   kql:
-    - name: Starting point for T1573
-      description: Generic starting query -- tune to the specific data source relevant to this technique.
+    - name: 6b61b716-afd9-4f6c-ad00-965d5987cafd — CYFIRMA - High severity Command &
+        Control Network Indicators with Block Recommendation Rule
+      description: "\"This analytics rule detects network-based indicators identified
+        by CYFIRMA threat intelligence as associated with Command & Control (C2)
+        infrastructure. These may represent attacker-controlled endpoints used
+        to maintain persistence, exfiltrate data, or receive commands from
+        malware-infected hosts.\" (Source: Microsoft's official Azure-Sentinel
+        Detections (MIT licensed), mapped via sub-technique T1573.001.)"
+      query: >-
+        // Network Indicators query with Block Recommended Action and C2 Roles
+
+        let timeFrame= 5m;
+
+        CyfirmaIndicators_CL 
+
+        | where ConfidenceScore >= 80
+            and TimeGenerated between (ago(timeFrame) .. now())
+            and pattern !contains 'file:hashes' and RecommendedActions has 'Block' and (Roles contains 'c2' or Roles contains 'Command & Control')
+        | extend IPv4 = extract(@"ipv4-addr:value\s*=\s*'([^']+)'", 1, pattern)
+
+        | extend IPv6 = extract(@"ipv6-addr:value\s*=\s*'([^']+)'", 1, pattern)
+
+        | extend URL = extract(@"url:value\s*=\s*'([^']+)'", 1, pattern)
+
+        | extend Domain = extract(@"domain-name:value\s*=\s*'([^']+)'", 1,
+        pattern)
+
+        | extend parsed = parse_json(extensions)
+
+        | extend extensionKeys = bag_keys(parsed)
+
+        | mv-expand extensionKeys
+
+        | extend extensionKeyStr = tostring(extensionKeys)
+
+        | extend ext = parsed[extensionKeyStr]
+
+        | extend props = ext.properties
+
+        | extend 
+            extension_id = extensionKeyStr,
+            ASN_Owner = props.asn_owner,
+            ASN = props.asn,
+            ProviderName = 'CYFIRMA',
+            ProductName = 'DeCYFIR/DeTCT'
+        | project
+            IPv4,
+            IPv6,
+            URL,
+            Domain,
+            ThreatActors,
+            RecommendedActions,
+            Sources,
+            Roles,
+            Country,
+            IPAbuse,
+            name,
+            Description,
+            ConfidenceScore,
+            IndicatorID,
+            created,
+            modified,
+            valid_from,
+            Tags,
+            ThreatType,
+            TimeGenerated,
+            SecurityVendors,
+            ProductName,
+            ProviderName
+    - name: 6d8fb3fe-2501-4103-8137-34261fa3a596 — CYFIRMA - High severity Command &
+        Control Network Indicators with Monitor Recommendation Rule
+      description: "\"This analytics rule detects network-based indicators identified
+        by CYFIRMA threat intelligence as associated with Command & Control (C2)
+        infrastructure. These may represent attacker-controlled endpoints used
+        to maintain persistence, exfiltrate data, or receive commands from
+        malware-infected hosts.\" (Source: Microsoft's official Azure-Sentinel
+        Detections (MIT licensed), mapped via sub-technique T1573.001.)"
+      query: >-
+        // Network Indicators query with Monitor Recommended Action And C2 Roles
+
+        let timeFrame= 5m;
+
+        CyfirmaIndicators_CL 
+
+        | where ConfidenceScore >= 80
+            and TimeGenerated between (ago(timeFrame) .. now())
+            and pattern !contains 'file:hashes' and RecommendedActions has 'Monitor' and (Roles contains 'c2' or Roles contains 'Command & Control')
+        | extend IPv4 = extract(@"ipv4-addr:value\s*=\s*'([^']+)'", 1, pattern)
+
+        | extend IPv6 = extract(@"ipv6-addr:value\s*=\s*'([^']+)'", 1, pattern)
+
+        | extend URL = extract(@"url:value\s*=\s*'([^']+)'", 1, pattern)
+
+        | extend Domain = extract(@"domain-name:value\s*=\s*'([^']+)'", 1,
+        pattern)
+
+        | extend parsed = parse_json(extensions)
+
+        | extend extensionKeys = bag_keys(parsed)
+
+        | mv-expand extensionKeys
+
+        | extend extensionKeyStr = tostring(extensionKeys)
+
+        | extend ext = parsed[extensionKeyStr]
+
+        | extend props = ext.properties
+
+        | extend 
+            extension_id = extensionKeyStr,
+            ASN_Owner = props.asn_owner,
+            ASN = props.asn,
+            ProviderName = 'CYFIRMA',
+            ProductName = 'DeCYFIR/DeTCT'
+        | project
+            IPv4,
+            IPv6,
+            URL,
+            Domain,
+            ThreatActors,
+            RecommendedActions,
+            Sources,
+            Roles,
+            Country,
+            IPAbuse,
+            name,
+            Description,
+            ConfidenceScore,
+            IndicatorID,
+            created,
+            modified,
+            valid_from,
+            Tags,
+            ThreatType,
+            TimeGenerated,
+            SecurityVendors,
+            ProductName,
+            ProviderName
+    - name: ef88eb96-861c-43a0-ab16-f3835a97c928 — Powershell Empire Cmdlets Executed
+        in Command Line
+      description: "This query identifies use of PowerShell Empire's cmdlets within
+        the command line data of the PowerShell process, indicating potential
+        use of the post-exploitation tool.' (Source: Microsoft's official
+        Azure-Sentinel Detections (MIT licensed), mapped via sub-technique
+        T1573.002.)"
       query: |-
-        DeviceEvents
-        | where TimeGenerated > ago(24h)
-        | where ActionType has "<tune to T1573>"
+        let regexEmpire = tostring(toscalar(externaldata(cmdlets:string)[@"https://raw.githubusercontent.com/Azure/Azure-Sentinel/master/Sample%20Data/Feeds/EmpireCommandString.txt"] with (format="txt")));
+        (union isfuzzy=true
+         (SecurityEvent
+        | where EventID == 4688
+        //consider filtering on filename if perf issues occur
+        //where FileName in~ ("powershell.exe","powershell_ise.exe","pwsh.exe")
+        | where not(ParentProcessName has_any ('gc_worker.exe', 'gc_service.exe'))
+        | where CommandLine has "-encodedCommand"
+        | parse kind=regex flags=i CommandLine with * "-EncodedCommand " encodedCommand
+        | extend encodedCommand = iff(encodedCommand has " ", tostring(split(encodedCommand, " ")[0]), encodedCommand)
+        // Note: currently the base64_decode_tostring function is limited to supporting UTF8
+        | extend decodedCommand = translate('\0','', base64_decode_tostring(substring(encodedCommand, 0, strlen(encodedCommand) -  (strlen(encodedCommand) %8)))), encodedCommand, CommandLine , strlen(encodedCommand)
+        | extend EfectiveCommand = iff(isnotempty(encodedCommand), decodedCommand, CommandLine)
+        | where EfectiveCommand matches regex regexEmpire
+        | project timestamp = TimeGenerated, Computer, SubjectUserName, SubjectDomainName, FileName = Process, EfectiveCommand, decodedCommand, encodedCommand, CommandLine, ParentProcessName
+        | extend HostName = split(Computer, '.', 0)[0], DnsDomain = strcat_array(array_slice(split(Computer, '.'), 1, -1), '.')
+        ),
+        (WindowsEvent
+        | where EventID == 4688
+        | where EventData has_any ("-encodedCommand", "powershell.exe","powershell_ise.exe","pwsh.exe")
+        | where not(EventData has_any ('gc_worker.exe', 'gc_service.exe'))
+        //consider filtering on filename if perf issues occur
+        //extend NewProcessName = tostring(EventData.NewProcessName)
+        //extend Process=tostring(split(NewProcessName, '\\')[-1])
+        //FileName = Process
+        //where FileName in~ ("powershell.exe","powershell_ise.exe","pwsh.exe")
+        | extend ParentProcessName = tostring(EventData.ParentProcessName)
+        | where not(ParentProcessName has_any ('gc_worker.exe', 'gc_service.exe'))
+        | extend CommandLine = tostring(EventData.CommandLine)
+        | where CommandLine has "-encodedCommand"
+        | parse kind=regex flags=i CommandLine with * "-EncodedCommand " encodedCommand
+        | extend encodedCommand = iff(encodedCommand has " ", tostring(split(encodedCommand, " ")[0]), encodedCommand)
+        // Note: currently the base64_decode_tostring function is limited to supporting UTF8
+        | extend decodedCommand = translate('\0','', base64_decode_tostring(substring(encodedCommand, 0, strlen(encodedCommand) -  (strlen(encodedCommand) %8)))), encodedCommand, CommandLine , strlen(encodedCommand)
+        | extend EfectiveCommand = iff(isnotempty(encodedCommand), decodedCommand, CommandLine)
+        | where EfectiveCommand matches regex regexEmpire
+        | extend SubjectUserName = tostring(EventData.SubjectUserName)
+        | extend SubjectDomainName = tostring(EventData.SubjectDomainName)
+        | extend NewProcessName = tostring(EventData.NewProcessName)
+        | extend Process=tostring(split(NewProcessName, '\\')[-1])
+        | project timestamp = TimeGenerated, Computer, SubjectUserName, SubjectDomainName, FileName = Process, EfectiveCommand, decodedCommand, encodedCommand, CommandLine, ParentProcessName
+        | extend HostName = split(Computer, '.', 0)[0], DnsDomain = strcat_array(array_slice(split(Computer, '.'), 1, -1), '.')
+        ))
   spl: []
-  esql: []
+  esql:
+    - name: ad5a3757-c872-4719-8c72-12d3f08db655 — Openssl Client or Server Activity
+      description: "(EQL) This rule identifies when the openssl client or server is
+        used to establish a connection. Attackers may use openssl to establish a
+        secure connection to a remote server or to create a secure server to
+        receive connections. This activity may be used to exfiltrate data or
+        establish a command and control channel. (Source: Elastic's official
+        detection-rules repository (Elastic License v2).)"
+      query: >-
+        process where host.os.type == "linux" and event.type == "start" and
+        event.action in ("exec", "exec_event", "start") and
+
+        process.name == "openssl" and (
+          (
+            process.args == "s_client" and process.args : ("-connect", "*:*") and
+            process.args in (
+              "sh", "dash", "bash", "zsh",
+              "/bin/sh", "/bin/dash", "/bin/bash", "/bin/zsh",
+              "/usr/bin/sh", "/usr/bin/dash", "/usr/bin/bash", "/usr/bin/zsh",
+              "/usr/local/bin/sh", "/usr/local/bin/dash", "/usr/local/bin/bash", "/usr/local/bin/zsh"
+            ) and not process.args == "-showcerts"
+          ) or
+          (process.args == "s_server" and process.args == "-port")
+        ) and
+
+        not process.parent.executable in (
+          "/pro/xymon/client/ext/awsXymonCheck.sh", "/opt/antidot-svc/nrpe/plugins/check_cert", "/etc/zabbix/scripts/check_dane_tlsa.sh"
+        )
+    - name: e3cf38fa-d5b8-46cc-87f9-4a7513e4281d — Connection to Commonly Abused Free
+        SSL Certificate Providers
+      description: "(EQL) Identifies unusual processes connecting to domains using
+        known free SSL certificates. Adversaries may employ a known encryption
+        algorithm to conceal command and control traffic. (Source: Elastic's
+        official detection-rules repository (Elastic License v2).)"
+      query: >-
+        network where host.os.type == "windows" and network.protocol == "dns"
+        and
+          /* Add new free SSL certificate provider domains here */
+          dns.question.name : ("*letsencrypt.org", "*.sslforfree.com", "*.zerossl.com", "*.freessl.org") and
+
+          /* Native Windows process paths that are unlikely to have network connections to domains secured using free SSL certificates */
+          process.executable : ("C:\\Windows\\System32\\*.exe",
+                                "C:\\Windows\\System\\*.exe",
+        	                  "C:\\Windows\\SysWOW64\\*.exe",
+        		          "C:\\Windows\\Microsoft.NET\\Framework*\\*.exe",
+        		          "C:\\Windows\\explorer.exe",
+        		          "C:\\Windows\\notepad.exe") and
+
+          /* Insert noisy false positives here */
+          not process.name : ("svchost.exe", "MicrosoftEdge*.exe", "msedge.exe")
 automation:
   safe:
     - Add recommendation as Sentinel incident comment.
@@ -89,8 +343,10 @@ automation:
     - Contain or disable the affected host/account.
     - Any change to production configuration.
 escalation_criteria:
-  - Encrypted Channel activity observed on a privileged account or critical system.
-  - Activity follows or precedes other suspicious behaviour in the same investigation.
+  - Encrypted Channel activity observed on a privileged account or critical
+    system.
+  - Activity follows or precedes other suspicious behaviour in the same
+    investigation.
   - Automated triage cannot confidently rule out malicious intent.
 false_positive_considerations:
   - Legitimate administrative or maintenance activity matching this pattern.

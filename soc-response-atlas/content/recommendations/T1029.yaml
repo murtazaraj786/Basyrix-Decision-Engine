@@ -11,31 +11,46 @@ platforms:
   - Linux
   - macOS
   - Windows
-summary: Adversaries may schedule data exfiltration to be performed only at certain times of day or at certain intervals. This could be done to blend traffic patterns with normal activity or availability...
-soc_recommendation: "Investigate Scheduled Transfer activity in the context of Exfiltration: confirm scope, affected host/identity, and whether it matches expected administrative behaviour before deciding this is benign."
+summary: Adversaries may schedule data exfiltration to be performed only at
+  certain times of day or at certain intervals. This could be done to blend
+  traffic patterns with normal activity or availability...
+soc_recommendation: "Investigate Scheduled Transfer activity in the context of
+  Exfiltration: confirm scope, affected host/identity, and whether it matches
+  expected administrative behaviour before deciding this is benign."
 d3fend_mappings:
   - id: D3-UGLPA
     name: User Geolocation Logon Pattern Analysis
     relationship: detect
-    practical_action: Monitor for User Geolocation Logon Pattern Analysis indicators relevant to this technique.
+    practical_action: Monitor for User Geolocation Logon Pattern Analysis indicators
+      relevant to this technique.
     tooling:
       - Defender for Endpoint
   - id: D3-NTF
     name: Network Traffic Filtering
     relationship: isolate
-    practical_action: Apply Network Traffic Filtering to contain the blast radius once this technique is observed.
+    practical_action: Apply Network Traffic Filtering to contain the blast radius
+      once this technique is observed.
     tooling:
       - Sentinel
       - Defender for Endpoint
 investigation_steps:
   microsoft:
-    - Review Defender for Endpoint / Defender XDR alerts and timeline for the affected host or identity.
-    - Check Sentinel analytics rules and incidents correlated with this technique.
-    - Review Entra ID sign-in and audit logs if the technique involves an identity or cloud resource.
+    - Review Defender for Endpoint / Defender XDR alerts and timeline for the
+      affected host or identity.
+    - Check Sentinel analytics rules and incidents correlated with this
+      technique.
+    - Review Entra ID sign-in and audit logs if the technique involves an
+      identity or cloud resource.
   generic:
-    - Confirm whether the observed scheduled transfer activity matches expected administrative or application behaviour.
-    - Identify the host, account, or resource where the activity occurred and its business criticality.
-    - Check for related alerts before and after this activity to reconstruct the broader intrusion timeline.
+    - Confirm whether the observed scheduled transfer activity matches expected
+      administrative or application behaviour.
+    - Identify the host, account, or resource where the activity occurred and
+      its business criticality.
+    - Check for related alerts before and after this activity to reconstruct the
+      broader intrusion timeline.
+    - "Real detection reference: \"OracleDBAudit - Connection to database from
+      external IP\" -- Detects when connection to database is from external IP
+      source.'"
 evidence_to_collect:
   - Host or resource affected
   - Account or identity involved
@@ -49,7 +64,8 @@ response_actions:
     automation_safe: false
     approval_required: true
     tool: Defender for Endpoint / Entra ID
-    notes: Requires approval -- confirm malicious intent before isolating a host or disabling an account.
+    notes: Requires approval -- confirm malicious intent before isolating a host or
+      disabling an account.
   - name: Collect and preserve evidence
     category: Investigation
     risk: Low
@@ -59,12 +75,73 @@ response_actions:
     notes: Safe -- read-only evidence collection.
 queries:
   kql:
-    - name: Starting point for T1029
-      description: Generic starting query -- tune to the specific data source relevant to this technique.
+    - name: 54aa2c17-acfd-4e3a-a1c4-99c88cf34ebe — OracleDBAudit - Connection to
+        database from external IP
+      description: "Detects when connection to database is from external IP source.'
+        (Source: Microsoft's official Azure-Sentinel Detections (MIT
+        licensed).)"
       query: |-
-        DeviceEvents
-        | where TimeGenerated > ago(24h)
-        | where ActionType has "<tune to T1029>"
+        OracleDatabaseAuditEvent
+        | where isnotempty(SrcIpAddr)
+        | where isnotempty(Action)
+        | where DbAction =~ 'connect'
+        | where ipv4_is_private(SrcIpAddr) == 'false'
+        | extend AccountCustomEntity = DstUserName
+        | extend IPCustomEntity = SrcIpAddr
+    - name: "e3f4a5b6-3c4d-5e6f-7a8b-9c0d1e2f3a4b — Tailscale Premium: Network flow
+        beaconing detected"
+      description: "Identifies when flows between a src-dst pair recur at a regular
+        interval (80%+ of inter-flow gaps cluster on the same delta over 10+
+        flows). Signature of C2 beaconing or scheduled exfiltration. Requires
+        Tailscale Premium or Enterprise. (Source: Microsoft's official
+        Azure-Sentinel Detections (MIT licensed).)"
+      query: >-
+        let lookback = 2d;
+
+        let minFlows = 10;
+
+        let beaconPercentThreshold = 80.0;
+
+        Tailscale_Network_CL
+
+        | where TimeGenerated > ago(lookback)
+
+        | where HasVirtualTraffic
+
+        | mv-expand t = VirtualTraffic
+
+        | extend Src = tostring(t.src), Dst = tostring(t.dst), Proto =
+        toint(t.proto)
+
+        | project TimeGenerated, Src, Dst, Proto, SrcNodeName, SrcUser,
+        DstNodeName, DstUser
+
+        | sort by Src asc, Dst asc, Proto asc, TimeGenerated asc
+
+        | serialize
+
+        | extend NextTime = next(TimeGenerated), NextSrc = next(Src), NextDst =
+        next(Dst), NextProto = next(Proto)
+
+        | where Src == NextSrc and Dst == NextDst and Proto == NextProto
+
+        | extend DeltaSec = datetime_diff('second', NextTime, TimeGenerated)
+
+        | where DeltaSec > 5
+
+        | summarize DeltaCount = count() by Src, Dst, Proto, DeltaSec,
+        SrcNodeName, SrcUser, DstNodeName, DstUser
+
+        | summarize (MostFrequentDeltaCount, MostFrequentDeltaSec) =
+        arg_max(DeltaCount, DeltaSec), TotalFlows = sum(DeltaCount) by Src, Dst,
+        Proto, SrcNodeName, SrcUser, DstNodeName, DstUser
+
+        | where TotalFlows >= minFlows
+
+        | extend BeaconPercent = round(MostFrequentDeltaCount * 100.0 /
+        TotalFlows, 1)
+
+        | where BeaconPercent >= beaconPercentThreshold
   spl: []
   esql: []
 automation:
@@ -76,8 +153,10 @@ automation:
     - Contain or disable the affected host/account.
     - Any change to production configuration.
 escalation_criteria:
-  - Scheduled Transfer activity observed on a privileged account or critical system.
-  - Activity follows or precedes other suspicious behaviour in the same investigation.
+  - Scheduled Transfer activity observed on a privileged account or critical
+    system.
+  - Activity follows or precedes other suspicious behaviour in the same
+    investigation.
   - Automated triage cannot confidently rule out malicious intent.
 false_positive_considerations:
   - Legitimate administrative or maintenance activity matching this pattern.

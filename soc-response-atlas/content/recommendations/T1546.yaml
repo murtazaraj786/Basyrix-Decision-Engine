@@ -1,6 +1,6 @@
 technique_id: T1546
 name: Event Triggered Execution
-priority: medium
+priority: high
 status: draft
 version: 0.1.0
 last_reviewed: 2026-07-23
@@ -15,8 +15,16 @@ platforms:
   - SaaS
   - IaaS
   - Office Suite
-summary: Adversaries may establish persistence and/or elevate privileges using system mechanisms that trigger execution based on specific events. Various operating systems have means to monitor and subscribe to events such as logons or other user activity such as running specific applications/binaries. Cloud environments may also support various functions and services that monitor and can be invoked in response to specific cloud events...
-soc_recommendation: "Investigate Event Triggered Execution activity in the context of Privilege Escalation/Persistence: confirm scope, affected host/identity, and whether it matches expected administrative behaviour before deciding this is benign."
+summary: Adversaries may establish persistence and/or elevate privileges using
+  system mechanisms that trigger execution based on specific events. Various
+  operating systems have means to monitor and subscribe to events such as logons
+  or other user activity such as running specific applications/binaries. Cloud
+  environments may also support various functions and services that monitor and
+  can be invoked in response to specific cloud events...
+soc_recommendation: "Investigate Event Triggered Execution activity in the
+  context of Privilege Escalation/Persistence: confirm scope, affected
+  host/identity, and whether it matches expected administrative behaviour before
+  deciding this is benign."
 d3fend_mappings:
   - id: D3-FA
     name: File Analysis
@@ -27,30 +35,46 @@ d3fend_mappings:
   - id: D3-FE
     name: File Encryption
     relationship: harden
-    practical_action: Apply File Encryption to reduce this technique's viability before an incident occurs.
+    practical_action: Apply File Encryption to reduce this technique's viability
+      before an incident occurs.
     tooling:
       - Defender for Endpoint
   - id: D3-FEV
     name: File Eviction
     relationship: evict
-    practical_action: Use File Eviction to remove the adversary's foothold once this technique is confirmed.
+    practical_action: Use File Eviction to remove the adversary's foothold once this
+      technique is confirmed.
     tooling:
       - Defender for Endpoint
   - id: D3-CF
     name: Content Filtering
     relationship: isolate
-    practical_action: Apply Content Filtering to contain the blast radius once this technique is observed.
+    practical_action: Apply Content Filtering to contain the blast radius once this
+      technique is observed.
     tooling:
       - Defender for Endpoint
 investigation_steps:
   microsoft:
-    - Review Defender for Endpoint / Defender XDR alerts and timeline for the affected host or identity.
-    - Check Sentinel analytics rules and incidents correlated with this technique.
-    - Review Entra ID sign-in and audit logs if the technique involves an identity or cloud resource.
+    - Review Defender for Endpoint / Defender XDR alerts and timeline for the
+      affected host or identity.
+    - Check Sentinel analytics rules and incidents correlated with this
+      technique.
+    - Review Entra ID sign-in and audit logs if the technique involves an
+      identity or cloud resource.
   generic:
-    - Confirm whether the observed event triggered execution activity matches expected administrative or application behaviour.
-    - Identify the host, account, or resource where the activity occurred and its business criticality.
-    - Check for related alerts before and after this activity to reconstruct the broader intrusion timeline.
+    - Confirm whether the observed event triggered execution activity matches
+      expected administrative or application behaviour.
+    - Identify the host, account, or resource where the activity occurred and
+      its business criticality.
+    - Check for related alerts before and after this activity to reconstruct the
+      broader intrusion timeline.
+    - 'Real detection reference: "SUNBURST and SUPERNOVA backdoor hashes
+      (Normalized File Events)" -- Identifies SolarWinds SUNBURST and SUPERNOVA
+      backdoor file hash IOCs in File Events To use this analytics rule, make
+      sure you have deployed the [ASIM normalization
+      parsers](https://aka.ms/ASimFileEvent) References: -
+      https://www.fireeye.com/blog/threat-research/2020/12/evasive-attacker-leverages-solarwinds-supply-chain-compromises-with-sunburst-backdoor.html
+      - https://gist.github.com/olafhartong/71ffdd4cab4b6acd5cbcd1a0691ff82f'
 evidence_to_collect:
   - Host or resource affected
   - Account or identity involved
@@ -64,7 +88,8 @@ response_actions:
     automation_safe: false
     approval_required: true
     tool: Defender for Endpoint / Entra ID
-    notes: Requires approval -- confirm malicious intent before isolating a host or disabling an account.
+    notes: Requires approval -- confirm malicious intent before isolating a host or
+      disabling an account.
   - name: Collect and preserve evidence
     category: Investigation
     risk: Low
@@ -74,14 +99,208 @@ response_actions:
     notes: Safe -- read-only evidence collection.
 queries:
   kql:
-    - name: Starting point for T1546
-      description: Generic starting query -- tune to the specific data source relevant to this technique.
+    - name: bc5ffe2a-84d6-48fe-bc7b-1055100469bc — SUNBURST and SUPERNOVA backdoor
+        hashes (Normalized File Events)
+      description: "Identifies SolarWinds SUNBURST and SUPERNOVA backdoor file hash
+        IOCs in File Events To use this analytics rule, make sure you have
+        deployed the [ASIM normalization parsers](https://aka.ms/ASimFileEvent)
+        References: -
+        https://www.fireeye.com/blog/threat-research/2020/12/evasive-attacker-l\
+        everages-solarwinds-supply-chain-compromises-with-sunburst-backdoor.html
+        - https://gist.github.com/olafhartong/71ffdd4cab4b6acd5cbcd1a0691ff82f
+        (Source: Microsoft's official Azure-Sentinel Detections (MIT
+        licensed).)"
       query: |-
-        DeviceEvents
-        | where TimeGenerated > ago(24h)
-        | where ActionType has "<tune to T1546>"
+        let SunburstMD5=dynamic(["b91ce2fa41029f6955bff20079468448","02af7cec58b9a5da1c542b5a32151ba1","2c4a910a1299cdae2a4e55988a2f102e","846e27a652a5e1bfbd0ddd38a16dc865","4f2eb62fa529c0283b28d05ddd311fae"]);
+        let SupernovaMD5="56ceb6d0011d87b6e4d7023d7ef85676";
+        imFileEvent
+        | where TargetFileMD5 in (SunburstMD5) or TargetFileMD5 in (SupernovaMD5)
+        | extend AccountName = tostring(split(User, @'\')[1]), AccountNTDomain = tostring(split(User, @'\')[0])
+        | extend AlgorithmType = "MD5"
+    - name: 94749332-1ad9-49dd-a5ab-5ff2170788fc — [Deprecated] - Caramel Tsunami
+        Actor IOC - July 2021
+      description: "This query has been deprecated as the associated IoCs (Indicators
+        of Compromise) are outdated and no longer relevant. To ensure effective
+        threat detection, it is recommended to implement Microsoft's Threat
+        Intelligence solution, which enables matching your log data with the
+        most up-to-date IoCs generated by Microsoft. This solution can be
+        installed from the Microsoft Sentinel Content Hub if not currently
+        deployed. More details on the Content Hub can be found here:
+        https://learn.microsoft.com/azure/sentinel/sentinel-solutions-deploy'
+        (Source: Microsoft's official Azure-Sentinel Detections (MIT
+        licensed).)"
+      query: |-
+        let iocs = externaldata(DateAdded:string,IoC:string,Type:string,TLP:string) [@"https://raw.githubusercontent.com/Azure/Azure-Sentinel/master/Sample%20Data/Feeds/SOURGUM.csv"] with (format="csv", ignoreFirstRecord=True);
+        let domains = (iocs | where Type =~ "domainname"| project IoC);
+        let sha256Hashes = (iocs | where Type =~ "sha256" | project IoC);
+        let file_path1 = (iocs | where Type =~ "filepath1" | project IoC);
+        let file_path2 = (iocs | where Type =~ "filepath2" | project IoC);
+        let file_path3 = (iocs | where Type =~ "filepath3" | project IoC);
+        let reg_key = (iocs | where Type =~ "regkey" | project IoC);
+        (union isfuzzy=true
+        (CommonSecurityLog
+        | where DestinationHostName has_any (domains) or RequestURL has_any (domains) or Message has_any (domains)
+        | parse Message with * '(' DNSName ')' *
+        | project TimeGenerated, Message, SourceUserID, RequestURL, DestinationHostName, Type, SourceIP, DestinationIP, DNSName
+        | extend timestamp = TimeGenerated, AccountCustomEntity = SourceUserID, UrlCustomEntity = RequestURL , IPCustomEntity = DestinationIP, DNSCustomEntity = DNSName
+        ),
+        (DnsEvents
+        | where Name in~ (domains)
+        | project TimeGenerated, Computer, IPAddresses, Name, ClientIP, Type
+        | extend DNSName = Name, Host = Computer
+        | extend timestamp = TimeGenerated, HostCustomEntity = Host, DNSCustomEntity = DNSName, IPCustomEntity = IPAddresses
+        ),
+        (VMConnection
+        | where  RemoteDnsCanonicalNames has_any (domains)
+        | parse RemoteDnsCanonicalNames with * '["' DNSName '"]' *
+        | project TimeGenerated, Computer, Direction, RemoteDnsCanonicalNames, ProcessName, SourceIp, DestinationIp, DestinationPort, DNSName,BytesSent, BytesReceived, RemoteCountry, Type
+        | extend timestamp = TimeGenerated, IPCustomEntity = DestinationIp, HostCustomEntity = Computer, ProcessCustomEntity = ProcessName, DNSCustomEntity = DNSName
+        ),
+        (Event
+        | where Source == "Microsoft-Windows-Sysmon"
+        | where EventID == 3
+        | extend EvData = parse_xml(EventData)
+        | extend EventDetail = EvData.DataItem.EventData.Data
+        | extend SourceIP = tostring(EventDetail.[9].["#text"]), DestinationIP = tostring(EventDetail.[14].["#text"]), Image = EventDetail.[4].["#text"]
+        | where Image has_any (file_path1) or Image has_any (file_path3)
+        | project TimeGenerated, SourceIP, DestinationIP, Image, UserName, Computer, EventDetail, Type
+        | extend timestamp = TimeGenerated, AccountCustomEntity = UserName, ProcessCustomEntity = tostring(split(Image, '\\', -1)[-1]), HostCustomEntity = Computer , IPCustomEntity = DestinationIP
+        ),  
+        (DeviceNetworkEvents
+        | where (RemoteUrl has_any (domains))  or (InitiatingProcessSHA256 in (sha256Hashes) and InitiatingProcessFolderPath has_any (file_path1)) or InitiatingProcessFolderPath has_any (file_path3)
+        | project TimeGenerated, ActionType, DeviceId, DeviceName, InitiatingProcessAccountDomain, InitiatingProcessAccountName, InitiatingProcessCommandLine, InitiatingProcessFolderPath, InitiatingProcessId, InitiatingProcessParentFileName, InitiatingProcessFileName, RemoteIP, RemoteUrl, LocalIP, Type
+        | extend timestamp = TimeGenerated, IPCustomEntity = RemoteIP, HostCustomEntity = DeviceName, UrlCustomEntity =RemoteUrl
+        ),
+        (AzureDiagnostics
+        | where ResourceType == "AZUREFIREWALLS"
+        | where Category == "AzureFirewallDnsProxy"
+        | project TimeGenerated,Resource, msg_s, Type
+        | parse msg_s with "DNS Request: " ClientIP ":" ClientPort " - " QueryID " " Request_Type " " Request_Class " " Request_Name ". " Request_Protocol " " Request_Size " " EDNSO_DO " " EDNS0_Buffersize " " Responce_Code " " Responce_Flags " " Responce_Size " " Response_Duration
+        | where Request_Name has_any (domains)
+        | extend timestamp = TimeGenerated, DNSName = Request_Name, IPCustomEntity = ClientIP
+        ),
+        (AzureDiagnostics
+        | where ResourceType == "AZUREFIREWALLS"
+        | where Category == "AzureFirewallApplicationRule"
+        | project TimeGenerated,Resource, msg_s
+        | parse msg_s with Protocol 'request from ' SourceHost ':' SourcePort 'to ' DestinationHost ':' DestinationPort '. Action:' Action
+        | where DestinationHost has_any (domains)  
+        | extend timestamp = TimeGenerated, DNSName = DestinationHost, IPCustomEntity = SourceHost
+        ),
+        (AZFWDnsQuery
+        | where QueryName has_any (domains)
+        | extend timestamp = TimeGenerated, DNSName = QueryName, IPCustomEntity = SourceIp
+        ),
+        (AZFWApplicationRule
+        | where Fqdn has_any (domains)
+        | extend timestamp = TimeGenerated, DNSName = Fqdn, IPCustomEntity = SourceIp
+        ),
+        (Event
+        | where Source == "Microsoft-Windows-Sysmon"
+        | where EventID == 1
+        | extend EvData = parse_xml(EventData)
+        | extend EventDetail = EvData.DataItem.EventData.Data
+        | parse EventDetail with * 'SHA256=' SHA256 '",' *
+        | extend Image = EventDetail.[4].["#text"],  CommandLine = EventDetail.[10].["#text"]
+        | where (SHA256 has_any (sha256Hashes) and Image has_any (file_path1)) or (Image has_any (file_path3)) or ( CommandLine has_any (file_path3)) or ( CommandLine has_any (file_path1)) or ( CommandLine has 'reg add' and CommandLine has_any (reg_key) and CommandLine has_any (file_path2)) 
+        | project TimeGenerated, EventDetail, UserName, Computer, Type, Source, SHA256, CommandLine, Image
+        | extend Type = strcat(Type, ": ", Source)
+        | extend timestamp = TimeGenerated, HostCustomEntity = Computer , AccountCustomEntity = UserName, ProcessCustomEntity = tostring(split(Image, '\\', -1)[-1]), AlgorithmCustomEntity = "SHA256", FileHashCustomEntity = SHA256
+        ),
+        (DeviceRegistryEvents
+        | where RegistryKey has_any (reg_key) and RegistryValueData has_any (file_path2)
+        |  project TimeGenerated, ActionType, DeviceId, DeviceName, InitiatingProcessAccountDomain, InitiatingProcessAccountName, InitiatingProcessCommandLine, InitiatingProcessFolderPath, InitiatingProcessId, InitiatingProcessParentFileName, InitiatingProcessFileName, InitiatingProcessSHA256, Type 
+        | extend timestamp = TimeGenerated, HostCustomEntity = DeviceName , AccountCustomEntity = InitiatingProcessAccountName, ProcessCustomEntity = InitiatingProcessFileName, AlgorithmCustomEntity = "SHA256", FileHashCustomEntity = InitiatingProcessSHA256
+        ),
+        (DeviceProcessEvents
+        | where  ( InitiatingProcessCommandLine has_any (file_path1)) or ( InitiatingProcessCommandLine has_any (file_path3)) or ( InitiatingProcessCommandLine has 'reg add' and InitiatingProcessCommandLine has_any (reg_key) and InitiatingProcessCommandLine has_any (file_path2)) or (InitiatingProcessFolderPath has_any (file_path1)) or (InitiatingProcessFolderPath has_any (file_path3)) or (FolderPath  has_any (file_path1)) or (FolderPath has_any (file_path3))
+        | project TimeGenerated, ActionType, DeviceId, DeviceName, InitiatingProcessAccountDomain, InitiatingProcessAccountName, InitiatingProcessCommandLine, InitiatingProcessFolderPath, InitiatingProcessId, InitiatingProcessParentFileName, InitiatingProcessFileName, InitiatingProcessSHA256, FolderPath, Type
+        | extend timestamp = TimeGenerated, HostCustomEntity = DeviceName , AccountCustomEntity = InitiatingProcessAccountName, ProcessCustomEntity = InitiatingProcessFileName, AlgorithmCustomEntity = "SHA256", FileHashCustomEntity = InitiatingProcessSHA256
+        ),
+        (DeviceFileEvents
+        | where  (InitiatingProcessSHA256 has_any (sha256Hashes) and InitiatingProcessFolderPath has_any (file_path1)) or (InitiatingProcessFolderPath has_any (file_path3)) or (FolderPath  has_any (file_path1)) or (FolderPath  has_any (file_path3)) or ( InitiatingProcessCommandLine has_any (file_path1)) or ( InitiatingProcessCommandLine has_any (file_path3))
+        | project TimeGenerated, ActionType, DeviceId, DeviceName, InitiatingProcessAccountDomain, InitiatingProcessAccountName, InitiatingProcessCommandLine, InitiatingProcessFolderPath, InitiatingProcessId, InitiatingProcessParentFileName, InitiatingProcessFileName, RequestAccountName, RequestSourceIP, InitiatingProcessSHA256, FolderPath, Type
+        | extend timestamp = TimeGenerated, HostCustomEntity = DeviceName , AccountCustomEntity = RequestAccountName, ProcessCustomEntity = InitiatingProcessFileName, AlgorithmCustomEntity = "SHA256", FileHashCustomEntity = InitiatingProcessSHA256
+        ),
+        (DeviceEvents
+        | where  ( InitiatingProcessCommandLine has_any (file_path1)) or ( InitiatingProcessCommandLine has_any (file_path3)) or ( InitiatingProcessCommandLine has 'reg add' and InitiatingProcessCommandLine has_any (reg_key) and InitiatingProcessCommandLine has_any (file_path2)) or (InitiatingProcessFolderPath has_any (file_path1)) or (InitiatingProcessFolderPath has_any (file_path3)) or (FolderPath  has_any (file_path1)) or (FolderPath has_any (file_path3))
+        | project TimeGenerated, ActionType, DeviceId, DeviceName, InitiatingProcessAccountDomain, InitiatingProcessAccountName, InitiatingProcessCommandLine, InitiatingProcessFolderPath, InitiatingProcessId, InitiatingProcessParentFileName, InitiatingProcessFileName, InitiatingProcessSHA256, FolderPath, Type
+        | extend CommandLine = InitiatingProcessCommandLine
+        | extend timestamp = TimeGenerated, HostCustomEntity = DeviceName , AccountCustomEntity = InitiatingProcessAccountName, ProcessCustomEntity = InitiatingProcessFileName, AlgorithmCustomEntity = "SHA256", FileHashCustomEntity = InitiatingProcessSHA256
+        ),
+        (  SecurityEvent
+        | where EventID == 4688
+        | where ( CommandLine has_any (file_path1)) or ( CommandLine has_any (file_path3)) or ( CommandLine has 'reg add' and CommandLine has_any (reg_key) and CommandLine has_any (file_path2)) or (NewProcessName has_any (file_path1)) or (NewProcessName has_any (file_path3)) or (ParentProcessName has_any (file_path1)) or (ParentProcessName has_any (file_path3))
+        | project TimeGenerated, Computer, NewProcessName, ParentProcessName, Account, NewProcessId, Type
+        | extend timestamp = TimeGenerated, HostCustomEntity = Computer , AccountCustomEntity = Account, ProcessCustomEntity = NewProcessName
+        )
+        )
+    - name: a1b2c3d4-e5f6-47a8-b9c0-d1e2f3a4b5c6 — Copilot - Plugin Created by
+        Non-Admin User
+      description: "Detects when a normal user creates a Copilot plugin. This can be
+        used to inject malicious prompts, tools, or data exfiltration paths.
+        This rule identifies potential persistence or privilege misuse scenarios
+        where non-administrative users create plugins that could be leveraged
+        for malicious purposes.' (Source: Microsoft's official Azure-Sentinel
+        Detections (MIT licensed).)"
+      query: |-
+        CopilotActivity
+        | where RecordType == "CreateCopilotPlugin"
+        | where ActorUserType != "Admin"
+        | extend Data = parse_json(LLMEventData)
+        | extend Plugin = tostring(Data.Resource[0].Property)
+        | project TimeGenerated, ActorName, ActorUserId, SrcIpAddr, Plugin
   spl: []
-  esql: []
+  esql:
+    - name: 0471a12b-c740-4a72-91f0-12bf95014d3c — AWS SageMaker Notebook Lifecycle
+        Configuration With Suspicious Script Content
+      description: "(ESQL) Identifies an Amazon SageMaker notebook lifecycle
+        configuration whose OnStart or OnCreate script, after base64 decoding,
+        contains patterns associated with malicious activity such as reverse
+        shells, EC2 instance metadata (IMDS) credential access, or
+        download-and-execute commands... (Source: Elastic's official
+        detection-rules repository (Elastic License v2).)"
+      query: >-
+        FROM logs-aws.cloudtrail-* METADATA _id, _version, _index
+
+        | WHERE event.provider == "sagemaker.amazonaws.com"
+          AND event.action IN ("CreateNotebookInstanceLifecycleConfig", "UpdateNotebookInstanceLifecycleConfig")
+          AND event.outcome == "success"
+          AND aws.cloudtrail.user_identity.type != "AWSService"
+        | GROK aws.cloudtrail.request_parameters
+        "[Cc]ontent=(?<script_b64>[A-Za-z0-9+/=]+)"
+
+        | EVAL Esql_priv.aws_cloudtrail_lifecycle_script =
+        FROM_BASE64(script_b64)
+
+        | WHERE TO_LOWER(Esql_priv.aws_cloudtrail_lifecycle_script) RLIKE
+        """.*(/dev/tcp/|/dev/udp/|bash -i|sh -i|nc -e|ncat |socat
+        |mkfifo|169\.254\.169\.254|/latest/meta-data/|/latest/api/token|\|
+        ?sh|\| ?bash|base64 -d|import socket|pty\.spawn|perl -e|ruby
+        -rsocket|php -r|xmrig|minerd|stratum\+|authorized_keys|/etc/cron|crontab
+        ).*"""
+
+        | KEEP _id, _version, _index, @timestamp, aws.*, cloud.*, event.*,
+        source.*, user.*, user_agent.*,
+        Esql_priv.aws_cloudtrail_lifecycle_script
+    - name: e8b37f18-4804-4819-8602-4aba1169c9f4 — GitHub Actions Workflow
+        Modification Blocked
+      description: "(ESQL) Detects when a GitHub Actions workflow attempts to create
+        or modify workflow files in a protected branch but is blocked due to
+        insufficient permissions. This behavior is indicative of a supply chain
+        attack where a malicious package or compromised CI/CD pipeline attempts
+        to inject persistent backdoor workflows into a repository. (Source:
+        Elastic's official detection-rules repository (Elastic License v2).)"
+      query: >-
+        from logs-github.audit-* metadata _id, _index, _version
+
+        | where
+            data_stream.dataset == "github.audit" and
+            event.action == "protected_branch.rejected_ref_update" and
+            github.category == "protected_branch" and
+            github.reasons.code == "workflow_updates" and
+            match(github.reasons.message::STRING, "refusing to allow a GitHub App to create or update workflow")
+        | keep *
 automation:
   safe:
     - Add recommendation as Sentinel incident comment.
@@ -91,8 +310,10 @@ automation:
     - Contain or disable the affected host/account.
     - Any change to production configuration.
 escalation_criteria:
-  - Event Triggered Execution activity observed on a privileged account or critical system.
-  - Activity follows or precedes other suspicious behaviour in the same investigation.
+  - Event Triggered Execution activity observed on a privileged account or
+    critical system.
+  - Activity follows or precedes other suspicious behaviour in the same
+    investigation.
   - Automated triage cannot confidently rule out malicious intent.
 false_positive_considerations:
   - Legitimate administrative or maintenance activity matching this pattern.

@@ -9,8 +9,16 @@ tactics:
   - Stealth
 platforms:
   - IaaS
-summary: Adversaries may create cloud instances in unused geographic service regions in order to evade detection. Access is usually obtained through compromising accounts used to manage cloud infrastructure. Cloud service providers often provide infrastructure throughout the world in order to improve performance, provide redundancy, and allow customers to meet compliance requirements. Oftentimes, a customer will only use a subset of the available regions and may not actively monitor other regions...
-soc_recommendation: "Investigate Unused/Unsupported Cloud Regions activity in the context of Stealth: confirm scope, affected host/identity, and whether it matches expected administrative behaviour before deciding this is benign."
+summary: Adversaries may create cloud instances in unused geographic service
+  regions in order to evade detection. Access is usually obtained through
+  compromising accounts used to manage cloud infrastructure. Cloud service
+  providers often provide infrastructure throughout the world in order to
+  improve performance, provide redundancy, and allow customers to meet
+  compliance requirements. Oftentimes, a customer will only use a subset of the
+  available regions and may not actively monitor other regions...
+soc_recommendation: "Investigate Unused/Unsupported Cloud Regions activity in
+  the context of Stealth: confirm scope, affected host/identity, and whether it
+  matches expected administrative behaviour before deciding this is benign."
 d3fend_mappings:
   - id: D3-NTA
     name: Network Traffic Analysis
@@ -21,13 +29,19 @@ d3fend_mappings:
       - Defender for Endpoint
 investigation_steps:
   microsoft:
-    - Review Defender for Endpoint / Defender XDR alerts and timeline for the affected host or identity.
-    - Check Sentinel analytics rules and incidents correlated with this technique.
-    - Review Entra ID sign-in and audit logs if the technique involves an identity or cloud resource.
+    - Review Defender for Endpoint / Defender XDR alerts and timeline for the
+      affected host or identity.
+    - Check Sentinel analytics rules and incidents correlated with this
+      technique.
+    - Review Entra ID sign-in and audit logs if the technique involves an
+      identity or cloud resource.
   generic:
-    - Confirm whether the observed unused/unsupported cloud regions activity matches expected administrative or application behaviour.
-    - Identify the host, account, or resource where the activity occurred and its business criticality.
-    - Check for related alerts before and after this activity to reconstruct the broader intrusion timeline.
+    - Confirm whether the observed unused/unsupported cloud regions activity
+      matches expected administrative or application behaviour.
+    - Identify the host, account, or resource where the activity occurred and
+      its business criticality.
+    - Check for related alerts before and after this activity to reconstruct the
+      broader intrusion timeline.
 evidence_to_collect:
   - Host or resource affected
   - Account or identity involved
@@ -41,7 +55,8 @@ response_actions:
     automation_safe: false
     approval_required: true
     tool: Defender for Endpoint / Entra ID
-    notes: Requires approval -- confirm malicious intent before isolating a host or disabling an account.
+    notes: Requires approval -- confirm malicious intent before isolating a host or
+      disabling an account.
   - name: Collect and preserve evidence
     category: Investigation
     risk: Low
@@ -52,7 +67,8 @@ response_actions:
 queries:
   kql:
     - name: Starting point for T1535
-      description: Generic starting query -- tune to the specific data source relevant to this technique.
+      description: Generic starting query -- tune to the specific data source relevant
+        to this technique.
       query: |-
         DeviceEvents
         | where TimeGenerated > ago(24h)
@@ -68,8 +84,10 @@ automation:
     - Contain or disable the affected host/account.
     - Any change to production configuration.
 escalation_criteria:
-  - Unused/Unsupported Cloud Regions activity observed on a privileged account or critical system.
-  - Activity follows or precedes other suspicious behaviour in the same investigation.
+  - Unused/Unsupported Cloud Regions activity observed on a privileged account
+    or critical system.
+  - Activity follows or precedes other suspicious behaviour in the same
+    investigation.
   - Automated triage cannot confidently rule out malicious intent.
 false_positive_considerations:
   - Legitimate administrative or maintenance activity matching this pattern.

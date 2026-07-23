@@ -1,6 +1,6 @@
 technique_id: T1484
 name: Domain or Tenant Policy Modification
-priority: medium
+priority: high
 status: draft
 version: 0.1.0
 last_reviewed: 2026-07-23
@@ -11,30 +11,49 @@ tactics:
 platforms:
   - Windows
   - Identity Provider
-summary: Adversaries may modify the configuration settings of a domain or identity tenant to evade defenses and/or escalate privileges in centrally managed environments. Such services provide a centralized means of managing identity resources such as devices and accounts, and often include configuration settings that may apply between domains or tenants such as trust relationships, identity syncing, or identity federation...
-soc_recommendation: "Investigate Domain or Tenant Policy Modification activity in the context of Defense Impairment/Privilege Escalation: confirm scope, affected host/identity, and whether it matches expected administrative behaviour before deciding this is benign."
+summary: Adversaries may modify the configuration settings of a domain or
+  identity tenant to evade defenses and/or escalate privileges in centrally
+  managed environments. Such services provide a centralized means of managing
+  identity resources such as devices and accounts, and often include
+  configuration settings that may apply between domains or tenants such as trust
+  relationships, identity syncing, or identity federation...
+soc_recommendation: "Investigate Domain or Tenant Policy Modification activity
+  in the context of Defense Impairment/Privilege Escalation: confirm scope,
+  affected host/identity, and whether it matches expected administrative
+  behaviour before deciding this is benign."
 d3fend_mappings:
   - id: D3-RC
     name: Restore Configuration
     relationship: restore
-    practical_action: Use Restore Configuration to recover affected systems or data after containment.
+    practical_action: Use Restore Configuration to recover affected systems or data
+      after containment.
     tooling:
       - Defender for Endpoint
   - id: D3-CI
     name: Configuration Inventory
     relationship: model
-    practical_action: Use Configuration Inventory to establish a baseline that makes this technique's deviations easier to spot.
+    practical_action: Use Configuration Inventory to establish a baseline that makes
+      this technique's deviations easier to spot.
     tooling:
       - Defender for Endpoint
 investigation_steps:
   microsoft:
-    - Review Defender for Endpoint / Defender XDR alerts and timeline for the affected host or identity.
-    - Check Sentinel analytics rules and incidents correlated with this technique.
-    - Review Entra ID sign-in and audit logs if the technique involves an identity or cloud resource.
+    - Review Defender for Endpoint / Defender XDR alerts and timeline for the
+      affected host or identity.
+    - Check Sentinel analytics rules and incidents correlated with this
+      technique.
+    - Review Entra ID sign-in and audit logs if the technique involves an
+      identity or cloud resource.
   generic:
-    - Confirm whether the observed domain or tenant policy modification activity matches expected administrative or application behaviour.
-    - Identify the host, account, or resource where the activity occurred and its business criticality.
-    - Check for related alerts before and after this activity to reconstruct the broader intrusion timeline.
+    - Confirm whether the observed domain or tenant policy modification activity
+      matches expected administrative or application behaviour.
+    - Identify the host, account, or resource where the activity occurred and
+      its business criticality.
+    - Check for related alerts before and after this activity to reconstruct the
+      broader intrusion timeline.
+    - 'Real detection reference: "Domain Federation Trust Modification" -- Flags
+      changes to federation settings or cross-tenant trust configuration, a
+      common precursor to Golden SAML style backdoors.'
 evidence_to_collect:
   - Host or resource affected
   - Account or identity involved
@@ -48,7 +67,8 @@ response_actions:
     automation_safe: false
     approval_required: true
     tool: Defender for Endpoint / Entra ID
-    notes: Requires approval -- confirm malicious intent before isolating a host or disabling an account.
+    notes: Requires approval -- confirm malicious intent before isolating a host or
+      disabling an account.
   - name: Collect and preserve evidence
     category: Investigation
     risk: Low
@@ -58,14 +78,170 @@ response_actions:
     notes: Safe -- read-only evidence collection.
 queries:
   kql:
-    - name: Starting point for T1484
-      description: Generic starting query -- tune to the specific data source relevant to this technique.
+    - name: GEN-PE-006 — Domain Federation Trust Modification
+      description: "Flags changes to federation settings or cross-tenant trust
+        configuration, a common precursor to Golden SAML style backdoors.
+        (Source: Bell Integration baseline detection library, mapped via
+        sub-technique T1484.002.)"
       query: |-
-        DeviceEvents
-        | where TimeGenerated > ago(24h)
-        | where ActionType has "<tune to T1484>"
+        let SensitiveOperations = dynamic([
+            "Set federation settings on domain",
+            "Set domain authentication",
+            "Add partner to cross-tenant access setting",
+            "Update cross-tenant access setting",
+            "Set federated tenant properties"
+        ]);
+        AuditLogs
+        | where TimeGenerated >= ago(1d)
+        | where OperationName in~ (SensitiveOperations)
+        | extend InitiatedByUPN = tostring(InitiatedBy.user.userPrincipalName)
+        | extend TargetDomain = tostring(TargetResources[0].displayName)
+        | where isnotempty(InitiatedByUPN)
+        | project
+            TimeGenerated,
+            OperationName,
+            InitiatedByUPN,
+            TargetDomain,
+            Result,
+            CorrelationId
+        | extend timestamp = TimeGenerated, AccountCustomEntity = InitiatedByUPN
+        | order by TimeGenerated desc
+    - name: efdc3cff-f006-426f-97fd-4657862f7b9a — AWSCloudTrail - CloudFormation
+        policy created then used for privilege escalation
+      description: "Identifies creation of IAM policies that grant CloudFormation and
+        IAM permissions commonly used for privilege escalation, followed by
+        attachment activity to a user, role, or group. Review whether the new
+        policy and any subsequent attachment were authorized because this
+        pattern can enable an attacker to create or elevate access. (Source:
+        Microsoft's official Azure-Sentinel Detections (MIT licensed).)"
+      query: |-
+        let EventNameList = dynamic(["AttachUserPolicy","AttachRolePolicy","AttachGroupPolicy"]);
+        let createPolicy =  dynamic(["CreatePolicy", "CreatePolicyVersion"]);
+        let timeframe = 1d;
+        let lookback = 14d;
+        // Creating Master table with all the events to use with materialize for better performance
+        let EventInfo = AWSCloudTrail
+        | where TimeGenerated >= ago(lookback)
+        | where EventName in (EventNameList) or EventName in (createPolicy)
+        | extend UserIdentityArn = iif(isempty(UserIdentityArn), tostring(parse_json(Resources)[0].ARN), UserIdentityArn)
+        | extend UserName = tostring(split(UserIdentityArn, '/')[-1])
+        | extend AccountName = case( UserIdentityPrincipalid == "Anonymous", "Anonymous", isempty(UserIdentityUserName), UserName, UserIdentityUserName)
+        | extend AccountName = iif(AccountName contains "@", tostring(split(AccountName, '@', 0)[0]), AccountName),
+          AccountUPNSuffix = iif(AccountName contains "@", tostring(split(AccountName, '@', 1)[0]), "");
+        //Checking for Policy creation event with Full Admin Privileges since lookback period.
+        let FullAdminPolicyEvents =  materialize(  EventInfo
+        | where TimeGenerated >= ago(lookback)
+        | where EventName in (createPolicy)
+        | extend PolicyName = tostring(parse_json(RequestParameters).policyName)
+        | extend Statement = parse_json(tostring((parse_json(RequestParameters).policyDocument))).Statement
+        | mvexpand Statement
+        | extend Action = parse_json(Statement).Action , Effect = tostring(parse_json(Statement).Effect), Resource = tostring(parse_json(Statement).Resource), Condition = tostring(parse_json(Statement).Condition)
+        | extend Action = tostring(Action)
+        | where Effect =~ "Allow" and (((Action has "iam:*" or Action has "iam:PassRole") and Action has "cloudformation:*") or ((Action has "iam:*" or Action has "iam:PassRole") and Action contains "cloudformation:DescribeStacks" and Action contains "cloudformation:CreateStack") or ((Action contains "iam:*" or Action contains "iam:PassRole") and Action contains "cloudformation:Describe*" and Action contains "cloudformation:Create*")) and Resource == "*" and Condition == ""
+        | distinct TimeGenerated, EventName, PolicyName, SourceIpAddress, UserIdentityArn,  RecipientAccountId, AccountName, AccountUPNSuffix
+        | project-rename StartTime = TimeGenerated  );
+        let PolicyAttach = materialize(  EventInfo
+        | where TimeGenerated >= ago(timeframe)
+        | where EventName in (EventNameList) and isempty(ErrorCode) and isempty(ErrorMessage)
+        | extend PolicyName = tostring(split(tostring(parse_json(RequestParameters).policyArn),"/")[1])
+        | summarize AttachEventCount=count(), StartTime = min(TimeGenerated), EndTime = max(TimeGenerated) by EventSource, EventName,   RecipientAccountId, AccountName, AccountUPNSuffix, UserIdentityType , UserIdentityArn, SourceIpAddress, PolicyName
+        | extend AttachEvent = pack("StartTime", StartTime, "EndTime", EndTime, "EventName", EventName, "UserIdentityType",   UserIdentityType, "SourceIpAddress", SourceIpAddress, "AccountName", AccountName, "AccountUPNSuffix", AccountUPNSuffix, "RecipientAccountId", RecipientAccountId, "UserIdentityArn", UserIdentityArn)
+        | project EventSource, PolicyName, AttachEvent, AttachEventCount, RecipientAccountId, AccountName, AccountUPNSuffix
+        );
+        // Joining the list of PolicyNames and checking if it has been attached to any Roles/Users/Groups.
+        // These Roles/Users/Groups will be Privileged and can be used by adversaries as pivot point for privilege escalation via multiple ways.
+        FullAdminPolicyEvents
+        | join kind=leftouter
+        (
+            PolicyAttach
+        )
+        on PolicyName
+        | project-away PolicyName1
+    - name: 6009c632-94e9-4ffb-a11a-b4b99f457f88 — AWSCloudTrail - Creation of
+        DataPipeline policy and then privilege escalation
+      description: "Identifies creation of IAM policies that combine AWS Data Pipeline
+        permissions with IAM privileges such as iam:PassRole, followed by
+        attachment activity to users, roles, or groups. This sequence can enable
+        escalation paths and should be reviewed for unauthorized privilege
+        assignment. (Source: Microsoft's official Azure-Sentinel Detections (MIT
+        licensed).)"
+      query: |-
+        let EventNameList = dynamic(["AttachUserPolicy","AttachRolePolicy","AttachGroupPolicy"]);
+        let createPolicy =  dynamic(["CreatePolicy", "CreatePolicyVersion"]);
+        let timeframe = 1d;
+        let lookback = 14d;
+        // Creating Master table with all the events to use with materialize for better performance
+        let EventInfo = AWSCloudTrail
+        | where TimeGenerated >= ago(lookback)
+        | where EventName in (EventNameList) or EventName in (createPolicy)
+        | extend UserIdentityArn = iif(isempty(UserIdentityArn), tostring(parse_json(Resources)[0].ARN), UserIdentityArn)
+        | extend UserName = tostring(split(UserIdentityArn, '/')[-1])
+        | extend AccountName = case( UserIdentityPrincipalid == "Anonymous", "Anonymous", isempty(UserIdentityUserName), UserName, UserIdentityUserName)
+        | extend AccountName = iif(AccountName contains "@", tostring(split(AccountName, '@', 0)[0]), AccountName),
+          AccountUPNSuffix = iif(AccountName contains "@", tostring(split(AccountName, '@', 1)[0]), "");
+        //Checking for Policy creation event with Full Admin Privileges since lookback period.
+        let FullAdminPolicyEvents =  materialize(  EventInfo
+        | where TimeGenerated >= ago(lookback)
+        | where EventName in (createPolicy)
+        | extend PolicyName = tostring(parse_json(RequestParameters).policyName)
+        | extend Statement = parse_json(tostring((parse_json(RequestParameters).policyDocument))).Statement
+        | mvexpand Statement
+        | extend Action = parse_json(Statement).Action , Effect = tostring(parse_json(Statement).Effect), Resource = tostring(parse_json(Statement).Resource), Condition = tostring(parse_json(Statement).Condition)
+        | extend Action = tostring(Action)
+        | where Effect =~ "Allow" and (((Action contains "iam:*" or Action contains "iam:PassRole") and Action contains "datapipeline:*") or ((Action contains "iam:*" or Action contains "iam:PassRole") and Action contains "datapipeline:CreatePipeline" and Action contains "datapipeline:PutPipelineDefinition" and Action contains "datapipeline:ActivatePipeline") or ((Action contains "iam:*" or Action contains "iam:PassRole") and Action contains "datapipeline:Create*" and Action contains "datapipeline:Put*" and Action contains "datapipeline:Activate*")) and Resource == "*" and Condition == ""
+        | distinct TimeGenerated, EventName, PolicyName, SourceIpAddress, UserIdentityArn,  RecipientAccountId, AccountName, AccountUPNSuffix
+        | project-rename StartTime = TimeGenerated  );
+        let PolicyAttach = materialize(  EventInfo
+        | where TimeGenerated >= ago(timeframe)
+        | where EventName in (EventNameList) and isempty(ErrorCode) and isempty(ErrorMessage)
+        | extend PolicyName = tostring(split(tostring(parse_json(RequestParameters).policyArn),"/")[1])
+        | summarize AttachEventCount=count(), StartTime = min(TimeGenerated), EndTime = max(TimeGenerated) by EventSource, EventName,   UserIdentityType , UserIdentityArn, SourceIpAddress, RecipientAccountId, AccountName, AccountUPNSuffix, PolicyName
+        | extend AttachEvent = pack("StartTime", StartTime, "EndTime", EndTime, "EventName", EventName, "UserIdentityType",   UserIdentityType, "SourceIpAddress", SourceIpAddress, "AccountName", AccountName, "AccountUPNSuffix", AccountUPNSuffix, "RecipientAccountId", RecipientAccountId, "UserIdentityArn", UserIdentityArn)
+        | project EventSource, PolicyName, AttachEvent, RecipientAccountId, AccountName, AccountUPNSuffix, AttachEventCount
+        );
+        // Joining the list of PolicyNames and checking if it has been attached to any Roles/Users/Groups.
+        // These Roles/Users/Groups will be Privileged and can be used by adversaries as pivot point for privilege escalation via multiple ways.
+        FullAdminPolicyEvents
+        | join kind=leftouter
+        (
+            PolicyAttach
+        )
+        on PolicyName
+        | project-away PolicyName1
   spl: []
-  esql: []
+  esql:
+    - name: 498e4094-60e7-11f0-8847-f661ea17fbcd — Entra ID Federated Identity
+        Credential Issuer Modified
+      description: "(ESQL) Detects when the issuer URL of a federated identity
+        credential is changed on an Entra ID application. Adversaries may modify
+        the issuer to point to an attacker-controlled identity provider,
+        enabling them to authenticate as the application's service principal and
+        gain persistent access to Azure resources... (Source: Elastic's official
+        detection-rules repository (Elastic License v2).)"
+      query: |-
+        from logs-azure.auditlogs-* metadata _id, _version, _index
+        | where event.action == "Update application"
+        | where `azure.auditlogs.properties.target_resources.0.modified_properties.0.display_name` == "FederatedIdentityCredentials"
+        | eval Esql.target_resources_old_value_clean = replace(`azure.auditlogs.properties.target_resources.0.modified_properties.0.old_value`, "\\\\", "")
+        | eval Esql.target_resources_new_value_clean = replace(`azure.auditlogs.properties.target_resources.0.modified_properties.0.new_value`, "\\\\", "")
+        | dissect Esql.target_resources_old_value_clean "%{}\"Issuer\":\"%{Esql.external_idp_old_issuer}\"%{}"
+        | dissect Esql.target_resources_new_value_clean "%{}\"Issuer\":\"%{Esql.external_idp_new_issuer}\"%{}"
+        | where Esql.external_idp_old_issuer is not null and Esql.external_idp_new_issuer is not null
+        | where Esql.external_idp_old_issuer != Esql.external_idp_new_issuer
+        | keep @timestamp, Esql.*, azure.*, event.*, cloud.*, related.*, tags, source.*, agent.*, client.*, _id, _version, _index, data_stream.namespace
+    - name: 61d29caf-6c15-4d1e-9ccb-7ad12ccc0bc7 — AdminSDHolder SDProp Exclusion
+        Added
+      description: "(EQL) Identifies a modification on the dsHeuristics attribute on
+        the bit that holds the configuration of groups excluded from the SDProp
+        process. The SDProp compares the permissions on protected objects with
+        those defined on the AdminSDHolder object... (Source: Elastic's official
+        detection-rules repository (Elastic License v2).)"
+      query: |-
+        any where host.os.type == "windows" and event.code == "5136" and
+          winlog.event_data.AttributeLDAPDisplayName : "dSHeuristics" and
+          winlog.event_data.OperationType : "%%14674" and
+          length(winlog.event_data.AttributeValue) > 15 and
+          winlog.event_data.AttributeValue regex~ "[0-9]{15}([1-9a-f]).*"
 automation:
   safe:
     - Add recommendation as Sentinel incident comment.
@@ -75,8 +251,10 @@ automation:
     - Contain or disable the affected host/account.
     - Any change to production configuration.
 escalation_criteria:
-  - Domain or Tenant Policy Modification activity observed on a privileged account or critical system.
-  - Activity follows or precedes other suspicious behaviour in the same investigation.
+  - Domain or Tenant Policy Modification activity observed on a privileged
+    account or critical system.
+  - Activity follows or precedes other suspicious behaviour in the same
+    investigation.
   - Automated triage cannot confidently rule out malicious intent.
 false_positive_considerations:
   - Legitimate administrative or maintenance activity matching this pattern.

@@ -12,16 +12,16 @@ platforms:
   - Linux
   - macOS
 summary: >
-  Adversaries may abuse command and script interpreters (PowerShell, cmd,
-  bash, Python, JavaScript/JScript, VBScript) to execute commands, scripts,
-  or binaries as part of initial execution, lateral movement, or
-  post-exploitation tooling.
+  Adversaries may abuse command and script interpreters (PowerShell, cmd, bash,
+  Python, JavaScript/JScript, VBScript) to execute commands, scripts, or
+  binaries as part of initial execution, lateral movement, or post-exploitation
+  tooling.
 soc_recommendation: >
-  Treat unusual interpreter activity — especially PowerShell with encoded
-  or obfuscated arguments, spawned from an unexpected parent process, or
-  reaching out to the network — as probable execution of attacker tooling
-  rather than routine administration until the parent process, argument
-  content, and operator are validated.
+  Treat unusual interpreter activity — especially PowerShell with encoded or
+  obfuscated arguments, spawned from an unexpected parent process, or reaching
+  out to the network — as probable execution of attacker tooling rather than
+  routine administration until the parent process, argument content, and
+  operator are validated.
 d3fend_mappings:
   - id: D3-FA
     name: File Analysis
@@ -37,8 +37,8 @@ d3fend_mappings:
     relationship: detect
     practical_action: >
       Detonate or sandbox-execute the script to observe its real runtime
-      behavior (network calls, child processes, file writes) beyond what
-      static inspection of the command line shows.
+      behavior (network calls, child processes, file writes) beyond what static
+      inspection of the command line shows.
     tooling:
       - Defender for Endpoint
   - id: D3-EAL
@@ -59,16 +59,26 @@ d3fend_mappings:
       - Defender for Endpoint
 investigation_steps:
   microsoft:
-    - Review Defender for Endpoint process creation events for the interpreter and its parent process chain.
-    - Review PowerShell operational logs (ScriptBlock, Module) for encoded or obfuscated commands.
-    - Check whether the interpreter reached out to the network shortly after execution.
+    - Review Defender for Endpoint process creation events for the interpreter
+      and its parent process chain.
+    - Review PowerShell operational logs (ScriptBlock, Module) for encoded or
+      obfuscated commands.
+    - Check whether the interpreter reached out to the network shortly after
+      execution.
     - Review whether the executing user/host normally runs this kind of script.
-    - Check for related alerts on the same host (persistence, credential access, discovery).
+    - Check for related alerts on the same host (persistence, credential access,
+      discovery).
   generic:
     - Identify the interpreter, its arguments, and its parent process.
     - Decode/deobfuscate any encoded command-line arguments.
-    - Determine whether the script or command matches known offensive tooling patterns.
+    - Determine whether the script or command matches known offensive tooling
+      patterns.
     - Check for follow-on network connections, file writes, or child processes.
+    - 'Real detection reference: "Suspicious PowerShell Encoded Command or
+      Download Cradle" -- Flags PowerShell launched with flags commonly abused
+      to download and execute payloads: encoded commands, download cradles
+      (IEX/DownloadString/WebClient), execution policy bypass, or hidden window
+      mode.'
 evidence_to_collect:
   - Host and user
   - Interpreter binary and full command line
@@ -97,16 +107,109 @@ response_actions:
     automation_safe: false
     approval_required: true
     tool: WDAC / AppLocker
-    notes: Broad control change — validate it does not break legitimate admin scripts first.
+    notes: Broad control change — validate it does not break legitimate admin
+      scripts first.
 queries:
   kql:
-    - name: Suspicious PowerShell command line
-      description: Encoded or obfuscated PowerShell invocations.
-      query: |
+    - name: GEN-EX-001 — Suspicious PowerShell Encoded Command or Download Cradle
+      description: "Flags PowerShell launched with flags commonly abused to download
+        and execute payloads: encoded commands, download cradles
+        (IEX/DownloadString/WebClient), execution policy bypass, or hidden
+        window mode. (Source: Bell Integration baseline detection library,
+        mapped via sub-technique T1059.001.)"
+      query: |-
+        let KnownGoodParents = dynamic([
+            "devenv.exe", "msbuild.exe", "AzurePowerShell.exe",
+            "AzureAD.exe", "AzureConnectedMachineAgent.exe"
+        ]);
         DeviceProcessEvents
-        | where TimeGenerated > ago(24h)
-        | where FileName in~ ("powershell.exe","pwsh.exe")
-        | where ProcessCommandLine has_any ("-enc", "-EncodedCommand", "-nop", "-w hidden", "IEX")
+        | where TimeGenerated >= ago(5m)
+        | where FileName in~ ("powershell.exe", "pwsh.exe")
+        | where ProcessCommandLine has_any (
+            "-EncodedCommand", "-enc ",
+            "IEX", "Invoke-Expression",
+            "DownloadString", "DownloadFile", "DownloadData",
+            "Net.WebClient", "System.Net.WebClient",
+            "-ExecutionPolicy Bypass", "-ep bypass",
+            "WindowStyle Hidden", "-w hidden",
+            "FromBase64String", "[Convert]::",
+            "Invoke-WebRequest", "Start-BitsTransfer", "Invoke-RestMethod",
+            "New-Object System.Net.Sockets", "System.Net.Sockets"
+        )
+        | where not(InitiatingProcessFileName in~ (KnownGoodParents))
+        | project
+            TimeGenerated, DeviceName, AccountName, AccountDomain,
+            ProcessCommandLine, InitiatingProcessFileName,
+            InitiatingProcessCommandLine, SHA256, FolderPath
+        | extend timestamp = TimeGenerated,
+                 HostCustomEntity = DeviceName,
+                 AccountCustomEntity = AccountName
+        | order by TimeGenerated desc
+    - name: bc5ffe2a-84d6-48fe-bc7b-1055100469bc — SUNBURST and SUPERNOVA backdoor
+        hashes (Normalized File Events)
+      description: "Identifies SolarWinds SUNBURST and SUPERNOVA backdoor file hash
+        IOCs in File Events To use this analytics rule, make sure you have
+        deployed the [ASIM normalization parsers](https://aka.ms/ASimFileEvent)
+        References: -
+        https://www.fireeye.com/blog/threat-research/2020/12/evasive-attacker-l\
+        everages-solarwinds-supply-chain-compromises-with-sunburst-backdoor.html
+        - https://gist.github.com/olafhartong/71ffdd4cab4b6acd5cbcd1a0691ff82f
+        (Source: Microsoft's official Azure-Sentinel Detections (MIT
+        licensed).)"
+      query: |-
+        let SunburstMD5=dynamic(["b91ce2fa41029f6955bff20079468448","02af7cec58b9a5da1c542b5a32151ba1","2c4a910a1299cdae2a4e55988a2f102e","846e27a652a5e1bfbd0ddd38a16dc865","4f2eb62fa529c0283b28d05ddd311fae"]);
+        let SupernovaMD5="56ceb6d0011d87b6e4d7023d7ef85676";
+        imFileEvent
+        | where TargetFileMD5 in (SunburstMD5) or TargetFileMD5 in (SupernovaMD5)
+        | extend AccountName = tostring(split(User, @'\')[1]), AccountNTDomain = tostring(split(User, @'\')[0])
+        | extend AlgorithmType = "MD5"
+    - name: 68c0b6bb-6bd9-4ef4-9011-08998c8ef90f — Application Gateway WAF - SQLi
+        Detection
+      description: "Identifies a match for SQL Injection attack in the Application
+        gateway WAF logs. The Threshold value in the query can be changed as per
+        your infrastructure's requirement. References:
+        https://owasp.org/Top10/A03_2021-Injection/' (Source: Microsoft's
+        official Azure-Sentinel Detections (MIT licensed).)"
+      query: >-
+        let Threshold = 3;
+
+        AzureDiagnostics
+
+        | where Category == "ApplicationGatewayFirewallLog"
+
+        | where action_s == "Matched"
+
+        | project transactionId_g, hostname_s, requestUri_s, TimeGenerated,
+        clientIp_s, Message, details_message_s, details_data_s
+
+        | join kind = inner(
+
+        AzureDiagnostics
+
+        | where Category == "ApplicationGatewayFirewallLog"
+
+        | where action_s == "Blocked"
+
+        | parse Message with MessageText 'Total Inbound Score: '
+        TotalInboundScore ' - SQLI=' SQLI_Score ',XSS=' XSS_Score ',RFI='
+        RFI_Score ',LFI=' LFI_Score ',RCE=' RCE_Score ',PHPI=' PHPI_Score
+        ',HTTP=' HTTP_Score ',SESS=' SESS_Score '): ' Blocked_Reason ';
+        individual paranoia level scores:' Paranoia_Score
+
+        | where Blocked_Reason contains "SQL Injection Attack" and
+        toint(SQLI_Score) >=10 and toint(TotalInboundScore) >= 15) on
+        transactionId_g
+
+        | extend Uri = strcat(hostname_s,requestUri_s)
+
+        | summarize StartTime = min(TimeGenerated), EndTime =
+        max(TimeGenerated), TransactionID = make_set(transactionId_g), Message =
+        make_set(Message), Detail_Message = make_set(details_message_s),
+        Detail_Data = make_set(details_data_s), Total_TransactionId =
+        dcount(transactionId_g) by clientIp_s, Uri, action_s, SQLI_Score,
+        TotalInboundScore
+
+        | where Total_TransactionId >= Threshold
   spl:
     - name: Encoded PowerShell execution
       description: Search for encoded PowerShell command lines.
@@ -114,12 +217,107 @@ queries:
         index=endpoint process_name=powershell.exe earliest=-24h
         | search process_command_line="*-enc*" OR process_command_line="*EncodedCommand*"
   esql:
-    - name: Suspicious interpreter execution
-      description: Review interpreter processes with suspicious arguments.
-      query: |
-        FROM logs-endpoint*
-        | WHERE process.name IN ("powershell.exe", "bash", "sh")
-        | WHERE process.command_line LIKE "%enc%"
+    - name: 74d31cb7-4a2c-44fe-9d1d-f375b9f3cb61 — Long Base64 Encoded Command via
+        Scripting Interpreter
+      description: "(ESQL) Identifies oversized command lines used by Python,
+        PowerShell, Node.js, or Deno that contain base64 decoding or
+        encoded-command patterns. Adversaries may embed long inline encoded
+        payloads in scripting interpreters to evade inspection and execute
+        malicious content across Windows, macOS, and Linux systems. (Source:
+        Elastic's official detection-rules repository (Elastic License v2).)"
+      query: >-
+        FROM logs-endpoint.events.process-* METADATA _id, _index, _version,
+        _ignored
+
+        | MV_EXPAND _ignored
+
+        | WHERE _ignored == "process.command_line"
+
+        | WHERE event.category == "process" and event.type == "start"
+
+        | EVAL command_line = TO_LOWER(process.command_line.text), pname =
+        TO_LOWER(process.name)
+
+        | WHERE 
+
+        (
+            (
+                /* Python: inline exec with base64 decode or -c flag with encoded payload */
+                pname like "python*" and
+                (
+                    command_line like "*b64decode*" or
+                    (command_line like "*-c*" and command_line like "*base64*")
+                )
+            ) or
+            (
+                /* PowerShell: encoded command flag — require trailing space to avoid matching
+                   -Encoding, -EncryptionType, -EncryptionProvider, etc. */
+                (pname like "powershell*" or pname like "pwsh*") and
+                (
+                    command_line rlike ".* -(e|en|enc|enco|encod|encode|encoded|encodedcommand) .+" or
+                    command_line like "*-encodedcommand*" or
+                    command_line like "*frombase64string*"
+                )
+            ) or
+            (
+                /* Node.js: buffer.from must be paired with base64 to avoid matching
+                   general Buffer usage; atob is always base64 */
+                pname like "node*" and
+                (
+                    (command_line like "*buffer.from*" and command_line like "*base64*") or
+                    command_line like "*atob(*"
+                )
+            ) or
+            (
+                /* Deno: eval( (not eval/evaluate/evaluation), atob, or buffer+base64 */
+                pname like "deno*" and
+                (
+                    command_line like "*atob(*" or
+                    (command_line like "*buffer.from*" and command_line like "*base64*") or
+                    command_line like "*eval(*"
+                )
+            )
+        )
+
+        | EVAL Esql.length_cmdline = LENGTH(command_line)
+
+        | WHERE Esql.length_cmdline >= 4000
+
+        | KEEP *
+    - name: 7e5c0e5a-95a5-404e-a5b0-278d35dc3325 — AWS EC2 Stop, Start, and User Data
+        Modification Correlation
+      description: "(ESQL) Identifies a short sequence of EC2 management APIs against
+        the same instance that is consistent with modifying instance user data
+        and forcing it to run on the next boot: `ModifyInstanceAttribute` with
+        user data, followed by stop and start. Adversaries may update `userData`
+        and cycle instance state so malicious scripts execute as root on Linux
+        or as the system context on Windows... (Source: Elastic's official
+        detection-rules repository (Elastic License v2).)"
+      query: >-
+        FROM logs-aws.cloudtrail-* 
+
+        | WHERE event.provider == "ec2.amazonaws.com" 
+            and event.outcome == "success"
+            and aws.cloudtrail.user_identity.type != "AWSService"
+            and not (
+              user_agent.original like "*Terraform*"
+              or user_agent.original like "*Ansible*"
+              or user_agent.original like "*Pulumi*"
+            ) and not source.address in ("cloudformation.amazonaws.com", "servicecatalog.amazonaws.com")
+            and
+          (
+           event.action in ("StopInstances", "StartInstances") or 
+           (event.action == "ModifyInstanceAttribute" and aws.cloudtrail.request_parameters like "*userData=*")
+           )
+        | grok aws.cloudtrail.request_parameters
+        """instanceId=(?<Esql.instance_id>[^,}\]]+)"""
+
+        | STATS Esql.event_action_unique_count = COUNT_DISTINCT(event.action), 
+                Esql.event_action_values = VALUES(event.action) by Esql.instance_id, user.name, cloud.account.id, Esql.time_bucket = DATE_TRUNC(5 minute, @timestamp) , user_agent.original, source.ip, source.as.organization.name, source.geo.country_name
+        | where Esql.event_action_unique_count == 3
+
+        | Keep Esql.*, user.name, cloud.account.id, user_agent.original,
+        source.ip, source.as.organization.name, source.geo.country_name
 automation:
   safe:
     - Add recommendation as Sentinel incident comment.
@@ -130,14 +328,17 @@ automation:
     - Apply a new AppLocker/WDAC restriction tenant- or fleet-wide.
 escalation_criteria:
   - Encoded/obfuscated command line reaching out to an external host.
-  - Interpreter spawned from an unusual parent (Office app, browser, scheduled task).
+  - Interpreter spawned from an unusual parent (Office app, browser, scheduled
+    task).
   - Activity on a server holding sensitive data or privileged access.
-  - Matches known offensive tooling signatures (C2 frameworks, credential dumping scripts).
+  - Matches known offensive tooling signatures (C2 frameworks, credential
+    dumping scripts).
 false_positive_considerations:
   - Legitimate admin or DevOps automation using PowerShell/bash.
   - Software deployment tools invoking scripted installers.
   - Approved scheduled maintenance scripts.
-  - Security tooling itself (EDR agents, vulnerability scanners) using scripting for checks.
+  - Security tooling itself (EDR agents, vulnerability scanners) using scripting
+    for checks.
 confluence:
   title: T1059 - Command and Scripting Interpreter Response Guidance
   labels:

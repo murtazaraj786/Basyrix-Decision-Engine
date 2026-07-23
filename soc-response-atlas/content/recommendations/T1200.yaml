@@ -11,30 +11,50 @@ platforms:
   - Windows
   - Linux
   - macOS
-summary: Adversaries may physically introduce computer accessories, networking hardware, or other computing devices into a system or network that can be used as a vector to gain access. Rather than just connecting and distributing payloads via removable storage (i.e. [Replication Through Removable Media](https://attack.mitre.org/techniques/T1091)), more robust hardware additions can be used to introduce new functionalities and/or features into a system that can then be abused...
-soc_recommendation: "Investigate Hardware Additions activity in the context of Initial Access: confirm scope, affected host/identity, and whether it matches expected administrative behaviour before deciding this is benign."
+summary: Adversaries may physically introduce computer accessories, networking
+  hardware, or other computing devices into a system or network that can be used
+  as a vector to gain access. Rather than just connecting and distributing
+  payloads via removable storage (i.e. [Replication Through Removable
+  Media](https://attack.mitre.org/techniques/T1091)), more robust hardware
+  additions can be used to introduce new functionalities and/or features into a
+  system that can then be abused...
+soc_recommendation: "Investigate Hardware Additions activity in the context of
+  Initial Access: confirm scope, affected host/identity, and whether it matches
+  expected administrative behaviour before deciding this is benign."
 d3fend_mappings:
   - id: D3-RH
     name: Radiation Hardening
     relationship: harden
-    practical_action: Apply Radiation Hardening to reduce this technique's viability before an incident occurs.
+    practical_action: Apply Radiation Hardening to reduce this technique's viability
+      before an incident occurs.
     tooling:
       - Defender for Endpoint
   - id: D3-HCI
     name: Hardware Component Inventory
     relationship: model
-    practical_action: Use Hardware Component Inventory to establish a baseline that makes this technique's deviations easier to spot.
+    practical_action: Use Hardware Component Inventory to establish a baseline that
+      makes this technique's deviations easier to spot.
     tooling:
       - Defender for Endpoint
 investigation_steps:
   microsoft:
-    - Review Defender for Endpoint / Defender XDR alerts and timeline for the affected host or identity.
-    - Check Sentinel analytics rules and incidents correlated with this technique.
-    - Review Entra ID sign-in and audit logs if the technique involves an identity or cloud resource.
+    - Review Defender for Endpoint / Defender XDR alerts and timeline for the
+      affected host or identity.
+    - Check Sentinel analytics rules and incidents correlated with this
+      technique.
+    - Review Entra ID sign-in and audit logs if the technique involves an
+      identity or cloud resource.
   generic:
-    - Confirm whether the observed hardware additions activity matches expected administrative or application behaviour.
-    - Identify the host, account, or resource where the activity occurred and its business criticality.
-    - Check for related alerts before and after this activity to reconstruct the broader intrusion timeline.
+    - Confirm whether the observed hardware additions activity matches expected
+      administrative or application behaviour.
+    - Identify the host, account, or resource where the activity occurred and
+      its business criticality.
+    - Check for related alerts before and after this activity to reconstruct the
+      broader intrusion timeline.
+    - "Real detection reference: \"Potential DHCP Starvation Attack\" -- This
+      creates an incident in the event that an excessive amount of DHCPREQUEST
+      have been recieved by a DHCP Server and could potentially be an indication
+      of a DHCP Starvation Attack.'"
 evidence_to_collect:
   - Host or resource affected
   - Account or identity involved
@@ -48,7 +68,8 @@ response_actions:
     automation_safe: false
     approval_required: true
     tool: Defender for Endpoint / Entra ID
-    notes: Requires approval -- confirm malicious intent before isolating a host or disabling an account.
+    notes: Requires approval -- confirm malicious intent before isolating a host or
+      disabling an account.
   - name: Collect and preserve evidence
     category: Investigation
     risk: Low
@@ -58,12 +79,57 @@ response_actions:
     notes: Safe -- read-only evidence collection.
 queries:
   kql:
-    - name: Starting point for T1200
-      description: Generic starting query -- tune to the specific data source relevant to this technique.
+    - name: 57e56fc9-417a-4f41-a579-5475aea7b8ce — Potential DHCP Starvation Attack
+      description: "This creates an incident in the event that an excessive amount of
+        DHCPREQUEST have been recieved by a DHCP Server and could potentially be
+        an indication of a DHCP Starvation Attack.' (Source: Microsoft's
+        official Azure-Sentinel Detections (MIT licensed).)"
       query: |-
-        DeviceEvents
-        | where TimeGenerated > ago(24h)
-        | where ActionType has "<tune to T1200>"
+        let threshold = 1000;
+        Infoblox
+        | where ProcessName =~ "dhcpd" and Log_Type =~ "DHCPREQUEST"
+        | summarize count() by SrcIpAddr, bin(TimeGenerated,5m)
+        | where count_ > threshold
+        | join kind=inner (Infoblox
+            | where ProcessName =~ "dhcpd" and Log_Type =~ "DHCPREQUEST"
+            ) on SrcIpAddr
+    - name: "e69be544-9476-35bb-2533-fa8c650dcd46 — UniFi Site Manager: New Device
+        Adopted"
+      description: "Identifies when a new device is adopted into the UniFi network.
+        While often legitimate, unexpected adoptions may indicate unauthorized
+        hardware additions. (Source: Microsoft's official Azure-Sentinel
+        Detections (MIT licensed).)"
+      query: |-
+        // UniFi New Device Adopted Detection
+        Unifi_SiteManager_Devices_CL
+        | where TimeGenerated > ago(1h)
+        | where isnotempty(AdoptionTime)
+        | extend AdoptionDateTime = todatetime(AdoptionTime)
+        | where AdoptionDateTime > ago(1h)
+        | summarize arg_max(TimeGenerated, *) by Id
+        | extend
+            DeviceName = coalesce(Name, "Unnamed"),
+            DeviceId = Id,
+            Model = Model,
+            IPAddress = Ip,
+            MACAddress = Mac,
+            ProductLine = ProductLine,
+            FirmwareVersion = Version,
+            Shortname = Shortname
+        | extend HostName = DeviceName
+        | project
+            TimeGenerated,
+            AdoptionTime = AdoptionDateTime,
+            DeviceName,
+            DeviceId,
+            Model,
+            IPAddress,
+            MACAddress,
+            ProductLine,
+            Status = Status,
+            FirmwareVersion,
+            Shortname,
+            HostName
   spl: []
   esql: []
 automation:
@@ -75,8 +141,10 @@ automation:
     - Contain or disable the affected host/account.
     - Any change to production configuration.
 escalation_criteria:
-  - Hardware Additions activity observed on a privileged account or critical system.
-  - Activity follows or precedes other suspicious behaviour in the same investigation.
+  - Hardware Additions activity observed on a privileged account or critical
+    system.
+  - Activity follows or precedes other suspicious behaviour in the same
+    investigation.
   - Automated triage cannot confidently rule out malicious intent.
 false_positive_considerations:
   - Legitimate administrative or maintenance activity matching this pattern.

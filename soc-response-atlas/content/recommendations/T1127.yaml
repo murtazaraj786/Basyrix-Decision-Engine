@@ -1,6 +1,6 @@
 technique_id: T1127
 name: Trusted Developer Utilities Proxy Execution
-priority: medium
+priority: high
 status: draft
 version: 0.1.0
 last_reviewed: 2026-07-23
@@ -10,8 +10,14 @@ tactics:
   - Execution
 platforms:
   - Windows
-summary: Adversaries may take advantage of trusted developer utilities to proxy execution of malicious payloads. There are many utilities used for software development related tasks that can be used to execute code in various forms to assist in development, debugging, and reverse engineering...
-soc_recommendation: "Investigate Trusted Developer Utilities Proxy Execution activity in the context of Stealth/Execution: confirm scope, affected host/identity, and whether it matches expected administrative behaviour before deciding this is benign."
+summary: Adversaries may take advantage of trusted developer utilities to proxy
+  execution of malicious payloads. There are many utilities used for software
+  development related tasks that can be used to execute code in various forms to
+  assist in development, debugging, and reverse engineering...
+soc_recommendation: "Investigate Trusted Developer Utilities Proxy Execution
+  activity in the context of Stealth/Execution: confirm scope, affected
+  host/identity, and whether it matches expected administrative behaviour before
+  deciding this is benign."
 d3fend_mappings:
   - id: D3-FA
     name: File Analysis
@@ -22,30 +28,43 @@ d3fend_mappings:
   - id: D3-SU
     name: Software Update
     relationship: harden
-    practical_action: Apply Software Update to reduce this technique's viability before an incident occurs.
+    practical_action: Apply Software Update to reduce this technique's viability
+      before an incident occurs.
     tooling:
       - Defender for Endpoint
   - id: D3-FEV
     name: File Eviction
     relationship: evict
-    practical_action: Use File Eviction to remove the adversary's foothold once this technique is confirmed.
+    practical_action: Use File Eviction to remove the adversary's foothold once this
+      technique is confirmed.
     tooling:
       - Defender for Endpoint
   - id: D3-CF
     name: Content Filtering
     relationship: isolate
-    practical_action: Apply Content Filtering to contain the blast radius once this technique is observed.
+    practical_action: Apply Content Filtering to contain the blast radius once this
+      technique is observed.
     tooling:
       - Defender for Endpoint
 investigation_steps:
   microsoft:
-    - Review Defender for Endpoint / Defender XDR alerts and timeline for the affected host or identity.
-    - Check Sentinel analytics rules and incidents correlated with this technique.
-    - Review Entra ID sign-in and audit logs if the technique involves an identity or cloud resource.
+    - Review Defender for Endpoint / Defender XDR alerts and timeline for the
+      affected host or identity.
+    - Check Sentinel analytics rules and incidents correlated with this
+      technique.
+    - Review Entra ID sign-in and audit logs if the technique involves an
+      identity or cloud resource.
   generic:
-    - Confirm whether the observed trusted developer utilities proxy execution activity matches expected administrative or application behaviour.
-    - Identify the host, account, or resource where the activity occurred and its business criticality.
-    - Check for related alerts before and after this activity to reconstruct the broader intrusion timeline.
+    - Confirm whether the observed trusted developer utilities proxy execution
+      activity matches expected administrative or application behaviour.
+    - Identify the host, account, or resource where the activity occurred and
+      its business criticality.
+    - Check for related alerts before and after this activity to reconstruct the
+      broader intrusion timeline.
+    - "Real detection reference: \"Powershell Empire Cmdlets Executed in Command
+      Line\" -- This query identifies use of PowerShell Empire's cmdlets within
+      the command line data of the PowerShell process, indicating potential use
+      of the post-exploitation tool.'"
 evidence_to_collect:
   - Host or resource affected
   - Account or identity involved
@@ -59,7 +78,8 @@ response_actions:
     automation_safe: false
     approval_required: true
     tool: Defender for Endpoint / Entra ID
-    notes: Requires approval -- confirm malicious intent before isolating a host or disabling an account.
+    notes: Requires approval -- confirm malicious intent before isolating a host or
+      disabling an account.
   - name: Collect and preserve evidence
     category: Investigation
     risk: Low
@@ -69,14 +89,137 @@ response_actions:
     notes: Safe -- read-only evidence collection.
 queries:
   kql:
-    - name: Starting point for T1127
-      description: Generic starting query -- tune to the specific data source relevant to this technique.
+    - name: ef88eb96-861c-43a0-ab16-f3835a97c928 — Powershell Empire Cmdlets Executed
+        in Command Line
+      description: "This query identifies use of PowerShell Empire's cmdlets within
+        the command line data of the PowerShell process, indicating potential
+        use of the post-exploitation tool.' (Source: Microsoft's official
+        Azure-Sentinel Detections (MIT licensed), mapped via sub-technique
+        T1127.001.)"
       query: |-
-        DeviceEvents
-        | where TimeGenerated > ago(24h)
-        | where ActionType has "<tune to T1127>"
+        let regexEmpire = tostring(toscalar(externaldata(cmdlets:string)[@"https://raw.githubusercontent.com/Azure/Azure-Sentinel/master/Sample%20Data/Feeds/EmpireCommandString.txt"] with (format="txt")));
+        (union isfuzzy=true
+         (SecurityEvent
+        | where EventID == 4688
+        //consider filtering on filename if perf issues occur
+        //where FileName in~ ("powershell.exe","powershell_ise.exe","pwsh.exe")
+        | where not(ParentProcessName has_any ('gc_worker.exe', 'gc_service.exe'))
+        | where CommandLine has "-encodedCommand"
+        | parse kind=regex flags=i CommandLine with * "-EncodedCommand " encodedCommand
+        | extend encodedCommand = iff(encodedCommand has " ", tostring(split(encodedCommand, " ")[0]), encodedCommand)
+        // Note: currently the base64_decode_tostring function is limited to supporting UTF8
+        | extend decodedCommand = translate('\0','', base64_decode_tostring(substring(encodedCommand, 0, strlen(encodedCommand) -  (strlen(encodedCommand) %8)))), encodedCommand, CommandLine , strlen(encodedCommand)
+        | extend EfectiveCommand = iff(isnotempty(encodedCommand), decodedCommand, CommandLine)
+        | where EfectiveCommand matches regex regexEmpire
+        | project timestamp = TimeGenerated, Computer, SubjectUserName, SubjectDomainName, FileName = Process, EfectiveCommand, decodedCommand, encodedCommand, CommandLine, ParentProcessName
+        | extend HostName = split(Computer, '.', 0)[0], DnsDomain = strcat_array(array_slice(split(Computer, '.'), 1, -1), '.')
+        ),
+        (WindowsEvent
+        | where EventID == 4688
+        | where EventData has_any ("-encodedCommand", "powershell.exe","powershell_ise.exe","pwsh.exe")
+        | where not(EventData has_any ('gc_worker.exe', 'gc_service.exe'))
+        //consider filtering on filename if perf issues occur
+        //extend NewProcessName = tostring(EventData.NewProcessName)
+        //extend Process=tostring(split(NewProcessName, '\\')[-1])
+        //FileName = Process
+        //where FileName in~ ("powershell.exe","powershell_ise.exe","pwsh.exe")
+        | extend ParentProcessName = tostring(EventData.ParentProcessName)
+        | where not(ParentProcessName has_any ('gc_worker.exe', 'gc_service.exe'))
+        | extend CommandLine = tostring(EventData.CommandLine)
+        | where CommandLine has "-encodedCommand"
+        | parse kind=regex flags=i CommandLine with * "-EncodedCommand " encodedCommand
+        | extend encodedCommand = iff(encodedCommand has " ", tostring(split(encodedCommand, " ")[0]), encodedCommand)
+        // Note: currently the base64_decode_tostring function is limited to supporting UTF8
+        | extend decodedCommand = translate('\0','', base64_decode_tostring(substring(encodedCommand, 0, strlen(encodedCommand) -  (strlen(encodedCommand) %8)))), encodedCommand, CommandLine , strlen(encodedCommand)
+        | extend EfectiveCommand = iff(isnotempty(encodedCommand), decodedCommand, CommandLine)
+        | where EfectiveCommand matches regex regexEmpire
+        | extend SubjectUserName = tostring(EventData.SubjectUserName)
+        | extend SubjectDomainName = tostring(EventData.SubjectDomainName)
+        | extend NewProcessName = tostring(EventData.NewProcessName)
+        | extend Process=tostring(split(NewProcessName, '\\')[-1])
+        | project timestamp = TimeGenerated, Computer, SubjectUserName, SubjectDomainName, FileName = Process, EfectiveCommand, decodedCommand, encodedCommand, CommandLine, ParentProcessName
+        | extend HostName = split(Computer, '.', 0)[0], DnsDomain = strcat_array(array_slice(split(Computer, '.'), 1, -1), '.')
+        ))
+    - name: a11bf869-458e-49fd-be03-58021b14be15 — CyberArkEPM - MSBuild usage as
+        LOLBin
+      description: "Detects usage of msbuild tool as LOLBin.' (Source: Microsoft's
+        official Azure-Sentinel Detections (MIT licensed).)"
+      query: >-
+        CyberArkEPM
+
+        | where EventSubType != 'AttackAttempt'
+
+        | where ActingProcessName endswith @'msbuild.exe'
+
+        | where ActingProcessCommandLine has_any ('xml', 'csproj', 'vcxproj',
+        'vbproj', 'fsproj')
+
+        | extend AccountCustomEntity = ActorUsername
+    - name: 5c2bb446-926f-4160-a233-21e335c2c290 — Trusted Developer Utilities Proxy
+        Execution
+      description: "This detection looks at process executions - in some cases with
+        specific command line attributes to filter a lot of common noise.
+        (Source: Microsoft's official Azure-Sentinel Detections (MIT
+        licensed).)"
+      query: >-
+        let Timeframe = 1h;
+
+        DeviceProcessEvents
+
+        | where Timestamp > ago(Timeframe)
+
+        | where (FileName has_any ("msbuild.exe", "msxsl.exe")
+
+        or (FileName has_any ("vbc.exe","csc.exe","jsc.exe") and
+        ProcessCommandLine has_any
+        ("/exe","/dll","/pe64","-exe","-dll","-pe64"))
+
+        or (FileName == ("ilsasm.exe") and ProcessCommandLine has_any
+        ("out","target","t:","reference","r:")))
+
+        // Filter initations by Visual Studio since this is expected behavior.
+          and not(FolderPath startswith "C:\\Program Files (x86)\\Microsoft Visual Studio" 
+          or InitiatingProcessFolderPath startswith "C:\\Program Files (x86)\\Microsoft Visual Studio" 
+          and (InitiatingProcessFileName == "devenv.exe" or InitiatingProcessFileName == "WDExpress.exe"))
   spl: []
-  esql: []
+  esql:
+    - name: e516bf56-d51b-43e8-91ec-9e276331f433 — Network Activity to a Suspicious
+        Top Level Domain
+      description: "(EQL) Identifies DNS queries to commonly abused Top Level Domains
+        by common LOLBINs or executables running from world writable directories
+        or unsigned binaries. This behavior matches on common malware C2 abusing
+        less formal domain names. (Source: Elastic's official detection-rules
+        repository (Elastic License v2).)"
+      query: |-
+        network where host.os.type == "windows" and dns.question.name != null and
+         (
+          process.name : ("MSBuild.exe", "mshta.exe", "wscript.exe", "powershell.exe", "pwsh.exe", "msiexec.exe", "rundll32.exe",
+                          "bitsadmin.exe", "InstallUtil.exe", "python.exe", "regsvr32.exe", "dllhost.exe", "node.exe", "curl.exe",
+                          "java.exe", "javaw.exe", "*.pif", "*.com", "*.scr") or
+          (?process.code_signature.trusted == false or ?process.code_signature.exists == false) or
+          ?process.code_signature.subject_name : ("AutoIt Consulting Ltd", "OpenJS Foundation", "Python Software Foundation") or
+          ?process.executable : (
+            "?:\\Users\\Public\\*.exe", "?:\\ProgramData\\*.exe", "?:\\Users\\*\\Downloads\\*.exe",
+            "\\Device\\HarddiskVolume*\\Users\\Public\\*.exe", "\\Device\\HarddiskVolume*\\ProgramData\\*.exe", "\\Device\\HarddiskVolume*\\Users\\*\\Downloads\\*.exe"
+          )
+         ) and
+        dns.question.name regex """.*\.(top|buzz|xyz|rest|ml|cf|gq|ga|onion|monster|cyou|quest|cc|bar|cfd|click|cam|surf|tk|shop|club|icu|pw|ws|online|fun|life|boats|store|hair|skin|motorcycles|christmas|lol|makeup|mom|bond|beauty|biz|live|work|zip|country|accountant|date|party|science|loan|win|men|faith|review|racing|download|host|zone)""" and
+
+        not process.executable : (
+            "?:\\ProgramData\\Microsoft\\Windows Defender\\platform\\*\\*.exe",
+            "\\Device\\HarddiskVolume*\\ProgramData\\Microsoft\\Windows Defender\\platform\\*\\*.exe"
+        )
+    - name: 9d110cb3-5f4b-4c9a-b9f5-53f0a1707ae5 — Potential Credential Access via
+        Trusted Developer Utility
+      description: "(EQL) An instance of MSBuild, the Microsoft Build Engine, loaded
+        DLLs (dynamically linked libraries) responsible for Windows credential
+        management. This technique is sometimes used for credential dumping.
+        (Source: Elastic's official detection-rules repository (Elastic License
+        v2).)"
+      query: >-
+        sequence by process.entity_id
+         [process where host.os.type == "windows" and event.type == "start" and (process.name : "MSBuild.exe" or process.pe.original_file_name == "MSBuild.exe")]
+         [library where host.os.type == "windows" and dll.name : ("vaultcli.dll", "SAMLib.DLL")]
 automation:
   safe:
     - Add recommendation as Sentinel incident comment.
@@ -86,8 +229,10 @@ automation:
     - Contain or disable the affected host/account.
     - Any change to production configuration.
 escalation_criteria:
-  - Trusted Developer Utilities Proxy Execution activity observed on a privileged account or critical system.
-  - Activity follows or precedes other suspicious behaviour in the same investigation.
+  - Trusted Developer Utilities Proxy Execution activity observed on a
+    privileged account or critical system.
+  - Activity follows or precedes other suspicious behaviour in the same
+    investigation.
   - Automated triage cannot confidently rule out malicious intent.
 false_positive_considerations:
   - Legitimate administrative or maintenance activity matching this pattern.

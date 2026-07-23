@@ -13,15 +13,15 @@ platforms:
   - macOS
 summary: >
   Adversaries may encrypt data on target systems or across a network to
-  interrupt availability — the defining behavior of ransomware — typically
-  as the final stage of an intrusion, after credential access, discovery,
-  and often defense evasion (backup deletion, EDR tampering) have occurred.
+  interrupt availability — the defining behavior of ransomware — typically as
+  the final stage of an intrusion, after credential access, discovery, and often
+  defense evasion (backup deletion, EDR tampering) have occurred.
 soc_recommendation: >
-  Treat mass file modification/renaming with unfamiliar extensions, rapid
-  volume shadow copy deletion, or ransom note creation as an active,
-  time-critical incident requiring immediate isolation — this stage is
-  usually the visible end of a much longer intrusion, so also scope
-  backward for the initial access and lateral movement that preceded it.
+  Treat mass file modification/renaming with unfamiliar extensions, rapid volume
+  shadow copy deletion, or ransom note creation as an active, time-critical
+  incident requiring immediate isolation — this stage is usually the visible end
+  of a much longer intrusion, so also scope backward for the initial access and
+  lateral movement that preceded it.
 d3fend_mappings:
   - id: D3-FIM
     name: File Integrity Monitoring
@@ -34,13 +34,15 @@ d3fend_mappings:
   - id: D3-FA
     name: File Analysis
     relationship: detect
-    practical_action: Analyze the encrypting binary and ransom note for known ransomware family indicators.
+    practical_action: Analyze the encrypting binary and ransom note for known
+      ransomware family indicators.
     tooling:
       - Defender for Endpoint
   - id: D3-FEV
     name: File Eviction
     relationship: evict
-    practical_action: Remove the encryptor binary and any dropped ransom-note artifacts once isolated.
+    practical_action: Remove the encryptor binary and any dropped ransom-note
+      artifacts once isolated.
     tooling:
       - Defender for Endpoint
   - id: D3-RF
@@ -54,15 +56,23 @@ d3fend_mappings:
 investigation_steps:
   microsoft:
     - Isolate affected hosts immediately in Defender for Endpoint to stop spread.
-    - Review for volume shadow copy deletion (vssadmin, wmic shadowcopy delete) preceding encryption.
-    - Identify patient zero and the initial access vector using the Defender for Endpoint timeline.
-    - Check for EDR tampering or security tool disabling immediately before encryption began.
+    - Review for volume shadow copy deletion (vssadmin, wmic shadowcopy delete)
+      preceding encryption.
+    - Identify patient zero and the initial access vector using the Defender for
+      Endpoint timeline.
+    - Check for EDR tampering or security tool disabling immediately before
+      encryption began.
     - Identify what backups remain intact and offline/immutable.
   generic:
     - Determine the scope — how many hosts and shares are affected.
-    - Identify the ransomware family/behavior pattern if possible from the ransom note or extension.
-    - Reconstruct the intrusion timeline backward from encryption to initial access.
+    - Identify the ransomware family/behavior pattern if possible from the
+      ransom note or extension.
+    - Reconstruct the intrusion timeline backward from encryption to initial
+      access.
     - Confirm whether data was exfiltrated before encryption (double extortion).
+    - 'Real detection reference: "Data Encrypted for Impact - Ransomware" --
+      Detects ransomware-style mass encryption and folds in the
+      recovery-inhibition command coverage previously duplicated in IM-004.'
 evidence_to_collect:
   - List of affected hosts and shares
   - Ransom note content and file extension used
@@ -76,36 +86,219 @@ response_actions:
     automation_safe: true
     approval_required: false
     tool: Defender for Endpoint
-    notes: Safe and urgent — isolate immediately, this is a time-critical containment action.
+    notes: Safe and urgent — isolate immediately, this is a time-critical
+      containment action.
   - name: Disable network shares tenant/fleet-wide
     category: Containment
     risk: High
     automation_safe: false
     approval_required: true
     tool: Group Policy / Firewall
-    notes: High business impact — requires approval, but may be necessary to stop spread.
+    notes: High business impact — requires approval, but may be necessary to stop
+      spread.
   - name: Restore from offline/immutable backup
     category: Recovery
     risk: Medium
     automation_safe: false
     approval_required: true
     tool: Backup platform
-    notes: Requires approval and validation that the restore point predates compromise.
+    notes: Requires approval and validation that the restore point predates
+      compromise.
   - name: Full credential rotation across the environment
     category: Eradication
     risk: High
     automation_safe: false
     approval_required: true
     tool: Active Directory / Entra ID
-    notes: Assume broad credential exposure once ransomware has executed; coordinate a full rotation.
+    notes: Assume broad credential exposure once ransomware has executed; coordinate
+      a full rotation.
 queries:
   kql:
-    - name: Volume shadow copy deletion
-      description: Detect shadow copy deletion commands preceding encryption.
-      query: |
-        DeviceProcessEvents
-        | where TimeGenerated > ago(24h)
-        | where ProcessCommandLine has_any ("vssadmin delete shadows", "wmic shadowcopy delete", "wbadmin delete catalog")
+    - name: GEN-IM-002 — Data Encrypted for Impact - Ransomware
+      description: "Detects ransomware-style mass encryption and folds in the
+        recovery-inhibition command coverage previously duplicated in IM-004.
+        (Source: Bell Integration baseline detection library.)"
+      query: >-
+        let detectionWindow = 1d;
+
+        let minEncryptedFiles = 20;
+
+        let suspiciousExtensions = dynamic([
+            "lockbit", "locked", "crypt", "crypto", "enc", "encrypted", "ryuk", "conti", "hive", "clop", "blackcat", "akira"
+        ]);
+
+        let recoveryInhibitCommands = dynamic([
+            "vssadmin delete shadows",
+            "vssadmin.exe delete shadows",
+            "wmic shadowcopy delete",
+            "wbadmin delete catalog",
+            "wbadmin delete systemstatebackup",
+            "get-wmiobject win32_shadowcopy",
+            "get-ciminstance win32_shadowcopy",
+            "bcdedit /set",
+            "recoveryenabled no",
+            "bootstatuspolicy ignoreallfailures",
+            "schtasks.exe /change /tn \"\\microsoft\\windows\\systemrestore\\sr\" /disable",
+            "reg add \"hklm\\software\\policies\\microsoft\\windows nt\\systemrestore\"",
+            "disablesr",
+            "wevtutil cl",
+            "fsutil usn deletejournal",
+            "cipher /w"
+        ]);
+
+        let RansomPrepCommands =
+            DeviceProcessEvents
+            | where TimeGenerated >= ago(detectionWindow)
+            | extend CommandLine = tolower(tostring(ProcessCommandLine))
+            | where CommandLine has_any (recoveryInhibitCommands)
+            | summarize
+                RansomPrepCommandCount = dcount(CommandLine),
+                RansomPrepCommandSamples = make_set(ProcessCommandLine, 20),
+                PrepFirstSeen = min(TimeGenerated),
+                PrepLastSeen = max(TimeGenerated),
+                PrepAccounts = make_set(AccountName, 10)
+                by DeviceId, DeviceName;
+        let MassEncryptionBehavior =
+            DeviceFileEvents
+            | where TimeGenerated >= ago(detectionWindow)
+            | where ActionType in~ ("FileCreated", "FileRenamed", "FileModified")
+            | extend FileExtension = tolower(tostring(split(FileName, ".")[-1]))
+            | where FileExtension in (suspiciousExtensions)
+            | summarize
+                EncryptedFileCount = count(),
+                SampleEncryptedFiles = make_set(FileName, 20),
+                AffectedPaths = make_set(FolderPath, 20),
+                EncryptionFirstSeen = min(TimeGenerated),
+                EncryptionLastSeen = max(TimeGenerated),
+                AccountsSeen = make_set(InitiatingProcessAccountName, 10)
+                by DeviceId, DeviceName
+            | where EncryptedFileCount >= minEncryptedFiles;
+        MassEncryptionBehavior
+
+        | join kind=fullouter RansomPrepCommands on DeviceId, DeviceName
+
+        | extend HasMassEncryption = coalesce(EncryptedFileCount, 0) >=
+        minEncryptedFiles,
+                 HasRansomPrep = coalesce(RansomPrepCommandCount, 0) > 0
+        | extend ConfidenceScore = iif(HasMassEncryption, iif(EncryptedFileCount
+        >= 50, 2, 1), 0) + iif(HasRansomPrep, 2, 0)
+
+        | where ConfidenceScore >= 2
+
+        | project
+            TimeGenerated = coalesce(EncryptionLastSeen, PrepLastSeen),
+            DeviceId,
+            DeviceName,
+            HasMassEncryption,
+            EncryptedFileCount,
+            SampleEncryptedFiles,
+            AffectedPaths,
+            AccountsSeen,
+            HasRansomPrep,
+            RansomPrepCommandCount,
+            RansomPrepCommandSamples,
+            PrepAccounts,
+            EncryptionFirstSeen,
+            EncryptionLastSeen,
+            PrepFirstSeen,
+            PrepLastSeen,
+            ConfidenceScore
+        | extend timestamp = TimeGenerated,
+                 HostCustomEntity = DeviceName
+        | order by ConfidenceScore desc, TimeGenerated desc
+    - name: d82eb796-d1eb-43c8-a813-325ce3417cef — Dev-0530 File Extension Rename
+      description: "Dev-0530 actors are known to encrypt the contents of the victims
+        device as well as renaming the file extensions. This query looks for the
+        creation of files with .h0lyenc extension or presence of ransom note.'
+        (Source: Microsoft's official Azure-Sentinel Detections (MIT
+        licensed).)"
+      query: >-
+        union isfuzzy=true
+            (DeviceFileEvents
+            | where ActionType == "FileCreated"
+            | where FileName endswith ".h0lyenc" or FolderPath == "C:\\FOR_DECRYPT.html"
+            | summarize StartTime = min(TimeGenerated), EndTime = max(TimeGenerated)
+                by
+                AccountName = InitiatingProcessAccountName, AccountDomain = InitiatingProcessAccountDomain,
+                DeviceName,
+                Type,
+                InitiatingProcessId,
+                FileName,
+                FolderPath,
+                EventType = ActionType,
+                Commandline = InitiatingProcessCommandLine,
+                InitiatingProcessFileName,
+                InitiatingProcessSHA256,
+                FileHashCustomEntity = SHA256,
+                AlgorithmCustomEntity = "SHA256"
+            | extend HostName = tostring(split(DeviceName, ".")[0]), DomainIndex = toint(indexof(DeviceName, '.'))
+            | extend HostNameDomain = iff(DomainIndex != -1, substring(DeviceName, DomainIndex + 1), DeviceName)
+            ),
+            (imFileEvent
+            | where EventType == "FileCreated"
+            | where TargetFilePath endswith ".h0lyenc" or TargetFilePath == "C:\\FOR_DECRYPT.html"
+            | summarize StartTime = min(TimeGenerated), EndTime = max(TimeGenerated)
+                by
+                ActorUsername,
+                DvcHostname,
+                DvcDomain,
+                DvcId,
+                Type,
+                EventType,
+                FileHashCustomEntity = TargetFileSHA256,
+                Hash,
+                TargetFilePath,
+                Commandline = ActingProcessCommandLine,
+                AlgorithmCustomEntity = "SHA256"
+            | extend AccountName = tostring(split(ActorUsername, @'\')[1]), AccountDomain = tostring(split(ActorUsername, @'\')[0])
+            | extend HostName = DvcHostname, HostNameDomain = DvcDomain
+            | extend DeviceName = strcat(DvcHostname, ".", DvcDomain )
+            )
+    - name: 5f171045-88ab-4634-baae-a7b6509f483b — AV detections related to Dev-0530
+        actors
+      description: "This query looks for Microsoft Defender AV detections related to
+        Dev-0530 actors. In Microsoft Sentinel the SecurityAlerts table includes
+        only the Device Name of the affected device, this query joins the
+        DeviceInfo table to clearly connect other information such as Device
+        group, ip, logged on users etc. This would allow the Microsoft Sentinel
+        analyst to have more context related to the alert, if available.'
+        (Source: Microsoft's official Azure-Sentinel Detections (MIT
+        licensed).)"
+      query: >-
+        let Dev0530_threats = dynamic(["Trojan:Win32/SiennaPurple.A",
+        "Ransom:Win32/SiennaBlue.A", "Ransom:Win32/SiennaBlue.B"]);
+
+        SecurityAlert
+
+        | where ProviderName == "MDATP"
+
+        | extend ThreatName =
+        tostring(parse_json(ExtendedProperties).ThreatName)
+
+        | extend ThreatFamilyName =
+        tostring(parse_json(ExtendedProperties).ThreatFamilyName)
+
+        | where ThreatName in~ (Dev0530_threats) or ThreatFamilyName in~
+        (Dev0530_threats)
+
+        | extend CompromisedEntity = tolower(CompromisedEntity)
+
+        | join kind=inner (DeviceInfo
+            | extend DeviceName = tolower(DeviceName)
+        ) on $left.CompromisedEntity == $right.DeviceName
+
+        | summarize by bin(TimeGenerated, 1d), DisplayName, ThreatName,
+        ThreatFamilyName, PublicIP, AlertSeverity, Description,
+        tostring(LoggedOnUsers), DeviceId, TenantId, CompromisedEntity,
+        tostring(LoggedOnUsers), ProductName, Entities
+
+        | extend HostName = tostring(split(CompromisedEntity, ".")[0]),
+        DomainIndex = toint(indexof(CompromisedEntity, '.'))
+
+        | extend HostNameDomain = iff(DomainIndex != -1,
+        substring(CompromisedEntity, DomainIndex + 1), CompromisedEntity)
+
+        | project-away DomainIndex
   spl:
     - name: Mass file rename/encryption activity
       description: Detect high-volume file modification events in Splunk.
@@ -114,11 +307,103 @@ queries:
         | stats count by host, file_extension
         | where count > 1000
   esql:
-    - name: Shadow copy deletion events
-      description: Review shadow copy deletion commands in Elastic.
-      query: |
-        FROM logs-endpoint*
-        | WHERE process.command_line LIKE "%vssadmin delete shadows%"
+    - name: ab8f074c-5565-4bc4-991c-d49770e19fc9 — AWS S3 Object Encryption Using
+        External KMS Key
+      description: "(ESQL) Identifies use of the S3 CopyObject API where the
+        destination object is encrypted using an AWS KMS key from an external
+        AWS account. This behavior may indicate ransomware-style impact activity
+        where an adversary with access to a misconfigured S3 bucket encrypts
+        objects using a KMS key they control, preventing the bucket owner from
+        decrypting their own data... (Source: Elastic's official detection-rules
+        repository (Elastic License v2).)"
+      query: >-
+        from logs-aws.cloudtrail-* metadata _id, _version, _index
+
+
+        // any successful S3 copy event
+
+        | where
+          data_stream.dataset == "aws.cloudtrail"
+          and event.provider == "s3.amazonaws.com"
+          and event.action == "CopyObject"
+          and event.outcome == "success"
+
+        // dissect request parameters to extract KMS key info and target object
+        info
+
+        | dissect aws.cloudtrail.request_parameters
+            "{%{?bucketName}=%{Esql.aws_cloudtrail_request_parameters_target_bucket_name},%{?x-amz-server-side-encryption-aws-kms-key-id}=%{?arn}:%{?aws}:%{?kms}:%{?region}:%{Esql.aws_cloudtrail_request_parameters_kms_key_account_id}:%{?key}/%{Esql.aws_cloudtrail_request_parameters_kms_key_id},%{?Host}=%{?tls.client.server.name},%{?x-amz-server-side-encryption}=%{?server_side_encryption},%{?x-amz-copy-source}=%{?bucket.object.name},%{?key}=%{Esql.aws_cloudtrail_request_parameters_target_object_key}}"
+
+        // detect cross-account key usage
+
+        | where cloud.account.id !=
+        Esql.aws_cloudtrail_request_parameters_kms_key_account_id
+
+
+        // keep ECS and dissected fields
+
+        | keep
+          @timestamp,
+          data_stream.namespace,
+          user.name,
+          user_agent.original,
+          source.ip,
+          aws.cloudtrail.user_identity.arn,
+          aws.cloudtrail.user_identity.type,
+          aws.cloudtrail.user_identity.access_key_id,
+          aws.cloudtrail.resources.arn,
+          aws.cloudtrail.resources.type,
+          event.action,
+          event.outcome,
+          cloud.account.id,
+          cloud.region,
+          aws.cloudtrail.request_parameters,
+          aws.cloudtrail.response_elements,
+          Esql.aws_cloudtrail_request_parameters_target_bucket_name,
+          Esql.aws_cloudtrail_request_parameters_target_object_key,
+          Esql.aws_cloudtrail_request_parameters_kms_key_account_id,
+          Esql.aws_cloudtrail_request_parameters_kms_key_id,
+          _id,
+          _version,
+          _index
+    - name: 1397e1b9-0c90-4d24-8d7b-80598eb9bc9a — Potential Ransomware Behavior -
+        Note Files by System
+      description: "(ESQL) This rule identifies the creation of multiple files with
+        same name and over SMB by the same user. This behavior may indicate the
+        successful remote execution of a ransomware dropping file notes to
+        different folders. (Source: Elastic's official detection-rules
+        repository (Elastic License v2).)"
+      query: >-
+        from logs-endpoint.events.file-* metadata _id, _version, _index
+
+
+        // filter for file creation event done remotely over SMB with common
+        user readable file types used to place ransomware notes
+
+        | where event.category == "file" and host.os.type == "windows" and
+        event.action == "creation" and process.pid == 4 and user.id !=
+        "S-1-5-18" and 
+          file.extension in ("txt", "htm", "html", "hta", "pdf", "jpg", "bmp", "png") and
+          to_lower(file.path) like """c:\\*""" and not to_lower(file.path) like """c:\\temp\\*"""
+
+        // truncate the timestamp to a 60-second window
+
+        | eval Esql.time_window_date_trunc = date_trunc(60 seconds, @timestamp)
+
+
+        | keep user.id, user.name, file.path, file.name, process.entity_id,
+        Esql.time_window_date_trunc, host.name, host.ip, host.id
+
+
+        // filter for same file name dropped in at least 3 unique paths by the
+        System virtual process
+
+        | stats Esql.file_path_count_distinct =
+        COUNT_DISTINCT(file.path),  Esql.file_path_values = VALUES(file.path),
+        Esql.host_ip_values = values(host.ip) by host.id, host.name, user.name,
+        user.id, process.entity_id , file.name, Esql.time_window_date_trunc
+
+        | where Esql.file_path_count_distinct >= 3
 automation:
   safe:
     - Add recommendation as Sentinel incident comment.
@@ -134,7 +419,8 @@ escalation_criteria:
   - Evidence of data exfiltration preceding encryption.
   - Domain controllers or critical infrastructure affected.
 false_positive_considerations:
-  - Legitimate full-disk encryption deployment (BitLocker rollout) misidentified as ransomware.
+  - Legitimate full-disk encryption deployment (BitLocker rollout) misidentified
+    as ransomware.
   - Authorized backup software performing shadow copy management.
   - Approved penetration test simulating ransomware behavior.
 confluence:

@@ -1,6 +1,6 @@
 technique_id: T1199
 name: Trusted Relationship
-priority: medium
+priority: high
 status: draft
 version: 0.1.0
 last_reviewed: 2026-07-23
@@ -15,38 +15,59 @@ platforms:
   - Office Suite
   - SaaS
   - Windows
-summary: Adversaries may breach or otherwise leverage organizations who have access to intended victims. Access through trusted third party relationship abuses an existing connection that may not be protected or receives less scrutiny than standard mechanisms of gaining access to a network. Organizations often grant elevated access to second or third-party external providers in order to allow them to manage internal systems as well as cloud-based environments...
-soc_recommendation: "Investigate Trusted Relationship activity in the context of Initial Access: confirm scope, affected host/identity, and whether it matches expected administrative behaviour before deciding this is benign."
+summary: Adversaries may breach or otherwise leverage organizations who have
+  access to intended victims. Access through trusted third party relationship
+  abuses an existing connection that may not be protected or receives less
+  scrutiny than standard mechanisms of gaining access to a network.
+  Organizations often grant elevated access to second or third-party external
+  providers in order to allow them to manage internal systems as well as
+  cloud-based environments...
+soc_recommendation: "Investigate Trusted Relationship activity in the context of
+  Initial Access: confirm scope, affected host/identity, and whether it matches
+  expected administrative behaviour before deciding this is benign."
 d3fend_mappings:
   - id: D3-UGLPA
     name: User Geolocation Logon Pattern Analysis
     relationship: detect
-    practical_action: Monitor for User Geolocation Logon Pattern Analysis indicators relevant to this technique.
+    practical_action: Monitor for User Geolocation Logon Pattern Analysis indicators
+      relevant to this technique.
     tooling:
       - Defender for Endpoint
   - id: D3-ST
     name: Session Termination
     relationship: evict
-    practical_action: Use Session Termination to remove the adversary's foothold once this technique is confirmed.
+    practical_action: Use Session Termination to remove the adversary's foothold
+      once this technique is confirmed.
     tooling:
       - Sentinel
       - Defender for Endpoint
   - id: D3-NTF
     name: Network Traffic Filtering
     relationship: isolate
-    practical_action: Apply Network Traffic Filtering to contain the blast radius once this technique is observed.
+    practical_action: Apply Network Traffic Filtering to contain the blast radius
+      once this technique is observed.
     tooling:
       - Sentinel
       - Defender for Endpoint
 investigation_steps:
   microsoft:
-    - Review Defender for Endpoint / Defender XDR alerts and timeline for the affected host or identity.
-    - Check Sentinel analytics rules and incidents correlated with this technique.
-    - Review Entra ID sign-in and audit logs if the technique involves an identity or cloud resource.
+    - Review Defender for Endpoint / Defender XDR alerts and timeline for the
+      affected host or identity.
+    - Check Sentinel analytics rules and incidents correlated with this
+      technique.
+    - Review Entra ID sign-in and audit logs if the technique involves an
+      identity or cloud resource.
   generic:
-    - Confirm whether the observed trusted relationship activity matches expected administrative or application behaviour.
-    - Identify the host, account, or resource where the activity occurred and its business criticality.
-    - Check for related alerts before and after this activity to reconstruct the broader intrusion timeline.
+    - Confirm whether the observed trusted relationship activity matches
+      expected administrative or application behaviour.
+    - Identify the host, account, or resource where the activity occurred and
+      its business criticality.
+    - Check for related alerts before and after this activity to reconstruct the
+      broader intrusion timeline.
+    - "Real detection reference: \"Trusted Relationship Anomalous Teams Admin
+      Activity\" -- Distinct from IA-006's simple third-party sign-in rule: this
+      looks for Teams admin actions after anomalous partner/guest sign-ins from
+      rare countries/IPs."
 evidence_to_collect:
   - Host or resource affected
   - Account or identity involved
@@ -60,7 +81,8 @@ response_actions:
     automation_safe: false
     approval_required: true
     tool: Defender for Endpoint / Entra ID
-    notes: Requires approval -- confirm malicious intent before isolating a host or disabling an account.
+    notes: Requires approval -- confirm malicious intent before isolating a host or
+      disabling an account.
   - name: Collect and preserve evidence
     category: Investigation
     risk: Low
@@ -70,14 +92,321 @@ response_actions:
     notes: Safe -- read-only evidence collection.
 queries:
   kql:
-    - name: Starting point for T1199
-      description: Generic starting query -- tune to the specific data source relevant to this technique.
-      query: |-
-        DeviceEvents
-        | where TimeGenerated > ago(24h)
-        | where ActionType has "<tune to T1199>"
+    - name: GEN-IA-019 — Trusted Relationship Anomalous Teams Admin Activity
+      description: "Distinct from IA-006's simple third-party sign-in rule: this looks
+        for Teams admin actions after anomalous partner/guest sign-ins from rare
+        countries/IPs. (Source: Bell Integration baseline detection library.)"
+      query: >-
+        let minimumCountries = 2;
+
+        let deltaThreshold = 95;
+
+        let countryPrevalenceThreshold = 10;
+
+        let projectedEndTime = 60m;
+
+        let queryfrequency = 1d;
+
+        let queryperiod = 14d;
+
+        let TrustedRelationshipAllowIpWatchlist =
+            _GetWatchlist('wl-baseline-ia019-trusted-relationship-allow-ip')
+            | extend WatchlistIP = tostring(column_ifexists("SearchKey", column_ifexists("remoteip", column_ifexists("TrustedRelationshipAllowIP", column_ifexists("IPAddress", "")))))
+            | where isnotempty(WatchlistIP)
+            | project WatchlistIP;
+        let officeActivitySource =
+            union isfuzzy=true OfficeActivity,
+            (datatable(TimeGenerated:datetime, Operation:string, UserId:string)[]);
+        let aadFunc = (tableName: string) {
+            let signinData =
+                union isfuzzy=true
+                    (SigninLogs | extend SourceTable = "SigninLogs"),
+                    (AADNonInteractiveUserSignInLogs | extend SourceTable = "AADNonInteractiveUserSignInLogs"),
+                    (datatable(TimeGenerated:datetime, AppDisplayName:string, ConditionalAccessStatus:string, LocationDetails:dynamic, IPAddress:string, UserPrincipalName:string, SourceTable:string)[])
+                | where SourceTable == tableName
+                | where TimeGenerated > ago(queryperiod)
+                | where AppDisplayName has "Teams" and ConditionalAccessStatus =~ "success"
+                | extend Country = tostring(todynamic(LocationDetails)['countryOrRegion'])
+                | where isnotempty(Country) and isnotempty(IPAddress)
+                | where not(IPAddress in (TrustedRelationshipAllowIpWatchlist));
+            let countryPrevalence =
+                signinData
+                | summarize CountCountrySignin = count() by Country
+                | extend TotalSignin = toscalar(signinData | summarize count())
+                | extend CountryPrevalence = toreal(CountCountrySignin) / toreal(TotalSignin) * 100;
+            let userIpSignin =
+                signinData
+                | summarize CountIPSignin = count(), Country = any(Country), ListSigninTimeGenerated = make_list(TimeGenerated) by IPAddress, UserPrincipalName;
+            let userIpDelta =
+                userIpSignin
+                | summarize MaxIPSignin = max(CountIPSignin), MinIPSignin = min(CountIPSignin), DistinctCountries = dcount(Country), Countries = make_set(Country) by UserPrincipalName
+                | extend UserIPDelta = toreal(MaxIPSignin - MinIPSignin) / toreal(MaxIPSignin) * 100;
+            officeActivitySource
+            | where TimeGenerated > ago(queryfrequency)
+            | where Operation in~ ("TeamsAdminAction", "MemberAdded", "MemberRemoved", "MemberRoleChanged", "AppInstalled", "BotAddedToTeam")
+            | project OperationTimeGenerated = TimeGenerated, UserId = tolower(UserId), Operation
+            | join kind=inner (
+                userIpDelta
+                | where DistinctCountries >= minimumCountries
+                | where UserIPDelta >= deltaThreshold
+                | join kind=leftouter userIpSignin on UserPrincipalName
+                | join kind=leftouter countryPrevalence on Country
+                | where CountryPrevalence < countryPrevalenceThreshold
+                | project UserPrincipalName, SuspiciousIP = IPAddress, UserIPDelta, DistinctCountries, Countries,
+                          SuspiciousSigninCountry = Country, SuspiciousCountryPrevalence = CountryPrevalence,
+                          EventTimes = ListSigninTimeGenerated
+            ) on $left.UserId == $right.UserPrincipalName
+            | mv-expand SigninTimeGenerated = EventTimes
+            | extend SigninTimeGenerated = todatetime(SigninTimeGenerated)
+            | where OperationTimeGenerated between (SigninTimeGenerated .. (SigninTimeGenerated + projectedEndTime))
+        };
+
+        let aadSignin = aadFunc("SigninLogs");
+
+        let aadNonInt = aadFunc("AADNonInteractiveUserSignInLogs");
+
+        union isfuzzy=true aadSignin, aadNonInt
+
+        | summarize arg_max(SigninTimeGenerated, *) by UserPrincipalName,
+        SuspiciousIP, OperationTimeGenerated
+
+        | summarize
+            ActivitySummary = make_bag(pack(tostring(SigninTimeGenerated), pack("Operation", tostring(Operation), "OperationTime", OperationTimeGenerated))),
+            Countries = any(Countries),
+            DistinctCountries = max(DistinctCountries),
+            UserIPDelta = max(UserIPDelta)
+            by UserPrincipalName, SuspiciousIP, SuspiciousSigninCountry, SuspiciousCountryPrevalence
+        | extend IPCustomEntity = SuspiciousIP,
+                 AccountCustomEntity = UserPrincipalName
+    - name: 2b701288-b428-4fb8-805e-e4372c574786 — Anomalous login followed by Teams
+        action
+      description: "Detects anomalous IP address usage by user accounts and then
+        checks to see if a suspicious Teams action is performed. Query
+        calculates IP usage Delta for each user account and selects accounts
+        where a delta >= 90% is observed between the most and least used IP. To
+        further reduce results the query performs a prevalence check on the
+        lowest used IP's country, only keeping IP's where the country is unusual
+        for the tenant (dynamic ranges). Please note, if the initial logic of
+        prevalence to find suspicious logon activity is noisy then consider
+        adding filtering based on Location. Finally the user accounts activity
+        within Teams logs is checked for suspicious commands (modifying user
+        privileges or admin actions) during the period the suspicious IP was
+        active.' (Source: Microsoft's official Azure-Sentinel Detections (MIT
+        licensed).)"
+      query: >-
+        //The bigger the window the better the data sample size, as we use IP
+        prevalence, more sample data is better.
+
+        //The minimum number of countries that the account has been accessed
+        from [default: 2]
+
+        let minimumCountries = 2;
+
+        //The delta (%) between the largest in-use IP and the smallest [default:
+        95]
+
+        let deltaThreshold = 95;
+
+        //The maximum (%) threshold that the country appears in login data
+        [default: 10]
+
+        let countryPrevalenceThreshold = 10;
+
+        //The time to project forward after the last login activity [default:
+        60min]
+
+        let projectedEndTime = 60m;
+
+        let queryfrequency = 1d;
+
+        let queryperiod = 14d;
+
+        let aadFunc = (tableName: string) {
+            // Get successful signins to Teams
+            let signinData =
+                table(tableName)
+                | where TimeGenerated > ago(queryperiod)
+                | where AppDisplayName has "Teams" and ConditionalAccessStatus =~ "success"
+                | extend Country = tostring(todynamic(LocationDetails)['countryOrRegion'])
+                | where isnotempty(Country) and isnotempty(IPAddress);
+            // Calculate prevalence of countries
+            let countryPrevalence =
+                signinData
+                | summarize CountCountrySignin = count() by Country
+                | extend TotalSignin = toscalar(signinData | summarize count())
+                | extend CountryPrevalence = toreal(CountCountrySignin) / toreal(TotalSignin) * 100;
+            // Count signins by user and IP address
+            let userIpSignin =
+                signinData
+                | summarize CountIPSignin = count(), Country = any(Country), ListSigninTimeGenerated = make_list(TimeGenerated) by IPAddress, UserPrincipalName;
+            // Calculate delta between the IP addresses with the most and minimum activity by user
+            let userIpDelta =
+                userIpSignin
+                | summarize MaxIPSignin = max(CountIPSignin), MinIPSignin = min(CountIPSignin), DistinctCountries = dcount(Country), make_set(Country) by UserPrincipalName
+                | extend UserIPDelta = toreal(MaxIPSignin - MinIPSignin) / toreal(MaxIPSignin) * 100;
+            // Collect Team operations the user account has performed within a time range of the suspicious signins
+            OfficeActivity
+            | where TimeGenerated > ago(queryfrequency)
+            | where Operation in~ ("TeamsAdminAction", "MemberAdded", "MemberRemoved", "MemberRoleChanged", "AppInstalled", "BotAddedToTeam")
+            | where not (Operation in~ ("MemberAdded", "MemberRemoved") and CommunicationType in~ ("GroupChat", "OneonOne")) // These events have been noisy and are related to initiaing chat conversation and not admin operations.
+            | project OperationTimeGenerated = TimeGenerated, UserId = tolower(UserId), Operation
+            | join kind = inner(
+                userIpDelta
+                // Check users with activity from distinct countries
+                | where DistinctCountries >= minimumCountries
+                // Check users with high IP delta
+                | where UserIPDelta >= deltaThreshold
+                // Add information about signins and countries
+                | join kind = leftouter userIpSignin on UserPrincipalName
+                | join kind = leftouter countryPrevalence on Country
+                // Check activity that comes from nonprevalent countries
+                | where CountryPrevalence < countryPrevalenceThreshold
+                | project
+                    UserPrincipalName,
+                    SuspiciousIP = IPAddress,
+                    UserIPDelta,
+                    SuspiciousSigninCountry = Country,
+                    SuspiciousCountryPrevalence = CountryPrevalence,
+                    EventTimes = ListSigninTimeGenerated
+            ) on $left.UserId == $right.UserPrincipalName
+            // Check the signins occured 60 min before the Teams operations
+            | mv-expand SigninTimeGenerated = EventTimes
+            | extend SigninTimeGenerated = todatetime(SigninTimeGenerated)
+            | where OperationTimeGenerated between (SigninTimeGenerated .. (SigninTimeGenerated + projectedEndTime))
+        };
+
+        let aadSignin = aadFunc("SigninLogs");
+
+        let aadNonInt = aadFunc("AADNonInteractiveUserSignInLogs");
+
+        union isfuzzy=true aadSignin, aadNonInt
+
+        | summarize arg_max(SigninTimeGenerated, *) by UserPrincipalName,
+        SuspiciousIP, OperationTimeGenerated
+
+        | summarize
+            ActivitySummary = make_bag(pack(tostring(SigninTimeGenerated), pack("Operation", tostring(Operation), "OperationTime", OperationTimeGenerated)))
+            by UserPrincipalName, SuspiciousIP, SuspiciousSigninCountry, SuspiciousCountryPrevalence
+        | extend AccountName = tostring(split(UserPrincipalName, "@")[0]),
+        AccountUPNSuffix = tostring(split(UserPrincipalName, "@")[1])
+    - name: adc32a33-1cd6-46f5-8801-e3ed8337885f — External Upstream Source Added to
+        Azure DevOps Feed
+      description: "The detection looks for new external sources added to an Azure
+        DevOps feed. An allow list can be customized to explicitly allow known
+        good sources. An attacker could look to add a malicious feed in order to
+        inject malicious packages into a build pipeline.' (Source: Microsoft's
+        official Azure-Sentinel Detections (MIT licensed).)"
+      query: >-
+        // Add any known allowed sources and source locations to the filter
+        below (the NuGet Gallery has been added here as an example).
+
+        let allowed_sources = dynamic(["NuGet Gallery"]);
+
+        let allowed_locations =
+        dynamic(["https://api.nuget.org/v3/index.json"]);
+
+        ADOAuditLogs
+
+        // Look for feeds created or modified at either the organization or
+        project level
+
+        | where OperationName matches regex
+        "Artifacts.Feed.(Org|Project).Modify"
+
+        | where Details has "UpstreamSources, added"
+
+        | extend FeedName = tostring(Data.FeedName)
+
+        | extend FeedId = tostring(Data.FeedId)
+
+        | extend UpstreamsAdded = Data.UpstreamsAdded
+
+        // As multiple feeds may be added expand these out
+
+        | mv-expand UpstreamsAdded
+
+        // Only focus on external feeds
+
+        | where UpstreamsAdded.UpstreamSourceType !~ "internal"
+
+        | extend SourceLocation = tostring(UpstreamsAdded.Location)
+
+        | extend SourceName = tostring(UpstreamsAdded.Name)
+
+        // Exclude sources and locations in the allow list
+
+        | where SourceLocation !in (allowed_locations) and SourceName !in
+        (allowed_sources)
+
+        | extend SourceProtocol = tostring(UpstreamsAdded.Protocol)
+
+        | extend SourceStatus = tostring(UpstreamsAdded.Status)
+
+        | project-reorder TimeGenerated, OperationName, ScopeDisplayName,
+        ProjectName, FeedName, SourceName, SourceLocation, SourceProtocol,
+        ActorUPN, UserAgent, IpAddress
+
+        | extend timestamp = TimeGenerated
+
+        | extend AccountName = tostring(split(ActorUPN, "@")[0]),
+        AccountUPNSuffix = tostring(split(ActorUPN, "@")[1])
   spl: []
-  esql: []
+  esql:
+    - name: 1c6a8c7a-5cb6-4a82-ba27-d5a5b8a40a38 — Entra ID Illicit Consent Grant via
+        Registered Application
+      description: "(ESQL) Identifies an illicit consent grant request on-behalf-of a
+        registered Entra ID application. Adversaries may create and register an
+        application in Microsoft Entra ID for the purpose of requesting user
+        consent to access resources. This is accomplished by tricking a user
+        into granting consent to the application, typically via a pre-made
+        phishing URL... (Source: Elastic's official detection-rules repository
+        (Elastic License v2).)"
+      query: >-
+        FROM logs-azure.auditlogs-* metadata _id, _version, _index
+
+        | WHERE (azure.auditlogs.operation_name == "Consent to application"
+            OR event.action == "Consent to application")
+          AND event.outcome == "success"
+
+        | MV_EXPAND azure.auditlogs.properties.additional_details.value
+
+        | WHERE azure.auditlogs.properties.additional_details.value
+            RLIKE "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
+        | RENAME azure.auditlogs.properties.additional_details.value AS
+        Esql.app_id
+
+
+        | STATS
+            Esql.timestamp_first_seen = MIN(@timestamp),
+            Esql.timestamp_last_seen = MAX(@timestamp),
+            Esql.app_display_name_values = VALUES(`azure.auditlogs.properties.target_resources.0.display_name`),
+            Esql.service_principal_id_values = VALUES(`azure.auditlogs.properties.target_resources.0.id`),
+            Esql.is_admin_consent_values = VALUES(`azure.auditlogs.properties.target_resources.0.modified_properties.0.new_value`),
+            Esql.is_app_only_values = VALUES(`azure.auditlogs.properties.target_resources.0.modified_properties.1.new_value`),
+            Esql.on_behalf_of_all_values = VALUES(`azure.auditlogs.properties.target_resources.0.modified_properties.2.new_value`),
+            Esql.consent_context_tags_values = VALUES(`azure.auditlogs.properties.target_resources.0.modified_properties.3.new_value`),
+            Esql.consent_permissions_values = VALUES(`azure.auditlogs.properties.target_resources.0.modified_properties.4.new_value`),
+            Esql.consent_reason_values = VALUES(`azure.auditlogs.properties.target_resources.0.modified_properties.5.new_value`),
+            Esql.user_id_values = VALUES(azure.auditlogs.properties.initiated_by.user.id),
+            Esql.ip_address_values = VALUES(azure.auditlogs.properties.initiated_by.user.ipAddress),
+            Esql.tenant_id_values = VALUES(azure.tenant_id),
+            Esql.correlation_id_values = VALUES(azure.auditlogs.properties.correlation_id),
+            Esql.event_count = COUNT(*)
+            BY azure.auditlogs.properties.initiated_by.user.userPrincipalName, Esql.app_id
+
+        | WHERE Esql.timestamp_first_seen >= NOW() - 9 minutes
+
+        | KEEP Esql.*, azure.*
+    - name: 1ca62f14-4787-4913-b7af-df11745a49da — New GitHub App Installed
+      description: "(EQL) This rule detects when a new GitHub App has been installed
+        in your organization account. GitHub Apps extend GitHub's functionality
+        both within and outside of GitHub. When an app is installed it is
+        granted permissions to read or modify your repository and organization
+        data. Only trusted apps should be installed and any newly installed apps
+        should be investigated to verify their legitimacy... (Source: Elastic's
+        official detection-rules repository (Elastic License v2).)"
+      query: configuration where data_stream.dataset == "github.audit" and
+        event.action == "integration_installation.create"
 automation:
   safe:
     - Add recommendation as Sentinel incident comment.
@@ -87,8 +416,10 @@ automation:
     - Contain or disable the affected host/account.
     - Any change to production configuration.
 escalation_criteria:
-  - Trusted Relationship activity observed on a privileged account or critical system.
-  - Activity follows or precedes other suspicious behaviour in the same investigation.
+  - Trusted Relationship activity observed on a privileged account or critical
+    system.
+  - Activity follows or precedes other suspicious behaviour in the same
+    investigation.
   - Automated triage cannot confidently rule out malicious intent.
 false_positive_considerations:
   - Legitimate administrative or maintenance activity matching this pattern.

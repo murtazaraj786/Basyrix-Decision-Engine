@@ -48,12 +48,18 @@ curl https://atlas.basyrix.com/api/confluence/T1078.md</code></pre>
     </p>
     <ul class="mt-3 max-w-2xl list-inside list-disc space-y-1 text-sm text-slate-400">
       <li><span class="text-violet">Purple</span> (10 techniques) -- hand-authored: T1078, T1110, T1059,
-        T1566, T1098, T1114, T1685, T1003, T1021, T1486. Investigation steps, KQL, and escalation criteria
+        T1566, T1098, T1114, T1685, T1003, T1021, T1486. Investigation steps and escalation criteria
         tuned per technique.</li>
       <li><span class="text-amber">Amber</span> (212 techniques) -- generated: real MITRE description as
-        the summary, real D3FEND mapping(s) fetched live per technique, but templated operational sections
-        rather than hand-tuned ones.</li>
+        the summary, real D3FEND mapping(s) fetched live per technique, but templated investigation steps
+        and escalation criteria rather than hand-tuned ones.</li>
     </ul>
+    <p class="mt-3 max-w-2xl text-sm text-slate-400">
+      KQL/ES|QL isn't gated behind that split: 157 packs have real Sentinel detection rules and 161 have
+      real Elastic detection rules (from Bell Integration's own baseline library, Microsoft's official
+      Azure-Sentinel Detections, and Elastic's official detection-rules repo), spanning both purple and
+      amber tiers. 38 techniques had no real match in either source and kept a generic placeholder query.
+    </p>
   </section>
 
   <section class="mt-10">

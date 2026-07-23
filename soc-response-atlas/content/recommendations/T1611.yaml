@@ -1,6 +1,6 @@
 technique_id: T1611
 name: Escape to Host
-priority: medium
+priority: high
 status: draft
 version: 0.1.0
 last_reviewed: 2026-07-23
@@ -12,8 +12,16 @@ platforms:
   - Linux
   - Containers
   - ESXi
-summary: Adversaries may break out of a container or virtualized environment to gain access to the underlying host. This can allow an adversary access to other containerized or virtualized resources from the host level or to the host itself. In principle, containerized / virtualized resources should provide a clear separation of application functionality and be isolated from the host environment. There are multiple ways an adversary may escape from a container to a host environment...
-soc_recommendation: "Investigate Escape to Host activity in the context of Privilege Escalation: confirm scope, affected host/identity, and whether it matches expected administrative behaviour before deciding this is benign."
+summary: Adversaries may break out of a container or virtualized environment to
+  gain access to the underlying host. This can allow an adversary access to
+  other containerized or virtualized resources from the host level or to the
+  host itself. In principle, containerized / virtualized resources should
+  provide a clear separation of application functionality and be isolated from
+  the host environment. There are multiple ways an adversary may escape from a
+  container to a host environment...
+soc_recommendation: "Investigate Escape to Host activity in the context of
+  Privilege Escalation: confirm scope, affected host/identity, and whether it
+  matches expected administrative behaviour before deciding this is benign."
 d3fend_mappings:
   - id: D3-NTA
     name: Network Traffic Analysis
@@ -24,13 +32,22 @@ d3fend_mappings:
       - Defender for Endpoint
 investigation_steps:
   microsoft:
-    - Review Defender for Endpoint / Defender XDR alerts and timeline for the affected host or identity.
-    - Check Sentinel analytics rules and incidents correlated with this technique.
-    - Review Entra ID sign-in and audit logs if the technique involves an identity or cloud resource.
+    - Review Defender for Endpoint / Defender XDR alerts and timeline for the
+      affected host or identity.
+    - Check Sentinel analytics rules and incidents correlated with this
+      technique.
+    - Review Entra ID sign-in and audit logs if the technique involves an
+      identity or cloud resource.
   generic:
-    - Confirm whether the observed escape to host activity matches expected administrative or application behaviour.
-    - Identify the host, account, or resource where the activity occurred and its business criticality.
-    - Check for related alerts before and after this activity to reconstruct the broader intrusion timeline.
+    - Confirm whether the observed escape to host activity matches expected
+      administrative or application behaviour.
+    - Identify the host, account, or resource where the activity occurred and
+      its business criticality.
+    - Check for related alerts before and after this activity to reconstruct the
+      broader intrusion timeline.
+    - 'Real detection reference: "Oracle suspicious command execution" -- The
+      query searches process creation events that are indicative of an attacker
+      spawning OS commands from an Oracle database.'
 evidence_to_collect:
   - Host or resource affected
   - Account or identity involved
@@ -44,7 +61,8 @@ response_actions:
     automation_safe: false
     approval_required: true
     tool: Defender for Endpoint / Entra ID
-    notes: Requires approval -- confirm malicious intent before isolating a host or disabling an account.
+    notes: Requires approval -- confirm malicious intent before isolating a host or
+      disabling an account.
   - name: Collect and preserve evidence
     category: Investigation
     risk: Low
@@ -54,14 +72,56 @@ response_actions:
     notes: Safe -- read-only evidence collection.
 queries:
   kql:
-    - name: Starting point for T1611
-      description: Generic starting query -- tune to the specific data source relevant to this technique.
+    - name: e6c5ff42-0f42-4cec-994a-dabb92fe36e1 — Oracle suspicious command execution
+      description: "The query searches process creation events that are indicative of
+        an attacker spawning OS commands from an Oracle database. (Source:
+        Microsoft's official Azure-Sentinel Detections (MIT licensed).)"
       query: |-
-        DeviceEvents
-        | where TimeGenerated > ago(24h)
-        | where ActionType has "<tune to T1611>"
+        let timeframe= 1h;
+        DeviceProcessEvents
+        | where Timestamp >= ago(timeframe)
+        | where InitiatingProcessFileName =~ "oracle.exe"
+        | where not(FileName in~ ("conhost.exe", "oradim.exe"))
+        // Begin allow-list.
+        // End allow-list.
   spl: []
-  esql: []
+  esql:
+    - name: d1f310cb-5921-4d37-bbdf-cfdab7a6df9c — Privileged Container Creation with
+        Host Directory Mount
+      description: "(EQL) This rule detects the creation of privileged containers that
+        mount host directories into the container's filesystem. Such
+        configurations can be exploited by attackers to escape the container
+        isolation and gain access to the host system, potentially leading to
+        privilege escalation and lateral movement within the environment.
+        (Source: Elastic's official detection-rules repository (Elastic License
+        v2).)"
+      query: >-
+        process where event.type == "start" and event.action in ("exec",
+        "exec_event", "start", "ProcessRollup2", "executed", "process_started")
+        and
+
+        process.name == "docker" and process.args == "--privileged" and
+        process.args == "run" and
+
+        process.args == "-v" and process.args like "/:/*" and
+
+        not (
+          (process.args == "aktosecurity/mirror-api-logging:k8s_ebpf" and process.args == "akto-api-security-traffic-collector") or
+          (process.args like "goharbor/prepare:*" and process.args in ("/:/hostfs", "/:/hostfs/"))
+        )
+    - name: 39029450-8e2d-4034-81b0-15af8e4e3a4e — Nsenter Execution with Target Flag
+        Inside Container
+      description: "(EQL) Detects nsenter executions from inside a monitored Linux
+        container that include a namespace target flag (-t or --target).
+        Adversaries abuse nsenter to attach to host or sibling namespaces and
+        escape container isolation when combined with privileged mounts, exposed
+        PIDs, or shared namespaces. (Source: Elastic's official detection-rules
+        repository (Elastic License v2).)"
+      query: >-
+        process where host.os.type == "linux" and event.type == "start" and
+        event.action == "exec" and
+          (process.name == "nsenter" or process.args == "nsenter") and
+          container.id like "?*" and process.args like ("-t", "--target*")
 automation:
   safe:
     - Add recommendation as Sentinel incident comment.
@@ -72,7 +132,8 @@ automation:
     - Any change to production configuration.
 escalation_criteria:
   - Escape to Host activity observed on a privileged account or critical system.
-  - Activity follows or precedes other suspicious behaviour in the same investigation.
+  - Activity follows or precedes other suspicious behaviour in the same
+    investigation.
   - Automated triage cannot confidently rule out malicious intent.
 false_positive_considerations:
   - Legitimate administrative or maintenance activity matching this pattern.

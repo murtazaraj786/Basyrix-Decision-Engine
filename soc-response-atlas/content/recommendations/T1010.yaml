@@ -11,8 +11,15 @@ platforms:
   - Linux
   - macOS
   - Windows
-summary: Adversaries may attempt to get a listing of open application windows. Window listings could convey information about how the system is used. For example, information about application windows could be used identify potential data to collect as well as identifying security tooling ([Security Software Discovery](https://attack.mitre.org/techniques/T1518/001)) to evade. Adversaries typically abuse system features for this type of enumeration...
-soc_recommendation: "Investigate Application Window Discovery activity in the context of Discovery: confirm scope, affected host/identity, and whether it matches expected administrative behaviour before deciding this is benign."
+summary: Adversaries may attempt to get a listing of open application windows.
+  Window listings could convey information about how the system is used. For
+  example, information about application windows could be used identify
+  potential data to collect as well as identifying security tooling ([Security
+  Software Discovery](https://attack.mitre.org/techniques/T1518/001)) to evade.
+  Adversaries typically abuse system features for this type of enumeration...
+soc_recommendation: "Investigate Application Window Discovery activity in the
+  context of Discovery: confirm scope, affected host/identity, and whether it
+  matches expected administrative behaviour before deciding this is benign."
 d3fend_mappings:
   - id: D3-SCA
     name: System Call Analysis
@@ -23,18 +30,30 @@ d3fend_mappings:
   - id: D3-SCF
     name: System Call Filtering
     relationship: isolate
-    practical_action: Apply System Call Filtering to contain the blast radius once this technique is observed.
+    practical_action: Apply System Call Filtering to contain the blast radius once
+      this technique is observed.
     tooling:
       - Defender for Endpoint
 investigation_steps:
   microsoft:
-    - Review Defender for Endpoint / Defender XDR alerts and timeline for the affected host or identity.
-    - Check Sentinel analytics rules and incidents correlated with this technique.
-    - Review Entra ID sign-in and audit logs if the technique involves an identity or cloud resource.
+    - Review Defender for Endpoint / Defender XDR alerts and timeline for the
+      affected host or identity.
+    - Check Sentinel analytics rules and incidents correlated with this
+      technique.
+    - Review Entra ID sign-in and audit logs if the technique involves an
+      identity or cloud resource.
   generic:
-    - Confirm whether the observed application window discovery activity matches expected administrative or application behaviour.
-    - Identify the host, account, or resource where the activity occurred and its business criticality.
-    - Check for related alerts before and after this activity to reconstruct the broader intrusion timeline.
+    - Confirm whether the observed application window discovery activity matches
+      expected administrative or application behaviour.
+    - Identify the host, account, or resource where the activity occurred and
+      its business criticality.
+    - Check for related alerts before and after this activity to reconstruct the
+      broader intrusion timeline.
+    - 'Real detection reference: "Qakbot Discovery Activies" -- This query
+      searches for injected processes launching discovery activity. Qakbot has
+      been observed leading to ransomware in numerous instances. It looks for
+      discovery commands such as net.exe, whoami.exe, nslookup.exe, netstat.exe,
+      arp.exe, and ping.exe.'
 evidence_to_collect:
   - Host or resource affected
   - Account or identity involved
@@ -48,7 +67,8 @@ response_actions:
     automation_safe: false
     approval_required: true
     tool: Defender for Endpoint / Entra ID
-    notes: Requires approval -- confirm malicious intent before isolating a host or disabling an account.
+    notes: Requires approval -- confirm malicious intent before isolating a host or
+      disabling an account.
   - name: Collect and preserve evidence
     category: Investigation
     risk: Low
@@ -58,12 +78,36 @@ response_actions:
     notes: Safe -- read-only evidence collection.
 queries:
   kql:
-    - name: Starting point for T1010
-      description: Generic starting query -- tune to the specific data source relevant to this technique.
-      query: |-
-        DeviceEvents
-        | where TimeGenerated > ago(24h)
-        | where ActionType has "<tune to T1010>"
+    - name: ba9db6b2-3d05-42ae-8aee-3a15bbe29f27 — Qakbot Discovery Activies
+      description: "This query searches for injected processes launching discovery
+        activity. Qakbot has been observed leading to ransomware in numerous
+        instances. It looks for discovery commands such as net.exe, whoami.exe,
+        nslookup.exe, netstat.exe, arp.exe, and ping.exe. (Source: Microsoft's
+        official Azure-Sentinel Detections (MIT licensed).)"
+      query: >-
+        DeviceProcessEvents 
+
+        | where InitiatingProcessFileName in~('mobsync.exe','explorer.exe')
+
+        | where (FileName =~ 'net.exe' and InitiatingProcessCommandLine
+        has_all('view','/all'))
+             or (FileName =~ 'whoami.exe' and InitiatingProcessCommandLine has '/all')
+             or (FileName =~ 'nslookup.exe' and InitiatingProcessCommandLine has_all('querytype=ALL','timeout=10'))
+             or (FileName =~ 'netstat.exe' and InitiatingProcessCommandLine has '-nao')
+             or (FileName =~ 'arp.exe' and InitiatingProcessCommandLine has '-a')
+             or (FileName =~ 'ping.exe' and InitiatingProcessCommandLine has '-t' and InitiatingProcessCommandLine endswith '127.0.0.1')
+        | summarize DiscoveryCommands = dcount(InitiatingProcessCommandLine),
+        make_set(InitiatingProcessFileName), make_set(FileName),
+        make_set(InitiatingProcessCommandLine) by DeviceId, DeviceName,
+        bin(TimeGenerated, 5m)   
+
+        | where DiscoveryCommands >= 3
+
+        | extend HostName = iff(DeviceName has '.', substring(DeviceName, 0,
+        indexof(DeviceName, '.')), DeviceName)
+
+        | extend DnsDomain = iff(DeviceName has '.', substring(DeviceName,
+        indexof(DeviceName, '.') + 1), "")
   spl: []
   esql: []
 automation:
@@ -75,8 +119,10 @@ automation:
     - Contain or disable the affected host/account.
     - Any change to production configuration.
 escalation_criteria:
-  - Application Window Discovery activity observed on a privileged account or critical system.
-  - Activity follows or precedes other suspicious behaviour in the same investigation.
+  - Application Window Discovery activity observed on a privileged account or
+    critical system.
+  - Activity follows or precedes other suspicious behaviour in the same
+    investigation.
   - Automated triage cannot confidently rule out malicious intent.
 false_positive_considerations:
   - Legitimate administrative or maintenance activity matching this pattern.

@@ -1,6 +1,6 @@
 technique_id: T1006
 name: Direct Volume Access
-priority: medium
+priority: high
 status: draft
 version: 0.1.0
 last_reviewed: 2026-07-23
@@ -10,8 +10,16 @@ tactics:
 platforms:
   - Network Devices
   - Windows
-summary: Adversaries may directly access a volume to bypass file access controls and file system monitoring. Windows allows programs to have direct access to logical volumes. Programs with direct access may read and write files directly from the drive by analyzing file system data structures. This technique may bypass Windows file access controls as well as file system monitoring tools. Utilities, such as `NinjaCopy`, exist to perform these actions in PowerShell...
-soc_recommendation: "Investigate Direct Volume Access activity in the context of Stealth: confirm scope, affected host/identity, and whether it matches expected administrative behaviour before deciding this is benign."
+summary: Adversaries may directly access a volume to bypass file access controls
+  and file system monitoring. Windows allows programs to have direct access to
+  logical volumes. Programs with direct access may read and write files directly
+  from the drive by analyzing file system data structures. This technique may
+  bypass Windows file access controls as well as file system monitoring tools.
+  Utilities, such as `NinjaCopy`, exist to perform these actions in
+  PowerShell...
+soc_recommendation: "Investigate Direct Volume Access activity in the context of
+  Stealth: confirm scope, affected host/identity, and whether it matches
+  expected administrative behaviour before deciding this is benign."
 d3fend_mappings:
   - id: D3-NTA
     name: Network Traffic Analysis
@@ -22,13 +30,25 @@ d3fend_mappings:
       - Defender for Endpoint
 investigation_steps:
   microsoft:
-    - Review Defender for Endpoint / Defender XDR alerts and timeline for the affected host or identity.
-    - Check Sentinel analytics rules and incidents correlated with this technique.
-    - Review Entra ID sign-in and audit logs if the technique involves an identity or cloud resource.
+    - Review Defender for Endpoint / Defender XDR alerts and timeline for the
+      affected host or identity.
+    - Check Sentinel analytics rules and incidents correlated with this
+      technique.
+    - Review Entra ID sign-in and audit logs if the technique involves an
+      identity or cloud resource.
   generic:
-    - Confirm whether the observed direct volume access activity matches expected administrative or application behaviour.
-    - Identify the host, account, or resource where the activity occurred and its business criticality.
-    - Check for related alerts before and after this activity to reconstruct the broader intrusion timeline.
+    - Confirm whether the observed direct volume access activity matches
+      expected administrative or application behaviour.
+    - Identify the host, account, or resource where the activity occurred and
+      its business criticality.
+    - Check for related alerts before and after this activity to reconstruct the
+      broader intrusion timeline.
+    - 'Real detection reference: "TCC Bypass via Mounted APFS Snapshot Access"
+      -- Identifies the use of the mount_apfs command to mount the entire file
+      system through Apple File System (APFS) snapshots as read-only and with
+      the noowners flag set. This action enables the adversary to access almost
+      any file in the file system, including all user data and files protected
+      by Apple’s privacy framework (TCC).'
 evidence_to_collect:
   - Host or resource affected
   - Account or identity involved
@@ -42,7 +62,8 @@ response_actions:
     automation_safe: false
     approval_required: true
     tool: Defender for Endpoint / Entra ID
-    notes: Requires approval -- confirm malicious intent before isolating a host or disabling an account.
+    notes: Requires approval -- confirm malicious intent before isolating a host or
+      disabling an account.
   - name: Collect and preserve evidence
     category: Investigation
     risk: Low
@@ -53,13 +74,58 @@ response_actions:
 queries:
   kql:
     - name: Starting point for T1006
-      description: Generic starting query -- tune to the specific data source relevant to this technique.
+      description: Generic starting query -- tune to the specific data source relevant
+        to this technique.
       query: |-
         DeviceEvents
         | where TimeGenerated > ago(24h)
         | where ActionType has "<tune to T1006>"
   spl: []
-  esql: []
+  esql:
+    - name: b00bcd89-000c-4425-b94c-716ef67762f6 — TCC Bypass via Mounted APFS
+        Snapshot Access
+      description: "(EQL) Identifies the use of the mount_apfs command to mount the
+        entire file system through Apple File System (APFS) snapshots as
+        read-only and with the noowners flag set. This action enables the
+        adversary to access almost any file in the file system, including all
+        user data and files protected by Apple’s privacy framework (TCC).
+        (Source: Elastic's official detection-rules repository (Elastic License
+        v2).)"
+      query: >-
+        process where host.os.type == "macos" and event.type in ("start",
+        "process_started") and process.name == "mount_apfs" and
+         process.args like~ "/System/Volumes/Data" and process.args like~ "noowners"
+    - name: 97697a52-4a76-4f0a-aa4f-25c178aae6eb — DebugFS Execution Detected via
+        Defend for Containers
+      description: "(EQL) This rule detects the use of the built-in Linux DebugFS
+        utility from inside a privileged container. DebugFS is a special file
+        system debugging utility which supports reading and writing directly
+        from a hard drive device... (Source: Elastic's official detection-rules
+        repository (Elastic License v2).)"
+      query: >-
+        process where host.os.type == "linux" and event.type == "start" and
+        event.action == "exec" and (
+          process.name == "debugfs" or
+          (
+            /* account for tools that execute utilities as a subprocess, in this case the target utility name will appear as a process arg */
+            process.name in ("bash", "dash", "sh", "tcsh", "csh", "zsh", "ksh", "fish", "busybox") and
+            process.args in (
+              "debugfs", "/bin/debugfs", "/usr/bin/debugfs", "/usr/local/bin/debugfs"
+            ) and
+            /* default exclusion list to not FP on default multi-process commands */
+            not process.args in (
+              "which", "/bin/which", "/usr/bin/which", "/usr/local/bin/which",
+              "man", "/bin/man", "/usr/bin/man", "/usr/local/bin/man",
+              "chmod", "/bin/chmod", "/usr/bin/chmod", "/usr/local/bin/chmod",
+              "chown", "/bin/chown", "/usr/bin/chown", "/usr/local/bin/chown"
+            )
+          )
+        ) and
+
+        process.args like "/dev/sd*" and not process.args == "-R" and
+
+        container.security_context.privileged == true and process.interactive ==
+        true and container.id like "*"
 automation:
   safe:
     - Add recommendation as Sentinel incident comment.
@@ -69,8 +135,10 @@ automation:
     - Contain or disable the affected host/account.
     - Any change to production configuration.
 escalation_criteria:
-  - Direct Volume Access activity observed on a privileged account or critical system.
-  - Activity follows or precedes other suspicious behaviour in the same investigation.
+  - Direct Volume Access activity observed on a privileged account or critical
+    system.
+  - Activity follows or precedes other suspicious behaviour in the same
+    investigation.
   - Automated triage cannot confidently rule out malicious intent.
 false_positive_considerations:
   - Legitimate administrative or maintenance activity matching this pattern.

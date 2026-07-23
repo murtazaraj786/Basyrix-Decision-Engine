@@ -1,6 +1,6 @@
 technique_id: T1651
 name: Cloud Administration Command
-priority: medium
+priority: high
 status: draft
 version: 0.1.0
 last_reviewed: 2026-07-23
@@ -9,8 +9,16 @@ tactics:
   - Execution
 platforms:
   - IaaS
-summary: Adversaries may abuse cloud management services to execute commands within virtual machines. Resources such as AWS Systems Manager, Azure RunCommand, and Runbooks allow users to remotely run scripts in virtual machines by leveraging installed virtual machine agents. If an adversary gains administrative access to a cloud environment, they may be able to abuse cloud management services to execute commands in the environment’s virtual machines...
-soc_recommendation: "Investigate Cloud Administration Command activity in the context of Execution: confirm scope, affected host/identity, and whether it matches expected administrative behaviour before deciding this is benign."
+summary: Adversaries may abuse cloud management services to execute commands
+  within virtual machines. Resources such as AWS Systems Manager, Azure
+  RunCommand, and Runbooks allow users to remotely run scripts in virtual
+  machines by leveraging installed virtual machine agents. If an adversary gains
+  administrative access to a cloud environment, they may be able to abuse cloud
+  management services to execute commands in the environment’s virtual
+  machines...
+soc_recommendation: "Investigate Cloud Administration Command activity in the
+  context of Execution: confirm scope, affected host/identity, and whether it
+  matches expected administrative behaviour before deciding this is benign."
 d3fend_mappings:
   - id: D3-NTA
     name: Network Traffic Analysis
@@ -21,13 +29,24 @@ d3fend_mappings:
       - Defender for Endpoint
 investigation_steps:
   microsoft:
-    - Review Defender for Endpoint / Defender XDR alerts and timeline for the affected host or identity.
-    - Check Sentinel analytics rules and incidents correlated with this technique.
-    - Review Entra ID sign-in and audit logs if the technique involves an identity or cloud resource.
+    - Review Defender for Endpoint / Defender XDR alerts and timeline for the
+      affected host or identity.
+    - Check Sentinel analytics rules and incidents correlated with this
+      technique.
+    - Review Entra ID sign-in and audit logs if the technique involves an
+      identity or cloud resource.
   generic:
-    - Confirm whether the observed cloud administration command activity matches expected administrative or application behaviour.
-    - Identify the host, account, or resource where the activity occurred and its business criticality.
-    - Check for related alerts before and after this activity to reconstruct the broader intrusion timeline.
+    - Confirm whether the observed cloud administration command activity matches
+      expected administrative or application behaviour.
+    - Identify the host, account, or resource where the activity occurred and
+      its business criticality.
+    - Check for related alerts before and after this activity to reconstruct the
+      broader intrusion timeline.
+    - 'Real detection reference: "AWSCloudTrail - Suspicious command sent to
+      EC2" -- An attacker with the necessary AWS permissions could be executing
+      code remotely on an EC2 instance via SSM and saving the output to their
+      own S3 bucket. Verify this action with the user identity and confirm it
+      was authorized.'
 evidence_to_collect:
   - Host or resource affected
   - Account or identity involved
@@ -41,7 +60,8 @@ response_actions:
     automation_safe: false
     approval_required: true
     tool: Defender for Endpoint / Entra ID
-    notes: Requires approval -- confirm malicious intent before isolating a host or disabling an account.
+    notes: Requires approval -- confirm malicious intent before isolating a host or
+      disabling an account.
   - name: Collect and preserve evidence
     category: Investigation
     risk: Low
@@ -51,14 +71,265 @@ response_actions:
     notes: Safe -- read-only evidence collection.
 queries:
   kql:
-    - name: Starting point for T1651
-      description: Generic starting query -- tune to the specific data source relevant to this technique.
+    - name: 21702832-aff3-4bd6-a8e1-663b6818503d — AWSCloudTrail - Suspicious command
+        sent to EC2
+      description: "An attacker with the necessary AWS permissions could be executing
+        code remotely on an EC2 instance via SSM and saving the output to their
+        own S3 bucket. Verify this action with the user identity and confirm it
+        was authorized. (Source: Microsoft's official Azure-Sentinel Detections
+        (MIT licensed).)"
       query: |-
-        DeviceEvents
-        | where TimeGenerated > ago(24h)
-        | where ActionType has "<tune to T1651>"
+        let command_executed = AWSCloudTrail
+        | where EventName in ("SendCommand","CreateAssociation") and isempty(ErrorCode) and isempty(ErrorMessage)
+        | extend params = tostring(parse_json(RequestParameters).parameters)
+        | extend s3bucketCommand = tostring(parse_json(RequestParameters).outputS3BucketName)
+        | extend s3bucketAssociation = tostring(parse_json(RequestParameters).outputLocation.s3Location.outputS3BucketName)
+        | where isnotempty(params)
+        | extend commandId = tostring(parse_json(ResponseElements).command.commandId)
+        | extend associationId = tostring(parse_json(ResponseElements).associationDescription.associationId)
+        | extend executionId = iff(isnotempty(commandId), commandId, associationId)
+        | extend s3bucket = iff(isnotempty(s3bucketCommand), s3bucketCommand, s3bucketAssociation)
+        | extend UserIdentityUserName = iff(isnotempty(UserIdentityUserName), UserIdentityUserName, tostring(split(UserIdentityArn,'/')[-1]));
+        AWSCloudTrail
+        | where EventName == "PutObject" and isempty(ErrorCode) and isempty(ErrorMessage)
+        | extend s3bucket = tostring(parse_json(RequestParameters).bucketName)
+        | mv-expand todynamic(Resources)
+        | extend accountId=tostring(todynamic(Resources.['accountId']))
+        | where Resources contains "accountId" and accountId <> RecipientAccountId
+        | join command_executed on s3bucket
+        | extend UserIdentityArn = iif(isempty(UserIdentityArn), tostring(parse_json(Resources)[0].ARN), UserIdentityArn)
+        | extend UserName = tostring(split(UserIdentityArn, '/')[-1])
+        | extend AccountName = case( UserIdentityPrincipalid == "Anonymous", "Anonymous", isempty(UserIdentityUserName), UserName, UserIdentityUserName)
+        | extend AccountName = iif(AccountName contains "@", tostring(split(AccountName, '@', 0)[0]), AccountName),
+          AccountUPNSuffix = iif(AccountName contains "@", tostring(split(AccountName, '@', 1)[0]), "")
   spl: []
-  esql: []
+  esql:
+    - name: a8b3e2f0-8c7d-11ef-b4c6-f661ea17fbcd — AWS EC2 LOLBin Execution via SSM
+        SendCommand
+      description: "(ESQL) Identifies the execution of Living Off the Land Binaries
+        (LOLBins) or GTFOBins on EC2 instances via AWS Systems Manager (SSM)
+        `SendCommand` API. This detection correlates AWS CloudTrail
+        `SendCommand` events with endpoint process execution by matching SSM
+        command IDs... (Source: Elastic's official detection-rules repository
+        (Elastic License v2).)"
+      query: >-
+        FROM logs-aws.cloudtrail*, logs-endpoint.events.process-* METADATA _id,
+        _version, _index
+
+        | WHERE
+          // CloudTrail SSM SendCommand with AWS-RunShellScript
+          (
+            data_stream.dataset == "aws.cloudtrail"
+            AND event.action == "SendCommand"
+            AND aws.cloudtrail.request_parameters LIKE "*documentName=AWS-RunShellScript*"
+          )
+          // Linux endpoint process events, prefiltered to SSM shell runner OR LOLBins/GTFOBins
+          OR
+          (
+            data_stream.dataset == "endpoint.events.process"
+            AND host.os.type == "linux"
+            AND (
+              // SSM shell (_script.sh) runner
+              process.command_line LIKE "%/document/orchestration/%/awsrunShellScript/%/_script.sh"
+              // LOLBins / GTFOBins
+              OR process.name IN (
+                "base64",
+                "curl",
+                "wget",
+                "openssl",
+                "nc", "ncat", "netcat",
+                "socat",
+                "python", "python3",
+                "perl",
+                "php",
+                "ruby",
+                "ssh",
+                "scp",
+                "sftp",
+                "rsync"
+              )
+            )
+          )
+
+        // Endpoint leg: extract SSM command ID from parent command line
+
+        | DISSECT process.parent.command_line
+            "%{}/document/orchestration/%{Esql.process_parent_command_line_ssm_command_id}/%{}"
+
+        // CloudTrail leg: extract SSM command ID from response_elements
+
+        | DISSECT aws.cloudtrail.response_elements
+            "%{}commandId=%{Esql.aws_cloudtrail_response_elements_ssm_command_id},%{}"
+
+        // Coalesce SSM command ID from both data sources
+
+        | EVAL Esql.aws_ssm_command_id = COALESCE(
+            Esql.aws_cloudtrail_response_elements_ssm_command_id,
+            Esql.process_parent_command_line_ssm_command_id
+        )
+
+        | WHERE Esql.aws_ssm_command_id IS NOT NULL
+
+
+        // Role flags
+
+        | EVAL Esql.is_cloud_event    = data_stream.dataset == "aws.cloudtrail"
+
+        | EVAL Esql.is_endpoint_event = data_stream.dataset ==
+        "endpoint.events.process"
+
+
+        // Identify the SSM shell processes (the _script.sh runners)
+
+        | EVAL Esql.is_ssm_shell_process =
+            Esql.is_endpoint_event
+            AND process.command_line LIKE "%/document/orchestration/%/awsrunShellScript/%/_script.sh"
+
+        // LOLBins / GTFOBins on Linux
+
+        | EVAL Esql.is_lolbin_process =
+            Esql.is_endpoint_event AND NOT Esql.is_ssm_shell_process
+
+        // Aggregate per SSM command ID
+
+        | STATS
+            // Core correlation counts & timing
+            Esql.aws_cloudtrail_event_count                 = SUM(CASE(Esql.is_cloud_event, 1, 0)),
+            Esql.endpoint_events_process_lolbin_count       = SUM(CASE(Esql.is_lolbin_process, 1, 0)),
+            Esql.endpoint_events_process_ssm_shell_count    = SUM(CASE(Esql.is_ssm_shell_process, 1, 0)),
+            Esql.aws_cloudtrail_first_event_ts              = MIN(CASE(Esql.is_cloud_event, @timestamp, null)),
+            Esql.endpoint_events_process_first_lolbin_ts    = MIN(CASE(Esql.is_lolbin_process, @timestamp, null)),
+
+            // AWS / CloudTrail identity & request context
+            Esql_priv.aws_cloudtrail_user_identity_arn_values          =
+              VALUES(CASE(Esql.is_cloud_event, aws.cloudtrail.user_identity.arn, null)),
+            Esql_priv.aws_cloudtrail_user_identity_access_key_id_values =
+              VALUES(CASE(Esql.is_cloud_event, aws.cloudtrail.user_identity.access_key_id, null)),
+            Esql_priv.user_name_values                                 =
+              VALUES(CASE(Esql.is_cloud_event, user.name, null)),
+
+            // AWS environment / request metadata
+            Esql.cloud_region_values     = VALUES(CASE(Esql.is_cloud_event, cloud.region, null)),
+            Esql.source_ip_values        = VALUES(CASE(Esql.is_cloud_event, source.ip, null)),
+            Esql.user_agent_original_values =
+              VALUES(CASE(Esql.is_cloud_event, user_agent.original, null)),
+
+            // Endpoint host & user context
+            Esql.host_name_values        = VALUES(CASE(Esql.is_endpoint_event, host.name, null)),
+            Esql_priv.endpoint_user_name_values =
+              VALUES(CASE(Esql.is_endpoint_event, user.name, null)),
+
+            // SSM shell processes on endpoint
+            Esql.process_command_line_ssm_shell_values =
+              VALUES(CASE(Esql.is_ssm_shell_process, process.command_line, null)),
+            Esql.process_pid_ssm_shell_values =
+              VALUES(CASE(Esql.is_ssm_shell_process, process.pid, null)),
+
+            // LOLBin processes on endpoint
+            Esql.process_name_lolbin_values =
+              VALUES(CASE(Esql.is_lolbin_process, process.name, null)),
+            Esql.process_executable_lolbin_values =
+              VALUES(CASE(Esql.is_lolbin_process, process.executable, null)),
+            Esql.process_command_line_lolbin_values =
+              VALUES(CASE(Esql.is_lolbin_process, process.command_line, null)),
+            Esql.process_pid_lolbin_values =
+              VALUES(CASE(Esql.is_lolbin_process, process.pid, null)),
+            Esql.process_parent_command_line_lolbin_values =
+              VALUES(CASE(Esql.is_lolbin_process, process.parent.command_line, null)),
+
+            Esql.data_stream_namespace_values = VALUES(data_stream.namespace)
+          BY Esql.aws_ssm_command_id
+
+        // Detection condition: SSM SendCommand + AWS-RunShellScript + LOLBin on
+        endpoint
+
+        | WHERE Esql.aws_cloudtrail_event_count > 0
+          AND Esql.endpoint_events_process_lolbin_count > 0
+          AND DATE_DIFF(
+                "minutes",
+                Esql.endpoint_events_process_first_lolbin_ts,
+                Esql.aws_cloudtrail_first_event_ts
+              ) <= 5
+        | SORT Esql.aws_cloudtrail_first_event_ts ASC
+
+        | KEEP Esql.*, Esql_priv.*
+    - name: ebbc1959-3309-4abf-b6cb-2bee3dbc9a7b — Azure Run Command Correlated with
+        Process Execution
+      description: "(ESQL) Correlates successful Azure Virtual Machine Run Command
+        operations with endpoint process execution on the same host within
+        minutes. Adversaries abuse Run Command to run scripts remotely as SYSTEM
+        or root while activity logs only record the control-plane action;
+        Elastic Defend process telemetry reveals the on-guest payload. (Source:
+        Elastic's official detection-rules repository (Elastic License v2).)"
+      query: >-
+        FROM logs-azure.activitylogs-*, logs-endpoint.events.process-* METADATA
+        _id, _version, _index
+
+        | WHERE 
+          (
+            event.category == "process" AND KQL("event.action:start")
+            AND process.parent.name == "powershell.exe"
+            AND process.parent.command_line LIKE "powershell  -ExecutionPolicy Unrestricted -File script?.ps1"
+            AND process.name != "conhost.exe"
+          ) OR
+          (
+            KQL("event.category:process and event.action:exec and process.parent.name:(dash or bash or sh) and process.parent.args:/var/lib/waagent/run-command/download/*/script.sh")
+           ) OR 
+          (
+            event.module == "azure"
+            AND event.action == "MICROSOFT.COMPUTE/VIRTUALMACHINES/RUNCOMMAND/ACTION"
+            AND NOT KQL("event.outcome:failure")
+           )
+
+        // Azure hostname comes as upper-case while Endpoint event comes as
+        lowercase
+
+        | EVAL Esql.host_name = COALESCE(
+            TO_LOWER(host.name),
+            TO_LOWER(azure.resource.name)
+          )
+        | EVAL ts_runcommand = CASE(event.module == "azure", @timestamp, null)
+
+        | EVAL ts_endpoint = CASE(event.category == "process", @timestamp, null)
+
+        | EVAL is_runcommand = CASE(event.module == "azure", 1, null)
+
+        | EVAL is_endpoint = CASE(event.category == "process", 1, null)
+
+        | EVAL Esql.time_bucket = DATE_TRUNC(2 minutes, @timestamp)
+
+        | STATS
+            runcommand_count = COUNT(is_runcommand),
+            endpoint_count = COUNT(is_endpoint),
+            user.email = VALUES(user.email),
+            azure.activitylogs.identity.authorization.evidence.principal_id = VALUES(azure.activitylogs.identity.authorization.evidence.principal_id),
+            azure.activitylogs.tenant_id = VALUES(azure.activitylogs.tenant_id),
+            azure.subscription_id = VALUES(azure.subscription_id),
+            source.ip = VALUES(source.ip),
+            source.geo.country_name = VALUES(source.geo.country_name),
+            source.as.number = VALUES(source.as.number),
+            Esql.process_command_line_values = VALUES(process.command_line),
+            first_runcommand = MIN(ts_runcommand),
+            first_ps_exec = MIN(ts_endpoint),
+            outcome = VALUES(event.outcome)
+          BY Esql.host_name, Esql.time_bucket
+        | WHERE runcommand_count >= 1 AND endpoint_count >= 1
+
+        | EVAL delta_ms = TO_LONG(first_ps_exec) - TO_LONG(first_runcommand)
+
+        | EVAL delta_sec = delta_ms / 1000
+
+        | WHERE delta_sec >= 0 AND delta_sec <= 120
+
+        | KEEP
+            user.email,
+            azure.activitylogs.identity.authorization.evidence.principal_id,
+            source.ip,
+            source.as.number,
+            source.geo.country_name,
+            azure.activitylogs.tenant_id,
+            azure.subscription_id,
+            Esql.*
 automation:
   safe:
     - Add recommendation as Sentinel incident comment.
@@ -68,8 +339,10 @@ automation:
     - Contain or disable the affected host/account.
     - Any change to production configuration.
 escalation_criteria:
-  - Cloud Administration Command activity observed on a privileged account or critical system.
-  - Activity follows or precedes other suspicious behaviour in the same investigation.
+  - Cloud Administration Command activity observed on a privileged account or
+    critical system.
+  - Activity follows or precedes other suspicious behaviour in the same
+    investigation.
   - Automated triage cannot confidently rule out malicious intent.
 false_positive_considerations:
   - Legitimate administrative or maintenance activity matching this pattern.

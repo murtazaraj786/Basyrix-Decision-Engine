@@ -1,6 +1,6 @@
 technique_id: T1539
 name: Steal Web Session Cookie
-priority: medium
+priority: high
 status: draft
 version: 0.1.0
 last_reviewed: 2026-07-23
@@ -13,42 +13,64 @@ platforms:
   - Office Suite
   - SaaS
   - Windows
-summary: An adversary may steal web application or service session cookies and use them to gain access to web applications or Internet services as an authenticated user without needing credentials. Web applications and services often use session cookies as an authentication token after a user has authenticated to a website. Cookies are often valid for an extended period of time, even if the web application is not actively used...
-soc_recommendation: "Investigate Steal Web Session Cookie activity in the context of Credential Access: confirm scope, affected host/identity, and whether it matches expected administrative behaviour before deciding this is benign."
+summary: An adversary may steal web application or service session cookies and
+  use them to gain access to web applications or Internet services as an
+  authenticated user without needing credentials. Web applications and services
+  often use session cookies as an authentication token after a user has
+  authenticated to a website. Cookies are often valid for an extended period of
+  time, even if the web application is not actively used...
+soc_recommendation: "Investigate Steal Web Session Cookie activity in the
+  context of Credential Access: confirm scope, affected host/identity, and
+  whether it matches expected administrative behaviour before deciding this is
+  benign."
 d3fend_mappings:
   - id: D3-CCSA
     name: Credential Compromise Scope Analysis
     relationship: detect
-    practical_action: Monitor for Credential Compromise Scope Analysis indicators relevant to this technique.
+    practical_action: Monitor for Credential Compromise Scope Analysis indicators
+      relevant to this technique.
     tooling:
       - Entra ID
   - id: D3-CH
     name: Credential Hardening
     relationship: harden
-    practical_action: Apply Credential Hardening to reduce this technique's viability before an incident occurs.
+    practical_action: Apply Credential Hardening to reduce this technique's
+      viability before an incident occurs.
     tooling:
       - Entra ID
   - id: D3-CR
     name: Credential Revocation
     relationship: evict
-    practical_action: Use Credential Revocation to remove the adversary's foothold once this technique is confirmed.
+    practical_action: Use Credential Revocation to remove the adversary's foothold
+      once this technique is confirmed.
     tooling:
       - Entra ID
   - id: D3-CTS
     name: Credential Transmission Scoping
     relationship: isolate
-    practical_action: Apply Credential Transmission Scoping to contain the blast radius once this technique is observed.
+    practical_action: Apply Credential Transmission Scoping to contain the blast
+      radius once this technique is observed.
     tooling:
       - Entra ID
 investigation_steps:
   microsoft:
-    - Review Defender for Endpoint / Defender XDR alerts and timeline for the affected host or identity.
-    - Check Sentinel analytics rules and incidents correlated with this technique.
-    - Review Entra ID sign-in and audit logs if the technique involves an identity or cloud resource.
+    - Review Defender for Endpoint / Defender XDR alerts and timeline for the
+      affected host or identity.
+    - Check Sentinel analytics rules and incidents correlated with this
+      technique.
+    - Review Entra ID sign-in and audit logs if the technique involves an
+      identity or cloud resource.
   generic:
-    - Confirm whether the observed steal web session cookie activity matches expected administrative or application behaviour.
-    - Identify the host, account, or resource where the activity occurred and its business criticality.
-    - Check for related alerts before and after this activity to reconstruct the broader intrusion timeline.
+    - Confirm whether the observed steal web session cookie activity matches
+      expected administrative or application behaviour.
+    - Identify the host, account, or resource where the activity occurred and
+      its business criticality.
+    - Check for related alerts before and after this activity to reconstruct the
+      broader intrusion timeline.
+    - 'Real detection reference: "AiTM Session Cookie Theft" -- Flags the
+      Adversary-in-the-Middle signature: a user completes MFA from one IP, then
+      the same session authenticates single-factor from a different, distant IP
+      shortly after - indicating a stolen session cookie.'
 evidence_to_collect:
   - Host or resource affected
   - Account or identity involved
@@ -62,7 +84,8 @@ response_actions:
     automation_safe: false
     approval_required: true
     tool: Defender for Endpoint / Entra ID
-    notes: Requires approval -- confirm malicious intent before isolating a host or disabling an account.
+    notes: Requires approval -- confirm malicious intent before isolating a host or
+      disabling an account.
   - name: Collect and preserve evidence
     category: Investigation
     risk: Low
@@ -72,14 +95,179 @@ response_actions:
     notes: Safe -- read-only evidence collection.
 queries:
   kql:
-    - name: Starting point for T1539
-      description: Generic starting query -- tune to the specific data source relevant to this technique.
+    - name: GEN-CA-004 — AiTM Session Cookie Theft
+      description: "Flags the Adversary-in-the-Middle signature: a user completes MFA
+        from one IP, then the same session authenticates single-factor from a
+        different, distant IP shortly after - indicating a stolen session
+        cookie. (Source: Bell Integration baseline detection library.)"
+      query: >-
+        let TrustedRanges =
+            _GetWatchlist('TrustedVPNRanges')
+            | extend VPNRange = tostring(column_ifexists("SearchKey", column_ifexists("Subnet", "")))
+            | where isnotempty(VPNRange)
+            | summarize by VPNRange;
+        let MfaSignins = SigninLogs
+            | where TimeGenerated >= ago(1h)
+            | where ResultType == "0"
+            | where IPAddress !in (TrustedRanges)
+            | where tostring(AuthenticationRequirement) == "multiFactorAuthentication"
+            | extend Lat = todouble(LocationDetails.geoCoordinates.latitude), Lon = todouble(LocationDetails.geoCoordinates.longitude), City = tostring(LocationDetails.city)
+            | project TimeGenerated, UserPrincipalName, IPAddress, Lat, Lon, City, AppDisplayName;
+        MfaSignins
+
+        | join kind=inner (
+            SigninLogs
+            | where TimeGenerated >= ago(1h) and ResultType == "0"
+            | where IPAddress !in (TrustedRanges)
+            | where tostring(AuthenticationRequirement) == "singleFactorAuthentication"
+            | extend Lat2 = todouble(LocationDetails.geoCoordinates.latitude), Lon2 = todouble(LocationDetails.geoCoordinates.longitude), City2 = tostring(LocationDetails.city)
+            | project TimeGenerated2 = TimeGenerated, UserPrincipalName, IPAddress2 = IPAddress, Lat2, Lon2, City2, AppDisplayName2 = AppDisplayName
+        ) on UserPrincipalName
+
+        | where TimeGenerated2 > TimeGenerated and IPAddress != IPAddress2
+
+        | where datetime_diff('minute', TimeGenerated2, TimeGenerated) <= 30
+
+        | extend DistKm = round(6371.0 * 2 * asin(sqrt(pow(sin((Lat2 - Lat) *
+        pi() / 360), 2) + cos(Lat * pi() / 180) * cos(Lat2 * pi() / 180) *
+        pow(sin((Lon2 - Lon) * pi() / 360), 2))), 0)
+
+        | where DistKm > 50
+
+        | distinct TimeGenerated2, UserPrincipalName, IPAddress, IPAddress2,
+        City, City2, DistKm, AppDisplayName2
+
+        | extend timestamp = TimeGenerated2, AccountCustomEntity =
+        UserPrincipalName, IPCustomEntity = IPAddress2
+
+        | order by DistKm desc
+    - name: 33B07EAA-F451-4C38-AC9F-8AF3F7E99F0E — Cyble Vision Alerts Compromised
+        Endpoint Cookies
+      description: "Detects compromised browser cookies associated with monitored
+        entities. Identifies exposed authentication cookies with future expiry,
+        enabling potential session hijacking or persistent unauthorized access.'
+        (Source: Microsoft's official Azure-Sentinel Detections (MIT
+        licensed).)"
       query: |-
-        DeviceEvents
-        | where TimeGenerated > ago(24h)
-        | where ActionType has "<tune to T1539>"
+        Alerts_compromised_endpoints_cookies
+        | where Service == "compromised_endpoints_cookies"
+        | extend MappedSeverity = Severity
   spl: []
-  esql: []
+  esql:
+    - name: 9ed5d08f-aad6-4c03-838c-d686da887c2c — Okta AiTM Session Cookie Replay
+      description: "(ESQL) Detects potential Adversary-in-the-Middle (AiTM) session
+        cookie replay attacks against Okta. This rule identifies when an Okta
+        session is used from multiple IP addresses or with suspicious
+        non-browser user agents after initial authentication. AiTM attacks
+        capture session cookies via phishing proxies (e.g., Evilginx, Modlishka)
+        and replay them from attacker infrastructure, bypassing MFA... (Source:
+        Elastic's official detection-rules repository (Elastic License v2).)"
+      query: >-
+        FROM logs-okta.system-*
+
+
+        // Filter to relevant event types for AiTM detection
+
+        | WHERE
+            okta.event_type IN ("user.session.start", "policy.evaluate_sign_on", "user.authentication.sso") AND
+            okta.authentication_context.root_session_id IS NOT NULL AND
+            okta.actor.alternate_id != "system@okta.com"
+
+        // Create event type flags
+
+        | EVAL Esql.is_session_start = okta.event_type == "user.session.start"
+
+        | EVAL Esql.is_policy_eval = okta.event_type ==
+        "policy.evaluate_sign_on"
+
+        | EVAL Esql.is_sso = okta.event_type == "user.authentication.sso"
+
+        | EVAL Esql.is_replay_event = Esql.is_policy_eval OR Esql.is_sso
+
+
+        // Flag suspicious non-browser user agents
+
+        | EVAL Esql.is_suspicious_ua =
+            user_agent.original LIKE "python-requests*" OR
+            user_agent.original LIKE "curl/*" OR
+            user_agent.original LIKE "httpx*" OR
+            user_agent.original LIKE "aiohttp*" OR
+            user_agent.original LIKE "Go-http-client*" OR
+            user_agent.original LIKE "*Headless*" OR
+            user_agent.original LIKE "Java/*" OR
+            user_agent.original LIKE "okhttp*"
+
+        // Aggregate by session
+
+        | STATS
+            Esql.session_start_count = SUM(CASE(Esql.is_session_start, 1, 0)),
+            Esql.replay_event_count = SUM(CASE(Esql.is_replay_event, 1, 0)),
+            Esql.session_start_time = MIN(CASE(Esql.is_session_start, @timestamp, null)),
+            Esql.first_replay_time = MIN(CASE(Esql.is_replay_event, @timestamp, null)),
+            Esql.last_replay_time = MAX(CASE(Esql.is_replay_event, @timestamp, null)),
+            Esql.session_start_ip = MAX(CASE(Esql.is_session_start, okta.client.ip, null)),
+            Esql.session_start_ua = MAX(CASE(Esql.is_session_start, user_agent.original, null)),
+            Esql.suspicious_ua_count = SUM(CASE(Esql.is_suspicious_ua, 1, 0)),
+            Esql.okta_client_ip_count_distinct = COUNT_DISTINCT(okta.client.ip),
+            Esql.user_agent_count_distinct = COUNT_DISTINCT(user_agent.original),
+            Esql.okta_client_ip_values = VALUES(okta.client.ip),
+            Esql.user_agent_values = VALUES(user_agent.original),
+            Esql.okta_event_type_values = VALUES(okta.event_type),
+            Esql.okta_outcome_result_values = VALUES(okta.outcome.result),
+            Esql.source_geo_country_name_values = VALUES(source.geo.country_name),
+            Esql.source_geo_city_name_values = VALUES(source.geo.city_name),
+            Esql.okta_debug_context_debug_data_risk_level_values = VALUES(okta.debug_context.debug_data.risk_level),
+            Esql.okta_debug_context_debug_data_risk_reasons_values = VALUES(okta.debug_context.debug_data.risk_reasons)
+          BY okta.authentication_context.root_session_id, okta.actor.alternate_id
+
+        // Detection conditions
+
+        | WHERE
+            Esql.session_start_count >= 1
+            AND Esql.replay_event_count >= 1
+            AND Esql.first_replay_time > Esql.session_start_time
+            AND (
+                    (
+                        Esql.okta_client_ip_count_distinct > 1 OR Esql.user_agent_count_distinct > 1
+                    ) AND Esql.suspicious_ua_count > 0
+                )
+
+        | SORT Esql.session_start_time DESC
+
+        | KEEP Esql.*, okta.authentication_context.root_session_id,
+        okta.actor.alternate_id
+    - name: 5301ac83-7a43-4c92-95e7-c372afea807d — AWS IAM User Console Login from
+        Multiple Geolocations
+      description: "(ESQL) Identifies an IAM user that successfully signs in to the
+        AWS Management Console from two or more distinct countries within a
+        short window. A single user authenticating from multiple geographic
+        locations in a brief period is physically implausible and indicates that
+        the account's credentials or console session are being used from more
+        than one place at once... (Source: Elastic's official detection-rules
+        repository (Elastic License v2).)"
+      query: >-
+        FROM logs-aws.cloudtrail-*
+
+        | WHERE event.provider == "signin.amazonaws.com"
+          AND event.action == "ConsoleLogin"
+          AND event.outcome == "success"
+          AND aws.cloudtrail.user_identity.type == "IAMUser"
+          AND source.geo.country_iso_code IS NOT NULL
+        | STATS
+            Esql.source_geo_country_iso_code_count_distinct = COUNT_DISTINCT(source.geo.country_iso_code),
+            Esql.source_as_organization_name_count_distinct = COUNT_DISTINCT(source.as.organization.name),
+            Esql.source_ip_values = VALUES(source.ip),
+            Esql.source_geo_country_iso_code_values = VALUES(source.geo.country_iso_code),
+            Esql.timestamp_min = MIN(@timestamp),
+            Esql.timestamp_max = MAX(@timestamp)
+          BY aws.cloudtrail.user_identity.arn, cloud.account.id
+        | WHERE Esql.source_geo_country_iso_code_count_distinct >= 2
+
+        | KEEP aws.cloudtrail.user_identity.arn, cloud.account.id,
+        Esql.source_geo_country_iso_code_count_distinct,
+        Esql.source_as_organization_name_count_distinct, Esql.source_ip_values,
+        Esql.source_geo_country_iso_code_values, Esql.timestamp_min,
+        Esql.timestamp_max
 automation:
   safe:
     - Add recommendation as Sentinel incident comment.
@@ -89,8 +277,10 @@ automation:
     - Contain or disable the affected host/account.
     - Any change to production configuration.
 escalation_criteria:
-  - Steal Web Session Cookie activity observed on a privileged account or critical system.
-  - Activity follows or precedes other suspicious behaviour in the same investigation.
+  - Steal Web Session Cookie activity observed on a privileged account or
+    critical system.
+  - Activity follows or precedes other suspicious behaviour in the same
+    investigation.
   - Automated triage cannot confidently rule out malicious intent.
 false_positive_considerations:
   - Legitimate administrative or maintenance activity matching this pattern.

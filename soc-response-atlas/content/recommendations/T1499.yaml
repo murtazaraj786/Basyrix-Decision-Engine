@@ -1,6 +1,6 @@
 technique_id: T1499
 name: Endpoint Denial of Service
-priority: medium
+priority: high
 status: draft
 version: 0.1.0
 last_reviewed: 2026-07-23
@@ -13,31 +13,49 @@ platforms:
   - macOS
   - Containers
   - IaaS
-summary: Adversaries may perform Endpoint Denial of Service (DoS) attacks to degrade or block the availability of services to users. Endpoint DoS can be performed by exhausting the system resources those services are hosted on or exploiting the system to cause a persistent crash condition. Example services include websites, email services, DNS, and web-based applications...
-soc_recommendation: "Investigate Endpoint Denial of Service activity in the context of Impact: confirm scope, affected host/identity, and whether it matches expected administrative behaviour before deciding this is benign."
+summary: Adversaries may perform Endpoint Denial of Service (DoS) attacks to
+  degrade or block the availability of services to users. Endpoint DoS can be
+  performed by exhausting the system resources those services are hosted on or
+  exploiting the system to cause a persistent crash condition. Example services
+  include websites, email services, DNS, and web-based applications...
+soc_recommendation: "Investigate Endpoint Denial of Service activity in the
+  context of Impact: confirm scope, affected host/identity, and whether it
+  matches expected administrative behaviour before deciding this is benign."
 d3fend_mappings:
   - id: D3-UGLPA
     name: User Geolocation Logon Pattern Analysis
     relationship: detect
-    practical_action: Monitor for User Geolocation Logon Pattern Analysis indicators relevant to this technique.
+    practical_action: Monitor for User Geolocation Logon Pattern Analysis indicators
+      relevant to this technique.
     tooling:
       - Defender for Endpoint
   - id: D3-NTF
     name: Network Traffic Filtering
     relationship: isolate
-    practical_action: Apply Network Traffic Filtering to contain the blast radius once this technique is observed.
+    practical_action: Apply Network Traffic Filtering to contain the blast radius
+      once this technique is observed.
     tooling:
       - Sentinel
       - Defender for Endpoint
 investigation_steps:
   microsoft:
-    - Review Defender for Endpoint / Defender XDR alerts and timeline for the affected host or identity.
-    - Check Sentinel analytics rules and incidents correlated with this technique.
-    - Review Entra ID sign-in and audit logs if the technique involves an identity or cloud resource.
+    - Review Defender for Endpoint / Defender XDR alerts and timeline for the
+      affected host or identity.
+    - Check Sentinel analytics rules and incidents correlated with this
+      technique.
+    - Review Entra ID sign-in and audit logs if the technique involves an
+      identity or cloud resource.
   generic:
-    - Confirm whether the observed endpoint denial of service activity matches expected administrative or application behaviour.
-    - Identify the host, account, or resource where the activity occurred and its business criticality.
-    - Check for related alerts before and after this activity to reconstruct the broader intrusion timeline.
+    - Confirm whether the observed endpoint denial of service activity matches
+      expected administrative or application behaviour.
+    - Identify the host, account, or resource where the activity occurred and
+      its business criticality.
+    - Check for related alerts before and after this activity to reconstruct the
+      broader intrusion timeline.
+    - "Real detection reference: \"Missing Domain Controller Heartbeat\" -- This
+      detection will go over the heartbeats received from the agents of Domain
+      Controllers over the last hour, and will create alerts if the last
+      heartbeats were received an hour ago.'"
 evidence_to_collect:
   - Host or resource affected
   - Account or identity involved
@@ -51,7 +69,8 @@ response_actions:
     automation_safe: false
     approval_required: true
     tool: Defender for Endpoint / Entra ID
-    notes: Requires approval -- confirm malicious intent before isolating a host or disabling an account.
+    notes: Requires approval -- confirm malicious intent before isolating a host or
+      disabling an account.
   - name: Collect and preserve evidence
     category: Investigation
     risk: Low
@@ -61,14 +80,182 @@ response_actions:
     notes: Safe -- read-only evidence collection.
 queries:
   kql:
-    - name: Starting point for T1499
-      description: Generic starting query -- tune to the specific data source relevant to this technique.
-      query: |-
-        DeviceEvents
-        | where TimeGenerated > ago(24h)
-        | where ActionType has "<tune to T1499>"
+    - name: b8b8ba09-1e89-45a1-8bd7-691cd23bfa32 — Missing Domain Controller Heartbeat
+      description: "This detection will go over the heartbeats received from the
+        agents of Domain Controllers over the last hour, and will create alerts
+        if the last heartbeats were received an hour ago.' (Source: Microsoft's
+        official Azure-Sentinel Detections (MIT licensed).)"
+      query: >-
+        let query_frequency = 15m;
+
+        let missing_period = 1h;
+
+        //Enter a reference list of hostnames for your DC servers
+
+        let DCServersList = dynamic
+        (["DC01.simulandlabs.com","DC02.simulandlabs.com"]);
+
+        //Alternatively, a Watchlist can be used
+
+        //let DCServersList = _GetWatchlist('HostName-DomainControllers') |
+        project HostName;
+
+        Heartbeat
+
+        | summarize arg_max(TimeGenerated, *) by Computer
+
+        | where Computer in (DCServersList)
+
+        //You may specify the OS type of your Domain Controllers
+
+        //| where OSType == 'Windows'
+
+        | where TimeGenerated between (ago(query_frequency + missing_period) ..
+        ago(missing_period))
+
+        | project TimeGenerated, Computer, OSType, Version, ComputerEnvironment,
+        Type, Solutions
+
+        | sort by TimeGenerated asc
+    - name: f7d298b2-726c-42a5-bbac-0d7f9950f527 — Common Event Format (CEF) via AMA -
+        Critical Severity Detection
+      description: "Creates an incident when a CrowdStrike Falcon sensor detection is
+        triggered with Critical severity. The rule queries
+        CrowdStrikeFalconEventStream for DetectionSummaryEvent records where
+        Severity is Critical, summarizes detections by host, source IP, user,
+        activity, technique, file details, hash, and message, and raises an
+        incident for each matching result.' (Source: Microsoft's official
+        Azure-Sentinel Detections (MIT licensed).)"
+      query: >-
+        let timeframe = 1h;
+
+        CrowdStrikeFalconEventStream
+
+        | where TimeGenerated > ago(timeframe)
+
+        | where EventType == "DetectionSummaryEvent"
+
+        | where Severity == "Critical"
+
+        | summarize StartTimeUtc = min(TimeGenerated), EndTimeUtc =
+        max(TimeGenerated), Total = count() by DstHostName, SrcIpAddr,
+        DstUserName, Activity, Technique, FileName, FilePath, FileHash, Message
+
+        | extend timestamp = StartTimeUtc, AccountCustomEntity = DstUserName,
+        HostCustomEntity = DstHostName, IPCustomEntity = SrcIpAddr,
+        FileHashCustomEntity = FileHash, FileHashAlgo = "MD5"
+
+        | project StartTimeUtc, EndTimeUtc, Total, DstHostName, SrcIpAddr,
+        DstUserName, Activity, Technique, FileName, FilePath, FileHash, Message,
+        timestamp, AccountCustomEntity, HostCustomEntity, IPCustomEntity,
+        FileHashCustomEntity, FileHashAlgo
+    - name: fbe4f5e0-d93e-4c93-8cf9-925eb8ea7f2e — CYFIRMA - Attack Surface -
+        Domain/IP Vulnerability Exposure High Rule
+      description: "\"This rule is triggered when CYFIRMA identifies publicly exposed
+        vulnerabilities on domains or IP addresses within your organization's
+        attack surface. These vulnerabilities may include outdated software,
+        missing patches, insecure services, or misconfigurations that can be
+        exploited by threat actors.Such exposure significantly increases the
+        risk of exploitation, lateral movement, or data breach. Immediate
+        investigation and remediation are recommended.\" (Source: Microsoft's
+        official Azure-Sentinel Detections (MIT licensed).)"
+      query: >-
+        // High Severity Domain/IP Vulnerability Exposure Detected
+
+        let timeFrame = 5m;
+
+        CyfirmaASDomainIPVulnerabilityAlerts_CL
+
+        | where severity == 'Critical' and TimeGenerated between (ago(timeFrame)
+        .. now())
+
+        | mv-expand pvuln = possible_vulnerabilities
+
+        | extend cve = tostring(pvuln.cveNo), vulProducts = pvuln.products
+
+        | mv-expand vul_Products = vulProducts
+
+        | summarize cveList = make_set(cve, 100), vul_products1 =
+        make_set(vul_Products, 100)    by uid
+
+        | join kind=inner (CyfirmaASDomainIPVulnerabilityAlerts_CL
+            | where severity == 'Critical'
+            | summarize arg_max(TimeGenerated, *) by uid)
+            on uid
+        | extend
+            Vulnerabilities = strcat_array(cveList, ', '),
+            VulnerabilityProducts = strcat_array(vul_products1, ', '),
+            Description=description,
+            FirstSeen=first_seen,
+            LastSeen=last_seen,
+            RiskScore=risk_score,
+            Domain=sub_domain,
+            TopDomain=top_domain,
+            NetworkIP=ip,
+            AlertUID=alert_uid,
+            UID=uid,
+            OpenPorts=open_ports,
+            HostProvider=host_provider,
+            Country=country,
+            Softwares=softwares,
+            WebServer=web_server,
+            WebServerVersion=web_server_version,
+            ProviderName='CYFIRMA',
+            ProductName='DeCYFIR/DeTCT'
+        | project
+            TimeGenerated,
+            Description,
+            Domain,
+            TopDomain,
+            RiskScore,
+            FirstSeen,
+            LastSeen,
+            NetworkIP,
+            AlertUID,
+            UID,
+            Vulnerabilities,
+            VulnerabilityProducts,
+            OpenPorts,
+            HostProvider,
+            Country,
+            Softwares,
+            WebServer,
+            WebServerVersion,
+            ProviderName,
+            ProductName
   spl: []
-  esql: []
+  esql:
+    - name: e6e3ecff-03dd-48ec-acbd-54a04de10c68 — Possible Okta DoS Attack
+      description: "(KUERY) Detects possible Denial of Service (DoS) attacks against
+        an Okta organization. An adversary may attempt to disrupt an
+        organization's business operations by performing a DoS attack against
+        its Okta service. (Source: Elastic's official detection-rules repository
+        (Elastic License v2).)"
+      query: data_stream.dataset:okta.system and
+        event.action:(application.integration.rate_limit_exceeded or
+        system.org.rate_limit.warning or system.org.rate_limit.violation or
+        core.concurrency.org.limit.violation)
+    - name: 11013227-0301-4a8c-b150-4db924484475 — Abnormally Large DNS Response
+      description: "(KUERY) Specially crafted DNS requests can manipulate a known
+        overflow vulnerability in some Windows DNS servers, resulting in Remote
+        Code Execution (RCE) or a Denial of Service (DoS) from crashing the
+        service. (Source: Elastic's official detection-rules repository (Elastic
+        License v2).)"
+      query: |-
+        ((event.category:(network or network_traffic) and destination.port:53) 
+              or network.protocol:"dns" 
+              or data_stream.dataset:(network_traffic.dns or zeek.dns)
+              or (event.module:corelight and event.dataset:dns))
+            and destination.bytes >= 65000
+            and event.type:("allowed" or "end" or "protocol" or "start")
+        and not (
+          event.duration > 60000000000
+          and (
+            event.action:("flow_terminated" or "network_flow")
+            or data_stream.dataset:zeek.connection
+            or (event.module:corelight and event.dataset:conn)
+          )
+        )
 automation:
   safe:
     - Add recommendation as Sentinel incident comment.
@@ -78,8 +265,10 @@ automation:
     - Contain or disable the affected host/account.
     - Any change to production configuration.
 escalation_criteria:
-  - Endpoint Denial of Service activity observed on a privileged account or critical system.
-  - Activity follows or precedes other suspicious behaviour in the same investigation.
+  - Endpoint Denial of Service activity observed on a privileged account or
+    critical system.
+  - Activity follows or precedes other suspicious behaviour in the same
+    investigation.
   - Automated triage cannot confidently rule out malicious intent.
 false_positive_considerations:
   - Legitimate administrative or maintenance activity matching this pattern.

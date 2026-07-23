@@ -1,6 +1,6 @@
 technique_id: T1555
 name: Credentials from Password Stores
-priority: medium
+priority: high
 status: draft
 version: 0.1.0
 last_reviewed: 2026-07-23
@@ -12,8 +12,16 @@ platforms:
   - Linux
   - macOS
   - Windows
-summary: Adversaries may search for common password storage locations to obtain user credentials. Passwords are stored in several places on a system, depending on the operating system or application holding the credentials. There are also specific applications and services that store passwords to make them easier for users to manage and maintain, such as password managers and cloud secrets vaults...
-soc_recommendation: "Investigate Credentials from Password Stores activity in the context of Credential Access: confirm scope, affected host/identity, and whether it matches expected administrative behaviour before deciding this is benign."
+summary: Adversaries may search for common password storage locations to obtain
+  user credentials. Passwords are stored in several places on a system,
+  depending on the operating system or application holding the credentials.
+  There are also specific applications and services that store passwords to make
+  them easier for users to manage and maintain, such as password managers and
+  cloud secrets vaults...
+soc_recommendation: "Investigate Credentials from Password Stores activity in
+  the context of Credential Access: confirm scope, affected host/identity, and
+  whether it matches expected administrative behaviour before deciding this is
+  benign."
 d3fend_mappings:
   - id: D3-FA
     name: File Analysis
@@ -24,30 +32,42 @@ d3fend_mappings:
   - id: D3-FE
     name: File Encryption
     relationship: harden
-    practical_action: Apply File Encryption to reduce this technique's viability before an incident occurs.
+    practical_action: Apply File Encryption to reduce this technique's viability
+      before an incident occurs.
     tooling:
       - Defender for Endpoint
   - id: D3-FEV
     name: File Eviction
     relationship: evict
-    practical_action: Use File Eviction to remove the adversary's foothold once this technique is confirmed.
+    practical_action: Use File Eviction to remove the adversary's foothold once this
+      technique is confirmed.
     tooling:
       - Defender for Endpoint
   - id: D3-CF
     name: Content Filtering
     relationship: isolate
-    practical_action: Apply Content Filtering to contain the blast radius once this technique is observed.
+    practical_action: Apply Content Filtering to contain the blast radius once this
+      technique is observed.
     tooling:
       - Defender for Endpoint
 investigation_steps:
   microsoft:
-    - Review Defender for Endpoint / Defender XDR alerts and timeline for the affected host or identity.
-    - Check Sentinel analytics rules and incidents correlated with this technique.
-    - Review Entra ID sign-in and audit logs if the technique involves an identity or cloud resource.
+    - Review Defender for Endpoint / Defender XDR alerts and timeline for the
+      affected host or identity.
+    - Check Sentinel analytics rules and incidents correlated with this
+      technique.
+    - Review Entra ID sign-in and audit logs if the technique involves an
+      identity or cloud resource.
   generic:
-    - Confirm whether the observed credentials from password stores activity matches expected administrative or application behaviour.
-    - Identify the host, account, or resource where the activity occurred and its business criticality.
-    - Check for related alerts before and after this activity to reconstruct the broader intrusion timeline.
+    - Confirm whether the observed credentials from password stores activity
+      matches expected administrative or application behaviour.
+    - Identify the host, account, or resource where the activity occurred and
+      its business criticality.
+    - Check for related alerts before and after this activity to reconstruct the
+      broader intrusion timeline.
+    - 'Real detection reference: "Browser Credential Store File Access" -- Flags
+      a non-browser process reading or copying the local browser credential
+      store files (Chrome/Edge Login Data, Firefox logins.json).'
 evidence_to_collect:
   - Host or resource affected
   - Account or identity involved
@@ -61,7 +81,8 @@ response_actions:
     automation_safe: false
     approval_required: true
     tool: Defender for Endpoint / Entra ID
-    notes: Requires approval -- confirm malicious intent before isolating a host or disabling an account.
+    notes: Requires approval -- confirm malicious intent before isolating a host or
+      disabling an account.
   - name: Collect and preserve evidence
     category: Investigation
     risk: Low
@@ -71,14 +92,226 @@ response_actions:
     notes: Safe -- read-only evidence collection.
 queries:
   kql:
-    - name: Starting point for T1555
-      description: Generic starting query -- tune to the specific data source relevant to this technique.
+    - name: GEN-CA-003 — Browser Credential Store File Access
+      description: "Flags a non-browser process reading or copying the local browser
+        credential store files (Chrome/Edge Login Data, Firefox logins.json).
+        (Source: Bell Integration baseline detection library, mapped via
+        sub-technique T1555.003.)"
       query: |-
-        DeviceEvents
-        | where TimeGenerated > ago(24h)
-        | where ActionType has "<tune to T1555>"
+        let CredentialStoreFiles = dynamic([
+            "Login Data",
+            "logins.json",
+            "key4.db"
+        ]);
+        let BrowserProcesses = dynamic([
+            "chrome.exe",
+            "msedge.exe",
+            "firefox.exe",
+            "brave.exe"
+        ]);
+        DeviceFileEvents
+        | where TimeGenerated >= ago(1d)
+        | where FileName in~ (CredentialStoreFiles)
+        | where ActionType in~ ("FileCreated", "FileModified", "FileRenamed")
+        | where InitiatingProcessFileName !in~ (BrowserProcesses)
+        | project
+            TimeGenerated,
+            DeviceName,
+            DeviceId,
+            AccountName = RequestAccountName,
+            FileName,
+            FolderPath,
+            ActionType,
+            InitiatingProcessFileName,
+            InitiatingProcessCommandLine,
+            InitiatingProcessSHA256
+        | extend timestamp = TimeGenerated,
+                 HostCustomEntity = DeviceName,
+                 AccountCustomEntity = AccountName
+        | order by TimeGenerated desc
+    - name: d951d64d-0ecd-4675-8c79-6c870d5f72ac — API - Password Cracking
+      description: "42Crunch API protection against password cracking' (Source:
+        Microsoft's official Azure-Sentinel Detections (MIT licensed).)"
+      query: >-
+        let loginRec = FortyTwoCrunchAPIProtection
+
+        | where TimeGenerated >= ago(5m) 
+
+        | project-away NonBlockingMode, SourcePort, DestinationPort, Query,
+        ApiId, RequestHeader, ResponseHeader, Errors, EventType, Uuid
+
+        | where UriPath has "/api/login?user=" and Status == 403;
+
+        let recCount = iff((toscalar(loginRec | count) > 10), 1, 0);
+
+        loginRec | take recCount
+    - name: 2e3c4ad5-8cb3-4b46-88ff-a88367ee7eaa — Password Exfiltration over SCIM
+        application
+      description: "This rule detects suspicious sync events that occurred to
+        applications using SCIM for user provisioning. (Source: Microsoft's
+        official Azure-Sentinel Detections (MIT licensed).)"
+      query: >-
+        Authomize_v2_CL
+
+        | where ingestion_time() >= ago(30m)
+
+        | extend EventID = id_s, Policy = policy_name_s, Severity =
+        severity_s,Description = description_s,Recommendation =
+        recommendation_s,URL = url_s,Tactics = tactics_s
+
+        | where Policy has "Password Exfiltration over SCIM application"
+
+        | project  EventID, Policy, Severity, Description, Recommendation, URL,
+        Category, Tactics
   spl: []
-  esql: []
+  esql:
+    - name: 472b4944-d810-43cf-83dc-7d080ae1b8dd — Multiple Cloud Secrets Accessed by
+        Source Address
+      description: "(ESQL) This rule detects authenticated sessions accessing secret
+        stores across multiple environments from the same source address within
+        a short period of time, including cloud providers (AWS, GCP, Azure) and
+        Kubernetes clusters... (Source: Elastic's official detection-rules
+        repository (Elastic License v2).)"
+      query: >-
+        FROM logs-azure.platformlogs-*, logs-aws.cloudtrail-*, logs-gcp.audit-*,
+        logs-kubernetes.audit_logs-* METADATA _id, _version, _index 
+
+        | WHERE 
+          ( 
+            /* AWS Secrets Manager */ 
+            (data_stream.dataset == "aws.cloudtrail" AND event.action == "GetSecretValue") OR 
+            
+            // Azure Key Vault (platform logs)
+            (data_stream.dataset == "azure.platformlogs" AND event.action IN ("SecretGet", "KeyGet")) or 
+            
+            /* Google Secret Manager */ 
+            (data_stream.dataset IN ("googlecloud.audit", "gcp.audit") AND 
+             event.action IN ("google.cloud.secretmanager.v1.SecretManagerService.AccessSecretVersion", "google.cloud.secretmanager.v1.SecretManagerService.GetSecretRequest")) OR 
+
+            /* Kubernetes Secrets */
+            (data_stream.dataset == "kubernetes.audit_logs" AND kubernetes.audit.objectRef.resource == "secrets" AND kubernetes.audit.verb IN ("get", "list"))
+
+           ) AND source.ip IS NOT NULL
+
+        // Cloud vendor label based on dataset
+
+        | EVAL Esql.cloud_vendor = CASE(
+            data_stream.dataset == "aws.cloudtrail", "aws",
+            data_stream.dataset == "azure.platformlogs", "azure",
+            data_stream.dataset IN ("googlecloud.audit","gcp.audit"), "gcp",
+            data_stream.dataset == "kubernetes.audit_logs", "k8s",
+            "unknown"
+          )
+        // Vendor+tenant label, e.g. aws:123456789012, azure:tenant, gcp:project
+
+        | EVAL Esql.tenant_label = CASE(
+            Esql.cloud_vendor == "aws", CONCAT("aws:", cloud.account.id),
+            Esql.cloud_vendor == "azure", CONCAT("azure:", cloud.account.id),
+            Esql.cloud_vendor == "gcp", CONCAT("gcp:", cloud.account.id),
+            Esql.cloud_vendor == "k8s", CONCAT("k8s:", orchestrator.cluster.name),
+            "unknown"
+          )
+        | WHERE Esql.cloud_vendor != "unknown"
+
+        | STATS
+            // Core counts
+            Esql.events_count = COUNT(*),
+            Esql.vendor_count_distinct = COUNT_DISTINCT(Esql.cloud_vendor),
+            // Action & data source context
+            Esql.event_action_values = VALUES(event.action),
+            Esql.data_source_values = VALUES(data_stream.dataset),
+            // Cloud vendor + tenant context
+            Esql.cloud_vendor_values = VALUES(Esql.cloud_vendor),
+            Esql.tenant_label_values = VALUES(Esql.tenant_label),
+            // Hyperscaler-specific IDs
+            Esql.aws_account_id_values = VALUES(CASE(Esql.cloud_vendor == "aws", cloud.account.id, "unknown")),
+            Esql.azure_tenant_id_values = VALUES(CASE(Esql.cloud_vendor == "azure", cloud.account.id, "unknown")),
+            Esql.gcp_project_id_values = VALUES(CASE(Esql.cloud_vendor == "gcp", cloud.account.id, "unknown")),
+            // Generic cloud metadata
+            Esql.cloud_region_values = VALUES(cloud.region),
+            Esql.k8s_namespace_values = VALUES(kubernetes.audit.objectRef.namespace),
+            // Namespace values
+            Esql.data_stream_namespace_values = VALUES(data_stream.namespace), 
+            Esql_priv.user_name_values = VALUES(user.name)
+          BY source.ip
+        // Require multi-vendor cred-access from same source IP
+
+        | WHERE Esql.vendor_count_distinct >= 2
+
+        | SORT Esql.events_count DESC
+
+        | KEEP Esql.*, Esql_priv.*, source.ip
+    - name: a1b2c3d4-e5f6-4789-a0b1-c2d3e4f5a6b7 — AWS Lateral Movement from
+        Kubernetes SA via AssumeRoleWithWebIdentity
+      description: "(ESQL) Detects when credentials issued through
+        `AssumeRoleWithWebIdentity` for a Kubernetes service account identity
+        are later used for several distinct AWS control-plane actions on the
+        same session access key... (Source: Elastic's official detection-rules
+        repository (Elastic License v2).)"
+      query: >-
+        FROM logs-aws.cloudtrail-*
+
+        | WHERE (event.action == "AssumeRoleWithWebIdentity" AND user.name like
+        "system:serviceaccount:*")
+          // S3 PutObject/GetObject is too  common in legit pod SA behavior 
+          OR (event.action IN ("ListBuckets", "DescribeInstances", "GetCallerIdentity",
+            "ListUsers", "ListRoles", "ListAttachedRolePolicies", "GetRolePolicy",
+            "GetSecretValue", "ListSecrets",
+            "GetParameters", "DescribeParameters", "ListKeys", "Decrypt",
+            "ListFunctions", "GetAuthorizationToken",
+            "SendCommand", "StartSession",
+            "CreateUser", "CreateAccessKey", "AttachRolePolicy", "CreateRole",
+            "PutRolePolicy", "UpdateAssumeRolePolicy",
+            "UpdateFunctionCode", "UpdateFunctionConfiguration", "ModifyInstanceAttribute",
+            "StopLogging", "DeleteTrail")
+            AND aws.cloudtrail.user_identity.type == "AssumedRole")
+        | GROK aws.cloudtrail.response_elements
+        "accessKeyId=%{NOTSPACE:issued_key_id},"
+
+        | EVAL access_key = COALESCE(issued_key_id,
+        aws.cloudtrail.user_identity.access_key_id)
+
+        | EVAL is_assume = CASE(event.action == "AssumeRoleWithWebIdentity", 1,
+        0)
+
+        | EVAL is_post_exploit = CASE(event.action !=
+        "AssumeRoleWithWebIdentity", 1, 0)
+
+        | EVAL phase = CASE(
+            event.action == "AssumeRoleWithWebIdentity", "initial_access",
+            event.action IN ("ListBuckets", "DescribeInstances", "ListUsers", "ListRoles",
+              "GetCallerIdentity", "ListAttachedRolePolicies", "GetRolePolicy",
+              "ListFunctions"), "recon",
+            event.action IN ("GetSecretValue", "ListSecrets", "GetParameters",
+              "GetAuthorizationToken", "Decrypt"), "credential_access",
+            event.action IN ("SendCommand", "StartSession"), "lateral_movement",
+            event.action IN ("CreateUser", "CreateAccessKey", "AttachRolePolicy",
+              "CreateRole", "PutRolePolicy", "UpdateAssumeRolePolicy",
+              "UpdateFunctionCode", "UpdateFunctionConfiguration",
+              "ModifyInstanceAttribute"), "persistence",
+            event.action IN ("StopLogging", "DeleteTrail"), "defense_evasion"
+          )
+        | STATS 
+            Esql.assume_count = SUM(is_assume),
+            Esql.post_exploit_count = COUNT_DISTINCT(event.action),
+            Esql.attack_phases = VALUES(phase),
+            Esql.event_action_values = VALUES(event.action),
+            Esql.source_ip_values = VALUES(source.ip),
+            Esql.source_as_organization_name_values = VALUES(source.as.organization.name),
+            Esql.user_name_values = VALUES(user.name),
+            Esql.user_agent_original_values = VALUES(user_agent.original),
+            Esql.cloud_account_id_values = VALUES(cloud.account.id),
+            Esql.data_stream_namespace_values = VALUES(data_stream.namespace),
+            Esql.first_seen = MIN(@timestamp),
+            Esql.last_seen = MAX(@timestamp),
+            Esql.total_calls = COUNT(*)
+          BY access_key
+        | WHERE access_key is not null and Esql.assume_count >= 1 AND
+        Esql.post_exploit_count >= 3
+
+        | EVAL aws.cloudtrail.user_identity.access_key_id = MV_FIRST(access_key)
+
+        | KEEP aws.cloudtrail.user_identity.access_key_id, Esql.*
 automation:
   safe:
     - Add recommendation as Sentinel incident comment.
@@ -88,8 +321,10 @@ automation:
     - Contain or disable the affected host/account.
     - Any change to production configuration.
 escalation_criteria:
-  - Credentials from Password Stores activity observed on a privileged account or critical system.
-  - Activity follows or precedes other suspicious behaviour in the same investigation.
+  - Credentials from Password Stores activity observed on a privileged account
+    or critical system.
+  - Activity follows or precedes other suspicious behaviour in the same
+    investigation.
   - Automated triage cannot confidently rule out malicious intent.
 false_positive_considerations:
   - Legitimate administrative or maintenance activity matching this pattern.

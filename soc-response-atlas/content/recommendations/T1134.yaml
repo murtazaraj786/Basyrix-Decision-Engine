@@ -1,6 +1,6 @@
 technique_id: T1134
 name: Access Token Manipulation
-priority: medium
+priority: high
 status: draft
 version: 0.1.0
 last_reviewed: 2026-07-23
@@ -10,43 +10,64 @@ tactics:
   - Privilege Escalation
 platforms:
   - Windows
-summary: Adversaries may modify access tokens to operate under a different user or system security context to perform actions and bypass access controls. Windows uses access tokens to determine the ownership of a running process. A user can manipulate access tokens to make a running process appear as though it is the child of a different process or belongs to someone other than the user that started the process...
-soc_recommendation: "Investigate Access Token Manipulation activity in the context of Stealth/Privilege Escalation: confirm scope, affected host/identity, and whether it matches expected administrative behaviour before deciding this is benign."
+summary: Adversaries may modify access tokens to operate under a different user
+  or system security context to perform actions and bypass access controls.
+  Windows uses access tokens to determine the ownership of a running process. A
+  user can manipulate access tokens to make a running process appear as though
+  it is the child of a different process or belongs to someone other than the
+  user that started the process...
+soc_recommendation: "Investigate Access Token Manipulation activity in the
+  context of Stealth/Privilege Escalation: confirm scope, affected
+  host/identity, and whether it matches expected administrative behaviour before
+  deciding this is benign."
 d3fend_mappings:
   - id: D3-AEM
     name: Application Exception Monitoring
     relationship: detect
-    practical_action: Monitor for Application Exception Monitoring indicators relevant to this technique.
+    practical_action: Monitor for Application Exception Monitoring indicators
+      relevant to this technique.
     tooling:
       - Defender for Endpoint
   - id: D3-CH
     name: Credential Hardening
     relationship: harden
-    practical_action: Apply Credential Hardening to reduce this technique's viability before an incident occurs.
+    practical_action: Apply Credential Hardening to reduce this technique's
+      viability before an incident occurs.
     tooling:
       - Entra ID
   - id: D3-ST
     name: Session Termination
     relationship: evict
-    practical_action: Use Session Termination to remove the adversary's foothold once this technique is confirmed.
+    practical_action: Use Session Termination to remove the adversary's foothold
+      once this technique is confirmed.
     tooling:
       - Sentinel
       - Defender for Endpoint
   - id: D3-SCF
     name: System Call Filtering
     relationship: isolate
-    practical_action: Apply System Call Filtering to contain the blast radius once this technique is observed.
+    practical_action: Apply System Call Filtering to contain the blast radius once
+      this technique is observed.
     tooling:
       - Defender for Endpoint
 investigation_steps:
   microsoft:
-    - Review Defender for Endpoint / Defender XDR alerts and timeline for the affected host or identity.
-    - Check Sentinel analytics rules and incidents correlated with this technique.
-    - Review Entra ID sign-in and audit logs if the technique involves an identity or cloud resource.
+    - Review Defender for Endpoint / Defender XDR alerts and timeline for the
+      affected host or identity.
+    - Check Sentinel analytics rules and incidents correlated with this
+      technique.
+    - Review Entra ID sign-in and audit logs if the technique involves an
+      identity or cloud resource.
   generic:
-    - Confirm whether the observed access token manipulation activity matches expected administrative or application behaviour.
-    - Identify the host, account, or resource where the activity occurred and its business criticality.
-    - Check for related alerts before and after this activity to reconstruct the broader intrusion timeline.
+    - Confirm whether the observed access token manipulation activity matches
+      expected administrative or application behaviour.
+    - Identify the host, account, or resource where the activity occurred and
+      its business criticality.
+    - Check for related alerts before and after this activity to reconstruct the
+      broader intrusion timeline.
+    - 'Real detection reference: "Access Token Manipulation" -- Detects
+      suspicious use of NewCredentials logons that commonly accompany token
+      manipulation.'
 evidence_to_collect:
   - Host or resource affected
   - Account or identity involved
@@ -60,7 +81,8 @@ response_actions:
     automation_safe: false
     approval_required: true
     tool: Defender for Endpoint / Entra ID
-    notes: Requires approval -- confirm malicious intent before isolating a host or disabling an account.
+    notes: Requires approval -- confirm malicious intent before isolating a host or
+      disabling an account.
   - name: Collect and preserve evidence
     category: Investigation
     risk: Low
@@ -70,14 +92,143 @@ response_actions:
     notes: Safe -- read-only evidence collection.
 queries:
   kql:
-    - name: Starting point for T1134
-      description: Generic starting query -- tune to the specific data source relevant to this technique.
+    - name: GEN-PE-004 — Access Token Manipulation
+      description: "Detects suspicious use of NewCredentials logons that commonly
+        accompany token manipulation. (Source: Bell Integration baseline
+        detection library.)"
       query: |-
-        DeviceEvents
-        | where TimeGenerated > ago(24h)
-        | where ActionType has "<tune to T1134>"
+        let SuspiciousInitiators = dynamic([
+            "cmd.exe",
+            "powershell.exe",
+            "pwsh.exe",
+            "wscript.exe",
+            "cscript.exe",
+            "mshta.exe",
+            "rundll32.exe",
+            "regsvr32.exe"
+        ]);
+        DeviceLogonEvents
+        | where Timestamp >= ago(1h)
+        | where LogonType == "NewCredentials"
+        | where InitiatingProcessFileName in~ (SuspiciousInitiators)
+        | project
+            Timestamp,
+            DeviceName,
+            AccountName,
+            LogonType,
+            InitiatingProcessFileName,
+            InitiatingProcessCommandLine,
+            RemoteIP
+        | extend timestamp = Timestamp,
+                 HostCustomEntity = DeviceName,
+                 AccountCustomEntity = AccountName
+        | order by Timestamp desc
+    - name: 171cbece-be87-4467-8754-63d82b3d3dfb — AWS Security Hub - Detect IAM root
+        user Access Key existence
+      description: "This query detects AWS Security Hub control IAM.4 findings
+        indicating that an AWS account root user Access Key exists. A root user
+        Access Key presents a high risk of privilege abuse and should be
+        removed. (Source: Microsoft's official Azure-Sentinel Detections (MIT
+        licensed), mapped via sub-technique T1134.003.)"
+      query: >-
+        AWSSecurityHubFindings
+
+        | where RecordState == "ACTIVE" and ComplianceStatus == "FAILED"
+
+        | where tostring(AwsSecurityFindingGeneratorId) ==
+        "security-control/IAM.4"
+          or tostring(ComplianceSecurityControlId) == "IAM.4"
+        | extend RootUserARN = tostring(Resources[0].Id)
+
+        | summarize TimeGenerated = max(TimeGenerated) by AwsAccountId,
+        AwsRegion, AwsSecurityFindingTitle, AwsSecurityFindingDescription,
+        AwsSecurityFindingId, ComplianceSecurityControlId, RootUserARN
+    - name: 2a3b4c5d-6e7f-4a0b-8c1d-2e3f4a5b6c40 — Pathlock TDnR - Dynamic Access
+        Control Events
+      description: "Detects events from Pathlock Dynamic Access Control (DAC) for SAP,
+        forwarded to Microsoft Sentinel. DAC events capture real-time access
+        policy decisions and violations, including blocked transactions,
+        emergency access grants, and policy bypass attempts that require
+        immediate investigation. (Source: Microsoft's official Azure-Sentinel
+        Detections (MIT licensed).)"
+      query: >-
+        Pathlock_TDnR_CL
+
+        | where DataSource == "PATHLOCK_DAC"
+
+        | project TimeGenerated, Sysid, DataSource, Eventid, Instance, Hostname,
+        Bname,
+                  Tcode, Report, Area, Subid, SrcIp, DestIp, AffectedUser, LogLine,
+                  MsgType, MsgId, MsgNo, MessageV1, MessageV2, MessageV3, MessageV4, CentralTs
   spl: []
-  esql: []
+  esql:
+    - name: c88d4bd0-5649-4c52-87ea-9be59dbfbcf2 — Parent Process PID Spoofing
+      description: "(EQL) Identifies parent process spoofing used to thwart detection.
+        Adversaries may spoof the parent process identifier (PPID) of a new
+        process to evade process-monitoring defenses or to elevate privileges.
+        (Source: Elastic's official detection-rules repository (Elastic License
+        v2).)"
+      query: >-
+        /* This rule is compatible with Elastic Endpoint only */
+
+
+        sequence by host.id, user.id with maxspan=3m
+
+         [process where host.os.type == "windows" and event.type == "start" and
+          process.Ext.token.integrity_level_name != "system" and
+          (
+            process.pe.original_file_name : ("winword.exe", "excel.exe", "outlook.exe", "powerpnt.exe", "eqnedt32.exe",
+                                             "fltldr.exe", "mspub.exe", "msaccess.exe", "powershell.exe", "pwsh.exe",
+                                             "cscript.exe", "wscript.exe", "rundll32.exe", "regsvr32.exe", "msbuild.exe",
+                                             "mshta.exe", "wmic.exe", "cmstp.exe", "msxsl.exe") or
+
+            (process.executable : ("?:\\Users\\*.exe",
+                                   "?:\\ProgramData\\*.exe",
+                                   "?:\\Windows\\Temp\\*.exe",
+                                   "?:\\Windows\\Tasks\\*") and
+              (process.code_signature.exists == false or process.code_signature.status : "errorBadDigest")) or
+
+            process.executable : "?:\\Windows\\Microsoft.NET\\*.exe"
+          ) and
+
+          not process.executable :
+                     ("?:\\Windows\\System32\\WerFaultSecure.exe",
+                      "?:\\WINDOWS\\SysWOW64\\WerFaultSecure.exe",
+                      "?:\\Windows\\System32\\WerFault.exe",
+                      "?:\\Windows\\SysWOW64\\WerFault.exe")
+          ] by process.pid
+         [process where host.os.type == "windows" and event.type == "start" and
+          process.parent.Ext.real.pid > 0 and
+
+          /* process.parent.Ext.real.pid is only populated if the parent process pid doesn't match */
+          not (process.name : "msedge.exe" and process.parent.name : "sihost.exe") and
+
+           not process.executable :
+                     ("?:\\Windows\\System32\\WerFaultSecure.exe",
+                      "?:\\WINDOWS\\SysWOW64\\WerFaultSecure.exe",
+                      "?:\\Windows\\System32\\WerFault.exe",
+                      "?:\\Windows\\SysWOW64\\WerFault.exe")
+         ] by process.parent.Ext.real.pid
+    - name: 61766ef9-48a5-4247-ad74-3349de7eb2ad — Interactive Logon by an Unusual
+        Process
+      description: "(EQL) Identifies interactive logon attempt with alternate
+        credentials and by an unusual process. Adversaries may create a new
+        token to escalate privileges and bypass access controls. (Source:
+        Elastic's official detection-rules repository (Elastic License v2).)"
+      query: >-
+        authentication where
+         host.os.type : "windows" and winlog.event_data.LogonProcessName : "Advapi*" and
+         winlog.logon.type == "Interactive" and winlog.event_data.SubjectUserSid : ("S-1-5-21*", "S-1-12-*") and
+         winlog.event_data.TargetUserSid : ("S-1-5-21*", "S-1-12-*")  and process.executable : "C:\\*" and
+         not startswith~(winlog.event_data.SubjectUserSid, winlog.event_data.TargetUserSid) and
+         not process.executable :
+                    ("?:\\Windows\\System32\\winlogon.exe",
+                     "?:\\Windows\\System32\\wininit.exe",
+                     "?:\\Program Files\\*.exe",
+                     "?:\\Program Files (x86)\\*.exe",
+                     "?:\\Windows\\SysWOW64\\inetsrv\\w3wp.exe",
+                     "?:\\Windows\\System32\\inetsrv\\w3wp.exe",
+                     "?:\\Windows\\SysWOW64\\msiexec.exe")
 automation:
   safe:
     - Add recommendation as Sentinel incident comment.
@@ -87,8 +238,10 @@ automation:
     - Contain or disable the affected host/account.
     - Any change to production configuration.
 escalation_criteria:
-  - Access Token Manipulation activity observed on a privileged account or critical system.
-  - Activity follows or precedes other suspicious behaviour in the same investigation.
+  - Access Token Manipulation activity observed on a privileged account or
+    critical system.
+  - Activity follows or precedes other suspicious behaviour in the same
+    investigation.
   - Automated triage cannot confidently rule out malicious intent.
 false_positive_considerations:
   - Legitimate administrative or maintenance activity matching this pattern.

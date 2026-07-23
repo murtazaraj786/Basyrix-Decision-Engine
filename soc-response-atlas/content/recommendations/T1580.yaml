@@ -1,6 +1,6 @@
 technique_id: T1580
 name: Cloud Infrastructure Discovery
-priority: medium
+priority: high
 status: draft
 version: 0.1.0
 last_reviewed: 2026-07-23
@@ -9,8 +9,15 @@ tactics:
   - Discovery
 platforms:
   - IaaS
-summary: An adversary may attempt to discover infrastructure and resources that are available within an infrastructure-as-a-service (IaaS) environment. This includes compute service resources such as instances, virtual machines, and snapshots as well as resources of other services including the storage and database services. Cloud providers offer methods such as APIs and commands issued through CLIs to serve information about infrastructure...
-soc_recommendation: "Investigate Cloud Infrastructure Discovery activity in the context of Discovery: confirm scope, affected host/identity, and whether it matches expected administrative behaviour before deciding this is benign."
+summary: An adversary may attempt to discover infrastructure and resources that
+  are available within an infrastructure-as-a-service (IaaS) environment. This
+  includes compute service resources such as instances, virtual machines, and
+  snapshots as well as resources of other services including the storage and
+  database services. Cloud providers offer methods such as APIs and commands
+  issued through CLIs to serve information about infrastructure...
+soc_recommendation: "Investigate Cloud Infrastructure Discovery activity in the
+  context of Discovery: confirm scope, affected host/identity, and whether it
+  matches expected administrative behaviour before deciding this is benign."
 d3fend_mappings:
   - id: D3-NTA
     name: Network Traffic Analysis
@@ -21,13 +28,23 @@ d3fend_mappings:
       - Defender for Endpoint
 investigation_steps:
   microsoft:
-    - Review Defender for Endpoint / Defender XDR alerts and timeline for the affected host or identity.
-    - Check Sentinel analytics rules and incidents correlated with this technique.
-    - Review Entra ID sign-in and audit logs if the technique involves an identity or cloud resource.
+    - Review Defender for Endpoint / Defender XDR alerts and timeline for the
+      affected host or identity.
+    - Check Sentinel analytics rules and incidents correlated with this
+      technique.
+    - Review Entra ID sign-in and audit logs if the technique involves an
+      identity or cloud resource.
   generic:
-    - Confirm whether the observed cloud infrastructure discovery activity matches expected administrative or application behaviour.
-    - Identify the host, account, or resource where the activity occurred and its business criticality.
-    - Check for related alerts before and after this activity to reconstruct the broader intrusion timeline.
+    - Confirm whether the observed cloud infrastructure discovery activity
+      matches expected administrative or application behaviour.
+    - Identify the host, account, or resource where the activity occurred and
+      its business criticality.
+    - Check for related alerts before and after this activity to reconstruct the
+      broader intrusion timeline.
+    - 'Real detection reference: "Cloud Resource and Tenant Enumeration" --
+      Flags bulk enumeration of Azure resources or Entra ID directory objects by
+      a single caller, consistent with post-compromise cloud environment mapping
+      (Azure CLI/PowerShell, Stormspotter, ROADtools, AzureHound).'
 evidence_to_collect:
   - Host or resource affected
   - Account or identity involved
@@ -41,7 +58,8 @@ response_actions:
     automation_safe: false
     approval_required: true
     tool: Defender for Endpoint / Entra ID
-    notes: Requires approval -- confirm malicious intent before isolating a host or disabling an account.
+    notes: Requires approval -- confirm malicious intent before isolating a host or
+      disabling an account.
   - name: Collect and preserve evidence
     category: Investigation
     risk: Low
@@ -51,14 +69,263 @@ response_actions:
     notes: Safe -- read-only evidence collection.
 queries:
   kql:
-    - name: Starting point for T1580
-      description: Generic starting query -- tune to the specific data source relevant to this technique.
-      query: |-
-        DeviceEvents
-        | where TimeGenerated > ago(24h)
-        | where ActionType has "<tune to T1580>"
+    - name: GEN-DI-004 — Cloud Resource and Tenant Enumeration
+      description: "Flags bulk enumeration of Azure resources or Entra ID directory
+        objects by a single caller, consistent with post-compromise cloud
+        environment mapping (Azure CLI/PowerShell, Stormspotter, ROADtools,
+        AzureHound). (Source: Bell Integration baseline detection library.)"
+      query: >-
+        AzureActivity
+
+        | where TimeGenerated >= ago(1h)
+
+        | where OperationNameValue has_any ("list", "List", "get", "Get",
+        "read", "Read")
+
+        | where ResourceProviderValue has_any (
+            "Microsoft.KeyVault", "Microsoft.Storage", "Microsoft.Compute",
+            "Microsoft.Sql", "Microsoft.Authorization", "Microsoft.Network"
+        )
+
+        | summarize
+            StartTime = min(TimeGenerated),
+            EndTime = max(TimeGenerated),
+            ReadCount = count(),
+            ResourceTypes = dcount(ResourceProviderValue),
+            Operations = make_set(OperationNameValue, 10)
+            by Caller, CallerIpAddress, SubscriptionId
+        | where ReadCount > 50 and ResourceTypes > 3
+
+        | extend timestamp = StartTime, AccountCustomEntity = Caller,
+        IPCustomEntity = CallerIpAddress
+
+        | order by ReadCount desc
+    - name: 72891de4-da70-44e4-9984-35fcea98d000 — Privileged Machines Exposed to the
+        Internet
+      description: "These are AWS Ec2 machines that are exposed to the internet. You
+        can further filter by tags so that you can, for example, find exposed
+        machines that are also \"privileged\". (Source: Microsoft's official
+        Azure-Sentinel Detections (MIT licensed).)"
+      query: >-
+        Authomize_v2_CL
+
+        | where ingestion_time() >= ago(30m)
+
+        | extend EventID = id_s, Policy = policy_name_s, Severity =
+        severity_s,Description = description_s,Recommendation =
+        recommendation_s,URL = url_s,Tactics = tactics_s
+
+        | where Policy has "Privileged Machines Exposed to the Internet"
+
+        | project  EventID, Policy, Severity, Description, Recommendation, URL,
+        Category, Tactics
+    - name: 421b38ec-4295-4aed-8299-c92e268ad663 — API - Kiterunner detection
+      description: "42Crunch API protection against Kiterunner enumeration' (Source:
+        Microsoft's official Azure-Sentinel Detections (MIT licensed).)"
+      query: >-
+        let discoveryRecords = FortyTwoCrunchAPIProtection
+
+        | where TimeGenerated >= ago(5m) 
+
+        | project-away NonBlockingMode, SourcePort, DestinationPort, Query,
+        ApiId, RequestHeader, ResponseHeader, Errors, EventType, Uuid 
+
+        | where Status == 404 and ErrorMessage startswith "path not defined in
+        OAS";
+
+        let discoveryCnt = (toscalar(discoveryRecords | count));
+
+        let recCount = iff((discoveryCnt > 500), 1, 0);
+
+        discoveryRecords | top recCount by Timestamp desc
   spl: []
-  esql: []
+  esql:
+    - name: 74f45152-9aee-11ef-b0a5-f661ea17fbcd — AWS Discovery API Calls via CLI
+        from a Single Resource
+      description: "(ESQL) Detects when a single AWS resource is running multiple
+        read-only, discovery API calls in a 10-second window. This behavior
+        could indicate an actor attempting to discover the AWS infrastructure
+        using compromised credentials or a compromised instance... (Source:
+        Elastic's official detection-rules repository (Elastic License v2).)"
+      query: >-
+        from logs-aws.cloudtrail-* metadata _id, _version, _index
+
+        // create time window buckets of 10 seconds
+
+        | eval Esql.time_window_date_trunc = date_trunc(10 seconds, @timestamp)
+
+
+        | where
+            data_stream.dataset == "aws.cloudtrail"
+            
+            // exclude service account and console behavior
+            and source.ip IS NOT NULL
+            and aws.cloudtrail.session_credential_from_console IS NULL
+            and event.provider in (
+              "iam.amazonaws.com",
+              "ec2.amazonaws.com",
+              "s3.amazonaws.com",
+              "rds.amazonaws.com",
+              "lambda.amazonaws.com",
+              "dynamodb.amazonaws.com",
+              "kms.amazonaws.com",
+              "cloudfront.amazonaws.com",
+              "elasticloadbalancing.amazonaws.com", 
+              "cloudtrail.amazonaws.com",
+              "sts.amazonaws.com",
+              "ses.amazonaws.com",
+              "organizations.amazonaws.com"
+            )
+            // ignore AWS service actions
+            and aws.cloudtrail.user_identity.type != "AWSService"
+            // filter for aws-cli specifically
+            and user_agent.name == "aws-cli"
+            // exclude DescribeCapacityReservations events related to AWS Config
+            and event.action != "DescribeCapacityReservations"
+            and user.name != "AWSServiceRoleForConfig"
+
+        // filter for Describe, Get, List, and Generate API calls
+
+        | where true in (
+            starts_with(event.action, "Describe"),
+            starts_with(event.action, "Get"),
+            starts_with(event.action, "List"),
+            starts_with(event.action, "Generate")
+        )
+
+
+        // keep relevant fields (preserving ECS fields and computed time window)
+
+        | keep 
+            @timestamp, 
+            Esql.time_window_date_trunc, 
+            event.action, 
+            aws.cloudtrail.user_identity.arn, 
+            aws.cloudtrail.user_identity.type, 
+            aws.cloudtrail.user_identity.access_key_id, 
+            source.ip, 
+            cloud.account.id, 
+            event.provider, 
+            user_agent.name, 
+            source.as.organization.name, 
+            cloud.region,
+            data_stream.namespace
+
+        // count the number of unique API calls per time window and actor
+
+        | stats
+            Esql.event_action_count_distinct = count_distinct(event.action),
+            Esql.event_action_values = VALUES(event.action),
+            Esql.event_timestamp_values = VALUES(@timestamp),
+            Esql.aws_cloudtrail_user_identity_type_values = VALUES(aws.cloudtrail.user_identity.type),
+            Esql.aws_cloudtrail_user_identity_access_key_id_values = VALUES(aws.cloudtrail.user_identity.access_key_id),
+            Esql.source_ip_values = VALUES(source.ip),
+            Esql.cloud_account_id_values = VALUES(cloud.account.id),
+            Esql.event_provider_values = VALUES(event.provider),
+            Esql.user_agent_name_values = VALUES(user_agent.name),
+            Esql.source_as_organization_name_values = VALUES(source.as.organization.name),
+            Esql.cloud_region_values = VALUES(cloud.region),
+            Esql.data_stream_namespace_values = VALUES(data_stream.namespace)
+          by Esql.time_window_date_trunc, aws.cloudtrail.user_identity.arn
+
+        // filter for more than 5 unique API calls per 10s window
+
+        | where Esql.event_action_count_distinct > 5
+
+
+        | keep
+            aws.cloudtrail.user_identity.arn,
+            Esql.time_window_date_trunc,
+            Esql.event_action_count_distinct,
+            Esql.event_action_values,
+            Esql.event_timestamp_values,
+            Esql.aws_cloudtrail_user_identity_type_values,
+            Esql.aws_cloudtrail_user_identity_access_key_id_values,
+            Esql.source_ip_values,
+            Esql.cloud_account_id_values,
+            Esql.event_provider_values,
+            Esql.user_agent_name_values,
+            Esql.source_as_organization_name_values,
+            Esql.cloud_region_values,
+            Esql.data_stream_namespace_values
+    - name: a7577205-88a1-4a08-85d4-7b72a9a2e969 — AWS S3 Rapid Bucket Posture API
+        Calls from a Single Principal
+      description: "(ESQL) Identifies when the same AWS principal, from the same
+        source IP, successfully invokes read-only S3 control-plane APIs that
+        reveal bucket posture across many buckets in a short period. This
+        pattern can indicate automated reconnaissance or security scanning,
+        similar to CSPM tools and post-compromise enumeration... (Source:
+        Elastic's official detection-rules repository (Elastic License v2).)"
+      query: >-
+        from logs-aws.cloudtrail-* metadata _id, _version, _index
+
+        | eval Esql.time_window_date_trunc = date_trunc(10 seconds, @timestamp)
+
+
+        | where
+            data_stream.dataset == "aws.cloudtrail"
+            and event.provider == "s3.amazonaws.com"
+            and event.outcome == "success"
+            and event.action in (
+              "GetBucketAcl",
+              "GetBucketPublicAccessBlock",
+              "GetBucketPolicy",
+              "GetBucketPolicyStatus",
+              "GetBucketVersioning"
+            )
+            and aws.cloudtrail.user_identity.type != "AWSService"
+            and source.ip IS NOT NULL
+            and aws.cloudtrail.resources.arn IS NOT NULL
+            and aws.cloudtrail.user_identity.arn IS NOT NULL
+            and aws.cloudtrail.session_credential_from_console IS NULL
+
+        | keep
+            @timestamp,
+            Esql.time_window_date_trunc,
+            event.action,
+            aws.cloudtrail.user_identity.arn,
+            aws.cloudtrail.user_identity.type,
+            aws.cloudtrail.user_identity.access_key_id,
+            source.ip,
+            aws.cloudtrail.resources.arn,
+            cloud.account.id,
+            cloud.region,
+            user_agent.original,
+            source.as.organization.name,
+            data_stream.namespace
+
+        | stats
+            Esql.aws_cloudtrail_resources_arn_count_distinct = count_distinct(aws.cloudtrail.resources.arn),
+            Esql.aws_cloudtrail_resources_arn_values = VALUES(aws.cloudtrail.resources.arn),
+            Esql.event_action_values = VALUES(event.action),
+            Esql.timestamp_values = VALUES(@timestamp),
+            Esql.aws_cloudtrail_user_identity_type_values = VALUES(aws.cloudtrail.user_identity.type),
+            Esql.aws_cloudtrail_user_identity_access_key_id_values = VALUES(aws.cloudtrail.user_identity.access_key_id),
+            Esql.cloud_account_id_values = VALUES(cloud.account.id),
+            Esql.cloud_region_values = VALUES(cloud.region),
+            Esql.user_agent_original_values = VALUES(user_agent.original),
+            Esql.source_as_organization_name_values = VALUES(source.as.organization.name),
+            Esql.data_stream_namespace_values = VALUES(data_stream.namespace)
+          by Esql.time_window_date_trunc, aws.cloudtrail.user_identity.arn, source.ip
+
+        | where Esql.aws_cloudtrail_resources_arn_count_distinct > 15
+
+
+        | keep
+            aws.cloudtrail.user_identity.arn,
+            source.ip,
+            Esql.time_window_date_trunc,
+            Esql.aws_cloudtrail_resources_arn_count_distinct,
+            Esql.aws_cloudtrail_resources_arn_values,
+            Esql.event_action_values,
+            Esql.timestamp_values,
+            Esql.aws_cloudtrail_user_identity_type_values,
+            Esql.aws_cloudtrail_user_identity_access_key_id_values,
+            Esql.cloud_account_id_values,
+            Esql.cloud_region_values,
+            Esql.user_agent_original_values,
+            Esql.source_as_organization_name_values,
+            Esql.data_stream_namespace_values
 automation:
   safe:
     - Add recommendation as Sentinel incident comment.
@@ -68,8 +335,10 @@ automation:
     - Contain or disable the affected host/account.
     - Any change to production configuration.
 escalation_criteria:
-  - Cloud Infrastructure Discovery activity observed on a privileged account or critical system.
-  - Activity follows or precedes other suspicious behaviour in the same investigation.
+  - Cloud Infrastructure Discovery activity observed on a privileged account or
+    critical system.
+  - Activity follows or precedes other suspicious behaviour in the same
+    investigation.
   - Automated triage cannot confidently rule out malicious intent.
 false_positive_considerations:
   - Legitimate administrative or maintenance activity matching this pattern.

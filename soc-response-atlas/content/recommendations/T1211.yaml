@@ -1,6 +1,6 @@
 technique_id: T1211
 name: Exploitation for Stealth
-priority: medium
+priority: high
 status: draft
 version: 0.1.0
 last_reviewed: 2026-07-23
@@ -13,8 +13,15 @@ platforms:
   - macOS
   - SaaS
   - IaaS
-summary: Adversaries may exploit vulnerabilities to evade detection by hiding activity, suppressing logging, or operating within trusted or unmonitored components. Adversaries may exploit a system or application vulnerability to avoid detection while maintaining access within an environment. Exploitation occurs when an adversary leverages a programming flaw to execute code in a manner that minimizes visibility or blends in with legitimate activity...
-soc_recommendation: "Investigate Exploitation for Stealth activity in the context of Stealth: confirm scope, affected host/identity, and whether it matches expected administrative behaviour before deciding this is benign."
+summary: Adversaries may exploit vulnerabilities to evade detection by hiding
+  activity, suppressing logging, or operating within trusted or unmonitored
+  components. Adversaries may exploit a system or application vulnerability to
+  avoid detection while maintaining access within an environment. Exploitation
+  occurs when an adversary leverages a programming flaw to execute code in a
+  manner that minimizes visibility or blends in with legitimate activity...
+soc_recommendation: "Investigate Exploitation for Stealth activity in the
+  context of Stealth: confirm scope, affected host/identity, and whether it
+  matches expected administrative behaviour before deciding this is benign."
 d3fend_mappings:
   - id: D3-MBT
     name: Memory Boundary Tracking
@@ -25,18 +32,30 @@ d3fend_mappings:
   - id: D3-PSEP
     name: Process Segment Execution Prevention
     relationship: harden
-    practical_action: Apply Process Segment Execution Prevention to reduce this technique's viability before an incident occurs.
+    practical_action: Apply Process Segment Execution Prevention to reduce this
+      technique's viability before an incident occurs.
     tooling:
       - Defender for Endpoint
 investigation_steps:
   microsoft:
-    - Review Defender for Endpoint / Defender XDR alerts and timeline for the affected host or identity.
-    - Check Sentinel analytics rules and incidents correlated with this technique.
-    - Review Entra ID sign-in and audit logs if the technique involves an identity or cloud resource.
+    - Review Defender for Endpoint / Defender XDR alerts and timeline for the
+      affected host or identity.
+    - Check Sentinel analytics rules and incidents correlated with this
+      technique.
+    - Review Entra ID sign-in and audit logs if the technique involves an
+      identity or cloud resource.
   generic:
-    - Confirm whether the observed exploitation for stealth activity matches expected administrative or application behaviour.
-    - Identify the host, account, or resource where the activity occurred and its business criticality.
-    - Check for related alerts before and after this activity to reconstruct the broader intrusion timeline.
+    - Confirm whether the observed exploitation for stealth activity matches
+      expected administrative or application behaviour.
+    - Identify the host, account, or resource where the activity occurred and
+      its business criticality.
+    - Check for related alerts before and after this activity to reconstruct the
+      broader intrusion timeline.
+    - "Real detection reference: \"Application Gateway WAF - SQLi Detection\" --
+      Identifies a match for SQL Injection attack in the Application gateway WAF
+      logs. The Threshold value in the query can be changed as per your
+      infrastructure's requirement. References:
+      https://owasp.org/Top10/A03_2021-Injection/'"
 evidence_to_collect:
   - Host or resource affected
   - Account or identity involved
@@ -50,7 +69,8 @@ response_actions:
     automation_safe: false
     approval_required: true
     tool: Defender for Endpoint / Entra ID
-    notes: Requires approval -- confirm malicious intent before isolating a host or disabling an account.
+    notes: Requires approval -- confirm malicious intent before isolating a host or
+      disabling an account.
   - name: Collect and preserve evidence
     category: Investigation
     risk: Low
@@ -60,14 +80,176 @@ response_actions:
     notes: Safe -- read-only evidence collection.
 queries:
   kql:
-    - name: Starting point for T1211
-      description: Generic starting query -- tune to the specific data source relevant to this technique.
-      query: |-
-        DeviceEvents
-        | where TimeGenerated > ago(24h)
-        | where ActionType has "<tune to T1211>"
+    - name: 68c0b6bb-6bd9-4ef4-9011-08998c8ef90f — Application Gateway WAF - SQLi
+        Detection
+      description: "Identifies a match for SQL Injection attack in the Application
+        gateway WAF logs. The Threshold value in the query can be changed as per
+        your infrastructure's requirement. References:
+        https://owasp.org/Top10/A03_2021-Injection/' (Source: Microsoft's
+        official Azure-Sentinel Detections (MIT licensed).)"
+      query: >-
+        let Threshold = 3;
+
+        AzureDiagnostics
+
+        | where Category == "ApplicationGatewayFirewallLog"
+
+        | where action_s == "Matched"
+
+        | project transactionId_g, hostname_s, requestUri_s, TimeGenerated,
+        clientIp_s, Message, details_message_s, details_data_s
+
+        | join kind = inner(
+
+        AzureDiagnostics
+
+        | where Category == "ApplicationGatewayFirewallLog"
+
+        | where action_s == "Blocked"
+
+        | parse Message with MessageText 'Total Inbound Score: '
+        TotalInboundScore ' - SQLI=' SQLI_Score ',XSS=' XSS_Score ',RFI='
+        RFI_Score ',LFI=' LFI_Score ',RCE=' RCE_Score ',PHPI=' PHPI_Score
+        ',HTTP=' HTTP_Score ',SESS=' SESS_Score '): ' Blocked_Reason ';
+        individual paranoia level scores:' Paranoia_Score
+
+        | where Blocked_Reason contains "SQL Injection Attack" and
+        toint(SQLI_Score) >=10 and toint(TotalInboundScore) >= 15) on
+        transactionId_g
+
+        | extend Uri = strcat(hostname_s,requestUri_s)
+
+        | summarize StartTime = min(TimeGenerated), EndTime =
+        max(TimeGenerated), TransactionID = make_set(transactionId_g), Message =
+        make_set(Message), Detail_Message = make_set(details_message_s),
+        Detail_Data = make_set(details_data_s), Total_TransactionId =
+        dcount(transactionId_g) by clientIp_s, Uri, action_s, SQLI_Score,
+        TotalInboundScore
+
+        | where Total_TransactionId >= Threshold
+    - name: 16da3a2a-af29-48a0-8606-d467c180fe18 — Front Door Premium WAF - SQLi
+        Detection
+      description: "Identifies a match for a SQL Injection attack in the Front Door
+        Premium WAF logs. The threshold value in the query can be changed as per
+        your infrastructure's requirements. References:
+        https://owasp.org/Top10/A03_2021-Injection/' (Source: Microsoft's
+        official Azure-Sentinel Detections (MIT licensed).)"
+      query: >-
+        let Threshold = 1;
+
+        AzureDiagnostics
+
+        | where Category =~ "FrontDoorWebApplicationFirewallLog"
+
+        | where action_s =~ "AnomalyScoring"
+
+        | where details_msg_s has "SQL Injection"
+
+        | parse details_data_s with MessageText "Matched Data:" MatchedData "AND
+        " * "table_name FROM " TableName " " *
+
+        | project trackingReference_s, host_s, requestUri_s, TimeGenerated,
+        clientIP_s, details_matches_s, details_msg_s, details_data_s, TableName,
+        MatchedData
+
+        | join kind = inner(
+
+        AzureDiagnostics
+
+        | where Category =~ "FrontDoorWebApplicationFirewallLog"
+
+        | where action_s =~ "Block") on trackingReference_s
+
+        | summarize URI_s = make_set(requestUri_s,100), Table =
+        make_set(TableName,100), StartTime = min(TimeGenerated), EndTime =
+        max(TimeGenerated), TrackingReference =
+        make_set(trackingReference_s,100), Matched_Data =
+        make_set(MatchedData,100), Detail_Data = make_set(details_data_s,100),
+        Detail_Message = make_set(details_msg_s,100), Total_TrackingReference =
+        dcount(trackingReference_s) by clientIP_s, host_s, action_s
+
+        | where Total_TrackingReference >= Threshold
+    - name: bdb2cd63-99f2-472e-b1b9-acba473b6744 — App Gateway WAF - SQLi Detection
+      description: "Identifies a match for a SQL Injection attack in the App Gateway
+        WAF logs. The threshold value in the query can be changed as per your
+        infrastructure's requirements. References:
+        https://owasp.org/Top10/A03_2021-Injection/' (Source: Microsoft's
+        official Azure-Sentinel Detections (MIT licensed).)"
+      query: >-
+        let Threshold = 3;  
+
+        AGWFirewallLogs
+
+        | where Action == "Matched"
+
+        | where Message has "SQL Injection"
+
+        | project TransactionId, Hostname, RequestUri, TimeGenerated, ClientIp,
+        Message
+
+        | join kind = inner(
+
+        AGWFirewallLogs
+
+        | where Action == "Blocked"
+
+        | extend transactionId_g = tostring(TransactionId)) on TransactionId
+
+        | extend Uri = strcat(Hostname,RequestUri)
+
+        | summarize StartTime = min(TimeGenerated), EndTime =
+        max(TimeGenerated), TransactionID = make_set(transactionId_g,100),
+        Message = make_set(Message,100), Total_TransactionId =
+        dcount(transactionId_g) by ClientIp, Uri, Action
+
+        | where Total_TransactionId >= Threshold
   spl: []
-  esql: []
+  esql:
+    - name: 5c9ec990-37fa-4d5c-abfc-8d432f3dedd0 — Potential Defense Evasion via PRoot
+      description: "(EQL) Identifies the execution of the PRoot utility, an
+        open-source tool for user-space implementation of chroot, mount --bind,
+        and binfmt_misc. Adversaries can leverage an open-source tool PRoot to
+        expand the scope of their operations to multiple Linux distributions and
+        simplify their necessary efforts... (Source: Elastic's official
+        detection-rules repository (Elastic License v2).)"
+      query: >-
+        process where host.os.type == "linux" and event.type == "start" and
+        event.action in ("exec", "exec_event", "start", "ProcessRollup2") and
+
+        process.parent.name == "proot"
+    - name: e94262f2-c1e9-4d3f-a907-aeab16712e1a — Unusual Executable File Creation by
+        a System Critical Process
+      description: "(EQL) Identifies an unexpected executable file being created or
+        modified by a Windows system critical process, which may indicate
+        activity related to remote code execution or other forms of
+        exploitation. (Source: Elastic's official detection-rules repository
+        (Elastic License v2).)"
+      query: |-
+        file where host.os.type == "windows" and event.type != "deletion" and
+          file.extension : ("exe", "dll") and
+          process.name : ("smss.exe",
+                          "autochk.exe",
+                          "csrss.exe",
+                          "wininit.exe",
+                          "services.exe",
+                          "lsass.exe",
+                          "winlogon.exe",
+                          "userinit.exe",
+                          "LogonUI.exe") and
+          not (
+            process.name : "smss.exe" and
+            file.path : (
+              "?:\\Windows\\System32\\wpbbin.exe",
+              "\\Device\\HarddiskVolume*\\Windows\\System32\\wpbbin.exe"
+            )
+          ) and
+          not (
+            process.name : "lsass.exe" and
+            file.path : (
+              "?:\\Windows\\System32\\eac_usermode_*.dll",
+              "\\Device\\HarddiskVolume*\\Windows\\System32\\eac_usermode_*.dll"
+            )
+          )
 automation:
   safe:
     - Add recommendation as Sentinel incident comment.
@@ -77,8 +259,10 @@ automation:
     - Contain or disable the affected host/account.
     - Any change to production configuration.
 escalation_criteria:
-  - Exploitation for Stealth activity observed on a privileged account or critical system.
-  - Activity follows or precedes other suspicious behaviour in the same investigation.
+  - Exploitation for Stealth activity observed on a privileged account or
+    critical system.
+  - Activity follows or precedes other suspicious behaviour in the same
+    investigation.
   - Automated triage cannot confidently rule out malicious intent.
 false_positive_considerations:
   - Legitimate administrative or maintenance activity matching this pattern.

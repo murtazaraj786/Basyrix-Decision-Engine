@@ -1,6 +1,6 @@
 technique_id: T1537
 name: Transfer Data to Cloud Account
-priority: medium
+priority: high
 status: draft
 version: 0.1.0
 last_reviewed: 2026-07-23
@@ -11,8 +11,15 @@ platforms:
   - IaaS
   - Office Suite
   - SaaS
-summary: Adversaries may exfiltrate data by transferring the data, including through sharing/syncing and creating backups of cloud environments, to another cloud account they control on the same service. A defender who is monitoring for large transfers to outside the cloud environment through normal file transfers or over command and control channels may not be watching for data transfers to another account within the same cloud provider...
-soc_recommendation: "Investigate Transfer Data to Cloud Account activity in the context of Exfiltration: confirm scope, affected host/identity, and whether it matches expected administrative behaviour before deciding this is benign."
+summary: Adversaries may exfiltrate data by transferring the data, including
+  through sharing/syncing and creating backups of cloud environments, to another
+  cloud account they control on the same service. A defender who is monitoring
+  for large transfers to outside the cloud environment through normal file
+  transfers or over command and control channels may not be watching for data
+  transfers to another account within the same cloud provider...
+soc_recommendation: "Investigate Transfer Data to Cloud Account activity in the
+  context of Exfiltration: confirm scope, affected host/identity, and whether it
+  matches expected administrative behaviour before deciding this is benign."
 d3fend_mappings:
   - id: D3-NTA
     name: Network Traffic Analysis
@@ -23,13 +30,24 @@ d3fend_mappings:
       - Defender for Endpoint
 investigation_steps:
   microsoft:
-    - Review Defender for Endpoint / Defender XDR alerts and timeline for the affected host or identity.
-    - Check Sentinel analytics rules and incidents correlated with this technique.
-    - Review Entra ID sign-in and audit logs if the technique involves an identity or cloud resource.
+    - Review Defender for Endpoint / Defender XDR alerts and timeline for the
+      affected host or identity.
+    - Check Sentinel analytics rules and incidents correlated with this
+      technique.
+    - Review Entra ID sign-in and audit logs if the technique involves an
+      identity or cloud resource.
   generic:
-    - Confirm whether the observed transfer data to cloud account activity matches expected administrative or application behaviour.
-    - Identify the host, account, or resource where the activity occurred and its business criticality.
-    - Check for related alerts before and after this activity to reconstruct the broader intrusion timeline.
+    - Confirm whether the observed transfer data to cloud account activity
+      matches expected administrative or application behaviour.
+    - Identify the host, account, or resource where the activity occurred and
+      its business criticality.
+    - Check for related alerts before and after this activity to reconstruct the
+      broader intrusion timeline.
+    - 'Real detection reference: "Transfer to Personal Cloud Storage" -- Flags
+      significant data uploads to personal or unapproved cloud storage services
+      (Dropbox, Google Drive, WeTransfer, Mega, Box, personal OneDrive,
+      pastebin, etc.) - the most common exfiltration method for insider
+      threats.'
 evidence_to_collect:
   - Host or resource affected
   - Account or identity involved
@@ -43,7 +61,8 @@ response_actions:
     automation_safe: false
     approval_required: true
     tool: Defender for Endpoint / Entra ID
-    notes: Requires approval -- confirm malicious intent before isolating a host or disabling an account.
+    notes: Requires approval -- confirm malicious intent before isolating a host or
+      disabling an account.
   - name: Collect and preserve evidence
     category: Investigation
     risk: Low
@@ -53,14 +72,132 @@ response_actions:
     notes: Safe -- read-only evidence collection.
 queries:
   kql:
-    - name: Starting point for T1537
-      description: Generic starting query -- tune to the specific data source relevant to this technique.
+    - name: GEN-EF-003 — Transfer to Personal Cloud Storage
+      description: "Flags significant data uploads to personal or unapproved cloud
+        storage services (Dropbox, Google Drive, WeTransfer, Mega, Box, personal
+        OneDrive, pastebin, etc.) - the most common exfiltration method for
+        insider threats. (Source: Bell Integration baseline detection library.)"
+      query: >-
+        let PersonalCloud = dynamic([
+            "dropbox.com", "dropboxapi.com", "content.dropboxapi.com",
+            "drive.google.com",
+            "mega.nz", "mega.co.nz",
+            "wetransfer.com", "we.tl",
+            "box.com", "upload.box.com",
+            "onedrive.live.com", "storage.live.com",
+            "mediafire.com", "sendspace.com", "gofile.io",
+            "file.io", "transfer.sh", "anonfiles.com",
+            "raw.githubusercontent.com", "gist.github.com", "paste.ee", "pastebin.com"
+        ]);
+
+        DeviceNetworkEvents
+
+        | where TimeGenerated >= ago(1h)
+
+        | where RemoteUrl has_any (PersonalCloud)
+
+        | summarize
+            Sessions = count(),
+            DestDomains = make_set(RemoteUrl, 5)
+            by DeviceName, InitiatingProcessFileName
+        | where Sessions > 10
+
+        | extend timestamp = now(), HostCustomEntity = DeviceName
+
+        | order by Sessions desc
+    - name: 52d71822-41e4-4c21-b36f-400294f2b43a — CYFIRMA - Social and Public
+        Exposure - Exposure of PII/CII in Public Domain Rule
+      description: "\"This analytics rule detects high severity alerts from CYFIRMA
+        indicating exposure of Personally Identifiable Information (PII) or
+        Confidential Information (CII) in public or unsecured sources. Such
+        leaks may include email addresses, credentials, phone numbers, or other
+        sensitive personal or organizational data. These exposures can lead to
+        identity theft, phishing, credential compromise, or regulatory
+        non-compliance. Investigate promptly and initiate remediation steps
+        including user notifications and credential resets.\" (Source:
+        Microsoft's official Azure-Sentinel Detections (MIT licensed).)"
+      query: >-
+        // High severity - Social and Public Exposure - Exposure of PII/CII in
+        Public Domain
+
+        let timeFrame = 5m;
+
+        CyfirmaSPEPIIAndCIIAlerts_CL
+
+        | where severity == 'Critical' and TimeGenerated between (ago(timeFrame)
+        .. now())
+
+        | extend
+            Description=description,
+            FirstSeen=first_seen,
+            LastSeen=last_seen,
+            RiskScore=risk_score,
+            AlertUID=alert_uid,
+            UID=uid,
+            AssetType=asset_type,
+            AssetValue=signature,
+            Source=source,
+            Impact=impact,
+            Recommendation=recommendation,
+            PostedDate=posted_date,
+            ProviderName='CYFIRMA',
+            ProductName='DeCYFIR/DeTCT',
+            AlertTitle=Alert_title
+        | project
+            TimeGenerated,
+            Description,
+            RiskScore,
+            FirstSeen,
+            LastSeen,
+            AlertUID,
+            UID,
+            AssetType,
+            AssetValue,
+            Source,
+            Impact,
+            Recommendation,
+            PostedDate,
+            ProductName,
+            ProviderName,
+            AlertTitle
+    - name: bb9051ef-0e72-4758-a143-80c25ee452f0 — Theom Critical Risks
+      description: "\"Creates Microsoft Sentinel incidents for critical risk Theom
+        alerts.\" (Source: Microsoft's official Azure-Sentinel Detections (MIT
+        licensed).)"
       query: |-
-        DeviceEvents
-        | where TimeGenerated > ago(24h)
-        | where ActionType has "<tune to T1537>"
+        TheomAlerts_CL
+         | where priority_s == "P1"
   spl: []
-  esql: []
+  esql:
+    - name: 699fdfb9-8430-4dcb-b5a9-da67dae64808 — AWS ECR Repository or Registry
+        Policy Granted Public Access
+      description: "(ESQL) Detects when an Amazon ECR repository or registry policy is
+        modified to grant public access using a wildcard principal
+        (Principal:\"*\") statement... (Source: Elastic's official
+        detection-rules repository (Elastic License v2).)"
+      query: >-
+        FROM logs-aws.cloudtrail-* METADATA _id, _version, _index
+
+        | WHERE event.provider == "ecr.amazonaws.com"
+          AND event.action IN ("SetRepositoryPolicy", "PutRegistryPolicy")
+          AND event.outcome == "success"
+          AND (aws.cloudtrail.user_identity.type IS NULL OR aws.cloudtrail.user_identity.type != "AWSService")
+          AND aws.cloudtrail.request_parameters RLIKE """.*\"Effect\": *\"Allow\".*"""
+          AND (aws.cloudtrail.request_parameters RLIKE """.*\"Principal\": *\"\*\".*"""
+               OR aws.cloudtrail.request_parameters RLIKE """.*\"Principal\": *\{ *\"AWS\": *\"\*\".*""")
+        | KEEP _id, _version, _index, @timestamp, aws.*, cloud.*, event.*,
+        source.*, user.*, user_agent.*
+    - name: d488f026-7907-4f56-ad51-742feb3db01c — AWS S3 Bucket Replicated to Another
+        Account
+      description: "(EQL) Identifies the creation or modification of an S3 bucket
+        replication configuration that sends data to a bucket in a different AWS
+        account... (Source: Elastic's official detection-rules repository
+        (Elastic License v2).)"
+      query: |-
+        info where data_stream.dataset == "aws.cloudtrail"
+           and event.action == "PutBucketReplication"
+           and event.outcome == "success"
+           and stringContains(aws.cloudtrail.request_parameters, "Account=")
 automation:
   safe:
     - Add recommendation as Sentinel incident comment.
@@ -70,8 +207,10 @@ automation:
     - Contain or disable the affected host/account.
     - Any change to production configuration.
 escalation_criteria:
-  - Transfer Data to Cloud Account activity observed on a privileged account or critical system.
-  - Activity follows or precedes other suspicious behaviour in the same investigation.
+  - Transfer Data to Cloud Account activity observed on a privileged account or
+    critical system.
+  - Activity follows or precedes other suspicious behaviour in the same
+    investigation.
   - Automated triage cannot confidently rule out malicious intent.
 false_positive_considerations:
   - Legitimate administrative or maintenance activity matching this pattern.

@@ -11,31 +11,50 @@ platforms:
   - Linux
   - macOS
   - Windows
-summary: Adversaries may attempt to exfiltrate data over a different network medium than the command and control channel. If the command and control network is a wired Internet connection, the exfiltration may occur, for example, over a WiFi connection, modem, cellular data connection, Bluetooth, or another radio frequency (RF) channel...
-soc_recommendation: "Investigate Exfiltration Over Other Network Medium activity in the context of Exfiltration: confirm scope, affected host/identity, and whether it matches expected administrative behaviour before deciding this is benign."
+summary: Adversaries may attempt to exfiltrate data over a different network
+  medium than the command and control channel. If the command and control
+  network is a wired Internet connection, the exfiltration may occur, for
+  example, over a WiFi connection, modem, cellular data connection, Bluetooth,
+  or another radio frequency (RF) channel...
+soc_recommendation: "Investigate Exfiltration Over Other Network Medium activity
+  in the context of Exfiltration: confirm scope, affected host/identity, and
+  whether it matches expected administrative behaviour before deciding this is
+  benign."
 d3fend_mappings:
   - id: D3-UGLPA
     name: User Geolocation Logon Pattern Analysis
     relationship: detect
-    practical_action: Monitor for User Geolocation Logon Pattern Analysis indicators relevant to this technique.
+    practical_action: Monitor for User Geolocation Logon Pattern Analysis indicators
+      relevant to this technique.
     tooling:
       - Defender for Endpoint
   - id: D3-NTF
     name: Network Traffic Filtering
     relationship: isolate
-    practical_action: Apply Network Traffic Filtering to contain the blast radius once this technique is observed.
+    practical_action: Apply Network Traffic Filtering to contain the blast radius
+      once this technique is observed.
     tooling:
       - Sentinel
       - Defender for Endpoint
 investigation_steps:
   microsoft:
-    - Review Defender for Endpoint / Defender XDR alerts and timeline for the affected host or identity.
-    - Check Sentinel analytics rules and incidents correlated with this technique.
-    - Review Entra ID sign-in and audit logs if the technique involves an identity or cloud resource.
+    - Review Defender for Endpoint / Defender XDR alerts and timeline for the
+      affected host or identity.
+    - Check Sentinel analytics rules and incidents correlated with this
+      technique.
+    - Review Entra ID sign-in and audit logs if the technique involves an
+      identity or cloud resource.
   generic:
-    - Confirm whether the observed exfiltration over other network medium activity matches expected administrative or application behaviour.
-    - Identify the host, account, or resource where the activity occurred and its business criticality.
-    - Check for related alerts before and after this activity to reconstruct the broader intrusion timeline.
+    - Confirm whether the observed exfiltration over other network medium
+      activity matches expected administrative or application behaviour.
+    - Identify the host, account, or resource where the activity occurred and
+      its business criticality.
+    - Check for related alerts before and after this activity to reconstruct the
+      broader intrusion timeline.
+    - "Real detection reference: \"SonicWall - Allowed SSH, Telnet, and RDP
+      Connections\" -- This rule identifies allowed inbound SSH, Telnet, and RDP
+      connections. This analytic rule leverages the SonicWall Firewall ASIM
+      Network Session parser (ASimNetworkSessionSonicWallFirewall).'"
 evidence_to_collect:
   - Host or resource affected
   - Account or identity involved
@@ -49,7 +68,8 @@ response_actions:
     automation_safe: false
     approval_required: true
     tool: Defender for Endpoint / Entra ID
-    notes: Requires approval -- confirm malicious intent before isolating a host or disabling an account.
+    notes: Requires approval -- confirm malicious intent before isolating a host or
+      disabling an account.
   - name: Collect and preserve evidence
     category: Investigation
     risk: Low
@@ -59,12 +79,25 @@ response_actions:
     notes: Safe -- read-only evidence collection.
 queries:
   kql:
-    - name: Starting point for T1011
-      description: Generic starting query -- tune to the specific data source relevant to this technique.
-      query: |-
-        DeviceEvents
-        | where TimeGenerated > ago(24h)
-        | where ActionType has "<tune to T1011>"
+    - name: 27f1a570-5f20-496b-88f6-a9aa2c5c9534 — SonicWall - Allowed SSH, Telnet,
+        and RDP Connections
+      description: "This rule identifies allowed inbound SSH, Telnet, and RDP
+        connections. This analytic rule leverages the SonicWall Firewall ASIM
+        Network Session parser (ASimNetworkSessionSonicWallFirewall).' (Source:
+        Microsoft's official Azure-Sentinel Detections (MIT licensed).)"
+      query: >-
+        ASimNetworkSessionSonicWallFirewall(false)
+
+        | where NetworkDirection == "Inbound" and EventResult in ("NA",
+        "Success")
+
+        | where EventOriginalType != 1370
+
+        | where SrcAppName contains "Windows Remote Desktop Services"
+            or SrcAppName contains "Telnet"
+            or (SrcAppName contains "SSH Protocol" and ThreatId != 446) // Filters out SSH server responses.
+            or SrcAppName contains "Bitvise SSH"
+            or DstPortNumber in (22, 23, 3389)
   spl: []
   esql: []
 automation:
@@ -76,8 +109,10 @@ automation:
     - Contain or disable the affected host/account.
     - Any change to production configuration.
 escalation_criteria:
-  - Exfiltration Over Other Network Medium activity observed on a privileged account or critical system.
-  - Activity follows or precedes other suspicious behaviour in the same investigation.
+  - Exfiltration Over Other Network Medium activity observed on a privileged
+    account or critical system.
+  - Activity follows or precedes other suspicious behaviour in the same
+    investigation.
   - Automated triage cannot confidently rule out malicious intent.
 false_positive_considerations:
   - Legitimate administrative or maintenance activity matching this pattern.

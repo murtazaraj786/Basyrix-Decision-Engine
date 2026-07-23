@@ -1,6 +1,6 @@
 technique_id: T1542
 name: Pre-OS Boot
-priority: medium
+priority: low
 status: draft
 version: 0.1.0
 last_reviewed: 2026-07-23
@@ -13,25 +13,34 @@ platforms:
   - macOS
   - Network Devices
   - Windows
-summary: Adversaries may abuse Pre-OS Boot mechanisms as a way to establish persistence on a system. During the booting process of a computer, firmware and various startup services are loaded before the operating system. These programs control flow of execution before the operating system takes control...
-soc_recommendation: "Investigate Pre-OS Boot activity in the context of Stealth/Persistence: confirm scope, affected host/identity, and whether it matches expected administrative behaviour before deciding this is benign."
+summary: Adversaries may abuse Pre-OS Boot mechanisms as a way to establish
+  persistence on a system. During the booting process of a computer, firmware
+  and various startup services are loaded before the operating system. These
+  programs control flow of execution before the operating system takes
+  control...
+soc_recommendation: "Investigate Pre-OS Boot activity in the context of
+  Stealth/Persistence: confirm scope, affected host/identity, and whether it
+  matches expected administrative behaviour before deciding this is benign."
 d3fend_mappings:
   - id: D3-FEMC
     name: Firmware Embedded Monitoring Code
     relationship: detect
-    practical_action: Monitor for Firmware Embedded Monitoring Code indicators relevant to this technique.
+    practical_action: Monitor for Firmware Embedded Monitoring Code indicators
+      relevant to this technique.
     tooling:
       - Defender for Endpoint
   - id: D3-SU
     name: Software Update
     relationship: harden
-    practical_action: Apply Software Update to reduce this technique's viability before an incident occurs.
+    practical_action: Apply Software Update to reduce this technique's viability
+      before an incident occurs.
     tooling:
       - Defender for Endpoint
   - id: D3-NTF
     name: Network Traffic Filtering
     relationship: isolate
-    practical_action: Apply Network Traffic Filtering to contain the blast radius once this technique is observed.
+    practical_action: Apply Network Traffic Filtering to contain the blast radius
+      once this technique is observed.
     tooling:
       - Sentinel
       - Defender for Endpoint
@@ -43,13 +52,25 @@ d3fend_mappings:
       - Defender for Endpoint
 investigation_steps:
   microsoft:
-    - Review Defender for Endpoint / Defender XDR alerts and timeline for the affected host or identity.
-    - Check Sentinel analytics rules and incidents correlated with this technique.
-    - Review Entra ID sign-in and audit logs if the technique involves an identity or cloud resource.
+    - Review Defender for Endpoint / Defender XDR alerts and timeline for the
+      affected host or identity.
+    - Check Sentinel analytics rules and incidents correlated with this
+      technique.
+    - Review Entra ID sign-in and audit logs if the technique involves an
+      identity or cloud resource.
   generic:
-    - Confirm whether the observed pre-os boot activity matches expected administrative or application behaviour.
-    - Identify the host, account, or resource where the activity occurred and its business criticality.
-    - Check for related alerts before and after this activity to reconstruct the broader intrusion timeline.
+    - Confirm whether the observed pre-os boot activity matches expected
+      administrative or application behaviour.
+    - Identify the host, account, or resource where the activity occurred and
+      its business criticality.
+    - Check for related alerts before and after this activity to reconstruct the
+      broader intrusion timeline.
+    - 'Real detection reference: "Boot File Copy" -- This rule detects the
+      process of copying or moving files from or to the "/boot" directory on
+      Linux systems. The "/boot" directory contains files that are essential for
+      the system to boot, such as the kernel and initramfs images. Attackers may
+      copy or move files to the "/boot" directory to modify the boot process,
+      which can be leveraged to maintain access to the system.'
 evidence_to_collect:
   - Host or resource affected
   - Account or identity involved
@@ -63,7 +84,8 @@ response_actions:
     automation_safe: false
     approval_required: true
     tool: Defender for Endpoint / Entra ID
-    notes: Requires approval -- confirm malicious intent before isolating a host or disabling an account.
+    notes: Requires approval -- confirm malicious intent before isolating a host or
+      disabling an account.
   - name: Collect and preserve evidence
     category: Investigation
     risk: Low
@@ -74,13 +96,94 @@ response_actions:
 queries:
   kql:
     - name: Starting point for T1542
-      description: Generic starting query -- tune to the specific data source relevant to this technique.
+      description: Generic starting query -- tune to the specific data source relevant
+        to this technique.
       query: |-
         DeviceEvents
         | where TimeGenerated > ago(24h)
         | where ActionType has "<tune to T1542>"
   spl: []
-  esql: []
+  esql:
+    - name: 5bda8597-69a6-4b9e-87a2-69a7c963ea83 — Boot File Copy
+      description: "(EQL) This rule detects the process of copying or moving files
+        from or to the \"/boot\" directory on Linux systems. The \"/boot\"
+        directory contains files that are essential for the system to boot, such
+        as the kernel and initramfs images. Attackers may copy or move files to
+        the \"/boot\" directory to modify the boot process, which can be
+        leveraged to maintain access to the system. (Source: Elastic's official
+        detection-rules repository (Elastic License v2).)"
+      query: >-
+        process where host.os.type == "linux" and event.type == "start" and
+        event.action in ("exec", "start") and
+
+        process.name in ("cp", "mv") and process.parent.executable != null and
+        process.args like~ "/boot/*" and not (
+          process.parent.name in ("update-initramfs", "dracut", "grub-mkconfig", "shim-install", "sudo", "activate-theme", "update-grub-gfxpayload", "grub-pc.postinst") or
+          process.parent.executable like~ ("/usr/lib/kernel/install.d/*", "/tmp/newroot/*", "/var/lib/dpkg/info/*") or
+          process.parent.args like~ ("/usr/bin/mkinitcpio", "/var/tmp/rpm-tmp.*", "/var/lib/dpkg/info/*") or
+          process.parent.executable in (
+            "/var/lib/aws-replication-agent/migration_scripts/suse_to_aws.bash", "/usr/sbin/flash-kernel", "/usr/sbin/weak-modules",
+            "/etc/cron.hourly/check_mau", "/usr/bin/update-microcode-initrd", "/bin/run-parts", "/usr/sbin/mkinitramfs", "/usr/sbin/grub2-mkconfig",
+            "/usr/bin/supermin5", "/sbin/weak-modules", "/usr/sbin/nv-update-initrd", "/usr/libexec/platform-python", "/bin/kernel-install",
+            "/usr/bin/oracle-database-preinstall-19c-verify", "/usr/libexec/grubby/prune_debug"
+          ) or
+          process.command_line == "/bin/cp /usr/local/ASR/Vx/scripts/vCon//Configuration.info /boot/" or
+          ?process.working_directory in ("/var/lib/aws-replication-agent", "/opt/sentinelone/bin", "/tmp/MobilityAgentAutoUpgrade/package") or
+          (
+            process.name == "cp" and
+            process.parent.args in (
+              "/etc/kernel/postrm.d/zz-proxmox-boot", "/etc/kernel/postinst.d/zz-proxmox-boot", "/usr/lib/kernel/install.d/20-grub.install",
+              "/usr/bin/dracut", "/bin/dracut", "/usr/sbin/shim-install", "/sbin/dracut", "/opt/McAfee/ens/esp/scripts/modversion-check.sh",
+              "//opt/McAfee/ens/esp/scripts//modversion-check.sh", "/usr/sbin/update-grub-legacy-ec2", "/usr/bin/foreman-generate-bootloaders",
+              "/usr/share/grub2/themes/SLE/activate-theme", "/usr/sbin/dracut", "/usr/sbin/flash-kernel", "/usr/lib/kernel/install.d/20-grubby.install"
+            ) 
+          ) or
+          (process.name == "mv" and process.args == "-f" and process.parent.args == "/usr/sbin/update-initramfs") or
+          (
+            process.name == "mv" and
+            process.parent.args in (
+              "/usr/sbin/flash-kernel", "/usr/bin/update-microcode-initrd", "/usr/sbin/update-grub-gfxpayload",
+              "/usr/sbin/weak-modules", "/usr/bin/dracut"
+            )
+          )
+        )
+    - name: dc765fb2-0c99-4e57-8c11-dafdf1992b66 — Dracut Module Creation
+      description: "(EQL) This rule detects the creation of Dracut module files on
+        Linux systems. Dracut is a tool used to generate an initramfs image that
+        is used to boot the system. Dracut modules are scripts that are executed
+        during the initramfs image generation process... (Source: Elastic's
+        official detection-rules repository (Elastic License v2).)"
+      query: >-
+        file where host.os.type == "linux" and event.type == "creation" and
+        process.executable != null and
+
+        file.path like~ ("/lib/dracut/modules.d/*",
+        "/usr/lib/dracut/modules.d/*") and not (
+          // Too many FPs from Python automation
+          process.name like ("python*", "platform-python*") or
+          process.executable in (
+            "/bin/dpkg", "/usr/bin/dpkg", "/bin/dockerd", "/usr/bin/dockerd", "/usr/sbin/dockerd", "/bin/microdnf",
+            "/usr/bin/microdnf", "/bin/rpm", "/usr/bin/rpm", "/bin/snapd", "/usr/bin/snapd", "/bin/yum", "/usr/bin/yum",
+            "/bin/dnf", "/usr/bin/dnf", "/bin/podman", "/usr/bin/podman", "/bin/dnf-automatic", "/usr/bin/dnf-automatic",
+            "/bin/pacman", "/usr/bin/pacman", "/usr/bin/dpkg-divert", "/bin/dpkg-divert", "/sbin/apk", "/usr/sbin/apk",
+            "/usr/local/sbin/apk", "/usr/bin/apt", "/usr/sbin/pacman", "/bin/podman", "/usr/bin/podman", "/usr/bin/puppet",
+            "/bin/puppet", "/opt/puppetlabs/puppet/bin/puppet", "/usr/bin/chef-client", "/bin/chef-client",
+            "/bin/autossl_check", "/usr/bin/autossl_check", "/proc/self/exe", "/usr/bin/pamac-daemon",
+            "/bin/pamac-daemon", "/usr/lib/snapd/snapd", "/usr/local/bin/dockerd", "/usr/bin/crio", "/usr/sbin/crond",
+            "/opt/puppetlabs/puppet/bin/ruby", "/usr/libexec/platform-python", "/kaniko/kaniko-executor",
+            "/usr/local/bin/dockerd", "/usr/bin/podman", "/bin/install", "/proc/self/exe", "/usr/lib/systemd/systemd",
+            "/usr/sbin/sshd", "/usr/bin/gitlab-runner", "/opt/gitlab/embedded/bin/ruby", "/usr/sbin/gdm", "/usr/bin/install",
+            "/usr/local/manageengine/uems_agent/bin/dcregister", "/usr/local/bin/pacman", "/usr/libexec/packagekitd",
+            "./usr/bin/podman", "/usr/lib/dracut/dracut-install", "/usr/bin/dnf5", "/kaniko/executor", "/usr/bin/buildah",
+            "/usr/sbin/yum-cron"
+          ) or
+          process.executable like~ (
+            "/nix/store/*", "/var/lib/dpkg/*", "/tmp/vmis.*", "/snap/*", "/dev/fd/*", "/usr/lib/virtualbox/*",
+            "/var/lib/docker/overlay2/*/dockerd"
+          ) or
+          file.extension in ("swp", "swpx", "swx", "dpkg-remove") or
+          (process.name == "sed" and file.name : "sed*")
+        )
 automation:
   safe:
     - Add recommendation as Sentinel incident comment.
@@ -91,7 +194,8 @@ automation:
     - Any change to production configuration.
 escalation_criteria:
   - Pre-OS Boot activity observed on a privileged account or critical system.
-  - Activity follows or precedes other suspicious behaviour in the same investigation.
+  - Activity follows or precedes other suspicious behaviour in the same
+    investigation.
   - Automated triage cannot confidently rule out malicious intent.
 false_positive_considerations:
   - Legitimate administrative or maintenance activity matching this pattern.

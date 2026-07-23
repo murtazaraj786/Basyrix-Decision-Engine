@@ -1,6 +1,6 @@
 technique_id: T1550
 name: Use Alternate Authentication Material
-priority: medium
+priority: high
 status: draft
 version: 0.1.0
 last_reviewed: 2026-07-23
@@ -15,43 +15,65 @@ platforms:
   - Office Suite
   - SaaS
   - Windows
-summary: Adversaries may use alternate authentication material, such as password hashes, Kerberos tickets, and application access tokens, in order to move laterally within an environment and bypass normal system access controls. Authentication processes generally require a valid identity (e.g., username) along with one or more authentication factors (e.g., password, pin, physical smart card, token generator, etc.)...
-soc_recommendation: "Investigate Use Alternate Authentication Material activity in the context of Lateral Movement: confirm scope, affected host/identity, and whether it matches expected administrative behaviour before deciding this is benign."
+summary: Adversaries may use alternate authentication material, such as password
+  hashes, Kerberos tickets, and application access tokens, in order to move
+  laterally within an environment and bypass normal system access controls.
+  Authentication processes generally require a valid identity (e.g., username)
+  along with one or more authentication factors (e.g., password, pin, physical
+  smart card, token generator, etc.)...
+soc_recommendation: "Investigate Use Alternate Authentication Material activity
+  in the context of Lateral Movement: confirm scope, affected host/identity, and
+  whether it matches expected administrative behaviour before deciding this is
+  benign."
 d3fend_mappings:
   - id: D3-UGLPA
     name: User Geolocation Logon Pattern Analysis
     relationship: detect
-    practical_action: Monitor for User Geolocation Logon Pattern Analysis indicators relevant to this technique.
+    practical_action: Monitor for User Geolocation Logon Pattern Analysis indicators
+      relevant to this technique.
     tooling:
       - Defender for Endpoint
   - id: D3-CH
     name: Credential Hardening
     relationship: harden
-    practical_action: Apply Credential Hardening to reduce this technique's viability before an incident occurs.
+    practical_action: Apply Credential Hardening to reduce this technique's
+      viability before an incident occurs.
     tooling:
       - Entra ID
   - id: D3-PT
     name: Process Termination
     relationship: evict
-    practical_action: Use Process Termination to remove the adversary's foothold once this technique is confirmed.
+    practical_action: Use Process Termination to remove the adversary's foothold
+      once this technique is confirmed.
     tooling:
       - Defender for Endpoint
   - id: D3-NTF
     name: Network Traffic Filtering
     relationship: isolate
-    practical_action: Apply Network Traffic Filtering to contain the blast radius once this technique is observed.
+    practical_action: Apply Network Traffic Filtering to contain the blast radius
+      once this technique is observed.
     tooling:
       - Sentinel
       - Defender for Endpoint
 investigation_steps:
   microsoft:
-    - Review Defender for Endpoint / Defender XDR alerts and timeline for the affected host or identity.
-    - Check Sentinel analytics rules and incidents correlated with this technique.
-    - Review Entra ID sign-in and audit logs if the technique involves an identity or cloud resource.
+    - Review Defender for Endpoint / Defender XDR alerts and timeline for the
+      affected host or identity.
+    - Check Sentinel analytics rules and incidents correlated with this
+      technique.
+    - Review Entra ID sign-in and audit logs if the technique involves an
+      identity or cloud resource.
   generic:
-    - Confirm whether the observed use alternate authentication material activity matches expected administrative or application behaviour.
-    - Identify the host, account, or resource where the activity occurred and its business criticality.
-    - Check for related alerts before and after this activity to reconstruct the broader intrusion timeline.
+    - Confirm whether the observed use alternate authentication material
+      activity matches expected administrative or application behaviour.
+    - Identify the host, account, or resource where the activity occurred and
+      its business criticality.
+    - Check for related alerts before and after this activity to reconstruct the
+      broader intrusion timeline.
+    - 'Real detection reference: "Pass-the-Hash NTLM Auth Anomaly" -- Flags NTLM
+      network authentication between a device pair that has not communicated via
+      NTLM in the prior 30 days - consistent with Pass-the-Hash using a captured
+      NTLM hash. Requires Defender for Identity (IdentityLogonEvents).'
 evidence_to_collect:
   - Host or resource affected
   - Account or identity involved
@@ -65,7 +87,8 @@ response_actions:
     automation_safe: false
     approval_required: true
     tool: Defender for Endpoint / Entra ID
-    notes: Requires approval -- confirm malicious intent before isolating a host or disabling an account.
+    notes: Requires approval -- confirm malicious intent before isolating a host or
+      disabling an account.
   - name: Collect and preserve evidence
     category: Investigation
     risk: Low
@@ -75,14 +98,282 @@ response_actions:
     notes: Safe -- read-only evidence collection.
 queries:
   kql:
-    - name: Starting point for T1550
-      description: Generic starting query -- tune to the specific data source relevant to this technique.
-      query: |-
-        DeviceEvents
-        | where TimeGenerated > ago(24h)
-        | where ActionType has "<tune to T1550>"
+    - name: GEN-LM-004 — Pass-the-Hash NTLM Auth Anomaly
+      description: "Flags NTLM network authentication between a device pair that has
+        not communicated via NTLM in the prior 30 days - consistent with
+        Pass-the-Hash using a captured NTLM hash. Requires Defender for Identity
+        (IdentityLogonEvents). (Source: Bell Integration baseline detection
+        library, mapped via sub-technique T1550.002.)"
+      query: >-
+        let BaselinePairs = (
+            IdentityLogonEvents
+            | where TimeGenerated between (ago(30d) .. ago(1d))
+            | where ActionType == "LogonSuccess"
+            | where Protocol == "Ntlm"
+            | where LogonType == "Network"
+            | distinct DeviceName, DestinationDeviceName, AccountName
+        );
+
+        IdentityLogonEvents
+
+        | where TimeGenerated >= ago(15m)
+
+        | where ActionType == "LogonSuccess"
+
+        | where Protocol == "Ntlm"
+
+        | where LogonType == "Network"
+
+        | where not(AccountName endswith "$")
+
+        | join kind=leftanti BaselinePairs on DeviceName, DestinationDeviceName,
+        AccountName
+
+        | where not(DeviceName has_any ("sccm", "intune", "mgmt", "monitor",
+        "backup"))
+
+        | project
+            TimeGenerated, AccountName, AccountDomain,
+            DeviceName, DestinationDeviceName,
+            Protocol, LogonType, ActionType, FailureReason
+        | extend timestamp = TimeGenerated,
+                 HostCustomEntity = DestinationDeviceName,
+                 AccountCustomEntity = AccountName
+        | order by TimeGenerated desc
+    - name: GEN-LM-007 — Pass-the-Ticket Kerberos Reuse
+      description: "Flags a Kerberos service ticket used from a different IP than the
+        one where the ticket-granting ticket (TGT) was issued - consistent with
+        an extracted-and-replayed ticket (Mimikatz sekurlsa::tickets /
+        kerberos::ptt). (Source: Bell Integration baseline detection library,
+        mapped via sub-technique T1550.003.)"
+      query: >-
+        SecurityEvent
+
+        | where TimeGenerated >= ago(5m)
+
+        | where EventID == 4769
+
+        | where TicketOptions == "0x40810010"
+
+        | where IpAddress != "-"
+
+        | join kind=inner (
+            SecurityEvent
+            | where TimeGenerated >= ago(1h)
+            | where EventID == 4768
+            | extend TGTIpAddress = IpAddress
+            | project Account, TGTIpAddress
+        ) on Account
+
+        | where IpAddress != TGTIpAddress
+
+        | project TimeGenerated, Computer, Account, IpAddress, TGTIpAddress,
+        ServiceName, TicketOptions
+
+        | extend timestamp = TimeGenerated,
+                 HostCustomEntity = Computer,
+                 AccountCustomEntity = Account,
+                 IPCustomEntity = IpAddress
+        | order by TimeGenerated desc
+    - name: 2cfc3c6e-f424-4b88-9cc9-c89f482d016a — First access credential added to
+        Application or Service Principal where no credential was present
+      description: "This will alert when an admin or app owner account adds a new
+        credential to an Application or Service Principal where there was no
+        previous verify KeyCredential associated. If a threat actor obtains
+        access to an account with sufficient privileges and adds the alternate
+        authentication material triggering this event, the threat actor can now
+        authenticate as the Application or Service Principal using this
+        credential. Additional information on OAuth Credential Grants can be
+        found in RFC 6749 Section 4.4 or
+        https://docs.microsoft.com/azure/active-directory/develop/v2-oauth2-cli\
+        ent-creds-grant-flow For further information on AuditLogs please see
+        https://docs.microsoft.com/azure/active-directory/reports-monitoring/re\
+        ference-audit-activities.' (Source: Microsoft's official Azure-Sentinel
+        Detections (MIT licensed), mapped via sub-technique T1550.001.)"
+      query: >-
+        AuditLogs
+
+        | where OperationName has ("Certificates and secrets management")
+
+        | where Result =~ "success"
+
+        | where tostring(InitiatedBy.user.userPrincipalName) has "@" or
+        tostring(InitiatedBy.app.displayName) has "@"
+
+        | mv-apply TargetResource = TargetResources on 
+          (
+              where TargetResource.type =~ "Application"
+              | extend targetDisplayName = tostring(TargetResource.displayName),
+                       targetId = tostring(TargetResource.id),
+                       targetType = tostring(TargetResource.type),
+                       keyEvents = TargetResource.modifiedProperties
+          )
+        | mv-apply Property = keyEvents on 
+          (
+              where Property.displayName =~ "KeyDescription"
+              | extend new_value_set = parse_json(tostring(Property.newValue)),
+                       old_value_set = parse_json(tostring(Property.oldValue))
+          )
+        | where old_value_set == "[]"
+
+        | mv-expand new_value_set
+
+        | parse new_value_set with * "KeyIdentifier=" keyIdentifier:string
+        ",KeyType=" keyType:string ",KeyUsage=" keyUsage:string ",DisplayName="
+        keyDisplayName:string "]" *
+
+        | where keyUsage =~ "Verify"
+
+        | mv-apply AdditionalDetail = AdditionalDetails on 
+          (
+              where AdditionalDetail.key =~ "User-Agent"
+              | extend InitiatingUserAgent = tostring(AdditionalDetail.value)
+          )
+        | project-away new_value_set, old_value_set, TargetResource, Property,
+        AdditionalDetail
+
+        | extend InitiatingAppName = tostring(InitiatedBy.app.displayName)
+
+        | extend InitiatingAppServicePrincipalId =
+        tostring(InitiatedBy.app.servicePrincipalId)
+
+        | extend InitiatingUserPrincipalName =
+        tostring(InitiatedBy.user.userPrincipalName)
+
+        | extend InitiatingAadUserId = tostring(InitiatedBy.user.id)
+
+        | extend InitiatingIpAddress =
+        tostring(iff(isnotempty(InitiatedBy.user.ipAddress),
+        InitiatedBy.user.ipAddress, InitiatedBy.app.ipAddress))
+
+        | project-reorder TimeGenerated, OperationName,
+        InitiatingUserPrincipalName, InitiatingAadUserId, InitiatingAppName,
+        InitiatingAppServicePrincipalId, InitiatingIpAddress,
+        InitiatingUserAgent, 
+
+        targetDisplayName, targetId, targetType, keyDisplayName, keyType,
+        keyUsage, keyIdentifier, CorrelationId, TenantId
+
+        | extend Name = split(InitiatingUserPrincipalName, "@")[0], UPNSuffix =
+        split(InitiatingUserPrincipalName, "@")[1]
   spl: []
-  esql: []
+  esql:
+    - name: b8c7d6e5-f4a3-4b2c-9d8e-7f6a5b4c3d2e — AWS Credentials Used from GitHub
+        Actions and Non-CI/CD Infrastructure
+      description: "(ESQL) Detects AWS access keys that are used from both GitHub
+        Actions CI/CD infrastructure and non-CI/CD infrastructure. This pattern
+        indicates potential credential theft where an attacker who has stolen
+        AWS credentials configured as GitHub Actions secrets and is using them
+        from their own infrastructure. (Source: Elastic's official
+        detection-rules repository (Elastic License v2).)"
+      query: >-
+        from logs-aws.cloudtrail-* metadata _id, _version, _index
+
+
+        | WHERE event.dataset == "aws.cloudtrail"
+          AND aws.cloudtrail.user_identity.access_key_id IS NOT NULL
+          AND @timestamp >= NOW() - 7 days
+          AND source.as.organization.name IS NOT NULL
+
+        // AWS API key used from github actions 
+
+        | EVAL is_aws_github = user_agent.original LIKE
+        "*aws-credentials-for-github-actions"
+
+
+        // non CI/CD related ASN 
+
+        | EVAL is_not_cicd_infra = not source.as.organization.name IN
+        ("Microsoft Corporation", "Amazon.com, Inc.", "Amazon Technologies
+        Inc.", "Google LLC")
+
+
+        | STATS Esql.is_github_aws_key = MAX(CASE(is_aws_github, 1, 0)),
+                Esql.has_suspicious_asn = MAX(CASE(is_not_cicd_infra, 1, 0)),
+                Esql.last_seen_suspicious_asn = MAX(CASE(is_not_cicd_infra, @timestamp, NULL)),
+                Esql.source_ip_values = VALUES(source.address), 
+                Esql.source_asn_values = VALUES(source.as.organization.name) BY aws.cloudtrail.user_identity.access_key_id, user.name, cloud.account.id
+
+        // AWS API key tied to a GH action used from unusual ASN (non CI/CD
+        infra)
+
+        | WHERE Esql.is_github_aws_key == 1 AND  Esql.has_suspicious_asn == 1 
+
+                // avoid alert duplicates within 1h interval
+                AND Esql.last_seen_suspicious_asn >= NOW() - 1 hour
+
+        | KEEP user.name, aws.cloudtrail.user_identity.access_key_id, Esql.*
+    - name: a1b2c3d4-e5f6-4789-a0b1-c2d3e4f5a6b7 — AWS Lateral Movement from
+        Kubernetes SA via AssumeRoleWithWebIdentity
+      description: "(ESQL) Detects when credentials issued through
+        `AssumeRoleWithWebIdentity` for a Kubernetes service account identity
+        are later used for several distinct AWS control-plane actions on the
+        same session access key... (Source: Elastic's official detection-rules
+        repository (Elastic License v2).)"
+      query: >-
+        FROM logs-aws.cloudtrail-*
+
+        | WHERE (event.action == "AssumeRoleWithWebIdentity" AND user.name like
+        "system:serviceaccount:*")
+          // S3 PutObject/GetObject is too  common in legit pod SA behavior 
+          OR (event.action IN ("ListBuckets", "DescribeInstances", "GetCallerIdentity",
+            "ListUsers", "ListRoles", "ListAttachedRolePolicies", "GetRolePolicy",
+            "GetSecretValue", "ListSecrets",
+            "GetParameters", "DescribeParameters", "ListKeys", "Decrypt",
+            "ListFunctions", "GetAuthorizationToken",
+            "SendCommand", "StartSession",
+            "CreateUser", "CreateAccessKey", "AttachRolePolicy", "CreateRole",
+            "PutRolePolicy", "UpdateAssumeRolePolicy",
+            "UpdateFunctionCode", "UpdateFunctionConfiguration", "ModifyInstanceAttribute",
+            "StopLogging", "DeleteTrail")
+            AND aws.cloudtrail.user_identity.type == "AssumedRole")
+        | GROK aws.cloudtrail.response_elements
+        "accessKeyId=%{NOTSPACE:issued_key_id},"
+
+        | EVAL access_key = COALESCE(issued_key_id,
+        aws.cloudtrail.user_identity.access_key_id)
+
+        | EVAL is_assume = CASE(event.action == "AssumeRoleWithWebIdentity", 1,
+        0)
+
+        | EVAL is_post_exploit = CASE(event.action !=
+        "AssumeRoleWithWebIdentity", 1, 0)
+
+        | EVAL phase = CASE(
+            event.action == "AssumeRoleWithWebIdentity", "initial_access",
+            event.action IN ("ListBuckets", "DescribeInstances", "ListUsers", "ListRoles",
+              "GetCallerIdentity", "ListAttachedRolePolicies", "GetRolePolicy",
+              "ListFunctions"), "recon",
+            event.action IN ("GetSecretValue", "ListSecrets", "GetParameters",
+              "GetAuthorizationToken", "Decrypt"), "credential_access",
+            event.action IN ("SendCommand", "StartSession"), "lateral_movement",
+            event.action IN ("CreateUser", "CreateAccessKey", "AttachRolePolicy",
+              "CreateRole", "PutRolePolicy", "UpdateAssumeRolePolicy",
+              "UpdateFunctionCode", "UpdateFunctionConfiguration",
+              "ModifyInstanceAttribute"), "persistence",
+            event.action IN ("StopLogging", "DeleteTrail"), "defense_evasion"
+          )
+        | STATS 
+            Esql.assume_count = SUM(is_assume),
+            Esql.post_exploit_count = COUNT_DISTINCT(event.action),
+            Esql.attack_phases = VALUES(phase),
+            Esql.event_action_values = VALUES(event.action),
+            Esql.source_ip_values = VALUES(source.ip),
+            Esql.source_as_organization_name_values = VALUES(source.as.organization.name),
+            Esql.user_name_values = VALUES(user.name),
+            Esql.user_agent_original_values = VALUES(user_agent.original),
+            Esql.cloud_account_id_values = VALUES(cloud.account.id),
+            Esql.data_stream_namespace_values = VALUES(data_stream.namespace),
+            Esql.first_seen = MIN(@timestamp),
+            Esql.last_seen = MAX(@timestamp),
+            Esql.total_calls = COUNT(*)
+          BY access_key
+        | WHERE access_key is not null and Esql.assume_count >= 1 AND
+        Esql.post_exploit_count >= 3
+
+        | EVAL aws.cloudtrail.user_identity.access_key_id = MV_FIRST(access_key)
+
+        | KEEP aws.cloudtrail.user_identity.access_key_id, Esql.*
 automation:
   safe:
     - Add recommendation as Sentinel incident comment.
@@ -92,8 +383,10 @@ automation:
     - Contain or disable the affected host/account.
     - Any change to production configuration.
 escalation_criteria:
-  - Use Alternate Authentication Material activity observed on a privileged account or critical system.
-  - Activity follows or precedes other suspicious behaviour in the same investigation.
+  - Use Alternate Authentication Material activity observed on a privileged
+    account or critical system.
+  - Activity follows or precedes other suspicious behaviour in the same
+    investigation.
   - Automated triage cannot confidently rule out malicious intent.
 false_positive_considerations:
   - Legitimate administrative or maintenance activity matching this pattern.

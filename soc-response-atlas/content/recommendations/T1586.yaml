@@ -1,6 +1,6 @@
 technique_id: T1586
 name: Compromise Accounts
-priority: medium
+priority: high
 status: draft
 version: 0.1.0
 last_reviewed: 2026-07-23
@@ -9,8 +9,15 @@ tactics:
   - Resource Development
 platforms:
   - PRE
-summary: Adversaries may compromise accounts with services that can be used during targeting. For operations incorporating social engineering, the utilization of an online persona may be important. Rather than creating and cultivating accounts (i.e. [Establish Accounts](https://attack.mitre.org/techniques/T1585)), adversaries may compromise existing accounts...
-soc_recommendation: "Investigate Compromise Accounts activity in the context of Resource Development: confirm scope, affected host/identity, and whether it matches expected administrative behaviour before deciding this is benign."
+summary: Adversaries may compromise accounts with services that can be used
+  during targeting. For operations incorporating social engineering, the
+  utilization of an online persona may be important. Rather than creating and
+  cultivating accounts (i.e. [Establish
+  Accounts](https://attack.mitre.org/techniques/T1585)), adversaries may
+  compromise existing accounts...
+soc_recommendation: "Investigate Compromise Accounts activity in the context of
+  Resource Development: confirm scope, affected host/identity, and whether it
+  matches expected administrative behaviour before deciding this is benign."
 d3fend_mappings:
   - id: D3-NTA
     name: Network Traffic Analysis
@@ -21,13 +28,30 @@ d3fend_mappings:
       - Defender for Endpoint
 investigation_steps:
   microsoft:
-    - Review Defender for Endpoint / Defender XDR alerts and timeline for the affected host or identity.
-    - Check Sentinel analytics rules and incidents correlated with this technique.
-    - Review Entra ID sign-in and audit logs if the technique involves an identity or cloud resource.
+    - Review Defender for Endpoint / Defender XDR alerts and timeline for the
+      affected host or identity.
+    - Check Sentinel analytics rules and incidents correlated with this
+      technique.
+    - Review Entra ID sign-in and audit logs if the technique involves an
+      identity or cloud resource.
   generic:
-    - Confirm whether the observed compromise accounts activity matches expected administrative or application behaviour.
-    - Identify the host, account, or resource where the activity occurred and its business criticality.
-    - Check for related alerts before and after this activity to reconstruct the broader intrusion timeline.
+    - Confirm whether the observed compromise accounts activity matches expected
+      administrative or application behaviour.
+    - Identify the host, account, or resource where the activity occurred and
+      its business criticality.
+    - Check for related alerts before and after this activity to reconstruct the
+      broader intrusion timeline.
+    - "Real detection reference: \"CYFIRMA - Brand Intelligence - Domain
+      Impersonation High Rule\" -- \"This analytics rule detects high-risk
+      domain impersonation activity, where newly registered or existing domains
+      closely resemble the legitimate brand name or organizational assets. These
+      suspicious domains may use typosquatting, homoglyphs, or brand keywords to
+      mislead users, steal credentials, or host phishing/malicious content. The
+      domains are identified through CYFIRMA's external threat intelligence
+      feeds and flagged due to potential misuse in impersonation, fraud, or
+      social engineering attacks targeting employees, customers, or partners.
+      Early detection of these domains enables proactive mitigation measures
+      such as domain takedown, DNS blocking, and awareness campaigns.\""
 evidence_to_collect:
   - Host or resource affected
   - Account or identity involved
@@ -41,7 +65,8 @@ response_actions:
     automation_safe: false
     approval_required: true
     tool: Defender for Endpoint / Entra ID
-    notes: Requires approval -- confirm malicious intent before isolating a host or disabling an account.
+    notes: Requires approval -- confirm malicious intent before isolating a host or
+      disabling an account.
   - name: Collect and preserve evidence
     category: Investigation
     risk: Low
@@ -51,12 +76,131 @@ response_actions:
     notes: Safe -- read-only evidence collection.
 queries:
   kql:
-    - name: Starting point for T1586
-      description: Generic starting query -- tune to the specific data source relevant to this technique.
+    - name: 10bdf525-5b89-4a25-933a-e63e73b915f1 — CYFIRMA - Brand Intelligence -
+        Domain Impersonation High Rule
+      description: "\"This analytics rule detects high-risk domain impersonation
+        activity, where newly registered or existing domains closely resemble
+        the legitimate brand name or organizational assets. These suspicious
+        domains may use typosquatting, homoglyphs, or brand keywords to mislead
+        users, steal credentials, or host phishing/malicious content. The
+        domains are identified through CYFIRMA's external threat intelligence
+        feeds and flagged due to potential misuse in impersonation, fraud, or
+        social engineering attacks targeting employees, customers, or partners.
+        Early detection of these domains enables proactive mitigation measures
+        such as domain takedown, DNS blocking, and awareness campaigns.\"
+        (Source: Microsoft's official Azure-Sentinel Detections (MIT licensed),
+        mapped via sub-technique T1586.002.)"
+      query: >-
+        // High severity-  Brand Intelligence - Domain Impersonation
+
+        let timeFrame = 5m;
+
+        CyfirmaBIDomainITAssetAlerts_CL
+
+        | where severity == 'Critical' and TimeGenerated between (ago(timeFrame)
+        .. now())
+
+        | extend
+            Description=description,
+            FirstSeen=first_seen,
+            LastSeen=last_seen,
+            RiskScore=risk_score,
+            AlertUID=alert_uid,
+            UID=uid,
+            Domain=domain,
+            DRDomain=dr_domain,
+            DRSubDomain=dr_sub_domain,
+            DomainSquat=signature,
+            HostProvider=host_provider,
+            RegisteredDate=registered_date,
+            CreatedDate=created_date,
+            ThreatActor=suspected_threat_actor,
+            ProviderName='CYFIRMA',
+            ProductName='DeCYFIR/DeTCT'
+        | project
+            TimeGenerated,
+            Description,
+            RiskScore,
+            FirstSeen,
+            LastSeen,
+            AlertUID,
+            UID,
+            Domain,
+            DRDomain,
+            DRSubDomain,
+            DomainSquat,
+            HostProvider,
+            RegisteredDate,
+            CreatedDate,
+            ThreatActor,
+            ProductName,
+            ProviderName
+    - name: deb45e6d-892f-40bf-9118-e2a6f26b788d — ZeroFox Alerts - High Severity
+        Alerts
+      description: "Detects high severity alerts from ZeroFox' (Source: Microsoft's
+        official Azure-Sentinel Detections (MIT licensed).)"
       query: |-
-        DeviceEvents
-        | where TimeGenerated > ago(24h)
-        | where ActionType has "<tune to T1586>"
+        ZeroFoxAlertPoller_CL
+        | where Severity in (5)
+    - name: 8f97ddbe-ab66-4f6c-b675-73b5eeb07259 — CYFIRMA - Brand Intelligence -
+        Domain Impersonation Medium Rule
+      description: "\"This analytics rule detects high-risk domain impersonation
+        activity, where newly registered or existing domains closely resemble
+        the legitimate brand name or organizational assets. These suspicious
+        domains may use typosquatting, homoglyphs, or brand keywords to mislead
+        users, steal credentials, or host phishing/malicious content. The
+        domains are identified through CYFIRMA's external threat intelligence
+        feeds and flagged due to potential misuse in impersonation, fraud, or
+        social engineering attacks targeting employees, customers, or partners.
+        Early detection of these domains enables proactive mitigation measures
+        such as domain takedown, DNS blocking, and awareness campaigns.\"
+        (Source: Microsoft's official Azure-Sentinel Detections (MIT licensed),
+        mapped via sub-technique T1586.002.)"
+      query: >-
+        // Medium severity Brand Intelligence - Domain Impersonation
+
+        let timeFrame = 5m;
+
+        CyfirmaBIDomainITAssetAlerts_CL
+
+        | where severity == 'High' and TimeGenerated between (ago(timeFrame) ..
+        now())
+
+        | extend
+            Description=description,
+            FirstSeen=first_seen,
+            LastSeen=last_seen,
+            RiskScore=risk_score,
+            AlertUID=alert_uid,
+            UID=uid,
+            Domain=domain,
+            DRDomain=dr_domain,
+            DRSubDomain=dr_sub_domain,
+            DomainSquat=signature,
+            HostProvider=host_provider,
+            RegisteredDate=registered_date,
+            CreatedDate=created_date,
+            ThreatActor=suspected_threat_actor,
+            ProviderName='CYFIRMA',
+            ProductName='DeCYFIR/DeTCT'
+        | project
+            TimeGenerated,
+            Description,
+            RiskScore,
+            FirstSeen,
+            LastSeen,
+            AlertUID,
+            UID,
+            Domain,
+            DRDomain,
+            DRSubDomain,
+            DomainSquat,
+            HostProvider,
+            RegisteredDate,
+            CreatedDate,
+            ThreatActor,
+            ProductName,
+            ProviderName
   spl: []
   esql: []
 automation:
@@ -68,8 +212,10 @@ automation:
     - Contain or disable the affected host/account.
     - Any change to production configuration.
 escalation_criteria:
-  - Compromise Accounts activity observed on a privileged account or critical system.
-  - Activity follows or precedes other suspicious behaviour in the same investigation.
+  - Compromise Accounts activity observed on a privileged account or critical
+    system.
+  - Activity follows or precedes other suspicious behaviour in the same
+    investigation.
   - Automated triage cannot confidently rule out malicious intent.
 false_positive_considerations:
   - Legitimate administrative or maintenance activity matching this pattern.

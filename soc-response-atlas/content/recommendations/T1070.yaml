@@ -1,6 +1,6 @@
 technique_id: T1070
 name: Indicator Removal
-priority: medium
+priority: high
 status: draft
 version: 0.1.0
 last_reviewed: 2026-07-23
@@ -15,43 +15,63 @@ platforms:
   - Network Devices
   - Office Suite
   - Windows
-summary: Adversaries may selectively delete or modify artifacts generated to reduce indications of their presence and blend in with legitimate activity. Rather than broadly removing evidence, adversaries may target specific artifacts that appear anomalous or are likely to draw scrutiny, while leaving sufficient data intact to maintain the appearance of normal system behavior...
-soc_recommendation: "Investigate Indicator Removal activity in the context of Stealth: confirm scope, affected host/identity, and whether it matches expected administrative behaviour before deciding this is benign."
+summary: Adversaries may selectively delete or modify artifacts generated to
+  reduce indications of their presence and blend in with legitimate activity.
+  Rather than broadly removing evidence, adversaries may target specific
+  artifacts that appear anomalous or are likely to draw scrutiny, while leaving
+  sufficient data intact to maintain the appearance of normal system behavior...
+soc_recommendation: "Investigate Indicator Removal activity in the context of
+  Stealth: confirm scope, affected host/identity, and whether it matches
+  expected administrative behaviour before deciding this is benign."
 d3fend_mappings:
   - id: D3-AEM
     name: Application Exception Monitoring
     relationship: detect
-    practical_action: Monitor for Application Exception Monitoring indicators relevant to this technique.
+    practical_action: Monitor for Application Exception Monitoring indicators
+      relevant to this technique.
     tooling:
       - Defender for Endpoint
   - id: D3-FE
     name: File Encryption
     relationship: harden
-    practical_action: Apply File Encryption to reduce this technique's viability before an incident occurs.
+    practical_action: Apply File Encryption to reduce this technique's viability
+      before an incident occurs.
     tooling:
       - Defender for Endpoint
   - id: D3-FEV
     name: File Eviction
     relationship: evict
-    practical_action: Use File Eviction to remove the adversary's foothold once this technique is confirmed.
+    practical_action: Use File Eviction to remove the adversary's foothold once this
+      technique is confirmed.
     tooling:
       - Defender for Endpoint
   - id: D3-NRAM
     name: Network Resource Access Mediation
     relationship: isolate
-    practical_action: Apply Network Resource Access Mediation to contain the blast radius once this technique is observed.
+    practical_action: Apply Network Resource Access Mediation to contain the blast
+      radius once this technique is observed.
     tooling:
       - Sentinel
       - Defender for Endpoint
 investigation_steps:
   microsoft:
-    - Review Defender for Endpoint / Defender XDR alerts and timeline for the affected host or identity.
-    - Check Sentinel analytics rules and incidents correlated with this technique.
-    - Review Entra ID sign-in and audit logs if the technique involves an identity or cloud resource.
+    - Review Defender for Endpoint / Defender XDR alerts and timeline for the
+      affected host or identity.
+    - Check Sentinel analytics rules and incidents correlated with this
+      technique.
+    - Review Entra ID sign-in and audit logs if the technique involves an
+      identity or cloud resource.
   generic:
-    - Confirm whether the observed indicator removal activity matches expected administrative or application behaviour.
-    - Identify the host, account, or resource where the activity occurred and its business criticality.
-    - Check for related alerts before and after this activity to reconstruct the broader intrusion timeline.
+    - Confirm whether the observed indicator removal activity matches expected
+      administrative or application behaviour.
+    - Identify the host, account, or resource where the activity occurred and
+      its business criticality.
+    - Check for related alerts before and after this activity to reconstruct the
+      broader intrusion timeline.
+    - 'Real detection reference: "Windows Event Log Cleared" -- Flags the
+      Security (Event 1102) or System (Event 104) log being cleared. Legitimate
+      log clearing is extremely rare - attackers clear logs after compromise to
+      destroy evidence.'
 evidence_to_collect:
   - Host or resource affected
   - Account or identity involved
@@ -65,7 +85,8 @@ response_actions:
     automation_safe: false
     approval_required: true
     tool: Defender for Endpoint / Entra ID
-    notes: Requires approval -- confirm malicious intent before isolating a host or disabling an account.
+    notes: Requires approval -- confirm malicious intent before isolating a host or
+      disabling an account.
   - name: Collect and preserve evidence
     category: Investigation
     risk: Low
@@ -75,14 +96,168 @@ response_actions:
     notes: Safe -- read-only evidence collection.
 queries:
   kql:
-    - name: Starting point for T1070
-      description: Generic starting query -- tune to the specific data source relevant to this technique.
+    - name: GEN-DE-002 — Windows Event Log Cleared
+      description: "Flags the Security (Event 1102) or System (Event 104) log being
+        cleared. Legitimate log clearing is extremely rare - attackers clear
+        logs after compromise to destroy evidence. (Source: Bell Integration
+        baseline detection library, mapped via sub-technique T1070.001.)"
       query: |-
-        DeviceEvents
-        | where TimeGenerated > ago(24h)
-        | where ActionType has "<tune to T1070>"
+        SecurityEvent
+        | where TimeGenerated >= ago(5m)
+        | where EventID in (1102, 104)
+        | project TimeGenerated, Computer, Account, Activity, EventID
+        | extend timestamp = TimeGenerated,
+                 HostCustomEntity = Computer,
+                 AccountCustomEntity = Account
+        | order by TimeGenerated desc
+    - name: 30206b45-75d2-4c6a-87c5-f0861c1f2870 — CYFIRMA - Attack Surface -
+        Configuration High Rule
+      description: "This alert is generated when CYFIRMA detects a critical
+        misconfiguration in a public-facing asset or service. Such
+        misconfigurations may include exposed admin interfaces, default
+        credentials, open directory listings, or insecure protocols, which
+        significantly increase the attack surface.\" (Source: Microsoft's
+        official Azure-Sentinel Detections (MIT licensed).)"
+      query: >-
+        // High Severity - Attack Surface - Misconfiguration Detected
+
+        let timeFrame = 5m;
+
+        CyfirmaASConfigurationAlerts_CL
+
+        | where severity == 'Critical' and TimeGenerated between (ago(timeFrame)
+        .. now())
+
+        | extend
+            Description=description,
+            FirstSeen=first_seen,
+            LastSeen=last_seen,
+            RiskScore=risk_score,
+            Domain=sub_domain,
+            TopDomain=top_domain,
+            NetworkIP=ip,
+            AlertUID=alert_uid,
+            UID=uid,
+            Softwares=software,
+            WebAppFirewall=web_app_firewall,
+            ClickJackingDefence=click_jacking_defence,
+            ContentSecurityPolicy=content_security_policy,
+            CookieXssProtection=cookie_xss_protection,
+            DataInjectionDefence=data_injection_defence,
+            DomainStatus=domain_status,
+            MissingEPPCodes=missing_epp_codes,
+            SecureCookie=secure_cookie,
+            SetCookieHttpsOnly=set_cookie_https_only,
+            XFrameOptions=x_frame_options,
+            X_XssProtection=x_xss_protection,
+            ProviderName='CYFIRMA',
+            ProductName='DeCYFIR/DeTCT'
+        | project
+            TimeGenerated,
+            Description,
+            Domain,
+            TopDomain,
+            RiskScore,
+            FirstSeen,
+            LastSeen,
+            NetworkIP,
+            AlertUID,
+            UID,
+            Softwares,
+            WebAppFirewall,
+            ClickJackingDefence,
+            ContentSecurityPolicy,
+            CookieXssProtection,
+            DataInjectionDefence,
+            DomainStatus,
+            MissingEPPCodes,
+            SecureCookie,
+            SetCookieHttpsOnly,
+            XFrameOptions,
+            X_XssProtection,
+            ProviderName,
+            ProductName
+    - name: 6d70a26a-c119-45b7-b4c6-44ac4fd1bcb7 — McAfee ePO - Threat was not blocked
+      description: "Detects when a threat was not blocked on a host.' (Source:
+        Microsoft's official Azure-Sentinel Detections (MIT licensed).)"
+      query: |-
+        McAfeeEPOEvent
+        | where ThreatActionTaken in~ ('none', 'IDS_ACTION_WOULD_BLOCK')
+        | extend IPCustomEntity = DvcIpAddr
   spl: []
-  esql: []
+  esql:
+    - name: 0ef5d3eb-67ef-43ab-93b7-305cfa5a21f6 — Sensitive Audit Policy Sub-Category
+        Disabled
+      description: "(ESQL) Identifies attempts to disable auditing for some security
+        sensitive audit policy sub-categories. This is often done by attackers
+        in an attempt to evade detection and forensics on a system. (Source:
+        Elastic's official detection-rules repository (Elastic License v2).)"
+      query: >-
+        from logs-windows.forwarded*, logs-system.security* metadata _id,
+        _version, _index
+
+        | where host.os.type == "windows" and event.code == "4719" and
+          winlog.event_data.AuditPolicyChangesDescription in ("Success removed", "Success Added") and
+          winlog.event_data.SubCategory in (
+            "Logon",
+            "Audit Policy Change",
+            "Process Creation",
+            "Other System Events",
+            "Security Group Management",
+            "User Account Management"
+          )
+        | eval Esql.time_window = DATE_TRUNC(5m, @timestamp)
+
+
+        // Aggregate policy changes within each 5m window per host and
+        sub-category,
+
+        // then keep only removals that were not re-enabled in the same window
+
+        | inline stats
+            Esql.winlog_AuditPolicyChangesDescription_values = VALUES(winlog.event_data.AuditPolicyChangesDescription)
+          by host.id, winlog.event_data.SubCategory, Esql.time_window
+        | where winlog.event_data.AuditPolicyChangesDescription == "Success
+        removed" and not
+        MV_CONTAINS(Esql.winlog_AuditPolicyChangesDescription_values, "Success
+        Added")
+
+
+        // Wait 5m for a potential "Success Added" to arrive before alerting
+
+        | where @timestamp < NOW() - 5m
+
+        | keep *
+    - name: cebabc1e-1145-4e39-b04b-34d621ee1e2c — Shell Command-Line History Deletion
+        Detected via Defend for Containers
+      description: "(EQL) This rule detects the deletion of shell command-line history
+        files inside a container. The shell command-line history files are used
+        to store the command-line history for the shell. Adversaries may delete
+        these files to cover their tracks or evade detection. (Source: Elastic's
+        official detection-rules repository (Elastic License v2).)"
+      query: >-
+        any where host.os.type == "linux" and event.category in ("file",
+        "process") and process.interactive == true and container.id like "?*"
+        and (
+          (event.category == "file" and event.type == "deletion" and file.name in (".bash_history", ".sh_history",  ".zsh_history")) or
+          (event.category == "process" and event.type == "start" and event.action == "exec" and (
+            (
+              (
+                process.args in (
+                  "rm", "/bin/rm", "/usr/bin/rm", "/usr/local/bin/rm",
+                  "echo", "/bin/echo", "/usr/bin/echo", "/usr/local/bin/echo"
+                ) or
+                (process.args in ("ln", "/bin/ln", "/usr/bin/ln", "/usr/local/bin/ln") and process.args == "-sf" and process.args == "/dev/null") or
+                (process.args in ("truncate", "/bin/truncate", "/usr/bin/truncate", "/usr/local/bin/truncate") and process.args == "-s0")
+              ) and process.args like ("*.bash_history*", "*.sh_history*", "*.zsh_history*")
+            ) or
+            (process.name == "history" and process.args == "-c") or
+            (process.args == "export" and process.args in ("HISTFILE=/dev/null", "HISTFILESIZE=0")) or
+            (process.args == "unset" and process.args == "HISTFILE") or
+            (process.args == "set" and process.args == "history" and process.args == "+o")
+          )
+         )
+        )
 automation:
   safe:
     - Add recommendation as Sentinel incident comment.
@@ -92,8 +267,10 @@ automation:
     - Contain or disable the affected host/account.
     - Any change to production configuration.
 escalation_criteria:
-  - Indicator Removal activity observed on a privileged account or critical system.
-  - Activity follows or precedes other suspicious behaviour in the same investigation.
+  - Indicator Removal activity observed on a privileged account or critical
+    system.
+  - Activity follows or precedes other suspicious behaviour in the same
+    investigation.
   - Automated triage cannot confidently rule out malicious intent.
 false_positive_considerations:
   - Legitimate administrative or maintenance activity matching this pattern.

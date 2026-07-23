@@ -14,8 +14,16 @@ platforms:
   - macOS
   - Network Devices
   - Windows
-summary: Adversaries may attempt to get a listing of network connections to or from the compromised system they are currently accessing or from remote systems by querying for information over the network. An adversary who gains access to a system that is part of a cloud-based environment may map out Virtual Private Clouds or Virtual Networks in order to determine what systems and services are connected...
-soc_recommendation: "Investigate System Network Connections Discovery activity in the context of Discovery: confirm scope, affected host/identity, and whether it matches expected administrative behaviour before deciding this is benign."
+summary: Adversaries may attempt to get a listing of network connections to or
+  from the compromised system they are currently accessing or from remote
+  systems by querying for information over the network. An adversary who gains
+  access to a system that is part of a cloud-based environment may map out
+  Virtual Private Clouds or Virtual Networks in order to determine what systems
+  and services are connected...
+soc_recommendation: "Investigate System Network Connections Discovery activity
+  in the context of Discovery: confirm scope, affected host/identity, and
+  whether it matches expected administrative behaviour before deciding this is
+  benign."
 d3fend_mappings:
   - id: D3-SCA
     name: System Call Analysis
@@ -26,18 +34,29 @@ d3fend_mappings:
   - id: D3-SCF
     name: System Call Filtering
     relationship: isolate
-    practical_action: Apply System Call Filtering to contain the blast radius once this technique is observed.
+    practical_action: Apply System Call Filtering to contain the blast radius once
+      this technique is observed.
     tooling:
       - Defender for Endpoint
 investigation_steps:
   microsoft:
-    - Review Defender for Endpoint / Defender XDR alerts and timeline for the affected host or identity.
-    - Check Sentinel analytics rules and incidents correlated with this technique.
-    - Review Entra ID sign-in and audit logs if the technique involves an identity or cloud resource.
+    - Review Defender for Endpoint / Defender XDR alerts and timeline for the
+      affected host or identity.
+    - Check Sentinel analytics rules and incidents correlated with this
+      technique.
+    - Review Entra ID sign-in and audit logs if the technique involves an
+      identity or cloud resource.
   generic:
-    - Confirm whether the observed system network connections discovery activity matches expected administrative or application behaviour.
-    - Identify the host, account, or resource where the activity occurred and its business criticality.
-    - Check for related alerts before and after this activity to reconstruct the broader intrusion timeline.
+    - Confirm whether the observed system network connections discovery activity
+      matches expected administrative or application behaviour.
+    - Identify the host, account, or resource where the activity occurred and
+      its business criticality.
+    - Check for related alerts before and after this activity to reconstruct the
+      broader intrusion timeline.
+    - "Real detection reference: \"Powershell Empire Cmdlets Executed in Command
+      Line\" -- This query identifies use of PowerShell Empire's cmdlets within
+      the command line data of the PowerShell process, indicating potential use
+      of the post-exploitation tool.'"
 evidence_to_collect:
   - Host or resource affected
   - Account or identity involved
@@ -51,7 +70,8 @@ response_actions:
     automation_safe: false
     approval_required: true
     tool: Defender for Endpoint / Entra ID
-    notes: Requires approval -- confirm malicious intent before isolating a host or disabling an account.
+    notes: Requires approval -- confirm malicious intent before isolating a host or
+      disabling an account.
   - name: Collect and preserve evidence
     category: Investigation
     risk: Low
@@ -61,14 +81,109 @@ response_actions:
     notes: Safe -- read-only evidence collection.
 queries:
   kql:
-    - name: Starting point for T1049
-      description: Generic starting query -- tune to the specific data source relevant to this technique.
+    - name: ef88eb96-861c-43a0-ab16-f3835a97c928 — Powershell Empire Cmdlets Executed
+        in Command Line
+      description: "This query identifies use of PowerShell Empire's cmdlets within
+        the command line data of the PowerShell process, indicating potential
+        use of the post-exploitation tool.' (Source: Microsoft's official
+        Azure-Sentinel Detections (MIT licensed).)"
       query: |-
-        DeviceEvents
-        | where TimeGenerated > ago(24h)
-        | where ActionType has "<tune to T1049>"
+        let regexEmpire = tostring(toscalar(externaldata(cmdlets:string)[@"https://raw.githubusercontent.com/Azure/Azure-Sentinel/master/Sample%20Data/Feeds/EmpireCommandString.txt"] with (format="txt")));
+        (union isfuzzy=true
+         (SecurityEvent
+        | where EventID == 4688
+        //consider filtering on filename if perf issues occur
+        //where FileName in~ ("powershell.exe","powershell_ise.exe","pwsh.exe")
+        | where not(ParentProcessName has_any ('gc_worker.exe', 'gc_service.exe'))
+        | where CommandLine has "-encodedCommand"
+        | parse kind=regex flags=i CommandLine with * "-EncodedCommand " encodedCommand
+        | extend encodedCommand = iff(encodedCommand has " ", tostring(split(encodedCommand, " ")[0]), encodedCommand)
+        // Note: currently the base64_decode_tostring function is limited to supporting UTF8
+        | extend decodedCommand = translate('\0','', base64_decode_tostring(substring(encodedCommand, 0, strlen(encodedCommand) -  (strlen(encodedCommand) %8)))), encodedCommand, CommandLine , strlen(encodedCommand)
+        | extend EfectiveCommand = iff(isnotempty(encodedCommand), decodedCommand, CommandLine)
+        | where EfectiveCommand matches regex regexEmpire
+        | project timestamp = TimeGenerated, Computer, SubjectUserName, SubjectDomainName, FileName = Process, EfectiveCommand, decodedCommand, encodedCommand, CommandLine, ParentProcessName
+        | extend HostName = split(Computer, '.', 0)[0], DnsDomain = strcat_array(array_slice(split(Computer, '.'), 1, -1), '.')
+        ),
+        (WindowsEvent
+        | where EventID == 4688
+        | where EventData has_any ("-encodedCommand", "powershell.exe","powershell_ise.exe","pwsh.exe")
+        | where not(EventData has_any ('gc_worker.exe', 'gc_service.exe'))
+        //consider filtering on filename if perf issues occur
+        //extend NewProcessName = tostring(EventData.NewProcessName)
+        //extend Process=tostring(split(NewProcessName, '\\')[-1])
+        //FileName = Process
+        //where FileName in~ ("powershell.exe","powershell_ise.exe","pwsh.exe")
+        | extend ParentProcessName = tostring(EventData.ParentProcessName)
+        | where not(ParentProcessName has_any ('gc_worker.exe', 'gc_service.exe'))
+        | extend CommandLine = tostring(EventData.CommandLine)
+        | where CommandLine has "-encodedCommand"
+        | parse kind=regex flags=i CommandLine with * "-EncodedCommand " encodedCommand
+        | extend encodedCommand = iff(encodedCommand has " ", tostring(split(encodedCommand, " ")[0]), encodedCommand)
+        // Note: currently the base64_decode_tostring function is limited to supporting UTF8
+        | extend decodedCommand = translate('\0','', base64_decode_tostring(substring(encodedCommand, 0, strlen(encodedCommand) -  (strlen(encodedCommand) %8)))), encodedCommand, CommandLine , strlen(encodedCommand)
+        | extend EfectiveCommand = iff(isnotempty(encodedCommand), decodedCommand, CommandLine)
+        | where EfectiveCommand matches regex regexEmpire
+        | extend SubjectUserName = tostring(EventData.SubjectUserName)
+        | extend SubjectDomainName = tostring(EventData.SubjectDomainName)
+        | extend NewProcessName = tostring(EventData.NewProcessName)
+        | extend Process=tostring(split(NewProcessName, '\\')[-1])
+        | project timestamp = TimeGenerated, Computer, SubjectUserName, SubjectDomainName, FileName = Process, EfectiveCommand, decodedCommand, encodedCommand, CommandLine, ParentProcessName
+        | extend HostName = split(Computer, '.', 0)[0], DnsDomain = strcat_array(array_slice(split(Computer, '.'), 1, -1), '.')
+        ))
   spl: []
-  esql: []
+  esql:
+    - name: 730ed57d-ae0f-444f-af50-78708b57edd5 — Suspicious JetBrains TeamCity Child
+        Process
+      description: "(EQL) Identifies suspicious processes being spawned by the
+        JetBrain TeamCity process. This activity could be related to JetBrains
+        remote code execution vulnerabilities. (Source: Elastic's official
+        detection-rules repository (Elastic License v2).)"
+      query: >-
+        process where host.os.type == "windows" and event.type == "start" and
+          process.parent.executable :
+                         ("?:\\TeamCity\\jre\\bin\\java.exe",
+                          "?:\\Program Files\\TeamCity\\jre\\bin\\java.exe",
+                          "?:\\Program Files (x86)\\TeamCity\\jre\\bin\\java.exe",
+                          "?:\\TeamCity\\BuildAgent\\jre\\bin\\java.exe") and
+          process.name : ("cmd.exe", "powershell.exe", "msiexec.exe", "certutil.exe", "bitsadmin.exe", "wmic.exe", "curl.exe", "ssh.exe",
+                           "rundll32.exe", "regsvr32.exe", "mshta.exe", "certreq.exe", "net.exe", "nltest.exe", "whoami.exe", "hostname.exe",
+                           "tasklist.exe", "arp.exe", "nbtstat.exe", "netstat.exe", "reg.exe", "tasklist.exe", "Microsoft.Workflow.Compiler.exe",
+                           "arp.exe", "atbroker.exe", "bginfo.exe", "bitsadmin.exe", "cdb.exe", "cmstp.exe", "control.exe", "cscript.exe", "csi.exe",
+                           "dnx.exe", "dsget.exe", "dsquery.exe", "forfiles.exe", "fsi.exe", "ftp.exe", "gpresult.exe", "ieexec.exe", "iexpress.exe",
+                           "installutil.exe", "ipconfig.exe","msxsl.exe", "netsh.exe", "odbcconf.exe", "ping.exe", "pwsh.exe", "qprocess.exe",
+                           "quser.exe", "qwinsta.exe", "rcsi.exe", "regasm.exe", "regsvcs.exe", "regsvr32.exe", "sc.exe", "schtasks.exe",
+                           "systeminfo.exe", "tracert.exe", "wmic.exe", "wscript.exe","xwizard.exe", "explorer.exe", "msdt.exe") and
+         not (process.name : "powershell.exe" and process.args : "-ExecutionPolicy" and process.args : "?:\\TeamCity\\buildAgent\\work\\*.ps1") and
+         not (process.name : "cmd.exe" and process.args : "dir" and process.args : "/-c")
+    - name: a624863f-a70d-417f-a7d2-7a404638d47f — Suspicious MS Office Child Process
+      description: "(EQL) Identifies suspicious child processes of frequently targeted
+        Microsoft Office applications (Word, PowerPoint, Excel). These child
+        processes are often launched during exploitation of Office applications
+        or from documents with malicious macros. (Source: Elastic's official
+        detection-rules repository (Elastic License v2).)"
+      query: >-
+        process where host.os.type == "windows" and event.type == "start" and
+          process.parent.name : (
+              "eqnedt32.exe", "excel.exe", "fltldr.exe", "msaccess.exe",
+              "mspub.exe", "powerpnt.exe", "winword.exe", "outlook.exe"
+          ) and
+          process.name : (
+              "Microsoft.Workflow.Compiler.exe", "arp.exe", "atbroker.exe", "bginfo.exe", "bitsadmin.exe", "cdb.exe",
+              "certutil.exe", "cmd.exe", "cmstp.exe", "control.exe", "cscript.exe", "csi.exe", "dnx.exe", "dsget.exe",
+              "dsquery.exe", "forfiles.exe", "fsi.exe", "ftp.exe", "gpresult.exe", "hostname.exe", "ieexec.exe", "iexpress.exe",
+              "installutil.exe", "ipconfig.exe", "mshta.exe", "msxsl.exe", "nbtstat.exe", "net.exe", "net1.exe", "netsh.exe",
+              "netstat.exe", "nltest.exe", "odbcconf.exe", "ping.exe", "powershell.exe", "pwsh.exe", "qprocess.exe",
+              "quser.exe", "qwinsta.exe", "rcsi.exe", "reg.exe", "regasm.exe", "regsvcs.exe", "regsvr32.exe", "sc.exe",
+              "schtasks.exe", "systeminfo.exe", "tasklist.exe", "tracert.exe", "whoami.exe", "wmic.exe", "wscript.exe",
+              "xwizard.exe", "explorer.exe", "rundll32.exe", "hh.exe", "msdt.exe"
+          ) and
+          not (
+            process.parent.name : "outlook.exe" and
+            process.name : "rundll32.exe" and
+            process.args : "shell32.dll,Control_RunDLL" and
+            process.args : "srchadmin.dll"
+          )
 automation:
   safe:
     - Add recommendation as Sentinel incident comment.
@@ -78,8 +193,10 @@ automation:
     - Contain or disable the affected host/account.
     - Any change to production configuration.
 escalation_criteria:
-  - System Network Connections Discovery activity observed on a privileged account or critical system.
-  - Activity follows or precedes other suspicious behaviour in the same investigation.
+  - System Network Connections Discovery activity observed on a privileged
+    account or critical system.
+  - Activity follows or precedes other suspicious behaviour in the same
+    investigation.
   - Automated triage cannot confidently rule out malicious intent.
 false_positive_considerations:
   - Legitimate administrative or maintenance activity matching this pattern.

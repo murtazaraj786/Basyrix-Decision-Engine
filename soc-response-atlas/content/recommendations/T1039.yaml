@@ -1,6 +1,6 @@
 technique_id: T1039
 name: Data from Network Shared Drive
-priority: medium
+priority: high
 status: draft
 version: 0.1.0
 last_reviewed: 2026-07-23
@@ -11,32 +11,52 @@ platforms:
   - Linux
   - macOS
   - Windows
-summary: Adversaries may search network shares on computers they have compromised to find files of interest. Sensitive data can be collected from remote systems via shared network drives (host shared directory, network file server, etc.) that are accessible from the current system prior to Exfiltration. Interactive command shells may be in use, and common functionality within [cmd](https://attack.mitre.org/software/S0106) may be used to gather information.
-soc_recommendation: "Investigate Data from Network Shared Drive activity in the context of Collection: confirm scope, affected host/identity, and whether it matches expected administrative behaviour before deciding this is benign."
+summary: Adversaries may search network shares on computers they have
+  compromised to find files of interest. Sensitive data can be collected from
+  remote systems via shared network drives (host shared directory, network file
+  server, etc.) that are accessible from the current system prior to
+  Exfiltration. Interactive command shells may be in use, and common
+  functionality within [cmd](https://attack.mitre.org/software/S0106) may be
+  used to gather information.
+soc_recommendation: "Investigate Data from Network Shared Drive activity in the
+  context of Collection: confirm scope, affected host/identity, and whether it
+  matches expected administrative behaviour before deciding this is benign."
 d3fend_mappings:
   - id: D3-NRAM
     name: Network Resource Access Mediation
     relationship: isolate
-    practical_action: Apply Network Resource Access Mediation to contain the blast radius once this technique is observed.
+    practical_action: Apply Network Resource Access Mediation to contain the blast
+      radius once this technique is observed.
     tooling:
       - Sentinel
       - Defender for Endpoint
   - id: D3-DNR
     name: Decoy Network Resource
     relationship: deceive
-    practical_action: Deploy Decoy Network Resource to detect and mislead an adversary attempting this technique.
+    practical_action: Deploy Decoy Network Resource to detect and mislead an
+      adversary attempting this technique.
     tooling:
       - Sentinel
       - Defender for Endpoint
 investigation_steps:
   microsoft:
-    - Review Defender for Endpoint / Defender XDR alerts and timeline for the affected host or identity.
-    - Check Sentinel analytics rules and incidents correlated with this technique.
-    - Review Entra ID sign-in and audit logs if the technique involves an identity or cloud resource.
+    - Review Defender for Endpoint / Defender XDR alerts and timeline for the
+      affected host or identity.
+    - Check Sentinel analytics rules and incidents correlated with this
+      technique.
+    - Review Entra ID sign-in and audit logs if the technique involves an
+      identity or cloud resource.
   generic:
-    - Confirm whether the observed data from network shared drive activity matches expected administrative or application behaviour.
-    - Identify the host, account, or resource where the activity occurred and its business criticality.
-    - Check for related alerts before and after this activity to reconstruct the broader intrusion timeline.
+    - Confirm whether the observed data from network shared drive activity
+      matches expected administrative or application behaviour.
+    - Identify the host, account, or resource where the activity occurred and
+      its business criticality.
+    - Check for related alerts before and after this activity to reconstruct the
+      broader intrusion timeline.
+    - 'Real detection reference: "SharePoint External Sharing Link Surge" --
+      Replaces the duplicate mass-download logic with a distinct collection
+      signal: users rapidly creating anonymous or external sharing links across
+      SharePoint/OneDrive.'
 evidence_to_collect:
   - Host or resource affected
   - Account or identity involved
@@ -50,7 +70,8 @@ response_actions:
     automation_safe: false
     approval_required: true
     tool: Defender for Endpoint / Entra ID
-    notes: Requires approval -- confirm malicious intent before isolating a host or disabling an account.
+    notes: Requires approval -- confirm malicious intent before isolating a host or
+      disabling an account.
   - name: Collect and preserve evidence
     category: Investigation
     risk: Low
@@ -60,14 +81,269 @@ response_actions:
     notes: Safe -- read-only evidence collection.
 queries:
   kql:
-    - name: Starting point for T1039
-      description: Generic starting query -- tune to the specific data source relevant to this technique.
-      query: |-
-        DeviceEvents
-        | where TimeGenerated > ago(24h)
-        | where ActionType has "<tune to T1039>"
+    - name: GEN-CO-001 — SharePoint External Sharing Link Surge
+      description: "Replaces the duplicate mass-download logic with a distinct
+        collection signal: users rapidly creating anonymous or external sharing
+        links across SharePoint/OneDrive. (Source: Bell Integration baseline
+        detection library.)"
+      query: >-
+        let lookback = 1d;
+
+        let shareThreshold = 10;
+
+        let officeActivitySource =
+            union isfuzzy=true OfficeActivity,
+            (datatable(TimeGenerated:datetime, OfficeWorkload:string, Operation:string, UserId:string, ClientIP:string, Site_Url:string, SourceFileName:string, ObjectId:string, UserAgent:string, TargetUserOrGroupType:string, TargetUserOrGroupName:string)[]);
+        officeActivitySource
+
+        | where TimeGenerated >= ago(lookback)
+
+        | where OfficeWorkload in~ ("SharePoint", "OneDrive")
+
+        | where Operation in~ ("AnonymousLinkCreated", "SharingSet",
+        "SecureLinkCreated", "AddedToSecureLink", "CompanyLinkCreated")
+
+        | extend UserPrincipalName = tolower(tostring(UserId)),
+                 TargetType = tostring(column_ifexists("TargetUserOrGroupType", "")),
+                 TargetName = tostring(column_ifexists("TargetUserOrGroupName", ""))
+        | where isnotempty(UserPrincipalName)
+
+        | summarize
+            StartTime = min(TimeGenerated),
+            EndTime = max(TimeGenerated),
+            ShareActionCount = count(),
+            UniqueObjects = dcount(ObjectId),
+            Sites = make_set(Site_Url, 50),
+            SharedObjects = make_set(ObjectId, 50),
+            TargetTypes = make_set(TargetType, 20),
+            TargetNames = make_set(TargetName, 20),
+            SourceIPs = make_set(ClientIP, 20),
+            UserAgents = make_set(UserAgent, 10)
+            by UserPrincipalName
+        | where ShareActionCount >= shareThreshold or UniqueObjects >=
+        shareThreshold
+
+        | extend AccountName = tostring(split(UserPrincipalName, "@")[0]),
+                 UPNSuffix = tostring(split(UserPrincipalName, "@")[1])
+        | project StartTime, EndTime, UserPrincipalName, AccountName, UPNSuffix,
+                  ShareActionCount, UniqueObjects, Sites, SharedObjects, TargetTypes, TargetNames, SourceIPs, UserAgents
+        | extend TimeGenerated = EndTime,
+                 timestamp = EndTime,
+                 AccountCustomEntity = UserPrincipalName
+        | order by ShareActionCount desc, UniqueObjects desc
+    - name: aba0b08c-aace-40c5-a21d-39153023dcaa — Excessive share permissions
+      description: "The query searches for event 5143, which is triggered when a share
+        is created or changed and includes de share permissions. First it checks
+        to see if this is a whitelisted share for the system (e.g.
+        domaincontroller netlogon, printserver print$ etc.). The share
+        permissions are then checked against 'allow' rule (A) for a number of
+        well known overly permissive groups, like all users, guests,
+        authenticated users etc. If these are found, an alert is raised so the
+        share creation may be audited. Note: this rule only checks for changed
+        permissions, to prevent repeat alerts if for example a comment is
+        changed, but the permissions are not altered. (Source: Microsoft's
+        official Azure-Sentinel Detections (MIT licensed).)"
+      query: >-
+        let timeframe=1h;
+
+        let system_roles = datatable(role:string,
+        system:string)                  // Link roles to systems.
+          ["DC","dc1.corp.local",
+          "DC","dc2.corp.local",
+          "PRINT","printer.corp.local"
+          ];
+        let share_roles = datatable(role:string,
+        share:string)                    // Link roles to shares.
+          ["DC", @"\\*\sysvol",
+          "DC",@"\\*\netlogon",
+          "PRINT",@"\\*\print$"];
+        let allowed_system_shares =
+        system_roles                                  // Link systems to shares.
+          | join kind=inner share_roles on role
+          | extend system = tolower(system), share = tolower(share)
+          | project-away role
+          | summarize allowed_shares = make_set(share) by system;
+        let monitored_principals=datatable(identifier:string,
+        Group_Name:string)  // Define a data-table with groups to monitor.
+          ["AN", "Anonymous Logon",            // We accept the 'alias' for these well-known SIDS.
+          "AU", "Authenticated Users",
+          "BG","Built-in guests",
+          "BU","Built-in users",
+          "DG","Domain guests",
+          "DU","Domain users",
+          "WD","Everyone",
+          "IU","Interactively Logged-on users",
+          "LG","Local Guest",
+          "NU","Network logon users",
+          "513", "Domain Users",                                                  // Support matching on the last part of a SID.
+          "514", "Domain Guests",
+          "545", "Builtin Users",
+          "546", "Builtin Guests",
+          "S-1-5-7", "Anonymous Logon"                                            // For the global SIDS, we accept them as-is.
+          ];
+        SecurityEvent
+
+        | where TimeGenerated >= ago(timeframe)
+
+        | where EventID == 5143
+
+        | extend EventXML = parse_xml(EventData)
+
+        | extend OldSD =
+        tostring(EventXML["EventData"]["Data"][13]["#text"])     // Grab the
+        previous Security Descriptor.
+
+        | extend NewSD =
+        tostring(EventXML["EventData"]["Data"][14]["#text"])     // Grab the new
+        Security Descriptor.
+
+        | project-away EventXML
+
+        | where tostring(OldSD) !~
+        tostring(NewSD)                                // Don't bother with
+        unchanged permissions.
+
+        | extend system = tolower(Computer),
+        share=tolower(ShareName)             // Normalize system and share name
+        for matching with whitelist.
+
+        | join kind=leftouter allowed_system_shares on
+        system                     // Retrieve the allowed shares per system.
+
+        | where not(set_has_element(allowed_shares,
+        share))                       // Check if the current share is an
+        allowed share.
+
+        | project-away system, share,
+        allowed_shares                              // Get rid of temporary
+        fields.
+
+        | extend DACLS = extract_all(@"(D:(?:\((?:[\w\-]*;){5}(?:[\w\-]*)\))*)",
+        tostring(NewSD)) // Grab all instances of D:(DACL), in case there are
+        multiple sets.
+
+        | project-away OldSD,
+        NewSD                                               // Get rid of data
+        we no longer need.
+
+        | mv-expand DACLS to
+        typeof(string)                                       // In case there
+        are any duplicate/subsequent D: entries (e.g.,
+        D:<dacls>S:<sacls>D:<dacls>) split them out to individual D: sets.
+
+        | extend DACLS =
+        substring(DACLS,2)                                       // Strip the
+        leading D:.
+
+        | extend DACLS = split(DACLS,
+        ")")                                        // Split the sets of DACLS
+        ()() to an array of individual DACLS (). This removes the trailing )
+        character.
+
+        | mv-expand DACLS to
+        typeof(string)                                       // Duplicate the
+        records in such a way that only 1 DACL per record exist. We will
+        aggregate them back later.
+
+        | extend DACLS = substring(DACLS,
+        1)                                      // Also remove the leading (
+        character.
+
+        | where not(isempty(DACLS)) and DACLS startswith
+        "A;"                     // Remove any empty or non-allow DACLs.
+
+        | extend allowed_principal =
+        tostring(split(DACLS,";",5)[0])              // Grab the SID what is
+        affected by this DACL.
+
+        | extend allowed_principal = iff(not(allowed_principal startswith "S-"
+        and string_size(allowed_principal) > 15), allowed_principal,
+        split(allowed_principal,"-",countof(allowed_principal,"-"))[0]) // This
+        line takes only the last part (e.g., 513) of a long SID, so you can
+        refer to groups/users without needing to supply the full SID above.
+
+        | join kind=inner monitored_principals on $left.allowed_principal ==
+        $right.identifier // Join the found groups to the table of groups to be
+        monitored above. Adds the more readable 'group_name).
+
+        | project-away allowed_principal, identifier, DACLS
+
+        | summarize Authorized_Public_Principals = make_set(Group_Name),
+        take_any(*) by TimeGenerated, SourceComputerId, EventData // Summarize
+        the fields back, making a set of the various group_name values for this
+        record.
+
+        | project-away Group_Name
+
+        // Begin client-specific filter.
+
+        // End client-specific filter.
   spl: []
-  esql: []
+  esql:
+    - name: 4c59cff1-b78a-41b8-a9f1-4231984d1fb6 — PowerShell Share Enumeration Script
+      description: "(KUERY) Detects PowerShell scripts that use ShareFinder functions
+        (Invoke-ShareFinder/Invoke-ShareFinderThreaded) or Windows share
+        enumeration APIs (shi1_netname/shi1_remark with
+        NetShareEnum/NetApiBufferFree). Attackers use share enumeration to map
+        accessible network shares for collection, lateral movement, or
+        ransomware targeting. (Source: Elastic's official detection-rules
+        repository (Elastic License v2).)"
+      query: |-
+        event.category:process and host.os.type:windows and
+          powershell.file.script_block_text:(
+            "Invoke-ShareFinder" or
+            "Invoke-ShareFinderThreaded" or
+            (
+              "shi1_netname" and
+              "shi1_remark"
+            ) or
+            (
+              "NetShareEnum" and
+            "NetApiBufferFree"
+            )
+          ) and not user.id : "S-1-5-18"
+    - name: 61ac3638-40a3-44b2-855a-985636ca985e — PowerShell Suspicious Discovery
+        Related Windows API Functions
+      description: "(KUERY) Detects PowerShell scripts that references native Windows
+        API functions commonly used for discovery of users, groups, shares,
+        sessions, domain trusts, and service security. Attackers use these APIs
+        for situational awareness and targeting prior to lateral movement or
+        collection. (Source: Elastic's official detection-rules repository
+        (Elastic License v2).)"
+      query: >-
+        event.category:process and host.os.type:windows and
+          powershell.file.script_block_text : (
+            NetShareEnum or
+            NetWkstaUserEnum or
+            NetSessionEnum or
+            NetLocalGroupEnum or
+            NetLocalGroupGetMembers or
+            DsGetSiteName or
+            DsEnumerateDomainTrusts or
+            WTSEnumerateSessionsEx or
+            WTSQuerySessionInformation or
+            LsaGetLogonSessionData or
+            QueryServiceObjectSecurity or
+            GetComputerNameEx or
+            NetWkstaGetInfo or
+            GetUserNameEx or
+            NetUserEnum or
+            NetUserGetInfo or
+            NetGroupEnum or
+            NetGroupGetInfo or
+            NetGroupGetUsers or
+            NetWkstaTransportEnum or
+            NetServerGetInfo or
+            LsaEnumerateTrustedDomains  or
+            NetScheduleJobEnum or
+            NetUserModalsGet
+          ) and
+          not powershell.file.script_block_text : (
+            ("DsGetSiteName" and ("DiscoverWindowsComputerProperties.ps1" and "param($SourceType, $SourceId, $ManagedEntityId, $ComputerIdentity)")) or
+            ("# Copyright: (c) 2018, Ansible Project" and "#Requires -Module Ansible.ModuleUtils.AddType" and "#AnsibleRequires -CSharpUtil Ansible.Basic") or
+            ("Ansible.Windows.Setup" and "Ansible.Windows.Setup" and "NativeMethods.NetWkstaGetInfo(null, 100, out netBuffer);")
+          ) and
+          not file.directory: "C:\Program Files (x86)\Automox\WDK\Win32\WinSession"
 automation:
   safe:
     - Add recommendation as Sentinel incident comment.
@@ -77,8 +353,10 @@ automation:
     - Contain or disable the affected host/account.
     - Any change to production configuration.
 escalation_criteria:
-  - Data from Network Shared Drive activity observed on a privileged account or critical system.
-  - Activity follows or precedes other suspicious behaviour in the same investigation.
+  - Data from Network Shared Drive activity observed on a privileged account or
+    critical system.
+  - Activity follows or precedes other suspicious behaviour in the same
+    investigation.
   - Automated triage cannot confidently rule out malicious intent.
 false_positive_considerations:
   - Legitimate administrative or maintenance activity matching this pattern.

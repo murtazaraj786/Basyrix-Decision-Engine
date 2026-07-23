@@ -1,6 +1,6 @@
 technique_id: T1608
 name: Stage Capabilities
-priority: medium
+priority: high
 status: draft
 version: 0.1.0
 last_reviewed: 2026-07-23
@@ -9,8 +9,15 @@ tactics:
   - Resource Development
 platforms:
   - PRE
-summary: Adversaries may upload, install, or otherwise set up capabilities that can be used during targeting. To support their operations, an adversary may need to take capabilities they developed ([Develop Capabilities](https://attack.mitre.org/techniques/T1587)) or obtained ([Obtain Capabilities](https://attack.mitre.org/techniques/T1588)) and stage them on infrastructure under their control...
-soc_recommendation: "Investigate Stage Capabilities activity in the context of Resource Development: confirm scope, affected host/identity, and whether it matches expected administrative behaviour before deciding this is benign."
+summary: Adversaries may upload, install, or otherwise set up capabilities that
+  can be used during targeting. To support their operations, an adversary may
+  need to take capabilities they developed ([Develop
+  Capabilities](https://attack.mitre.org/techniques/T1587)) or obtained ([Obtain
+  Capabilities](https://attack.mitre.org/techniques/T1588)) and stage them on
+  infrastructure under their control...
+soc_recommendation: "Investigate Stage Capabilities activity in the context of
+  Resource Development: confirm scope, affected host/identity, and whether it
+  matches expected administrative behaviour before deciding this is benign."
 d3fend_mappings:
   - id: D3-NTA
     name: Network Traffic Analysis
@@ -21,13 +28,23 @@ d3fend_mappings:
       - Defender for Endpoint
 investigation_steps:
   microsoft:
-    - Review Defender for Endpoint / Defender XDR alerts and timeline for the affected host or identity.
-    - Check Sentinel analytics rules and incidents correlated with this technique.
-    - Review Entra ID sign-in and audit logs if the technique involves an identity or cloud resource.
+    - Review Defender for Endpoint / Defender XDR alerts and timeline for the
+      affected host or identity.
+    - Check Sentinel analytics rules and incidents correlated with this
+      technique.
+    - Review Entra ID sign-in and audit logs if the technique involves an
+      identity or cloud resource.
   generic:
-    - Confirm whether the observed stage capabilities activity matches expected administrative or application behaviour.
-    - Identify the host, account, or resource where the activity occurred and its business criticality.
-    - Check for related alerts before and after this activity to reconstruct the broader intrusion timeline.
+    - Confirm whether the observed stage capabilities activity matches expected
+      administrative or application behaviour.
+    - Identify the host, account, or resource where the activity occurred and
+      its business criticality.
+    - Check for related alerts before and after this activity to reconstruct the
+      broader intrusion timeline.
+    - "Real detection reference: \"CybleVision Alerts Mobile Apps\" -- Detects
+      suspicious, unauthorized or impersonating mobile applications from
+      3rd-party marketplaces using CybleVision data. Extracts metadata,
+      screenshots, developer, package name, and detailed app attributes.'"
 evidence_to_collect:
   - Host or resource affected
   - Account or identity involved
@@ -41,7 +58,8 @@ response_actions:
     automation_safe: false
     approval_required: true
     tool: Defender for Endpoint / Entra ID
-    notes: Requires approval -- confirm malicious intent before isolating a host or disabling an account.
+    notes: Requires approval -- confirm malicious intent before isolating a host or
+      disabling an account.
   - name: Collect and preserve evidence
     category: Investigation
     risk: Low
@@ -51,14 +69,35 @@ response_actions:
     notes: Safe -- read-only evidence collection.
 queries:
   kql:
-    - name: Starting point for T1608
-      description: Generic starting query -- tune to the specific data source relevant to this technique.
+    - name: 6d55fefc-b334-4b79-b11c-667746b5bdde — CybleVision Alerts Mobile Apps
+      description: "Detects suspicious, unauthorized or impersonating mobile
+        applications from 3rd-party marketplaces using CybleVision data.
+        Extracts metadata, screenshots, developer, package name, and detailed
+        app attributes.' (Source: Microsoft's official Azure-Sentinel Detections
+        (MIT licensed).)"
       query: |-
-        DeviceEvents
-        | where TimeGenerated > ago(24h)
-        | where ActionType has "<tune to T1608>"
+        Alerts_mobile_apps 
+        | where Service == "mobile_apps" 
+        | extend MappedSeverity = Severity
   spl: []
-  esql: []
+  esql:
+    - name: bba1b212-b85c-41c6-9b28-be0e5cdfc9b1 — M365 OneDrive Malware File Upload
+      description: "(KUERY) Identifies the occurrence of files uploaded to OneDrive
+        being detected as Malware by the file scanning engine. Attackers can use
+        File Sharing and Organization Repositories to spread laterally within
+        the company and amplify their access... (Source: Elastic's official
+        detection-rules repository (Elastic License v2).)"
+      query: data_stream.dataset:o365.audit and event.provider:OneDrive and
+        event.code:SharePointFileOperation and event.action:FileMalwareDetected
+    - name: 0e52157a-8e96-4a95-a6e3-5faae5081a74 — M365 SharePoint Malware File
+        Detected
+      description: "(KUERY) Identifies the occurrence of files uploaded to SharePoint
+        being detected as Malware by the file scanning engine. Attackers can use
+        File Sharing and Organization Repositories to spread laterally within
+        the company and amplify their access... (Source: Elastic's official
+        detection-rules repository (Elastic License v2).)"
+      query: data_stream.dataset:o365.audit and event.provider:SharePoint and
+        event.code:SharePointFileOperation and event.action:FileMalwareDetected
 automation:
   safe:
     - Add recommendation as Sentinel incident comment.
@@ -68,8 +107,10 @@ automation:
     - Contain or disable the affected host/account.
     - Any change to production configuration.
 escalation_criteria:
-  - Stage Capabilities activity observed on a privileged account or critical system.
-  - Activity follows or precedes other suspicious behaviour in the same investigation.
+  - Stage Capabilities activity observed on a privileged account or critical
+    system.
+  - Activity follows or precedes other suspicious behaviour in the same
+    investigation.
   - Automated triage cannot confidently rule out malicious intent.
 false_positive_considerations:
   - Legitimate administrative or maintenance activity matching this pattern.

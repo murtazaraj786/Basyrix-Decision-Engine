@@ -1,6 +1,6 @@
 technique_id: T1557
 name: Adversary-in-the-Middle
-priority: medium
+priority: high
 status: draft
 version: 0.1.0
 last_reviewed: 2026-07-23
@@ -13,31 +13,52 @@ platforms:
   - macOS
   - Network Devices
   - Windows
-summary: Adversaries may attempt to position themselves between two or more networked devices using an adversary-in-the-middle (AiTM) technique to support follow-on behaviors such as [Network Sniffing](https://attack.mitre.org/techniques/T1040), [Transmitted Data Manipulation](https://attack.mitre.org/techniques/T1565/002), or replay attacks ([Exploitation for Credential Access](https://attack.mitre.org/techniques/T1212))...
-soc_recommendation: "Investigate Adversary-in-the-Middle activity in the context of Credential Access/Collection: confirm scope, affected host/identity, and whether it matches expected administrative behaviour before deciding this is benign."
+summary: Adversaries may attempt to position themselves between two or more
+  networked devices using an adversary-in-the-middle (AiTM) technique to support
+  follow-on behaviors such as [Network
+  Sniffing](https://attack.mitre.org/techniques/T1040), [Transmitted Data
+  Manipulation](https://attack.mitre.org/techniques/T1565/002), or replay
+  attacks ([Exploitation for Credential
+  Access](https://attack.mitre.org/techniques/T1212))...
+soc_recommendation: "Investigate Adversary-in-the-Middle activity in the context
+  of Credential Access/Collection: confirm scope, affected host/identity, and
+  whether it matches expected administrative behaviour before deciding this is
+  benign."
 d3fend_mappings:
   - id: D3-UGLPA
     name: User Geolocation Logon Pattern Analysis
     relationship: detect
-    practical_action: Monitor for User Geolocation Logon Pattern Analysis indicators relevant to this technique.
+    practical_action: Monitor for User Geolocation Logon Pattern Analysis indicators
+      relevant to this technique.
     tooling:
       - Defender for Endpoint
   - id: D3-NTF
     name: Network Traffic Filtering
     relationship: isolate
-    practical_action: Apply Network Traffic Filtering to contain the blast radius once this technique is observed.
+    practical_action: Apply Network Traffic Filtering to contain the blast radius
+      once this technique is observed.
     tooling:
       - Sentinel
       - Defender for Endpoint
 investigation_steps:
   microsoft:
-    - Review Defender for Endpoint / Defender XDR alerts and timeline for the affected host or identity.
-    - Check Sentinel analytics rules and incidents correlated with this technique.
-    - Review Entra ID sign-in and audit logs if the technique involves an identity or cloud resource.
+    - Review Defender for Endpoint / Defender XDR alerts and timeline for the
+      affected host or identity.
+    - Check Sentinel analytics rules and incidents correlated with this
+      technique.
+    - Review Entra ID sign-in and audit logs if the technique involves an
+      identity or cloud resource.
   generic:
-    - Confirm whether the observed adversary-in-the-middle activity matches expected administrative or application behaviour.
-    - Identify the host, account, or resource where the activity occurred and its business criticality.
-    - Check for related alerts before and after this activity to reconstruct the broader intrusion timeline.
+    - Confirm whether the observed adversary-in-the-middle activity matches
+      expected administrative or application behaviour.
+    - Identify the host, account, or resource where the activity occurred and
+      its business criticality.
+    - Check for related alerts before and after this activity to reconstruct the
+      broader intrusion timeline.
+    - 'Real detection reference: "Whisper Security - BGP Route Anomaly with
+      Traffic Spike" -- Detects BGP origin AS changes for IP prefixes correlated
+      with network traffic volume spikes. May indicate BGP hijacking or
+      adversary-in-the-middle attacks.'
 evidence_to_collect:
   - Host or resource affected
   - Account or identity involved
@@ -51,7 +72,8 @@ response_actions:
     automation_safe: false
     approval_required: true
     tool: Defender for Endpoint / Entra ID
-    notes: Requires approval -- confirm malicious intent before isolating a host or disabling an account.
+    notes: Requires approval -- confirm malicious intent before isolating a host or
+      disabling an account.
   - name: Collect and preserve evidence
     category: Investigation
     risk: Low
@@ -61,14 +83,442 @@ response_actions:
     notes: Safe -- read-only evidence collection.
 queries:
   kql:
-    - name: Starting point for T1557
-      description: Generic starting query -- tune to the specific data source relevant to this technique.
+    - name: 1c08a7cb-7ff4-5a37-a961-39c29f8d07bd — Whisper Security - BGP Route
+        Anomaly with Traffic Spike
+      description: "Detects BGP origin AS changes for IP prefixes correlated with
+        network traffic volume spikes. May indicate BGP hijacking or
+        adversary-in-the-middle attacks. (Source: Microsoft's official
+        Azure-Sentinel Detections (MIT licensed).)"
+      query: >-
+        // MITRE ATT&CK: T1557 - Adversary-in-the-Middle
+
+        // Tactic: Collection
+
+        // Detects BGP route origin changes correlated with traffic volume
+        anomalies
+
+        let lookbackPeriod = 1d;
+
+        let bgpChanges = WhisperHistory_CL
+            | where TimeGenerated > ago(lookbackPeriod)
+            | where isnotempty(bgpOrigin)
+            | serialize
+            | extend PreviousOrigin = prev(bgpOrigin), PreviousIndicator = prev(indicator)
+            | where indicator == PreviousIndicator
+            | where bgpOrigin != PreviousOrigin
+            | where isnotempty(PreviousOrigin)
+            | project indicator, bgpPrefix, OldOrigin = PreviousOrigin, NewOrigin = bgpOrigin, ChangeTime = snapshotDate;
+        let CommonSecurityLogSafe = union isfuzzy=true CommonSecurityLog,
+        (datatable(TimeGenerated:datetime, DestinationIP:string, SentBytes:long,
+        ReceivedBytes:long)[]);
+
+        let trafficBaseline = CommonSecurityLogSafe
+            | where TimeGenerated > ago(lookbackPeriod)
+            | where isnotempty(DestinationIP)
+            | summarize BaselineBytes = avg(SentBytes + ReceivedBytes), BaselineCount = count() by DestinationIP, bin(TimeGenerated, 1h)
+            | summarize AvgBaselineBytes = avg(BaselineBytes), AvgBaselineCount = avg(BaselineCount) by DestinationIP;
+        let recentTraffic = CommonSecurityLogSafe
+            | where TimeGenerated > ago(15m)
+            | where isnotempty(DestinationIP)
+            | summarize RecentBytes = sum(SentBytes + ReceivedBytes), RecentCount = count() by DestinationIP;
+        recentTraffic
+            | join kind=inner (trafficBaseline) on DestinationIP
+            | where RecentBytes > AvgBaselineBytes * 3 or RecentCount > AvgBaselineCount * 3
+            | extend TrafficChange = iff(AvgBaselineBytes > 0, round((RecentBytes - AvgBaselineBytes) / AvgBaselineBytes * 100, 2), 0.0)
+            | join kind=inner (bgpChanges) on $left.DestinationIP == $right.indicator
+            | project TimeGenerated = ChangeTime, IPAddress = DestinationIP, Prefix = bgpPrefix, OriginASN = NewOrigin, OldOriginASN = OldOrigin, TrafficChange, RecentBytes, AvgBaselineBytes
+    - name: 3f0c20d5-6228-48ef-92f3-9ff7822c1954 — A host is potentially running a
+        hacking tool (ASIM Web Session schema)
+      description: "This rule identifies a web request with a user agent header known
+        to belong to a hacking tool. This indicates a hacking tool is used on
+        the host.<br>You can add custom hacking tool indicating User-Agent
+        headers using a watchlist, for more information refer to the
+        [UnusualUserAgents
+        Watchlist](https://aka.ms/ASimUnusualUserAgentsWatchlist). This analytic
+        rule uses [ASIM](https://aka.ms/AboutASIM) and supports any built-in or
+        custom source that supports the ASIM WebSession schema (ASIM WebSession
+        Schema)' (Source: Microsoft's official Azure-Sentinel Detections (MIT
+        licensed).)"
+      query: >-
+        let threatCategory="Hacking Tool";
+
+        let knownUserAgentsIndicators =
+        materialize(externaldata(UserAgent:string, Category:string)
+            [ @"https://raw.githubusercontent.com/Azure/Azure-Sentinel/master/Sample%20Data/Feeds/UnusualUserAgents.csv"] 
+                with(format="csv", ignoreFirstRecord=True));
+        let knownUserAgents=toscalar(knownUserAgentsIndicators | where
+        Category==threatCategory | where isnotempty(UserAgent) | summarize
+        make_list(UserAgent));
+
+        let customUserAgents=toscalar(_GetWatchlist("UnusualUserAgents") | where
+        SearchKey==threatCategory | extend
+        UserAgent=column_ifexists("UserAgent","") | where isnotempty(UserAgent)
+        | summarize make_list(UserAgent));
+
+        let fullUAList = array_concat(knownUserAgents,customUserAgents);
+
+        _Im_WebSession(httpuseragent_has_any=fullUAList)
+
+        | project SrcIpAddr, Url, TimeGenerated, HttpUserAgent, SrcUsername
+
+        | extend AccountName = tostring(split(SrcUsername, "@")[0]),
+        AccountUPNSuffix = tostring(split(SrcUsername, "@")[1])
+    - name: ef88eb96-861c-43a0-ab16-f3835a97c928 — Powershell Empire Cmdlets Executed
+        in Command Line
+      description: "This query identifies use of PowerShell Empire's cmdlets within
+        the command line data of the PowerShell process, indicating potential
+        use of the post-exploitation tool.' (Source: Microsoft's official
+        Azure-Sentinel Detections (MIT licensed), mapped via sub-technique
+        T1557.001.)"
       query: |-
-        DeviceEvents
-        | where TimeGenerated > ago(24h)
-        | where ActionType has "<tune to T1557>"
+        let regexEmpire = tostring(toscalar(externaldata(cmdlets:string)[@"https://raw.githubusercontent.com/Azure/Azure-Sentinel/master/Sample%20Data/Feeds/EmpireCommandString.txt"] with (format="txt")));
+        (union isfuzzy=true
+         (SecurityEvent
+        | where EventID == 4688
+        //consider filtering on filename if perf issues occur
+        //where FileName in~ ("powershell.exe","powershell_ise.exe","pwsh.exe")
+        | where not(ParentProcessName has_any ('gc_worker.exe', 'gc_service.exe'))
+        | where CommandLine has "-encodedCommand"
+        | parse kind=regex flags=i CommandLine with * "-EncodedCommand " encodedCommand
+        | extend encodedCommand = iff(encodedCommand has " ", tostring(split(encodedCommand, " ")[0]), encodedCommand)
+        // Note: currently the base64_decode_tostring function is limited to supporting UTF8
+        | extend decodedCommand = translate('\0','', base64_decode_tostring(substring(encodedCommand, 0, strlen(encodedCommand) -  (strlen(encodedCommand) %8)))), encodedCommand, CommandLine , strlen(encodedCommand)
+        | extend EfectiveCommand = iff(isnotempty(encodedCommand), decodedCommand, CommandLine)
+        | where EfectiveCommand matches regex regexEmpire
+        | project timestamp = TimeGenerated, Computer, SubjectUserName, SubjectDomainName, FileName = Process, EfectiveCommand, decodedCommand, encodedCommand, CommandLine, ParentProcessName
+        | extend HostName = split(Computer, '.', 0)[0], DnsDomain = strcat_array(array_slice(split(Computer, '.'), 1, -1), '.')
+        ),
+        (WindowsEvent
+        | where EventID == 4688
+        | where EventData has_any ("-encodedCommand", "powershell.exe","powershell_ise.exe","pwsh.exe")
+        | where not(EventData has_any ('gc_worker.exe', 'gc_service.exe'))
+        //consider filtering on filename if perf issues occur
+        //extend NewProcessName = tostring(EventData.NewProcessName)
+        //extend Process=tostring(split(NewProcessName, '\\')[-1])
+        //FileName = Process
+        //where FileName in~ ("powershell.exe","powershell_ise.exe","pwsh.exe")
+        | extend ParentProcessName = tostring(EventData.ParentProcessName)
+        | where not(ParentProcessName has_any ('gc_worker.exe', 'gc_service.exe'))
+        | extend CommandLine = tostring(EventData.CommandLine)
+        | where CommandLine has "-encodedCommand"
+        | parse kind=regex flags=i CommandLine with * "-EncodedCommand " encodedCommand
+        | extend encodedCommand = iff(encodedCommand has " ", tostring(split(encodedCommand, " ")[0]), encodedCommand)
+        // Note: currently the base64_decode_tostring function is limited to supporting UTF8
+        | extend decodedCommand = translate('\0','', base64_decode_tostring(substring(encodedCommand, 0, strlen(encodedCommand) -  (strlen(encodedCommand) %8)))), encodedCommand, CommandLine , strlen(encodedCommand)
+        | extend EfectiveCommand = iff(isnotempty(encodedCommand), decodedCommand, CommandLine)
+        | where EfectiveCommand matches regex regexEmpire
+        | extend SubjectUserName = tostring(EventData.SubjectUserName)
+        | extend SubjectDomainName = tostring(EventData.SubjectDomainName)
+        | extend NewProcessName = tostring(EventData.NewProcessName)
+        | extend Process=tostring(split(NewProcessName, '\\')[-1])
+        | project timestamp = TimeGenerated, Computer, SubjectUserName, SubjectDomainName, FileName = Process, EfectiveCommand, decodedCommand, encodedCommand, CommandLine, ParentProcessName
+        | extend HostName = split(Computer, '.', 0)[0], DnsDomain = strcat_array(array_slice(split(Computer, '.'), 1, -1), '.')
+        ))
   spl: []
-  esql: []
+  esql:
+    - name: bc9f5144-0ead-476e-ba6e-cef295601195 — Microsoft Entra ID Impossible
+        Travel Sign-in
+      description: "(ESQL) Detects successful Microsoft Entra ID interactive sign-ins
+        for the same user from two geographically separated locations within a
+        90-minute window, where the implied travel speed between the two points
+        exceeds what is physically possible (>=800 km/h, faster than modern
+        commercial airliners) and the geographic separation is at least 500
+        km... (Source: Elastic's official detection-rules repository (Elastic
+        License v2).)"
+      query: >-
+        // successful interactive sign-ins with country + region populated.
+
+        from logs-azure.signinlogs-*
+
+        | where data_stream.dataset == "azure.signinlogs"
+            and event.outcome == "success"
+            and azure.signinlogs.category == "SignInLogs"
+            and azure.signinlogs.properties.user_principal_name is not null
+            and source.geo.location is not null
+            and source.geo.region_name is not null
+
+        | eval Esql.source_geo_lat = st_y(source.geo.location),
+               Esql.source_geo_lon = st_x(source.geo.location)
+
+        // collapse each (user, country, region) into one centroid + the actual
+        lat/lon
+
+        // of the first and last event in that region. FIRST/LAST lock coords to
+        the
+
+        // timestamp ordering so we can later build the honest event pair.
+
+        | stats
+            Esql.region_centroid_lat = avg(Esql.source_geo_lat),
+            Esql.region_centroid_lon = avg(Esql.source_geo_lon),
+            Esql.region_first_lat    = first(Esql.source_geo_lat, @timestamp),
+            Esql.region_first_lon    = first(Esql.source_geo_lon, @timestamp),
+            Esql.region_last_lat     = last(Esql.source_geo_lat,  @timestamp),
+            Esql.region_last_lon     = last(Esql.source_geo_lon,  @timestamp),
+            Esql.region_first_seen   = min(@timestamp),
+            Esql.region_last_seen    = max(@timestamp),
+            Esql.region_event_count  = count(*),
+            Esql.region_city_values   = values(source.geo.city_name),
+            Esql.region_asn_values    = values(source.`as`.organization.name),
+            Esql.region_ip_values     = values(source.ip),
+            Esql.region_ua_values     = values(user_agent.original),
+            Esql.region_app_id_values = values(azure.signinlogs.properties.app_id),
+            Esql.region_app_display_name_values = values(azure.signinlogs.properties.app_display_name),
+            Esql.region_client_app_used_values  = values(azure.signinlogs.properties.client_app_used),
+            Esql.region_resource_id_values      = values(azure.signinlogs.properties.resource_id),
+            Esql.region_resource_display_name_values = values(azure.signinlogs.properties.resource_display_name),
+            Esql.region_browser_values = values(azure.signinlogs.properties.device_detail.browser),
+            Esql.region_os_values      = values(azure.signinlogs.properties.device_detail.operating_system)
+          by azure.signinlogs.properties.user_principal_name,
+             source.geo.country_name,
+             source.geo.region_name
+
+        // roll up to the user. two parallel measurements:
+
+        // bbox: corners over region centroids. catches A->B->A because B is
+        still
+
+        // a centroid in the set even when first/last events are in A.
+
+        | stats
+            Esql.min_lat = min(Esql.region_centroid_lat),
+            Esql.max_lat = max(Esql.region_centroid_lat),
+            Esql.min_lon = min(Esql.region_centroid_lon),
+            Esql.max_lon = max(Esql.region_centroid_lon),
+            Esql.honest_first_lat = first(Esql.region_first_lat, Esql.region_first_seen),
+            Esql.honest_first_lon = first(Esql.region_first_lon, Esql.region_first_seen),
+            Esql.honest_last_lat  = last(Esql.region_last_lat,   Esql.region_last_seen),
+            Esql.honest_last_lon  = last(Esql.region_last_lon,   Esql.region_last_seen),
+            Esql.timestamp_first_seen = min(Esql.region_first_seen),
+            Esql.timestamp_last_seen  = max(Esql.region_first_seen), // first arrival in last region > tighter bbox window
+            Esql.honest_last_time     = max(Esql.region_last_seen),  // user's actual last event > honest window
+            Esql.region_count  = count_distinct(source.geo.region_name),
+            Esql.country_count = count_distinct(source.geo.country_name),
+            Esql.event_count   = sum(Esql.region_event_count),
+            Esql.source_geo_country_name_values     = values(source.geo.country_name),
+            Esql.source_geo_region_name_values      = values(source.geo.region_name),
+            Esql.source_geo_city_name_values        = values(Esql.region_city_values),
+            Esql.source_as_organization_name_values = values(Esql.region_asn_values),
+            Esql.source_ip_values                   = values(Esql.region_ip_values),
+            Esql.user_agent_original_values         = values(Esql.region_ua_values),
+            Esql.app_id_values                      = values(Esql.region_app_id_values),
+            Esql.app_display_name_values            = values(Esql.region_app_display_name_values),
+            Esql.client_app_used_values             = values(Esql.region_client_app_used_values),
+            Esql.resource_id_values                 = values(Esql.region_resource_id_values),
+            Esql.resource_display_name_values       = values(Esql.region_resource_display_name_values),
+            Esql.device_detail_browser_values       = values(Esql.region_browser_values),
+            Esql.device_detail_operating_system_values = values(Esql.region_os_values)
+          by azure.signinlogs.properties.user_principal_name
+
+        // need at least 2 regions to have anything to compare. cap at 5 because
+        regions
+
+        // are finer-grained than countries (a traveling employee can hit 3-4 in
+        90m via
+
+        // carrier hub bouncing) > bbox drift stays bounded below this.
+
+        | where Esql.region_count >= 2 and Esql.region_count <= 5
+
+
+        // bbox path (primary trigger): corners over region centroids.
+
+        | eval Esql.p1 = to_geopoint(concat("POINT(", to_string(Esql.min_lon), "
+        ", to_string(Esql.min_lat), ")")),
+               Esql.p2 = to_geopoint(concat("POINT(", to_string(Esql.max_lon), " ", to_string(Esql.max_lat), ")"))
+        | eval Esql.distance_km    = round(st_distance(Esql.p1, Esql.p2) /
+        1000.0, 0),
+               Esql.window_minutes = date_diff("minute", Esql.timestamp_first_seen, Esql.timestamp_last_seen),
+               Esql.travel_kmh     = case(Esql.window_minutes > 0,
+                                          round(Esql.distance_km * 60.0 / Esql.window_minutes, 0), null)
+
+        // honest pair (triage signal): real coords at the user's actual first
+        and last
+
+        // events, time locked to those same two events
+
+        | eval Esql.honest_p1 = to_geopoint(concat("POINT(",
+        to_string(Esql.honest_first_lon), " ", to_string(Esql.honest_first_lat),
+        ")")),
+               Esql.honest_p2 = to_geopoint(concat("POINT(", to_string(Esql.honest_last_lon),  " ", to_string(Esql.honest_last_lat),  ")"))
+        | eval Esql.honest_distance_km     = round(st_distance(Esql.honest_p1,
+        Esql.honest_p2) / 1000.0, 0),
+               Esql.honest_window_minutes  = date_diff("minute", Esql.timestamp_first_seen, Esql.honest_last_time),
+               Esql.honest_travel_kmh      = case(Esql.honest_window_minutes > 0,
+                                                  round(Esql.honest_distance_km * 60.0 / Esql.honest_window_minutes, 0), null)
+
+        // 500 km separation + faster than a commercial airliner. bbox is the
+        trigger
+
+        // purely as triage signal.
+
+        | where Esql.distance_km >= 500 and Esql.travel_kmh >= 800
+
+
+        | keep azure.signinlogs.properties.user_principal_name,
+            Esql.source_geo_country_name_values,
+            Esql.source_geo_region_name_values,
+            Esql.source_geo_city_name_values,
+            Esql.source_as_organization_name_values,
+            Esql.source_ip_values,
+            Esql.user_agent_original_values,
+            Esql.app_id_values,
+            Esql.app_display_name_values,
+            Esql.client_app_used_values,
+            Esql.resource_id_values,
+            Esql.resource_display_name_values,
+            Esql.device_detail_browser_values,
+            Esql.device_detail_operating_system_values,
+            Esql.country_count,
+            Esql.region_count,
+            Esql.event_count,
+            Esql.timestamp_first_seen,
+            Esql.timestamp_last_seen,
+            Esql.window_minutes,
+            Esql.distance_km,
+            Esql.travel_kmh,
+            Esql.honest_distance_km,
+            Esql.honest_travel_kmh,
+            Esql.honest_window_minutes
+    - name: aff74d85-5bfa-4ff1-ace2-4e3995a37cfa — Google Workspace Impossible Travel
+        Login
+      description: "(ESQL) Detects successful Google Workspace sign-ins for the same
+        user from two geographically separated locations within a 90-minute
+        window, where the implied travel speed between the two points exceeds
+        what is physically possible (>=800 km/h, faster than modern commercial
+        airliners) and the geographic separation is at least 500 km... (Source:
+        Elastic's official detection-rules repository (Elastic License v2).)"
+      query: >-
+        // successful Google Workspace logins with country + region populated.
+
+        from logs-google_workspace.login-*
+
+        | where event.dataset == "google_workspace.login"
+            and event.action == "login_success"
+            and event.outcome == "success"
+            and user.email is not null
+            and source.geo.location is not null
+            and source.geo.country_name is not null
+            and source.geo.region_name is not null
+        | eval Esql.source_geo_lat = st_y(source.geo.location),
+               Esql.source_geo_lon = st_x(source.geo.location)
+
+        // collapse each (user, country, region) into one centroid + the actual
+        lat/lon
+
+        // of the first and last event in that region. FIRST/LAST lock coords to
+        the
+
+        // timestamp ordering so we can later build the honest event pair.
+
+        | stats
+            Esql.region_centroid_lat = avg(Esql.source_geo_lat),
+            Esql.region_centroid_lon = avg(Esql.source_geo_lon),
+            Esql.region_first_lat    = first(Esql.source_geo_lat, @timestamp),
+            Esql.region_first_lon    = first(Esql.source_geo_lon, @timestamp),
+            Esql.region_last_lat     = last(Esql.source_geo_lat,  @timestamp),
+            Esql.region_last_lon     = last(Esql.source_geo_lon,  @timestamp),
+            Esql.region_first_seen   = min(@timestamp),
+            Esql.region_last_seen    = max(@timestamp),
+            Esql.region_event_count  = count(*),
+            Esql.region_city_values   = values(source.geo.city_name),
+            Esql.region_asn_values    = values(source.`as`.organization.name),
+            Esql.region_ip_values     = values(source.ip)
+          by user.email,
+             source.geo.country_name,
+             source.geo.region_name
+
+        // roll up to the user. two parallel measurements:
+
+        // bbox: corners over region centroids.
+
+        // honest: real coords at the user's actual first and last events
+        (nested FIRST/LAST).
+
+        | stats
+            Esql.min_lat = min(Esql.region_centroid_lat),
+            Esql.max_lat = max(Esql.region_centroid_lat),
+            Esql.min_lon = min(Esql.region_centroid_lon),
+            Esql.max_lon = max(Esql.region_centroid_lon),
+            Esql.honest_first_lat = first(Esql.region_first_lat, Esql.region_first_seen),
+            Esql.honest_first_lon = first(Esql.region_first_lon, Esql.region_first_seen),
+            Esql.honest_last_lat  = last(Esql.region_last_lat,   Esql.region_last_seen),
+            Esql.honest_last_lon  = last(Esql.region_last_lon,   Esql.region_last_seen),
+            Esql.timestamp_first_seen = min(Esql.region_first_seen),
+            Esql.timestamp_last_seen  = max(Esql.region_first_seen), // first arrival in last region > tighter bbox window
+            Esql.honest_last_time     = max(Esql.region_last_seen),  // user's actual last event > honest window
+            Esql.region_count  = count_distinct(source.geo.region_name),
+            Esql.country_count = count_distinct(source.geo.country_name),
+            Esql.event_count   = sum(Esql.region_event_count),
+            Esql.source_geo_country_name_values     = values(source.geo.country_name),
+            Esql.source_geo_region_name_values      = values(source.geo.region_name),
+            Esql.source_geo_city_name_values        = values(Esql.region_city_values),
+            Esql.source_as_organization_name_values = values(Esql.region_asn_values),
+            Esql.source_ip_values                   = values(Esql.region_ip_values)
+          by user.email
+
+        // need at least 2 regions to have anything to compare. cap at 5 because
+        regions
+
+        // are finer-grained than countries (a traveling user can hit 3-4 in 90m
+        via
+
+        // carrier hub bouncing) > bbox drift stays bounded below this.
+
+        | where Esql.region_count >= 2 and Esql.region_count <= 5
+
+
+        // bbox path (primary trigger): corners over region centroids.
+
+        | eval Esql.p1 = to_geopoint(concat("POINT(", to_string(Esql.min_lon), "
+        ", to_string(Esql.min_lat), ")")),
+               Esql.p2 = to_geopoint(concat("POINT(", to_string(Esql.max_lon), " ", to_string(Esql.max_lat), ")"))
+        | eval Esql.distance_km    = round(st_distance(Esql.p1, Esql.p2) /
+        1000.0, 0),
+               Esql.window_minutes = date_diff("minute", Esql.timestamp_first_seen, Esql.timestamp_last_seen),
+               Esql.travel_kmh     = case(Esql.window_minutes > 0,
+                                          round(Esql.distance_km * 60.0 / Esql.window_minutes, 0), null)
+
+        // honest pair (triage signal): real coords at the user's actual first
+        and last
+
+        // events, time locked to those same two events.
+
+        | eval Esql.honest_p1 = to_geopoint(concat("POINT(",
+        to_string(Esql.honest_first_lon), " ", to_string(Esql.honest_first_lat),
+        ")")),
+               Esql.honest_p2 = to_geopoint(concat("POINT(", to_string(Esql.honest_last_lon),  " ", to_string(Esql.honest_last_lat),  ")"))
+        | eval Esql.honest_distance_km     = round(st_distance(Esql.honest_p1,
+        Esql.honest_p2) / 1000.0, 0),
+               Esql.honest_window_minutes  = date_diff("minute", Esql.timestamp_first_seen, Esql.honest_last_time),
+               Esql.honest_travel_kmh      = case(Esql.honest_window_minutes > 0,
+                                                  round(Esql.honest_distance_km * 60.0 / Esql.honest_window_minutes, 0), null)
+
+        // 500 km separation + faster than a commercial airliner. bbox is the
+        trigger
+
+        // honest fields are kept purely as triage signal.
+
+        | where Esql.distance_km >= 500 and Esql.travel_kmh >= 800
+
+
+        | keep user.email,
+            Esql.source_geo_country_name_values,
+            Esql.source_geo_region_name_values,
+            Esql.source_geo_city_name_values,
+            Esql.source_as_organization_name_values,
+            Esql.source_ip_values,
+            Esql.country_count,
+            Esql.region_count,
+            Esql.event_count,
+            Esql.timestamp_first_seen,
+            Esql.timestamp_last_seen,
+            Esql.window_minutes,
+            Esql.distance_km,
+            Esql.travel_kmh,
+            Esql.honest_distance_km,
+            Esql.honest_travel_kmh,
+            Esql.honest_window_minutes
 automation:
   safe:
     - Add recommendation as Sentinel incident comment.
@@ -78,8 +528,10 @@ automation:
     - Contain or disable the affected host/account.
     - Any change to production configuration.
 escalation_criteria:
-  - Adversary-in-the-Middle activity observed on a privileged account or critical system.
-  - Activity follows or precedes other suspicious behaviour in the same investigation.
+  - Adversary-in-the-Middle activity observed on a privileged account or
+    critical system.
+  - Activity follows or precedes other suspicious behaviour in the same
+    investigation.
   - Automated triage cannot confidently rule out malicious intent.
 false_positive_considerations:
   - Legitimate administrative or maintenance activity matching this pattern.

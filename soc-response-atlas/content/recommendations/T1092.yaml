@@ -11,36 +11,53 @@ platforms:
   - Linux
   - macOS
   - Windows
-summary: Adversaries can perform command and control between compromised hosts on potentially disconnected networks using removable media to transfer commands from system to system. Both systems would need to be compromised, with the likelihood that an Internet-connected system was compromised first and the second through lateral movement by [Replication Through Removable Media](https://attack.mitre.org/techniques/T1091)...
-soc_recommendation: "Investigate Communication Through Removable Media activity in the context of Command and Control: confirm scope, affected host/identity, and whether it matches expected administrative behaviour before deciding this is benign."
+summary: Adversaries can perform command and control between compromised hosts
+  on potentially disconnected networks using removable media to transfer
+  commands from system to system. Both systems would need to be compromised,
+  with the likelihood that an Internet-connected system was compromised first
+  and the second through lateral movement by [Replication Through Removable
+  Media](https://attack.mitre.org/techniques/T1091)...
+soc_recommendation: "Investigate Communication Through Removable Media activity
+  in the context of Command and Control: confirm scope, affected host/identity,
+  and whether it matches expected administrative behaviour before deciding this
+  is benign."
 d3fend_mappings:
   - id: D3-RH
     name: Radiation Hardening
     relationship: harden
-    practical_action: Apply Radiation Hardening to reduce this technique's viability before an incident occurs.
+    practical_action: Apply Radiation Hardening to reduce this technique's viability
+      before an incident occurs.
     tooling:
       - Defender for Endpoint
   - id: D3-IOPR
     name: IO Port Restriction
     relationship: isolate
-    practical_action: Apply IO Port Restriction to contain the blast radius once this technique is observed.
+    practical_action: Apply IO Port Restriction to contain the blast radius once
+      this technique is observed.
     tooling:
       - Defender for Endpoint
   - id: D3-HCI
     name: Hardware Component Inventory
     relationship: model
-    practical_action: Use Hardware Component Inventory to establish a baseline that makes this technique's deviations easier to spot.
+    practical_action: Use Hardware Component Inventory to establish a baseline that
+      makes this technique's deviations easier to spot.
     tooling:
       - Defender for Endpoint
 investigation_steps:
   microsoft:
-    - Review Defender for Endpoint / Defender XDR alerts and timeline for the affected host or identity.
-    - Check Sentinel analytics rules and incidents correlated with this technique.
-    - Review Entra ID sign-in and audit logs if the technique involves an identity or cloud resource.
+    - Review Defender for Endpoint / Defender XDR alerts and timeline for the
+      affected host or identity.
+    - Check Sentinel analytics rules and incidents correlated with this
+      technique.
+    - Review Entra ID sign-in and audit logs if the technique involves an
+      identity or cloud resource.
   generic:
-    - Confirm whether the observed communication through removable media activity matches expected administrative or application behaviour.
-    - Identify the host, account, or resource where the activity occurred and its business criticality.
-    - Check for related alerts before and after this activity to reconstruct the broader intrusion timeline.
+    - Confirm whether the observed communication through removable media
+      activity matches expected administrative or application behaviour.
+    - Identify the host, account, or resource where the activity occurred and
+      its business criticality.
+    - Check for related alerts before and after this activity to reconstruct the
+      broader intrusion timeline.
 evidence_to_collect:
   - Host or resource affected
   - Account or identity involved
@@ -54,7 +71,8 @@ response_actions:
     automation_safe: false
     approval_required: true
     tool: Defender for Endpoint / Entra ID
-    notes: Requires approval -- confirm malicious intent before isolating a host or disabling an account.
+    notes: Requires approval -- confirm malicious intent before isolating a host or
+      disabling an account.
   - name: Collect and preserve evidence
     category: Investigation
     risk: Low
@@ -65,7 +83,8 @@ response_actions:
 queries:
   kql:
     - name: Starting point for T1092
-      description: Generic starting query -- tune to the specific data source relevant to this technique.
+      description: Generic starting query -- tune to the specific data source relevant
+        to this technique.
       query: |-
         DeviceEvents
         | where TimeGenerated > ago(24h)
@@ -81,8 +100,10 @@ automation:
     - Contain or disable the affected host/account.
     - Any change to production configuration.
 escalation_criteria:
-  - Communication Through Removable Media activity observed on a privileged account or critical system.
-  - Activity follows or precedes other suspicious behaviour in the same investigation.
+  - Communication Through Removable Media activity observed on a privileged
+    account or critical system.
+  - Activity follows or precedes other suspicious behaviour in the same
+    investigation.
   - Automated triage cannot confidently rule out malicious intent.
 false_positive_considerations:
   - Legitimate administrative or maintenance activity matching this pattern.

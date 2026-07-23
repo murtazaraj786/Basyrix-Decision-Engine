@@ -17,31 +17,31 @@ summary: >
   Adversaries may disable, degrade, or tamper with security tools -- EDR,
   antivirus, logging agents, sensors -- to impair or reduce visibility of
   defensive capabilities. This also includes blocking or manipulating the
-  indicators and telemetry those tools rely on for detection, not just
-  disabling the tool itself. Formerly tracked as "Impair Defenses" (T1562),
-  renamed and moved to the Defense Impairment tactic.
+  indicators and telemetry those tools rely on for detection, not just disabling
+  the tool itself. Formerly tracked as "Impair Defenses" (T1562), renamed and
+  moved to the Defense Impairment tactic.
 soc_recommendation: >
-  Any tampering with security controls (EDR uninstall/exclusion, log
-  clearing, firewall or Conditional Access policy change) should be treated
-  as a high-confidence indicator of active, deliberate intrusion rather
-  than routine administration, because legitimate reasons to disable these
-  controls are rare and should already be tracked as changes.
+  Any tampering with security controls (EDR uninstall/exclusion, log clearing,
+  firewall or Conditional Access policy change) should be treated as a
+  high-confidence indicator of active, deliberate intrusion rather than routine
+  administration, because legitimate reasons to disable these controls are rare
+  and should already be tracked as changes.
 d3fend_mappings:
   - id: D3-EHB
     name: Endpoint Health Beacon
     relationship: detect
     practical_action: >
       Detect when an EDR/monitoring agent stops reporting or heartbeats
-      irregularly -- often the first visible sign a security tool was
-      disabled or tampered with.
+      irregularly -- often the first visible sign a security tool was disabled
+      or tampered with.
     tooling:
       - Defender for Endpoint
   - id: D3-SICA
     name: System Init Config Analysis
     relationship: detect
     practical_action: >
-      Detect changes to startup/init configuration used to disable or
-      block security agents from launching.
+      Detect changes to startup/init configuration used to disable or block
+      security agents from launching.
     tooling:
       - Sentinel
       - Defender for Endpoint
@@ -49,8 +49,8 @@ d3fend_mappings:
     name: Restore Configuration
     relationship: restore
     practical_action: >
-      Re-enable or restore the security control's configuration once
-      tampering is confirmed.
+      Re-enable or restore the security control's configuration once tampering
+      is confirmed.
     tooling:
       - Defender for Endpoint
       - Entra ID
@@ -58,21 +58,32 @@ d3fend_mappings:
     name: System Call Filtering
     relationship: isolate
     practical_action: >
-      Apply tamper protection / system call filtering so security agents
-      cannot be stopped or reconfigured by unauthorized processes.
+      Apply tamper protection / system call filtering so security agents cannot
+      be stopped or reconfigured by unauthorized processes.
     tooling:
       - Defender for Endpoint
 investigation_steps:
   microsoft:
-    - Check Defender for Endpoint for tamper protection alerts and antimalware exclusion changes.
-    - Review Windows Security event log for log-clearing events (Event ID 1102, 104).
-    - Review AuditLogs for Conditional Access policy or tenant security setting changes.
-    - Check for firewall rule changes permitting unexpected inbound/outbound traffic.
-    - Confirm whether the change correlates with any other suspicious activity on the same host/identity.
+    - Check Defender for Endpoint for tamper protection alerts and antimalware
+      exclusion changes.
+    - Review Windows Security event log for log-clearing events (Event ID 1102,
+      104).
+    - Review AuditLogs for Conditional Access policy or tenant security setting
+      changes.
+    - Check for firewall rule changes permitting unexpected inbound/outbound
+      traffic.
+    - Confirm whether the change correlates with any other suspicious activity
+      on the same host/identity.
   generic:
     - Identify exactly which control was disabled, weakened, or had logs cleared.
     - Determine who or what process made the change and from where.
-    - Check whether other defense-impairment or execution activity occurred around the same time.
+    - Check whether other defense-impairment or execution activity occurred
+      around the same time.
+    - 'Real detection reference: "Defender Sensor Disabled" -- Flags Windows
+      Defender real-time protection, AMSI, or the MDE sensor being disabled via
+      registry modification or Set-MpPreference. Attackers disable security
+      tooling immediately before deploying malware. Zero tolerance - never
+      suppress.'
 evidence_to_collect:
   - Host or tenant affected
   - Control disabled/modified
@@ -86,7 +97,8 @@ response_actions:
     automation_safe: false
     approval_required: true
     tool: Defender for Endpoint / Entra ID
-    notes: Requires approval to confirm the restoration doesn't conflict with a legitimate concurrent change.
+    notes: Requires approval to confirm the restoration doesn't conflict with a
+      legitimate concurrent change.
   - name: Isolate the host
     category: Containment
     risk: Medium
@@ -100,26 +112,373 @@ response_actions:
     automation_safe: false
     approval_required: true
     tool: Entra ID
-    notes: Requires approval — confirm the identity itself is compromised, not just misused once.
+    notes: Requires approval — confirm the identity itself is compromised, not just
+      misused once.
 queries:
   kql:
-    - name: Security log clearing events
-      description: Detect event log clear operations.
-      query: |
+    - name: GEN-DE-001 — Defender Sensor Disabled
+      description: "Flags Windows Defender real-time protection, AMSI, or the MDE
+        sensor being disabled via registry modification or Set-MpPreference.
+        Attackers disable security tooling immediately before deploying malware.
+        Zero tolerance - never suppress. (Source: Bell Integration baseline
+        detection library, mapped via sub-technique T1562.001.)"
+      query: >-
+        let DefenderRegistryMods = (
+            DeviceRegistryEvents
+            | where TimeGenerated >= ago(5m)
+            | where RegistryKey has_any (
+                "Windows Defender\\Real-Time Protection\\DisableRealtimeMonitoring",
+                "Windows Defender\\DisableAntiSpyware",
+                "Windows Defender\\DisableAntiVirus",
+                "Windows Defender\\Features\\TamperProtection",
+                "Windows Defender\\Real-Time Protection\\DisableBehaviorMonitoring",
+                "Windows Defender\\Real-Time Protection\\DisableIOAVProtection",
+                "Windows Defender\\Real-Time Protection\\DisableScriptScanning",
+                "SENSE\\Start"
+            )
+            | where RegistryValueData == "1" or RegistryValueData == "4"
+            | project TimeGenerated, DeviceName, AccountName, RegistryKey, RegistryValueName, RegistryValueData,
+                InitiatingProcessFileName, InitiatingProcessSHA256
+        );
+
+        let DefenderPSMods = (
+            DeviceProcessEvents
+            | where TimeGenerated >= ago(5m)
+            | where FileName =~ "powershell.exe"
+            | where ProcessCommandLine has "Set-MpPreference"
+            | where ProcessCommandLine has_any (
+                "DisableRealtimeMonitoring", "DisableIOAVProtection",
+                "DisableBehaviorMonitoring", "DisableAntiSpyware",
+                "ExclusionPath", "ExclusionExtension", "ExclusionProcess"
+            )
+            | project TimeGenerated, DeviceName, AccountName, RegistryKey = "", RegistryValueName = ProcessCommandLine,
+                RegistryValueData = "", InitiatingProcessFileName, InitiatingProcessSHA256 = SHA256
+        );
+
+        DefenderRegistryMods
+
+        | union DefenderPSMods
+
+        | extend timestamp = TimeGenerated,
+                 HostCustomEntity = DeviceName,
+                 AccountCustomEntity = AccountName
+        | order by TimeGenerated desc
+    - name: 473d57e6-f787-435c-a16b-b38b51fa9a4b — Security Service Registry ACL
+        Modification
+      description: "Identifies attempts to modify registry ACL to evade security
+        solutions. In the Solorigate attack, the attackers were found modifying
+        registry permissions so services.exe cannot access the relevant registry
+        keys to start the service. The detection leverages Security Event as
+        well as MDE data to identify when specific security services registry
+        permissions are modified. Only some portions of this detection are
+        related to Solorigate, it also includes coverage for some common tools
+        that perform this activity. Reference on guidance for enabling registry
+        auditing: -
+        https://docs.microsoft.com/windows/security/threat-protection/auditing/\
+        advanced-security-auditing-faq -
+        https://docs.microsoft.com/windows/security/threat-protection/auditing/\
+        appendix-a-security-monitoring-recommendations-for-many-audit-events -
+        https://docs.microsoft.com/windows/security/threat-protection/auditing/\
+        audit-registry -
+        https://docs.microsoft.com/windows/security/threat-protection/auditing/\
+        event-4670 - For the event 4670 to be created the audit policy for the
+        registry must have auditing enabled for Write DAC and/or Write Owner -
+        https://github.com/OTRF/Set-AuditRule -
+        https://docs.microsoft.com/dotnet/api/system.security.accesscontrol.reg\
+        istryrights?view=dotnet-plat-ext-5.0' (Source: Microsoft's official
+        Azure-Sentinel Detections (MIT licensed), mapped via sub-technique
+        T1562.)"
+      query: >-
+        let servicelist = dynamic(['Services\\HealthService', 'Services\\Sense',
+        'Services\\WinDefend', 'Services\\MsSecFlt', 'Services\\DiagTrack',
+        'Services\\SgrmBroker', 'Services\\SgrmAgent',
+        'Services\\AATPSensorUpdater' , 'Services\\AATPSensor',
+        'Services\\mpssvc']);
+
+        let filename = dynamic(["subinacl.exe",'SetACL.exe']);
+
+        let parameters = dynamic (['/deny=SYSTEM', '/deny=S-1-5-18',
+        '/grant=SYSTEM=r', '/grant=S-1-5-18=r', 'n:SYSTEM;p:READ',
+        'n1:SYSTEM;ta:remtrst;w:dacl']);
+
+        let FullAccess = dynamic(['A;CI;KA;;;SY', 'A;ID;KA;;;SY',
+        'A;CIID;KA;;;SY']);
+
+        let ReadAccess = dynamic(['A;CI;KR;;;SY', 'A;ID;KR;;;SY',
+        'A;CIID;KR;;;SY']);
+
+        let DenyAccess = dynamic(['D;CI;KR;;;SY', 'D;ID;KR;;;SY',
+        'D;CIID;KR;;;SY']);
+
+        let timeframe = 1d;
+
+        (union isfuzzy=true
+
+        (
+
         SecurityEvent
-        | where TimeGenerated > ago(24h)
-        | where EventID in (1102, 104)
+
+        | where TimeGenerated >= ago(timeframe)
+
+        | where EventID == 4670
+
+        | where ObjectType == 'Key'
+
+        | where ObjectName has_any (servicelist)
+
+        | parse EventData with * 'OldSd">' OldSd "<" *
+
+        | parse EventData with * 'NewSd">' NewSd "<" *
+
+        | extend Reason = case( (OldSd has ';;;SY' and NewSd !has ';;;SY'),
+        'System Account is removed', (OldSd has_any (FullAccess) and NewSd
+        has_any (ReadAccess)) , 'System permission has been changed to read from
+        full access', (OldSd has_any (FullAccess) and NewSd has_any
+        (DenyAccess)), 'System account has been given denied permission',
+        'None')
+
+        | project TimeGenerated, Computer, Account,  ProcessName, ProcessId,
+        ObjectName, EventData, Activity, HandleId, SubjectLogonId, OldSd, NewSd
+        , Reason
+
+        ),
+
+        (
+
+        SecurityEvent
+
+        | where TimeGenerated >= ago(timeframe)
+
+        | where EventID == 4688
+
+        | extend ProcessName = tostring(split(NewProcessName, '\\')[-1])
+
+        | where ProcessName in~ (filename)
+
+        | where CommandLine has_any (servicelist) and CommandLine has_any
+        (parameters)
+
+        | project TimeGenerated, Computer, Account, AccountDomain, ProcessName,
+        ProcessNameFullPath = NewProcessName, EventID, Activity, CommandLine,
+        EventSourceName, Type
+
+        ),
+
+        (
+
+        WindowsEvent
+
+        | where TimeGenerated >= ago(timeframe)
+
+        | where EventID == 4670 and EventData has_any (servicelist) and
+        EventData has 'Key'
+
+        | extend ObjectType = tostring(EventData.ObjectType)
+
+        | where ObjectType == 'Key'
+
+        | extend ObjectName = tostring(EventData.ObjectName)
+
+        | where ObjectName has_any (servicelist)
+
+        | extend OldSd = tostring(EventData.OldSd)
+
+        | extend NewSd = tostring(EventData.NewSd)
+
+        | extend Reason = case( (OldSd has ';;;SY' and NewSd !has ';;;SY'),
+        'System Account is removed', (OldSd has_any (FullAccess) and NewSd
+        has_any (ReadAccess)) , 'System permission has been changed to read from
+        full access', (OldSd has_any (FullAccess) and NewSd has_any
+        (DenyAccess)), 'System account has been given denied permission',
+        'None')
+
+        | extend Account =  strcat(tostring(EventData.SubjectDomainName),"\\",
+        tostring(EventData.SubjectUserName))
+
+        | extend ProcessName = tostring(EventData.ProcessName)
+
+        | extend ProcessId = tostring(EventData.ProcessId)
+
+        | extend Activity= "4670 - Permissions on an object were changed."
+
+        | extend HandleId = tostring(EventData.HandleId)
+
+        | extend  SubjectLogonId = tostring(EventData.SubjectLogonId)
+
+        | project TimeGenerated, Computer, Account,  ProcessName, ProcessId,
+        ObjectName, EventData, Activity, HandleId, SubjectLogonId, OldSd, NewSd
+        , Reason
+
+        ),
+
+        (
+
+        WindowsEvent
+
+        | where TimeGenerated >= ago(timeframe)
+
+        | where EventID == 4688 and EventData has_any (filename) and EventData
+        has_any (servicelist) and EventData has_any (parameters)
+
+        | extend NewProcessName = tostring(EventData.NewProcessName)
+
+        | extend ProcessName = tostring(split(NewProcessName, '\\')[-1])
+
+        | where ProcessName in~ (filename)
+
+        | extend CommandLine = tostring(EventData.CommandLine)
+
+        | where CommandLine has_any (servicelist) and CommandLine has_any
+        (parameters)
+
+        | extend  Account =  strcat(tostring(EventData.SubjectDomainName),"\\",
+        tostring(EventData.SubjectUserName))
+
+        | extend  AccountDomain = tostring(EventData.AccountDomain)
+
+        | extend  Activity="4688 - A new process has been created."
+
+        | extend  EventSourceName=Provider
+
+        | project TimeGenerated, Computer, Account, AccountDomain, ProcessName,
+        ProcessNameFullPath = NewProcessName, EventID, Activity, CommandLine,
+        EventSourceName, Type
+
+        ),
+
+        (
+
+        DeviceProcessEvents
+
+        | where TimeGenerated >= ago(timeframe)
+
+        | where InitiatingProcessFileName in~ (filename)
+
+        | where InitiatingProcessCommandLine has_any(servicelist) and
+        InitiatingProcessCommandLine has_any (parameters)
+
+        | extend Account = iff(isnotempty(InitiatingProcessAccountUpn),
+        InitiatingProcessAccountUpn, InitiatingProcessAccountName), Computer =
+        DeviceName
+
+        | project TimeGenerated, Computer, Account, AccountDomain, ProcessName =
+        InitiatingProcessFileName, ProcessNameFullPath = FolderPath, Activity =
+        ActionType, CommandLine = InitiatingProcessCommandLine, Type,
+        InitiatingProcessParentFileName
+
+        )
+
+        )
+
+        | extend AccountName = tostring(split(Account, "\\")[0]),
+        AccountNTDomain = tostring(split(Account, "\\")[1])
+
+        | extend HostName = tostring(split(Computer, ".")[0]), DomainIndex =
+        toint(indexof(Computer, '.'))
+
+        | extend HostNameDomain = iff(DomainIndex != -1, substring(Computer,
+        DomainIndex + 1), Computer)
+    - name: 9da99021-d318-4711-a78a-6dea76129b3a — AWSCloudTrail - AWS GuardDuty
+        detector disabled or suspended
+      description: "Identifies AWS GuardDuty detectors being disabled or suspended.
+        This behavior can indicate defense evasion and should be validated with
+        the initiating identity and approved administrative activity. (Source:
+        Microsoft's official Azure-Sentinel Detections (MIT licensed), mapped
+        via sub-technique T1562.)"
+      query: >-
+        AWSCloudTrail
+
+        | where (EventName == "DeleteDetector" and isempty(ErrorCode) and
+        isempty( ErrorMessage)) or (EventName == "UpdateDetector" and
+        tostring(parse_json(RequestParameters).enable) == "false" and
+        isempty(ErrorCode) and isempty( ErrorMessage))
+
+        | extend UserIdentityArn = iif(isempty(UserIdentityArn),
+        tostring(parse_json(Resources)[0].ARN), UserIdentityArn)
+
+        | extend UserName = tostring(split(UserIdentityArn, '/')[-1])
+
+        | extend AccountName = case( UserIdentityPrincipalid == "Anonymous",
+        "Anonymous", isempty(UserIdentityUserName), UserName,
+        UserIdentityUserName)
+
+        | extend AccountName = iif(AccountName contains "@",
+        tostring(split(AccountName, '@', 0)[0]), AccountName),
+          AccountUPNSuffix = iif(AccountName contains "@", tostring(split(AccountName, '@', 1)[0]), "")
   spl:
     - name: Antivirus/EDR tamper events
       description: Search for security control tampering in Splunk.
       query: |
         index=endpoint (action="av_disabled" OR action="edr_uninstall") earliest=-24h
   esql:
-    - name: Security control tampering
-      description: Review defense impairment events in Elastic.
-      query: |
-        FROM logs-endpoint*
-        | WHERE event.category == "configuration" AND event.action LIKE "%disable%"
+    - name: 89b68231-5134-4499-8eca-20e5d9c90cce — AWS Bedrock API Key Used for
+        Destructive or Anti-Recovery Action
+      description: "(ESQL) Identifies an Amazon Bedrock API key (bearer token) being
+        used to perform a destructive or anti-recovery control-plane action,
+        such as deleting a guardrail, deleting a custom or imported model,
+        removing provisioned throughput, or disabling model invocation
+        logging... (Source: Elastic's official detection-rules repository
+        (Elastic License v2), mapped via sub-technique T1562.)"
+      query: >-
+        FROM logs-aws.cloudtrail-* METADATA _id, _version, _index
+
+        | WHERE event.provider == "bedrock.amazonaws.com"
+            AND aws.cloudtrail.additional_eventdata RLIKE """.*callWithBearerToken=true.*"""
+            AND event.action IN (
+                "DeleteGuardrail",
+                "DeleteModelInvocationLoggingConfiguration",
+                "PutModelInvocationLoggingConfiguration",
+                "DeleteImportedModel",
+                "DeleteCustomModel",
+                "DeleteModelCustomizationJob",
+                "DeleteProvisionedModelThroughput",
+                "DeleteMarketplaceModelEndpoint"
+            )
+        | KEEP _id, _version, _index, @timestamp, aws.*, cloud.*, event.*,
+        source.*, user.*, user_agent.*
+    - name: 0ef5d3eb-67ef-43ab-93b7-305cfa5a21f6 — Sensitive Audit Policy Sub-Category
+        Disabled
+      description: "(ESQL) Identifies attempts to disable auditing for some security
+        sensitive audit policy sub-categories. This is often done by attackers
+        in an attempt to evade detection and forensics on a system. (Source:
+        Elastic's official detection-rules repository (Elastic License v2),
+        mapped via sub-technique T1562.)"
+      query: >-
+        from logs-windows.forwarded*, logs-system.security* metadata _id,
+        _version, _index
+
+        | where host.os.type == "windows" and event.code == "4719" and
+          winlog.event_data.AuditPolicyChangesDescription in ("Success removed", "Success Added") and
+          winlog.event_data.SubCategory in (
+            "Logon",
+            "Audit Policy Change",
+            "Process Creation",
+            "Other System Events",
+            "Security Group Management",
+            "User Account Management"
+          )
+        | eval Esql.time_window = DATE_TRUNC(5m, @timestamp)
+
+
+        // Aggregate policy changes within each 5m window per host and
+        sub-category,
+
+        // then keep only removals that were not re-enabled in the same window
+
+        | inline stats
+            Esql.winlog_AuditPolicyChangesDescription_values = VALUES(winlog.event_data.AuditPolicyChangesDescription)
+          by host.id, winlog.event_data.SubCategory, Esql.time_window
+        | where winlog.event_data.AuditPolicyChangesDescription == "Success
+        removed" and not
+        MV_CONTAINS(Esql.winlog_AuditPolicyChangesDescription_values, "Success
+        Added")
+
+
+        // Wait 5m for a potential "Success Added" to arrive before alerting
+
+        | where @timestamp < NOW() - 5m
+
+        | keep *
 automation:
   safe:
     - Add recommendation as Sentinel incident comment.

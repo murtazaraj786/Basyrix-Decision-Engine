@@ -14,28 +14,29 @@ platforms:
   - Linux
   - macOS
 summary: >
-  Adversaries may send phishing messages — spearphishing links, attachments,
-  or service-based lures — to gain initial access via credential harvesting,
+  Adversaries may send phishing messages — spearphishing links, attachments, or
+  service-based lures — to gain initial access via credential harvesting,
   malicious attachments, or social engineering.
 soc_recommendation: >
-  Treat a reported or detected phishing message as a potential initial
-  access event, not just a spam nuisance. Confirm whether the message was
-  opened, links clicked, attachments executed, or credentials entered, and
-  scope to every recipient of the same campaign.
+  Treat a reported or detected phishing message as a potential initial access
+  event, not just a spam nuisance. Confirm whether the message was opened, links
+  clicked, attachments executed, or credentials entered, and scope to every
+  recipient of the same campaign.
 d3fend_mappings:
   - id: D3-SRA
     name: Sender Reputation Analysis
     relationship: detect
     practical_action: >
-      Analyze sender reputation, SPF/DKIM/DMARC results, and message
-      content for known phishing indicators.
+      Analyze sender reputation, SPF/DKIM/DMARC results, and message content for
+      known phishing indicators.
     tooling:
       - Defender for Office 365
       - Sentinel
   - id: D3-UA
     name: URL Analysis
     relationship: detect
-    practical_action: Detonate and analyze embedded URLs for credential-harvesting or malware delivery.
+    practical_action: Detonate and analyze embedded URLs for credential-harvesting
+      or malware delivery.
     tooling:
       - Defender for Office 365 Safe Links
   - id: D3-ER
@@ -52,16 +53,25 @@ d3fend_mappings:
       - Defender for Office 365
 investigation_steps:
   microsoft:
-    - Review the message in Defender for Office 365 Explorer — sender, headers, SPF/DKIM/DMARC.
+    - Review the message in Defender for Office 365 Explorer — sender, headers,
+      SPF/DKIM/DMARC.
     - Check Safe Links/Safe Attachments verdicts for the message.
-    - Identify every recipient of the same campaign (Threat Explorer campaign view).
-    - Check sign-in logs for any recipient shortly after the message was delivered.
-    - Review mailbox rules and OAuth grants for recipients who may have entered credentials.
+    - Identify every recipient of the same campaign (Threat Explorer campaign
+      view).
+    - Check sign-in logs for any recipient shortly after the message was
+      delivered.
+    - Review mailbox rules and OAuth grants for recipients who may have entered
+      credentials.
   generic:
     - Confirm the message was actually delivered and opened, and by whom.
     - Determine whether a link was clicked or an attachment executed.
     - Check for credential entry on any resulting landing page.
-    - Identify whether any endpoint activity followed (process execution, network connections).
+    - Identify whether any endpoint activity followed (process execution,
+      network connections).
+    - 'Real detection reference: "Phishing Click Followed by Account Change" --
+      Detects a user clicking a suspicious/phishing URL followed shortly by
+      account changes often seen after credential capture, such as MFA method
+      changes, password reset activity, or risky consent/registration events.'
 evidence_to_collect:
   - Sender address and display name
   - Message headers (SPF/DKIM/DMARC results)
@@ -100,23 +110,385 @@ response_actions:
     notes: Safe for confirmed-malicious infrastructure.
 queries:
   kql:
-    - name: Sign-ins shortly after phishing delivery
-      description: Correlate sign-in activity with message delivery time for recipients.
-      query: |
-        SigninLogs
-        | where UserPrincipalName in ("<recipient1>", "<recipient2>")
-        | where TimeGenerated between (datetime(<delivery_time>) .. datetime(<delivery_time_plus_1h>))
+    - name: GEN-IA-005 — Phishing Click Followed by Account Change
+      description: "Detects a user clicking a suspicious/phishing URL followed shortly
+        by account changes often seen after credential capture, such as MFA
+        method changes, password reset activity, or risky consent/registration
+        events. (Source: Bell Integration baseline detection library, mapped via
+        sub-technique T1566.002.)"
+      query: >-
+        let lookback = 1h;
+
+        let correlationWindow = 45m;
+
+        let suspiciousAccountOperations = dynamic([
+            "User registered security info",
+            "User changed default security info",
+            "User deleted security info",
+            "Admin registered security info",
+            "Reset password (self-service)",
+            "Reset user password",
+            "Change user password",
+            "Consent to application",
+            "Add app role assignment to service principal"
+        ]);
+
+        let urlClickEventsSource =
+            union isfuzzy=true UrlClickEvents,
+            (datatable(TimeGenerated:datetime, Url:string, AccountUpn:string, ThreatTypes:string, IsClickedThrough:string, ActionType:string, NetworkMessageId:string, IPAddress:string)[]);
+        let auditLogsSource =
+            union isfuzzy=true AuditLogs,
+            (datatable(TimeGenerated:datetime, OperationName:string, InitiatedBy:dynamic, TargetResources:dynamic, Result:string, AdditionalDetails:dynamic)[]);
+        let suspiciousClicks =
+            urlClickEventsSource
+            | where TimeGenerated >= ago(lookback)
+            | extend AccountUpn = tolower(tostring(column_ifexists("AccountUpn", ""))),
+                     Url = tostring(column_ifexists("Url", "")),
+                     ThreatTypes = tostring(column_ifexists("ThreatTypes", "")),
+                     IsClickedThrough = tolower(tostring(column_ifexists("IsClickedThrough", "false"))),
+                     ActionType = tostring(column_ifexists("ActionType", "")),
+                     ClickIP = tostring(column_ifexists("IPAddress", ""))
+            | where isnotempty(AccountUpn) and isnotempty(Url)
+            | where ThreatTypes has "Phish" or IsClickedThrough == "true" or ActionType in~ ("ClickAllowed", "ClickThrough")
+            | extend ParsedUrl = parse_url(Url),
+                     UrlHost = tolower(tostring(ParsedUrl.Host))
+            | project ClickTime = TimeGenerated, AccountUpn, Url, UrlHost, ThreatTypes, ActionType, IsClickedThrough, ClickIP, NetworkMessageId;
+        let accountChanges =
+            auditLogsSource
+            | where TimeGenerated >= ago(lookback)
+            | where OperationName has_any (suspiciousAccountOperations)
+            | extend Actor = tolower(tostring(InitiatedBy.user.userPrincipalName)),
+                     TargetUser = tolower(tostring(TargetResources[0].userPrincipalName)),
+                     TargetDisplayName = tostring(TargetResources[0].displayName),
+                     ChangeDetails = tostring(AdditionalDetails)
+            | extend CorrelationUser = coalesce(Actor, TargetUser)
+            | where isnotempty(CorrelationUser)
+            | project ChangeTime = TimeGenerated, CorrelationUser, Actor, TargetUser, TargetDisplayName, OperationName, Result, ChangeDetails;
+        suspiciousClicks
+
+        | join kind=inner accountChanges on $left.AccountUpn ==
+        $right.CorrelationUser
+
+        | where ChangeTime between (ClickTime .. ClickTime + correlationWindow)
+
+        | project
+            TimeGenerated = ChangeTime,
+            AccountUpn,
+            ClickTime,
+            ChangeTime,
+            Url,
+            UrlHost,
+            ThreatTypes,
+            ActionType,
+            ClickIP,
+            OperationName,
+            Actor,
+            TargetUser,
+            TargetDisplayName,
+            Result,
+            ChangeDetails,
+            NetworkMessageId
+        | extend AlertTitle = strcat("Phishing click followed by account change:
+        ", AccountUpn),
+                 timestamp = TimeGenerated,
+                 AccountCustomEntity = AccountUpn,
+                 IPCustomEntity = ClickIP,
+                 URLCustomEntity = Url
+        | order by TimeGenerated desc
+    - name: GEN-RD-001 — Malicious OAuth Application Registered or Consented
+      description: "Flags new OAuth application registration or third-party consent
+        with high-risk Graph/Exchange scopes. PS-001 now covers persistence via
+        service principal credential additions. (Source: Bell Integration
+        baseline detection library, mapped via sub-technique T1566.002.)"
+      query: >-
+        let HighRiskPerms = dynamic([
+            "Mail.Read", "Mail.ReadWrite", "Mail.Send", "MailboxSettings.ReadWrite",
+            "Files.Read.All", "Files.ReadWrite.All", "Sites.Read.All", "Sites.ReadWrite.All",
+            "Calendars.ReadWrite", "Contacts.Read", "People.Read.All",
+            "User.ReadWrite.All", "Group.ReadWrite.All", "Directory.ReadWrite.All",
+            "Application.ReadWrite.All", "AppRoleAssignment.ReadWrite.All",
+            "RoleManagement.ReadWrite.Directory", "offline_access", "full_access_as_app"
+        ]);
+
+        let auditLogsSource =
+            union isfuzzy=true AuditLogs,
+            (datatable(TimeGenerated:datetime, OperationName:string, InitiatedBy:dynamic, TargetResources:dynamic, AdditionalDetails:dynamic, Result:string)[]);
+        let NewAppRegistrations =
+            auditLogsSource
+            | where TimeGenerated >= ago(1h)
+            | where OperationName in~ ("Add application", "Add service principal", "Add OAuth2PermissionGrant")
+            | extend Actor = tostring(InitiatedBy.user.userPrincipalName),
+                     AppName = tostring(TargetResources[0].displayName),
+                     Permissions = strcat(tostring(TargetResources[0].modifiedProperties), " ", tostring(AdditionalDetails))
+            | where Permissions has_any (HighRiskPerms)
+            | project TimeGenerated, Actor, AppName, OperationName, Detail = Permissions, Result, DetectionPath = "HighRiskAppRegistration";
+        let ConsentGrants =
+            auditLogsSource
+            | where TimeGenerated >= ago(1h)
+            | where OperationName =~ "Consent to application"
+            | extend Actor = tostring(InitiatedBy.user.userPrincipalName),
+                     AppName = tostring(TargetResources[0].displayName),
+                     Scopes = strcat(tostring(TargetResources[0].modifiedProperties), " ", tostring(AdditionalDetails))
+            | where Scopes has_any (HighRiskPerms)
+            | project TimeGenerated, Actor, AppName, OperationName, Detail = Scopes, Result, DetectionPath = "HighRiskConsentGrant";
+        NewAppRegistrations
+
+        | union ConsentGrants
+
+        | extend timestamp = TimeGenerated,
+                 AccountCustomEntity = Actor
+        | order by TimeGenerated desc
+    - name: GEN-IA-012 — Spearphishing Link With Endpoint Follow-On
+      description: "Higher-fidelity spearphishing link detector. Keeps the original
+        URL-click and TI scoring, and adds endpoint network follow-on
+        correlation. (Source: Bell Integration baseline detection library,
+        mapped via sub-technique T1566.002.)"
+      query: >-
+        let lookback = 1d;
+
+        let endpointWindow = 45m;
+
+        let tiLookback = 14d;
+
+        let suspiciousSchemes = dynamic(["http", "https"]);
+
+        let urlClickEventsSource =
+            union isfuzzy=true UrlClickEvents,
+            (datatable(TimeGenerated:datetime, Url:string, AccountUpn:string, NetworkMessageId:string, ThreatTypes:string, IsClickedThrough:string, ActionType:string)[]);
+        let emailEventsSource =
+            union isfuzzy=true EmailEvents,
+            (datatable(TimeGenerated:datetime, EmailDirection:string, NetworkMessageId:string, RecipientEmailAddress:string, SenderFromAddress:string, SenderFromDomain:string, Subject:string, LatestDeliveryAction:string)[]);
+        let deviceNetworkEventsSource =
+            union isfuzzy=true DeviceNetworkEvents,
+            (datatable(TimeGenerated:datetime, DeviceId:string, DeviceName:string, RemoteUrl:string, RemoteIP:string, InitiatingProcessAccountUpn:string, InitiatingProcessAccountName:string, InitiatingProcessFileName:string, InitiatingProcessCommandLine:string)[]);
+        let tiUrlDomainIndicators =
+            union isfuzzy=true ThreatIntelligenceIndicator, ThreatIntelIndicators
+            | where TimeGenerated >= ago(tiLookback)
+            | where tobool(column_ifexists("Active", true))
+            | where isempty(todatetime(column_ifexists("ExpirationDateTime", datetime(null)))) or todatetime(column_ifexists("ExpirationDateTime", now() + 365d)) > now()
+            | extend IndicatorUrl = tolower(tostring(column_ifexists("Url", ""))),
+                     IndicatorDomain = tolower(tostring(column_ifexists("DomainName", ""))),
+                     ThreatType = tostring(column_ifexists("ThreatType", "")),
+                     Provider = tostring(coalesce(column_ifexists("IndicatorProvider", ""), column_ifexists("SourceSystem", "SentinelTI"))),
+                     ConfidenceScore = toint(coalesce(column_ifexists("ConfidenceScore", 0), 0))
+            | where isnotempty(IndicatorUrl) or isnotempty(IndicatorDomain)
+            | summarize arg_max(TimeGenerated, *) by IndicatorUrl, IndicatorDomain
+            | project IndicatorUrl, IndicatorDomain, ThreatType, Provider, ConfidenceScore;
+        let clickedPhishLinks =
+            urlClickEventsSource
+            | where TimeGenerated >= ago(lookback)
+            | extend Url = tostring(column_ifexists("Url", ""))
+            | where isnotempty(Url)
+            | extend ParsedUrl = parse_url(Url)
+            | extend UrlHost = tolower(tostring(ParsedUrl.Host)),
+                     UrlScheme = tolower(tostring(ParsedUrl.Scheme)),
+                     AccountUpn = tolower(tostring(column_ifexists("AccountUpn", ""))),
+                     NetworkMessageId = tostring(column_ifexists("NetworkMessageId", "")),
+                     ThreatTypes = tostring(column_ifexists("ThreatTypes", "")),
+                     IsClickedThrough = tolower(tostring(column_ifexists("IsClickedThrough", "false"))),
+                     ActionType = tostring(column_ifexists("ActionType", ""))
+            | where UrlScheme in (suspiciousSchemes)
+            | where isnotempty(UrlHost)
+            | where ThreatTypes has "Phish" or IsClickedThrough == "true" or ActionType in~ ("ClickAllowed", "ClickThrough")
+            | project ClickTime = TimeGenerated, AccountUpn, NetworkMessageId, ThreatTypes, Url, UrlHost, IsClickedThrough, ActionType;
+        let emailContext =
+            emailEventsSource
+            | where TimeGenerated >= ago(lookback)
+            | where tostring(column_ifexists("EmailDirection", "")) =~ "Inbound"
+            | project NetworkMessageId = tostring(column_ifexists("NetworkMessageId", "")),
+                      RecipientEmailAddress = tolower(tostring(column_ifexists("RecipientEmailAddress", ""))),
+                      SenderFromAddress = tostring(column_ifexists("SenderFromAddress", "")),
+                      SenderFromDomain = tostring(column_ifexists("SenderFromDomain", "")),
+                      Subject = tostring(column_ifexists("Subject", "")),
+                      DeliveryAction = tostring(column_ifexists("LatestDeliveryAction", ""));
+        let endpointFollowOn =
+            deviceNetworkEventsSource
+            | where TimeGenerated >= ago(lookback)
+            | extend DstHost = tolower(tostring(column_ifexists("RemoteUrl", ""))),
+                     InitiatingProcessAccountUpn = tolower(tostring(column_ifexists("InitiatingProcessAccountUpn", "")))
+            | where isnotempty(DstHost)
+            | project NetworkTime = TimeGenerated, DeviceId, DeviceName, DstHost,
+                      RemoteIP = tostring(column_ifexists("RemoteIP", "")),
+                      InitiatingProcessAccountUpn,
+                      InitiatingProcessAccountName = tostring(column_ifexists("InitiatingProcessAccountName", "")),
+                      InitiatingProcessFileName = tostring(column_ifexists("InitiatingProcessFileName", "")),
+                      InitiatingProcessCommandLine = tostring(column_ifexists("InitiatingProcessCommandLine", ""));
+        clickedPhishLinks
+
+        | join kind=leftouter emailContext on NetworkMessageId
+
+        | where isempty(DeliveryAction) or DeliveryAction !in~ ("Blocked",
+        "Dropped", "Quarantined")
+
+        | join kind=leftouter endpointFollowOn on $left.UrlHost ==
+        $right.DstHost
+
+        | where isnull(NetworkTime)
+           or NetworkTime between (ClickTime .. ClickTime + endpointWindow)
+           or (isnotempty(AccountUpn) and isnotempty(InitiatingProcessAccountUpn) and AccountUpn == InitiatingProcessAccountUpn and NetworkTime between (ClickTime .. ClickTime + endpointWindow))
+        | join kind=leftouter tiUrlDomainIndicators on $left.UrlHost ==
+        $right.IndicatorDomain
+
+        | extend UrlMatchedInTI = isnotempty(IndicatorDomain),
+                 RiskScore = 0
+                     + iif(ThreatTypes has "Phish", 2, 0)
+                     + iif(IsClickedThrough == "true" or ActionType in~ ("ClickAllowed", "ClickThrough"), 2, 0)
+                     + iif(isnotempty(NetworkTime), 2, 0)
+                     + iif(UrlMatchedInTI, 3, 0)
+                     + iif(Provider has_any ("phishtank", "openphish"), 1, 0)
+        | where RiskScore >= 5
+
+        | project TimeGenerated = coalesce(NetworkTime, ClickTime), ClickTime,
+        NetworkTime,
+                  AccountUpn, RecipientEmailAddress, SenderFromAddress, SenderFromDomain, Subject,
+                  NetworkMessageId, ThreatTypes, Url, UrlHost, IsClickedThrough, ActionType,
+                  DeviceName, DeviceId, RemoteIP, InitiatingProcessFileName, InitiatingProcessCommandLine,
+                  InitiatingProcessAccountName, UrlMatchedInTI, TIProvider = Provider,
+                  TIThreatType = ThreatType, TIConfidenceScore = ConfidenceScore, RiskScore
+        | extend AlertTitle = strcat("Spearphishing link compromise chain: ",
+        coalesce(AccountUpn, RecipientEmailAddress), " -> ", UrlHost),
+                 timestamp = TimeGenerated,
+                 AccountCustomEntity = coalesce(AccountUpn, RecipientEmailAddress, InitiatingProcessAccountName),
+                 HostCustomEntity = DeviceName,
+                 IPCustomEntity = RemoteIP,
+                 URLCustomEntity = Url
   spl:
     - name: Post-phishing endpoint activity
       description: Review endpoint activity for recipients shortly after delivery.
       query: |
         index=endpoint user IN ("<recipient1>", "<recipient2>") earliest=<delivery_time>
   esql:
-    - name: Recipient sign-in correlation
-      description: Review sign-in events for phishing recipients.
-      query: |
-        FROM logs-auth*
-        | WHERE user.name IN ("<recipient1>", "<recipient2>")
+    - name: 3db029b3-fbb7-4697-ad07-33cbfd5bd080 — Entra ID OAuth Device Code Flow
+        with Concurrent Sign-ins
+      description: "(ESQL) Identifies Entra ID device code authentication flows where
+        multiple user agents are observed within the same session. This pattern
+        is indicative of device code phishing, where an attacker's polling
+        client (e.g., Python script) and the victim's browser both appear in the
+        same authentication session... (Source: Elastic's official
+        detection-rules repository (Elastic License v2).)"
+      query: >-
+        from logs-azure.signinlogs-* metadata _id, _version, _index
+
+
+        | where event.category == "authentication" and data_stream.dataset ==
+        "azure.signinlogs" and
+                azure.signinlogs.properties.original_transfer_method == "deviceCodeFlow"
+
+        // Track events with deviceCode authentication protocol (browser auth)
+        vs polling client
+
+        | eval is_device_code_auth =
+        case(azure.signinlogs.properties.authentication_protocol ==
+        "deviceCode", 1, 0)
+
+
+        | stats Esql.count_logon = count(*),
+                Esql.device_code_auth_count = sum(is_device_code_auth),
+                Esql.timestamp_values = values(@timestamp),
+                Esql.source_ip_count_distinct = count_distinct(source.ip),
+                Esql.user_agent_count_distinct = count_distinct(user_agent.original),
+                Esql.user_agent_values = values(user_agent.original),
+                Esql.authentication_protocol_values = values(azure.signinlogs.properties.authentication_protocol),
+                Esql.azure_signinlogs_properties_client_app_values = values(azure.signinlogs.properties.app_display_name),
+                Esql.azure_signinlogs_properties_app_id_values = values(azure.signinlogs.properties.app_id),
+                Esql.azure_signinlogs_properties_resource_display_name_values = values(azure.signinlogs.properties.resource_display_name),
+                Esql.azure_signinlogs_properties_auth_requirement_values = values(azure.signinlogs.properties.authentication_requirement),
+                Esql.azure_signinlogs_properties_tenant_id = values(azure.tenant_id),
+                Esql.azure_signinlogs_properties_status_error_code_values = values(azure.signinlogs.properties.status.error_code),
+                Esql.message_values = values(message),
+                Esql.azure_signinlogs_properties_resource_id_values = values(azure.signinlogs.properties.resource_id),
+                Esql.source_ip_values = values(source.ip)
+                by azure.signinlogs.properties.session_id, azure.signinlogs.identity
+
+        // Require: 2+ events, at least one deviceCode auth protocol event, and
+        either 2+ IPs or 2+ user agents
+
+        | where Esql.count_logon >= 2 and Esql.device_code_auth_count >= 1 and
+        (Esql.source_ip_count_distinct >= 2 or Esql.user_agent_count_distinct >=
+        2)
+
+        | keep
+               Esql.*,
+               azure.signinlogs.properties.session_id,
+               azure.signinlogs.identity
+    - name: e3bd85e9-7aff-46eb-b60e-20dfc9020d98 — Entra ID Concurrent Sign-in with
+        Suspicious Properties
+      description: "(ESQL) Identifies concurrent azure signin events for the same user
+        and from multiple sources, and where one of the authentication event has
+        some suspicious properties often associated to DeviceCode and OAuth
+        phishing. Adversaries may steal Refresh Tokens (RTs) via phishing to
+        bypass multi-factor authentication (MFA) and gain unauthorized access to
+        Azure resources. (Source: Elastic's official detection-rules repository
+        (Elastic License v2).)"
+      query: >-
+        from logs-azure.signinlogs-* metadata _id, _version, _index
+
+
+        // Scheduled to run every hour, reviewing events from past hour
+
+        | where
+          @timestamp > now() - 1 hours
+          and data_stream.dataset == "azure.signinlogs"
+          and source.ip is not null
+          and azure.signinlogs.identity is not null
+          and to_lower(event.outcome) == "success"
+
+        // keep relevant raw fields
+
+        | keep
+          @timestamp,
+          azure.signinlogs.identity,
+          source.ip,
+          azure.signinlogs.properties.authentication_requirement,
+          azure.signinlogs.properties.app_id,
+          azure.signinlogs.properties.resource_display_name,
+          azure.signinlogs.properties.authentication_protocol,
+          azure.signinlogs.properties.app_display_name
+
+        // case classifications for identity usage
+
+        | eval
+              Esql.azure_signinlogs_properties_authentication_device_code_case = case(
+              azure.signinlogs.properties.authentication_protocol == "deviceCode"
+              and azure.signinlogs.properties.authentication_requirement != "multiFactorAuthentication",
+              azure.signinlogs.identity,
+              null),
+
+            Esql.azure_signinlogs_auth_visual_studio_case = case(
+              azure.signinlogs.properties.app_id == "aebc6443-996d-45c2-90f0-388ff96faa56"
+              and azure.signinlogs.properties.resource_display_name == "Microsoft Graph",
+              azure.signinlogs.identity,
+              null),
+
+            Esql.azure_signinlogs_auth_other_case = case(
+              azure.signinlogs.properties.authentication_protocol != "deviceCode"
+              and azure.signinlogs.properties.app_id != "aebc6443-996d-45c2-90f0-388ff96faa56",
+              azure.signinlogs.identity,
+              null)
+
+        // Aggregate metrics by user identity
+
+        | stats
+            Esql.event_count = count(*),
+            Esql.azure_signinlogs_properties_authentication_device_code_case_count_distinct = count_distinct(Esql.azure_signinlogs_properties_authentication_device_code_case),
+            Esql.azure_signinlogs_properties_auth_visual_studio_count_distinct = count_distinct(Esql.azure_signinlogs_auth_visual_studio_case),
+            Esql.azure_signinlogs_properties_auth_other_count_distinct = count_distinct(Esql.azure_signinlogs_auth_other_case),
+            Esql.azure_signinlogs_properties_source_ip_count_distinct = count_distinct(source.ip),
+            Esql.azure_signinlogs_properties_source_ip_values = values(source.ip),
+            Esql.azure_signinlogs_properties_client_app_values = values(azure.signinlogs.properties.app_display_name),
+            Esql.azure_signinlogs_properties_resource_display_name_values = values(azure.signinlogs.properties.resource_display_name),
+            Esql.azure_signinlogs_properties_auth_requirement_values = values(azure.signinlogs.properties.authentication_requirement)
+          by azure.signinlogs.identity
+
+        // Detect multiple unique IPs for one user with signs of deviceCode or
+        VSC OAuth usage
+
+        | where
+          Esql.azure_signinlogs_properties_source_ip_count_distinct >= 2
+          and (
+            Esql.azure_signinlogs_properties_authentication_device_code_case_count_distinct > 0
+            or Esql.azure_signinlogs_properties_auth_visual_studio_count_distinct > 0
+          )
 automation:
   safe:
     - Add recommendation as Sentinel incident comment.

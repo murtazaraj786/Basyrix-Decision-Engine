@@ -1,6 +1,6 @@
 technique_id: T1055
 name: Process Injection
-priority: medium
+priority: high
 status: draft
 version: 0.1.0
 last_reviewed: 2026-07-23
@@ -12,8 +12,16 @@ platforms:
   - Linux
   - macOS
   - Windows
-summary: Adversaries may inject code into processes in order to evade process-based defenses as well as possibly elevate privileges. Process injection is a method of executing arbitrary code in the address space of a separate live process. Running code in the context of another process may allow access to the process's memory, system/network resources, and possibly elevated privileges...
-soc_recommendation: "Investigate Process Injection activity in the context of Stealth/Privilege Escalation: confirm scope, affected host/identity, and whether it matches expected administrative behaviour before deciding this is benign."
+summary: Adversaries may inject code into processes in order to evade
+  process-based defenses as well as possibly elevate privileges. Process
+  injection is a method of executing arbitrary code in the address space of a
+  separate live process. Running code in the context of another process may
+  allow access to the process's memory, system/network resources, and possibly
+  elevated privileges...
+soc_recommendation: "Investigate Process Injection activity in the context of
+  Stealth/Privilege Escalation: confirm scope, affected host/identity, and
+  whether it matches expected administrative behaviour before deciding this is
+  benign."
 d3fend_mappings:
   - id: D3-FA
     name: File Analysis
@@ -24,30 +32,42 @@ d3fend_mappings:
   - id: D3-FE
     name: File Encryption
     relationship: harden
-    practical_action: Apply File Encryption to reduce this technique's viability before an incident occurs.
+    practical_action: Apply File Encryption to reduce this technique's viability
+      before an incident occurs.
     tooling:
       - Defender for Endpoint
   - id: D3-FEV
     name: File Eviction
     relationship: evict
-    practical_action: Use File Eviction to remove the adversary's foothold once this technique is confirmed.
+    practical_action: Use File Eviction to remove the adversary's foothold once this
+      technique is confirmed.
     tooling:
       - Defender for Endpoint
   - id: D3-CF
     name: Content Filtering
     relationship: isolate
-    practical_action: Apply Content Filtering to contain the blast radius once this technique is observed.
+    practical_action: Apply Content Filtering to contain the blast radius once this
+      technique is observed.
     tooling:
       - Defender for Endpoint
 investigation_steps:
   microsoft:
-    - Review Defender for Endpoint / Defender XDR alerts and timeline for the affected host or identity.
-    - Check Sentinel analytics rules and incidents correlated with this technique.
-    - Review Entra ID sign-in and audit logs if the technique involves an identity or cloud resource.
+    - Review Defender for Endpoint / Defender XDR alerts and timeline for the
+      affected host or identity.
+    - Check Sentinel analytics rules and incidents correlated with this
+      technique.
+    - Review Entra ID sign-in and audit logs if the technique involves an
+      identity or cloud resource.
   generic:
-    - Confirm whether the observed process injection activity matches expected administrative or application behaviour.
-    - Identify the host, account, or resource where the activity occurred and its business criticality.
-    - Check for related alerts before and after this activity to reconstruct the broader intrusion timeline.
+    - Confirm whether the observed process injection activity matches expected
+      administrative or application behaviour.
+    - Identify the host, account, or resource where the activity occurred and
+      its business criticality.
+    - Check for related alerts before and after this activity to reconstruct the
+      broader intrusion timeline.
+    - 'Real detection reference: "Process Injection" -- Detects suspicious
+      remote thread creation and related injection activity into high-value
+      processes.'
 evidence_to_collect:
   - Host or resource affected
   - Account or identity involved
@@ -61,7 +81,8 @@ response_actions:
     automation_safe: false
     approval_required: true
     tool: Defender for Endpoint / Entra ID
-    notes: Requires approval -- confirm malicious intent before isolating a host or disabling an account.
+    notes: Requires approval -- confirm malicious intent before isolating a host or
+      disabling an account.
   - name: Collect and preserve evidence
     category: Investigation
     risk: Low
@@ -71,14 +92,215 @@ response_actions:
     notes: Safe -- read-only evidence collection.
 queries:
   kql:
-    - name: Starting point for T1055
-      description: Generic starting query -- tune to the specific data source relevant to this technique.
-      query: |-
+    - name: GEN-PE-003 — Process Injection
+      description: "Detects suspicious remote thread creation and related injection
+        activity into high-value processes. (Source: Bell Integration baseline
+        detection library.)"
+      query: >-
+        let SuspiciousSources = dynamic([
+            "cmd.exe",
+            "powershell.exe",
+            "pwsh.exe",
+            "wscript.exe",
+            "cscript.exe",
+            "mshta.exe",
+            "rundll32.exe",
+            "regsvr32.exe",
+            "msiexec.exe",
+            "installutil.exe"
+        ]);
+
+        let HighValueTargets = dynamic([
+            "lsass.exe",
+            "svchost.exe",
+            "explorer.exe",
+            "winlogon.exe",
+            "csrss.exe",
+            "taskhost.exe",
+            "taskhostw.exe",
+            "dllhost.exe",
+            "mmc.exe",
+            "searchindexer.exe"
+        ]);
+
         DeviceEvents
-        | where TimeGenerated > ago(24h)
-        | where ActionType has "<tune to T1055>"
+
+        | where TimeGenerated >= ago(5m)
+
+        | where ActionType in ("CreateRemoteThread", "WriteProcessMemory",
+        "ProcessInjection")
+
+        | where InitiatingProcessFileName in~ (SuspiciousSources)
+
+        | where FileName in~ (HighValueTargets)
+
+        | project
+            TimeGenerated,
+            DeviceName,
+            DeviceId,
+            AccountName,
+            AccountDomain,
+            ActionType,
+            InitiatingProcessFileName,
+            InitiatingProcessCommandLine,
+            InitiatingProcessSHA256,
+            FileName,
+            AdditionalFields
+        | extend timestamp = TimeGenerated,
+                 HostCustomEntity = DeviceName,
+                 AccountCustomEntity = AccountName
+        | order by TimeGenerated desc
+    - name: 11b4c19d-2a79-4da3-af38-b067e1273dee — Solorigate Named Pipe
+      description: "Identifies a match across various data feeds for named pipe IOCs
+        related to the Solorigate incident. For the sysmon events required for
+        this detection, logging for Named Pipe Events needs to be configured in
+        Sysmon config (Event ID 17 and Event ID 18) Reference:
+        https://techcommunity.microsoft.com/t5/azure-sentinel/solarwinds-post-c\
+        ompromise-hunting-with-azure-sentinel/ba-p/1995095' (Source: Microsoft's
+        official Azure-Sentinel Detections (MIT licensed).)"
+      query: >-
+        (union isfuzzy=true
+
+        (Event
+
+        | where Source == "Microsoft-Windows-Sysmon"
+
+        | where EventID in (17,18)
+
+        | where EventData has '583da945-62af-10e8-4902-a8f205c72b2e'
+
+        | extend EventData = parse_xml(EventData).DataItem.EventData.Data
+
+        | mv-expand bagexpansion=array EventData
+
+        | evaluate bag_unpack(EventData)
+
+        | extend Key = tostring(column_ifexists('@Name', "")), Value =
+        column_ifexists('#text', "")
+
+        | evaluate pivot(Key, any(Value), TimeGenerated, Source, EventLog,
+        Computer, EventLevel, EventLevelName, EventID, UserName, MG,
+        ManagementGroupName, _ResourceId)
+
+        | extend PipeName = column_ifexists("PipeName", "")
+
+        | extend Account = User
+
+        | extend AccountName = tostring(split(User, @"\")[1]), AccountNTDomain =
+        tostring(split(User, @"\")[0])
+
+        ),
+
+        (
+
+        SecurityEvent
+
+        | where EventID == '5145'
+
+        // %%4418 looks for presence of CreatePipeInstance value
+
+        | where AccessList has '%%4418'
+
+        | where RelativeTargetName has '583da945-62af-10e8-4902-a8f205c72b2e'
+
+        | extend AccountName = SubjectUserName, AccountNTDomain =
+        SubjectDomainName
+
+        ),
+
+        (
+
+        WindowsEvent
+
+        | where EventID == '5145' and EventData has '%%4418'  and EventData has
+        '583da945-62af-10e8-4902-a8f205c72b2e'
+
+        // %%4418 looks for presence of CreatePipeInstance value
+
+        | extend AccessList= tostring(EventData.AccessList)
+
+        | where AccessList has '%%4418'
+
+        | extend RelativeTargetName= tostring(EventData.RelativeTargetName)
+
+        | where RelativeTargetName has '583da945-62af-10e8-4902-a8f205c72b2e'
+
+        | extend Account =  strcat(tostring(EventData.SubjectDomainName),"\\",
+        tostring(EventData.SubjectUserName))
+
+        | extend AccountName = tostring(EventData.SubjectUserName),
+        AccountNTDomain = tostring(EventData.SubjectDomainName)
+
+        )
+
+        )
+
+        | extend HostName = tostring(split(Computer, ".")[0]), DomainIndex =
+        toint(indexof(Computer, '.'))
+
+        | extend HostNameDomain = iff(DomainIndex != -1, substring(Computer,
+        DomainIndex + 1), Computer)
+
+        | project-away DomainIndex
+    - name: ae4f67a6-0713-4a26-ae61-284e67b408c1 — Contrast ADR - Exploited Attack
+        Event
+      description: "Detects successful exploitation of security vulnerabilities across
+        all environments as identified by Contrast ADR. This rule captures
+        confirmed exploited attacks that bypassed application security controls
+        and require security team investigation.' (Source: Microsoft's official
+        Azure-Sentinel Detections (MIT licensed).)"
+      query: |-
+        ContrastADRAttackEvents_CL
+        | where result =~ "exploited"
   spl: []
-  esql: []
+  esql:
+    - name: acf738b5-b5b2-4acc-bad9-1e18ee234f40 — Suspicious Managed Code Hosting
+        Process
+      description: "(EQL) Identifies a suspicious managed code hosting process which
+        could indicate code injection or other form of suspicious code
+        execution. (Source: Elastic's official detection-rules repository
+        (Elastic License v2).)"
+      query: |-
+        file where host.os.type == "windows" and event.type != "deletion" and
+          file.name : ("wscript.exe.log",
+                       "cscript.exe.log",
+                       "mshta.exe.log",
+                       "wmic.exe.log",
+                       "svchost.exe.log",
+                       "dllhost.exe.log",
+                       "cmstp.exe.log",
+                       "regsvr32.exe.log")
+    - name: 2dd480be-1263-4d9c-8672-172928f6789a — Suspicious Process Access via
+        Direct System Call
+      description: "(EQL) Identifies suspicious process access events from an unknown
+        memory region. Endpoint security solutions usually hook userland Windows
+        APIs in order to decide if the code that is being executed is malicious
+        or not. It's possible to bypass hooked functions by writing malicious
+        functions that call syscalls directly. (Source: Elastic's official
+        detection-rules repository (Elastic License v2).)"
+      query: >-
+        process where host.os.type == "windows" and event.code == "10" and
+         length(winlog.event_data.CallTrace) > 0 and
+
+         /* Sysmon CallTrace starting with unknown memory module instead of ntdll which host Windows NT Syscalls */
+         not winlog.event_data.CallTrace :
+                    ("?:\\WINDOWS\\SYSTEM32\\ntdll.dll*",
+                     "?:\\WINDOWS\\SysWOW64\\ntdll.dll*",
+                     "?:\\Windows\\System32\\sysfer.dll*",
+                     "?:\\Windows\\System32\\wow64cpu.dll*",
+                     "?:\\WINDOWS\\System32\\wow64win.dll*",
+                     "?:\\Windows\\System32\\win32u.dll*",
+                     "?:\\ProgramData\\Symantec\\Symantec Endpoint Protection\\*\\sysfer.dll*") and
+
+         not winlog.event_data.TargetImage :
+                    ("?:\\Program Files (x86)\\Malwarebytes Anti-Exploit\\mbae-svc.exe",
+                     "?:\\Program Files\\Cisco\\AMP\\*\\sfc.exe",
+                     "?:\\Program Files (x86)\\Microsoft\\EdgeWebView\\Application\\*\\msedgewebview2.exe",
+                     "?:\\Program Files\\Adobe\\Acrobat DC\\Acrobat\\*\\AcroCEF.exe") and
+
+         not (process.executable : ("?:\\Program Files\\Adobe\\Acrobat DC\\Acrobat\\Acrobat.exe",
+                                    "?:\\Program Files (x86)\\World of Warcraft\\_classic_\\WowClassic.exe") and
+              not winlog.event_data.TargetImage : "?:\\WINDOWS\\system32\\lsass.exe")
 automation:
   safe:
     - Add recommendation as Sentinel incident comment.
@@ -88,8 +310,10 @@ automation:
     - Contain or disable the affected host/account.
     - Any change to production configuration.
 escalation_criteria:
-  - Process Injection activity observed on a privileged account or critical system.
-  - Activity follows or precedes other suspicious behaviour in the same investigation.
+  - Process Injection activity observed on a privileged account or critical
+    system.
+  - Activity follows or precedes other suspicious behaviour in the same
+    investigation.
   - Automated triage cannot confidently rule out malicious intent.
 false_positive_considerations:
   - Legitimate administrative or maintenance activity matching this pattern.

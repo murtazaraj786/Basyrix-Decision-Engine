@@ -1,6 +1,6 @@
 technique_id: T1046
 name: Network Service Discovery
-priority: medium
+priority: high
 status: draft
 version: 0.1.0
 last_reviewed: 2026-07-23
@@ -14,8 +14,15 @@ platforms:
   - macOS
   - Network Devices
   - Windows
-summary: Adversaries may attempt to get a listing of services running on remote hosts and local network infrastructure devices, including those that may be vulnerable to remote software exploitation. Common methods to acquire this information include port, vulnerability, and/or wordlist scans using tools that are brought onto a system. Within cloud environments, adversaries may attempt to discover services running on other cloud hosts...
-soc_recommendation: "Investigate Network Service Discovery activity in the context of Discovery: confirm scope, affected host/identity, and whether it matches expected administrative behaviour before deciding this is benign."
+summary: Adversaries may attempt to get a listing of services running on remote
+  hosts and local network infrastructure devices, including those that may be
+  vulnerable to remote software exploitation. Common methods to acquire this
+  information include port, vulnerability, and/or wordlist scans using tools
+  that are brought onto a system. Within cloud environments, adversaries may
+  attempt to discover services running on other cloud hosts...
+soc_recommendation: "Investigate Network Service Discovery activity in the
+  context of Discovery: confirm scope, affected host/identity, and whether it
+  matches expected administrative behaviour before deciding this is benign."
 d3fend_mappings:
   - id: D3-NTA
     name: Network Traffic Analysis
@@ -26,13 +33,23 @@ d3fend_mappings:
       - Defender for Endpoint
 investigation_steps:
   microsoft:
-    - Review Defender for Endpoint / Defender XDR alerts and timeline for the affected host or identity.
-    - Check Sentinel analytics rules and incidents correlated with this technique.
-    - Review Entra ID sign-in and audit logs if the technique involves an identity or cloud resource.
+    - Review Defender for Endpoint / Defender XDR alerts and timeline for the
+      affected host or identity.
+    - Check Sentinel analytics rules and incidents correlated with this
+      technique.
+    - Review Entra ID sign-in and audit logs if the technique involves an
+      identity or cloud resource.
   generic:
-    - Confirm whether the observed network service discovery activity matches expected administrative or application behaviour.
-    - Identify the host, account, or resource where the activity occurred and its business criticality.
-    - Check for related alerts before and after this activity to reconstruct the broader intrusion timeline.
+    - Confirm whether the observed network service discovery activity matches
+      expected administrative or application behaviour.
+    - Identify the host, account, or resource where the activity occurred and
+      its business criticality.
+    - Check for related alerts before and after this activity to reconstruct the
+      broader intrusion timeline.
+    - 'Real detection reference: "Internal Network Scanning" -- Flags a host
+      sending connection attempts to more than 30 unique internal IPs within a
+      60-second window, consistent with automated port scanning or network
+      enumeration.'
 evidence_to_collect:
   - Host or resource affected
   - Account or identity involved
@@ -46,7 +63,8 @@ response_actions:
     automation_safe: false
     approval_required: true
     tool: Defender for Endpoint / Entra ID
-    notes: Requires approval -- confirm malicious intent before isolating a host or disabling an account.
+    notes: Requires approval -- confirm malicious intent before isolating a host or
+      disabling an account.
   - name: Collect and preserve evidence
     category: Investigation
     risk: Low
@@ -56,14 +74,237 @@ response_actions:
     notes: Safe -- read-only evidence collection.
 queries:
   kql:
-    - name: Starting point for T1046
-      description: Generic starting query -- tune to the specific data source relevant to this technique.
+    - name: GEN-DI-003 — Internal Network Scanning
+      description: "Flags a host sending connection attempts to more than 30 unique
+        internal IPs within a 60-second window, consistent with automated port
+        scanning or network enumeration. (Source: Bell Integration baseline
+        detection library.)"
+      query: >-
+        DeviceNetworkEvents
+
+        | where TimeGenerated >= ago(10m)
+
+        | where ActionType == "ConnectionAttempted"
+
+        | where RemoteIP startswith "10." or RemoteIP startswith "192.168." or
+        RemoteIP startswith "172."
+
+        | summarize
+            StartTime = min(TimeGenerated),
+            EndTime = max(TimeGenerated),
+            UniqueIPs = dcount(RemoteIP),
+            Ports = make_set(RemotePort, 20)
+            by DeviceName, InitiatingProcessFileName, bin(TimeGenerated, 60s)
+        | where UniqueIPs > 30
+
+        | extend timestamp = StartTime, HostCustomEntity = DeviceName
+
+        | order by UniqueIPs desc
+    - name: d2b6fa0f-6a4c-4c48-8c64-5e2e1ac4e7b9 — AWS Security Hub - Detect EC2
+        Security groups allowing unrestricted high-risk ports
+      description: "This query detects EC2 Security Groups that allow unrestricted
+        (0.0.0.0/0 or ::/0) ingress to high-risk ports using AWS Security Hub
+        control EC2.19 findings. Publicly exposed management, database, and
+        service ports (e.g., RDP 3389, SSH 22, SQL 1433/3306) significantly
+        increase the risk of brute-force attacks, exploitation, and lateral
+        movement. (Source: Microsoft's official Azure-Sentinel Detections (MIT
+        licensed).)"
       query: |-
-        DeviceEvents
-        | where TimeGenerated > ago(24h)
-        | where ActionType has "<tune to T1046>"
+        let HighRiskPorts = dynamic([3389,20,23,110,143,3306,8080,1433,9200,9300,25,445,135,21,1434,4333,5432,5500,5601,22,3000,5000,8088,8888]);
+        AWSSecurityHubFindings
+        | where RecordState == "ACTIVE" and ComplianceStatus == "FAILED"
+        | where tostring(AwsSecurityFindingGeneratorId) == "security-control/EC2.19"
+              or tostring(ComplianceSecurityControlId) == "EC2.19"
+        | mv-expand Resource = Resources
+        | where tostring(Resource.Type) == "AwsEc2SecurityGroup"
+        | extend SGDetails = Resource.Details.AwsEc2SecurityGroup
+        | extend IpPermissions = SGDetails.IpPermissions
+        | mv-expand Perm = IpPermissions
+        | where toint(Perm.FromPort) in (HighRiskPorts)
+        | mv-expand Range = Perm.IpRanges
+        | where tostring(Range.CidrIp) in ("0.0.0.0/0", "::/0")
+        | summarize TimeGenerated = max(TimeGenerated), OpenHighRiskPorts = make_set(tostring(Perm.FromPort))
+            by AwsAccountId, AwsRegion, AwsSecurityFindingTitle, AwsSecurityFindingDescription,
+               AwsSecurityFindingId, ComplianceSecurityControlId, SecurityGroupId = tostring(SGDetails.GroupId), SecurityGroupARN = tostring(Resource.Id)
+        | extend OpenHighRiskPorts = strcat_array(OpenHighRiskPorts, ", ")
+    - name: 9b8dd8fd-f192-42eb-84f6-541920400a7a — App Gateway WAF - Scanner Detection
+      description: "Identifies a match for a Scanner detection user agent based attack
+        in the App Gateway WAF logs. The threshold value in the query can be
+        changed as per your infrastructure's requirements. References:
+        https://owasp.org/www-community/Vulnerability_Scanning_Tools' (Source:
+        Microsoft's official Azure-Sentinel Detections (MIT licensed).)"
+      query: >-
+        let Threshold = 3;
+
+        AGWFirewallLogs
+
+        | where Action == "Matched"
+
+        | where Message contains "Found User-Agent associated with security
+        scanner"
+
+        | project TransactionId, Hostname, RequestUri, TimeGenerated, ClientIp,
+        Message, DetailedMessage, DetailedData
+
+        | join kind = inner(
+
+        AGWFirewallLogs
+
+        | where Action == "Blocked"
+
+        ) on TransactionId
+
+        | extend Uri = strcat(Hostname,RequestUri)
+
+        | summarize StartTime = min(TimeGenerated), EndTime =
+        max(TimeGenerated), TransactionID = make_set(TransactionId), Message =
+        make_set(Message), Detail_Message = make_set(DetailedMessage),
+        Detail_Data = make_set(DetailedData), Total_TransactionId =
+        dcount(TransactionId) by ClientIp, Uri, Action
+
+        | where Total_TransactionId >= Threshold
   spl: []
-  esql: []
+  esql:
+    - name: 860f2a03-a1cf-48d6-a674-c6d62ae608a1 — Potential Subnet Scanning Activity
+        from Compromised Host
+      description: "(ESQL) This rule detects potential subnet scanning activity from a
+        compromised host. Subnet scanning is a common reconnaissance technique
+        used by attackers to identify live hosts within a network range. A
+        compromised host may exhibit subnet scanning behavior when an attacker
+        is attempting to map out the network topology, identify vulnerable
+        hosts, or prepare for further exploitation... (Source: Elastic's
+        official detection-rules repository (Elastic License v2).)"
+      query: >-
+        from logs-endpoint.events.network-* metadata _id, _index, _version
+
+        | mv_expand event.action
+
+        | where
+            host.os.type == "linux" and
+            event.type == "start" and
+            event.action == "connection_attempted" and
+            not (
+              process.executable in ("/usr/local/bin/prometheus", "/app/extra/chrome", "/usr/lib/virtualbox/VBoxHeadless", "/usr/bin/prometheus") or
+              process.executable like "/usr/local/prometheus/*/prometheus" or
+              process.executable like "/usr/share/elastic-agent/*" or
+              process.executable like "/var/lib/docker/overlay*connectord" or
+              process.executable like "/opt/rumble/bin/rumble-agent*" or
+              process.executable like "/opt/gitlab/*" or
+              process.executable like "/opt/google/chrome/chrome*" or
+              process.executable like "/snap/firefox/*/firefox" or
+              process.executable like "/var/lib/docker/overlay2/*/qbittorrent-nox"
+            )
+        | keep
+            @timestamp,
+            _id,
+            _index,
+            _version,
+            host.os.type,
+            event.type,
+            event.action,
+            process.executable,
+            destination.ip,
+            agent.id,
+            host.name,
+            data_stream.dataset,
+            data_stream.namespace
+
+        | stats
+            Esql.event_count = count(),
+            Esql.destination_ip_count_distinct = count_distinct(destination.ip),
+            Esql.agent_id_count_distinct = count_distinct(agent.id),
+            Esql.host_name_values = values(host.name),
+            Esql.agent_id_values = values(agent.id),
+            Esql.data_stream_dataset_values = values(data_stream.dataset),
+            Esql.data_stream_namespace_values = values(data_stream.namespace)
+          by process.executable
+
+        | where
+            Esql.agent_id_count_distinct == 1 and
+            Esql.destination_ip_count_distinct > 250
+        | sort Esql.event_count asc
+
+
+        // Extract unique values to ECS fields for alerts exclusion
+
+        | eval agent.id = mv_min(Esql.agent_id_values),
+               host.name = mv_min(Esql.host_name_values)
+
+        | keep agent.id, host.name, process.executable, Esql.*
+    - name: 6b341d03-1d63-41ac-841a-2009c86959ca — Potential Port Scanning Activity
+        from Compromised Host
+      description: "(ESQL) This rule detects potential port scanning activity from a
+        compromised host. Port scanning is a common reconnaissance technique
+        used by attackers to identify open ports and services on a target
+        system. A compromised host may exhibit port scanning behavior when an
+        attacker is attempting to map out the network topology, identify
+        vulnerable services, or prepare for further exploitation... (Source:
+        Elastic's official detection-rules repository (Elastic License v2).)"
+      query: >-
+        from logs-endpoint.events.network-* metadata _id, _index, _version
+
+        | mv_expand event.action
+
+        | where
+            host.os.type == "linux" and
+            event.type == "start" and
+            event.action == "connection_attempted" and
+            network.direction  == "egress" and
+            destination.port < 32768 and
+            not (
+              cidr_match(destination.ip, "127.0.0.0/8", "::1", "FE80::/10", "FF00::/8") or
+              process.name in ("java", "node") or
+              process.name like "python*" or
+              process.executable in (
+                "/opt/dbtk/bin/jsvc", "/usr/lib/dotnet/dotnet", "/usr/sbin/haproxy", "/opt/kaspersky/kesl/libexec/kesl",
+                "/usr/bin/dotnet", "/usr/sap/SAPBusinessOne/EDS/bin/EDFBackend", "/usr/local/bin/longhorn-instance-manager"
+              ) or
+              process.executable like "/var/opt/kaspersky/kesl/*kesl" or
+              process.executable like "/opt/google/chrome*" or
+              process.executable like "/snap/*" or
+              process.executable like "/home/*/.local/share/JetBrains/*"
+            )
+        | keep
+            @timestamp,
+            _id,
+            _index,
+            _version,
+            host.os.type,
+            event.type,
+            event.action,
+            network.direction,
+            destination.port,
+            process.executable,
+            process.name,
+            destination.ip,
+            source.ip,
+            agent.id,
+            host.name,
+            data_stream.dataset,
+            data_stream.namespace
+
+        | stats
+            Esql.event_count = count(),
+            Esql.destination_port_count_distinct = count_distinct(destination.port),
+            Esql.agent_id_count_distinct = count_distinct(agent.id),
+            Esql.host_name_values = values(host.name),
+            Esql.agent_id_values = values(agent.id),
+            Esql.source_ip_values = values(source.ip),
+            Esql.data_stream_dataset_values = values(data_stream.dataset),
+            Esql.data_stream_namespace_values = values(data_stream.namespace)
+            by process.executable, destination.ip
+        | where
+            Esql.agent_id_count_distinct == 1 and
+            Esql.destination_port_count_distinct > 100
+        | sort Esql.event_count asc
+
+
+        // Extract unique values to ECS fields for alerts exclusion
+
+        | eval agent.id = mv_min(Esql.agent_id_values),
+               host.name = mv_min(Esql.host_name_values)
+
+        | keep agent.id, host.name, process.executable, destination.ip, Esql.*
 automation:
   safe:
     - Add recommendation as Sentinel incident comment.
@@ -73,8 +314,10 @@ automation:
     - Contain or disable the affected host/account.
     - Any change to production configuration.
 escalation_criteria:
-  - Network Service Discovery activity observed on a privileged account or critical system.
-  - Activity follows or precedes other suspicious behaviour in the same investigation.
+  - Network Service Discovery activity observed on a privileged account or
+    critical system.
+  - Activity follows or precedes other suspicious behaviour in the same
+    investigation.
   - Automated triage cannot confidently rule out malicious intent.
 false_positive_considerations:
   - Legitimate administrative or maintenance activity matching this pattern.

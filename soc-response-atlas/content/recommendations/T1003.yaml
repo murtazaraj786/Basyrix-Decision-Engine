@@ -13,13 +13,13 @@ platforms:
   - macOS
 summary: >
   Adversaries may dump credentials from operating system memory or storage
-  (LSASS, SAM, NTDS.dit, /etc/shadow, keychains) to obtain account
-  credentials for further access and lateral movement.
+  (LSASS, SAM, NTDS.dit, /etc/shadow, keychains) to obtain account credentials
+  for further access and lateral movement.
 soc_recommendation: >
-  Treat any tool or process accessing LSASS memory, the SAM hive, or
-  NTDS.dit outside of known-good backup/administrative tooling as a
-  near-certain credential dumping attempt requiring immediate containment
-  and full credential rotation for anything that may have been exposed.
+  Treat any tool or process accessing LSASS memory, the SAM hive, or NTDS.dit
+  outside of known-good backup/administrative tooling as a near-certain
+  credential dumping attempt requiring immediate containment and full credential
+  rotation for anything that may have been exposed.
 d3fend_mappings:
   - id: D3-PSA
     name: Process Spawn Analysis
@@ -33,7 +33,8 @@ d3fend_mappings:
   - id: D3-FA
     name: File Analysis
     relationship: detect
-    practical_action: Detect access to SAM/SYSTEM hives, NTDS.dit, or shadow copies used to extract them.
+    practical_action: Detect access to SAM/SYSTEM hives, NTDS.dit, or shadow copies
+      used to extract them.
     tooling:
       - Defender for Endpoint
   - id: D3-KBPI
@@ -48,21 +49,32 @@ d3fend_mappings:
   - id: D3-CR
     name: Credential Revocation
     relationship: evict
-    practical_action: Rotate all credentials that may have been present in memory or the dumped store, including the krbtgt account if domain controllers are involved.
+    practical_action: Rotate all credentials that may have been present in memory or
+      the dumped store, including the krbtgt account if domain controllers are
+      involved.
     tooling:
       - Entra ID
       - Active Directory
 investigation_steps:
   microsoft:
-    - Review Defender for Endpoint for LSASS memory access alerts and the accessing process.
-    - Check for use of known dumping tools (Mimikatz, ProcDump against lsass, comsvcs.dll MiniDump technique).
-    - Review for volume shadow copy creation/access used to extract NTDS.dit or SAM.
-    - Check whether the host is a domain controller — if so, treat as tenant-wide credential exposure.
-    - Review subsequent authentication activity for any account whose credentials may have been exposed.
+    - Review Defender for Endpoint for LSASS memory access alerts and the
+      accessing process.
+    - Check for use of known dumping tools (Mimikatz, ProcDump against lsass,
+      comsvcs.dll MiniDump technique).
+    - Review for volume shadow copy creation/access used to extract NTDS.dit or
+      SAM.
+    - Check whether the host is a domain controller — if so, treat as
+      tenant-wide credential exposure.
+    - Review subsequent authentication activity for any account whose
+      credentials may have been exposed.
   generic:
     - Identify the process and technique used to access credential material.
     - Determine the scope of accounts/hashes potentially exposed.
     - Check for follow-on lateral movement using any exposed credential.
+    - 'Real detection reference: "LSASS Memory Access by Non-Standard Process"
+      -- Flags processes reading lsass.exe memory outside the small set of
+      expected security/monitoring tools, indicative of credential dumping
+      (Mimikatz, procdump, comsvcs MiniDump).'
 evidence_to_collect:
   - Host affected (and whether it is a domain controller)
   - Process that accessed the credential store
@@ -76,7 +88,8 @@ response_actions:
     automation_safe: false
     approval_required: true
     tool: Defender for Endpoint
-    notes: Use immediately for confirmed dumping activity, especially on servers/domain controllers.
+    notes: Use immediately for confirmed dumping activity, especially on
+      servers/domain controllers.
   - name: Kill the dumping process
     category: Containment
     risk: Low
@@ -90,15 +103,116 @@ response_actions:
     automation_safe: false
     approval_required: true
     tool: Active Directory / Entra ID
-    notes: High-impact — coordinate broadly; for domain-wide exposure this includes the krbtgt account (twice, with appropriate replication delay).
+    notes: High-impact — coordinate broadly; for domain-wide exposure this includes
+      the krbtgt account (twice, with appropriate replication delay).
 queries:
   kql:
-    - name: LSASS access by non-standard process
-      description: Review processes accessing lsass.exe memory.
-      query: |
+    - name: GEN-CA-001 — LSASS Memory Access by Non-Standard Process
+      description: "Flags processes reading lsass.exe memory outside the small set of
+        expected security/monitoring tools, indicative of credential dumping
+        (Mimikatz, procdump, comsvcs MiniDump). (Source: Bell Integration
+        baseline detection library, mapped via sub-technique T1003.001.)"
+      query: >-
+        let AllowedInitiators = dynamic([
+            "MsMpEng.exe",
+            "MsSense.exe",
+            "SenseIR.exe",
+            "wermgr.exe",
+            "csrss.exe",
+            "svchost.exe",
+            "werfault.exe"
+        ]);
+
         DeviceProcessEvents
-        | where TimeGenerated > ago(24h)
-        | where ProcessCommandLine has_any ("comsvcs.dll", "MiniDump", "procdump", "lsass")
+
+        | where TimeGenerated >= ago(5m)
+
+        | where ProcessCommandLine has_any ("lsass", "MiniDump", "procdump",
+        "sekurlsa")
+
+        | where FileName !in~ (AllowedInitiators)
+
+        | where InitiatingProcessFileName !in~ (AllowedInitiators)
+
+        | project
+            TimeGenerated,
+            DeviceName,
+            DeviceId,
+            AccountName,
+            FileName,
+            ProcessCommandLine,
+            InitiatingProcessFileName,
+            InitiatingProcessCommandLine,
+            InitiatingProcessSHA256,
+            InitiatingProcessIntegrityLevel
+        | extend timestamp = TimeGenerated,
+                 HostCustomEntity = DeviceName,
+                 AccountCustomEntity = AccountName
+        | order by TimeGenerated desc
+    - name: 29a29e5d-354e-4f5e-8321-8b39d25047bf — Dev-0228 File Path Hashes November
+        2021 (ASIM Version)
+      description: "This hunting query looks for file paths/hashes related to observed
+        activity by Dev-0228. The actor is known to use custom version of
+        popular tool like PsExec, Procdump etc. to carry its activity. The risk
+        score associated with each result is based on a number of factors, hosts
+        with higher risk events should be investigated first. This query uses
+        the Microsoft Sentinel Information Model -
+        https://docs.microsoft.com/azure/sentinel/normalization' (Source:
+        Microsoft's official Azure-Sentinel Detections (MIT licensed).)"
+      query: |-
+        let files1 = dynamic(["C:\\Windows\\TAPI\\lsa.exe", "C:\\Windows\\TAPI\\pa.exe", "C:\\Windows\\TAPI\\pc.exe", "C:\\Windows\\TAPI\\Rar.exe"]);
+        let files2 = dynamic(["svchost.exe","wdmsvc.exe"]);
+        let FileHash1 = dynamic(["43109fbe8b752f7a9076eaafa417d9ae5c6e827cd5374b866672263fdebd5ec3", "ab50d8d707b97712178a92bbac74ccc2a5699eb41c17aa77f713ff3e568dcedb", "010e32be0f86545e116a8bc3381a8428933eb8789f32c261c81fd5e7857d4a77",     "56cd102b9fc7f3523dad01d632525ff673259dbc9a091be0feff333c931574f7"]);
+        let FileHash2 = dynamic(["2a1044e9e6e87a032f80c6d9ea6ae61bbbb053c0a21b186ecb3b812b49eb03b7", "9ab7e99ed84f94a7b6409b87e56dc6e1143b05034a5e4455e8c555dbbcd0d2dd", "18a072ccfab239e140d8f682e2874e8ff19d94311fc8bb9564043d3e0deda54b"]);
+        imProcessCreate
+        | where ((Process has_any (files1)) and (ActingProcessSHA256 has_any (FileHash1))) or ((Process has_any (files2)) and (ActingProcessSHA256 has_any (FileHash2)))
+        // Increase risk score if recent alerts for the host
+        | join kind=leftouter (
+          SecurityAlert
+          | where ProviderName =~ "MDATP"
+          | extend ThreatName = tostring(parse_json(ExtendedProperties).ThreatName)
+          | mv-expand todynamic(Entities)
+          | extend DvcId = tostring(parse_json(Entities).MdatpDeviceId)
+          | where isnotempty(DvcId)
+          // Higher risk score are for Defender alerts related to threat actor
+          | extend AlertRiskScore = iif(ThreatName has_any ("Backdoor:MSIL/ShellClient.A", "Backdoor:MSIL/ShellClient.A!dll", "Trojan:MSIL/Mimikatz.BA!MTB"), 1.0, 0.5)
+          | project DvcId, AlertRiskScore) 
+          on DvcId
+        | extend AlertRiskScore = iif(isempty(AlertRiskScore), 0.0, AlertRiskScore)
+        | extend AccountName = tostring(split(ActorUsername, @'\')[1]), AccountNTDomain = tostring(split(ActorUsername, @'\')[0])
+        | extend HostName = tostring(split(Dvc, ".")[0]), DomainIndex = toint(indexof(Dvc, '.'))
+        | extend HostNameDomain = iff(DomainIndex != -1, substring(Dvc, DomainIndex + 1), Dvc)
+        | project-away DomainIndex
+    - name: 3b443f22-9be9-4c35-ac70-a94757748439 — Dev-0228 File Path Hashes November
+        2021
+      description: "This hunting query looks for file paths/hashes related to observed
+        activity by Dev-0228. The actor is known to use custom version of
+        popular tool like PsExec, Procdump etc. to carry its activity. The risk
+        score associated with each result is based on a number of factors, hosts
+        with higher risk events should be investigated first.' (Source:
+        Microsoft's official Azure-Sentinel Detections (MIT licensed).)"
+      query: |-
+        let files1 = dynamic(["C:\\Windows\\TAPI\\lsa.exe", "C:\\Windows\\TAPI\\pa.exe", "C:\\Windows\\TAPI\\pc.exe", "C:\\Windows\\TAPI\\Rar.exe"]);
+        let files2 = dynamic(["svchost.exe","wdmsvc.exe"]);
+        let FileHash1 = dynamic(["43109fbe8b752f7a9076eaafa417d9ae5c6e827cd5374b866672263fdebd5ec3", "ab50d8d707b97712178a92bbac74ccc2a5699eb41c17aa77f713ff3e568dcedb", "010e32be0f86545e116a8bc3381a8428933eb8789f32c261c81fd5e7857d4a77",         "56cd102b9fc7f3523dad01d632525ff673259dbc9a091be0feff333c931574f7"]);
+        let FileHash2 = dynamic(["2a1044e9e6e87a032f80c6d9ea6ae61bbbb053c0a21b186ecb3b812b49eb03b7", "9ab7e99ed84f94a7b6409b87e56dc6e1143b05034a5e4455e8c555dbbcd0d2dd", "18a072ccfab239e140d8f682e2874e8ff19d94311fc8bb9564043d3e0deda54b"]);
+        DeviceProcessEvents
+        | where ( FolderPath has_any (files1) and SHA256 has_any (FileHash1)) or (FolderPath has_any (files2) and SHA256 has_any (FileHash2))
+        | extend DvcId = DeviceId
+        | join kind=leftouter (SecurityAlert
+        | where ProviderName =~ "MDATP"
+        | extend ThreatName = tostring(parse_json(ExtendedProperties).ThreatName)
+        | mv-expand todynamic(Entities)
+        | extend DvcId = tostring(parse_json(Entities).MdatpDeviceId)
+        | where isnotempty(DvcId)
+        // Higher risk score are for Defender alerts related to threat actor
+        | extend AlertRiskScore = iif(ThreatName has_any ("Backdoor:MSIL/ShellClient.A", "Backdoor:MSIL/ShellClient.A!dll", "Trojan:MSIL/Mimikatz.BA!MTB"), 1.0, 0.5)
+        | project DvcId, AlertRiskScore) on DvcId
+        | extend AlertRiskScore = iif(isempty(AlertRiskScore), 0.0, AlertRiskScore)
+        | extend InitiatingProcessAccount = strcat(InitiatingProcessAccountDomain, "\\", InitiatingProcessAccountName)
+        | extend HostName = tostring(split(DeviceName, ".")[0]), DomainIndex = toint(indexof(DeviceName, '.'))
+        | extend HostNameDomain = iff(DomainIndex != -1, substring(DeviceName, DomainIndex + 1), DeviceName)
+        | extend timestamp = TimeGenerated
   spl:
     - name: Credential dumping tool indicators
       description: Search for known dumping tool activity in Splunk.
@@ -106,11 +220,196 @@ queries:
         index=endpoint earliest=-24h
         | search process_command_line="*lsass*" OR process_command_line="*mimikatz*"
   esql:
-    - name: LSASS access events
-      description: Review process events targeting lsass.exe.
-      query: |
-        FROM logs-endpoint*
-        | WHERE process.command_line LIKE "%lsass%"
+    - name: ff4599cb-409f-4910-a239-52e4e6f532ff — LSASS Process Access via Windows
+        API
+      description: "(ESQL) Identifies access attempts to the LSASS handle, which may
+        indicate an attempt to dump credentials from LSASS memory. (Source:
+        Elastic's official detection-rules repository (Elastic License v2).)"
+      query: |-
+        from logs-endpoint.events.api-*, logs-m365_defender.event-* metadata _id, _version, _index
+
+        | where event.category == "api" and host.os.family == "windows" and
+           process.Ext.api.name in ("OpenProcess", "OpenThread", "ReadProcessMemory") and
+           Target.process.name == "lsass.exe" and process.executable is not null and
+
+           // Noisy patterns
+           not to_lower(process.executable) like """c:\\program files\\*.exe""" and
+           not to_lower(process.executable) like """c:\\program files (x86)\\*.exe""" and
+           not to_lower(process.executable) like """c:\\programdata\\microsoft\\windows defender\\platform\\msmpeng.exe""" and
+           not to_lower(process.executable) like """c:\\programdata\\microsoft\\windows defender\\platform\\*\\msmpeng.exe"""
+
+         /* normalize process paths to reduce known random patterns in process.executable */
+        | eval Esql.process_path = replace(process.executable, """([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}|ns[a-z][A-Z0-9]{3,4}\.tmp|DX[A-Z0-9]{3,4}\.tmp|7z[A-Z0-9]{3,5}\.tmp|[0-9\.\-\_]{3,})""", "")
+
+        // Group by process path
+        | stats Esql.access_count = count(*),
+                Esql.count_distinct_hosts = count_distinct(host.id),
+                Esql.host_id_values = VALUES(host.id),
+                Esql.host_name_values = VALUES(host.name),
+                Esql.user_name_values = VALUES(user.name),
+                Esql.process_pid_values = VALUES(process.entity_id),
+                Esql.process_executable_values = VALUES(process.executable),
+                Esql.data_stream_namespace.values = VALUES(data_stream.namespace),
+                Esql.user_name_values = VALUES(user.name) by Esql.process_path
+
+        // Limit to rare instances limited to 1 unique host
+        | where Esql.count_distinct_hosts == 1 and Esql.access_count <= 3
+
+        // Extract the single host ID and process into their corresponding ECS fields for alerts exclusion
+        | eval host.id = mv_min(Esql.host_id_values),
+               host.name = mv_min(Esql.host_name_values),
+               process.executable = mv_min(Esql.process_executable_values), 
+               user.name = mv_min(Esql.user_name_values)
+
+        // Add the new field to the keep statement
+        | keep Esql.*, host.id, host.name, user.name, process.executable
+    - name: f3ac6734-7e52-4a0d-90b7-6847bf4308f2 — Web Server Potential Command
+        Injection Request
+      description: "(ESQL) This rule detects potential command injection attempts via
+        web server requests by identifying URLs that contain suspicious patterns
+        commonly associated with command execution payloads. Attackers may
+        exploit vulnerabilities in web applications to inject and execute
+        arbitrary commands on the server, often using interpreters like Python,
+        Perl, Ruby, PHP, or shell commands... (Source: Elastic's official
+        detection-rules repository (Elastic License v2).)"
+      query: >-
+        from logs-nginx.access-*, logs-apache.access-*,
+        logs-apache_tomcat.access-*, logs-iis.access-*, logs-traefik.access-*
+
+        | where
+            // Limit to 200 response code to reduce noise
+            http.response.status_code == 200
+
+        | eval Esql.url_original_to_lower = to_lower(url.original)
+
+
+        | eval Esql.contains_interpreter = case(Esql.url_original_to_lower like
+        "*python* -c*" or Esql.url_original_to_lower like "*perl* -e*" or
+        Esql.url_original_to_lower like "*ruby* -e*" or
+        Esql.url_original_to_lower like "*ruby* -rsocket*" or
+        Esql.url_original_to_lower like "*lua* -e*" or
+        Esql.url_original_to_lower like "*php* -r*" or
+        Esql.url_original_to_lower like "*node* -e*", 1, 0)
+
+        | eval Esql.contains_shell = case(Esql.url_original_to_lower like
+        "*/bin/bash*" or Esql.url_original_to_lower like "*bash*-c*" or
+        Esql.url_original_to_lower like "*/bin/sh*" or
+        Esql.url_original_to_lower rlike "*sh.{1,2}-c*", 1, 0)
+
+        | eval Esql.contains_nc = case(Esql.url_original_to_lower like
+        "*netcat*" or Esql.url_original_to_lower like "*ncat*" or
+        Esql.url_original_to_lower rlike
+        """.*nc.{1,2}[0-9]{1,3}(\.[0-9]{1,3}){3}.{1,2}[0-9]{1,5}.*""" or
+        Esql.url_original_to_lower like "*nc.openbsd*" or
+        Esql.url_original_to_lower like "*nc.traditional*" or
+        Esql.url_original_to_lower like "*socat*", 1, 0)
+
+        | eval Esql.contains_devtcp = case(Esql.url_original_to_lower like
+        "*/dev/tcp/*" or Esql.url_original_to_lower like "*/dev/udp/*", 1, 0)
+
+        | eval Esql.contains_helpers = case((Esql.url_original_to_lower like
+        "*/bin/*" or Esql.url_original_to_lower like "*/usr/bin/*") and
+        (Esql.url_original_to_lower like "*mkfifo*" or
+        Esql.url_original_to_lower like "*nohup*" or Esql.url_original_to_lower
+        like "*setsid*" or Esql.url_original_to_lower like "*busybox*"), 1, 0)
+
+        | eval Esql.contains_sus_cli = case(Esql.url_original_to_lower like
+        "*import*pty*spawn*" or Esql.url_original_to_lower like
+        "*import*subprocess*call*" or Esql.url_original_to_lower like
+        "*tcpsocket.new*" or Esql.url_original_to_lower like "*tcpsocket.open*"
+        or Esql.url_original_to_lower like "*io.popen*" or
+        Esql.url_original_to_lower like "*os.execute*" or
+        Esql.url_original_to_lower like "*fsockopen*", 1, 0)
+
+        | eval Esql.contains_privileges = case(Esql.url_original_to_lower like
+        "*chmod*+x", 1, 0)
+
+        | eval Esql.contains_downloader = case(Esql.url_original_to_lower like
+        "*curl *" or Esql.url_original_to_lower like "*wget *" , 1, 0)
+
+        | eval Esql.contains_file_read_keywords =
+        case(Esql.url_original_to_lower like "*/etc/shadow*" or
+        Esql.url_original_to_lower like "*/etc/passwd*" or
+        Esql.url_original_to_lower like "*/root/.ssh/*" or
+        Esql.url_original_to_lower like "*/home/*/.ssh/*" or
+        Esql.url_original_to_lower like "*~/.ssh/*" or
+        Esql.url_original_to_lower like "*/proc/self/environ*", 1, 0)
+
+        | eval Esql.contains_base64_cmd = case(Esql.url_original_to_lower like
+        "*base64*-d*" or Esql.url_original_to_lower like "*echo*|*base64*", 1,
+        0)
+
+        | eval Esql.contains_suspicious_path = case(Esql.url_original_to_lower
+        like "*/tmp/*" or Esql.url_original_to_lower like "*/var/tmp/*" or
+        Esql.url_original_to_lower like "*/dev/shm/*" or
+        Esql.url_original_to_lower like "*/root/*" or Esql.url_original_to_lower
+        like "*/home/*/*" or Esql.url_original_to_lower like "*/var/www/*" or
+        Esql.url_original_to_lower like "*/etc/cron.*/*", 1, 0)
+
+
+        | eval Esql.any_payload_keyword = case(
+            Esql.contains_interpreter == 1 or Esql.contains_shell == 1 or Esql.contains_nc == 1 or Esql.contains_devtcp == 1 or
+            Esql.contains_helpers == 1 or Esql.contains_sus_cli == 1 or Esql.contains_privileges == 1 or Esql.contains_downloader == 1 or
+            Esql.contains_file_read_keywords == 1 or Esql.contains_base64_cmd == 1 or Esql.contains_suspicious_path == 1, 1, 0)
+
+        | keep
+            @timestamp,
+            Esql.url_original_to_lower,
+            Esql.any_payload_keyword,
+            Esql.contains_interpreter,
+            Esql.contains_shell,
+            Esql.contains_nc,
+            Esql.contains_devtcp,
+            Esql.contains_helpers,
+            Esql.contains_sus_cli,
+            Esql.contains_privileges,
+            Esql.contains_downloader,
+            Esql.contains_file_read_keywords,
+            Esql.contains_base64_cmd,
+            Esql.contains_suspicious_path,
+            source.ip,
+            destination.ip,
+            agent.id,
+            http.request.method,
+            http.response.status_code,
+            user_agent.original,
+            agent.name,
+            data_stream.dataset,
+            data_stream.namespace
+
+        | stats
+            Esql.event_count = count(),
+            Esql.url_path_count_distinct = count_distinct(Esql.url_original_to_lower),
+
+            // General fields
+
+            Esql.agent_name_values = values(agent.name),
+            Esql.agent_id_values = values(agent.id),
+            Esql.url_path_values = values(Esql.url_original_to_lower),
+            Esql.http.response.status_code_values = values(http.response.status_code),
+            Esql.user_agent_original_values = values(user_agent.original),
+            Esql.data_stream_dataset_values = values(data_stream.dataset),
+            Esql.data_stream_namespace_values = values(data_stream.namespace),
+
+            // Rule Specific fields
+            Esql.any_payload_keyword_max = max(Esql.any_payload_keyword),
+            Esql.contains_interpreter_values = values(Esql.contains_interpreter),
+            Esql.contains_shell_values = values(Esql.contains_shell),
+            Esql.contains_nc_values = values(Esql.contains_nc),
+            Esql.contains_devtcp_values = values(Esql.contains_devtcp),
+            Esql.contains_helpers_values = values(Esql.contains_helpers),
+            Esql.contains_sus_cli_values = values(Esql.contains_sus_cli),
+            Esql.contains_privileges_values = values(Esql.contains_privileges),
+            Esql.contains_downloader_values = values(Esql.contains_downloader),
+            Esql.contains_file_read_keywords_values = values(Esql.contains_file_read_keywords),
+            Esql.contains_base64_cmd_values = values(Esql.contains_base64_cmd),
+            Esql.contains_suspicious_path_values = values(Esql.contains_suspicious_path)
+
+            by source.ip, agent.id
+
+        | where
+            // Filter for potential command injection attempts with low event counts to reduce false positives
+            Esql.any_payload_keyword_max == 1 and Esql.event_count < 5
 automation:
   safe:
     - Add recommendation as Sentinel incident comment.

@@ -12,15 +12,14 @@ platforms:
   - Linux
   - macOS
 summary: >
-  Adversaries may use valid accounts to log into remote services — RDP,
-  SSH, SMB/admin shares, WinRM, VNC — for lateral movement across an
-  environment using legitimate remote access functionality.
+  Adversaries may use valid accounts to log into remote services — RDP, SSH,
+  SMB/admin shares, WinRM, VNC — for lateral movement across an environment
+  using legitimate remote access functionality.
 soc_recommendation: >
   Review any remote-service logon that is unusual for the source host,
-  destination host, account, or time — particularly an account
-  authenticating to a system it does not normally access, or a workstation
-  connecting directly to another workstation rather than through
-  expected jump hosts.
+  destination host, account, or time — particularly an account authenticating to
+  a system it does not normally access, or a workstation connecting directly to
+  another workstation rather than through expected jump hosts.
 d3fend_mappings:
   - id: D3-RTSD
     name: Remote Terminal Session Detection
@@ -34,35 +33,47 @@ d3fend_mappings:
   - id: D3-CAA
     name: Connection Attempt Analysis
     relationship: detect
-    practical_action: Detect unusual internal RDP/SSH/SMB connection patterns indicating lateral movement.
+    practical_action: Detect unusual internal RDP/SSH/SMB connection patterns
+      indicating lateral movement.
     tooling:
       - Sentinel
       - Defender for Endpoint
   - id: D3-ST
     name: Session Termination
     relationship: evict
-    practical_action: Terminate the remote session and revoke the account's credentials/sessions if malicious.
+    practical_action: Terminate the remote session and revoke the account's
+      credentials/sessions if malicious.
     tooling:
       - Microsoft Graph
       - Active Directory
   - id: D3-NTF
     name: Network Traffic Filtering
     relationship: isolate
-    practical_action: Restrict remote-service access via firewall/segmentation to expected jump hosts only.
+    practical_action: Restrict remote-service access via firewall/segmentation to
+      expected jump hosts only.
     tooling:
       - Firewall
       - Group Policy
 investigation_steps:
   microsoft:
-    - Review Defender for Endpoint logon events (Type 3/10) for the account across source and destination hosts.
-    - Check whether the source host normally connects to the destination via this service.
-    - Review for use of admin shares (C$, ADMIN$) or WinRM immediately following the logon.
-    - Check whether the account used is a service account or has interactive logon restricted.
-    - Correlate with any preceding credential access or discovery activity on the source host.
+    - Review Defender for Endpoint logon events (Type 3/10) for the account
+      across source and destination hosts.
+    - Check whether the source host normally connects to the destination via
+      this service.
+    - Review for use of admin shares (C$, ADMIN$) or WinRM immediately following
+      the logon.
+    - Check whether the account used is a service account or has interactive
+      logon restricted.
+    - Correlate with any preceding credential access or discovery activity on
+      the source host.
   generic:
-    - Identify the remote service used, source host, destination host, and account.
-    - Determine whether this source-destination-account combination is normal for this environment.
+    - Identify the remote service used, source host, destination host, and
+      account.
+    - Determine whether this source-destination-account combination is normal
+      for this environment.
     - Check for follow-on activity on the destination host after the connection.
+    - 'Real detection reference: "Account Remote Logon Fan-Out Across Hosts" --
+      Flags accounts performing successful remote/network logons to many hosts.'
 evidence_to_collect:
   - Source and destination host
   - Account used
@@ -83,23 +94,119 @@ response_actions:
     automation_safe: false
     approval_required: true
     tool: Active Directory / Entra ID
-    notes: Requires approval — check business impact before disabling a shared/service account.
+    notes: Requires approval — check business impact before disabling a
+      shared/service account.
   - name: Restrict remote service access (firewall/NLA/segmentation)
     category: Eradication
     risk: Medium
     automation_safe: false
     approval_required: true
     tool: Firewall / Group Policy
-    notes: Broader control change — validate it does not break legitimate remote administration paths.
+    notes: Broader control change — validate it does not break legitimate remote
+      administration paths.
 queries:
   kql:
-    - name: Unusual RDP/SSH logon pairs
-      description: Review remote logon events for unusual source-destination pairs.
-      query: |
+    - name: GEN-LM-001 — Account Remote Logon Fan-Out Across Hosts
+      description: "Flags accounts performing successful remote/network logons to many
+        hosts. (Source: Bell Integration baseline detection library.)"
+      query: |-
+        let lookback = 1d;
+        let hostThreshold = 6;
         DeviceLogonEvents
-        | where TimeGenerated > ago(24h)
-        | where LogonType in ("RemoteInteractive", "Network")
-        | project TimeGenerated, AccountName, DeviceName, RemoteIP, LogonType
+        | where TimeGenerated >= ago(lookback)
+        | where ActionType == "LogonSuccess"
+        | where LogonType in~ ("RemoteInteractive", "Network")
+        | where isnotempty(AccountUpn) and isnotempty(DeviceName)
+        | summarize
+            StartTime = min(TimeGenerated),
+            EndTime = max(TimeGenerated),
+            DistinctHosts = dcount(DeviceName),
+            Hosts = make_set(DeviceName, 100),
+            SourceIPs = make_set(RemoteIP, 50)
+            by AccountUpn
+        | where DistinctHosts >= hostThreshold
+        | extend AccountName = tostring(split(AccountUpn, "@")[0]),
+                 UPNSuffix = tostring(split(AccountUpn, "@")[1]),
+                 HostCustomEntity = tostring(Hosts[0])
+        | project StartTime, EndTime, AccountUpn, AccountName, UPNSuffix,
+                  DistinctHosts, Hosts, SourceIPs, HostCustomEntity
+        | extend timestamp = StartTime, AccountCustomEntity = AccountUpn
+        | order by DistinctHosts desc
+    - name: GEN-LM-002 — PsExec-Style Remote Service Creation
+      description: "Flags remote service creation consistent with PsExec/PAExec-style
+        lateral movement tooling. (Source: Bell Integration baseline detection
+        library, mapped via sub-technique T1021.002.)"
+      query: >-
+        let SuspiciousServiceNames = dynamic([
+            "PSEXESVC",
+            "PAExec",
+            "RemComSvc",
+            "WinExeSvc"
+        ]);
+
+        DeviceProcessEvents
+
+        | where TimeGenerated >= ago(5m)
+
+        | where FileName in~ ("services.exe", "sc.exe")
+
+        | where ProcessCommandLine has_any (SuspiciousServiceNames) or
+        InitiatingProcessCommandLine has_any (SuspiciousServiceNames)
+
+        | project
+            TimeGenerated,
+            DeviceName,
+            DeviceId,
+            AccountName,
+            FileName,
+            ProcessCommandLine,
+            InitiatingProcessFileName,
+            InitiatingProcessCommandLine,
+            InitiatingProcessAccountName,
+            InitiatingProcessRemoteSessionDeviceName
+        | extend timestamp = TimeGenerated,
+                 HostCustomEntity = DeviceName,
+                 AccountCustomEntity = AccountName
+        | order by TimeGenerated desc
+    - name: GEN-LM-003 — Admin Share Access Fan-Out Across Hosts
+      description: "Flags a single account accessing administrative shares (ADMIN$,
+        C$, IPC$) on many distinct hosts in a short window. (Source: Bell
+        Integration baseline detection library, mapped via sub-technique
+        T1021.002.)"
+      query: >-
+        let lookback = 1d;
+
+        let hostThreshold = 5;
+
+        DeviceNetworkEvents
+
+        | where TimeGenerated >= ago(lookback)
+
+        | where ActionType == "ConnectionSuccess"
+
+        | where RemotePort == 445
+
+        | where isnotempty(InitiatingProcessAccountName) and
+        isnotempty(RemoteIP)
+
+        | summarize
+            StartTime = min(TimeGenerated),
+            EndTime = max(TimeGenerated),
+            DistinctHosts = dcount(RemoteIP),
+            Hosts = make_set(RemoteIP, 100),
+            SourceDevices = make_set(DeviceName, 50)
+            by InitiatingProcessAccountName
+        | where DistinctHosts >= hostThreshold
+
+        | extend HostCustomEntity = tostring(SourceDevices[0])
+
+        | project StartTime, EndTime, InitiatingProcessAccountName,
+        DistinctHosts, Hosts, SourceDevices, HostCustomEntity
+
+        | extend timestamp = StartTime, AccountCustomEntity =
+        InitiatingProcessAccountName
+
+        | order by DistinctHosts desc
   spl:
     - name: Lateral movement via remote services
       description: Review remote logon events in Splunk.
@@ -107,11 +214,115 @@ queries:
         index=endpoint logon_type IN ("rdp","ssh") earliest=-24h
         | stats values(dest) by user, src
   esql:
-    - name: Remote service logon events
-      description: Review remote logon events in Elastic.
-      query: |
-        FROM logs-endpoint*
-        | WHERE event.action == "logon" AND network.protocol IN ("rdp", "ssh", "smb")
+    - name: a1b2c3d4-e5f6-4789-a0b1-c2d3e4f5a6b7 — AWS Lateral Movement from
+        Kubernetes SA via AssumeRoleWithWebIdentity
+      description: "(ESQL) Detects when credentials issued through
+        `AssumeRoleWithWebIdentity` for a Kubernetes service account identity
+        are later used for several distinct AWS control-plane actions on the
+        same session access key... (Source: Elastic's official detection-rules
+        repository (Elastic License v2).)"
+      query: >-
+        FROM logs-aws.cloudtrail-*
+
+        | WHERE (event.action == "AssumeRoleWithWebIdentity" AND user.name like
+        "system:serviceaccount:*")
+          // S3 PutObject/GetObject is too  common in legit pod SA behavior 
+          OR (event.action IN ("ListBuckets", "DescribeInstances", "GetCallerIdentity",
+            "ListUsers", "ListRoles", "ListAttachedRolePolicies", "GetRolePolicy",
+            "GetSecretValue", "ListSecrets",
+            "GetParameters", "DescribeParameters", "ListKeys", "Decrypt",
+            "ListFunctions", "GetAuthorizationToken",
+            "SendCommand", "StartSession",
+            "CreateUser", "CreateAccessKey", "AttachRolePolicy", "CreateRole",
+            "PutRolePolicy", "UpdateAssumeRolePolicy",
+            "UpdateFunctionCode", "UpdateFunctionConfiguration", "ModifyInstanceAttribute",
+            "StopLogging", "DeleteTrail")
+            AND aws.cloudtrail.user_identity.type == "AssumedRole")
+        | GROK aws.cloudtrail.response_elements
+        "accessKeyId=%{NOTSPACE:issued_key_id},"
+
+        | EVAL access_key = COALESCE(issued_key_id,
+        aws.cloudtrail.user_identity.access_key_id)
+
+        | EVAL is_assume = CASE(event.action == "AssumeRoleWithWebIdentity", 1,
+        0)
+
+        | EVAL is_post_exploit = CASE(event.action !=
+        "AssumeRoleWithWebIdentity", 1, 0)
+
+        | EVAL phase = CASE(
+            event.action == "AssumeRoleWithWebIdentity", "initial_access",
+            event.action IN ("ListBuckets", "DescribeInstances", "ListUsers", "ListRoles",
+              "GetCallerIdentity", "ListAttachedRolePolicies", "GetRolePolicy",
+              "ListFunctions"), "recon",
+            event.action IN ("GetSecretValue", "ListSecrets", "GetParameters",
+              "GetAuthorizationToken", "Decrypt"), "credential_access",
+            event.action IN ("SendCommand", "StartSession"), "lateral_movement",
+            event.action IN ("CreateUser", "CreateAccessKey", "AttachRolePolicy",
+              "CreateRole", "PutRolePolicy", "UpdateAssumeRolePolicy",
+              "UpdateFunctionCode", "UpdateFunctionConfiguration",
+              "ModifyInstanceAttribute"), "persistence",
+            event.action IN ("StopLogging", "DeleteTrail"), "defense_evasion"
+          )
+        | STATS 
+            Esql.assume_count = SUM(is_assume),
+            Esql.post_exploit_count = COUNT_DISTINCT(event.action),
+            Esql.attack_phases = VALUES(phase),
+            Esql.event_action_values = VALUES(event.action),
+            Esql.source_ip_values = VALUES(source.ip),
+            Esql.source_as_organization_name_values = VALUES(source.as.organization.name),
+            Esql.user_name_values = VALUES(user.name),
+            Esql.user_agent_original_values = VALUES(user_agent.original),
+            Esql.cloud_account_id_values = VALUES(cloud.account.id),
+            Esql.data_stream_namespace_values = VALUES(data_stream.namespace),
+            Esql.first_seen = MIN(@timestamp),
+            Esql.last_seen = MAX(@timestamp),
+            Esql.total_calls = COUNT(*)
+          BY access_key
+        | WHERE access_key is not null and Esql.assume_count >= 1 AND
+        Esql.post_exploit_count >= 3
+
+        | EVAL aws.cloudtrail.user_identity.access_key_id = MV_FIRST(access_key)
+
+        | KEEP aws.cloudtrail.user_identity.access_key_id, Esql.*
+    - name: 1397e1b9-0c90-4d24-8d7b-80598eb9bc9a — Potential Ransomware Behavior -
+        Note Files by System
+      description: "(ESQL) This rule identifies the creation of multiple files with
+        same name and over SMB by the same user. This behavior may indicate the
+        successful remote execution of a ransomware dropping file notes to
+        different folders. (Source: Elastic's official detection-rules
+        repository (Elastic License v2).)"
+      query: >-
+        from logs-endpoint.events.file-* metadata _id, _version, _index
+
+
+        // filter for file creation event done remotely over SMB with common
+        user readable file types used to place ransomware notes
+
+        | where event.category == "file" and host.os.type == "windows" and
+        event.action == "creation" and process.pid == 4 and user.id !=
+        "S-1-5-18" and 
+          file.extension in ("txt", "htm", "html", "hta", "pdf", "jpg", "bmp", "png") and
+          to_lower(file.path) like """c:\\*""" and not to_lower(file.path) like """c:\\temp\\*"""
+
+        // truncate the timestamp to a 60-second window
+
+        | eval Esql.time_window_date_trunc = date_trunc(60 seconds, @timestamp)
+
+
+        | keep user.id, user.name, file.path, file.name, process.entity_id,
+        Esql.time_window_date_trunc, host.name, host.ip, host.id
+
+
+        // filter for same file name dropped in at least 3 unique paths by the
+        System virtual process
+
+        | stats Esql.file_path_count_distinct =
+        COUNT_DISTINCT(file.path),  Esql.file_path_values = VALUES(file.path),
+        Esql.host_ip_values = values(host.ip) by host.id, host.name, user.name,
+        user.id, process.entity_id , file.name, Esql.time_window_date_trunc
+
+        | where Esql.file_path_count_distinct >= 3
 automation:
   safe:
     - Add recommendation as Sentinel incident comment.
@@ -123,12 +334,14 @@ automation:
 escalation_criteria:
   - Privileged account used for the remote logon.
   - Destination host holds sensitive data or is a domain controller.
-  - Logon pattern matches known lateral-movement tooling (PsExec-style admin share usage).
+  - Logon pattern matches known lateral-movement tooling (PsExec-style admin
+    share usage).
   - Activity followed recent credential access or discovery on the source host.
 false_positive_considerations:
   - Legitimate IT administration via jump host or bastion.
   - Approved remote support session.
-  - Scheduled configuration management tool (e.g., Ansible over SSH, DSC over WinRM).
+  - Scheduled configuration management tool (e.g., Ansible over SSH, DSC over
+    WinRM).
 confluence:
   title: T1021 - Remote Services Response Guidance
   labels:

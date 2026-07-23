@@ -1,6 +1,6 @@
 technique_id: T1595
 name: Active Scanning
-priority: medium
+priority: high
 status: draft
 version: 0.1.0
 last_reviewed: 2026-07-23
@@ -9,8 +9,15 @@ tactics:
   - Reconnaissance
 platforms:
   - PRE
-summary: Adversaries may execute active reconnaissance scans to gather information that can be used during targeting. Active scans are those where the adversary probes victim infrastructure via network traffic, as opposed to other forms of reconnaissance that do not involve direct interaction. Adversaries may perform different forms of active scanning depending on what information they seek to gather...
-soc_recommendation: "Investigate Active Scanning activity in the context of Reconnaissance: confirm scope, affected host/identity, and whether it matches expected administrative behaviour before deciding this is benign."
+summary: Adversaries may execute active reconnaissance scans to gather
+  information that can be used during targeting. Active scans are those where
+  the adversary probes victim infrastructure via network traffic, as opposed to
+  other forms of reconnaissance that do not involve direct interaction.
+  Adversaries may perform different forms of active scanning depending on what
+  information they seek to gather...
+soc_recommendation: "Investigate Active Scanning activity in the context of
+  Reconnaissance: confirm scope, affected host/identity, and whether it matches
+  expected administrative behaviour before deciding this is benign."
 d3fend_mappings:
   - id: D3-NTA
     name: Network Traffic Analysis
@@ -21,13 +28,24 @@ d3fend_mappings:
       - Defender for Endpoint
 investigation_steps:
   microsoft:
-    - Review Defender for Endpoint / Defender XDR alerts and timeline for the affected host or identity.
-    - Check Sentinel analytics rules and incidents correlated with this technique.
-    - Review Entra ID sign-in and audit logs if the technique involves an identity or cloud resource.
+    - Review Defender for Endpoint / Defender XDR alerts and timeline for the
+      affected host or identity.
+    - Check Sentinel analytics rules and incidents correlated with this
+      technique.
+    - Review Entra ID sign-in and audit logs if the technique involves an
+      identity or cloud resource.
   generic:
-    - Confirm whether the observed active scanning activity matches expected administrative or application behaviour.
-    - Identify the host, account, or resource where the activity occurred and its business criticality.
-    - Check for related alerts before and after this activity to reconstruct the broader intrusion timeline.
+    - Confirm whether the observed active scanning activity matches expected
+      administrative or application behaviour.
+    - Identify the host, account, or resource where the activity occurred and
+      its business criticality.
+    - Check for related alerts before and after this activity to reconstruct the
+      broader intrusion timeline.
+    - 'Real detection reference: "Active Scanning of External Infrastructure" --
+      Flags systematic scanning of external-facing infrastructure -
+      vulnerability scanner fingerprints at the WAF, or port-scan signatures at
+      the firewall/IPS. Sustained scanning targeting a specific org often
+      precedes exploitation within hours or days.'
 evidence_to_collect:
   - Host or resource affected
   - Account or identity involved
@@ -41,7 +59,8 @@ response_actions:
     automation_safe: false
     approval_required: true
     tool: Defender for Endpoint / Entra ID
-    notes: Requires approval -- confirm malicious intent before isolating a host or disabling an account.
+    notes: Requires approval -- confirm malicious intent before isolating a host or
+      disabling an account.
   - name: Collect and preserve evidence
     category: Investigation
     risk: Low
@@ -51,14 +70,211 @@ response_actions:
     notes: Safe -- read-only evidence collection.
 queries:
   kql:
-    - name: Starting point for T1595
-      description: Generic starting query -- tune to the specific data source relevant to this technique.
+    - name: GEN-RC-001 — Active Scanning of External Infrastructure
+      description: "Flags systematic scanning of external-facing infrastructure -
+        vulnerability scanner fingerprints at the WAF, or port-scan signatures
+        at the firewall/IPS. Sustained scanning targeting a specific org often
+        precedes exploitation within hours or days. (Source: Bell Integration
+        baseline detection library.)"
+      query: >-
+        let WafScans = (
+            AzureDiagnostics
+            | where TimeGenerated >= ago(1h)
+            | where Category in ("ApplicationGatewayFirewallLog", "ApplicationGatewayAccessLog", "FrontdoorWebApplicationFirewallLog")
+            | where action_s in ("Blocked", "Detected")
+            | where details_message_s has_any (
+                "nmap", "masscan", "shodan", "nuclei", "nikto", "sqlmap", "dirb", "gobuster",
+                "zgrab", "zmap", "metasploit", "hydra", "burp suite", "nessus", "openvas",
+                "scanner", "vulnerability scanner", "wpscan"
+            )
+                or ruleSetType_s has_any ("Microsoft_BotManagerRuleSet", "Microsoft_DefaultRuleSet")
+            | summarize ScanCount = count(), TargetPaths = make_set(requestUri_s, 10)
+                by SourceIP = clientIp_s, Hostname = hostname_s
+            | where ScanCount > 20
+            | extend DetectionType = "WAF_Scanner_Fingerprint"
+        );
+
+        let FirewallScans = (
+            CommonSecurityLog
+            | where TimeGenerated >= ago(1h)
+            | where Activity has_any ("portscan", "port scan", "Port Scan", "TCP SYN", "SYN Flood", "Nmap", "Scanner")
+                or DeviceEventClassID has_any ("portscan", "probe")
+            | summarize ScanCount = count(), UniqueDestPorts = dcount(DestinationPort)
+                by SourceIP, Hostname = DestinationIP
+            | where ScanCount > 50 or UniqueDestPorts > 20
+            | extend DetectionType = "Firewall_Port_Scan"
+        );
+
+        WafScans
+
+        | union FirewallScans
+
+        | extend timestamp = now(), IPCustomEntity = SourceIP
+
+        | order by ScanCount desc
+    - name: 9b8dd8fd-f192-42eb-84f6-541920400a7a — App Gateway WAF - Scanner Detection
+      description: "Identifies a match for a Scanner detection user agent based attack
+        in the App Gateway WAF logs. The threshold value in the query can be
+        changed as per your infrastructure's requirements. References:
+        https://owasp.org/www-community/Vulnerability_Scanning_Tools' (Source:
+        Microsoft's official Azure-Sentinel Detections (MIT licensed).)"
+      query: >-
+        let Threshold = 3;
+
+        AGWFirewallLogs
+
+        | where Action == "Matched"
+
+        | where Message contains "Found User-Agent associated with security
+        scanner"
+
+        | project TransactionId, Hostname, RequestUri, TimeGenerated, ClientIp,
+        Message, DetailedMessage, DetailedData
+
+        | join kind = inner(
+
+        AGWFirewallLogs
+
+        | where Action == "Blocked"
+
+        ) on TransactionId
+
+        | extend Uri = strcat(Hostname,RequestUri)
+
+        | summarize StartTime = min(TimeGenerated), EndTime =
+        max(TimeGenerated), TransactionID = make_set(TransactionId), Message =
+        make_set(Message), Detail_Message = make_set(DetailedMessage),
+        Detail_Data = make_set(DetailedData), Total_TransactionId =
+        dcount(TransactionId) by ClientIp, Uri, Action
+
+        | where Total_TransactionId >= Threshold
+    - name: e261b70a-3005-4a1b-a7a2-2c8147fafed7 — blacklens Insights
+      description: "Creates incidents from blacklens.io Attack Surface Management
+        alerts ingested into the blacklens_CL table. Alert severity is mapped
+        dynamically from the source data.' (Source: Microsoft's official
+        Azure-Sentinel Detections (MIT licensed).)"
       query: |-
-        DeviceEvents
-        | where TimeGenerated > ago(24h)
-        | where ActionType has "<tune to T1595>"
+        blacklens_CL
+        | summarize arg_max(TimeGenerated, *) by id
+        | extend AlertSeverity = case(
+            tolower(severity) == "critical", "High",
+            tolower(severity) == "high", "High",
+            tolower(severity) == "medium", "Medium",
+            tolower(severity) == "low", "Low",
+            "Informational"
+        )
   spl: []
-  esql: []
+  esql:
+    - name: bd7345e5-c822-41de-a393-7573fec07ef4 — GKE Anonymous Endpoint Permission
+        Enumeration
+      description: "(ESQL) Detects bursts of GKE API requests from an anonymous
+        identity that probe many distinct actions and resources with mostly
+        failed outcomes. This pattern is consistent with unauthenticated
+        permission enumeration against an exposed API server... (Source:
+        Elastic's official detection-rules repository (Elastic License v2).)"
+      query: >-
+        from logs-gcp.audit-* metadata _id, _index, _version
+
+        | where data_stream.dataset == "gcp.audit"
+            and service.name == "k8s.io"
+            and (
+              client.user.email in ("system:anonymous", "system:unauthenticated")
+              or client.user.email is null
+            )
+            and not gcp.audit.resource_name in ("readyz", "livez", "healthz", "version")
+        | stats
+            Esql.document_count = count(),
+            Esql.failure_count = sum(case(event.outcome == "failure", 1, 0)),
+            Esql.event_action_count_distinct = count_distinct(event.action),
+            Esql.resource_name_count_distinct = count_distinct(gcp.audit.resource_name),
+            Esql.event_action_values = values(event.action),
+            Esql.resource_name_values = values(gcp.audit.resource_name),
+            Esql.event_outcome_values = values(event.outcome),
+            Esql.client_user_email_values = values(client.user.email),
+            Esql.timestamp = VALUES(@timestamp),
+            Esql.data_stream_namespace = VALUES(data_stream.namespace),
+            Esql.user_agent_original_values = VALUES(user_agent.original)
+          by source.ip
+        | where Esql.event_action_count_distinct > 5
+            and Esql.resource_name_count_distinct > 3
+            and Esql.document_count < 50
+            and Esql.failure_count >= 1
+        | keep Esql.*, source.ip
+    - name: 2dd0d4fd-0cc9-4d18-8b46-1a507e28bbc0 — Kubernetes Potential Endpoint
+        Permission Enumeration Attempt by Anonymous User Detected
+      description: "(ESQL) This rule detects potential endpoint enumeration attempts
+        by an anonymous user. An anonymous user is a user that is not
+        authenticated or authorized to access the Kubernetes API server. By
+        looking for a series of failed API requests, on multiple endpoints, and
+        a limited number of documents, this rule can detect automated permission
+        enumeration attempts... (Source: Elastic's official detection-rules
+        repository (Elastic License v2).)"
+      query: >-
+        from logs-kubernetes.audit_logs-* metadata _id, _index, _version
+
+        | where (
+            kubernetes.audit.user.username in ("system:anonymous", "system:unauthenticated") or
+            kubernetes.audit.user.username is null or
+            kubernetes.audit.user.username == ""
+          ) and
+          kubernetes.audit.level in ("RequestResponse", "ResponseComplete", "Request")
+
+        | eval Esql.decision =
+        `kubernetes.audit.annotations.authorization_k8s_io/decision`
+
+        | eval Esql.code = kubernetes.audit.responseStatus.code
+
+
+        | eval Esql.outcome = case(
+            Esql.decision == "allow", "authz_allow",
+            Esql.decision == "forbid", "authz_forbid",
+
+            // fallback: infer from status when decision is missing
+            Esql.code in (401, 403), "authn_authz_failed",
+            (Esql.code >= 200 and Esql.code < 300), "success",
+            Esql.code == 404, "not_found",
+            Esql.code is null, "unknown",
+            true, "other_error"
+          )
+
+        | stats
+            Esql.document_count = count(),
+
+            Esql.authz_allow_count = sum(case(Esql.outcome == "authz_allow", 1, 0)),
+            Esql.authz_forbid_count = sum(case(Esql.outcome == "authz_forbid", 1, 0)),
+
+            Esql.status_fail_count = sum(case(Esql.outcome == "authn_authz_failed", 1, 0)),
+            Esql.success_count = sum(case(Esql.outcome == "success", 1, 0)),
+            Esql.not_found_count = sum(case(Esql.outcome == "not_found", 1, 0)),
+            Esql.other_error_count = sum(case(Esql.outcome == "other_error", 1, 0)),
+            Esql.unknown_count = sum(case(Esql.outcome == "unknown", 1, 0)),
+
+            Esql.kubernetes_audit_verb_count_distinct = count_distinct(kubernetes.audit.verb),
+            Esql.kubernetes_audit_requestURI_count_distinct = count_distinct(kubernetes.audit.requestURI),
+            Esql.kubernetes_audit_objectRef_resource_count_distinct = count_distinct(kubernetes.audit.objectRef.resource),
+
+            Esql.kubernetes_audit_outcome_values = values(Esql.outcome),
+            Esql.kubernetes_audit_decision_values = values(Esql.decision),
+            Esql.kubernetes_audit_responseStatus_code_values = values(Esql.code),
+            Esql.kubernetes_audit_responseStatus_message_values = values(kubernetes.audit.responseStatus.message),
+
+            Esql.kubernetes_audit_verb_values = values(kubernetes.audit.verb),
+            Esql.kubernetes_audit_objectRef_resource_values = values(kubernetes.audit.objectRef.resource),
+            Esql.kubernetes_audit_objectRef_namespace_values = values(kubernetes.audit.objectRef.namespace),
+            Esql.kubernetes_audit_user_username_values = values(kubernetes.audit.user.username),
+            Esql.kubernetes_audit_user_groups_values = values(kubernetes.audit.user.groups),
+            Esql.kubernetes_audit_requestURI_values = values(kubernetes.audit.requestURI),
+            Esql.data_stream_namespace_values = values(data_stream.namespace)
+
+          BY kubernetes.audit.sourceIPs, user_agent.original
+
+        | where
+            Esql.kubernetes_audit_requestURI_count_distinct > 5 and
+            Esql.kubernetes_audit_objectRef_resource_count_distinct > 3 and
+            Esql.document_count < 50 and
+            (Esql.authz_forbid_count >= 1 or Esql.status_fail_count >= 1 or Esql.not_found_count >= 3)
+
+        | keep Esql.*, kubernetes.audit.sourceIPs, user_agent.original
 automation:
   safe:
     - Add recommendation as Sentinel incident comment.
@@ -69,7 +285,8 @@ automation:
     - Any change to production configuration.
 escalation_criteria:
   - Active Scanning activity observed on a privileged account or critical system.
-  - Activity follows or precedes other suspicious behaviour in the same investigation.
+  - Activity follows or precedes other suspicious behaviour in the same
+    investigation.
   - Automated triage cannot confidently rule out malicious intent.
 false_positive_considerations:
   - Legitimate administrative or maintenance activity matching this pattern.

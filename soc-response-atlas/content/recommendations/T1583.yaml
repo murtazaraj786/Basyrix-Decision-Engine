@@ -1,6 +1,6 @@
 technique_id: T1583
 name: Acquire Infrastructure
-priority: medium
+priority: high
 status: draft
 version: 0.1.0
 last_reviewed: 2026-07-23
@@ -9,8 +9,16 @@ tactics:
   - Resource Development
 platforms:
   - PRE
-summary: Adversaries may buy, lease, rent, or obtain infrastructure that can be used during targeting. A wide variety of infrastructure exists for hosting and orchestrating adversary operations. Infrastructure solutions include physical or cloud servers, domains, and third-party web services. Some infrastructure providers offer free trial periods, enabling infrastructure acquisition at limited to no cost. Additionally, botnets are available for rent or purchase...
-soc_recommendation: "Investigate Acquire Infrastructure activity in the context of Resource Development: confirm scope, affected host/identity, and whether it matches expected administrative behaviour before deciding this is benign."
+summary: Adversaries may buy, lease, rent, or obtain infrastructure that can be
+  used during targeting. A wide variety of infrastructure exists for hosting and
+  orchestrating adversary operations. Infrastructure solutions include physical
+  or cloud servers, domains, and third-party web services. Some infrastructure
+  providers offer free trial periods, enabling infrastructure acquisition at
+  limited to no cost. Additionally, botnets are available for rent or
+  purchase...
+soc_recommendation: "Investigate Acquire Infrastructure activity in the context
+  of Resource Development: confirm scope, affected host/identity, and whether it
+  matches expected administrative behaviour before deciding this is benign."
 d3fend_mappings:
   - id: D3-NTA
     name: Network Traffic Analysis
@@ -21,13 +29,24 @@ d3fend_mappings:
       - Defender for Endpoint
 investigation_steps:
   microsoft:
-    - Review Defender for Endpoint / Defender XDR alerts and timeline for the affected host or identity.
-    - Check Sentinel analytics rules and incidents correlated with this technique.
-    - Review Entra ID sign-in and audit logs if the technique involves an identity or cloud resource.
+    - Review Defender for Endpoint / Defender XDR alerts and timeline for the
+      affected host or identity.
+    - Check Sentinel analytics rules and incidents correlated with this
+      technique.
+    - Review Entra ID sign-in and audit logs if the technique involves an
+      identity or cloud resource.
   generic:
-    - Confirm whether the observed acquire infrastructure activity matches expected administrative or application behaviour.
-    - Identify the host, account, or resource where the activity occurred and its business criticality.
-    - Check for related alerts before and after this activity to reconstruct the broader intrusion timeline.
+    - Confirm whether the observed acquire infrastructure activity matches
+      expected administrative or application behaviour.
+    - Identify the host, account, or resource where the activity occurred and
+      its business criticality.
+    - Check for related alerts before and after this activity to reconstruct the
+      broader intrusion timeline.
+    - "Real detection reference: \"Phishing Infrastructure Detected\" -- Flags
+      newly registered lookalike/typosquat domains impersonating the
+      organisation's brand - a strong indicator an attacker has stood up
+      phishing infrastructure before it is used. Requires MDTI or a threat intel
+      feed with typosquat detection."
 evidence_to_collect:
   - Host or resource affected
   - Account or identity involved
@@ -41,7 +60,8 @@ response_actions:
     automation_safe: false
     approval_required: true
     tool: Defender for Endpoint / Entra ID
-    notes: Requires approval -- confirm malicious intent before isolating a host or disabling an account.
+    notes: Requires approval -- confirm malicious intent before isolating a host or
+      disabling an account.
   - name: Collect and preserve evidence
     category: Investigation
     risk: Low
@@ -51,14 +71,127 @@ response_actions:
     notes: Safe -- read-only evidence collection.
 queries:
   kql:
-    - name: Starting point for T1583
-      description: Generic starting query -- tune to the specific data source relevant to this technique.
+    - name: GEN-RC-003 — Phishing Infrastructure Detected
+      description: "Flags newly registered lookalike/typosquat domains impersonating
+        the organisation's brand - a strong indicator an attacker has stood up
+        phishing infrastructure before it is used. Requires MDTI or a threat
+        intel feed with typosquat detection. (Source: Bell Integration baseline
+        detection library, mapped via sub-technique T1583.001.)"
+      query: >-
+        ThreatIntelligenceIndicator
+
+        | where TimeGenerated >= ago(1d)
+
+        | where Active == true
+
+        | where Tags has_any ("lookalike", "typosquat", "phishing",
+        "brand-abuse", "impersonation")
+
+        | where DomainName has_any (_GetWatchlist('InternalEmailDomains')
+            | extend DomainKey = tostring(column_ifexists("SearchKey", column_ifexists("domain", column_ifexists("Domain", ""))))
+            | where isnotempty(DomainKey)
+            | project DomainKey)
+            or Description has_any (_GetWatchlist('InternalEmailDomains')
+            | extend DomainKey = tostring(column_ifexists("SearchKey", column_ifexists("domain", column_ifexists("Domain", ""))))
+            | where isnotempty(DomainKey)
+            | project DomainKey)
+        | project TimeGenerated, DomainName, Description, Tags, ConfidenceScore,
+        ThreatType
+
+        | extend timestamp = TimeGenerated
+
+        | order by ConfidenceScore desc
+
+        | extend DNSCustomEntity = DomainName
+    - name: e261b70a-3005-4a1b-a7a2-2c8147fafed7 — blacklens Insights
+      description: "Creates incidents from blacklens.io Attack Surface Management
+        alerts ingested into the blacklens_CL table. Alert severity is mapped
+        dynamically from the source data.' (Source: Microsoft's official
+        Azure-Sentinel Detections (MIT licensed).)"
       query: |-
-        DeviceEvents
-        | where TimeGenerated > ago(24h)
-        | where ActionType has "<tune to T1583>"
+        blacklens_CL
+        | summarize arg_max(TimeGenerated, *) by id
+        | extend AlertSeverity = case(
+            tolower(severity) == "critical", "High",
+            tolower(severity) == "high", "High",
+            tolower(severity) == "medium", "Medium",
+            tolower(severity) == "low", "Low",
+            "Informational"
+        )
+    - name: 10bdf525-5b89-4a25-933a-e63e73b915f1 — CYFIRMA - Brand Intelligence -
+        Domain Impersonation High Rule
+      description: "\"This analytics rule detects high-risk domain impersonation
+        activity, where newly registered or existing domains closely resemble
+        the legitimate brand name or organizational assets. These suspicious
+        domains may use typosquatting, homoglyphs, or brand keywords to mislead
+        users, steal credentials, or host phishing/malicious content. The
+        domains are identified through CYFIRMA's external threat intelligence
+        feeds and flagged due to potential misuse in impersonation, fraud, or
+        social engineering attacks targeting employees, customers, or partners.
+        Early detection of these domains enables proactive mitigation measures
+        such as domain takedown, DNS blocking, and awareness campaigns.\"
+        (Source: Microsoft's official Azure-Sentinel Detections (MIT licensed),
+        mapped via sub-technique T1583.001.)"
+      query: >-
+        // High severity-  Brand Intelligence - Domain Impersonation
+
+        let timeFrame = 5m;
+
+        CyfirmaBIDomainITAssetAlerts_CL
+
+        | where severity == 'Critical' and TimeGenerated between (ago(timeFrame)
+        .. now())
+
+        | extend
+            Description=description,
+            FirstSeen=first_seen,
+            LastSeen=last_seen,
+            RiskScore=risk_score,
+            AlertUID=alert_uid,
+            UID=uid,
+            Domain=domain,
+            DRDomain=dr_domain,
+            DRSubDomain=dr_sub_domain,
+            DomainSquat=signature,
+            HostProvider=host_provider,
+            RegisteredDate=registered_date,
+            CreatedDate=created_date,
+            ThreatActor=suspected_threat_actor,
+            ProviderName='CYFIRMA',
+            ProductName='DeCYFIR/DeTCT'
+        | project
+            TimeGenerated,
+            Description,
+            RiskScore,
+            FirstSeen,
+            LastSeen,
+            AlertUID,
+            UID,
+            Domain,
+            DRDomain,
+            DRSubDomain,
+            DomainSquat,
+            HostProvider,
+            RegisteredDate,
+            CreatedDate,
+            ThreatActor,
+            ProductName,
+            ProviderName
   spl: []
-  esql: []
+  esql:
+    - name: e3c27562-709a-42bd-82f2-3ed926cced19 — AWS Route 53 Private Hosted Zone
+        Associated With a VPC
+      description: "(KUERY) Identifies when an AWS Route 53 private hosted zone is
+        associated with a new Virtual Private Cloud (VPC). Private hosted zones
+        restrict DNS resolution to specific VPCs, and associating additional
+        VPCs expands the scope of what networks can resolve internal DNS
+        records... (Source: Elastic's official detection-rules repository
+        (Elastic License v2).)"
+      query: |-
+        data_stream.dataset: aws.cloudtrail 
+            and event.provider: route53.amazonaws.com 
+            and event.action: AssociateVPCWithHostedZone 
+            and event.outcome: success
 automation:
   safe:
     - Add recommendation as Sentinel incident comment.
@@ -68,8 +201,10 @@ automation:
     - Contain or disable the affected host/account.
     - Any change to production configuration.
 escalation_criteria:
-  - Acquire Infrastructure activity observed on a privileged account or critical system.
-  - Activity follows or precedes other suspicious behaviour in the same investigation.
+  - Acquire Infrastructure activity observed on a privileged account or critical
+    system.
+  - Activity follows or precedes other suspicious behaviour in the same
+    investigation.
   - Automated triage cannot confidently rule out malicious intent.
 false_positive_considerations:
   - Legitimate administrative or maintenance activity matching this pattern.

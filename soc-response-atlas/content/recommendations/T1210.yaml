@@ -1,6 +1,6 @@
 technique_id: T1210
 name: Exploitation of Remote Services
-priority: medium
+priority: high
 status: draft
 version: 0.1.0
 last_reviewed: 2026-07-23
@@ -12,37 +12,57 @@ platforms:
   - Windows
   - macOS
   - ESXi
-summary: Adversaries may exploit remote services to gain unauthorized access to internal systems once inside of a network. Exploitation of a software vulnerability occurs when an adversary takes advantage of a programming error in a program, service, or within the operating system software or kernel itself to execute adversary-controlled code. A common goal for post-compromise exploitation of remote services is for lateral movement to enable access to a remote system...
-soc_recommendation: "Investigate Exploitation of Remote Services activity in the context of Lateral Movement: confirm scope, affected host/identity, and whether it matches expected administrative behaviour before deciding this is benign."
+summary: Adversaries may exploit remote services to gain unauthorized access to
+  internal systems once inside of a network. Exploitation of a software
+  vulnerability occurs when an adversary takes advantage of a programming error
+  in a program, service, or within the operating system software or kernel
+  itself to execute adversary-controlled code. A common goal for post-compromise
+  exploitation of remote services is for lateral movement to enable access to a
+  remote system...
+soc_recommendation: "Investigate Exploitation of Remote Services activity in the
+  context of Lateral Movement: confirm scope, affected host/identity, and
+  whether it matches expected administrative behaviour before deciding this is
+  benign."
 d3fend_mappings:
   - id: D3-UGLPA
     name: User Geolocation Logon Pattern Analysis
     relationship: detect
-    practical_action: Monitor for User Geolocation Logon Pattern Analysis indicators relevant to this technique.
+    practical_action: Monitor for User Geolocation Logon Pattern Analysis indicators
+      relevant to this technique.
     tooling:
       - Defender for Endpoint
   - id: D3-PSEP
     name: Process Segment Execution Prevention
     relationship: harden
-    practical_action: Apply Process Segment Execution Prevention to reduce this technique's viability before an incident occurs.
+    practical_action: Apply Process Segment Execution Prevention to reduce this
+      technique's viability before an incident occurs.
     tooling:
       - Defender for Endpoint
   - id: D3-NTF
     name: Network Traffic Filtering
     relationship: isolate
-    practical_action: Apply Network Traffic Filtering to contain the blast radius once this technique is observed.
+    practical_action: Apply Network Traffic Filtering to contain the blast radius
+      once this technique is observed.
     tooling:
       - Sentinel
       - Defender for Endpoint
 investigation_steps:
   microsoft:
-    - Review Defender for Endpoint / Defender XDR alerts and timeline for the affected host or identity.
-    - Check Sentinel analytics rules and incidents correlated with this technique.
-    - Review Entra ID sign-in and audit logs if the technique involves an identity or cloud resource.
+    - Review Defender for Endpoint / Defender XDR alerts and timeline for the
+      affected host or identity.
+    - Check Sentinel analytics rules and incidents correlated with this
+      technique.
+    - Review Entra ID sign-in and audit logs if the technique involves an
+      identity or cloud resource.
   generic:
-    - Confirm whether the observed exploitation of remote services activity matches expected administrative or application behaviour.
-    - Identify the host, account, or resource where the activity occurred and its business criticality.
-    - Check for related alerts before and after this activity to reconstruct the broader intrusion timeline.
+    - Confirm whether the observed exploitation of remote services activity
+      matches expected administrative or application behaviour.
+    - Identify the host, account, or resource where the activity occurred and
+      its business criticality.
+    - Check for related alerts before and after this activity to reconstruct the
+      broader intrusion timeline.
+    - "Real detection reference: \"Apache - Apache 2.4.49 flaw CVE-2021-41773\"
+      -- Detects using Apache 2.4.49 flaw CVE-2021-41773'"
 evidence_to_collect:
   - Host or resource affected
   - Account or identity involved
@@ -56,7 +76,8 @@ response_actions:
     automation_safe: false
     approval_required: true
     tool: Defender for Endpoint / Entra ID
-    notes: Requires approval -- confirm malicious intent before isolating a host or disabling an account.
+    notes: Requires approval -- confirm malicious intent before isolating a host or
+      disabling an account.
   - name: Collect and preserve evidence
     category: Investigation
     risk: Low
@@ -66,14 +87,62 @@ response_actions:
     notes: Safe -- read-only evidence collection.
 queries:
   kql:
-    - name: Starting point for T1210
-      description: Generic starting query -- tune to the specific data source relevant to this technique.
+    - name: 767f9dc4-3b01-11ec-8d3d-0242ac130003 — Apache - Apache 2.4.49 flaw
+        CVE-2021-41773
+      description: "Detects using Apache 2.4.49 flaw CVE-2021-41773' (Source:
+        Microsoft's official Azure-Sentinel Detections (MIT licensed).)"
       query: |-
-        DeviceEvents
-        | where TimeGenerated > ago(24h)
-        | where ActionType has "<tune to T1210>"
+        ApacheHTTPServer
+        | where HttpRequestMethod =~ "GET"
+        | where UrlOriginal has_all ("/cgi-bin/", "/%2e%2e/")
+        | where HttpStatusCode == "200" 
+        | extend UrlCustomEntity = UrlOriginal
+    - name: ae4f67a6-0713-4a26-ae61-284e67b408c1 — Contrast ADR - Exploited Attack
+        Event
+      description: "Detects successful exploitation of security vulnerabilities across
+        all environments as identified by Contrast ADR. This rule captures
+        confirmed exploited attacks that bypassed application security controls
+        and require security team investigation.' (Source: Microsoft's official
+        Azure-Sentinel Detections (MIT licensed).)"
+      query: |-
+        ContrastADRAttackEvents_CL
+        | where result =~ "exploited"
+    - name: 31417149-f3a2-4db4-9e5f-85e0a464f6a1 — Contrast ADR - Exploited Attack in
+        Production
+      description: "Detects successful exploitation of security vulnerabilities in
+        production environments as identified by Contrast ADR. This rule
+        triggers on confirmed exploited attacks in production systems, requiring
+        immediate incident response and remediation.' (Source: Microsoft's
+        official Azure-Sentinel Detections (MIT licensed).)"
+      query: |-
+        ContrastADRAttackEvents_CL
+        | where result =~ "exploited" and environment =~ "production"
   spl: []
-  esql: []
+  esql:
+    - name: eb3150eb-e9fb-4a64-a0fc-aa66cdd35632 — Telnet Authentication Bypass via
+        User Environment Variable
+      description: "(EQL) Identifies potential exploitation of a Telnet remote
+        authentication bypass vulnerability (CVE-2026-24061) in GNU Inetutils
+        telnetd. The vulnerability allows unauthenticated access by supplying a
+        crafted `-f <username>` value via the `USER` environment variable,
+        resulting in a login process spawned with elevated privileges. (Source:
+        Elastic's official detection-rules repository (Elastic License v2).)"
+      query: >-
+        sequence by host.id with maxspan=1s
+         [process where host.os.type == "linux" and event.type == "start" and event.action in ("process_started", "executed") and process.name in ("telnetd", "xinetd")] by process.pid
+         [process where host.os.type == "linux" and event.type == "start" and event.action in ("process_started", "executed") and process.name == "login" and process.args : "-*f*"] by process.parent.pid
+    - name: ab7795cc-0e0b-4f9d-a934-1f17a58f869a — Potential Telnet Authentication
+        Bypass (CVE-2026-24061)
+      description: "(EQL) Identifies potential exploitation of a Telnet remote
+        authentication bypass vulnerability (CVE-2026-24061) in GNU Inetutils
+        telnetd. The vulnerability allows unauthenticated access by supplying a
+        crafted `-f <username>` value via the `USER` environment variable,
+        resulting in a login process spawned with elevated privileges. (Source:
+        Elastic's official detection-rules repository (Elastic License v2).)"
+      query: >-
+        process where host.os.type == "linux" and event.type == "start" and
+          event.action in ("exec", "exec_event", "start", "ProcessRollup2", "executed") and
+          process.name == "login" and process.parent.name in ("telnetd", "xinetd") and process.args : "-*f*"
 automation:
   safe:
     - Add recommendation as Sentinel incident comment.
@@ -83,8 +152,10 @@ automation:
     - Contain or disable the affected host/account.
     - Any change to production configuration.
 escalation_criteria:
-  - Exploitation of Remote Services activity observed on a privileged account or critical system.
-  - Activity follows or precedes other suspicious behaviour in the same investigation.
+  - Exploitation of Remote Services activity observed on a privileged account or
+    critical system.
+  - Activity follows or precedes other suspicious behaviour in the same
+    investigation.
   - Automated triage cannot confidently rule out malicious intent.
 false_positive_considerations:
   - Legitimate administrative or maintenance activity matching this pattern.

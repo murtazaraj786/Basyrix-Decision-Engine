@@ -1,6 +1,6 @@
 technique_id: T1588
 name: Obtain Capabilities
-priority: medium
+priority: high
 status: draft
 version: 0.1.0
 last_reviewed: 2026-07-23
@@ -9,8 +9,16 @@ tactics:
   - Resource Development
 platforms:
   - PRE
-summary: Adversaries may buy and/or steal capabilities that can be used during targeting. Rather than developing their own capabilities in-house, adversaries may purchase, freely download, or steal them. Activities may include the acquisition of malware, software (including licenses), exploits, certificates, and information relating to vulnerabilities. Adversaries may obtain capabilities to support their operations throughout numerous phases of the adversary lifecycle...
-soc_recommendation: "Investigate Obtain Capabilities activity in the context of Resource Development: confirm scope, affected host/identity, and whether it matches expected administrative behaviour before deciding this is benign."
+summary: Adversaries may buy and/or steal capabilities that can be used during
+  targeting. Rather than developing their own capabilities in-house, adversaries
+  may purchase, freely download, or steal them. Activities may include the
+  acquisition of malware, software (including licenses), exploits, certificates,
+  and information relating to vulnerabilities. Adversaries may obtain
+  capabilities to support their operations throughout numerous phases of the
+  adversary lifecycle...
+soc_recommendation: "Investigate Obtain Capabilities activity in the context of
+  Resource Development: confirm scope, affected host/identity, and whether it
+  matches expected administrative behaviour before deciding this is benign."
 d3fend_mappings:
   - id: D3-NTA
     name: Network Traffic Analysis
@@ -21,13 +29,27 @@ d3fend_mappings:
       - Defender for Endpoint
 investigation_steps:
   microsoft:
-    - Review Defender for Endpoint / Defender XDR alerts and timeline for the affected host or identity.
-    - Check Sentinel analytics rules and incidents correlated with this technique.
-    - Review Entra ID sign-in and audit logs if the technique involves an identity or cloud resource.
+    - Review Defender for Endpoint / Defender XDR alerts and timeline for the
+      affected host or identity.
+    - Check Sentinel analytics rules and incidents correlated with this
+      technique.
+    - Review Entra ID sign-in and audit logs if the technique involves an
+      identity or cloud resource.
   generic:
-    - Confirm whether the observed obtain capabilities activity matches expected administrative or application behaviour.
-    - Identify the host, account, or resource where the activity occurred and its business criticality.
-    - Check for related alerts before and after this activity to reconstruct the broader intrusion timeline.
+    - Confirm whether the observed obtain capabilities activity matches expected
+      administrative or application behaviour.
+    - Identify the host, account, or resource where the activity occurred and
+      its business criticality.
+    - Check for related alerts before and after this activity to reconstruct the
+      broader intrusion timeline.
+    - 'Real detection reference: "CYFIRMA - Attack Surface - Weak Certificate
+      Exposure - High Rule" -- "This alert indicates that a weak or insecure
+      SSL/TLS certificate has been detected on a public-facing asset monitored
+      by Cyfirma. Such certificates do not meet modern encryption standards and
+      are considered insecure, especially for handling sensitive transactions.
+      This exposure increases the risk of man-in-the-middle attacks and loss of
+      data integrity or confidentiality. Immediate remediation is advised by
+      replacing weak certificates with strong, industry-compliant ones."'
 evidence_to_collect:
   - Host or resource affected
   - Account or identity involved
@@ -41,7 +63,8 @@ response_actions:
     automation_safe: false
     approval_required: true
     tool: Defender for Endpoint / Entra ID
-    notes: Requires approval -- confirm malicious intent before isolating a host or disabling an account.
+    notes: Requires approval -- confirm malicious intent before isolating a host or
+      disabling an account.
   - name: Collect and preserve evidence
     category: Investigation
     risk: Low
@@ -51,12 +74,132 @@ response_actions:
     notes: Safe -- read-only evidence collection.
 queries:
   kql:
-    - name: Starting point for T1588
-      description: Generic starting query -- tune to the specific data source relevant to this technique.
+    - name: 3b5a1c0e-7f3a-4d47-8416-6c0b8b91e9ce — CYFIRMA - Attack Surface - Weak
+        Certificate Exposure - High Rule
+      description: "\"This alert indicates that a weak or insecure SSL/TLS certificate
+        has been detected on a public-facing asset monitored by Cyfirma. Such
+        certificates do not meet modern encryption standards and are considered
+        insecure, especially for handling sensitive transactions. This exposure
+        increases the risk of man-in-the-middle attacks and loss of data
+        integrity or confidentiality. Immediate remediation is advised by
+        replacing weak certificates with strong, industry-compliant ones.\"
+        (Source: Microsoft's official Azure-Sentinel Detections (MIT
+        licensed).)"
+      query: >-
+        // High Severity Weak Certificate Exposure Detected
+
+        let timeFrame = 5m;
+
+        CyfirmaASCertificatesAlerts_CL
+
+        | where severity == 'Critical' and TimeGenerated between (ago(timeFrame)
+        .. now())
+
+        | extend
+            Description=description,
+            FirstSeen=first_seen,
+            LastSeen=last_seen,
+            ValidFrom=valid_from,
+            ValidTo=valid_to,
+            RiskScore=risk_score,
+            Domain=sub_domain,
+            TopDomain=top_domain,
+            Protocols=protocols,
+            SelfSigned=self_signed,
+            AlertUID=alert_uid,
+            UID=uid,
+            CertificateData= cert_data,
+            CertificateHash=cert_hash,
+            IssuedBy=issued_by,
+            IssuedTo=issued_to,
+            ProviderName='CYFIRMA',
+            ProductName='DeCYFIR/DeTCT'
+        | project
+            TimeGenerated,
+            Description,
+            Domain,
+            TopDomain,
+            RiskScore,
+            FirstSeen,
+            LastSeen,
+            ValidFrom,
+            ValidTo,
+            Protocols,
+            SelfSigned,
+            CertificateData,
+            CertificateHash,
+            IssuedBy,
+            IssuedTo,
+            ProviderName,
+            ProductName
+    - name: 5a617ff2-3e3d-44e7-b761-9f0d542ae191 — CYFIRMA - Attack Surface - Weak
+        Certificate Exposure - Medium Rule
+      description: "This alert indicates that a weak or insecure SSL/TLS certificate
+        has been detected on a public-facing asset monitored by Cyfirma. Such
+        certificates do not meet modern encryption standards and are considered
+        insecure, especially for handling sensitive transactions. This exposure
+        increases the risk of man-in-the-middle attacks and loss of data
+        integrity or confidentiality. Immediate remediation is advised by
+        replacing weak certificates with strong, industry-compliant ones.'
+        (Source: Microsoft's official Azure-Sentinel Detections (MIT
+        licensed).)"
+      query: >-
+        // Medium Severity Weak Certificate Exposure Detected
+
+        let timeFrame = 5m;
+
+        CyfirmaASCertificatesAlerts_CL
+
+        | where severity == 'High' and TimeGenerated between (ago(timeFrame) ..
+        now())
+
+        | extend
+            Description=description,
+            FirstSeen=first_seen,
+            LastSeen=last_seen,
+            ValidFrom=valid_from,
+            ValidTo=valid_to,
+            RiskScore=risk_score,
+            Domain=sub_domain,
+            TopDomain=top_domain,
+            Protocols=protocols,
+            SelfSigned=self_signed,
+            AlertUID=alert_uid,
+            UID=uid,
+            CertificateData= cert_data,
+            CertificateHash=cert_hash,
+            IssuedBy=issued_by,
+            IssuedTo=issued_to,
+            ProviderName='CYFIRMA',
+            ProductName='DeCYFIR/DeTCT'
+        | project
+            TimeGenerated,
+            Description,
+            Domain,
+            TopDomain,
+            RiskScore,
+            FirstSeen,
+            LastSeen,
+            ValidFrom,
+            ValidTo,
+            Protocols,
+            SelfSigned,
+            CertificateData,
+            CertificateHash,
+            IssuedBy,
+            IssuedTo,
+            ProviderName,
+            ProductName
+    - name: c360341e-6ba6-472a-ae00-7be85967e240 — Cyble Vision Alerts Product
+        Vulnerability Detected
+      description: "Detects product vulnerability updates (CVE) for monitored
+        products. Triggers SOC triage when a product vulnerability is reported
+        or updated for a monitored product/version.' (Source: Microsoft's
+        official Azure-Sentinel Detections (MIT licensed).)"
       query: |-
-        DeviceEvents
-        | where TimeGenerated > ago(24h)
-        | where ActionType has "<tune to T1588>"
+        Alerts_product_vulnerability  
+        | where Service == "product_vulnerability" 
+        | extend MappedSeverity = Severity
   spl: []
   esql: []
 automation:
@@ -68,8 +211,10 @@ automation:
     - Contain or disable the affected host/account.
     - Any change to production configuration.
 escalation_criteria:
-  - Obtain Capabilities activity observed on a privileged account or critical system.
-  - Activity follows or precedes other suspicious behaviour in the same investigation.
+  - Obtain Capabilities activity observed on a privileged account or critical
+    system.
+  - Activity follows or precedes other suspicious behaviour in the same
+    investigation.
   - Automated triage cannot confidently rule out malicious intent.
 false_positive_considerations:
   - Legitimate administrative or maintenance activity matching this pattern.

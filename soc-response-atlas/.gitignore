@@ -3,3 +3,9 @@ dist/
 .astro/
 public/api/*
 !public/api/.gitkeep
+
+# Intermediate cache from scripts/import-sentinel-kql.ts and
+# scripts/import-elastic-rules.ts -- regeneratable from the source repos,
+# already folded into content/recommendations/*.yaml by
+# scripts/enrich-packs-with-sentinel-kql.ts. Not needed at build/runtime.
+content/sentinel/

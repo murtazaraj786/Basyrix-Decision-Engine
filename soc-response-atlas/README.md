@@ -40,12 +40,15 @@ ATT&CK technique → D3FEND mapping → SOC recommendation → KQL → Confluenc
     per-technique.
   - **Amber (240 tiles / 212 techniques)** — generated packs
     (`scripts/generate-draft-packs.ts`): real MITRE description as the
-    summary, real D3FEND mapping(s) fetched live per technique, but the
-    operational sections (investigation steps, KQL, escalation criteria)
+    summary, real D3FEND mapping(s) fetched live per technique, but
+    `investigation_steps`/`escalation_criteria`/`false_positive_considerations`
     are templated rather than hand-tuned — `status: draft` in the YAML
     says so explicitly, and 82 of the 212 had no real D3FEND mapping
     available at all, so they fall back to a generic Network Traffic
-    Analysis placeholder rather than a fabricated specific one.
+    Analysis placeholder rather than a fabricated specific one. Most of
+    these packs' KQL is real, though: see "Real detection content" below —
+    real Sentinel/Elastic rule content isn't gated behind the purple/amber
+    split, it just doesn't exist for every technique yet.
   - Plus a red ring for high-priority techniques.
 - **`/docs`** — what the static API is, available endpoints, curl examples,
   Confluence export usage, current coverage, and what the paid platform adds
@@ -151,6 +154,50 @@ None of the three scripts run automatically during `npm run build` — all
 are meant to be run occasionally by a maintainer, with their output
 committed, so the Cloudflare Pages deploy never depends on live network
 access to MITRE's sites.
+
+## Real detection content, not placeholder KQL
+
+Every pack's `queries.kql`/`queries.esql` comes from an actual, technique-
+mapped detection rule, not a hand-waved starting point. Three more scripts,
+run once locally against two local clones (not committed -- see below):
+
+- **`scripts/import-sentinel-kql.ts`** walks a local clone of the private
+  `murtazaraj786/ms-sentinel-as-code` repo and extracts two real sources:
+  Bell Integration's own generic baseline detections
+  (`Analytic Rules/BaseLine-Detections/**/Generic/*.kql`, technique-tagged via
+  a `// Techniques: T####` comment header) and a mirror of Microsoft's
+  official Azure-Sentinel Detections plus the community
+  `reprise99/Sentinel-Queries` repo (both YAML, `relevantTechniques` field).
+  Writes `content/sentinel/rules-by-technique.json` (gitignored -- see
+  below). `SENTINEL_REPO_PATH=<clone path> npx tsx scripts/import-sentinel-kql.ts`.
+- **`scripts/import-elastic-rules.ts`** does the same against a local clone
+  of the public `elastic/detection-rules` repo (TOML rules, MITRE mapping
+  via `[[rule.threat.technique]]`), writing
+  `content/sentinel/elastic-rules-by-technique.json`. Elastic's rules use
+  EQL, ES|QL, or Kuery/Lucene depending on the rule -- each query keeps an
+  honest `(EQL)`/`(ESQL)` language tag rather than being relabeled as ES|QL
+  across the board. `ELASTIC_RULES_PATH=<clone path> npx tsx scripts/import-elastic-rules.ts`.
+- **`scripts/enrich-packs-with-sentinel-kql.ts`** reads both derived JSON
+  files and, for every pack, replaces the placeholder `queries.kql`/
+  `queries.esql` with up to 3 real Sentinel rules and 2 real Elastic rules
+  (each with a `(Source: ...)` attribution and, where the match came via a
+  sub-technique, a note saying so), appends one concrete "Real detection
+  reference" line to `investigation_steps.generic`, and -- for the 212
+  draft-tier packs only -- adjusts `priority` from the matched rules'
+  real severity. Uses `YAML.parseDocument()` + targeted node mutation
+  rather than a full parse-and-restringify, so untouched fields (including
+  the flagship packs' hand-formatted prose) keep their original formatting.
+
+Current coverage: 157 packs got real Sentinel/KQL content, 161 got real
+Elastic content, 38 had no match in either source and kept the original
+generic placeholder KQL (visible via a plain `queries.kql` entry with no
+`(Source: ...)` attribution in its description -- that absence is itself
+the honest signal).
+
+`content/sentinel/*.json` and the two source repo clones are **not**
+committed here: they're multi-hundred-MB/private-repo-derived intermediates,
+fully regeneratable by re-running the three scripts above, and their value
+is already folded into `content/recommendations/*.yaml` where it belongs.
 
 ## Matrix + search
 

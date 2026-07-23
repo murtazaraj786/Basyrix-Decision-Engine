@@ -1,6 +1,6 @@
 technique_id: T1578
 name: Modify Cloud Compute Infrastructure
-priority: medium
+priority: high
 status: draft
 version: 0.1.0
 last_reviewed: 2026-07-23
@@ -9,8 +9,16 @@ tactics:
   - Defense Impairment
 platforms:
   - IaaS
-summary: An adversary may attempt to modify a cloud account's compute service infrastructure to evade defenses. A modification to the compute service infrastructure can include the creation, deletion, or modification of one or more components such as compute instances, virtual machines, and snapshots. Permissions gained from the modification of infrastructure components may bypass restrictions that prevent access to existing infrastructure...
-soc_recommendation: "Investigate Modify Cloud Compute Infrastructure activity in the context of Defense Impairment: confirm scope, affected host/identity, and whether it matches expected administrative behaviour before deciding this is benign."
+summary: An adversary may attempt to modify a cloud account's compute service
+  infrastructure to evade defenses. A modification to the compute service
+  infrastructure can include the creation, deletion, or modification of one or
+  more components such as compute instances, virtual machines, and snapshots.
+  Permissions gained from the modification of infrastructure components may
+  bypass restrictions that prevent access to existing infrastructure...
+soc_recommendation: "Investigate Modify Cloud Compute Infrastructure activity in
+  the context of Defense Impairment: confirm scope, affected host/identity, and
+  whether it matches expected administrative behaviour before deciding this is
+  benign."
 d3fend_mappings:
   - id: D3-EHB
     name: Endpoint Health Beacon
@@ -21,25 +29,44 @@ d3fend_mappings:
   - id: D3-RC
     name: Restore Configuration
     relationship: restore
-    practical_action: Use Restore Configuration to recover affected systems or data after containment.
+    practical_action: Use Restore Configuration to recover affected systems or data
+      after containment.
     tooling:
       - Defender for Endpoint
   - id: D3-NNI
     name: Network Node Inventory
     relationship: model
-    practical_action: Use Network Node Inventory to establish a baseline that makes this technique's deviations easier to spot.
+    practical_action: Use Network Node Inventory to establish a baseline that makes
+      this technique's deviations easier to spot.
     tooling:
       - Sentinel
       - Defender for Endpoint
 investigation_steps:
   microsoft:
-    - Review Defender for Endpoint / Defender XDR alerts and timeline for the affected host or identity.
-    - Check Sentinel analytics rules and incidents correlated with this technique.
-    - Review Entra ID sign-in and audit logs if the technique involves an identity or cloud resource.
+    - Review Defender for Endpoint / Defender XDR alerts and timeline for the
+      affected host or identity.
+    - Check Sentinel analytics rules and incidents correlated with this
+      technique.
+    - Review Entra ID sign-in and audit logs if the technique involves an
+      identity or cloud resource.
   generic:
-    - Confirm whether the observed modify cloud compute infrastructure activity matches expected administrative or application behaviour.
-    - Identify the host, account, or resource where the activity occurred and its business criticality.
-    - Check for related alerts before and after this activity to reconstruct the broader intrusion timeline.
+    - Confirm whether the observed modify cloud compute infrastructure activity
+      matches expected administrative or application behaviour.
+    - Identify the host, account, or resource where the activity occurred and
+      its business criticality.
+    - Check for related alerts before and after this activity to reconstruct the
+      broader intrusion timeline.
+    - "Real detection reference: \"Azure DevOps Agent Pool Created Then
+      Deleted\" -- As well as adding build agents to an existing pool to execute
+      malicious activity within a pipeline, an attacker could create a complete
+      new agent pool and use this for execution. Azure DevOps allows for the
+      creation of agent pools with Azure hosted infrastructure or self-hosted
+      infrastructure. Given the additional customizability of self-hosted agents
+      this detection focuses on the creation of new self-hosted pools. To
+      further reduce false positive rates the detection looks for pools created
+      and deleted relatively quickly (within 7 days by default), as an attacker
+      is likely to remove a malicious pool once used in order to reduce/remove
+      evidence of their activity.'"
 evidence_to_collect:
   - Host or resource affected
   - Account or identity involved
@@ -53,7 +80,8 @@ response_actions:
     automation_safe: false
     approval_required: true
     tool: Defender for Endpoint / Entra ID
-    notes: Requires approval -- confirm malicious intent before isolating a host or disabling an account.
+    notes: Requires approval -- confirm malicious intent before isolating a host or
+      disabling an account.
   - name: Collect and preserve evidence
     category: Investigation
     risk: Low
@@ -63,14 +91,185 @@ response_actions:
     notes: Safe -- read-only evidence collection.
 queries:
   kql:
-    - name: Starting point for T1578
-      description: Generic starting query -- tune to the specific data source relevant to this technique.
-      query: |-
-        DeviceEvents
-        | where TimeGenerated > ago(24h)
-        | where ActionType has "<tune to T1578>"
+    - name: acfdee3f-b794-404a-aeba-ef6a1fa08ad1 — Azure DevOps Agent Pool Created
+        Then Deleted
+      description: "As well as adding build agents to an existing pool to execute
+        malicious activity within a pipeline, an attacker could create a
+        complete new agent pool and use this for execution. Azure DevOps allows
+        for the creation of agent pools with Azure hosted infrastructure or
+        self-hosted infrastructure. Given the additional customizability of
+        self-hosted agents this detection focuses on the creation of new
+        self-hosted pools. To further reduce false positive rates the detection
+        looks for pools created and deleted relatively quickly (within 7 days by
+        default), as an attacker is likely to remove a malicious pool once used
+        in order to reduce/remove evidence of their activity.' (Source:
+        Microsoft's official Azure-Sentinel Detections (MIT licensed), mapped
+        via sub-technique T1578.002.)"
+      query: >-
+        let lookback = 14d;
+
+        let timewindow = 7d;
+
+        ADOAuditLogs
+
+        | where TimeGenerated > ago(lookback)
+
+        | where OperationName =~ "Library.AgentPoolCreated"
+
+        | extend AgentCloudId = tostring(Data.AgentCloudId)
+
+        | extend PoolType = iif(isnotempty(AgentCloudId), "Azure VMs", "Self
+        Hosted")
+
+        // Comment this line out to include cloud pools as well
+
+        | where PoolType == "Self Hosted"
+
+        | extend AgentPoolName = tostring(Data.AgentPoolName)
+
+        | extend AgentPoolId = tostring(Data.AgentPoolId)
+
+        | extend IsHosted = tostring(Data.IsHosted)
+
+        | extend IsLegacy = tostring(Data.IsLegacy)
+
+        | extend timekey = bin(TimeGenerated, timewindow)
+
+        // Join only with pools deleted in the same window
+
+        | join (ADOAuditLogs
+
+        | where TimeGenerated > ago(lookback)
+
+        | where OperationName =~ "Library.AgentPoolDeleted"
+
+        | extend AgentPoolName = tostring(Data.AgentPoolName)
+
+        | extend AgentPoolId = tostring(Data.AgentPoolId)
+
+        | extend timekey = bin(TimeGenerated, timewindow)) on AgentPoolId,
+        timekey
+
+        | project-reorder TimeGenerated, ActorUPN, UserAgent, IpAddress,
+        AuthenticationMechanism, OperationName, AgentPoolName, IsHosted,
+        IsLegacy, Data
+
+        | extend timestamp = TimeGenerated
+
+        | extend AccountName = tostring(split(ActorUPN, "@")[0]),
+        AccountUPNSuffix = tostring(split(ActorUPN, "@")[1])
+    - name: 88f453ff-7b9e-45bb-8c12-4058ca5e44ee — Microsoft Entra ID Hybrid Health AD
+        FS New Server
+      description: "This detection uses AzureActivity logs (Administrative category)
+        to identify the creation or update of a server instance in an Microsoft
+        Entra ID Hybrid Health AD FS service. A threat actor can create a new AD
+        Health ADFS service and create a fake server instance to spoof AD FS
+        signing logs. There is no need to compromise an on-premises AD FS
+        server. This can be done programmatically via HTTP requests to Azure.
+        More information in this blog:
+        https://o365blog.com/post/hybridhealthagent/' (Source: Microsoft's
+        official Azure-Sentinel Detections (MIT licensed).)"
+      query: >-
+        AzureActivity
+
+        | where CategoryValue =~ 'Administrative'
+
+        | where ResourceProviderValue =~ 'Microsoft.ADHybridHealthService'
+
+        | where _ResourceId has 'AdFederationService'
+
+        | where OperationNameValue =~
+        'Microsoft.ADHybridHealthService/services/servicemembers/action'
+
+        | extend claimsJson = parse_json(Claims)
+
+        | extend AppId = tostring(claimsJson.appid), AccountName =
+        tostring(claimsJson.name), Name = tostring(split(Caller,'@',0)[0]),
+        UPNSuffix = tostring(split(Caller,'@',1)[0])
+
+        | project-away claimsJson
+    - name: 86a036b2-3686-42eb-b417-909fc0867771 — Microsoft Entra ID Hybrid Health AD
+        FS Service Delete
+      description: "This detection uses AzureActivity logs (Administrative category)
+        to identify the deletion of an Microsoft Entra ID Hybrid Health AD FS
+        service instance in a tenant. A threat actor can create a new AD Health
+        ADFS service and create a fake server to spoof AD FS signing logs. The
+        health AD FS service can then be deleted after it is no longer needed
+        via HTTP requests to Azure. More information is available in this blog
+        https://o365blog.com/post/hybridhealthagent/' (Source: Microsoft's
+        official Azure-Sentinel Detections (MIT licensed), mapped via
+        sub-technique T1578.003.)"
+      query: >-
+        AzureActivity
+
+        | where CategoryValue =~ 'Administrative'
+
+        | where ResourceProviderValue =~ 'Microsoft.ADHybridHealthService'
+
+        | where _ResourceId has 'AdFederationService'
+
+        | where OperationNameValue =~
+        'Microsoft.ADHybridHealthService/services/delete'
+
+        | extend claimsJson = parse_json(Claims)
+
+        | extend AppId = tostring(claimsJson.appid), AccountName =
+        tostring(claimsJson.name), Name = tostring(split(Caller,'@',0)[0]),
+        UPNSuffix = tostring(split(Caller,'@',1)[0])
+
+        | project-away claimsJson
   spl: []
-  esql: []
+  esql:
+    - name: 7e5c0e5a-95a5-404e-a5b0-278d35dc3325 — AWS EC2 Stop, Start, and User Data
+        Modification Correlation
+      description: "(ESQL) Identifies a short sequence of EC2 management APIs against
+        the same instance that is consistent with modifying instance user data
+        and forcing it to run on the next boot: `ModifyInstanceAttribute` with
+        user data, followed by stop and start. Adversaries may update `userData`
+        and cycle instance state so malicious scripts execute as root on Linux
+        or as the system context on Windows... (Source: Elastic's official
+        detection-rules repository (Elastic License v2).)"
+      query: >-
+        FROM logs-aws.cloudtrail-* 
+
+        | WHERE event.provider == "ec2.amazonaws.com" 
+            and event.outcome == "success"
+            and aws.cloudtrail.user_identity.type != "AWSService"
+            and not (
+              user_agent.original like "*Terraform*"
+              or user_agent.original like "*Ansible*"
+              or user_agent.original like "*Pulumi*"
+            ) and not source.address in ("cloudformation.amazonaws.com", "servicecatalog.amazonaws.com")
+            and
+          (
+           event.action in ("StopInstances", "StartInstances") or 
+           (event.action == "ModifyInstanceAttribute" and aws.cloudtrail.request_parameters like "*userData=*")
+           )
+        | grok aws.cloudtrail.request_parameters
+        """instanceId=(?<Esql.instance_id>[^,}\]]+)"""
+
+        | STATS Esql.event_action_unique_count = COUNT_DISTINCT(event.action), 
+                Esql.event_action_values = VALUES(event.action) by Esql.instance_id, user.name, cloud.account.id, Esql.time_bucket = DATE_TRUNC(5 minute, @timestamp) , user_agent.original, source.ip, source.as.organization.name, source.geo.country_name
+        | where Esql.event_action_unique_count == 3
+
+        | Keep Esql.*, user.name, cloud.account.id, user_agent.original,
+        source.ip, source.as.organization.name, source.geo.country_name
+    - name: 151d8f72-0747-11ef-a0c2-f661ea17fbcc — AWS Lambda Function Policy Updated
+        to Allow Public Invocation
+      description: "(EQL) Identifies when an AWS Lambda function policy is updated to
+        allow public invocation. This rule detects use of the AddPermission API
+        where the Principal is set to \"*\", enabling any AWS account to invoke
+        the function. Adversaries may abuse this configuration to establish
+        persistence, create a covert execution path, or operate a function as an
+        unauthenticated backdoor... (Source: Elastic's official detection-rules
+        repository (Elastic License v2).)"
+      query: >-
+        info where data_stream.dataset == "aws.cloudtrail" 
+            and event.provider == "lambda.amazonaws.com" 
+            and event.outcome == "success" 
+            and event.action : "AddPermission*" 
+            and stringContains(aws.cloudtrail.request_parameters, "lambda:InvokeFunction") 
+            and stringContains(aws.cloudtrail.request_parameters, "principal=\\*")
 automation:
   safe:
     - Add recommendation as Sentinel incident comment.
@@ -80,8 +279,10 @@ automation:
     - Contain or disable the affected host/account.
     - Any change to production configuration.
 escalation_criteria:
-  - Modify Cloud Compute Infrastructure activity observed on a privileged account or critical system.
-  - Activity follows or precedes other suspicious behaviour in the same investigation.
+  - Modify Cloud Compute Infrastructure activity observed on a privileged
+    account or critical system.
+  - Activity follows or precedes other suspicious behaviour in the same
+    investigation.
   - Automated triage cannot confidently rule out malicious intent.
 false_positive_considerations:
   - Legitimate administrative or maintenance activity matching this pattern.

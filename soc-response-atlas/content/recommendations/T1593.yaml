@@ -1,6 +1,6 @@
 technique_id: T1593
 name: Search Open Websites/Domains
-priority: medium
+priority: high
 status: draft
 version: 0.1.0
 last_reviewed: 2026-07-23
@@ -9,8 +9,15 @@ tactics:
   - Reconnaissance
 platforms:
   - PRE
-summary: Adversaries may search freely available websites and/or domains for information about victims that can be used during targeting. Information about victims may be available in various online sites, such as social media, new sites, or those hosting information about business operations such as hiring or requested/rewarded contracts. Adversaries may search in different online sites depending on what information they seek to gather...
-soc_recommendation: "Investigate Search Open Websites/Domains activity in the context of Reconnaissance: confirm scope, affected host/identity, and whether it matches expected administrative behaviour before deciding this is benign."
+summary: Adversaries may search freely available websites and/or domains for
+  information about victims that can be used during targeting. Information about
+  victims may be available in various online sites, such as social media, new
+  sites, or those hosting information about business operations such as hiring
+  or requested/rewarded contracts. Adversaries may search in different online
+  sites depending on what information they seek to gather...
+soc_recommendation: "Investigate Search Open Websites/Domains activity in the
+  context of Reconnaissance: confirm scope, affected host/identity, and whether
+  it matches expected administrative behaviour before deciding this is benign."
 d3fend_mappings:
   - id: D3-NTA
     name: Network Traffic Analysis
@@ -21,13 +28,21 @@ d3fend_mappings:
       - Defender for Endpoint
 investigation_steps:
   microsoft:
-    - Review Defender for Endpoint / Defender XDR alerts and timeline for the affected host or identity.
-    - Check Sentinel analytics rules and incidents correlated with this technique.
-    - Review Entra ID sign-in and audit logs if the technique involves an identity or cloud resource.
+    - Review Defender for Endpoint / Defender XDR alerts and timeline for the
+      affected host or identity.
+    - Check Sentinel analytics rules and incidents correlated with this
+      technique.
+    - Review Entra ID sign-in and audit logs if the technique involves an
+      identity or cloud resource.
   generic:
-    - Confirm whether the observed search open websites/domains activity matches expected administrative or application behaviour.
-    - Identify the host, account, or resource where the activity occurred and its business criticality.
-    - Check for related alerts before and after this activity to reconstruct the broader intrusion timeline.
+    - Confirm whether the observed search open websites/domains activity matches
+      expected administrative or application behaviour.
+    - Identify the host, account, or resource where the activity occurred and
+      its business criticality.
+    - Check for related alerts before and after this activity to reconstruct the
+      broader intrusion timeline.
+    - "Real detection reference: \"API - API Scraping\" -- 42Crunch API
+      protection against API scraping'"
 evidence_to_collect:
   - Host or resource affected
   - Account or identity involved
@@ -41,7 +56,8 @@ response_actions:
     automation_safe: false
     approval_required: true
     tool: Defender for Endpoint / Entra ID
-    notes: Requires approval -- confirm malicious intent before isolating a host or disabling an account.
+    notes: Requires approval -- confirm malicious intent before isolating a host or
+      disabling an account.
   - name: Collect and preserve evidence
     category: Investigation
     risk: Low
@@ -51,12 +67,123 @@ response_actions:
     notes: Safe -- read-only evidence collection.
 queries:
   kql:
-    - name: Starting point for T1593
-      description: Generic starting query -- tune to the specific data source relevant to this technique.
-      query: |-
-        DeviceEvents
-        | where TimeGenerated > ago(24h)
-        | where ActionType has "<tune to T1593>"
+    - name: d944d564-b6fa-470d-b5ab-41b341878c5e — API - API Scraping
+      description: "42Crunch API protection against API scraping' (Source: Microsoft's
+        official Azure-Sentinel Detections (MIT licensed).)"
+      query: >-
+        let firstRec = FortyTwoCrunchAPIProtection
+
+        | where TimeGenerated >= ago(5m) 
+
+        | project-away NonBlockingMode, SourcePort, DestinationPort, Query,
+        ApiId, RequestHeader, ResponseHeader, Errors, EventType, Uuid
+
+        | where UriPath has "/api/properties?page=" and Status == 200;
+
+        let rateLimitCount = (toscalar(firstRec | count));
+
+        let recCount = iff((rateLimitCount > 100), 1, 0);
+
+        firstRec | top recCount by Timestamp desc;
+    - name: 67e9c4aa-a2fa-4e4e-9272-1a8da41475c6 — CYFIRMA - Social and Public
+        Exposure - Confidential Files Information Exposure Rule
+      description: "\"This rule detects high-severity alerts from CYFIRMA regarding
+        exposure of confidential files or forms linked to internal or
+        client-related information, publicly accessible on platforms. These
+        exposures could lead to data leakage, compliance violations, or targeted
+        attacks.\" (Source: Microsoft's official Azure-Sentinel Detections (MIT
+        licensed).)"
+      query: >-
+        // High severity - Social and Public Exposure - Confidential Files
+        Information Exposure
+
+        let timeFrame = 5m;
+
+        CyfirmaSPEConfidentialFilesAlerts_CL
+
+        | where severity == 'Critical' and TimeGenerated between (ago(timeFrame)
+        .. now())
+
+        | extend
+            Description=description,
+            FirstSeen=first_seen,
+            LastSeen=last_seen,
+            RiskScore=risk_score,
+            AlertUID=alert_uid,
+            UID=uid,
+            AssetType=asset_type,
+            AssetValue=signature,
+            Impact=impact,
+            Recommendation=recommendation,
+            ProviderName='CYFIRMA',
+            ProductName='DeCYFIR/DeTCT',
+            AlertTitle=Alert_title
+        | project
+            TimeGenerated,
+            Description,
+            RiskScore,
+            FirstSeen,
+            LastSeen,
+            AlertUID,
+            UID,
+            AssetType,
+            AssetValue,
+            Impact,
+            Recommendation,
+            ProductName,
+            ProviderName,
+            AlertTitle
+    - name: 4fe04459-13f1-4ff7-9b7c-f9be0c2aad6d — CYFIRMA - Social and Public
+        Exposure -  Social Media Threats  Activity Detected Rule
+      description: "\"This rule detects high-severity social threat alerts from
+        CYFIRMA related to impersonation, fake profiles, or malicious activities
+        on social platforms that may target executives, brands, or employees.
+        These threats can result in reputational damage, phishing, or social
+        engineering attacks. Immediate investigation and takedown are
+        recommended to minimize risk.\" (Source: Microsoft's official
+        Azure-Sentinel Detections (MIT licensed).)"
+      query: >-
+        // High severity - Social and Public Exposure - Social Media Threats
+        Activity Detected
+
+        let timeFrame = 5m;
+
+        CyfirmaSPESocialThreatAlerts_CL
+
+        | where severity == 'Critical' and TimeGenerated between (ago(timeFrame)
+        .. now())
+
+        | extend
+            Description=description,
+            FirstSeen=first_seen,
+            LastSeen=last_seen,
+            RiskScore=risk_score,
+            AlertUID=alert_uid,
+            UID=uid,
+            AssetType=asset_type,
+            AssetValue=signature,
+            Source=source,
+            Impact=impact,
+            Recommendation=recommendation,
+            ProviderName='CYFIRMA',
+            ProductName='DeCYFIR/DeTCT',
+            AlertTitle=Alert_title
+        | project
+            TimeGenerated,
+            Description,
+            RiskScore,
+            FirstSeen,
+            LastSeen,
+            AlertUID,
+            UID,
+            AssetType,
+            AssetValue,
+            Source,
+            Impact,
+            Recommendation,
+            ProductName,
+            ProviderName,
+            AlertTitle
   spl: []
   esql: []
 automation:
@@ -68,8 +195,10 @@ automation:
     - Contain or disable the affected host/account.
     - Any change to production configuration.
 escalation_criteria:
-  - Search Open Websites/Domains activity observed on a privileged account or critical system.
-  - Activity follows or precedes other suspicious behaviour in the same investigation.
+  - Search Open Websites/Domains activity observed on a privileged account or
+    critical system.
+  - Activity follows or precedes other suspicious behaviour in the same
+    investigation.
   - Automated triage cannot confidently rule out malicious intent.
 false_positive_considerations:
   - Legitimate administrative or maintenance activity matching this pattern.

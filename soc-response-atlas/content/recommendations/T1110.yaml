@@ -16,24 +16,24 @@ platforms:
   - SaaS
 summary: >
   Adversaries may use brute force techniques — password guessing, cracking,
-  spraying across many accounts, or credential stuffing from breached
-  credential lists — to gain access to accounts, particularly where lockout
-  policies are lenient, MFA is not enforced, or legacy authentication
-  protocols are still reachable.
+  spraying across many accounts, or credential stuffing from breached credential
+  lists — to gain access to accounts, particularly where lockout policies are
+  lenient, MFA is not enforced, or legacy authentication protocols are still
+  reachable.
 soc_recommendation: >
-  Correlate authentication failure volume and pattern (single account /
-  many sources vs. many accounts / single or few sources) with any
-  subsequent successful sign-in. Treat a success that follows a brute
-  force or spray pattern as likely compromise until proven otherwise,
-  regardless of whether the account itself looks privileged.
+  Correlate authentication failure volume and pattern (single account / many
+  sources vs. many accounts / single or few sources) with any subsequent
+  successful sign-in. Treat a success that follows a brute force or spray
+  pattern as likely compromise until proven otherwise, regardless of whether the
+  account itself looks privileged.
 d3fend_mappings:
   - id: D3-CAA
     name: Connection Attempt Analysis
     relationship: detect
     practical_action: >
-      Review failed sign-in bursts, password spray patterns across many
-      accounts from a small set of sources, and any success immediately
-      following a failure streak.
+      Review failed sign-in bursts, password spray patterns across many accounts
+      from a small set of sources, and any success immediately following a
+      failure streak.
     tooling:
       - Sentinel
       - Entra ID
@@ -42,8 +42,8 @@ d3fend_mappings:
     name: Strong Password Policy
     relationship: harden
     practical_action: >
-      Confirm lockout thresholds, smart lockout, and banned-password lists
-      are enforced; tighten where legacy or service accounts are exempt.
+      Confirm lockout thresholds, smart lockout, and banned-password lists are
+      enforced; tighten where legacy or service accounts are exempt.
     tooling:
       - Entra ID
       - Group Policy
@@ -64,16 +64,27 @@ d3fend_mappings:
       - Entra ID
 investigation_steps:
   microsoft:
-    - Review Entra ID SigninLogs for the affected account(s) and source IPs over the last 24-48 hours.
-    - Check Identity Protection risky sign-ins and risky users for spray/brute-force risk detections.
-    - Review whether legacy authentication (IMAP/POP/SMTP AUTH) was used to bypass MFA.
-    - Check Conditional Access sign-in diagnostics for any policy that was not applied or was misconfigured.
-    - Confirm smart lockout / custom lockout thresholds are active for the tenant.
+    - Review Entra ID SigninLogs for the affected account(s) and source IPs over
+      the last 24-48 hours.
+    - Check Identity Protection risky sign-ins and risky users for
+      spray/brute-force risk detections.
+    - Review whether legacy authentication (IMAP/POP/SMTP AUTH) was used to
+      bypass MFA.
+    - Check Conditional Access sign-in diagnostics for any policy that was not
+      applied or was misconfigured.
+    - Confirm smart lockout / custom lockout thresholds are active for the
+      tenant.
   generic:
-    - Count failed authentication attempts per account and per source over a rolling window.
-    - Identify whether the pattern is single-account/many-source (brute force) or many-account/few-source (spray).
-    - Check whether any attempt succeeded and, if so, what happened immediately after.
-    - Review whether the source IP or ASN is associated with known scanning/attack infrastructure.
+    - Count failed authentication attempts per account and per source over a
+      rolling window.
+    - Identify whether the pattern is single-account/many-source (brute force)
+      or many-account/few-source (spray).
+    - Check whether any attempt succeeded and, if so, what happened immediately
+      after.
+    - Review whether the source IP or ASN is associated with known
+      scanning/attack infrastructure.
+    - "Real detection reference: \"API - Account Takeover\" -- 42Crunch API
+      protection against account takeover'"
 evidence_to_collect:
   - Target username(s)
   - Source IP(s) and ASN
@@ -89,7 +100,8 @@ response_actions:
     automation_safe: true
     approval_required: false
     tool: Entra ID Conditional Access
-    notes: Safe for clearly malicious external ranges; check for shared corporate egress/VPN IPs first.
+    notes: Safe for clearly malicious external ranges; check for shared corporate
+      egress/VPN IPs first.
   - name: Revoke sessions for the targeted account
     category: Containment
     risk: Low
@@ -103,33 +115,73 @@ response_actions:
     automation_safe: false
     approval_required: true
     tool: Entra ID
-    notes: Requires approval — disrupts the legitimate user, only do this once compromise is likely.
+    notes: Requires approval — disrupts the legitimate user, only do this once
+      compromise is likely.
   - name: Tenant-wide legacy authentication block
     category: Eradication
     risk: High
     automation_safe: false
     approval_required: true
     tool: Entra ID Conditional Access
-    notes: High blast radius change — validate no dependent line-of-business apps still require legacy auth.
+    notes: High blast radius change — validate no dependent line-of-business apps
+      still require legacy auth.
 queries:
   kql:
-    - name: Password spray pattern
-      description: Many accounts, few sources, high failure count.
-      query: |
-        SigninLogs
-        | where TimeGenerated > ago(24h)
-        | where ResultType != "0"
-        | summarize FailureCount = count(), Accounts = dcount(UserPrincipalName) by IPAddress
-        | where Accounts > 10 and FailureCount > 50
-    - name: Brute force against a single account
-      description: One account, many failures, any source.
-      query: |
-        SigninLogs
-        | where TimeGenerated > ago(24h)
-        | where UserPrincipalName =~ "<user>"
-        | where ResultType != "0"
-        | summarize FailureCount = count() by IPAddress, bin(TimeGenerated, 1h)
-        | where FailureCount > 20
+    - name: 25c86f99-0a91-4b7f-88f3-599a008e5ab8 — API - Account Takeover
+      description: "42Crunch API protection against account takeover' (Source:
+        Microsoft's official Azure-Sentinel Detections (MIT licensed).)"
+      query: >-
+        let firstRec = FortyTwoCrunchAPIProtection
+
+        | where TimeGenerated >= ago(5m) 
+
+        | project-away NonBlockingMode, SourcePort, DestinationPort, Query,
+        ApiId, RequestHeader, ResponseHeader, Errors, EventType, Uuid
+
+        | where (UriPath has "/api/register" or UriPath has "/api/reset") and
+        Status == 403;
+
+        let recCount = iff((toscalar(firstRec | count) >= 20), 1, 0);
+
+        firstRec | take recCount
+    - name: d951d64d-0ecd-4675-8c79-6c870d5f72ac — API - Password Cracking
+      description: "42Crunch API protection against password cracking' (Source:
+        Microsoft's official Azure-Sentinel Detections (MIT licensed).)"
+      query: >-
+        let loginRec = FortyTwoCrunchAPIProtection
+
+        | where TimeGenerated >= ago(5m) 
+
+        | project-away NonBlockingMode, SourcePort, DestinationPort, Query,
+        ApiId, RequestHeader, ResponseHeader, Errors, EventType, Uuid
+
+        | where UriPath has "/api/login?user=" and Status == 403;
+
+        let recCount = iff((toscalar(loginRec | count) > 10), 1, 0);
+
+        loginRec | take recCount
+    - name: 7bdc10d6-aa24-4ca9-9a93-802cd8761354 — API - Suspicious Login
+      description: "42Crunch API protection against suspicious login' (Source:
+        Microsoft's official Azure-Sentinel Detections (MIT licensed).)"
+      query: >-
+        let firstRec = FortyTwoCrunchAPIProtection
+
+        | where TimeGenerated >= ago(5m) 
+
+        | project-away NonBlockingMode, SourcePort, DestinationPort, Query,
+        ApiId, RequestHeader, ResponseHeader, Errors, EventType, Uuid
+
+        | where UriPath has "/api/login?user=" and Status in (200, 403);
+
+        let ipAddressCount = toscalar(firstRec | summarize by SourceIp | count);
+
+        let secondRec = firstRec | summarize arg_max(TimeGenerated, *) by
+        SourceIp;
+
+        let recCount = iff((toscalar(secondRec | count) > 3), ipAddressCount,
+        0);
+
+        secondRec | take recCount
   spl:
     - name: Authentication failure volume by source
       description: Review authentication failure volume in Splunk.
@@ -138,12 +190,282 @@ queries:
         | stats count by src_ip, user
         | where count > 20
   esql:
-    - name: Authentication failure volume
-      description: Review recent authentication failures in Elastic.
-      query: |
-        FROM logs-auth*
-        | WHERE event.outcome == "failure"
-        | STATS failures = COUNT(*) BY source.ip, user.name
+    - name: 50742e15-c5ef-49c8-9a2d-31221d45af58 — Okta Successful Login After
+        Credential Attack
+      description: "(ESQL) Correlates Okta credential attack alerts with subsequent
+        successful authentication for the same user account, identifying
+        potential compromise following brute force, password spray, or
+        credential stuffing attempts. (Source: Elastic's official
+        detection-rules repository (Elastic License v2).)"
+      query: >-
+        FROM .alerts-security.*, logs-okta.system-* METADATA _id, _version,
+        _index
+
+        // Filter for credential attack alerts OR successful Okta
+        authentications
+
+        | WHERE
+            (
+                // Credential attack alerts from the five correlated rules
+                kibana.alert.rule.rule_id IN (
+                    "94e734c0-2cda-11ef-84e1-f661ea17fbce",  // Credential Stuffing
+                    "42bf698b-4738-445b-8231-c834ddefd8a0",  // Password Spraying
+                    "23f18264-2d6d-11ef-9413-f661ea17fbce",  // DT Brute Force
+                    "5889760c-9858-4b4b-879c-e299df493295",  // Distributed Brute Force
+                    "2d3c27d5-d133-4152-8102-8d051619ec4a"   // Distributed Spray
+                )
+            )
+            OR (
+                // Successful Okta authentication events
+                data_stream.dataset == "okta.system"
+                AND (event.action LIKE "user.authentication.*" OR event.action == "user.session.start")
+                AND okta.outcome.result == "SUCCESS"
+                AND okta.actor.alternate_id IS NOT NULL
+            )
+        // correlation - alerts may store user/IP in different fields than raw
+        logs
+
+        | EVAL
+            Esql.user = COALESCE(okta.actor.alternate_id, user.name, user.email),
+            Esql.source_ip = COALESCE(okta.client.ip, client.ip, source.ip)
+        // Must have user identity to correlate
+
+        | WHERE Esql.user IS NOT NULL
+
+        // Classify events and capture timestamps/IPs by event type
+
+        | EVAL
+            Esql.is_attack_alert = CASE(
+                kibana.alert.rule.rule_id IN (
+                    "94e734c0-2cda-11ef-84e1-f661ea17fbce",
+                    "42bf698b-4738-445b-8231-c834ddefd8a0",
+                    "23f18264-2d6d-11ef-9413-f661ea17fbce",
+                    "5889760c-9858-4b4b-879c-e299df493295",
+                    "2d3c27d5-d133-4152-8102-8d051619ec4a"
+                ), 1, 0
+            ),
+            Esql.is_success_login = CASE(
+                data_stream.dataset == "okta.system"
+                AND okta.outcome.result == "SUCCESS", 1, 0
+            ),
+            Esql.attack_ip = CASE(
+                kibana.alert.rule.rule_id IN (
+                    "94e734c0-2cda-11ef-84e1-f661ea17fbce",
+                    "42bf698b-4738-445b-8231-c834ddefd8a0",
+                    "23f18264-2d6d-11ef-9413-f661ea17fbce",
+                    "5889760c-9858-4b4b-879c-e299df493295",
+                    "2d3c27d5-d133-4152-8102-8d051619ec4a"
+                ), Esql.source_ip, null
+            ),
+            Esql.login_ip = CASE(
+                data_stream.dataset == "okta.system"
+                AND okta.outcome.result == "SUCCESS", Esql.source_ip, null
+            ),
+            Esql.attack_ts = CASE(
+                kibana.alert.rule.rule_id IN (
+                    "94e734c0-2cda-11ef-84e1-f661ea17fbce",
+                    "42bf698b-4738-445b-8231-c834ddefd8a0",
+                    "23f18264-2d6d-11ef-9413-f661ea17fbce",
+                    "5889760c-9858-4b4b-879c-e299df493295",
+                    "2d3c27d5-d133-4152-8102-8d051619ec4a"
+                ), @timestamp, null
+            ),
+            Esql.login_ts = CASE(
+                data_stream.dataset == "okta.system"
+                AND okta.outcome.result == "SUCCESS", @timestamp, null
+            )
+        // Aggregate by user (catches IP rotation: spray from IP A, login from
+        IP B)
+
+        | STATS
+            Esql.attack_count = SUM(Esql.is_attack_alert),
+            Esql.login_count = SUM(Esql.is_success_login),
+            Esql.earliest_attack = MIN(Esql.attack_ts),
+            Esql.latest_attack = MAX(Esql.attack_ts),
+            Esql.earliest_login = MIN(Esql.login_ts),
+            Esql.latest_login = MAX(Esql.login_ts),
+            Esql.attack_source_ips = VALUES(Esql.attack_ip),
+            Esql.login_source_ips = VALUES(Esql.login_ip),
+            Esql.all_source_ips = VALUES(Esql.source_ip),
+            Esql.alert_rule_ids = VALUES(kibana.alert.rule.rule_id),
+            Esql.alert_rule_names = VALUES(kibana.alert.rule.name),
+            Esql.event_action_values = VALUES(event.action),
+            Esql.geo_country_values = VALUES(client.geo.country_name),
+            Esql.geo_city_values = VALUES(client.geo.city_name),
+            Esql.source_asn_values = VALUES(source.as.number),
+            Esql.source_asn_org_values = VALUES(source.as.organization.name),
+            Esql.user_agent_values = VALUES(okta.client.user_agent.raw_user_agent),
+            Esql.device_values = VALUES(okta.client.device),
+            Esql.is_proxy_values = VALUES(okta.security_context.is_proxy)
+          BY Esql.user
+        // Calculate time gap between latest attack and earliest subsequent
+        login
+
+        | EVAL Esql.attack_to_login_minutes = DATE_DIFF("minute",
+        Esql.latest_attack, Esql.earliest_login)
+
+        // Correlation: attack BEFORE login + success within reasonable window
+        (3 hours)
+
+        | WHERE
+            Esql.attack_count > 0
+            AND Esql.login_count > 0
+            AND Esql.latest_attack < Esql.earliest_login
+            AND Esql.attack_to_login_minutes <= 180
+        | SORT Esql.login_count DESC
+
+        | KEEP Esql.*
+    - name: cca64114-fb8b-11ef-86e2-f661ea17fbce — Entra ID User Sign-in Brute Force
+        Attempted
+      description: "(ESQL) Identifies potential brute-force attacks targeting user
+        accounts by analyzing failed sign-in patterns in Microsoft Entra ID
+        Sign-In Logs. This detection focuses on a high volume of failed
+        interactive or non-interactive authentication attempts within a short
+        time window, often indicative of password spraying, credential stuffing,
+        or password guessing... (Source: Elastic's official detection-rules
+        repository (Elastic License v2).)"
+      query: >-
+        from logs-azure.signinlogs-*
+
+
+        // Define a time window for grouping and maintain the original event
+        timestamp
+
+        | eval Esql.time_window_date_trunc = date_trunc(15 minutes, @timestamp)
+
+
+        // Filter relevant failed authentication events with specific error
+        codes
+
+        | where data_stream.dataset == "azure.signinlogs"
+            and event.category == "authentication"
+            and azure.signinlogs.category in ("NonInteractiveUserSignInLogs", "SignInLogs")
+            and event.outcome == "failure"
+            and azure.signinlogs.properties.authentication_requirement == "singleFactorAuthentication"
+            and azure.signinlogs.properties.status.error_code in (
+                50034,  // UserAccountNotFound
+                50126,  // InvalidUsernameOrPassword
+                50055,  // PasswordExpired
+                50056,  // InvalidPassword
+                50057,  // UserDisabled
+                50064,  // CredentialValidationFailure
+                50076,  // MFARequiredButNotPassed
+                50079,  // MFARegistrationRequired
+                50105,  // EntitlementGrantsNotFound
+                70000,  // InvalidGrant
+                70008,  // ExpiredOrRevokedRefreshToken
+                70043,  // BadTokenDueToSignInFrequency
+                80002,  // OnPremisePasswordValidatorRequestTimedOut
+                80005,  // OnPremisePasswordValidatorUnpredictableWebException
+                50144,  // InvalidPasswordExpiredOnPremPassword
+                50135,  // PasswordChangeCompromisedPassword
+                50142,  // PasswordChangeRequiredConditionalAccess
+                120000, // PasswordChangeIncorrectCurrentPassword
+                120002, // PasswordChangeInvalidNewPasswordWeak
+                120020  // PasswordChangeFailure
+            )
+            and azure.signinlogs.properties.user_principal_name is not null and azure.signinlogs.properties.user_principal_name != ""
+            and user_agent.original != "Mozilla/5.0 (compatible; MSAL 1.0) PKeyAuth/1.0"
+            and source.`as`.organization.name != "MICROSOFT-CORP-MSN-as-BLOCK"
+
+        | stats
+            Esql.azure_signinlogs_properties_authentication_requirement_values = values(azure.signinlogs.properties.authentication_requirement),
+            Esql.azure_signinlogs_properties_app_id_values = values(azure.signinlogs.properties.app_id),
+            Esql.azure_signinlogs_properties_app_display_name_values = values(azure.signinlogs.properties.app_display_name),
+            Esql.azure_signinlogs_properties_resource_id_values = values(azure.signinlogs.properties.resource_id),
+            Esql.azure_signinlogs_properties_resource_display_name_values = values(azure.signinlogs.properties.resource_display_name),
+            Esql.azure_signinlogs_properties_conditional_access_status_values = values(azure.signinlogs.properties.conditional_access_status),
+            Esql.azure_signinlogs_properties_device_detail_browser_values = values(azure.signinlogs.properties.device_detail.browser),
+            Esql.azure_signinlogs_properties_device_detail_device_id_values = values(azure.signinlogs.properties.device_detail.device_id),
+            Esql.azure_signinlogs_properties_device_detail_operating_system_values = values(azure.signinlogs.properties.device_detail.operating_system),
+            Esql.azure_signinlogs_properties_incoming_token_type_values = values(azure.signinlogs.properties.incoming_token_type),
+            Esql.azure_signinlogs_properties_risk_state_values = values(azure.signinlogs.properties.risk_state),
+            Esql.azure_signinlogs_properties_session_id_values = values(azure.signinlogs.properties.session_id),
+            Esql.azure_signinlogs_properties_user_id_values = values(azure.signinlogs.properties.user_id),
+            Esql_priv.azure_signinlogs_properties_user_principal_name_values = values(azure.signinlogs.properties.user_principal_name),
+            Esql.azure_signinlogs_result_description_values = values(azure.signinlogs.result_description),
+            Esql.azure_signinlogs_result_signature_values = values(azure.signinlogs.result_signature),
+            Esql.azure_signinlogs_result_type_values = values(azure.signinlogs.result_type),
+
+            Esql.azure_signinlogs_properties_user_id_count_distinct = count_distinct(azure.signinlogs.properties.user_id),
+            Esql.azure_signinlogs_properties_user_id_list = values(azure.signinlogs.properties.user_id),
+            Esql.azure_signinlogs_result_description_values_all = values(azure.signinlogs.result_description),
+            Esql.azure_signinlogs_result_description_count_distinct = count_distinct(azure.signinlogs.result_description),
+            Esql.azure_signinlogs_properties_status_error_code_values = values(azure.signinlogs.properties.status.error_code),
+            Esql.azure_signinlogs_properties_status_error_code_count_distinct = count_distinct(azure.signinlogs.properties.status.error_code),
+            Esql.azure_signinlogs_properties_incoming_token_type_values_all = values(azure.signinlogs.properties.incoming_token_type),
+            Esql.azure_signinlogs_properties_app_display_name_values_all = values(azure.signinlogs.properties.app_display_name),
+            Esql.source_ip_values = values(source.ip),
+            Esql.source_ip_count_distinct = count_distinct(source.ip),
+            Esql.source_as_organization_name_values = values(source.`as`.organization.name),
+            Esql.source_geo_country_name_values = values(source.geo.country_name),
+            Esql.source_geo_country_name_count_distinct = count_distinct(source.geo.country_name),
+            Esql.source_as_organization_name_count_distinct = count_distinct(source.`as`.organization.name),
+            Esql.timestamp_first_seen = min(@timestamp),
+            Esql.timestamp_last_seen = max(@timestamp),
+            Esql.event_count = count()
+        by Esql.time_window_date_trunc
+
+
+        | eval
+            Esql.duration_seconds = date_diff("seconds", Esql.timestamp_first_seen, Esql.timestamp_last_seen),
+            Esql.brute_force_type = case(
+                Esql.azure_signinlogs_properties_user_id_count_distinct >= 10 and Esql.event_count >= 30 and Esql.azure_signinlogs_result_description_count_distinct <= 3
+                    and Esql.source_ip_count_distinct >= 5
+                    and Esql.duration_seconds <= 600
+                    and Esql.azure_signinlogs_properties_user_id_count_distinct > Esql.source_ip_count_distinct,
+                "credential_stuffing",
+
+                Esql.azure_signinlogs_properties_user_id_count_distinct >= 15 and Esql.azure_signinlogs_result_description_count_distinct == 1 and Esql.event_count >= 15 and Esql.duration_seconds <= 1800,
+                "password_spraying",
+
+                (Esql.azure_signinlogs_properties_user_id_count_distinct == 1 and Esql.azure_signinlogs_result_description_count_distinct == 1 and Esql.event_count >= 30 and Esql.duration_seconds <= 300)
+                    or (Esql.azure_signinlogs_properties_user_id_count_distinct <= 3 and Esql.source_ip_count_distinct > 30 and Esql.event_count >= 100),
+                "password_guessing",
+
+                "other"
+            )
+
+        | keep
+            Esql.time_window_date_trunc,
+            Esql.brute_force_type,
+            Esql.duration_seconds,
+            Esql.event_count,
+            Esql.timestamp_first_seen,
+            Esql.timestamp_last_seen,
+            Esql.azure_signinlogs_properties_user_id_count_distinct,
+            Esql.azure_signinlogs_properties_user_id_list,
+            Esql.azure_signinlogs_result_description_values_all,
+            Esql.azure_signinlogs_result_description_count_distinct,
+            Esql.azure_signinlogs_properties_status_error_code_count_distinct,
+            Esql.azure_signinlogs_properties_status_error_code_values,
+            Esql.azure_signinlogs_properties_incoming_token_type_values_all,
+            Esql.azure_signinlogs_properties_app_display_name_values_all,
+            Esql.source_ip_values,
+            Esql.source_ip_count_distinct,
+            Esql.source_as_organization_name_values,
+            Esql.source_geo_country_name_values,
+            Esql.source_geo_country_name_count_distinct,
+            Esql.source_as_organization_name_count_distinct,
+            Esql.azure_signinlogs_properties_authentication_requirement_values,
+            Esql.azure_signinlogs_properties_app_id_values,
+            Esql.azure_signinlogs_properties_app_display_name_values,
+            Esql.azure_signinlogs_properties_resource_id_values,
+            Esql.azure_signinlogs_properties_resource_display_name_values,
+            Esql.azure_signinlogs_properties_conditional_access_status_values,
+            Esql.azure_signinlogs_properties_device_detail_browser_values,
+            Esql.azure_signinlogs_properties_device_detail_device_id_values,
+            Esql.azure_signinlogs_properties_device_detail_operating_system_values,
+            Esql.azure_signinlogs_properties_incoming_token_type_values,
+            Esql.azure_signinlogs_properties_risk_state_values,
+            Esql.azure_signinlogs_properties_session_id_values,
+            Esql.azure_signinlogs_properties_user_id_values,
+            Esql_priv.azure_signinlogs_properties_user_principal_name_values,
+            Esql.azure_signinlogs_result_description_values,
+            Esql.azure_signinlogs_result_signature_values,
+            Esql.azure_signinlogs_result_type_values
+
+        | where Esql.brute_force_type != "other"
 automation:
   safe:
     - Add recommendation as Sentinel incident comment.

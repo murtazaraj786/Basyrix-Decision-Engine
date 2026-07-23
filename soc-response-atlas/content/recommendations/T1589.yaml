@@ -1,6 +1,6 @@
 technique_id: T1589
 name: Gather Victim Identity Information
-priority: medium
+priority: high
 status: draft
 version: 0.1.0
 last_reviewed: 2026-07-23
@@ -9,8 +9,15 @@ tactics:
   - Reconnaissance
 platforms:
   - PRE
-summary: "Adversaries may gather information about the victim's identity that can be used during targeting. Information about identities may include a variety of details, including personal data (ex: employee names, email addresses, security question responses, etc.) as well as sensitive details such as credentials or multi-factor authentication (MFA) configurations..."
-soc_recommendation: "Investigate Gather Victim Identity Information activity in the context of Reconnaissance: confirm scope, affected host/identity, and whether it matches expected administrative behaviour before deciding this is benign."
+summary: "Adversaries may gather information about the victim's identity that
+  can be used during targeting. Information about identities may include a
+  variety of details, including personal data (ex: employee names, email
+  addresses, security question responses, etc.) as well as sensitive details
+  such as credentials or multi-factor authentication (MFA) configurations..."
+soc_recommendation: "Investigate Gather Victim Identity Information activity in
+  the context of Reconnaissance: confirm scope, affected host/identity, and
+  whether it matches expected administrative behaviour before deciding this is
+  benign."
 d3fend_mappings:
   - id: D3-NTA
     name: Network Traffic Analysis
@@ -21,13 +28,24 @@ d3fend_mappings:
       - Defender for Endpoint
 investigation_steps:
   microsoft:
-    - Review Defender for Endpoint / Defender XDR alerts and timeline for the affected host or identity.
-    - Check Sentinel analytics rules and incidents correlated with this technique.
-    - Review Entra ID sign-in and audit logs if the technique involves an identity or cloud resource.
+    - Review Defender for Endpoint / Defender XDR alerts and timeline for the
+      affected host or identity.
+    - Check Sentinel analytics rules and incidents correlated with this
+      technique.
+    - Review Entra ID sign-in and audit logs if the technique involves an
+      identity or cloud resource.
   generic:
-    - Confirm whether the observed gather victim identity information activity matches expected administrative or application behaviour.
-    - Identify the host, account, or resource where the activity occurred and its business criticality.
-    - Check for related alerts before and after this activity to reconstruct the broader intrusion timeline.
+    - Confirm whether the observed gather victim identity information activity
+      matches expected administrative or application behaviour.
+    - Identify the host, account, or resource where the activity occurred and
+      its business criticality.
+    - Check for related alerts before and after this activity to reconstruct the
+      broader intrusion timeline.
+    - 'Real detection reference: "Credential Exposure via OSINT or Breach Data"
+      -- Flags organisation credentials or email addresses found in third-party
+      breach datasets, paste sites, or dark web forums. Requires Microsoft
+      Defender Threat Intelligence (MDTI) or a threat intel feed with breach
+      data connected to Sentinel.'
 evidence_to_collect:
   - Host or resource affected
   - Account or identity involved
@@ -41,7 +59,8 @@ response_actions:
     automation_safe: false
     approval_required: true
     tool: Defender for Endpoint / Entra ID
-    notes: Requires approval -- confirm malicious intent before isolating a host or disabling an account.
+    notes: Requires approval -- confirm malicious intent before isolating a host or
+      disabling an account.
   - name: Collect and preserve evidence
     category: Investigation
     risk: Low
@@ -51,12 +70,133 @@ response_actions:
     notes: Safe -- read-only evidence collection.
 queries:
   kql:
-    - name: Starting point for T1589
-      description: Generic starting query -- tune to the specific data source relevant to this technique.
-      query: |-
-        DeviceEvents
-        | where TimeGenerated > ago(24h)
-        | where ActionType has "<tune to T1589>"
+    - name: GEN-RC-002 — Credential Exposure via OSINT or Breach Data
+      description: "Flags organisation credentials or email addresses found in
+        third-party breach datasets, paste sites, or dark web forums. Requires
+        Microsoft Defender Threat Intelligence (MDTI) or a threat intel feed
+        with breach data connected to Sentinel. (Source: Bell Integration
+        baseline detection library, mapped via sub-technique T1589.001.)"
+      query: >-
+        ThreatIntelligenceIndicator
+
+        | where TimeGenerated >= ago(1d)
+
+        | where Active == true
+
+        | where IndicatorType in ("email", "url", "domain")
+
+        | where Tags has_any ("breach", "credential", "paste", "darkweb",
+        "haveibeenpwned", "combolist")
+
+        | where EmailSenderAddress has_any
+        (_GetWatchlist('InternalEmailDomains')
+            | extend DomainKey = tostring(column_ifexists("SearchKey", column_ifexists("domain", column_ifexists("Domain", ""))))
+            | where isnotempty(DomainKey)
+            | project DomainKey)
+            or DomainName has_any (_GetWatchlist('InternalEmailDomains')
+            | extend DomainKey = tostring(column_ifexists("SearchKey", column_ifexists("domain", column_ifexists("Domain", ""))))
+            | where isnotempty(DomainKey)
+            | project DomainKey)
+        | project
+            TimeGenerated, IndicatorType, EmailSenderAddress, DomainName,
+            Description, ConfidenceScore, Tags, ExpirationDateTime
+        | extend timestamp = TimeGenerated, AccountCustomEntity =
+        EmailSenderAddress
+
+        | order by ConfidenceScore desc
+    - name: 159d26a1-591c-4f70-b1ca-2843c881aaec — CYFIRMA - Brand Intelligence -
+        Executive/People Impersonation High Rule
+      description: "\"This rule detects potential impersonation of executive or
+        high-profile individuals across digital platforms such as social media.
+        Such impersonation can be used to mislead stakeholders, perform social
+        engineering attacks, or cause reputational damage to the organization.
+        Timely detection is crucial to assess risk and take down malicious
+        profiles to protect brand and executive identity.\" (Source: Microsoft's
+        official Azure-Sentinel Detections (MIT licensed), mapped via
+        sub-technique T1589.003.)"
+      query: >-
+        // High severity - Executive/People Impersonation
+
+        let timeFrame = 5m;
+
+        CyfirmaBIExecutivePeopleAlerts_CL
+
+        | where severity == 'Critical' and TimeGenerated between (ago(timeFrame)
+        .. now())
+
+        | extend
+            Description=description,
+            FirstSeen=first_seen,
+            LastSeen=last_seen,
+            RiskScore=risk_score,
+            AlertUID=alert_uid,
+            UID=uid,
+            AssetType=asset_type,
+            AssetValue=asset_value,
+            Impact=impact,
+            Recommendation=recommendation,
+            PostedDate=posted_date,
+            ProviderName='CYFIRMA',
+            ProductName='DeCYFIR/DeTCT'
+        | project
+            TimeGenerated,
+            Description,
+            RiskScore,
+            FirstSeen,
+            LastSeen,
+            AlertUID,
+            UID,
+            AssetType,
+            AssetValue,
+            Impact,
+            Recommendation,
+            PostedDate,
+            ProductName,
+            ProviderName
+    - name: 22f49d67-7da7-4809-8d07-89e4478aa6b0 — CYFIRMA - Brand Intelligence -
+        Social Media Handle Impersonation Detected High Rule
+      description: "\"Detects high-severity alerts related to impersonation of
+        official social media handles associated with your brand. These spoofed
+        accounts may be used for phishing, disinformation, or fraud campaigns,
+        posing significant reputational and security risks.\" (Source:
+        Microsoft's official Azure-Sentinel Detections (MIT licensed), mapped
+        via sub-technique T1589.003.)"
+      query: >-
+        // High severity - Social Media Handle Impersonation
+
+        let timeFrame = 5m;
+
+        CyfirmaBISocialHandlersAlerts_CL 
+          | where severity == 'Critical' and TimeGenerated between (ago(timeFrame) .. now())
+          | extend
+              Description=description,
+              FirstSeen=first_seen,
+              LastSeen=last_seen,
+              RiskScore=risk_score,
+              AlertUID=alert_uid,
+              UID=uid,
+              AssetType=asset_type,
+              AssetValue=asset_value,
+              Impact=impact,
+              Recommendation=recommendation,
+              SourceSype=source_type,
+              ProviderName="CYFIRMA",
+              ProductName="DeCYFIR/DeTCT"
+          | project 
+              TimeGenerated,
+              Description,
+              RiskScore,
+              FirstSeen,
+              LastSeen,
+              AlertUID,
+              UID,
+              AssetType,
+              AssetValue,
+              Impact,
+              Recommendation,
+              SourceSype,
+              ProductName,
+              ProviderName
   spl: []
   esql: []
 automation:
@@ -68,8 +208,10 @@ automation:
     - Contain or disable the affected host/account.
     - Any change to production configuration.
 escalation_criteria:
-  - Gather Victim Identity Information activity observed on a privileged account or critical system.
-  - Activity follows or precedes other suspicious behaviour in the same investigation.
+  - Gather Victim Identity Information activity observed on a privileged account
+    or critical system.
+  - Activity follows or precedes other suspicious behaviour in the same
+    investigation.
   - Automated triage cannot confidently rule out malicious intent.
 false_positive_considerations:
   - Legitimate administrative or maintenance activity matching this pattern.

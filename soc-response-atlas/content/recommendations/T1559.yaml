@@ -1,6 +1,6 @@
 technique_id: T1559
 name: Inter-Process Communication
-priority: medium
+priority: high
 status: draft
 version: 0.1.0
 last_reviewed: 2026-07-23
@@ -11,8 +11,15 @@ platforms:
   - Linux
   - macOS
   - Windows
-summary: Adversaries may abuse inter-process communication (IPC) mechanisms for local code or command execution. IPC is typically used by processes to share data, communicate with each other, or synchronize execution. IPC is also commonly used to avoid situations such as deadlocks, which occurs when processes are stuck in a cyclic waiting pattern. Adversaries may abuse IPC to execute arbitrary code or commands...
-soc_recommendation: "Investigate Inter-Process Communication activity in the context of Execution: confirm scope, affected host/identity, and whether it matches expected administrative behaviour before deciding this is benign."
+summary: Adversaries may abuse inter-process communication (IPC) mechanisms for
+  local code or command execution. IPC is typically used by processes to share
+  data, communicate with each other, or synchronize execution. IPC is also
+  commonly used to avoid situations such as deadlocks, which occurs when
+  processes are stuck in a cyclic waiting pattern. Adversaries may abuse IPC to
+  execute arbitrary code or commands...
+soc_recommendation: "Investigate Inter-Process Communication activity in the
+  context of Execution: confirm scope, affected host/identity, and whether it
+  matches expected administrative behaviour before deciding this is benign."
 d3fend_mappings:
   - id: D3-NTA
     name: Network Traffic Analysis
@@ -23,13 +30,26 @@ d3fend_mappings:
       - Defender for Endpoint
 investigation_steps:
   microsoft:
-    - Review Defender for Endpoint / Defender XDR alerts and timeline for the affected host or identity.
-    - Check Sentinel analytics rules and incidents correlated with this technique.
-    - Review Entra ID sign-in and audit logs if the technique involves an identity or cloud resource.
+    - Review Defender for Endpoint / Defender XDR alerts and timeline for the
+      affected host or identity.
+    - Check Sentinel analytics rules and incidents correlated with this
+      technique.
+    - Review Entra ID sign-in and audit logs if the technique involves an
+      identity or cloud resource.
   generic:
-    - Confirm whether the observed inter-process communication activity matches expected administrative or application behaviour.
-    - Identify the host, account, or resource where the activity occurred and its business criticality.
-    - Check for related alerts before and after this activity to reconstruct the broader intrusion timeline.
+    - Confirm whether the observed inter-process communication activity matches
+      expected administrative or application behaviour.
+    - Identify the host, account, or resource where the activity occurred and
+      its business criticality.
+    - Check for related alerts before and after this activity to reconstruct the
+      broader intrusion timeline.
+    - "Real detection reference: \"Azure DevOps Personal Access Token (PAT)
+      misuse\" -- This Alert detects whenever a PAT is used in ways that PATs
+      are not normally used. May require an allow list and baselining. Reference
+      -
+      https://docs.microsoft.com/azure/devops/organizations/accounts/use-person\
+      al-access-tokens-to-authenticate?view=azure-devops&tabs=preview-page Use
+      this query for baselining: ADOAuditLogs | distinct OperationName'"
 evidence_to_collect:
   - Host or resource affected
   - Account or identity involved
@@ -43,7 +63,8 @@ response_actions:
     automation_safe: false
     approval_required: true
     tool: Defender for Endpoint / Entra ID
-    notes: Requires approval -- confirm malicious intent before isolating a host or disabling an account.
+    notes: Requires approval -- confirm malicious intent before isolating a host or
+      disabling an account.
   - name: Collect and preserve evidence
     category: Investigation
     risk: Low
@@ -53,14 +74,97 @@ response_actions:
     notes: Safe -- read-only evidence collection.
 queries:
   kql:
-    - name: Starting point for T1559
-      description: Generic starting query -- tune to the specific data source relevant to this technique.
+    - name: ac891683-53c3-4f86-86b4-c361708e2b2b — Azure DevOps Personal Access Token
+        (PAT) misuse
+      description: "This Alert detects whenever a PAT is used in ways that PATs are
+        not normally used. May require an allow list and baselining. Reference -
+        https://docs.microsoft.com/azure/devops/organizations/accounts/use-pers\
+        onal-access-tokens-to-authenticate?view=azure-devops&tabs=preview-page
+        Use this query for baselining: ADOAuditLogs | distinct OperationName'
+        (Source: Microsoft's official Azure-Sentinel Detections (MIT
+        licensed).)"
       query: |-
+        // Allowlisted UPNs should likely stay empty
+        let AllowlistedUpns = datatable(UPN:string)['foo@bar.com', 'test@foo.com'];
+        // Operation Name parts that will alert
+        let HasAnyBlocklist = datatable(OperationNamePart:string)['Security.','Project.','AuditLog.','Extension.'];
+        // Distinct Operation Names that will flag
+        let HasExactBlocklist = datatable(OperationName:string)['Group.UpdateGroupMembership.Add','Library.ServiceConnectionExecuted','Pipelines.PipelineModified',
+        'Release.ReleasePipelineModified', 'Git.RefUpdatePoliciesBypassed'];
+        ADOAuditLogs
+        | where AuthenticationMechanism startswith "PAT" and (OperationName has_any (HasAnyBlocklist) or OperationName in (HasExactBlocklist))
+          and ActorUPN !in (AllowlistedUpns)
+        | project TimeGenerated, AuthenticationMechanism, ProjectName, ActorUPN, ActorDisplayName, IpAddress, UserAgent, OperationName, Details, Data
+        | extend timestamp = TimeGenerated
+        | extend AccountName = tostring(split(ActorUPN, "@")[0]), AccountUPNSuffix = tostring(split(ActorUPN, "@")[1])
+    - name: ddf7c669-db26-4215-acaf-11e2953a04e6 — Suspicious named pipes
+      description: "This query looks for Named Pipe events that either contain one of
+        the known IOCs or make use of patterns that can be linked to
+        CobaltStrike usage. (Source: Microsoft's official Azure-Sentinel
+        Detections (MIT licensed).)"
+      query: |-
+        let timeframe=1h;
+        let CobaltStrikeDefaults= dynamic([@"msagent_", @"MSSE-", @"postex_", @"status_", @"mypipe-f", @"mypipe-h",@"ntsvcs_",@"scerpc_", @"mojo.5688.8052."]);
+        let CobaltStrikeMallable= dynamic([@"win_svc", @"ntsvcs", @"scerpc", @"status_", @"SearchTextHarvester", @"DserNamePipe",@"wkssvc_",@"scerpc_", @"spoolss_",@"CatalogChangeListener",@"fullduplex_",@"demoagent_",@"PGMessagePipe",@"MsFteWds",@"postex_ssh_",@"windows.update.manager",@"\f4c3",@"\f53f",@"halfduplex_"]);
         DeviceEvents
-        | where TimeGenerated > ago(24h)
-        | where ActionType has "<tune to T1559>"
+        | where Timestamp >= ago(timeframe)
+        | where ActionType == "NamedPipeEvent"
+        | extend AdditionalFields=parse_json(AdditionalFields)
+        | extend ThreadId=tostring(AdditionalFields.ThreadId)
+        | extend PipeName=tostring(AdditionalFields.PipeName)
+        // creating string based variants of the processIDs for matching several times later
+        | extend InitiatingPID=tostring(InitiatingProcessId)
+        | extend InitiatingParentPID=tostring(InitiatingProcessParentId)
+        // Begin allow-list.
+        // End allow-list.
+        | where PipeName has_any (CobaltStrikeDefaults) or
+        // Mojo is generated by Chrome(ium) browsers and teams and have distinct pattern including the (parent)ProcessId and ThreadId plus a random character string, CobaltStrike generates hex.
+              (PipeName matches regex @"\\mojo\.\d+\.\d+\." and not(PipeName matches regex @"\\mojo\.\d+\.\d+\.\d+$" or PipeName has InitiatingPID or PipeName has InitiatingParentPID or PipeName has ThreadId)) or
+        // Chrome(ium) browsers sync processes have distinct pattern including the (parent)ProcessId and ThreadId plus a random character string, CobaltStrike generates hex.
+              (PipeName matches regex @"\\(edge|chrome)\.sync\.\d+\.\d+\." and not(PipeName matches regex @"\\(edge|chrome|edge\.sync|chrome\.sync)\.\d+\.\d+\.\d+$" or PipeName has InitiatingPID or PipeName has InitiatingParentPID or PipeName has ThreadId)) or
+        // PSHost is generated by PowerShell and has a distinct pattern including the (parent)ProcessId.
+              (PipeName matches regex @"\\PSHost\.\d+\." and not(PipeName matches regex @"\\PSHost\.\d+\.\d+\." or PipeName has InitiatingPID or PipeName has InitiatingParentPID)) or
+        // Crashpad pipes have a distinct pattern including the ProcessId and a string of upper case characters.
+              (PipeName matches regex @"\\crashpad_" and not(PipeName matches regex @"\\crashpad_\d+_[A-Z]+" or PipeName has InitiatingPID or PipeName has InitiatingParentPID)) or
+        // Firefox pipes have a distinct pattern including the ProcessId and 1-3 digits which are sequential for each new pipe.
+              (PipeName matches regex @"\\cubeb-pipe-" and not(PipeName matches regex @"\\cubeb-pipe-\d+_[0-9]{1-3}+" or PipeName has InitiatingPID)) or
+        // Based on a list of public mallable profiles and a suffix that is a random HEX string.
+              (PipeName has_any (CobaltStrikeMallable) and PipeName matches regex @"[a-fA-F0-9]{2,10}$") or
+              (PipeName matches regex @"\\pipe\\[0-9a-f]{7,10}" or PipeName matches regex @"\\pipe\\[0-9a-f]{8}")
   spl: []
-  esql: []
+  esql:
+    - name: 622ecb68-fa81-4601-90b5-f8cd661e4520 — Incoming DCOM Lateral Movement via
+        MSHTA
+      description: "(EQL) Identifies the use of Distributed Component Object Model
+        (DCOM) to execute commands from a remote host, which are launched via
+        the HTA Application COM Object. This behavior may indicate an attacker
+        abusing a DCOM application to move laterally while attempting to evade
+        detection. (Source: Elastic's official detection-rules repository
+        (Elastic License v2).)"
+      query: >-
+        sequence with maxspan=1m
+          [process where host.os.type == "windows" and event.type == "start" and
+             process.name : "mshta.exe" and process.args : "-Embedding"
+          ] by host.id, process.entity_id
+          [network where host.os.type == "windows" and event.type == "start" and process.name : "mshta.exe" and
+             network.direction : ("incoming", "ingress") and network.transport == "tcp" and
+             source.port > 49151 and destination.port > 49151 and source.ip != "127.0.0.1" and source.ip != "::1"
+          ] by host.id, process.entity_id
+    - name: 51ce96fb-9e52-4dad-b0ba-99b54440fc9a — Incoming DCOM Lateral Movement with
+        MMC
+      description: "(EQL) Identifies the use of Distributed Component Object Model
+        (DCOM) to run commands from a remote host, which are launched via the
+        MMC20 Application COM Object. This behavior may indicate an attacker
+        abusing a DCOM application to move laterally. (Source: Elastic's
+        official detection-rules repository (Elastic License v2).)"
+      query: >-
+        sequence by host.id with maxspan=1m
+         [network where host.os.type == "windows" and event.type == "start" and process.name : "mmc.exe" and source.port >= 49152 and
+          destination.port >= 49152 and source.ip != "127.0.0.1" and source.ip != "::1" and
+          network.direction : ("incoming", "ingress") and network.transport == "tcp"
+         ] by process.entity_id
+         [process where host.os.type == "windows" and event.type == "start" and process.parent.name : "mmc.exe"
+         ] by process.parent.entity_id
 automation:
   safe:
     - Add recommendation as Sentinel incident comment.
@@ -70,8 +174,10 @@ automation:
     - Contain or disable the affected host/account.
     - Any change to production configuration.
 escalation_criteria:
-  - Inter-Process Communication activity observed on a privileged account or critical system.
-  - Activity follows or precedes other suspicious behaviour in the same investigation.
+  - Inter-Process Communication activity observed on a privileged account or
+    critical system.
+  - Activity follows or precedes other suspicious behaviour in the same
+    investigation.
   - Automated triage cannot confidently rule out malicious intent.
 false_positive_considerations:
   - Legitimate administrative or maintenance activity matching this pattern.

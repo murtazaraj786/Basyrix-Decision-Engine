@@ -9,8 +9,16 @@ tactics:
   - Stealth
 platforms:
   - Windows
-summary: Adversaries may bypass application control and obscure execution of code by embedding scripts inside XSL files. Extensible Stylesheet Language (XSL) files are commonly used to describe the processing and rendering of data within XML files. To support complex operations, the XSL standard includes support for embedded scripting in various languages. Adversaries may abuse this functionality to execute arbitrary files while potentially bypassing application control...
-soc_recommendation: "Investigate XSL Script Processing activity in the context of Stealth: confirm scope, affected host/identity, and whether it matches expected administrative behaviour before deciding this is benign."
+summary: Adversaries may bypass application control and obscure execution of
+  code by embedding scripts inside XSL files. Extensible Stylesheet Language
+  (XSL) files are commonly used to describe the processing and rendering of data
+  within XML files. To support complex operations, the XSL standard includes
+  support for embedded scripting in various languages. Adversaries may abuse
+  this functionality to execute arbitrary files while potentially bypassing
+  application control...
+soc_recommendation: "Investigate XSL Script Processing activity in the context
+  of Stealth: confirm scope, affected host/identity, and whether it matches
+  expected administrative behaviour before deciding this is benign."
 d3fend_mappings:
   - id: D3-FA
     name: File Analysis
@@ -21,30 +29,43 @@ d3fend_mappings:
   - id: D3-FE
     name: File Encryption
     relationship: harden
-    practical_action: Apply File Encryption to reduce this technique's viability before an incident occurs.
+    practical_action: Apply File Encryption to reduce this technique's viability
+      before an incident occurs.
     tooling:
       - Defender for Endpoint
   - id: D3-FEV
     name: File Eviction
     relationship: evict
-    practical_action: Use File Eviction to remove the adversary's foothold once this technique is confirmed.
+    practical_action: Use File Eviction to remove the adversary's foothold once this
+      technique is confirmed.
     tooling:
       - Defender for Endpoint
   - id: D3-CF
     name: Content Filtering
     relationship: isolate
-    practical_action: Apply Content Filtering to contain the blast radius once this technique is observed.
+    practical_action: Apply Content Filtering to contain the blast radius once this
+      technique is observed.
     tooling:
       - Defender for Endpoint
 investigation_steps:
   microsoft:
-    - Review Defender for Endpoint / Defender XDR alerts and timeline for the affected host or identity.
-    - Check Sentinel analytics rules and incidents correlated with this technique.
-    - Review Entra ID sign-in and audit logs if the technique involves an identity or cloud resource.
+    - Review Defender for Endpoint / Defender XDR alerts and timeline for the
+      affected host or identity.
+    - Check Sentinel analytics rules and incidents correlated with this
+      technique.
+    - Review Entra ID sign-in and audit logs if the technique involves an
+      identity or cloud resource.
   generic:
-    - Confirm whether the observed xsl script processing activity matches expected administrative or application behaviour.
-    - Identify the host, account, or resource where the activity occurred and its business criticality.
-    - Check for related alerts before and after this activity to reconstruct the broader intrusion timeline.
+    - Confirm whether the observed xsl script processing activity matches
+      expected administrative or application behaviour.
+    - Identify the host, account, or resource where the activity occurred and
+      its business criticality.
+    - Check for related alerts before and after this activity to reconstruct the
+      broader intrusion timeline.
+    - 'Real detection reference: "Suspicious WMIC XSL Script Execution" --
+      Identifies WMIC allowlist bypass techniques by alerting on suspicious
+      execution of scripts. When WMIC loads scripting libraries it may be
+      indicative of an allowlist bypass.'
 evidence_to_collect:
   - Host or resource affected
   - Account or identity involved
@@ -58,7 +79,8 @@ response_actions:
     automation_safe: false
     approval_required: true
     tool: Defender for Endpoint / Entra ID
-    notes: Requires approval -- confirm malicious intent before isolating a host or disabling an account.
+    notes: Requires approval -- confirm malicious intent before isolating a host or
+      disabling an account.
   - name: Collect and preserve evidence
     category: Investigation
     risk: Low
@@ -69,13 +91,44 @@ response_actions:
 queries:
   kql:
     - name: Starting point for T1220
-      description: Generic starting query -- tune to the specific data source relevant to this technique.
+      description: Generic starting query -- tune to the specific data source relevant
+        to this technique.
       query: |-
         DeviceEvents
         | where TimeGenerated > ago(24h)
         | where ActionType has "<tune to T1220>"
   spl: []
-  esql: []
+  esql:
+    - name: 7f370d54-c0eb-4270-ac5a-9a6020585dc6 — Suspicious WMIC XSL Script
+        Execution
+      description: "(EQL) Identifies WMIC allowlist bypass techniques by alerting on
+        suspicious execution of scripts. When WMIC loads scripting libraries it
+        may be indicative of an allowlist bypass. (Source: Elastic's official
+        detection-rules repository (Elastic License v2).)"
+      query: >-
+        sequence by process.entity_id with maxspan = 2m
+
+        [process where host.os.type == "windows" and event.type == "start" and
+           (process.name : "WMIC.exe" or process.pe.original_file_name : "wmic.exe") and
+           process.args : ("format*:*", "/format*:*", "*-format*:*") and
+           not process.command_line : ("* /format:table *", "* /format:table")]
+        [any where host.os.type == "windows" and (event.category == "library" or
+        (event.category == "process" and event.action : "Image loaded*")) and
+         (?dll.name : ("jscript.dll", "vbscript.dll") or file.name : ("jscript.dll", "vbscript.dll"))]
+    - name: b86afe07-0d98-4738-b15d-8d7465f95ff5 — Network Connection via MsXsl
+      description: "(EQL) Identifies msxsl.exe making a network connection. This may
+        indicate adversarial activity as msxsl.exe is often leveraged by
+        adversaries to execute malicious scripts and evade detection. (Source:
+        Elastic's official detection-rules repository (Elastic License v2).)"
+      query: >-
+        sequence by process.entity_id
+          [process where host.os.type == "windows" and process.name : "msxsl.exe" and event.type == "start"]
+          [network where host.os.type == "windows" and process.name : "msxsl.exe" and
+             not cidrmatch(destination.ip, "10.0.0.0/8", "127.0.0.0/8", "169.254.0.0/16", "172.16.0.0/12", "192.0.0.0/24",
+               "192.0.0.0/29", "192.0.0.8/32", "192.0.0.9/32", "192.0.0.10/32", "192.0.0.170/32", "192.0.0.171/32",
+               "192.0.2.0/24", "192.31.196.0/24", "192.52.193.0/24", "192.168.0.0/16", "192.88.99.0/24", "224.0.0.0/4",
+               "100.64.0.0/10", "192.175.48.0/24","198.18.0.0/15", "198.51.100.0/24", "203.0.113.0/24", "240.0.0.0/4", "::1",
+               "FE80::/10", "FF00::/8")]
 automation:
   safe:
     - Add recommendation as Sentinel incident comment.
@@ -85,8 +138,10 @@ automation:
     - Contain or disable the affected host/account.
     - Any change to production configuration.
 escalation_criteria:
-  - XSL Script Processing activity observed on a privileged account or critical system.
-  - Activity follows or precedes other suspicious behaviour in the same investigation.
+  - XSL Script Processing activity observed on a privileged account or critical
+    system.
+  - Activity follows or precedes other suspicious behaviour in the same
+    investigation.
   - Automated triage cannot confidently rule out malicious intent.
 false_positive_considerations:
   - Legitimate administrative or maintenance activity matching this pattern.

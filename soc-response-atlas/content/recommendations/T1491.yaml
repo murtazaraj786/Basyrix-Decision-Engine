@@ -1,6 +1,6 @@
 technique_id: T1491
 name: Defacement
-priority: medium
+priority: high
 status: draft
 version: 0.1.0
 last_reviewed: 2026-07-23
@@ -13,32 +13,51 @@ platforms:
   - Linux
   - macOS
   - ESXi
-summary: Adversaries may modify visual content available internally or externally to an enterprise network, thus affecting the integrity of the original content. Reasons for [Defacement](https://attack.mitre.org/techniques/T1491) include delivering messaging, intimidation, or claiming (possibly false) credit for an intrusion...
-soc_recommendation: "Investigate Defacement activity in the context of Impact: confirm scope, affected host/identity, and whether it matches expected administrative behaviour before deciding this is benign."
+summary: Adversaries may modify visual content available internally or
+  externally to an enterprise network, thus affecting the integrity of the
+  original content. Reasons for
+  [Defacement](https://attack.mitre.org/techniques/T1491) include delivering
+  messaging, intimidation, or claiming (possibly false) credit for an
+  intrusion...
+soc_recommendation: "Investigate Defacement activity in the context of Impact:
+  confirm scope, affected host/identity, and whether it matches expected
+  administrative behaviour before deciding this is benign."
 d3fend_mappings:
   - id: D3-NRAM
     name: Network Resource Access Mediation
     relationship: isolate
-    practical_action: Apply Network Resource Access Mediation to contain the blast radius once this technique is observed.
+    practical_action: Apply Network Resource Access Mediation to contain the blast
+      radius once this technique is observed.
     tooling:
       - Sentinel
       - Defender for Endpoint
   - id: D3-DNR
     name: Decoy Network Resource
     relationship: deceive
-    practical_action: Deploy Decoy Network Resource to detect and mislead an adversary attempting this technique.
+    practical_action: Deploy Decoy Network Resource to detect and mislead an
+      adversary attempting this technique.
     tooling:
       - Sentinel
       - Defender for Endpoint
 investigation_steps:
   microsoft:
-    - Review Defender for Endpoint / Defender XDR alerts and timeline for the affected host or identity.
-    - Check Sentinel analytics rules and incidents correlated with this technique.
-    - Review Entra ID sign-in and audit logs if the technique involves an identity or cloud resource.
+    - Review Defender for Endpoint / Defender XDR alerts and timeline for the
+      affected host or identity.
+    - Check Sentinel analytics rules and incidents correlated with this
+      technique.
+    - Review Entra ID sign-in and audit logs if the technique involves an
+      identity or cloud resource.
   generic:
-    - Confirm whether the observed defacement activity matches expected administrative or application behaviour.
-    - Identify the host, account, or resource where the activity occurred and its business criticality.
-    - Check for related alerts before and after this activity to reconstruct the broader intrusion timeline.
+    - Confirm whether the observed defacement activity matches expected
+      administrative or application behaviour.
+    - Identify the host, account, or resource where the activity occurred and
+      its business criticality.
+    - Check for related alerts before and after this activity to reconstruct the
+      broader intrusion timeline.
+    - "Real detection reference: \"SharePoint Site Page Defacement\" -- Detects
+      suspicious modification of SharePoint/OneDrive site pages and public
+      content, complementing IM-012's external web-root/IIS defacement
+      coverage."
 evidence_to_collect:
   - Host or resource affected
   - Account or identity involved
@@ -52,7 +71,8 @@ response_actions:
     automation_safe: false
     approval_required: true
     tool: Defender for Endpoint / Entra ID
-    notes: Requires approval -- confirm malicious intent before isolating a host or disabling an account.
+    notes: Requires approval -- confirm malicious intent before isolating a host or
+      disabling an account.
   - name: Collect and preserve evidence
     category: Investigation
     risk: Low
@@ -62,14 +82,182 @@ response_actions:
     notes: Safe -- read-only evidence collection.
 queries:
   kql:
-    - name: Starting point for T1491
-      description: Generic starting query -- tune to the specific data source relevant to this technique.
-      query: |-
-        DeviceEvents
-        | where TimeGenerated > ago(24h)
-        | where ActionType has "<tune to T1491>"
+    - name: GEN-IM-005 — SharePoint Site Page Defacement
+      description: "Detects suspicious modification of SharePoint/OneDrive site pages
+        and public content, complementing IM-012's external web-root/IIS
+        defacement coverage. (Source: Bell Integration baseline detection
+        library, mapped via sub-technique T1491.001.)"
+      query: >-
+        let lookback = 1h;
+
+        let suspiciousPageNames = dynamic(["home.aspx", "default.aspx",
+        "index.aspx", "sitepage", "landing", "portal", "homepage"]);
+
+        let suspiciousContentTerms = dynamic(["hacked", "defaced", "owned",
+        "pwned", "pay ransom", "ransomware", "bitcoin", "monero"]);
+
+        let officeActivitySource =
+            union isfuzzy=true OfficeActivity,
+            (datatable(TimeGenerated:datetime, OfficeWorkload:string, Operation:string, UserId:string, ClientIP:string, Site_Url:string, SourceFileName:string, ObjectId:string, UserAgent:string, ModifiedProperties:string)[]);
+        officeActivitySource
+
+        | where TimeGenerated >= ago(lookback)
+
+        | where OfficeWorkload in~ ("SharePoint", "OneDrive")
+
+        | where Operation in~ ("FileModified", "FileUploaded", "PageModified",
+        "SitePageModified", "FileRenamed")
+
+        | extend FileName = tolower(tostring(coalesce(SourceFileName,
+        ObjectId))),
+                 ModifiedText = tolower(tostring(ModifiedProperties)),
+                 UserPrincipalName = tolower(tostring(UserId))
+        | where FileName has_any (suspiciousPageNames) or ModifiedText has_any
+        (suspiciousContentTerms)
+
+        | summarize
+            FirstSeen = min(TimeGenerated),
+            LastSeen = max(TimeGenerated),
+            ModifiedObjects = make_set(ObjectId, 25),
+            FileNames = make_set(FileName, 25),
+            ClientIPs = make_set(ClientIP, 10),
+            UserAgents = make_set(UserAgent, 10),
+            OperationCount = count()
+            by UserPrincipalName, SiteUrl = tostring(Site_Url)
+        | extend TimeGenerated = LastSeen,
+                 timestamp = LastSeen,
+                 AccountCustomEntity = UserPrincipalName,
+                 URLCustomEntity = SiteUrl
+        | order by OperationCount desc, LastSeen desc
+    - name: GEN-IM-012 — External Website Defacement via Web-Root Write
+      description: "Detects writes to external web roots, optionally correlated with
+        inbound upload/admin requests. This complements IM-005's SharePoint page
+        defacement. (Source: Bell Integration baseline detection library, mapped
+        via sub-technique T1491.002.)"
+      query: >-
+        let lookback = 1h;
+
+        let suspiciousWebPaths = dynamic(["/admin", "/upload", "/editor",
+        "/wp-admin", "/cms", "/api/content"]);
+
+        let approvedDeploymentTools = dynamic(["msdeploy.exe", "git.exe",
+        "runner.exe", "octopus.tentacle.exe", "kudu.exe", "zipdeploy.exe"]);
+
+        let suspiciousWrites =
+            DeviceFileEvents
+            | where TimeGenerated >= ago(lookback)
+            | where FolderPath has_any ("\\inetpub\\wwwroot", "\\wwwroot", "\\public_html", "\\htdocs", "\\site\\wwwroot")
+            | where ActionType in~ ("FileModified", "FileCreated", "FileRenamed")
+            | where InitiatingProcessFileName !in~ (approvedDeploymentTools)
+            | project DeviceName, WriteTime = TimeGenerated, FolderPath, FileName, ActionType, InitiatingProcessFileName, InitiatingProcessCommandLine, InitiatingProcessAccountName;
+        let suspiciousInbound =
+            W3CIISLog
+            | where TimeGenerated >= ago(lookback)
+            | where csMethod in~ ("POST", "PUT", "PATCH")
+            | where csUriStem has_any (suspiciousWebPaths)
+            | project DeviceName = sComputerName, RequestTime = TimeGenerated, SrcIP = cIP, csMethod, csUriStem, csUserName;
+        suspiciousWrites
+
+        | join kind=leftouter suspiciousInbound on DeviceName
+
+        | where isnull(RequestTime) or abs(datetime_diff("minute", WriteTime,
+        RequestTime)) <= 10
+
+        | project TimeGenerated = coalesce(RequestTime, WriteTime), DeviceName,
+        SrcIP, csMethod, csUriStem, FolderPath, FileName, ActionType,
+        InitiatingProcessFileName, InitiatingProcessCommandLine,
+        InitiatingProcessAccountName
+
+        | extend timestamp = TimeGenerated,
+                 HostCustomEntity = DeviceName,
+                 IPCustomEntity = SrcIP,
+                 AccountCustomEntity = InitiatingProcessAccountName
+        | order by TimeGenerated desc
+    - name: a1275c5e-0ff4-4d15-a7b7-96018cd979f5 — BitSight - new alert found
+      description: "Rule helps to detect a new alerts generated in BitSight.' (Source:
+        Microsoft's official Azure-Sentinel Detections (MIT licensed).)"
+      query: >-
+        let timeframe = 24h;
+
+        BitSightAlerts
+
+        | where ingestion_time() > ago(timeframe)
+
+        | extend Severity = case( Severity contains "INCREASE", "Low",
+                                  Severity contains "WARN" or Severity contains "DECREASE", "Medium",
+                                  Severity contains "CRITICAL", "High",
+                                  "Informational")
+        | extend CompanyURL =
+        strcat("https://service.bitsighttech.com/app/spm",CompanyURL)
+
+        | project CompanyName, Severity, Trigger, CompanyURL, AlertDate, GUID
   spl: []
-  esql: []
+  esql:
+    - name: 16acac42-b2f9-4802-9290-d6c30914db6e — AWS S3 Static Site JavaScript File
+        Uploaded
+      description: "(ESQL) This rule detects when a JavaScript file is uploaded in an
+        S3 static site directory (`static/js/`) by an IAM user or assumed role.
+        This can indicate suspicious modification of web content hosted on S3,
+        such as injecting malicious scripts into a static website frontend.
+        (Source: Elastic's official detection-rules repository (Elastic License
+        v2).)"
+      query: >-
+        from logs-aws.cloudtrail* metadata _id, _version, _index
+
+
+        | where
+            // S3 object write activity
+            data_stream.dataset == "aws.cloudtrail"
+            and event.provider == "s3.amazonaws.com"
+            and event.action == "PutObject"
+            and event.outcome == "success"
+
+            // IAM users or assumed roles only
+            and aws.cloudtrail.user_identity.type in ("IAMUser", "AssumedRole")
+
+            // Requests for static site bundles
+            and aws.cloudtrail.request_parameters like "*static/js/*.js*"
+
+            // Exclude IaC and automation tools
+            and not (
+                user_agent.original like "*Terraform*"
+                or user_agent.original like "*Ansible*"
+                or user_agent.original like "*Pulumi*"
+            )
+
+        // Extract fields from request parameters
+
+        | dissect aws.cloudtrail.request_parameters
+            "%{{?bucket.name.key}=%{Esql.aws_cloudtrail_request_parameters_bucket_name}, %{?host.key}=%{Esql_priv.aws_cloudtrail_request_parameters_host}, %{?bucket.object.location.key}=%{Esql.aws_cloudtrail_request_parameters_bucket_object_location}}"
+
+        // Extract file name portion from full object path
+
+        | dissect Esql.aws_cloudtrail_request_parameters_bucket_object_location
+        "%{}static/js/%{Esql.aws_cloudtrail_request_parameters_object_key}"
+
+
+        // Match on JavaScript files
+
+        | where ends_with(Esql.aws_cloudtrail_request_parameters_object_key,
+        ".js")
+
+
+        // Retain relevant ECS and dissected fields
+
+        | keep
+            aws.cloudtrail.user_identity.arn,
+            aws.cloudtrail.user_identity.access_key_id,
+            aws.cloudtrail.user_identity.type,
+            aws.cloudtrail.request_parameters,
+            Esql.aws_cloudtrail_request_parameters_bucket_name,
+            Esql.aws_cloudtrail_request_parameters_object_key,
+            user_agent.original,
+            source.ip,
+            event.action,
+            @timestamp,
+            _id,
+            _version,
+            _index
 automation:
   safe:
     - Add recommendation as Sentinel incident comment.
@@ -80,7 +268,8 @@ automation:
     - Any change to production configuration.
 escalation_criteria:
   - Defacement activity observed on a privileged account or critical system.
-  - Activity follows or precedes other suspicious behaviour in the same investigation.
+  - Activity follows or precedes other suspicious behaviour in the same
+    investigation.
   - Automated triage cannot confidently rule out malicious intent.
 false_positive_considerations:
   - Legitimate administrative or maintenance activity matching this pattern.

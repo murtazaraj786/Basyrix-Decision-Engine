@@ -1,6 +1,6 @@
 technique_id: T1069
 name: Permission Groups Discovery
-priority: medium
+priority: high
 status: draft
 version: 0.1.0
 last_reviewed: 2026-07-23
@@ -16,8 +16,16 @@ platforms:
   - Office Suite
   - SaaS
   - Windows
-summary: Adversaries may attempt to discover group and permission settings. This information can help adversaries determine which user accounts and groups are available, the membership of users in particular groups, and which users and groups have elevated permissions. Adversaries may attempt to discover group permission settings in many different ways. This data may provide the adversary with information about the compromised environment that can be used in follow-on activity and targeting.
-soc_recommendation: "Investigate Permission Groups Discovery activity in the context of Discovery: confirm scope, affected host/identity, and whether it matches expected administrative behaviour before deciding this is benign."
+summary: Adversaries may attempt to discover group and permission settings. This
+  information can help adversaries determine which user accounts and groups are
+  available, the membership of users in particular groups, and which users and
+  groups have elevated permissions. Adversaries may attempt to discover group
+  permission settings in many different ways. This data may provide the
+  adversary with information about the compromised environment that can be used
+  in follow-on activity and targeting.
+soc_recommendation: "Investigate Permission Groups Discovery activity in the
+  context of Discovery: confirm scope, affected host/identity, and whether it
+  matches expected administrative behaviour before deciding this is benign."
 d3fend_mappings:
   - id: D3-NTA
     name: Network Traffic Analysis
@@ -28,13 +36,23 @@ d3fend_mappings:
       - Defender for Endpoint
 investigation_steps:
   microsoft:
-    - Review Defender for Endpoint / Defender XDR alerts and timeline for the affected host or identity.
-    - Check Sentinel analytics rules and incidents correlated with this technique.
-    - Review Entra ID sign-in and audit logs if the technique involves an identity or cloud resource.
+    - Review Defender for Endpoint / Defender XDR alerts and timeline for the
+      affected host or identity.
+    - Check Sentinel analytics rules and incidents correlated with this
+      technique.
+    - Review Entra ID sign-in and audit logs if the technique involves an
+      identity or cloud resource.
   generic:
-    - Confirm whether the observed permission groups discovery activity matches expected administrative or application behaviour.
-    - Identify the host, account, or resource where the activity occurred and its business criticality.
-    - Check for related alerts before and after this activity to reconstruct the broader intrusion timeline.
+    - Confirm whether the observed permission groups discovery activity matches
+      expected administrative or application behaviour.
+    - Identify the host, account, or resource where the activity occurred and
+      its business criticality.
+    - Check for related alerts before and after this activity to reconstruct the
+      broader intrusion timeline.
+    - "Real detection reference: \"Probable AdFind Recon Tool Usage\" -- This
+      query identifies the host and account that executed AdFind, by hash and
+      filename, in addition to the flags commonly utilized by various threat
+      actors during the reconnaissance phase.'"
 evidence_to_collect:
   - Host or resource affected
   - Account or identity involved
@@ -48,7 +66,8 @@ response_actions:
     automation_safe: false
     approval_required: true
     tool: Defender for Endpoint / Entra ID
-    notes: Requires approval -- confirm malicious intent before isolating a host or disabling an account.
+    notes: Requires approval -- confirm malicious intent before isolating a host or
+      disabling an account.
   - name: Collect and preserve evidence
     category: Investigation
     risk: Low
@@ -58,14 +77,178 @@ response_actions:
     notes: Safe -- read-only evidence collection.
 queries:
   kql:
-    - name: Starting point for T1069
-      description: Generic starting query -- tune to the specific data source relevant to this technique.
+    - name: c63ae777-d5e0-4113-8c9a-c2c9d3d09fcd — Probable AdFind Recon Tool Usage
+      description: "This query identifies the host and account that executed AdFind,
+        by hash and filename, in addition to the flags commonly utilized by
+        various threat actors during the reconnaissance phase.' (Source:
+        Microsoft's official Azure-Sentinel Detections (MIT licensed), mapped
+        via sub-technique T1069.002.)"
       query: |-
-        DeviceEvents
-        | where TimeGenerated > ago(24h)
-        | where ActionType has "<tune to T1069>"
+        let args = dynamic(["objectcategory","domainlist","dcmodes","adinfo","trustdmp","computers_pwdnotreqd","Domain Admins", "objectcategory=person", "objectcategory=computer", "objectcategory=*","dclist"]);
+        let parentProcesses = dynamic(["pwsh.exe","powershell.exe","cmd.exe"]);
+        DeviceProcessEvents
+        //looks for execution from a shell
+        | where InitiatingProcessFileName in~ (parentProcesses)
+        // main filter
+        | where FileName =~ "AdFind.exe" or SHA256 == "c92c158d7c37fea795114fa6491fe5f145ad2f8c08776b18ae79db811e8e36a3"
+           // AdFind common Flags to check for from various threat actor TTPs
+            or ProcessCommandLine has_any (args)
+        | extend HostName = split(DeviceName, '.', 0)[0], DnsDomain = strcat_array(array_slice(split(DeviceName, '.'), 1, -1), '.'), FileHashAlgorithm = "SHA256"
+    - name: 9c4b1b9c-6462-41ce-8f2e-ce8c104331fc — OCI - Insecure metadata endpoint
+      description: "Detects insecure metadata endpoint.' (Source: Microsoft's official
+        Azure-Sentinel Detections (MIT licensed).)"
+      query: >-
+        OCILogs
+
+        | where data_request_headers_oci_original_url_s contains '/opc/v1' or
+        data_request_headers_oci_original_url_s contains '/openstack'
+
+        | where HttpStatusCode == 200
+
+        | extend IPCustomEntity = DstIpAddr
+    - name: 4a433846-4b05-4a27-99d7-92093feded79 — GCP IAM - Publicly exposed storage
+        bucket
+      description: "Detects possible misconfiguration for bucket policy making it
+        publicly available.' (Source: Microsoft's official Azure-Sentinel
+        Detections (MIT licensed).)"
+      query: >-
+        GCP_IAM
+
+        | where PayloadMethodname =~ 'google.iam.v1.IAMPolicy.SetIamPolicy'
+
+        | where ResourceType has 'bucket'
+
+        | extend members =
+        parse_json(todynamic(PayloadRequestPolicyBindings))[0]['members']
+
+        | extend action =
+        parse_json(todynamic(PayloadRequestPolicyBindings))[0]['action']
+
+        | where members in~ ('allUsers', 'allAuthenticatedUsers')
+
+        | where action =~ 'ADD'
+
+        | extend AccountName =
+        tostring(split(PayloadAuthenticationinfoPrincipalemail, "@")[0]),
+        AccountUPNSuffix =
+        tostring(split(PayloadAuthenticationinfoPrincipalemail, "@")[1])
   spl: []
-  esql: []
+  esql:
+    - name: 80aa6cca-b343-457b-877e-5877cd71a1f8 — Azure AD Graph Potential
+        Enumeration (ROADrecon)
+      description: "(ESQL) Detects an Azure AD Graph (graph.windows.net) burst from a
+        user-agent identifying as \"aiohttp\" (the default HTTP library used by
+        ROADrecon's \"gather\" command) where a single calling identity issues
+        many requests in a short window. ROADrecon walks every interesting
+        directory object type via aiohttp, producing a large volume of requests
+        from one user / source IP / UA triple... (Source: Elastic's official
+        detection-rules repository (Elastic License v2).)"
+      query: >-
+        from logs-azure.aadgraphactivitylogs-* metadata _id, _version, _index
+
+
+        | where data_stream.dataset == "azure.aadgraphactivitylogs"
+          and to_lower(user_agent.original) like "*aiohttp*"
+
+        | eval Esql.target_endpoints = case(
+            url.path like "*/eligibleRoleAssignments*", "eligibleRoleAssignments",
+            url.path like "*/roleAssignments*",         "roleAssignments",
+            url.path like "*/users*",                   "users",
+            url.path like "*/groups*",                  "groups",
+            url.path like "*/servicePrincipals*",       "servicePrincipals",
+            url.path like "*/applications*",            "applications",
+            url.path like "*/devices*",                 "devices",
+            url.path like "*/directoryRoles*",          "directoryRoles",
+            url.path like "*/roleDefinitions*",         "roleDefinitions",
+            url.path like "*/administrativeUnits*",     "administrativeUnits",
+            url.path like "*/contacts*",                "contacts",
+            url.path like "*/oauth2PermissionGrants*",  "oauth2PermissionGrants",
+            url.path like "*/authorizationPolicy*",     "authorizationPolicy",
+            url.path like "*/settings*",                "settings",
+            url.path like "*/policies*",                "policies",
+            url.path like "*/tenantDetails*",           "tenantDetails",
+            "other"
+          )
+        | where Esql.target_endpoints != "other"
+
+
+        | eval Esql.time_window = date_trunc(1 minutes, @timestamp)
+
+
+        | stats
+            Esql.request_count                = count(*),
+            Esql.distinct_endpoints           = count_distinct(Esql.target_endpoints),
+            Esql.api_versions                 = values(azure.aadgraphactivitylogs.properties.api_version),
+            Esql.app_ids                      = values(azure.aadgraphactivitylogs.properties.app_id),
+            Esql.user_agent                   = values(user_agent.original),
+            Esql.http_methods                 = values(http.request.method),
+            Esql.status_codes                 = values(http.response.status_code),
+            Esql.source_ips                   = values(source.ip),
+            Esql.source_asn_orgs              = values(source.`as`.organization.name),
+            Esql.source_countries             = values(source.geo.country_name),
+            Esql.actor_types                  = values(azure.aadgraphactivitylogs.properties.actor_type),
+            Esql.client_auth_methods          = values(azure.aadgraphactivitylogs.properties.client_auth_method),
+            Esql.session_ids                  = values(azure.aadgraphactivitylogs.properties.session_id),
+            Esql.sign_in_activity_ids         = values(azure.aadgraphactivitylogs.properties.sign_in_activity_id),
+            Esql.scopes                       = values(azure.aadgraphactivitylogs.properties.scopes),
+            Esql.first_seen                   = min(@timestamp),
+            Esql.last_seen                    = max(@timestamp)
+          by
+            user.id,
+            azure.tenant_id,
+            Esql.time_window
+
+        | where Esql.distinct_endpoints >= 5
+
+
+        | keep
+            user.id,
+            azure.tenant_id,
+            Esql.*
+    - name: 3aec394d-ed2a-4f3e-8ed3-4a2adea39f05 — Azure AD Graph Access with
+        Suspicious User-Agent
+      description: "(ESQL) Identifies Azure AD Graph (graph.windows.net) requests
+        originating from user-agent strings associated with offensive tooling,
+        scripting libraries, or generic HTTP clients. First-party Microsoft
+        components calling AAD Graph identify with specific user agents such as
+        \"Microsoft Azure Graph Client Library\", \"Microsoft ADO.NET Data
+        Services\", or \"Microsoft.OData.Client\"... (Source: Elastic's official
+        detection-rules repository (Elastic License v2).)"
+      query: |-
+        from logs-azure.aadgraphactivitylogs-* metadata _id, _version, _index
+
+        | where data_stream.dataset == "azure.aadgraphactivitylogs"
+            and azure.aadgraphactivitylogs.properties.actor_type == "User"
+            and user_agent.original is not null
+        | eval Esql.ua_lower = to_lower(user_agent.original)
+        | where Esql.ua_lower like "*fasthttp*"
+            or Esql.ua_lower like "*aiohttp*"
+            or Esql.ua_lower like "*hound*"
+            or Esql.ua_lower like "*aadinternals*"
+            or Esql.ua_lower like "*go-http-client*"
+            or Esql.ua_lower like "python*"
+            or Esql.ua_lower like "*curl/*"
+            or Esql.ua_lower like "*okhttp*"
+            or Esql.ua_lower like "*axios*"
+            or Esql.ua_lower like "*node-fetch*"
+            or Esql.ua_lower like "*go-resty*"
+            or Esql.ua_lower like "*bav2ropc*"
+            or Esql.ua_lower like "*undici*"
+        | keep
+            _id,
+            _version,
+            _index,
+            @timestamp,
+            user.id,
+            source.ip,
+            source.as.organization.name,
+            user_agent.original,
+            azure.aadgraphactivitylogs.properties.app_id,
+            azure.aadgraphactivitylogs.properties.api_version,
+            url.path,
+            http.response.status_code,
+            azure.tenant_id,
+            Esql.ua_lower
 automation:
   safe:
     - Add recommendation as Sentinel incident comment.
@@ -75,8 +258,10 @@ automation:
     - Contain or disable the affected host/account.
     - Any change to production configuration.
 escalation_criteria:
-  - Permission Groups Discovery activity observed on a privileged account or critical system.
-  - Activity follows or precedes other suspicious behaviour in the same investigation.
+  - Permission Groups Discovery activity observed on a privileged account or
+    critical system.
+  - Activity follows or precedes other suspicious behaviour in the same
+    investigation.
   - Automated triage cannot confidently rule out malicious intent.
 false_positive_considerations:
   - Legitimate administrative or maintenance activity matching this pattern.

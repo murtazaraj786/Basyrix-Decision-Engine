@@ -12,21 +12,21 @@ platforms:
   - SaaS
 summary: >
   Adversaries may target a mailbox to collect sensitive information — via
-  mailbox forwarding rules, delegate access, or direct API/IMAP access —
-  often after an initial account compromise, to support further targeting
-  or data theft.
+  mailbox forwarding rules, delegate access, or direct API/IMAP access — often
+  after an initial account compromise, to support further targeting or data
+  theft.
 soc_recommendation: >
   Any new mailbox forwarding rule, delegate grant, or bulk mailbox export
   activity following a suspicious sign-in should be treated as likely
-  post-compromise collection, particularly when forwarding targets an
-  external or unfamiliar address.
+  post-compromise collection, particularly when forwarding targets an external
+  or unfamiliar address.
 d3fend_mappings:
   - id: D3-FA
     name: File Analysis
     relationship: detect
     practical_action: >
-      Review inbox rules, forwarding configuration, and any exported
-      mailbox content for signs of bulk collection.
+      Review inbox rules, forwarding configuration, and any exported mailbox
+      content for signs of bulk collection.
     tooling:
       - Exchange Online
       - Defender for Office 365
@@ -40,20 +40,29 @@ d3fend_mappings:
   - id: D3-ER
     name: Email Removal
     relationship: evict
-    practical_action: Remove the forwarding rule and any exfiltrated-mail artifacts once confirmed malicious.
+    practical_action: Remove the forwarding rule and any exfiltrated-mail artifacts
+      once confirmed malicious.
     tooling:
       - Microsoft Graph
       - Exchange Online
 investigation_steps:
   microsoft:
-    - Review mailbox inbox rules for forwarding, redirect, or delete-on-arrival rules.
+    - Review mailbox inbox rules for forwarding, redirect, or delete-on-arrival
+      rules.
     - Check mailbox delegate and "send as"/"send on behalf" permission grants.
-    - Review Exchange admin audit log for mailbox export or eDiscovery search activity.
-    - Correlate with sign-in logs for the mailbox owner around the time the rule was created.
+    - Review Exchange admin audit log for mailbox export or eDiscovery search
+      activity.
+    - Correlate with sign-in logs for the mailbox owner around the time the rule
+      was created.
   generic:
     - Identify the exact rule, delegate, or export mechanism in use.
-    - Determine the destination (external address, another mailbox) of any forwarded/exported mail.
-    - Check how long the rule/delegate access has existed and how much mail has already been exposed.
+    - Determine the destination (external address, another mailbox) of any
+      forwarded/exported mail.
+    - Check how long the rule/delegate access has existed and how much mail has
+      already been exposed.
+    - 'Real detection reference: "Mailbox Forwarding Rule to External Domain" --
+      Flags creation of inbox rules or mailbox-level forwarding that redirects
+      mail to an external domain.'
 evidence_to_collect:
   - Mailbox owner
   - Rule/delegate configuration details
@@ -81,27 +90,223 @@ response_actions:
     automation_safe: false
     approval_required: true
     tool: N/A
-    notes: Requires approval — coordinate with legal/communications depending on data sensitivity.
+    notes: Requires approval — coordinate with legal/communications depending on
+      data sensitivity.
 queries:
   kql:
-    - name: Mailbox rule creation events
-      description: Review recently created inbox rules.
-      query: |
+    - name: GEN-CO-003 — Mailbox Forwarding Rule to External Domain
+      description: "Flags creation of inbox rules or mailbox-level forwarding that
+        redirects mail to an external domain. (Source: Bell Integration baseline
+        detection library, mapped via sub-technique T1114.003.)"
+      query: >-
+        let lookback = 1d;
+
+        let InternalDomains = dynamic(["contoso.com"]); // update with tenant
+        accepted domains
+
         OfficeActivity
-        | where TimeGenerated > ago(7d)
-        | where Operation == "New-InboxRule"
-        | project TimeGenerated, UserId, Parameters
+
+        | where TimeGenerated >= ago(lookback)
+
+        | where OfficeWorkload =~ "Exchange"
+
+        | where Operation in~ ("New-InboxRule", "Set-InboxRule", "Set-Mailbox")
+
+        | extend ForwardTo = tostring(parse_json(tostring(Parameters))[0])
+
+        | where Operation in~ ("New-InboxRule", "Set-InboxRule")
+            or (Operation =~ "Set-Mailbox" and Parameters has "ForwardingSmtpAddress")
+        | extend RuleParameters = tostring(Parameters)
+
+        | where RuleParameters has_any ("ForwardTo", "ForwardAsAttachmentTo",
+        "RedirectTo", "ForwardingSmtpAddress")
+
+        | where not(RuleParameters has_any (InternalDomains))
+
+        | project
+            TimeGenerated,
+            UserId,
+            Operation,
+            RuleParameters,
+            ClientIP
+        | extend timestamp = TimeGenerated, AccountCustomEntity = UserId
+
+        | order by TimeGenerated desc
+    - name: GEN-IM-016 — Financial Theft - BEC With Forwarding Rule
+      description: "Correlates payment-lure email with suspicious forwarding/redirect
+        rules, keeping this distinct from IM-011's payment-detail-change surge
+        detector. (Source: Bell Integration baseline detection library, mapped
+        via sub-technique T1114.003.)"
+      query: >-
+        let lookback = 1h;
+
+        let paymentKeywords = dynamic(["wire transfer", "urgent payment", "bank
+        details", "swift", "iban", "payment today", "invoice update", "change of
+        bank", "new account details"]);
+
+        let suspiciousEmails =
+            EmailEvents
+            | where TimeGenerated >= ago(lookback)
+            | where Subject has_any (paymentKeywords) or EmailBody has_any (paymentKeywords)
+            | where SenderFromDomain !endswith ".internal"
+            | project NetworkMessageId, EmailTime = TimeGenerated, SenderFromAddress, SenderFromDomain, RecipientEmailAddress, Subject;
+        let suspiciousForwarding =
+            OfficeActivity
+            | where TimeGenerated >= ago(lookback)
+            | where Operation in~ ("New-InboxRule", "Set-InboxRule", "Set-Mailbox")
+            | where Parameters has_any ("ForwardTo", "ForwardingSmtpAddress", "RedirectTo", "DeliverToMailboxAndForward")
+            | project RuleTime = TimeGenerated, UserId = tolower(UserId), Operation, Parameters;
+        suspiciousEmails
+
+        | extend RecipientKey = tolower(RecipientEmailAddress)
+
+        | join kind=inner suspiciousForwarding on $left.RecipientKey ==
+        $right.UserId
+
+        | where RuleTime between (EmailTime - 60m .. EmailTime + 60m)
+
+        | project
+            TimeGenerated = coalesce(RuleTime, EmailTime),
+            EmailTime,
+            RuleTime,
+            SenderFromAddress,
+            SenderFromDomain,
+            RecipientEmailAddress,
+            Subject,
+            Operation,
+            Parameters,
+            NetworkMessageId
+        | extend timestamp = TimeGenerated,
+                 AccountCustomEntity = RecipientEmailAddress
+        | order by TimeGenerated desc
+    - name: 30206b45-75d2-4c6a-87c5-f0861c1f2870 — CYFIRMA - Attack Surface -
+        Configuration High Rule
+      description: "This alert is generated when CYFIRMA detects a critical
+        misconfiguration in a public-facing asset or service. Such
+        misconfigurations may include exposed admin interfaces, default
+        credentials, open directory listings, or insecure protocols, which
+        significantly increase the attack surface.\" (Source: Microsoft's
+        official Azure-Sentinel Detections (MIT licensed).)"
+      query: >-
+        // High Severity - Attack Surface - Misconfiguration Detected
+
+        let timeFrame = 5m;
+
+        CyfirmaASConfigurationAlerts_CL
+
+        | where severity == 'Critical' and TimeGenerated between (ago(timeFrame)
+        .. now())
+
+        | extend
+            Description=description,
+            FirstSeen=first_seen,
+            LastSeen=last_seen,
+            RiskScore=risk_score,
+            Domain=sub_domain,
+            TopDomain=top_domain,
+            NetworkIP=ip,
+            AlertUID=alert_uid,
+            UID=uid,
+            Softwares=software,
+            WebAppFirewall=web_app_firewall,
+            ClickJackingDefence=click_jacking_defence,
+            ContentSecurityPolicy=content_security_policy,
+            CookieXssProtection=cookie_xss_protection,
+            DataInjectionDefence=data_injection_defence,
+            DomainStatus=domain_status,
+            MissingEPPCodes=missing_epp_codes,
+            SecureCookie=secure_cookie,
+            SetCookieHttpsOnly=set_cookie_https_only,
+            XFrameOptions=x_frame_options,
+            X_XssProtection=x_xss_protection,
+            ProviderName='CYFIRMA',
+            ProductName='DeCYFIR/DeTCT'
+        | project
+            TimeGenerated,
+            Description,
+            Domain,
+            TopDomain,
+            RiskScore,
+            FirstSeen,
+            LastSeen,
+            NetworkIP,
+            AlertUID,
+            UID,
+            Softwares,
+            WebAppFirewall,
+            ClickJackingDefence,
+            ContentSecurityPolicy,
+            CookieXssProtection,
+            DataInjectionDefence,
+            DomainStatus,
+            MissingEPPCodes,
+            SecureCookie,
+            SetCookieHttpsOnly,
+            XFrameOptions,
+            X_XssProtection,
+            ProviderName,
+            ProductName
   spl:
     - name: Mailbox forwarding rule changes
       description: Review mailbox rule creation events in Splunk.
       query: |
         index=o365 operation="New-InboxRule" earliest=-7d
   esql:
-    - name: Mailbox rule events
-      description: Review inbox rule creation events in Elastic.
-      query: |
-        FROM logs-o365*
-        | WHERE event.action == "New-InboxRule"
+    - name: ec8efb0c-604d-42fa-ac46-ed1cfbc38f78 — M365 Exchange Inbox Forwarding Rule
+        Created
+      description: "(EQL) Identifies when a new Inbox forwarding rule is created in
+        Microsoft 365. Inbox rules process messages in the Inbox based on
+        conditions and take actions. In this case, the rules will forward the
+        emails to a defined address. Attackers can abuse Inbox Rules to
+        intercept and exfiltrate email data without making organization-wide
+        configuration changes or having the corresponding privileges. (Source:
+        Elastic's official detection-rules repository (Elastic License v2).)"
+      query: >-
+        web where
+            event.provider == "Exchange" and
+            event.action in (
+                "New-InboxRule",
+                "Set-InboxRule",
+                "Set-Mailbox",
+                "Set-TransportRule",
+                "New-TransportRule"
+            ) and event.outcome == "success" and
+            (
+                (?o365.audit.Parameters.ForwardTo != null and not endsWith~(?o365.audit.Parameters.ForwardTo, user.domain)) or
+                (?o365.audit.Parameters.ForwardAsAttachmentTo != null and not endsWith~(?o365.audit.Parameters.ForwardAsAttachmentTo, user.domain)) or
+                (?o365.audit.Parameters.ForwardingAddress != null and not endsWith~(?o365.audit.Parameters.ForwardingAddress, user.domain)) or
+                (?o365.audit.Parameters.ForwardingSmtpAddress != null and not endsWith~(?o365.audit.Parameters.ForwardingSmtpAddress, user.domain)) or
+                (?o365.audit.Parameters.RedirectTo != null and not endsWith~(?o365.audit.Parameters.RedirectTo, user.domain)) or
+                (?o365.audit.Parameters.RedirectToRecipients != null and not endsWith~(?o365.audit.Parameters.RedirectToRecipients, user.domain)) or
+                (?o365.audit.Parameters.RedirectMessageTo != null and not endsWith~(?o365.audit.Parameters.RedirectMessageTo, user.domain)) or
+                (?o365.audit.Parameters.BlindCopyTo != null and not endsWith~(?o365.audit.Parameters.BlindCopyTo, user.domain))
+            )
+    - name: 1dee0500-4aeb-44ca-b24b-4a285d7b6ba1 — Suspicious Inter-Process
+        Communication via Outlook
+      description: "(EQL) Detects Inter-Process Communication with Outlook via
+        Component Object Model from an unusual process. Adversaries may target
+        user email to collect sensitive information or send email on their
+        behalf via API. (Source: Elastic's official detection-rules repository
+        (Elastic License v2).)"
+      query: >-
+        sequence with maxspan=1m
+
+        [process where host.os.type == "windows" and event.action == "start" and
+          (
+            process.name : (
+              "rundll32.exe", "mshta.exe", "powershell.exe", "pwsh.exe",
+              "cmd.exe", "regsvr32.exe", "cscript.exe", "wscript.exe"
+            ) or
+            (
+              (process.code_signature.trusted == false or process.code_signature.exists == false) and
+              (process.Ext.relative_file_creation_time <= 500 or process.Ext.relative_file_name_modify_time <= 500)
+            )
+          )
+        ] by process.entity_id
+
+        [process where host.os.type == "windows" and event.action == "start" and
+        process.name : "OUTLOOK.EXE" and
+          process.Ext.effective_parent.name != null] by process.Ext.effective_parent.entity_id
 automation:
   safe:
     - Add recommendation as Sentinel incident comment.
