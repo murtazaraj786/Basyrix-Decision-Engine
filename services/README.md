@@ -8,7 +8,7 @@ no shared runtime or shared audit database between them:
 
 | Service | Engine | D1 database | Seeded content |
 |---|---|---|---|
-| `secops-api/` | SecOps | `basyrix-secops` | `governance.identity.auto_isolate_v2` policy, `wf-001` |
+| `secops-api/` | SecOps | `basyrix-secops` | 4 policies / 4 workflows: `wf-001` OIDC token reuse → isolate, `wf-002` brute-force → lock account, `wf-003` phishing → quarantine, `wf-004` ransomware → isolate endpoint (added 2026-07-23) |
 | `dataops-api/` | DataOps | `basyrix-dataops` | `governance.data.residency_enforce_v1` policy, `wf-002` |
 | `govops-api/` | GovernanceOps | `basyrix-govops` | `governance.policy_change_approval` policy, `wf-003` |
 | `aiops-api/` | AI Ops | `basyrix-aiops` | empty scaffold -- no content defined yet |
@@ -100,12 +100,16 @@ next touched, not as a separate cleanup pass.
 
 ## Not yet done
 
-- `spec/00-master-architecture.md`, `spec/01-fabric-backbone.md`, and
-  `policy/policy-as-code.md` still describe "one DSL, one gate, one audit
-  trail, shared across all five engines." That positioning is now stale --
-  it describes the pre-split monolith, not this layout. They need a rewrite
-  pass to match the fully-independent model before external readers hit the
-  contradiction.
-- CI/deploy automation for these five Workers -- none exists yet. Each has a
-  `package.json` with a `deploy` script (`wrangler deploy`) runnable locally,
-  but nothing in `.github/workflows/` runs it yet.
+- `spec/00-master-architecture.md` and `spec/01-fabric-backbone.md` now carry
+  a "Parked" banner (2026-07-23) rather than a rewrite -- the cross-engine
+  Fabric positioning is on hold while the focus is Hyper-Automation + the
+  SecOps engine, not being maintained as current. `policy/policy-as-code.md`
+  still describes the schema each engine's gate actually uses and is
+  unaffected.
+- CI/deploy automation for the seven Workers now exists:
+  `.github/workflows/deploy-workers.yml` runs `wrangler deploy` per service
+  on every push touching `services/*-api/**`.
+- `dataops-api`, `govops-api` still have their original single seed
+  workflow/policy each; `aiops-api` and `finops-api` remain empty scaffolds.
+  `secops-api` is the one being actively built out (4 policies / 4 workflows
+  as of 2026-07-23) since it's the current priority alongside Hyper-Automation.
