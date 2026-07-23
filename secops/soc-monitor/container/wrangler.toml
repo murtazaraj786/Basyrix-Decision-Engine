@@ -1,0 +1,38 @@
+name = "basyrix-soc-monitor"
+main = "src/index.ts"
+compatibility_date = "2025-04-01"
+
+# Requires the Workers Paid plan (Containers billing, $5/mo base, then per-10ms
+# active-runtime usage). If this account is still on the Free plan, `wrangler
+# deploy` will fail with a clear billing error rather than partially deploying.
+
+# image_build_context = ".." makes the build context secops/soc-monitor/ (one
+# level above this file), matching what backend/Dockerfile's COPY paths
+# already expect (COPY backend/requirements.txt, COPY backend) -- the same
+# context infrastructure/docker/fullstack.compose.yml uses via `context: ../..`.
+[[containers]]
+class_name = "SocMonitorContainer"
+image = "../backend/Dockerfile"
+image_build_context = ".."
+max_instances = 1
+instance_type = "basic"
+
+[[durable_objects.bindings]]
+class_name = "SocMonitorContainer"
+name = "SOC_MONITOR"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["SocMonitorContainer"]
+
+# Secrets (set via `wrangler secret put <NAME>`, not committed here):
+#   TORQ_INGEST_API_KEY   — must match services/secops-api's SOC_MONITOR_INGEST_API_KEY exactly;
+#                            this is the shared key both sides of the bridge authenticate with.
+#
+# No SOC_STORE_BACKEND / DATABASE_URL is set -- the backend defaults to its
+# in-memory store (see backend/app/services/store.py's create_store_from_env).
+# That means data resets whenever this container instance restarts or
+# redeploys. Fine for now (this is a telemetry sink for secops-api runs, not
+# yet a system of record); revisit with a real persistence backend
+# (SqlStore against D1/Hyperdrive, or an R2-backed volume) before this holds
+# anything that needs to survive a restart.

@@ -13,6 +13,8 @@ on:
       - 'services/finops-api/**'
       - 'services/council-api/**'
       - 'services/automations-api/**'
+      - 'secops/soc-monitor/container/**'
+      - 'secops/soc-monitor/backend/**'
       - '.github/workflows/deploy-workers.yml'
   workflow_dispatch: {}
 
@@ -37,4 +39,25 @@ jobs:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           workingDirectory: services/${{ matrix.service }}
+          command: deploy
+
+  deploy-soc-monitor:
+    name: Deploy secops/soc-monitor as a Container
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Install dependencies
+        working-directory: secops/soc-monitor/container
+        run: npm ci
+      # Containers builds the image from ../backend/Dockerfile via Docker, which ubuntu-latest
+      # runners have preinstalled and running -- no separate setup-docker step needed.
+      - name: Deploy
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: secops/soc-monitor/container
           command: deploy

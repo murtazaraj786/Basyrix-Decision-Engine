@@ -155,6 +155,15 @@ Notes:
 - Backend scheduler is disabled by default in this compose setup to avoid failed import loops before a MISP API key is configured.
 - To enable scheduler imports/sync in containers, set `MISP_API_KEY` and `SOC_MISP_SCHEDULER_ENABLED=true` in the backend service environment.
 
+## Cloud Deployment (added 2026-07-23)
+
+The backend (only — not the frontend, MISP, or the sandbox stack) deploys to
+Cloudflare as a [Container](https://developers.cloudflare.com/containers/),
+giving `services/secops-api`'s workflow-result bridge a real endpoint to push
+to. See `container/README.md` for the full setup (secrets, storage caveats —
+it's in-memory only, not durable — and CI wiring). Requires the Workers Paid
+plan; the frontend and MISP are separate, not-yet-decided deployment targets.
+
 ## Initial Endpoints
 
 - `GET /health`
