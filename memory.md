@@ -834,3 +834,17 @@ here was shipping the feature the user was waiting on, not compounding that
 with an unverified major-version jump in the same pass. `npm audit` flags a
 moderate esbuild/vite dev-server-only advisory, irrelevant to the built
 static output that's actually deployed.
+
+**Correction (2026-07-23, later same day):** the "confirmed live and
+correct" `https://soc-monitor-asf.pages.dev` claim above was wrong for the
+*current* deploy, and had been silently stale for at least one prior push
+too. Direct curl comparison during the TI-feeds/logo work found
+`soc-monitor-asf.pages.dev` (no suffix) serves an old, no-longer-updating
+build, while the project's real live `*.pages.dev` subdomain -- the one
+that actually reflects every new deploy -- is
+`https://soc-monitor-asf-1r2.pages.dev` (a further Cloudflare auto-suffix
+on top of the project *name* `soc-monitor-asf`, which is a separate field
+from its public subdomain). The CI job's `--project-name=soc-monitor-asf`
+is still correct as-is -- that's the project name, not the subdomain, and
+no workflow change was needed. Use `soc-monitor-asf-1r2.pages.dev` for the
+live dashboard going forward; see `secops/soc-monitor/README.md`.

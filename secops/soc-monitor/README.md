@@ -189,12 +189,19 @@ narrative, neither of which was ever actually wired up. The
 `/integrations/sandbox/*` stub returns an honest "not configured" response
 so that tab shows a clean disabled state instead of a stale or broken one.
 
-Live at **`https://soc-monitor-asf.pages.dev`** — not `soc-monitor.pages.dev`;
-that plain name was already globally taken by an unrelated site, so
-Cloudflare auto-suffixed ours. The CI job (`deploy-soc-monitor-frontend` in
-`deploy-cloudflare.yml`) targets `soc-monitor-asf` explicitly for this
-reason — don't "fix" it back to `soc-monitor`, that would silently spawn a
-new, different project on the next deploy instead of updating this one.
+Live at **`https://soc-monitor-asf-1r2.pages.dev`**. The Cloudflare *project*
+is named `soc-monitor-asf` (not `soc-monitor` -- that plain name was already
+globally taken by an unrelated site, so Cloudflare auto-suffixed it), but the
+project's public `*.pages.dev` subdomain is a further-suffixed
+`soc-monitor-asf-1r2` -- confirmed by curling both domains directly:
+`soc-monitor-asf.pages.dev` (no `-1r2`) serves stale content from an early
+deploy and does not update on new pushes; `soc-monitor-asf-1r2.pages.dev` is
+the one that actually tracks every deploy. The CI job
+(`deploy-soc-monitor-frontend` in `deploy-cloudflare.yml`) targets the
+project name `soc-monitor-asf` explicitly (that's what `--project-name`
+takes, not the subdomain) — don't "fix" it back to `soc-monitor`, that would
+silently spawn a new, different project instead of updating this one. When
+sharing or linking the dashboard, use `soc-monitor-asf-1r2.pages.dev`.
 
 ## Initial Endpoints
 
