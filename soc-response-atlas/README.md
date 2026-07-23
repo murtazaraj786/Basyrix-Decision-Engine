@@ -98,13 +98,15 @@ curl http://localhost:4321/api/recommendations/T1078.json
 
 This is a plain static site — no Worker, no service binding, no D1.
 
-1. Create a new Cloudflare Pages project pointed at this repo.
-2. Build command: `npm run build` (run from `soc-response-atlas/`)
-3. Build output directory: `dist`
-4. Root directory (in the Pages project settings): `soc-response-atlas`
-5. No environment variables or secrets are required.
+Deployed automatically by `.github/workflows/deploy-cloudflare.yml` (job
+`deploy-soc-response-atlas`) on every push to `main` or
+`claude/basyrix-platform-dev-bt0kmz` that touches `soc-response-atlas/**`: it
+runs `npm ci && npm run build`, creates the `soc-response-atlas` Pages
+project if it doesn't exist yet, then `wrangler pages deploy dist`. Uses the
+same `CLOUDFLARE_API_TOKEN`/`CLOUDFLARE_ACCOUNT_ID` repo secrets as the other
+three Pages projects in this repo — no new secrets needed.
 
-If deploying via `wrangler`:
+To deploy manually instead:
 
 ```bash
 npm run build

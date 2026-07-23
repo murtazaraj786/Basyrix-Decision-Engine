@@ -9,6 +9,7 @@ on:
       - 'app/**'
       - 'appv0/**'
       - 'website/**'
+      - 'soc-response-atlas/**'
       - '.github/workflows/deploy-cloudflare.yml'
   workflow_dispatch: {}
 
@@ -68,3 +69,31 @@ jobs:
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           workingDirectory: website
           command: pages deploy . --project-name=basyrix-marketing
+
+  deploy-soc-response-atlas:
+    name: Deploy soc-response-atlas/ -> soc-response-atlas
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install and build
+        working-directory: soc-response-atlas
+        run: |
+          npm ci
+          npm run build
+      - name: Ensure Pages project exists
+        run: |
+          curl -s -X POST \
+            "https://api.cloudflare.com/client/v4/accounts/${{ secrets.CLOUDFLARE_ACCOUNT_ID }}/pages/projects" \
+            -H "Authorization: Bearer ${{ secrets.CLOUDFLARE_API_TOKEN }}" \
+            -H "Content-Type: application/json" \
+            --data '{"name":"soc-response-atlas","production_branch":"main"}' || true
+      - name: Deploy
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: soc-response-atlas
+          command: pages deploy dist --project-name=soc-response-atlas
