@@ -27,9 +27,11 @@ jobs:
         service: [secops-api, dataops-api, govops-api, aiops-api, finops-api, council-api, automations-api]
     steps:
       - uses: actions/checkout@v4
+      # All seven services now pin wrangler ^4.114.0 (bumped from ^3.90.0), which requires
+      # Node >=22 -- see the deploy-soc-monitor job below for what happens on Node 20.
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
       - name: Install dependencies
         working-directory: services/${{ matrix.service }}
         run: npm ci

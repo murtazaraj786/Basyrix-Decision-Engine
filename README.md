@@ -10,14 +10,6 @@ DataOps/FinOps) is parked for now — see the note at the top of
 `spec/00-master-architecture.md` — until there's a real engine + app + APIs
 behind it, not just a canvas demo.
 
-Polyglot starter monorepo for decision-engine services.
-
-## Services
-
-- `services/node-api`: Node.js + TypeScript (Express)
-- `services/python-api`: Python (FastAPI)
-- `services/dotnet-api`: .NET 8 Minimal API
-
 ## Structure
 
 ```
@@ -73,36 +65,15 @@ Deploy the app with `npx wrangler pages deploy app --project-name=basyrix-decisi
 
 ## Quick Start
 
-### Node API
-
 ```bash
-cd services/node-api
+cd services/secops-api   # or dataops-api / govops-api / aiops-api / finops-api / council-api / automations-api
 npm install
 npm run dev
 ```
 
-### Python API
-
-```bash
-cd services/python-api
-python -m venv .venv
-.venv\Scripts\activate
-pip install -r requirements.txt
-uvicorn app.main:app --reload --port 8001
-```
-
-### .NET API
-
-```bash
-cd services/dotnet-api/Basyrix.DecisionEngine.Api
-dotnet run --urls http://localhost:8002
-```
-
 ## Tests
 
-- Node: `npm test` in `services/node-api`
-- Python: `pytest` in `services/python-api`
-- .NET: `dotnet test` in `services/dotnet-api`
+`npm test` (vitest) in each `services/*-api` directory, and `npm test` (Playwright) in `app/`. See `.github/workflows/ci.yml` for the full matrix.
 
 ## Core model
 
@@ -136,10 +107,10 @@ Both UIs are Basyrix-themed (dark palette: `--bg:#0A0C10`, `--cyan:#00D9FF`, `--
 - `app/automation.html` — Hyper-Automation designer, compiles + runs real workflows against the live `secops-api` Worker
 - `app/council.html` — Basyrix Council, live multi-model deliberation against `council-api`
 - `app/fabric.html` — parked Decision Engine Canvas, in-memory only, no backend (see spec note)
-- `services/secops-api/` — the real SecOps engine: DSL compiler, fail-closed policy gate, D1 audit trail. Currently thin on content (1 policy, 1 workflow) — being built out next
-- `secops/sandbox/` — SOC triage workbench, pluggable sandbox engine registry, Azure CAPE infra
-- `secops/soc-monitor/` — FastAPI threat intel backend, React 7-tab SOC dashboard, 2D/3D globe
+- `services/secops-api/` — the real SecOps engine: DSL compiler, fail-closed policy gate, D1 audit trail, 4 policies / 4 workflows (OIDC reuse, brute-force, phishing, ransomware)
+- `secops/sandbox/` — SOC triage workbench, pluggable sandbox engine registry, Azure CAPE infra (parked, future work)
+- `secops/soc-monitor/` — FastAPI threat intel backend (backend deploys as a Cloudflare Container, see `secops/soc-monitor/container/`), React 7-tab SOC dashboard, 2D/3D globe. `secops-api` pushes real workflow results to it (`soc-monitor-bridge.ts`) — results-out only so far, see `memory.md`.
 
-Not yet built: adapter auth handshake for external connectors (Power Automate / n8n / Tines), multi-tenant policy inheritance, live bridge wiring from SOC Monitor indicators into the SecOps engine's gate.
+Not yet built: adapter auth handshake for external connectors (Power Automate / n8n / Tines), multi-tenant policy inheritance, tenant/correlation IDs on the SOC Monitor bridge, indicators feeding back into the SecOps engine's gate.
 
 See `spec/00-master-architecture.md` for the full build-status table.

@@ -630,3 +630,78 @@ describes -- no tenant ID on the payload, no correlation ID linking a run
 back to the finding/indicator that triggered it, and nothing feeds SOC
 Monitor's indicators/findings into secops-api's trigger_event context yet.
 Noted as still-open in that doc rather than checked off.
+
+## SOC Monitor Container deploy is blocked on token permissions (2026-07-23)
+
+User chose Cloudflare Containers (over Docker Compose self-hosted / Azure App
+Service / staying dormant) as the deploy target for secops/soc-monitor's
+backend. Built secops/soc-monitor/container/ (wrangler.toml with
+[[containers]], a Container-subclass Worker). CI (deploy-workers.yml's
+deploy-soc-monitor job) now builds and exports the Docker image successfully
+-- confirmed in logs, pip install completes, image named and exported -- but
+the final `wrangler deploy` push to registry.cloudflare.com fails with a bare
+`Unauthorized`. The CLOUDFLARE_API_TOKEN secret works fine for all 7 plain
+Worker deploys, so it's valid but almost certainly predates Cloudflare
+Containers and lacks the registry-push permission scope. **Needs the account
+owner to add the Containers permission to the token via the dashboard (or
+mint a new one) and confirm the account is on the Workers Paid plan** --
+no tool in any assistant session can do this. Everything on the code side is
+already correct and tested; this is purely an account/token permission gap.
+
+## Dependency modernization + junk removal (2026-07-23)
+
+User: "lets update to latest versions please" -> "use latest tooling and
+versions on all the dependencies please" -> "yes update everything needed in
+the repo" -> "strip out any junk or redundant tooling and dependencies".
+
+**Removed as junk:** `services/node-api`, `services/python-api`,
+`services/dotnet-api` -- each was a pure `/health`-endpoint stub (Express /
+FastAPI / .NET Minimal API, one route, one test) from before the real
+`services/*-api` DSL engines existed, with zero connection to the actual
+product. Deleted the directories, their 3 jobs in `ci.yml`, and root README
+references. **`services/legacy-monolith-api` was deliberately NOT touched**
+-- that's the recovered real production Worker source, genuinely valuable,
+not junk.
+
+**Bumped to latest, verified with typecheck + full test suite after each:**
+- All 7 `services/*-api`: `wrangler` ^3.90.0 -> ^4.114.0, `@cloudflare/
+  workers-types` ^4 -> ^5.20250101.0, `vitest` ^2.1.0 -> ^4.1.0, `hono`
+  ^4.6.0 -> ^4.12.0, `typescript` ^5.6.0 -> ^5.9.0. All 381 tests across the
+  7 services still pass (60+50+50+50+73+76+22).
+- `secops/soc-monitor/container/`: `@cloudflare/containers` was pinned
+  `^0.0.13` (a semver quirk on 0.0.x -- that caret only allowed patch bumps,
+  so it never moved past the version first installed) -> bumped to
+  `^0.3.7`, the real latest. `wrangler`/`workers-types`/`typescript` aligned
+  with the other packages. Typecheck and `wrangler deploy --dry-run` both
+  still pass unchanged.
+- `app/`: `@playwright/test` ^1.48.0 -> ^1.61.0. All 17 Playwright tests
+  still pass against the sandbox's pre-installed Chromium.
+- `soc-response-atlas/`: bumped `astro` ^4.16.0 -> ^5.18.2 (one major, not
+  jumping straight to the true latest 7.1.3 -- see below), `@astrojs/
+  tailwind` ^5.1.2 -> ^6.0.2 (the version that actually supports Astro 5),
+  `zod` ^3.23.8 -> ^3.25.76, `yaml`/`@astrojs/check`/`@types/node`/
+  `autoprefixer`/`tailwindcss`/`tsx` to their latest same-major patch.
+  Verified: `npm run build:api` (222 packs), `astro build` (225 pages,
+  content spot-checked present), `astro check` (0 errors/warnings).
+  **Deliberately did not jump Astro all the way to 7.1.3**: `npm audit`
+  flagged real high-severity CVEs only fully fixed there (XSS variants,
+  SSRF, dev-server file read), but `@astrojs/tailwind` has no release
+  compatible with Astro 6/7 yet (peer dep caps at `^5.0.0`) -- jumping would
+  break the Tailwind integration outright. Checked the actual exposure:
+  `astro.config.mjs` uses `output: "static"` with no SSR adapter, no
+  middleware, no content collections, no server islands, so most of the
+  remaining CVEs (server islands, middleware bypass, SSR host-header SSRF)
+  don't apply to what's actually deployed -- the dev-server-only issues
+  matter locally, not on the live static Pages deploy. To fully close this
+  out later: drop `@astrojs/tailwind` for Tailwind v4's native Vite plugin,
+  then Astro 7. Left as an explicit next step, not silently ignored.
+- CI: `deploy-workers.yml`'s matrix job and `ci.yml`'s `engine-services`/
+  `app-frontend` jobs bumped to Node 22 (wrangler 4.x requires it -- Node 20
+  made `wrangler-action` fall back to installing its own incompatible
+  wrangler 3.x). `deploy-cloudflare.yml`'s soc-response-atlas job stays on
+  Node 20 -- Astro 5 itself supports Node 20.3.0+, no forcing function to
+  bump it too.
+- Typescript was deliberately kept on the 5.x line everywhere (latest 5.9,
+  not jumping to the real latest major 7.x) -- unverified across this many
+  packages in one pass, separate risk from the wrangler/wrangler-types/vitest
+  bumps that were actually needed to unblock Containers.
