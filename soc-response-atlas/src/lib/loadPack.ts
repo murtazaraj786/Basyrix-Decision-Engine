@@ -20,3 +20,24 @@ export async function loadRecommendationPack(techniqueId: string): Promise<Recom
 export async function loadConfluenceMarkdown(techniqueId: string): Promise<string> {
   return readFile(join(API_DIR, "confluence", `${techniqueId}.md`), "utf8");
 }
+
+export interface MatrixTechnique {
+  technique_id: string;
+  name: string;
+  status: "grey" | "amber" | "purple";
+  priority: "low" | "medium" | "high" | null;
+  has_recommendation: boolean;
+  has_kql: boolean;
+  has_confluence: boolean;
+}
+
+export interface MatrixTactic {
+  id: string;
+  name: string;
+  techniques: MatrixTechnique[];
+}
+
+export async function loadMatrix(): Promise<MatrixTactic[]> {
+  const raw = await readFile(join(API_DIR, "matrix-enterprise.json"), "utf8");
+  return (JSON.parse(raw) as { tactics: MatrixTactic[] }).tactics;
+}

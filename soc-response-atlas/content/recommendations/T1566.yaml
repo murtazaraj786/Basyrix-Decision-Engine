@@ -1,0 +1,156 @@
+technique_id: T1566
+name: Phishing
+priority: high
+status: complete
+version: "0.1.0"
+last_reviewed: "2026-07-23"
+generated_by: "SOC Response Atlas by Basyrix"
+tactics:
+  - Initial Access
+platforms:
+  - Office 365
+  - SaaS
+  - Windows
+  - Linux
+  - macOS
+summary: >
+  Adversaries may send phishing messages — spearphishing links, attachments,
+  or service-based lures — to gain initial access via credential harvesting,
+  malicious attachments, or social engineering.
+soc_recommendation: >
+  Treat a reported or detected phishing message as a potential initial
+  access event, not just a spam nuisance. Confirm whether the message was
+  opened, links clicked, attachments executed, or credentials entered, and
+  scope to every recipient of the same campaign.
+d3fend_mappings:
+  - id: D3-EA
+    name: Email Analysis
+    relationship: detects
+    practical_action: >
+      Analyze sender reputation, SPF/DKIM/DMARC results, and message
+      content for known phishing indicators.
+    tooling:
+      - Defender for Office 365
+      - Sentinel
+  - id: D3-UA
+    name: URL Analysis
+    relationship: detects
+    practical_action: Detonate and analyze embedded URLs for credential-harvesting or malware delivery.
+    tooling:
+      - Defender for Office 365 Safe Links
+  - id: D3-ST
+    name: Session Termination
+    relationship: contains
+    practical_action: Revoke sessions and tokens for any recipient who entered credentials.
+    tooling:
+      - Microsoft Graph
+      - Entra ID
+  - id: D3-MFA
+    name: Multi-factor Authentication
+    relationship: contains
+    practical_action: Confirm MFA is enforced to blunt any harvested credential's usefulness.
+    tooling:
+      - Entra ID Conditional Access
+investigation_steps:
+  microsoft:
+    - Review the message in Defender for Office 365 Explorer — sender, headers, SPF/DKIM/DMARC.
+    - Check Safe Links/Safe Attachments verdicts for the message.
+    - Identify every recipient of the same campaign (Threat Explorer campaign view).
+    - Check sign-in logs for any recipient shortly after the message was delivered.
+    - Review mailbox rules and OAuth grants for recipients who may have entered credentials.
+  generic:
+    - Confirm the message was actually delivered and opened, and by whom.
+    - Determine whether a link was clicked or an attachment executed.
+    - Check for credential entry on any resulting landing page.
+    - Identify whether any endpoint activity followed (process execution, network connections).
+evidence_to_collect:
+  - Sender address and display name
+  - Message headers (SPF/DKIM/DMARC results)
+  - Recipient list
+  - URLs and attachment hashes
+  - Click/detonation verdicts
+  - Any subsequent sign-in or endpoint activity
+response_actions:
+  - name: Purge the message from all mailboxes
+    category: Containment
+    risk: Low
+    automation_safe: true
+    approval_required: false
+    tool: Defender for Office 365
+    notes: Safe once confirmed malicious; use campaign view to scope all copies.
+  - name: Revoke sessions for recipients who entered credentials
+    category: Containment
+    risk: Low
+    automation_safe: true
+    approval_required: false
+    tool: Microsoft Graph
+    notes: Do this immediately for any confirmed credential entry.
+  - name: Reset password for affected recipients
+    category: Containment
+    risk: Medium
+    automation_safe: false
+    approval_required: true
+    tool: Entra ID
+    notes: Requires approval — coordinate with the affected user.
+  - name: Block sender domain/URL tenant-wide
+    category: Eradication
+    risk: Low
+    automation_safe: true
+    approval_required: false
+    tool: Defender for Office 365
+    notes: Safe for confirmed-malicious infrastructure.
+queries:
+  kql:
+    - name: Sign-ins shortly after phishing delivery
+      description: Correlate sign-in activity with message delivery time for recipients.
+      query: |
+        SigninLogs
+        | where UserPrincipalName in ("<recipient1>", "<recipient2>")
+        | where TimeGenerated between (datetime(<delivery_time>) .. datetime(<delivery_time_plus_1h>))
+  spl:
+    - name: Post-phishing endpoint activity
+      description: Review endpoint activity for recipients shortly after delivery.
+      query: |
+        index=endpoint user IN ("<recipient1>", "<recipient2>") earliest=<delivery_time>
+  esql:
+    - name: Recipient sign-in correlation
+      description: Review sign-in events for phishing recipients.
+      query: |
+        FROM logs-auth*
+        | WHERE user.name IN ("<recipient1>", "<recipient2>")
+automation:
+  safe:
+    - Add recommendation as Sentinel incident comment.
+    - Purge confirmed-malicious message from all mailboxes.
+    - Block confirmed-malicious sender domain/URL.
+    - Create ServiceNow SecOps task.
+  approval_required:
+    - Reset password for affected recipients.
+    - Disable account for a recipient who entered credentials.
+escalation_criteria:
+  - Executive, finance, or privileged account among recipients.
+  - Credentials were entered on a harvesting page.
+  - Attachment was executed and produced endpoint activity.
+  - Campaign reached a large number of recipients.
+  - OAuth consent grant followed the message.
+false_positive_considerations:
+  - Legitimate marketing or newsletter flagged by aggressive content filters.
+  - Internal phishing simulation/awareness training campaign.
+  - Known partner domain with weak SPF/DKIM configuration.
+confluence:
+  title: T1566 - Phishing Response Guidance
+  labels:
+    - mitre
+    - attack
+    - d3fend
+    - secops
+    - basyrix
+  sections:
+    - summary
+    - d3fend_mappings
+    - investigation_steps
+    - response_actions
+    - queries
+    - automation
+    - escalation_criteria
+    - false_positive_considerations

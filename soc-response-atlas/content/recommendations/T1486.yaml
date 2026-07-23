@@ -1,0 +1,152 @@
+technique_id: T1486
+name: Data Encrypted for Impact
+priority: high
+status: complete
+version: "0.1.0"
+last_reviewed: "2026-07-23"
+generated_by: "SOC Response Atlas by Basyrix"
+tactics:
+  - Impact
+platforms:
+  - Windows
+  - Linux
+  - macOS
+summary: >
+  Adversaries may encrypt data on target systems or across a network to
+  interrupt availability — the defining behavior of ransomware — typically
+  as the final stage of an intrusion, after credential access, discovery,
+  and often defense evasion (backup deletion, EDR tampering) have occurred.
+soc_recommendation: >
+  Treat mass file modification/renaming with unfamiliar extensions, rapid
+  volume shadow copy deletion, or ransom note creation as an active,
+  time-critical incident requiring immediate isolation — this stage is
+  usually the visible end of a much longer intrusion, so also scope
+  backward for the initial access and lateral movement that preceded it.
+d3fend_mappings:
+  - id: D3-FA
+    name: File Analysis
+    relationship: detects
+    practical_action: >
+      Detect mass file rename/modification patterns and ransom note file
+      creation across shares and endpoints.
+    tooling:
+      - Defender for Endpoint
+  - id: D3-BDI
+    name: Backup
+    relationship: contains
+    practical_action: >
+      Maintain offline/immutable backups and detect/prevent volume shadow
+      copy or backup deletion attempts.
+    tooling:
+      - Defender for Endpoint
+      - Backup platform
+  - id: D3-NTA
+    name: Network Traffic Analysis
+    relationship: detects
+    practical_action: Detect rapid SMB write activity consistent with network-wide encryption spread.
+    tooling:
+      - Sentinel
+      - Defender for Endpoint
+investigation_steps:
+  microsoft:
+    - Isolate affected hosts immediately in Defender for Endpoint to stop spread.
+    - Review for volume shadow copy deletion (vssadmin, wmic shadowcopy delete) preceding encryption.
+    - Identify patient zero and the initial access vector using the Defender for Endpoint timeline.
+    - Check for EDR tampering or security tool disabling immediately before encryption began.
+    - Identify what backups remain intact and offline/immutable.
+  generic:
+    - Determine the scope — how many hosts and shares are affected.
+    - Identify the ransomware family/behavior pattern if possible from the ransom note or extension.
+    - Reconstruct the intrusion timeline backward from encryption to initial access.
+    - Confirm whether data was exfiltrated before encryption (double extortion).
+evidence_to_collect:
+  - List of affected hosts and shares
+  - Ransom note content and file extension used
+  - Timestamp of first encryption event
+  - Backup deletion/tampering events
+  - Evidence of preceding exfiltration
+response_actions:
+  - name: Isolate all affected and at-risk hosts
+    category: Containment
+    risk: Low
+    automation_safe: true
+    approval_required: false
+    tool: Defender for Endpoint
+    notes: Safe and urgent — isolate immediately, this is a time-critical containment action.
+  - name: Disable network shares tenant/fleet-wide
+    category: Containment
+    risk: High
+    automation_safe: false
+    approval_required: true
+    tool: Group Policy / Firewall
+    notes: High business impact — requires approval, but may be necessary to stop spread.
+  - name: Restore from offline/immutable backup
+    category: Recovery
+    risk: Medium
+    automation_safe: false
+    approval_required: true
+    tool: Backup platform
+    notes: Requires approval and validation that the restore point predates compromise.
+  - name: Full credential rotation across the environment
+    category: Eradication
+    risk: High
+    automation_safe: false
+    approval_required: true
+    tool: Active Directory / Entra ID
+    notes: Assume broad credential exposure once ransomware has executed; coordinate a full rotation.
+queries:
+  kql:
+    - name: Volume shadow copy deletion
+      description: Detect shadow copy deletion commands preceding encryption.
+      query: |
+        DeviceProcessEvents
+        | where TimeGenerated > ago(24h)
+        | where ProcessCommandLine has_any ("vssadmin delete shadows", "wmic shadowcopy delete", "wbadmin delete catalog")
+  spl:
+    - name: Mass file rename/encryption activity
+      description: Detect high-volume file modification events in Splunk.
+      query: |
+        index=endpoint earliest=-24h
+        | stats count by host, file_extension
+        | where count > 1000
+  esql:
+    - name: Shadow copy deletion events
+      description: Review shadow copy deletion commands in Elastic.
+      query: |
+        FROM logs-endpoint*
+        | WHERE process.command_line LIKE "%vssadmin delete shadows%"
+automation:
+  safe:
+    - Add recommendation as Sentinel incident comment.
+    - Isolate an affected host immediately.
+    - Create ServiceNow SecOps task with P1 priority.
+  approval_required:
+    - Disable network shares tenant/fleet-wide.
+    - Restore from backup.
+    - Full credential rotation.
+escalation_criteria:
+  - Any confirmed encryption activity — always escalate immediately.
+  - Backup infrastructure itself appears targeted or deleted.
+  - Evidence of data exfiltration preceding encryption.
+  - Domain controllers or critical infrastructure affected.
+false_positive_considerations:
+  - Legitimate full-disk encryption deployment (BitLocker rollout) misidentified as ransomware.
+  - Authorized backup software performing shadow copy management.
+  - Approved penetration test simulating ransomware behavior.
+confluence:
+  title: T1486 - Data Encrypted for Impact Response Guidance
+  labels:
+    - mitre
+    - attack
+    - d3fend
+    - secops
+    - basyrix
+  sections:
+    - summary
+    - d3fend_mappings
+    - investigation_steps
+    - response_actions
+    - queries
+    - automation
+    - escalation_criteria
+    - false_positive_considerations

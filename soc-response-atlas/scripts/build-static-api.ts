@@ -6,7 +6,31 @@ import { recommendationPackSchema, type RecommendationPack } from "../schemas/re
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const CONTENT_DIR = join(ROOT, "content/recommendations");
+const ATTACK_LITE_PATH = join(ROOT, "content/attack/enterprise-attack-lite.json");
 const API_DIR = join(ROOT, "public/api");
+
+interface AttackLiteTechnique {
+  id: string;
+  name: string;
+}
+
+interface AttackLiteTactic {
+  id: string;
+  name: string;
+  techniques: AttackLiteTechnique[];
+}
+
+interface AttackLite {
+  tactics: AttackLiteTactic[];
+}
+
+type Status = "grey" | "amber" | "purple";
+
+function statusFor(pack: RecommendationPack | undefined): Status {
+  if (!pack) return "grey";
+  if (pack.status === "draft") return "amber";
+  return "purple";
+}
 
 function toTitleCase(s: string): string {
   return s.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
@@ -72,6 +96,7 @@ async function main() {
   }
 
   const indexEntries: Array<{ technique_id: string; name: string; priority: string; status: string; tactics: string[] }> = [];
+  const packsByTechnique = new Map<string, RecommendationPack>();
 
   for (const file of files) {
     const raw = await readFile(join(CONTENT_DIR, file), "utf8");
@@ -83,6 +108,7 @@ async function main() {
       process.exit(1);
     }
     const pack = result.data;
+    packsByTechnique.set(pack.technique_id, pack);
 
     await writeFile(
       join(API_DIR, "techniques", `${pack.technique_id}.json`),
@@ -142,7 +168,66 @@ async function main() {
     JSON.stringify({ generated_by: "SOC Response Atlas by Basyrix", techniques: indexEntries }, null, 2)
   );
 
-  console.log(`Done. ${indexEntries.length} technique(s) built.`);
+  const attackLiteRaw = await readFile(ATTACK_LITE_PATH, "utf8");
+  const attackLite = JSON.parse(attackLiteRaw) as AttackLite;
+
+  const techniqueTactics = new Map<string, Set<string>>();
+  for (const tactic of attackLite.tactics) {
+    for (const technique of tactic.techniques) {
+      const set = techniqueTactics.get(technique.id) ?? new Set<string>();
+      set.add(tactic.name);
+      techniqueTactics.set(technique.id, set);
+    }
+  }
+
+  const matrix = {
+    generated_by: "SOC Response Atlas by Basyrix",
+    tactics: attackLite.tactics.map((tactic) => ({
+      id: tactic.id,
+      name: tactic.name,
+      techniques: tactic.techniques.map((technique) => {
+        const pack = packsByTechnique.get(technique.id);
+        return {
+          technique_id: technique.id,
+          name: pack?.name ?? technique.name,
+          status: statusFor(pack),
+          priority: pack?.priority ?? null,
+          has_recommendation: Boolean(pack),
+          has_kql: Boolean(pack && pack.queries.kql.length > 0),
+          has_confluence: Boolean(pack && pack.status === "complete"),
+        };
+      }),
+    })),
+  };
+  await writeFile(join(API_DIR, "matrix-enterprise.json"), JSON.stringify(matrix, null, 2));
+  console.log(`Built matrix-enterprise.json (${attackLite.tactics.length} tactics)`);
+
+  const searchIndex = Array.from(techniqueTactics.entries()).map(([techniqueId, tactics]) => {
+    const pack = packsByTechnique.get(techniqueId);
+    const fallbackName = attackLite.tactics
+      .flatMap((t) => t.techniques)
+      .find((t) => t.id === techniqueId)?.name;
+    const keywords = pack
+      ? [
+          ...pack.platforms,
+          ...pack.d3fend_mappings.flatMap((m) => [m.name, ...m.tooling]),
+          ...pack.queries.kql.map(() => "kql"),
+          ...pack.queries.spl.map(() => "spl"),
+          ...pack.queries.esql.map(() => "esql"),
+        ]
+      : [];
+    return {
+      technique_id: techniqueId,
+      name: pack?.name ?? fallbackName ?? techniqueId,
+      tactics: Array.from(tactics),
+      has_recommendation: Boolean(pack),
+      keywords: Array.from(new Set(keywords)),
+    };
+  });
+  await writeFile(join(API_DIR, "search-index.json"), JSON.stringify(searchIndex, null, 2));
+  console.log(`Built search-index.json (${searchIndex.length} techniques)`);
+
+  console.log(`Done. ${indexEntries.length} recommendation pack(s), ${searchIndex.length} technique(s) in the matrix.`);
 }
 
 main().catch((err) => {

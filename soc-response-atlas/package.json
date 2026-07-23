@@ -13,12 +13,14 @@
   },
   "dependencies": {
     "astro": "^4.16.0",
+    "minisearch": "^7.2.0",
     "yaml": "^2.6.0",
     "zod": "^3.23.8"
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.4",
     "@astrojs/tailwind": "^5.1.2",
+    "@types/node": "^20.16.5",
     "autoprefixer": "^10.4.20",
     "tailwindcss": "^3.4.14",
     "tsx": "^4.19.1",

@@ -1,0 +1,61 @@
+---
+import Base from "../layouts/Base.astro";
+---
+
+<Base title="Docs" description="How the SOC Response Atlas static API works.">
+  <h1 class="font-display text-3xl font-semibold text-slate-50">Docs</h1>
+  <p class="mt-3 max-w-2xl text-slate-300">
+    SOC Response Atlas has no backend and no database. Every technique's data is generated at build
+    time from a YAML source pack into plain static JSON and Markdown files under <code class="text-cyan">/api</code>.
+    The frontend calls the exact same files an external caller can <code class="text-cyan">curl</code> directly.
+  </p>
+
+  <section class="mt-10">
+    <h2 class="font-display text-xl font-semibold text-slate-100">Available files, per technique</h2>
+    <ul class="mt-3 space-y-1 font-mono text-sm text-cyan/90">
+      <li>/api/index.json — list of every technique with a recommendation pack</li>
+      <li>/api/matrix-enterprise.json — the full 14-tactic ATT&CK matrix with coverage status</li>
+      <li>/api/search-index.json — flattened technique list used to power client-side search</li>
+      <li>/api/techniques/&lcub;id&rcub;.json — technique metadata (name, tactics, platforms, summary)</li>
+      <li>/api/recommendations/&lcub;id&rcub;.json — the full SOC response pack</li>
+      <li>/api/d3fend/&lcub;id&rcub;.json — D3FEND defensive mappings only</li>
+      <li>/api/mappings/&lcub;id&rcub;.json — ATT&CK → D3FEND → SOC action mapping table</li>
+      <li>/api/confluence/&lcub;id&rcub;.md — Confluence-ready runbook Markdown</li>
+    </ul>
+  </section>
+
+  <section class="mt-10">
+    <h2 class="font-display text-xl font-semibold text-slate-100">Example</h2>
+    <pre class="mt-3 overflow-x-auto rounded-md bg-panel/60 p-4 text-xs text-slate-300"><code>curl https://atlas.basyrix.com/api/recommendations/T1078.json
+curl https://atlas.basyrix.com/api/confluence/T1078.md</code></pre>
+  </section>
+
+  <section class="mt-10">
+    <h2 class="font-display text-xl font-semibold text-slate-100">Using the Confluence export</h2>
+    <p class="mt-2 max-w-2xl text-sm text-slate-400">
+      Each technique's Confluence Export tab has Copy / View / Download buttons for the generated Markdown.
+      Paste it into a Confluence page — headings, tables, and the KQL code block carry over cleanly. Basyrix
+      Pro will later push and update the page directly via the Confluence API instead of copy/paste.
+    </p>
+  </section>
+
+  <section class="mt-10">
+    <h2 class="font-display text-xl font-semibold text-slate-100">What's covered right now</h2>
+    <p class="mt-2 max-w-2xl text-sm text-slate-400">
+      10 seed recommendation packs across the matrix's ~104 curated techniques: T1078, T1110, T1059, T1566,
+      T1098, T1114, T1562, T1003, T1021, T1486. Every other tile on the matrix is real ATT&CK metadata (id,
+      name, tactic) without a recommendation pack yet — shown grey rather than hidden, so the matrix's shape
+      is honest about coverage instead of only showing what's finished.
+    </p>
+  </section>
+
+  <section class="mt-10">
+    <h2 class="font-display text-xl font-semibold text-slate-100">Basyrix SecOps Platform (paid, later)</h2>
+    <p class="mt-2 max-w-2xl text-sm text-slate-400">
+      Live Sentinel/Defender XDR enrichment, direct Confluence push, ServiceNow ticket generation, Torq SOAR
+      workflow integration, MISP/Cyble threat intel, Fortra vulnerability context, tenant-aware private
+      recommendation packs, team workspaces, and response coverage dashboards. The free map here stays free —
+      the paid platform adds live context, automation, and scale on top of it.
+    </p>
+  </section>
+</Base>

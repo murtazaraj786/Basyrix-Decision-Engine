@@ -1,0 +1,184 @@
+technique_id: T1110
+name: Brute Force
+priority: high
+status: complete
+version: "0.1.0"
+last_reviewed: "2026-07-23"
+generated_by: "SOC Response Atlas by Basyrix"
+tactics:
+  - Credential Access
+platforms:
+  - Windows
+  - Linux
+  - macOS
+  - Azure AD
+  - Office 365
+  - SaaS
+summary: >
+  Adversaries may use brute force techniques — password guessing, cracking,
+  spraying across many accounts, or credential stuffing from breached
+  credential lists — to gain access to accounts, particularly where lockout
+  policies are lenient, MFA is not enforced, or legacy authentication
+  protocols are still reachable.
+soc_recommendation: >
+  Correlate authentication failure volume and pattern (single account /
+  many sources vs. many accounts / single or few sources) with any
+  subsequent successful sign-in. Treat a success that follows a brute
+  force or spray pattern as likely compromise until proven otherwise,
+  regardless of whether the account itself looks privileged.
+d3fend_mappings:
+  - id: D3-AEA
+    name: Authentication Event Analysis
+    relationship: detects
+    practical_action: >
+      Review failed sign-in bursts, password spray patterns across many
+      accounts from a small set of sources, and any success immediately
+      following a failure streak.
+    tooling:
+      - Sentinel
+      - Entra ID
+      - Defender XDR
+  - id: D3-SPP
+    name: Strong Password Policy
+    relationship: contains
+    practical_action: >
+      Confirm lockout thresholds, smart lockout, and banned-password lists
+      are enforced; tighten where legacy or service accounts are exempt.
+    tooling:
+      - Entra ID
+      - Group Policy
+  - id: D3-MFA
+    name: Multi-factor Authentication
+    relationship: contains
+    practical_action: >
+      Confirm MFA is enforced for the affected account and that legacy
+      authentication protocols (which bypass MFA) are blocked.
+    tooling:
+      - Entra ID Conditional Access
+  - id: D3-ST
+    name: Session Termination
+    relationship: contains
+    practical_action: Revoke sessions and refresh tokens if a spray attempt succeeded.
+    tooling:
+      - Microsoft Graph
+      - Entra ID
+investigation_steps:
+  microsoft:
+    - Review Entra ID SigninLogs for the affected account(s) and source IPs over the last 24-48 hours.
+    - Check Identity Protection risky sign-ins and risky users for spray/brute-force risk detections.
+    - Review whether legacy authentication (IMAP/POP/SMTP AUTH) was used to bypass MFA.
+    - Check Conditional Access sign-in diagnostics for any policy that was not applied or was misconfigured.
+    - Confirm smart lockout / custom lockout thresholds are active for the tenant.
+  generic:
+    - Count failed authentication attempts per account and per source over a rolling window.
+    - Identify whether the pattern is single-account/many-source (brute force) or many-account/few-source (spray).
+    - Check whether any attempt succeeded and, if so, what happened immediately after.
+    - Review whether the source IP or ASN is associated with known scanning/attack infrastructure.
+evidence_to_collect:
+  - Target username(s)
+  - Source IP(s) and ASN
+  - Authentication protocol used
+  - Failure count and time window
+  - Any successful sign-in following failures
+  - MFA challenge result, if any
+  - User agent / client app
+response_actions:
+  - name: Block source IP at the edge or Conditional Access
+    category: Containment
+    risk: Low
+    automation_safe: true
+    approval_required: false
+    tool: Entra ID Conditional Access
+    notes: Safe for clearly malicious external ranges; check for shared corporate egress/VPN IPs first.
+  - name: Revoke sessions for the targeted account
+    category: Containment
+    risk: Low
+    automation_safe: true
+    approval_required: false
+    tool: Microsoft Graph
+    notes: Do this whenever a spray/brute-force attempt against the account succeeded.
+  - name: Force password reset
+    category: Containment
+    risk: Medium
+    automation_safe: false
+    approval_required: true
+    tool: Entra ID
+    notes: Requires approval — disrupts the legitimate user, only do this once compromise is likely.
+  - name: Tenant-wide legacy authentication block
+    category: Eradication
+    risk: High
+    automation_safe: false
+    approval_required: true
+    tool: Entra ID Conditional Access
+    notes: High blast radius change — validate no dependent line-of-business apps still require legacy auth.
+queries:
+  kql:
+    - name: Password spray pattern
+      description: Many accounts, few sources, high failure count.
+      query: |
+        SigninLogs
+        | where TimeGenerated > ago(24h)
+        | where ResultType != "0"
+        | summarize FailureCount = count(), Accounts = dcount(UserPrincipalName) by IPAddress
+        | where Accounts > 10 and FailureCount > 50
+    - name: Brute force against a single account
+      description: One account, many failures, any source.
+      query: |
+        SigninLogs
+        | where TimeGenerated > ago(24h)
+        | where UserPrincipalName =~ "<user>"
+        | where ResultType != "0"
+        | summarize FailureCount = count() by IPAddress, bin(TimeGenerated, 1h)
+        | where FailureCount > 20
+  spl:
+    - name: Authentication failure volume by source
+      description: Review authentication failure volume in Splunk.
+      query: |
+        index=authentication action=failure earliest=-24h
+        | stats count by src_ip, user
+        | where count > 20
+  esql:
+    - name: Authentication failure volume
+      description: Review recent authentication failures in Elastic.
+      query: |
+        FROM logs-auth*
+        | WHERE event.outcome == "failure"
+        | STATS failures = COUNT(*) BY source.ip, user.name
+automation:
+  safe:
+    - Add recommendation as Sentinel incident comment.
+    - Create ServiceNow SecOps task.
+    - Run enrichment queries.
+    - Block known-malicious source IP on watchlist.
+  approval_required:
+    - Force password reset.
+    - Tenant-wide legacy authentication block.
+    - Disable account.
+escalation_criteria:
+  - A spray or brute-force attempt succeeded.
+  - Privileged or break-glass account targeted.
+  - Source IP associated with known threat infrastructure.
+  - Legacy authentication protocol was used to bypass MFA.
+  - Attempts continue after initial containment.
+false_positive_considerations:
+  - Misconfigured application repeatedly retrying with a stale credential.
+  - Shared corporate NAT/VPN egress IP producing high volume from one source.
+  - Scheduled password rotation causing transient failures across many systems.
+  - Security testing / red team activity.
+confluence:
+  title: T1110 - Brute Force Response Guidance
+  labels:
+    - mitre
+    - attack
+    - d3fend
+    - secops
+    - basyrix
+  sections:
+    - summary
+    - d3fend_mappings
+    - investigation_steps
+    - response_actions
+    - queries
+    - automation
+    - escalation_criteria
+    - false_positive_considerations

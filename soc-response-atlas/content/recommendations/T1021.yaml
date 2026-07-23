@@ -1,0 +1,141 @@
+technique_id: T1021
+name: Remote Services
+priority: medium
+status: complete
+version: "0.1.0"
+last_reviewed: "2026-07-23"
+generated_by: "SOC Response Atlas by Basyrix"
+tactics:
+  - Lateral Movement
+platforms:
+  - Windows
+  - Linux
+  - macOS
+summary: >
+  Adversaries may use valid accounts to log into remote services — RDP,
+  SSH, SMB/admin shares, WinRM, VNC — for lateral movement across an
+  environment using legitimate remote access functionality.
+soc_recommendation: >
+  Review any remote-service logon that is unusual for the source host,
+  destination host, account, or time — particularly an account
+  authenticating to a system it does not normally access, or a workstation
+  connecting directly to another workstation rather than through
+  expected jump hosts.
+d3fend_mappings:
+  - id: D3-AEA
+    name: Authentication Event Analysis
+    relationship: detects
+    practical_action: >
+      Review remote logon events (RDP/SSH/WinRM/SMB) for unusual
+      source-destination-account combinations.
+    tooling:
+      - Defender for Endpoint
+      - Sentinel
+  - id: D3-NTA
+    name: Network Traffic Analysis
+    relationship: detects
+    practical_action: Detect unusual internal RDP/SSH/SMB traffic patterns indicating lateral movement.
+    tooling:
+      - Sentinel
+      - Defender for Endpoint
+  - id: D3-ST
+    name: Session Termination
+    relationship: contains
+    practical_action: Terminate the remote session and revoke the account's credentials/sessions if malicious.
+    tooling:
+      - Microsoft Graph
+      - Active Directory
+investigation_steps:
+  microsoft:
+    - Review Defender for Endpoint logon events (Type 3/10) for the account across source and destination hosts.
+    - Check whether the source host normally connects to the destination via this service.
+    - Review for use of admin shares (C$, ADMIN$) or WinRM immediately following the logon.
+    - Check whether the account used is a service account or has interactive logon restricted.
+    - Correlate with any preceding credential access or discovery activity on the source host.
+  generic:
+    - Identify the remote service used, source host, destination host, and account.
+    - Determine whether this source-destination-account combination is normal for this environment.
+    - Check for follow-on activity on the destination host after the connection.
+evidence_to_collect:
+  - Source and destination host
+  - Account used
+  - Remote service/protocol (RDP/SSH/SMB/WinRM/VNC)
+  - Logon timestamp and type
+  - Activity performed on the destination after logon
+response_actions:
+  - name: Terminate the remote session
+    category: Containment
+    risk: Low
+    automation_safe: true
+    approval_required: false
+    tool: Defender for Endpoint
+    notes: Safe once the session is confirmed unauthorized.
+  - name: Disable the account used
+    category: Containment
+    risk: Medium
+    automation_safe: false
+    approval_required: true
+    tool: Active Directory / Entra ID
+    notes: Requires approval — check business impact before disabling a shared/service account.
+  - name: Restrict remote service access (firewall/NLA/segmentation)
+    category: Eradication
+    risk: Medium
+    automation_safe: false
+    approval_required: true
+    tool: Firewall / Group Policy
+    notes: Broader control change — validate it does not break legitimate remote administration paths.
+queries:
+  kql:
+    - name: Unusual RDP/SSH logon pairs
+      description: Review remote logon events for unusual source-destination pairs.
+      query: |
+        DeviceLogonEvents
+        | where TimeGenerated > ago(24h)
+        | where LogonType in ("RemoteInteractive", "Network")
+        | project TimeGenerated, AccountName, DeviceName, RemoteIP, LogonType
+  spl:
+    - name: Lateral movement via remote services
+      description: Review remote logon events in Splunk.
+      query: |
+        index=endpoint logon_type IN ("rdp","ssh") earliest=-24h
+        | stats values(dest) by user, src
+  esql:
+    - name: Remote service logon events
+      description: Review remote logon events in Elastic.
+      query: |
+        FROM logs-endpoint*
+        | WHERE event.action == "logon" AND network.protocol IN ("rdp", "ssh", "smb")
+automation:
+  safe:
+    - Add recommendation as Sentinel incident comment.
+    - Terminate a confirmed-unauthorized remote session.
+    - Create ServiceNow SecOps task.
+  approval_required:
+    - Disable the account used.
+    - Apply a new firewall/segmentation restriction.
+escalation_criteria:
+  - Privileged account used for the remote logon.
+  - Destination host holds sensitive data or is a domain controller.
+  - Logon pattern matches known lateral-movement tooling (PsExec-style admin share usage).
+  - Activity followed recent credential access or discovery on the source host.
+false_positive_considerations:
+  - Legitimate IT administration via jump host or bastion.
+  - Approved remote support session.
+  - Scheduled configuration management tool (e.g., Ansible over SSH, DSC over WinRM).
+confluence:
+  title: T1021 - Remote Services Response Guidance
+  labels:
+    - mitre
+    - attack
+    - d3fend
+    - secops
+    - basyrix
+  sections:
+    - summary
+    - d3fend_mappings
+    - investigation_steps
+    - response_actions
+    - queries
+    - automation
+    - escalation_criteria
+    - false_positive_considerations

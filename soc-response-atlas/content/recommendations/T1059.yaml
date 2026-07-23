@@ -1,0 +1,150 @@
+technique_id: T1059
+name: Command and Scripting Interpreter
+priority: high
+status: complete
+version: "0.1.0"
+last_reviewed: "2026-07-23"
+generated_by: "SOC Response Atlas by Basyrix"
+tactics:
+  - Execution
+platforms:
+  - Windows
+  - Linux
+  - macOS
+summary: >
+  Adversaries may abuse command and script interpreters (PowerShell, cmd,
+  bash, Python, JavaScript/JScript, VBScript) to execute commands, scripts,
+  or binaries as part of initial execution, lateral movement, or
+  post-exploitation tooling.
+soc_recommendation: >
+  Treat unusual interpreter activity — especially PowerShell with encoded
+  or obfuscated arguments, spawned from an unexpected parent process, or
+  reaching out to the network — as probable execution of attacker tooling
+  rather than routine administration until the parent process, argument
+  content, and operator are validated.
+d3fend_mappings:
+  - id: D3-PSA
+    name: Process Spawn Analysis
+    relationship: detects
+    practical_action: >
+      Review parent-child process relationships for interpreters spawned
+      from unexpected parents (Office apps, browsers, scheduled tasks).
+    tooling:
+      - Defender for Endpoint
+      - Sysmon
+  - id: D3-SEA
+    name: Script Execution Analysis
+    relationship: detects
+    practical_action: >
+      Inspect PowerShell ScriptBlock logging for encoded commands,
+      obfuscation, and known offensive-tooling cmdlet patterns.
+    tooling:
+      - Defender for Endpoint
+      - Sentinel
+  - id: D3-SCF
+    name: System Call Filtering
+    relationship: contains
+    practical_action: >
+      Apply Constrained Language Mode / AppLocker / WDAC to restrict which
+      interpreters and scripts are allowed to run.
+    tooling:
+      - AppLocker
+      - WDAC
+investigation_steps:
+  microsoft:
+    - Review Defender for Endpoint process creation events for the interpreter and its parent process chain.
+    - Review PowerShell operational logs (ScriptBlock, Module) for encoded or obfuscated commands.
+    - Check whether the interpreter reached out to the network shortly after execution.
+    - Review whether the executing user/host normally runs this kind of script.
+    - Check for related alerts on the same host (persistence, credential access, discovery).
+  generic:
+    - Identify the interpreter, its arguments, and its parent process.
+    - Decode/deobfuscate any encoded command-line arguments.
+    - Determine whether the script or command matches known offensive tooling patterns.
+    - Check for follow-on network connections, file writes, or child processes.
+evidence_to_collect:
+  - Host and user
+  - Interpreter binary and full command line
+  - Parent process chain
+  - Decoded script content
+  - Network connections made during/after execution
+  - Files written or modified
+response_actions:
+  - name: Isolate the host
+    category: Containment
+    risk: Medium
+    automation_safe: false
+    approval_required: true
+    tool: Defender for Endpoint
+    notes: Use when execution is confirmed malicious and lateral spread is a risk.
+  - name: Kill the process tree
+    category: Containment
+    risk: Low
+    automation_safe: true
+    approval_required: false
+    tool: Defender for Endpoint
+    notes: Safe once the process is confirmed unwanted; capture forensic data first.
+  - name: Apply Constrained Language Mode / AppLocker rule
+    category: Eradication
+    risk: Medium
+    automation_safe: false
+    approval_required: true
+    tool: WDAC / AppLocker
+    notes: Broad control change — validate it does not break legitimate admin scripts first.
+queries:
+  kql:
+    - name: Suspicious PowerShell command line
+      description: Encoded or obfuscated PowerShell invocations.
+      query: |
+        DeviceProcessEvents
+        | where TimeGenerated > ago(24h)
+        | where FileName in~ ("powershell.exe","pwsh.exe")
+        | where ProcessCommandLine has_any ("-enc", "-EncodedCommand", "-nop", "-w hidden", "IEX")
+  spl:
+    - name: Encoded PowerShell execution
+      description: Search for encoded PowerShell command lines.
+      query: |
+        index=endpoint process_name=powershell.exe earliest=-24h
+        | search process_command_line="*-enc*" OR process_command_line="*EncodedCommand*"
+  esql:
+    - name: Suspicious interpreter execution
+      description: Review interpreter processes with suspicious arguments.
+      query: |
+        FROM logs-endpoint*
+        | WHERE process.name IN ("powershell.exe", "bash", "sh")
+        | WHERE process.command_line LIKE "%enc%"
+automation:
+  safe:
+    - Add recommendation as Sentinel incident comment.
+    - Kill an isolated malicious process on a non-critical host after triage.
+    - Run enrichment queries.
+  approval_required:
+    - Isolate the host.
+    - Apply a new AppLocker/WDAC restriction tenant- or fleet-wide.
+escalation_criteria:
+  - Encoded/obfuscated command line reaching out to an external host.
+  - Interpreter spawned from an unusual parent (Office app, browser, scheduled task).
+  - Activity on a server holding sensitive data or privileged access.
+  - Matches known offensive tooling signatures (C2 frameworks, credential dumping scripts).
+false_positive_considerations:
+  - Legitimate admin or DevOps automation using PowerShell/bash.
+  - Software deployment tools invoking scripted installers.
+  - Approved scheduled maintenance scripts.
+  - Security tooling itself (EDR agents, vulnerability scanners) using scripting for checks.
+confluence:
+  title: T1059 - Command and Scripting Interpreter Response Guidance
+  labels:
+    - mitre
+    - attack
+    - d3fend
+    - secops
+    - basyrix
+  sections:
+    - summary
+    - d3fend_mappings
+    - investigation_steps
+    - response_actions
+    - queries
+    - automation
+    - escalation_criteria
+    - false_positive_considerations

@@ -1,0 +1,137 @@
+technique_id: T1114
+name: Email Collection
+priority: medium
+status: complete
+version: "0.1.0"
+last_reviewed: "2026-07-23"
+generated_by: "SOC Response Atlas by Basyrix"
+tactics:
+  - Collection
+platforms:
+  - Office 365
+  - SaaS
+summary: >
+  Adversaries may target a mailbox to collect sensitive information — via
+  mailbox forwarding rules, delegate access, or direct API/IMAP access —
+  often after an initial account compromise, to support further targeting
+  or data theft.
+soc_recommendation: >
+  Any new mailbox forwarding rule, delegate grant, or bulk mailbox export
+  activity following a suspicious sign-in should be treated as likely
+  post-compromise collection, particularly when forwarding targets an
+  external or unfamiliar address.
+d3fend_mappings:
+  - id: D3-EA
+    name: Email Analysis
+    relationship: detects
+    practical_action: >
+      Review inbox rules, forwarding configuration, and delegate access
+      changes on the mailbox.
+    tooling:
+      - Exchange Online
+      - Defender for Office 365
+  - id: D3-OTA
+    name: Authorization Event Analysis
+    relationship: detects
+    practical_action: Review mailbox permission and delegate changes in AuditLogs.
+    tooling:
+      - Entra ID
+      - AuditLogs
+  - id: D3-ST
+    name: Session Termination
+    relationship: contains
+    practical_action: Revoke sessions and remove the forwarding rule/delegate once confirmed malicious.
+    tooling:
+      - Microsoft Graph
+investigation_steps:
+  microsoft:
+    - Review mailbox inbox rules for forwarding, redirect, or delete-on-arrival rules.
+    - Check mailbox delegate and "send as"/"send on behalf" permission grants.
+    - Review Exchange admin audit log for mailbox export or eDiscovery search activity.
+    - Correlate with sign-in logs for the mailbox owner around the time the rule was created.
+  generic:
+    - Identify the exact rule, delegate, or export mechanism in use.
+    - Determine the destination (external address, another mailbox) of any forwarded/exported mail.
+    - Check how long the rule/delegate access has existed and how much mail has already been exposed.
+evidence_to_collect:
+  - Mailbox owner
+  - Rule/delegate configuration details
+  - Forwarding/redirect destination address
+  - Creation timestamp and initiating identity
+  - Volume of mail affected
+response_actions:
+  - name: Remove the forwarding rule or delegate
+    category: Containment
+    risk: Low
+    automation_safe: true
+    approval_required: false
+    tool: Exchange Online / Microsoft Graph
+    notes: Safe once confirmed unauthorized.
+  - name: Revoke sessions for the mailbox owner
+    category: Containment
+    risk: Low
+    automation_safe: true
+    approval_required: false
+    tool: Microsoft Graph
+    notes: Do this alongside rule removal if the account itself is compromised.
+  - name: Notify affected external recipients of forwarded mail
+    category: Recovery
+    risk: Medium
+    automation_safe: false
+    approval_required: true
+    tool: N/A
+    notes: Requires approval — coordinate with legal/communications depending on data sensitivity.
+queries:
+  kql:
+    - name: Mailbox rule creation events
+      description: Review recently created inbox rules.
+      query: |
+        OfficeActivity
+        | where TimeGenerated > ago(7d)
+        | where Operation == "New-InboxRule"
+        | project TimeGenerated, UserId, Parameters
+  spl:
+    - name: Mailbox forwarding rule changes
+      description: Review mailbox rule creation events in Splunk.
+      query: |
+        index=o365 operation="New-InboxRule" earliest=-7d
+  esql:
+    - name: Mailbox rule events
+      description: Review inbox rule creation events in Elastic.
+      query: |
+        FROM logs-o365*
+        | WHERE event.action == "New-InboxRule"
+automation:
+  safe:
+    - Add recommendation as Sentinel incident comment.
+    - Remove a confirmed-malicious forwarding rule.
+    - Create ServiceNow SecOps task.
+  approval_required:
+    - Notify affected external recipients.
+    - Disable the mailbox owner's account.
+escalation_criteria:
+  - Forwarding destination is an external, unfamiliar domain.
+  - Executive or finance mailbox affected.
+  - Large volume of mail already exposed before detection.
+  - Rule created immediately after a suspicious sign-in.
+false_positive_considerations:
+  - User-created forwarding rule to a personal secondary account (with consent).
+  - Approved shared-mailbox delegate configuration.
+  - Legal hold / eDiscovery export performed by authorized compliance staff.
+confluence:
+  title: T1114 - Email Collection Response Guidance
+  labels:
+    - mitre
+    - attack
+    - d3fend
+    - secops
+    - basyrix
+  sections:
+    - summary
+    - d3fend_mappings
+    - investigation_steps
+    - response_actions
+    - queries
+    - automation
+    - escalation_criteria
+    - false_positive_considerations

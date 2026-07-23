@@ -1,0 +1,139 @@
+technique_id: T1098
+name: Account Manipulation
+priority: high
+status: complete
+version: "0.1.0"
+last_reviewed: "2026-07-23"
+generated_by: "SOC Response Atlas by Basyrix"
+tactics:
+  - Persistence
+platforms:
+  - Windows
+  - Azure AD
+  - Office 365
+  - SaaS
+summary: >
+  Adversaries may manipulate accounts — adding credentials, changing
+  permissions, adding delegates or forwarding rules, or modifying group
+  memberships — to maintain persistent access after an initial compromise.
+soc_recommendation: >
+  Any unexpected credential, permission, or delegation change on an account
+  should be treated as a potential persistence mechanism established after
+  compromise, especially when it grants broader access or a secondary path
+  back into the account.
+d3fend_mappings:
+  - id: D3-OTA
+    name: Authorization Event Analysis
+    relationship: detects
+    practical_action: >
+      Review role assignments, group membership changes, and OAuth app
+      consent grants for the account.
+    tooling:
+      - Entra ID
+      - AuditLogs
+  - id: D3-CR
+    name: Credential Rotation
+    relationship: contains
+    practical_action: Reset credentials and remove any added authentication methods.
+    tooling:
+      - Entra ID
+  - id: D3-ST
+    name: Session Termination
+    relationship: contains
+    practical_action: Revoke sessions and tokens after reverting the manipulation.
+    tooling:
+      - Microsoft Graph
+      - Entra ID
+investigation_steps:
+  microsoft:
+    - Review AuditLogs for role assignment, group membership, and app consent changes for the account.
+    - Check MFA/authentication method registration changes (added phone numbers, authenticator apps, FIDO keys).
+    - Review mailbox delegate and forwarding rule changes in Exchange.
+    - Check for newly created service principals or app registrations tied to the account.
+    - Correlate the change with the account's sign-in activity around the same time.
+  generic:
+    - Identify what changed (permission, credential, delegation, group membership) and who initiated it.
+    - Determine whether the change was authorized through a normal change process.
+    - Check whether the change grants broader or secondary access.
+evidence_to_collect:
+  - Account affected
+  - Type of change (credential/permission/delegation/group)
+  - Initiating identity
+  - Timestamp of change
+  - Before/after state of the modified attribute
+response_actions:
+  - name: Revert the unauthorized change
+    category: Eradication
+    risk: Low
+    automation_safe: false
+    approval_required: true
+    tool: Entra ID / Microsoft Graph
+    notes: Requires approval to avoid reverting a legitimate concurrent admin action.
+  - name: Revoke sessions and reset credentials
+    category: Containment
+    risk: Medium
+    automation_safe: false
+    approval_required: true
+    tool: Entra ID
+    notes: Do after confirming the manipulation is malicious.
+  - name: Remove added MFA method / app consent
+    category: Eradication
+    risk: Low
+    automation_safe: true
+    approval_required: false
+    tool: Entra ID
+    notes: Safe once the added method/grant is confirmed attacker-controlled.
+queries:
+  kql:
+    - name: Recent account/role/consent changes
+      description: Review audit log changes for the account.
+      query: |
+        AuditLogs
+        | where TimeGenerated > ago(24h)
+        | where TargetResources has "<user>"
+        | project TimeGenerated, OperationName, InitiatedBy, TargetResources
+  spl:
+    - name: Account modification events
+      description: Review account modification events in Splunk.
+      query: |
+        index=audit action="account_modified" user="<user>" earliest=-24h
+  esql:
+    - name: Account change events
+      description: Review account attribute changes in Elastic.
+      query: |
+        FROM logs-audit*
+        | WHERE event.action == "account-modified" AND user.target.name == "<user>"
+automation:
+  safe:
+    - Add recommendation as Sentinel incident comment.
+    - Remove a confirmed-malicious added MFA method or app consent grant.
+    - Create ServiceNow SecOps task.
+  approval_required:
+    - Revert a role/group membership change.
+    - Reset credentials.
+escalation_criteria:
+  - Change grants privileged or admin-level access.
+  - Change adds a new authentication method not recognized by the user.
+  - Mailbox forwarding rule added to an external address.
+  - Change was made outside the normal change management process.
+false_positive_considerations:
+  - Legitimate helpdesk-assisted MFA re-registration.
+  - Approved role change as part of onboarding/offboarding or a job change.
+  - Automated identity governance workflow (access reviews, lifecycle policies).
+confluence:
+  title: T1098 - Account Manipulation Response Guidance
+  labels:
+    - mitre
+    - attack
+    - d3fend
+    - secops
+    - basyrix
+  sections:
+    - summary
+    - d3fend_mappings
+    - investigation_steps
+    - response_actions
+    - queries
+    - automation
+    - escalation_criteria
+    - false_positive_considerations
