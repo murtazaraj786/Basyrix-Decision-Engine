@@ -64,16 +64,10 @@ d3fend_mappings:
       - Defender for Endpoint
 investigation_steps:
   microsoft:
-    - Check Defender for Endpoint for tamper protection alerts and antimalware
-      exclusion changes.
-    - Review Windows Security event log for log-clearing events (Event ID 1102,
-      104).
-    - Review AuditLogs for Conditional Access policy or tenant security setting
-      changes.
-    - Check for firewall rule changes permitting unexpected inbound/outbound
-      traffic.
-    - Confirm whether the change correlates with any other suspicious activity
-      on the same host/identity.
+    - "If PowerShell ran Set-MpPreference: trace back to what ran the PowerShell
+      (GEN-EX-001 pattern)"
+    - "If a registry modification by an unsigned process: the process is the
+      malware dropper"
   generic:
     - Identify exactly which control was disabled, weakened, or had logs cleared.
     - Determine who or what process made the change and from where.
@@ -91,29 +85,45 @@ evidence_to_collect:
   - Timestamp of change
   - Prior and current configuration state
 response_actions:
-  - name: Re-enable/restore the security control
-    category: Recovery
+  - name: Re-enable Defender real-time protection via MDE portal
+    category: Containment
     risk: Low
     automation_safe: false
     approval_required: true
-    tool: Defender for Endpoint / Entra ID
-    notes: Requires approval to confirm the restoration doesn't conflict with a
-      legitimate concurrent change.
-  - name: Isolate the host
+    tool: Defender for Endpoint
+  - name: "If malicious binary detected during the blind window: isolat"
     category: Containment
     risk: Medium
+    automation_safe: false
+    approval_required: true
+    tool: See investigation guide
+    notes: "If malicious binary detected during the blind window: isolate the device"
+  - name: Ensure Tamper Protection is enabled to prevent recurrence
+    category: Containment
+    risk: Low
+    automation_safe: false
+    approval_required: true
+    tool: See investigation guide
+  - name: Enable Tamper Protection on ALL customer endpoints via MDE p
+    category: Response
+    risk: Low
     automation_safe: false
     approval_required: true
     tool: Defender for Endpoint
-    notes: Use when tampering is confirmed malicious and active.
-  - name: Revoke the identity/service principal that made the change
-    category: Containment
+    notes: Enable Tamper Protection on ALL customer endpoints via MDE policy
+  - name: Review all processes run during the Defender-disabled window
+    category: Response
     risk: Medium
     automation_safe: false
     approval_required: true
-    tool: Entra ID
-    notes: Requires approval — confirm the identity itself is compromised, not just
-      misused once.
+    tool: See investigation guide
+  - name: Submit unknown hashes to Microsoft Defender Threat Intellige
+    category: Response
+    risk: Low
+    automation_safe: true
+    approval_required: false
+    tool: See investigation guide
+    notes: Submit unknown hashes to Microsoft Defender Threat Intelligence
 queries:
   kql:
     - name: GEN-DE-001 — Defender Sensor Disabled

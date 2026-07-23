@@ -1,7 +1,7 @@
 technique_id: T1571
 name: Non-Standard Port
-priority: high
-status: draft
+priority: medium
+status: complete
 version: 0.1.0
 last_reviewed: 2026-07-23
 generated_by: SOC Response Atlas by Basyrix
@@ -63,21 +63,25 @@ evidence_to_collect:
   - Related process, file, or network artifact
   - Any preceding or follow-on alerts
 response_actions:
-  - name: Contain the affected host or account
-    category: Containment
-    risk: Medium
-    automation_safe: false
-    approval_required: true
-    tool: Defender for Endpoint / Entra ID
-    notes: Requires approval -- confirm malicious intent before isolating a host or
-      disabling an account.
-  - name: Collect and preserve evidence
-    category: Investigation
+  - name: Submit destination IP to VirusTotal and Shodan
+    category: Response
     risk: Low
     automation_safe: true
     approval_required: false
+    tool: See investigation guide
+  - name: Block destination IP if confirmed malicious
+    category: Response
+    risk: Medium
+    automation_safe: false
+    approval_required: true
+    tool: See investigation guide
+  - name: Identify the process making the connection (MDE DeviceNetwor
+    category: Response
+    risk: Low
+    automation_safe: false
+    approval_required: true
     tool: Defender for Endpoint
-    notes: Safe -- read-only evidence collection.
+    notes: Identify the process making the connection (MDE DeviceNetworkEvents)
 queries:
   kql:
     - name: GEN-CC-005 — Communication on Non-Standard Port

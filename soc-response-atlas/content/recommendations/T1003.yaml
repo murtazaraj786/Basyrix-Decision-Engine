@@ -57,16 +57,18 @@ d3fend_mappings:
       - Active Directory
 investigation_steps:
   microsoft:
-    - Review Defender for Endpoint for LSASS memory access alerts and the
-      accessing process.
-    - Check for use of known dumping tools (Mimikatz, ProcDump against lsass,
-      comsvcs.dll MiniDump technique).
-    - Review for volume shadow copy creation/access used to extract NTDS.dit or
-      SAM.
-    - Check whether the host is a domain controller — if so, treat as
-      tenant-wide credential exposure.
-    - Review subsequent authentication activity for any account whose
-      credentials may have been exposed.
+    - MDE portal → Device inventory → <DEVICE_NAME> → Isolate device
+    - "Record: initiating process name, command line, folder path, and SHA256
+      hash"
+    - Submit the SHA256 hash to VirusTotal immediately — is it a known tool?
+    - Is the process running from %TEMP%, %APPDATA%, C:\ProgramData, or
+      C:\Users? → Almost certainly malicious
+    - Is the process digitally signed? By whom? (An unsigned process accessing
+      LSASS is extremely high confidence)
+    - Notify SOC Manager and open P1 incident ticket
+    - Immediately reset the password — do not wait for investigation completion
+    - "For domain admin accounts: treat as Critical escalation — KRBTGT reset
+      may be required"
   generic:
     - Identify the process and technique used to access credential material.
     - Determine the scope of accounts/hashes potentially exposed.
@@ -82,29 +84,61 @@ evidence_to_collect:
   - Accounts/hashes potentially exposed
   - Any follow-on authentication using exposed credentials
 response_actions:
-  - name: Isolate the host
+  - name: Isolate device
     category: Containment
     risk: Medium
     automation_safe: false
     approval_required: true
     tool: Defender for Endpoint
-    notes: Use immediately for confirmed dumping activity, especially on
-      servers/domain controllers.
-  - name: Kill the dumping process
+    notes: MDE portal
+  - name: Reset ALL passwords
+    category: Containment
+    risk: High
+    automation_safe: false
+    approval_required: true
+    tool: See investigation guide
+    notes: for every account with an active session on the host
+  - name: Disable the initiating account
+    category: Containment
+    risk: Medium
+    automation_safe: false
+    approval_required: true
+    tool: Entra ID
+    notes: the account running the dump tool — in Entra ID
+  - name: Purge Kerberos tickets
+    category: Containment
+    risk: Medium
+    automation_safe: false
+    approval_required: true
+    tool: Defender for Endpoint
+    notes: "on all affected hosts: run klist purge via Live Response"
+  - name: Notify customer CISO
     category: Containment
     risk: Low
     automation_safe: true
     approval_required: false
-    tool: Defender for Endpoint
-    notes: Safe once confirmed malicious; preserve forensic artifacts first.
-  - name: Rotate all potentially exposed credentials
+    tool: See investigation guide
+    notes: this is a credential breach affecting potentially multiple accounts
+  - name: Open P1 incident ticket
+    category: Containment
+    risk: Low
+    automation_safe: true
+    approval_required: false
+    tool: See investigation guide
+    notes: tag CRED-DUMP-LSASS, P1
+  - name: Force MFA re-enrolment for all affected accounts
     category: Eradication
-    risk: High
+    risk: Low
     automation_safe: false
     approval_required: true
-    tool: Active Directory / Entra ID
-    notes: High-impact — coordinate broadly; for domain-wide exposure this includes
-      the krbtgt account (twice, with appropriate replication delay).
+    tool: See investigation guide
+  - name: Revoke all active sessions for affected accounts across M365
+    category: Eradication
+    risk: Medium
+    automation_safe: false
+    approval_required: true
+    tool: Entra ID
+    notes: Revoke all active sessions for affected accounts across M365 and Entra ID
 queries:
   kql:
     - name: GEN-CA-001 — LSASS Memory Access by Non-Standard Process
@@ -424,9 +458,14 @@ escalation_criteria:
   - Follow-on authentication observed using a potentially exposed credential.
   - Privileged or service account credentials potentially exposed.
 false_positive_considerations:
-  - Legitimate backup software accessing NTDS.dit via VSS.
-  - EDR/security tooling itself briefly accessing LSASS for monitoring.
-  - Authorized penetration test or red team exercise.
+  - Windows Defender Antivirus (MsMpEng.exe) — Pre-excluded in the approved list
+    — verify hash matches Microsoft's known-good
+  - MDE Sense process (SenseCE.exe / MsSense.exe) — Pre-excluded — verify the
+    hash matches the installed MDE version
+  - Authorised penetration test — Pentest scope document, written approval,
+    date/time window
+  - Azure AD Connect agent — AzureADConnectAuthenticationAgentService.exe —
+    pre-excluded
 confluence:
   title: T1003 - OS Credential Dumping Response Guidance
   labels:

@@ -1,7 +1,7 @@
 technique_id: T1531
 name: Account Access Removal
 priority: high
-status: draft
+status: complete
 version: 0.1.0
 last_reviewed: 2026-07-23
 generated_by: SOC Response Atlas by Basyrix
@@ -80,21 +80,25 @@ evidence_to_collect:
   - Related process, file, or network artifact
   - Any preceding or follow-on alerts
 response_actions:
-  - name: Contain the affected host or account
-    category: Containment
+  - name: Re-enable affected accounts via break-glass / emergency admi
+    category: Response
+    risk: Low
+    automation_safe: false
+    approval_required: true
+    tool: See investigation guide
+    notes: Re-enable affected accounts via break-glass / emergency admin account
+  - name: Revoke the actor's privileges if this was an attacker action
+    category: Response
     risk: Medium
     automation_safe: false
     approval_required: true
-    tool: Defender for Endpoint / Entra ID
-    notes: Requires approval -- confirm malicious intent before isolating a host or
-      disabling an account.
-  - name: Collect and preserve evidence
-    category: Investigation
+    tool: See investigation guide
+  - name: Verify break-glass account is not compromised
+    category: Response
     risk: Low
-    automation_safe: true
-    approval_required: false
-    tool: Defender for Endpoint
-    notes: Safe -- read-only evidence collection.
+    automation_safe: false
+    approval_required: true
+    tool: See investigation guide
 queries:
   kql:
     - name: 8e5f3a2c-9d1b-4c6e-a7f8-3b2d1e0c9a5f — BTP - Build Work Zone unauthorized

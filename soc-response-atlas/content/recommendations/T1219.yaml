@@ -1,7 +1,7 @@
 technique_id: T1219
 name: Remote Access Tools
 priority: high
-status: draft
+status: complete
 version: 0.1.0
 last_reviewed: 2026-07-23
 generated_by: SOC Response Atlas by Basyrix
@@ -62,21 +62,32 @@ evidence_to_collect:
   - Related process, file, or network artifact
   - Any preceding or follow-on alerts
 response_actions:
-  - name: Contain the affected host or account
-    category: Containment
+  - name: Kill the RMM process via MDE Live Response
+    category: Response
+    risk: Low
+    automation_safe: false
+    approval_required: true
+    tool: Defender for Endpoint
+  - name: Block the RMM tool's C2 domains/IPs in MDE custom indicators
+    category: Response
     risk: Medium
     automation_safe: false
     approval_required: true
-    tool: Defender for Endpoint / Entra ID
-    notes: Requires approval -- confirm malicious intent before isolating a host or
-      disabling an account.
-  - name: Collect and preserve evidence
-    category: Investigation
-    risk: Low
-    automation_safe: true
-    approval_required: false
     tool: Defender for Endpoint
-    notes: Safe -- read-only evidence collection.
+  - name: "If deployed by phishing: full GEN-IA-002 investigation"
+    category: Response
+    risk: Low
+    automation_safe: false
+    approval_required: true
+    tool: See investigation guide
+  - name: Populate ApprovedRMMTools watchlist with authorised tool h
+    category: Response
+    risk: Low
+    automation_safe: false
+    approval_required: true
+    tool: See investigation guide
+    notes: Populate ApprovedRMMTools watchlist with authorised tool hashes for
+      future baseline
 queries:
   kql:
     - name: GEN-CC-003 — Unapproved RMM Tool Execution
@@ -449,9 +460,8 @@ escalation_criteria:
     investigation.
   - Automated triage cannot confidently rule out malicious intent.
 false_positive_considerations:
-  - Legitimate administrative or maintenance activity matching this pattern.
-  - Approved security testing or red team exercise.
-  - Known benign software producing similar telemetry.
+  - IT team remotely troubleshooting via approved RMM — Add approved tool SHA256
+    hashes to ApprovedRMMTools watchlist
 confluence:
   title: T1219 - Remote Access Tools Response Guidance
   labels:

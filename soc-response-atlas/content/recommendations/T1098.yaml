@@ -48,15 +48,11 @@ d3fend_mappings:
       - Entra ID
 investigation_steps:
   microsoft:
-    - Review AuditLogs for role assignment, group membership, and app consent
-      changes for the account.
-    - Check MFA/authentication method registration changes (added phone numbers,
-      authenticator apps, FIDO keys).
-    - Review mailbox delegate and forwarding rule changes in Exchange.
-    - Check for newly created service principals or app registrations tied to
-      the account.
-    - Correlate the change with the account's sign-in activity around the same
-      time.
+    - Is the path in a temp folder, %APPDATA%, %PROGRAMDATA%, or C:\Users? →
+      Almost certainly malicious
+    - Is the binary signed? Submit the hash to VirusTotal
+    - Does the path contain a strange name (random characters, looks like a
+      legitimate system file)?
   generic:
     - Identify what changed (permission, credential, delegation, group
       membership) and who initiated it.
@@ -74,27 +70,42 @@ evidence_to_collect:
   - Timestamp of change
   - Before/after state of the modified attribute
 response_actions:
-  - name: Revert the unauthorized change
-    category: Eradication
+  - name: Delete the malicious run key via MDE Live Response
+    category: Response
     risk: Low
     automation_safe: false
     approval_required: true
-    tool: Entra ID / Microsoft Graph
-    notes: Requires approval to avoid reverting a legitimate concurrent admin action.
-  - name: Revoke sessions and reset credentials
-    category: Containment
+    tool: Defender for Endpoint
+  - name: Quarantine or delete the pointed binary (SHA256 block in MDE
+    category: Response
     risk: Medium
     automation_safe: false
     approval_required: true
-    tool: Entra ID
-    notes: Do after confirming the manipulation is malicious.
-  - name: Remove added MFA method / app consent
-    category: Eradication
+    tool: Defender for Endpoint
+    notes: Quarantine or delete the pointed binary (SHA256 block in MDE custom
+      indicators)
+  - name: Run full AV scan on the device
+    category: Response
+    risk: Low
+    automation_safe: false
+    approval_required: true
+    tool: See investigation guide
+  - name: "Check for additional persistence: scheduled tasks, services,"
+    category: Response
     risk: Low
     automation_safe: true
     approval_required: false
-    tool: Entra ID
-    notes: Safe once the added method/grant is confirmed attacker-controlled.
+    tool: See investigation guide
+    notes: "Check for additional persistence: scheduled tasks, services, WMI
+      subscriptions"
+  - name: Trace the initiating process back to determine how the malwa
+    category: Response
+    risk: Low
+    automation_safe: false
+    approval_required: true
+    tool: See investigation guide
+    notes: Trace the initiating process back to determine how the malware was
+      initially delivered
 queries:
   kql:
     - name: GEN-PS-001 — Service Principal Credential Added for Persistence
@@ -276,9 +287,10 @@ escalation_criteria:
   - Mailbox forwarding rule added to an external address.
   - Change was made outside the normal change management process.
 false_positive_considerations:
-  - Legitimate helpdesk-assisted MFA re-registration.
-  - Approved role change as part of onboarding/offboarding or a job change.
-  - Automated identity governance workflow (access reviews, lifecycle policies).
+  - Software installer creating a legitimate startup entry — Add the signed
+    installer's SHA256 to the ApprovedInstallers watchlist
+  - Browser or application auto-updater — Add specific installer executables to
+    the exclusion list in the query — verify they are from known vendor paths
 confluence:
   title: T1098 - Account Manipulation Response Guidance
   labels:

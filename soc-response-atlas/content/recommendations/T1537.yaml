@@ -1,7 +1,7 @@
 technique_id: T1537
 name: Transfer Data to Cloud Account
 priority: high
-status: draft
+status: complete
 version: 0.1.0
 last_reviewed: 2026-07-23
 generated_by: SOC Response Atlas by Basyrix
@@ -55,21 +55,31 @@ evidence_to_collect:
   - Related process, file, or network artifact
   - Any preceding or follow-on alerts
 response_actions:
-  - name: Contain the affected host or account
-    category: Containment
+  - name: Block personal cloud storage services at network egress (pro
+    category: Response
     risk: Medium
     automation_safe: false
     approval_required: true
-    tool: Defender for Endpoint / Entra ID
-    notes: Requires approval -- confirm malicious intent before isolating a host or
-      disabling an account.
-  - name: Collect and preserve evidence
-    category: Investigation
+    tool: See investigation guide
+    notes: Block personal cloud storage services at network egress (proxy/firewall)
+  - name: Suspend account access
+    category: Response
+    risk: Low
+    automation_safe: false
+    approval_required: true
+    tool: See investigation guide
+  - name: Notify HR and Legal — preserve evidence for proceedings
+    category: Response
     risk: Low
     automation_safe: true
     approval_required: false
-    tool: Defender for Endpoint
-    notes: Safe -- read-only evidence collection.
+    tool: See investigation guide
+  - name: Assess data sensitivity and breach notification obligations
+    category: Response
+    risk: Low
+    automation_safe: false
+    approval_required: true
+    tool: See investigation guide
 queries:
   kql:
     - name: GEN-EF-003 — Transfer to Personal Cloud Storage

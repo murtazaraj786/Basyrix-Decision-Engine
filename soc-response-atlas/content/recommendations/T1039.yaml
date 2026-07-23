@@ -1,7 +1,7 @@
 technique_id: T1039
 name: Data from Network Shared Drive
 priority: high
-status: draft
+status: complete
 version: 0.1.0
 last_reviewed: 2026-07-23
 generated_by: SOC Response Atlas by Basyrix
@@ -40,12 +40,15 @@ d3fend_mappings:
       - Defender for Endpoint
 investigation_steps:
   microsoft:
-    - Review Defender for Endpoint / Defender XDR alerts and timeline for the
-      affected host or identity.
-    - Check Sentinel analytics rules and incidents correlated with this
-      technique.
-    - Review Entra ID sign-in and audit logs if the technique involves an
-      identity or cloud resource.
+    - project
+    - order by TimeGenerated desc
+    - where SenderFromAddress == "<USER_EMAIL>"
+    - where Timestamp >= ago(7d)
+    - where DeliveryAction != "Blocked"
+    - project Timestamp, SenderFromAddress, RecipientEmailAddress, Subject,
+      ThreatTypes
+    - order by Timestamp desc
+    - where UserId == "<USER_FROM_ALERT>"
   generic:
     - Confirm whether the observed data from network shared drive activity
       matches expected administrative or application behaviour.
@@ -64,21 +67,63 @@ evidence_to_collect:
   - Related process, file, or network artifact
   - Any preceding or follow-on alerts
 response_actions:
-  - name: Contain the affected host or account
+  - name: Delete the forwarding rule
+    category: Containment
+    risk: Low
+    automation_safe: false
+    approval_required: true
+    tool: See investigation guide
+    notes: Exchange Online admin → Mailboxes → [user] → Manage email apps / inbox
+      rules
+  - name: Revoke all active sessions
     category: Containment
     risk: Medium
     automation_safe: false
     approval_required: true
-    tool: Defender for Endpoint / Entra ID
-    notes: Requires approval -- confirm malicious intent before isolating a host or
-      disabling an account.
-  - name: Collect and preserve evidence
-    category: Investigation
+    tool: Entra ID
+    notes: Entra ID portal → Users → [user] → Revoke sessions
+  - name: Reset password
+    category: Containment
+    risk: Medium
+    automation_safe: false
+    approval_required: true
+    tool: See investigation guide
+    notes: and force MFA re-enrolment
+  - name: Notify user's manager and finance team
+    category: Containment
     risk: Low
     automation_safe: true
     approval_required: false
-    tool: Defender for Endpoint
-    notes: Safe -- read-only evidence collection.
+    tool: See investigation guide
+    notes: if the user is in a financial role
+  - name: Audit sent items
+    category: Containment
+    risk: Low
+    automation_safe: true
+    approval_required: false
+    tool: See investigation guide
+    notes: check for BEC payment instruction emails sent from the compromised account
+  - name: Check for additional inbox rules (delete, mark-as-read, hide
+    category: Eradication
+    risk: Low
+    automation_safe: true
+    approval_required: false
+    tool: See investigation guide
+    notes: Check for additional inbox rules (delete, mark-as-read, hide rules)
+  - name: Review all emails sent from the account in the past 7 days
+    category: Eradication
+    risk: Low
+    automation_safe: true
+    approval_required: false
+    tool: See investigation guide
+  - name: Alert the customer's finance team to verify any recent payme
+    category: Eradication
+    risk: Low
+    automation_safe: false
+    approval_required: true
+    tool: See investigation guide
+    notes: Alert the customer's finance team to verify any recent payment
+      instructions or supplier detail changes
 queries:
   kql:
     - name: GEN-CO-001 — SharePoint External Sharing Link Surge
@@ -359,9 +404,11 @@ escalation_criteria:
     investigation.
   - Automated triage cannot confidently rule out malicious intent.
 false_positive_considerations:
-  - Legitimate administrative or maintenance activity matching this pattern.
-  - Approved security testing or red team exercise.
-  - Known benign software producing similar telemetry.
+  - Legitimate out-of-office forwarding to personal email — Verify with user and
+    manager; add approved personal domain to TrustedEmailDomains watchlist with
+    expiry date
+  - Contractor forwarding work email to corporate account — Document as
+    approved; add contractor's corporate domain to TrustedEmailDomains watchlist
 confluence:
   title: T1039 - Data from Network Shared Drive Response Guidance
   labels:

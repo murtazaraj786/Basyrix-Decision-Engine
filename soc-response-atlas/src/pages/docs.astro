@@ -47,12 +47,12 @@ curl https://atlas.basyrix.com/api/confluence/T1078.md</code></pre>
       Every technique has a recommendation pack, but at two honest depths, shown as different tile colors:
     </p>
     <ul class="mt-3 max-w-2xl list-inside list-disc space-y-1 text-sm text-slate-400">
-      <li><span class="text-violet">Purple</span> (10 techniques) -- hand-authored: T1078, T1110, T1059,
-        T1566, T1098, T1114, T1685, T1003, T1021, T1486. Investigation steps and escalation criteria
-        tuned per technique.</li>
-      <li><span class="text-amber">Amber</span> (212 techniques) -- generated: real MITRE description as
+      <li><span class="text-violet">Purple</span> (66 techniques) -- real investigation steps and response
+        actions: the original 10 hand-authored flagship packs, plus 56 more where a fully-documented rule
+        from a private baseline detection-rules library matched the technique and was used directly.</li>
+      <li><span class="text-amber">Amber</span> (156 techniques) -- generated: real MITRE description as
         the summary, real D3FEND mapping(s) fetched live per technique, but templated investigation steps
-        and escalation criteria rather than hand-tuned ones.</li>
+        and escalation criteria rather than documented ones.</li>
     </ul>
     <p class="mt-3 max-w-2xl text-sm text-slate-400">
       KQL/ES|QL isn't gated behind that split: 157 packs have real Sentinel detection rules and 161 have

@@ -67,13 +67,18 @@ d3fend_mappings:
       - AuditLogs
 investigation_steps:
   microsoft:
-    - Review Entra ID SigninLogs for the user over the last 24 hours.
-    - Check risky users and risky sign-ins.
-    - Review MFA registration and authentication method changes.
-    - Review AuditLogs for role assignments and group membership changes.
-    - Check Exchange mailbox forwarding and inbox rules.
-    - Review OAuth app consent grants.
-    - Check Defender XDR for endpoint activity after the suspicious sign-in.
+    - Check NoveltyReason — a new country carries more weight than a new user
+      agent alone (browser updates and OS patches change the UA string
+      routinely).
+    - Cross-reference IsTrustedVPNIP — if true, this is likely corporate VPN
+      egress from a new range; verify against the TrustedVPNRanges watchlist and
+      consider adding it if legitimate.
+    - Check BaselineSigninCount — a low count means the baseline itself is thin
+      (new joiner) and false positives are more likely.
+    - Contact the user directly (not by email, in case the mailbox is
+      compromised) — are they travelling, using a new device, or on a new
+      ISP/VPN?
+    - Check HR travel records for business travel.
   generic:
     - Validate whether the authentication source is expected.
     - Review recent successful and failed authentication events.
@@ -120,29 +125,57 @@ evidence_to_collect:
   - Mailbox rule changes
   - OAuth consent grants
 response_actions:
-  - name: Revoke user sessions
+  - name: Validate the sign-in with the user directly by phone
     category: Containment
     risk: Low
-    automation_safe: true
-    approval_required: false
-    tool: Microsoft Graph
-    notes: >
-      Safe for most confirmed suspicious sessions, but consider business impact
-      for executives and privileged users.
-  - name: Reset password
+    automation_safe: false
+    approval_required: true
+    tool: See investigation guide
+  - name: "If unconfirmed or suspicious: revoke active sessions and for"
     category: Containment
     risk: Medium
     automation_safe: false
     approval_required: true
-    tool: Entra ID
-    notes: Requires approval because it can disrupt legitimate user activity.
-  - name: Temporarily disable account
+    tool: See investigation guide
+    notes: "If unconfirmed or suspicious: revoke active sessions and force password
+      reset"
+  - name: Check for MFA method changes or new OAuth consents in the sa
     category: Containment
-    risk: High
+    risk: Low
+    automation_safe: true
+    approval_required: false
+    tool: See investigation guide
+    notes: Check for MFA method changes or new OAuth consents in the same session
+  - name: Add legitimate new VPN ranges or corporate egress IPs to Tr
+    category: Eradication
+    risk: Low
     automation_safe: false
     approval_required: true
-    tool: Entra ID
-    notes: Use when compromise is confirmed or the account is actively being abused.
+    tool: See investigation guide
+    notes: Add legitimate new VPN ranges or corporate egress IPs to TrustedVPNRanges
+  - name: Correlate with GEN-IA-016 (Impossible Travel) and GEN-IA-
+    category: Eradication
+    risk: Low
+    automation_safe: false
+    approval_required: true
+    tool: See investigation guide
+    notes: Correlate with GEN-IA-016 (Impossible Travel) and GEN-IA-020–GEN-IA-025
+      (brute force / spray family) for the same account
+  - name: Document the outcome — confirmed travel/new device vs. confi
+    category: Eradication
+    risk: Low
+    automation_safe: true
+    approval_required: false
+    tool: See investigation guide
+    notes: Document the outcome — confirmed travel/new device vs. confirmed compromise
+  - name: "If compromised: follow full account-takeover recovery (sessi"
+    category: Recovery
+    risk: Medium
+    automation_safe: false
+    approval_required: true
+    tool: See investigation guide
+    notes: "If compromised: follow full account-takeover recovery (session
+      revocation, password reset, MFA re-enrolment, OAuth consent audit)"
 queries:
   kql:
     - name: GEN-CA-007 — MFA Fatigue / Push Bombing (MFA Spamming)
@@ -771,13 +804,12 @@ escalation_criteria:
   - Access to sensitive data occurred after sign-in.
   - Service principal or managed identity involved.
 false_positive_considerations:
-  - User travel.
-  - VPN egress.
-  - Known corporate proxy.
-  - Approved admin maintenance.
-  - Red team activity.
-  - New device enrolment.
-  - Conditional Access policy changes.
+  - Legitimate business travel — User confirms travel; HR booking records match
+  - New corporate device rollout — Device matches Intune/MDM enrolment records
+    for that user around the same time
+  - Browser or OS upgrade — Only NewUserAgent fires, country and device unchanged
+  - New VPN egress range — IsTrustedVPNIP false but IP resolves to known
+    corporate VPN vendor ASN
 confluence:
   title: T1078 - Valid Accounts Response Guidance
   labels:

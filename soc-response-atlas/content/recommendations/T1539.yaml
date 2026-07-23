@@ -1,7 +1,7 @@
 technique_id: T1539
 name: Steal Web Session Cookie
 priority: high
-status: draft
+status: complete
 version: 0.1.0
 last_reviewed: 2026-07-23
 generated_by: SOC Response Atlas by Basyrix
@@ -78,21 +78,38 @@ evidence_to_collect:
   - Related process, file, or network artifact
   - Any preceding or follow-on alerts
 response_actions:
-  - name: Contain the affected host or account
-    category: Containment
+  - name: Revoke ALL active sessions — Entra ID
+    category: Response
     risk: Medium
     automation_safe: false
     approval_required: true
-    tool: Defender for Endpoint / Entra ID
-    notes: Requires approval -- confirm malicious intent before isolating a host or
-      disabling an account.
-  - name: Collect and preserve evidence
-    category: Investigation
+    tool: Entra ID
+  - name: Reset password + force MFA re-enrolment
+    category: Response
+    risk: Medium
+    automation_safe: false
+    approval_required: true
+    tool: See investigation guide
+  - name: Review and delete any inbox forwarding rules created
+    category: Response
     risk: Low
     automation_safe: true
     approval_required: false
-    tool: Defender for Endpoint
-    notes: Safe -- read-only evidence collection.
+    tool: See investigation guide
+  - name: Review and revoke any OAuth app consents granted
+    category: Response
+    risk: Medium
+    automation_safe: false
+    approval_required: true
+    tool: See investigation guide
+  - name: "Deploy or verify: Conditional Access policy requiring compli"
+    category: Response
+    risk: Low
+    automation_safe: false
+    approval_required: true
+    tool: See investigation guide
+    notes: "Deploy or verify: Conditional Access policy requiring compliant device
+      AND location-based restrictions"
 queries:
   kql:
     - name: GEN-CA-004 — AiTM Session Cookie Theft

@@ -1,7 +1,7 @@
 technique_id: T1543
 name: Create or Modify System Process
 priority: high
-status: draft
+status: complete
 version: 0.1.0
 last_reviewed: 2026-07-23
 generated_by: SOC Response Atlas by Basyrix
@@ -77,21 +77,35 @@ evidence_to_collect:
   - Related process, file, or network artifact
   - Any preceding or follow-on alerts
 response_actions:
-  - name: Contain the affected host or account
-    category: Containment
-    risk: Medium
+  - name: "Stop and delete the malicious service: sc stop <name> then"
+    category: Response
+    risk: Low
     automation_safe: false
     approval_required: true
-    tool: Defender for Endpoint / Entra ID
-    notes: Requires approval -- confirm malicious intent before isolating a host or
-      disabling an account.
-  - name: Collect and preserve evidence
-    category: Investigation
+    tool: See investigation guide
+    notes: "Stop and delete the malicious service: sc stop <name> then sc delete
+      <name>"
+  - name: Delete or quarantine the service binary
+    category: Response
+    risk: Low
+    automation_safe: false
+    approval_required: true
+    tool: See investigation guide
+  - name: "If PsExec: investigate the origin host — it is the attacker'"
+    category: Response
+    risk: Low
+    automation_safe: false
+    approval_required: true
+    tool: See investigation guide
+    notes: "If PsExec: investigate the origin host — it is the attacker's current
+      position"
+  - name: Check for additional services created in the same time windo
+    category: Response
     risk: Low
     automation_safe: true
     approval_required: false
-    tool: Defender for Endpoint
-    notes: Safe -- read-only evidence collection.
+    tool: See investigation guide
+    notes: Check for additional services created in the same time window
 queries:
   kql:
     - name: 738702fd-0a66-42c7-8586-e30f0583f8fe — TEARDROP memory-only dropper

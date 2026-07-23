@@ -1,7 +1,7 @@
 technique_id: T1584
 name: Compromise Infrastructure
 priority: high
-status: draft
+status: complete
 version: 0.1.0
 last_reviewed: 2026-07-23
 generated_by: SOC Response Atlas by Basyrix
@@ -55,21 +55,27 @@ evidence_to_collect:
   - Related process, file, or network artifact
   - Any preceding or follow-on alerts
 response_actions:
-  - name: Contain the affected host or account
-    category: Containment
+  - name: Block the TI-matched IP in Conditional Access
+    category: Response
     risk: Medium
     automation_safe: false
     approval_required: true
-    tool: Defender for Endpoint / Entra ID
-    notes: Requires approval -- confirm malicious intent before isolating a host or
-      disabling an account.
-  - name: Collect and preserve evidence
-    category: Investigation
+    tool: See investigation guide
+  - name: "If sign-in was successful: treat as GEN-IA-016 (credential c"
+    category: Response
+    risk: Medium
+    automation_safe: false
+    approval_required: true
+    tool: See investigation guide
+    notes: "If sign-in was successful: treat as GEN-IA-016 (credential compromise) —
+      revoke and reset"
+  - name: Report TI matches to your threat intelligence team for attri
+    category: Response
     risk: Low
-    automation_safe: true
-    approval_required: false
-    tool: Defender for Endpoint
-    notes: Safe -- read-only evidence collection.
+    automation_safe: false
+    approval_required: true
+    tool: See investigation guide
+    notes: Report TI matches to your threat intelligence team for attribution
 queries:
   kql:
     - name: GEN-RD-002 — Compromised Infrastructure Used Against Tenant

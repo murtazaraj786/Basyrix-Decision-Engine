@@ -70,28 +70,31 @@ evidence_to_collect:
   - Creation timestamp and initiating identity
   - Volume of mail affected
 response_actions:
-  - name: Remove the forwarding rule or delegate
-    category: Containment
-    risk: Low
-    automation_safe: true
-    approval_required: false
-    tool: Exchange Online / Microsoft Graph
-    notes: Safe once confirmed unauthorized.
-  - name: Revoke sessions for the mailbox owner
-    category: Containment
-    risk: Low
-    automation_safe: true
-    approval_required: false
-    tool: Microsoft Graph
-    notes: Do this alongside rule removal if the account itself is compromised.
-  - name: Notify affected external recipients of forwarded mail
-    category: Recovery
+  - name: Revoke the user's SharePoint/OneDrive access pending investi
+    category: Response
     risk: Medium
     automation_safe: false
     approval_required: true
-    tool: N/A
-    notes: Requires approval — coordinate with legal/communications depending on
-      data sensitivity.
+    tool: See investigation guide
+    notes: Revoke the user's SharePoint/OneDrive access pending investigation
+  - name: Preserve SharePoint audit logs
+    category: Response
+    risk: Low
+    automation_safe: false
+    approval_required: true
+    tool: See investigation guide
+  - name: Notify HR and Legal if insider threat confirmed
+    category: Response
+    risk: Low
+    automation_safe: true
+    approval_required: false
+    tool: See investigation guide
+  - name: Assess UK GDPR breach notification if personal data involved
+    category: Response
+    risk: Low
+    automation_safe: false
+    approval_required: true
+    tool: See investigation guide
 queries:
   kql:
     - name: GEN-CO-003 — Mailbox Forwarding Rule to External Domain

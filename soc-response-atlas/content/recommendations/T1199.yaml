@@ -1,7 +1,7 @@
 technique_id: T1199
 name: Trusted Relationship
 priority: high
-status: draft
+status: complete
 version: 0.1.0
 last_reviewed: 2026-07-23
 generated_by: SOC Response Atlas by Basyrix
@@ -75,21 +75,36 @@ evidence_to_collect:
   - Related process, file, or network artifact
   - Any preceding or follow-on alerts
 response_actions:
-  - name: Contain the affected host or account
-    category: Containment
+  - name: Revoke the third-party account's access temporarily pending
+    category: Response
     risk: Medium
     automation_safe: false
     approval_required: true
-    tool: Defender for Endpoint / Entra ID
-    notes: Requires approval -- confirm malicious intent before isolating a host or
-      disabling an account.
-  - name: Collect and preserve evidence
-    category: Investigation
+    tool: See investigation guide
+    notes: Revoke the third-party account's access temporarily pending investigation
+  - name: Contact vendor security team directly to confirm whether the
+    category: Response
     risk: Low
     automation_safe: true
     approval_required: false
-    tool: Defender for Endpoint
-    notes: Safe -- read-only evidence collection.
+    tool: See investigation guide
+    notes: Contact vendor security team directly to confirm whether their
+      account/system is compromised
+  - name: Review all actions taken by the vendor account in the last 3
+    category: Response
+    risk: Low
+    automation_safe: true
+    approval_required: false
+    tool: See investigation guide
+    notes: Review all actions taken by the vendor account in the last 30 days
+  - name: "If vendor compromise confirmed: treat as supply chain incide"
+    category: Response
+    risk: Low
+    automation_safe: true
+    approval_required: false
+    tool: See investigation guide
+    notes: "If vendor compromise confirmed: treat as supply chain incident — full
+      tenant audit required"
 queries:
   kql:
     - name: GEN-IA-019 — Trusted Relationship Anomalous Teams Admin Activity

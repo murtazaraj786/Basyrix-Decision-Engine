@@ -80,38 +80,24 @@ evidence_to_collect:
   - Backup deletion/tampering events
   - Evidence of preceding exfiltration
 response_actions:
-  - name: Isolate all affected and at-risk hosts
-    category: Containment
-    risk: Low
-    automation_safe: true
-    approval_required: false
-    tool: Defender for Endpoint
-    notes: Safe and urgent — isolate immediately, this is a time-critical
-      containment action.
-  - name: Disable network shares tenant/fleet-wide
-    category: Containment
-    risk: High
-    automation_safe: false
-    approval_required: true
-    tool: Group Policy / Firewall
-    notes: High business impact — requires approval, but may be necessary to stop
-      spread.
-  - name: Restore from offline/immutable backup
-    category: Recovery
+  - name: Isolate ALL affected hosts immediately
+    category: Response
     risk: Medium
     automation_safe: false
     approval_required: true
-    tool: Backup platform
-    notes: Requires approval and validation that the restore point predates
-      compromise.
-  - name: Full credential rotation across the environment
-    category: Eradication
-    risk: High
-    automation_safe: false
-    approval_required: true
-    tool: Active Directory / Entra ID
-    notes: Assume broad credential exposure once ransomware has executed; coordinate
-      a full rotation.
+    tool: See investigation guide
+  - name: Activate BCP — notify customer operations
+    category: Response
+    risk: Low
+    automation_safe: true
+    approval_required: false
+    tool: See investigation guide
+  - name: Notify NCSC and ICO as applicable
+    category: Response
+    risk: Low
+    automation_safe: true
+    approval_required: false
+    tool: See investigation guide
 queries:
   kql:
     - name: GEN-IM-002 — Data Encrypted for Impact - Ransomware

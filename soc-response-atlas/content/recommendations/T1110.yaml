@@ -94,37 +94,33 @@ evidence_to_collect:
   - MFA challenge result, if any
   - User agent / client app
 response_actions:
-  - name: Block source IP at the edge or Conditional Access
-    category: Containment
-    risk: Low
-    automation_safe: true
-    approval_required: false
-    tool: Entra ID Conditional Access
-    notes: Safe for clearly malicious external ranges; check for shared corporate
-      egress/VPN IPs first.
-  - name: Revoke sessions for the targeted account
-    category: Containment
-    risk: Low
-    automation_safe: true
-    approval_required: false
-    tool: Microsoft Graph
-    notes: Do this whenever a spray/brute-force attempt against the account succeeded.
-  - name: Force password reset
-    category: Containment
+  - name: Block attacking IPs in Conditional Access (Named Locations →
+    category: Response
     risk: Medium
     automation_safe: false
     approval_required: true
-    tool: Entra ID
-    notes: Requires approval — disrupts the legitimate user, only do this once
-      compromise is likely.
-  - name: Tenant-wide legacy authentication block
-    category: Eradication
-    risk: High
+    tool: See investigation guide
+    notes: Block attacking IPs in Conditional Access (Named Locations → Block)
+  - name: Reset passwords for all accounts successfully authenticated
+    category: Response
+    risk: Medium
     automation_safe: false
     approval_required: true
-    tool: Entra ID Conditional Access
-    notes: High blast radius change — validate no dependent line-of-business apps
-      still require legacy auth.
+    tool: See investigation guide
+    notes: Reset passwords for all accounts successfully authenticated from those IPs
+  - name: Force MFA for targeted accounts if not already enforced
+    category: Response
+    risk: Low
+    automation_safe: false
+    approval_required: true
+    tool: See investigation guide
+  - name: Alert customer — provide list of targeted and compromised ac
+    category: Response
+    risk: Low
+    automation_safe: false
+    approval_required: true
+    tool: See investigation guide
+    notes: Alert customer — provide list of targeted and compromised accounts
 queries:
   kql:
     - name: 25c86f99-0a91-4b7f-88f3-599a008e5ab8 — API - Account Takeover
@@ -483,10 +479,8 @@ escalation_criteria:
   - Legacy authentication protocol was used to bypass MFA.
   - Attempts continue after initial containment.
 false_positive_considerations:
-  - Misconfigured application repeatedly retrying with a stale credential.
-  - Shared corporate NAT/VPN egress IP producing high volume from one source.
-  - Scheduled password rotation causing transient failures across many systems.
-  - Security testing / red team activity.
+  - Misconfigured service account with wrong password — Single account pattern —
+    rule threshold of 5+ accounts won't trigger
 confluence:
   title: T1110 - Brute Force Response Guidance
   labels:

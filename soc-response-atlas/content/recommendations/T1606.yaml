@@ -1,7 +1,7 @@
 technique_id: T1606
 name: Forge Web Credentials
 priority: high
-status: draft
+status: complete
 version: 0.1.0
 last_reviewed: 2026-07-23
 generated_by: SOC Response Atlas by Basyrix
@@ -79,21 +79,33 @@ evidence_to_collect:
   - Related process, file, or network artifact
   - Any preceding or follow-on alerts
 response_actions:
-  - name: Contain the affected host or account
-    category: Containment
+  - name: Revoke all sessions for affected accounts
+    category: Response
     risk: Medium
     automation_safe: false
     approval_required: true
-    tool: Defender for Endpoint / Entra ID
-    notes: Requires approval -- confirm malicious intent before isolating a host or
-      disabling an account.
-  - name: Collect and preserve evidence
-    category: Investigation
+    tool: See investigation guide
+  - name: "If ADFS compromise confirmed: rotate ADFS token signing and"
+    category: Response
+    risk: Medium
+    automation_safe: false
+    approval_required: true
+    tool: See investigation guide
+    notes: "If ADFS compromise confirmed: rotate ADFS token signing and encryption
+      certificates"
+  - name: Enable "Protect all users" in Entra ID Protection
+    category: Response
     risk: Low
-    automation_safe: true
-    approval_required: false
-    tool: Defender for Endpoint
-    notes: Safe -- read-only evidence collection.
+    automation_safe: false
+    approval_required: true
+    tool: Entra ID
+  - name: Consider migrating from ADFS to Entra ID native authenticati
+    category: Response
+    risk: Low
+    automation_safe: false
+    approval_required: true
+    tool: Entra ID
+    notes: Consider migrating from ADFS to Entra ID native authentication
 queries:
   kql:
     - name: GEN-CA-005 — Golden SAML Token Forgery

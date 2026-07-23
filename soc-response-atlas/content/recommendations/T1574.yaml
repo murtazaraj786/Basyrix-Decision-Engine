@@ -1,7 +1,7 @@
 technique_id: T1574
 name: Hijack Execution Flow
 priority: high
-status: draft
+status: complete
 version: 0.1.0
 last_reviewed: 2026-07-23
 generated_by: SOC Response Atlas by Basyrix
@@ -73,21 +73,26 @@ evidence_to_collect:
   - Related process, file, or network artifact
   - Any preceding or follow-on alerts
 response_actions:
-  - name: Contain the affected host or account
-    category: Containment
+  - name: Quarantine the malicious DLL
+    category: Response
+    risk: Low
+    automation_safe: false
+    approval_required: true
+    tool: See investigation guide
+  - name: Block SHA256 in MDE custom indicators
+    category: Response
     risk: Medium
     automation_safe: false
     approval_required: true
-    tool: Defender for Endpoint / Entra ID
-    notes: Requires approval -- confirm malicious intent before isolating a host or
-      disabling an account.
-  - name: Collect and preserve evidence
-    category: Investigation
+    tool: Defender for Endpoint
+  - name: "If loaded by a widely-deployed application: check all other"
+    category: Response
     risk: Low
     automation_safe: true
     approval_required: false
-    tool: Defender for Endpoint
-    notes: Safe -- read-only evidence collection.
+    tool: See investigation guide
+    notes: "If loaded by a widely-deployed application: check all other instances of
+      that app"
 queries:
   kql:
     - name: GEN-DE-005 — DLL Side-Loading

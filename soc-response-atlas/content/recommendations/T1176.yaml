@@ -1,7 +1,7 @@
 technique_id: T1176
 name: Software Extensions
 priority: high
-status: draft
+status: complete
 version: 0.1.0
 last_reviewed: 2026-07-23
 generated_by: SOC Response Atlas by Basyrix
@@ -68,21 +68,64 @@ evidence_to_collect:
   - Related process, file, or network artifact
   - Any preceding or follow-on alerts
 response_actions:
-  - name: Contain the affected host or account
-    category: Containment
+  - name: Remove or disable the unauthorised browser extension from th
+    category: Response
     risk: Medium
     automation_safe: false
     approval_required: true
-    tool: Defender for Endpoint / Entra ID
-    notes: Requires approval -- confirm malicious intent before isolating a host or
-      disabling an account.
-  - name: Collect and preserve evidence
-    category: Investigation
+    tool: See investigation guide
+    notes: Remove or disable the unauthorised browser extension from the affected
+      browser profile or policy configuration
+  - name: If malicious activity is suspected, isolate the device and p
+    category: Response
+    risk: Medium
+    automation_safe: false
+    approval_required: true
+    tool: See investigation guide
+    notes: If malicious activity is suspected, isolate the device and preserve the
+      extension files, manifest, registry keys, process details, and network
+      evidence
+  - name: Block the extension ID, publisher, update URL, or related do
+    category: Response
+    risk: Medium
+    automation_safe: false
+    approval_required: true
+    tool: See investigation guide
+    notes: Block the extension ID, publisher, update URL, or related domains using
+      browser management policy, Defender, proxy, or endpoint controls
+  - name: Review and remediate browser extension policies, including f
+    category: Response
     risk: Low
     automation_safe: true
     approval_required: false
-    tool: Defender for Endpoint
-    notes: Safe -- read-only evidence collection.
+    tool: See investigation guide
+    notes: Review and remediate browser extension policies, including forced-install
+      lists and extension settings for Chrome and Edge
+  - name: Hunt for the same extension ID, publisher, install path, reg
+    category: Response
+    risk: Low
+    automation_safe: false
+    approval_required: true
+    tool: See investigation guide
+    notes: Hunt for the same extension ID, publisher, install path, registry value,
+      or initiating process across other endpoints and users
+  - name: Reset affected user credentials and revoke sessions if the e
+    category: Response
+    risk: Medium
+    automation_safe: false
+    approval_required: true
+    tool: See investigation guide
+    notes: Reset affected user credentials and revoke sessions if the extension had
+      access to cookies, credentials, browsing data, or sensitive web
+      applications
+  - name: Add approved business extensions to the allowlist and tune t
+    category: Response
+    risk: Low
+    automation_safe: true
+    approval_required: false
+    tool: See investigation guide
+    notes: Add approved business extensions to the allowlist and tune the rule only
+      after authorisation is confirmed
 queries:
   kql:
     - name: GEN-CO-002 — Browser Extension Added to Chrome or Edge

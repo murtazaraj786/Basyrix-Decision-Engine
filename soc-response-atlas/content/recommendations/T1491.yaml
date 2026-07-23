@@ -1,7 +1,7 @@
 technique_id: T1491
 name: Defacement
-priority: high
-status: draft
+priority: medium
+status: complete
 version: 0.1.0
 last_reviewed: 2026-07-23
 generated_by: SOC Response Atlas by Basyrix
@@ -41,12 +41,19 @@ d3fend_mappings:
       - Defender for Endpoint
 investigation_steps:
   microsoft:
-    - Review Defender for Endpoint / Defender XDR alerts and timeline for the
-      affected host or identity.
-    - Check Sentinel analytics rules and incidents correlated with this
-      technique.
-    - Review Entra ID sign-in and audit logs if the technique involves an
-      identity or cloud resource.
+    - Confirm matching entities (user, host, IP) and validate data freshness in
+      the lookback period.
+    - Check whether activity aligns with a planned change or approved business
+      process.
+    - Identify all affected users/devices/resources over the prior 24 hours.
+    - Determine whether this is isolated or part of a broader campaign.
+    - Correlate with identity, endpoint, and email/cloud telemetry for related
+      suspicious actions.
+    - Elevate severity if privileged identities, critical systems, or repeated
+      activity is observed.
+    - Capture all evidence (query results, entities, timeline) in the incident
+      record.
+    - Route to the appropriate response playbook and customer escalation path.
   generic:
     - Confirm whether the observed defacement activity matches expected
       administrative or application behaviour.
@@ -65,21 +72,48 @@ evidence_to_collect:
   - Related process, file, or network artifact
   - Any preceding or follow-on alerts
 response_actions:
-  - name: Contain the affected host or account
+  - name: Contain impacted identities/endpoints/sessions based on obse
+    category: Containment
+    risk: Low
+    automation_safe: false
+    approval_required: true
+    tool: See investigation guide
+    notes: Contain impacted identities/endpoints/sessions based on observed behavior.
+  - name: Block malicious indicators (IP, URL, domain, hash) where ava
     category: Containment
     risk: Medium
     automation_safe: false
     approval_required: true
-    tool: Defender for Endpoint / Entra ID
-    notes: Requires approval -- confirm malicious intent before isolating a host or
-      disabling an account.
-  - name: Collect and preserve evidence
-    category: Investigation
+    tool: See investigation guide
+    notes: Block malicious indicators (IP, URL, domain, hash) where available.
+  - name: Complete blast radius analysis across related logs and entit
+    category: Eradication
+    risk: Low
+    automation_safe: false
+    approval_required: true
+    tool: See investigation guide
+    notes: Complete blast radius analysis across related logs and entities.
+  - name: Notify stakeholders according to incident priority and custo
+    category: Eradication
     risk: Low
     automation_safe: true
     approval_required: false
-    tool: Defender for Endpoint
-    notes: Safe -- read-only evidence collection.
+    tool: See investigation guide
+    notes: Notify stakeholders according to incident priority and customer SLA.
+  - name: Remove persistence or unauthorized access paths identified d
+    category: Recovery
+    risk: Low
+    automation_safe: false
+    approval_required: true
+    tool: See investigation guide
+    notes: Remove persistence or unauthorized access paths identified during
+      investigation.
+  - name: Capture lessons learned and update rule tuning/watchlists.
+    category: Recovery
+    risk: Low
+    automation_safe: false
+    approval_required: true
+    tool: See investigation guide
 queries:
   kql:
     - name: GEN-IM-005 — SharePoint Site Page Defacement
@@ -272,9 +306,10 @@ escalation_criteria:
     investigation.
   - Automated triage cannot confidently rule out malicious intent.
 false_positive_considerations:
-  - Legitimate administrative or maintenance activity matching this pattern.
-  - Approved security testing or red team exercise.
-  - Known benign software producing similar telemetry.
+  - Legitimate admin or business workflow — Activity maps to approved change
+    tickets or known process owners
+  - Security testing or red-team exercise — Source identity/host matches
+    approved test plan
 confluence:
   title: T1491 - Defacement Response Guidance
   labels:

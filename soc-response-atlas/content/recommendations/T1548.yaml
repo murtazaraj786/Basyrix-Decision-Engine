@@ -1,7 +1,7 @@
 technique_id: T1548
 name: Abuse Elevation Control Mechanism
 priority: high
-status: draft
+status: complete
 version: 0.1.0
 last_reviewed: 2026-07-23
 generated_by: SOC Response Atlas by Basyrix
@@ -54,12 +54,9 @@ d3fend_mappings:
       - Defender for Endpoint
 investigation_steps:
   microsoft:
-    - Review Defender for Endpoint / Defender XDR alerts and timeline for the
-      affected host or identity.
-    - Check Sentinel analytics rules and incidents correlated with this
-      technique.
-    - Review Entra ID sign-in and audit logs if the technique involves an
-      identity or cloud resource.
+    - PowerShell with encoded command → decode immediately (see GEN-EX-001)
+    - A binary in a temp path → submit to VirusTotal
+    - A reverse shell one-liner → treat as active C2
   generic:
     - Confirm whether the observed abuse elevation control mechanism activity
       matches expected administrative or application behaviour.
@@ -76,21 +73,27 @@ evidence_to_collect:
   - Related process, file, or network artifact
   - Any preceding or follow-on alerts
 response_actions:
-  - name: Contain the affected host or account
-    category: Containment
-    risk: Medium
+  - name: Revert the malicious registry key to its default state (or d
+    category: Response
+    risk: Low
     automation_safe: false
     approval_required: true
-    tool: Defender for Endpoint / Entra ID
-    notes: Requires approval -- confirm malicious intent before isolating a host or
-      disabling an account.
-  - name: Collect and preserve evidence
-    category: Investigation
+    tool: See investigation guide
+    notes: Revert the malicious registry key to its default state (or delete)
+  - name: Kill any elevated process spawned via the bypass
+    category: Response
+    risk: Low
+    automation_safe: false
+    approval_required: true
+    tool: See investigation guide
+  - name: "If High integrity process ran: assume privilege escalation s"
+    category: Response
     risk: Low
     automation_safe: true
     approval_required: false
-    tool: Defender for Endpoint
-    notes: Safe -- read-only evidence collection.
+    tool: See investigation guide
+    notes: "If High integrity process ran: assume privilege escalation succeeded —
+      check for LSASS access, persistence, and C2"
 queries:
   kql:
     - name: GEN-PE-002 — UAC Bypass via Registry Shell Command

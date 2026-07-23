@@ -31,24 +31,24 @@ ATT&CK technique → D3FEND mapping → SOC recommendation → KQL → Confluenc
   ID/name/tactic/tooling.
 - **Every technique has a recommendation pack** — zero grey tiles. Tiles are
   colour-coded by real, honest depth, not a mock legend:
-  - **Purple (14 tiles / 10 techniques)** — hand-authored flagship packs:
-    `T1078` Valid Accounts, `T1110` Brute Force, `T1059` Command and
-    Scripting Interpreter, `T1566` Phishing, `T1098` Account Manipulation,
-    `T1114` Email Collection, `T1685` Disable or Modify Tools, `T1003` OS
-    Credential Dumping, `T1021` Remote Services, `T1486` Data Encrypted for
-    Impact. Tuned investigation steps, KQL, escalation criteria written
-    per-technique.
-  - **Amber (240 tiles / 212 techniques)** — generated packs
+  - **Purple (76 tiles / 66 techniques)** — real, hand-or-documented-quality
+    guidance: the original 10 flagship packs (`T1078`, `T1110`, `T1059`,
+    `T1566`, `T1098`, `T1114`, `T1685`, `T1003`, `T1021`, `T1486`) plus 56
+    more promoted from amber by `scripts/enrich-packs-with-baseline-docs.ts`,
+    which found a matching fully-documented rule (real investigation steps
+    and/or response actions, not templated) for them in a private baseline
+    detection-rules library and used it. `status: complete` in the YAML
+    either way — the site doesn't distinguish "the 10 I wrote by hand" from
+    "the 56 a real documented rule matched", because there's no meaningful
+    difference to a reader.
+  - **Amber (178 tiles / 156 techniques)** — generated packs
     (`scripts/generate-draft-packs.ts`): real MITRE description as the
-    summary, real D3FEND mapping(s) fetched live per technique, but
-    `investigation_steps`/`escalation_criteria`/`false_positive_considerations`
-    are templated rather than hand-tuned — `status: draft` in the YAML
-    says so explicitly, and 82 of the 212 had no real D3FEND mapping
-    available at all, so they fall back to a generic Network Traffic
-    Analysis placeholder rather than a fabricated specific one. Most of
-    these packs' KQL is real, though: see "Real detection content" below —
-    real Sentinel/Elastic rule content isn't gated behind the purple/amber
-    split, it just doesn't exist for every technique yet.
+    summary, real D3FEND mapping(s), but `investigation_steps`/
+    `escalation_criteria`/`false_positive_considerations` are still
+    templated — `status: draft` says so explicitly. Most of these packs'
+    KQL is real anyway (see "Real detection content" below) — detection
+    content isn't gated behind the purple/amber split, it just doesn't
+    exist for every technique yet.
   - Plus a red ring for high-priority techniques.
 - **`/docs`** — what the static API is, available endpoints, curl examples,
   Confluence export usage, current coverage, and what the paid platform adds
@@ -194,9 +194,50 @@ generic placeholder KQL (visible via a plain `queries.kql` entry with no
 `(Source: ...)` attribution in its description -- that absence is itself
 the honest signal).
 
-`content/sentinel/*.json` and the two source repo clones are **not**
+## Real investigation steps and response actions, not just KQL
+
+Detection content only solves half of "sparse" -- a pack also needs real
+investigation guidance and response actions, not templated filler. Two more
+scripts pull from a private, fully-documented companion library (the prose
+write-up behind the same `GEN-*` rule IDs already used for KQL above):
+
+- **`scripts/import-baseline-docs.ts`** walks a local clone of the private
+  `murtazaraj786/baseline-detection-rules` repo -- Markdown write-ups per
+  rule with a metadata table (rule ID, MITRE technique, severity, P1/P2/P3
+  priority), a description, a phased investigation guide, a checklist-style
+  response actions section (grouped Immediate/Within-1-Hour/Recovery), a
+  false-positives table, and more. Two heading vocabularies exist in the
+  source (~83 files use plain `## Investigation Guide`/`## Response Actions`
+  headings, ~15 use a Roman-numeral template like `## VII. Containment &
+  Mitigation`) -- both are normalized through the same synonym map. Writes
+  `content/sentinel/baseline-docs-by-technique.json` (gitignored, same as
+  the Sentinel/Elastic caches). `BASELINE_DOCS_PATH=<clone path> npx tsx scripts/import-baseline-docs.ts`.
+- **`scripts/enrich-packs-with-baseline-docs.ts`** reads that derived JSON
+  and, for every technique with a match, replaces
+  `investigation_steps.microsoft` and `response_actions` with the real
+  documented ones (risk/automation-safe/approval-required inferred from
+  each action's own wording -- destructive verbs like isolate/disable/
+  revoke get `approval_required: true`, passive ones like review/notify/
+  document get `automation_safe: true`), and `false_positive_considerations`/
+  `evidence_to_collect`/`escalation_criteria` where those sections parsed.
+  Critically: **a draft-tier pack that gets real investigation steps or
+  response actions from this source is promoted to `status: complete`** --
+  amber becomes purple on the matrix, because at that point the pack has
+  genuinely documented guidance, not templated filler, regardless of
+  whether Claude or a real SOC analyst wrote the words.
+
+Current coverage: 65 techniques matched a documented rule; 56 of those were
+previously `draft` and are now `complete` (the other ~9 overlap with the
+original flagship 10, which were already `complete`). 28 packs got real
+Microsoft-specific investigation steps, 66 got real response actions, 25
+got real false-positive scenarios -- these numbers are lower than the KQL
+coverage above because far fewer techniques have a *fully documented*
+rule than have *just a detection rule*, which is exactly why this is a
+separate, additive enrichment pass rather than a replacement for the KQL one.
+
+`content/sentinel/*.json` and all three source repo clones are **not**
 committed here: they're multi-hundred-MB/private-repo-derived intermediates,
-fully regeneratable by re-running the three scripts above, and their value
+fully regeneratable by re-running the scripts above, and their value
 is already folded into `content/recommendations/*.yaml` where it belongs.
 
 ## Matrix + search

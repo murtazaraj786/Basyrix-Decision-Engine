@@ -56,16 +56,10 @@ d3fend_mappings:
       - Group Policy
 investigation_steps:
   microsoft:
-    - Review Defender for Endpoint logon events (Type 3/10) for the account
-      across source and destination hosts.
-    - Check whether the source host normally connects to the destination via
-      this service.
-    - Review for use of admin shares (C$, ADMIN$) or WinRM immediately following
-      the logon.
-    - Check whether the account used is a service account or has interactive
-      logon restricted.
-    - Correlate with any preceding credential access or discovery activity on
-      the source host.
+    - "Check device inventory for both source and destination: age, OS, role,
+      owner"
+    - If the source device was recently onboarded, this may be a baseline gap
+      (not an attack)
   generic:
     - Identify the remote service used, source host, destination host, and
       account.
@@ -81,29 +75,46 @@ evidence_to_collect:
   - Logon timestamp and type
   - Activity performed on the destination after logon
 response_actions:
-  - name: Terminate the remote session
+  - name: Isolate both source and destination devices
     category: Containment
-    risk: Low
-    automation_safe: true
-    approval_required: false
+    risk: Medium
+    automation_safe: false
+    approval_required: true
+    tool: See investigation guide
+  - name: Reset the abused account's password (and all other accounts
+    category: Containment
+    risk: Medium
+    automation_safe: false
+    approval_required: true
+    tool: See investigation guide
+    notes: Reset the abused account's password (and all other accounts dumped from
+      the source device)
+  - name: "Purge Kerberos tickets on both devices: klist purge via Li"
+    category: Containment
+    risk: Medium
+    automation_safe: false
+    approval_required: true
     tool: Defender for Endpoint
-    notes: Safe once the session is confirmed unauthorized.
-  - name: Disable the account used
-    category: Containment
+    notes: "Purge Kerberos tickets on both devices: klist purge via Live Response"
+  - name: Search for further lateral movement hops from the destinatio
+    category: Response
+    risk: Low
+    automation_safe: false
+    approval_required: true
+    tool: See investigation guide
+    notes: Search for further lateral movement hops from the destination device
+  - name: Enable Credential Guard on all affected devices post-rebuild
+    category: Response
     risk: Medium
     automation_safe: false
     approval_required: true
-    tool: Active Directory / Entra ID
-    notes: Requires approval — check business impact before disabling a
-      shared/service account.
-  - name: Restrict remote service access (firewall/NLA/segmentation)
-    category: Eradication
+    tool: See investigation guide
+  - name: Disable NTLMv1 organisation-wide via Group Policy
+    category: Response
     risk: Medium
     automation_safe: false
     approval_required: true
-    tool: Firewall / Group Policy
-    notes: Broader control change — validate it does not break legitimate remote
-      administration paths.
+    tool: See investigation guide
 queries:
   kql:
     - name: GEN-LM-001 — Account Remote Logon Fan-Out Across Hosts
@@ -338,10 +349,12 @@ escalation_criteria:
     share usage).
   - Activity followed recent credential access or discovery on the source host.
 false_positive_considerations:
-  - Legitimate IT administration via jump host or bastion.
-  - Approved remote support session.
-  - Scheduled configuration management tool (e.g., Ansible over SSH, DSC over
-    WinRM).
+  - New workstation — baseline gap — Verify device age in asset inventory; if <
+    30 days old, this is expected — add to allowlist
+  - Recently changed hostname — Same device, different name — add old/new pair
+    to baseline
+  - IT admin NTLM to new server — Verify with IT admin; add approved management
+    server pairs to exclusions watchlist
 confluence:
   title: T1021 - Remote Services Response Guidance
   labels:

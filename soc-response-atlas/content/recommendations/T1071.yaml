@@ -1,7 +1,7 @@
 technique_id: T1071
 name: Application Layer Protocol
 priority: high
-status: draft
+status: complete
 version: 0.1.0
 last_reviewed: 2026-07-23
 generated_by: SOC Response Atlas by Basyrix
@@ -55,12 +55,19 @@ d3fend_mappings:
       - Defender for Endpoint
 investigation_steps:
   microsoft:
-    - Review Defender for Endpoint / Defender XDR alerts and timeline for the
-      affected host or identity.
-    - Check Sentinel analytics rules and incidents correlated with this
-      technique.
-    - Review Entra ID sign-in and audit logs if the technique involves an
-      identity or cloud resource.
+    - "[VirusTotal](https://virustotal.com) — malicious rating and community
+      comments"
+    - "[Shodan](https://shodan.io) — what services is the IP running? Common C2
+      ports open?"
+    - "[AbuseIPDB](https://abuseipdb.com) — recent abuse reports"
+    - "[AlienVault OTX](https://otx.alienvault.com) — known threat actor IOC?"
+    - Process running from %TEMP%, %APPDATA%, %PROGRAMDATA%, C:\Users\<user>\
+      (not standard app paths)
+    - Process is unsigned or signed by an unfamiliar/suspicious vendor
+    - Process name mimics a legitimate binary (e.g., svchos1.exe, svch0st.exe,
+      iexplore.exe from wrong path)
+    - Parent process is cmd.exe, powershell.exe, or an Office application
+      (delivery chain indicator)
   generic:
     - Confirm whether the observed application layer protocol activity matches
       expected administrative or application behaviour.
@@ -78,21 +85,54 @@ evidence_to_collect:
   - Related process, file, or network artifact
   - Any preceding or follow-on alerts
 response_actions:
-  - name: Contain the affected host or account
+  - name: Block C2 IP and domain — MDE custom indicators (Block + Aler
     category: Containment
     risk: Medium
     automation_safe: false
     approval_required: true
-    tool: Defender for Endpoint / Entra ID
-    notes: Requires approval -- confirm malicious intent before isolating a host or
-      disabling an account.
-  - name: Collect and preserve evidence
-    category: Investigation
+    tool: Defender for Endpoint
+    notes: Block C2 IP and domain — MDE custom indicators (Block + Alert) + firewall
+      + Sentinel TI watchlist
+  - name: Isolate device if beaconing process confirmed malicious
+    category: Containment
+    risk: Medium
+    automation_safe: false
+    approval_required: true
+    tool: See investigation guide
+  - name: Submit process hash to Microsoft Defender Threat Intelligenc
+    category: Containment
     risk: Low
     automation_safe: true
     approval_required: false
-    tool: Defender for Endpoint
-    notes: Safe -- read-only evidence collection.
+    tool: See investigation guide
+    notes: Submit process hash to Microsoft Defender Threat Intelligence sandbox
+  - name: Run full malware scan on the affected device
+    category: Response
+    risk: Low
+    automation_safe: false
+    approval_required: true
+    tool: See investigation guide
+  - name: Check for persistence mechanisms installed by the beaconing
+    category: Response
+    risk: Low
+    automation_safe: true
+    approval_required: false
+    tool: See investigation guide
+    notes: Check for persistence mechanisms installed by the beaconing process
+  - name: Conduct memory forensics if process evades disk-based detect
+    category: Response
+    risk: Low
+    automation_safe: false
+    approval_required: true
+    tool: See investigation guide
+    notes: Conduct memory forensics if process evades disk-based detection (fileless
+      malware)
+  - name: Search the same C2 across all customer environments
+    category: Response
+    risk: Low
+    automation_safe: false
+    approval_required: true
+    tool: See investigation guide
 queries:
   kql:
     - name: GEN-CC-001 — C2 Beaconing Pattern
@@ -277,9 +317,13 @@ escalation_criteria:
     investigation.
   - Automated triage cannot confidently rule out malicious intent.
 false_positive_considerations:
-  - Legitimate administrative or maintenance activity matching this pattern.
-  - Approved security testing or red team exercise.
-  - Known benign software producing similar telemetry.
+  - NTP time synchronisation (port 123) — Already filtered by port — NTP is not
+    included
+  - Telemetry agents (Splunk forwarder, Datadog agent) sending heartbeats — Add
+    known agent destination IP/domain to the Exclusions list
+  - Video conferencing heartbeats (Teams, Zoom, Webex) — Pre-excluded in the
+    Exclusions list — add any not covered
+  - Software update checkers — Add known update server domains to Exclusions list
 confluence:
   title: T1071 - Application Layer Protocol Response Guidance
   labels:

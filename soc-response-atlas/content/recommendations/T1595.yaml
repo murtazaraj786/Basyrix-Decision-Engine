@@ -1,7 +1,7 @@
 technique_id: T1595
 name: Active Scanning
-priority: high
-status: draft
+priority: medium
+status: complete
 version: 0.1.0
 last_reviewed: 2026-07-23
 generated_by: SOC Response Atlas by Basyrix
@@ -53,21 +53,32 @@ evidence_to_collect:
   - Related process, file, or network artifact
   - Any preceding or follow-on alerts
 response_actions:
-  - name: Contain the affected host or account
-    category: Containment
+  - name: Block persistent, high-volume scanning IPs at WAF
+    category: Response
     risk: Medium
     automation_safe: false
     approval_required: true
-    tool: Defender for Endpoint / Entra ID
-    notes: Requires approval -- confirm malicious intent before isolating a host or
-      disabling an account.
-  - name: Collect and preserve evidence
-    category: Investigation
+    tool: See investigation guide
+  - name: "If targeted CVE scanning: escalate patching of that vulnerab"
+    category: Response
     risk: Low
-    automation_safe: true
-    approval_required: false
-    tool: Defender for Endpoint
-    notes: Safe -- read-only evidence collection.
+    automation_safe: false
+    approval_required: true
+    tool: See investigation guide
+    notes: "If targeted CVE scanning: escalate patching of that vulnerability
+      immediately"
+  - name: Enable WAF in Prevention mode if in Detection mode
+    category: Response
+    risk: Low
+    automation_safe: false
+    approval_required: true
+    tool: See investigation guide
+  - name: Add scanning IP to Sentinel TI watchlist for correlation
+    category: Response
+    risk: Low
+    automation_safe: false
+    approval_required: true
+    tool: Sentinel
 queries:
   kql:
     - name: GEN-RC-001 — Active Scanning of External Infrastructure

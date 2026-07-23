@@ -1,7 +1,7 @@
 technique_id: T1135
 name: Network Share Discovery
 priority: high
-status: draft
+status: complete
 version: 0.1.0
 last_reviewed: 2026-07-23
 generated_by: SOC Response Atlas by Basyrix
@@ -53,21 +53,26 @@ evidence_to_collect:
   - Related process, file, or network artifact
   - Any preceding or follow-on alerts
 response_actions:
-  - name: Contain the affected host or account
-    category: Containment
+  - name: Isolate the enumerating device if malicious tool detected
+    category: Response
     risk: Medium
     automation_safe: false
     approval_required: true
-    tool: Defender for Endpoint / Entra ID
-    notes: Requires approval -- confirm malicious intent before isolating a host or
-      disabling an account.
-  - name: Collect and preserve evidence
-    category: Investigation
+    tool: See investigation guide
+  - name: Identify what AD paths were discovered — prioritise protecti
+    category: Response
+    risk: Low
+    automation_safe: false
+    approval_required: true
+    tool: See investigation guide
+    notes: Identify what AD paths were discovered — prioritise protecting those
+  - name: Enable Entra ID Protection and review anomalous access patte
+    category: Response
     risk: Low
     automation_safe: true
     approval_required: false
-    tool: Defender for Endpoint
-    notes: Safe -- read-only evidence collection.
+    tool: Entra ID
+    notes: Enable Entra ID Protection and review anomalous access patterns
 queries:
   kql:
     - name: GEN-DI-002 — Network Share and Session Enumeration

@@ -1,7 +1,7 @@
 technique_id: T1558
 name: Steal or Forge Kerberos Tickets
 priority: high
-status: draft
+status: complete
 version: 0.1.0
 last_reviewed: 2026-07-23
 generated_by: SOC Response Atlas by Basyrix
@@ -77,21 +77,34 @@ evidence_to_collect:
   - Related process, file, or network artifact
   - Any preceding or follow-on alerts
 response_actions:
-  - name: Contain the affected host or account
-    category: Containment
+  - name: Reset passwords for ALL targeted service accounts — use 30+
+    category: Response
     risk: Medium
     automation_safe: false
     approval_required: true
-    tool: Defender for Endpoint / Entra ID
-    notes: Requires approval -- confirm malicious intent before isolating a host or
-      disabling an account.
-  - name: Collect and preserve evidence
-    category: Investigation
+    tool: See investigation guide
+    notes: Reset passwords for ALL targeted service accounts — use 30+ char random
+      passwords
+  - name: Convert service accounts to Group Managed Service Accounts (
+    category: Response
     risk: Low
-    automation_safe: true
-    approval_required: false
-    tool: Defender for Endpoint
-    notes: Safe -- read-only evidence collection.
+    automation_safe: false
+    approval_required: true
+    tool: See investigation guide
+    notes: Convert service accounts to Group Managed Service Accounts (gMSA) —
+      auto-rotating passwords
+  - name: Remove unnecessary SPNs from high-privilege accounts
+    category: Response
+    risk: Low
+    automation_safe: false
+    approval_required: true
+    tool: See investigation guide
+  - name: Enforce AES-only Kerberos via GPO — disable RC4
+    category: Response
+    risk: Medium
+    automation_safe: false
+    approval_required: true
+    tool: See investigation guide
 queries:
   kql:
     - name: GEN-CA-002 — Kerberoasting - Abnormal RC4 Service Ticket Requests

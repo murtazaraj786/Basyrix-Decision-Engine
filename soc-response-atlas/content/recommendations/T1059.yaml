@@ -59,15 +59,9 @@ d3fend_mappings:
       - Defender for Endpoint
 investigation_steps:
   microsoft:
-    - Review Defender for Endpoint process creation events for the interpreter
-      and its parent process chain.
-    - Review PowerShell operational logs (ScriptBlock, Module) for encoded or
-      obfuscated commands.
-    - Check whether the interpreter reached out to the network shortly after
-      execution.
-    - Review whether the executing user/host normally runs this kind of script.
-    - Check for related alerts on the same host (persistence, credential access,
-      discovery).
+    - where RegistryKey has_any ("CurrentVersion\\Run","Services","Scheduled")
+    - where ActionType in ("RegistryKeyCreated","RegistryValueSet")
+    - project Timestamp, RegistryKey, RegistryValueName, RegistryValueData
   generic:
     - Identify the interpreter, its arguments, and its parent process.
     - Decode/deobfuscate any encoded command-line arguments.
@@ -87,28 +81,52 @@ evidence_to_collect:
   - Network connections made during/after execution
   - Files written or modified
 response_actions:
-  - name: Isolate the host
-    category: Containment
-    risk: Medium
-    automation_safe: false
-    approval_required: true
-    tool: Defender for Endpoint
-    notes: Use when execution is confirmed malicious and lateral spread is a risk.
-  - name: Kill the process tree
+  - name: "Kill the PowerShell process via MDE Live Response: kill <PI"
     category: Containment
     risk: Low
-    automation_safe: true
-    approval_required: false
+    automation_safe: false
+    approval_required: true
     tool: Defender for Endpoint
-    notes: Safe once the process is confirmed unwanted; capture forensic data first.
-  - name: Apply Constrained Language Mode / AppLocker rule
-    category: Eradication
+    notes: "Kill the PowerShell process via MDE Live Response: kill <PID>"
+  - name: Block download URL and C2 IP in MDE custom indicators
+    category: Containment
     risk: Medium
     automation_safe: false
     approval_required: true
-    tool: WDAC / AppLocker
-    notes: Broad control change — validate it does not break legitimate admin
-      scripts first.
+    tool: Defender for Endpoint
+  - name: Quarantine any dropped files (SHA256 block)
+    category: Containment
+    risk: Medium
+    automation_safe: false
+    approval_required: true
+    tool: See investigation guide
+  - name: Isolate device if payload downloaded or executed
+    category: Containment
+    risk: Medium
+    automation_safe: false
+    approval_required: true
+    tool: See investigation guide
+  - name: Enable PowerShell Constrained Language Mode via GPO
+    category: Response
+    risk: Low
+    automation_safe: false
+    approval_required: true
+    tool: See investigation guide
+  - name: Enable Script Block Logging via Group Policy (records all Po
+    category: Response
+    risk: Medium
+    automation_safe: false
+    approval_required: true
+    tool: See investigation guide
+    notes: Enable Script Block Logging via Group Policy (records all PowerShell
+      content)
+  - name: Consider enabling AMSI (Antimalware Scan Interface) enforcem
+    category: Response
+    risk: Low
+    automation_safe: false
+    approval_required: true
+    tool: See investigation guide
+    notes: Consider enabling AMSI (Antimalware Scan Interface) enforcement
 queries:
   kql:
     - name: GEN-EX-001 — Suspicious PowerShell Encoded Command or Download Cradle
@@ -334,11 +352,12 @@ escalation_criteria:
   - Matches known offensive tooling signatures (C2 frameworks, credential
     dumping scripts).
 false_positive_considerations:
-  - Legitimate admin or DevOps automation using PowerShell/bash.
-  - Software deployment tools invoking scripted installers.
-  - Approved scheduled maintenance scripts.
-  - Security tooling itself (EDR agents, vulnerability scanners) using scripting
-    for checks.
+  - Intune / Endpoint Manager deployment scripts — Exclude by signed parent
+    process (Microsoft.Management.Services.IntuneWindowsAgent.exe)
+  - Azure Arc management commands — Exclude by AzureConnectedMachineAgent.exe
+    parent — already in KnownGoodParents
+  - IT team automation (Ansible WinRM, Chef) — Exclude by specific management
+    server IP initiating the WinRM session
 confluence:
   title: T1059 - Command and Scripting Interpreter Response Guidance
   labels:

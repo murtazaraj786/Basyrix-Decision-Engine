@@ -1,7 +1,7 @@
 technique_id: T1070
 name: Indicator Removal
 priority: high
-status: draft
+status: complete
 version: 0.1.0
 last_reviewed: 2026-07-23
 generated_by: SOC Response Atlas by Basyrix
@@ -79,21 +79,33 @@ evidence_to_collect:
   - Related process, file, or network artifact
   - Any preceding or follow-on alerts
 response_actions:
-  - name: Contain the affected host or account
-    category: Containment
-    risk: Medium
-    automation_safe: false
-    approval_required: true
-    tool: Defender for Endpoint / Entra ID
-    notes: Requires approval -- confirm malicious intent before isolating a host or
-      disabling an account.
-  - name: Collect and preserve evidence
-    category: Investigation
+  - name: Treat as P1 — notify SOC Manager and customer
+    category: Response
     risk: Low
     automation_safe: true
     approval_required: false
+    tool: See investigation guide
+  - name: MDE telemetry is now the primary forensic source — pull all
+    category: Response
+    risk: Low
+    automation_safe: false
+    approval_required: true
     tool: Defender for Endpoint
-    notes: Safe -- read-only evidence collection.
+    notes: MDE telemetry is now the primary forensic source — pull all available
+      data immediately
+  - name: Isolate device for forensic imaging
+    category: Response
+    risk: Medium
+    automation_safe: false
+    approval_required: true
+    tool: See investigation guide
+  - name: Open full IR investigation — assume compromise preceded the
+    category: Response
+    risk: Low
+    automation_safe: true
+    approval_required: false
+    tool: See investigation guide
+    notes: Open full IR investigation — assume compromise preceded the log clear
 queries:
   kql:
     - name: GEN-DE-002 — Windows Event Log Cleared

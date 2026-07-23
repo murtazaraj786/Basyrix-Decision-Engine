@@ -1,7 +1,7 @@
 technique_id: T1204
 name: User Execution
 priority: high
-status: draft
+status: complete
 version: 0.1.0
 last_reviewed: 2026-07-23
 generated_by: SOC Response Atlas by Basyrix
@@ -52,12 +52,9 @@ d3fend_mappings:
       - Defender for Endpoint
 investigation_steps:
   microsoft:
-    - Review Defender for Endpoint / Defender XDR alerts and timeline for the
-      affected host or identity.
-    - Check Sentinel analytics rules and incidents correlated with this
-      technique.
-    - Review Entra ID sign-in and audit logs if the technique involves an
-      identity or cloud resource.
+    - A binary in %TEMP% or %APPDATA%? → Almost certainly malicious
+    - An encoded PowerShell command? → Decode immediately (see GEN-EX-001)
+    - A legitimate binary with suspicious arguments?
   generic:
     - Confirm whether the observed user execution activity matches expected
       administrative or application behaviour.
@@ -76,21 +73,35 @@ evidence_to_collect:
   - Related process, file, or network artifact
   - Any preceding or follow-on alerts
 response_actions:
-  - name: Contain the affected host or account
-    category: Containment
-    risk: Medium
+  - name: Delete the malicious scheduled task via MDE Live Response or
+    category: Response
+    risk: Low
     automation_safe: false
     approval_required: true
-    tool: Defender for Endpoint / Entra ID
-    notes: Requires approval -- confirm malicious intent before isolating a host or
-      disabling an account.
-  - name: Collect and preserve evidence
-    category: Investigation
+    tool: Defender for Endpoint
+    notes: Delete the malicious scheduled task via MDE Live Response or schtasks
+      /delete
+  - name: Quarantine any binary the task would have executed
+    category: Response
+    risk: Low
+    automation_safe: false
+    approval_required: true
+    tool: See investigation guide
+  - name: Trace back to initial delivery — correlate with other alerts
+    category: Response
+    risk: Low
+    automation_safe: false
+    approval_required: true
+    tool: See investigation guide
+    notes: Trace back to initial delivery — correlate with other alerts on the device
+  - name: Check for additional persistence (registry run keys, service
+    category: Response
     risk: Low
     automation_safe: true
     approval_required: false
-    tool: Defender for Endpoint
-    notes: Safe -- read-only evidence collection.
+    tool: See investigation guide
+    notes: Check for additional persistence (registry run keys, services, WMI
+      subscriptions)
 queries:
   kql:
     - name: GEN-EX-003 — User Execution of Malicious File, ISO, or LNK

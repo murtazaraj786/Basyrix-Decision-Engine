@@ -1,7 +1,7 @@
 technique_id: T1046
 name: Network Service Discovery
-priority: high
-status: draft
+priority: medium
+status: complete
 version: 0.1.0
 last_reviewed: 2026-07-23
 generated_by: SOC Response Atlas by Basyrix
@@ -33,12 +33,7 @@ d3fend_mappings:
       - Defender for Endpoint
 investigation_steps:
   microsoft:
-    - Review Defender for Endpoint / Defender XDR alerts and timeline for the
-      affected host or identity.
-    - Check Sentinel analytics rules and incidents correlated with this
-      technique.
-    - Review Entra ID sign-in and audit logs if the technique involves an
-      identity or cloud resource.
+    - project Timestamp, RemoteIP, RemotePort, InitiatingProcessFileName
   generic:
     - Confirm whether the observed network service discovery activity matches
       expected administrative or application behaviour.
@@ -57,21 +52,25 @@ evidence_to_collect:
   - Related process, file, or network artifact
   - Any preceding or follow-on alerts
 response_actions:
-  - name: Contain the affected host or account
-    category: Containment
+  - name: "If scanning from workstation: investigate immediately as com"
+    category: Response
+    risk: Low
+    automation_safe: false
+    approval_required: true
+    tool: See investigation guide
+    notes: "If scanning from workstation: investigate immediately as compromised host"
+  - name: Block the scanning process if malicious
+    category: Response
     risk: Medium
     automation_safe: false
     approval_required: true
-    tool: Defender for Endpoint / Entra ID
-    notes: Requires approval -- confirm malicious intent before isolating a host or
-      disabling an account.
-  - name: Collect and preserve evidence
-    category: Investigation
+    tool: See investigation guide
+  - name: Correlate with lateral movement alerts (GEN-LM-001)
+    category: Response
     risk: Low
-    automation_safe: true
-    approval_required: false
-    tool: Defender for Endpoint
-    notes: Safe -- read-only evidence collection.
+    automation_safe: false
+    approval_required: true
+    tool: See investigation guide
 queries:
   kql:
     - name: GEN-DI-003 — Internal Network Scanning
@@ -320,9 +319,10 @@ escalation_criteria:
     investigation.
   - Automated triage cannot confidently rule out malicious intent.
 false_positive_considerations:
-  - Legitimate administrative or maintenance activity matching this pattern.
-  - Approved security testing or red team exercise.
-  - Known benign software producing similar telemetry.
+  - Authorised vulnerability scanner (Nessus, Qualys) — Add scanner IP to
+    discovery exclusions watchlist
+  - Network monitoring agents (PRTG, Zabbix, SolarWinds) — Exclude management
+    server IP/hostname
 confluence:
   title: T1046 - Network Service Discovery Response Guidance
   labels:

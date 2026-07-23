@@ -53,15 +53,17 @@ d3fend_mappings:
       - Defender for Office 365
 investigation_steps:
   microsoft:
-    - Review the message in Defender for Office 365 Explorer — sender, headers,
-      SPF/DKIM/DMARC.
-    - Check Safe Links/Safe Attachments verdicts for the message.
-    - Identify every recipient of the same campaign (Threat Explorer campaign
-      view).
-    - Check sign-in logs for any recipient shortly after the message was
-      delivered.
-    - Review mailbox rules and OAuth grants for recipients who may have entered
-      credentials.
+    - MDE portal → Device inventory → search device name → Isolate device
+    - "Record: device name, user account, parent Office app, child process and
+      full command line"
+    - Is the command line encoded? (contains -EncodedCommand, FromBase64String)
+      → decode immediately (see Step 2)
+    - Is the user a privileged account (IT admin, finance, C-suite)? → escalate
+      to SOC Manager immediately
+    - Notify on-call Senior Analyst and open P1 incident ticket
+    - Download URLs → submit to VirusTotal immediately
+    - File paths → check DeviceFileEvents for dropped files
+    - Persistence commands → check registry and scheduled tasks
   generic:
     - Confirm the message was actually delivered and opened, and by whom.
     - Determine whether a link was clicked or an attachment executed.
@@ -80,34 +82,55 @@ evidence_to_collect:
   - Click/detonation verdicts
   - Any subsequent sign-in or endpoint activity
 response_actions:
-  - name: Purge the message from all mailboxes
+  - name: Isolate device — MDE portal
+    category: Containment
+    risk: Medium
+    automation_safe: false
+    approval_required: true
+    tool: Defender for Endpoint
+  - name: Notify customer primary security contact by phone
     category: Containment
     risk: Low
     automation_safe: true
     approval_required: false
+    tool: See investigation guide
+  - name: Block sender domain — MDO / Exchange Online
+    category: Containment
+    risk: Medium
+    automation_safe: false
+    approval_required: true
     tool: Defender for Office 365
-    notes: Safe once confirmed malicious; use campaign view to scope all copies.
-  - name: Revoke sessions for recipients who entered credentials
+  - name: Block attachment SHA256 — MDE custom indicators
     category: Containment
-    risk: Low
-    automation_safe: true
-    approval_required: false
-    tool: Microsoft Graph
-    notes: Do this immediately for any confirmed credential entry.
-  - name: Reset password for affected recipients
+    risk: Medium
+    automation_safe: false
+    approval_required: true
+    tool: Defender for Endpoint
+  - name: Revoke user sessions — Entra ID portal
     category: Containment
     risk: Medium
     automation_safe: false
     approval_required: true
     tool: Entra ID
-    notes: Requires approval — coordinate with the affected user.
-  - name: Block sender domain/URL tenant-wide
+  - name: Open P1 incident ticket — tag PHISHING-MACRO-P1
+    category: Containment
+    risk: Low
+    automation_safe: true
+    approval_required: false
+    tool: See investigation guide
+  - name: Search all campaign recipients and check their devices
     category: Eradication
     risk: Low
     automation_safe: true
     approval_required: false
-    tool: Defender for Office 365
-    notes: Safe for confirmed-malicious infrastructure.
+    tool: See investigation guide
+  - name: Block all identified C2 IPs/domains — MDE indicators + Senti
+    category: Eradication
+    risk: Medium
+    automation_safe: false
+    approval_required: true
+    tool: Defender for Endpoint
+    notes: Block all identified C2 IPs/domains — MDE indicators + Sentinel watchlist
 queries:
   kql:
     - name: GEN-IA-005 — Phishing Click Followed by Account Change
@@ -505,9 +528,12 @@ escalation_criteria:
   - Campaign reached a large number of recipients.
   - OAuth consent grant followed the message.
 false_positive_considerations:
-  - Legitimate marketing or newsletter flagged by aggressive content filters.
-  - Internal phishing simulation/awareness training campaign.
-  - Known partner domain with weak SPF/DKIM configuration.
+  - Signed corporate macro launching a helper script — InitiatingProcessSHA256
+    matches a known and approved template hash
+  - RMM agent launched via Office integration — Child process is a signed binary
+    from an approved vendor folder
+  - Legitimate PDF conversion tool (Office plugin) — Vendor-signed binary,
+    consistent across all users, same path
 confluence:
   title: T1566 - Phishing Response Guidance
   labels:

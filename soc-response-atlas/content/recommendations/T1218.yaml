@@ -1,7 +1,7 @@
 technique_id: T1218
 name: System Binary Proxy Execution
 priority: high
-status: draft
+status: complete
 version: 0.1.0
 last_reviewed: 2026-07-23
 generated_by: SOC Response Atlas by Basyrix
@@ -75,21 +75,26 @@ evidence_to_collect:
   - Related process, file, or network artifact
   - Any preceding or follow-on alerts
 response_actions:
-  - name: Contain the affected host or account
-    category: Containment
+  - name: Kill the LOLBin process via MDE Live Response
+    category: Response
+    risk: Low
+    automation_safe: false
+    approval_required: true
+    tool: Defender for Endpoint
+  - name: Block the download URL/IP in MDE custom indicators
+    category: Response
     risk: Medium
     automation_safe: false
     approval_required: true
-    tool: Defender for Endpoint / Entra ID
-    notes: Requires approval -- confirm malicious intent before isolating a host or
-      disabling an account.
-  - name: Collect and preserve evidence
-    category: Investigation
-    risk: Low
-    automation_safe: true
-    approval_required: false
     tool: Defender for Endpoint
-    notes: Safe -- read-only evidence collection.
+  - name: Block execution of the specific LOLBin if not needed in the
+    category: Response
+    risk: Medium
+    automation_safe: false
+    approval_required: true
+    tool: See investigation guide
+    notes: Block execution of the specific LOLBin if not needed in the environment
+      (via AppLocker/WDAC)
 queries:
   kql:
     - name: GEN-DE-003 — System Binary Proxy Execution (LOLBins)
