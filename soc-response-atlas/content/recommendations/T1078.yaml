@@ -9,7 +9,7 @@ tactics:
   - Initial Access
   - Persistence
   - Privilege Escalation
-  - Defense Evasion
+  - Stealth
 platforms:
   - Windows
   - Linux
@@ -29,34 +29,39 @@ soc_recommendation: >
   grants, and lateral movement indicators before deciding whether this is
   expected user behaviour or an active intrusion.
 d3fend_mappings:
-  - id: D3-AEA
-    name: Authentication Event Analysis
-    relationship: detects
+  - id: D3-DAM
+    name: Domain Account Monitoring
+    relationship: detect
     practical_action: >
-      Review successful and failed sign-ins, risky users, impossible travel,
-      unfamiliar devices, and MFA prompts.
+      Review domain/directory sign-in activity for the account -- risky
+      sign-ins, impossible travel, unfamiliar devices, MFA prompts.
     tooling:
       - Sentinel
       - Entra ID
       - Defender XDR
-  - id: D3-ST
-    name: Session Termination
-    relationship: contains
-    practical_action: Revoke refresh tokens and active sessions.
+  - id: D3-LAM
+    name: Local Account Monitoring
+    relationship: detect
+    practical_action: >
+      Review local account logon activity on the affected host for use of
+      the same credential outside the directory-managed path.
+    tooling:
+      - Defender for Endpoint
+  - id: D3-AL
+    name: Account Locking
+    relationship: evict
+    practical_action: >
+      Lock or disable the account once compromise is confirmed, and revoke
+      its active sessions and refresh tokens.
     tooling:
       - Microsoft Graph
       - Entra ID
-  - id: D3-CR
-    name: Credential Rotation
-    relationship: contains
-    practical_action: Reset password after compromise validation.
-    tooling:
-      - Entra ID
-  - id: D3-OTA
-    name: Authorization Event Analysis
-    relationship: detects
+  - id: D3-UAP
+    name: User Account Permissions
+    relationship: isolate
     practical_action: >
-      Review group changes, role assignments, and OAuth app consent grants.
+      Review and, if needed, restrict the account's role assignments and
+      group memberships to limit what a compromised session can reach.
     tooling:
       - Entra ID
       - AuditLogs

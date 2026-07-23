@@ -1,12 +1,12 @@
-technique_id: T1562
-name: Impair Defenses
+technique_id: T1685
+name: Disable or Modify Tools
 priority: high
 status: complete
 version: "0.1.0"
 last_reviewed: "2026-07-23"
 generated_by: "SOC Response Atlas by Basyrix"
 tactics:
-  - Defense Evasion
+  - Defense Impairment
 platforms:
   - Windows
   - Linux
@@ -14,9 +14,12 @@ platforms:
   - Azure AD
   - Office 365
 summary: >
-  Adversaries may disable or modify security tooling — EDR, antivirus,
-  logging, firewall rules, or Conditional Access policies — to operate
-  without detection.
+  Adversaries may disable, degrade, or tamper with security tools -- EDR,
+  antivirus, logging agents, sensors -- to impair or reduce visibility of
+  defensive capabilities. This also includes blocking or manipulating the
+  indicators and telemetry those tools rely on for detection, not just
+  disabling the tool itself. Formerly tracked as "Impair Defenses" (T1562),
+  renamed and moved to the Defense Impairment tactic.
 soc_recommendation: >
   Any tampering with security controls (EDR uninstall/exclusion, log
   clearing, firewall or Conditional Access policy change) should be treated
@@ -24,29 +27,40 @@ soc_recommendation: >
   than routine administration, because legitimate reasons to disable these
   controls are rare and should already be tracked as changes.
 d3fend_mappings:
-  - id: D3-PSA
-    name: Process Spawn Analysis
-    relationship: detects
+  - id: D3-EHB
+    name: Endpoint Health Beacon
+    relationship: detect
     practical_action: >
-      Detect processes attempting to stop, uninstall, or reconfigure
-      security agents.
+      Detect when an EDR/monitoring agent stops reporting or heartbeats
+      irregularly -- often the first visible sign a security tool was
+      disabled or tampered with.
     tooling:
       - Defender for Endpoint
-  - id: D3-DTP
-    name: Domain Trust Policy
-    relationship: detects
+  - id: D3-SICA
+    name: System Init Config Analysis
+    relationship: detect
     practical_action: >
-      Detect Conditional Access or tenant policy changes that weaken
-      authentication or access requirements.
-    tooling:
-      - Entra ID
-      - AuditLogs
-  - id: D3-FA
-    name: File Analysis
-    relationship: detects
-    practical_action: Detect clearing or tampering of security event logs.
+      Detect changes to startup/init configuration used to disable or
+      block security agents from launching.
     tooling:
       - Sentinel
+      - Defender for Endpoint
+  - id: D3-RC
+    name: Restore Configuration
+    relationship: restore
+    practical_action: >
+      Re-enable or restore the security control's configuration once
+      tampering is confirmed.
+    tooling:
+      - Defender for Endpoint
+      - Entra ID
+  - id: D3-SCF
+    name: System Call Filtering
+    relationship: isolate
+    practical_action: >
+      Apply tamper protection / system call filtering so security agents
+      cannot be stopped or reconfigured by unauthorized processes.
+    tooling:
       - Defender for Endpoint
 investigation_steps:
   microsoft:
@@ -58,7 +72,7 @@ investigation_steps:
   generic:
     - Identify exactly which control was disabled, weakened, or had logs cleared.
     - Determine who or what process made the change and from where.
-    - Check whether other defense-evasion or execution activity occurred around the same time.
+    - Check whether other defense-impairment or execution activity occurred around the same time.
 evidence_to_collect:
   - Host or tenant affected
   - Control disabled/modified
@@ -102,7 +116,7 @@ queries:
         index=endpoint (action="av_disabled" OR action="edr_uninstall") earliest=-24h
   esql:
     - name: Security control tampering
-      description: Review defense evasion events in Elastic.
+      description: Review defense impairment events in Elastic.
       query: |
         FROM logs-endpoint*
         | WHERE event.category == "configuration" AND event.action LIKE "%disable%"
@@ -125,7 +139,7 @@ false_positive_considerations:
   - Legitimate security tooling migration/replacement project.
   - Scheduled log rotation misidentified as log clearing.
 confluence:
-  title: T1562 - Impair Defenses Response Guidance
+  title: T1685 - Disable or Modify Tools Response Guidance
   labels:
     - mitre
     - attack

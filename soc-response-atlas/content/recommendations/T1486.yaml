@@ -23,30 +23,34 @@ soc_recommendation: >
   usually the visible end of a much longer intrusion, so also scope
   backward for the initial access and lateral movement that preceded it.
 d3fend_mappings:
-  - id: D3-FA
-    name: File Analysis
-    relationship: detects
+  - id: D3-FIM
+    name: File Integrity Monitoring
+    relationship: detect
     practical_action: >
       Detect mass file rename/modification patterns and ransom note file
       creation across shares and endpoints.
     tooling:
       - Defender for Endpoint
-  - id: D3-BDI
-    name: Backup
-    relationship: contains
+  - id: D3-FA
+    name: File Analysis
+    relationship: detect
+    practical_action: Analyze the encrypting binary and ransom note for known ransomware family indicators.
+    tooling:
+      - Defender for Endpoint
+  - id: D3-FEV
+    name: File Eviction
+    relationship: evict
+    practical_action: Remove the encryptor binary and any dropped ransom-note artifacts once isolated.
+    tooling:
+      - Defender for Endpoint
+  - id: D3-RF
+    name: Restore File
+    relationship: restore
     practical_action: >
-      Maintain offline/immutable backups and detect/prevent volume shadow
-      copy or backup deletion attempts.
+      Restore encrypted data from an offline/immutable backup once a clean
+      restore point predating compromise is confirmed.
     tooling:
-      - Defender for Endpoint
       - Backup platform
-  - id: D3-NTA
-    name: Network Traffic Analysis
-    relationship: detects
-    practical_action: Detect rapid SMB write activity consistent with network-wide encryption spread.
-    tooling:
-      - Sentinel
-      - Defender for Endpoint
 investigation_steps:
   microsoft:
     - Isolate affected hosts immediately in Defender for Endpoint to stop spread.

@@ -6,7 +6,7 @@ import { recommendationPackSchema, type RecommendationPack } from "../schemas/re
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const CONTENT_DIR = join(ROOT, "content/recommendations");
-const ATTACK_LITE_PATH = join(ROOT, "content/attack/enterprise-attack-lite.json");
+const ATTACK_LITE_PATH = join(ROOT, "content/attack/enterprise-attack.json");
 const API_DIR = join(ROOT, "public/api");
 
 interface AttackLiteTechnique {

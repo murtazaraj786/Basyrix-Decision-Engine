@@ -22,29 +22,36 @@ soc_recommendation: >
   connecting directly to another workstation rather than through
   expected jump hosts.
 d3fend_mappings:
-  - id: D3-AEA
-    name: Authentication Event Analysis
-    relationship: detects
+  - id: D3-RTSD
+    name: Remote Terminal Session Detection
+    relationship: detect
     practical_action: >
       Review remote logon events (RDP/SSH/WinRM/SMB) for unusual
       source-destination-account combinations.
     tooling:
       - Defender for Endpoint
       - Sentinel
-  - id: D3-NTA
-    name: Network Traffic Analysis
-    relationship: detects
-    practical_action: Detect unusual internal RDP/SSH/SMB traffic patterns indicating lateral movement.
+  - id: D3-CAA
+    name: Connection Attempt Analysis
+    relationship: detect
+    practical_action: Detect unusual internal RDP/SSH/SMB connection patterns indicating lateral movement.
     tooling:
       - Sentinel
       - Defender for Endpoint
   - id: D3-ST
     name: Session Termination
-    relationship: contains
+    relationship: evict
     practical_action: Terminate the remote session and revoke the account's credentials/sessions if malicious.
     tooling:
       - Microsoft Graph
       - Active Directory
+  - id: D3-NTF
+    name: Network Traffic Filtering
+    relationship: isolate
+    practical_action: Restrict remote-service access via firewall/segmentation to expected jump hosts only.
+    tooling:
+      - Firewall
+      - Group Policy
 investigation_steps:
   microsoft:
     - Review Defender for Endpoint logon events (Type 3/10) for the account across source and destination hosts.

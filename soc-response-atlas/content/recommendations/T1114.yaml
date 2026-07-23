@@ -21,28 +21,29 @@ soc_recommendation: >
   post-compromise collection, particularly when forwarding targets an
   external or unfamiliar address.
 d3fend_mappings:
-  - id: D3-EA
-    name: Email Analysis
-    relationship: detects
+  - id: D3-FA
+    name: File Analysis
+    relationship: detect
     practical_action: >
-      Review inbox rules, forwarding configuration, and delegate access
-      changes on the mailbox.
+      Review inbox rules, forwarding configuration, and any exported
+      mailbox content for signs of bulk collection.
     tooling:
       - Exchange Online
       - Defender for Office 365
-  - id: D3-OTA
-    name: Authorization Event Analysis
-    relationship: detects
-    practical_action: Review mailbox permission and delegate changes in AuditLogs.
+  - id: D3-DRA
+    name: Disable Remote Access
+    relationship: harden
+    practical_action: Remove delegate access and revoke API/IMAP grants tied to the mailbox.
     tooling:
       - Entra ID
-      - AuditLogs
-  - id: D3-ST
-    name: Session Termination
-    relationship: contains
-    practical_action: Revoke sessions and remove the forwarding rule/delegate once confirmed malicious.
+      - Exchange Online
+  - id: D3-ER
+    name: Email Removal
+    relationship: evict
+    practical_action: Remove the forwarding rule and any exfiltrated-mail artifacts once confirmed malicious.
     tooling:
       - Microsoft Graph
+      - Exchange Online
 investigation_steps:
   microsoft:
     - Review mailbox inbox rules for forwarding, redirect, or delete-on-arrival rules.

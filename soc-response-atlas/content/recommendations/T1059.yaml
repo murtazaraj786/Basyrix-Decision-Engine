@@ -23,33 +23,40 @@ soc_recommendation: >
   rather than routine administration until the parent process, argument
   content, and operator are validated.
 d3fend_mappings:
-  - id: D3-PSA
-    name: Process Spawn Analysis
-    relationship: detects
+  - id: D3-FA
+    name: File Analysis
+    relationship: detect
     practical_action: >
-      Review parent-child process relationships for interpreters spawned
-      from unexpected parents (Office apps, browsers, scheduled tasks).
-    tooling:
-      - Defender for Endpoint
-      - Sysmon
-  - id: D3-SEA
-    name: Script Execution Analysis
-    relationship: detects
-    practical_action: >
-      Inspect PowerShell ScriptBlock logging for encoded commands,
-      obfuscation, and known offensive-tooling cmdlet patterns.
+      Analyze the script/interpreter's file and arguments for encoded or
+      obfuscated content and known offensive-tooling patterns.
     tooling:
       - Defender for Endpoint
       - Sentinel
-  - id: D3-SCF
-    name: System Call Filtering
-    relationship: contains
+  - id: D3-DA
+    name: Dynamic Analysis
+    relationship: detect
     practical_action: >
-      Apply Constrained Language Mode / AppLocker / WDAC to restrict which
-      interpreters and scripts are allowed to run.
+      Detonate or sandbox-execute the script to observe its real runtime
+      behavior (network calls, child processes, file writes) beyond what
+      static inspection of the command line shows.
+    tooling:
+      - Defender for Endpoint
+  - id: D3-EAL
+    name: Executable Allowlisting
+    relationship: isolate
+    practical_action: >
+      Apply Constrained Language Mode / AppLocker / WDAC allowlisting to
+      restrict which interpreters and scripts are permitted to run.
     tooling:
       - AppLocker
       - WDAC
+  - id: D3-EDL
+    name: Executable Denylisting
+    relationship: isolate
+    practical_action: Block known-malicious interpreter/script hashes or paths from executing.
+    tooling:
+      - AppLocker
+      - Defender for Endpoint
 investigation_steps:
   microsoft:
     - Review Defender for Endpoint process creation events for the interpreter and its parent process chain.

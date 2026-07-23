@@ -27,9 +27,9 @@ soc_recommendation: >
   force or spray pattern as likely compromise until proven otherwise,
   regardless of whether the account itself looks privileged.
 d3fend_mappings:
-  - id: D3-AEA
-    name: Authentication Event Analysis
-    relationship: detects
+  - id: D3-CAA
+    name: Connection Attempt Analysis
+    relationship: detect
     practical_action: >
       Review failed sign-in bursts, password spray patterns across many
       accounts from a small set of sources, and any success immediately
@@ -40,7 +40,7 @@ d3fend_mappings:
       - Defender XDR
   - id: D3-SPP
     name: Strong Password Policy
-    relationship: contains
+    relationship: harden
     practical_action: >
       Confirm lockout thresholds, smart lockout, and banned-password lists
       are enforced; tighten where legacy or service accounts are exempt.
@@ -49,15 +49,15 @@ d3fend_mappings:
       - Group Policy
   - id: D3-MFA
     name: Multi-factor Authentication
-    relationship: contains
+    relationship: harden
     practical_action: >
       Confirm MFA is enforced for the affected account and that legacy
       authentication protocols (which bypass MFA) are blocked.
     tooling:
       - Entra ID Conditional Access
-  - id: D3-ST
-    name: Session Termination
-    relationship: contains
+  - id: D3-CR
+    name: Credential Revocation
+    relationship: evict
     practical_action: Revoke sessions and refresh tokens if a spray attempt succeeded.
     tooling:
       - Microsoft Graph

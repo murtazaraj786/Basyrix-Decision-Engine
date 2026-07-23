@@ -23,9 +23,9 @@ soc_recommendation: >
   opened, links clicked, attachments executed, or credentials entered, and
   scope to every recipient of the same campaign.
 d3fend_mappings:
-  - id: D3-EA
-    name: Email Analysis
-    relationship: detects
+  - id: D3-SRA
+    name: Sender Reputation Analysis
+    relationship: detect
     practical_action: >
       Analyze sender reputation, SPF/DKIM/DMARC results, and message
       content for known phishing indicators.
@@ -34,23 +34,22 @@ d3fend_mappings:
       - Sentinel
   - id: D3-UA
     name: URL Analysis
-    relationship: detects
+    relationship: detect
     practical_action: Detonate and analyze embedded URLs for credential-harvesting or malware delivery.
     tooling:
       - Defender for Office 365 Safe Links
-  - id: D3-ST
-    name: Session Termination
-    relationship: contains
-    practical_action: Revoke sessions and tokens for any recipient who entered credentials.
+  - id: D3-ER
+    name: Email Removal
+    relationship: evict
+    practical_action: Purge the message from every recipient mailbox once confirmed malicious.
     tooling:
-      - Microsoft Graph
-      - Entra ID
-  - id: D3-MFA
-    name: Multi-factor Authentication
-    relationship: contains
-    practical_action: Confirm MFA is enforced to blunt any harvested credential's usefulness.
+      - Defender for Office 365
+  - id: D3-EF
+    name: Email Filtering
+    relationship: isolate
+    practical_action: Block the sender domain/URL tenant-wide once confirmed malicious.
     tooling:
-      - Entra ID Conditional Access
+      - Defender for Office 365
 investigation_steps:
   microsoft:
     - Review the message in Defender for Office 365 Explorer — sender, headers, SPF/DKIM/DMARC.

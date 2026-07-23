@@ -7,6 +7,7 @@ last_reviewed: "2026-07-23"
 generated_by: "SOC Response Atlas by Basyrix"
 tactics:
   - Persistence
+  - Privilege Escalation
 platforms:
   - Windows
   - Azure AD
@@ -22,9 +23,9 @@ soc_recommendation: >
   compromise, especially when it grants broader access or a secondary path
   back into the account.
 d3fend_mappings:
-  - id: D3-OTA
-    name: Authorization Event Analysis
-    relationship: detects
+  - id: D3-DAM
+    name: Domain Account Monitoring
+    relationship: detect
     practical_action: >
       Review role assignments, group membership changes, and OAuth app
       consent grants for the account.
@@ -32,17 +33,17 @@ d3fend_mappings:
       - Entra ID
       - AuditLogs
   - id: D3-CR
-    name: Credential Rotation
-    relationship: contains
+    name: Credential Revocation
+    relationship: evict
     practical_action: Reset credentials and remove any added authentication methods.
     tooling:
       - Entra ID
-  - id: D3-ST
-    name: Session Termination
-    relationship: contains
-    practical_action: Revoke sessions and tokens after reverting the manipulation.
+  - id: D3-MFA
+    name: Multi-factor Authentication
+    relationship: harden
+    practical_action: Confirm MFA is enforced and no unrecognized authentication method was added.
     tooling:
-      - Microsoft Graph
+      - Entra ID
       - Entra ID
 investigation_steps:
   microsoft:
