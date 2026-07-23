@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { cors } from "hono/cors";
 import {
   getIndicator,
   getSummary,
@@ -16,6 +17,12 @@ import {
 import type { Env } from "./env";
 
 const app = new Hono<{ Bindings: Env }>();
+
+// The dashboard frontend (secops/soc-monitor/frontend/, deployed separately as a static Pages
+// site) calls this Worker cross-origin. Reads are meant to be publicly dashboard-visible and
+// writes are already gated by the ingest API keys above, so a wildcard origin is fine here --
+// there's no cookie/session auth this could leak.
+app.use("*", cors());
 
 function requireApiKey(expected: string | undefined, provided: string | undefined | null): boolean {
   const want = expected ?? "replace-with-local-dev-key";
@@ -103,7 +110,7 @@ app.post("/ingest/misp/simulate", async (c) => {
       indicator_type: "ip-dst",
       threat_level: "high",
       confidence: 0.88,
-      source: "simulated",
+      source: "MISP",
       feed_source: null,
       region: "EU",
       first_seen: now,
@@ -116,7 +123,7 @@ app.post("/ingest/misp/simulate", async (c) => {
       indicator_type: "url",
       threat_level: "critical",
       confidence: 0.94,
-      source: "simulated",
+      source: "MISP",
       feed_source: null,
       region: "US",
       first_seen: now,
@@ -142,6 +149,25 @@ app.get("/indicators/:id", async (c) => {
   const indicator = await getIndicator(c.env.SOC_MONITOR_DB, c.req.param("id"));
   return indicator ? c.json(indicator) : c.json({ detail: "Indicator not found" }, 404);
 });
+
+// MISP sync scheduler and sandbox integration don't exist in this Worker (see README) -- these
+// report an honest "not configured" state so the frontend's widgets show a clean disabled state
+// instead of silently going stale on a fetch failure.
+app.get("/integrations/misp/status", (c) =>
+  c.json({
+    scheduler_enabled: false,
+    interval_seconds: null,
+    last_sync_started_at: null,
+    last_sync_completed_at: null,
+    last_sync_upserts: null,
+    next_scheduled_run_at: null,
+    last_error: "No MISP sync configured -- this Worker doesn't run a scheduler. Use POST /ingest/misp/indicator to feed indicators from any source directly.",
+  })
+);
+app.get("/integrations/sandbox/status", (c) =>
+  c.json({ configured: false, provider: "unconfigured", base_url: null, healthy: false, detail: "Sandbox integration is out of scope for this deployment." })
+);
+app.get("/integrations/sandbox/jobs", (c) => c.json([]));
 
 // Placeholder routes for the broader API surface, ported as-is from the FastAPI backend --
 // these were unimplemented there too (empty lists / static stub data), not something lost in the port.

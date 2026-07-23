@@ -24,8 +24,12 @@ run at all.
   generic, accepting an indicator from any source -- there's just no automatic MISP sync feeding
   them anymore. Point whatever feed you actually use at that endpoint instead.
 - **Sandbox integration** (`/integrations/sandbox/*`). Explicitly out of scope per an earlier
-  decision -- `secops/sandbox/` is parked as future work, not part of this.
-- **CORS/frontend origin config**, since no frontend is deployed against this Worker yet.
+  decision -- `secops/sandbox/` is parked as future work, not part of this. `GET
+  /integrations/sandbox/status` and `/jobs` return an honest "not configured" / empty response so
+  `../frontend`'s Sandbox tab shows a clean disabled state instead of a stale/broken one.
+- **MISP sync scheduler status.** `GET /integrations/misp/status` always reports
+  `scheduler_enabled: false` with an explanatory `last_error` -- there's no scheduler here, see
+  above.
 
 ## Ported as-is (including the placeholders)
 
@@ -47,7 +51,12 @@ the earliest and `last_seen` the latest across merges.
 `GET /dashboard/vulnerabilities`, `GET /dashboard/incidents`, `GET /dashboard/workflows`,
 `POST /ingest/torq/dashboard-event`, `POST /ingest/torq/workflow-result`, `POST /ingest/simulate`,
 `POST /ingest/misp/indicator`, `POST /ingest/misp/simulate`, `GET /indicators`,
-`GET /indicators/source-counts`, `GET /indicators/:id`, plus the placeholder routes listed above.
+`GET /indicators/source-counts`, `GET /indicators/:id`, `GET /integrations/misp/status`,
+`GET /integrations/sandbox/status`, `GET /integrations/sandbox/jobs`, plus the placeholder routes
+listed above.
+
+Live at `https://basyrix-soc-monitor.basyrix.workers.dev` (confirmed via `/health` and a round-trip
+through `/ingest/simulate` -> `/dashboard/threats`, persisted in D1 -- not in-memory).
 
 ## Secrets
 
@@ -62,7 +71,7 @@ Then point `services/secops-api` at this deployment:
 
 ```bash
 cd services/secops-api
-npx wrangler deploy --var SOC_MONITOR_INGEST_URL:https://<this-worker's-workers.dev-or-custom-domain>
+npx wrangler deploy --var SOC_MONITOR_INGEST_URL:https://basyrix-soc-monitor.basyrix.workers.dev
 npx wrangler secret put SOC_MONITOR_INGEST_API_KEY   # same value as TORQ_INGEST_API_KEY above
 ```
 

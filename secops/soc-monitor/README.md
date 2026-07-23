@@ -169,9 +169,20 @@ the full FastAPI backend was tried first but requires the Workers Paid plan;
 this account isn't on it, so that approach was replaced with `worker/`
 instead of paying for Containers. The FastAPI backend itself (`backend/`)
 stays in git for local dev/testing via Docker Compose — it is not what's
-deployed to Cloudflare. The frontend and MISP remain separate, not-yet-decided
-deployment targets (MISP specifically can't reasonably run serverless at
-all — see `worker/README.md`).
+deployed to Cloudflare. MISP itself can't reasonably run serverless at all
+(see `worker/README.md`) and stays parked — it can come back later as a
+Container if that's ever worth paying for.
+
+`frontend/` (the real 7-tab React dashboard — SOC Command, Threat Intel,
+Vulnerability, IOC Feed, Workflow Health, Cases, Sandbox — including the
+`globe.gl`-powered 3D threat globe and the MapLibre 2D map) deploys as a
+static Cloudflare Pages site, built against `worker/`'s live API
+(`VITE_API_BASE_URL` baked in at build time). No changes needed to the
+frontend's application code to work against `worker/` — it already expected
+this exact API shape, since `worker/` ports it faithfully. The two stub
+areas (`/integrations/misp/status`, `/integrations/sandbox/*`) return an
+honest "not configured" response so their two widgets/tab show a clean
+disabled state instead of a stale or broken one.
 
 ## Initial Endpoints
 

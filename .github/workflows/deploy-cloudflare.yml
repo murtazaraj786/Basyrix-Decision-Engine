@@ -9,6 +9,7 @@ on:
       - 'app/**'
       - 'appv0/**'
       - 'soc-response-atlas/**'
+      - 'secops/soc-monitor/frontend/**'
       - '.github/workflows/deploy-cloudflare.yml'
   workflow_dispatch: {}
 
@@ -76,3 +77,33 @@ jobs:
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           workingDirectory: soc-response-atlas
           command: pages deploy dist --project-name=soc-response-atlas
+
+  deploy-soc-monitor-frontend:
+    name: Deploy secops/soc-monitor/frontend -> soc-monitor
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install and build
+        working-directory: secops/soc-monitor/frontend
+        env:
+          VITE_API_BASE_URL: https://basyrix-soc-monitor.basyrix.workers.dev
+        run: |
+          npm ci
+          npm run build
+      - name: Ensure Pages project exists
+        run: |
+          curl -s -X POST \
+            "https://api.cloudflare.com/client/v4/accounts/${{ secrets.CLOUDFLARE_ACCOUNT_ID }}/pages/projects" \
+            -H "Authorization: Bearer ${{ secrets.CLOUDFLARE_API_TOKEN }}" \
+            -H "Content-Type: application/json" \
+            --data '{"name":"soc-monitor","production_branch":"main"}' || true
+      - name: Deploy
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: secops/soc-monitor/frontend
+          command: pages deploy dist --project-name=soc-monitor

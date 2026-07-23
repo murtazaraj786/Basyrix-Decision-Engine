@@ -20,12 +20,12 @@ BASYRIX_LLM_PROVIDER = "workers_ai"
 BASYRIX_LLM_MODEL = "@cf/meta/llama-3.1-8b-instruct-fast"
 BASYRIX_REASONER_MODE = "auto"
 
-# SOC Monitor bridge (secops/soc-monitor/) -- optional, best-effort. Every /runs
-# execution POSTs a WorkflowResult to soc-monitor's dashboard when this is set;
-# left unset here since soc-monitor's own deployment isn't live yet. Set
-# SOC_MONITOR_INGEST_URL (a var, e.g. via `wrangler deploy --var
-# SOC_MONITOR_INGEST_URL:https://...`) once it is.
-# SOC_MONITOR_INGEST_URL = "https://soc-monitor.example.com"
+# SOC Monitor bridge (secops/soc-monitor/worker/) -- optional, best-effort. Every /runs
+# execution POSTs a WorkflowResult to soc-monitor's dashboard. Now live (2026-07-23) --
+# still needs the SOC_MONITOR_INGEST_API_KEY secret set (below) to match soc-monitor's
+# own TORQ_INGEST_API_KEY before the bridge actually authenticates; until then it's
+# still a silent no-op failure (best-effort by design, see soc-monitor-bridge.ts).
+SOC_MONITOR_INGEST_URL = "https://basyrix-soc-monitor.basyrix.workers.dev"
 
 # Secrets (set via `wrangler secret put <NAME>`, not committed here):
 #   BASYRIX_LLM_BASE_URL, BASYRIX_LLM_API_KEY       — self_hosted provider

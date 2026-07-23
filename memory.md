@@ -749,3 +749,70 @@ services/secops-api once this Worker is actually deployed and its secrets
 are set (TORQ_INGEST_API_KEY, MISP_INGEST_API_KEY) -- not yet done, needs a
 live CI run + the account owner setting the wrangler secrets (no tool in any
 assistant session can set Worker secrets remotely).
+
+## Worker deployed live; SOC Monitor frontend also deployed (2026-07-23)
+
+Fixed a real deploy bug (not the earlier token/billing issue): the new Worker
+reused the "basyrix-soc-monitor" script name from the abandoned Containers
+attempt, which had already registered a SocMonitorContainer Durable Object
+class with Cloudflare. Cloudflare refused the new version until a
+`deleted_classes = ["SocMonitorContainer"]` migration was added -- no real
+data behind it, safe to drop. After that, deploy-soc-monitor went green.
+
+**Confirmed live**: `https://basyrix-soc-monitor.basyrix.workers.dev` --
+`/health` ok, `/ingest/simulate` -> `/dashboard/threats` round-tripped
+through real D1 persistence (not in-memory). `services/secops-api`'s
+wrangler.toml now points SOC_MONITOR_INGEST_URL at this real URL (still
+needs SOC_MONITOR_INGEST_API_KEY / TORQ_INGEST_API_KEY secrets set to match
+before the bridge actually authenticates -- that part is still open).
+
+User then clarified the request went further than the backend API: "I
+thought we were going to tear soc monitor out of the container build it
+serverless with full features 3d map and everything" -- the real
+`secops/soc-monitor/frontend/` (Vite+React+TS, `globe.gl` 3D globe,
+`maplibre-gl` 2D map, 7-tab dashboard) needed deploying too, not just the
+data API. It required no application-code changes -- it already expected
+exactly the API shape `worker/` ports faithfully (confirmed by grepping its
+fetch calls against `worker/`'s routes).
+
+Fixes made along the way:
+- `/ingest/misp/simulate` used `source: "simulated"` -- a deviation from the
+  original FastAPI backend, which defaults to `source: "MISP"`. The
+  frontend's 3D globe hardcodes `?source=MISP` when loading feed points, so
+  this would have made the demo/simulate button populate the globe with
+  data it doesn't query for. Fixed to `source: "MISP"`, matching the
+  original.
+- Added CORS (Hono's `cors()` middleware, wildcard origin) to `worker/` --
+  missed initially; without it the browser blocks every cross-origin fetch
+  from the Pages-hosted frontend and nothing would have loaded silently.
+- Added honest "not configured" responses for `/integrations/misp/status`
+  and `/integrations/sandbox/status` + `/jobs` so those two widgets/tab
+  show a clean disabled state instead of silently going stale on a fetch
+  failure (the frontend already handles non-ok responses gracefully, so
+  this is a UX improvement, not a correctness fix).
+- `frontend/src/{App,main,components/SocGlobe,SocMap}.js` looked like stale
+  duplicate files alongside the real `.tsx` sources and were deleted, but
+  they came back on the next `npm run build` -- turned out `tsc -b` emits
+  `.js` right next to `.tsx` sources with no `outDir` configured, so this
+  wasn't leftover cruft, it was the build silently regenerating them every
+  time. Real fix: added `noEmit: true` to `frontend/tsconfig.json` and
+  changed `package.json`'s build script from `tsc -b` to
+  `tsc --noEmit && vite build` (matching every other TS package in this
+  repo) -- `tsc` becomes a pure type-check gate, Vite/esbuild does the
+  actual bundling, like it always should have.
+
+Deploys as a new Cloudflare Pages project (`soc-monitor`) via a new
+`deploy-soc-monitor-frontend` job in `deploy-cloudflare.yml`, building with
+`VITE_API_BASE_URL` baked in at build time pointing at the live Worker URL.
+Production build verified locally (456 modules, dist/ produced, no stray
+.js files) before pushing; live-deploy confirmation is the next step once
+CI runs.
+
+Deliberately not bumped in this pass (unlike the earlier repo-wide
+dependency modernization): `frontend/`'s own deps (vite ^5.4, react ^18.3,
+maplibre-gl ^4.7) are behind their true latest (vite 8, react 19, maplibre
+6) -- would be real migrations (React 18->19 especially), and the priority
+here was shipping the feature the user was waiting on, not compounding that
+with an unverified major-version jump in the same pass. `npm audit` flags a
+moderate esbuild/vite dev-server-only advisory, irrelevant to the built
+static output that's actually deployed.
