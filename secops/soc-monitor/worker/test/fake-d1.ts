@@ -1,7 +1,7 @@
 /**
  * Minimal in-memory stand-in for the Workers D1 binding -- covers only the query shapes
- * store.ts actually issues, across its three tables (workflow_results, dashboard_events,
- * indicators). Not a general SQL engine.
+ * store.ts actually issues, across its four tables (workflow_results, dashboard_events,
+ * indicators, feed_sync_state). Not a general SQL engine.
  */
 export interface WorkflowResultRow {
   id: string;
@@ -44,6 +44,13 @@ export interface IndicatorRow {
   first_seen: string | null;
   last_seen: string | null;
   ingested_at: string | null;
+}
+
+export interface FeedSyncStateRow {
+  feed: string;
+  last_synced_at: string | null;
+  fetched: number;
+  last_error: string | null;
 }
 
 class FakeStatement {
@@ -93,6 +100,15 @@ class FakeStatement {
       const [id, canonical_key, value, indicator_type, threat_level, confidence, source, feed_source, region, first_seen, last_seen, ingested_at] =
         this.binds as [string, string, string, string, string, number, string, string | null, string | null, string | null, string | null, string | null];
       this.db.indicators.push({ id, canonical_key, value, indicator_type, threat_level, confidence, source, feed_source, region, first_seen, last_seen, ingested_at });
+      return { success: true };
+    }
+
+    if (/^INSERT INTO feed_sync_state/i.test(sql)) {
+      const [feed, last_synced_at, fetched, last_error] = this.binds as [string, string | null, number, string | null];
+      const idx = this.db.feedSyncState.findIndex((r) => r.feed === feed);
+      const row: FeedSyncStateRow = { feed, last_synced_at, fetched, last_error };
+      if (idx >= 0) this.db.feedSyncState[idx] = row;
+      else this.db.feedSyncState.push(row);
       return { success: true };
     }
 
@@ -152,6 +168,10 @@ class FakeStatement {
       rows.sort((a, b) => (b.last_seen ?? b.ingested_at ?? "").localeCompare(a.last_seen ?? a.ingested_at ?? ""));
       return { results: rows as unknown as T[] };
     }
+    if (/^SELECT \* FROM feed_sync_state ORDER BY feed/i.test(sql)) {
+      const results = [...this.db.feedSyncState].sort((a, b) => a.feed.localeCompare(b.feed));
+      return { results: results as unknown as T[] };
+    }
     throw new Error(`FakeD1: unsupported statement for .all(): ${sql}`);
   }
 }
@@ -160,6 +180,7 @@ export class FakeD1 {
   workflowResults: WorkflowResultRow[] = [];
   dashboardEvents: DashboardEventRow[] = [];
   indicators: IndicatorRow[] = [];
+  feedSyncState: FeedSyncStateRow[] = [];
 
   prepare(sql: string): FakeStatement {
     return new FakeStatement(this, sql);

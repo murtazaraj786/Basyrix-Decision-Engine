@@ -1,12 +1,15 @@
 import { Hono } from "hono";
 import { cors } from "hono/cors";
+import { fetchThreatFoxRecent, fetchUrlhausRecent } from "./feeds";
 import {
   getIndicator,
   getSummary,
   indicatorSourceCounts,
   listDashboardEvents,
+  listFeedSyncState,
   listIndicators,
   listWorkflowResults,
+  recordFeedSync,
   upsertDashboardEvent,
   upsertIndicator,
   upsertWorkflowResult,
@@ -15,6 +18,40 @@ import {
   type WorkflowResult,
 } from "./store";
 import type { Env } from "./env";
+
+interface FeedSyncOutcome {
+  feed: string;
+  fetched: number;
+  error: string | null;
+}
+
+// Matches wrangler.toml's `crons = ["0 */6 * * *"]` -- used to report a real next-run estimate,
+// not a fabricated one.
+const SYNC_INTERVAL_SECONDS = 6 * 60 * 60;
+
+/** Each feed fails independently -- URLhaus being down (or rate-limiting us) shouldn't block
+ * ThreatFox from syncing, and vice versa. Every outcome (success or failure) is persisted via
+ * recordFeedSync so /integrations/misp/status reflects what actually happened, not a guess. */
+async function syncFeeds(db: D1Database): Promise<FeedSyncOutcome[]> {
+  const feeds: [string, () => Promise<Indicator[]>][] = [
+    ["URLhaus", fetchUrlhausRecent],
+    ["ThreatFox", fetchThreatFoxRecent],
+  ];
+  const outcomes: FeedSyncOutcome[] = [];
+  for (const [name, fetcher] of feeds) {
+    try {
+      const indicators = await fetcher();
+      for (const indicator of indicators) await upsertIndicator(db, indicator);
+      await recordFeedSync(db, name, indicators.length, null);
+      outcomes.push({ feed: name, fetched: indicators.length, error: null });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      await recordFeedSync(db, name, 0, message);
+      outcomes.push({ feed: name, fetched: 0, error: message });
+    }
+  }
+  return outcomes;
+}
 
 const app = new Hono<{ Bindings: Env }>();
 
@@ -81,7 +118,7 @@ app.post("/ingest/simulate", async (c) => {
     title: "Simulated curated threat",
     severity: "high",
     confidence: 0.91,
-    source_systems: ["torq", "cyble", "sentinel"],
+    source_systems: ["torq", "sentinel"],
     status: "active",
     summary: "Simulated event for local dashboard testing",
     linked_records: { finding_id: "finding-sim-001" },
@@ -150,20 +187,62 @@ app.get("/indicators/:id", async (c) => {
   return indicator ? c.json(indicator) : c.json({ detail: "Indicator not found" }, 404);
 });
 
-// MISP sync scheduler and sandbox integration don't exist in this Worker (see README) -- these
-// report an honest "not configured" state so the frontend's widgets show a clean disabled state
-// instead of silently going stale on a fetch failure.
-app.get("/integrations/misp/status", (c) =>
-  c.json({
-    scheduler_enabled: false,
-    interval_seconds: null,
-    last_sync_started_at: null,
-    last_sync_completed_at: null,
-    last_sync_upserts: null,
-    next_scheduled_run_at: null,
-    last_error: "No MISP sync configured -- this Worker doesn't run a scheduler. Use POST /ingest/misp/indicator to feed indicators from any source directly.",
-  })
-);
+// Real threat-intel ingestion, replacing the Cyble/MISP-only narrative the original design
+// assumed (neither was ever wired up -- Cyble specifically needs a paid subscription nobody
+// here has). URLhaus + ThreatFox are free, well-known, no-API-key-required feeds -- see feeds.ts.
+// Runs on the cron trigger (see scheduled() below) and can also be triggered on demand.
+app.post("/ingest/feeds/sync", async (c) => c.json({ synced_at: new Date().toISOString(), results: await syncFeeds(c.env.SOC_MONITOR_DB) }));
+
+// Open (no API key) -- for a human adding one indicator from the dashboard UI, not a feed
+// integration. Consistent with the rest of this app having no authentication yet at all.
+app.post("/indicators/custom", async (c) => {
+  const body = (await c.req.json()) as Partial<Indicator>;
+  if (!body.value || !body.indicator_type) {
+    return c.json({ detail: "value and indicator_type are required" }, 400);
+  }
+  const now = new Date().toISOString();
+  const indicator: Indicator = {
+    id: `manual-${crypto.randomUUID()}`,
+    value: body.value,
+    indicator_type: body.indicator_type,
+    threat_level: body.threat_level ?? "medium",
+    confidence: typeof body.confidence === "number" ? body.confidence : 0.7,
+    source: "manual",
+    feed_source: "Manual entry",
+    region: body.region ?? null,
+    first_seen: now,
+    last_seen: now,
+    ingested_at: now,
+  };
+  const created = await upsertIndicator(c.env.SOC_MONITOR_DB, indicator);
+  return c.json({ accepted: true, message: created ? "created" : "updated", id: indicator.id });
+});
+
+// Path/env-var naming kept from the FastAPI backend this ports for continuity (see the
+// /ingest/misp/indicator comment above) -- there's no MISP client here. This reports the real
+// state of the URLhaus/ThreatFox cron sync (see syncFeeds + wrangler.toml's [triggers]), not a
+// fabricated "not configured" stub: sandbox integration is the only thing genuinely absent.
+app.get("/integrations/misp/status", async (c) => {
+  const states = await listFeedSyncState(c.env.SOC_MONITOR_DB);
+  const completedRuns = states.filter((s) => s.last_synced_at);
+  const lastSyncCompletedAt = completedRuns.length > 0
+    ? completedRuns.map((s) => s.last_synced_at as string).sort().at(-1)!
+    : null;
+  const totalFetched = states.reduce((sum, s) => sum + s.fetched, 0);
+  const firstError = states.find((s) => s.last_error)?.last_error ?? null;
+
+  return c.json({
+    scheduler_enabled: true,
+    interval_seconds: SYNC_INTERVAL_SECONDS,
+    last_sync_started_at: lastSyncCompletedAt,
+    last_sync_completed_at: lastSyncCompletedAt,
+    last_sync_upserts: states.length > 0 ? totalFetched : null,
+    next_scheduled_run_at: lastSyncCompletedAt
+      ? new Date(Date.parse(lastSyncCompletedAt) + SYNC_INTERVAL_SECONDS * 1000).toISOString()
+      : null,
+    last_error: firstError,
+  });
+});
 app.get("/integrations/sandbox/status", (c) =>
   c.json({ configured: false, provider: "unconfigured", base_url: null, healthy: false, detail: "Sandbox integration is out of scope for this deployment." })
 );
@@ -180,4 +259,13 @@ app.post("/actions/acknowledge", (c) => c.json({ status: "queued" }));
 app.post("/actions/escalate", (c) => c.json({ status: "queued" }));
 app.post("/actions/create-report", (c) => c.json({ status: "queued" }));
 
-export default app;
+export { app };
+
+export default {
+  fetch: app.fetch,
+  /** Cron trigger (see wrangler.toml's [triggers]) -- keeps the indicators table refreshed from
+   * URLhaus + ThreatFox without anyone needing to hit /ingest/feeds/sync manually. */
+  async scheduled(_event: ScheduledEvent, env: Env, ctx: ExecutionContext): Promise<void> {
+    ctx.waitUntil(syncFeeds(env.SOC_MONITOR_DB));
+  },
+};

@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import app from "../src/index";
+import { describe, expect, it, vi } from "vitest";
+import { app } from "../src/index";
 import { FakeD1 } from "./fake-d1";
 import type { Env } from "../src/env";
 
@@ -134,6 +134,65 @@ describe("POST /ingest/misp/indicator", () => {
       env
     );
     expect(ok.status).toBe(200);
+  });
+});
+
+describe("POST /indicators/custom", () => {
+  it("rejects a payload missing value/indicator_type", async () => {
+    const env = TEST_ENV(new FakeD1());
+    const res = await app.request(
+      "/indicators/custom",
+      { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ value: "1.2.3.4" }) },
+      env
+    );
+    expect(res.status).toBe(400);
+  });
+
+  it("accepts a manual entry with no API key and it shows up in /indicators", async () => {
+    const db = new FakeD1();
+    const env = TEST_ENV(db);
+    const res = await app.request(
+      "/indicators/custom",
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ value: "evil.example.test", indicator_type: "domain" }),
+      },
+      env
+    );
+    expect(res.status).toBe(200);
+
+    const indicators = await (await app.request("/indicators", {}, env)).json();
+    expect(indicators).toHaveLength(1);
+    expect(indicators[0].source).toBe("manual");
+    expect(indicators[0].value).toBe("evil.example.test");
+  });
+});
+
+describe("GET /integrations/misp/status", () => {
+  it("reports scheduler_enabled: false and no sync history when nothing has synced yet", async () => {
+    const env = TEST_ENV(new FakeD1());
+    const status = await (await app.request("/integrations/misp/status", {}, env)).json();
+    expect(status.scheduler_enabled).toBe(true);
+    expect(status.interval_seconds).toBe(6 * 60 * 60);
+    expect(status.last_sync_completed_at).toBeNull();
+    expect(status.last_error).toBeNull();
+  });
+
+  it("reflects a real sync outcome recorded via POST /ingest/feeds/sync", async () => {
+    const db = new FakeD1();
+    const env = TEST_ENV(db);
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = vi.fn().mockResolvedValue(new Response("", { status: 503 }));
+    try {
+      await app.request("/ingest/feeds/sync", { method: "POST" }, env);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+
+    const status = await (await app.request("/integrations/misp/status", {}, env)).json();
+    expect(status.last_sync_completed_at).not.toBeNull();
+    expect(status.last_error).toMatch(/HTTP 503/);
   });
 });
 

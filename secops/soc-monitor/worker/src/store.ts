@@ -77,6 +77,8 @@ const SCHEMA = [
     indicator_type TEXT NOT NULL, threat_level TEXT NOT NULL, confidence REAL NOT NULL,
     source TEXT NOT NULL, feed_source TEXT, region TEXT,
     first_seen TEXT, last_seen TEXT, ingested_at TEXT)`,
+  `CREATE TABLE IF NOT EXISTS feed_sync_state (
+    feed TEXT PRIMARY KEY, last_synced_at TEXT, fetched INTEGER NOT NULL DEFAULT 0, last_error TEXT)`,
 ];
 
 let schemaReady = false;
@@ -335,6 +337,35 @@ export async function getIndicator(db: D1Database, id: string): Promise<Indicato
   await ensureSchema(db);
   const row = await db.prepare("SELECT * FROM indicators WHERE id = ?").bind(id).first<IndicatorRow>();
   return row ? toIndicator(row) : null;
+}
+
+// ---- feed sync state ----
+
+export interface FeedSyncState {
+  feed: string;
+  last_synced_at: string | null;
+  fetched: number;
+  last_error: string | null;
+}
+
+/** Called once per feed after each sync attempt (manual trigger or cron) so real status is
+ * queryable later -- no fabricated "scheduler enabled" claims, this reflects what actually ran. */
+export async function recordFeedSync(db: D1Database, feed: string, fetched: number, error: string | null): Promise<void> {
+  await ensureSchema(db);
+  await db
+    .prepare(
+      `INSERT INTO feed_sync_state (feed, last_synced_at, fetched, last_error)
+       VALUES (?, ?, ?, ?)
+       ON CONFLICT(feed) DO UPDATE SET last_synced_at = excluded.last_synced_at, fetched = excluded.fetched, last_error = excluded.last_error`
+    )
+    .bind(feed, new Date().toISOString(), fetched, error)
+    .run();
+}
+
+export async function listFeedSyncState(db: D1Database): Promise<FeedSyncState[]> {
+  await ensureSchema(db);
+  const { results } = await db.prepare("SELECT * FROM feed_sync_state ORDER BY feed").all<FeedSyncState>();
+  return results ?? [];
 }
 
 // ---- summary ----

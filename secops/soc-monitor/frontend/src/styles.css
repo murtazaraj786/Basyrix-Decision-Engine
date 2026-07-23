@@ -57,14 +57,8 @@ body {
 .brand-mark {
   height: 36px;
   width: 36px;
-  border-radius: 10px;
-  display: grid;
-  place-items: center;
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.8px;
-  background: linear-gradient(135deg, var(--accent) 0%, var(--violet) 100%);
-  color: #0A0C10;
+  object-fit: contain;
+  flex-shrink: 0;
 }
 
 .brand-wrap h1 {

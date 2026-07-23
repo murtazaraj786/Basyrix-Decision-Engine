@@ -27,9 +27,9 @@ run at all.
   decision -- `secops/sandbox/` is parked as future work, not part of this. `GET
   /integrations/sandbox/status` and `/jobs` return an honest "not configured" / empty response so
   `../frontend`'s Sandbox tab shows a clean disabled state instead of a stale/broken one.
-- **MISP sync scheduler status.** `GET /integrations/misp/status` always reports
-  `scheduler_enabled: false` with an explanatory `last_error` -- there's no scheduler here, see
-  above.
+- **MISP sync scheduler.** There's no MISP client here (see above). `GET /integrations/misp/status`
+  (path kept for continuity with the FastAPI backend this ports) now reports the real state of the
+  URLhaus/ThreatFox cron sync described below, not MISP -- see "Real threat intel feeds."
 
 ## Ported as-is (including the placeholders)
 
@@ -38,22 +38,37 @@ too (empty lists / a `not-implemented` marker) -- not something lost in this por
 returns the same one static row. The `/actions/*` endpoints were fire-and-forget stubs there as
 well (`{"status": "queued"}`, no real logic) and stay that way here.
 
+## Real threat intel feeds
+
+`src/feeds.ts` fetches abuse.ch's **URLhaus** (recent malicious URLs, CSV) and **ThreatFox**
+(recent IOCs, JSON) -- both free, well-known, no API key required. This replaces the original
+design's Cyble/MISP-only narrative: neither was ever actually wired up (Cyble specifically needs a
+paid subscription nobody here has). Each feed is capped to its 100 most recent indicators per sync
+(`MAX_INDICATORS_PER_FEED` in `feeds.ts`) since the raw feeds run into the thousands of rows --
+far more than is sane to upsert in one Worker invocation's D1 write budget. `POST
+/ingest/feeds/sync` triggers a sync on demand; the `[triggers]` cron in `wrangler.toml` runs it
+automatically every 6 hours. Every sync attempt (success or failure, per feed) is recorded in the
+`feed_sync_state` table, so `GET /integrations/misp/status` reports real `last_sync_completed_at` /
+`last_error` / `next_scheduled_run_at` values instead of a static stub. `POST /indicators/custom`
+(no API key -- same posture as the rest of this app, which has no auth on reads) lets an analyst
+add one-off indicators from the dashboard's "Add Custom Indicator" form.
+
 ## Data model
 
-Three D1 tables (`src/store.ts`): `dashboard_events`, `workflow_results`, `indicators`. Indicator
-upserts merge by a canonical `(source, type, value)` key exactly like the original
-`InMemoryStore` did -- best (highest) severity wins, confidence takes the max, `first_seen` takes
-the earliest and `last_seen` the latest across merges.
+Four D1 tables (`src/store.ts`): `dashboard_events`, `workflow_results`, `indicators`,
+`feed_sync_state`. Indicator upserts merge by a canonical `(source, type, value)` key exactly like
+the original `InMemoryStore` did -- best (highest) severity wins, confidence takes the max,
+`first_seen` takes the earliest and `last_seen` the latest across merges.
 
 ## API
 
 `GET /health`, `GET /version`, `GET /dashboard/summary`, `GET /dashboard/threats`,
 `GET /dashboard/vulnerabilities`, `GET /dashboard/incidents`, `GET /dashboard/workflows`,
 `POST /ingest/torq/dashboard-event`, `POST /ingest/torq/workflow-result`, `POST /ingest/simulate`,
-`POST /ingest/misp/indicator`, `POST /ingest/misp/simulate`, `GET /indicators`,
-`GET /indicators/source-counts`, `GET /indicators/:id`, `GET /integrations/misp/status`,
-`GET /integrations/sandbox/status`, `GET /integrations/sandbox/jobs`, plus the placeholder routes
-listed above.
+`POST /ingest/misp/indicator`, `POST /ingest/misp/simulate`, `POST /ingest/feeds/sync`,
+`POST /indicators/custom`, `GET /indicators`, `GET /indicators/source-counts`,
+`GET /indicators/:id`, `GET /integrations/misp/status`, `GET /integrations/sandbox/status`,
+`GET /integrations/sandbox/jobs`, plus the placeholder routes listed above.
 
 Live at `https://basyrix-soc-monitor.basyrix.workers.dev` (confirmed via `/health` and a round-trip
 through `/ingest/simulate` -> `/dashboard/threats`, persisted in D1 -- not in-memory).

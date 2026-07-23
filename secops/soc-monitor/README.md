@@ -5,8 +5,11 @@ SOC Monitor is a SOC-focused monitoring, intelligence, and automation platform p
 ## Architecture Summary
 
 - Torq is the primary SOAR and control plane.
-- Cyble, Fortra, MISP, Microsoft Sentinel, and Microsoft Defender feed into Torq workflows.
+- Fortra, MISP, Microsoft Sentinel, and Microsoft Defender feed into Torq workflows.
 - SOC Monitor consumes curated outputs from Torq, not noisy raw telemetry where avoidable.
+- Real threat intel comes from abuse.ch's free URLhaus and ThreatFox feeds (see the "Cloud
+  Deployment" section below) plus analyst-added custom indicators -- no paid vendor subscription
+  (e.g. Cyble) is wired up or required.
 
 ## MVP Scope
 
@@ -177,12 +180,14 @@ Container if that's ever worth paying for.
 Vulnerability, IOC Feed, Workflow Health, Cases, Sandbox — including the
 `globe.gl`-powered 3D threat globe and the MapLibre 2D map) deploys as a
 static Cloudflare Pages site, built against `worker/`'s live API
-(`VITE_API_BASE_URL` baked in at build time). No changes needed to the
-frontend's application code to work against `worker/` — it already expected
-this exact API shape, since `worker/` ports it faithfully. The two stub
-areas (`/integrations/misp/status`, `/integrations/sandbox/*`) return an
-honest "not configured" response so their two widgets/tab show a clean
-disabled state instead of a stale or broken one.
+(`VITE_API_BASE_URL` baked in at build time). The Threat Intel / IOC Feed
+tabs show real indicators synced every 6 hours from abuse.ch's URLhaus and
+ThreatFox feeds (see `worker/src/feeds.ts`), plus any indicators an analyst
+adds manually via the "Add Custom Indicator" form (backed by
+`POST /indicators/custom`) — replacing the original design's Cyble/MISP-only
+narrative, neither of which was ever actually wired up. The
+`/integrations/sandbox/*` stub returns an honest "not configured" response
+so that tab shows a clean disabled state instead of a stale or broken one.
 
 Live at **`https://soc-monitor-asf.pages.dev`** — not `soc-monitor.pages.dev`;
 that plain name was already globally taken by an unrelated site, so

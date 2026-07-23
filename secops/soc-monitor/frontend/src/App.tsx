@@ -5,7 +5,7 @@ const SocGlobe = lazy(() => import("./components/SocGlobe").then((m) => ({ defau
 
 type FeedItem = {
   id: string;
-  source: "Torq" | "Cyble" | "Fortra" | "MISP" | "Sentinel" | "Defender";
+  source: string;
   feedSource: string;
   title: string;
   severity: "low" | "medium" | "high" | "critical";
@@ -38,7 +38,7 @@ type BackendSummary = {
   workflow_failures: number;
 };
 
-type BackendMispStatus = {
+type BackendFeedStatus = {
   scheduler_enabled: boolean;
   interval_seconds: number | null;
   last_sync_started_at: string | null;
@@ -102,14 +102,14 @@ const viewProfiles: Record<ViewTab, {
   "SOC Command": {
     headline: "Central command pane where intel, vulnerabilities, workflow health, and cases are fused for triage.",
     rightRailTitle: "SOC Fusion Snapshot",
-    focus: "SOC Command combines all streams: Cyble intel, Defender/tool vulnerabilities, Torq workflow health, and case platforms.",
-    pipeline: ["Cyble", "Defender", "Torq", "ServiceNow", "Halo", "SOC Monitor"]
+    focus: "SOC Command combines all streams: live TI feed indicators, Defender/tool vulnerabilities, Torq workflow health, and case platforms.",
+    pipeline: ["URLhaus", "ThreatFox", "Defender", "Torq", "ServiceNow", "Halo", "SOC Monitor"]
   },
   "Threat Intel": {
-    headline: "Threat intel view dedicated to external reporting sources such as Cyble.",
-    rightRailTitle: "Cyble Threat Reports",
-    focus: "This view tracks report-driven threat intelligence, prioritizing Cyble and partner intel provider outputs.",
-    pipeline: ["Cyble Reports", "Intel Enrichment", "SOC Monitor"]
+    headline: "Threat intel view fed by well-known free feeds (URLhaus, ThreatFox) plus manually curated entries.",
+    rightRailTitle: "TI Feed Reports",
+    focus: "This view tracks indicator-driven threat intelligence sourced from abuse.ch's URLhaus and ThreatFox feeds, plus any analyst-added custom indicators.",
+    pipeline: ["URLhaus", "ThreatFox", "Custom Entries", "SOC Monitor"]
   },
   "Vulnerability": {
     headline: "Vulnerability view dedicated to Defender and related tooling for exposure management.",
@@ -118,10 +118,10 @@ const viewProfiles: Record<ViewTab, {
     pipeline: ["Defender", "Other Vuln Tools", "Prioritization", "SOC Monitor"]
   },
   "IOC Feed": {
-    headline: "Dedicated MISP IOC feed view with source-tagged, continuously synced live indicators.",
-    rightRailTitle: "Dedicated MISP IOC Feed",
-    focus: "This view is intentionally MISP-only and reflects live indicator records synchronized from MISP.",
-    pipeline: ["Cyble/Other Feeds", "MISP Ingestion", "MISP Correlation", "SOC Monitor IOC Feed"]
+    headline: "Dedicated IOC feed view with source-tagged indicators synced every 6 hours from free TI feeds, plus custom entries.",
+    rightRailTitle: "Live IOC Feed",
+    focus: "This view reflects live indicator records synced from URLhaus and ThreatFox (abuse.ch), merged with any indicators added manually below.",
+    pipeline: ["URLhaus", "ThreatFox", "Custom Entries", "SOC Monitor IOC Feed"]
   },
   "Workflow Health": {
     headline: "Workflow Health is dedicated to Torq workflow failure and reliability reporting.",
@@ -206,6 +206,21 @@ function formatTimestamp(timestamp: string | null): string {
   return new Date(value).toLocaleString();
 }
 
+function mapIndicatorToFeedItem(indicator: BackendIndicator): FeedItem {
+  const coords = mapRegionToCoords(indicator.region);
+  return {
+    id: `indicator-${indicator.id}`,
+    source: indicator.source,
+    feedSource: indicator.feed_source ?? indicator.source,
+    title: `${indicator.indicator_type}: ${indicator.value}`,
+    severity: toSeverity(indicator.threat_level),
+    minutesAgo: minutesAgoFromIso(indicator.last_seen),
+    region: coords.region,
+    lat: coords.lat,
+    lng: coords.lng
+  };
+}
+
 function formatRelative(timestamp: string | null): string {
   if (!timestamp) return "--";
   const value = Date.parse(timestamp);
@@ -222,10 +237,10 @@ export default function App() {
   const [region, setRegion] = useState("Global");
   const [customer, setCustomer] = useState("All Customers");
   const [mapMode, setMapMode] = useState<"2D" | "3D">("2D");
-  const [mispFeeds, setMispFeeds] = useState<FeedItem[]>([]);
+  const [indicatorFeeds, setIndicatorFeeds] = useState<FeedItem[]>([]);
   const [summary, setSummary] = useState<BackendSummary | null>(null);
   const [sourceCounts, setSourceCounts] = useState<Record<string, number>>({});
-  const [mispStatus, setMispStatus] = useState<BackendMispStatus | null>(null);
+  const [feedStatus, setFeedStatus] = useState<BackendFeedStatus | null>(null);
   const [sandboxStatus, setSandboxStatus] = useState<BackendSandboxStatus | null>(null);
   const [sandboxJobs, setSandboxJobs] = useState<BackendSandboxJob[]>([]);
   const [sandboxUrl, setSandboxUrl] = useState("");
@@ -243,6 +258,13 @@ export default function App() {
   const [sandboxSubmitting, setSandboxSubmitting] = useState(false);
   const [lastRefreshAt, setLastRefreshAt] = useState<string | null>(null);
   const [nextRefreshAt, setNextRefreshAt] = useState<string | null>(null);
+  const [customValue, setCustomValue] = useState("");
+  const [customType, setCustomType] = useState<"ip-dst" | "domain" | "url" | "hash">("ip-dst");
+  const [customThreatLevel, setCustomThreatLevel] = useState<"low" | "medium" | "high" | "critical">("medium");
+  const [customRegion, setCustomRegion] = useState<"Global" | "US" | "EU" | "APAC">("Global");
+  const [customSubmitting, setCustomSubmitting] = useState(false);
+  const [customMessage, setCustomMessage] = useState<string | null>(null);
+  const [customError, setCustomError] = useState<string | null>(null);
 
   const refreshIntervalMs = 45000;
 
@@ -267,7 +289,7 @@ export default function App() {
 
     async function loadSourceCounts(): Promise<void> {
       try {
-        const response = await fetch(`${API_BASE_URL}/indicators/source-counts?source=MISP`);
+        const response = await fetch(`${API_BASE_URL}/indicators/source-counts`);
         if (!response.ok) return;
         const data: Record<string, number> = await response.json();
         if (!alive) return;
@@ -277,44 +299,29 @@ export default function App() {
       }
     }
 
-    async function loadMispStatus(): Promise<void> {
+    async function loadFeedStatus(): Promise<void> {
       try {
         const response = await fetch(`${API_BASE_URL}/integrations/misp/status`);
         if (!response.ok) return;
-        const data: BackendMispStatus = await response.json();
+        const data: BackendFeedStatus = await response.json();
         if (!alive) return;
-        setMispStatus(data);
+        setFeedStatus(data);
       } catch {
         // Keep previous status when endpoint is transiently unavailable.
       }
     }
 
-    async function loadMispIndicators(): Promise<void> {
+    async function loadIndicators(): Promise<void> {
       try {
-        const response = await fetch(`${API_BASE_URL}/indicators?source=MISP`);
+        const response = await fetch(`${API_BASE_URL}/indicators`);
         if (!response.ok) return;
 
         const indicators: BackendIndicator[] = await response.json();
         if (!alive) return;
 
-        const mappedFeeds: FeedItem[] = indicators.map((indicator) => {
-          const coords = mapRegionToCoords(indicator.region);
-          return {
-            id: `misp-${indicator.id}`,
-            source: "MISP",
-            feedSource: indicator.feed_source ?? "MISP",
-            title: `${indicator.indicator_type}: ${indicator.value}`,
-            severity: toSeverity(indicator.threat_level),
-            minutesAgo: minutesAgoFromIso(indicator.last_seen),
-            region: coords.region,
-            lat: coords.lat,
-            lng: coords.lng
-          };
-        });
-
-        setMispFeeds(mappedFeeds);
+        setIndicatorFeeds(indicators.map(mapIndicatorToFeedItem));
       } catch {
-        // Leave existing dashboard data in place if MISP fetch fails.
+        // Leave existing dashboard data in place if the indicators fetch fails.
       }
     }
 
@@ -344,10 +351,10 @@ export default function App() {
 
     const runRefresh = async (): Promise<void> => {
       await Promise.all([
-        loadMispIndicators(),
+        loadIndicators(),
         loadDashboardSummary(),
         loadSourceCounts(),
-        loadMispStatus(),
+        loadFeedStatus(),
         loadSandboxStatus(),
         loadSandboxJobs()
       ]);
@@ -369,14 +376,14 @@ export default function App() {
 
   const activeView = useMemo(() => viewProfiles[activeTab], [activeTab]);
 
-  const allFeeds = useMemo(() => [...mispFeeds], [mispFeeds]);
+  const allFeeds = useMemo(() => [...indicatorFeeds], [indicatorFeeds]);
 
-  const mispKpis = useMemo(() => {
+  const indicatorKpis = useMemo(() => {
     const criticalCount = allFeeds.filter((item) => item.severity === "critical").length;
     const highOrCritical = allFeeds.filter((item) => item.severity === "high" || item.severity === "critical").length;
     const regionsImpacted = new Set(allFeeds.map((item) => item.region)).size;
     return [
-      { label: "Live IOCs", value: allFeeds.length, delta: "MISP" },
+      { label: "Live IOCs", value: allFeeds.length, delta: "TI feeds" },
       { label: "High/Critical", value: highOrCritical, delta: "severity" },
       { label: "Critical IOCs", value: criticalCount, delta: "priority" },
       { label: "Regions Impacted", value: regionsImpacted, delta: "coverage" }
@@ -385,15 +392,15 @@ export default function App() {
 
   const kpis = useMemo(() => {
     if (activeTab === "IOC Feed") {
-      return mispKpis;
+      return indicatorKpis;
     }
 
     if (activeTab === "Threat Intel") {
       return [
-        { label: "Cyble Reports", value: summary?.total_events ?? 0, delta: "intel" },
+        { label: "TI Reports", value: summary?.total_events ?? 0, delta: "intel" },
         { label: "High Priority", value: summary?.high_severity_alerts ?? 0, delta: "alerts" },
         { label: "Active Threats", value: summary?.active_threats ?? 0, delta: "tracked" },
-        { label: "Sources Online", value: 1, delta: "Cyble" }
+        { label: "Sources Online", value: 2, delta: "URLhaus+ThreatFox" }
       ];
     }
 
@@ -445,7 +452,7 @@ export default function App() {
       { label: "Workflow Failures", value: summary?.workflow_failures ?? 0, delta: "Torq" },
       { label: "Open Incidents", value: summary?.open_incidents ?? 0, delta: "cases" }
     ];
-  }, [activeTab, mispKpis, sandboxJobs, sandboxStatus?.provider, summary]);
+  }, [activeTab, indicatorKpis, sandboxJobs, sandboxStatus?.provider, summary]);
 
   const topFindings = useMemo(() => {
     return allFeeds.slice(0, 3).map((item) => summarizeFinding(item));
@@ -468,7 +475,7 @@ export default function App() {
   }, [summary]);
 
   const statusSummary = useMemo(() => {
-    if (!mispStatus) {
+    if (!feedStatus) {
       return {
         lastSync: formatTimestamp(lastRefreshAt),
         nextRun: formatTimestamp(nextRefreshAt),
@@ -480,14 +487,14 @@ export default function App() {
     }
 
     return {
-      lastSync: formatTimestamp(mispStatus.last_sync_completed_at ?? lastRefreshAt),
-      nextRun: formatTimestamp(mispStatus.next_scheduled_run_at ?? nextRefreshAt),
-      nextRunRelative: formatRelative(mispStatus.next_scheduled_run_at ?? nextRefreshAt),
-      upserts: mispStatus.last_sync_upserts != null ? String(mispStatus.last_sync_upserts) : "--",
-      schedulerText: mispStatus.scheduler_enabled ? "Backend scheduler" : "Frontend refresh",
-      error: mispStatus.last_error
+      lastSync: formatTimestamp(feedStatus.last_sync_completed_at ?? lastRefreshAt),
+      nextRun: formatTimestamp(feedStatus.next_scheduled_run_at ?? nextRefreshAt),
+      nextRunRelative: formatRelative(feedStatus.next_scheduled_run_at ?? nextRefreshAt),
+      upserts: feedStatus.last_sync_upserts != null ? String(feedStatus.last_sync_upserts) : "--",
+      schedulerText: feedStatus.scheduler_enabled ? "Backend scheduler" : "Frontend refresh",
+      error: feedStatus.last_error
     };
-  }, [lastRefreshAt, mispStatus, nextRefreshAt]);
+  }, [lastRefreshAt, feedStatus, nextRefreshAt]);
 
   const visibleFeeds = useMemo(() => {
     if (region === "Global") return allFeeds;
@@ -495,7 +502,7 @@ export default function App() {
   }, [allFeeds, region]);
 
   const showThreatMap = activeTab === "SOC Command" || activeTab === "IOC Feed";
-  const mapTitle = activeTab === "IOC Feed" ? "MISP IOC Region Map" : "SOC Threat Map";
+  const mapTitle = activeTab === "IOC Feed" ? "IOC Region Map" : "SOC Threat Map";
 
   const workflowFailureCount = summary?.workflow_failures ?? 0;
   const workflowRunCount = summary?.workflow_runs ?? 0;
@@ -622,11 +629,55 @@ export default function App() {
     }
   };
 
+  const submitCustomIndicator = async (): Promise<void> => {
+    const value = customValue.trim();
+    if (!value) {
+      setCustomError("Enter an indicator value before submitting.");
+      return;
+    }
+
+    setCustomSubmitting(true);
+    setCustomError(null);
+    setCustomMessage(null);
+
+    try {
+      const response = await fetch(`${API_BASE_URL}/indicators/custom`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          value,
+          indicator_type: customType,
+          threat_level: customThreatLevel,
+          region: customRegion === "Global" ? null : customRegion
+        })
+      });
+
+      if (!response.ok) {
+        const detail = await response.json().catch(() => null);
+        throw new Error(detail?.detail || `Submit failed (${response.status})`);
+      }
+
+      setCustomMessage("Indicator added.");
+      setCustomValue("");
+
+      const indicatorsResponse = await fetch(`${API_BASE_URL}/indicators`);
+      if (indicatorsResponse.ok) {
+        const indicators: BackendIndicator[] = await indicatorsResponse.json();
+        setIndicatorFeeds(indicators.map(mapIndicatorToFeedItem));
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Custom indicator submission failed";
+      setCustomError(message);
+    } finally {
+      setCustomSubmitting(false);
+    }
+  };
+
   return (
     <div className="wm-shell">
       <header className="wm-header">
         <div className="brand-wrap">
-          <span className="brand-mark">B</span>
+          <img className="brand-mark" src="/basyrix-logo.png" alt="Basyrix" width="36" height="36" />
           <div>
             <h1>Basyrix / SOC Monitor</h1>
             <p>SecOps layer — Basyrix Decision Engine</p>
@@ -667,14 +718,14 @@ export default function App() {
           <div className="rail-card">
             <h3>Risk Rank</h3>
             <ol>
-              <li>MISP IOC Pressure · {allFeeds.length}</li>
+              <li>Live IOC Pressure · {allFeeds.length}</li>
               <li>High/Critical IOC Load · {kpis[1].value}</li>
               <li>Critical IOC Exposure · {kpis[2].value}</li>
             </ol>
           </div>
 
           <div className="rail-card integration-card">
-            <h3>MISP Integration Flow</h3>
+            <h3>TI Feed Integration Flow</h3>
             <p>{activeView.focus}</p>
             <div className="integration-flow">
               {activeView.pipeline.map((step) => (
@@ -957,7 +1008,7 @@ export default function App() {
           {activeTab === "IOC Feed" ? (
             <>
               <div className="sync-status">
-                <h3>MISP Sync Status</h3>
+                <h3>Feed Sync Status</h3>
                 <div className="sync-row"><span>Scheduler</span><strong>{statusSummary.schedulerText}</strong></div>
                 <div className="sync-row"><span>Last Sync</span><strong>{statusSummary.lastSync}</strong></div>
                 <div className="sync-row"><span>Last Upserts</span><strong>{statusSummary.upserts}</strong></div>
@@ -966,7 +1017,7 @@ export default function App() {
                 {statusSummary.error ? <p className="sync-error">Last error: {statusSummary.error}</p> : null}
               </div>
               <div className="source-counts">
-                <h3>MISP Feed Sources</h3>
+                <h3>Feed Sources</h3>
                 {feedSourceEntries.length > 0 ? (
                   <div className="source-tags">
                     {feedSourceEntries.map(([sourceName, count]) => (
@@ -974,8 +1025,54 @@ export default function App() {
                     ))}
                   </div>
                 ) : (
-                  <p className="source-empty">Waiting for MISP source data...</p>
+                  <p className="source-empty">Waiting for feed source data...</p>
                 )}
+              </div>
+              <div className="rail-card">
+                <h3>Add Custom Indicator</h3>
+                <div className="sandbox-form-grid">
+                  <label className="sandbox-form-span-2">
+                    <span>Value</span>
+                    <input
+                      type="text"
+                      placeholder="e.g. 185.199.108.153 or evil.example.test"
+                      value={customValue}
+                      onChange={(e) => setCustomValue(e.target.value)}
+                    />
+                  </label>
+                  <label>
+                    <span>Type</span>
+                    <select value={customType} onChange={(e) => setCustomType(e.target.value as typeof customType)}>
+                      <option value="ip-dst">ip</option>
+                      <option value="domain">domain</option>
+                      <option value="url">url</option>
+                      <option value="hash">hash</option>
+                    </select>
+                  </label>
+                  <label>
+                    <span>Threat level</span>
+                    <select value={customThreatLevel} onChange={(e) => setCustomThreatLevel(e.target.value as typeof customThreatLevel)}>
+                      <option value="low">low</option>
+                      <option value="medium">medium</option>
+                      <option value="high">high</option>
+                      <option value="critical">critical</option>
+                    </select>
+                  </label>
+                  <label className="sandbox-form-span-2">
+                    <span>Region</span>
+                    <select value={customRegion} onChange={(e) => setCustomRegion(e.target.value as typeof customRegion)}>
+                      <option value="Global">Global</option>
+                      <option value="US">US</option>
+                      <option value="EU">EU</option>
+                      <option value="APAC">APAC</option>
+                    </select>
+                  </label>
+                </div>
+                <button className="sandbox-submit-btn" onClick={() => void submitCustomIndicator()} disabled={customSubmitting}>
+                  {customSubmitting ? "Adding..." : "Add Indicator"}
+                </button>
+                {customMessage ? <p className="sandbox-success">{customMessage}</p> : null}
+                {customError ? <p className="sandbox-error">{customError}</p> : null}
               </div>
               <div className="feed-list">
                 {visibleFeeds.map((item) => (
@@ -998,16 +1095,18 @@ export default function App() {
           {activeTab === "Threat Intel" ? (
             <div className="context-panels">
               <article className="context-card">
-                <h3>Cyble Reports</h3>
-                <p>Cyble-driven threat report stream will appear here as ingestion is enabled.</p>
+                <h3>TI Feed Sources</h3>
+                <p>Live indicators are synced every 6 hours from abuse.ch's URLhaus and ThreatFox feeds, merged with any analyst-added custom entries.</p>
                 <div className="source-tags">
-                  <span className="source-tag">Provider: Cyble</span>
-                  <span className="source-tag">Status: Integration-ready</span>
+                  <span className="source-tag">Provider: URLhaus</span>
+                  <span className="source-tag">Provider: ThreatFox</span>
+                  <span className="source-tag">Provider: Custom entries</span>
                 </div>
+                {feedStatus?.last_error ? <p className="sync-error">Last error: {feedStatus.last_error}</p> : null}
               </article>
               <article className="context-card">
                 <h3>Intel Correlation</h3>
-                <p>Reports are normalized and correlated in SOC Monitor for severity and campaign tracking.</p>
+                <p>Indicators are normalized and correlated in SOC Monitor for severity and campaign tracking.</p>
               </article>
             </div>
           ) : null}
@@ -1072,7 +1171,7 @@ export default function App() {
               <article className="context-card">
                 <h3>Integrated Sources</h3>
                 <div className="source-tags">
-                  <span className="source-tag">Cyble Intel</span>
+                  <span className="source-tag">URLhaus + ThreatFox</span>
                   <span className="source-tag">Defender Vuln</span>
                   <span className="source-tag">Torq Health</span>
                   <span className="source-tag">ServiceNow Cases</span>
