@@ -46,7 +46,7 @@ secops/
   soc-monitor/                ← SecOps / Threat Intel Platform (Basyrix-themed)
     backend/app/main.py         FastAPI — MISP sync, Torq/Cyble ingest, SQLite/Azure SQL store
     backend/requirements.txt
-    frontend/src/App.tsx        React 7-tab dashboard (SOC Command, Threat Intel, Vulnerability,
+    frontend/src/App.tsx        React 7-tab dashboard (SecOps Command, Threat Intel, Vulnerability,
                                 IOC Feed, Workflow Health, Cases, Sandbox)
     frontend/src/components/    SocMap (2D MapLibre), SocGlobe (3D globe threat map)
     frontend/src/styles.css     Basyrix dark theme
@@ -89,12 +89,12 @@ Every action, from any engine, passes through a gate. A workflow that skips the 
 
 ## SecOps layer
 
-`secops/` plugs the sandbox and SOC monitor into the Decision Engine as the security execution layer:
+`secops/` plugs the sandbox and SecOps dashboard into the Decision Engine as the security execution layer:
 
 ```
 secops/sandbox/     → sample intake, IOC extraction, multi-engine triage
                        engines: localMockEngine (dev), Lookyloo (URLs), CAPE (malware detonation), Assemblyline
-secops/soc-monitor/ → MISP/Torq ingest, threat intel, SOC command, live globe threat map
+secops/soc-monitor/ → MISP/Torq ingest, threat intel, SecOps command, live globe threat map
                        publishes findings and indicators back into the Decision Engine audit trail
 ```
 
