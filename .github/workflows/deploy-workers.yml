@@ -1,48 +1,34 @@
-name: Deploy Engine Workers
+name: Deploy APIs
 
-# Manual only for now -- disabled from running automatically on push until re-enabled.
-# Trigger a deploy explicitly with `gh workflow run deploy-workers.yml`.
 on:
   workflow_dispatch: {}
 
 jobs:
-  deploy:
-    # secops-api backs Hyper-Automation (app/automation.html), council-api backs Council
-    # (app/council.html), automations-api backs Hyper-Automation's saved-workflow library.
-    # Scoped to just these three -- the other services/*-api engines (dataops-api, govops-api,
-    # aiops-api, finops-api, threatops-api) aren't part of what app/ actually calls, so they're
-    # deliberately left out of this deploy pipeline; `wrangler deploy` them manually if/when
-    # they get a real frontend.
-    name: Deploy ${{ matrix.service }}
+  deploy-api:
+    name: Deploy ${{ matrix.api }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        service: [secops-api, council-api, automations-api]
+        api: [secops-api, council-api, automations-api]
     steps:
       - uses: actions/checkout@v4
-      # All services pin wrangler ^4.114.0, which requires Node >=22 (Node 20 makes
-      # wrangler-action fall back to an incompatible wrangler 3.x and fail the job outright).
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
       - name: Install dependencies
-        working-directory: services/${{ matrix.service }}
+        working-directory: services/${{ matrix.api }}
         run: npm ci
       - name: Deploy
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          workingDirectory: services/${{ matrix.service }}
+          workingDirectory: services/${{ matrix.api }}
           command: deploy
 
-  deploy-secops-portal:
-    # Backs the SecOps portal (app/monitor.html) via app/wrangler.toml's SOC_MONITOR_API
-    # service binding. Deploys as "secops-portal" (see secops/soc-monitor/worker/wrangler.toml)
-    # -- the secops/soc-monitor/ directory path is unchanged, only the deployed Worker's name.
-    # Plain Worker + D1, no Docker/Containers -- see that wrangler.toml's comment for why.
-    name: Deploy secops/soc-monitor/worker -> secops-portal
+  deploy-secops:
+    name: Deploy secops-portal
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
