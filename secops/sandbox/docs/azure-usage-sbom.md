@@ -176,7 +176,7 @@ Pricing basis:
 | Integration | Azure touchpoint | Approval note |
 | --- | --- | --- |
 | CAPE API | Web app to CAPE host private IP and API port | Keep private to VNet-approved paths. |
-| SOC webhook / SOC monitor | Web App outbound HTTPS/API call | Disabled unless app settings are supplied; destination must be approved. |
+| SOC webhook / SecOps | Web App outbound HTTPS/API call | Disabled unless app settings are supplied; destination must be approved. |
 | Microsoft Sentinel | Log Analytics workspace solution | Optional, only deployed when enabled. |
 | Microsoft Defender | Placeholder script only | Requires separate implementation and approval. |
 | Azure Bastion handoff | Optional VNet Bastion | UI placeholder exists; real browser/RDP session wiring is not implemented in the app. |

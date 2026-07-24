@@ -8,7 +8,7 @@ no shared runtime or shared audit database between them:
 
 | Service | Engine | D1 database | Seeded content |
 |---|---|---|---|
-| `secops-api/` | SecOps | `basyrix-secops` | 4 policies / 4 workflows: `wf-001` OIDC token reuse → isolate, `wf-002` brute-force → lock account, `wf-003` phishing → quarantine, `wf-004` ransomware → isolate endpoint (added 2026-07-23) |
+| `secops-api/` | SecOps | `basyrix-secops` | 9 policies / 9 workflows: `wf-001` OIDC token reuse → isolate, `wf-002` brute-force → lock account, `wf-003` phishing → quarantine, `wf-004` ransomware → isolate endpoint (added 2026-07-23) |
 | `dataops-api/` | DataOps | `basyrix-dataops` | `governance.data.residency_enforce_v1` policy, `wf-002` |
 | `govops-api/` | GovernanceOps | `basyrix-govops` | `governance.policy_change_approval` policy, `wf-003` |
 | `aiops-api/` | AI Ops | `basyrix-aiops` | empty scaffold -- no content defined yet |
@@ -120,7 +120,7 @@ next touched, not as a separate cleanup pass.
   on every push touching `services/*-api/**`.
 - `dataops-api`, `govops-api` still have their original single seed
   workflow/policy each; `aiops-api` and `finops-api` remain empty scaffolds.
-  `secops-api` is the one being actively built out (4 policies / 4 workflows
+  `secops-api` is the one being actively built out (9 policies / 9 workflows
   as of 2026-07-23) since it's the current priority alongside Hyper-Automation.
 - `threatops-api` (added 2026-07-24) has no dark-web/Telegram/Discord
   crawlers, no live AI classifier wired ahead of ingest, no SOC Monitor

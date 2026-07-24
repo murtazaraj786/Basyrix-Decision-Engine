@@ -14,7 +14,7 @@ from app.services.sandbox_client import SandboxClient, SandboxClientConfig
 from app.services.store import create_store_from_env
 from app.services.threat_feeds import import_known_feeds_to_misp
 
-app = FastAPI(title="SOC Monitor API", version=os.getenv("SOC_MONITOR_VERSION", "0.1.0"))
+app = FastAPI(title="SecOps API", version=os.getenv("SOC_MONITOR_VERSION", "0.1.0"))
 store = create_store_from_env()
 _scheduler_stop_event = threading.Event()
 _scheduler_thread: threading.Thread | None = None
@@ -495,7 +495,7 @@ def integrations_misp_import_known_feeds(
 
     return IngestResult(
         accepted=True,
-        message=f"Imported {imported_total} feed IOCs into MISP{error_suffix}. Run /integrations/misp/sync to refresh SOC Monitor.",
+        message=f"Imported {imported_total} feed IOCs into MISP{error_suffix}. Run /integrations/misp/sync to refresh SecOps.",
         id=str(imported_total),
     )
 

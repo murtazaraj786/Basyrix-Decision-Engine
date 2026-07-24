@@ -61,7 +61,7 @@ The first use case is compromised identity response. The second is phishing/malw
 8. Validate tenant scoping at API, storage, workflow, AI-context, sandbox, TI, and audit boundaries.
 9. Validate that uploaded malicious artefacts never pass through unsafe storage or UI paths.
 10. Validate failure behaviour for unavailable MISP, sandbox, AI provider, Decision Engine, and downstream action adapters.
-11. Verify CI and deployment workflows cover SecOps API, SOC Monitor, Sandbox, and relevant frontend tests.
+11. Verify CI and deployment workflows cover SecOps API, SecOps, Sandbox, and relevant frontend tests.
 12. Update docs only to describe verified behaviour.
 
 ## Required tests

@@ -1,8 +1,8 @@
 import type { CompiledWorkflow, RunResult } from "./engine";
 import type { Env } from "./env";
 
-/** Matches secops/soc-monitor/backend/app/models/schemas.py's WorkflowResult exactly -- this is the
- * shape its POST /ingest/torq/workflow-result endpoint (and store.upsert_workflow_result) expects. */
+/** Matches secops/soc-monitor/backend/app/models/schemas.py's WorkflowResult fields, with MVP1
+ * tenant/correlation metadata added for the serverless Worker bridge and future investigation joins. */
 export interface SocMonitorWorkflowResult {
   id: string;
   workflow_name: string;
@@ -15,6 +15,8 @@ export interface SocMonitorWorkflowResult {
   errors: string[];
   ticket_id: string | null;
   dashboard_event_id: string | null;
+  tenant_id?: string;
+  correlation_id?: string;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -29,7 +31,8 @@ export function buildSocMonitorWorkflowResult(
   run: RunResult,
   startedAt: Date,
   completedAt: Date,
-  sourceEventId: string | null = null
+  sourceEventId: string | null = null,
+  metadata: { tenant_id?: string; correlation_id?: string } = {}
 ): SocMonitorWorkflowResult {
   const decisions: Record<string, unknown>[] = [];
   const actionsTaken: Record<string, unknown>[] = [];
@@ -78,6 +81,7 @@ export function buildSocMonitorWorkflowResult(
     errors,
     ticket_id: null,
     dashboard_event_id: null,
+    ...metadata,
   };
 }
 

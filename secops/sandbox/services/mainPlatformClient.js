@@ -75,7 +75,7 @@ async function publishToMainPlatform(payload) {
   const ingestUrl = process.env.SOC_MONITOR_INGEST_URL;
 
   if (!baseUrl && !ingestUrl) {
-    return { mode: 'dry-run', target: 'SOC monitor platform not configured' };
+    return { mode: 'dry-run', target: 'SecOps platform not configured' };
   }
 
   const target = ingestUrl || 'http://127.0.0.1:8000/ingest/torq/dashboard-event';

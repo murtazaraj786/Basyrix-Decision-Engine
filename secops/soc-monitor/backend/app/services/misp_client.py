@@ -130,7 +130,7 @@ class MispClient:
             },
         ]
 
-        event_id = self.create_event("SOC Monitor Curated Threat IOC Feed", api_key_override=api_key_override)
+        event_id = self.create_event("SecOps Curated Threat IOC Feed", api_key_override=api_key_override)
         created = 0
         for ioc in curated_iocs:
             self.add_attribute(event_id, ioc, api_key_override=api_key_override)

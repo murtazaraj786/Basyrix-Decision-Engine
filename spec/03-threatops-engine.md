@@ -385,7 +385,7 @@ Fourteen views the spec names, and which read routes each would consume:
   replace connectors' current regex-only classification with the fuller
   `AIAnalysis` the spec asks for), more clearnet connectors via the
   `registry.ts` extension point (GitLab/Codeberg, Stack Overflow, security
-  blogs), SOC Monitor bridge (once its ingest schema is verified).
+  blogs), SecOps bridge (once its ingest schema is verified).
 - **Phase 3**: multi-tenant AuthN/RBAC (§8), Cloudflare Queue-backed ingest
   (§9 stage 2), dashboard read routes (§12 gaps).
 - **Phase 4 / Enterprise**: licensed dark-web TI vendor integration, search

@@ -17,7 +17,7 @@ Read these files first:
 
 The primary go-to-market product is **Basyrix Decision Engine SecOps**.
 
-The goal is not to replace SOC analysts. The goal is to reduce alert fatigue, repetitive triage, cognitive load, and burnout while keeping people in control of consequential decisions.
+The goal is not to replace SecOps analysts. The goal is to reduce alert fatigue, repetitive triage, cognitive load, and burnout while keeping people in control of consequential decisions.
 
 AI is part of MVP 1. AI should correlate, summarise, prioritise, generate KQL, and recommend next steps. AI must not independently authorise high-impact actions. Every consequential action must pass through a deterministic policy gate and human approval where required.
 
@@ -81,9 +81,9 @@ Create a canonical `OperationalSituation` model linking:
 
 Use stable IDs and correlation IDs. Add validation and tests.
 
-### Phase C — SOC Monitor to Decision Engine bridge
+### Phase C — SecOps to Decision Engine bridge
 
-- Add an explicit bridge from the SOC Monitor to `services/secops-api`.
+- Add an explicit bridge from the SecOps to `services/secops-api`.
 - Build a bounded AI context packet for a selected situation.
 - Add AI summary, prioritisation, KQL suggestion, and next-action recommendation.
 - Persist AI provenance and rationale.
@@ -107,7 +107,7 @@ Use stable IDs and correlation IDs. Add validation and tests.
 - Add signed webhook validation and secrets handling.
 - Confirm malware-safe sandbox upload handling.
 - Add structured logging, health reporting, rate limiting, and failure visibility.
-- Add CI/deployment coverage for SOC Monitor and Sandbox.
+- Add CI/deployment coverage for SecOps and Sandbox.
 
 ### Phase F — Analyst experience
 

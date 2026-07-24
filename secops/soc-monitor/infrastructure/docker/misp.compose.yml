@@ -48,7 +48,7 @@ services:
       DISABLE_SSL_REDIRECT: "true"
       ADMIN_EMAIL: admin@admin.test
       ADMIN_PASSWORD: admin
-      ADMIN_ORG: SOC Monitor
+      ADMIN_ORG: SecOps
       MYSQL_HOST: db
       MYSQL_PORT: "3306"
       MYSQL_DATABASE: misp

@@ -46,7 +46,7 @@ if (_authUser && _authPass) {
   app.use((req, res, next) => {
     if (req.path === '/api/health') return next();
     if ((req.headers['authorization'] || '') !== _expected) {
-      res.setHeader('WWW-Authenticate', 'Basic realm="SOC Triage Workbench"');
+      res.setHeader('WWW-Authenticate', 'Basic realm="SecOps Triage Workbench"');
       return res.status(401).send('Unauthorized');
     }
     next();
@@ -63,7 +63,7 @@ app.use(express.static(path.join(__dirname, 'public')));
 const configuredStorePath = process.env.SUBMISSIONS_DB_PATH || process.env.WEBAPP_SUBMISSIONS_DB_PATH;
 const STORE_FILE = configuredStorePath
   ? configuredStorePath.replace(/\.db$/, '.json')
-  : (fs.existsSync('/home') ? '/home/data/soc-triage/submissions.json' : path.join(__dirname, 'data', 'submissions.json'));
+  : (fs.existsSync('/home') ? '/home/data/secops-triage/submissions.json' : path.join(__dirname, 'data', 'submissions.json'));
 
 function _saveStore(map) {
   try {
@@ -288,7 +288,7 @@ function buildInteractiveSandboxStatus() {
 }
 
 function buildMainPlatformCaseUrl(caseId) {
-  const base = process.env.SOC_MONITOR_PLATFORM_URL;
+  const base = process.env.SECOPS_PLATFORM_URL || process.env.SOC_MONITOR_PLATFORM_URL;
   if (!base) {
     return '';
   }
@@ -309,8 +309,8 @@ function enrichSubmission() {
   return null; // No intelligence enrichment in sandbox mode
 }
 
-async function pushToSoc() {
-  return { mode: 'sandbox', target: 'SOC not configured' };
+async function pushToSecOps() {
+  return { mode: 'sandbox', target: 'SecOps not configured' };
 }
 
 async function publishToMainPlatform() {
@@ -318,7 +318,7 @@ async function publishToMainPlatform() {
 }
 
 app.get('/api/health', (_req, res) => {
-  res.json({ status: 'ok', service: 'soc-triage-webapp' });
+  res.json({ status: 'ok', service: 'secops-triage-webapp' });
 });
 
 // Health/debug view of engine availability. Never exposes secrets
@@ -329,7 +329,7 @@ app.get('/api/engines/status', (_req, res) => {
 
 app.get('/api/ops/overview', (_req, res) => {
   res.json({
-    health: { status: 'ok', service: 'soc-triage-webapp' },
+    health: { status: 'ok', service: 'secops-triage-webapp' },
     generatedUtc: new Date().toISOString(),
     queue: buildQueueMetrics(),
     engines: buildEnginesStatus(),
@@ -343,7 +343,7 @@ app.get('/api/interactive-sandbox/status', (_req, res) => {
 
 // POST /api/submissions
 // Accepts either:
-//   application/json          — API / SOC-Monitor integration
+//   application/json          — API / SecOps integration
 //   multipart/form-data       — browser file upload (operator UI)
 //
 // The multer middleware only runs when the request is multipart;
@@ -577,7 +577,7 @@ app.post('/api/submissions/:id/enrich-intel', (req, res) => {
   return res.json(updated);
 });
 
-app.post('/api/submissions/:id/export-soc', async (req, res) => {
+async function exportToSecOps(req, res) {
   const { id } = req.params;
   const existing = submissions.get(id);
   if (!existing) {
@@ -607,12 +607,15 @@ app.post('/api/submissions/:id/export-soc', async (req, res) => {
   };
 
   try {
-    const response = await pushToSoc(payload);
+    const response = await pushToSecOps(payload);
     return res.json({ exported: true, target: response.target, mode: response.mode });
   } catch (error) {
     return res.status(502).json({ exported: false, error: error.message });
   }
-});
+}
+
+app.post('/api/submissions/:id/export-secops', exportToSecOps);
+app.post('/api/submissions/:id/export-soc', exportToSecOps); // compatibility alias for older sandbox UI builds
 
 app.post('/api/submissions/:id/publish-main', async (req, res) => {
   const { id } = req.params;
@@ -876,5 +879,5 @@ async function _pollPendingTasks() {
 setInterval(_pollPendingTasks, 30_000);
 
 app.listen(port, () => {
-  console.log(`SOC triage web app listening on port ${port}`);
+  console.log(`SecOps triage web app listening on port ${port}`);
 });

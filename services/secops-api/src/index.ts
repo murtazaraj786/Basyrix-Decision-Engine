@@ -8,10 +8,12 @@ import {
   executeRun,
   listAudit,
   writeAudit,
+  type AuditRecord,
   type CompiledWorkflow,
 } from "./engine";
 import { CONTROLS, DEFAULT_SYSTEM_PROMPT, POLICIES, REASONERS, WORKFLOW_DOCUMENTS } from "./data";
 import type { Env } from "./env";
+import { authenticate, enforceTenant, requireRole } from "./auth";
 import { buildSocMonitorWorkflowResult, pushToSocMonitor } from "./soc-monitor-bridge";
 import { buildEscalationQuery, requestCouncilEscalation } from "./council-bridge";
 
@@ -23,6 +25,14 @@ const WORKFLOWS = new Map<string, CompiledWorkflow>(
 );
 
 const app = new Hono<{ Bindings: Env }>();
+
+function recordHasTenant(record: AuditRecord, tenantId: string): boolean {
+  const auth = record.log_fields.auth;
+  const context = record.log_fields.context;
+  const authTenant = typeof auth === "object" && auth !== null && !Array.isArray(auth) ? (auth as Record<string, unknown>).tenant_id : null;
+  const contextTenant = typeof context === "object" && context !== null && !Array.isArray(context) ? (context as Record<string, unknown>).tenant_id : null;
+  return authTenant === tenantId || contextTenant === tenantId;
+}
 
 app.get("/health", (c) => c.json({ service: "secops-api", status: "ok" }));
 
@@ -77,26 +87,43 @@ app.get("/reasoners/:ref", (c) => {
 });
 
 app.post("/decisions", async (c) => {
+  const auth = authenticate(c);
+  if (auth instanceof Response) return auth;
+  const roleError = requireRole(c, auth, ["admin", "analyst"]);
+  if (roleError) return roleError;
+
   const body = await c.req.json();
   if (!body.policy_ref || typeof body.context !== "object" || body.context === null) {
     return c.json({ detail: "policy_ref and context are required" }, 400);
   }
-  const decision = evaluatePolicy(POLICIES, body.policy_ref, body.context);
+  const tenantError = enforceTenant(c, auth, body.context);
+  if (tenantError) return tenantError;
+
+  const context = { ...body.context, tenant_id: auth.tenant_id, correlation_id: auth.correlation_id };
+  const decision = evaluatePolicy(POLICIES, body.policy_ref, context);
   const record = await writeAudit(c.env.AUDIT_DB, {
     workflow_id: body.workflow_id ?? null,
     policy_id: decision.policy_id,
     policy_version: decision.policy_version,
     result: decision.result,
-    log_fields: { context: body.context, reason: decision.reason },
+    log_fields: { context, reason: decision.reason, auth: { tenant_id: auth.tenant_id, subject: auth.subject } },
   });
-  return c.json({ ...decision, audit_id: record.audit_id });
+  return c.json({ ...decision, audit_id: record.audit_id, tenant_id: auth.tenant_id, correlation_id: auth.correlation_id });
 });
 
 app.post("/runs", async (c) => {
+  const auth = authenticate(c);
+  if (auth instanceof Response) return auth;
+  const roleError = requireRole(c, auth, ["admin", "analyst"]);
+  if (roleError) return roleError;
+
   const body = await c.req.json();
   if ((body.workflow_id === undefined) === (body.workflow === undefined)) {
     return c.json({ detail: "supply exactly one of workflow_id or workflow" }, 400);
   }
+  const tenantError = enforceTenant(c, auth, body.trigger_event);
+  if (tenantError) return tenantError;
+
   let workflow: CompiledWorkflow;
   if (body.workflow_id !== undefined) {
     const stored = WORKFLOWS.get(body.workflow_id);
@@ -111,6 +138,11 @@ app.post("/runs", async (c) => {
     }
   }
   const startedAt = new Date();
+  const triggerEvent = {
+    ...(typeof body.trigger_event === "object" && body.trigger_event !== null ? body.trigger_event : {}),
+    tenant_id: auth.tenant_id,
+    correlation_id: auth.correlation_id,
+  };
   try {
     const run = await executeRun(
       c.env,
@@ -118,10 +150,14 @@ app.post("/runs", async (c) => {
       REASONERS,
       DEFAULT_SYSTEM_PROMPT,
       workflow,
-      body.trigger_event ?? {},
+      triggerEvent,
       body.reason_outputs ?? {}
     );
-    const socResult = buildSocMonitorWorkflowResult(workflow, run, startedAt, new Date(), body.trigger_event?.id ?? null);
+    const sourceEventId = typeof triggerEvent.id === "string" ? triggerEvent.id : auth.correlation_id;
+    const socResult = buildSocMonitorWorkflowResult(workflow, run, startedAt, new Date(), sourceEventId, {
+      tenant_id: auth.tenant_id,
+      correlation_id: auth.correlation_id,
+    });
     try {
       c.executionCtx.waitUntil(pushToSocMonitor(c.env, socResult));
     } catch {
@@ -131,11 +167,12 @@ app.post("/runs", async (c) => {
 
     let councilEscalation = null;
     if (run.halted && c.env.COUNCIL_API_URL) {
-      const query = buildEscalationQuery(workflow, run, body.trigger_event ?? {});
+      const query = buildEscalationQuery(workflow, run, triggerEvent);
       councilEscalation = await requestCouncilEscalation(c.env, query);
     }
 
-    return c.json(councilEscalation ? { ...run, council_escalation: councilEscalation } : run);
+    const responseBody = { ...run, tenant_id: auth.tenant_id, correlation_id: auth.correlation_id };
+    return c.json(councilEscalation ? { ...responseBody, council_escalation: councilEscalation } : responseBody);
   } catch (error) {
     if (error instanceof RunError) return c.json({ detail: error.message }, 422);
     throw error;
@@ -143,22 +180,28 @@ app.post("/runs", async (c) => {
 });
 
 app.get("/audit", async (c) => {
+  const auth = authenticate(c);
+  if (auth instanceof Response) return auth;
   const records = await listAudit(c.env.AUDIT_DB, {
     workflow_id: c.req.query("workflow_id"),
     policy_id: c.req.query("policy_id"),
   });
-  return c.json(records);
+  return c.json(records.filter((record) => recordHasTenant(record, auth.tenant_id)));
 });
 
 app.get("/compliance", async (c) => {
+  const auth = authenticate(c);
+  if (auth instanceof Response) return auth;
   const report = await Promise.all(Object.values(CONTROLS).map((control) => controlStatus(c.env.AUDIT_DB, control)));
-  return c.json(report);
+  return c.json({ tenant_id: auth.tenant_id, controls: report });
 });
 
 app.get("/compliance/:id", async (c) => {
+  const auth = authenticate(c);
+  if (auth instanceof Response) return auth;
   const control = CONTROLS[c.req.param("id")];
   if (!control) return c.json({ detail: `no control '${c.req.param("id")}'` }, 404);
-  return c.json(await controlStatus(c.env.AUDIT_DB, control));
+  return c.json({ tenant_id: auth.tenant_id, control: await controlStatus(c.env.AUDIT_DB, control) });
 });
 
 export default app;

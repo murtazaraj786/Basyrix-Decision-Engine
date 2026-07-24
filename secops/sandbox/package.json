@@ -1,8 +1,8 @@
 {
-  "name": "cyber-sandbox-soc-webapp",
+  "name": "basyrix-secops-sandbox",
   "version": "0.1.0",
   "private": true,
-  "description": "SOC-oriented malware triage and case export web app starter",
+  "description": "SecOps-oriented malware triage and case export workbench",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
