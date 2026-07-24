@@ -18,12 +18,34 @@ on:
           - d1-database
           - all
           - list-all-dry-run
+          - rename-pages-project
       name:
-        description: 'Pages project name / Worker script name / D1 database name (ignored when resource_type is "all")'
+        description: 'Resource name. For rename-pages-project: "old-name:new-name". Ignored when resource_type is "all"'
         required: false
         type: string
 
 jobs:
+  rename-pages-project:
+    name: Rename Pages project
+    if: inputs.resource_type == 'rename-pages-project'
+    runs-on: ubuntu-latest
+    steps:
+      - name: PATCH project name
+        env:
+          CF_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          INPUT_NAME: ${{ inputs.name }}
+        run: |
+          old="${INPUT_NAME%%:*}"
+          new="${INPUT_NAME##*:}"
+          echo "Attempting PATCH ${old} -> name=${new}"
+          curl -sS -X PATCH \
+            "https://api.cloudflare.com/client/v4/accounts/${CF_ACCOUNT_ID}/pages/projects/${old}" \
+            -H "Authorization: Bearer ${CF_API_TOKEN}" \
+            -H "Content-Type: application/json" \
+            --data "{\"name\":\"${new}\"}"
+          INPUT_NAME: ${{ inputs.name }}
+
   list-all-dry-run:
     name: List every Pages project, Worker, and D1 database (no deletion)
     if: inputs.resource_type == 'list-all-dry-run'
