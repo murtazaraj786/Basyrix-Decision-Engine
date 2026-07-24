@@ -41,12 +41,14 @@ jobs:
               --data "{\"name\":\"${domain}\"}" || true
             echo
           }
-          # soc-response-atlas is its own Pages project.
-          add_domain soc-response-atlas atlas.basyrix.com
+          # soc-response-atlas/ is its own Pages project, deployed as "atlas".
+          add_domain atlas atlas.basyrix.com
+          # home/ is the basyrix.com placeholder, deployed as "home".
+          add_domain home basyrix.com
           # Hyper-Automation, Council, SecOps portal, and Decision Engine are all one
-          # Pages project (app/, basyrix-decision-engine) -- app/index.html picks the
-          # right page per hostname, see its <script> for the map.
-          add_domain basyrix-decision-engine auto.basyrix.com
-          add_domain basyrix-decision-engine council.basyrix.com
-          add_domain basyrix-decision-engine secops.basyrix.com
-          add_domain basyrix-decision-engine deceng.basyrix.com
+          # Pages project (app/, deployed as "decision-engine") -- app/index.html picks
+          # the right page per hostname, see its <script> for the map.
+          add_domain decision-engine auto.basyrix.com
+          add_domain decision-engine council.basyrix.com
+          add_domain decision-engine secops.basyrix.com
+          add_domain decision-engine deceng.basyrix.com
