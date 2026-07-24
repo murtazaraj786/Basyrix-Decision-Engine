@@ -117,6 +117,22 @@ jobs:
             cf_get "${api}/workers/scripts" | jq -r '.result[]?.id // empty'
             echo "== D1 =="
             cf_get "${api}/d1/database" | jq -r '.result[]? | "\(.name) \(.uuid)"'
+
+            local zone_id
+            zone_id=$(curl -fsS "https://api.cloudflare.com/client/v4/zones?name=basyrix.com" "${auth[@]}" | jq -r '.result[0].id // empty')
+            if [ -n "$zone_id" ]; then
+              echo "== DNS records (basyrix.com) =="
+              curl -fsS "https://api.cloudflare.com/client/v4/zones/${zone_id}/dns_records?per_page=100" "${auth[@]}" \
+                | jq -r '.result[]? | "\(.type) \(.name) -> \(.content) (proxied=\(.proxied))"'
+              echo "== Worker Routes (basyrix.com) =="
+              curl -fsS "https://api.cloudflare.com/client/v4/zones/${zone_id}/workers/routes" "${auth[@]}" \
+                | jq -r '.result[]? | "\(.pattern) -> \(.script // "NONE")"'
+              echo "== Worker Custom Domains (account-wide) =="
+              curl -fsS "${api}/workers/domains" "${auth[@]}" \
+                | jq -r '.result[]? | "\(.hostname) -> \(.service) (env=\(.environment // "default"))"'
+            else
+              echo "Could not resolve zone id for basyrix.com"
+            fi
           }
 
           case "${TARGET}" in
