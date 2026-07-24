@@ -1,0 +1,64 @@
+name: Nuke Cloudflare resource
+
+# Manual, parameterized deletion for stray/dead Cloudflare resources (renamed-away Pages
+# projects, abandoned Workers, orphaned D1 databases) that no local or MCP tool in this
+# environment can delete directly -- only Cloudflare's REST API can, and that needs the
+# CLOUDFLARE_API_TOKEN/ACCOUNT_ID secrets that only exist here in CI. Always logs exactly
+# what it's about to delete before deleting it.
+on:
+  workflow_dispatch:
+    inputs:
+      resource_type:
+        description: 'What kind of resource to delete'
+        required: true
+        type: choice
+        options:
+          - pages-project
+          - worker
+          - d1-database
+      name:
+        description: 'Pages project name / Worker script name / D1 database name'
+        required: true
+        type: string
+
+jobs:
+  nuke:
+    name: Delete ${{ inputs.resource_type }} ${{ inputs.name }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve D1 database ID by name
+        if: inputs.resource_type == 'd1-database'
+        id: resolve
+        env:
+          CF_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          # D1's delete endpoint needs the UUID, not the human name -- look it up first.
+          id=$(curl -sS "https://api.cloudflare.com/client/v4/accounts/${CF_ACCOUNT_ID}/d1/database?name=${{ inputs.name }}" \
+            -H "Authorization: Bearer ${CF_API_TOKEN}" | grep -o '"uuid":"[^"]*"' | head -1 | cut -d'"' -f4)
+          echo "Resolved '${{ inputs.name }}' -> $id"
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+
+      - name: Delete
+        env:
+          CF_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          D1_ID: ${{ steps.resolve.outputs.id }}
+        run: |
+          case "${{ inputs.resource_type }}" in
+            pages-project)
+              url="https://api.cloudflare.com/client/v4/accounts/${CF_ACCOUNT_ID}/pages/projects/${{ inputs.name }}"
+              ;;
+            worker)
+              url="https://api.cloudflare.com/client/v4/accounts/${CF_ACCOUNT_ID}/workers/scripts/${{ inputs.name }}"
+              ;;
+            d1-database)
+              if [ -z "$D1_ID" ]; then
+                echo "No D1 database named '${{ inputs.name }}' found -- nothing to delete."
+                exit 0
+              fi
+              url="https://api.cloudflare.com/client/v4/accounts/${CF_ACCOUNT_ID}/d1/database/${D1_ID}"
+              ;;
+          esac
+          echo "== DELETE $url =="
+          curl -sS -X DELETE "$url" -H "Authorization: Bearer ${CF_API_TOKEN}"
