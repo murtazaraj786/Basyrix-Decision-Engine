@@ -876,5 +876,5 @@ async function _pollPendingTasks() {
 setInterval(_pollPendingTasks, 30_000);
 
 app.listen(port, () => {
-  console.log(`SOC triage web app listening on port ${port}`);
+  console.log(`SecOps triage web app listening on port ${port}`);
 });
