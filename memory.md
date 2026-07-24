@@ -148,7 +148,7 @@ Loop and stage authoring can follow after the core SecOps experience is proven.
 
 ### 3. Basyrix Threat Intelligence Platform / SecOps
 
-`secops/soc-monitor/` is a FastAPI and React analyst workbench with:
+`secops/soc-monitor/` is the legacy path for the SecOps dashboard, a FastAPI and React analyst workbench with:
 
 - Torq curated event and workflow-result ingestion
 - MISP synchronisation and known-feed import
@@ -170,7 +170,7 @@ It is a fusion and decision layer. It does not replace Sentinel, Defender XDR, T
 - IOC extraction
 - queue metrics and cases
 - optional Basic Auth
-- publishing contract into the Threat Intelligence Platform
+- publishing contract into the SecOps dashboard / threat-intelligence platform
 - Azure/CAPE infrastructure and red-network scripts
 
 Infrastructure scripts do not prove the sandbox is currently deployed or production-ready. Deployment must be confirmed before marketing it as live.
