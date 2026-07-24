@@ -9,21 +9,79 @@ on:
   workflow_dispatch:
     inputs:
       resource_type:
-        description: 'What kind of resource to delete'
+        description: 'What kind of resource to delete ("all" wipes every Pages project, Worker, and D1 database on the account)'
         required: true
         type: choice
         options:
           - pages-project
           - worker
           - d1-database
+          - all
+          - list-all-dry-run
       name:
-        description: 'Pages project name / Worker script name / D1 database name'
-        required: true
+        description: 'Pages project name / Worker script name / D1 database name (ignored when resource_type is "all")'
+        required: false
         type: string
 
 jobs:
-  nuke:
+  list-all-dry-run:
+    name: List every Pages project, Worker, and D1 database (no deletion)
+    if: inputs.resource_type == 'list-all-dry-run'
+    runs-on: ubuntu-latest
+    steps:
+      - name: List everything (raw)
+        env:
+          CF_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          api="https://api.cloudflare.com/client/v4/accounts/${CF_ACCOUNT_ID}"
+          auth=(-H "Authorization: Bearer ${CF_API_TOKEN}")
+          echo "== Pages projects =="
+          curl -sS "${api}/pages/projects" "${auth[@]}"
+          echo
+          echo "== Workers =="
+          curl -sS "${api}/workers/scripts" "${auth[@]}"
+          echo
+          echo "== D1 databases =="
+          curl -sS "${api}/d1/database" "${auth[@]}"
+
+  nuke-all:
+    name: Delete every Pages project, Worker, and D1 database
+    if: inputs.resource_type == 'all'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Delete everything
+        env:
+          CF_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          api="https://api.cloudflare.com/client/v4/accounts/${CF_ACCOUNT_ID}"
+          auth=(-H "Authorization: Bearer ${CF_API_TOKEN}")
+
+          echo "== Pages projects =="
+          for name in $(curl -sS "${api}/pages/projects" "${auth[@]}" | grep -o '"name":"[^"]*"' | cut -d'"' -f4 | sort -u); do
+            echo "-- deleting pages project: $name"
+            curl -sS -X DELETE "${api}/pages/projects/${name}" "${auth[@]}"
+            echo
+          done
+
+          echo "== Workers =="
+          for name in $(curl -sS "${api}/workers/scripts" "${auth[@]}" | grep -o '"id":"[^"]*"' | cut -d'"' -f4 | sort -u); do
+            echo "-- deleting worker: $name"
+            curl -sS -X DELETE "${api}/workers/scripts/${name}?force=true" "${auth[@]}"
+            echo
+          done
+
+          echo "== D1 databases =="
+          for id in $(curl -sS "${api}/d1/database" "${auth[@]}" | grep -o '"uuid":"[^"]*"' | cut -d'"' -f4 | sort -u); do
+            echo "-- deleting d1 database: $id"
+            curl -sS -X DELETE "${api}/d1/database/${id}" "${auth[@]}"
+            echo
+          done
+
+  nuke-one:
     name: Delete ${{ inputs.resource_type }} ${{ inputs.name }}
+    if: inputs.resource_type != 'all'
     runs-on: ubuntu-latest
     steps:
       - name: Resolve D1 database ID by name
