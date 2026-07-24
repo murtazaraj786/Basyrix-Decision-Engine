@@ -7,7 +7,6 @@ on:
       - claude/basyrix-platform-dev-bt0kmz
     paths:
       - 'app/**'
-      - 'appv0/**'
       - 'soc-response-atlas/**'
       - 'secops/soc-monitor/frontend/**'
       - '.github/workflows/deploy-cloudflare.yml'
@@ -41,26 +40,6 @@ jobs:
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           workingDirectory: app
           command: pages deploy . --project-name=basyrix-decision-engine --branch=main
-
-  deploy-appv0:
-    name: appv0/ -> basyrix-decision-engine-v2
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Ensure Pages project exists
-        run: |
-          curl -fsS -X POST \
-            "https://api.cloudflare.com/client/v4/accounts/${{ secrets.CLOUDFLARE_ACCOUNT_ID }}/pages/projects" \
-            -H "Authorization: Bearer ${{ secrets.CLOUDFLARE_API_TOKEN }}" \
-            -H "Content-Type: application/json" \
-            --data '{"name":"basyrix-decision-engine-v2","production_branch":"main"}' || true
-      - name: Deploy Pages production
-        uses: cloudflare/wrangler-action@v3
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          workingDirectory: appv0
-          command: pages deploy . --project-name=basyrix-decision-engine-v2 --branch=main
 
   deploy-soc-response-atlas:
     name: soc-response-atlas/ -> soc-response-atlas
