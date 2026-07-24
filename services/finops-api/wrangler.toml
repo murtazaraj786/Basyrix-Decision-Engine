@@ -1,11 +1,11 @@
-name = "basyrix-finops-api"
+name = "finops-api"
 main = "src/index.ts"
 compatibility_date = "2025-04-01"
 compatibility_flags = ["nodejs_compat"]
 
 [[d1_databases]]
 binding = "AUDIT_DB"
-database_name = "basyrix-finops"
+database_name = "finops"
 database_id = "83e211ff-2452-486f-970c-5eef05d19716"
 
 [ai]

@@ -1,4 +1,4 @@
-name = "basyrix-secops-api"
+name = "secops-api"
 main = "src/index.ts"
 compatibility_date = "2025-04-01"
 compatibility_flags = ["nodejs_compat"]
@@ -9,7 +9,7 @@ compatibility_flags = ["nodejs_compat"]
 # Both empty (0 tables) at the time of the split, so no data was at risk.
 [[d1_databases]]
 binding = "AUDIT_DB"
-database_name = "basyrix-secops"
+database_name = "secops"
 database_id = "28b64c70-c37d-4849-af5d-8d9de042a68b"
 
 [ai]
@@ -25,13 +25,13 @@ BASYRIX_REASONER_MODE = "auto"
 # still needs the SOC_MONITOR_INGEST_API_KEY secret set (below) to match soc-monitor's
 # own TORQ_INGEST_API_KEY before the bridge actually authenticates; until then it's
 # still a silent no-op failure (best-effort by design, see soc-monitor-bridge.ts).
-SOC_MONITOR_INGEST_URL = "https://basyrix-soc-monitor.basyrix.workers.dev"
+SOC_MONITOR_INGEST_URL = "https://secops-portal.basyrix.workers.dev"
 
 # LLM council escalation bridge (services/council-api/) -- optional, best-effort. When a
 # critical workflow is halted (gate denies the action), the halted run is escalated to the
 # council for advisory review; the deliberation result is attached to the /runs response as
 # `council_escalation`. Council-api outage never fails or slows the run (see council-bridge.ts).
-COUNCIL_API_URL = "https://basyrix-council-api.basyrix.workers.dev"
+COUNCIL_API_URL = "https://council-api.basyrix.workers.dev"
 
 # Secrets (set via `wrangler secret put <NAME>`, not committed here):
 #   BASYRIX_LLM_BASE_URL, BASYRIX_LLM_API_KEY       — self_hosted provider

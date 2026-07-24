@@ -1,4 +1,4 @@
-name = "basyrix-automations-api"
+name = "automations-api"
 main = "src/index.ts"
 compatibility_date = "2025-04-01"
 compatibility_flags = ["nodejs_compat"]
@@ -10,5 +10,5 @@ compatibility_flags = ["nodejs_compat"]
 # canvas's in-memory state.
 [[d1_databases]]
 binding = "AUTOMATIONS_DB"
-database_name = "basyrix-automations"
+database_name = "automations"
 database_id = "346f9479-ab7a-4ce3-b511-f845fe6b23b4"

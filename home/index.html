@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Basyrix</title>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#0A0C10;--surface:#0F1117;--surface2:#161B26;--border:#1E2D40;
+  --cyan:#00D9FF;--violet:#8B7FFF;--text:#E2E8F0;--muted:#64748B
+}
+html,body{height:100%;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif}
+body{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;gap:18px}
+.title{font-size:15px;font-weight:700;letter-spacing:.14em;color:var(--cyan);text-transform:uppercase}
+h1{font-size:clamp(28px,5vw,44px);font-weight:700;letter-spacing:-.02em}
+p.sub{color:var(--muted);font-size:14px;max-width:440px;line-height:1.6}
+.links{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:8px}
+a.link{display:inline-flex;align-items:center;padding:8px 16px;border-radius:8px;border:1px solid var(--border);background:var(--surface2);color:var(--text);text-decoration:none;font-size:13px;font-weight:600;transition:all .15s}
+a.link:hover{border-color:var(--cyan);color:var(--cyan)}
+</style>
+</head>
+<body>
+  <div class="title">Basyrix</div>
+  <h1>Governed AI decisioning for security operations.</h1>
+  <p class="sub">The full site is coming soon. In the meantime, the live products are already up.</p>
+  <div class="links">
+    <a class="link" href="https://auto.basyrix.com">Hyper-Automation</a>
+    <a class="link" href="https://council.basyrix.com">Council</a>
+    <a class="link" href="https://secops.basyrix.com">SecOps</a>
+    <a class="link" href="https://deceng.basyrix.com">Decision Engine</a>
+    <a class="link" href="https://atlas.basyrix.com">Atlas</a>
+  </div>
+</body>
+</html>

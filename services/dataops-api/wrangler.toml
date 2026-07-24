@@ -1,11 +1,11 @@
-name = "basyrix-dataops-api"
+name = "dataops-api"
 main = "src/index.ts"
 compatibility_date = "2025-04-01"
 compatibility_flags = ["nodejs_compat"]
 
 [[d1_databases]]
 binding = "AUDIT_DB"
-database_name = "basyrix-dataops"
+database_name = "dataops"
 database_id = "28700738-da4f-4cd4-b110-a91f366c8e25"
 
 [ai]

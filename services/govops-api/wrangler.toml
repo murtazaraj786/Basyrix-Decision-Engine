@@ -1,11 +1,11 @@
-name = "basyrix-govops-api"
+name = "govops-api"
 main = "src/index.ts"
 compatibility_date = "2025-04-01"
 compatibility_flags = ["nodejs_compat"]
 
 [[d1_databases]]
 binding = "AUDIT_DB"
-database_name = "basyrix-govops"
+database_name = "govops"
 database_id = "39117792-aa1d-4237-aa33-39032392c785"
 
 [ai]

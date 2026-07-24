@@ -5,6 +5,8 @@ on:
     branches: [main]
     paths:
       - 'app/**'
+      - 'soc-response-atlas/**'
+      - 'home/**'
       - '.github/workflows/deploy-cloudflare.yml'
   workflow_dispatch: {}
 
@@ -13,7 +15,7 @@ jobs:
     # Deploys Hyper-Automation (automation.html), Council (council.html), the SecOps portal
     # (monitor.html), and Decision Engine Canvas (fabric.html) together -- all four live in
     # app/ as one Cloudflare Pages project.
-    name: Deploy app/ -> basyrix-decision-engine
+    name: Deploy app/ -> decision-engine
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -29,4 +31,40 @@ jobs:
           # --branch=main pins this as a Production deployment (updates the root *.pages.dev
           # alias) regardless of which git branch CI checked out -- without it, deploys only
           # ever land as a preview/branch-alias URL and never reach the live site.
-          command: pages deploy . --project-name=basyrix-decision-engine --branch=main
+          command: pages deploy . --project-name=decision-engine --branch=main
+
+  deploy-atlas:
+    name: Deploy soc-response-atlas/ -> atlas
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install and build
+        working-directory: soc-response-atlas
+        run: |
+          npm ci
+          npm run build
+      - name: Deploy
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: soc-response-atlas
+          command: pages deploy dist --project-name=atlas --branch=main
+
+  deploy-home:
+    # Simple static placeholder for basyrix.com -- see home/index.html. Not built from any
+    # framework, just a plain static file deploy.
+    name: Deploy home/ -> home
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Deploy
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: home
+          command: pages deploy . --project-name=home --branch=main

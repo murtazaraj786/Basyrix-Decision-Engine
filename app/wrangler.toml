@@ -1,4 +1,4 @@
-name = "basyrix-decision-engine"
+name = "decision-engine"
 compatibility_date = "2025-04-01"
 pages_build_output_dir = "."
 
@@ -6,22 +6,22 @@ pages_build_output_dir = "."
 # straight to the deployed secops-api Worker with no public URL and no CORS.
 [[services]]
 binding = "SECOPS_API"
-service = "basyrix-secops-api"
+service = "secops-api"
 
 # Lets app/functions/[[path]].ts forward /council/* and /workspaces/* straight to the
 # deployed council-api Worker, for council.html.
 [[services]]
 binding = "COUNCIL_API"
-service = "basyrix-council-api"
+service = "council-api"
 
 # Lets app/functions/[[path]].ts forward /automations/* straight to the deployed
 # automations-api Worker, for automation.html's saved-workflow library.
 [[services]]
 binding = "AUTOMATIONS_API"
-service = "basyrix-automations-api"
+service = "automations-api"
 
 # Lets app/functions/[[path]].ts forward /dashboard/*, /indicators*, /council-reviews,
 # /ingest/*, /integrations/* straight to the deployed SecOps Monitor Worker, for monitor.html.
 [[services]]
 binding = "SOC_MONITOR_API"
-service = "basyrix-soc-monitor"
+service = "secops-portal"

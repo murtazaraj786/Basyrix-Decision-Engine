@@ -1,11 +1,11 @@
-name = "basyrix-council-api"
+name = "council-api"
 main = "src/index.ts"
 compatibility_date = "2025-04-01"
 compatibility_flags = ["nodejs_compat"]
 
 [[d1_databases]]
 binding = "COUNCIL_DB"
-database_name = "basyrix-council"
+database_name = "council"
 database_id = "f03819fd-524d-4631-a30d-3de6d41547b7"
 
 [ai]

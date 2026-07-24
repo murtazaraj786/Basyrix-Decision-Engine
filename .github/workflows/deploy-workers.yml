@@ -43,11 +43,12 @@ jobs:
           workingDirectory: services/${{ matrix.service }}
           command: deploy
 
-  deploy-soc-monitor:
+  deploy-secops-portal:
     # Backs the SecOps portal (app/monitor.html) via app/wrangler.toml's SOC_MONITOR_API
-    # service binding. Plain Worker + D1, no Docker/Containers -- see the wrangler.toml
-    # comment in secops/soc-monitor/worker/ for why.
-    name: Deploy secops/soc-monitor/worker (SecOps portal backend)
+    # service binding. Deploys as "secops-portal" (see secops/soc-monitor/worker/wrangler.toml)
+    # -- the secops/soc-monitor/ directory path is unchanged, only the deployed Worker's name.
+    # Plain Worker + D1, no Docker/Containers -- see that wrangler.toml's comment for why.
+    name: Deploy secops/soc-monitor/worker -> secops-portal
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

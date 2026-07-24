@@ -1,4 +1,4 @@
-name = "basyrix-soc-monitor"
+name = "secops-portal"
 main = "src/index.ts"
 compatibility_date = "2025-04-01"
 compatibility_flags = ["nodejs_compat"]
@@ -11,7 +11,7 @@ compatibility_flags = ["nodejs_compat"]
 # sandbox integration when that's picked up) -- this Worker is the thing actually deployed.
 [[d1_databases]]
 binding = "SOC_MONITOR_DB"
-database_name = "basyrix-soc-monitor"
+database_name = "secops-portal"
 database_id = "bd473fd5-8cf6-4b1a-a7cb-5cde3d3cebab"
 
 # Refreshes the indicators table from URLhaus + ThreatFox every 6 hours (see src/feeds.ts) --
@@ -22,7 +22,7 @@ crons = ["0 */6 * * *"]
 [vars]
 # Powers POST /indicators/:id/council-review -- ties SecOps to services/council-api's
 # multi-model deliberation for indicator triage. See that service's README.
-COUNCIL_API_URL = "https://basyrix-council-api.basyrix.workers.dev"
+COUNCIL_API_URL = "https://council-api.basyrix.workers.dev"
 
 # Secrets (set via `wrangler secret put <NAME>`, not committed here):
 #   TORQ_INGEST_API_KEY   — must match services/secops-api's SOC_MONITOR_INGEST_API_KEY exactly while the legacy bridge env remains in use
