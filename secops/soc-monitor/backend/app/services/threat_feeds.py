@@ -169,7 +169,7 @@ def import_known_feeds_to_misp(
                     continue
 
                 event_id = misp_client.create_event(
-                    info=f"SOC Monitor known feed import: {feed.name}",
+                    info=f"SecOps known feed import: {feed.name}",
                     api_key_override=api_key_override,
                 )
 
