@@ -118,6 +118,22 @@ ported, scoped-down copy of the same fail-closed policy evaluator
 (`src/policy.ts`), because the "an unresolved condition denies, it never
 silently passes" invariant applies here too.
 
+## SecOps integration
+
+`secops/soc-monitor/worker` now calls `POST /council/deliberate` via its
+`POST /indicators/:id/council-review` endpoint. The call is server-to-server
+(Worker→Worker), so no CORS header is needed on council-api. The indicator's
+type, value, source, threat level, confidence, region, and last-seen timestamp
+are assembled into a structured triage query automatically — the analyst just
+presses the "Council review" button on any IOC in the dashboard's IOC Feed tab.
+The deliberation result (synthesis, consensus score, verification score) is
+persisted in soc-monitor's D1 `council_reviews` table and displayed inline in
+the card.
+
+The `COUNCIL_API_URL` var in soc-monitor's `wrangler.toml` defaults to
+`https://basyrix-council-api.basyrix.workers.dev` and controls which council-api
+deployment is called.
+
 ## Not yet implemented
 
 - Live-verified multi-vendor deliberation (openrouter path is implemented and

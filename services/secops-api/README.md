@@ -32,7 +32,7 @@ whatever the live Worker's dashboard configuration actually is — the
 
 ## Seeded content
 
-4 policies, 4 workflows (added 2026-07-23):
+9 policies, 9 workflows:
 
 - `wf-001` suspicious OIDC token reuse → triage → gate
   (`governance.identity.auto_isolate_v2`) → revoke token + notify SOC → audit
@@ -42,16 +42,29 @@ whatever the live Worker's dashboard configuration actually is — the
   (`governance.email.quarantine_v1`) → quarantine message + notify → audit
 - `wf-004` ransomware behavior detected → triage → gate
   (`governance.endpoint.isolate_v1`) → isolate device + notify → audit
+- `wf-005` DLP exfiltration attempt → triage → gate
+  (`governance.data.block_egress_v1`) → block egress + notify SOC → audit
+- `wf-006` lateral movement detected → triage → gate
+  (`governance.network.lateral_movement_v1`) → isolate segment + notify SOC → audit
+- `wf-007` privilege escalation attempt → triage → gate
+  (`governance.identity.escalation_revoke_v1`) → revoke elevated access + notify → audit
+- `wf-008` C2 beacon matched against the URLhaus/ThreatFox IOC feed → triage → gate
+  (`governance.network.c2_block_v1`) → block indicator + notify SOC → audit
+- `wf-009` MFA push-bombing / fatigue attack → triage → gate
+  (`governance.identity.mfa_disable_v1`) → disable MFA push + notify → audit
 
-Controls: `dora.ict.art9`, `fca.sysc.13.7` — both mapped to all four policies,
-demonstrating one pair of gate checks servicing two regulatory frameworks
-across four different response types.
+Controls: `dora.ict.art9`, `fca.sysc.13.7`, `nis2.art21` — all three mapped
+across the nine policies. The five newer policies (`wf-005`–`wf-009`) also
+each carry a dedicated MITRE ATT&CK technique control — `mitre.t1048` (data
+exfiltration), `t1021` (lateral movement), `t1068` (privilege escalation),
+`t1071` (C2), `t1621` (MFA fatigue) — tying the response back to the
+technique it counters.
 
 `test/data.test.ts` asserts every seeded workflow actually compiles, every
 gate's `policy_ref` resolves, every policy has a reasoner config, and each
 policy's allow conditions are satisfiable by its own workflow's triage output.
 
-## SOC Monitor bridge
+## SecOps bridge
 
 After every `POST /runs`, `src/soc-monitor-bridge.ts` flattens the `RunResult`
 into the `WorkflowResult` shape `secops/soc-monitor/backend/app/models/schemas.py`
@@ -61,6 +74,21 @@ slows down the run). No-op if `SOC_MONITOR_INGEST_URL` isn't set — which is th
 current default, since soc-monitor's own deployment isn't live yet. This is
 results-out telemetry only; see `memory.md`'s 2026-07-23 entry for what's still
 open (tenant ID, correlation ID, indicators feeding back in as trigger context).
+
+## Council escalation bridge
+
+When a workflow's gate denies its action (`halted: true` on the `RunResult`),
+`src/council-bridge.ts` builds a structured escalation query — workflow name,
+the triage decision/rationale, and the gate's deny reason — and posts it to
+`services/council-api`'s `POST /council/deliberate`. The council's synthesis,
+consensus score, and verification score come back attached to the `/runs`
+response as `council_escalation`, with `gate_authorized` set only when
+`consensus_score >= 0.7 AND verification_score >= 0.7` — the same threshold
+`governance.council.auto_publish_v1` uses to auto-authorize on council-api's
+own side. This is advisory only: the halted run's gate decision and audit
+record are unchanged either way, so a council-api outage or a low-confidence
+deliberation never blocks or masks the underlying deny. No-op if
+`COUNCIL_API_URL` isn't set.
 
 ## API
 

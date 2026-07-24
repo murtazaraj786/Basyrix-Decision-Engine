@@ -18,7 +18,7 @@ additional source, not a replacement.
 
 ## Workflow Outputs
 
-- Dashboard events for SOC Monitor.
+- Dashboard events for SecOps.
 - Workflow result summaries.
 - Action outcomes and escalation records.
 

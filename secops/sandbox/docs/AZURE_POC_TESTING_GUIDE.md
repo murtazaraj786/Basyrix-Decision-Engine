@@ -2,7 +2,7 @@
 
 ## Overview
 
-This guide walks through the complete testing flow for the Azure CAPE Sandbox PoC with integrated SOC Monitor web app. The setup includes a CAPE host VM (Ubuntu) on the API subnet and Windows worker VM(s) on the detonation subnet, connected through a webapp for malware sample submission and analysis result visualization.
+This guide walks through the complete testing flow for the Azure CAPE Sandbox PoC with integrated SecOps web app. The setup includes a CAPE host VM (Ubuntu) on the API subnet and Windows worker VM(s) on the detonation subnet, connected through a webapp for malware sample submission and analysis result visualization.
 
 **Current Configuration:**
 - Region: West Europe
@@ -49,7 +49,7 @@ To deploy just the CAPE host and networking (fastest initial test):
 
 ### 1.3 Deploy Full Stack (CAPE + Webapp)
 
-To deploy CAPE and the SOC Monitor webapp in one go:
+To deploy CAPE and the SecOps webapp in one go:
 
 ```powershell
 ./scripts/deploy-vs-ent-poc-full.ps1

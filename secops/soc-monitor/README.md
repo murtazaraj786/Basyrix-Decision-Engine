@@ -1,12 +1,12 @@
-# SOC Monitor
+# SecOps
 
-SOC Monitor is a SOC-focused monitoring, intelligence, and automation platform powered by curated workflow outputs from Torq.
+SecOps is a SOC-focused monitoring, intelligence, and automation platform powered by curated workflow outputs from Torq.
 
 ## Architecture Summary
 
 - Torq is the primary SOAR and control plane.
 - Fortra, MISP, Microsoft Sentinel, and Microsoft Defender feed into Torq workflows.
-- SOC Monitor consumes curated outputs from Torq, not noisy raw telemetry where avoidable.
+- SecOps consumes curated outputs from Torq, not noisy raw telemetry where avoidable.
 - Real threat intel comes from abuse.ch's free URLhaus and ThreatFox feeds (see the "Cloud
   Deployment" section below) plus analyst-added custom indicators -- no paid vendor subscription
   (e.g. Cyble) is wired up or required.
@@ -54,7 +54,7 @@ Use `Terminal -> Run Task` and select one of:
 
 ## Persistence And Database Configuration
 
-SOC Monitor now supports persistent storage for backend entities (dashboard events, workflow results, indicators).
+SecOps now supports persistent storage for backend entities (dashboard events, workflow results, indicators).
 
 ### Storage backends
 
@@ -105,7 +105,7 @@ This repo now includes a local MISP test stack via Docker Compose.
    - `powershell -ExecutionPolicy Bypass -File .\scripts\dev-misp.ps1 -Action status`
 4. Open MISP:
    - `http://localhost:8081`
-5. Seed curated IOC feed into MISP and sync to SOC Monitor backend:
+5. Seed curated IOC feed into MISP and sync to SecOps backend:
    - `Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:8000/integrations/misp/seed-curated"`
    - `Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:8000/integrations/misp/sync?limit=300"`
 6. Import known external threat feeds into MISP, then sync:
@@ -214,11 +214,11 @@ sharing or linking the dashboard, use `soc-monitor-asf-1r2.pages.dev`.
 
 ### Frontend Dashboard (Current)
 
-![SOC Monitor frontend dashboard](docs/screenshots/frontend-dashboard-current.png)
+![SecOps frontend dashboard](docs/screenshots/frontend-dashboard-current.png)
 
 ### Backend API Docs (Current)
 
-![SOC Monitor backend Swagger UI](docs/screenshots/backend-swagger-current.png)
+![SecOps backend Swagger UI](docs/screenshots/backend-swagger-current.png)
 
 ## Security Notes
 

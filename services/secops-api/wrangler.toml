@@ -20,12 +20,18 @@ BASYRIX_LLM_PROVIDER = "workers_ai"
 BASYRIX_LLM_MODEL = "@cf/meta/llama-3.1-8b-instruct-fast"
 BASYRIX_REASONER_MODE = "auto"
 
-# SOC Monitor bridge (secops/soc-monitor/worker/) -- optional, best-effort. Every /runs
+# SecOps bridge (secops/soc-monitor/worker/) -- optional, best-effort. Every /runs
 # execution POSTs a WorkflowResult to soc-monitor's dashboard. Now live (2026-07-23) --
 # still needs the SOC_MONITOR_INGEST_API_KEY secret set (below) to match soc-monitor's
 # own TORQ_INGEST_API_KEY before the bridge actually authenticates; until then it's
 # still a silent no-op failure (best-effort by design, see soc-monitor-bridge.ts).
 SOC_MONITOR_INGEST_URL = "https://basyrix-soc-monitor.basyrix.workers.dev"
+
+# LLM council escalation bridge (services/council-api/) -- optional, best-effort. When a
+# critical workflow is halted (gate denies the action), the halted run is escalated to the
+# council for advisory review; the deliberation result is attached to the /runs response as
+# `council_escalation`. Council-api outage never fails or slows the run (see council-bridge.ts).
+COUNCIL_API_URL = "https://basyrix-council-api.basyrix.workers.dev"
 
 # Secrets (set via `wrangler secret put <NAME>`, not committed here):
 #   BASYRIX_LLM_BASE_URL, BASYRIX_LLM_API_KEY       — self_hosted provider

@@ -2,7 +2,7 @@
 
 ## Objective
 
-Provide a standard response for Torq workflow failures impacting SOC Monitor data quality.
+Provide a standard response for Torq workflow failures impacting SecOps data quality.
 
 ## Steps
 

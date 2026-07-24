@@ -196,6 +196,73 @@ describe("GET /integrations/misp/status", () => {
   });
 });
 
+describe("POST /indicators/:id/council-review", () => {
+  const indicator = {
+    id: "ind-council-1",
+    value: "evil.example.test",
+    indicator_type: "domain",
+    threat_level: "high",
+    confidence: 0.85,
+    source: "URLhaus",
+    feed_source: "URLhaus",
+    region: null,
+    first_seen: null,
+    last_seen: null,
+    ingested_at: null,
+  };
+
+  it("404s for an unknown indicator", async () => {
+    const env = TEST_ENV(new FakeD1(), { COUNCIL_API_URL: "https://council.example.test" });
+    const res = await app.request("/indicators/unknown/council-review", { method: "POST" }, env);
+    expect(res.status).toBe(404);
+  });
+
+  it("501s when COUNCIL_API_URL is not configured", async () => {
+    const db = new FakeD1();
+    const env = TEST_ENV(db);
+    await app.request("/ingest/misp/indicator", { method: "POST", headers: { "content-type": "application/json", "x-api-key": "secret-misp" }, body: JSON.stringify(indicator) }, env);
+    const res = await app.request(`/indicators/${indicator.id}/council-review`, { method: "POST" }, env);
+    expect(res.status).toBe(501);
+  });
+
+  it("calls council-api, persists the review, and lists it back", async () => {
+    const db = new FakeD1();
+    const env = TEST_ENV(db, { COUNCIL_API_URL: "https://council.example.test" });
+    await app.request("/ingest/misp/indicator", { method: "POST", headers: { "content-type": "application/json", "x-api-key": "secret-misp" }, body: JSON.stringify(indicator) }, env);
+
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          id: "session-1",
+          synthesis: { answer: "This domain looks like an active malware C2 -- isolate and block." },
+          consensus_score: 0.82,
+          verification_score: 0.9,
+        }),
+        { status: 200, headers: { "content-type": "application/json" } }
+      )
+    );
+    try {
+      const res = await app.request(`/indicators/${indicator.id}/council-review`, { method: "POST" }, env);
+      expect(res.status).toBe(200);
+      const review = await res.json();
+      expect(review.indicator_id).toBe(indicator.id);
+      expect(review.synthesis).toMatch(/isolate/i);
+      expect(review.consensus_score).toBe(0.82);
+      expect(globalThis.fetch).toHaveBeenCalledWith("https://council.example.test/council/deliberate", expect.objectContaining({ method: "POST" }));
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+
+    const list = await (await app.request(`/indicators/${indicator.id}/council-review`, {}, env)).json();
+    expect(list).toHaveLength(1);
+    expect(list[0].session_id).toBe("session-1");
+
+    const all = await (await app.request("/council-reviews", {}, env)).json();
+    expect(all).toHaveLength(1);
+  });
+});
+
 describe("stub routes ported as-is from the FastAPI backend", () => {
   it("findings, assets, cases are empty; customers has the one static row", async () => {
     const env = TEST_ENV(new FakeD1());

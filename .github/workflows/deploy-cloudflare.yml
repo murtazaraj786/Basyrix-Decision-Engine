@@ -28,7 +28,10 @@ jobs:
           # Pages rejects --config with a custom path; running from workingDirectory
           # lets wrangler pick up app/wrangler.toml (and its service binding) as the
           # default ./wrangler.toml instead.
-          command: pages deploy . --project-name=basyrix-decision-engine
+          # --branch=main pins this as a Production deployment (updates the root
+          # *.pages.dev alias) regardless of which git branch CI checked out --
+          # without it, deploys from this dev branch only ever land as previews.
+          command: pages deploy . --project-name=basyrix-decision-engine --branch=main
 
   deploy-appv2:
     name: Deploy appv0/ -> basyrix-decision-engine-v2
@@ -48,7 +51,8 @@ jobs:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           workingDirectory: appv0
-          command: pages deploy . --project-name=basyrix-decision-engine-v2
+          # --branch=main: see note on the basyrix-decision-engine deploy above.
+          command: pages deploy . --project-name=basyrix-decision-engine-v2 --branch=main
 
   deploy-soc-response-atlas:
     name: Deploy soc-response-atlas/ -> soc-response-atlas
@@ -76,7 +80,8 @@ jobs:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           workingDirectory: soc-response-atlas
-          command: pages deploy dist --project-name=soc-response-atlas
+          # --branch=main: see note on the basyrix-decision-engine deploy above.
+          command: pages deploy dist --project-name=soc-response-atlas --branch=main
 
   deploy-soc-monitor-frontend:
     # Project name is "soc-monitor-asf", not "soc-monitor" -- the plain name was already taken
@@ -112,4 +117,5 @@ jobs:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           workingDirectory: secops/soc-monitor/frontend
-          command: pages deploy dist --project-name=soc-monitor-asf
+          # --branch=main: see note on the basyrix-decision-engine deploy above.
+          command: pages deploy dist --project-name=soc-monitor-asf --branch=main

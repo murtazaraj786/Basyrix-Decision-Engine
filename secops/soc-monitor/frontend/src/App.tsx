@@ -5,6 +5,7 @@ const SocGlobe = lazy(() => import("./components/SocGlobe").then((m) => ({ defau
 
 type FeedItem = {
   id: string;
+  indicatorId: string;
   source: string;
   feedSource: string;
   title: string;
@@ -13,6 +14,15 @@ type FeedItem = {
   region: string;
   lat: number;
   lng: number;
+};
+
+type CouncilReview = {
+  id: string;
+  indicator_id: string;
+  synthesis: string | null;
+  consensus_score: number | null;
+  verification_score: number | null;
+  created_at: string;
 };
 
 type BackendIndicator = {
@@ -103,43 +113,43 @@ const viewProfiles: Record<ViewTab, {
     headline: "Central command pane where intel, vulnerabilities, workflow health, and cases are fused for triage.",
     rightRailTitle: "SOC Fusion Snapshot",
     focus: "SOC Command combines all streams: live TI feed indicators, Defender/tool vulnerabilities, Torq workflow health, and case platforms.",
-    pipeline: ["URLhaus", "ThreatFox", "Defender", "Torq", "ServiceNow", "Halo", "SOC Monitor"]
+    pipeline: ["URLhaus", "ThreatFox", "Defender", "Torq", "ServiceNow", "Halo", "SecOps"]
   },
   "Threat Intel": {
     headline: "Threat intel view fed by well-known free feeds (URLhaus, ThreatFox) plus manually curated entries.",
     rightRailTitle: "TI Feed Reports",
     focus: "This view tracks indicator-driven threat intelligence sourced from abuse.ch's URLhaus and ThreatFox feeds, plus any analyst-added custom indicators.",
-    pipeline: ["URLhaus", "ThreatFox", "Custom Entries", "SOC Monitor"]
+    pipeline: ["URLhaus", "ThreatFox", "Custom Entries", "SecOps"]
   },
   "Vulnerability": {
     headline: "Vulnerability view dedicated to Defender and related tooling for exposure management.",
     rightRailTitle: "Defender Vulnerability Reports",
     focus: "This pane focuses on vulnerability and exposure data from Defender and additional vuln tooling.",
-    pipeline: ["Defender", "Other Vuln Tools", "Prioritization", "SOC Monitor"]
+    pipeline: ["Defender", "Other Vuln Tools", "Prioritization", "SecOps"]
   },
   "IOC Feed": {
     headline: "Dedicated IOC feed view with source-tagged indicators synced every 6 hours from free TI feeds, plus custom entries.",
     rightRailTitle: "Live IOC Feed",
     focus: "This view reflects live indicator records synced from URLhaus and ThreatFox (abuse.ch), merged with any indicators added manually below.",
-    pipeline: ["URLhaus", "ThreatFox", "Custom Entries", "SOC Monitor IOC Feed"]
+    pipeline: ["URLhaus", "ThreatFox", "Custom Entries", "SecOps IOC Feed"]
   },
   "Workflow Health": {
-    headline: "Workflow Health is dedicated to Torq workflow failure and reliability reporting.",
+    headline: "Workflow Health reports on Basyrix Decision Engine runs (secops-api → SecOps) and Torq workflow reliability.",
     rightRailTitle: "Torq Workflow Failures",
     focus: "This pane highlights workflow failures, failure rates, and automation reliability from Torq.",
-    pipeline: ["Torq Executions", "Failure Analysis", "SOC Monitor"]
+    pipeline: ["Torq Executions", "Failure Analysis", "SecOps"]
   },
   "Cases": {
     headline: "Cases view for incident management from ServiceNow and Halo.",
     rightRailTitle: "Incident Case Intake",
     focus: "This pane tracks incident records synchronized from ServiceNow and Halo workflows.",
-    pipeline: ["ServiceNow", "Halo", "Incident Queue", "SOC Monitor"]
+    pipeline: ["ServiceNow", "Halo", "Incident Queue", "SecOps"]
   },
   "Sandbox": {
     headline: "Local sandbox submission and detonation tracking for suspicious artifacts.",
     rightRailTitle: "Sandbox Jobs",
     focus: "Submit suspicious URLs, hashes, or files to the connected sandbox provider and monitor verdict metadata.",
-    pipeline: ["SOC Monitor", "Sandbox API", "Detonation", "Evidence"]
+    pipeline: ["SecOps", "Sandbox API", "Detonation", "Evidence"]
   }
 };
 
@@ -210,6 +220,7 @@ function mapIndicatorToFeedItem(indicator: BackendIndicator): FeedItem {
   const coords = mapRegionToCoords(indicator.region);
   return {
     id: `indicator-${indicator.id}`,
+    indicatorId: indicator.id,
     source: indicator.source,
     feedSource: indicator.feed_source ?? indicator.source,
     title: `${indicator.indicator_type}: ${indicator.value}`,
@@ -265,6 +276,9 @@ export default function App() {
   const [customSubmitting, setCustomSubmitting] = useState(false);
   const [customMessage, setCustomMessage] = useState<string | null>(null);
   const [customError, setCustomError] = useState<string | null>(null);
+  const [councilReviews, setCouncilReviews] = useState<Record<string, CouncilReview>>({});
+  const [councilLoading, setCouncilLoading] = useState<Record<string, boolean>>({});
+  const [councilErrors, setCouncilErrors] = useState<Record<string, string>>({});
 
   const refreshIntervalMs = 45000;
 
@@ -673,13 +687,36 @@ export default function App() {
     }
   };
 
+  // Ties the dashboard to services/council-api's multi-model deliberation: an analyst can send
+  // any indicator for a governed triage opinion (respond -> rank -> synthesize -> verify -> gate)
+  // instead of reading raw feed fields alone. See secops/soc-monitor/worker's
+  // POST /indicators/:id/council-review.
+  const requestCouncilReview = async (indicatorId: string): Promise<void> => {
+    setCouncilLoading((prev) => ({ ...prev, [indicatorId]: true }));
+    setCouncilErrors((prev) => ({ ...prev, [indicatorId]: "" }));
+    try {
+      const response = await fetch(`${API_BASE_URL}/indicators/${indicatorId}/council-review`, { method: "POST" });
+      if (!response.ok) {
+        const detail = await response.json().catch(() => null);
+        throw new Error(detail?.detail || `Council review failed (${response.status})`);
+      }
+      const review: CouncilReview = await response.json();
+      setCouncilReviews((prev) => ({ ...prev, [indicatorId]: review }));
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Council review failed";
+      setCouncilErrors((prev) => ({ ...prev, [indicatorId]: message }));
+    } finally {
+      setCouncilLoading((prev) => ({ ...prev, [indicatorId]: false }));
+    }
+  };
+
   return (
     <div className="wm-shell">
       <header className="wm-header">
         <div className="brand-wrap">
           <img className="brand-mark" src="/basyrix-logo.png" alt="Basyrix" width="36" height="36" />
           <div>
-            <h1>Basyrix / SOC Monitor</h1>
+            <h1>Basyrix / SecOps</h1>
             <p>SecOps layer — Basyrix Decision Engine</p>
           </div>
         </div>
@@ -1075,19 +1112,41 @@ export default function App() {
                 {customError ? <p className="sandbox-error">{customError}</p> : null}
               </div>
               <div className="feed-list">
-                {visibleFeeds.map((item) => (
-                  <article key={item.id} className="feed-item">
-                    <div className="feed-top">
-                      <span>{item.feedSource}</span>
-                      <span className={severityClass(item.severity)}>{item.severity}</span>
-                    </div>
-                    <p>{item.title}</p>
-                    <div className="feed-meta">
-                      <span>{item.region}</span>
-                      <span>{item.minutesAgo}m ago</span>
-                    </div>
-                  </article>
-                ))}
+                {visibleFeeds.map((item) => {
+                  const review = councilReviews[item.indicatorId];
+                  const loading = Boolean(councilLoading[item.indicatorId]);
+                  const error = councilErrors[item.indicatorId];
+                  return (
+                    <article key={item.id} className="feed-item">
+                      <div className="feed-top">
+                        <span>{item.feedSource}</span>
+                        <span className={severityClass(item.severity)}>{item.severity}</span>
+                      </div>
+                      <p>{item.title}</p>
+                      <div className="feed-meta">
+                        <span>{item.region}</span>
+                        <span>{item.minutesAgo}m ago</span>
+                      </div>
+                      <button
+                        className="council-review-btn"
+                        onClick={() => void requestCouncilReview(item.indicatorId)}
+                        disabled={loading}
+                      >
+                        {loading ? "Consulting council..." : review ? "Re-run council review" : "Council review"}
+                      </button>
+                      {error ? <p className="sync-error">{error}</p> : null}
+                      {review ? (
+                        <div className="council-review-result">
+                          <div className="feed-meta">
+                            <span>Consensus {review.consensus_score !== null ? `${Math.round(review.consensus_score * 100)}%` : "--"}</span>
+                            <span>Verified {review.verification_score !== null ? `${Math.round(review.verification_score * 100)}%` : "--"}</span>
+                          </div>
+                          <p>{review.synthesis ?? "No synthesis returned."}</p>
+                        </div>
+                      ) : null}
+                    </article>
+                  );
+                })}
               </div>
             </>
           ) : null}
@@ -1106,7 +1165,7 @@ export default function App() {
               </article>
               <article className="context-card">
                 <h3>Intel Correlation</h3>
-                <p>Indicators are normalized and correlated in SOC Monitor for severity and campaign tracking.</p>
+                <p>Indicators are normalized and correlated in SecOps for severity and campaign tracking.</p>
               </article>
             </div>
           ) : null}
@@ -1131,14 +1190,18 @@ export default function App() {
           {activeTab === "Workflow Health" ? (
             <div className="context-panels">
               <article className="context-card">
-                <h3>Torq Failure Summary</h3>
+                <h3>Run Summary</h3>
                 <div className="sync-row"><span>Workflow Runs</span><strong>{workflowRunCount}</strong></div>
                 <div className="sync-row"><span>Failures</span><strong>{workflowFailureCount}</strong></div>
                 <div className="sync-row"><span>Failure Rate</span><strong>{workflowFailureRate}%</strong></div>
               </article>
               <article className="context-card">
-                <h3>Failure Monitoring</h3>
-                <p>Use this pane to track Torq workflow breakpoints and remediation response time.</p>
+                <h3>Automation Sources</h3>
+                <p>Workflow results flow in from the Basyrix SecOps Decision Engine (secops-api) and Torq. Each run is bridged to this dashboard automatically after execution.</p>
+                <div className="source-tags">
+                  <span className="source-tag">Basyrix SecOps</span>
+                  <span className="source-tag">Torq</span>
+                </div>
               </article>
             </div>
           ) : null}

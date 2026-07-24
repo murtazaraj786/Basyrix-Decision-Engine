@@ -65,3 +65,101 @@ describe("POST /runs — inline workflow (not workflow_id)", () => {
     expect(Array.isArray(body.detail.errors)).toBe(true);
   });
 });
+
+describe("POST /runs — council escalation on halted workflows", () => {
+  it("does not attach council_escalation when COUNCIL_API_URL is unset", async () => {
+    const db = new FakeD1();
+    const res = await app.request(
+      "/runs",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          workflow: inlineWorkflow(),
+          trigger_event: {},
+          reason_outputs: { triage: { decision: "a", confidence: 0.9, rationale: "test" } },
+        }),
+      },
+      TEST_ENV(db)
+    );
+    const body = await res.json();
+    expect(res.status, JSON.stringify(body)).toBe(200);
+    expect(body.halted).toBe(true);
+    expect(body.council_escalation).toBeUndefined();
+  });
+
+  it("escalates a halted run to council-api and attaches the deliberation result", async () => {
+    const db = new FakeD1();
+    const originalFetch = globalThis.fetch;
+    const calls: Array<{ url: string; body: unknown }> = [];
+    globalThis.fetch = (async (url: string, init?: RequestInit) => {
+      calls.push({ url: String(url), body: init?.body ? JSON.parse(init.body as string) : null });
+      return new Response(
+        JSON.stringify({
+          id: "session-123",
+          synthesis: { answer: "Authorize as a justified exception; risk is contained." },
+          consensus_score: 0.82,
+          verification_score: 0.9,
+        }),
+        { status: 200, headers: { "content-type": "application/json" } }
+      );
+    }) as typeof fetch;
+
+    try {
+      const res = await app.request(
+        "/runs",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            workflow: inlineWorkflow(),
+            trigger_event: { alert_type: "test-alert", source: "unit-test" },
+            reason_outputs: { triage: { decision: "a", confidence: 0.9, rationale: "test" } },
+          }),
+        },
+        { ...TEST_ENV(db), COUNCIL_API_URL: "https://council.example" } as Env
+      );
+      const body = await res.json();
+      expect(res.status, JSON.stringify(body)).toBe(200);
+      expect(body.halted).toBe(true);
+      expect(calls).toHaveLength(1);
+      expect(calls[0].url).toBe("https://council.example/council/deliberate");
+      expect(body.council_escalation.session_id).toBe("session-123");
+      expect(body.council_escalation.gate_authorized).toBe(true);
+      expect(body.council_escalation.consensus_score).toBe(0.82);
+      expect(body.council_escalation.synthesis).toContain("justified exception");
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
+  it("keeps the run response intact when council-api is unreachable", async () => {
+    const db = new FakeD1();
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = (async () => {
+      throw new Error("network down");
+    }) as typeof fetch;
+
+    try {
+      const res = await app.request(
+        "/runs",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            workflow: inlineWorkflow(),
+            trigger_event: {},
+            reason_outputs: { triage: { decision: "a", confidence: 0.9, rationale: "test" } },
+          }),
+        },
+        { ...TEST_ENV(db), COUNCIL_API_URL: "https://council.example" } as Env
+      );
+      const body = await res.json();
+      expect(res.status, JSON.stringify(body)).toBe(200);
+      expect(body.halted).toBe(true);
+      expect(body.council_escalation).toBeUndefined();
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+});

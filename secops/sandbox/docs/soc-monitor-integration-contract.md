@@ -1,6 +1,6 @@
-# SOC Monitor Integration Contract
+# SecOps Integration Contract
 
-This document defines how the sandbox triage app publishes cases to your main SOC Monitor platform.
+This document defines how the sandbox triage app publishes cases to your main SecOps platform.
 
 ## Endpoint
 
@@ -35,7 +35,7 @@ Examples:
 
 ## Payload Mapping
 
-By default (`SOC_MONITOR_INGEST_MODE=dashboard-event`), sandbox cases are transformed into the SOC Monitor `DashboardEvent` schema expected by `/ingest/torq/dashboard-event`.
+By default (`SOC_MONITOR_INGEST_MODE=dashboard-event`), sandbox cases are transformed into the SecOps `DashboardEvent` schema expected by `/ingest/torq/dashboard-event`.
 
 Mapped fields include:
 

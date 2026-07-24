@@ -55,10 +55,36 @@ add one-off indicators from the dashboard's "Add Custom Indicator" form.
 
 ## Data model
 
-Four D1 tables (`src/store.ts`): `dashboard_events`, `workflow_results`, `indicators`,
-`feed_sync_state`. Indicator upserts merge by a canonical `(source, type, value)` key exactly like
+Five D1 tables (`src/store.ts`): `dashboard_events`, `workflow_results`, `indicators`,
+`feed_sync_state`, `council_reviews`. Indicator upserts merge by a canonical `(source, type, value)` key exactly like
 the original `InMemoryStore` did -- best (highest) severity wins, confidence takes the max,
 `first_seen` takes the earliest and `last_seen` the latest across merges.
+
+## LLM Council integration
+
+`POST /indicators/:id/council-review` proxies to `services/council-api`'s
+`/council/deliberate` to request a multi-model triage opinion on any stored
+indicator. The deliberation pipeline — independent model responses,
+anonymized peer ranking, chairman synthesis, independent verification,
+fail-closed governance gate — runs entirely inside council-api; this Worker
+just builds the triage query, calls it, and persists the result in a new
+`council_reviews` D1 table so the dashboard can show the outcome without a
+live round-trip. `GET /indicators/:id/council-review` returns the history
+for one indicator; `GET /council-reviews` returns all reviews across all
+indicators (newest-first, capped at 200).
+
+Configure the target URL via the `COUNCIL_API_URL` var in `wrangler.toml`
+(default `https://basyrix-council-api.basyrix.workers.dev`). When
+`COUNCIL_API_URL` is missing the endpoint returns `501`; when council-api
+is unreachable it returns `502` — both are clearly reported in the
+dashboard's "Council review" button state.
+
+The dashboard's IOC Feed tab exposes a **Council review** button on every
+indicator card. Clicking it calls `POST /indicators/:id/council-review`,
+and the synthesis, consensus score, and verification score render inline
+in the card when the deliberation completes (a Workers AI provider is
+available by default; real Anthropic/OpenAI/OpenRouter keys can be
+supplied via council-api's `wrangler secret`).
 
 ## API
 
@@ -67,7 +93,8 @@ the original `InMemoryStore` did -- best (highest) severity wins, confidence tak
 `POST /ingest/torq/dashboard-event`, `POST /ingest/torq/workflow-result`, `POST /ingest/simulate`,
 `POST /ingest/misp/indicator`, `POST /ingest/misp/simulate`, `POST /ingest/feeds/sync`,
 `POST /indicators/custom`, `GET /indicators`, `GET /indicators/source-counts`,
-`GET /indicators/:id`, `GET /integrations/misp/status`, `GET /integrations/sandbox/status`,
+`GET /indicators/:id`, `POST /indicators/:id/council-review`, `GET /indicators/:id/council-review`,
+`GET /council-reviews`, `GET /integrations/misp/status`, `GET /integrations/sandbox/status`,
 `GET /integrations/sandbox/jobs`, plus the placeholder routes listed above.
 
 Live at `https://basyrix-soc-monitor.basyrix.workers.dev` (confirmed via `/health` and a round-trip

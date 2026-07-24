@@ -46,7 +46,7 @@ MVP 1 uses the capabilities already present in this repository:
    - Simulation against the live SecOps engine
    - Reusable workflow templates
 
-3. **Threat Intelligence / SOC Monitor**
+3. **Threat Intelligence / SecOps**
    - Torq-curated event ingestion
    - MISP synchronisation and known-feed import
    - Analyst workbench and queues
@@ -187,8 +187,8 @@ The product must report customer-facing outcomes:
 ### P0 — Golden path and production boundary
 
 - [ ] Define one canonical `OperationalSituation` schema linking alerts, entities, IOCs, assets, sandbox jobs, workflows, AI decisions, cases, and audit records.
-- [ ] Complete the SOC Monitor to SecOps Decision Engine bridge using correlation IDs and tenant IDs.
-      (2026-07-23: basic direction wired — secops-api pushes real WorkflowResults to SOC Monitor's
+- [ ] Complete the SecOps dashboard to Decision Engine bridge using correlation IDs and tenant IDs.
+      (2026-07-23: basic direction wired — secops-api pushes real WorkflowResults to SecOps's
       existing ingest endpoint after every run, see services/secops-api/src/soc-monitor-bridge.ts.
       Still open: no tenant ID on the payload, no correlation ID linking a run back to the
       finding/indicator that triggered it, and no indicators-in bridge yet — this is results-out only.)
@@ -198,9 +198,9 @@ The product must report customer-facing outcomes:
 - [ ] Build the compromised-identity golden workflow end to end.
 - [ ] Connect a safe containment adapter in simulation or approval-required mode.
 - [ ] Persist policy, approval, execution, and compliance evidence under one investigation ID.
-- [ ] Add Entra ID authentication, RBAC, and tenant scoping to the SOC Monitor/API boundary.
+- [ ] Add Entra ID authentication, RBAC, and tenant scoping to the SecOps/API boundary.
 - [ ] Validate sandbox deployment status and enforce malware-safe file handling.
-- [ ] Add CI and deployment coverage for SOC Monitor and Sandbox.
+- [ ] Add CI and deployment coverage for SecOps and Sandbox.
 - [ ] Add end-to-end tests for the complete golden path.
 
 ### P1 — Analyst experience and measurable relief
