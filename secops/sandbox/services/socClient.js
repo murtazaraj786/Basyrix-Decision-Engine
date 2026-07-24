@@ -1,12 +1,12 @@
 const { requestJson } = require('./httpClient');
 
-async function pushToSoc(payload) {
-  const target = process.env.SOC_WEBHOOK_URL;
+async function pushToSecOps(payload) {
+  const target = process.env.SECOPS_WEBHOOK_URL || process.env.SOC_WEBHOOK_URL;
   if (!target) {
-    return { mode: 'dry-run', target: 'SOC_WEBHOOK_URL not set' };
+    return { mode: 'dry-run', target: 'SECOPS_WEBHOOK_URL not set' };
   }
 
-  const token = process.env.SOC_WEBHOOK_TOKEN || '';
+  const token = process.env.SECOPS_WEBHOOK_TOKEN || process.env.SOC_WEBHOOK_TOKEN || '';
   const headers = {
     'Content-Type': 'application/json'
   };
@@ -24,5 +24,6 @@ async function pushToSoc(payload) {
 }
 
 module.exports = {
-  pushToSoc
+  pushToSecOps,
+  pushToSoc: pushToSecOps
 };
