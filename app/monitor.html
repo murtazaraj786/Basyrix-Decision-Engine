@@ -548,7 +548,7 @@ document.getElementById("map-region-filter").addEventListener("change", () => {
 async function loadOverview() {
   const [summary, feedStatus] = await Promise.all([
     api("/dashboard/summary"),
-    api("/integrations/misp/status"),
+    api("/integrations/feeds/status"),
   ]);
   clearBanner();
   renderSummary(summary);
