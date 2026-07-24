@@ -55,8 +55,8 @@ jobs:
           workingDirectory: services/${{ matrix.service }}
           command: deploy
 
-  deploy-soc-monitor-worker:
-    name: Deploy secops/soc-monitor/worker
+  deploy-secops-dashboard-worker:
+    name: Deploy SecOps dashboard Worker
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
