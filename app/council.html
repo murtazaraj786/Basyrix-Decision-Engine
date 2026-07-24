@@ -210,8 +210,8 @@ label.fl{display:block;font-size:10px;font-weight:700;color:var(--muted);text-tr
   <div class="hdr">
     <div class="logo"><img src="basyrix-logo.png" alt="Basyrix"> BASYRIX</div>
     <div class="hdr-title">Council — shared workspace &amp; deliberated decisions</div>
-    <a class="nav-link" href="/automation.html">Hyper-Automation</a>
-    <a class="nav-link" href="/monitor.html">SecOps</a>
+    <a class="nav-link" href="https://auto.basyrix.com/">Hyper-Automation</a>
+    <a class="nav-link" href="https://secops.basyrix.com/">SecOps</a>
     <div class="hdr-actions">
       <button class="btn btn-ghost btn-sm" id="settings-btn">⚙ Providers</button>
     </div>
@@ -373,7 +373,7 @@ async function loadWorkspace() {
     renderWorkspace(ws);
     clearBanner();
   } catch (e) {
-    banner("Couldn't reach the council API (" + e.message + "). Is basyrix-council-api deployed and bound?", "error");
+    banner("Couldn't reach the council API (" + e.message + "). Is council-api deployed and bound?", "error");
   }
 }
 
