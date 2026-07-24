@@ -12,6 +12,15 @@ jobs:
     name: Attach custom domains to Pages projects
     runs-on: ubuntu-latest
     steps:
+      - name: List Pages projects (debug)
+        env:
+          CF_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          curl -sS "https://api.cloudflare.com/client/v4/accounts/${CF_ACCOUNT_ID}/pages/projects" \
+            -H "Authorization: Bearer ${CF_API_TOKEN}" | \
+            grep -o '"name":"[^"]*"' || true
+
       - name: Attach domains
         env:
           CF_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
