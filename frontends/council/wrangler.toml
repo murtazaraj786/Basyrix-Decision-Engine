@@ -1,0 +1,16 @@
+name = "council"
+main = "src/index.js"
+compatibility_date = "2025-04-01"
+
+routes = [
+  { pattern = "council.basyrix.com", custom_domain = true }
+]
+
+[assets]
+directory = "../../app"
+binding = "ASSETS"
+not_found_handling = "none"
+
+[[services]]
+binding = "COUNCIL_API"
+service = "council-api"
