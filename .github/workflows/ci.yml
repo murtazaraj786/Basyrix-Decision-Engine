@@ -2,11 +2,79 @@ name: CI
 
 on:
   push:
-    branches: ["main", "master"]
+    branches: ["main", "master", "claude/basyrix-platform-dev-bt0kmz"]
   pull_request:
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
+  worker-services:
+    name: Worker service / ${{ matrix.service }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        service:
+          - secops-api
+          - dataops-api
+          - govops-api
+          - aiops-api
+          - finops-api
+          - council-api
+          - automations-api
+          - threatops-api
+    defaults:
+      run:
+        working-directory: services/${{ matrix.service }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: services/${{ matrix.service }}/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+
+  soc-monitor-worker:
+    name: SecOps dashboard Worker
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: secops/soc-monitor/worker
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: secops/soc-monitor/worker/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+
+  soc-monitor-frontend:
+    name: SecOps dashboard frontend
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: secops/soc-monitor/frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: secops/soc-monitor/frontend/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run build
+
   app-frontend:
+    name: Hyper Automation / Council frontend
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -22,22 +90,19 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: npm test
 
-  engine-services:
+  soc-response-atlas:
+    name: SOC Response Atlas
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        service: [secops-api, dataops-api, govops-api, aiops-api, finops-api, council-api, automations-api]
     defaults:
       run:
-        working-directory: services/${{ matrix.service }}
+        working-directory: soc-response-atlas
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 20
           cache: npm
-          cache-dependency-path: services/${{ matrix.service }}/package-lock.json
+          cache-dependency-path: soc-response-atlas/package-lock.json
       - run: npm ci
+      - run: npm run build
       - run: npm run typecheck
-      - run: npm test
