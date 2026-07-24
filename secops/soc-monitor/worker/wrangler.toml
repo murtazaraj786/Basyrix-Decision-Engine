@@ -8,7 +8,7 @@ compatibility_flags = ["nodejs_compat"]
 # memory.md's 2026-07-23 entries) for why: MISP itself can't reasonably run serverless (full
 # PHP+MySQL+Redis platform), and Containers needs the Workers Paid plan this account isn't on.
 # The full FastAPI backend stays in git for local dev/testing (docker-compose, MISP integration,
-# sandbox integration when that's picked up) -- this Worker is the thing actually deployed.
+# sandbox integration when those parked modules are picked up) -- this Worker is the thing actually deployed.
 [[d1_databases]]
 binding = "SOC_MONITOR_DB"
 database_name = "secops-portal"
@@ -26,4 +26,4 @@ COUNCIL_API_URL = "https://council-api.basyrix.workers.dev"
 
 # Secrets (set via `wrangler secret put <NAME>`, not committed here):
 #   TORQ_INGEST_API_KEY   — must match services/secops-api's SOC_MONITOR_INGEST_API_KEY exactly while the legacy bridge env remains in use
-#   MISP_INGEST_API_KEY   — auth for the generic /ingest/misp/indicator endpoint (any feed source)
+#   MISP_INGEST_API_KEY   — legacy auth for the generic indicator ingest endpoint; MISP-specific work is parked
