@@ -107,9 +107,9 @@ Both UIs are Basyrix-themed (dark palette: `--bg:#0A0C10`, `--cyan:#00D9FF`, `--
 - `app/automation.html` — Hyper-Automation designer, compiles + runs real workflows against the live `secops-api` Worker
 - `app/council.html` — Basyrix Council, live multi-model deliberation against `council-api`
 - `app/fabric.html` — parked Decision Engine Canvas, in-memory only, no backend (see spec note)
-- `services/secops-api/` — the real SecOps engine: DSL compiler, fail-closed policy gate, D1 audit trail, 4 policies / 4 workflows (OIDC reuse, brute-force, phishing, ransomware)
+- `services/secops-api/` — the real SecOps engine: DSL compiler, fail-closed policy gate, D1 audit trail, 9 policies / 9 workflows (OIDC reuse, brute-force, phishing, ransomware)
 - `secops/sandbox/` — SecOps triage workbench, pluggable sandbox engine registry, Azure CAPE infra (parked, future work)
-- `secops/soc-monitor/` — FastAPI threat intel backend (backend deploys as a Cloudflare Container, see `secops/soc-monitor/container/`), React 7-tab SecOps dashboard, 2D/3D globe. `secops-api` pushes real workflow results to it (`soc-monitor-bridge.ts`) — results-out only so far, see `memory.md`.
+- `secops/soc-monitor/` — serverless SecOps threat-intel Worker, React 7-tab SecOps dashboard, 2D/3D globe. `secops-api` pushes real workflow results to it (`soc-monitor-bridge.ts`) — results-out only so far, see `memory.md`.
 
 Not yet built: adapter auth handshake for external connectors (Power Automate / n8n / Tines), multi-tenant policy inheritance, tenant/correlation IDs on the SecOps bridge, indicators feeding back into the SecOps engine's gate.
 
