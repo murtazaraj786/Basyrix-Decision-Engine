@@ -1,4 +1,4 @@
-name: Deploy to Cloudflare Pages
+name: Deploy Pages
 
 on:
   push:
@@ -13,109 +13,115 @@ on:
       - '.github/workflows/deploy-cloudflare.yml'
   workflow_dispatch: {}
 
+concurrency:
+  group: deploy-pages-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   deploy-app:
-    name: Deploy app/ -> basyrix-decision-engine
+    name: app/ -> basyrix-decision-engine
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Deploy
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - name: Test
+        working-directory: app
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          npm test
+      - name: Deploy Pages production
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           workingDirectory: app
-          # Pages rejects --config with a custom path; running from workingDirectory
-          # lets wrangler pick up app/wrangler.toml (and its service binding) as the
-          # default ./wrangler.toml instead.
-          # --branch=main pins this as a Production deployment (updates the root
-          # *.pages.dev alias) regardless of which git branch CI checked out --
-          # without it, deploys from this dev branch only ever land as previews.
           command: pages deploy . --project-name=basyrix-decision-engine --branch=main
 
-  deploy-appv2:
-    name: Deploy appv0/ -> basyrix-decision-engine-v2
+  deploy-appv0:
+    name: appv0/ -> basyrix-decision-engine-v2
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - name: Ensure Pages project exists
         run: |
-          curl -s -X POST \
+          curl -fsS -X POST \
             "https://api.cloudflare.com/client/v4/accounts/${{ secrets.CLOUDFLARE_ACCOUNT_ID }}/pages/projects" \
             -H "Authorization: Bearer ${{ secrets.CLOUDFLARE_API_TOKEN }}" \
             -H "Content-Type: application/json" \
             --data '{"name":"basyrix-decision-engine-v2","production_branch":"main"}' || true
-      - name: Deploy
+      - name: Deploy Pages production
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           workingDirectory: appv0
-          # --branch=main: see note on the basyrix-decision-engine deploy above.
           command: pages deploy . --project-name=basyrix-decision-engine-v2 --branch=main
 
   deploy-soc-response-atlas:
-    name: Deploy soc-response-atlas/ -> soc-response-atlas
+    name: soc-response-atlas/ -> soc-response-atlas
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - name: Install and build
+          cache: npm
+          cache-dependency-path: soc-response-atlas/package-lock.json
+      - name: Build and typecheck
         working-directory: soc-response-atlas
         run: |
           npm ci
           npm run build
+          npm run typecheck
       - name: Ensure Pages project exists
         run: |
-          curl -s -X POST \
+          curl -fsS -X POST \
             "https://api.cloudflare.com/client/v4/accounts/${{ secrets.CLOUDFLARE_ACCOUNT_ID }}/pages/projects" \
             -H "Authorization: Bearer ${{ secrets.CLOUDFLARE_API_TOKEN }}" \
             -H "Content-Type: application/json" \
             --data '{"name":"soc-response-atlas","production_branch":"main"}' || true
-      - name: Deploy
+      - name: Deploy Pages production
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           workingDirectory: soc-response-atlas
-          # --branch=main: see note on the basyrix-decision-engine deploy above.
           command: pages deploy dist --project-name=soc-response-atlas --branch=main
 
   deploy-soc-monitor-frontend:
-    # Project name is "soc-monitor-asf", not "soc-monitor" -- the plain name was already taken
-    # globally by an unrelated site on *.pages.dev (confirmed live: it resolved to someone else's
-    # French SOC/MDR marketing page) the first time this ran, so Cloudflare auto-suffixed ours.
-    # Keep targeting the same suffixed name on every future deploy, or a fresh --project-name=
-    # soc-monitor attempt will silently create yet another new, differently-suffixed project
-    # instead of updating this one.
-    name: Deploy secops/soc-monitor/frontend -> soc-monitor-asf
+    name: secops/soc-monitor/frontend -> soc-monitor-asf
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - name: Install and build
+          cache: npm
+          cache-dependency-path: secops/soc-monitor/frontend/package-lock.json
+      - name: Build
         working-directory: secops/soc-monitor/frontend
         env:
           VITE_API_BASE_URL: https://basyrix-soc-monitor.basyrix.workers.dev
         run: |
           npm ci
+          npm run typecheck
           npm run build
       - name: Ensure Pages project exists
         run: |
-          curl -s -X POST \
+          curl -fsS -X POST \
             "https://api.cloudflare.com/client/v4/accounts/${{ secrets.CLOUDFLARE_ACCOUNT_ID }}/pages/projects" \
             -H "Authorization: Bearer ${{ secrets.CLOUDFLARE_API_TOKEN }}" \
             -H "Content-Type: application/json" \
             --data '{"name":"soc-monitor-asf","production_branch":"main"}' || true
-      - name: Deploy
+      - name: Deploy Pages production
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           workingDirectory: secops/soc-monitor/frontend
-          # --branch=main: see note on the basyrix-decision-engine deploy above.
           command: pages deploy dist --project-name=soc-monitor-asf --branch=main
