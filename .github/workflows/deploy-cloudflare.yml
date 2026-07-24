@@ -1,22 +1,17 @@
-name: Deploy to Cloudflare Pages
+name: Deploy Pages
 
-# Manual only for now -- disabled from running automatically on push until re-enabled.
-# Trigger a deploy explicitly with `gh workflow run deploy-cloudflare.yml`.
-#
-# App frontends no longer deploy through a shared decision-engine Pages project.
-# auto/council/secops/deceng are independent Workers deployed by deploy-frontends.yml.
 on:
   workflow_dispatch: {}
 
 jobs:
   deploy-atlas:
-    name: Deploy soc-response-atlas/ -> atlas
+    name: Deploy atlas
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: '20'
       - name: Install and build
         working-directory: soc-response-atlas
         run: |
@@ -31,9 +26,7 @@ jobs:
           command: pages deploy dist --project-name=atlas --branch=main
 
   deploy-home:
-    # Simple static placeholder for basyrix.com -- see home/index.html. Not built from any
-    # framework, just a plain static file deploy.
-    name: Deploy home/ -> home
+    name: Deploy home
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
