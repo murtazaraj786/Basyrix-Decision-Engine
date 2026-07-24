@@ -4,6 +4,6 @@ export default createFrontendWorker({
   page: "/council.html",
   aliases: ["/council"],
   apiRoutes: [
-    { binding: "COUNCIL_API", prefixes: ["/workspaces", "/council"] },
+    { binding: "COUNCIL_API", prefixes: ["/workspaces"], startsWith: ["/council/"] },
   ],
 });
