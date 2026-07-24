@@ -17,9 +17,13 @@ jobs:
           CF_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CF_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
+          echo "--- token verify ---"
+          curl -sS "https://api.cloudflare.com/client/v4/user/tokens/verify" \
+            -H "Authorization: Bearer ${CF_API_TOKEN}"
+          echo
+          echo "--- pages projects (raw) ---"
           curl -sS "https://api.cloudflare.com/client/v4/accounts/${CF_ACCOUNT_ID}/pages/projects" \
-            -H "Authorization: Bearer ${CF_API_TOKEN}" | \
-            grep -o '"name":"[^"]*"' || true
+            -H "Authorization: Bearer ${CF_API_TOKEN}"
 
       - name: Attach domains
         env:
