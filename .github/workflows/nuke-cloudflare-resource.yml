@@ -1,144 +1,143 @@
-name: Nuke Cloudflare resource
+name: Nuke Cloudflare
 
-# Manual, parameterized deletion for stray/dead Cloudflare resources (renamed-away Pages
-# projects, abandoned Workers, orphaned D1 databases) that no local or MCP tool in this
-# environment can delete directly -- only Cloudflare's REST API can, and that needs the
-# CLOUDFLARE_API_TOKEN/ACCOUNT_ID secrets that only exist here in CI. Always logs exactly
-# what it's about to delete before deleting it.
 on:
   workflow_dispatch:
     inputs:
-      resource_type:
-        description: 'What kind of resource to delete ("all" wipes every Pages project, Worker, and D1 database on the account)'
+      target:
+        description: "What to remove"
         required: true
         type: choice
         options:
-          - pages-project
+          - stale-basyrix
+          - pages
           - worker
-          - d1-database
+          - d1
           - all
-          - list-all-dry-run
-          - rename-pages-project
+          - list
       name:
-        description: 'Resource name. For rename-pages-project: "old-name:new-name". Ignored when resource_type is "all"'
+        description: "Resource name for pages/worker/d1. Ignored for stale-basyrix, all, and list."
         required: false
         type: string
 
 jobs:
-  rename-pages-project:
-    name: Rename Pages project
-    if: inputs.resource_type == 'rename-pages-project'
+  run:
+    name: Nuke ${{ inputs.target }}
     runs-on: ubuntu-latest
     steps:
-      - name: PATCH project name
+      - name: Run Cloudflare cleanup
         env:
           CF_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CF_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          INPUT_NAME: ${{ inputs.name }}
+          TARGET: ${{ inputs.target }}
+          NAME: ${{ inputs.name }}
         run: |
-          old="${INPUT_NAME%%:*}"
-          new="${INPUT_NAME##*:}"
-          echo "Attempting PATCH ${old} -> name=${new}"
-          curl -sS -X PATCH \
-            "https://api.cloudflare.com/client/v4/accounts/${CF_ACCOUNT_ID}/pages/projects/${old}" \
-            -H "Authorization: Bearer ${CF_API_TOKEN}" \
-            -H "Content-Type: application/json" \
-            --data "{\"name\":\"${new}\"}"
-          INPUT_NAME: ${{ inputs.name }}
+          set -euo pipefail
 
-  list-all-dry-run:
-    name: List every Pages project, Worker, and D1 database (no deletion)
-    if: inputs.resource_type == 'list-all-dry-run'
-    runs-on: ubuntu-latest
-    steps:
-      - name: List everything (raw)
-        env:
-          CF_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CF_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: |
           api="https://api.cloudflare.com/client/v4/accounts/${CF_ACCOUNT_ID}"
-          auth=(-H "Authorization: Bearer ${CF_API_TOKEN}")
-          echo "== Pages projects =="
-          curl -sS "${api}/pages/projects" "${auth[@]}"
-          echo
-          echo "== Workers =="
-          curl -sS "${api}/workers/scripts" "${auth[@]}"
-          echo
-          echo "== D1 databases =="
-          curl -sS "${api}/d1/database" "${auth[@]}"
+          auth=(-H "Authorization: Bearer ${CF_API_TOKEN}" -H "Content-Type: application/json")
 
-  nuke-all:
-    name: Delete every Pages project, Worker, and D1 database
-    if: inputs.resource_type == 'all'
-    runs-on: ubuntu-latest
-    steps:
-      - name: Delete everything
-        env:
-          CF_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CF_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: |
-          api="https://api.cloudflare.com/client/v4/accounts/${CF_ACCOUNT_ID}"
-          auth=(-H "Authorization: Bearer ${CF_API_TOKEN}")
+          cf_get() {
+            curl -fsS "$1" "${auth[@]}"
+          }
 
-          echo "== Pages projects =="
-          for name in $(curl -sS "${api}/pages/projects" "${auth[@]}" | grep -o '"name":"[^"]*"' | cut -d'"' -f4 | sort -u); do
-            echo "-- deleting pages project: $name"
-            curl -sS -X DELETE "${api}/pages/projects/${name}" "${auth[@]}"
+          cf_delete() {
+            echo "-- DELETE $1"
+            curl -fsS -X DELETE "$1" "${auth[@]}" || true
             echo
-          done
+          }
 
-          echo "== Workers =="
-          for name in $(curl -sS "${api}/workers/scripts" "${auth[@]}" | grep -o '"id":"[^"]*"' | cut -d'"' -f4 | sort -u); do
-            echo "-- deleting worker: $name"
-            curl -sS -X DELETE "${api}/workers/scripts/${name}?force=true" "${auth[@]}"
-            echo
-          done
+          delete_pages() {
+            local project="$1"
+            [ -z "$project" ] && return 0
+            cf_delete "${api}/pages/projects/${project}"
+          }
 
-          echo "== D1 databases =="
-          for id in $(curl -sS "${api}/d1/database" "${auth[@]}" | grep -o '"uuid":"[^"]*"' | cut -d'"' -f4 | sort -u); do
-            echo "-- deleting d1 database: $id"
-            curl -sS -X DELETE "${api}/d1/database/${id}" "${auth[@]}"
-            echo
-          done
+          delete_worker() {
+            local worker="$1"
+            [ -z "$worker" ] && return 0
+            cf_delete "${api}/workers/scripts/${worker}?force=true"
+          }
 
-  nuke-one:
-    name: Delete ${{ inputs.resource_type }} ${{ inputs.name }}
-    if: inputs.resource_type != 'all' && inputs.resource_type != 'list-all-dry-run' && inputs.resource_type != 'rename-pages-project'
-    runs-on: ubuntu-latest
-    steps:
-      - name: Resolve D1 database ID by name
-        if: inputs.resource_type == 'd1-database'
-        id: resolve
-        env:
-          CF_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CF_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: |
-          # D1's delete endpoint needs the UUID, not the human name -- look it up first.
-          id=$(curl -sS "https://api.cloudflare.com/client/v4/accounts/${CF_ACCOUNT_ID}/d1/database?name=${{ inputs.name }}" \
-            -H "Authorization: Bearer ${CF_API_TOKEN}" | grep -o '"uuid":"[^"]*"' | head -1 | cut -d'"' -f4)
-          echo "Resolved '${{ inputs.name }}' -> $id"
-          echo "id=$id" >> "$GITHUB_OUTPUT"
+          delete_d1() {
+            local db_name="$1"
+            [ -z "$db_name" ] && return 0
+            local db_id
+            db_id=$(cf_get "${api}/d1/database?name=${db_name}" | jq -r '.result[0].uuid // empty')
+            if [ -z "$db_id" ]; then
+              echo "-- no D1 database named $db_name"
+              return 0
+            fi
+            cf_delete "${api}/d1/database/${db_id}"
+          }
 
-      - name: Delete
-        env:
-          CF_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CF_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          D1_ID: ${{ steps.resolve.outputs.id }}
-        run: |
-          case "${{ inputs.resource_type }}" in
-            pages-project)
-              url="https://api.cloudflare.com/client/v4/accounts/${CF_ACCOUNT_ID}/pages/projects/${{ inputs.name }}"
+          delete_pages_domain() {
+            local project="$1"
+            local host="$2"
+            cf_delete "${api}/pages/projects/${project}/domains/${host}"
+          }
+
+          list_all() {
+            echo "== Pages =="
+            cf_get "${api}/pages/projects" | jq -r '.result[]?.name // empty'
+            echo "== Workers =="
+            cf_get "${api}/workers/scripts" | jq -r '.result[]?.id // empty'
+            echo "== D1 =="
+            cf_get "${api}/d1/database" | jq -r '.result[]? | "\(.name) \(.uuid)"'
+          }
+
+          case "${TARGET}" in
+            list)
+              list_all
               ;;
+
+            stale-basyrix)
+              echo "Removing stale long-name/shared Cloudflare resources only."
+              echo "Keeping short app Workers: auto, council, secops, deceng."
+              echo "Keeping Pages projects: home, atlas."
+              echo "Keeping API Workers: secops-api, council-api, automations-api, secops-portal."
+
+              for project in decision-engine basyrix-decision-engine basyrix-platform appv0 appv2; do
+                delete_pages "$project"
+              done
+
+              for project in decision-engine basyrix-decision-engine; do
+                for host in auto.basyrix.com council.basyrix.com secops.basyrix.com deceng.basyrix.com; do
+                  delete_pages_domain "$project" "$host"
+                done
+              done
+
+              for worker in decision-engine basyrix-decision-engine basyrix-soc-monitor soc-monitor soc-monitor-api basyrix-soc-monitor-api appv0 appv2; do
+                delete_worker "$worker"
+              done
+              ;;
+
+            pages)
+              delete_pages "${NAME}"
+              ;;
+
             worker)
-              url="https://api.cloudflare.com/client/v4/accounts/${CF_ACCOUNT_ID}/workers/scripts/${{ inputs.name }}"
+              delete_worker "${NAME}"
               ;;
-            d1-database)
-              if [ -z "$D1_ID" ]; then
-                echo "No D1 database named '${{ inputs.name }}' found -- nothing to delete."
-                exit 0
-              fi
-              url="https://api.cloudflare.com/client/v4/accounts/${CF_ACCOUNT_ID}/d1/database/${D1_ID}"
+
+            d1)
+              delete_d1 "${NAME}"
+              ;;
+
+            all)
+              echo "WARNING: deleting every Pages project, Worker, and D1 database in this Cloudflare account."
+              for project in $(cf_get "${api}/pages/projects" | jq -r '.result[]?.name // empty'); do
+                delete_pages "$project"
+              done
+              for worker in $(cf_get "${api}/workers/scripts" | jq -r '.result[]?.id // empty'); do
+                delete_worker "$worker"
+              done
+              for db_id in $(cf_get "${api}/d1/database" | jq -r '.result[]?.uuid // empty'); do
+                cf_delete "${api}/d1/database/${db_id}"
+              done
+              ;;
+
+            *)
+              echo "Unknown target: ${TARGET}" >&2
+              exit 1
               ;;
           esac
-          echo "== DELETE $url =="
-          curl -sS -X DELETE "$url" -H "Authorization: Bearer ${CF_API_TOKEN}"
