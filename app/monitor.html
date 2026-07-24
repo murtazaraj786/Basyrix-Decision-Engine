@@ -165,9 +165,9 @@ tr:hover td{background:var(--surface3)}
   <div class="hdr">
     <div class="logo"><img src="basyrix-logo.png" alt="Basyrix"> BASYRIX</div>
     <div class="hdr-title">SecOps Monitor — live threat intel &amp; workflow telemetry</div>
-    <a class="nav-link" href="automation.html">Hyper-Automation</a>
-    <a class="nav-link" href="council.html">Council</a>
-    <a class="nav-link" href="fabric.html">Decision Engine</a>
+    <a class="nav-link" href="https://auto.basyrix.com/">Hyper-Automation</a>
+    <a class="nav-link" href="https://council.basyrix.com/">Council</a>
+    <a class="nav-link" href="https://deceng.basyrix.com/">Decision Engine</a>
     <div class="hdr-actions">
       <button class="btn btn-ghost btn-sm" id="refresh-btn">&#8635; Refresh</button>
       <button class="btn btn-ghost btn-sm" id="sync-btn">Sync feeds now</button>
@@ -562,14 +562,15 @@ function tileClass(value, warnAt, badAt) {
 }
 
 function renderSummary(s) {
+  s = s && typeof s === "object" ? s : {};
   const tiles = [
-    ["Total events", s.total_events, ""],
-    ["Active threats", s.active_threats, tileClass(s.active_threats, 1, 5)],
-    ["High-severity alerts", s.high_severity_alerts, tileClass(s.high_severity_alerts, 1, 3)],
-    ["Open incidents", s.open_incidents, tileClass(s.open_incidents, 1, 3)],
-    ["Assets at risk", s.assets_at_risk, tileClass(s.assets_at_risk, 1, 3)],
-    ["Workflow runs", s.workflow_runs, ""],
-    ["Workflow failures", s.workflow_failures, tileClass(s.workflow_failures, 1, 3)],
+    ["Total events", s.total_events ?? 0, ""],
+    ["Active threats", s.active_threats ?? 0, tileClass(s.active_threats ?? 0, 1, 5)],
+    ["High-severity alerts", s.high_severity_alerts ?? 0, tileClass(s.high_severity_alerts ?? 0, 1, 3)],
+    ["Open incidents", s.open_incidents ?? 0, tileClass(s.open_incidents ?? 0, 1, 3)],
+    ["Assets at risk", s.assets_at_risk ?? 0, tileClass(s.assets_at_risk ?? 0, 1, 3)],
+    ["Workflow runs", s.workflow_runs ?? 0, ""],
+    ["Workflow failures", s.workflow_failures ?? 0, tileClass(s.workflow_failures ?? 0, 1, 3)],
   ];
   document.getElementById("summary-tiles").innerHTML = tiles.map(([label, value, cls]) =>
     '<div class="tile"><div class="tile-label">' + escapeHtml(label) + '</div><div class="tile-value ' + cls + '">' + value + '</div></div>'
@@ -577,10 +578,11 @@ function renderSummary(s) {
 }
 
 function renderFeedStatus(status) {
+  status = status && typeof status === "object" ? status : {};
   const el = document.getElementById("feed-status");
   el.innerHTML =
     '<div class="feed-row"><div class="feed-name">Scheduler</div><div class="feed-meta">' +
-      (status.scheduler_enabled ? "enabled — every " + Math.round(status.interval_seconds / 3600) + "h" : "disabled") +
+      (status.scheduler_enabled ? "enabled — every " + Math.round((status.interval_seconds || 0) / 3600) + "h" : "disabled") +
     '</div></div>' +
     '<div class="feed-row"><div class="feed-name">Last sync</div><div class="feed-meta">' + fmtTime(status.last_sync_completed_at) + '</div></div>' +
     '<div class="feed-row"><div class="feed-name">Next run</div><div class="feed-meta">' + fmtTime(status.next_scheduled_run_at) + '</div></div>' +
@@ -759,7 +761,7 @@ async function loadReviews() {
 
 /* ---------- init ---------- */
 loaded.add("overview");
-loadOverview().catch((e) => banner("Couldn't reach the SecOps Monitor API (" + e.message + "). Is basyrix-soc-monitor deployed and bound?", "error"));
+loadOverview().catch((e) => banner("Couldn't reach the SecOps Monitor API (" + e.message + "). Is secops-portal deployed and bound?", "error"));
 </script>
 </body>
 </html>
