@@ -230,8 +230,8 @@ html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--text);fon
     <input type="text" id="wf-name-input" value="New Workflow" spellcheck="false"/>
     <div class="sdot sdot-idle" id="sdot"></div>
   </div>
-  <a class="nav-link" href="council.html">Council</a>
-  <a class="nav-link" href="monitor.html">SecOps</a>
+  <a class="nav-link" href="https://council.basyrix.com/">Council</a>
+  <a class="nav-link" href="https://secops.basyrix.com/">SecOps</a>
   <div class="hdr-actions">
     <button class="btn btn-ghost" onclick="loadExample()">Load Example</button>
     <button class="btn btn-ghost" onclick="openLibrary()">Workflows</button>
@@ -1061,7 +1061,7 @@ async function saveCurrent(){
     S.savedId = saved.id;
     btn.textContent = 'Saved ✓';
   } catch (e) {
-    alert('Could not save this workflow: ' + e.message + '\n\nIs basyrix-automations-api deployed and bound?');
+    alert('Could not save this workflow: ' + e.message + '\n\nIs automations-api deployed and bound?');
     btn.textContent = label;
   } finally {
     setTimeout(()=>{ btn.textContent = 'Save'; btn.disabled = false; }, 1500);
@@ -1094,7 +1094,7 @@ async function openLibrary(){
         </div>
       </div>`).join('');
   } catch (e) {
-    body.innerHTML = `<div class="wf-banner">Couldn't reach the automations library (${x(e.message)}). Is basyrix-automations-api deployed and bound?</div>`;
+    body.innerHTML = `<div class="wf-banner">Couldn't reach the automations library (${x(e.message)}). Is automations-api deployed and bound?</div>`;
   }
 }
 
