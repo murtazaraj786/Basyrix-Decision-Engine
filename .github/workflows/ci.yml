@@ -39,7 +39,7 @@ jobs:
       - run: npm run typecheck
       - run: npm test
 
-  soc-monitor-worker:
+  secops-dashboard-worker:
     name: SecOps dashboard Worker
     runs-on: ubuntu-latest
     defaults:
@@ -56,7 +56,7 @@ jobs:
       - run: npm run typecheck
       - run: npm test
 
-  soc-monitor-frontend:
+  secops-dashboard-frontend:
     name: SecOps dashboard frontend
     runs-on: ubuntu-latest
     defaults:
