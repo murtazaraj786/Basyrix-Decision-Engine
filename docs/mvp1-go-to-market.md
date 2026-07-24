@@ -6,7 +6,7 @@ Last updated: 2026-07-12
 
 The primary go-to-market product is **Basyrix Decision Engine SecOps**.
 
-MVP 1 is an AI-assisted, governed operations layer for security teams. It is designed to reduce alert fatigue, repetitive triage, cognitive load, and burnout. It does not replace SOC analysts, Sentinel, Defender XDR, SOAR, case-management, threat-intelligence, or sandbox products.
+MVP 1 is an AI-assisted, governed operations layer for security teams. It is designed to reduce alert fatigue, repetitive triage, cognitive load, and burnout. It does not replace SecOps analysts, Sentinel, Defender XDR, SOAR, case-management, threat-intelligence, or sandbox products.
 
 The wider Basyrix platform remains relevant, but DataOps, FinOps, GovernanceOps, and broader infrastructure intelligence must not delay the SecOps launch.
 
