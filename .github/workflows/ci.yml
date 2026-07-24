@@ -27,7 +27,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        service: [secops-api, dataops-api, govops-api, aiops-api, finops-api, council-api, automations-api]
+        service: [secops-api, dataops-api, govops-api, aiops-api, finops-api, council-api, automations-api, threatops-api]
     defaults:
       run:
         working-directory: services/${{ matrix.service }}

@@ -15,6 +15,7 @@ no shared runtime or shared audit database between them:
 | `finops-api/` | FinOps | `basyrix-finops` | empty scaffold -- no content defined yet |
 | `council-api/` | Basyrix Council (multi-model deliberation + shared workspace, added 2026-07-22) | `basyrix-council` | `governance.council.auto_publish_v1` policy — see `llmcouncil.md` at repo root |
 | `automations-api/` | Saved-workflow persistence for `app/automation.html` (added 2026-07-22) | `basyrix-automations` | no seeded content — a pure CRUD store, see its own README |
+| `threatops-api/` | ThreatOps (dark-web/breach threat intel → gated response, added 2026-07-24) | `basyrix-threatops` | 4 policies / 4 workflows, plus a customer asset inventory + findings/risk-scoring store not present on the other engines — see its own README and `spec/03-threatops-engine.md` |
 
 Database names dropped the `-audit` suffix on 2026-07-22 (all were still
 empty at the time, 0 tables each — a plain rename via delete-and-recreate,
@@ -60,6 +61,14 @@ verification details and for which `wrangler.toml` fields remain
 unconfirmed inferences.
 
 ## Testing
+
+`threatops-api/` breaks the "`src/data.ts` is the only different file" rule
+in one place: it also has `src/threat-intel.ts` (asset inventory, findings
+ingestion, correlation, risk scoring) with no equivalent in the other six
+services, because ThreatOps findings need to exist and be scored *before*
+they become a workflow's `trigger_event` — the other five engines' triggers
+all originate from an external system (Sentinel, Defender, a residency scan)
+that already has its own store.
 
 Every service has `vitest` wired up, run per-service:
 
@@ -113,3 +122,8 @@ next touched, not as a separate cleanup pass.
   workflow/policy each; `aiops-api` and `finops-api` remain empty scaffolds.
   `secops-api` is the one being actively built out (4 policies / 4 workflows
   as of 2026-07-23) since it's the current priority alongside Hyper-Automation.
+- `threatops-api` (added 2026-07-24) has no dark-web/Telegram/Discord
+  crawlers, no live AI classifier wired ahead of ingest, no SOC Monitor
+  bridge, and no multi-tenant RBAC/SSO — see its own README's "Not yet done"
+  and `spec/03-threatops-engine.md` for the full gap list and the design for
+  closing it.

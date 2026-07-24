@@ -1,0 +1,27 @@
+name = "basyrix-threatops-api"
+main = "src/index.ts"
+compatibility_date = "2025-04-01"
+compatibility_flags = ["nodejs_compat"]
+
+# Its own dedicated D1, created 2026-07-24 alongside this service -- same
+# per-engine-database convention as the other six Workers (see services/README.md).
+# Also hosts the assets/findings tables (src/threat-intel.ts), not just audit --
+# unlike the other five engines, this one has domain data beyond the shared
+# audit trail, and it isn't worth a second D1 binding for it.
+[[d1_databases]]
+binding = "AUDIT_DB"
+database_name = "basyrix-threatops"
+database_id = "8b5c0260-9015-493e-9efd-259fa3ea4533"
+
+[ai]
+binding = "AI"
+
+[vars]
+BASYRIX_LLM_PROVIDER = "workers_ai"
+BASYRIX_LLM_MODEL = "@cf/meta/llama-3.1-8b-instruct-fast"
+BASYRIX_REASONER_MODE = "auto"
+
+# Secrets (set via `wrangler secret put <NAME>`, not committed here):
+#   BASYRIX_LLM_BASE_URL, BASYRIX_LLM_API_KEY       — self_hosted provider
+#   AZURE_FOUNDRY_ENDPOINT, AZURE_FOUNDRY_API_KEY   — azure_foundry provider
+#   AZURE_FOUNDRY_API_VERSION                       — optional, defaults to 2024-05-01-preview

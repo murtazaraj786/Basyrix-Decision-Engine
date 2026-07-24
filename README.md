@@ -66,7 +66,7 @@ Deploy the app with `npx wrangler pages deploy app --project-name=basyrix-decisi
 ## Quick Start
 
 ```bash
-cd services/secops-api   # or dataops-api / govops-api / aiops-api / finops-api / council-api / automations-api
+cd services/secops-api   # or dataops-api / govops-api / aiops-api / finops-api / council-api / automations-api / threatops-api
 npm install
 npm run dev
 ```
@@ -108,6 +108,7 @@ Both UIs are Basyrix-themed (dark palette: `--bg:#0A0C10`, `--cyan:#00D9FF`, `--
 - `app/council.html` — Basyrix Council, live multi-model deliberation against `council-api`
 - `app/fabric.html` — parked Decision Engine Canvas, in-memory only, no backend (see spec note)
 - `services/secops-api/` — the real SecOps engine: DSL compiler, fail-closed policy gate, D1 audit trail, 4 policies / 4 workflows (OIDC reuse, brute-force, phishing, ransomware)
+- `services/threatops-api/` — the ThreatOps engine: same DSL/gate/audit machinery plus a customer asset inventory + findings/risk-scoring store, 4 policies / 4 workflows (leaked credential, ransomware victim listing, IAB access listing, leaked cloud credential). No crawlers — findings are ingested pre-classified; see its README and `spec/03-threatops-engine.md`
 - `secops/sandbox/` — SOC triage workbench, pluggable sandbox engine registry, Azure CAPE infra (parked, future work)
 - `secops/soc-monitor/` — FastAPI threat intel backend (backend deploys as a Cloudflare Container, see `secops/soc-monitor/container/`), React 7-tab SOC dashboard, 2D/3D globe. `secops-api` pushes real workflow results to it (`soc-monitor-bridge.ts`) — results-out only so far, see `memory.md`.
 

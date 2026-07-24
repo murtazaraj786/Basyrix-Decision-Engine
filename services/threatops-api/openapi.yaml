@@ -1,0 +1,532 @@
+openapi: 3.0.3
+info:
+  title: Basyrix ThreatOps Engine API
+  version: "0.1.0"
+  description: >
+    threatops-api's HTTP surface: the shared Decision Engine DSL routes (identical
+    shape to every other engine service in services/README.md) plus the
+    ThreatOps-specific customer asset inventory and findings routes. Every path
+    below is implemented in src/index.ts and covered by test/index.test.ts or
+    test/data.test.ts — this file describes what exists, not the wider aspirational
+    surface in spec/03-threatops-engine.md.
+servers:
+  - url: https://basyrix-threatops-api.workers.dev
+    description: Production (Cloudflare Workers)
+  - url: http://localhost:8787
+    description: wrangler dev
+
+tags:
+  - name: engine
+    description: Shared Decision Engine DSL routes (workflows, policies, gates, audit, compliance)
+  - name: assets
+    description: Customer asset inventory
+  - name: findings
+    description: Threat-intel findings ingestion and read paths
+
+paths:
+  /health:
+    get:
+      tags: [engine]
+      summary: Liveness check
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  service: { type: string, example: threatops-api }
+                  status: { type: string, example: ok }
+
+  /workflows/compile:
+    post:
+      tags: [engine]
+      summary: Compile a raw workflow DSL document without persisting or running it
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WorkflowDocument"
+      responses:
+        "200":
+          description: Compiled successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  compiled: { type: boolean }
+                  workflow: { $ref: "#/components/schemas/CompiledWorkflow" }
+        "422":
+          description: Compile error
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CompileErrorResponse" }
+
+  /workflows:
+    get:
+      tags: [engine]
+      summary: List all seeded, compiled workflows
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/CompiledWorkflow" }
+
+  /workflows/{id}:
+    get:
+      tags: [engine]
+      summary: Get a seeded workflow by id
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+          example: wf-001
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CompiledWorkflow" }
+        "404": { description: No such workflow }
+
+  /policies:
+    get:
+      tags: [engine]
+      summary: List all seeded policies
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Policy" }
+
+  /policies/{id}:
+    get:
+      tags: [engine]
+      summary: Get a seeded policy by id
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+          example: governance.threatops.credential_exposure_response_v1
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Policy" }
+        "404": { description: No such policy }
+
+  /reasoners:
+    get:
+      tags: [engine]
+      summary: List reasoner (LLM) configs for every seeded policy
+      responses:
+        "200": { description: OK }
+
+  /reasoners/{ref}:
+    get:
+      tags: [engine]
+      summary: Get the reasoner config for a policy_ref (falls back to the default system prompt if unseeded)
+      parameters:
+        - name: ref
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: OK }
+
+  /decisions:
+    post:
+      tags: [engine]
+      summary: Evaluate a policy gate directly against a supplied context, and write the result to the audit trail
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [policy_ref, context]
+              properties:
+                policy_ref: { type: string }
+                context: { type: object }
+                workflow_id: { type: string, nullable: true }
+      responses:
+        "200": { description: Policy decision, with audit_id }
+        "400": { description: Missing policy_ref or context }
+
+  /runs:
+    post:
+      tags: [engine]
+      summary: Execute a workflow (by id or inline document) end to end
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                workflow_id: { type: string, description: "Mutually exclusive with `workflow`" }
+                workflow: { type: object, description: "Inline workflow document, mutually exclusive with `workflow_id`" }
+                trigger_event: { type: object }
+                reason_outputs:
+                  type: object
+                  description: Deterministic overrides for reason-node outputs (used in dev/CI without a live LLM provider)
+      responses:
+        "200": { description: RunResult }
+        "404": { description: Unknown workflow_id }
+        "422": { description: CompileError or RunError }
+
+  /audit:
+    get:
+      tags: [engine]
+      summary: List audit records
+      parameters:
+        - name: workflow_id
+          in: query
+          schema: { type: string }
+        - name: policy_id
+          in: query
+          schema: { type: string }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/AuditRecord" }
+
+  /compliance:
+    get:
+      tags: [engine]
+      summary: Evaluate every seeded control's current status (compliant/drift/gap) — SOC 2, ISO 27001
+      responses:
+        "200": { description: OK }
+
+  /compliance/{id}:
+    get:
+      tags: [engine]
+      summary: Evaluate a single control by id
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+          example: soc2.cc7.2
+      responses:
+        "200": { description: OK }
+        "404": { description: No such control }
+
+  /assets:
+    post:
+      tags: [assets]
+      summary: Register a customer asset (domain, cloud tenant, executive name, etc.)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AssetInput" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Asset" }
+        "400": { description: Invalid tenant_id, type, or value }
+    get:
+      tags: [assets]
+      summary: List assets, optionally filtered by tenant
+      parameters:
+        - name: tenant_id
+          in: query
+          schema: { type: string }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Asset" }
+
+  /assets/{id}:
+    get:
+      tags: [assets]
+      summary: Get an asset by id
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Asset" }
+        "404": { description: No such asset }
+    delete:
+      tags: [assets]
+      summary: Remove an asset from the inventory
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Deleted }
+        "404": { description: No such asset }
+
+  /findings/ingest:
+    post:
+      tags: [findings]
+      summary: >
+        Ingest an already-classified threat-intel finding: correlates it against the
+        tenant's asset inventory and computes its risk score. Does not call an LLM
+        itself — `ai` must be pre-populated by an upstream classifier. Never
+        auto-triggers a workflow run; only returns which gated workflow applies
+        (recommended_workflow_id).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/FindingIngestInput" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Finding" }
+        "400": { description: Missing tenant_id, category, source, ai, or risk_factors }
+
+  /findings:
+    get:
+      tags: [findings]
+      summary: List findings, optionally filtered by tenant, category, or risk tier
+      parameters:
+        - name: tenant_id
+          in: query
+          schema: { type: string }
+        - name: category
+          in: query
+          schema: { type: string }
+        - name: tier
+          in: query
+          schema: { type: string, enum: [low, medium, high, critical, emergency] }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Finding" }
+
+  /findings/{id}:
+    get:
+      tags: [findings]
+      summary: Get a finding by id
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Finding" }
+        "404": { description: No such finding }
+
+  /risk-summary:
+    get:
+      tags: [findings]
+      summary: Aggregate finding counts by severity tier, optionally scoped to a tenant
+      parameters:
+        - name: tenant_id
+          in: query
+          schema: { type: string }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  low: { type: integer }
+                  medium: { type: integer }
+                  high: { type: integer }
+                  critical: { type: integer }
+                  emergency: { type: integer }
+
+components:
+  schemas:
+    WorkflowDocument:
+      type: object
+      description: Raw DSL document — see services/threatops-api/src/engine.ts for the full compiler-enforced shape.
+      properties:
+        workflow: { type: object }
+
+    CompiledWorkflow:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        engine_origin: { type: string, enum: [governance, ai_ops, secops, dataops, finops, threatops] }
+        version: { type: string }
+        trigger: { type: object }
+        nodes: { type: array, items: { type: object } }
+
+    CompileErrorResponse:
+      type: object
+      properties:
+        detail:
+          type: object
+          properties:
+            errors: { type: array, items: { type: string } }
+
+    Policy:
+      type: object
+      properties:
+        id: { type: string }
+        version: { type: string }
+        description: { type: string }
+        applies_to: { type: array, items: { type: string } }
+        severity: { type: string, enum: [emergency, critical, high, medium, low] }
+        conditions: { type: array, items: { type: object } }
+        effect: { type: string, enum: [allow, deny] }
+        escalation:
+          type: object
+          nullable: true
+          properties:
+            channel: { type: string }
+            sla_minutes: { type: integer }
+        owner: { type: string }
+        review_cycle: { type: string }
+        mitre_attack_techniques: { type: array, items: { type: string } }
+
+    AuditRecord:
+      type: object
+      properties:
+        audit_id: { type: string }
+        timestamp: { type: string, format: date-time }
+        workflow_id: { type: string, nullable: true }
+        policy_id: { type: string, nullable: true }
+        policy_version: { type: string, nullable: true }
+        result: { type: string }
+        log_fields: { type: object }
+
+    AssetInput:
+      type: object
+      required: [tenant_id, type, value]
+      properties:
+        tenant_id: { type: string }
+        type:
+          type: string
+          enum:
+            [company_name, domain, subdomain, email_domain, executive_name, employee_email, azure_tenant, aws_account,
+             gcp_org, ip_range, asn, hostname, brand, product, mobile_app, github_org]
+        value: { type: string }
+        criticality: { type: string, enum: [low, medium, high], default: medium }
+        tags: { type: array, items: { type: string } }
+
+    Asset:
+      allOf:
+        - $ref: "#/components/schemas/AssetInput"
+        - type: object
+          properties:
+            id: { type: string }
+            added_at: { type: string, format: date-time }
+
+    FindingSource:
+      type: object
+      required: [type, name]
+      properties:
+        type:
+          type: string
+          enum:
+            [tor_forum, tor_marketplace, tor_leak_site, hidden_wiki, telegram_channel, discord_server, paste_site,
+             breach_repository, public_github, public_gitlab, codeberg, stack_overflow, security_blog,
+             ransomware_leak_site, licensed_ti_feed]
+        name: { type: string }
+        collected_at: { type: string, format: date-time }
+
+    AIAnalysis:
+      type: object
+      required: [threat_category, confidence, severity, business_impact, recommended_actions]
+      properties:
+        threat_category: { type: string }
+        confidence: { type: number, minimum: 0, maximum: 1 }
+        severity: { type: string, enum: [low, medium, high, critical, emergency] }
+        mitre_attack_techniques: { type: array, items: { type: string } }
+        threat_actor: { type: string, nullable: true }
+        campaign: { type: string, nullable: true }
+        malware_family: { type: string, nullable: true }
+        credential_validity_likelihood: { type: number, nullable: true, minimum: 0, maximum: 1 }
+        business_impact: { type: string }
+        recommended_actions: { type: array, items: { type: string } }
+
+    RiskFactors:
+      type: object
+      required:
+        [exposure, exploitability, credential_sensitivity, business_criticality, attack_surface,
+         threat_actor_reputation, known_exploitation, recency_days]
+      properties:
+        exposure: { type: number, minimum: 0, maximum: 1 }
+        exploitability: { type: number, minimum: 0, maximum: 1 }
+        credential_sensitivity: { type: number, minimum: 0, maximum: 1 }
+        business_criticality: { type: number, minimum: 0, maximum: 1 }
+        attack_surface: { type: number, minimum: 0, maximum: 1 }
+        threat_actor_reputation: { type: number, minimum: 0, maximum: 1 }
+        known_exploitation: { type: boolean }
+        recency_days: { type: number, minimum: 0 }
+
+    RiskScore:
+      type: object
+      properties:
+        score: { type: integer, minimum: 0, maximum: 100 }
+        tier: { type: string, enum: [low, medium, high, critical, emergency] }
+        factors: { $ref: "#/components/schemas/RiskFactors" }
+
+    FindingIngestInput:
+      type: object
+      required: [tenant_id, category, source, ai, risk_factors]
+      properties:
+        tenant_id: { type: string }
+        category:
+          type: string
+          enum:
+            [credential_leak, cloud_credential_leak, ransomware_listing, iab_listing, dark_web_mention,
+             paste_site_leak, breach_repository, malware_c2, executive_impersonation]
+        source: { $ref: "#/components/schemas/FindingSource" }
+        raw_excerpt: { type: string, nullable: true }
+        ai: { $ref: "#/components/schemas/AIAnalysis" }
+        risk_factors: { $ref: "#/components/schemas/RiskFactors" }
+
+    Finding:
+      type: object
+      properties:
+        id: { type: string }
+        tenant_id: { type: string }
+        category: { type: string }
+        source: { $ref: "#/components/schemas/FindingSource" }
+        raw_excerpt: { type: string, nullable: true }
+        matched_assets: { type: array, items: { type: string }, description: Asset ids }
+        ai: { $ref: "#/components/schemas/AIAnalysis" }
+        risk: { $ref: "#/components/schemas/RiskScore" }
+        status: { type: string, enum: [new, triaged, actioned, dismissed] }
+        created_at: { type: string, format: date-time }
+        recommended_workflow_id: { type: string, nullable: true }
