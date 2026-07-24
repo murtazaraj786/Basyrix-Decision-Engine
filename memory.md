@@ -848,3 +848,87 @@ from its public subdomain). The CI job's `--project-name=soc-monitor-asf`
 is still correct as-is -- that's the project name, not the subdomain, and
 no workflow change was needed. Use `soc-monitor-asf-1r2.pages.dev` for the
 live dashboard going forward; see `secops/soc-monitor/README.md`.
+
+## SecOps portal rebuilt as monitor.html; full Cloudflare account reset + enterprise plain naming (2026-07-24)
+
+Built `app/monitor.html` -- a single-file SecOps Monitor dashboard (Overview,
+Threats, Vulnerabilities, Incidents, Indicators, Workflow results, Council
+reviews) replacing `secops/soc-monitor/frontend/`'s React app. Same-origin
+via a new `SOC_MONITOR_API` service binding in `app/wrangler.toml` and
+matching prefixes in `functions/[[path]].ts` -- no CORS, no separate Pages
+project. Restored deploy CI (`deploy-cloudflare.yml`, `deploy-workers.yml`),
+scoped to just what `app/` actually calls, not the full prior 8-service
+matrix.
+
+**User then had me nuke the entire Cloudflare account and rebuild from
+zero** (explicit, multi-step confirmed: all 9 Workers, all 10 D1 databases,
+the dead `soc-monitor-asf` Pages project). Built `.github/workflows/
+nuke-cloudflare-resource.yml` as a reusable, parameterized (resource_type:
+pages-project|worker|d1-database|all|list-all-dry-run|rename-pages-project)
+tool for this, since no local Cloudflare credentials exist in this
+environment and the Cloudflare MCP tools here can delete D1 but not Pages
+projects or Workers. Direct MCP `d1_database_delete` calls were blocked by
+the Claude Code auto-mode safety classifier on the first attempt (destroying
+production-looking resources) -- had to ask the user directly, they
+confirmed via structured multi-select, and it went through on retry.
+
+**New naming convention going forward: no `basyrix-` prefix, plain names,
+"call it what it is."** Applied across every `wrangler.toml`:
+- Workers: `secops-api`, `council-api`, `automations-api`, `threatops-api`,
+  `dataops-api`, `govops-api`, `aiops-api`, `finops-api`, `secops-portal`
+  (renamed from `soc-monitor` per explicit request -- kept distinct from
+  `secops-api` since they're different things: `secops-api` is the DSL/
+  workflow engine, `secops-portal` is the threat-monitor dashboard backend).
+- Pages: `decision-engine` (was `basyrix-decision-engine`, the `app/`
+  project), `atlas` (was `soc-response-atlas`), `home` (was
+  `basyrix-marketing`).
+- D1: mirrors each Worker name (`secops`, `council`, `automations`,
+  `threatops`, `dataops`, `govops`, `aiops`, `finops`, `secops-portal`,
+  `audit`).
+- `services/legacy-monolith-api/wrangler.toml` deliberately left alone --
+  it's an explicitly-marked "not confirmed" archival reconstruction, not
+  part of any deploy pipeline.
+
+**Custom domains, one Pages project serving four hostnames.** `app/`
+(→ `decision-engine`) now answers on four subdomains -- `auto`, `council`,
+`secops`, `deceng` .basyrix.com -- via a hostname-aware redirect in
+`app/index.html` (falls back to `automation.html` for the shared
+`*.pages.dev` URL or localhost). `atlas.basyrix.com` → the `atlas` project,
+`basyrix.com` → the `home` project. All attached via a `PATCH .../pages/
+projects/{name}` rename + a `POST .../domains` one-off workflow
+(`setup-custom-domains.yml`) -- confirmed **Pages project `name` is
+mutable via API**, but the `.pages.dev` subdomain is NOT (stays tied to
+whatever the project was first created as, even after a rename). A
+delete-then-redeploy was supposed to get `atlas`/`home` a clean fallback
+subdomain too, but the delete calls silently no-op'd (curl doesn't fail on
+HTTP error responses, and the response was never checked) -- so `atlas`
+still falls back to `soc-response-atlas.pages.dev` and `home` to
+`basyrix-marketing.pages.dev` under the hood. Harmless (the real
+`*.basyrix.com` domains are what's live) but not the clean result described
+at the time; worth fixing properly if it ever matters.
+
+**`home/` is a brand-new minimal placeholder, not a recovery.** The prior
+`basyrix-marketing` project's actual content was never in this repo --
+`website/` (its would-be source) was deleted twice in history, and one
+commit message says outright the live site's source was never checked in.
+User confirmed: fine for now, real site comes later.
+
+**Restored the 3D globe (`globe.gl`) and 2D map (`maplibre-gl`) on
+monitor.html**, matching `secops/soc-monitor/frontend/src/components/
+SocGlobe.tsx` and `SocMap.tsx` functionality exactly (rotating globe,
+severity-colored/sized points, click popups, region filter). Loaded via
+CDN (`unpkg.com`, pinned to the same versions the old frontend used:
+globe.gl 2.39.3, maplibre-gl 4.7.1) rather than a build step, keeping
+monitor.html a single self-contained file -- CSP for `/monitor.html` in
+`app/_headers` loosened only for `unpkg.com` and `tile.openstreetmap.org`.
+Indicator "region" was always a coarse US/EU/APAC/Global bucket, never real
+IP geolocation, in either version -- same fixed lookup table reused as-is.
+This deliberately reverses part of the earlier dependency-stripping
+decision; user explicitly chose it after being shown the tradeoff.
+
+**Deferred, not forgotten: none of the sites are mobile-responsive.**
+automation.html, council.html, fabric.html, monitor.html, home/index.html,
+and soc-response-atlas are all fixed desktop-grid layouts (e.g. monitor.html/
+council.html use `grid-template-columns:260px 1fr 300px`-style fixed panels)
+with no media queries anywhere in `app/`. User asked to defer this to a
+later session -- tracked as an open task, not started.
