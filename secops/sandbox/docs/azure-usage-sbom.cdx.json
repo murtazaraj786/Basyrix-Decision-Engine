@@ -17,7 +17,7 @@
       "bom-ref": "pkg:generic/azure-cyber-sandbox",
       "name": "Azure Cyber Sandbox",
       "version": "poc",
-      "description": "Repo-backed Azure CAPE PoC and SOC triage web app deployment."
+      "description": "Repo-backed Azure CAPE PoC and SecOps triage web app deployment."
     }
   },
   "components": [
