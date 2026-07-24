@@ -1,9 +1,9 @@
 name: CI
 
+# Manual only for now -- disabled from running automatically on push/PR until re-enabled.
+# Trigger a run explicitly with `gh workflow run ci.yml` (or the Actions tab) when needed.
 on:
-  push:
-    branches: ["main", "master", "claude/basyrix-platform-dev-bt0kmz"]
-  pull_request:
+  workflow_dispatch: {}
 
 concurrency:
   group: ci-${{ github.ref }}

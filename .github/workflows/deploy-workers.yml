@@ -1,14 +1,8 @@
 name: Deploy Engine Workers
 
+# Manual only for now -- disabled from running automatically on push until re-enabled.
+# Trigger a deploy explicitly with `gh workflow run deploy-workers.yml`.
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'services/secops-api/**'
-      - 'services/council-api/**'
-      - 'services/automations-api/**'
-      - 'secops/soc-monitor/worker/**'
-      - '.github/workflows/deploy-workers.yml'
   workflow_dispatch: {}
 
 jobs:

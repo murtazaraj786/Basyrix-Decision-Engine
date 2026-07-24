@@ -1,13 +1,8 @@
 name: Deploy to Cloudflare Pages
 
+# Manual only for now -- disabled from running automatically on push until re-enabled.
+# Trigger a deploy explicitly with `gh workflow run deploy-cloudflare.yml`.
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'app/**'
-      - 'soc-response-atlas/**'
-      - 'home/**'
-      - '.github/workflows/deploy-cloudflare.yml'
   workflow_dispatch: {}
 
 jobs:
