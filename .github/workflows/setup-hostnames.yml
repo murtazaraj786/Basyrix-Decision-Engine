@@ -48,23 +48,37 @@ jobs:
             echo
           }
 
-          ensure_cname() {
+          reset_dns_to_cname() {
             local name="$1"
             local host="${name}.${CF_ZONE_NAME}"
-            local record_id
 
-            record_id=$(curl -fsS "${zone_api}/${zone_id}/dns_records?type=CNAME&name=${host}" "${auth[@]}" | jq -r '.result[0].id // empty')
+            echo "== DNS reset: ${host} =="
+            for type in A AAAA CNAME; do
+              for record_id in $(curl -fsS "${zone_api}/${zone_id}/dns_records?type=${type}&name=${host}" "${auth[@]}" | jq -r '.result[]?.id // empty'); do
+                cf_delete "${zone_api}/${zone_id}/dns_records/${record_id}"
+              done
+            done
 
             payload=$(jq -nc --arg name "$name" --arg content "${CF_ZONE_NAME}" \
               '{type:"CNAME", name:$name, content:$content, ttl:1, proxied:true}')
 
-            if [ -z "$record_id" ]; then
-              echo "== DNS create: ${host} -> ${CF_ZONE_NAME} =="
-              curl -fsS -X POST "${zone_api}/${zone_id}/dns_records" "${auth[@]}" --data "$payload"
-            else
-              echo "== DNS update: ${host} -> ${CF_ZONE_NAME} =="
-              curl -fsS -X PUT "${zone_api}/${zone_id}/dns_records/${record_id}" "${auth[@]}" --data "$payload"
-            fi
+            curl -fsS -X POST "${zone_api}/${zone_id}/dns_records" "${auth[@]}" --data "$payload"
+            echo
+          }
+
+          reset_worker_route() {
+            local pattern="$1"
+            local script="$2"
+
+            echo "== Worker route: ${pattern} -> ${script} =="
+            for route_id in $(curl -fsS "${zone_api}/${zone_id}/workers/routes" "${auth[@]}" | jq -r --arg pattern "$pattern" '.result[]? | select(.pattern == $pattern) | .id'); do
+              cf_delete "${zone_api}/${zone_id}/workers/routes/${route_id}"
+            done
+
+            payload=$(jq -nc --arg pattern "$pattern" --arg script "$script" \
+              '{pattern:$pattern, script:$script}')
+
+            curl -fsS -X POST "${zone_api}/${zone_id}/workers/routes" "${auth[@]}" --data "$payload"
             echo
           }
 
@@ -75,16 +89,17 @@ jobs:
             done
           done
 
-          echo "Setting short app hostnames for Worker routes."
+          echo "Setting short app hostnames."
           for name in auto council secops deceng; do
-            ensure_cname "$name"
+            reset_dns_to_cname "$name"
+            reset_worker_route "${name}.${CF_ZONE_NAME}/*" "$name"
           done
 
           echo "Keeping Pages hostnames short."
           add_pages_domain home basyrix.com
           add_pages_domain atlas atlas.basyrix.com
 
-          echo "Done. Worker routes are defined in frontends/*/wrangler.toml:"
+          echo "Done:"
           echo "  auto.basyrix.com/*    -> auto"
           echo "  council.basyrix.com/* -> council"
           echo "  secops.basyrix.com/*  -> secops"
