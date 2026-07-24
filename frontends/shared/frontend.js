@@ -32,12 +32,15 @@ function matchesApiRoute(pathname, route) {
 
 export function createFrontendWorker(config) {
   const aliases = new Set(["/", config.page, ...(config.aliases || [])]);
+  const redirects = config.redirects || {};
   const apiRoutes = config.apiRoutes || [];
 
   return {
     async fetch(request, env) {
       const url = new URL(request.url);
       const { pathname } = url;
+
+      if (redirects[pathname]) return Response.redirect(redirects[pathname], 302);
 
       for (const route of apiRoutes) {
         if (!matchesApiRoute(pathname, route)) continue;
