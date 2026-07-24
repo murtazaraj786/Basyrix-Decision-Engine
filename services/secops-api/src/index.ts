@@ -8,6 +8,7 @@ import {
   executeRun,
   listAudit,
   writeAudit,
+  type AuditRecord,
   type CompiledWorkflow,
 } from "./engine";
 import { CONTROLS, DEFAULT_SYSTEM_PROMPT, POLICIES, REASONERS, WORKFLOW_DOCUMENTS } from "./data";
@@ -24,6 +25,14 @@ const WORKFLOWS = new Map<string, CompiledWorkflow>(
 );
 
 const app = new Hono<{ Bindings: Env }>();
+
+function recordHasTenant(record: AuditRecord, tenantId: string): boolean {
+  const auth = record.log_fields.auth;
+  const context = record.log_fields.context;
+  const authTenant = typeof auth === "object" && auth !== null && !Array.isArray(auth) ? (auth as Record<string, unknown>).tenant_id : null;
+  const contextTenant = typeof context === "object" && context !== null && !Array.isArray(context) ? (context as Record<string, unknown>).tenant_id : null;
+  return authTenant === tenantId || contextTenant === tenantId;
+}
 
 app.get("/health", (c) => c.json({ service: "secops-api", status: "ok" }));
 
@@ -177,7 +186,7 @@ app.get("/audit", async (c) => {
     workflow_id: c.req.query("workflow_id"),
     policy_id: c.req.query("policy_id"),
   });
-  return c.json(records.filter((record) => record.log_fields?.auth?.tenant_id === auth.tenant_id || record.log_fields?.context?.tenant_id === auth.tenant_id));
+  return c.json(records.filter((record) => recordHasTenant(record, auth.tenant_id)));
 });
 
 app.get("/compliance", async (c) => {
