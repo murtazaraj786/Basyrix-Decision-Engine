@@ -1,4 +1,4 @@
-name: Deploy Engine Workers
+name: Deploy Workers
 
 on:
   push:
@@ -6,35 +6,48 @@ on:
       - main
       - claude/basyrix-platform-dev-bt0kmz
     paths:
-      - 'services/secops-api/**'
-      - 'services/dataops-api/**'
-      - 'services/govops-api/**'
-      - 'services/aiops-api/**'
-      - 'services/finops-api/**'
-      - 'services/council-api/**'
-      - 'services/automations-api/**'
+      - 'services/**'
       - 'secops/soc-monitor/worker/**'
       - '.github/workflows/deploy-workers.yml'
   workflow_dispatch: {}
 
+concurrency:
+  group: deploy-workers-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  deploy:
-    name: Deploy ${{ matrix.service }}
+  deploy-service-workers:
+    name: Deploy services/${{ matrix.service }}
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
-        service: [secops-api, dataops-api, govops-api, aiops-api, finops-api, council-api, automations-api]
+        service:
+          - secops-api
+          - dataops-api
+          - govops-api
+          - aiops-api
+          - finops-api
+          - council-api
+          - automations-api
+          - threatops-api
     steps:
       - uses: actions/checkout@v4
-      # All seven services pin wrangler ^4.114.0, which requires Node >=22 (Node 20 makes
-      # wrangler-action fall back to an incompatible wrangler 3.x and fail the job outright).
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: 22
+          cache: npm
+          cache-dependency-path: services/${{ matrix.service }}/package-lock.json
       - name: Install dependencies
         working-directory: services/${{ matrix.service }}
         run: npm ci
-      - name: Deploy
+      - name: Typecheck
+        working-directory: services/${{ matrix.service }}
+        run: npm run typecheck
+      - name: Test
+        working-directory: services/${{ matrix.service }}
+        run: npm test
+      - name: Deploy Worker
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -42,18 +55,26 @@ jobs:
           workingDirectory: services/${{ matrix.service }}
           command: deploy
 
-  deploy-soc-monitor:
-    name: Deploy secops/soc-monitor/worker (plain Worker, no Containers)
+  deploy-soc-monitor-worker:
+    name: Deploy secops/soc-monitor/worker
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: 22
+          cache: npm
+          cache-dependency-path: secops/soc-monitor/worker/package-lock.json
       - name: Install dependencies
         working-directory: secops/soc-monitor/worker
         run: npm ci
-      - name: Deploy
+      - name: Typecheck
+        working-directory: secops/soc-monitor/worker
+        run: npm run typecheck
+      - name: Test
+        working-directory: secops/soc-monitor/worker
+        run: npm test
+      - name: Deploy Worker
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
