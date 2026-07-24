@@ -176,7 +176,7 @@ deployed to Cloudflare. MISP itself can't reasonably run serverless at all
 (see `worker/README.md`) and stays parked — it can come back later as a
 Container if that's ever worth paying for.
 
-`frontend/` (the real 7-tab React dashboard — SOC Command, Threat Intel,
+`frontend/` (the real 7-tab React dashboard — SecOps Command, Threat Intel,
 Vulnerability, IOC Feed, Workflow Health, Cases, Sandbox — including the
 `globe.gl`-powered 3D threat globe and the MapLibre 2D map) deploys as a
 static Cloudflare Pages site, built against `worker/`'s live API
