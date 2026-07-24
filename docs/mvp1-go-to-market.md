@@ -188,19 +188,19 @@ The product must report customer-facing outcomes:
 
 - [ ] Define one canonical `OperationalSituation` schema linking alerts, entities, IOCs, assets, sandbox jobs, workflows, AI decisions, cases, and audit records.
 - [ ] Complete the SecOps dashboard to Decision Engine bridge using correlation IDs and tenant IDs.
-      (2026-07-23: basic direction wired — secops-api pushes real WorkflowResults to SecOps's
-      existing ingest endpoint after every run, see services/secops-api/src/soc-monitor-bridge.ts.
-      Still open: no tenant ID on the payload, no correlation ID linking a run back to the
-      finding/indicator that triggered it, and no indicators-in bridge yet — this is results-out only.)
+      (2026-07-24: results-out now carries tenant_id and correlation_id from secops-api into
+      the SecOps dashboard ingest payload, see services/secops-api/src/soc-monitor-bridge.ts.
+      Still open: no indicators-in bridge yet and no complete investigation-ID-linked path from
+      finding/indicator to workflow run, case, AI provenance, and audit timeline.)
 - [ ] Add a bounded AI context-packet builder for a selected alert/situation.
 - [ ] Implement AI alert summary, prioritisation, KQL suggestion, and next-action recommendation.
 - [ ] Persist AI provenance: provider/model, reasoner version, prompt version, context-source IDs, output, confidence, rationale, and timestamps.
 - [ ] Build the compromised-identity golden workflow end to end.
 - [ ] Connect a safe containment adapter in simulation or approval-required mode.
 - [ ] Persist policy, approval, execution, and compliance evidence under one investigation ID.
-- [ ] Add Entra ID authentication, RBAC, and tenant scoping to the SecOps/API boundary.
+- [ ] Add Entra ID authentication, RBAC, and tenant scoping to the SecOps/API boundary. API-key tenant/RBAC enforcement exists as an interim boundary; Entra ID is still required for pilot readiness.
 - [ ] Validate sandbox deployment status and enforce malware-safe file handling.
-- [ ] Add CI and deployment coverage for SecOps and Sandbox.
+- [ ] Add CI and deployment coverage for SecOps and Sandbox. Core CI/deploy workflows now cover SecOps dashboard and Worker services; sandbox deployment validation remains open.
 - [ ] Add end-to-end tests for the complete golden path.
 
 ### P1 — Analyst experience and measurable relief
