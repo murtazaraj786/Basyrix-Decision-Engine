@@ -1,0 +1,20 @@
+name = "auto"
+main = "src/index.js"
+compatibility_date = "2025-04-01"
+
+routes = [
+  { pattern = "auto.basyrix.com", custom_domain = true }
+]
+
+[assets]
+directory = "../../app"
+binding = "ASSETS"
+not_found_handling = "none"
+
+[[services]]
+binding = "SECOPS_API"
+service = "secops-api"
+
+[[services]]
+binding = "AUTOMATIONS_API"
+service = "automations-api"
