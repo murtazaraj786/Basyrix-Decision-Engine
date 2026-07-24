@@ -3,7 +3,7 @@ main = "src/index.ts"
 compatibility_date = "2025-04-01"
 compatibility_flags = ["nodejs_compat"]
 
-# Standalone serverless Worker port of secops/soc-monitor/backend's real (DB-backed) endpoints --
+# Standalone serverless Worker port of the SecOps dashboard backend's real (DB-backed) endpoints --
 # no Docker, no Containers, works on the Free plan. See ../backend/README (or the repo root
 # memory.md's 2026-07-23 entries) for why: MISP itself can't reasonably run serverless (full
 # PHP+MySQL+Redis platform), and Containers needs the Workers Paid plan this account isn't on.
@@ -19,8 +19,8 @@ database_id = "bd473fd5-8cf6-4b1a-a7cb-5cde3d3cebab"
 [triggers]
 crons = ["0 */6 * * *"]
 
-# This Worker reuses the "basyrix-soc-monitor" script name from the abandoned Containers attempt,
-# which registered a "SocMonitorContainer" Durable Object class before that attempt failed at the
+# This Worker still uses the legacy "basyrix-soc-monitor" script name until the Cloudflare Worker/D1 migration is coordinated,
+# and carries a legacy "SocMonitorContainer" Durable Object migration from an abandoned Containers attempt that failed at the
 # image-push step (see memory.md's 2026-07-23 entries). Cloudflare refuses to deploy a version that
 # drops a DO class some existing instance might depend on without an explicit migration -- there's
 # no real data behind it (that attempt never got past the auth failure), so deleting it is safe.
@@ -34,5 +34,5 @@ deleted_classes = ["SocMonitorContainer"]
 COUNCIL_API_URL = "https://basyrix-council-api.basyrix.workers.dev"
 
 # Secrets (set via `wrangler secret put <NAME>`, not committed here):
-#   TORQ_INGEST_API_KEY   — must match services/secops-api's SOC_MONITOR_INGEST_API_KEY exactly
+#   TORQ_INGEST_API_KEY   — must match services/secops-api's SOC_MONITOR_INGEST_API_KEY exactly while the legacy bridge env remains in use
 #   MISP_INGEST_API_KEY   — auth for the generic /ingest/misp/indicator endpoint (any feed source)
