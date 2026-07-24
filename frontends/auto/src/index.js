@@ -3,6 +3,16 @@ import { createFrontendWorker } from "../../shared/frontend.js";
 export default createFrontendWorker({
   page: "/automation.html",
   aliases: ["/automation"],
+  redirects: {
+    "/council": "https://council.basyrix.com/",
+    "/council.html": "https://council.basyrix.com/",
+    "/monitor": "https://secops.basyrix.com/",
+    "/monitor.html": "https://secops.basyrix.com/",
+    "/secops": "https://secops.basyrix.com/",
+    "/fabric": "https://deceng.basyrix.com/",
+    "/fabric.html": "https://deceng.basyrix.com/",
+    "/deceng": "https://deceng.basyrix.com/",
+  },
   apiRoutes: [
     { binding: "AUTOMATIONS_API", prefixes: ["/automations"] },
     { binding: "SECOPS_API", prefixes: ["/runs", "/workflows", "/compliance", "/policies", "/decisions", "/audit", "/health", "/reasoners"] },
