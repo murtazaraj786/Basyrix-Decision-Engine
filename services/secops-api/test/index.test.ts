@@ -66,6 +66,80 @@ describe("POST /runs — inline workflow (not workflow_id)", () => {
   });
 });
 
+describe("SecOps API auth and tenant boundary", () => {
+  const securedEnv = (db: FakeD1): Env => ({
+    ...TEST_ENV(db),
+    BASYRIX_API_KEYS: "tenant-a-key:tenant-a:analyst:alice,tenant-b-key:tenant-b:read_only:bob",
+  });
+
+  it("fails closed when API keys are configured and no key is supplied", async () => {
+    const db = new FakeD1();
+    const res = await app.request(
+      "/runs",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ workflow: inlineWorkflow() }),
+      },
+      securedEnv(db)
+    );
+    expect(res.status).toBe(401);
+  });
+
+  it("rejects cross-tenant trigger context before a workflow can run", async () => {
+    const db = new FakeD1();
+    const res = await app.request(
+      "/runs",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Api-Key": "tenant-a-key" },
+        body: JSON.stringify({
+          workflow: inlineWorkflow(),
+          trigger_event: { id: "alert-1", tenant_id: "tenant-b" },
+          reason_outputs: { triage: { decision: "a", confidence: 0.9, rationale: "test" } },
+        }),
+      },
+      securedEnv(db)
+    );
+    expect(res.status).toBe(403);
+  });
+
+  it("stamps allowed runs with authenticated tenant and caller correlation id", async () => {
+    const db = new FakeD1();
+    const res = await app.request(
+      "/runs",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Api-Key": "tenant-a-key", "X-Correlation-Id": "corr-123" },
+        body: JSON.stringify({
+          workflow: inlineWorkflow(),
+          trigger_event: { id: "alert-1", tenant_id: "tenant-a" },
+          reason_outputs: { triage: { decision: "a", confidence: 0.9, rationale: "test" } },
+        }),
+      },
+      securedEnv(db)
+    );
+    const body = await res.json();
+    expect(res.status, JSON.stringify(body)).toBe(200);
+    expect(body.tenant_id).toBe("tenant-a");
+    expect(body.correlation_id).toBe("corr-123");
+  });
+
+  it("enforces RBAC on write routes", async () => {
+    const db = new FakeD1();
+    const res = await app.request(
+      "/runs",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Api-Key": "tenant-b-key" },
+        body: JSON.stringify({ workflow: inlineWorkflow() }),
+      },
+      securedEnv(db)
+    );
+    expect(res.status).toBe(403);
+  });
+});
+
 describe("POST /runs — council escalation on halted workflows", () => {
   it("does not attach council_escalation when COUNCIL_API_URL is unset", async () => {
     const db = new FakeD1();
