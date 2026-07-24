@@ -193,7 +193,7 @@ queries:
     - name: c360341e-6ba6-472a-ae00-7be85967e240 — Cyble Vision Alerts Product
         Vulnerability Detected
       description: "Detects product vulnerability updates (CVE) for monitored
-        products. Triggers SOC triage when a product vulnerability is reported
+        products. Triggers SecOps triage when a product vulnerability is reported
         or updated for a monitored product/version.' (Source: Microsoft's
         official Azure-Sentinel Detections (MIT licensed).)"
       query: |-
