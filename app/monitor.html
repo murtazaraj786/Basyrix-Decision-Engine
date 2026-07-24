@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Basyrix SecOps Monitor</title>
 <link rel="icon" type="image/png" href="basyrix-logo.png">
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 :root{
@@ -103,6 +104,18 @@ tr:hover td{background:var(--surface3)}
 @keyframes spin{to{transform:rotate(360deg)}}
 ::-webkit-scrollbar{width:9px;height:9px}
 ::-webkit-scrollbar-thumb{background:var(--surface3);border-radius:5px}
+
+/* globe + map */
+.geo-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:14px}
+.geo-toolbar{display:flex;align-items:center;gap:8px;margin-bottom:12px}
+.geo-toolbar select{background:var(--surface3);border:1px solid var(--border);border-radius:6px;color:var(--text);font-size:12px;padding:6px 9px;outline:none;font-family:inherit}
+.geo-toolbar select:focus{border-color:var(--cyan)}
+.geo-legend{display:flex;gap:14px;margin-left:auto;font-size:11px;color:var(--muted)}
+.geo-legend span{display:inline-flex;align-items:center;gap:5px}
+.geo-dot{width:8px;height:8px;border-radius:50%;display:inline-block}
+#globe-container,#map-container{width:100%;height:min(62vh,560px);border:1px solid var(--border);border-radius:10px;overflow:hidden;background:radial-gradient(circle at 50% 40%,#0d1826,var(--bg))}
+.maplibregl-popup-content{background:var(--surface2);color:var(--text);border:1px solid var(--border);font-family:inherit;font-size:12px}
+.maplibregl-popup-tip{border-top-color:var(--surface2) !important;border-bottom-color:var(--surface2) !important}
 </style>
 </head>
 <body>
@@ -125,6 +138,8 @@ tr:hover td{background:var(--surface3)}
 
     <div class="mode-tabs">
       <button class="mode-tab on" data-tab="overview">Overview</button>
+      <button class="mode-tab" data-tab="globe">3D Globe</button>
+      <button class="mode-tab" data-tab="map">2D Map</button>
       <button class="mode-tab" data-tab="threats">Threats</button>
       <button class="mode-tab" data-tab="vulnerabilities">Vulnerabilities</button>
       <button class="mode-tab" data-tab="incidents">Incidents</button>
@@ -138,6 +153,46 @@ tr:hover td{background:var(--surface3)}
       <div class="tiles" id="summary-tiles"></div>
       <div class="section-label">Feed sync status</div>
       <div class="card" id="feed-status"><div class="loading-note">Loading…</div></div>
+    </div>
+
+    <!-- 3D Globe -->
+    <div class="pane" id="pane-globe">
+      <div class="geo-stats" id="globe-stats"></div>
+      <div class="geo-toolbar">
+        <select id="globe-region-filter">
+          <option value="Global">All regions</option>
+          <option value="US">US</option>
+          <option value="EU">EU</option>
+          <option value="APAC">APAC</option>
+        </select>
+        <div class="geo-legend">
+          <span><span class="geo-dot" style="background:#ff5f68"></span>Critical</span>
+          <span><span class="geo-dot" style="background:#ff9a4f"></span>High</span>
+          <span><span class="geo-dot" style="background:#f2d675"></span>Medium</span>
+          <span><span class="geo-dot" style="background:#57cc99"></span>Low</span>
+        </div>
+      </div>
+      <div id="globe-container" aria-label="SecOps 3D globe"></div>
+    </div>
+
+    <!-- 2D Map -->
+    <div class="pane" id="pane-map">
+      <div class="geo-stats" id="map-stats"></div>
+      <div class="geo-toolbar">
+        <select id="map-region-filter">
+          <option value="Global">All regions</option>
+          <option value="US">US</option>
+          <option value="EU">EU</option>
+          <option value="APAC">APAC</option>
+        </select>
+        <div class="geo-legend">
+          <span><span class="geo-dot" style="background:#ff5f68"></span>Critical</span>
+          <span><span class="geo-dot" style="background:#ff9a4f"></span>High</span>
+          <span><span class="geo-dot" style="background:#f2d675"></span>Medium</span>
+          <span><span class="geo-dot" style="background:#57cc99"></span>Low</span>
+        </div>
+      </div>
+      <div id="map-container" aria-label="SecOps world map"></div>
     </div>
 
     <!-- Threats -->
@@ -200,6 +255,8 @@ tr:hover td{background:var(--surface3)}
   </div>
 </div>
 
+<script src="https://unpkg.com/globe.gl@2.39.3/dist/globe.gl.min.js"></script>
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script>
 function escapeHtml(s) { return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
 
@@ -236,9 +293,11 @@ function statusBadge(status) {
 }
 
 /* ---------- tabs ---------- */
-const TABS = ["overview", "threats", "vulnerabilities", "incidents", "indicators", "workflows", "reviews"];
+const TABS = ["overview", "globe", "map", "threats", "vulnerabilities", "incidents", "indicators", "workflows", "reviews"];
 const LOADERS = {
   overview: loadOverview,
+  globe: loadGlobeTab,
+  map: loadMapTab,
   threats: () => loadEventTable("threats", "/dashboard/threats"),
   vulnerabilities: () => loadEventTable("vulnerabilities", "/dashboard/vulnerabilities"),
   incidents: () => loadEventTable("incidents", "/dashboard/incidents"),
@@ -259,6 +318,190 @@ function switchTab(tab) {
   }
 }
 document.querySelectorAll(".mode-tab").forEach((btn) => btn.addEventListener("click", () => switchTab(btn.dataset.tab)));
+
+/* ---------- 3D globe + 2D map ---------- */
+// Indicator "region" is a coarse feed-metadata bucket (US/EU/APAC/Global), not precise IP
+// geolocation -- same estimate the original React dashboard used (see secops/soc-monitor/
+// frontend/src/App.tsx's mapRegionToCoords). These are the same fixed coordinates it used.
+const REGION_COORDS = {
+  US: { lat: 37.7749, lng: -122.4194 },
+  EU: { lat: 52.52, lng: 13.405 },
+  APAC: { lat: 1.3521, lng: 103.8198 },
+};
+function regionCoords(region) {
+  return REGION_COORDS[(region || "GLOBAL").toUpperCase()] || { lat: 51.5072, lng: -0.1276 };
+}
+function severityColor(level) {
+  const l = String(level || "").toLowerCase();
+  if (l === "critical") return "#ff5f68";
+  if (l === "high") return "#ff9a4f";
+  if (l === "medium") return "#f2d675";
+  return "#57cc99";
+}
+function severityAltitude(level) {
+  const l = String(level || "").toLowerCase();
+  return l === "critical" ? 0.78 : l === "high" ? 0.6 : l === "medium" ? 0.48 : 0.4;
+}
+function severityRadius(level) {
+  const l = String(level || "").toLowerCase();
+  return l === "critical" ? 10 : l === "high" ? 8 : l === "medium" ? 7 : 6;
+}
+
+let geoIndicatorsCache = [];
+async function fetchGeoIndicators() {
+  geoIndicatorsCache = await api("/indicators");
+  return geoIndicatorsCache;
+}
+function geoPoints(regionFilter) {
+  const filtered = regionFilter && regionFilter !== "Global"
+    ? geoIndicatorsCache.filter((i) => (i.region || "").toUpperCase() === regionFilter)
+    : geoIndicatorsCache;
+  return filtered.map((i) => ({
+    id: i.id,
+    title: i.value,
+    severity: String(i.threat_level || "low").toLowerCase(),
+    source: i.feed_source || i.source,
+    ...regionCoords(i.region),
+  }));
+}
+function renderGeoStats(containerId, points) {
+  const regions = new Set(geoIndicatorsCache.map((i) => (i.region || "Global").toUpperCase())).size;
+  const critical = points.filter((p) => p.severity === "critical").length;
+  document.getElementById(containerId).innerHTML = [
+    ["Plotted indicators", points.length, ""],
+    ["Critical", critical, critical > 0 ? "bad" : ""],
+    ["Regions", regions, ""],
+  ].map(([label, value, cls]) =>
+    '<div class="tile"><div class="tile-label">' + escapeHtml(label) + '</div><div class="tile-value ' + cls + '">' + value + '</div></div>'
+  ).join("");
+}
+
+let globeInstance = null;
+async function loadGlobeTab() {
+  await fetchGeoIndicators();
+  clearBanner();
+  const regionSel = document.getElementById("globe-region-filter");
+  const points = geoPoints(regionSel.value);
+  renderGeoStats("globe-stats", points);
+
+  if (!globeInstance) {
+    const container = document.getElementById("globe-container");
+    globeInstance = Globe()(container)
+      .backgroundColor("rgba(0,0,0,0)")
+      .globeImageUrl("https://unpkg.com/three-globe/example/img/earth-dark.jpg")
+      .bumpImageUrl("https://unpkg.com/three-globe/example/img/earth-topology.png")
+      .atmosphereColor("#5db9ff")
+      .atmosphereAltitude(0.18)
+      .pointAltitude((d) => severityAltitude(d.severity))
+      .pointColor((d) => severityColor(d.severity))
+      .pointRadius(0.2)
+      .pointResolution(10)
+      .pointLabel((d) => "<strong>" + d.severity.toUpperCase() + "</strong><br/>" + escapeHtml(d.title) + "<br/><small>" + escapeHtml(d.source || "") + "</small>");
+    globeInstance.width(container.clientWidth).height(container.clientHeight);
+    globeInstance.controls().autoRotate = true;
+    globeInstance.controls().autoRotateSpeed = 0.45;
+    window.addEventListener("resize", () => {
+      globeInstance.width(container.clientWidth).height(container.clientHeight);
+    });
+  }
+  globeInstance.pointsData(points);
+}
+document.getElementById("globe-region-filter").addEventListener("change", () => {
+  if (globeInstance) {
+    const points = geoPoints(document.getElementById("globe-region-filter").value);
+    renderGeoStats("globe-stats", points);
+    globeInstance.pointsData(points);
+  }
+});
+
+function geoFeatureCollection(points) {
+  return {
+    type: "FeatureCollection",
+    features: points.map((p) => ({
+      type: "Feature",
+      properties: { id: p.id, title: p.title, source: p.source, severity: p.severity },
+      geometry: { type: "Point", coordinates: [p.lng, p.lat] },
+    })),
+  };
+}
+
+let mapInstance = null;
+async function loadMapTab() {
+  await fetchGeoIndicators();
+  clearBanner();
+  const regionSel = document.getElementById("map-region-filter");
+  const points = geoPoints(regionSel.value);
+  renderGeoStats("map-stats", points);
+  const featureCollection = geoFeatureCollection(points);
+
+  if (!mapInstance) {
+    mapInstance = new maplibregl.Map({
+      container: "map-container",
+      style: {
+        version: 8,
+        sources: {
+          osm: { type: "raster", tiles: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"], tileSize: 256, attribution: "© OpenStreetMap contributors" },
+        },
+        layers: [{ id: "osm", type: "raster", source: "osm" }],
+      },
+      center: [20, 20],
+      zoom: 1.35,
+      maxZoom: 7,
+    });
+    mapInstance.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), "top-right");
+    mapInstance.on("load", () => {
+      mapInstance.addSource("secops-events", { type: "geojson", data: featureCollection });
+      mapInstance.addLayer({
+        id: "secops-events-glow", type: "circle", source: "secops-events",
+        paint: {
+          "circle-radius": ["match", ["get", "severity"], "critical", 18, "high", 15, "medium", 13, 11],
+          "circle-color": ["match", ["get", "severity"], "critical", "#ff5f68", "high", "#ff9a4f", "medium", "#f2d675", "#57cc99"],
+          "circle-opacity": 0.22,
+        },
+      });
+      mapInstance.addLayer({
+        id: "secops-events-circles", type: "circle", source: "secops-events",
+        paint: {
+          "circle-radius": ["match", ["get", "severity"], "critical", 10, "high", 8, "medium", 7, 6],
+          "circle-color": ["match", ["get", "severity"], "critical", "#ff5f68", "high", "#ff9a4f", "medium", "#f2d675", "#57cc99"],
+          "circle-opacity": 0.92,
+          "circle-stroke-color": "#0b1d27",
+          "circle-stroke-width": 2,
+        },
+      }, undefined);
+      mapInstance.on("click", "secops-events-circles", (event) => {
+        const feature = event.features && event.features[0];
+        if (!feature) return;
+        const coordinates = feature.geometry.coordinates.slice();
+        const severity = String(feature.properties.severity || "unknown");
+        const source = String(feature.properties.source || "unknown");
+        const title = String(feature.properties.title || "SecOps event");
+        new maplibregl.Popup({ closeButton: false, offset: 14 })
+          .setLngLat(coordinates)
+          .setHTML("<strong>" + severity.toUpperCase() + "</strong><br/>" + escapeHtml(title) + "<br/><small>" + escapeHtml(source) + "</small>")
+          .addTo(mapInstance);
+      });
+      mapInstance.on("mouseenter", "secops-events-circles", () => { mapInstance.getCanvas().style.cursor = "pointer"; });
+      mapInstance.on("mouseleave", "secops-events-circles", () => { mapInstance.getCanvas().style.cursor = ""; });
+    });
+  } else {
+    const source = mapInstance.getSource("secops-events");
+    if (source) source.setData(featureCollection);
+  }
+
+  if (points.length > 0) {
+    const bounds = new maplibregl.LngLatBounds();
+    points.forEach((p) => bounds.extend([p.lng, p.lat]));
+    mapInstance.once("idle", () => mapInstance.fitBounds(bounds, { padding: 50, maxZoom: 4, duration: 900 }));
+  }
+}
+document.getElementById("map-region-filter").addEventListener("change", () => {
+  if (!mapInstance) return;
+  const points = geoPoints(document.getElementById("map-region-filter").value);
+  renderGeoStats("map-stats", points);
+  const source = mapInstance.getSource("secops-events");
+  if (source) source.setData(geoFeatureCollection(points));
+});
 
 /* ---------- overview ---------- */
 async function loadOverview() {

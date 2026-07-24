@@ -20,19 +20,20 @@
   Referrer-Policy: strict-origin-when-cross-origin
   Content-Security-Policy: default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'
 
-# SecOps Monitor — self-contained except for same-origin calls to the SecOps Monitor API
-# (proxied by functions/[[path]].ts to the basyrix-soc-monitor Worker)
+# SecOps Monitor — same-origin calls to the SecOps Monitor API (proxied by functions/[[path]].ts
+# to the secops-portal Worker), plus the 3D globe (globe.gl -> three.js) and 2D map (maplibre-gl)
+# libraries, globe textures, and OSM tiles, all loaded from unpkg.com / tile.openstreetmap.org.
 /monitor.html
   X-Content-Type-Options: nosniff
   X-Frame-Options: DENY
   Referrer-Policy: strict-origin-when-cross-origin
-  Content-Security-Policy: default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'
+  Content-Security-Policy: default-src 'self'; script-src 'unsafe-inline' https://unpkg.com; style-src 'unsafe-inline' https://unpkg.com; img-src 'self' data: https://unpkg.com https://tile.openstreetmap.org; connect-src 'self' https://unpkg.com https://tile.openstreetmap.org; worker-src blob:; frame-ancestors 'none'; base-uri 'self'
 
 /monitor
   X-Content-Type-Options: nosniff
   X-Frame-Options: DENY
   Referrer-Policy: strict-origin-when-cross-origin
-  Content-Security-Policy: default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'
+  Content-Security-Policy: default-src 'self'; script-src 'unsafe-inline' https://unpkg.com; style-src 'unsafe-inline' https://unpkg.com; img-src 'self' data: https://unpkg.com https://tile.openstreetmap.org; connect-src 'self' https://unpkg.com https://tile.openstreetmap.org; worker-src blob:; frame-ancestors 'none'; base-uri 'self'
 
 # All pages
 /*
