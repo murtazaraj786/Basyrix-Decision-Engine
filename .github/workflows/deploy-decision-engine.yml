@@ -1,0 +1,35 @@
+name: Deploy Decision Engine Pages
+
+on:
+  workflow_dispatch: {}
+  push:
+    branches:
+      - main
+    paths:
+      - app/**
+      - .github/workflows/deploy-decision-engine.yml
+
+concurrency:
+  group: deploy-decision-engine-pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    name: Deploy app/ -> decision-engine
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Ensure Pages project exists
+        run: |
+          curl -sS -X POST \
+            "https://api.cloudflare.com/client/v4/accounts/${{ secrets.CLOUDFLARE_ACCOUNT_ID }}/pages/projects" \
+            -H "Authorization: Bearer ${{ secrets.CLOUDFLARE_API_TOKEN }}" \
+            -H "Content-Type: application/json" \
+            --data '{"name":"decision-engine","production_branch":"main"}' || true
+      - name: Deploy
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: app
+          command: pages deploy . --project-name=decision-engine --branch=main
