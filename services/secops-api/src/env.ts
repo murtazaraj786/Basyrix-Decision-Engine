@@ -21,4 +21,8 @@ export interface Env {
   SOC_MONITOR_INGEST_URL?: string;
   /** Sent as X-Api-Key; must match soc-monitor's TORQ_INGEST_API_KEY env var. */
   SOC_MONITOR_INGEST_API_KEY?: string;
+
+  /** Base URL of services/council-api's deployed Worker. When set, a halted (gate-denied) run on a
+   * critical workflow is escalated to the LLM council for advisory review — best-effort, non-blocking. */
+  COUNCIL_API_URL?: string;
 }

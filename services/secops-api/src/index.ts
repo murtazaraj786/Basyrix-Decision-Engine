@@ -13,6 +13,7 @@ import {
 import { CONTROLS, DEFAULT_SYSTEM_PROMPT, POLICIES, REASONERS, WORKFLOW_DOCUMENTS } from "./data";
 import type { Env } from "./env";
 import { buildSocMonitorWorkflowResult, pushToSocMonitor } from "./soc-monitor-bridge";
+import { buildEscalationQuery, requestCouncilEscalation } from "./council-bridge";
 
 const WORKFLOWS = new Map<string, CompiledWorkflow>(
   WORKFLOW_DOCUMENTS.map((doc) => {
@@ -127,7 +128,14 @@ app.post("/runs", async (c) => {
       // no ExecutionContext available (e.g. some test harnesses) -- fire and forget without waitUntil
       void pushToSocMonitor(c.env, socResult);
     }
-    return c.json(run);
+
+    let councilEscalation = null;
+    if (run.halted && c.env.COUNCIL_API_URL) {
+      const query = buildEscalationQuery(workflow, run, body.trigger_event ?? {});
+      councilEscalation = await requestCouncilEscalation(c.env, query);
+    }
+
+    return c.json(councilEscalation ? { ...run, council_escalation: councilEscalation } : run);
   } catch (error) {
     if (error instanceof RunError) return c.json({ detail: error.message }, 422);
     throw error;
