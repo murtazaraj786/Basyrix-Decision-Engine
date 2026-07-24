@@ -8,7 +8,7 @@ on:
     paths:
       - 'app/**'
       - 'soc-response-atlas/**'
-      - 'secops/soc-monitor/frontend/**'
+      - 'secops/soc-monitor/frontend/**' # legacy path for SecOps dashboard frontend
       - '.github/workflows/deploy-cloudflare.yml'
   workflow_dispatch: {}
 
@@ -72,8 +72,8 @@ jobs:
           workingDirectory: soc-response-atlas
           command: pages deploy dist --project-name=soc-response-atlas --branch=main
 
-  deploy-soc-monitor-frontend:
-    name: secops/soc-monitor/frontend -> soc-monitor-asf
+  deploy-secops-dashboard-frontend:
+    name: SecOps dashboard frontend -> soc-monitor-asf
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
