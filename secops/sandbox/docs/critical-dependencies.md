@@ -167,7 +167,7 @@ The Azure CAPE PoC path and the local VirtualBox lab path are separate. Approval
 | --- | --- | --- |
 | `CAPE_BASE_URL`, `CAPE_API_KEY` | CAPE API integration | CAPE should be private; API key must be stored and rotated through approved secret handling. |
 | `SOC_WEBHOOK_URL`, `SOC_WEBHOOK_TOKEN` | Generic SOC webhook export | Destination and token must be approved before enabling. |
-| `SOC_MONITOR_*` | Main SOC monitor export | Destination, auth type, tenant/customer ID, and payload contents must be approved before enabling. |
+| `SOC_MONITOR_*` | Main SecOps export | Destination, auth type, tenant/customer ID, and payload contents must be approved before enabling. |
 | Azure Key Vault | Secret storage | Used by web app infrastructure when webhook secrets are supplied. |
 | Application Insights | App telemetry | Validate telemetry retention and data classification. |
 | Log Analytics / Sentinel | Optional monitoring | Enable only when approved for target subscription/workspace. |
@@ -196,7 +196,7 @@ The Azure CAPE PoC path and the local VirtualBox lab path are separate. Approval
 - [ ] Approve Windows worker licensing and malware-analysis isolation.
 - [ ] Approve VirtualBox and optional Extension Pack only if using the local lab.
 - [ ] Approve Lookyloo and Assemblyline integrations only if configured.
-- [ ] Approve SOC webhook/SOC monitor destinations before enabling export.
+- [ ] Approve SOC webhook/SecOps destinations before enabling export.
 - [ ] Approve evidence retention and purge procedures.
 
 ## Validation Commands
