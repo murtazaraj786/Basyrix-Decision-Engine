@@ -116,6 +116,47 @@ tr:hover td{background:var(--surface3)}
 #globe-container,#map-container{width:100%;height:min(62vh,560px);border:1px solid var(--border);border-radius:10px;overflow:hidden;background:radial-gradient(circle at 50% 40%,#0d1826,var(--bg))}
 .maplibregl-popup-content{background:var(--surface2);color:var(--text);border:1px solid var(--border);font-family:inherit;font-size:12px}
 .maplibregl-popup-tip{border-top-color:var(--surface2) !important;border-bottom-color:var(--surface2) !important}
+
+/* mobile responsive shell */
+@media (max-width: 860px){
+  html,body{height:auto;min-height:100%;overflow:auto}
+  #app{min-height:100vh;height:auto;display:flex;flex-direction:column;overflow:visible}
+  .hdr{min-height:48px;height:auto;flex-wrap:wrap;align-items:flex-start;padding:10px 12px;gap:8px}
+  .logo{flex:1 1 auto}
+  .hdr-title{order:2;flex:1 1 100%;font-size:12px;color:var(--dim)}
+  .nav-link{order:3}
+  .hdr-actions{order:4;width:100%;overflow-x:auto;padding-bottom:2px}
+  .hdr-actions .btn{flex:0 0 auto}
+  .main{padding:14px 12px;overflow:visible}
+  .mode-tabs{margin-bottom:12px;padding-bottom:2px}
+  .tiles,.geo-stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .tile{padding:10px}
+  .tile-value{font-size:19px}
+  .toolbar,.geo-toolbar,.add-form{align-items:stretch}
+  .toolbar .spacer{display:none}
+  .toolbar select,.toolbar input,.add-form input,.add-form select{min-height:36px}
+  .geo-toolbar{flex-wrap:wrap}
+  .geo-legend{margin-left:0;width:100%;overflow-x:auto;padding-bottom:2px}
+  #globe-container,#map-container{height:58vh;min-height:360px;border-radius:8px}
+  .feed-row{align-items:flex-start;flex-wrap:wrap}
+  .feed-name{width:auto;min-width:92px}
+  th,td{padding:7px 8px}
+  .review-cell{max-width:260px}
+}
+@media (max-width: 560px){
+  .hdr{padding:8px}
+  .logo{width:100%}
+  .nav-link{padding:5px 7px}
+  .btn{padding:6px 9px}
+  .tiles,.geo-stats{grid-template-columns:1fr}
+  .mode-tab{margin-right:12px}
+  .add-form input[type=text],.add-form select,.add-form .btn{width:100%;flex:1 1 100%}
+  #globe-container,#map-container{height:52vh;min-height:300px}
+  .tbl-wrap{margin-left:-4px;margin-right:-4px}
+  table{font-size:11px}
+  .review-cell{max-width:220px}
+}
+
 </style>
 </head>
 <body>
