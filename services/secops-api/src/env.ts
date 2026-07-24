@@ -16,6 +16,13 @@ export interface Env {
   AZURE_FOUNDRY_API_KEY?: string;
   AZURE_FOUNDRY_API_VERSION?: string;
 
+  /**
+   * Comma-separated MVP API key bindings: key:tenant-id:role|role:subject.
+   * When set, protected SecOps API routes fail closed unless a matching X-Api-Key or Bearer token
+   * is supplied. This is the temporary deterministic boundary until Entra ID JWT validation lands.
+   */
+  BASYRIX_API_KEYS?: string;
+
   /** Base URL of secops/soc-monitor's FastAPI backend. Unset = bridge is a no-op (soc-monitor is
    * optional, best-effort telemetry — this engine's D1 audit trail is the real source of truth). */
   SOC_MONITOR_INGEST_URL?: string;
