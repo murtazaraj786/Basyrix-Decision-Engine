@@ -125,7 +125,7 @@ Risk notes:
 | CAPE engine | Implemented and configured through `CAPE_ENABLED`, `CAPE_BASE_URL`, `CAPE_API_KEY` | Critical | Primary detonation path; must stay private. |
 | Lookyloo | Adapter scaffold with TODOs for target API confirmation | High | Use only organization-controlled instances; do not expose analyst links directly. |
 | Assemblyline | Adapter scaffold with TODOs for target API confirmation | High | Use only organization-controlled instances; approve service-side analyzers separately. |
-| SOC webhook / SOC monitor | Optional outbound export | Medium | Approve destination, authentication, payload contents, and customer identifiers. |
+| SOC webhook / SecOps | Optional outbound export | Medium | Approve destination, authentication, payload contents, and customer identifiers. |
 
 ## Dependency Risk Register
 
