@@ -68,7 +68,7 @@ function requireApiKey(expected: string | undefined, provided: string | undefine
   return Boolean(provided) && provided === want;
 }
 
-app.get("/health", (c) => c.json({ status: "ok", service: "soc-monitor" }));
+app.get("/health", (c) => c.json({ status: "ok", service: "secops-portal" }));
 app.get("/version", (c) => c.json({ version: "0.1.0" }));
 
 app.get("/dashboard/summary", async (c) => c.json(await getSummary(c.env.SOC_MONITOR_DB)));
@@ -289,12 +289,8 @@ app.post("/indicators/custom", async (c) => {
   return c.json({ accepted: true, message: created ? "created" : "updated", id: indicator.id });
 });
 
-// Path/env-var naming kept from the FastAPI backend this ports for continuity (see the
-// /ingest/misp/indicator comment above) -- there's no MISP client here. This reports the real
-// state of the URLhaus/ThreatFox cron sync (see syncFeeds + wrangler.toml's [triggers]), not a
-// fabricated "not configured" stub: sandbox integration is the only thing genuinely absent.
-app.get("/integrations/misp/status", async (c) => {
-  const states = await listFeedSyncState(c.env.SOC_MONITOR_DB);
+async function buildFeedStatus(db: D1Database) {
+  const states = await listFeedSyncState(db);
   const completedRuns = states.filter((s) => s.last_synced_at);
   const lastSyncCompletedAt = completedRuns.length > 0
     ? completedRuns.map((s) => s.last_synced_at as string).sort().at(-1)!
@@ -302,7 +298,8 @@ app.get("/integrations/misp/status", async (c) => {
   const totalFetched = states.reduce((sum, s) => sum + s.fetched, 0);
   const firstError = states.find((s) => s.last_error)?.last_error ?? null;
 
-  return c.json({
+  return {
+    provider: "URLhaus + ThreatFox",
     scheduler_enabled: true,
     interval_seconds: SYNC_INTERVAL_SECONDS,
     last_sync_started_at: lastSyncCompletedAt,
@@ -312,10 +309,26 @@ app.get("/integrations/misp/status", async (c) => {
       ? new Date(Date.parse(lastSyncCompletedAt) + SYNC_INTERVAL_SECONDS * 1000).toISOString()
       : null,
     last_error: firstError,
-  });
-});
+  };
+}
+
+// Live feed status. MISP is parked; the active implementation is the serverless
+// URLhaus/ThreatFox feed sync that fits the current Cloudflare Workers deployment.
+app.get("/integrations/feeds/status", async (c) => c.json(await buildFeedStatus(c.env.SOC_MONITOR_DB)));
+
+// Compatibility shim for older UI/API callers. This intentionally reports MISP as parked instead
+// of pretending the old FastAPI MISP client is live.
+app.get("/integrations/misp/status", async (c) =>
+  c.json({
+    configured: false,
+    provider: "parked",
+    detail: "MISP integration is parked for this deployment. Use /integrations/feeds/status for live URLhaus/ThreatFox feed state.",
+    feeds: await buildFeedStatus(c.env.SOC_MONITOR_DB),
+  })
+);
+
 app.get("/integrations/sandbox/status", (c) =>
-  c.json({ configured: false, provider: "unconfigured", base_url: null, healthy: false, detail: "Sandbox integration is out of scope for this deployment." })
+  c.json({ configured: false, provider: "parked", base_url: null, healthy: false, detail: "Sandbox detonation is parked for this deployment." })
 );
 app.get("/integrations/sandbox/jobs", (c) => c.json([]));
 
