@@ -1,0 +1,23 @@
+name: Deploy Home
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'home/**'
+      - '.github/workflows/deploy-home.yml'
+  workflow_dispatch: {}
+
+jobs:
+  deploy-home:
+    name: Deploy home/ -> home
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Deploy
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: home
+          command: pages deploy . --project-name=home --branch=main
