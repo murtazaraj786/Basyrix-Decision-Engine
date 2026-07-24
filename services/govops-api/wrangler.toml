@@ -6,7 +6,7 @@ compatibility_flags = ["nodejs_compat"]
 [[d1_databases]]
 binding = "AUDIT_DB"
 database_name = "govops"
-database_id = "39117792-aa1d-4237-aa33-39032392c785"
+database_id = "c4d12d2b-d601-40f0-b072-7b9341cf369b"
 
 [ai]
 binding = "AI"

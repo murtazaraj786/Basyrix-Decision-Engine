@@ -11,4 +11,4 @@ compatibility_flags = ["nodejs_compat"]
 [[d1_databases]]
 binding = "AUTOMATIONS_DB"
 database_name = "automations"
-database_id = "346f9479-ab7a-4ce3-b511-f845fe6b23b4"
+database_id = "85c8e259-6582-45cc-8895-1f67cd5ee333"

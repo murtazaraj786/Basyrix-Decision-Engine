@@ -6,7 +6,7 @@ compatibility_flags = ["nodejs_compat"]
 [[d1_databases]]
 binding = "COUNCIL_DB"
 database_name = "council"
-database_id = "f03819fd-524d-4631-a30d-3de6d41547b7"
+database_id = "dcc63b38-3f88-4fee-960a-35ab4b210c62"
 
 [ai]
 binding = "AI"

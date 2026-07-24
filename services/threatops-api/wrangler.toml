@@ -11,7 +11,7 @@ compatibility_flags = ["nodejs_compat"]
 [[d1_databases]]
 binding = "AUDIT_DB"
 database_name = "threatops"
-database_id = "8b5c0260-9015-493e-9efd-259fa3ea4533"
+database_id = "25a61391-e154-40e2-a57f-217b59d01dc2"
 
 [ai]
 binding = "AI"

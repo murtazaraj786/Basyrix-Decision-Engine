@@ -10,7 +10,7 @@ compatibility_flags = ["nodejs_compat"]
 [[d1_databases]]
 binding = "AUDIT_DB"
 database_name = "secops"
-database_id = "28b64c70-c37d-4849-af5d-8d9de042a68b"
+database_id = "b21fe546-a97e-4280-8347-ad5f2cf23406"
 
 [ai]
 binding = "AI"
