@@ -1,6 +1,11 @@
 name: Nuke Cloudflare
 
 on:
+  push:
+    branches:
+      - main
+    paths:
+      - .github/workflows/nuke-cloudflare-resource.yml
   workflow_dispatch:
     inputs:
       target:
@@ -21,15 +26,16 @@ on:
 
 jobs:
   run:
-    name: Nuke ${{ inputs.target }}
+    if: github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'ops: wipe Cloudflare account once'
+    name: Nuke ${{ github.event_name == 'workflow_dispatch' && inputs.target || 'all' }}
     runs-on: ubuntu-latest
     steps:
       - name: Run Cloudflare cleanup
         env:
           CF_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CF_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          TARGET: ${{ inputs.target }}
-          NAME: ${{ inputs.name }}
+          TARGET: ${{ github.event_name == 'workflow_dispatch' && inputs.target || 'all' }}
+          NAME: ${{ github.event_name == 'workflow_dispatch' && inputs.name || '' }}
         run: |
           set -euo pipefail
 
