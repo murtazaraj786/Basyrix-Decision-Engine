@@ -1,0 +1,91 @@
+name: Setup Hostnames
+
+on:
+  workflow_dispatch: {}
+
+jobs:
+  setup:
+    name: Setup hostnames
+    runs-on: ubuntu-latest
+    steps:
+      - name: Configure Cloudflare hostnames
+        env:
+          CF_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CF_ZONE_NAME: basyrix.com
+        run: |
+          set -euo pipefail
+
+          account_api="https://api.cloudflare.com/client/v4/accounts/${CF_ACCOUNT_ID}"
+          zone_api="https://api.cloudflare.com/client/v4/zones"
+          auth=(-H "Authorization: Bearer ${CF_API_TOKEN}" -H "Content-Type: application/json")
+
+          zone_id=$(curl -fsS "${zone_api}?name=${CF_ZONE_NAME}" "${auth[@]}" | jq -r '.result[0].id // empty')
+          if [ -z "$zone_id" ]; then
+            echo "Could not resolve Cloudflare zone ${CF_ZONE_NAME}" >&2
+            exit 1
+          fi
+
+          cf_delete() {
+            echo "-- DELETE $1"
+            curl -fsS -X DELETE "$1" "${auth[@]}" || true
+            echo
+          }
+
+          remove_pages_domain() {
+            local project="$1"
+            local host="$2"
+            cf_delete "${account_api}/pages/projects/${project}/domains/${host}"
+          }
+
+          add_pages_domain() {
+            local project="$1"
+            local host="$2"
+            echo "== Pages: $host -> $project =="
+            curl -fsS -X POST "${account_api}/pages/projects/${project}/domains" \
+              "${auth[@]}" \
+              --data "{\"name\":\"${host}\"}" || true
+            echo
+          }
+
+          ensure_cname() {
+            local name="$1"
+            local host="${name}.${CF_ZONE_NAME}"
+            local record_id
+
+            record_id=$(curl -fsS "${zone_api}/${zone_id}/dns_records?type=CNAME&name=${host}" "${auth[@]}" | jq -r '.result[0].id // empty')
+
+            payload=$(jq -nc --arg name "$name" --arg content "${CF_ZONE_NAME}" \
+              '{type:"CNAME", name:$name, content:$content, ttl:1, proxied:true}')
+
+            if [ -z "$record_id" ]; then
+              echo "== DNS create: ${host} -> ${CF_ZONE_NAME} =="
+              curl -fsS -X POST "${zone_api}/${zone_id}/dns_records" "${auth[@]}" --data "$payload"
+            else
+              echo "== DNS update: ${host} -> ${CF_ZONE_NAME} =="
+              curl -fsS -X PUT "${zone_api}/${zone_id}/dns_records/${record_id}" "${auth[@]}" --data "$payload"
+            fi
+            echo
+          }
+
+          echo "Removing app hostnames from old Pages projects."
+          for project in decision-engine basyrix-decision-engine; do
+            for host in auto.basyrix.com council.basyrix.com secops.basyrix.com deceng.basyrix.com; do
+              remove_pages_domain "$project" "$host"
+            done
+          done
+
+          echo "Setting short app hostnames for Worker routes."
+          for name in auto council secops deceng; do
+            ensure_cname "$name"
+          done
+
+          echo "Keeping Pages hostnames short."
+          add_pages_domain home basyrix.com
+          add_pages_domain atlas atlas.basyrix.com
+
+          echo "Done. Worker routes are defined in frontends/*/wrangler.toml:"
+          echo "  auto.basyrix.com/*    -> auto"
+          echo "  council.basyrix.com/* -> council"
+          echo "  secops.basyrix.com/*  -> secops"
+          echo "  deceng.basyrix.com/*  -> deceng"
