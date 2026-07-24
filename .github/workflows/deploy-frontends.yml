@@ -1,4 +1,4 @@
-name: Deploy Frontend Workers
+name: Deploy Apps
 
 on:
   workflow_dispatch: {}
@@ -10,17 +10,17 @@ on:
       - '.github/workflows/deploy-frontends.yml'
 
 concurrency:
-  group: deploy-frontend-workers
+  group: deploy-apps
   cancel-in-progress: true
 
 jobs:
   deploy:
-    name: Deploy ${{ matrix.frontend }} frontend Worker
+    name: Deploy ${{ matrix.app }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        frontend: [auto, council, secops, deceng]
+        app: [auto, council, secops, deceng]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -31,5 +31,5 @@ jobs:
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          workingDirectory: frontends/${{ matrix.frontend }}
+          workingDirectory: frontends/${{ matrix.app }}
           command: deploy
