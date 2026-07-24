@@ -1,0 +1,35 @@
+name: Deploy Frontend Workers
+
+on:
+  workflow_dispatch: {}
+  push:
+    branches: [main]
+    paths:
+      - 'frontends/**'
+      - 'app/**'
+      - '.github/workflows/deploy-frontends.yml'
+
+concurrency:
+  group: deploy-frontend-workers
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    name: Deploy ${{ matrix.frontend }} frontend Worker
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        frontend: [auto, council, secops, deceng]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Deploy
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: frontends/${{ matrix.frontend }}
+          command: deploy
