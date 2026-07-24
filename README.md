@@ -43,7 +43,7 @@ secops/
     infra/                      Azure Bicep + CAPE lab scripts
     scripts/                    PowerShell deploy/validate/teardown
     docs/                       Runbooks, integration contract, threat intel blueprint
-  soc-monitor/                ← SOC Monitor / Threat Intel Platform (Basyrix-themed)
+  soc-monitor/                ← SecOps / Threat Intel Platform (Basyrix-themed)
     backend/app/main.py         FastAPI — MISP sync, Torq/Cyble ingest, SQLite/Azure SQL store
     backend/requirements.txt
     frontend/src/App.tsx        React 7-tab dashboard (SOC Command, Threat Intel, Vulnerability,
@@ -98,7 +98,7 @@ secops/soc-monitor/ → MISP/Torq ingest, threat intel, SOC command, live globe 
                        publishes findings and indicators back into the Decision Engine audit trail
 ```
 
-The `sandbox/engines/` registry (`localMockEngine`, `lookyloo`, `cape`, `assemblyline`) is the pluggable execution layer that the Decision Engine DSL references via `engine:` fields on action nodes. SOC Monitor indicators and events feed into the compliance posture via the same `governance.data.*` and `governance.identity.*` policy refs used in the canvas.
+The `sandbox/engines/` registry (`localMockEngine`, `lookyloo`, `cape`, `assemblyline`) is the pluggable execution layer that the Decision Engine DSL references via `engine:` fields on action nodes. SecOps indicators and events feed into the compliance posture via the same `governance.data.*` and `governance.identity.*` policy refs used in the canvas.
 
 Both UIs are Basyrix-themed (dark palette: `--bg:#0A0C10`, `--cyan:#00D9FF`, `--violet:#8B7FFF`).
 
@@ -111,6 +111,6 @@ Both UIs are Basyrix-themed (dark palette: `--bg:#0A0C10`, `--cyan:#00D9FF`, `--
 - `secops/sandbox/` — SOC triage workbench, pluggable sandbox engine registry, Azure CAPE infra (parked, future work)
 - `secops/soc-monitor/` — FastAPI threat intel backend (backend deploys as a Cloudflare Container, see `secops/soc-monitor/container/`), React 7-tab SOC dashboard, 2D/3D globe. `secops-api` pushes real workflow results to it (`soc-monitor-bridge.ts`) — results-out only so far, see `memory.md`.
 
-Not yet built: adapter auth handshake for external connectors (Power Automate / n8n / Tines), multi-tenant policy inheritance, tenant/correlation IDs on the SOC Monitor bridge, indicators feeding back into the SecOps engine's gate.
+Not yet built: adapter auth handshake for external connectors (Power Automate / n8n / Tines), multi-tenant policy inheritance, tenant/correlation IDs on the SecOps bridge, indicators feeding back into the SecOps engine's gate.
 
 See `spec/00-master-architecture.md` for the full build-status table.

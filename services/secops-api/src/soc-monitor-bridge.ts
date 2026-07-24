@@ -21,7 +21,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-/** Flattens a secops-api RunResult into the WorkflowResult shape SOC Monitor's dashboard already
+/** Flattens a secops-api RunResult into the WorkflowResult shape SecOps's dashboard already
  * knows how to render -- gate/reason nodes become `decisions`, action nodes become `actions_taken`,
  * an unauthorized action becomes an `errors` entry rather than being silently dropped. */
 export function buildSocMonitorWorkflowResult(
@@ -81,8 +81,8 @@ export function buildSocMonitorWorkflowResult(
   };
 }
 
-/** Best-effort push to SOC Monitor's dashboard. Never throws: an unreachable or unconfigured SOC
- * Monitor must not fail or slow down a real workflow run -- this is telemetry, not the source of truth
+/** Best-effort push to SecOps's dashboard. Never throws: an unreachable or unconfigured
+ * dashboard must not fail or slow down a real workflow run -- this is telemetry, not the source of truth
  * (the D1 audit trail is). Call via `c.executionCtx.waitUntil(...)` so it doesn't add to run latency. */
 export async function pushToSocMonitor(env: Env, payload: SocMonitorWorkflowResult): Promise<void> {
   if (!env.SOC_MONITOR_INGEST_URL) return;

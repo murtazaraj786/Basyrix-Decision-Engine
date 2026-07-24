@@ -24,7 +24,7 @@ Deploy CAPE only:
 
 - `./scripts/deploy-vs-ent-poc.ps1`
 
-Deploy CAPE plus SOC Monitor app:
+Deploy CAPE plus SecOps app:
 
 - `./scripts/deploy-vs-ent-poc-full.ps1`
 
@@ -32,8 +32,8 @@ Sequence in the full deployment path:
 
 1. Deploy Azure sandbox network and CAPE host resources.
 2. CAPE host cloud-init installs the CAPE application during first boot.
-3. Deploy SOC Monitor infrastructure.
-4. Deploy SOC Monitor code.
+3. Deploy SecOps infrastructure.
+4. Deploy SecOps code.
 
 Teardown:
 

@@ -1,5 +1,5 @@
 /**
- * Persistence for the SOC Monitor serverless Worker -- a standalone Hono + D1 port of
+ * Persistence for the SecOps serverless Worker -- a standalone Hono + D1 port of
  * secops/soc-monitor/backend's real (DB-backed) surface: dashboard events, ingested workflow
  * results, and indicators. No MISP client/scheduler and no sandbox integration here -- MISP
  * itself can't reasonably run serverless (it's a full PHP+MySQL+Redis platform, not an API this

@@ -1,15 +1,15 @@
-# SOC Monitor Central Analyst Workbench Plan
+# SecOps Central Analyst Workbench Plan
 
 ## Vision
 
-SOC Monitor should evolve from a dashboard into a central analyst workbench: a single pane where SOC analysts can see alerts, triage investigations, ask security questions, launch workflows, review threat intelligence, manage cases, and submit suspicious files, URLs, or artefacts into the Azure red-network sandbox environment.
+SecOps should evolve from a dashboard into a central analyst workbench: a single pane where SOC analysts can see alerts, triage investigations, ask security questions, launch workflows, review threat intelligence, manage cases, and submit suspicious files, URLs, or artefacts into the Azure red-network sandbox environment.
 
 The platform should not replace Microsoft Sentinel, Defender XDR, Torq, MISP, ServiceNow, Halo, Cyble, or vulnerability tooling. Instead, it should act as the analyst-facing fusion layer that pulls curated, high-value outputs into one workflow-driven experience.
 
 ## Core Principles
 
 - Torq remains the primary SOAR and workflow control plane.
-- SOC Monitor becomes the central analyst workspace and decision surface.
+- SecOps becomes the central analyst workspace and decision surface.
 - Alerts should arrive already enriched where possible, not as raw noisy telemetry.
 - Analyst actions should be auditable and routed through approved workflow paths.
 - AI should support triage, summarisation, investigation, query generation, and runbook guidance, but not perform destructive actions without approval.
@@ -48,7 +48,7 @@ Future modules:
 
 ### 2. Alert Intake and Triage
 
-Alerts should populate into SOC Monitor from curated sources.
+Alerts should populate into SecOps from curated sources.
 
 Primary sources:
 
@@ -107,7 +107,7 @@ Useful analyst actions:
 
 ### 3. Case Management Layer
 
-SOC Monitor should not become a full ITSM replacement. Cases should sync with existing systems.
+SecOps should not become a full ITSM replacement. Cases should sync with existing systems.
 
 Initial integrations:
 
@@ -115,7 +115,7 @@ Initial integrations:
 - Halo
 - Torq workflow result records
 
-SOC Monitor should show:
+SecOps should show:
 
 - open cases
 - linked alerts
@@ -171,7 +171,7 @@ The assistant must not:
 Recommended pattern:
 
 1. Analyst selects an alert.
-2. SOC Monitor builds a bounded context packet.
+2. SecOps builds a bounded context packet.
 3. AI assistant summarises and recommends next steps.
 4. Analyst chooses an action.
 5. Action is executed through Torq or an approved backend endpoint.
@@ -210,7 +210,7 @@ Purpose:
 - Capture network indicators.
 - Capture process, registry, file, DNS, HTTP, and behavioural telemetry.
 - Return a verdict and analyst-readable summary.
-- Feed new IOCs back into MISP/Torq/SOC Monitor.
+- Feed new IOCs back into MISP/Torq/SecOps.
 
 Initial placeholder modules:
 
@@ -278,11 +278,11 @@ Placeholder integration flow:
 
 1. Analyst opens an alert.
 2. Analyst selects Submit to Sandbox.
-3. SOC Monitor creates a sandbox job record.
+3. SecOps creates a sandbox job record.
 4. Torq workflow receives the job request.
 5. Azure red-network sandbox detonates the artefact.
 6. Sandbox returns status, verdict, report, and extracted IOCs.
-7. SOC Monitor links the result back to the alert and case.
+7. SecOps links the result back to the alert and case.
 8. Analyst reviews AI-generated summary.
 9. Analyst approves IOC publishing to MISP or case note update.
 
@@ -301,7 +301,7 @@ Torq should handle:
 - Approval gates
 - Workflow status callbacks
 
-SOC Monitor should handle:
+SecOps should handle:
 
 - Analyst user experience
 - Unified work queue
@@ -484,7 +484,7 @@ Recommended next commits:
 7. Remove frontend-triggered MISP sync from the refresh loop.
 8. Add CI workflow for backend and frontend build.
 9. Add pytest tests for auth, alert ingest, indicator dedupe, and sandbox placeholders.
-10. Update README to describe SOC Monitor as a central analyst workbench, not only a dashboard.
+10. Update README to describe SecOps as a central analyst workbench, not only a dashboard.
 
 ---
 
@@ -493,7 +493,7 @@ Recommended next commits:
 Use this prompt with GitHub Copilot or a coding agent:
 
 ```text
-You are helping build SOC Monitor, a central SOC analyst workbench. This is not just a dashboard. It is a single analyst pane for alerts, incidents, cases, threat intelligence, Torq workflow actions, security AI assistance, and Azure red-network sandbox detonation placeholders.
+You are helping build SecOps, a central SOC analyst workbench. This is not just a dashboard. It is a single analyst pane for alerts, incidents, cases, threat intelligence, Torq workflow actions, security AI assistance, and Azure red-network sandbox detonation placeholders.
 
 Current stack:
 - Backend: FastAPI, Pydantic

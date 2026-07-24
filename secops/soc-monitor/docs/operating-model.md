@@ -1,12 +1,12 @@
 # Operating Model
 
-SOC Monitor operations are built around Torq workflows that enrich and curate data from Cyble, Fortra, MISP, Sentinel, and Defender.
+SecOps operations are built around Torq workflows that enrich and curate data from Cyble, Fortra, MISP, Sentinel, and Defender.
 
 ## Operating Layers
 
 - Intelligence and telemetry sources.
 - Torq workflow orchestration and decisioning.
-- SOC Monitor visibility and reporting.
+- SecOps visibility and reporting.
 
 ## Role Expectations
 

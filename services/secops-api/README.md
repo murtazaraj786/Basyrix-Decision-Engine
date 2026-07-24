@@ -64,7 +64,7 @@ technique it counters.
 gate's `policy_ref` resolves, every policy has a reasoner config, and each
 policy's allow conditions are satisfiable by its own workflow's triage output.
 
-## SOC Monitor bridge
+## SecOps bridge
 
 After every `POST /runs`, `src/soc-monitor-bridge.ts` flattens the `RunResult`
 into the `WorkflowResult` shape `secops/soc-monitor/backend/app/models/schemas.py`

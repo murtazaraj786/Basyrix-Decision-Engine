@@ -1,6 +1,6 @@
 # Data Model Overview
 
-SOC Monitor uses a common model for findings, indicators, assets, workflow runs, and dashboard events.
+SecOps uses a common model for findings, indicators, assets, workflow runs, and dashboard events.
 
 ## Design Rules
 

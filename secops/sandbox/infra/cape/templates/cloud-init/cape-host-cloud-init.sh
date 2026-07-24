@@ -233,5 +233,5 @@ Next steps:
 1) Configure Azure machinery credentials in CAPE az.conf.
 2) Build/publish a Windows guest image and set CAPE worker image value.
 3) Validate CAPE networking and API listener on port 8000.
-4) Deploy SOC Monitor after CAPE host validation.
+4) Deploy SecOps after CAPE host validation.
 NOTE

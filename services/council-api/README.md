@@ -118,7 +118,7 @@ ported, scoped-down copy of the same fail-closed policy evaluator
 (`src/policy.ts`), because the "an unresolved condition denies, it never
 silently passes" invariant applies here too.
 
-## SOC Monitor integration
+## SecOps integration
 
 `secops/soc-monitor/worker` now calls `POST /council/deliberate` via its
 `POST /indicators/:id/council-review` endpoint. The call is server-to-server

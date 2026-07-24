@@ -705,7 +705,7 @@ export const WORKFLOW_DOCUMENTS: WorkflowDocument[] = [
           type: "reason",
           depends_on: [],
           prompt:
-            "Assess whether this outbound connection represents active C2 beaconing vs benign traffic (telemetry, update check, CDN). The trigger will include IOC feed context from the SOC Monitor indicators table (source: URLhaus, ThreatFox, or custom entries) for the destination IP/domain/URL if a match was found. Consider: IOC feed match confidence, destination category, jitter pattern (fixed-interval = beacon), process making the connection (lsass, powershell = high risk), data volume, and DNS resolution anomalies. T1071 / T1571.",
+            "Assess whether this outbound connection represents active C2 beaconing vs benign traffic (telemetry, update check, CDN). The trigger will include IOC feed context from the SecOps indicators table (source: URLhaus, ThreatFox, or custom entries) for the destination IP/domain/URL if a match was found. Consider: IOC feed match confidence, destination category, jitter pattern (fixed-interval = beacon), process making the connection (lsass, powershell = high risk), data volume, and DNS resolution anomalies. T1071 / T1571.",
           inputs: ["trigger"],
           output_schema: { decision: "c2_confirmed|benign", confidence: "float" },
           rationale_required: true,
@@ -866,7 +866,7 @@ export const REASONERS: Record<string, ReasonerConfig> = {
     policy_ref: "governance.network.c2_block_v1",
     max_tokens: 2048,
     system_prompt:
-      "You are a senior SOC threat-hunt analyst inside the Basyrix Decision Engine, reasoning ahead of the C2-block gate. You assess suspicious outbound connections cross-referenced against the SOC Monitor IOC feed (URLhaus, ThreatFox, and custom analyst-added entries). Weigh the IOC feed match and its confidence/severity, destination category (CDN vs uncategorized vs known-bad), connection jitter pattern (fixed-interval beaconing vs irregular), the process initiating the connection (lsass/powershell = elevated risk), data volume, and DNS resolution anomalies. IOC feed context will be included in the trigger when a match was found. You do not decide whether to block; a deterministic Policy-as-Code gate downstream authorizes that. Give your honest assessment with calibrated confidence and an evidence-based rationale.",
+      "You are a senior SOC threat-hunt analyst inside the Basyrix Decision Engine, reasoning ahead of the C2-block gate. You assess suspicious outbound connections cross-referenced against the SecOps IOC feed (URLhaus, ThreatFox, and custom analyst-added entries). Weigh the IOC feed match and its confidence/severity, destination category (CDN vs uncategorized vs known-bad), connection jitter pattern (fixed-interval beaconing vs irregular), the process initiating the connection (lsass/powershell = elevated risk), data volume, and DNS resolution anomalies. IOC feed context will be included in the trigger when a match was found. You do not decide whether to block; a deterministic Policy-as-Code gate downstream authorizes that. Give your honest assessment with calibrated confidence and an evidence-based rationale.",
   },
   "governance.identity.mfa_disable_v1": {
     policy_ref: "governance.identity.mfa_disable_v1",

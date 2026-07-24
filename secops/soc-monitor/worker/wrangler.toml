@@ -29,7 +29,7 @@ tag = "v2"
 deleted_classes = ["SocMonitorContainer"]
 
 [vars]
-# Powers POST /indicators/:id/council-review -- ties SOC Monitor to services/council-api's
+# Powers POST /indicators/:id/council-review -- ties SecOps to services/council-api's
 # multi-model deliberation for indicator triage. See that service's README.
 COUNCIL_API_URL = "https://basyrix-council-api.basyrix.workers.dev"
 

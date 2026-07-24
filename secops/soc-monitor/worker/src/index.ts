@@ -189,7 +189,7 @@ app.get("/indicators/:id", async (c) => {
   return indicator ? c.json(indicator) : c.json({ detail: "Indicator not found" }, 404);
 });
 
-// Ties SOC Monitor to services/council-api: an analyst can send any indicator to the Basyrix
+// Ties SecOps to services/council-api: an analyst can send any indicator to the Basyrix
 // Council for a governed multi-model triage opinion (respond -> anonymized rank -> chairman
 // synthesis -> independent verification -> fail-closed gate) instead of reading raw feed fields
 // alone. The deliberation itself runs entirely in council-api; this just builds the query, calls

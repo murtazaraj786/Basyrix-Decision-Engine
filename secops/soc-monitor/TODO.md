@@ -1,4 +1,4 @@
-# SOC Monitor Build TODO
+# SecOps Build TODO
 
 ## MVP 0: Skeleton
 
