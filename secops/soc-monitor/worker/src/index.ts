@@ -202,7 +202,7 @@ app.post("/indicators/:id/council-review", async (c) => {
   if (!councilUrl) return c.json({ detail: "COUNCIL_API_URL is not configured on this Worker" }, 501);
 
   const query =
-    `Triage this threat indicator for a SOC analyst. Indicator type: ${indicator.indicator_type}. ` +
+    `Triage this threat indicator for a SecOps analyst. Indicator type: ${indicator.indicator_type}. ` +
     `Value: ${indicator.value}. Source: ${indicator.source}${indicator.feed_source ? ` (${indicator.feed_source})` : ""}. ` +
     `Reported threat level: ${indicator.threat_level}, confidence: ${indicator.confidence}. ` +
     `Region: ${indicator.region ?? "unknown"}. Last seen: ${indicator.last_seen ?? "unknown"}. ` +
