@@ -575,7 +575,7 @@ function wireItemActions(node, item) {
   node.querySelector('.export').addEventListener('click', async (event) => {
     event.target.disabled = true;
     try {
-      const result = await api(`/api/submissions/${item.id}/export-soc`, 'POST');
+      const result = await api(`/api/submissions/${item.id}/export-secops`, 'POST');
       alert(`Export ${result.exported ? 'complete' : 'failed'} via ${result.mode}`);
     } catch (err) {
       alert(`Export failed: ${err.message}`);
