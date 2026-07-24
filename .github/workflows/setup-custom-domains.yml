@@ -1,0 +1,39 @@
+name: Setup custom domains (one-off)
+
+# Manual only -- attaching a custom domain is a one-time (or rare) infra action, not
+# something that should run on every push. Re-running is safe: the Cloudflare API just
+# returns an error for a domain that's already attached, which this step logs and moves
+# past rather than failing the whole job (see `|| true` in the loop below).
+on:
+  workflow_dispatch: {}
+
+jobs:
+  add-domains:
+    name: Attach custom domains to Pages projects
+    runs-on: ubuntu-latest
+    steps:
+      - name: Attach domains
+        env:
+          CF_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          add_domain() {
+            project="$1"
+            domain="$2"
+            echo "== Attaching $domain -> $project =="
+            curl -sS -X POST \
+              "https://api.cloudflare.com/client/v4/accounts/${CF_ACCOUNT_ID}/pages/projects/${project}/domains" \
+              -H "Authorization: Bearer ${CF_API_TOKEN}" \
+              -H "Content-Type: application/json" \
+              --data "{\"name\":\"${domain}\"}" || true
+            echo
+          }
+          # soc-response-atlas is its own Pages project.
+          add_domain soc-response-atlas atlas.basyrix.com
+          # Hyper-Automation, Council, SecOps portal, and Decision Engine are all one
+          # Pages project (app/, basyrix-decision-engine) -- app/index.html picks the
+          # right page per hostname, see its <script> for the map.
+          add_domain basyrix-decision-engine auto.basyrix.com
+          add_domain basyrix-decision-engine council.basyrix.com
+          add_domain basyrix-decision-engine secops.basyrix.com
+          add_domain basyrix-decision-engine deceng.basyrix.com

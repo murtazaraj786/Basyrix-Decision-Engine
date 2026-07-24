@@ -1,0 +1,66 @@
+name: Deploy Engine Workers
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'services/secops-api/**'
+      - 'services/council-api/**'
+      - 'services/automations-api/**'
+      - 'secops/soc-monitor/worker/**'
+      - '.github/workflows/deploy-workers.yml'
+  workflow_dispatch: {}
+
+jobs:
+  deploy:
+    # secops-api backs Hyper-Automation (app/automation.html), council-api backs Council
+    # (app/council.html), automations-api backs Hyper-Automation's saved-workflow library.
+    # Scoped to just these three -- the other services/*-api engines (dataops-api, govops-api,
+    # aiops-api, finops-api, threatops-api) aren't part of what app/ actually calls, so they're
+    # deliberately left out of this deploy pipeline; `wrangler deploy` them manually if/when
+    # they get a real frontend.
+    name: Deploy ${{ matrix.service }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [secops-api, council-api, automations-api]
+    steps:
+      - uses: actions/checkout@v4
+      # All services pin wrangler ^4.114.0, which requires Node >=22 (Node 20 makes
+      # wrangler-action fall back to an incompatible wrangler 3.x and fail the job outright).
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install dependencies
+        working-directory: services/${{ matrix.service }}
+        run: npm ci
+      - name: Deploy
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: services/${{ matrix.service }}
+          command: deploy
+
+  deploy-soc-monitor:
+    # Backs the SecOps portal (app/monitor.html) via app/wrangler.toml's SOC_MONITOR_API
+    # service binding. Plain Worker + D1, no Docker/Containers -- see the wrangler.toml
+    # comment in secops/soc-monitor/worker/ for why.
+    name: Deploy secops/soc-monitor/worker (SecOps portal backend)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install dependencies
+        working-directory: secops/soc-monitor/worker
+        run: npm ci
+      - name: Deploy
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: secops/soc-monitor/worker
+          command: deploy

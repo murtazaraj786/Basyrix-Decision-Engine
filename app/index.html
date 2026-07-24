@@ -4,7 +4,6 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Basyrix</title>
-<meta http-equiv="refresh" content="0; url=automation.html">
 <link rel="icon" type="image/png" href="basyrix-logo.png">
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
@@ -14,7 +13,19 @@ a{color:#00D9FF}
 </style>
 </head>
 <body>
-  <p>Redirecting to <a href="automation.html">Hyper-Automation</a>&hellip;</p>
-  <script>location.replace("automation.html");</script>
+  <p>Redirecting&hellip;</p>
+  <script>
+    // All four Basyrix surfaces are one Cloudflare Pages project (basyrix-decision-engine)
+    // with separate custom domains attached -- root "/" picks the right page by hostname.
+    // Anything else (the shared *.pages.dev URL, localhost, previews) falls back to
+    // Hyper-Automation, the real front door.
+    var BY_HOST = {
+      "auto.basyrix.com": "automation.html",
+      "council.basyrix.com": "council.html",
+      "secops.basyrix.com": "monitor.html",
+      "deceng.basyrix.com": "fabric.html",
+    };
+    location.replace(BY_HOST[location.hostname] || "automation.html");
+  </script>
 </body>
 </html>

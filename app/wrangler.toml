@@ -19,3 +19,9 @@ service = "basyrix-council-api"
 [[services]]
 binding = "AUTOMATIONS_API"
 service = "basyrix-automations-api"
+
+# Lets app/functions/[[path]].ts forward /dashboard/*, /indicators*, /council-reviews,
+# /ingest/*, /integrations/* straight to the deployed SecOps Monitor Worker, for monitor.html.
+[[services]]
+binding = "SOC_MONITOR_API"
+service = "basyrix-soc-monitor"
