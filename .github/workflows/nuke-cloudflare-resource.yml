@@ -103,7 +103,7 @@ jobs:
 
   nuke-one:
     name: Delete ${{ inputs.resource_type }} ${{ inputs.name }}
-    if: inputs.resource_type != 'all' && inputs.resource_type != 'list-all-dry-run'
+    if: inputs.resource_type != 'all' && inputs.resource_type != 'list-all-dry-run' && inputs.resource_type != 'rename-pages-project'
     runs-on: ubuntu-latest
     steps:
       - name: Resolve D1 database ID by name
