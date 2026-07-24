@@ -167,6 +167,49 @@ html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--text);fon
 ::-webkit-scrollbar{width:5px;height:5px}
 ::-webkit-scrollbar-track{background:transparent}
 ::-webkit-scrollbar-thumb{background:var(--surface3);border-radius:3px}
+
+/* mobile responsive shell */
+@media (max-width: 980px){
+  html,body{height:auto;min-height:100%;overflow:auto;font-size:12px}
+  #app{min-height:100vh;height:auto;display:flex;flex-direction:column}
+  .hdr{min-height:48px;height:auto;flex-wrap:wrap;align-items:flex-start;padding:10px 12px;gap:8px}
+  .logo{flex:1 1 auto}
+  .wf-name{order:2;flex:1 1 100%;width:100%}
+  .wf-name input{min-width:0;width:100%;background:var(--surface2)}
+  .nav-link{order:3}
+  .hdr-actions{order:4;width:100%;overflow-x:auto;padding-bottom:3px;gap:6px}
+  .hdr-actions .btn{flex:0 0 auto}
+  .workspace{display:flex;flex-direction:column;overflow:visible}
+  .palette{border-right:0;border-bottom:1px solid var(--border);display:flex;gap:8px;overflow-x:auto;padding:10px;max-height:none}
+  .pal-section{min-width:190px;margin-bottom:0}
+  .pal-item{padding:8px}
+  .canvas-wrap{min-height:54vh;padding:18px 12px;overflow:auto}
+  .canvas{min-width:0}
+  .trig-node,.step-node{width:min(100%,360px)}
+  .branches{flex-direction:column;gap:18px}
+  .branch{min-width:0;width:100%;padding:0}
+  .branch-sep,.merge-line{display:none}
+  .inspector{border-left:0;border-top:1px solid var(--border);max-height:none;min-height:220px}
+  .insp-hdr{position:static}
+  .btm{min-height:240px}
+  .eng-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .modal{width:calc(100vw - 24px);max-height:86vh}
+}
+@media (max-width: 560px){
+  .hdr{padding:8px}
+  .logo{font-size:13px}
+  .btn{padding:6px 9px}
+  .nav-link{padding:5px 7px}
+  .canvas-wrap{padding:14px 8px}
+  .trig-node,.step-node{width:calc(100vw - 24px)}
+  .step-hdr,.trig-hdr{gap:8px;padding:9px 10px}
+  .step-name{font-size:12px}
+  .step-acts,.trig-node .step-acts{opacity:1}
+  .type-grid,.eng-grid{grid-template-columns:1fr}
+  .modal-ftr{flex-wrap:wrap}
+  .modal-ftr .btn{flex:1 1 auto;justify-content:center}
+}
+
 </style>
 </head>
 <body>
