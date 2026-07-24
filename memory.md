@@ -932,3 +932,69 @@ and soc-response-atlas are all fixed desktop-grid layouts (e.g. monitor.html/
 council.html use `grid-template-columns:260px 1fr 300px`-style fixed panels)
 with no media queries anywhere in `app/`. User asked to defer this to a
 later session -- tracked as an open task, not started.
+
+## Architecture rebuilt again, same day, by a second agent -- Pages retired for per-app Workers (2026-07-24, later same day)
+
+Within hours of the previous entry, a second agent (the user working with
+ChatGPT, given repo push access some other way -- not Claude Code) replaced
+the `decision-engine` Pages-project approach entirely. New architecture,
+confirmed live:
+
+- Four standalone Workers -- `auto`, `council`, `secops`, `deceng` -- live
+  under `frontends/{name}/` (`wrangler.toml` + `src/index.js`), sharing
+  routing logic from `frontends/shared/frontend.js`
+  (`createFrontendWorker(config)`: which `app/*.html` page to serve at `/`,
+  path aliases, cross-app redirects to the other three hostnames, and
+  `apiRoutes` -- prefix-matched proxies to backend service bindings).
+- Each uses a **zone-level Worker Route** (`routes = [{ pattern =
+  "secops.basyrix.com/*", zone_name = "basyrix.com" }]`), not a Custom
+  Domain, and serves `app/`'s static files via the Workers-native
+  `[assets]` binding -- Pages is no longer involved in these four surfaces
+  at all.
+- Pages now serves exactly two things: `home` (basyrix.com) and `atlas`
+  (soc-response-atlas).
+- Full mobile responsiveness shipped for automation/council/fabric/monitor
+  in this same pass -- the "deferred" note in the previous entry is stale.
+- Deploy workflows renamed: `deploy-frontends.yml` ("Deploy Apps"),
+  `deploy-workers.yml` ("Deploy APIs"), `deploy-cloudflare.yml` ("Deploy
+  Pages", now atlas+home only), `deploy-home.yml`, `setup-hostnames.yml`.
+
+**Real bug this caused, found and fixed:** the old `decision-engine` Pages
+project still existed with `auto/council/secops/deceng.basyrix.com`
+attached as Pages Custom Domains, *simultaneously* with the new Worker
+Routes for the same hostnames. Two different Cloudflare products claiming
+the same hostname produced intermittent 404s (user saw one live on mobile:
+`secops.basyrix.com/monitor` -> "Couldn't reach the SecOps Monitor API
+(HTTP 404)"). Fixed by detaching the stale Pages domains and deleting the
+`decision-engine` project entirely (`stale-basyrix` target, see below) --
+confirmed all 6 hostnames + the SecOps API return 200 afterward.
+
+**CI tooling fixed along the way:**
+- The nuke workflow (`nuke-cloudflare-resource.yml`) had gone into a state
+  where `gh workflow run` failed with "Workflow does not have
+  'workflow_dispatch' trigger" *despite the file on disk clearly having
+  one* -- `gh workflow list` also still showed the raw file path instead of
+  the workflow's declared `name:`, confirming GitHub's cached parse of it
+  had gone stale after an earlier commit briefly broke its trigger via a
+  push event. Renaming the file to `cloudflare-nuke.yml` forced a clean
+  re-registration; this is apparently the only reliable fix for this
+  specific GitHub Actions failure mode, short of contacting support.
+- Confirmed via a real `curl -f ... -> HTTP 401`: `CLOUDFLARE_API_TOKEN`
+  (the GitHub secret) has no D1 permission at all, while the same token
+  works fine for Pages and Workers. This is why every previous "delete all
+  D1 databases" attempt via CI silently never touched D1 -- not a script
+  bug, a token scope gap. Needs a human to edit/reissue the token in the
+  Cloudflare dashboard; worked around for now by doing D1 operations
+  directly through Claude Code's Cloudflare MCP connection instead, which
+  uses different, D1-capable credentials.
+- `cloudflare-nuke.yml`'s `stale-basyrix` target also had a real bug: its
+  cleanup loop tried resources that were never created (e.g.
+  `basyrix-decision-engine`, an old naming attempt) and, under `set -e`,
+  a 404 on an unconditional `delete_pages` call aborted the whole script
+  before it reached the real targets later in the list. Fixed: `cf_delete`
+  now treats HTTP 404 as "already absent" (success), not a failure --
+  correct behavior for any idempotent delete-if-exists cleanup.
+
+Live account state after cleanup: Pages = `home`, `atlas` only. Workers =
+`auto`, `council`, `secops`, `deceng`, `secops-api`, `council-api`,
+`automations-api`, `secops-portal` -- 8 total, nothing stray.
