@@ -9,17 +9,16 @@
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 html,body{height:100%;background:#0A0C10;color:#E2E8F0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif}
 body{display:flex;flex-direction:column;gap:14px;align-items:center;justify-content:center;text-align:center;padding:24px}
-.logo{width:48px;height:55px;object-fit:contain;filter:drop-shadow(0 0 18px rgba(0,217,255,.18))}\na{color:#00D9FF}
+.logo{width:48px;height:55px;object-fit:contain;filter:drop-shadow(0 0 18px rgba(0,217,255,.18))}
+a{color:#00D9FF}
 </style>
 </head>
 <body>
   <img class="logo" src="basyrix-logo.png" alt="Basyrix logo">
   <p>Redirecting&hellip;</p>
   <script>
-    // All four Basyrix surfaces are one Cloudflare Pages project (decision-engine)
-    // with separate custom domains attached -- root "/" picks the right page by hostname.
-    // Anything else (the shared *.pages.dev URL, localhost, previews) falls back to
-    // Hyper-Automation, the real front door.
+    // Legacy static fallback for local/previews. Production custom domains are now
+    // independent frontend Workers: auto, council, secops, and deceng.
     var BY_HOST = {
       "auto.basyrix.com": "automation.html",
       "council.basyrix.com": "council.html",
