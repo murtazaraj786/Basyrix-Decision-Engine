@@ -46,7 +46,7 @@ secops/
   soc-monitor/                ← SecOps / Threat Intel Platform (Basyrix-themed)
     backend/app/main.py         FastAPI — MISP sync, Torq/Cyble ingest, SQLite/Azure SQL store
     backend/requirements.txt
-    frontend/src/App.tsx        React 7-tab dashboard (SOC Command, Threat Intel, Vulnerability,
+    frontend/src/App.tsx        React 7-tab dashboard (SecOps Command, Threat Intel, Vulnerability,
                                 IOC Feed, Workflow Health, Cases, Sandbox)
     frontend/src/components/    SocMap (2D MapLibre), SocGlobe (3D globe threat map)
     frontend/src/styles.css     Basyrix dark theme
@@ -89,7 +89,7 @@ Every action, from any engine, passes through a gate. A workflow that skips the 
 
 ## SecOps layer
 
-`secops/` plugs the sandbox and SOC monitor into the Decision Engine as the security execution layer:
+`secops/` plugs the sandbox and SecOps into the Decision Engine as the security execution layer:
 
 ```
 secops/sandbox/     → sample intake, IOC extraction, multi-engine triage
@@ -108,8 +108,8 @@ Both UIs are Basyrix-themed (dark palette: `--bg:#0A0C10`, `--cyan:#00D9FF`, `--
 - `app/council.html` — Basyrix Council, live multi-model deliberation against `council-api`
 - `app/fabric.html` — parked Decision Engine Canvas, in-memory only, no backend (see spec note)
 - `services/secops-api/` — the real SecOps engine: DSL compiler, fail-closed policy gate, D1 audit trail, 4 policies / 4 workflows (OIDC reuse, brute-force, phishing, ransomware)
-- `secops/sandbox/` — SOC triage workbench, pluggable sandbox engine registry, Azure CAPE infra (parked, future work)
-- `secops/soc-monitor/` — FastAPI threat intel backend (backend deploys as a Cloudflare Container, see `secops/soc-monitor/container/`), React 7-tab SOC dashboard, 2D/3D globe. `secops-api` pushes real workflow results to it (`soc-monitor-bridge.ts`) — results-out only so far, see `memory.md`.
+- `secops/sandbox/` — SecOps triage workbench, pluggable sandbox engine registry, Azure CAPE infra (parked, future work)
+- `secops/soc-monitor/` — FastAPI threat intel backend (backend deploys as a Cloudflare Container, see `secops/soc-monitor/container/`), React 7-tab SecOps dashboard, 2D/3D globe. `secops-api` pushes real workflow results to it (`soc-monitor-bridge.ts`) — results-out only so far, see `memory.md`.
 
 Not yet built: adapter auth handshake for external connectors (Power Automate / n8n / Tines), multi-tenant policy inheritance, tenant/correlation IDs on the SecOps bridge, indicators feeding back into the SecOps engine's gate.
 
