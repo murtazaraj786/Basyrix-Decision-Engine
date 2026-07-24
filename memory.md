@@ -10,7 +10,7 @@ The main go-to-market product and **MVP 1** is:
 
 # Basyrix Decision Engine SecOps
 
-Its purpose is to reduce alert fatigue, repetitive triage, cognitive load, and operational burnout. It augments SOC analysts and operations teams. It does not replace them.
+Its purpose is to reduce alert fatigue, repetitive triage, cognitive load, and operational burnout. It augments SecOps analysts and operations teams. It does not replace them.
 
 Primary customer promise:
 
@@ -146,7 +146,7 @@ MVP workflow nodes:
 
 Loop and stage authoring can follow after the core SecOps experience is proven.
 
-### 3. Basyrix Threat Intelligence Platform / SOC Monitor
+### 3. Basyrix Threat Intelligence Platform / SecOps
 
 `secops/soc-monitor/` is a FastAPI and React analyst workbench with:
 
@@ -263,7 +263,7 @@ Required before a production pilot:
 
 - canonical `OperationalSituation` model
 - correlation IDs and tenant IDs across every component
-- SOC Monitor to SecOps Decision Engine bridge
+- SecOps to SecOps Decision Engine bridge
 - bounded AI context-packet builder
 - AI summary, prioritisation, KQL, and next-action recommendation
 - AI provenance persistence
@@ -276,7 +276,7 @@ Required before a production pilot:
 - signed webhook validation and secrets management
 - malware-safe file handling
 - rate limiting, structured logs, health reporting, and failure visibility
-- CI and deployment coverage for SOC Monitor and Sandbox
+- CI and deployment coverage for SecOps and Sandbox
 - end-to-end tests
 - operational-relief metrics
 - compliance and AI-governance views
@@ -378,9 +378,9 @@ As of 2026-07-22:
   Workflows/Save controls (backed by `automations-api`) were built and pushed this session —
   their live status must be freshly curl-verified, not assumed from CI green, per this repo's
   own "verify live, don't guess" convention.
-- SOC Monitor deployment status is unconfirmed.
+- SecOps deployment status is unconfirmed.
 - Sandbox deployment status is unconfirmed.
-- the SOC Monitor to Decision Engine policy/audit bridge is incomplete.
+- the SecOps to Decision Engine policy/audit bridge is incomplete.
 - the legacy monolith remains deployed and has not been retired.
 
 ## Marketing placeholder (added 2026-07-22)
@@ -420,7 +420,7 @@ from any assistant session could do this:**
   delete it, or leave it running unused. No tool available could delete a
   Worker either.
 
-Do not claim SOC Monitor or Sandbox are production-live without fresh verification.
+Do not claim SecOps or Sandbox are production-live without fresh verification.
 
 ## CI and testing
 
@@ -433,7 +433,7 @@ Do not claim SOC Monitor or Sandbox are production-live without fresh verificati
   `automations-api` (22 tests) have their own HTTP-layer + logic tests via the same
   hand-rolled fake-D1 pattern.
 - `app/` has Playwright smoke tests for `index.html`, `automation.html`, and `council.html`.
-- SOC Monitor and Sandbox still need dedicated CI and deployment verification.
+- SecOps and Sandbox still need dedicated CI and deployment verification.
 
 ## FinOps state
 
@@ -539,12 +539,12 @@ GitHub account: `murtazaraj786`.
 ## Highest-priority open items
 
 1. Implement `docs/mvp1-go-to-market.md` P0 in order.
-2. Complete the SOC Monitor to SecOps Decision Engine bridge.
+2. Complete the SecOps to SecOps Decision Engine bridge.
 3. Build and persist the bounded AI investigation and provenance flow.
 4. Complete compromised-identity response end to end.
 5. Add Entra ID authentication, RBAC, tenant isolation, and approval controls.
 6. Confirm and harden Sandbox deployment and malware-safe handling.
-7. Add CI/deployment coverage for SOC Monitor and Sandbox.
+7. Add CI/deployment coverage for SecOps and Sandbox.
 8. Add operational-situation queue, investigation detail, compliance evidence, AI governance, and relief metrics.
 9. Build a synthetic pilot/demo tenant and repeatable demo scripts.
 10. ~~Update the production marketing site...~~ Placeholder built and
@@ -598,10 +598,10 @@ around either. Reprioritized:
   (more real policies/workflows), not more scaffolding — the engine
   mechanics already work, they just don't have much to point at yet.
 
-## SOC Monitor wired into secops-api as a telemetry sink (2026-07-23)
+## SecOps wired into secops-api as a telemetry sink (2026-07-23)
 
-User: "use soc monitor as a part of secops engine" / "not the sandbox that's a
-placeholder for future, just the soc monitor tooling" -- explicitly scoped to
+User: "use SecOps as a part of secops engine" / "not the sandbox that's a
+placeholder for future, just the SecOps tooling" -- explicitly scoped to
 secops/soc-monitor/ only, not secops/sandbox/.
 
 Found that secops/soc-monitor/backend/app/models/schemas.py's WorkflowResult
@@ -631,7 +631,7 @@ back to the finding/indicator that triggered it, and nothing feeds SOC
 Monitor's indicators/findings into secops-api's trigger_event context yet.
 Noted as still-open in that doc rather than checked off.
 
-## SOC Monitor Container deploy is blocked on token permissions (2026-07-23)
+## SecOps Container deploy is blocked on token permissions (2026-07-23)
 
 User chose Cloudflare Containers (over Docker Compose self-hosted / Azure App
 Service / staying dormant) as the deploy target for secops/soc-monitor's
@@ -706,7 +706,7 @@ not junk.
   packages in one pass, separate risk from the wrangler/wrangler-types/vitest
   bumps that were actually needed to unblock Containers.
 
-## SOC Monitor: replaced Containers with a plain serverless Worker (2026-07-23)
+## SecOps: replaced Containers with a plain serverless Worker (2026-07-23)
 
 User confirmed the account is not on the Workers Paid plan and doesn't want to
 pay for it just for Containers -- "tear it up out of container and run it
@@ -750,7 +750,7 @@ are set (TORQ_INGEST_API_KEY, MISP_INGEST_API_KEY) -- not yet done, needs a
 live CI run + the account owner setting the wrangler secrets (no tool in any
 assistant session can set Worker secrets remotely).
 
-## Worker deployed live; SOC Monitor frontend also deployed (2026-07-23)
+## Worker deployed live; SecOps frontend also deployed (2026-07-23)
 
 Fixed a real deploy bug (not the earlier token/billing issue): the new Worker
 reused the "basyrix-soc-monitor" script name from the abandoned Containers
@@ -767,7 +767,7 @@ needs SOC_MONITOR_INGEST_API_KEY / TORQ_INGEST_API_KEY secrets set to match
 before the bridge actually authenticates -- that part is still open).
 
 User then clarified the request went further than the backend API: "I
-thought we were going to tear soc monitor out of the container build it
+thought we were going to tear SecOps out of the container build it
 serverless with full features 3d map and everything" -- the real
 `secops/soc-monitor/frontend/` (Vite+React+TS, `globe.gl` 3D globe,
 `maplibre-gl` 2D map, 7-tab dashboard) needed deploying too, not just the
@@ -814,7 +814,7 @@ SOC/MDR marketing page, not ours) -- `*.pages.dev` names are global across
 all Cloudflare customers, like `*.workers.dev`. Cloudflare silently
 auto-suffixed our project to `soc-monitor-asf` instead of erroring.
 Confirmed the real one is live and correct: `https://soc-monitor-asf.pages.dev`
-loads `<title>SOC Monitor</title>`, its bundled JS contains the correct
+loads `<title>SecOps</title>`, its bundled JS contains the correct
 `basyrix-soc-monitor.basyrix.workers.dev` API URL (not a localhost
 fallback), and the Worker's CORS header (`access-control-allow-origin: *`)
 is present.
