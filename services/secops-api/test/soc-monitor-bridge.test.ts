@@ -49,6 +49,17 @@ describe("buildSocMonitorWorkflowResult", () => {
     expect(result.errors).toEqual([]);
   });
 
+  it("carries tenant and correlation metadata for the SecOps bridge", () => {
+    const result = buildSocMonitorWorkflowResult(WORKFLOW, runResult(), new Date(), new Date(), "alert-123", {
+      tenant_id: "tenant-a",
+      correlation_id: "corr-123",
+    });
+
+    expect(result.source_event_id).toBe("alert-123");
+    expect(result.tenant_id).toBe("tenant-a");
+    expect(result.correlation_id).toBe("corr-123");
+  });
+
   it("records a halted run and a denied gate as errors, not silently", () => {
     const run = runResult({
       policy_check: { type: "gate", decision: { policy_id: "governance.identity.auto_isolate_v2", result: "deny", reason: "conditions not met" } },
