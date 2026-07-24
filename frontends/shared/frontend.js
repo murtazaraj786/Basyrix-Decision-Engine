@@ -1,5 +1,13 @@
-function matchesPrefix(pathname, prefixes) {
+function matchesPrefix(pathname, prefixes = []) {
   return prefixes.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
+}
+
+function matchesStartsWith(pathname, prefixes = []) {
+  return prefixes.some((prefix) => pathname.startsWith(prefix));
+}
+
+function matchesExact(pathname, paths = []) {
+  return paths.includes(pathname);
 }
 
 function cloneForPath(request, pathname) {
@@ -18,6 +26,10 @@ function wantsHtml(request) {
   return accept.includes("text/html") || accept.includes("*/*");
 }
 
+function matchesApiRoute(pathname, route) {
+  return matchesExact(pathname, route.exact) || matchesPrefix(pathname, route.prefixes) || matchesStartsWith(pathname, route.startsWith);
+}
+
 export function createFrontendWorker(config) {
   const aliases = new Set(["/", config.page, ...(config.aliases || [])]);
   const apiRoutes = config.apiRoutes || [];
@@ -28,7 +40,7 @@ export function createFrontendWorker(config) {
       const { pathname } = url;
 
       for (const route of apiRoutes) {
-        if (!matchesPrefix(pathname, route.prefixes)) continue;
+        if (!matchesApiRoute(pathname, route)) continue;
         const service = env[route.binding];
         if (!service || typeof service.fetch !== "function") {
           return Response.json({ detail: `${route.binding} service binding is not configured` }, { status: 502 });
