@@ -14,7 +14,7 @@ The CAPE sandbox PoC is distributed across two Azure resource groups with separa
 ### Webapp RG  
 **Name**: `rg-cyber-sandbox-westeurope-001`  
 **Region**: West Europe  
-**Purpose**: SOC triage webapp and application services
+**Purpose**: SecOps triage webapp and application services
 
 ---
 
