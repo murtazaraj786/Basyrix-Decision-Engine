@@ -3,7 +3,7 @@ main = "src/index.js"
 compatibility_date = "2025-04-01"
 
 routes = [
-  { pattern = "council.basyrix.com", custom_domain = true }
+  { pattern = "council.basyrix.com/*", zone_name = "basyrix.com" }
 ]
 
 [assets]
