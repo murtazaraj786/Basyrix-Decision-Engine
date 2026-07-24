@@ -5,10 +5,12 @@ import {
   getIndicator,
   getSummary,
   indicatorSourceCounts,
+  listCouncilReviews,
   listDashboardEvents,
   listFeedSyncState,
   listIndicators,
   listWorkflowResults,
+  recordCouncilReview,
   recordFeedSync,
   upsertDashboardEvent,
   upsertIndicator,
@@ -186,6 +188,75 @@ app.get("/indicators/:id", async (c) => {
   const indicator = await getIndicator(c.env.SOC_MONITOR_DB, c.req.param("id"));
   return indicator ? c.json(indicator) : c.json({ detail: "Indicator not found" }, 404);
 });
+
+// Ties SOC Monitor to services/council-api: an analyst can send any indicator to the Basyrix
+// Council for a governed multi-model triage opinion (respond -> anonymized rank -> chairman
+// synthesis -> independent verification -> fail-closed gate) instead of reading raw feed fields
+// alone. The deliberation itself runs entirely in council-api; this just builds the query, calls
+// it, and keeps a local copy of the result for the dashboard.
+app.post("/indicators/:id/council-review", async (c) => {
+  const indicator = await getIndicator(c.env.SOC_MONITOR_DB, c.req.param("id"));
+  if (!indicator) return c.json({ detail: "Indicator not found" }, 404);
+
+  const councilUrl = c.env.COUNCIL_API_URL;
+  if (!councilUrl) return c.json({ detail: "COUNCIL_API_URL is not configured on this Worker" }, 501);
+
+  const query =
+    `Triage this threat indicator for a SOC analyst. Indicator type: ${indicator.indicator_type}. ` +
+    `Value: ${indicator.value}. Source: ${indicator.source}${indicator.feed_source ? ` (${indicator.feed_source})` : ""}. ` +
+    `Reported threat level: ${indicator.threat_level}, confidence: ${indicator.confidence}. ` +
+    `Region: ${indicator.region ?? "unknown"}. Last seen: ${indicator.last_seen ?? "unknown"}. ` +
+    `Assess likely severity, recommended analyst action, and whether this warrants an automated response workflow.`;
+
+  let body: Record<string, unknown> = {};
+  try {
+    body = await c.req.json();
+  } catch {
+    // no body is fine -- query is auto-built above
+  }
+
+  let response: Response;
+  try {
+    response = await fetch(`${councilUrl}/council/deliberate`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ query, gate_policy_ref: body.gate_policy_ref, api_keys: body.api_keys }),
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return c.json({ detail: `council-api unreachable: ${message}` }, 502);
+  }
+  if (!response.ok) {
+    const detail = await response.text();
+    return c.json({ detail: `council-api returned ${response.status}: ${detail}` }, 502);
+  }
+  const record = (await response.json()) as {
+    id?: string;
+    session_id?: string;
+    synthesis?: { answer?: string };
+    consensus_score?: number;
+    verification_score?: number;
+  };
+
+  const review = await recordCouncilReview(c.env.SOC_MONITOR_DB, {
+    id: crypto.randomUUID(),
+    indicator_id: indicator.id,
+    query,
+    synthesis: record.synthesis?.answer ?? null,
+    consensus_score: typeof record.consensus_score === "number" ? record.consensus_score : null,
+    verification_score: typeof record.verification_score === "number" ? record.verification_score : null,
+    session_id: record.id ?? record.session_id ?? null,
+    raw: record,
+  });
+  return c.json(review);
+});
+
+app.get("/indicators/:id/council-review", async (c) => {
+  const reviews = await listCouncilReviews(c.env.SOC_MONITOR_DB, c.req.param("id"));
+  return c.json(reviews);
+});
+
+app.get("/council-reviews", async (c) => c.json(await listCouncilReviews(c.env.SOC_MONITOR_DB)));
 
 // Real threat-intel ingestion, replacing the Cyble/MISP-only narrative the original design
 // assumed (neither was ever wired up -- Cyble specifically needs a paid subscription nobody

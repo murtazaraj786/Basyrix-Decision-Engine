@@ -28,6 +28,11 @@ crons = ["0 */6 * * *"]
 tag = "v2"
 deleted_classes = ["SocMonitorContainer"]
 
+[vars]
+# Powers POST /indicators/:id/council-review -- ties SOC Monitor to services/council-api's
+# multi-model deliberation for indicator triage. See that service's README.
+COUNCIL_API_URL = "https://basyrix-council-api.basyrix.workers.dev"
+
 # Secrets (set via `wrangler secret put <NAME>`, not committed here):
 #   TORQ_INGEST_API_KEY   — must match services/secops-api's SOC_MONITOR_INGEST_API_KEY exactly
 #   MISP_INGEST_API_KEY   — auth for the generic /ingest/misp/indicator endpoint (any feed source)

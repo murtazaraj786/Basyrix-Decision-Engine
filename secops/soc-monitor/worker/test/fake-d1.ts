@@ -53,6 +53,18 @@ export interface FeedSyncStateRow {
   last_error: string | null;
 }
 
+export interface CouncilReviewRow {
+  id: string;
+  indicator_id: string;
+  query: string;
+  synthesis: string | null;
+  consensus_score: number | null;
+  verification_score: number | null;
+  session_id: string | null;
+  created_at: string;
+  raw_json: string;
+}
+
 class FakeStatement {
   constructor(
     private readonly db: FakeD1,
@@ -109,6 +121,13 @@ class FakeStatement {
       const row: FeedSyncStateRow = { feed, last_synced_at, fetched, last_error };
       if (idx >= 0) this.db.feedSyncState[idx] = row;
       else this.db.feedSyncState.push(row);
+      return { success: true };
+    }
+
+    if (/^INSERT INTO council_reviews/i.test(sql)) {
+      const [id, indicator_id, query, synthesis, consensus_score, verification_score, session_id, created_at, raw_json] =
+        this.binds as [string, string, string, string | null, number | null, number | null, string | null, string, string];
+      this.db.councilReviews.push({ id, indicator_id, query, synthesis, consensus_score, verification_score, session_id, created_at, raw_json });
       return { success: true };
     }
 
@@ -172,6 +191,16 @@ class FakeStatement {
       const results = [...this.db.feedSyncState].sort((a, b) => a.feed.localeCompare(b.feed));
       return { results: results as unknown as T[] };
     }
+    if (/^SELECT \* FROM council_reviews WHERE indicator_id = \? ORDER BY created_at DESC/i.test(sql)) {
+      const wanted = this.binds[0];
+      const results = this.db.councilReviews.filter((r) => r.indicator_id === wanted).sort((a, b) => b.created_at.localeCompare(a.created_at));
+      return { results: results as unknown as T[] };
+    }
+    if (/^SELECT \* FROM council_reviews ORDER BY created_at DESC/i.test(sql)) {
+      const results = [...this.db.councilReviews].sort((a, b) => b.created_at.localeCompare(a.created_at));
+      return { results: results as unknown as T[] };
+    }
+
     throw new Error(`FakeD1: unsupported statement for .all(): ${sql}`);
   }
 }
@@ -181,6 +210,7 @@ export class FakeD1 {
   dashboardEvents: DashboardEventRow[] = [];
   indicators: IndicatorRow[] = [];
   feedSyncState: FeedSyncStateRow[] = [];
+  councilReviews: CouncilReviewRow[] = [];
 
   prepare(sql: string): FakeStatement {
     return new FakeStatement(this, sql);

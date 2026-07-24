@@ -79,6 +79,10 @@ const SCHEMA = [
     first_seen TEXT, last_seen TEXT, ingested_at TEXT)`,
   `CREATE TABLE IF NOT EXISTS feed_sync_state (
     feed TEXT PRIMARY KEY, last_synced_at TEXT, fetched INTEGER NOT NULL DEFAULT 0, last_error TEXT)`,
+  `CREATE TABLE IF NOT EXISTS council_reviews (
+    id TEXT PRIMARY KEY, indicator_id TEXT NOT NULL, query TEXT NOT NULL, synthesis TEXT,
+    consensus_score REAL, verification_score REAL, session_id TEXT, created_at TEXT NOT NULL,
+    raw_json TEXT NOT NULL)`,
 ];
 
 let schemaReady = false;
@@ -366,6 +370,71 @@ export async function listFeedSyncState(db: D1Database): Promise<FeedSyncState[]
   await ensureSchema(db);
   const { results } = await db.prepare("SELECT * FROM feed_sync_state ORDER BY feed").all<FeedSyncState>();
   return results ?? [];
+}
+
+// ---- council reviews ----
+
+export interface CouncilReview {
+  id: string;
+  indicator_id: string;
+  query: string;
+  synthesis: string | null;
+  consensus_score: number | null;
+  verification_score: number | null;
+  session_id: string | null;
+  created_at: string;
+  raw: Record<string, unknown>;
+}
+
+interface CouncilReviewRow {
+  id: string;
+  indicator_id: string;
+  query: string;
+  synthesis: string | null;
+  consensus_score: number | null;
+  verification_score: number | null;
+  session_id: string | null;
+  created_at: string;
+  raw_json: string;
+}
+
+function toCouncilReview(row: CouncilReviewRow): CouncilReview {
+  const { raw_json, ...rest } = row;
+  return { ...rest, raw: JSON.parse(raw_json) };
+}
+
+/** Persists one council-api deliberation record against an indicator -- the deliberation itself
+ * (fan-out/rank/synthesize/verify) runs in council-api; this just keeps a queryable local copy so
+ * the dashboard doesn't need to round-trip to council-api on every page load. */
+export async function recordCouncilReview(db: D1Database, input: Omit<CouncilReview, "created_at">): Promise<CouncilReview> {
+  await ensureSchema(db);
+  const created_at = new Date().toISOString();
+  await db
+    .prepare(
+      `INSERT INTO council_reviews (id, indicator_id, query, synthesis, consensus_score, verification_score, session_id, created_at, raw_json)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    )
+    .bind(
+      input.id,
+      input.indicator_id,
+      input.query,
+      input.synthesis,
+      input.consensus_score,
+      input.verification_score,
+      input.session_id,
+      created_at,
+      JSON.stringify(input.raw)
+    )
+    .run();
+  return { ...input, created_at };
+}
+
+export async function listCouncilReviews(db: D1Database, indicatorId?: string): Promise<CouncilReview[]> {
+  await ensureSchema(db);
+  const { results } = indicatorId
+    ? await db.prepare("SELECT * FROM council_reviews WHERE indicator_id = ? ORDER BY created_at DESC").bind(indicatorId).all<CouncilReviewRow>()
+    : await db.prepare("SELECT * FROM council_reviews ORDER BY created_at DESC LIMIT 200").all<CouncilReviewRow>();
+  return (results ?? []).map(toCouncilReview);
 }
 
 // ---- summary ----

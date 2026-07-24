@@ -753,6 +753,39 @@ button.sandbox-job-item {
   color: var(--ink-muted);
 }
 
+.council-review-btn {
+  display: block;
+  width: 100%;
+  margin-top: 8px;
+  border: 1px solid var(--line);
+  background: rgba(100, 180, 255, 0.08);
+  color: var(--ink-main);
+  border-radius: 6px;
+  padding: 6px 10px;
+  font-size: 11px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.council-review-btn:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.council-review-result {
+  margin-top: 8px;
+  padding: 8px;
+  border-left: 2px solid rgba(100, 180, 255, 0.4);
+  background: rgba(100, 180, 255, 0.05);
+  border-radius: 0 6px 6px 0;
+}
+
+.council-review-result p {
+  font-size: 12px;
+  margin: 4px 0 0;
+  color: var(--ink-main);
+}
+
 .sev {
   padding: 2px 7px;
   border-radius: 999px;
