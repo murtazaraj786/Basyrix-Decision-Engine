@@ -22,6 +22,8 @@ tags:
     description: Customer asset inventory
   - name: findings
     description: Threat-intel findings ingestion and read paths
+  - name: connectors
+    description: First-party automated clearnet connectors (GitHub, Pastebin) — see src/connectors/
 
 paths:
   /health:
@@ -372,8 +374,85 @@ paths:
                   critical: { type: integer }
                   emergency: { type: integer }
 
+  /connectors:
+    get:
+      tags: [connectors]
+      summary: List registered first-party connectors
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    id: { type: string, example: github_secret_scan }
+                    name: { type: string }
+
+  /connectors/run:
+    post:
+      tags: [connectors]
+      summary: Run every registered connector once for a tenant (also fires automatically every 6h via Cron Trigger)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [tenant_id]
+              properties:
+                tenant_id: { type: string }
+      responses:
+        "200":
+          description: One ConnectorRunSummary per connector
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/ConnectorRunSummary" }
+        "400": { description: Missing tenant_id }
+
+  /connectors/{id}/run:
+    post:
+      tags: [connectors]
+      summary: Run a single connector by id for a tenant
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+          example: github_secret_scan
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [tenant_id]
+              properties:
+                tenant_id: { type: string }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ConnectorRunSummary" }
+        "400": { description: Missing tenant_id }
+        "404": { description: No such connector }
+
 components:
   schemas:
+    ConnectorRunSummary:
+      type: object
+      properties:
+        connector: { type: string }
+        tenant_id: { type: string }
+        queries_run: { type: integer }
+        items_seen: { type: integer }
+        findings_created: { type: integer }
+        errors: { type: array, items: { type: string } }
     WorkflowDocument:
       type: object
       description: Raw DSL document — see services/threatops-api/src/engine.ts for the full compiler-enforced shape.

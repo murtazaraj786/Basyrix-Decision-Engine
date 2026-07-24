@@ -21,7 +21,7 @@ what this platform actually is, and is explicit about the gap:
 
 | Generic ask | Here |
 |---|---|
-| Python/Go/Rust polyglot crawler fleet | Not built. `licensed_ti_feed` source type + `POST /findings/ingest` is the intended integration point for a vendor feed or a future crawler, see §4 |
+| Python/Go/Rust polyglot crawler fleet | Partly built: two first-party clearnet connectors (GitHub public code search, Pastebin) run on a schedule, see §4. Tor/Telegram/Discord collection is not built — needs legal authorization + dedicated infrastructure first; `licensed_ti_feed` + `POST /findings/ingest` is the intended integration point for a vendor feed once that exists |
 | Kafka/NATS event bus | Cloudflare Queues (§3) — same trigger→normalize→classify→correlate→score→notify shape, Workers-native primitives instead |
 | PostgreSQL + OpenSearch + Redis | D1 (SQLite-based, per-engine database) for structured data; no search index or cache layer yet, see §9 |
 | Kubernetes deployment | Not applicable — Workers are already serverless/auto-scaling; §9 covers what *would* need Kubernetes-shaped infrastructure and why |
@@ -35,11 +35,11 @@ become necessary, and what would that look like bolted onto this repo.
 
 ```mermaid
 flowchart TB
-    subgraph Collection["Collection (design only — see README 'Not yet done')"]
-        TI[Licensed dark-web TI feed<br/>Flashpoint / Recorded Future / KELA / SpyCloud-style]
-        GH[Public GitHub/GitLab/Codeberg secret scanning]
-        PB[Paste sites, breach repositories]
-        RW[Ransomware leak-site trackers]
+    subgraph Collection["Collection"]
+        GH[GitHub public code search<br/>implemented: connectors/github-secret-scan.ts]
+        PB[Pastebin public paste search<br/>implemented: connectors/pastebin-scan.ts]
+        TI[Licensed dark-web TI feed<br/>not built — needs legal authorization first, see §4]
+        RW[Ransomware leak-site trackers<br/>not built]
     end
 
     subgraph Ingest["threatops-api (this service)"]
@@ -151,25 +151,44 @@ during MVP) calls `POST /findings/ingest` directly with a pre-classified
 into that one synchronous call. Splitting them out becomes worth it once
 ingest volume needs backpressure or multiple producers (§9).
 
-## 4. Collection strategy (why no crawlers)
+## 4. Collection strategy
 
-Production dark-web monitoring platforms buy coverage rather than crawl it
+**Clearnet: built.** `services/threatops-api/src/connectors/` has two real,
+fully-automated first-party connectors, both scheduled via
+`wrangler.toml`'s `[triggers] crons` (every 6 hours, no manual invocation):
+
+- `github-secret-scan.ts` — polls GitHub's public code search API, scoped
+  per monitored `github_org` asset, for six secret patterns; every hit is
+  re-confirmed against Basyrix's own regex before ingestion (GitHub's search
+  is fuzzy full-text, not a secret scanner).
+- `pastebin-scan.ts` — searches a keyword-indexed paste-dump API for each
+  correlatable monitored asset, fetches candidates from Pastebin's public
+  `/raw/<id>` endpoint, and requires **two-factor confirmation** (a secret
+  pattern match *and* independent asset correlation) before ingesting, since
+  paste search alone is an unscoped firehose.
+
+`connectors/registry.ts` is the extension point for more clearnet sources
+(security-blog RSS, Stack Overflow, GitLab/Codeberg) — one file + one
+registry entry, no changes needed elsewhere. See
+`services/threatops-api/README.md`'s "First-party connectors" section for
+the full detail and test coverage.
+
+**Dark web (Tor/Telegram/Discord): deliberately not built.** Production
+dark-web monitoring platforms buy this coverage rather than crawl it
 themselves — Tor marketplace/forum access requires sustained relationship
 and reputation building per venue, Telegram/Discord channel access requires
 manual infiltration and constant channel churn tracking, and getting this
-wrong risks both operational safety and legal exposure. This is why
-`secops/soc-monitor` already pulls URLhaus and ThreatFox as vetted feeds
-instead of re-implementing malware sample collection, and why this engine's
-`SOURCE_TYPES` (in `threat-intel.ts`) includes `licensed_ti_feed` as the
-intended default: a vendor (Flashpoint, Recorded Future, KELA, SpyCloud,
-Constella, DarkOwl and similar all offer this as an API) does the collection
-and normalization; `POST /findings/ingest` is where their webhook or polling
-adapter would land. The always-legal surface named in the spec — public
-GitHub/GitLab/Codeberg secret scanning, Stack Overflow, security blogs,
-paste sites — is a reasonable first-party connector target and does not
-carry the same operational risk; building one of those (GitHub secret-scan
-polling into `POST /findings/ingest` with `category: cloud_credential_leak`)
-is the natural first real connector.
+wrong risks both operational safety and legal exposure. Building it now,
+ahead of real legal authorization and dedicated collection infrastructure,
+isn't the right call. This is also why `secops/soc-monitor` already pulls
+URLhaus and ThreatFox as vetted feeds instead of re-implementing malware
+sample collection: this engine's `SOURCE_TYPES` (in `threat-intel.ts`)
+includes `licensed_ti_feed` as the intended default once that groundwork
+exists — a vendor (Flashpoint, Recorded Future, KELA, SpyCloud, Constella,
+DarkOwl and similar all offer this as an API) does the collection and
+normalization; `POST /findings/ingest` is where their webhook or polling
+adapter would land, same integration point the two clearnet connectors
+already use.
 
 ## 5. AI architecture
 
@@ -359,11 +378,14 @@ Fourteen views the spec names, and which read routes each would consume:
 ## 13. Roadmap
 
 - **MVP (this slice, done)**: DSL engine + 4 gated response workflows, asset
-  inventory, findings ingest with correlation + risk scoring, D1 persistence,
-  71 passing tests.
-- **Phase 2**: first real connector (GitHub public secret-scan polling →
-  `cloud_credential_leak`), `classifyFinding()` AI classifier wired ahead of
-  ingest, SOC Monitor bridge (once its ingest schema is verified).
+  inventory, findings ingest with correlation + risk scoring, two automated
+  clearnet connectors (GitHub, Pastebin) on a 6-hourly cron, D1 persistence,
+  87 passing tests.
+- **Phase 2**: `classifyFinding()` AI classifier wired ahead of ingest (to
+  replace connectors' current regex-only classification with the fuller
+  `AIAnalysis` the spec asks for), more clearnet connectors via the
+  `registry.ts` extension point (GitLab/Codeberg, Stack Overflow, security
+  blogs), SOC Monitor bridge (once its ingest schema is verified).
 - **Phase 3**: multi-tenant AuthN/RBAC (§8), Cloudflare Queue-backed ingest
   (§9 stage 2), dashboard read routes (§12 gaps).
 - **Phase 4 / Enterprise**: licensed dark-web TI vendor integration, search
@@ -375,13 +397,16 @@ Fourteen views the spec names, and which read routes each would consume:
 Matches this repo's existing convention (`services/README.md`): `vitest`
 against a hand-rolled `FakeD1` (extended in this service to cover `assets`
 and `findings` tables, not just `audit`), no `workerd`/miniflare process.
-71 tests: `engine.test.ts` (DSL compiler/gate/audit invariants, identical
+87 tests: `engine.test.ts` (DSL compiler/gate/audit invariants, identical
 suite to every other engine service, since `engine.ts` is a verbatim
 duplicate), `data.test.ts` (seeded content self-consistency, extended here
 with a MITRE-technique-present assertion), `threat-intel.test.ts`
 (`matchAssets`/`scoreRisk` unit coverage — monotonicity, recency decay,
-clamping, tier boundaries), `index.test.ts` (HTTP-level coverage of the
-asset/findings routes plus the shared `/runs` behavior).
+clamping, tier boundaries), `connectors.test.ts` (GitHub/Pastebin connector
+logic against a mocked `fetch` — pattern classification, redaction,
+two-factor correlation, no-op-without-credentials, best-effort per-query
+error isolation, registry behavior), `index.test.ts` (HTTP-level coverage of
+the asset/findings/connector routes plus the shared `/runs` behavior).
 
 ## 15. Observability
 

@@ -27,6 +27,7 @@ import {
   SEVERITY_TIERS,
   type AssetCriticality,
 } from "./threat-intel";
+import { CONNECTORS, runAllConnectors, runConnector } from "./connectors/registry";
 
 const WORKFLOWS = new Map<string, CompiledWorkflow>(
   WORKFLOW_DOCUMENTS.map((doc) => {
@@ -250,4 +251,39 @@ app.get("/risk-summary", async (c) => {
   return c.json(summary);
 });
 
-export default app;
+// ---- First-party clearnet connectors (see src/connectors/) ----
+
+app.get("/connectors", (c) => c.json(CONNECTORS.map((conn) => ({ id: conn.id, name: conn.name }))));
+
+app.post("/connectors/run", async (c) => {
+  const body = await c.req.json().catch(() => null);
+  if (!body || typeof body.tenant_id !== "string" || !body.tenant_id) {
+    return c.json({ detail: "tenant_id is required" }, 400);
+  }
+  const summaries = await runAllConnectors(c.env, body.tenant_id);
+  return c.json(summaries);
+});
+
+app.post("/connectors/:id/run", async (c) => {
+  const body = await c.req.json().catch(() => null);
+  if (!body || typeof body.tenant_id !== "string" || !body.tenant_id) {
+    return c.json({ detail: "tenant_id is required" }, 400);
+  }
+  const summary = await runConnector(c.req.param("id"), c.env, body.tenant_id);
+  return summary ? c.json(summary) : c.json({ detail: `no connector '${c.req.param("id")}'` }, 404);
+});
+
+export { app };
+
+/** Cron-triggered entry point (see wrangler.toml [triggers]) -- runs every registered connector for
+ * every tenant with at least one asset on file, fully automated, no manual invocation required. Each
+ * tenant's connector runs are fired via waitUntil so one slow tenant doesn't block another. */
+async function scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+  const assets = await listAssets(env.AUDIT_DB);
+  const tenantIds = [...new Set(assets.map((a) => a.tenant_id))];
+  for (const tenantId of tenantIds) {
+    ctx.waitUntil(runAllConnectors(env, tenantId).then(() => undefined));
+  }
+}
+
+export default { fetch: app.fetch, scheduled };

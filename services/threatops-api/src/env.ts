@@ -17,4 +17,12 @@ export interface Env {
   AZURE_FOUNDRY_ENDPOINT?: string;
   AZURE_FOUNDRY_API_KEY?: string;
   AZURE_FOUNDRY_API_VERSION?: string;
+
+  /** GitHub PAT with public `search` scope, used by connectors/github-secret-scan.ts.
+   * Connector is a documented no-op without it -- never fails the run, see that file. */
+  GITHUB_TOKEN?: string;
+  /** Keyword-searchable paste-dump index used by connectors/pastebin-scan.ts for discovery
+   * (Pastebin's own official scraping API needs a static whitelisted IP, incompatible with
+   * a Worker's dynamic outbound IPs -- see that file's doc comment). Defaults to psbdmp.ws. */
+  PASTEBIN_SEARCH_API_URL?: string;
 }

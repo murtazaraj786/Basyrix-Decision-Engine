@@ -21,7 +21,15 @@ BASYRIX_LLM_PROVIDER = "workers_ai"
 BASYRIX_LLM_MODEL = "@cf/meta/llama-3.1-8b-instruct-fast"
 BASYRIX_REASONER_MODE = "auto"
 
+# Runs every registered first-party connector (src/connectors/) for every tenant on
+# file, fully automated -- no manual trigger needed. Every 6 hours; tune once real
+# ingest volume and GitHub/paste-search rate limits are known.
+[triggers]
+crons = ["0 */6 * * *"]
+
 # Secrets (set via `wrangler secret put <NAME>`, not committed here):
 #   BASYRIX_LLM_BASE_URL, BASYRIX_LLM_API_KEY       — self_hosted provider
 #   AZURE_FOUNDRY_ENDPOINT, AZURE_FOUNDRY_API_KEY   — azure_foundry provider
 #   AZURE_FOUNDRY_API_VERSION                       — optional, defaults to 2024-05-01-preview
+#   GITHUB_TOKEN                                    — connectors/github-secret-scan.ts; PAT with public `search` scope
+#   PASTEBIN_SEARCH_API_URL                         — connectors/pastebin-scan.ts; optional, defaults to psbdmp.ws

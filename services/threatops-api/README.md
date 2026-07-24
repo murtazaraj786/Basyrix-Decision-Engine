@@ -86,6 +86,54 @@ Beyond the shared DSL routes, this service implements:
 (monotonicity, recency decay, clamping, tier boundaries); the ingest/asset
 HTTP routes are covered in `test/index.test.ts`.
 
+## First-party connectors (`src/connectors/`)
+
+Two real, legal, fully-automated clearnet connectors — feeding
+`ingestFinding()` directly, no manual searching:
+
+- **`github-secret-scan.ts`** — polls GitHub's public code search API,
+  scoped per monitored `github_org` asset, for six secret patterns (AWS
+  access keys, private key blocks, GitHub PATs, Slack tokens, Azure storage
+  connection strings, JWTs — `secret-patterns.ts`). GitHub's search is fuzzy
+  full-text, so every hit is re-checked against our own regex before it's
+  ever ingested.
+- **`pastebin-scan.ts`** — searches a keyword-searchable paste-dump index
+  (defaults to psbdmp.ws; overridable via `PASTEBIN_SEARCH_API_URL`) for each
+  correlatable monitored asset, fetches candidate pastes from Pastebin's
+  public `/raw/<id>` endpoint, and only ingests when a paste **both** matches
+  a secret pattern **and** independently correlates against the asset
+  inventory — two-factor confirmation, since paste search alone is an
+  unscoped firehose (unlike GitHub's `org:` filter). Pastebin's *official*
+  scraping API needs a paid, static-IP-whitelisted account, incompatible
+  with a Worker's dynamic outbound IPs — see the file's doc comment for why
+  this connector doesn't use it.
+- **`registry.ts`** — the extension point. Adding another clearnet source
+  (a security-blog RSS poller, Stack Overflow, GitLab/Codeberg) is one file
+  exporting a `run(env, tenantId)` shaped like the two above, plus one
+  registry entry.
+
+Every secret found is redacted (`redactSecret` — first/last 4 characters
+only) before it's ever persisted as `raw_excerpt`.
+
+**Routes**: `GET /connectors` (list), `POST /connectors/run` (run every
+connector for a tenant), `POST /connectors/:id/run` (run one). **Automated
+trigger**: `wrangler.toml`'s `[triggers] crons` fires every registered
+connector for every tenant on file every 6 hours via the exported
+`scheduled` handler in `index.ts` — no manual invocation required once
+`GITHUB_TOKEN` is set as a secret.
+
+**Deliberately not built**: Tor/Telegram/Discord collection. Real dark-web
+monitoring needs proper legal authorization and dedicated collection
+infrastructure (Tor egress, per-venue trust-building) that don't exist yet —
+see `spec/03-threatops-engine.md` §4. `SOURCE_TYPES` in `threat-intel.ts`
+already enumerates that surface so a future connector slots into the same
+registry once that groundwork is in place.
+
+`test/connectors.test.ts` covers both connectors against a mocked `fetch`
+(pattern classification, redaction, two-factor correlation, no-op-without-
+credentials behavior, best-effort per-query error isolation) plus the
+registry; `test/index.test.ts` covers the HTTP routes.
+
 ## API
 
 Same shared-DSL routes as every other engine service (`GET /health`,
@@ -99,15 +147,15 @@ Same shared-DSL routes as every other engine service (`GET /health`,
 Named explicitly, matching this repo's convention of saying what's designed
 but not built rather than letting a README imply more than exists:
 
-- **Dark-web/Telegram/Discord crawlers.** `src/threat-intel.ts`'s
-  `SOURCE_TYPES` enumerates the full surface (Tor forums/marketplaces/leak
-  sites, Telegram/Discord channels, paste sites, ransomware leak sites,
-  etc.), and `licensed_ti_feed` is documented as the intended collection
-  path — buying vetted dark-web coverage from a vendor (Flashpoint, Recorded
-  Future, KELA, SpyCloud and similar), the same pattern `secops/soc-monitor`
-  already uses for URLhaus/ThreatFox rather than re-implementing malware
-  collection. No crawler or vendor-feed adapter is implemented; findings are
-  ingested via `POST /findings/ingest`, which any such adapter would call.
+- **Dark-web/Telegram/Discord crawlers.** GitHub and Pastebin (the clearnet,
+  always-legal surface) are implemented — see "First-party connectors"
+  above. Tor/Telegram/Discord collection is not, and deliberately so until
+  real legal authorization and dedicated collection infrastructure exist;
+  `SOURCE_TYPES` in `threat-intel.ts` already enumerates that surface and
+  `licensed_ti_feed` documents the intended path once it's ready (buying
+  vetted dark-web coverage from a vendor — Flashpoint, Recorded Future, KELA,
+  SpyCloud and similar — the same pattern `secops/soc-monitor` already uses
+  for URLhaus/ThreatFox rather than re-implementing malware collection).
 - **AI classification is not called from this service.** `POST
   /findings/ingest` expects the `ai` field pre-populated. Wiring a live
   classifier (a `reason` node against `engine.ts`'s existing LLM-provider

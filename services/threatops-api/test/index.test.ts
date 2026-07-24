@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import app from "../src/index";
+import { app } from "../src/index";
 import { FakeD1 } from "./fake-d1";
 import type { Env } from "../src/env";
 
@@ -204,5 +204,30 @@ describe("findings routes", () => {
       TEST_ENV(db)
     );
     expect(res.status).toBe(400);
+  });
+});
+
+describe("connector routes", () => {
+  it("GET /connectors lists the registered connectors", async () => {
+    const db = new FakeD1();
+    const res = await app.request("/connectors", {}, TEST_ENV(db));
+    const body = await res.json();
+    expect(body.map((c: { id: string }) => c.id).sort()).toEqual(["github_secret_scan", "pastebin_scan"]);
+  });
+
+  it("POST /connectors/run requires tenant_id", async () => {
+    const db = new FakeD1();
+    const res = await app.request("/connectors/run", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }, TEST_ENV(db));
+    expect(res.status).toBe(400);
+  });
+
+  it("POST /connectors/:id/run 404s for an unknown connector", async () => {
+    const db = new FakeD1();
+    const res = await app.request(
+      "/connectors/not_a_real_connector/run",
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ tenant_id: "tenant-a" }) },
+      TEST_ENV(db)
+    );
+    expect(res.status).toBe(404);
   });
 });
