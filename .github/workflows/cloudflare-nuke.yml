@@ -1,0 +1,184 @@
+name: Nuke Cloudflare
+
+# Manual only. Renamed from nuke-cloudflare-resource.yml because GitHub's cached parse of that
+# file went stale after an earlier commit briefly had it push-triggered with a workflow_dispatch
+# GitHub stopped recognizing (dispatch calls failed with "Workflow does not have 'workflow_dispatch'
+# trigger" even though the file on disk clearly had one) -- a new path forces a fresh registration.
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "What to remove"
+        required: true
+        type: choice
+        options:
+          - list
+          - stale-basyrix
+          - pages
+          - worker
+          - d1
+          - all
+      name:
+        description: "Resource name for pages/worker/d1. Ignored for list, stale-basyrix, and all."
+        required: false
+        type: string
+
+jobs:
+  run:
+    name: Nuke ${{ inputs.target }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Preflight
+        env:
+          CF_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          if [ -z "${CF_API_TOKEN}" ]; then echo "Missing secret: CLOUDFLARE_API_TOKEN" >&2; exit 1; fi
+          if [ -z "${CF_ACCOUNT_ID}" ]; then echo "Missing secret: CLOUDFLARE_ACCOUNT_ID" >&2; exit 1; fi
+          verify=$(curl -sS "https://api.cloudflare.com/client/v4/user/tokens/verify" -H "Authorization: Bearer ${CF_API_TOKEN}")
+          echo "$verify"
+          if [ "$(printf '%s' "$verify" | jq -r '.success')" != "true" ]; then
+            echo "Token verification failed." >&2
+            exit 1
+          fi
+
+      - name: Run
+        env:
+          CF_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          TARGET: ${{ inputs.target }}
+          NAME: ${{ inputs.name }}
+        run: |
+          set -euo pipefail
+
+          api="https://api.cloudflare.com/client/v4/accounts/${CF_ACCOUNT_ID}"
+          auth=(-H "Authorization: Bearer ${CF_API_TOKEN}" -H "Content-Type: application/json")
+
+          cf_get() {
+            curl -fsS "$1" "${auth[@]}"
+          }
+
+          cf_delete() {
+            local url="$1"
+            local body http_code
+            body=$(curl -sS -o /tmp/cf_delete_body -w '%{http_code}' -X DELETE "$url" "${auth[@]}")
+            http_code="$body"
+            body=$(cat /tmp/cf_delete_body)
+            echo "-- DELETE $url -> HTTP ${http_code}"
+            if [[ ! "$http_code" =~ ^2 ]]; then
+              echo "$body" >&2
+              return 1
+            fi
+            if printf '%s' "$body" | jq -e 'has("success") and .success == false' >/dev/null 2>&1; then
+              echo "$body" >&2
+              return 1
+            fi
+          }
+
+          delete_pages() {
+            local project="$1"
+            [ -z "$project" ] && return 0
+            cf_delete "${api}/pages/projects/${project}"
+          }
+
+          delete_worker() {
+            local worker="$1"
+            [ -z "$worker" ] && return 0
+            cf_delete "${api}/workers/scripts/${worker}?force=true"
+          }
+
+          delete_d1() {
+            local db_name="$1"
+            [ -z "$db_name" ] && return 0
+            local db_id
+            db_id=$(cf_get "${api}/d1/database?name=${db_name}" | jq -r '.result[0].uuid // empty')
+            if [ -z "$db_id" ]; then
+              echo "-- no D1 database named $db_name"
+              return 0
+            fi
+            cf_delete "${api}/d1/database/${db_id}"
+          }
+
+          delete_pages_domain() {
+            local project="$1"
+            local host="$2"
+            cf_delete "${api}/pages/projects/${project}/domains/${host}" || true
+          }
+
+          list_all() {
+            echo "== Pages =="
+            cf_get "${api}/pages/projects" | jq -r '.result[]?.name // empty'
+            echo "== Workers =="
+            cf_get "${api}/workers/scripts" | jq -r '.result[]?.id // empty'
+            echo "== D1 =="
+            cf_get "${api}/d1/database" | jq -r '.result[]? | "\(.name) \(.uuid)"'
+          }
+
+          case "${TARGET}" in
+            list)
+              list_all
+              ;;
+
+            stale-basyrix)
+              echo "Removing stale long-name/shared Cloudflare resources only."
+              echo "Keeping short app Workers: auto, council, secops, deceng."
+              echo "Keeping Pages projects: home, atlas."
+              echo "Keeping API Workers: secops-api, council-api, automations-api, secops-portal."
+
+              for project in decision-engine basyrix-decision-engine basyrix-platform appv0 appv2; do
+                for host in auto.basyrix.com council.basyrix.com secops.basyrix.com deceng.basyrix.com; do
+                  delete_pages_domain "$project" "$host"
+                done
+                delete_pages "$project"
+              done
+
+              for worker in decision-engine basyrix-decision-engine basyrix-soc-monitor soc-monitor soc-monitor-api basyrix-soc-monitor-api appv0 appv2; do
+                delete_worker "$worker"
+              done
+              ;;
+
+            pages)
+              [ -z "${NAME}" ] && { echo "A Pages project name is required." >&2; exit 1; }
+              delete_pages "${NAME}"
+              ;;
+
+            worker)
+              [ -z "${NAME}" ] && { echo "A Worker name is required." >&2; exit 1; }
+              delete_worker "${NAME}"
+              ;;
+
+            d1)
+              [ -z "${NAME}" ] && { echo "A D1 database name is required." >&2; exit 1; }
+              delete_d1 "${NAME}"
+              ;;
+
+            all)
+              echo "WARNING: deleting every Pages project, Worker, and D1 database in this account."
+              for project in $(cf_get "${api}/pages/projects" | jq -r '.result[]?.name // empty'); do
+                delete_pages "$project"
+              done
+              for worker in $(cf_get "${api}/workers/scripts" | jq -r '.result[]?.id // empty'); do
+                delete_worker "$worker"
+              done
+              for db_id in $(cf_get "${api}/d1/database" | jq -r '.result[]?.uuid // empty'); do
+                cf_delete "${api}/d1/database/${db_id}"
+              done
+
+              echo "== Verifying nothing remains =="
+              remaining_pages=$(cf_get "${api}/pages/projects" | jq '.result | length')
+              remaining_workers=$(cf_get "${api}/workers/scripts" | jq '.result | length')
+              remaining_d1=$(cf_get "${api}/d1/database" | jq '.result | length')
+              echo "Remaining: pages=${remaining_pages} workers=${remaining_workers} d1=${remaining_d1}"
+              if [ "$remaining_pages" -ne 0 ] || [ "$remaining_workers" -ne 0 ] || [ "$remaining_d1" -ne 0 ]; then
+                echo "Verification failed: resources remain." >&2
+                exit 1
+              fi
+              echo "Verified: account is empty."
+              ;;
+
+            *)
+              echo "Unknown target: ${TARGET}" >&2
+              exit 1
+              ;;
+          esac
