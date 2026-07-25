@@ -109,9 +109,13 @@ async function requireSettingsManager(c: Context<{ Bindings: Env }>) {
 
 function rolesFromBody(value: unknown): string[] | null {
   if (value === undefined) return null;
-  const roles = Array.isArray(value) ? value : [value];
-  if (roles.length === 0 || roles.some((role) => !isAdminAssignableRole(role))) return null;
-  return [...new Set(roles)];
+  const values = Array.isArray(value) ? value : [value];
+  const roles: string[] = [];
+  for (const role of values) {
+    if (!isAdminAssignableRole(role)) return null;
+    roles.push(role);
+  }
+  return roles.length > 0 ? [...new Set(roles)] : null;
 }
 
 function isPlainSettings(value: unknown): value is Record<string, unknown> {
