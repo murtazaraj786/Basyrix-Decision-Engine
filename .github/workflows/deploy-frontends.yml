@@ -43,6 +43,7 @@ jobs:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: 4c06be3dd92e053ee2f9415862f8e6ee
           workingDirectory: frontends/${{ matrix.app }}
+          wranglerVersion: '4'
           command: deploy
       - name: Purge frontend HTML cache
         env:
