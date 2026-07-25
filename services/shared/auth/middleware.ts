@@ -13,7 +13,7 @@
  * now decides via requireSurfaceAccess() rather than a global switch.
  */
 import { verifySession, hashApiKey } from "./crypto";
-import { getSession, getApiKeyByHash } from "./store";
+import { getSession, getApiKeyByHash, getUserById } from "./store";
 
 export interface AuthContext {
   tenant_id: string;
@@ -69,7 +69,16 @@ export async function authenticate<E extends AuthEnv = AuthEnv>(c: MinimalContex
     if (!claims) return c.json({ detail: "session expired or invalid" }, 401);
     const session = await getSession(c.env.AUTH_DB, claims.sid);
     if (!session || session.revoked_at) return c.json({ detail: "session revoked" }, 401);
-    return { tenant_id: claims.tenant_id, roles: claims.roles, subject: claims.sub, correlation_id, kind: "session" };
+
+    // Sessions are revocable, but user access can also change after login. Re-check the user row
+    // every time so pending/disabled accounts and role changes take effect immediately.
+    const user = await getUserById(c.env.AUTH_DB, claims.sub);
+    if (!user) return c.json({ detail: "session user no longer exists" }, 401);
+    if (user.status !== "active") {
+      return c.json({ detail: user.status === "pending" ? "account pending admin approval" : "account disabled" }, 403);
+    }
+
+    return { tenant_id: user.tenant_id, roles: user.roles, subject: user.id, correlation_id, kind: "session" };
   }
 
   const apiKey = bearerOrApiKey(c);
