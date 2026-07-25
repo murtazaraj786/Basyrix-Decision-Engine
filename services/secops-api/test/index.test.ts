@@ -106,7 +106,7 @@ describe("SecOps API auth and tenant boundary", () => {
       },
       await TEST_ENV(db)
     );
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(401);
   });
 
   it("rejects cross-tenant trigger context before a workflow can run", async () => {
