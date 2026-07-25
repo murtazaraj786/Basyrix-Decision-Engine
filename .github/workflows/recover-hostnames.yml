@@ -1,14 +1,7 @@
 name: Recover App Hostnames
 
 on:
-  push:
-    branches:
-      - main
-    paths:
-      - .github/workflows/recover-hostnames.yml
   workflow_dispatch: {}
-  schedule:
-    - cron: "*/5 * * * *"
 
 permissions:
   contents: write
@@ -31,11 +24,6 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-
-          if [ "${GITHUB_EVENT_NAME}" = "schedule" ] && [ "$(date -u +%F)" != "2026-07-25" ]; then
-            echo "The incident recovery schedule has expired; no action taken."
-            exit 0
-          fi
 
           api="https://api.cloudflare.com/client/v4"
           auth=(-H "Authorization: Bearer ${CF_API_TOKEN}" -H "Content-Type: application/json")
