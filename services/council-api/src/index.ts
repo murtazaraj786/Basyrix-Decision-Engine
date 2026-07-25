@@ -13,9 +13,10 @@ import {
 } from "./workspace";
 import { POLICIES, DEFAULT_MEMBERS, DEFAULT_CHAIRMAN } from "./data";
 import type { Env } from "./env";
-import { authenticate, requireSurfaceAccess } from "../../shared/auth";
+import { authenticate, requireSurfaceAccess, tenantFilter } from "../../shared/auth";
+import type { AuthContext } from "../../shared/auth";
 
-const app = new Hono<{ Bindings: Env }>();
+const app = new Hono<{ Bindings: Env; Variables: { auth: AuthContext } }>();
 
 /**
  * Lets a caller bring its own API key(s) for a single request instead of relying on this
@@ -46,6 +47,7 @@ app.use("*", async (c, next) => {
   const need = c.req.method === "GET" ? "read" : "write";
   const accessError = requireSurfaceAccess(c, auth, "council", need);
   if (accessError) return accessError;
+  c.set("auth", auth);
   await next();
 });
 
@@ -66,7 +68,7 @@ app.post("/council/deliberate", async (c) => {
   };
   try {
     const record = await runCouncil(options);
-    await writeSession(c.env.COUNCIL_DB, record);
+    await writeSession(c.env.COUNCIL_DB, record, c.get("auth").tenant_id);
     return c.json(record);
   } catch (error) {
     if (error instanceof CouncilError) return c.json({ detail: error.message }, 422);
@@ -75,13 +77,13 @@ app.post("/council/deliberate", async (c) => {
 });
 
 app.get("/council/sessions/:id", async (c) => {
-  const record = await getSession(c.env.COUNCIL_DB, c.req.param("id"));
+  const record = await getSession(c.env.COUNCIL_DB, c.req.param("id"), tenantFilter(c.get("auth")));
   return record ? c.json(record) : c.json({ detail: `no session '${c.req.param("id")}'` }, 404);
 });
 
 // The shared group chat -- every model sees the whole transcript and can react to what other
 // models said, unlike /council/deliberate's governed respond/rank/synthesize/verify pipeline.
-app.get("/council/chat", async (c) => c.json(await getOrCreateMainChatThread(c.env.COUNCIL_DB)));
+app.get("/council/chat", async (c) => c.json(await getOrCreateMainChatThread(c.env.COUNCIL_DB, c.get("auth").tenant_id)));
 
 app.post("/council/chat", async (c) => {
   const body = await c.req.json();
@@ -89,12 +91,12 @@ app.post("/council/chat", async (c) => {
     return c.json({ detail: "message is required" }, 400);
   }
   try {
-    await getOrCreateMainChatThread(c.env.COUNCIL_DB); // create the thread on first use
-    const thread = await postChatMessage(c.env.COUNCIL_DB, "main", {
+    const mainThread = await getOrCreateMainChatThread(c.env.COUNCIL_DB, c.get("auth").tenant_id); // create the tenant thread on first use
+    const thread = await postChatMessage(c.env.COUNCIL_DB, mainThread.thread_id, {
       message: body.message,
       members: Array.isArray(body.members) && body.members.length > 0 ? body.members : DEFAULT_MEMBERS,
       env: withApiKeyOverrides(c.env, body.api_keys),
-    });
+    }, c.get("auth").tenant_id);
     return c.json(thread);
   } catch (error) {
     if (error instanceof ChatError) return c.json({ detail: error.message }, 422);
@@ -107,7 +109,7 @@ app.post("/workspaces", async (c) => {
   if (typeof body.name !== "string" || !body.name.trim()) {
     return c.json({ detail: "name is required" }, 400);
   }
-  const ws = await createWorkspace(c.env.COUNCIL_DB, { name: body.name, participants: body.participants ?? [] });
+  const ws = await createWorkspace(c.env.COUNCIL_DB, { name: body.name, participants: body.participants ?? [] }, c.get("auth").tenant_id);
   return c.json(ws);
 });
 
@@ -115,12 +117,12 @@ app.post("/workspaces", async (c) => {
 // in with no prior coordination (create-if-missing), rather than every browser/session getting
 // its own private, disconnected workspace.
 app.get("/workspaces/main", async (c) => {
-  const ws = await getOrCreateMainWorkspace(c.env.COUNCIL_DB);
+  const ws = await getOrCreateMainWorkspace(c.env.COUNCIL_DB, c.get("auth").tenant_id);
   return c.json(ws);
 });
 
 app.get("/workspaces/:id", async (c) => {
-  const ws = await getWorkspace(c.env.COUNCIL_DB, c.req.param("id"));
+  const ws = await getWorkspace(c.env.COUNCIL_DB, c.req.param("id"), tenantFilter(c.get("auth")));
   return ws ? c.json(ws) : c.json({ detail: `no workspace '${c.req.param("id")}'` }, 404);
 });
 
@@ -131,7 +133,7 @@ app.post("/workspaces/:id/context", async (c) => {
       type: body.type ?? "note",
       content: body.content,
       added_by: body.added_by,
-    });
+    }, tenantFilter(c.get("auth")));
     return c.json(ws);
   } catch (error) {
     if (error instanceof WorkspaceError) return c.json({ detail: error.message }, 404);
@@ -142,7 +144,7 @@ app.post("/workspaces/:id/context", async (c) => {
 app.post("/workspaces/:id/tasks", async (c) => {
   const body = await c.req.json();
   try {
-    const ws = await addTask(c.env.COUNCIL_DB, c.req.param("id"), { title: body.title, assigned_to: body.assigned_to });
+    const ws = await addTask(c.env.COUNCIL_DB, c.req.param("id"), { title: body.title, assigned_to: body.assigned_to }, tenantFilter(c.get("auth")));
     return c.json(ws);
   } catch (error) {
     if (error instanceof WorkspaceError) return c.json({ detail: error.message }, 404);
@@ -156,7 +158,7 @@ app.patch("/workspaces/:id/tasks/:taskId", async (c) => {
     const ws = await updateTask(c.env.COUNCIL_DB, c.req.param("id"), c.req.param("taskId"), {
       status: body.status,
       assigned_to: body.assigned_to,
-    });
+    }, tenantFilter(c.get("auth")));
     return c.json(ws);
   } catch (error) {
     if (error instanceof WorkspaceError) return c.json({ detail: error.message }, 404);
@@ -175,7 +177,7 @@ app.post("/workspaces/:id/decompose", async (c) => {
       members: Array.isArray(body.members) && body.members.length > 0 ? body.members : DEFAULT_MEMBERS,
       chairman: body.chairman ?? DEFAULT_CHAIRMAN,
       env: withApiKeyOverrides(c.env, body.api_keys),
-    });
+    }, tenantFilter(c.get("auth")));
     return c.json(result);
   } catch (error) {
     if (error instanceof WorkspaceError) return c.json({ detail: error.message }, 404);
