@@ -202,7 +202,7 @@ function toDashboardEvent(row: DashboardEventRow): DashboardEvent {
   };
 }
 
-export async function upsertDashboardEvent(db: D1Database, input: DashboardEvent, tenantId = input.tenant_id ?? input.customer_id ?? "system"): Promise<boolean> {
+export async function upsertDashboardEvent(db: D1Database, input: DashboardEvent, tenantId = input.tenant_id ?? "system"): Promise<boolean> {
   await ensureSchema(db);
   const existing = await db.prepare("SELECT event_id FROM dashboard_events WHERE event_id = ? AND tenant_id = ?").bind(input.event_id, tenantId).first<{ event_id: string }>();
   await db
