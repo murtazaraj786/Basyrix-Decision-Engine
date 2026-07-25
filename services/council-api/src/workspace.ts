@@ -41,38 +41,50 @@ export interface Workspace {
 }
 
 const SCHEMA = `CREATE TABLE IF NOT EXISTS workspaces (
-  workspace_id TEXT PRIMARY KEY, ts TEXT NOT NULL, updated_at TEXT NOT NULL, data TEXT NOT NULL)`;
+  workspace_id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL DEFAULT 'system', ts TEXT NOT NULL, updated_at TEXT NOT NULL, data TEXT NOT NULL)`;
 
 let schemaReady = false;
 async function ensureSchema(db: D1Database): Promise<void> {
   if (schemaReady) return;
   await db.prepare(SCHEMA).run();
+  try {
+    await db.prepare("ALTER TABLE workspaces ADD COLUMN tenant_id TEXT NOT NULL DEFAULT 'system'").run();
+  } catch {
+    // Existing D1 tables may already have the column; SQLite has no ADD COLUMN IF NOT EXISTS.
+  }
   schemaReady = true;
 }
 
-async function loadRaw(db: D1Database, workspaceId: string): Promise<Workspace | null> {
+async function loadRaw(db: D1Database, workspaceId: string, tenantId: string | null = "system"): Promise<Workspace | null> {
   await ensureSchema(db);
-  const row = await db.prepare("SELECT * FROM workspaces WHERE workspace_id = ?").bind(workspaceId).first<{ data: string }>();
+  const row = tenantId === null
+    ? await db.prepare("SELECT * FROM workspaces WHERE workspace_id = ?").bind(workspaceId).first<{ data: string }>()
+    : await db.prepare("SELECT * FROM workspaces WHERE workspace_id = ? AND tenant_id = ?").bind(workspaceId, tenantId).first<{ data: string }>();
   return row ? (JSON.parse(row.data) as Workspace) : null;
 }
 
-async function persist(db: D1Database, ws: Workspace): Promise<void> {
+async function persist(db: D1Database, ws: Workspace, tenantId: string | null = "system"): Promise<void> {
   ws.updated_at = new Date().toISOString();
+  if (tenantId === null) {
+    await db.prepare("UPDATE workspaces SET data = ?, updated_at = ? WHERE workspace_id = ?").bind(JSON.stringify(ws), ws.updated_at, ws.workspace_id).run();
+    return;
+  }
   await db
-    .prepare("UPDATE workspaces SET data = ?, updated_at = ? WHERE workspace_id = ?")
-    .bind(JSON.stringify(ws), ws.updated_at, ws.workspace_id)
+    .prepare("UPDATE workspaces SET data = ?, updated_at = ? WHERE workspace_id = ? AND tenant_id = ?")
+    .bind(JSON.stringify(ws), ws.updated_at, ws.workspace_id, tenantId)
     .run();
 }
 
-async function requireWorkspace(db: D1Database, workspaceId: string): Promise<Workspace> {
-  const ws = await loadRaw(db, workspaceId);
+async function requireWorkspace(db: D1Database, workspaceId: string, tenantId: string | null = "system"): Promise<Workspace> {
+  const ws = await loadRaw(db, workspaceId, tenantId);
   if (!ws) throw new WorkspaceError(`no workspace '${workspaceId}'`);
   return ws;
 }
 
 export async function createWorkspace(
   db: D1Database,
-  input: { name: string; participants: string[] }
+  input: { name: string; participants: string[] },
+  tenantId = "system"
 ): Promise<Workspace> {
   await ensureSchema(db);
   const now = new Date().toISOString();
@@ -86,27 +98,32 @@ export async function createWorkspace(
     updated_at: now,
   };
   await db
-    .prepare("INSERT INTO workspaces (workspace_id, ts, updated_at, data) VALUES (?, ?, ?, ?)")
-    .bind(ws.workspace_id, now, now, JSON.stringify(ws))
+    .prepare("INSERT INTO workspaces (workspace_id, tenant_id, ts, updated_at, data) VALUES (?, ?, ?, ?, ?)")
+    .bind(ws.workspace_id, tenantId, now, now, JSON.stringify(ws))
     .run();
   return ws;
 }
 
-export async function getWorkspace(db: D1Database, workspaceId: string): Promise<Workspace | null> {
-  return loadRaw(db, workspaceId);
+export async function getWorkspace(db: D1Database, workspaceId: string, tenantId: string | null = "system"): Promise<Workspace | null> {
+  return loadRaw(db, workspaceId, tenantId);
 }
 
 /** The one shared workspace every caller collaborates in by default — a well-known id instead of a random
  * UUID, so anyone hitting GET /workspaces/main lands in the same place with no out-of-band coordination. */
 export const MAIN_WORKSPACE_ID = "main";
 
-export async function getOrCreateMainWorkspace(db: D1Database): Promise<Workspace> {
-  const existing = await loadRaw(db, MAIN_WORKSPACE_ID);
+export function mainWorkspaceId(tenantId: string): string {
+  return `${MAIN_WORKSPACE_ID}:${tenantId}`;
+}
+
+export async function getOrCreateMainWorkspace(db: D1Database, tenantId = "system"): Promise<Workspace> {
+  const id = mainWorkspaceId(tenantId);
+  const existing = await loadRaw(db, id, tenantId);
   if (existing) return existing;
   await ensureSchema(db);
   const now = new Date().toISOString();
   const ws: Workspace = {
-    workspace_id: MAIN_WORKSPACE_ID,
+    workspace_id: id,
     name: "Basyrix Council — Shared Workspace",
     participants: [],
     context: [],
@@ -118,32 +135,34 @@ export async function getOrCreateMainWorkspace(db: D1Database): Promise<Workspac
   // loser's insert is a no-op rather than a primary-key error, and the re-fetch below returns
   // whichever row actually won.
   await db
-    .prepare("INSERT OR IGNORE INTO workspaces (workspace_id, ts, updated_at, data) VALUES (?, ?, ?, ?)")
-    .bind(ws.workspace_id, now, now, JSON.stringify(ws))
+    .prepare("INSERT OR IGNORE INTO workspaces (workspace_id, tenant_id, ts, updated_at, data) VALUES (?, ?, ?, ?, ?)")
+    .bind(ws.workspace_id, tenantId, now, now, JSON.stringify(ws))
     .run();
-  return (await loadRaw(db, MAIN_WORKSPACE_ID))!;
+  return (await loadRaw(db, id, tenantId))!;
 }
 
 export async function addContext(
   db: D1Database,
   workspaceId: string,
-  input: { type: ContextEntryType; content: string; added_by: string }
+  input: { type: ContextEntryType; content: string; added_by: string },
+  tenantId: string | null = "system"
 ): Promise<Workspace> {
-  const ws = await requireWorkspace(db, workspaceId);
+  const ws = await requireWorkspace(db, workspaceId, tenantId);
   ws.context.push({ id: crypto.randomUUID(), created_at: new Date().toISOString(), ...input });
-  await persist(db, ws);
+  await persist(db, ws, tenantId);
   return ws;
 }
 
 export async function addTask(
   db: D1Database,
   workspaceId: string,
-  input: { title: string; assigned_to?: string }
+  input: { title: string; assigned_to?: string },
+  tenantId: string | null = "system"
 ): Promise<Workspace> {
-  const ws = await requireWorkspace(db, workspaceId);
+  const ws = await requireWorkspace(db, workspaceId, tenantId);
   const now = new Date().toISOString();
   ws.tasks.push({ id: crypto.randomUUID(), title: input.title, assigned_to: input.assigned_to, status: "pending", created_at: now, updated_at: now });
-  await persist(db, ws);
+  await persist(db, ws, tenantId);
   return ws;
 }
 
@@ -151,15 +170,16 @@ export async function updateTask(
   db: D1Database,
   workspaceId: string,
   taskId: string,
-  patch: { status?: TaskStatus; assigned_to?: string }
+  patch: { status?: TaskStatus; assigned_to?: string },
+  tenantId: string | null = "system"
 ): Promise<Workspace> {
-  const ws = await requireWorkspace(db, workspaceId);
+  const ws = await requireWorkspace(db, workspaceId, tenantId);
   const task = ws.tasks.find((t) => t.id === taskId);
   if (!task) throw new WorkspaceError(`workspace '${workspaceId}' has no task '${taskId}'`);
   if (patch.status !== undefined) task.status = patch.status;
   if (patch.assigned_to !== undefined) task.assigned_to = patch.assigned_to;
   task.updated_at = new Date().toISOString();
-  await persist(db, ws);
+  await persist(db, ws, tenantId);
   return ws;
 }
 
@@ -179,9 +199,10 @@ function splitIntoTasks(text: string): string[] {
 export async function decomposeGoal(
   db: D1Database,
   workspaceId: string,
-  options: { goal: string; members: CouncilMember[]; chairman: CouncilMember; env: Env }
+  options: { goal: string; members: CouncilMember[]; chairman: CouncilMember; env: Env },
+  tenantId: string | null = "system"
 ): Promise<{ workspace: Workspace; session: DeliberationRecord }> {
-  await requireWorkspace(db, workspaceId); // fail fast before spending a deliberation on a dead workspace
+  await requireWorkspace(db, workspaceId, tenantId); // fail fast before spending a deliberation on a dead workspace
   const record = await runCouncil({
     members: options.members,
     chairman: options.chairman,
@@ -189,11 +210,11 @@ export async function decomposeGoal(
     policies: {},
     env: options.env,
   });
-  await writeSession(db, record);
-  await addContext(db, workspaceId, { type: "council_session", content: record.session_id, added_by: "council" });
-  let workspace = await requireWorkspace(db, workspaceId);
+  await writeSession(db, record, tenantId ?? "system");
+  await addContext(db, workspaceId, { type: "council_session", content: record.session_id, added_by: "council" }, tenantId);
+  let workspace = await requireWorkspace(db, workspaceId, tenantId);
   for (const title of splitIntoTasks(record.synthesis.final_answer)) {
-    workspace = await addTask(db, workspaceId, { title });
+    workspace = await addTask(db, workspaceId, { title }, tenantId);
   }
   return { workspace, session: record };
 }
