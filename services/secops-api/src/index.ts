@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import type { Context } from "hono";
 import {
   CompileError,
   RunError,
@@ -13,7 +14,8 @@ import {
 } from "./engine";
 import { CONTROLS, DEFAULT_SYSTEM_PROMPT, POLICIES, REASONERS, WORKFLOW_DOCUMENTS } from "./data";
 import type { Env } from "./env";
-import { authenticate, enforceTenant, requireRole } from "../../shared/auth";
+import { authenticate, enforceTenant, requireSurfaceAccess } from "../../shared/auth";
+import type { AuthContext } from "../../shared/auth";
 import { buildSocMonitorWorkflowResult, pushToSocMonitor } from "./soc-monitor-bridge";
 import { buildEscalationQuery, requestCouncilEscalation } from "./council-bridge";
 
@@ -26,6 +28,15 @@ const WORKFLOWS = new Map<string, CompiledWorkflow>(
 
 const app = new Hono<{ Bindings: Env }>();
 
+type AccessNeed = "read" | "write";
+
+async function requireSecOpsAccess(c: Context<{ Bindings: Env }>, need: AccessNeed): Promise<AuthContext | Response> {
+  const auth = await authenticate(c);
+  if (auth instanceof Response) return auth;
+  const accessError = requireSurfaceAccess(c, auth, "secops", need);
+  return accessError ?? auth;
+}
+
 function recordHasTenant(record: AuditRecord, tenantId: string): boolean {
   const auth = record.log_fields.auth;
   const context = record.log_fields.context;
@@ -37,6 +48,9 @@ function recordHasTenant(record: AuditRecord, tenantId: string): boolean {
 app.get("/health", (c) => c.json({ service: "secops-api", status: "ok" }));
 
 app.post("/workflows/compile", async (c) => {
+  const auth = await requireSecOpsAccess(c, "read");
+  if (auth instanceof Response) return auth;
+
   let document: unknown;
   try {
     document = await c.req.json();
@@ -52,21 +66,35 @@ app.post("/workflows/compile", async (c) => {
   }
 });
 
-app.get("/workflows", (c) => c.json([...WORKFLOWS.values()]));
+app.get("/workflows", async (c) => {
+  const auth = await requireSecOpsAccess(c, "read");
+  if (auth instanceof Response) return auth;
+  return c.json([...WORKFLOWS.values()]);
+});
 
-app.get("/workflows/:id", (c) => {
+app.get("/workflows/:id", async (c) => {
+  const auth = await requireSecOpsAccess(c, "read");
+  if (auth instanceof Response) return auth;
   const workflow = WORKFLOWS.get(c.req.param("id"));
   return workflow ? c.json(workflow) : c.json({ detail: `no workflow '${c.req.param("id")}'` }, 404);
 });
 
-app.get("/policies", (c) => c.json(Object.values(POLICIES)));
+app.get("/policies", async (c) => {
+  const auth = await requireSecOpsAccess(c, "read");
+  if (auth instanceof Response) return auth;
+  return c.json(Object.values(POLICIES));
+});
 
-app.get("/policies/:id", (c) => {
+app.get("/policies/:id", async (c) => {
+  const auth = await requireSecOpsAccess(c, "read");
+  if (auth instanceof Response) return auth;
   const policy = POLICIES[c.req.param("id")];
   return policy ? c.json(policy) : c.json({ detail: `no policy '${c.req.param("id")}'` }, 404);
 });
 
-app.get("/reasoners", (c) => {
+app.get("/reasoners", async (c) => {
+  const auth = await requireSecOpsAccess(c, "read");
+  if (auth instanceof Response) return auth;
   return c.json(
     Object.values(REASONERS).map((config) => ({
       ...config,
@@ -76,7 +104,9 @@ app.get("/reasoners", (c) => {
   );
 });
 
-app.get("/reasoners/:ref", (c) => {
+app.get("/reasoners/:ref", async (c) => {
+  const auth = await requireSecOpsAccess(c, "read");
+  if (auth instanceof Response) return auth;
   const ref = c.req.param("ref");
   const config = REASONERS[ref] ?? { policy_ref: ref, system_prompt: DEFAULT_SYSTEM_PROMPT, max_tokens: 2048 };
   return c.json({
@@ -87,10 +117,8 @@ app.get("/reasoners/:ref", (c) => {
 });
 
 app.post("/decisions", async (c) => {
-  const auth = await authenticate(c);
+  const auth = await requireSecOpsAccess(c, "write");
   if (auth instanceof Response) return auth;
-  const roleError = requireRole(c, auth, ["admin", "analyst"]);
-  if (roleError) return roleError;
 
   const body = await c.req.json();
   if (!body.policy_ref || typeof body.context !== "object" || body.context === null) {
@@ -112,10 +140,8 @@ app.post("/decisions", async (c) => {
 });
 
 app.post("/runs", async (c) => {
-  const auth = await authenticate(c);
+  const auth = await requireSecOpsAccess(c, "write");
   if (auth instanceof Response) return auth;
-  const roleError = requireRole(c, auth, ["admin", "analyst"]);
-  if (roleError) return roleError;
 
   const body = await c.req.json();
   if ((body.workflow_id === undefined) === (body.workflow === undefined)) {
@@ -180,7 +206,7 @@ app.post("/runs", async (c) => {
 });
 
 app.get("/audit", async (c) => {
-  const auth = await authenticate(c);
+  const auth = await requireSecOpsAccess(c, "read");
   if (auth instanceof Response) return auth;
   const records = await listAudit(c.env.AUDIT_DB, {
     workflow_id: c.req.query("workflow_id"),
@@ -190,14 +216,14 @@ app.get("/audit", async (c) => {
 });
 
 app.get("/compliance", async (c) => {
-  const auth = await authenticate(c);
+  const auth = await requireSecOpsAccess(c, "read");
   if (auth instanceof Response) return auth;
   const report = await Promise.all(Object.values(CONTROLS).map((control) => controlStatus(c.env.AUDIT_DB, control)));
   return c.json({ tenant_id: auth.tenant_id, controls: report });
 });
 
 app.get("/compliance/:id", async (c) => {
-  const auth = await authenticate(c);
+  const auth = await requireSecOpsAccess(c, "read");
   if (auth instanceof Response) return auth;
   const control = CONTROLS[c.req.param("id")];
   if (!control) return c.json({ detail: `no control '${c.req.param("id")}'` }, 404);
