@@ -8,6 +8,14 @@ binding = "COUNCIL_DB"
 database_name = "council"
 database_id = "dcc63b38-3f88-4fee-960a-35ab4b210c62"
 
+# Shared identity store (services/shared/auth) -- read-only from here. auth-api owns writes
+# (signup/login/logout/key issuance); this binding lets this Worker verify session cookies
+# and API keys locally, including session revocation checks, without a network hop.
+[[d1_databases]]
+binding = "AUTH_DB"
+database_name = "auth"
+database_id = "5c1204c5-999b-4f07-946c-b0ce2015d439"
+
 [ai]
 binding = "AI"
 
@@ -20,6 +28,7 @@ BASYRIX_REASONER_MODE = "auto"
 #   BASYRIX_LLM_BASE_URL, BASYRIX_LLM_API_KEY       — self_hosted provider
 #   AZURE_FOUNDRY_ENDPOINT, AZURE_FOUNDRY_API_KEY   — azure_foundry provider
 #   AZURE_FOUNDRY_API_VERSION                       — optional, defaults to 2024-05-01-preview
+#   JWT_SIGNING_SECRET                              — must match auth-api's exactly, or sessions issued by auth-api won't verify here
 #   OPENROUTER_API_KEY                              — openrouter provider (lets a council mix models
 #                                                      across vendors in one deliberation)
 #   ANTHROPIC_API_KEY                               — anthropic provider (native Messages API)
