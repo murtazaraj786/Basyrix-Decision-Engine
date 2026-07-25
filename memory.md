@@ -55,10 +55,12 @@ Phase 4 frontend gating and Atlas Worker conversion are complete and CI-verified
 - `frontends/shared/frontend.js` now resolves `/auth/me` through the `AUTH_API` service binding before serving product page shells and checks the shared `canAccess(..., surface, "read")` permission matrix. API routes still pass through to the backend services unchanged so Phase 2 remains the authoritative write/API gate.
 - Auto, Council, SecOps, Decision Engine, and Atlas each declare their required surface. Unauthorized page-shell requests redirect to `app/access-denied.html` with code/surface/redirect context.
 - `frontends/atlas` now wraps the SOC Response Atlas static build in a Cloudflare Worker with an `AUTH_API` binding and `atlas.basyrix.com/*` route; `soc-response-atlas` remains the static Astro source and build output provider.
-- `.github/workflows/ci.yml` now runs `wrangler deploy --dry-run` for all five frontend Workers, building Atlas assets first for the Atlas matrix entry. `.github/workflows/deploy-frontends.yml` now deploys Atlas alongside Auto/Council/SecOps/Decision Engine and triggers when `soc-response-atlas/**` changes.
-- PR #9 passed the expanded 17-job CI matrix before merge, including backend services, app frontends, SOC Response Atlas build/typecheck, and all five frontend Worker dry-runs. It was squash-merged to `main` as `61bf3da5debcd28ee5dc2cac42cc1695d83635d1`.
+- `.github/workflows/ci.yml` now runs `wrangler@4 deploy --dry-run` for all five frontend Workers, building Atlas assets first for the Atlas matrix entry. `.github/workflows/deploy-frontends.yml` now deploys Atlas alongside Auto/Council/SecOps/Decision Engine using Wrangler v4 and triggers when `soc-response-atlas/**` changes.
+- Cloudflare Workers Assets must run the Worker before static assets for page-level auth to work. All five frontend `wrangler.toml` files use `run_worker_first = true`; the earlier selective array form did not reliably gate exact static matches such as `/`, `/automation`, and `/council` in production.
+- `frontends/shared/frontend.js` serves canonical asset paths after auth (`/index.html` -> `/`, `*.html` -> extensionless) to avoid Cloudflare asset canonicalization creating 307 loops after an allowed page request.
+- PR #9 passed the expanded 17-job CI matrix before merge, including backend services, app frontends, SOC Response Atlas build/typecheck, and all five frontend Worker dry-runs. It was squash-merged to `main` as `61bf3da5debcd28ee5dc2cac42cc1695d83635d1`. Follow-up live fixes landed on `main` after cache permissions were added: boolean Worker-first asset routing, Wrangler v4 deploy/dry-run pinning, canonical page asset serving, and targeted HTML cache purge in the frontend deploy workflow.
 
-Remaining auth follow-ups: live role-matrix smoke tests with customer/demo/atlas/soc accounts after frontend deployment, an invite/admin-promotion flow, MFA/passkeys, password reset, email verification, account recovery, and cleanup of any stale "Immediate next actions" text that still mentions the retired `AUTH_REQUIRED` flag.
+Live auth verification after Phase 4 deployment is complete: a disposable `soc` account is blocked from Auto, Council, SecOps, and Decision Engine roots/aliases with 302 redirects to `access-denied.html?code=403`, while the same `soc` account can load Atlas. A disposable `demo` account can load all five read surfaces with final HTTP 200 and no redirect loops. Remaining auth follow-ups: invite/admin-promotion flow, MFA/passkeys, password reset, email verification, account recovery, profile/customer-permission UI, and broader customer/demo/atlas regression coverage.
 
 
 ## MVP 1 operating model
@@ -1072,18 +1074,7 @@ custom authentication foundation using Cloudflare Workers + D1 only:
 - `JWT_SIGNING_SECRET` is generated and distributed through CI; it was not
   committed or exposed.
 
-Authentication is not yet a complete authorization system:
-
-- `AUTH_REQUIRED` remains false until the production login flow and every
-  downstream dependency are fully verified; do not turn it on as a blind
-  flag-day cutover.
-- `council-api`, `automations-api`, and `secops-portal` are not yet wired to the
-  shared auth module.
-- Profiles, invitations, tenant membership, roles, fine-grained customer/admin
-  permissions, password reset, email verification, session management UI,
-  MFA/passkeys, audit events and account recovery remain open.
-- The Cloudflare Access application/policy still requires the documented
-  dashboard configuration before that admin login path can be relied on.
+Authorization status correction: the older staged-`AUTH_REQUIRED` rollout plan is obsolete. Phases 1-4 now enforce least-privilege guest auth, backend route RBAC, tenant-scoped D1 reads/writes, and frontend page gates. `council-api`, `automations-api`, `secops-portal`, and the five frontend Workers are wired to the shared auth module. Profiles, invitations, tenant membership management, fine-grained customer/admin permissions, password reset, email verification, session management UI, MFA/passkeys, audit events and account recovery remain open. The optional Cloudflare Access admin-login path still requires the documented dashboard policy before relying on it.
 
 ### Cinematic public marketing site is live
 
@@ -1178,24 +1169,18 @@ will) and access-level selection on the signup form.
 Verified live after deploy, then test accounts were deleted — the `auth` D1 is
 back to **0 users, so the next real signup still gets the admin bootstrap**.
 
-Phases 2–4 still open: per-route enforcement across all four backend services
-(council-api, automations-api and secops-portal still have **zero** auth
-wiring), real per-tenant data isolation (no service's D1 tables have a
-`tenant_id` column yet — secops-api's audit "isolation" is a post-query
-in-memory filter and `controlStatus` isn't filtered at all, a real
-cross-tenant leak), and the Atlas Worker conversion + frontend gating.
+Phases 2–4 are no longer open. They are complete on `main`, CI-verified, deployed, and live-smoke-tested: route RBAC, tenant-scoped D1 isolation, Atlas Worker conversion, and frontend page gates are all active. The remaining work is product-account lifecycle and admin/customer-permission UX, not the core auth/RBAC enforcement path.
 
 ### Immediate next actions
 
 1. Rotate/revoke the Cloudflare API token that was pasted into chat. Never put
    that token or a replacement value in Git, docs, logs or prompts.
-2. Inspect and merge/reconcile PR #7 so the production marketing source of
-   truth is on `main` and its deploy target is unambiguous.
-3. Design profiles, tenant membership, roles and customer/admin permissions
-   before adding UI-only role checks. Authorization must be enforced in each
-   backend and D1 query, not only hidden in the frontend.
-4. Wire the shared auth module into Council, Automations and SecOps Portal;
-   add tenant scoping and authorization tests; then enable `AUTH_REQUIRED`
-   through a staged, verified rollout.
+2. Reconcile the production marketing deploy target with repo workflows so the
+   live `basyrix.com` source of truth is unambiguous.
+3. Build profiles, tenant membership, invitations, admin/customer permission
+   management, password reset, email verification, session UI, MFA/passkeys,
+   and account recovery.
+4. Add broader role-matrix regression tests for customer/demo/atlas/soc and
+   admin promotion/invitation flows as those features land.
 5. Raise the password-hash work factor when the platform is no longer bound by
    the Workers Free 10 ms CPU ceiling.
