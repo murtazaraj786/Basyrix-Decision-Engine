@@ -346,7 +346,7 @@ async function resolveIdentity(request, env) {
   const url = new URL(request.url);
   url.pathname = "/auth/me";
   url.search = "";
-  const response = await env.AUTH_API.fetch(new Request(url.toString(), request));
+  const response = await env.AUTH_API.fetch(new Request(url.toString(), { method: "GET", headers: request.headers }));
   if (!response.ok) {
     return { error: Response.json({ detail: "could not resolve auth identity" }, { status: response.status }) };
   }
