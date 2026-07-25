@@ -51,15 +51,12 @@ class FakeStatement {
     const sql = this.sql.trim();
     if (/^SELECT \* FROM audit/i.test(sql)) {
       let rows = [...this.db.rows];
-      let bindIndex = 0;
-      if (sql.includes("workflow_id = ?")) {
-        rows = rows.filter((r) => r.workflow_id === this.binds[bindIndex++]);
-      }
-      if (sql.includes("policy_id = ?")) {
-        rows = rows.filter((r) => r.policy_id === this.binds[bindIndex++]);
-      }
-      if (sql.includes("tenant_id = ?")) {
-        rows = rows.filter((r) => r.tenant_id === this.binds[bindIndex++]);
+      const where = sql.match(/ WHERE (.+?) ORDER BY/i)?.[1];
+      for (const [index, clause] of (where?.split(" AND ") ?? []).entries()) {
+        const value = this.binds[index];
+        if (clause === "workflow_id = ?") rows = rows.filter((r) => r.workflow_id === value);
+        if (clause === "policy_id = ?") rows = rows.filter((r) => r.policy_id === value);
+        if (clause === "tenant_id = ?") rows = rows.filter((r) => r.tenant_id === value);
       }
       rows.sort((a, b) => (a.ts < b.ts ? -1 : a.ts > b.ts ? 1 : 0));
       return { results: rows as unknown as T[] };
