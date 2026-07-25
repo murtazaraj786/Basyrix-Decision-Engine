@@ -142,10 +142,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Build Atlas assets
-        if: matrix.app == 'atlas'
-        working-directory: soc-response-atlas
-        run: npm ci && npm run build
       - name: Wrangler dry-run
         working-directory: frontends/${{ matrix.app }}
         run: npx wrangler@4 deploy --dry-run
