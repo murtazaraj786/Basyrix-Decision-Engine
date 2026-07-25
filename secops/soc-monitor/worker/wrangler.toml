@@ -14,6 +14,14 @@ binding = "SOC_MONITOR_DB"
 database_name = "secops-portal"
 database_id = "0f79e7d8-421c-4ee3-b6f0-8ac08930b22b"
 
+# Shared identity store (services/shared/auth) -- read-only from here. auth-api owns writes
+# (signup/login/logout/key issuance); this binding lets this Worker verify session cookies
+# and API keys locally, including session revocation checks, without a network hop.
+[[d1_databases]]
+binding = "AUTH_DB"
+database_name = "auth"
+database_id = "5c1204c5-999b-4f07-946c-b0ce2015d439"
+
 # Refreshes the indicators table from URLhaus + ThreatFox every 6 hours (see src/feeds.ts) --
 # real threat intel, replacing the Cyble/MISP-only narrative that was never actually wired up.
 [triggers]
@@ -25,5 +33,6 @@ crons = ["0 */6 * * *"]
 COUNCIL_API_URL = "https://council-api.basyrix.workers.dev"
 
 # Secrets (set via `wrangler secret put <NAME>`, not committed here):
+#   JWT_SIGNING_SECRET  — must match auth-api's exactly, or sessions issued by auth-api won't verify here
 #   TORQ_INGEST_API_KEY   — must match services/secops-api's SOC_MONITOR_INGEST_API_KEY exactly while the legacy bridge env remains in use
 #   MISP_INGEST_API_KEY   — legacy auth for the generic indicator ingest endpoint; MISP-specific work is parked
