@@ -5,7 +5,14 @@
  * credentials) and every other backend Worker (which only ever verifies them).
  */
 
-const PBKDF2_ITERATIONS = 210_000; // OWASP 2023 minimum for PBKDF2-SHA256
+// OWASP's 2023 minimum for PBKDF2-SHA256 is 210,000, but this account is on the Workers Free
+// plan, which hard-caps CPU time at 10ms per request and doesn't allow raising it (confirmed via
+// a failed deploy: "CPU limits are not supported for the Free plan"). 210k iterations alone
+// benchmarks at ~28ms even on fast native WebCrypto, so it doesn't fit at all; 40k leaves headroom
+// for the D1 write and JSON handling in the same request. This is a deliberate, temporary
+// weakening versus OWASP guidance -- raise it back to 210_000+ once this account is on Workers
+// Paid (removes the CPU cap entirely), which is the real fix, not a permanent design choice.
+const PBKDF2_ITERATIONS = 40_000;
 
 function toHex(bytes: ArrayBuffer | Uint8Array): string {
   return [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, "0")).join("");

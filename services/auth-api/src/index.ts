@@ -31,8 +31,20 @@ function setSessionCookie(value: string, maxAgeSeconds: number): string {
   return `session=${encodeURIComponent(value)}; Domain=${COOKIE_DOMAIN}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=${maxAgeSeconds}`;
 }
 
+// D1 queries here are all parameterized (.bind(), never string concatenation), so none of this is
+// about SQL injection -- these bounds exist so a client can't force expensive work (PBKDF2 over a
+// multi-MB "password", a giant tenant name bloating every row that references it) just by sending
+// an oversized field.
+const MAX_EMAIL_LENGTH = 254; // RFC 5321
+const MAX_PASSWORD_LENGTH = 256;
+const MAX_NAME_LENGTH = 200;
+
 function isValidEmail(email: unknown): email is string {
-  return typeof email === "string" && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+  return typeof email === "string" && email.length <= MAX_EMAIL_LENGTH && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+}
+
+function isValidPassword(password: unknown): password is string {
+  return typeof password === "string" && password.length >= 8 && password.length <= MAX_PASSWORD_LENGTH;
 }
 
 app.get("/health", (c) => c.json({ service: "auth-api", status: "ok" }));
@@ -45,7 +57,8 @@ app.post("/signup", async (c) => {
   const { email, password, tenant_name } = body as { email?: unknown; password?: unknown; tenant_name?: unknown };
 
   if (!isValidEmail(email)) return c.json({ detail: "a valid email is required" }, 400);
-  if (typeof password !== "string" || password.length < 8) return c.json({ detail: "password must be at least 8 characters" }, 400);
+  if (!isValidPassword(password)) return c.json({ detail: `password must be between 8 and ${MAX_PASSWORD_LENGTH} characters` }, 400);
+  if (typeof tenant_name === "string" && tenant_name.length > MAX_NAME_LENGTH) return c.json({ detail: "tenant_name is too long" }, 400);
 
   if (!c.env.JWT_SIGNING_SECRET) return c.json({ detail: "server is not configured for auth (missing JWT_SIGNING_SECRET)" }, 500);
 
@@ -77,7 +90,9 @@ app.post("/signup", async (c) => {
 app.post("/login", async (c) => {
   const body = await c.req.json().catch(() => ({}));
   const { email, password } = body as { email?: unknown; password?: unknown };
-  if (!isValidEmail(email) || typeof password !== "string") return c.json({ detail: "email and password are required" }, 400);
+  if (!isValidEmail(email) || typeof password !== "string" || password.length > MAX_PASSWORD_LENGTH) {
+    return c.json({ detail: "email and password are required" }, 400);
+  }
   if (!c.env.JWT_SIGNING_SECRET) return c.json({ detail: "server is not configured for auth (missing JWT_SIGNING_SECRET)" }, 500);
 
   const user = await getUserByEmail(c.env.AUTH_DB, email);
@@ -128,7 +143,7 @@ app.post("/api-keys", async (c) => {
 
   const body = await c.req.json().catch(() => ({}));
   const { label } = body as { label?: unknown };
-  if (typeof label !== "string" || !label.trim()) return c.json({ detail: "label is required" }, 400);
+  if (typeof label !== "string" || !label.trim() || label.length > MAX_NAME_LENGTH) return c.json({ detail: "label is required" }, 400);
 
   const plaintext = generateApiKey();
   const key = await createApiKey(c.env.AUTH_DB, {

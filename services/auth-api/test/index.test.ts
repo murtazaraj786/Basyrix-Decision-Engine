@@ -58,6 +58,41 @@ describe("POST /signup", () => {
     expect(res.status).toBe(400);
   });
 
+  it("rejects an oversized password (DoS guard on PBKDF2 cost, not just style)", async () => {
+    const res = await app.request(
+      "/auth/signup",
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "a@b.com", password: "x".repeat(257) }) },
+      TEST_ENV(new FakeD1())
+    );
+    expect(res.status).toBe(400);
+  });
+
+  it("rejects an oversized tenant_name", async () => {
+    const res = await app.request(
+      "/auth/signup",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: "a@b.com", password: "12345678", tenant_name: "x".repeat(201) }),
+      },
+      TEST_ENV(new FakeD1())
+    );
+    expect(res.status).toBe(400);
+  });
+
+  it("rejects an oversized email", async () => {
+    const res = await app.request(
+      "/auth/signup",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: `${"x".repeat(250)}@b.com`, password: "12345678" }),
+      },
+      TEST_ENV(new FakeD1())
+    );
+    expect(res.status).toBe(400);
+  });
+
   it("rejects a duplicate email with 409", async () => {
     const db = new FakeD1();
     await signup(db, "dupe@example.com");
@@ -101,6 +136,17 @@ describe("POST /login", () => {
       TEST_ENV(db)
     );
     expect(res.status).toBe(401);
+  });
+
+  it("rejects an oversized password with 400, not by hashing it", async () => {
+    const db = new FakeD1();
+    await signup(db, "login3@example.com", "correct horse battery");
+    const res = await app.request(
+      "/auth/login",
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "login3@example.com", password: "x".repeat(257) }) },
+      TEST_ENV(db)
+    );
+    expect(res.status).toBe(400);
   });
 
   it("rejects an unknown email with the same 401 (no user enumeration)", async () => {
@@ -202,6 +248,17 @@ describe("API key management", () => {
       TEST_ENV(db, { AUTH_REQUIRED: "true" })
     );
     expect(meAfterRevoke.status).toBe(401);
+  });
+
+  it("rejects an oversized label", async () => {
+    const db = new FakeD1();
+    const { cookie } = await signup(db, "biglabel@example.com");
+    const res = await app.request(
+      "/auth/api-keys",
+      { method: "POST", headers: { cookie, "Content-Type": "application/json" }, body: JSON.stringify({ label: "x".repeat(201) }) },
+      TEST_ENV(db)
+    );
+    expect(res.status).toBe(400);
   });
 
   it("rejects api-key management from a non-session caller (e.g. another API key)", async () => {
