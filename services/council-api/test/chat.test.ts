@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getOrCreateMainChatThread, postChatMessage, ChatError, MAIN_CHAT_THREAD_ID } from "../src/chat";
+import { getOrCreateMainChatThread, postChatMessage, ChatError, MAIN_CHAT_THREAD_ID, mainChatThreadId } from "../src/chat";
 import type { Env } from "../src/env";
 import { FakeD1 } from "./fake-d1";
 
@@ -14,7 +14,7 @@ describe("chat — the shared 'main' thread", () => {
   it("creates it on first access with the well-known id", async () => {
     const db = new FakeD1();
     const thread = await getOrCreateMainChatThread(db as unknown as D1Database);
-    expect(thread.thread_id).toBe(MAIN_CHAT_THREAD_ID);
+    expect(thread.thread_id).toBe(mainChatThreadId("system"));
     expect(thread.messages).toEqual([]);
   });
 
