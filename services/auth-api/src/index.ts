@@ -19,7 +19,10 @@ import {
 } from "../../shared/auth";
 import type { Env } from "./env";
 
-const app = new Hono<{ Bindings: Env }>();
+// Frontend Workers forward requests under /auth/* to this service's binding without stripping
+// the prefix (see frontends/shared/frontend.js -- apiRoutes hands the raw Request straight to
+// service.fetch()), so this app has to answer at /auth/* itself rather than at its own root.
+const app = new Hono<{ Bindings: Env }>().basePath("/auth");
 
 const SESSION_TTL_SECONDS = 60 * 60 * 24 * 7; // 7 days
 const COOKIE_DOMAIN = ".basyrix.com";

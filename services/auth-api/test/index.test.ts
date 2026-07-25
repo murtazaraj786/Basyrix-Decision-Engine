@@ -16,7 +16,7 @@ function sessionCookieFrom(res: Response): string {
 
 async function signup(db: FakeD1, email = "analyst@example.com", password = "correct horse battery") {
   const res = await app.request(
-    "/signup",
+    "/auth/signup",
     { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, password }) },
     TEST_ENV(db)
   );
@@ -25,7 +25,7 @@ async function signup(db: FakeD1, email = "analyst@example.com", password = "cor
 
 describe("GET /health", () => {
   it("reports ok", async () => {
-    const res = await app.request("/health", {}, TEST_ENV(new FakeD1()));
+    const res = await app.request("/auth/health", {}, TEST_ENV(new FakeD1()));
     expect(res.status).toBe(200);
     expect((await res.json()).service).toBe("auth-api");
   });
@@ -42,7 +42,7 @@ describe("POST /signup", () => {
 
   it("rejects an invalid email", async () => {
     const res = await app.request(
-      "/signup",
+      "/auth/signup",
       { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "not-an-email", password: "12345678" }) },
       TEST_ENV(new FakeD1())
     );
@@ -51,7 +51,7 @@ describe("POST /signup", () => {
 
   it("rejects a short password", async () => {
     const res = await app.request(
-      "/signup",
+      "/auth/signup",
       { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "a@b.com", password: "short" }) },
       TEST_ENV(new FakeD1())
     );
@@ -62,7 +62,7 @@ describe("POST /signup", () => {
     const db = new FakeD1();
     await signup(db, "dupe@example.com");
     const res = await app.request(
-      "/signup",
+      "/auth/signup",
       { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "dupe@example.com", password: "another password" }) },
       TEST_ENV(db)
     );
@@ -71,7 +71,7 @@ describe("POST /signup", () => {
 
   it("500s clearly if JWT_SIGNING_SECRET isn't configured", async () => {
     const res = await app.request(
-      "/signup",
+      "/auth/signup",
       { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "a@b.com", password: "12345678" }) },
       TEST_ENV(new FakeD1(), { JWT_SIGNING_SECRET: undefined })
     );
@@ -84,7 +84,7 @@ describe("POST /login", () => {
     const db = new FakeD1();
     await signup(db, "login@example.com", "correct horse battery");
     const res = await app.request(
-      "/login",
+      "/auth/login",
       { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "login@example.com", password: "correct horse battery" }) },
       TEST_ENV(db)
     );
@@ -96,7 +96,7 @@ describe("POST /login", () => {
     const db = new FakeD1();
     await signup(db, "login2@example.com", "correct horse battery");
     const res = await app.request(
-      "/login",
+      "/auth/login",
       { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "login2@example.com", password: "wrong password" }) },
       TEST_ENV(db)
     );
@@ -105,7 +105,7 @@ describe("POST /login", () => {
 
   it("rejects an unknown email with the same 401 (no user enumeration)", async () => {
     const res = await app.request(
-      "/login",
+      "/auth/login",
       { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "nobody@example.com", password: "whatever1" }) },
       TEST_ENV(new FakeD1())
     );
@@ -118,7 +118,7 @@ describe("GET /me", () => {
   it("identifies the caller from a valid session cookie", async () => {
     const db = new FakeD1();
     const { cookie, body: signupBody } = await signup(db, "me@example.com");
-    const res = await app.request("/me", { headers: { cookie } }, TEST_ENV(db));
+    const res = await app.request("/auth/me", { headers: { cookie } }, TEST_ENV(db));
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.kind).toBe("session");
@@ -129,30 +129,30 @@ describe("GET /me", () => {
     const db = new FakeD1();
     const { cookie } = await signup(db, "keyholder@example.com");
     const createRes = await app.request(
-      "/api-keys",
+      "/auth/api-keys",
       { method: "POST", headers: { cookie, "Content-Type": "application/json" }, body: JSON.stringify({ label: "ci-bot" }) },
       TEST_ENV(db)
     );
     const { key } = await createRes.json();
 
-    const res = await app.request("/me", { headers: { "x-api-key": key } }, TEST_ENV(db));
+    const res = await app.request("/auth/me", { headers: { "x-api-key": key } }, TEST_ENV(db));
     expect(res.status).toBe(200);
     expect((await res.json()).kind).toBe("api_key");
   });
 
   it("falls back to the local-dev identity when nothing is presented and AUTH_REQUIRED is false", async () => {
-    const res = await app.request("/me", {}, TEST_ENV(new FakeD1()));
+    const res = await app.request("/auth/me", {}, TEST_ENV(new FakeD1()));
     expect(res.status).toBe(200);
     expect((await res.json()).kind).toBe("dev");
   });
 
   it("401s with no credential when AUTH_REQUIRED is true", async () => {
-    const res = await app.request("/me", {}, TEST_ENV(new FakeD1(), { AUTH_REQUIRED: "true" }));
+    const res = await app.request("/auth/me", {}, TEST_ENV(new FakeD1(), { AUTH_REQUIRED: "true" }));
     expect(res.status).toBe(401);
   });
 
   it("401s a forged/garbage session cookie rather than falling back to dev", async () => {
-    const res = await app.request("/me", { headers: { cookie: "session=not-a-real-jwt" } }, TEST_ENV(new FakeD1()));
+    const res = await app.request("/auth/me", { headers: { cookie: "session=not-a-real-jwt" } }, TEST_ENV(new FakeD1()));
     expect(res.status).toBe(401);
   });
 });
@@ -162,13 +162,13 @@ describe("POST /logout", () => {
     const db = new FakeD1();
     const { cookie } = await signup(db, "logout@example.com");
 
-    const meBefore = await app.request("/me", { headers: { cookie } }, TEST_ENV(db));
+    const meBefore = await app.request("/auth/me", { headers: { cookie } }, TEST_ENV(db));
     expect(meBefore.status).toBe(200);
 
-    const logoutRes = await app.request("/logout", { method: "POST", headers: { cookie } }, TEST_ENV(db));
+    const logoutRes = await app.request("/auth/logout", { method: "POST", headers: { cookie } }, TEST_ENV(db));
     expect(logoutRes.status).toBe(200);
 
-    const meAfter = await app.request("/me", { headers: { cookie }, }, TEST_ENV(db, { AUTH_REQUIRED: "true" }));
+    const meAfter = await app.request("/auth/me", { headers: { cookie }, }, TEST_ENV(db, { AUTH_REQUIRED: "true" }));
     expect(meAfter.status).toBe(401);
   });
 });
@@ -179,7 +179,7 @@ describe("API key management", () => {
     const { cookie } = await signup(db, "keys@example.com");
 
     const createRes = await app.request(
-      "/api-keys",
+      "/auth/api-keys",
       { method: "POST", headers: { cookie, "Content-Type": "application/json" }, body: JSON.stringify({ label: "prod bot" }) },
       TEST_ENV(db)
     );
@@ -187,17 +187,17 @@ describe("API key management", () => {
     const created = await createRes.json();
     expect(created.key).toMatch(/^bxk_/);
 
-    const listRes = await app.request("/api-keys", { headers: { cookie } }, TEST_ENV(db));
+    const listRes = await app.request("/auth/api-keys", { headers: { cookie } }, TEST_ENV(db));
     const listed = await listRes.json();
     expect(listed).toHaveLength(1);
     expect(listed[0].key).toBeUndefined();
     expect(listed[0].key_hash).toBeUndefined();
 
-    const revokeRes = await app.request(`/api-keys/${created.id}`, { method: "DELETE", headers: { cookie } }, TEST_ENV(db));
+    const revokeRes = await app.request(`/auth/api-keys/${created.id}`, { method: "DELETE", headers: { cookie } }, TEST_ENV(db));
     expect(revokeRes.status).toBe(200);
 
     const meAfterRevoke = await app.request(
-      "/me",
+      "/auth/me",
       { headers: { "x-api-key": created.key } },
       TEST_ENV(db, { AUTH_REQUIRED: "true" })
     );
@@ -208,14 +208,14 @@ describe("API key management", () => {
     const db = new FakeD1();
     const { cookie } = await signup(db, "svc@example.com");
     const createRes = await app.request(
-      "/api-keys",
+      "/auth/api-keys",
       { method: "POST", headers: { cookie, "Content-Type": "application/json" }, body: JSON.stringify({ label: "first" }) },
       TEST_ENV(db)
     );
     const { key } = await createRes.json();
 
     const res = await app.request(
-      "/api-keys",
+      "/auth/api-keys",
       { method: "POST", headers: { "x-api-key": key, "Content-Type": "application/json" }, body: JSON.stringify({ label: "second" }) },
       TEST_ENV(db)
     );
