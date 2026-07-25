@@ -10,9 +10,10 @@ import {
   StoreError,
 } from "./store";
 import type { Env } from "./env";
-import { authenticate, requireSurfaceAccess } from "../../shared/auth";
+import { authenticate, requireSurfaceAccess, tenantFilter } from "../../shared/auth";
+import type { AuthContext } from "../../shared/auth";
 
-const app = new Hono<{ Bindings: Env }>();
+const app = new Hono<{ Bindings: Env; Variables: { auth: AuthContext } }>();
 
 app.get("/health", (c) => c.json({ service: "automations-api", status: "ok" }));
 
@@ -26,10 +27,11 @@ app.use("*", async (c, next) => {
   const need = c.req.method === "GET" ? "read" : "write";
   const accessError = requireSurfaceAccess(c, auth, "automation", need);
   if (accessError) return accessError;
+  c.set("auth", auth);
   await next();
 });
 
-app.get("/automations", async (c) => c.json(await listWorkflows(c.env.AUTOMATIONS_DB)));
+app.get("/automations", async (c) => c.json(await listWorkflows(c.env.AUTOMATIONS_DB, tenantFilter(c.get("auth")))));
 
 app.post("/automations", async (c) => {
   const body = await c.req.json();
@@ -43,12 +45,12 @@ app.post("/automations", async (c) => {
     name: body.name,
     trigger_event: typeof body.trigger_event === "string" ? body.trigger_event : "{}",
     workflow: body.workflow,
-  });
+  }, c.get("auth").tenant_id);
   return c.json(saved);
 });
 
 app.get("/automations/:id", async (c) => {
-  const wf = await getWorkflow(c.env.AUTOMATIONS_DB, c.req.param("id"));
+  const wf = await getWorkflow(c.env.AUTOMATIONS_DB, c.req.param("id"), tenantFilter(c.get("auth")));
   return wf ? c.json(wf) : c.json({ detail: `no saved workflow '${c.req.param("id")}'` }, 404);
 });
 
@@ -59,7 +61,7 @@ app.put("/automations/:id", async (c) => {
       name: body.name,
       trigger_event: body.trigger_event,
       workflow: body.workflow,
-    });
+    }, tenantFilter(c.get("auth")));
     return c.json(updated);
   } catch (error) {
     if (error instanceof StoreError) return c.json({ detail: error.message }, 404);
@@ -69,7 +71,7 @@ app.put("/automations/:id", async (c) => {
 
 app.delete("/automations/:id", async (c) => {
   try {
-    await deleteWorkflow(c.env.AUTOMATIONS_DB, c.req.param("id"));
+    await deleteWorkflow(c.env.AUTOMATIONS_DB, c.req.param("id"), tenantFilter(c.get("auth")));
     return c.json({ deleted: true });
   } catch (error) {
     if (error instanceof StoreError) return c.json({ detail: error.message }, 404);
@@ -86,7 +88,7 @@ app.post("/automations/:id/runs", async (c) => {
     const run = await addRun(c.env.AUTOMATIONS_DB, c.req.param("id"), {
       halted: Boolean(body.halted),
       summary: body.summary,
-    });
+    }, tenantFilter(c.get("auth")));
     return c.json(run);
   } catch (error) {
     if (error instanceof StoreError) return c.json({ detail: error.message }, 404);
@@ -96,7 +98,7 @@ app.post("/automations/:id/runs", async (c) => {
 
 app.get("/automations/:id/runs", async (c) => {
   try {
-    return c.json(await listRuns(c.env.AUTOMATIONS_DB, c.req.param("id")));
+    return c.json(await listRuns(c.env.AUTOMATIONS_DB, c.req.param("id"), tenantFilter(c.get("auth"))));
   } catch (error) {
     if (error instanceof StoreError) return c.json({ detail: error.message }, 404);
     throw error;
