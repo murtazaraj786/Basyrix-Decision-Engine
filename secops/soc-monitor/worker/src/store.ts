@@ -11,6 +11,7 @@ export class StoreError extends Error {}
 
 export interface WorkflowResult {
   id: string;
+  tenant_id?: string;
   workflow_name: string;
   source_event_id: string | null;
   status: string;
@@ -25,6 +26,7 @@ export interface WorkflowResult {
 
 export interface DashboardEvent {
   event_id: string;
+  tenant_id?: string;
   timestamp: string;
   customer_id: string;
   category: string;
@@ -63,12 +65,12 @@ export interface DashboardSummary {
 
 const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS workflow_results (
-    id TEXT PRIMARY KEY, workflow_name TEXT NOT NULL, source_event_id TEXT,
+    id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL DEFAULT 'system', workflow_name TEXT NOT NULL, source_event_id TEXT,
     status TEXT NOT NULL, started_at TEXT NOT NULL, completed_at TEXT,
     decisions TEXT NOT NULL, actions_taken TEXT NOT NULL, errors TEXT NOT NULL,
     ticket_id TEXT, dashboard_event_id TEXT)`,
   `CREATE TABLE IF NOT EXISTS dashboard_events (
-    event_id TEXT PRIMARY KEY, ts TEXT NOT NULL, customer_id TEXT NOT NULL,
+    event_id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL DEFAULT 'system', ts TEXT NOT NULL, customer_id TEXT NOT NULL,
     category TEXT NOT NULL, title TEXT NOT NULL, severity TEXT NOT NULL,
     confidence REAL NOT NULL, source_systems TEXT NOT NULL, status TEXT NOT NULL,
     summary TEXT NOT NULL, linked_records TEXT NOT NULL)`,
@@ -80,7 +82,7 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS feed_sync_state (
     feed TEXT PRIMARY KEY, last_synced_at TEXT, fetched INTEGER NOT NULL DEFAULT 0, last_error TEXT)`,
   `CREATE TABLE IF NOT EXISTS council_reviews (
-    id TEXT PRIMARY KEY, indicator_id TEXT NOT NULL, query TEXT NOT NULL, synthesis TEXT,
+    id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL DEFAULT 'system', indicator_id TEXT NOT NULL, query TEXT NOT NULL, synthesis TEXT,
     consensus_score REAL, verification_score REAL, session_id TEXT, created_at TEXT NOT NULL,
     raw_json TEXT NOT NULL)`,
 ];
@@ -89,6 +91,17 @@ let schemaReady = false;
 async function ensureSchema(db: D1Database): Promise<void> {
   if (schemaReady) return;
   for (const stmt of SCHEMA) await db.prepare(stmt).run();
+  for (const stmt of [
+    "ALTER TABLE workflow_results ADD COLUMN tenant_id TEXT NOT NULL DEFAULT 'system'",
+    "ALTER TABLE dashboard_events ADD COLUMN tenant_id TEXT NOT NULL DEFAULT 'system'",
+    "ALTER TABLE council_reviews ADD COLUMN tenant_id TEXT NOT NULL DEFAULT 'system'",
+  ]) {
+    try {
+      await db.prepare(stmt).run();
+    } catch {
+      // Existing D1 tables may already have the column; SQLite has no ADD COLUMN IF NOT EXISTS.
+    }
+  }
   schemaReady = true;
 }
 
@@ -96,6 +109,7 @@ async function ensureSchema(db: D1Database): Promise<void> {
 
 interface WorkflowResultRow {
   id: string;
+  tenant_id?: string;
   workflow_name: string;
   source_event_id: string | null;
   status: string;
@@ -109,26 +123,27 @@ interface WorkflowResultRow {
 }
 
 function toWorkflowResult(row: WorkflowResultRow): WorkflowResult {
-  return { ...row, decisions: JSON.parse(row.decisions), actions_taken: JSON.parse(row.actions_taken), errors: JSON.parse(row.errors) };
+  return { ...row, tenant_id: row.tenant_id ?? "system", decisions: JSON.parse(row.decisions), actions_taken: JSON.parse(row.actions_taken), errors: JSON.parse(row.errors) };
 }
 
 /** Insert-or-update by id -- returns whether the row was newly created (true) or updated (false). */
-export async function upsertWorkflowResult(db: D1Database, input: WorkflowResult): Promise<boolean> {
+export async function upsertWorkflowResult(db: D1Database, input: WorkflowResult, tenantId = input.tenant_id ?? "system"): Promise<boolean> {
   await ensureSchema(db);
-  const existing = await db.prepare("SELECT id FROM workflow_results WHERE id = ?").bind(input.id).first<{ id: string }>();
+  const existing = await db.prepare("SELECT id FROM workflow_results WHERE id = ? AND tenant_id = ?").bind(input.id, tenantId).first<{ id: string }>();
   await db
     .prepare(
       `INSERT INTO workflow_results
-        (id, workflow_name, source_event_id, status, started_at, completed_at, decisions, actions_taken, errors, ticket_id, dashboard_event_id)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        (id, tenant_id, workflow_name, source_event_id, status, started_at, completed_at, decisions, actions_taken, errors, ticket_id, dashboard_event_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(id) DO UPDATE SET
-        workflow_name = excluded.workflow_name, source_event_id = excluded.source_event_id,
+        tenant_id = excluded.tenant_id, workflow_name = excluded.workflow_name, source_event_id = excluded.source_event_id,
         status = excluded.status, started_at = excluded.started_at, completed_at = excluded.completed_at,
         decisions = excluded.decisions, actions_taken = excluded.actions_taken, errors = excluded.errors,
         ticket_id = excluded.ticket_id, dashboard_event_id = excluded.dashboard_event_id`
     )
     .bind(
       input.id,
+      tenantId,
       input.workflow_name,
       input.source_event_id,
       input.status,
@@ -144,9 +159,11 @@ export async function upsertWorkflowResult(db: D1Database, input: WorkflowResult
   return existing === null;
 }
 
-export async function listWorkflowResults(db: D1Database): Promise<WorkflowResult[]> {
+export async function listWorkflowResults(db: D1Database, tenantId: string | null = "system"): Promise<WorkflowResult[]> {
   await ensureSchema(db);
-  const { results } = await db.prepare("SELECT * FROM workflow_results ORDER BY started_at DESC LIMIT 1000").all<WorkflowResultRow>();
+  const { results } = tenantId === null
+    ? await db.prepare("SELECT * FROM workflow_results ORDER BY started_at DESC LIMIT 1000").all<WorkflowResultRow>()
+    : await db.prepare("SELECT * FROM workflow_results WHERE tenant_id = ? ORDER BY started_at DESC LIMIT 1000").bind(tenantId).all<WorkflowResultRow>();
   return (results ?? []).map(toWorkflowResult);
 }
 
@@ -154,6 +171,7 @@ export async function listWorkflowResults(db: D1Database): Promise<WorkflowResul
 
 interface DashboardEventRow {
   event_id: string;
+  tenant_id?: string;
   ts: string;
   customer_id: string;
   category: string;
@@ -169,6 +187,7 @@ interface DashboardEventRow {
 function toDashboardEvent(row: DashboardEventRow): DashboardEvent {
   return {
     event_id: row.event_id,
+    tenant_id: row.tenant_id ?? "system",
     timestamp: row.ts,
     customer_id: row.customer_id,
     category: row.category,
@@ -182,22 +201,23 @@ function toDashboardEvent(row: DashboardEventRow): DashboardEvent {
   };
 }
 
-export async function upsertDashboardEvent(db: D1Database, input: DashboardEvent): Promise<boolean> {
+export async function upsertDashboardEvent(db: D1Database, input: DashboardEvent, tenantId = input.tenant_id ?? input.customer_id ?? "system"): Promise<boolean> {
   await ensureSchema(db);
-  const existing = await db.prepare("SELECT event_id FROM dashboard_events WHERE event_id = ?").bind(input.event_id).first<{ event_id: string }>();
+  const existing = await db.prepare("SELECT event_id FROM dashboard_events WHERE event_id = ? AND tenant_id = ?").bind(input.event_id, tenantId).first<{ event_id: string }>();
   await db
     .prepare(
       `INSERT INTO dashboard_events
-        (event_id, ts, customer_id, category, title, severity, confidence, source_systems, status, summary, linked_records)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        (event_id, tenant_id, ts, customer_id, category, title, severity, confidence, source_systems, status, summary, linked_records)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(event_id) DO UPDATE SET
-        ts = excluded.ts, customer_id = excluded.customer_id, category = excluded.category,
+        tenant_id = excluded.tenant_id, ts = excluded.ts, customer_id = excluded.customer_id, category = excluded.category,
         title = excluded.title, severity = excluded.severity, confidence = excluded.confidence,
         source_systems = excluded.source_systems, status = excluded.status, summary = excluded.summary,
         linked_records = excluded.linked_records`
     )
     .bind(
       input.event_id,
+      tenantId,
       input.timestamp,
       input.customer_id,
       input.category,
@@ -213,9 +233,11 @@ export async function upsertDashboardEvent(db: D1Database, input: DashboardEvent
   return existing === null;
 }
 
-export async function listDashboardEvents(db: D1Database): Promise<DashboardEvent[]> {
+export async function listDashboardEvents(db: D1Database, tenantId: string | null = "system"): Promise<DashboardEvent[]> {
   await ensureSchema(db);
-  const { results } = await db.prepare("SELECT * FROM dashboard_events ORDER BY ts DESC LIMIT 1000").all<DashboardEventRow>();
+  const { results } = tenantId === null
+    ? await db.prepare("SELECT * FROM dashboard_events ORDER BY ts DESC LIMIT 1000").all<DashboardEventRow>()
+    : await db.prepare("SELECT * FROM dashboard_events WHERE tenant_id = ? ORDER BY ts DESC LIMIT 1000").bind(tenantId).all<DashboardEventRow>();
   return (results ?? []).map(toDashboardEvent);
 }
 
@@ -376,6 +398,7 @@ export async function listFeedSyncState(db: D1Database): Promise<FeedSyncState[]
 
 export interface CouncilReview {
   id: string;
+  tenant_id?: string;
   indicator_id: string;
   query: string;
   synthesis: string | null;
@@ -388,6 +411,7 @@ export interface CouncilReview {
 
 interface CouncilReviewRow {
   id: string;
+  tenant_id?: string;
   indicator_id: string;
   query: string;
   synthesis: string | null;
@@ -400,22 +424,23 @@ interface CouncilReviewRow {
 
 function toCouncilReview(row: CouncilReviewRow): CouncilReview {
   const { raw_json, ...rest } = row;
-  return { ...rest, raw: JSON.parse(raw_json) };
+  return { ...rest, tenant_id: rest.tenant_id ?? "system", raw: JSON.parse(raw_json) };
 }
 
 /** Persists one council-api deliberation record against an indicator -- the deliberation itself
  * (fan-out/rank/synthesize/verify) runs in council-api; this just keeps a queryable local copy so
  * the dashboard doesn't need to round-trip to council-api on every page load. */
-export async function recordCouncilReview(db: D1Database, input: Omit<CouncilReview, "created_at">): Promise<CouncilReview> {
+export async function recordCouncilReview(db: D1Database, input: Omit<CouncilReview, "created_at">, tenantId = input.tenant_id ?? "system"): Promise<CouncilReview> {
   await ensureSchema(db);
   const created_at = new Date().toISOString();
   await db
     .prepare(
-      `INSERT INTO council_reviews (id, indicator_id, query, synthesis, consensus_score, verification_score, session_id, created_at, raw_json)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO council_reviews (id, tenant_id, indicator_id, query, synthesis, consensus_score, verification_score, session_id, created_at, raw_json)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
     .bind(
       input.id,
+      tenantId,
       input.indicator_id,
       input.query,
       input.synthesis,
@@ -426,22 +451,32 @@ export async function recordCouncilReview(db: D1Database, input: Omit<CouncilRev
       JSON.stringify(input.raw)
     )
     .run();
-  return { ...input, created_at };
+  return { ...input, tenant_id: tenantId, created_at };
 }
 
-export async function listCouncilReviews(db: D1Database, indicatorId?: string): Promise<CouncilReview[]> {
+export async function listCouncilReviews(db: D1Database, indicatorId?: string, tenantId: string | null = "system"): Promise<CouncilReview[]> {
   await ensureSchema(db);
-  const { results } = indicatorId
-    ? await db.prepare("SELECT * FROM council_reviews WHERE indicator_id = ? ORDER BY created_at DESC").bind(indicatorId).all<CouncilReviewRow>()
-    : await db.prepare("SELECT * FROM council_reviews ORDER BY created_at DESC LIMIT 200").all<CouncilReviewRow>();
+  const clauses: string[] = [];
+  const binds: unknown[] = [];
+  if (indicatorId) {
+    clauses.push("indicator_id = ?");
+    binds.push(indicatorId);
+  }
+  if (tenantId !== null) {
+    clauses.push("tenant_id = ?");
+    binds.push(tenantId);
+  }
+  const where = clauses.length > 0 ? ` WHERE ${clauses.join(" AND ")}` : "";
+  const limit = indicatorId ? "" : " LIMIT 200";
+  const { results } = await db.prepare(`SELECT * FROM council_reviews${where} ORDER BY created_at DESC${limit}`).bind(...binds).all<CouncilReviewRow>();
   return (results ?? []).map(toCouncilReview);
 }
 
 // ---- summary ----
 
-export async function getSummary(db: D1Database): Promise<DashboardSummary> {
-  const events = await listDashboardEvents(db);
-  const workflows = await listWorkflowResults(db);
+export async function getSummary(db: D1Database, tenantId: string | null = "system"): Promise<DashboardSummary> {
+  const events = await listDashboardEvents(db, tenantId);
+  const workflows = await listWorkflowResults(db, tenantId);
   const severityCounts: Record<string, number> = {};
   for (const e of events) {
     const s = e.severity.toLowerCase();
