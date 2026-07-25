@@ -303,21 +303,6 @@ label.fl{display:block;font-size:10px;font-weight:700;color:var(--muted);text-tr
   </div>
 </div>
 
-<!-- Settings modal: BYOK provider keys -->
-<div class="modal-veil" id="settings-veil">
-  <div class="modal">
-    <h2>Provider API keys</h2>
-    <p class="sub">Stored only in this browser (localStorage) and sent with each request to authorize that call — never saved server-side, never written to the audit trail. Leave a field blank to fall back to this deployment's own configured key (if any), or to run that provider in deterministic mock mode.</p>
-    <div class="fg"><label class="fl">Anthropic API key</label><input id="key-anthropic" type="password" placeholder="sk-ant-…" autocomplete="off"></div>
-    <div class="fg"><label class="fl">OpenAI API key</label><input id="key-openai" type="password" placeholder="sk-…" autocomplete="off"></div>
-    <div class="fg"><label class="fl">OpenRouter API key</label><input id="key-openrouter" type="password" placeholder="sk-or-…" autocomplete="off"></div>
-    <div class="modal-actions">
-      <button class="btn btn-ghost" id="settings-cancel">Cancel</button>
-      <button class="btn btn-primary" id="settings-save">Save</button>
-    </div>
-  </div>
-</div>
-
 <script>
 const PROVIDERS = ["workers_ai", "anthropic", "openai", "openrouter", "azure_foundry", "self_hosted"];
 const DEFAULT_MODEL_HINT = {
