@@ -32,6 +32,11 @@ app/
   council.html                 ← Basyrix Council — shared workspace + deliberated decisions,
                                  wired to council-api (services/council-api/); see llmcouncil.md
   _headers                    ← Cloudflare Pages headers config
+marketing/
+  app/page.tsx               ← cinematic public homepage and launch narrative
+  app/globals.css            ← responsive motion system, mobile layouts, reduced-motion support
+  public/                    ← canonical Basyrix logo and genuine product captures
+  .openai/hosting.json       ← hosted Sites project identity
 secops/
   sandbox/                    ← SecOps Triage Workbench (from Sandbox repo, Basyrix-themed)
     public/index.html           Web UI — sample intake, engine routing, queue, evidence view
@@ -104,6 +109,7 @@ Both UIs are Basyrix-themed (dark palette: `--bg:#0A0C10`, `--cyan:#00D9FF`, `--
 
 ## Status
 
+- `marketing/` — investor-grade public homepage with cinematic Signal → Policy → Action → Evidence storytelling, real product captures, responsive mobile layouts, and accessible reduced-motion behavior
 - `app/automation.html` — Hyper-Automation designer, compiles + runs real workflows against the live `secops-api` Worker
 - `app/council.html` — Basyrix Council, live multi-model deliberation against `council-api`
 - `app/fabric.html` — parked Decision Engine Canvas, in-memory only, no backend (see spec note)
