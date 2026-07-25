@@ -1109,6 +1109,49 @@ needs a direct dashboard check to close out fully. Once confirmed, decide
 whether to retire `home/`/`deploy-home.yml` or repoint them, and whether to
 add real CI for `marketing/`.
 
+### RBAC phase 1 shipped (2026-07-25, commit `1c7b1ec`)
+
+First of four phases adding real authorization. **This closed two live security
+holes, it wasn't just scaffolding:**
+
+- `authenticate()` used to resolve a credential-less caller to
+  `roles: ["admin","analyst"]` — it failed **open to admin**, with the
+  `AUTH_REQUIRED` env flag as the only thing standing in the way. It now
+  resolves to a least-privilege `guest` identity (read-only per the matrix).
+  Because that's safe by construction, **`AUTH_REQUIRED` is retired entirely**
+  — every route decides via `requireSurfaceAccess()` instead of a global flag.
+  Earlier notes in this file saying "enable AUTH_REQUIRED through a staged
+  rollout" are obsolete; there is nothing left to enable.
+- `/signup` hardcoded `roles: ["admin"]`, so every self-signup became an
+  unrestricted admin. It now takes an optional role validated against
+  customer/demo/atlas/soc (never admin), defaulting to the least-privileged.
+
+New `services/shared/auth/permissions.ts` holds the role × surface matrix as
+the single source of truth: roles (admin, customer, demo, atlas, soc, guest)
+× surfaces (secops, council, automation, deceng, atlas). A surface absent from
+a role's entry means **no access at all**, not read — `atlas` deliberately has
+no `council` entry. Unknown roles get nothing rather than defaulting open.
+`admin` is the only cross-tenant role; `isCrossTenant`/`tenantFilter` are
+exported ready for phase 3's per-tenant data scoping.
+
+Bootstrap rule: the first account on a fresh deployment becomes admin, so the
+operator can get in without a manual D1 edit. Promoting anyone else still
+needs a direct D1 update — no invite flow yet.
+
+Also added `app/access-denied.html` (401 and 403 worded differently on
+purpose: 401 means signing in could fix it, 403 means this account never
+will) and access-level selection on the signup form.
+
+Verified live after deploy, then test accounts were deleted — the `auth` D1 is
+back to **0 users, so the next real signup still gets the admin bootstrap**.
+
+Phases 2–4 still open: per-route enforcement across all four backend services
+(council-api, automations-api and secops-portal still have **zero** auth
+wiring), real per-tenant data isolation (no service's D1 tables have a
+`tenant_id` column yet — secops-api's audit "isolation" is a post-query
+in-memory filter and `controlStatus` isn't filtered at all, a real
+cross-tenant leak), and the Atlas Worker conversion + frontend gating.
+
 ### Immediate next actions
 
 1. Rotate/revoke the Cloudflare API token that was pasted into chat. Never put
