@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Basyrix Atlas</title>
+<link rel="icon" type="image/png" href="basyrix-logo.png">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{--bg:#0A0C10;--surface:#0F1117;--surface2:#161B26;--surface3:#1E2433;--border:#1E2D40;--cyan:#00D9FF;--violet:#8B7FFF;--green:#10B981;--amber:#F59E0B;--red:#EF4444;--text:#E2E8F0;--muted:#64748B;--dim:#94A3B8}
+html,body{height:100%;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:13px}
+#app{display:grid;grid-template-rows:48px 1fr;height:100vh;overflow:hidden}.mono{font-family:'SF Mono','Fira Code',monospace}
+.hdr{display:flex;align-items:center;gap:12px;padding:0 16px;background:var(--surface);border-bottom:1px solid var(--border)}
+.logo{display:flex;align-items:center;gap:8px;font-weight:700;font-size:14px;color:var(--cyan);letter-spacing:-.02em;flex-shrink:0}.logo img{width:20px;height:20px;object-fit:contain}
+.hdr-title{flex:1;font-size:13px;font-weight:600;color:var(--text)}.nav-link{display:flex;align-items:center;gap:6px;font-size:11.5px;color:var(--muted);text-decoration:none;padding:6px 10px;border-radius:6px;border:1px solid var(--border);background:var(--surface2);transition:all 120ms ease;white-space:nowrap}
+.nav-link:hover{color:var(--cyan);border-color:#00D9FF44;background:var(--surface3)}.btn{display:inline-flex;align-items:center;gap:5px;padding:6px 12px;border-radius:6px;border:none;font-size:12px;font-weight:600;cursor:pointer;transition:all .15s;white-space:nowrap;font-family:inherit}.btn-primary{background:var(--cyan);color:#000}.btn-ghost{background:transparent;color:var(--dim);border:1px solid var(--border)}.btn-ghost:hover{background:var(--surface2);color:var(--text)}
+.workspace{display:grid;grid-template-columns:260px 1fr 300px;overflow:hidden}.col{overflow-y:auto}.col-left{background:var(--surface);border-right:1px solid var(--border);padding:14px}.col-right{background:var(--surface);border-left:1px solid var(--border);padding:14px}.col-main{padding:20px 24px;display:flex;flex-direction:column;gap:16px}
+.section-label{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin-bottom:8px;margin-top:14px}.section-label:first-child{margin-top:0}
+.card{background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:12px}.card + .card{margin-top:8px}.metric-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.metric{background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:12px}.metric-k{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}.metric-v{font-size:22px;font-weight:800;margin-top:4px}.metric-s{font-size:11px;color:var(--dim);margin-top:2px}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--border);margin-bottom:10px}.tab{background:transparent;border:0;color:var(--muted);font-size:12px;font-weight:700;padding:8px 4px;margin-right:16px;cursor:pointer;border-bottom:2px solid transparent}.tab.on{color:var(--cyan);border-bottom-color:var(--cyan)}
+.playbook{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:center;border:1px solid var(--border);border-radius:8px;background:var(--surface2);padding:12px;margin-bottom:8px;cursor:pointer}.playbook:hover,.playbook.sel{border-color:#00D9FF66}.play-title{font-weight:700;font-size:13px}.play-sub{font-size:11px;color:var(--muted);margin-top:3px}.badge{display:inline-flex;border:1px solid var(--border);border-radius:999px;padding:3px 8px;color:var(--dim);font-size:11px;margin:3px 4px 3px 0}.b-sec{color:var(--cyan);border-color:#00D9FF55}.b-ok{color:var(--green);border-color:#10B98155}.b-warn{color:var(--amber);border-color:#F59E0B55}
+.search{width:100%;background:var(--surface3);border:1px solid var(--border);border-radius:6px;color:var(--text);font-size:12px;padding:8px 10px;margin-bottom:10px}.detail-title{font-size:16px;font-weight:800;margin-bottom:4px}.detail-sub{font-size:12px;color:var(--muted);line-height:1.5;margin-bottom:10px}.step{border-top:1px solid var(--border);padding:9px 0}.step:first-of-type{border-top:0}.step-k{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}.step-v{font-size:12px;line-height:1.5;margin-top:2px}
+@media(max-width:980px){html,body{height:auto;min-height:100%;overflow:auto}#app{height:auto;min-height:100vh;display:flex;flex-direction:column}.hdr{height:auto;min-height:48px;flex-wrap:wrap;padding:10px 12px}.hdr-title{order:2;flex:1 1 100%}.workspace{display:flex;flex-direction:column;overflow:visible}.col{overflow:visible}.col-main{order:1;padding:14px 12px}.col-left{order:2;border-right:0;border-top:1px solid var(--border)}.col-right{order:3;border-left:0;border-top:1px solid var(--border)}.metric-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){.logo{width:100%}.metric-grid{grid-template-columns:1fr}.tabs{overflow-x:auto}.tab{white-space:nowrap}.playbook{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div id="app">
+  <header class="hdr">
+    <div class="logo"><img src="basyrix-logo.png" alt="Basyrix"> BASYRIX</div>
+    <div class="hdr-title">Atlas - response playbooks, evidence packs, and analyst guidance</div>
+    <a class="nav-link" href="https://auto.basyrix.com/">Hyper-Automation</a>
+    <a class="nav-link" href="https://council.basyrix.com/">Council</a>
+    <a class="nav-link" href="https://secops.basyrix.com/">SecOps</a>
+    <a class="nav-link" href="https://deceng.basyrix.com/">Decision</a>
+    <a class="nav-link" href="/settings">Profile</a>
+  </header>
+  <div class="workspace">
+    <aside class="col col-left">
+      <div class="section-label">Atlas filters</div>
+      <input class="search" id="search" placeholder="Search playbooks, tactics, controls">
+      <div class="card">
+        <div class="section-label">Coverage</div>
+        <div><span class="badge b-sec">Identity</span><span class="badge b-sec">Endpoint</span><span class="badge b-sec">Cloud</span><span class="badge b-sec">Data</span></div>
+      </div>
+      <div class="section-label">Saved views</div>
+      <div class="card">MVP 1 SecOps response set</div>
+      <div class="card">Customer onboarding pack</div>
+      <div class="card">Evidence-ready investigations</div>
+    </aside>
+    <main class="col col-main">
+      <div class="metric-grid">
+        <div class="metric"><div class="metric-k">Playbooks</div><div class="metric-v" id="metric-playbooks">9</div><div class="metric-s">MVP coverage</div></div>
+        <div class="metric"><div class="metric-k">Controls</div><div class="metric-v">DORA</div><div class="metric-s">plus NIS2/FCA mapping</div></div>
+        <div class="metric"><div class="metric-k">Mode</div><div class="metric-v">Read</div><div class="metric-s">SOC analyst safe view</div></div>
+        <div class="metric"><div class="metric-k">Owner</div><div class="metric-v">SecOps</div><div class="metric-s">managed in Profile</div></div>
+      </div>
+      <div class="card">
+        <div class="tabs">
+          <button class="tab on" data-tab="playbooks">Playbooks</button>
+          <button class="tab" data-tab="evidence">Evidence</button>
+          <button class="tab" data-tab="controls">Controls</button>
+        </div>
+        <div id="list"></div>
+      </div>
+    </main>
+    <aside class="col col-right">
+      <div class="section-label">Selected response</div>
+      <div class="card" id="detail"></div>
+      <div class="section-label">Management</div>
+      <div class="card">
+        <div class="step"><div class="step-k">Settings</div><div class="step-v">Use Profile for customers, environments, provider keys, and Council model configuration.</div></div>
+        <div class="step"><div class="step-k">Deployment</div><div class="step-v">Atlas now uses the same app asset shell and frontend Worker pattern as the other Basyrix apps.</div></div>
+        <div class="actions" style="display:flex;gap:8px;margin-top:12px"><a class="btn btn-primary" href="/settings">Open Profile</a></div>
+      </div>
+    </aside>
+  </div>
+</div>
+<script>
+const PLAYBOOKS=[
+  {id:"wf-001",title:"Suspicious OIDC token reuse",domain:"Identity",sev:"critical",sub:"Revoke token, isolate session, notify SecOps",steps:["Confirm impossible token reuse and session context.","Run identity policy gate before revocation.","Write rationale, action result, and notification evidence."]},
+  {id:"wf-002",title:"Privilege escalation attempt",domain:"Identity",sev:"high",sub:"Contain elevated principal and preserve audit evidence",steps:["Verify role assignment change and actor lineage.","Check business justification and approval state.","Revoke elevation or escalate to human approval."]},
+  {id:"wf-003",title:"IOC-matched C2 beacon",domain:"Endpoint",sev:"critical",sub:"Correlate IOC, isolate host, enrich incident",steps:["Correlate endpoint, network, and TI context.","Ask Council for confidence and false-positive risk.","Gate host isolation and evidence writeback."]},
+  {id:"wf-004",title:"MFA push bombing",domain:"Identity",sev:"high",sub:"Disable risky sessions and force reset",steps:["Identify push frequency, source ASN, and device novelty.","Confirm user contact and known travel status.","Force reset and document containment."]},
+  {id:"wf-005",title:"DLP exfiltration",domain:"Data",sev:"high",sub:"Classify data and stop outbound path",steps:["Classify file sensitivity and destination.","Map to DLP and residency controls.","Block route or escalate with evidence pack."]},
+  {id:"wf-006",title:"Lateral movement",domain:"Endpoint",sev:"critical",sub:"Detect remote execution and contain spread",steps:["Map source, target, protocol, and privilege.","Check expected admin activity window.","Isolate affected assets after policy gate."]},
+  {id:"wf-007",title:"Cloud key misuse",domain:"Cloud",sev:"critical",sub:"Rotate key and verify blast radius",steps:["Identify key owner, last use, and geography.","Measure blast radius across cloud APIs.","Rotate key and record impact."]},
+  {id:"wf-008",title:"Suspicious admin consent",domain:"Cloud",sev:"high",sub:"Review app permissions and revoke consent",steps:["Extract OAuth scopes and publisher trust.","Compare approval route against governance policy.","Revoke consent or escalate to owner."]},
+  {id:"wf-009",title:"Mailbox forwarding rule",domain:"Email",sev:"medium",sub:"Remove rule and validate compromise path",steps:["Inspect forwarding destination and rule creator.","Check sign-in and mailbox audit context.","Remove rule and create evidence note."]},
+];
+let activeTab="playbooks";let selected=PLAYBOOKS[0];
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]))}
+function render(){
+  const q=document.getElementById("search").value.toLowerCase();
+  const rows=PLAYBOOKS.filter(p=>(p.title+" "+p.domain+" "+p.sub+" "+p.id).toLowerCase().includes(q));
+  document.getElementById("metric-playbooks").textContent=rows.length;
+  const list=document.getElementById("list");
+  if(activeTab==="playbooks"){
+    list.innerHTML=rows.map(p=>'<div class="playbook '+(p.id===selected.id?'sel':'')+'" data-id="'+p.id+'"><div><div class="play-title">'+esc(p.title)+'</div><div class="play-sub">'+esc(p.sub)+'</div><span class="badge b-sec">'+esc(p.domain)+'</span><span class="badge b-warn">'+esc(p.sev)+'</span></div><span class="badge">'+esc(p.id)+'</span></div>').join("")||'<p class="detail-sub">No playbooks match that search.</p>';
+  } else if(activeTab==="evidence") {
+    list.innerHTML='<div class="step"><div class="step-k">Evidence model</div><div class="step-v">Every Atlas response should preserve source alert, enrichment, Council rationale, gate result, action result, and operator note.</div></div><div class="step"><div class="step-k">Export target</div><div class="step-v">Future: generate case notes for Sentinel, ServiceNow, and customer evidence packs.</div></div>';
+  } else {
+    list.innerHTML='<div class="step"><div class="step-k">Control mapping</div><div class="step-v">MVP response playbooks map into DORA, NIS2 Article 21, FCA operational resilience, and MITRE ATT&CK technique references.</div></div>';
+  }
+  renderDetail();
+}
+function renderDetail(){
+  const d=document.getElementById("detail");
+  d.innerHTML='<div class="detail-title">'+esc(selected.title)+'</div><div class="detail-sub">'+esc(selected.sub)+'</div><span class="badge b-sec">'+esc(selected.domain)+'</span><span class="badge b-warn">'+esc(selected.sev)+'</span>'+selected.steps.map((s,i)=>'<div class="step"><div class="step-k">Step '+(i+1)+'</div><div class="step-v">'+esc(s)+'</div></div>').join("");
+}
+document.querySelector(".tabs").addEventListener("click",e=>{const b=e.target.closest("[data-tab]");if(!b)return;activeTab=b.dataset.tab;document.querySelectorAll(".tab").forEach(t=>t.classList.toggle("on",t.dataset.tab===activeTab));render()});
+document.getElementById("list").addEventListener("click",e=>{const row=e.target.closest("[data-id]");if(!row)return;selected=PLAYBOOKS.find(p=>p.id===row.dataset.id)||selected;render()});
+document.getElementById("search").addEventListener("input",render);
+render();
+</script>
+</body>
+</html>
