@@ -52,6 +52,18 @@ describe("workspace — the shared 'main' workspace", () => {
     expect(second.workspace_id).toBe(`${MAIN_WORKSPACE_ID}:system`);
     expect(second.tasks).toHaveLength(1);
   });
+
+  it("keeps each tenant's main workspace separate", async () => {
+    const db = new FakeD1();
+    const tenantA = await getOrCreateMainWorkspace(db as unknown as D1Database, "tenant-a");
+    await addTask(db as unknown as D1Database, tenantA.workspace_id, { title: "tenant A task" }, "tenant-a");
+
+    const tenantB = await getOrCreateMainWorkspace(db as unknown as D1Database, "tenant-b");
+
+    expect(tenantA.workspace_id).toBe("main:tenant-a");
+    expect(tenantB.workspace_id).toBe("main:tenant-b");
+    expect(tenantB.tasks).toHaveLength(0);
+  });
 });
 
 describe("workspace — shared context (@-mention style references)", () => {
