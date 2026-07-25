@@ -1,6 +1,6 @@
 name: CI
 
-# Verification run for RBAC Phase 2 and tenant isolation Phase 3.
+# Verification run for backend services, frontend shells, and SOC Response Atlas.
 
 on:
   workflow_dispatch: {}
@@ -12,7 +12,9 @@ on:
       - 'secops/soc-monitor/frontend/**'
       - 'app/**'
       - 'soc-response-atlas/**'
+      - 'frontends/**'
       - '.github/workflows/ci.yml'
+      - '.github/workflows/deploy-frontends.yml'
   pull_request:
     paths:
       - 'services/**'
@@ -20,7 +22,9 @@ on:
       - 'secops/soc-monitor/frontend/**'
       - 'app/**'
       - 'soc-response-atlas/**'
+      - 'frontends/**'
       - '.github/workflows/ci.yml'
+      - '.github/workflows/deploy-frontends.yml'
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -123,3 +127,24 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npm run typecheck
+
+
+  frontend-workers:
+    name: Frontend Worker / ${{ matrix.app }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [auto, council, secops, deceng, atlas]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build Atlas assets
+        if: matrix.app == 'atlas'
+        working-directory: soc-response-atlas
+        run: npm ci && npm run build
+      - name: Wrangler dry-run
+        working-directory: frontends/${{ matrix.app }}
+        run: npx wrangler deploy --dry-run

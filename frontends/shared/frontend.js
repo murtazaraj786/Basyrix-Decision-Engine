@@ -1,3 +1,5 @@
+import { canAccess } from "../../services/shared/auth/permissions.ts";
+
 function matchesPrefix(pathname, prefixes = []) {
   return prefixes.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
 }
@@ -30,6 +32,43 @@ function matchesApiRoute(pathname, route) {
   return matchesExact(pathname, route.exact) || matchesPrefix(pathname, route.prefixes) || matchesStartsWith(pathname, route.startsWith);
 }
 
+async function resolveIdentity(request, env) {
+  if (!env.AUTH_API || typeof env.AUTH_API.fetch !== "function") {
+    return { error: Response.json({ detail: "AUTH_API service binding is not configured" }, { status: 502 }) };
+  }
+
+  const url = new URL(request.url);
+  url.pathname = "/auth/me";
+  url.search = "";
+  const response = await env.AUTH_API.fetch(new Request(url.toString(), request));
+  if (!response.ok) {
+    return { error: Response.json({ detail: "could not resolve auth identity" }, { status: response.status }) };
+  }
+
+  return { auth: await response.json() };
+}
+
+function accessDeniedRedirect(request, auth, surface) {
+  const code = auth?.kind === "guest" ? "401" : "403";
+  const current = new URL(request.url);
+  const denied = new URL("/access-denied.html", current.origin);
+  denied.searchParams.set("code", code);
+  denied.searchParams.set("surface", surface);
+  denied.searchParams.set("redirect", `${current.pathname}${current.search}`);
+  return Response.redirect(denied.toString(), 302);
+}
+
+async function requirePageAccess(request, env, config) {
+  if (!config.requiredSurface) return null;
+
+  const { auth, error } = await resolveIdentity(request, env);
+  if (error) return error;
+
+  const roles = Array.isArray(auth?.roles) ? auth.roles : [];
+  if (canAccess(roles, config.requiredSurface, "read")) return null;
+  return accessDeniedRedirect(request, auth, config.requiredSurface);
+}
+
 export function createFrontendWorker(config) {
   const aliases = new Set(["/", config.page, ...(config.aliases || [])]);
   const redirects = config.redirects || {};
@@ -51,12 +90,21 @@ export function createFrontendWorker(config) {
         return service.fetch(request);
       }
 
-      if (aliases.has(pathname)) return servePage(request, env, config.page);
+      if (aliases.has(pathname)) {
+        const denied = await requirePageAccess(request, env, config);
+        if (denied) return denied;
+        return servePage(request, env, config.page);
+      }
 
       const assetResponse = await env.ASSETS.fetch(request);
       if (assetResponse.status !== 404) return assetResponse;
 
-      if (wantsHtml(request)) return servePage(request, env, config.page);
+      if (wantsHtml(request)) {
+        const denied = await requirePageAccess(request, env, config);
+        if (denied) return denied;
+        return servePage(request, env, config.page);
+      }
+
       return assetResponse;
     },
   };

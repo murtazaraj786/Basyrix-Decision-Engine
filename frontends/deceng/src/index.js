@@ -1,6 +1,7 @@
 import { createFrontendWorker } from "../../shared/frontend.js";
 
 export default createFrontendWorker({
+  requiredSurface: "deceng",
   page: "/fabric.html",
   aliases: ["/fabric", "/deceng", "/decision-engine"],
   redirects: {

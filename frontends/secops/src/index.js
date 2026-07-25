@@ -1,6 +1,7 @@
 import { createFrontendWorker } from "../../shared/frontend.js";
 
 export default createFrontendWorker({
+  requiredSurface: "secops",
   page: "/monitor.html",
   aliases: ["/monitor", "/secops"],
   redirects: {

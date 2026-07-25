@@ -7,6 +7,7 @@ on:
     paths:
       - 'frontends/**'
       - 'app/**'
+      - 'soc-response-atlas/**'
       - '.github/workflows/deploy-frontends.yml'
 
 permissions:
@@ -23,12 +24,16 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        app: [auto, council, secops, deceng]
+        app: [auto, council, secops, deceng, atlas]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Build Atlas assets
+        if: matrix.app == 'atlas'
+        working-directory: soc-response-atlas
+        run: npm ci && npm run build
       - name: Deploy
         uses: cloudflare/wrangler-action@v3
         with:

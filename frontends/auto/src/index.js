@@ -1,6 +1,7 @@
 import { createFrontendWorker } from "../../shared/frontend.js";
 
 export default createFrontendWorker({
+  requiredSurface: "automation",
   page: "/automation.html",
   aliases: ["/automation"],
   redirects: {
