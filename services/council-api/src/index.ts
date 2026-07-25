@@ -13,6 +13,7 @@ import {
 } from "./workspace";
 import { POLICIES, DEFAULT_MEMBERS, DEFAULT_CHAIRMAN } from "./data";
 import type { Env } from "./env";
+import { authenticate, requireSurfaceAccess } from "../../shared/auth";
 
 const app = new Hono<{ Bindings: Env }>();
 
@@ -34,6 +35,19 @@ function withApiKeyOverrides(env: Env, apiKeys: unknown): Env {
 }
 
 app.get("/health", (c) => c.json({ service: "council-api", status: "ok" }));
+
+app.use("*", async (c, next) => {
+  if (c.req.method === "OPTIONS") {
+    await next();
+    return;
+  }
+  const auth = await authenticate(c);
+  if (auth instanceof Response) return auth;
+  const need = c.req.method === "GET" ? "read" : "write";
+  const accessError = requireSurfaceAccess(c, auth, "council", need);
+  if (accessError) return accessError;
+  await next();
+});
 
 app.get("/policies", (c) => c.json(Object.values(POLICIES)));
 
