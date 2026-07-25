@@ -9,12 +9,11 @@ import {
   executeRun,
   listAudit,
   writeAudit,
-  type AuditRecord,
   type CompiledWorkflow,
 } from "./engine";
 import { CONTROLS, DEFAULT_SYSTEM_PROMPT, POLICIES, REASONERS, WORKFLOW_DOCUMENTS } from "./data";
 import type { Env } from "./env";
-import { authenticate, enforceTenant, requireSurfaceAccess } from "../../shared/auth";
+import { authenticate, enforceTenant, requireSurfaceAccess, tenantFilter } from "../../shared/auth";
 import type { AuthContext } from "../../shared/auth";
 import { buildSocMonitorWorkflowResult, pushToSocMonitor } from "./soc-monitor-bridge";
 import { buildEscalationQuery, requestCouncilEscalation } from "./council-bridge";
@@ -35,14 +34,6 @@ async function requireSecOpsAccess(c: Context<{ Bindings: Env }>, need: AccessNe
   if (auth instanceof Response) return auth;
   const accessError = requireSurfaceAccess(c, auth, "secops", need);
   return accessError ?? auth;
-}
-
-function recordHasTenant(record: AuditRecord, tenantId: string): boolean {
-  const auth = record.log_fields.auth;
-  const context = record.log_fields.context;
-  const authTenant = typeof auth === "object" && auth !== null && !Array.isArray(auth) ? (auth as Record<string, unknown>).tenant_id : null;
-  const contextTenant = typeof context === "object" && context !== null && !Array.isArray(context) ? (context as Record<string, unknown>).tenant_id : null;
-  return authTenant === tenantId || contextTenant === tenantId;
 }
 
 app.get("/health", (c) => c.json({ service: "secops-api", status: "ok" }));
@@ -135,7 +126,7 @@ app.post("/decisions", async (c) => {
     policy_version: decision.policy_version,
     result: decision.result,
     log_fields: { context, reason: decision.reason, auth: { tenant_id: auth.tenant_id, subject: auth.subject } },
-  });
+  }, auth.tenant_id);
   return c.json({ ...decision, audit_id: record.audit_id, tenant_id: auth.tenant_id, correlation_id: auth.correlation_id });
 });
 
@@ -211,14 +202,16 @@ app.get("/audit", async (c) => {
   const records = await listAudit(c.env.AUDIT_DB, {
     workflow_id: c.req.query("workflow_id"),
     policy_id: c.req.query("policy_id"),
+    tenant_id: tenantFilter(auth),
   });
-  return c.json(records.filter((record) => recordHasTenant(record, auth.tenant_id)));
+  return c.json(records);
 });
 
 app.get("/compliance", async (c) => {
   const auth = await requireSecOpsAccess(c, "read");
   if (auth instanceof Response) return auth;
-  const report = await Promise.all(Object.values(CONTROLS).map((control) => controlStatus(c.env.AUDIT_DB, control)));
+  const now = new Date();
+  const report = await Promise.all(Object.values(CONTROLS).map((control) => controlStatus(c.env.AUDIT_DB, control, now, tenantFilter(auth))));
   return c.json({ tenant_id: auth.tenant_id, controls: report });
 });
 
@@ -227,7 +220,7 @@ app.get("/compliance/:id", async (c) => {
   if (auth instanceof Response) return auth;
   const control = CONTROLS[c.req.param("id")];
   if (!control) return c.json({ detail: `no control '${c.req.param("id")}'` }, 404);
-  return c.json({ tenant_id: auth.tenant_id, control: await controlStatus(c.env.AUDIT_DB, control) });
+  return c.json({ tenant_id: auth.tenant_id, control: await controlStatus(c.env.AUDIT_DB, control, new Date(), tenantFilter(auth)) });
 });
 
 export default app;
