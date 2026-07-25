@@ -3,6 +3,13 @@ main = "src/index.ts"
 compatibility_date = "2025-04-01"
 compatibility_flags = ["nodejs_compat"]
 
+# PBKDF2 at 210k iterations (see services/shared/auth/crypto.ts) is deliberately expensive --
+# that's the point of a password KDF -- but it eats tens of ms of real CPU time per signup/login,
+# enough to risk tripping a low default CPU limit. Raised explicitly so hashing never gets killed
+# mid-request.
+[limits]
+cpu_ms = 10000
+
 # The identity provider for the whole platform: signup/login/logout issue real sessions (JWT +
 # a revocable D1 row), and tenants manage their own API keys for service-to-service calls. Every
 # other backend Worker verifies sessions/keys locally against this same AUTH_DB via
