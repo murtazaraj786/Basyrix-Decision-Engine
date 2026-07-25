@@ -1,4 +1,6 @@
-export interface Env {
+import type { AuthEnv } from "../../shared/auth";
+
+export interface Env extends AuthEnv {
   /** D1-backed audit trail for this engine — every gate decision and every audit node write lands here. */
   AUDIT_DB: D1Database;
   /** Workers AI binding, used when the resolved reasoner provider is "workers_ai". */
@@ -15,13 +17,6 @@ export interface Env {
   AZURE_FOUNDRY_ENDPOINT?: string;
   AZURE_FOUNDRY_API_KEY?: string;
   AZURE_FOUNDRY_API_VERSION?: string;
-
-  /**
-   * Comma-separated MVP API key bindings: key:tenant-id:role|role:subject.
-   * When set, protected SecOps API routes fail closed unless a matching X-Api-Key or Bearer token
-   * is supplied. This is the temporary deterministic boundary until Entra ID JWT validation lands.
-   */
-  BASYRIX_API_KEYS?: string;
 
   /** Native binding to secops-portal. Preferred over public fetch to avoid Worker-to-Worker 1042 loops. */
   SOC_MONITOR?: Fetcher;

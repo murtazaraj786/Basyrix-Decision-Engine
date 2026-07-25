@@ -1,0 +1,224 @@
+import { describe, expect, it } from "vitest";
+import app from "../src/index";
+import { FakeD1 } from "./fake-d1";
+import type { Env } from "../src/env";
+
+const SECRET = "test-signing-secret";
+const TEST_ENV = (db: FakeD1, overrides: Partial<Env> = {}): Env =>
+  ({ AUTH_DB: db as unknown as D1Database, JWT_SIGNING_SECRET: SECRET, AUTH_REQUIRED: "false", ...overrides }) as Env;
+
+function sessionCookieFrom(res: Response): string {
+  const raw = res.headers.get("set-cookie") ?? "";
+  const match = raw.split(";")[0];
+  if (!match?.startsWith("session=")) throw new Error(`no session cookie in response: ${raw}`);
+  return match;
+}
+
+async function signup(db: FakeD1, email = "analyst@example.com", password = "correct horse battery") {
+  const res = await app.request(
+    "/signup",
+    { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, password }) },
+    TEST_ENV(db)
+  );
+  return { res, cookie: sessionCookieFrom(res), body: await res.clone().json() };
+}
+
+describe("GET /health", () => {
+  it("reports ok", async () => {
+    const res = await app.request("/health", {}, TEST_ENV(new FakeD1()));
+    expect(res.status).toBe(200);
+    expect((await res.json()).service).toBe("auth-api");
+  });
+});
+
+describe("POST /signup", () => {
+  it("creates a tenant + admin user and returns a session cookie", async () => {
+    const { res, body } = await signup(new FakeD1());
+    expect(res.status).toBe(200);
+    expect(body.user.email).toBe("analyst@example.com");
+    expect(body.user.roles).toEqual(["admin"]);
+    expect(body.tenant.id).toBe(body.user.tenant_id);
+  });
+
+  it("rejects an invalid email", async () => {
+    const res = await app.request(
+      "/signup",
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "not-an-email", password: "12345678" }) },
+      TEST_ENV(new FakeD1())
+    );
+    expect(res.status).toBe(400);
+  });
+
+  it("rejects a short password", async () => {
+    const res = await app.request(
+      "/signup",
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "a@b.com", password: "short" }) },
+      TEST_ENV(new FakeD1())
+    );
+    expect(res.status).toBe(400);
+  });
+
+  it("rejects a duplicate email with 409", async () => {
+    const db = new FakeD1();
+    await signup(db, "dupe@example.com");
+    const res = await app.request(
+      "/signup",
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "dupe@example.com", password: "another password" }) },
+      TEST_ENV(db)
+    );
+    expect(res.status).toBe(409);
+  });
+
+  it("500s clearly if JWT_SIGNING_SECRET isn't configured", async () => {
+    const res = await app.request(
+      "/signup",
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "a@b.com", password: "12345678" }) },
+      TEST_ENV(new FakeD1(), { JWT_SIGNING_SECRET: undefined })
+    );
+    expect(res.status).toBe(500);
+  });
+});
+
+describe("POST /login", () => {
+  it("logs in with the right password and returns a session cookie", async () => {
+    const db = new FakeD1();
+    await signup(db, "login@example.com", "correct horse battery");
+    const res = await app.request(
+      "/login",
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "login@example.com", password: "correct horse battery" }) },
+      TEST_ENV(db)
+    );
+    expect(res.status).toBe(200);
+    expect(sessionCookieFrom(res)).toMatch(/^session=/);
+  });
+
+  it("rejects a wrong password with 401", async () => {
+    const db = new FakeD1();
+    await signup(db, "login2@example.com", "correct horse battery");
+    const res = await app.request(
+      "/login",
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "login2@example.com", password: "wrong password" }) },
+      TEST_ENV(db)
+    );
+    expect(res.status).toBe(401);
+  });
+
+  it("rejects an unknown email with the same 401 (no user enumeration)", async () => {
+    const res = await app.request(
+      "/login",
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "nobody@example.com", password: "whatever1" }) },
+      TEST_ENV(new FakeD1())
+    );
+    expect(res.status).toBe(401);
+    expect((await res.json()).detail).toBe("invalid email or password");
+  });
+});
+
+describe("GET /me", () => {
+  it("identifies the caller from a valid session cookie", async () => {
+    const db = new FakeD1();
+    const { cookie, body: signupBody } = await signup(db, "me@example.com");
+    const res = await app.request("/me", { headers: { cookie } }, TEST_ENV(db));
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.kind).toBe("session");
+    expect(body.tenant_id).toBe(signupBody.tenant.id);
+  });
+
+  it("identifies the caller from a valid API key", async () => {
+    const db = new FakeD1();
+    const { cookie } = await signup(db, "keyholder@example.com");
+    const createRes = await app.request(
+      "/api-keys",
+      { method: "POST", headers: { cookie, "Content-Type": "application/json" }, body: JSON.stringify({ label: "ci-bot" }) },
+      TEST_ENV(db)
+    );
+    const { key } = await createRes.json();
+
+    const res = await app.request("/me", { headers: { "x-api-key": key } }, TEST_ENV(db));
+    expect(res.status).toBe(200);
+    expect((await res.json()).kind).toBe("api_key");
+  });
+
+  it("falls back to the local-dev identity when nothing is presented and AUTH_REQUIRED is false", async () => {
+    const res = await app.request("/me", {}, TEST_ENV(new FakeD1()));
+    expect(res.status).toBe(200);
+    expect((await res.json()).kind).toBe("dev");
+  });
+
+  it("401s with no credential when AUTH_REQUIRED is true", async () => {
+    const res = await app.request("/me", {}, TEST_ENV(new FakeD1(), { AUTH_REQUIRED: "true" }));
+    expect(res.status).toBe(401);
+  });
+
+  it("401s a forged/garbage session cookie rather than falling back to dev", async () => {
+    const res = await app.request("/me", { headers: { cookie: "session=not-a-real-jwt" } }, TEST_ENV(new FakeD1()));
+    expect(res.status).toBe(401);
+  });
+});
+
+describe("POST /logout", () => {
+  it("revokes the session so it can no longer authenticate", async () => {
+    const db = new FakeD1();
+    const { cookie } = await signup(db, "logout@example.com");
+
+    const meBefore = await app.request("/me", { headers: { cookie } }, TEST_ENV(db));
+    expect(meBefore.status).toBe(200);
+
+    const logoutRes = await app.request("/logout", { method: "POST", headers: { cookie } }, TEST_ENV(db));
+    expect(logoutRes.status).toBe(200);
+
+    const meAfter = await app.request("/me", { headers: { cookie }, }, TEST_ENV(db, { AUTH_REQUIRED: "true" }));
+    expect(meAfter.status).toBe(401);
+  });
+});
+
+describe("API key management", () => {
+  it("creates, lists, and revokes an API key -- only the plaintext key is ever shown, only once", async () => {
+    const db = new FakeD1();
+    const { cookie } = await signup(db, "keys@example.com");
+
+    const createRes = await app.request(
+      "/api-keys",
+      { method: "POST", headers: { cookie, "Content-Type": "application/json" }, body: JSON.stringify({ label: "prod bot" }) },
+      TEST_ENV(db)
+    );
+    expect(createRes.status).toBe(200);
+    const created = await createRes.json();
+    expect(created.key).toMatch(/^bxk_/);
+
+    const listRes = await app.request("/api-keys", { headers: { cookie } }, TEST_ENV(db));
+    const listed = await listRes.json();
+    expect(listed).toHaveLength(1);
+    expect(listed[0].key).toBeUndefined();
+    expect(listed[0].key_hash).toBeUndefined();
+
+    const revokeRes = await app.request(`/api-keys/${created.id}`, { method: "DELETE", headers: { cookie } }, TEST_ENV(db));
+    expect(revokeRes.status).toBe(200);
+
+    const meAfterRevoke = await app.request(
+      "/me",
+      { headers: { "x-api-key": created.key } },
+      TEST_ENV(db, { AUTH_REQUIRED: "true" })
+    );
+    expect(meAfterRevoke.status).toBe(401);
+  });
+
+  it("rejects api-key management from a non-session caller (e.g. another API key)", async () => {
+    const db = new FakeD1();
+    const { cookie } = await signup(db, "svc@example.com");
+    const createRes = await app.request(
+      "/api-keys",
+      { method: "POST", headers: { cookie, "Content-Type": "application/json" }, body: JSON.stringify({ label: "first" }) },
+      TEST_ENV(db)
+    );
+    const { key } = await createRes.json();
+
+    const res = await app.request(
+      "/api-keys",
+      { method: "POST", headers: { "x-api-key": key, "Content-Type": "application/json" }, body: JSON.stringify({ label: "second" }) },
+      TEST_ENV(db)
+    );
+    expect(res.status).toBe(403);
+  });
+});

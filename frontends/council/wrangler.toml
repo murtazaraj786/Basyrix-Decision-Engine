@@ -14,3 +14,7 @@ not_found_handling = "none"
 [[services]]
 binding = "COUNCIL_API"
 service = "council-api"
+
+[[services]]
+binding = "AUTH_API"
+service = "auth-api"

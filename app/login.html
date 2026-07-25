@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Basyrix — Sign in</title>
+<link rel="icon" type="image/png" href="basyrix-logo.png">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#0A0C10;--surface:#0F1117;--surface2:#161B26;--surface3:#1E2433;
+  --border:#1E2D40;--cyan:#00D9FF;--violet:#8B7FFF;--green:#10B981;
+  --red:#EF4444;--text:#E2E8F0;--muted:#64748B;--dim:#94A3B8
+}
+html,body{height:100%;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:13px}
+body{display:flex;align-items:center;justify-content:center;padding:24px}
+.card{width:100%;max-width:380px;background:var(--surface2);border:1px solid var(--border);border-radius:12px;padding:28px}
+.logo{display:flex;align-items:center;gap:8px;font-weight:700;font-size:15px;color:var(--cyan);letter-spacing:-.02em;margin-bottom:4px}
+.logo img{width:22px;height:22px;object-fit:contain}
+h1{font-size:16px;font-weight:700;margin:14px 0 4px}
+p.sub{color:var(--muted);font-size:12px;margin-bottom:20px;line-height:1.5}
+.tabs{display:flex;gap:4px;margin-bottom:18px;border-bottom:1px solid var(--border)}
+.tab{background:transparent;border:none;color:var(--muted);font-size:12.5px;font-weight:600;padding:8px 4px;margin-right:18px;cursor:pointer;border-bottom:2px solid transparent;font-family:inherit}
+.tab:hover{color:var(--text)}
+.tab.on{color:var(--cyan);border-bottom-color:var(--cyan)}
+form{display:flex;flex-direction:column;gap:12px}
+form.hidden{display:none}
+label{font-size:10.5px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;margin-bottom:4px;display:block}
+input{width:100%;background:var(--surface3);border:1px solid var(--border);border-radius:6px;color:var(--text);font-size:13px;padding:9px 11px;outline:none;transition:border-color .15s;font-family:inherit}
+input:focus{border-color:var(--cyan)}
+.btn{width:100%;padding:10px;border-radius:6px;border:none;font-size:13px;font-weight:700;cursor:pointer;background:var(--cyan);color:#000;font-family:inherit;margin-top:4px}
+.btn:hover{background:#00B8D9}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.banner{padding:9px 12px;border-radius:6px;font-size:11.5px;margin-bottom:14px;display:none}
+.banner.show{display:block}
+.banner.error{background:#EF444414;color:#FCA5A5;border:1px solid #EF444433}
+.banner.info{background:#00D9FF10;color:var(--cyan);border:1px solid #00D9FF33}
+.hint{font-size:10.5px;color:var(--muted);margin-top:14px;text-align:center;line-height:1.5}
+.hint a{color:var(--cyan);text-decoration:none}
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="logo"><img src="basyrix-logo.png" alt="Basyrix"> BASYRIX</div>
+  <h1 id="heading">Welcome back</h1>
+  <p class="sub" id="subheading">Sign in to Hyper-Automation, Council, SecOps, and the Decision Engine.</p>
+
+  <div class="tabs">
+    <button class="tab on" id="tab-login" onclick="switchTab('login')">Log in</button>
+    <button class="tab" id="tab-signup" onclick="switchTab('signup')">Sign up</button>
+  </div>
+
+  <div class="banner" id="banner"></div>
+
+  <form id="form-login">
+    <div>
+      <label for="login-email">Email</label>
+      <input type="email" id="login-email" autocomplete="email" required>
+    </div>
+    <div>
+      <label for="login-password">Password</label>
+      <input type="password" id="login-password" autocomplete="current-password" required>
+    </div>
+    <button class="btn" id="login-submit" type="submit">Log in</button>
+  </form>
+
+  <form id="form-signup" class="hidden">
+    <div>
+      <label for="signup-email">Email</label>
+      <input type="email" id="signup-email" autocomplete="email" required>
+    </div>
+    <div>
+      <label for="signup-password">Password</label>
+      <input type="password" id="signup-password" autocomplete="new-password" minlength="8" required>
+    </div>
+    <div>
+      <label for="signup-tenant">Workspace name (optional)</label>
+      <input type="text" id="signup-tenant" placeholder="Acme Security" autocomplete="organization">
+    </div>
+    <button class="btn" id="signup-submit" type="submit">Create workspace</button>
+  </form>
+
+  <div class="hint">Sessions work across auto/council/secops/deceng.basyrix.com — one login, every dashboard.</div>
+</div>
+
+<script>
+function banner(msg, kind) {
+  const el = document.getElementById("banner");
+  el.textContent = msg;
+  el.className = "banner show " + kind;
+}
+function clearBanner() {
+  document.getElementById("banner").className = "banner";
+}
+
+function switchTab(mode) {
+  clearBanner();
+  const isLogin = mode === "login";
+  document.getElementById("form-login").classList.toggle("hidden", !isLogin);
+  document.getElementById("form-signup").classList.toggle("hidden", isLogin);
+  document.getElementById("tab-login").classList.toggle("on", isLogin);
+  document.getElementById("tab-signup").classList.toggle("on", !isLogin);
+  document.getElementById("heading").textContent = isLogin ? "Welcome back" : "Create your workspace";
+  document.getElementById("subheading").textContent = isLogin
+    ? "Sign in to Hyper-Automation, Council, SecOps, and the Decision Engine."
+    : "One account, one workspace, access to every Basyrix surface.";
+}
+
+function afterAuth() {
+  const params = new URLSearchParams(location.search);
+  const redirectTo = params.get("redirect");
+  location.href = redirectTo && redirectTo.startsWith("/") ? redirectTo : "/automation.html";
+}
+
+document.getElementById("form-login").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  clearBanner();
+  const btn = document.getElementById("login-submit");
+  btn.disabled = true;
+  try {
+    const res = await fetch("/auth/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      body: JSON.stringify({
+        email: document.getElementById("login-email").value.trim(),
+        password: document.getElementById("login-password").value,
+      }),
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(body.detail || "login failed");
+    afterAuth();
+  } catch (err) {
+    banner(err.message, "error");
+    btn.disabled = false;
+  }
+});
+
+document.getElementById("form-signup").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  clearBanner();
+  const btn = document.getElementById("signup-submit");
+  btn.disabled = true;
+  try {
+    const tenantName = document.getElementById("signup-tenant").value.trim();
+    const res = await fetch("/auth/signup", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      body: JSON.stringify({
+        email: document.getElementById("signup-email").value.trim(),
+        password: document.getElementById("signup-password").value,
+        ...(tenantName ? { tenant_name: tenantName } : {}),
+      }),
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(body.detail || "sign up failed");
+    afterAuth();
+  } catch (err) {
+    banner(err.message, "error");
+    btn.disabled = false;
+  }
+});
+
+if (new URLSearchParams(location.search).get("mode") === "signup") switchTab("signup");
+</script>
+</body>
+</html>

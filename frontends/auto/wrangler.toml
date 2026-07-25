@@ -18,3 +18,7 @@ service = "secops-api"
 [[services]]
 binding = "AUTOMATIONS_API"
 service = "automations-api"
+
+[[services]]
+binding = "AUTH_API"
+service = "auth-api"

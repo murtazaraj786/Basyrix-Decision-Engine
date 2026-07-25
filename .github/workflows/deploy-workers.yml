@@ -8,6 +8,8 @@ on:
       - 'services/secops-api/**'
       - 'services/council-api/**'
       - 'services/automations-api/**'
+      - 'services/auth-api/**'
+      - 'services/shared/**'
       - 'secops/soc-monitor/worker/**'
       - '.github/workflows/deploy-workers.yml'
 
@@ -25,7 +27,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [secops-api, council-api, automations-api]
+        api: [secops-api, council-api, automations-api, auth-api]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

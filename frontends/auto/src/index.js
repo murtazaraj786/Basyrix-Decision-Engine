@@ -16,5 +16,6 @@ export default createFrontendWorker({
   apiRoutes: [
     { binding: "AUTOMATIONS_API", prefixes: ["/automations"] },
     { binding: "SECOPS_API", prefixes: ["/runs", "/workflows", "/compliance", "/policies", "/decisions", "/audit", "/health", "/reasoners"] },
+    { binding: "AUTH_API", prefixes: ["/auth"] },
   ],
 });

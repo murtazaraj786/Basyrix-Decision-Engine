@@ -13,7 +13,7 @@ import {
 } from "./engine";
 import { CONTROLS, DEFAULT_SYSTEM_PROMPT, POLICIES, REASONERS, WORKFLOW_DOCUMENTS } from "./data";
 import type { Env } from "./env";
-import { authenticate, enforceTenant, requireRole } from "./auth";
+import { authenticate, enforceTenant, requireRole } from "../../shared/auth";
 import { buildSocMonitorWorkflowResult, pushToSocMonitor } from "./soc-monitor-bridge";
 import { buildEscalationQuery, requestCouncilEscalation } from "./council-bridge";
 
@@ -87,7 +87,7 @@ app.get("/reasoners/:ref", (c) => {
 });
 
 app.post("/decisions", async (c) => {
-  const auth = authenticate(c);
+  const auth = await authenticate(c);
   if (auth instanceof Response) return auth;
   const roleError = requireRole(c, auth, ["admin", "analyst"]);
   if (roleError) return roleError;
@@ -112,7 +112,7 @@ app.post("/decisions", async (c) => {
 });
 
 app.post("/runs", async (c) => {
-  const auth = authenticate(c);
+  const auth = await authenticate(c);
   if (auth instanceof Response) return auth;
   const roleError = requireRole(c, auth, ["admin", "analyst"]);
   if (roleError) return roleError;
@@ -180,7 +180,7 @@ app.post("/runs", async (c) => {
 });
 
 app.get("/audit", async (c) => {
-  const auth = authenticate(c);
+  const auth = await authenticate(c);
   if (auth instanceof Response) return auth;
   const records = await listAudit(c.env.AUDIT_DB, {
     workflow_id: c.req.query("workflow_id"),
@@ -190,14 +190,14 @@ app.get("/audit", async (c) => {
 });
 
 app.get("/compliance", async (c) => {
-  const auth = authenticate(c);
+  const auth = await authenticate(c);
   if (auth instanceof Response) return auth;
   const report = await Promise.all(Object.values(CONTROLS).map((control) => controlStatus(c.env.AUDIT_DB, control)));
   return c.json({ tenant_id: auth.tenant_id, controls: report });
 });
 
 app.get("/compliance/:id", async (c) => {
-  const auth = authenticate(c);
+  const auth = await authenticate(c);
   if (auth instanceof Response) return auth;
   const control = CONTROLS[c.req.param("id")];
   if (!control) return c.json({ detail: `no control '${c.req.param("id")}'` }, 404);

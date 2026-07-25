@@ -16,5 +16,6 @@ export default createFrontendWorker({
   },
   apiRoutes: [
     { binding: "COUNCIL_API", prefixes: ["/workspaces"], startsWith: ["/council/"] },
+    { binding: "AUTH_API", prefixes: ["/auth"] },
   ],
 });

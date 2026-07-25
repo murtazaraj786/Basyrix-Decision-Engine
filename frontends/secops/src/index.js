@@ -31,5 +31,6 @@ export default createFrontendWorker({
         "/version",
       ],
     },
+    { binding: "AUTH_API", prefixes: ["/auth"] },
   ],
 });

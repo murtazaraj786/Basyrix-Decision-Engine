@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import app from "../src/index";
 import { FakeD1 } from "./fake-d1";
+import { FakeAuthD1 } from "./fake-auth-d1";
+import { createApiKey, hashApiKey } from "../../shared/auth";
 import type { Env } from "../src/env";
 
 const TEST_ENV = (db: FakeD1): Env => ({ AUDIT_DB: db as unknown as D1Database }) as Env;
@@ -67,12 +69,26 @@ describe("POST /runs — inline workflow (not workflow_id)", () => {
 });
 
 describe("SecOps API auth and tenant boundary", () => {
-  const securedEnv = (db: FakeD1): Env => ({
-    ...TEST_ENV(db),
-    BASYRIX_API_KEYS: "tenant-a-key:tenant-a:analyst:alice,tenant-b-key:tenant-b:read_only:bob",
-  });
+  const SECRET = "test-signing-secret";
 
-  it("fails closed when API keys are configured and no key is supplied", async () => {
+  async function seedAuthDb() {
+    const authDb = new FakeAuthD1();
+    const db = authDb as unknown as D1Database;
+    await createApiKey(db, { tenant_id: "tenant-a", key_hash: await hashApiKey("tenant-a-key"), label: "alice", roles: ["analyst"] });
+    await createApiKey(db, { tenant_id: "tenant-b", key_hash: await hashApiKey("tenant-b-key"), label: "bob", roles: ["read_only"] });
+    return authDb;
+  }
+
+  async function securedEnv(auditDb: FakeD1): Promise<Env> {
+    return {
+      ...TEST_ENV(auditDb),
+      AUTH_DB: (await seedAuthDb()) as unknown as D1Database,
+      JWT_SIGNING_SECRET: SECRET,
+      AUTH_REQUIRED: "true",
+    } as Env;
+  }
+
+  it("fails closed when AUTH_REQUIRED is true and no credential is supplied", async () => {
     const db = new FakeD1();
     const res = await app.request(
       "/runs",
@@ -81,7 +97,7 @@ describe("SecOps API auth and tenant boundary", () => {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ workflow: inlineWorkflow() }),
       },
-      securedEnv(db)
+      await securedEnv(db)
     );
     expect(res.status).toBe(401);
   });
@@ -99,7 +115,7 @@ describe("SecOps API auth and tenant boundary", () => {
           reason_outputs: { triage: { decision: "a", confidence: 0.9, rationale: "test" } },
         }),
       },
-      securedEnv(db)
+      await securedEnv(db)
     );
     expect(res.status).toBe(403);
   });
@@ -117,7 +133,7 @@ describe("SecOps API auth and tenant boundary", () => {
           reason_outputs: { triage: { decision: "a", confidence: 0.9, rationale: "test" } },
         }),
       },
-      securedEnv(db)
+      await securedEnv(db)
     );
     const body = await res.json();
     expect(res.status, JSON.stringify(body)).toBe(200);
@@ -134,9 +150,29 @@ describe("SecOps API auth and tenant boundary", () => {
         headers: { "Content-Type": "application/json", "X-Api-Key": "tenant-b-key" },
         body: JSON.stringify({ workflow: inlineWorkflow() }),
       },
-      securedEnv(db)
+      await securedEnv(db)
     );
     expect(res.status).toBe(403);
+  });
+
+  it("still falls back to the local-dev identity when AUTH_REQUIRED is unset (today's default)", async () => {
+    const db = new FakeD1();
+    const res = await app.request(
+      "/runs",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          workflow: inlineWorkflow(),
+          trigger_event: {},
+          reason_outputs: { triage: { decision: "a", confidence: 0.9, rationale: "test" } },
+        }),
+      },
+      TEST_ENV(db)
+    );
+    const body = await res.json();
+    expect(res.status, JSON.stringify(body)).toBe(200);
+    expect(body.tenant_id).toBe("local-dev");
   });
 });
 

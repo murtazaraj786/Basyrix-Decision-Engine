@@ -10,3 +10,7 @@ routes = [
 directory = "../../app"
 binding = "ASSETS"
 not_found_handling = "none"
+
+[[services]]
+binding = "AUTH_API"
+service = "auth-api"

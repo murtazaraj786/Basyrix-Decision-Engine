@@ -13,5 +13,5 @@ export default createFrontendWorker({
     "/monitor.html": "https://secops.basyrix.com/",
     "/secops": "https://secops.basyrix.com/",
   },
-  apiRoutes: [],
+  apiRoutes: [{ binding: "AUTH_API", prefixes: ["/auth"] }],
 });

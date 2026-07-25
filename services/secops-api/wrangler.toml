@@ -12,6 +12,15 @@ binding = "AUDIT_DB"
 database_name = "secops"
 database_id = "b21fe546-a97e-4280-8347-ad5f2cf23406"
 
+# Shared identity store (services/shared/auth) -- read-only from here. auth-api owns writes
+# (signup/login/logout/key issuance); this binding lets /decisions, /runs, /audit, and /compliance
+# verify a session cookie or API key locally (session revocation check + API key lookup) without
+# an extra network hop to auth-api on every request.
+[[d1_databases]]
+binding = "AUTH_DB"
+database_name = "auth"
+database_id = "5c1204c5-999b-4f07-946c-b0ce2015d439"
+
 [ai]
 binding = "AI"
 
@@ -25,6 +34,9 @@ service = "secops-portal"
 BASYRIX_LLM_PROVIDER = "workers_ai"
 BASYRIX_LLM_MODEL = "@cf/meta/llama-3.1-8b-instruct-fast"
 BASYRIX_REASONER_MODE = "auto"
+# See services/shared/auth/middleware.ts -- "false" until a real login flow is confirmed working
+# end-to-end for the dashboards that call this service, matching auth-api's own default.
+AUTH_REQUIRED = "false"
 
 # SecOps bridge (secops/soc-monitor/worker/) -- optional, best-effort. Every /runs
 # execution POSTs a WorkflowResult to soc-monitor's dashboard. Now live (2026-07-23) --
@@ -44,3 +56,5 @@ COUNCIL_API_URL = "https://council-api.basyrix.workers.dev"
 #   AZURE_FOUNDRY_ENDPOINT, AZURE_FOUNDRY_API_KEY   — azure_foundry provider
 #   AZURE_FOUNDRY_API_VERSION                       — optional, defaults to 2024-05-01-preview
 #   SOC_MONITOR_INGEST_API_KEY                      — must match soc-monitor's TORQ_INGEST_API_KEY
+#   JWT_SIGNING_SECRET                              — must match auth-api's exactly, or sessions
+#                                                      issued by auth-api won't verify here

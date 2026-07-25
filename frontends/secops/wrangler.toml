@@ -14,3 +14,7 @@ not_found_handling = "none"
 [[services]]
 binding = "SECOPS_PORTAL"
 service = "secops-portal"
+
+[[services]]
+binding = "AUTH_API"
+service = "auth-api"

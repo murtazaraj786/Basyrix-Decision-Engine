@@ -1,0 +1,26 @@
+name = "auth-api"
+main = "src/index.ts"
+compatibility_date = "2025-04-01"
+compatibility_flags = ["nodejs_compat"]
+
+# The identity provider for the whole platform: signup/login/logout issue real sessions (JWT +
+# a revocable D1 row), and tenants manage their own API keys for service-to-service calls. Every
+# other backend Worker verifies sessions/keys locally against this same AUTH_DB via
+# services/shared/auth -- they don't call this Worker on every request, only auth-api itself
+# writes here.
+[[d1_databases]]
+binding = "AUTH_DB"
+database_name = "auth"
+database_id = "5c1204c5-999b-4f07-946c-b0ce2015d439"
+
+[vars]
+# Not yet "true" anywhere -- see services/shared/auth/middleware.ts: until every dashboard has a
+# working login flow confirmed end-to-end, credential-less requests still fall back to the
+# local-dev identity everywhere, matching today's behavior. Flip once ready to actually enforce.
+AUTH_REQUIRED = "false"
+
+# Secrets (set via `wrangler secret put <NAME>`, not committed here):
+#   JWT_SIGNING_SECRET — HMAC key for signing/verifying session JWTs. Must be set identically on
+#                         every backend Worker that binds AUTH_DB (auth-api, secops-api, and any
+#                         other service wired to services/shared/auth), or sessions signed by one
+#                         won't verify on another.

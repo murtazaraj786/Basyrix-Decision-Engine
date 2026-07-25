@@ -1,0 +1,158 @@
+import { Hono } from "hono";
+import {
+  hashPassword,
+  verifyPassword,
+  signSession,
+  verifySession,
+  generateApiKey,
+  hashApiKey,
+  createTenant,
+  createUser,
+  getUserByEmail,
+  createSession,
+  revokeSession,
+  createApiKey,
+  listApiKeys,
+  revokeApiKey,
+  authenticate,
+  AuthStoreError,
+} from "../../shared/auth";
+import type { Env } from "./env";
+
+const app = new Hono<{ Bindings: Env }>();
+
+const SESSION_TTL_SECONDS = 60 * 60 * 24 * 7; // 7 days
+const COOKIE_DOMAIN = ".basyrix.com";
+
+function setSessionCookie(value: string, maxAgeSeconds: number): string {
+  return `session=${encodeURIComponent(value)}; Domain=${COOKIE_DOMAIN}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=${maxAgeSeconds}`;
+}
+
+function isValidEmail(email: unknown): email is string {
+  return typeof email === "string" && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+}
+
+app.get("/health", (c) => c.json({ service: "auth-api", status: "ok" }));
+
+// Every signup creates a brand-new tenant with this user as its first admin -- there's no invite
+// flow yet (adding a second user to an existing tenant is future work), so "sign up" and "create
+// a workspace" are the same action for now, same as most SaaS onboarding.
+app.post("/signup", async (c) => {
+  const body = await c.req.json().catch(() => ({}));
+  const { email, password, tenant_name } = body as { email?: unknown; password?: unknown; tenant_name?: unknown };
+
+  if (!isValidEmail(email)) return c.json({ detail: "a valid email is required" }, 400);
+  if (typeof password !== "string" || password.length < 8) return c.json({ detail: "password must be at least 8 characters" }, 400);
+
+  if (!c.env.JWT_SIGNING_SECRET) return c.json({ detail: "server is not configured for auth (missing JWT_SIGNING_SECRET)" }, 500);
+
+  const tenant = await createTenant(c.env.AUTH_DB, typeof tenant_name === "string" && tenant_name.trim() ? tenant_name.trim() : `${email}'s workspace`);
+
+  let user;
+  try {
+    user = await createUser(c.env.AUTH_DB, {
+      tenant_id: tenant.id,
+      email,
+      password_hash: await hashPassword(password),
+      roles: ["admin"],
+    });
+  } catch (error) {
+    if (error instanceof AuthStoreError) return c.json({ detail: error.message }, 409);
+    throw error;
+  }
+
+  const session = await createSession(c.env.AUTH_DB, { user_id: user.id, tenant_id: tenant.id, roles: user.roles, ttlSeconds: SESSION_TTL_SECONDS });
+  const token = await signSession(
+    { sub: user.id, tenant_id: tenant.id, roles: user.roles, sid: session.id, exp: Math.floor(Date.now() / 1000) + SESSION_TTL_SECONDS },
+    c.env.JWT_SIGNING_SECRET
+  );
+
+  c.header("Set-Cookie", setSessionCookie(token, SESSION_TTL_SECONDS));
+  return c.json({ user: { id: user.id, email: user.email, tenant_id: tenant.id, roles: user.roles }, tenant });
+});
+
+app.post("/login", async (c) => {
+  const body = await c.req.json().catch(() => ({}));
+  const { email, password } = body as { email?: unknown; password?: unknown };
+  if (!isValidEmail(email) || typeof password !== "string") return c.json({ detail: "email and password are required" }, 400);
+  if (!c.env.JWT_SIGNING_SECRET) return c.json({ detail: "server is not configured for auth (missing JWT_SIGNING_SECRET)" }, 500);
+
+  const user = await getUserByEmail(c.env.AUTH_DB, email);
+  // Deliberately identical response whether the email doesn't exist or the password is wrong --
+  // distinguishing the two lets an attacker enumerate registered emails.
+  if (!user || !(await verifyPassword(password, user.password_hash))) {
+    return c.json({ detail: "invalid email or password" }, 401);
+  }
+
+  const session = await createSession(c.env.AUTH_DB, { user_id: user.id, tenant_id: user.tenant_id, roles: user.roles, ttlSeconds: SESSION_TTL_SECONDS });
+  const token = await signSession(
+    { sub: user.id, tenant_id: user.tenant_id, roles: user.roles, sid: session.id, exp: Math.floor(Date.now() / 1000) + SESSION_TTL_SECONDS },
+    c.env.JWT_SIGNING_SECRET
+  );
+
+  c.header("Set-Cookie", setSessionCookie(token, SESSION_TTL_SECONDS));
+  return c.json({ user: { id: user.id, email: user.email, tenant_id: user.tenant_id, roles: user.roles } });
+});
+
+app.post("/logout", async (c) => {
+  const auth = await authenticate(c);
+  if (auth instanceof Response) return auth;
+  if (auth.kind === "session") {
+    // authenticate() already verified the session and confirmed it's not revoked; re-derive the
+    // session id the same way rather than threading it through AuthContext, which every other
+    // caller of authenticate() has no use for.
+    const cookie = c.req.header("cookie") ?? "";
+    const match = cookie.split(";").map((p) => p.trim()).find((p) => p.startsWith("session="));
+    if (match && c.env.JWT_SIGNING_SECRET) {
+      const claims = await verifySession(decodeURIComponent(match.slice("session=".length)), c.env.JWT_SIGNING_SECRET);
+      if (claims) await revokeSession(c.env.AUTH_DB, claims.sid);
+    }
+  }
+  c.header("Set-Cookie", setSessionCookie("", 0));
+  return c.json({ logged_out: true });
+});
+
+app.get("/me", async (c) => {
+  const auth = await authenticate(c);
+  if (auth instanceof Response) return auth;
+  return c.json(auth);
+});
+
+app.post("/api-keys", async (c) => {
+  const auth = await authenticate(c);
+  if (auth instanceof Response) return auth;
+  if (auth.kind !== "session") return c.json({ detail: "sign in to manage API keys" }, 403);
+
+  const body = await c.req.json().catch(() => ({}));
+  const { label } = body as { label?: unknown };
+  if (typeof label !== "string" || !label.trim()) return c.json({ detail: "label is required" }, 400);
+
+  const plaintext = generateApiKey();
+  const key = await createApiKey(c.env.AUTH_DB, {
+    tenant_id: auth.tenant_id,
+    key_hash: await hashApiKey(plaintext),
+    label: label.trim(),
+    roles: auth.roles,
+  });
+
+  // The plaintext key is returned exactly once, here, and never again -- only its hash is stored.
+  return c.json({ id: key.id, label: key.label, roles: key.roles, created_at: key.created_at, key: plaintext });
+});
+
+app.get("/api-keys", async (c) => {
+  const auth = await authenticate(c);
+  if (auth instanceof Response) return auth;
+  if (auth.kind !== "session") return c.json({ detail: "sign in to manage API keys" }, 403);
+  const keys = await listApiKeys(c.env.AUTH_DB, auth.tenant_id);
+  return c.json(keys.map(({ key_hash: _drop, ...rest }) => rest));
+});
+
+app.delete("/api-keys/:id", async (c) => {
+  const auth = await authenticate(c);
+  if (auth instanceof Response) return auth;
+  if (auth.kind !== "session") return c.json({ detail: "sign in to manage API keys" }, 403);
+  const revoked = await revokeApiKey(c.env.AUTH_DB, c.req.param("id"), auth.tenant_id);
+  return revoked ? c.json({ revoked: true }) : c.json({ detail: "no such API key" }, 404);
+});
+
+export default app;
