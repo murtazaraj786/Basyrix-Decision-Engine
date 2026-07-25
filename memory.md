@@ -32,7 +32,7 @@ Detailed MVP scope, launch gates, and TODO:
 
 Phase 1 of the custom auth hardening is complete on `main`: anonymous callers now resolve to `kind: "guest"` with `roles: ["guest"]` instead of the old fail-open admin/dev identity, `AUTH_REQUIRED` has been retired, `services/shared/auth/permissions.ts` is the single role/surface matrix, signup supports only `customer`, `demo`, `atlas`, and `soc` self-service roles, and the first-user bootstrap remains the only normal-signup path to `admin`.
 
-Phase 2 route-level role enforcement is now committed across the four backend services in scope:
+Phase 2 route-level role enforcement is complete and CI-verified across the four backend services in scope:
 
 - `services/secops-api/src/index.ts`: every route except `/health` authenticates and calls `requireSurfaceAccess(..., "secops", ...)`; `POST /decisions` and `POST /runs` require write, other SecOps API routes require read.
 - `services/council-api/src/index.ts`: every route except `/health` is behind the Council surface guard; GET routes require read, mutating routes require write.
@@ -40,7 +40,7 @@ Phase 2 route-level role enforcement is now committed across the four backend se
 - `secops/soc-monitor/worker/src/index.ts`: human-facing SecOps portal routes are behind the SecOps surface guard; `/ingest/torq/*` and `/ingest/misp/indicator` keep their existing machine-to-machine API-key checks. The indicator council-review route forwards the caller's cookie/authorization/x-api-key headers to Council API so Council's new guard sees the same caller.
 - `services/council-api`, `services/automations-api`, and `secops/soc-monitor/worker` now also declare `AuthEnv`, bind the shared `AUTH_DB` D1 database, and document the required `JWT_SIGNING_SECRET` secret. Without this, the guards would compile but fail at runtime.
 
-Phase 3 tenant-scoped D1 isolation is now source-complete on `main` through the GitHub connector:
+Phase 3 tenant-scoped D1 isolation is complete and CI-verified on `main`:
 
 - `services/secops-api/src/engine.ts` now stores `tenant_id` on audit rows, adds a guarded `ALTER TABLE` migration for existing D1 tables, filters `listAudit(...)` in SQL, and evaluates `controlStatus(...)` against the requested tenant instead of reading global evidence. `services/secops-api/src/index.ts` passes `tenantFilter(auth)` into audit/compliance reads and stamps writes with the authenticated tenant.
 - `services/council-api` now stores `tenant_id` on `council_sessions`, `workspaces`, and `chat_threads`. The default singleton IDs are tenant-qualified (`main:<tenant_id>`) so tenants no longer share Council's default workspace/chat thread. Admin/cross-tenant reads pass `null`; normal users are scoped to their own tenant.
@@ -48,7 +48,7 @@ Phase 3 tenant-scoped D1 isolation is now source-complete on `main` through the 
 - `secops/soc-monitor/worker` keeps `indicators` and `feed_sync_state` as shared reference/feed data, but tenant-scopes `dashboard_events`, `workflow_results`, `council_reviews`, and summary counts. Machine ingestion still uses API-key auth and stamps tenant from payload metadata; human dashboard reads use `tenantFilter(auth)`.
 - Fake-D1 test harnesses were updated for the new `tenant_id` columns, guarded `ALTER TABLE` statements, and tenant-aware bind positions. New store/SQL-boundary tests prove tenant A cannot read tenant B for SecOps audit/control evidence, Council main workspaces, Automation workflows, and SecOps portal dashboard data.
 
-Current limitation: this Work Mode shell still does not have a cloneable private GitHub credential, so Phase 2 and Phase 3 were committed through the GitHub connector and have not been locally test-run or dry-run bundled here. Run `npm test`, `npm run typecheck`, and `wrangler deploy --dry-run` in each touched service before production deployment, then do live curl verification with two real tenants before calling the isolation production-verified.
+Verification: GitHub Actions CI run 157 passed the complete 12-job matrix before PR #8 was merged, including `npm run typecheck` and `npm test` for SecOps API, Council API, Automations API, and the SecOps Portal Worker, plus both frontends and Atlas. CI caught and fixed tenant-main alias handling, the SecOps Portal tenant default, stale Fake-D1 query matching, and outdated frontend navigation expectations. The verified fixes were squash-merged to `main` as `f50a27e03466d011cf3142ac52cf2d05668aa7de`. Remaining production verification is `wrangler deploy --dry-run` for each touched Worker and live two-tenant curl checks after deployment.
 
 Next auth item is Phase 4: Atlas Worker conversion plus frontend gating. Also update or retire the stale "Immediate next actions" entry below that still mentions enabling `AUTH_REQUIRED`; that flag was retired in Phase 1 and should not be reintroduced.
 
