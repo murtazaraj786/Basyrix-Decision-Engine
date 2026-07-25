@@ -1,0 +1,16 @@
+name = "atlas"
+main = "src/index.js"
+compatibility_date = "2025-04-01"
+
+routes = [
+  { pattern = "atlas.basyrix.com/*", zone_name = "basyrix.com" }
+]
+
+[assets]
+directory = "../../soc-response-atlas/dist"
+binding = "ASSETS"
+not_found_handling = "none"
+
+[[services]]
+binding = "AUTH_API"
+service = "auth-api"
