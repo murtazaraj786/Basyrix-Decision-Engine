@@ -333,25 +333,32 @@ function computeConsensusScore(validRankings: PeerRanking[]): number {
 }
 
 const SCHEMA = `CREATE TABLE IF NOT EXISTS council_sessions (
-  session_id TEXT PRIMARY KEY, ts TEXT NOT NULL, query TEXT NOT NULL, record TEXT NOT NULL)`;
+  session_id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL DEFAULT 'system', ts TEXT NOT NULL, query TEXT NOT NULL, record TEXT NOT NULL)`;
 
 let schemaReady = false;
 async function ensureSchema(db: D1Database): Promise<void> {
   if (schemaReady) return;
   await db.prepare(SCHEMA).run();
+  try {
+    await db.prepare("ALTER TABLE council_sessions ADD COLUMN tenant_id TEXT NOT NULL DEFAULT 'system'").run();
+  } catch {
+    // Existing D1 tables may already have the column; SQLite has no ADD COLUMN IF NOT EXISTS.
+  }
   schemaReady = true;
 }
 
-export async function writeSession(db: D1Database, record: DeliberationRecord): Promise<void> {
+export async function writeSession(db: D1Database, record: DeliberationRecord, tenantId = "system"): Promise<void> {
   await ensureSchema(db);
   await db
-    .prepare("INSERT INTO council_sessions (session_id, ts, query, record) VALUES (?, ?, ?, ?)")
-    .bind(record.session_id, record.created_at, record.query, JSON.stringify(record))
+    .prepare("INSERT INTO council_sessions (session_id, tenant_id, ts, query, record) VALUES (?, ?, ?, ?, ?)")
+    .bind(record.session_id, tenantId, record.created_at, record.query, JSON.stringify(record))
     .run();
 }
 
-export async function getSession(db: D1Database, sessionId: string): Promise<DeliberationRecord | null> {
+export async function getSession(db: D1Database, sessionId: string, tenantId: string | null = "system"): Promise<DeliberationRecord | null> {
   await ensureSchema(db);
-  const row = await db.prepare("SELECT * FROM council_sessions WHERE session_id = ?").bind(sessionId).first<{ record: string }>();
+  const row = tenantId === null
+    ? await db.prepare("SELECT * FROM council_sessions WHERE session_id = ?").bind(sessionId).first<{ record: string }>()
+    : await db.prepare("SELECT * FROM council_sessions WHERE session_id = ? AND tenant_id = ?").bind(sessionId, tenantId).first<{ record: string }>();
   return row ? (JSON.parse(row.record) as DeliberationRecord) : null;
 }
