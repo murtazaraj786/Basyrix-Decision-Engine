@@ -42,6 +42,21 @@ describe("store — saved workflow CRUD", () => {
     expect(list.map((w) => w.id)).toEqual([b.id, a.id]);
   });
 
+
+  it("does not return another tenant's saved workflow", async () => {
+    const db = new FakeD1();
+    const a = await createWorkflow(db as unknown as D1Database, { name: "A", trigger_event: "{}", workflow: {} }, "tenant-a");
+    const b = await createWorkflow(db as unknown as D1Database, { name: "B", trigger_event: "{}", workflow: {} }, "tenant-b");
+
+    expect(await getWorkflow(db as unknown as D1Database, a.id, "tenant-b")).toBeNull();
+    expect(await listWorkflows(db as unknown as D1Database, "tenant-a")).toEqual([
+      expect.objectContaining({ id: a.id, tenant_id: "tenant-a" }),
+    ]);
+    expect(await listWorkflows(db as unknown as D1Database, "tenant-b")).toEqual([
+      expect.objectContaining({ id: b.id, tenant_id: "tenant-b" }),
+    ]);
+  });
+
   it("updates a workflow's name and definition", async () => {
     const db = new FakeD1();
     const saved = await createWorkflow(db as unknown as D1Database, { name: "old", trigger_event: "{}", workflow: WORKFLOW });
