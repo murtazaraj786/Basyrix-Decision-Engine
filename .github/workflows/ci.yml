@@ -1,6 +1,6 @@
 name: CI
 
-# Verification run for RBAC Phase 2 and tenant isolation Phase 3.
+# Verification run for backend services, frontend shells, and SOC Response Atlas.
 
 on:
   workflow_dispatch: {}
