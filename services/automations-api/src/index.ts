@@ -10,10 +10,24 @@ import {
   StoreError,
 } from "./store";
 import type { Env } from "./env";
+import { authenticate, requireSurfaceAccess } from "../../shared/auth";
 
 const app = new Hono<{ Bindings: Env }>();
 
 app.get("/health", (c) => c.json({ service: "automations-api", status: "ok" }));
+
+app.use("*", async (c, next) => {
+  if (c.req.method === "OPTIONS") {
+    await next();
+    return;
+  }
+  const auth = await authenticate(c);
+  if (auth instanceof Response) return auth;
+  const need = c.req.method === "GET" ? "read" : "write";
+  const accessError = requireSurfaceAccess(c, auth, "automation", need);
+  if (accessError) return accessError;
+  await next();
+});
 
 app.get("/automations", async (c) => c.json(await listWorkflows(c.env.AUTOMATIONS_DB)));
 
