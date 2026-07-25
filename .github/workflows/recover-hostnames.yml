@@ -7,11 +7,6 @@ on:
       - main
     paths:
       - .github/workflows/recover-hostnames.yml
-  schedule:
-    - cron: "36 0 25 7 *"
-    - cron: "40 0 25 7 *"
-    - cron: "43 0 25 7 *"
-    - cron: "45 0 25 7 *"
 
 permissions:
   contents: read
