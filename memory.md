@@ -40,9 +40,17 @@ Phase 2 route-level role enforcement is now committed across the four backend se
 - `secops/soc-monitor/worker/src/index.ts`: human-facing SecOps portal routes are behind the SecOps surface guard; `/ingest/torq/*` and `/ingest/misp/indicator` keep their existing machine-to-machine API-key checks. The indicator council-review route forwards the caller's cookie/authorization/x-api-key headers to Council API so Council's new guard sees the same caller.
 - `services/council-api`, `services/automations-api`, and `secops/soc-monitor/worker` now also declare `AuthEnv`, bind the shared `AUTH_DB` D1 database, and document the required `JWT_SIGNING_SECRET` secret. Without this, the guards would compile but fail at runtime.
 
-Current limitation: this Work Mode shell did not have a cloneable private GitHub credential, so these changes were made through the GitHub connector and have not been locally test-run or dry-run bundled here. Run `npm test` and `wrangler deploy --dry-run` in each touched service before production deployment.
+Phase 3 tenant-scoped D1 isolation is now source-complete on `main` through the GitHub connector:
 
-Next high-risk auth item is Phase 3: real per-tenant SQL isolation. The known leaks remain until that lands: SecOps API audit is still filtered after reading rows, `controlStatus` is not tenant-filtered, Council's `main` workspace/chat singleton still needs per-tenant keys, and tenant-scoped D1 tables still need real `tenant_id` columns and guarded `WHERE tenant_id = ?` queries.
+- `services/secops-api/src/engine.ts` now stores `tenant_id` on audit rows, adds a guarded `ALTER TABLE` migration for existing D1 tables, filters `listAudit(...)` in SQL, and evaluates `controlStatus(...)` against the requested tenant instead of reading global evidence. `services/secops-api/src/index.ts` passes `tenantFilter(auth)` into audit/compliance reads and stamps writes with the authenticated tenant.
+- `services/council-api` now stores `tenant_id` on `council_sessions`, `workspaces`, and `chat_threads`. The default singleton IDs are tenant-qualified (`main:<tenant_id>`) so tenants no longer share Council's default workspace/chat thread. Admin/cross-tenant reads pass `null`; normal users are scoped to their own tenant.
+- `services/automations-api` now stores `tenant_id` on `saved_workflows` and `workflow_runs`; all list/get/update/delete/run-history paths take an explicit tenant filter.
+- `secops/soc-monitor/worker` keeps `indicators` and `feed_sync_state` as shared reference/feed data, but tenant-scopes `dashboard_events`, `workflow_results`, `council_reviews`, and summary counts. Machine ingestion still uses API-key auth and stamps tenant from payload metadata; human dashboard reads use `tenantFilter(auth)`.
+- Fake-D1 test harnesses were updated for the new `tenant_id` columns, guarded `ALTER TABLE` statements, and tenant-aware bind positions. New store/SQL-boundary tests prove tenant A cannot read tenant B for SecOps audit/control evidence, Council main workspaces, Automation workflows, and SecOps portal dashboard data.
+
+Current limitation: this Work Mode shell still does not have a cloneable private GitHub credential, so Phase 2 and Phase 3 were committed through the GitHub connector and have not been locally test-run or dry-run bundled here. Run `npm test`, `npm run typecheck`, and `wrangler deploy --dry-run` in each touched service before production deployment, then do live curl verification with two real tenants before calling the isolation production-verified.
+
+Next auth item is Phase 4: Atlas Worker conversion plus frontend gating. Also update or retire the stale "Immediate next actions" entry below that still mentions enabling `AUTH_REQUIRED`; that flag was retired in Phase 1 and should not be reintroduced.
 
 
 ## MVP 1 operating model
