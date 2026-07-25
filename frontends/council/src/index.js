@@ -1,6 +1,7 @@
 import { createFrontendWorker } from "../../shared/frontend.js";
 
 export default createFrontendWorker({
+  requiredSurface: "council",
   page: "/council.html",
   aliases: ["/council"],
   redirects: {
