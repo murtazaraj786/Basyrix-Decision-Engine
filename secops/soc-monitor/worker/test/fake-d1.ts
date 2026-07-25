@@ -198,7 +198,7 @@ class FakeStatement {
       const results = [...this.db.feedSyncState].sort((a, b) => a.feed.localeCompare(b.feed));
       return { results: results as unknown as T[] };
     }
-    if (/^SELECT \* FROM council_reviews WHERE indicator_id = \? ORDER BY created_at DESC/i.test(sql)) {
+    if (/^SELECT \* FROM council_reviews WHERE indicator_id = \?(?: AND tenant_id = \?)? ORDER BY created_at DESC/i.test(sql)) {
       let bindIndex = 0;
       const wanted = this.binds[bindIndex++];
       const tenantId = sql.includes("tenant_id = ?") ? this.binds[bindIndex++] : null;
