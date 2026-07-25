@@ -139,7 +139,8 @@ export async function upsertWorkflowResult(db: D1Database, input: WorkflowResult
         tenant_id = excluded.tenant_id, workflow_name = excluded.workflow_name, source_event_id = excluded.source_event_id,
         status = excluded.status, started_at = excluded.started_at, completed_at = excluded.completed_at,
         decisions = excluded.decisions, actions_taken = excluded.actions_taken, errors = excluded.errors,
-        ticket_id = excluded.ticket_id, dashboard_event_id = excluded.dashboard_event_id`
+        ticket_id = excluded.ticket_id, dashboard_event_id = excluded.dashboard_event_id
+       WHERE workflow_results.tenant_id = excluded.tenant_id`
     )
     .bind(
       input.id,
@@ -213,7 +214,8 @@ export async function upsertDashboardEvent(db: D1Database, input: DashboardEvent
         tenant_id = excluded.tenant_id, ts = excluded.ts, customer_id = excluded.customer_id, category = excluded.category,
         title = excluded.title, severity = excluded.severity, confidence = excluded.confidence,
         source_systems = excluded.source_systems, status = excluded.status, summary = excluded.summary,
-        linked_records = excluded.linked_records`
+        linked_records = excluded.linked_records
+       WHERE dashboard_events.tenant_id = excluded.tenant_id`
     )
     .bind(
       input.event_id,
