@@ -12,8 +12,8 @@ const READER_KEY = "tenant-b-key";
 /** tenant-a can write, tenant-b is read-only -- enough to exercise both RBAC and tenant isolation. */
 async function seedAuthDb(): Promise<D1Database> {
   const db = new FakeAuthD1() as unknown as D1Database;
-  await createApiKey(db, { tenant_id: "tenant-a", key_hash: await hashApiKey(WRITER_KEY), label: "alice", roles: ["analyst"] });
-  await createApiKey(db, { tenant_id: "tenant-b", key_hash: await hashApiKey(READER_KEY), label: "bob", roles: ["read_only"] });
+  await createApiKey(db, { tenant_id: "tenant-a", key_hash: await hashApiKey(WRITER_KEY), label: "alice", roles: ["customer"] });
+  await createApiKey(db, { tenant_id: "tenant-b", key_hash: await hashApiKey(READER_KEY), label: "bob", roles: ["demo"] });
   return db;
 }
 
