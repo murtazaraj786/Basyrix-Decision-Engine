@@ -126,7 +126,12 @@ textarea{min-height:128px;resize:vertical}.btn{border:0;background:var(--cyan);c
   var map={customer_profile:"customerJson",environments:"environmentsJson",automation_tools:"automationJson",council:"councilJson"};
 
   function byId(id){return document.getElementById(id)}
-  function esc(v){return String(v==null?"":v).replace(/[&<>"\']/g,function(c){if(c==="&")return "&amp;";if(c==="<")return "&lt;";if(c===">")return "&gt;";if(c==="\\\"")return "&quot;";return "&#39;"})}
+  function esc(v){
+    var chars={"&":"&amp;","<":"&lt;",">":"&gt;"};
+    chars[String.fromCharCode(34)]="&quot;";
+    chars[String.fromCharCode(39)]="&#39;";
+    return String(v==null?"":v).replace(/[&<>"']/g,function(c){return chars[c]});
+  }
   function show(m,e){var el=byId("msg");el.textContent=m;el.className="msg "+(e?"error":"ok")}
   function clearMsg(){byId("msg").className="msg hidden"}
   function pretty(v){return JSON.stringify(v||{},null,2)}
