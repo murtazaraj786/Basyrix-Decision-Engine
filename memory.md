@@ -60,7 +60,18 @@ Phase 4 frontend gating and Atlas Worker conversion are complete and CI-verified
 - `frontends/shared/frontend.js` serves canonical asset paths after auth (`/index.html` -> `/`, `*.html` -> extensionless) to avoid Cloudflare asset canonicalization creating 307 loops after an allowed page request.
 - PR #9 passed the expanded 17-job CI matrix before merge, including backend services, app frontends, SOC Response Atlas build/typecheck, and all five frontend Worker dry-runs. It was squash-merged to `main` as `61bf3da5debcd28ee5dc2cac42cc1695d83635d1`. Follow-up live fixes landed on `main` after cache permissions were added: boolean Worker-first asset routing, Wrangler v4 deploy/dry-run pinning, canonical page asset serving, and targeted HTML cache purge in the frontend deploy workflow.
 
-Live auth verification after Phase 4 deployment is complete: a disposable `soc` account is blocked from Auto, Council, SecOps, and Decision Engine roots/aliases with 302 redirects to `access-denied.html?code=403`, while the same `soc` account can load Atlas. A disposable `demo` account can load all five read surfaces with final HTTP 200 and no redirect loops. Remaining auth follow-ups: invite/admin-promotion flow, MFA/passkeys, password reset, email verification, account recovery, profile/customer-permission UI, and broader customer/demo/atlas regression coverage.
+Live auth verification after Phase 4 deployment is complete: a disposable `soc` account is blocked from Auto, Council, SecOps, and Decision Engine roots/aliases with 302 redirects to `access-denied.html?code=403`, while the same `soc` account can load Atlas. A disposable `demo` account can load all five read surfaces with final HTTP 200 and no redirect loops.
+
+Phase 5 account approval and unified profile/settings is complete on `main` and live-verified:
+
+- PR #10 passed CI run 188 across the full matrix, including the newly added `auth-api` worker job, and was squash-merged as `dd98c50da096ae4ad43de4f6a66a45f9c270f657`.
+- Every non-bootstrap self-service signup now creates a `pending` user with `roles: ["pending"]`, stores the requested role, returns HTTP 202, and does not issue a session cookie. This applies to `soc`, `demo`, `customer`, and `atlas`; there are no role exceptions.
+- Login and session authentication both require the current user row to be `active`. Pending and disabled accounts cannot use stale cookies; role/status changes take effect on the next authenticated request.
+- Admin APIs now support listing users and approving/disabling/updating account roles through `/auth/users`; customer/admin settings APIs live under `/auth/settings` and store tenant-scoped settings in `tenant_settings`.
+- A shared frontend `/settings` / `/profile` route is served from `frontends/shared/frontend.js` across Auto, Council, SecOps, Decision Engine, and Atlas. It centralises account approvals, customer profile JSON, environments, Torq/automation tool config, and Council BYOK/model config behind one profile/settings wheel.
+- Live smoke after deployment: a new disposable `soc` signup returned HTTP 202 with no `Set-Cookie`, `roles: ["pending"]`, `status: "pending"`, and `requested_role: "soc"`; login for that account returned HTTP 403 `account pending admin approval`. Unauthenticated `/settings` redirects to `access-denied.html?code=401&surface=profile`.
+
+Remaining auth follow-ups: invite/email verification, MFA/passkeys, password reset, account recovery, richer customer settings validation, secret masking/rotation UX for BYOK/provider keys, and broader live regression coverage for approved customer/admin settings changes.
 
 
 ## MVP 1 operating model
