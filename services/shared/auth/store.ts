@@ -1,11 +1,6 @@
-/**
- * Persistence for the auth system: tenants, users, sessions (a real row per session so logout can
- * actually revoke it, not just JWT expiry), and API keys. Bound as AUTH_DB into auth-api (which
- * owns writes: signup/login/logout/key issuance) and every other backend Worker (which only ever
- * reads, to check session revocation and look up API keys) -- same ensureSchema/CREATE TABLE IF
- * NOT EXISTS idiom every other service in this repo already uses, no migrations folder.
- */
 export class AuthStoreError extends Error {}
+
+export type UserStatus = "active" | "pending" | "disabled";
 
 export interface Tenant {
   id: string;
@@ -19,6 +14,10 @@ export interface User {
   email: string;
   password_hash: string;
   roles: string[];
+  status: UserStatus;
+  requested_role: string | null;
+  approved_at: string | null;
+  approved_by: string | null;
   created_at: string;
 }
 
@@ -42,30 +41,83 @@ export interface ApiKey {
   revoked_at: string | null;
 }
 
+export interface TenantSettings {
+  tenant_id: string;
+  settings: Record<string, unknown>;
+  updated_at: string;
+  updated_by: string;
+}
+
 const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS tenants (
     id TEXT PRIMARY KEY, name TEXT NOT NULL, created_at TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS users (
     id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, email TEXT NOT NULL UNIQUE,
-    password_hash TEXT NOT NULL, roles TEXT NOT NULL, created_at TEXT NOT NULL)`,
+    password_hash TEXT NOT NULL, roles TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'active',
+    requested_role TEXT, approved_at TEXT, approved_by TEXT, created_at TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS sessions (
     id TEXT PRIMARY KEY, user_id TEXT NOT NULL, tenant_id TEXT NOT NULL, roles TEXT NOT NULL,
     created_at TEXT NOT NULL, expires_at TEXT NOT NULL, revoked_at TEXT)`,
   `CREATE TABLE IF NOT EXISTS api_keys (
     id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, key_hash TEXT NOT NULL UNIQUE,
     label TEXT NOT NULL, roles TEXT NOT NULL, created_at TEXT NOT NULL, revoked_at TEXT)`,
+  `CREATE TABLE IF NOT EXISTS tenant_settings (
+    tenant_id TEXT PRIMARY KEY, settings TEXT NOT NULL, updated_at TEXT NOT NULL, updated_by TEXT NOT NULL)`,
 ];
 
 let schemaReady = false;
+
+async function ensureColumn(db: D1Database, table: string, column: string, ddl: string): Promise<void> {
+  const { results } = await db.prepare(`PRAGMA table_info(${table})`).all<{ name: string }>();
+  if ((results ?? []).some((row) => row.name === column)) return;
+  await db.prepare(ddl).run();
+}
+
 async function ensureSchema(db: D1Database): Promise<void> {
   if (schemaReady) return;
   for (const stmt of SCHEMA) await db.prepare(stmt).run();
+  await ensureColumn(db, "users", "status", "ALTER TABLE users ADD COLUMN status TEXT NOT NULL DEFAULT 'active'");
+  await ensureColumn(db, "users", "requested_role", "ALTER TABLE users ADD COLUMN requested_role TEXT");
+  await ensureColumn(db, "users", "approved_at", "ALTER TABLE users ADD COLUMN approved_at TEXT");
+  await ensureColumn(db, "users", "approved_by", "ALTER TABLE users ADD COLUMN approved_by TEXT");
   schemaReady = true;
 }
 
-type UserRow = { id: string; tenant_id: string; email: string; password_hash: string; roles: string; created_at: string };
+type TenantRow = { id: string; name: string; created_at: string };
+type UserRow = {
+  id: string;
+  tenant_id: string;
+  email: string;
+  password_hash: string;
+  roles: string;
+  status?: string | null;
+  requested_role?: string | null;
+  approved_at?: string | null;
+  approved_by?: string | null;
+  created_at: string;
+};
 type SessionRow = { id: string; user_id: string; tenant_id: string; roles: string; created_at: string; expires_at: string; revoked_at: string | null };
 type ApiKeyRow = { id: string; tenant_id: string; key_hash: string; label: string; roles: string; created_at: string; revoked_at: string | null };
+type TenantSettingsRow = { tenant_id: string; settings: string; updated_at: string; updated_by: string };
+
+function parseStatus(value: string | null | undefined): UserStatus {
+  return value === "pending" || value === "disabled" ? value : "active";
+}
+
+function parseUser(row: UserRow): User {
+  return {
+    ...row,
+    roles: JSON.parse(row.roles),
+    status: parseStatus(row.status),
+    requested_role: row.requested_role ?? null,
+    approved_at: row.approved_at ?? null,
+    approved_by: row.approved_by ?? null,
+  };
+}
+
+function parseTenantSettings(row: TenantSettingsRow): TenantSettings {
+  return { ...row, settings: JSON.parse(row.settings) as Record<string, unknown> };
+}
 
 export async function createTenant(db: D1Database, name: string): Promise<Tenant> {
   await ensureSchema(db);
@@ -74,42 +126,103 @@ export async function createTenant(db: D1Database, name: string): Promise<Tenant
   return tenant;
 }
 
-export async function createUser(db: D1Database, input: { tenant_id: string; email: string; password_hash: string; roles: string[] }): Promise<User> {
+export async function getTenantById(db: D1Database, id: string): Promise<Tenant | null> {
+  await ensureSchema(db);
+  const row = await db.prepare("SELECT * FROM tenants WHERE id = ?").bind(id).first<TenantRow>();
+  return row ?? null;
+}
+
+export async function createUser(
+  db: D1Database,
+  input: {
+    tenant_id: string;
+    email: string;
+    password_hash: string;
+    roles: string[];
+    status?: UserStatus;
+    requested_role?: string | null;
+    approved_by?: string | null;
+    approved_at?: string | null;
+  }
+): Promise<User> {
   await ensureSchema(db);
   const existing = await db.prepare("SELECT id FROM users WHERE email = ?").bind(input.email).first<{ id: string }>();
   if (existing) throw new AuthStoreError("email already registered");
+  const status = input.status ?? "active";
   const user: User = {
     id: crypto.randomUUID(),
     tenant_id: input.tenant_id,
     email: input.email,
     password_hash: input.password_hash,
     roles: input.roles,
+    status,
+    requested_role: input.requested_role ?? null,
+    approved_at: input.approved_at ?? (status === "active" ? new Date().toISOString() : null),
+    approved_by: input.approved_by ?? null,
     created_at: new Date().toISOString(),
   };
   await db
-    .prepare("INSERT INTO users (id, tenant_id, email, password_hash, roles, created_at) VALUES (?, ?, ?, ?, ?, ?)")
-    .bind(user.id, user.tenant_id, user.email, user.password_hash, JSON.stringify(user.roles), user.created_at)
+    .prepare(
+      "INSERT INTO users (id, tenant_id, email, password_hash, roles, status, requested_role, approved_at, approved_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+    )
+    .bind(
+      user.id,
+      user.tenant_id,
+      user.email,
+      user.password_hash,
+      JSON.stringify(user.roles),
+      user.status,
+      user.requested_role,
+      user.approved_at,
+      user.approved_by,
+      user.created_at
+    )
     .run();
   return user;
 }
 
-/** Backs the first-user-becomes-admin bootstrap in auth-api's /signup. */
 export async function countUsers(db: D1Database): Promise<number> {
   await ensureSchema(db);
   const row = await db.prepare("SELECT COUNT(*) AS count FROM users").first<{ count: number }>();
   return row?.count ?? 0;
 }
 
+export async function listUsers(db: D1Database): Promise<User[]> {
+  await ensureSchema(db);
+  const { results } = await db.prepare("SELECT * FROM users ORDER BY created_at DESC").all<UserRow>();
+  return (results ?? []).map(parseUser);
+}
+
 export async function getUserByEmail(db: D1Database, email: string): Promise<User | null> {
   await ensureSchema(db);
   const row = await db.prepare("SELECT * FROM users WHERE email = ?").bind(email).first<UserRow>();
-  return row ? { ...row, roles: JSON.parse(row.roles) } : null;
+  return row ? parseUser(row) : null;
 }
 
 export async function getUserById(db: D1Database, id: string): Promise<User | null> {
   await ensureSchema(db);
   const row = await db.prepare("SELECT * FROM users WHERE id = ?").bind(id).first<UserRow>();
-  return row ? { ...row, roles: JSON.parse(row.roles) } : null;
+  return row ? parseUser(row) : null;
+}
+
+export async function updateUserAccess(
+  db: D1Database,
+  id: string,
+  input: { status?: UserStatus; roles?: string[]; requested_role?: string | null; approved_by?: string | null }
+): Promise<User | null> {
+  await ensureSchema(db);
+  const existing = await getUserById(db, id);
+  if (!existing) return null;
+  const status = input.status ?? existing.status;
+  const roles = input.roles ?? existing.roles;
+  const requestedRole = input.requested_role !== undefined ? input.requested_role : existing.requested_role;
+  const approvedAt = status === "active" && existing.status !== "active" ? new Date().toISOString() : existing.approved_at;
+  const approvedBy = status === "active" ? input.approved_by ?? existing.approved_by : existing.approved_by;
+  await db
+    .prepare("UPDATE users SET roles = ?, status = ?, requested_role = ?, approved_at = ?, approved_by = ? WHERE id = ?")
+    .bind(JSON.stringify(roles), status, requestedRole, approvedAt, approvedBy, id)
+    .run();
+  return { ...existing, roles, status, requested_role: requestedRole, approved_at: approvedAt, approved_by: approvedBy };
 }
 
 export async function createSession(db: D1Database, input: { user_id: string; tenant_id: string; roles: string[]; ttlSeconds: number }): Promise<Session> {
@@ -178,4 +291,32 @@ export async function revokeApiKey(db: D1Database, id: string, tenant_id: string
   if (!existing) return false;
   await db.prepare("UPDATE api_keys SET revoked_at = ? WHERE id = ?").bind(new Date().toISOString(), id).run();
   return true;
+}
+
+export async function getTenantSettings(db: D1Database, tenant_id: string): Promise<TenantSettings> {
+  await ensureSchema(db);
+  const row = await db.prepare("SELECT * FROM tenant_settings WHERE tenant_id = ?").bind(tenant_id).first<TenantSettingsRow>();
+  return row ? parseTenantSettings(row) : { tenant_id, settings: {}, updated_at: "", updated_by: "" };
+}
+
+export async function updateTenantSettings(
+  db: D1Database,
+  input: { tenant_id: string; settings: Record<string, unknown>; updated_by: string }
+): Promise<TenantSettings> {
+  await ensureSchema(db);
+  const updated_at = new Date().toISOString();
+  const settings = JSON.stringify(input.settings);
+  const existing = await db.prepare("SELECT tenant_id FROM tenant_settings WHERE tenant_id = ?").bind(input.tenant_id).first<{ tenant_id: string }>();
+  if (existing) {
+    await db
+      .prepare("UPDATE tenant_settings SET settings = ?, updated_at = ?, updated_by = ? WHERE tenant_id = ?")
+      .bind(settings, updated_at, input.updated_by, input.tenant_id)
+      .run();
+  } else {
+    await db
+      .prepare("INSERT INTO tenant_settings (tenant_id, settings, updated_at, updated_by) VALUES (?, ?, ?, ?)")
+      .bind(input.tenant_id, settings, updated_at, input.updated_by)
+      .run();
+  }
+  return { tenant_id: input.tenant_id, settings: input.settings, updated_at, updated_by: input.updated_by };
 }

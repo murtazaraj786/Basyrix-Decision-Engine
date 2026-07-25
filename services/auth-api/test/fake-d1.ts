@@ -1,7 +1,7 @@
 /**
  * Minimal in-memory stand-in for the Workers D1 binding -- covers only the query shapes
- * services/shared/auth/store.ts actually issues, across four tables: tenants, users, sessions,
- * api_keys.
+ * services/shared/auth/store.ts actually issues, across tenants, users, sessions, api_keys, and
+ * tenant_settings.
  */
 export interface TenantRow {
   id: string;
@@ -15,6 +15,10 @@ export interface UserRow {
   email: string;
   password_hash: string;
   roles: string;
+  status: string;
+  requested_role: string | null;
+  approved_at: string | null;
+  approved_by: string | null;
   created_at: string;
 }
 
@@ -38,6 +42,13 @@ export interface ApiKeyRow {
   revoked_at: string | null;
 }
 
+export interface TenantSettingsRow {
+  tenant_id: string;
+  settings: string;
+  updated_at: string;
+  updated_by: string;
+}
+
 class FakeStatement {
   constructor(
     private readonly db: FakeD1,
@@ -52,6 +63,7 @@ class FakeStatement {
   async run(): Promise<{ success: true }> {
     const sql = this.sql.trim();
     if (/^CREATE TABLE/i.test(sql)) return { success: true };
+    if (/^ALTER TABLE users ADD COLUMN/i.test(sql)) return { success: true };
 
     if (/^INSERT INTO tenants/i.test(sql)) {
       const [id, name, created_at] = this.binds as [string, string, string];
@@ -60,8 +72,26 @@ class FakeStatement {
     }
 
     if (/^INSERT INTO users/i.test(sql)) {
-      const [id, tenant_id, email, password_hash, roles, created_at] = this.binds as [string, string, string, string, string, string];
-      this.db.users.push({ id, tenant_id, email, password_hash, roles, created_at });
+      const [id, tenant_id, email, password_hash, roles, status, requested_role, approved_at, approved_by, created_at] = this.binds as [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string | null,
+        string | null,
+        string | null,
+        string,
+      ];
+      this.db.users.push({ id, tenant_id, email, password_hash, roles, status, requested_role, approved_at, approved_by, created_at });
+      return { success: true };
+    }
+
+    if (/^UPDATE users SET roles = \?, status = \?, requested_role = \?, approved_at = \?, approved_by = \? WHERE id = \?/i.test(sql)) {
+      const [roles, status, requested_role, approved_at, approved_by, id] = this.binds as [string, string, string | null, string | null, string | null, string];
+      const row = this.db.users.find((u) => u.id === id);
+      if (row) Object.assign(row, { roles, status, requested_role, approved_at, approved_by });
       return { success: true };
     }
 
@@ -91,6 +121,19 @@ class FakeStatement {
       return { success: true };
     }
 
+    if (/^INSERT INTO tenant_settings/i.test(sql)) {
+      const [tenant_id, settings, updated_at, updated_by] = this.binds as [string, string, string, string];
+      this.db.tenantSettings.push({ tenant_id, settings, updated_at, updated_by });
+      return { success: true };
+    }
+
+    if (/^UPDATE tenant_settings SET settings = \?, updated_at = \?, updated_by = \? WHERE tenant_id = \?/i.test(sql)) {
+      const [settings, updated_at, updated_by, tenant_id] = this.binds as [string, string, string, string];
+      const row = this.db.tenantSettings.find((s) => s.tenant_id === tenant_id);
+      if (row) Object.assign(row, { settings, updated_at, updated_by });
+      return { success: true };
+    }
+
     throw new Error(`FakeD1: unsupported statement for .run(): ${sql}`);
   }
 
@@ -112,6 +155,10 @@ class FakeStatement {
       const row = this.db.users.find((u) => u.id === this.binds[0]);
       return (row as unknown as T) ?? null;
     }
+    if (/^SELECT \* FROM tenants WHERE id = \?/i.test(sql)) {
+      const row = this.db.tenants.find((t) => t.id === this.binds[0]);
+      return (row as unknown as T) ?? null;
+    }
     if (/^SELECT \* FROM sessions WHERE id = \?/i.test(sql)) {
       const row = this.db.sessions.find((s) => s.id === this.binds[0]);
       return (row as unknown as T) ?? null;
@@ -124,12 +171,40 @@ class FakeStatement {
       const row = this.db.apiKeys.find((k) => k.id === this.binds[0] && k.tenant_id === this.binds[1]);
       return (row ? { id: row.id } : null) as T | null;
     }
+    if (/^SELECT tenant_id FROM tenant_settings WHERE tenant_id = \?/i.test(sql)) {
+      const row = this.db.tenantSettings.find((s) => s.tenant_id === this.binds[0]);
+      return (row ? { tenant_id: row.tenant_id } : null) as T | null;
+    }
+    if (/^SELECT \* FROM tenant_settings WHERE tenant_id = \?/i.test(sql)) {
+      const row = this.db.tenantSettings.find((s) => s.tenant_id === this.binds[0]);
+      return (row as unknown as T) ?? null;
+    }
 
     throw new Error(`FakeD1: unsupported statement for .first(): ${sql}`);
   }
 
   async all<T = Record<string, unknown>>(): Promise<{ results: T[] }> {
     const sql = this.sql.trim();
+
+    if (/^PRAGMA table_info\(users\)/i.test(sql)) {
+      return {
+        results: [
+          "id",
+          "tenant_id",
+          "email",
+          "password_hash",
+          "roles",
+          "status",
+          "requested_role",
+          "approved_at",
+          "approved_by",
+          "created_at",
+        ].map((name) => ({ name })) as unknown as T[],
+      };
+    }
+    if (/^SELECT \* FROM users ORDER BY created_at DESC/i.test(sql)) {
+      return { results: [...this.db.users].sort((a, b) => b.created_at.localeCompare(a.created_at)) as unknown as T[] };
+    }
     if (/^SELECT \* FROM api_keys WHERE tenant_id = \?/i.test(sql)) {
       const results = this.db.apiKeys
         .filter((k) => k.tenant_id === this.binds[0])
@@ -145,6 +220,7 @@ export class FakeD1 {
   users: UserRow[] = [];
   sessions: SessionRow[] = [];
   apiKeys: ApiKeyRow[] = [];
+  tenantSettings: TenantSettingsRow[] = [];
 
   prepare(sql: string): FakeStatement {
     return new FakeStatement(this, sql);

@@ -25,7 +25,8 @@ async function signup(db: FakeD1, email = "analyst@example.com", password = "cor
     },
     TEST_ENV(db)
   );
-  return { res, cookie: sessionCookieFrom(res), body: await res.clone().json() };
+  const rawCookie = res.headers.get("set-cookie") ?? "";
+  return { res, cookie: rawCookie.includes("session=") ? sessionCookieFrom(res) : "", body: await res.clone().json() };
 }
 
 /** Most tests care about a non-admin signup, so burn the first-user admin bootstrap up front. */
@@ -43,10 +44,12 @@ describe("GET /health", () => {
 });
 
 describe("POST /signup", () => {
-  it("creates a tenant + user and returns a session cookie", async () => {
-    const { res, body } = await signup(new FakeD1());
+  it("creates the bootstrap tenant + admin user and returns a session cookie", async () => {
+    const { res, cookie, body } = await signup(new FakeD1());
     expect(res.status).toBe(200);
+    expect(cookie).toMatch(/^session=/);
     expect(body.user.email).toBe("analyst@example.com");
+    expect(body.user.status).toBe("active");
     expect(body.tenant.id).toBe(body.user.tenant_id);
   });
 
@@ -55,14 +58,21 @@ describe("POST /signup", () => {
     expect(body.user.roles).toEqual(["admin"]);
   });
 
-  it("does NOT make the second user an admin", async () => {
-    const { body } = await signupNonFirst(new FakeD1(), "second@example.com", "customer");
-    expect(body.user.roles).toEqual(["customer"]);
+  it("puts the second user into pending approval even when customer access is requested", async () => {
+    const { res, cookie, body } = await signupNonFirst(new FakeD1(), "second@example.com", "customer");
+    expect(res.status).toBe(202);
+    expect(cookie).toBe("");
+    expect(body.approval_required).toBe(true);
+    expect(body.user.status).toBe("pending");
+    expect(body.user.roles).toEqual(["pending"]);
+    expect(body.user.requested_role).toBe("customer");
   });
 
-  it("defaults to the least-privileged role when none is requested", async () => {
+  it("defaults pending signups to the least-privileged requested role when none is requested", async () => {
     const { body } = await signupNonFirst(new FakeD1(), "norole@example.com");
-    expect(body.user.roles).toEqual(["demo"]);
+    expect(body.user.status).toBe("pending");
+    expect(body.user.roles).toEqual(["pending"]);
+    expect(body.user.requested_role).toBe("demo");
   });
 
   it("refuses to grant admin through the signup body", async () => {
@@ -182,6 +192,43 @@ describe("POST /login", () => {
     expect(sessionCookieFrom(res)).toMatch(/^session=/);
   });
 
+  it("rejects a pending account before checking out a session", async () => {
+    const db = new FakeD1();
+    await signup(db, "admin@example.com", "correct horse battery");
+    await signup(db, "pending@example.com", "correct horse battery", "soc");
+
+    const res = await app.request(
+      "/auth/login",
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "pending@example.com", password: "correct horse battery" }) },
+      TEST_ENV(db)
+    );
+    expect(res.status).toBe(403);
+    expect((await res.json()).detail).toBe("account pending admin approval");
+    expect(res.headers.get("set-cookie")).toBeNull();
+  });
+
+  it("lets an admin approve a pending account into its requested role", async () => {
+    const db = new FakeD1();
+    const { cookie: adminCookie } = await signup(db, "admin@example.com", "correct horse battery");
+    const { body: pending } = await signup(db, "soc@example.com", "correct horse battery", "soc");
+
+    const approve = await app.request(
+      `/auth/users/${pending.user.id}`,
+      { method: "PATCH", headers: { cookie: adminCookie, "Content-Type": "application/json" }, body: JSON.stringify({ status: "active" }) },
+      TEST_ENV(db)
+    );
+    expect(approve.status).toBe(200);
+    expect((await approve.json()).user.roles).toEqual(["soc"]);
+
+    const login = await app.request(
+      "/auth/login",
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "soc@example.com", password: "correct horse battery" }) },
+      TEST_ENV(db)
+    );
+    expect(login.status).toBe(200);
+    expect(sessionCookieFrom(login)).toMatch(/^session=/);
+  });
+
   it("rejects a wrong password with 401", async () => {
     const db = new FakeD1();
     await signup(db, "login2@example.com", "correct horse battery");
@@ -216,6 +263,43 @@ describe("POST /login", () => {
 });
 
 describe("GET /me", () => {
+  it("exposes profile and tenant settings to an approved customer", async () => {
+    const db = new FakeD1();
+    const { cookie: adminCookie } = await signup(db, "admin-settings@example.com", "correct horse battery");
+    const { body: pending } = await signup(db, "customer-settings@example.com", "correct horse battery", "customer");
+    await app.request(
+      `/auth/users/${pending.user.id}`,
+      { method: "PATCH", headers: { cookie: adminCookie, "Content-Type": "application/json" }, body: JSON.stringify({ status: "active" }) },
+      TEST_ENV(db)
+    );
+
+    const login = await app.request(
+      "/auth/login",
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "customer-settings@example.com", password: "correct horse battery" }) },
+      TEST_ENV(db)
+    );
+    const cookie = sessionCookieFrom(login);
+
+    const update = await app.request(
+      "/auth/settings",
+      {
+        method: "PATCH",
+        headers: { cookie, "Content-Type": "application/json" },
+        body: JSON.stringify({ settings: { environments: [{ name: "prod", url: "https://prod.example.com" }], council: { byok_models: ["gpt-4.1"] } } }),
+      },
+      TEST_ENV(db)
+    );
+    expect(update.status).toBe(200);
+
+    const profile = await app.request("/auth/profile", { headers: { cookie } }, TEST_ENV(db));
+    expect(profile.status).toBe(200);
+    expect((await profile.json()).user.email).toBe("customer-settings@example.com");
+
+    const settings = await app.request("/auth/settings", { headers: { cookie } }, TEST_ENV(db));
+    expect(settings.status).toBe(200);
+    expect((await settings.json()).settings.council.byok_models).toEqual(["gpt-4.1"]);
+  });
+
   it("identifies the caller from a valid session cookie", async () => {
     const db = new FakeD1();
     const { cookie, body: signupBody } = await signup(db, "me@example.com");
