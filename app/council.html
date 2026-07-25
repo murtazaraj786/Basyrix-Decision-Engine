@@ -495,21 +495,6 @@ chairmanProviderSel.addEventListener("change", (e) => {
 });
 document.getElementById("chairman-model").addEventListener("change", (e) => { chairman.model = e.target.value; save("basyrix_council_chairman", chairman); });
 
-/* ---------- settings modal (BYOK) ---------- */
-const settingsVeil = document.getElementById("settings-veil");
-document.getElementById("settings-btn").addEventListener("click", (event) => {
-  event.preventDefault();
-  location.href = "/settings#council";
-});
-document.getElementById("settings-cancel").addEventListener("click", () => settingsVeil.classList.remove("show"));
-document.getElementById("settings-save").addEventListener("click", () => {
-  setOrClear("basyrix_key_anthropic", document.getElementById("key-anthropic").value.trim());
-  setOrClear("basyrix_key_openai", document.getElementById("key-openai").value.trim());
-  setOrClear("basyrix_key_openrouter", document.getElementById("key-openrouter").value.trim());
-  settingsVeil.classList.remove("show");
-});
-function setOrClear(key, value) { if (value) localStorage.setItem(key, value); else localStorage.removeItem(key); }
-
 /* ---------- deliberation ---------- */
 function escapeHtml(s) { return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
 function escapeAttr(s) { return escapeHtml(s); }
