@@ -5,6 +5,7 @@
  */
 export interface WorkflowResultRow {
   id: string;
+  tenant_id: string;
   workflow_name: string;
   source_event_id: string | null;
   status: string;
@@ -19,6 +20,7 @@ export interface WorkflowResultRow {
 
 export interface DashboardEventRow {
   event_id: string;
+  tenant_id: string;
   ts: string;
   customer_id: string;
   category: string;
@@ -55,6 +57,7 @@ export interface FeedSyncStateRow {
 
 export interface CouncilReviewRow {
   id: string;
+  tenant_id: string;
   indicator_id: string;
   query: string;
   synthesis: string | null;
@@ -78,12 +81,12 @@ class FakeStatement {
 
   async run(): Promise<{ success: true }> {
     const sql = this.sql.trim();
-    if (/^CREATE TABLE/i.test(sql)) return { success: true };
+    if (/^(CREATE TABLE|ALTER TABLE)/i.test(sql)) return { success: true };
 
     if (/^INSERT INTO workflow_results/i.test(sql)) {
-      const [id, workflow_name, source_event_id, status, started_at, completed_at, decisions, actions_taken, errors, ticket_id, dashboard_event_id] =
-        this.binds as [string, string, string | null, string, string, string | null, string, string, string, string | null, string | null];
-      const row: WorkflowResultRow = { id, workflow_name, source_event_id, status, started_at, completed_at, decisions, actions_taken, errors, ticket_id, dashboard_event_id };
+      const [id, tenant_id, workflow_name, source_event_id, status, started_at, completed_at, decisions, actions_taken, errors, ticket_id, dashboard_event_id] =
+        this.binds as [string, string, string, string | null, string, string, string | null, string, string, string, string | null, string | null];
+      const row: WorkflowResultRow = { id, tenant_id, workflow_name, source_event_id, status, started_at, completed_at, decisions, actions_taken, errors, ticket_id, dashboard_event_id };
       const idx = this.db.workflowResults.findIndex((r) => r.id === id);
       if (idx >= 0) this.db.workflowResults[idx] = row;
       else this.db.workflowResults.push(row);
@@ -91,9 +94,9 @@ class FakeStatement {
     }
 
     if (/^INSERT INTO dashboard_events/i.test(sql)) {
-      const [event_id, ts, customer_id, category, title, severity, confidence, source_systems, status, summary, linked_records] =
-        this.binds as [string, string, string, string, string, string, number, string, string, string, string];
-      const row: DashboardEventRow = { event_id, ts, customer_id, category, title, severity, confidence, source_systems, status, summary, linked_records };
+      const [event_id, tenant_id, ts, customer_id, category, title, severity, confidence, source_systems, status, summary, linked_records] =
+        this.binds as [string, string, string, string, string, string, string, number, string, string, string, string];
+      const row: DashboardEventRow = { event_id, tenant_id, ts, customer_id, category, title, severity, confidence, source_systems, status, summary, linked_records };
       const idx = this.db.dashboardEvents.findIndex((r) => r.event_id === event_id);
       if (idx >= 0) this.db.dashboardEvents[idx] = row;
       else this.db.dashboardEvents.push(row);
@@ -125,9 +128,9 @@ class FakeStatement {
     }
 
     if (/^INSERT INTO council_reviews/i.test(sql)) {
-      const [id, indicator_id, query, synthesis, consensus_score, verification_score, session_id, created_at, raw_json] =
-        this.binds as [string, string, string, string | null, number | null, number | null, string | null, string, string];
-      this.db.councilReviews.push({ id, indicator_id, query, synthesis, consensus_score, verification_score, session_id, created_at, raw_json });
+      const [id, tenant_id, indicator_id, query, synthesis, consensus_score, verification_score, session_id, created_at, raw_json] =
+        this.binds as [string, string, string, string, string | null, number | null, number | null, string | null, string, string];
+      this.db.councilReviews.push({ id, tenant_id, indicator_id, query, synthesis, consensus_score, verification_score, session_id, created_at, raw_json });
       return { success: true };
     }
 
@@ -137,14 +140,14 @@ class FakeStatement {
   async first<T = Record<string, unknown>>(): Promise<T | null> {
     const sql = this.sql.trim();
     if (/^SELECT id FROM workflow_results WHERE id = \?/i.test(sql)) {
-      const row = this.db.workflowResults.find((r) => r.id === this.binds[0]);
+      const row = this.db.workflowResults.find((r) => r.id === this.binds[0] && (!sql.includes("tenant_id = ?") || r.tenant_id === this.binds[1]));
       return (row ? { id: row.id } : null) as T | null;
     }
     if (/^SELECT \* FROM workflow_results WHERE id = \?/i.test(sql)) {
       return (this.db.workflowResults.find((r) => r.id === this.binds[0]) as unknown as T) ?? null;
     }
     if (/^SELECT event_id FROM dashboard_events WHERE event_id = \?/i.test(sql)) {
-      const row = this.db.dashboardEvents.find((r) => r.event_id === this.binds[0]);
+      const row = this.db.dashboardEvents.find((r) => r.event_id === this.binds[0] && (!sql.includes("tenant_id = ?") || r.tenant_id === this.binds[1]));
       return (row ? { event_id: row.event_id } : null) as T | null;
     }
     if (/^SELECT \* FROM indicators WHERE canonical_key = \?/i.test(sql)) {
@@ -163,11 +166,15 @@ class FakeStatement {
   async all<T = Record<string, unknown>>(): Promise<{ results: T[] }> {
     const sql = this.sql.trim();
     if (/^SELECT \* FROM workflow_results ORDER BY started_at DESC/i.test(sql)) {
-      const results = [...this.db.workflowResults].sort((a, b) => b.started_at.localeCompare(a.started_at));
+      const results = [...this.db.workflowResults]
+        .filter((r) => !sql.includes("tenant_id = ?") || r.tenant_id === this.binds[0])
+        .sort((a, b) => b.started_at.localeCompare(a.started_at));
       return { results: results as unknown as T[] };
     }
     if (/^SELECT \* FROM dashboard_events ORDER BY ts DESC/i.test(sql)) {
-      const results = [...this.db.dashboardEvents].sort((a, b) => b.ts.localeCompare(a.ts));
+      const results = [...this.db.dashboardEvents]
+        .filter((r) => !sql.includes("tenant_id = ?") || r.tenant_id === this.binds[0])
+        .sort((a, b) => b.ts.localeCompare(a.ts));
       return { results: results as unknown as T[] };
     }
     if (/^SELECT \* FROM indicators/i.test(sql)) {
@@ -192,12 +199,19 @@ class FakeStatement {
       return { results: results as unknown as T[] };
     }
     if (/^SELECT \* FROM council_reviews WHERE indicator_id = \? ORDER BY created_at DESC/i.test(sql)) {
-      const wanted = this.binds[0];
-      const results = this.db.councilReviews.filter((r) => r.indicator_id === wanted).sort((a, b) => b.created_at.localeCompare(a.created_at));
+      let bindIndex = 0;
+      const wanted = this.binds[bindIndex++];
+      const tenantId = sql.includes("tenant_id = ?") ? this.binds[bindIndex++] : null;
+      const results = this.db.councilReviews
+        .filter((r) => r.indicator_id === wanted && (tenantId === null || r.tenant_id === tenantId))
+        .sort((a, b) => b.created_at.localeCompare(a.created_at));
       return { results: results as unknown as T[] };
     }
     if (/^SELECT \* FROM council_reviews ORDER BY created_at DESC/i.test(sql)) {
-      const results = [...this.db.councilReviews].sort((a, b) => b.created_at.localeCompare(a.created_at));
+      const tenantId = sql.includes("tenant_id = ?") ? this.binds[0] : null;
+      const results = [...this.db.councilReviews]
+        .filter((r) => tenantId === null || r.tenant_id === tenantId)
+        .sort((a, b) => b.created_at.localeCompare(a.created_at));
       return { results: results as unknown as T[] };
     }
 
