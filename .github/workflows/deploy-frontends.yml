@@ -9,6 +9,9 @@ on:
       - 'app/**'
       - '.github/workflows/deploy-frontends.yml'
 
+permissions:
+  contents: read
+
 concurrency:
   group: deploy-apps
   cancel-in-progress: true
@@ -30,6 +33,6 @@ jobs:
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          accountId: 4c06be3dd92e053ee2f9415862f8e6ee
           workingDirectory: frontends/${{ matrix.app }}
           command: deploy
