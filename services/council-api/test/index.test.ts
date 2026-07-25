@@ -15,7 +15,8 @@ async function seedAuthDb(): Promise<D1Database> {
   return db;
 }
 
-const TEST_ENV = async (db: FakeD1): Promise<Env> => ({ ({ COUNCIL_DB: db as unknown as D1Database }) as Env, AUTH_DB: await seedAuthDb(), JWT_SIGNING_SECRET: "test-signing-secret" }) as Env;
+const TEST_ENV = async (db: FakeD1): Promise<Env> =>
+  ({ COUNCIL_DB: db as unknown as D1Database, AUTH_DB: await seedAuthDb(), JWT_SIGNING_SECRET: "test-signing-secret" }) as Env;
 
 const MEMBERS = [
   { id: "alpha", provider: "workers_ai", model: "@cf/test/alpha" },
@@ -121,7 +122,7 @@ describe("GET/POST /council/chat", () => {
     const res = await app.request("/council/chat", { headers: AUTH }, await TEST_ENV(db));
     expect(res.status).toBe(200);
     const body = await res.json();
-    expect(body.thread_id).toBe("main");
+    expect(body.thread_id).toBe("main:tenant-a");
     expect(body.messages).toEqual([]);
   });
 
@@ -172,7 +173,7 @@ describe("GET /workspaces/main", () => {
     const first = await app.request("/workspaces/main", { headers: AUTH }, await TEST_ENV(db));
     expect(first.status).toBe(200);
     const firstBody = await first.json();
-    expect(firstBody.workspace_id).toBe("main");
+    expect(firstBody.workspace_id).toBe("main:tenant-a");
 
     await app.request(
       "/workspaces/main/tasks",
