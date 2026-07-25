@@ -38,6 +38,7 @@ Phase 2 route-level role enforcement is now committed across the four backend se
 - `services/council-api/src/index.ts`: every route except `/health` is behind the Council surface guard; GET routes require read, mutating routes require write.
 - `services/automations-api/src/index.ts`: every route except `/health` is behind the Automation surface guard; GET routes require read, mutating routes require write.
 - `secops/soc-monitor/worker/src/index.ts`: human-facing SecOps portal routes are behind the SecOps surface guard; `/ingest/torq/*` and `/ingest/misp/indicator` keep their existing machine-to-machine API-key checks. The indicator council-review route forwards the caller's cookie/authorization/x-api-key headers to Council API so Council's new guard sees the same caller.
+- `services/council-api`, `services/automations-api`, and `secops/soc-monitor/worker` now also declare `AuthEnv`, bind the shared `AUTH_DB` D1 database, and document the required `JWT_SIGNING_SECRET` secret. Without this, the guards would compile but fail at runtime.
 
 Current limitation: this Work Mode shell did not have a cloneable private GitHub credential, so these changes were made through the GitHub connector and have not been locally test-run or dry-run bundled here. Run `npm test` and `wrangler deploy --dry-run` in each touched service before production deployment.
 
