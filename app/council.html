@@ -214,7 +214,7 @@ label.fl{display:block;font-size:10px;font-weight:700;color:var(--muted);text-tr
     <a class="nav-link" href="https://secops.basyrix.com/">SecOps</a>
     <a class="nav-link" href="/login.html">Log in</a>
     <div class="hdr-actions">
-      <button class="btn btn-ghost btn-sm" id="settings-btn">⚙ Providers</button>
+      <a class="btn btn-ghost btn-sm" id="settings-btn" href="/settings#council">⚙ Providers</a>
     </div>
   </div>
 
@@ -512,11 +512,9 @@ document.getElementById("chairman-model").addEventListener("change", (e) => { ch
 
 /* ---------- settings modal (BYOK) ---------- */
 const settingsVeil = document.getElementById("settings-veil");
-document.getElementById("settings-btn").addEventListener("click", () => {
-  document.getElementById("key-anthropic").value = localStorage.getItem("basyrix_key_anthropic") || "";
-  document.getElementById("key-openai").value = localStorage.getItem("basyrix_key_openai") || "";
-  document.getElementById("key-openrouter").value = localStorage.getItem("basyrix_key_openrouter") || "";
-  settingsVeil.classList.add("show");
+document.getElementById("settings-btn").addEventListener("click", (event) => {
+  event.preventDefault();
+  location.href = "/settings#council";
 });
 document.getElementById("settings-cancel").addEventListener("click", () => settingsVeil.classList.remove("show"));
 document.getElementById("settings-save").addEventListener("click", () => {
