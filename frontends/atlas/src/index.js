@@ -2,7 +2,7 @@ import { createFrontendWorker } from "../../shared/frontend.js";
 
 export default createFrontendWorker({
   requiredSurface: "atlas",
-  page: "/index.html",
+  page: "/atlas.html",
   aliases: ["/atlas"],
   redirects: {
     "/automation": "https://auto.basyrix.com/",
