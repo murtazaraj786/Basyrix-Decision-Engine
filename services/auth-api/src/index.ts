@@ -10,7 +10,13 @@ import {
   createUser,
   countUsers,
   getUserByEmail,
+  getTenantById,
+  getTenantSettings,
+  listUsers,
+  updateTenantSettings,
+  updateUserAccess,
   isAssignableRole,
+  ASSIGNABLE_ROLES,
   createSession,
   revokeSession,
   createApiKey,
@@ -50,6 +56,67 @@ function isValidPassword(password: unknown): password is string {
   return typeof password === "string" && password.length >= 8 && password.length <= MAX_PASSWORD_LENGTH;
 }
 
+const USER_STATUSES = ["active", "pending", "disabled"] as const;
+const ADMIN_ASSIGNABLE_ROLES = [...ASSIGNABLE_ROLES, "admin"] as const;
+
+function isUserStatus(value: unknown): value is (typeof USER_STATUSES)[number] {
+  return typeof value === "string" && (USER_STATUSES as readonly string[]).includes(value);
+}
+
+function isAdminAssignableRole(value: unknown): value is (typeof ADMIN_ASSIGNABLE_ROLES)[number] {
+  return typeof value === "string" && (ADMIN_ASSIGNABLE_ROLES as readonly string[]).includes(value);
+}
+
+function publicUser(user: {
+  id: string;
+  tenant_id: string;
+  email: string;
+  roles: string[];
+  status?: string;
+  requested_role?: string | null;
+  approved_at?: string | null;
+  approved_by?: string | null;
+  created_at?: string;
+}) {
+  return {
+    id: user.id,
+    tenant_id: user.tenant_id,
+    email: user.email,
+    roles: user.roles,
+    status: user.status,
+    requested_role: user.requested_role ?? null,
+    approved_at: user.approved_at ?? null,
+    approved_by: user.approved_by ?? null,
+    created_at: user.created_at,
+  };
+}
+
+async function requireAdmin(c: Parameters<typeof app.get>[1] extends (arg: infer C) => unknown ? C : never) {
+  const auth = await authenticate(c);
+  if (auth instanceof Response) return auth;
+  if (auth.kind !== "session" || !auth.roles.includes("admin")) return c.json({ detail: "admin access required" }, 403);
+  return auth;
+}
+
+async function requireSettingsManager(c: Parameters<typeof app.get>[1] extends (arg: infer C) => unknown ? C : never) {
+  const auth = await authenticate(c);
+  if (auth instanceof Response) return auth;
+  if (auth.kind !== "session") return c.json({ detail: "sign in to manage settings" }, 403);
+  if (!auth.roles.some((role) => role === "admin" || role === "customer")) return c.json({ detail: "customer or admin access required" }, 403);
+  return auth;
+}
+
+function rolesFromBody(value: unknown): string[] | null {
+  if (value === undefined) return null;
+  const roles = Array.isArray(value) ? value : [value];
+  if (roles.length === 0 || roles.some((role) => !isAdminAssignableRole(role))) return null;
+  return [...new Set(roles)];
+}
+
+function isPlainSettings(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
 app.get("/health", (c) => c.json({ service: "auth-api", status: "ok" }));
 
 // Every signup creates a brand-new tenant with this user as its first admin -- there's no invite
@@ -74,10 +141,12 @@ app.post("/signup", async (c) => {
   if (!c.env.JWT_SIGNING_SECRET) return c.json({ detail: "server is not configured for auth (missing JWT_SIGNING_SECRET)" }, 500);
 
   // Bootstrap: the very first account on a fresh deployment becomes the platform admin, so the
-  // operator can get in without a manual D1 edit. Promoting anyone else to admin later still
-  // requires a direct database update -- there's no invite/promote flow yet.
+  // operator can get in without a manual D1 edit. Every later self-service signup is pending until
+  // an existing admin approves it -- no exceptions for soc/demo/customer/atlas roles.
   const isFirstUser = (await countUsers(c.env.AUTH_DB)) === 0;
-  const roles = isFirstUser ? ["admin"] : [isAssignableRole(role) ? role : "demo"];
+  const requestedRole = isAssignableRole(role) ? role : "demo";
+  const roles = isFirstUser ? ["admin"] : ["pending"];
+  const status = isFirstUser ? "active" : "pending";
 
   const tenant = await createTenant(c.env.AUTH_DB, typeof tenant_name === "string" && tenant_name.trim() ? tenant_name.trim() : `${email}'s workspace`);
 
@@ -88,10 +157,25 @@ app.post("/signup", async (c) => {
       email,
       password_hash: await hashPassword(password),
       roles,
+      status,
+      requested_role: isFirstUser ? null : requestedRole,
+      approved_by: isFirstUser ? "bootstrap" : null,
     });
   } catch (error) {
     if (error instanceof AuthStoreError) return c.json({ detail: error.message }, 409);
     throw error;
+  }
+
+  if (!isFirstUser) {
+    return c.json(
+      {
+        user: publicUser(user),
+        tenant,
+        approval_required: true,
+        detail: "account created and pending admin approval",
+      },
+      202
+    );
   }
 
   const session = await createSession(c.env.AUTH_DB, { user_id: user.id, tenant_id: tenant.id, roles: user.roles, ttlSeconds: SESSION_TTL_SECONDS });
@@ -101,7 +185,7 @@ app.post("/signup", async (c) => {
   );
 
   c.header("Set-Cookie", setSessionCookie(token, SESSION_TTL_SECONDS));
-  return c.json({ user: { id: user.id, email: user.email, tenant_id: tenant.id, roles: user.roles }, tenant });
+  return c.json({ user: publicUser(user), tenant });
 });
 
 app.post("/login", async (c) => {
@@ -117,6 +201,9 @@ app.post("/login", async (c) => {
   // distinguishing the two lets an attacker enumerate registered emails.
   if (!user || !(await verifyPassword(password, user.password_hash))) {
     return c.json({ detail: "invalid email or password" }, 401);
+  }
+  if (user.status !== "active") {
+    return c.json({ detail: user.status === "pending" ? "account pending admin approval" : "account disabled" }, 403);
   }
 
   const session = await createSession(c.env.AUTH_DB, { user_id: user.id, tenant_id: user.tenant_id, roles: user.roles, ttlSeconds: SESSION_TTL_SECONDS });
@@ -156,13 +243,20 @@ app.get("/access-login", async (c) => {
 
   let user = await getUserByEmail(c.env.AUTH_DB, identity.email);
   if (!user) {
+    const isFirstUser = (await countUsers(c.env.AUTH_DB)) === 0;
     const tenant = await createTenant(c.env.AUTH_DB, `${identity.email}'s workspace`);
     user = await createUser(c.env.AUTH_DB, {
       tenant_id: tenant.id,
       email: identity.email,
       password_hash: ACCESS_ONLY_PASSWORD_HASH,
-      roles: ["admin"],
+      roles: isFirstUser ? ["admin"] : ["pending"],
+      status: isFirstUser ? "active" : "pending",
+      requested_role: isFirstUser ? null : "admin",
+      approved_by: isFirstUser ? "access-bootstrap" : null,
     });
+  }
+  if (user.status !== "active") {
+    return c.json({ detail: user.status === "pending" ? "account pending admin approval" : "account disabled" }, 403);
   }
 
   const session = await createSession(c.env.AUTH_DB, {
@@ -206,6 +300,78 @@ app.get("/me", async (c) => {
   const auth = await authenticate(c);
   if (auth instanceof Response) return auth;
   return c.json(auth);
+});
+
+app.get("/profile", async (c) => {
+  const auth = await authenticate(c);
+  if (auth instanceof Response) return auth;
+  if (auth.kind !== "session") return c.json({ detail: "sign in to view profile" }, 403);
+
+  // auth.subject is the user id; use the store lookup through listUsers to avoid exposing password_hash.
+  const users = await listUsers(c.env.AUTH_DB);
+  const current = users.find((candidate) => candidate.id === auth.subject);
+  if (!current) return c.json({ detail: "profile not found" }, 404);
+  const tenant = await getTenantById(c.env.AUTH_DB, current.tenant_id);
+  return c.json({ user: publicUser(current), tenant });
+});
+
+app.get("/users", async (c) => {
+  const auth = await requireAdmin(c);
+  if (auth instanceof Response) return auth;
+  const users = await listUsers(c.env.AUTH_DB);
+  return c.json(users.map(publicUser));
+});
+
+app.patch("/users/:id", async (c) => {
+  const auth = await requireAdmin(c);
+  if (auth instanceof Response) return auth;
+
+  const body = await c.req.json().catch(() => ({}));
+  const { status, role, roles } = body as { status?: unknown; role?: unknown; roles?: unknown };
+  if (status !== undefined && !isUserStatus(status)) return c.json({ detail: "unknown user status" }, 400);
+
+  const existing = (await listUsers(c.env.AUTH_DB)).find((user) => user.id === c.req.param("id"));
+  if (!existing) return c.json({ detail: "no such user" }, 404);
+
+  const requestedRoles = rolesFromBody(roles !== undefined ? roles : role);
+  if ((roles !== undefined || role !== undefined) && !requestedRoles) return c.json({ detail: "unknown role" }, 400);
+
+  let nextRoles = requestedRoles ?? existing.roles;
+  const nextStatus = status ?? existing.status;
+  if (nextStatus === "pending") nextRoles = ["pending"];
+  if (nextStatus === "active" && nextRoles.includes("pending")) nextRoles = [isAdminAssignableRole(existing.requested_role) ? existing.requested_role : "demo"];
+
+  const updated = await updateUserAccess(c.env.AUTH_DB, existing.id, {
+    status: nextStatus,
+    roles: nextRoles,
+    approved_by: auth.subject,
+  });
+  return c.json({ user: publicUser(updated!) });
+});
+
+app.get("/settings", async (c) => {
+  const auth = await requireSettingsManager(c);
+  if (auth instanceof Response) return auth;
+  const tenantId = auth.roles.includes("admin") && c.req.query("tenant_id") ? c.req.query("tenant_id")! : auth.tenant_id;
+  const settings = await getTenantSettings(c.env.AUTH_DB, tenantId);
+  return c.json(settings);
+});
+
+app.patch("/settings", async (c) => {
+  const auth = await requireSettingsManager(c);
+  if (auth instanceof Response) return auth;
+
+  const body = await c.req.json().catch(() => ({}));
+  const { tenant_id, settings } = body as { tenant_id?: unknown; settings?: unknown };
+  if (!isPlainSettings(settings)) return c.json({ detail: "settings object is required" }, 400);
+
+  const tenantId = auth.roles.includes("admin") && typeof tenant_id === "string" ? tenant_id : auth.tenant_id;
+  const updated = await updateTenantSettings(c.env.AUTH_DB, {
+    tenant_id: tenantId,
+    settings,
+    updated_by: auth.subject,
+  });
+  return c.json(updated);
 });
 
 app.post("/api-keys", async (c) => {
