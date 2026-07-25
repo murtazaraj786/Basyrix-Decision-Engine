@@ -19,11 +19,8 @@ function cloneForPath(request, pathname) {
   return new Request(url.toString(), request);
 }
 
-async function servePage(request, env, page, surface) {
-  const response = await env.ASSETS.fetch(cloneForPath(request, page));
-  const withHeaders = new Response(response.body, response);
-  if (surface) withHeaders.headers.set("x-basyrix-surface", surface);
-  return withHeaders;
+async function servePage(request, env, page) {
+  return env.ASSETS.fetch(cloneForPath(request, page));
 }
 
 function wantsHtml(request) {
@@ -96,7 +93,7 @@ export function createFrontendWorker(config) {
       if (aliases.has(pathname)) {
         const denied = await requirePageAccess(request, env, config);
         if (denied) return denied;
-        return servePage(request, env, config.page, config.requiredSurface);
+        return servePage(request, env, config.page);
       }
 
       const assetResponse = await env.ASSETS.fetch(request);
@@ -105,7 +102,7 @@ export function createFrontendWorker(config) {
       if (wantsHtml(request)) {
         const denied = await requirePageAccess(request, env, config);
         if (denied) return denied;
-        return servePage(request, env, config.page, config.requiredSurface);
+        return servePage(request, env, config.page);
       }
 
       return assetResponse;
