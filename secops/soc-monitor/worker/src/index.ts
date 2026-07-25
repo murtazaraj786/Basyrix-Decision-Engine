@@ -20,6 +20,7 @@ import {
   type WorkflowResult,
 } from "./store";
 import type { Env } from "./env";
+import { authenticate, requireSurfaceAccess } from "../../../../services/shared/auth";
 
 interface FeedSyncOutcome {
   feed: string;
@@ -69,6 +70,24 @@ function requireApiKey(expected: string | undefined, provided: string | undefine
 }
 
 app.get("/health", (c) => c.json({ status: "ok", service: "secops-portal" }));
+
+function isMachineIngestPath(path: string): boolean {
+  return path.startsWith("/ingest/torq/") || path === "/ingest/misp/indicator";
+}
+
+app.use("*", async (c, next) => {
+  if (c.req.method === "OPTIONS" || isMachineIngestPath(c.req.path)) {
+    await next();
+    return;
+  }
+  const auth = await authenticate(c);
+  if (auth instanceof Response) return auth;
+  const need = c.req.method === "GET" ? "read" : "write";
+  const accessError = requireSurfaceAccess(c, auth, "secops", need);
+  if (accessError) return accessError;
+  await next();
+});
+
 app.get("/version", (c) => c.json({ version: "0.1.0" }));
 
 app.get("/dashboard/summary", async (c) => c.json(await getSummary(c.env.SOC_MONITOR_DB)));
@@ -215,11 +234,17 @@ app.post("/indicators/:id/council-review", async (c) => {
     // no body is fine -- query is auto-built above
   }
 
+  const headers: Record<string, string> = { "content-type": "application/json" };
+  for (const name of ["cookie", "authorization", "x-api-key"]) {
+    const value = c.req.header(name);
+    if (value) headers[name] = value;
+  }
+
   let response: Response;
   try {
     response = await fetch(`${councilUrl}/council/deliberate`, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers,
       body: JSON.stringify({ query, gate_policy_ref: body.gate_policy_ref, api_keys: body.api_keys }),
     });
   } catch (error) {
