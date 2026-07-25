@@ -1,0 +1,137 @@
+/**
+ * Same in-memory AUTH_DB stand-in as services/auth-api/test/fake-d1.ts (covers the query shapes
+ * services/shared/auth/store.ts issues) -- duplicated here rather than imported, matching this
+ * repo's existing convention of each service owning its own test fakes (see services/secops-api/
+ * test/fake-d1.ts for the audit-table equivalent).
+ */
+export interface TenantRow {
+  id: string;
+  name: string;
+  created_at: string;
+}
+
+export interface UserRow {
+  id: string;
+  tenant_id: string;
+  email: string;
+  password_hash: string;
+  roles: string;
+  created_at: string;
+}
+
+export interface SessionRow {
+  id: string;
+  user_id: string;
+  tenant_id: string;
+  roles: string;
+  created_at: string;
+  expires_at: string;
+  revoked_at: string | null;
+}
+
+export interface ApiKeyRow {
+  id: string;
+  tenant_id: string;
+  key_hash: string;
+  label: string;
+  roles: string;
+  created_at: string;
+  revoked_at: string | null;
+}
+
+class FakeStatement {
+  constructor(
+    private readonly db: FakeAuthD1,
+    private readonly sql: string,
+    private readonly binds: unknown[] = []
+  ) {}
+
+  bind(...values: unknown[]): FakeStatement {
+    return new FakeStatement(this.db, this.sql, values);
+  }
+
+  async run(): Promise<{ success: true }> {
+    const sql = this.sql.trim();
+    if (/^CREATE TABLE/i.test(sql)) return { success: true };
+
+    if (/^INSERT INTO tenants/i.test(sql)) {
+      const [id, name, created_at] = this.binds as [string, string, string];
+      this.db.tenants.push({ id, name, created_at });
+      return { success: true };
+    }
+    if (/^INSERT INTO users/i.test(sql)) {
+      const [id, tenant_id, email, password_hash, roles, created_at] = this.binds as [string, string, string, string, string, string];
+      this.db.users.push({ id, tenant_id, email, password_hash, roles, created_at });
+      return { success: true };
+    }
+    if (/^INSERT INTO sessions/i.test(sql)) {
+      const [id, user_id, tenant_id, roles, created_at, expires_at] = this.binds as [string, string, string, string, string, string];
+      this.db.sessions.push({ id, user_id, tenant_id, roles, created_at, expires_at, revoked_at: null });
+      return { success: true };
+    }
+    if (/^UPDATE sessions SET revoked_at/i.test(sql)) {
+      const [revoked_at, id] = this.binds as [string, string];
+      const row = this.db.sessions.find((s) => s.id === id);
+      if (row) row.revoked_at = revoked_at;
+      return { success: true };
+    }
+    if (/^INSERT INTO api_keys/i.test(sql)) {
+      const [id, tenant_id, key_hash, label, roles, created_at] = this.binds as [string, string, string, string, string, string];
+      this.db.apiKeys.push({ id, tenant_id, key_hash, label, roles, created_at, revoked_at: null });
+      return { success: true };
+    }
+    if (/^UPDATE api_keys SET revoked_at/i.test(sql)) {
+      const [revoked_at, id] = this.binds as [string, string];
+      const row = this.db.apiKeys.find((k) => k.id === id);
+      if (row) row.revoked_at = revoked_at;
+      return { success: true };
+    }
+
+    throw new Error(`FakeAuthD1: unsupported statement for .run(): ${sql}`);
+  }
+
+  async first<T = Record<string, unknown>>(): Promise<T | null> {
+    const sql = this.sql.trim();
+    if (/^SELECT id FROM users WHERE email = \?/i.test(sql)) {
+      const row = this.db.users.find((u) => u.email === this.binds[0]);
+      return (row ? { id: row.id } : null) as T | null;
+    }
+    if (/^SELECT \* FROM users WHERE email = \?/i.test(sql)) {
+      return (this.db.users.find((u) => u.email === this.binds[0]) as unknown as T) ?? null;
+    }
+    if (/^SELECT \* FROM users WHERE id = \?/i.test(sql)) {
+      return (this.db.users.find((u) => u.id === this.binds[0]) as unknown as T) ?? null;
+    }
+    if (/^SELECT \* FROM sessions WHERE id = \?/i.test(sql)) {
+      return (this.db.sessions.find((s) => s.id === this.binds[0]) as unknown as T) ?? null;
+    }
+    if (/^SELECT \* FROM api_keys WHERE key_hash = \?/i.test(sql)) {
+      return (this.db.apiKeys.find((k) => k.key_hash === this.binds[0]) as unknown as T) ?? null;
+    }
+    if (/^SELECT id FROM api_keys WHERE id = \? AND tenant_id = \?/i.test(sql)) {
+      const row = this.db.apiKeys.find((k) => k.id === this.binds[0] && k.tenant_id === this.binds[1]);
+      return (row ? { id: row.id } : null) as T | null;
+    }
+    throw new Error(`FakeAuthD1: unsupported statement for .first(): ${sql}`);
+  }
+
+  async all<T = Record<string, unknown>>(): Promise<{ results: T[] }> {
+    const sql = this.sql.trim();
+    if (/^SELECT \* FROM api_keys WHERE tenant_id = \?/i.test(sql)) {
+      const results = this.db.apiKeys.filter((k) => k.tenant_id === this.binds[0]).sort((a, b) => b.created_at.localeCompare(a.created_at));
+      return { results: results as unknown as T[] };
+    }
+    throw new Error(`FakeAuthD1: unsupported statement for .all(): ${sql}`);
+  }
+}
+
+export class FakeAuthD1 {
+  tenants: TenantRow[] = [];
+  users: UserRow[] = [];
+  sessions: SessionRow[] = [];
+  apiKeys: ApiKeyRow[] = [];
+
+  prepare(sql: string): FakeStatement {
+    return new FakeStatement(this, sql);
+  }
+}
