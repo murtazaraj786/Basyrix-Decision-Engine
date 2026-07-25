@@ -85,7 +85,7 @@ input:focus{border-color:var(--cyan)}
       <input type="text" id="signup-tenant" placeholder="Acme Security" autocomplete="organization">
     </div>
     <div>
-      <label>Access level</label>
+      <label>Requested access level</label>
       <div class="roles">
         <label class="role"><input type="radio" name="role" value="customer"><span>Customer<small>Full access</small></span></label>
         <label class="role"><input type="radio" name="role" value="demo" checked><span>Demo<small>Read-only</small></span></label>
@@ -93,7 +93,7 @@ input:focus{border-color:var(--cyan)}
         <label class="role"><input type="radio" name="role" value="soc"><span>SOC<small>Atlas only</small></span></label>
       </div>
     </div>
-    <button class="btn" id="signup-submit" type="submit">Create workspace</button>
+    <button class="btn" id="signup-submit" type="submit">Request access</button>
   </form>
 
   <div class="hint">Sessions work across auto/council/secops/deceng.basyrix.com — one login, every dashboard.</div>
@@ -117,10 +117,10 @@ function switchTab(mode) {
   document.getElementById("form-signup").classList.toggle("hidden", isLogin);
   document.getElementById("tab-login").classList.toggle("on", isLogin);
   document.getElementById("tab-signup").classList.toggle("on", !isLogin);
-  document.getElementById("heading").textContent = isLogin ? "Welcome back" : "Create your workspace";
+  document.getElementById("heading").textContent = isLogin ? "Welcome back" : "Request access";
   document.getElementById("subheading").textContent = isLogin
     ? "Sign in to Hyper-Automation, Council, SecOps, and the Decision Engine."
-    : "One account, one workspace, access to every Basyrix surface.";
+    : "New accounts are queued for admin approval before access is granted.";
 }
 
 function afterAuth() {
@@ -173,6 +173,11 @@ document.getElementById("form-signup").addEventListener("submit", async (e) => {
     });
     const body = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(body.detail || "sign up failed");
+    if (body.approval_required) {
+      banner(body.detail || "Account created and pending admin approval.", "info");
+      document.getElementById("signup-submit").disabled = false;
+      return;
+    }
     afterAuth();
   } catch (err) {
     banner(err.message, "error");
