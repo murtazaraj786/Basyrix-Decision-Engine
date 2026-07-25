@@ -320,6 +320,30 @@ describe("audit + controlStatus (fake D1)", () => {
     expect(status.drift_alert).toBeDefined();
   });
 
+
+  it("listAudit applies tenant_id in SQL instead of filtering after the read", async () => {
+    const db = new FakeD1();
+    await writeAudit(db as unknown as D1Database, { workflow_id: "wf-a", policy_id: "p1", policy_version: "1.0", result: "allow", log_fields: {} }, "tenant-a");
+    await writeAudit(db as unknown as D1Database, { workflow_id: "wf-b", policy_id: "p1", policy_version: "1.0", result: "deny", log_fields: {} }, "tenant-b");
+    const records = await listAudit(db as unknown as D1Database, { policy_id: "p1", tenant_id: "tenant-a" });
+    expect(records).toHaveLength(1);
+    expect(records[0].tenant_id).toBe("tenant-a");
+    expect(records[0].workflow_id).toBe("wf-a");
+  });
+
+  it("controlStatus only counts evidence for the requested tenant", async () => {
+    const db = new FakeD1();
+    const now = new Date("2026-07-11T12:00:00Z");
+    await writeAudit(db as unknown as D1Database, { workflow_id: "wf-b", policy_id: "test.policy", policy_version: "1.0", result: "allow", log_fields: {} }, "tenant-b");
+    db.rows[0].ts = new Date(now.getTime() - 10 * 60_000).toISOString();
+
+    const tenantA = await controlStatus(db as unknown as D1Database, makeControl(60), now, "tenant-a");
+    const tenantB = await controlStatus(db as unknown as D1Database, makeControl(60), now, "tenant-b");
+
+    expect(tenantA.status).toBe("gap");
+    expect(tenantB.status).toBe("compliant");
+  });
+
   it("listAudit filters by workflow_id and policy_id", async () => {
     const db = new FakeD1();
     await writeAudit(db as unknown as D1Database, { workflow_id: "wf-a", policy_id: "p1", policy_version: "1.0", result: "allow", log_fields: {} });
