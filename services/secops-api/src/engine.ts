@@ -135,6 +135,7 @@ export interface ControlStatus extends Control {
 
 export interface AuditRecord {
   audit_id: string;
+  tenant_id: string;
   timestamp: string;
   workflow_id: string | null;
   policy_id: string | null;
@@ -506,32 +507,40 @@ export function evaluatePolicy(
 }
 
 const AUDIT_SCHEMA = `CREATE TABLE IF NOT EXISTS audit (
-  audit_id TEXT PRIMARY KEY, ts TEXT NOT NULL, workflow_id TEXT,
+  audit_id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL DEFAULT 'system', ts TEXT NOT NULL, workflow_id TEXT,
   policy_id TEXT, policy_version TEXT, result TEXT NOT NULL, log_fields TEXT NOT NULL)`;
 
 let schemaReady = false;
 async function ensureSchema(db: D1Database): Promise<void> {
   if (schemaReady) return;
   await db.prepare(AUDIT_SCHEMA).run();
+  try {
+    await db.prepare("ALTER TABLE audit ADD COLUMN tenant_id TEXT NOT NULL DEFAULT 'system'").run();
+  } catch {
+    // Existing D1 tables may already have the column; SQLite has no ADD COLUMN IF NOT EXISTS.
+  }
   schemaReady = true;
 }
 
 export async function writeAudit(
   db: D1Database,
-  record: Omit<AuditRecord, "audit_id" | "timestamp">
+  record: Omit<AuditRecord, "audit_id" | "tenant_id" | "timestamp">,
+  tenantId = "system"
 ): Promise<AuditRecord> {
   await ensureSchema(db);
   const full: AuditRecord = {
     audit_id: crypto.randomUUID(),
+    tenant_id: tenantId,
     timestamp: new Date().toISOString(),
     ...record,
   };
   await db
     .prepare(
-      "INSERT INTO audit (audit_id, ts, workflow_id, policy_id, policy_version, result, log_fields) VALUES (?, ?, ?, ?, ?, ?, ?)"
+      "INSERT INTO audit (audit_id, tenant_id, ts, workflow_id, policy_id, policy_version, result, log_fields) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
     )
     .bind(
       full.audit_id,
+      full.tenant_id,
       full.timestamp,
       full.workflow_id,
       full.policy_id,
@@ -545,7 +554,7 @@ export async function writeAudit(
 
 export async function listAudit(
   db: D1Database,
-  filters: { workflow_id?: string; policy_id?: string }
+  filters: { workflow_id?: string; policy_id?: string; tenant_id?: string | null }
 ): Promise<AuditRecord[]> {
   await ensureSchema(db);
   const clauses: string[] = [];
@@ -558,6 +567,10 @@ export async function listAudit(
     clauses.push("policy_id = ?");
     binds.push(filters.policy_id);
   }
+  if (filters.tenant_id !== undefined && filters.tenant_id !== null) {
+    clauses.push("tenant_id = ?");
+    binds.push(filters.tenant_id);
+  }
   const where = clauses.length > 0 ? ` WHERE ${clauses.join(" AND ")}` : "";
   const { results } = await db
     .prepare(`SELECT * FROM audit${where} ORDER BY ts ASC LIMIT 1000`)
@@ -565,6 +578,7 @@ export async function listAudit(
     .all<Record<string, string>>();
   return results.map((row) => ({
     audit_id: row.audit_id,
+    tenant_id: row.tenant_id ?? "system",
     timestamp: row.ts,
     workflow_id: row.workflow_id,
     policy_id: row.policy_id,
@@ -579,14 +593,16 @@ export async function listAudit(
  * its window; a policy that never fired is a "gap", and stale evidence is "drift" —
  * silence is treated as unproven, never as passing.
  */
-export async function controlStatus(db: D1Database, control: Control, now = new Date()): Promise<ControlStatus> {
+export async function controlStatus(db: D1Database, control: Control, now = new Date(), tenantId: string | null = null): Promise<ControlStatus> {
   await ensureSchema(db);
   const windowMs = control.drift_detection.evaluation_window_minutes * 60_000;
   const statuses: Array<"compliant" | "drift" | "gap"> = [];
   let lastEvidence: string | null = null;
 
   for (const policyId of control.mapped_policies) {
-    const row = await db.prepare("SELECT MAX(ts) AS newest FROM audit WHERE policy_id = ?").bind(policyId).first<{ newest: string | null }>();
+    const row = tenantId === null
+      ? await db.prepare("SELECT MAX(ts) AS newest FROM audit WHERE policy_id = ?").bind(policyId).first<{ newest: string | null }>()
+      : await db.prepare("SELECT MAX(ts) AS newest FROM audit WHERE policy_id = ? AND tenant_id = ?").bind(policyId, tenantId).first<{ newest: string | null }>();
     if (!row?.newest) {
       statuses.push("gap");
       continue;
@@ -1136,7 +1152,7 @@ export async function executeRun(
         policy_version: policy?.version ?? null,
         result: summary,
         log_fields: logFields,
-      });
+      }, typeof triggerEvent.tenant_id === "string" ? triggerEvent.tenant_id : "system");
       nodeResults[node.id] = { type: "audit", audit_id: record.audit_id };
     }
   }
