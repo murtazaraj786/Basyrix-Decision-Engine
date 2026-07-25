@@ -12,17 +12,31 @@ function matchesExact(pathname, paths = []) {
   return paths.includes(pathname);
 }
 
-function cloneForPath(request, pathname) {
+function cloneForPath(request, pathname, method = request.method) {
   const url = new URL(request.url);
   url.pathname = pathname;
   url.search = "";
-  return new Request(url.toString(), request);
+  return new Request(url.toString(), { ...request, method });
 }
 
 function canonicalAssetPath(page) {
   if (page === "/index.html") return "/";
   if (page.endsWith(".html")) return page.slice(0, -".html".length);
   return page;
+}
+
+async function fetchAsset(request, env, pathname = null) {
+  if (!env.ASSETS || typeof env.ASSETS.fetch !== "function") {
+    return Response.json({ detail: "ASSETS binding is not configured" }, { status: 502 });
+  }
+
+  const assetRequest = pathname ? cloneForPath(request, pathname) : request;
+  try {
+    return await env.ASSETS.fetch(assetRequest);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "unknown asset error";
+    return Response.json({ detail: "asset fetch failed", message }, { status: 502 });
+  }
 }
 
 async function decorateHtmlResponse(response) {
@@ -48,7 +62,11 @@ async function decorateHtmlResponse(response) {
 }
 
 async function servePage(request, env, page) {
-  return decorateHtmlResponse(await env.ASSETS.fetch(cloneForPath(request, canonicalAssetPath(page))));
+  const response = await fetchAsset(request, env, canonicalAssetPath(page));
+  if (request.method === "HEAD") {
+    return new Response(null, { status: response.status, statusText: response.statusText, headers: response.headers });
+  }
+  return decorateHtmlResponse(response);
 }
 
 function wantsHtml(request) {
@@ -57,54 +75,232 @@ function wantsHtml(request) {
 }
 
 function settingsPageResponse() {
-  const html = [
-    '<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8">',
-    '<meta name="viewport" content="width=device-width, initial-scale=1.0">',
-    '<title>Basyrix - Profile Settings</title>',
-    '<style>',
-    '*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}',
-    ':root{--bg:#0A0C10;--surface:#0F1117;--surface2:#161B26;--surface3:#1E2433;--border:#1E2D40;--cyan:#00D9FF;--green:#10B981;--amber:#F59E0B;--red:#EF4444;--text:#E2E8F0;--muted:#64748B;--dim:#94A3B8}',
-    'html,body{min-height:100%;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-size:13px}',
-    'body{padding:28px}.shell{max-width:1180px;margin:0 auto}.top{display:flex;justify-content:space-between;gap:16px;align-items:flex-start;margin-bottom:22px}',
-    '.brand{color:var(--cyan);font-weight:800;letter-spacing:.08em;font-size:12px}.title{font-size:24px;font-weight:800;margin-top:8px}.sub{color:var(--muted);margin-top:6px;line-height:1.5}',
-    '.grid{display:grid;grid-template-columns:260px 1fr;gap:16px}.nav{display:flex;flex-direction:column;gap:6px}.nav button,.pill{border:1px solid var(--border);background:var(--surface2);color:var(--text);border-radius:8px;padding:10px 12px;font:600 12px inherit;text-align:left;cursor:pointer}',
-    '.nav button.on{border-color:var(--cyan);color:var(--cyan);background:#00D9FF10}.panel{background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:16px;margin-bottom:14px}',
-    'h2{font-size:15px;margin-bottom:10px}.muted{color:var(--muted);line-height:1.5}.row{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--border)}',
-    '.row:first-of-type{border-top:0}.badge{display:inline-flex;border:1px solid var(--border);border-radius:999px;padding:3px 8px;color:var(--dim);font-size:11px;margin-right:6px}.pending{color:var(--amber);border-color:#F59E0B55}.active{color:var(--green);border-color:#10B98155}',
-    'label{display:block;color:var(--muted);font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;margin:12px 0 6px}textarea,input,select{width:100%;border:1px solid var(--border);background:var(--surface3);color:var(--text);border-radius:6px;padding:9px 10px;font:12px ui-monospace,SFMono-Regular,Menlo,monospace}',
-    'textarea{min-height:120px;resize:vertical}.btn{border:0;background:var(--cyan);color:#000;border-radius:6px;padding:9px 12px;font-weight:800;cursor:pointer}.btn.secondary{background:var(--surface3);color:var(--text);border:1px solid var(--border)}.btn.warn{background:var(--amber)}',
-    '.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.hidden{display:none}.msg{margin:12px 0;padding:10px 12px;border:1px solid #00D9FF44;background:#00D9FF10;color:var(--cyan);border-radius:6px}.error{border-color:#EF444455;background:#EF444410;color:#FCA5A5}',
-    '@media(max-width:760px){body{padding:16px}.grid{grid-template-columns:1fr}.top{flex-direction:column}}',
-    '</style></head><body><div class="shell">',
-    '<div class="top"><div><div class="brand">BASYRIX</div><div class="title">Profile Settings</div><div class="sub">One settings wheel for every app: account approvals, customer profiles, environments, Torq and automation tools, and Council BYOK model keys.</div></div><a class="pill" href="/">Back to app</a></div>',
-    '<div id="msg" class="msg hidden"></div><div class="grid"><nav class="nav">',
-    '<button data-tab="profile" class="on">Profile</button><button data-tab="approvals">Approvals</button><button data-tab="customers">Customers</button><button data-tab="environments">Environments</button><button data-tab="automation">Automation tools</button><button data-tab="council">Council BYOK models</button>',
-    '</nav><main>',
-    '<section id="profile" class="panel"><h2>Profile</h2><div id="profileBody" class="muted">Loading profile...</div></section>',
-    '<section id="approvals" class="panel hidden"><h2>Account approvals</h2><p class="muted">All new accounts stay pending until an admin activates them.</p><div id="approvalList"></div></section>',
-    '<section id="customers" class="panel hidden"><h2>Customer profile</h2><p class="muted">Tenant/customer-level metadata shared by all app surfaces.</p><label>Customer profile JSON</label><textarea id="customerJson"></textarea><div class="actions"><button class="btn" data-save="customer_profile">Save customer profile</button></div></section>',
-    '<section id="environments" class="panel hidden"><h2>Environments</h2><p class="muted">Store environment names, URLs, tenant IDs, and deployment labels in one place.</p><label>Environments JSON</label><textarea id="environmentsJson"></textarea><div class="actions"><button class="btn" data-save="environments">Save environments</button></div></section>',
-    '<section id="automation" class="panel hidden"><h2>Automation tools</h2><p class="muted">Torq and other automation integration config belongs here, not inside individual apps.</p><label>Automation tools JSON</label><textarea id="automationJson"></textarea><div class="actions"><button class="btn" data-save="automation_tools">Save automation tools</button></div></section>',
-    '<section id="council" class="panel hidden"><h2>Council BYOK models</h2><p class="muted">Register external model providers and BYOK metadata for Council. Secrets should be rotated and stored carefully.</p><label>Council/model config JSON</label><textarea id="councilJson"></textarea><div class="actions"><button class="btn" data-save="council">Save Council settings</button></div></section>',
-    '</main></div></div>',
-    '<script>',
-    'var state={me:null,profile:null,settings:{}};var map={customer_profile:"customerJson",environments:"environmentsJson",automation_tools:"automationJson",council:"councilJson"};',
-    'function show(m,e){var el=document.getElementById("msg");el.textContent=m;el.className="msg"+(e?" error":"");}',
-    'function pretty(v){return JSON.stringify(v||{},null,2)}',
-    'function parse(id){try{return JSON.parse(document.getElementById(id).value||"{}")}catch(e){throw new Error("Invalid JSON in "+id)}}',
-    'async function api(path,opt){var r=await fetch("/auth"+path,Object.assign({credentials:"include",headers:{"Content-Type":"application/json"}},opt||{}));var b=await r.json().catch(function(){return{}});if(!r.ok)throw new Error(b.detail||("Request failed: "+r.status));return b}',
-    'function tab(name){document.querySelectorAll(".nav button").forEach(function(b){b.classList.toggle("on",b.dataset.tab===name)});document.querySelectorAll("main section").forEach(function(s){s.classList.toggle("hidden",s.id!==name)})}',
-    'document.querySelectorAll(".nav button").forEach(function(b){b.onclick=function(){tab(b.dataset.tab)}});',
-    'function renderProfile(){var p=state.profile;document.getElementById("profileBody").innerHTML="<div class=row><div><b>"+p.user.email+"</b><br><span class=muted>"+p.tenant.name+"</span></div><div><span class=badge>"+p.user.status+"</span><span class=badge>"+p.user.roles.join(", ")+"</span></div></div>"}',
-    'function renderSettings(){Object.keys(map).forEach(function(k){document.getElementById(map[k]).value=pretty(state.settings[k])})}',
-    'function renderApprovals(users){var list=document.getElementById("approvalList");if(!users){list.innerHTML="<p class=muted>Admin only.</p>";return}var pending=users.filter(function(u){return u.status==="pending"});list.innerHTML=(pending.length?pending:users.slice(0,20)).map(function(u){var role=u.requested_role||u.roles.join(", ");return "<div class=row><div><b>"+u.email+"</b><br><span class=badge "+u.status+">"+u.status+"</span><span class=badge>requested: "+role+"</span></div><div class=actions><button class=btn data-approve="+u.id+">Approve</button><button class=\"btn secondary\" data-demo="+u.id+">Demo</button><button class=\"btn warn\" data-disable="+u.id+">Disable</button></div></div>"}).join("")||"<p class=muted>No users found.</p>";',
-    'list.querySelectorAll("[data-approve]").forEach(function(b){b.onclick=function(){patchUser(b.dataset.approve,{status:"active"})}});list.querySelectorAll("[data-demo]").forEach(function(b){b.onclick=function(){patchUser(b.dataset.demo,{status:"active",role:"demo"})}});list.querySelectorAll("[data-disable]").forEach(function(b){b.onclick=function(){patchUser(b.dataset.disable,{status:"disabled"})}})}',
-    'async function patchUser(id,body){await api("/users/"+id,{method:"PATCH",body:JSON.stringify(body)});show("User updated");loadUsers()}',
-    'document.querySelectorAll("[data-save]").forEach(function(b){b.onclick=async function(){try{var key=b.dataset.save;var next=Object.assign({},state.settings);next[key]=parse(map[key]);var saved=await api("/settings",{method:"PATCH",body:JSON.stringify({settings:next})});state.settings=saved.settings;renderSettings();show("Settings saved")}catch(e){show(e.message,true)}}});',
-    'async function loadUsers(){try{renderApprovals(await api("/users"))}catch(e){renderApprovals(null)}}',
-    'async function init(){try{state.me=await api("/me");state.profile=await api("/profile");state.settings=(await api("/settings")).settings||{};renderProfile();renderSettings();loadUsers()}catch(e){show(e.message,true)}}init();',
-    '</script></body></html>',
-  ].join("");
+  const html = `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Basyrix - Profile Settings</title>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{--bg:#0A0C10;--surface:#0F1117;--surface2:#161B26;--surface3:#1E2433;--border:#1E2D40;--cyan:#00D9FF;--green:#10B981;--amber:#F59E0B;--red:#EF4444;--text:#E2E8F0;--muted:#64748B;--dim:#94A3B8}
+html,body{min-height:100%;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-size:13px}
+body{padding:28px}.shell{max-width:1180px;margin:0 auto}.top{display:flex;justify-content:space-between;gap:16px;align-items:flex-start;margin-bottom:22px}
+.brand{color:var(--cyan);font-weight:800;letter-spacing:.08em;font-size:12px}.title{font-size:24px;font-weight:800;margin-top:8px}.sub{color:var(--muted);margin-top:6px;line-height:1.5;max-width:760px}
+.grid{display:grid;grid-template-columns:260px 1fr;gap:16px}.nav{display:flex;flex-direction:column;gap:6px}.nav button,.pill{border:1px solid var(--border);background:var(--surface2);color:var(--text);border-radius:8px;padding:10px 12px;font:600 12px inherit;text-align:left;cursor:pointer;text-decoration:none}
+.nav button.on{border-color:var(--cyan);color:var(--cyan);background:#00D9FF10}.panel{background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:16px;margin-bottom:14px}
+h2{font-size:15px;margin-bottom:10px}.muted{color:var(--muted);line-height:1.5}.row{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--border)}
+.row:first-child{border-top:0}.badge{display:inline-flex;border:1px solid var(--border);border-radius:999px;padding:3px 8px;color:var(--dim);font-size:11px;margin:3px 6px 3px 0}.pending{color:var(--amber);border-color:#F59E0B55}.active{color:var(--green);border-color:#10B98155}.disabled{color:var(--red);border-color:#EF444455}
+label{display:block;color:var(--muted);font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;margin:12px 0 6px}textarea,input,select{width:100%;border:1px solid var(--border);background:var(--surface3);color:var(--text);border-radius:6px;padding:9px 10px;font:12px ui-monospace,SFMono-Regular,Menlo,monospace}
+textarea{min-height:136px;resize:vertical}.btn{border:0;background:var(--cyan);color:#000;border-radius:6px;padding:9px 12px;font-weight:800;cursor:pointer}.btn.secondary{background:var(--surface3);color:var(--text);border:1px solid var(--border)}.btn.warn{background:var(--amber)}.btn:disabled,textarea:disabled{opacity:.55;cursor:not-allowed}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.hidden{display:none}.msg{margin:12px 0;padding:10px 12px;border:1px solid #00D9FF44;background:#00D9FF10;color:var(--cyan);border-radius:6px}.error{border-color:#EF444455;background:#EF444410;color:#FCA5A5}.notice{border-color:#F59E0B55;background:#F59E0B12;color:#FCD34D}
+.kv{display:grid;grid-template-columns:160px 1fr;gap:8px;padding:8px 0;border-top:1px solid var(--border)}.kv:first-child{border-top:0}.empty{padding:12px;color:var(--muted);border:1px dashed var(--border);border-radius:8px}
+@media(max-width:760px){body{padding:16px}.grid{grid-template-columns:1fr}.top{flex-direction:column}.row{grid-template-columns:1fr}.kv{grid-template-columns:1fr}}
+</style></head><body><div class="shell">
+<div class="top"><div><div class="brand">BASYRIX</div><div class="title">Profile Settings</div><div class="sub">One settings wheel for every app: account approvals, customer profiles, environments, Torq and automation tools, and Council BYOK model keys.</div></div><a class="pill" href="/">Back to app</a></div>
+<div id="msg" class="msg hidden"></div><div class="grid"><nav class="nav" aria-label="Settings sections">
+<button type="button" data-tab="profile" class="on">Profile</button><button type="button" data-tab="approvals">Approvals</button><button type="button" data-tab="customers">Customers</button><button type="button" data-tab="environments">Environments</button><button type="button" data-tab="automation">Automation tools</button><button type="button" data-tab="council">Council BYOK models</button>
+</nav><main>
+<section id="profile" class="panel"><h2>Profile</h2><div id="profileBody" class="muted">Loading profile...</div></section>
+<section id="approvals" class="panel hidden"><h2>Account approvals</h2><p class="muted">All new accounts stay pending until an admin activates them.</p><div id="approvalList" class="empty">Loading users...</div></section>
+<section id="customers" class="panel hidden"><h2>Customer profile</h2><p class="muted">Tenant/customer-level metadata shared by all app surfaces.</p><label for="customerJson">Customer profile JSON</label><textarea id="customerJson"></textarea><div class="actions"><button class="btn" type="button" data-save="customer_profile">Save customer profile</button></div></section>
+<section id="environments" class="panel hidden"><h2>Environments</h2><p class="muted">Store environment names, URLs, tenant IDs, and deployment labels in one place.</p><label for="environmentsJson">Environments JSON</label><textarea id="environmentsJson"></textarea><div class="actions"><button class="btn" type="button" data-save="environments">Save environments</button></div></section>
+<section id="automation" class="panel hidden"><h2>Automation tools</h2><p class="muted">Torq and other automation integration config belongs here, not inside individual apps.</p><label for="automationJson">Automation tools JSON</label><textarea id="automationJson"></textarea><div class="actions"><button class="btn" type="button" data-save="automation_tools">Save automation tools</button></div></section>
+<section id="council" class="panel hidden"><h2>Council BYOK models</h2><p class="muted">Register external model providers and BYOK metadata for Council. Store provider metadata here; rotate actual secrets carefully.</p><label for="councilJson">Council/model config JSON</label><textarea id="councilJson"></textarea><div class="actions"><button class="btn" type="button" data-save="council">Save Council settings</button></div></section>
+</main></div></div>
+<script>
+(function(){
+  var state = { profile: null, settings: {}, isAdmin: false, canManageSettings: false };
+  var map = { customer_profile: "customerJson", environments: "environmentsJson", automation_tools: "automationJson", council: "councilJson" };
+  var msg = document.getElementById("msg");
+
+  function show(message, kind) {
+    msg.textContent = message;
+    msg.className = "msg " + (kind || "");
+  }
+  function hideMessage() {
+    msg.className = "msg hidden";
+    msg.textContent = "";
+  }
+  function pretty(value) {
+    return JSON.stringify(value || {}, null, 2);
+  }
+  function parseTextarea(id) {
+    try {
+      return JSON.parse(document.getElementById(id).value || "{}");
+    } catch (error) {
+      throw new Error("Invalid JSON in " + id + ": " + error.message);
+    }
+  }
+  function el(tag, attrs, textValue) {
+    var node = document.createElement(tag);
+    Object.keys(attrs || {}).forEach(function(key) {
+      if (key === "class") node.className = attrs[key];
+      else if (key === "dataset") Object.keys(attrs[key]).forEach(function(name) { node.dataset[name] = attrs[key][name]; });
+      else node.setAttribute(key, attrs[key]);
+    });
+    if (textValue !== undefined) node.textContent = textValue;
+    return node;
+  }
+  async function api(path, options) {
+    var init = Object.assign({ credentials: "include" }, options || {});
+    init.headers = Object.assign({}, init.headers || {});
+    if (init.body && !init.headers["Content-Type"]) init.headers["Content-Type"] = "application/json";
+    var response = await fetch("/auth" + path, init);
+    var text = await response.text();
+    var body = {};
+    if (text) {
+      try { body = JSON.parse(text); } catch (_) { body = { detail: text }; }
+    }
+    if (!response.ok) throw new Error(body.detail || ("Request failed: " + response.status));
+    return body;
+  }
+  function setTab(name) {
+    hideMessage();
+    document.querySelectorAll(".nav button").forEach(function(button) { button.classList.toggle("on", button.dataset.tab === name); });
+    document.querySelectorAll("main section").forEach(function(section) { section.classList.toggle("hidden", section.id !== name); });
+  }
+  function renderProfile() {
+    var target = document.getElementById("profileBody");
+    target.textContent = "";
+    var user = state.profile && state.profile.user;
+    var tenant = state.profile && state.profile.tenant;
+    if (!user) {
+      target.appendChild(el("p", { class: "muted" }, "Profile unavailable. Sign in again and try once more."));
+      return;
+    }
+    var rows = [
+      ["Email", user.email],
+      ["Workspace", tenant && tenant.name ? tenant.name : user.tenant_id],
+      ["Status", user.status || "unknown"],
+      ["Roles", (user.roles || []).join(", ") || "none"],
+      ["Requested role", user.requested_role || "none"],
+    ];
+    rows.forEach(function(row) {
+      var wrap = el("div", { class: "kv" });
+      wrap.appendChild(el("div", { class: "muted" }, row[0]));
+      wrap.appendChild(el("div", {}, row[1]));
+      target.appendChild(wrap);
+    });
+  }
+  function renderSettings() {
+    Object.keys(map).forEach(function(key) {
+      var textarea = document.getElementById(map[key]);
+      textarea.value = pretty(state.settings[key]);
+      textarea.disabled = !state.canManageSettings;
+    });
+    document.querySelectorAll("[data-save]").forEach(function(button) {
+      button.disabled = !state.canManageSettings;
+      button.title = state.canManageSettings ? "" : "Admin or customer access required";
+    });
+    if (!state.canManageSettings) show("Settings are visible only to active admin/customer accounts. New accounts do not receive a session cookie until approval.", "notice");
+  }
+  function renderApprovals(users) {
+    var list = document.getElementById("approvalList");
+    list.textContent = "";
+    list.className = "";
+    if (!state.isAdmin) {
+      list.className = "empty";
+      list.textContent = "Admin only. Use an active admin account to approve pending users.";
+      return;
+    }
+    if (!Array.isArray(users) || users.length === 0) {
+      list.className = "empty";
+      list.textContent = "No users found.";
+      return;
+    }
+    var visible = users.filter(function(user) { return user.status === "pending"; });
+    if (visible.length === 0) visible = users.slice(0, 25);
+    visible.forEach(function(user) {
+      var row = el("div", { class: "row" });
+      var left = el("div");
+      left.appendChild(el("b", {}, user.email));
+      left.appendChild(el("br"));
+      left.appendChild(el("span", { class: "badge " + (user.status || "") }, user.status || "unknown"));
+      left.appendChild(el("span", { class: "badge" }, "requested: " + (user.requested_role || (user.roles || []).join(", ") || "none")));
+      var actions = el("div", { class: "actions" });
+      actions.appendChild(el("button", { class: "btn", type: "button", dataset: { action: "approve", id: user.id } }, "Approve"));
+      actions.appendChild(el("button", { class: "btn secondary", type: "button", dataset: { action: "demo", id: user.id } }, "Demo"));
+      actions.appendChild(el("button", { class: "btn warn", type: "button", dataset: { action: "disable", id: user.id } }, "Disable"));
+      row.appendChild(left);
+      row.appendChild(actions);
+      list.appendChild(row);
+    });
+  }
+  async function loadUsers() {
+    try {
+      var users = await api("/users");
+      renderApprovals(users);
+    } catch (error) {
+      state.isAdmin = false;
+      renderApprovals(null);
+    }
+  }
+  async function patchUser(id, body, button) {
+    if (button) button.disabled = true;
+    try {
+      await api("/users/" + encodeURIComponent(id), { method: "PATCH", body: JSON.stringify(body) });
+      show("User updated.");
+      await loadUsers();
+    } catch (error) {
+      show(error.message, "error");
+    } finally {
+      if (button) button.disabled = false;
+    }
+  }
+  async function saveSettings(key, button) {
+    if (button) button.disabled = true;
+    try {
+      var next = Object.assign({}, state.settings);
+      next[key] = parseTextarea(map[key]);
+      var saved = await api("/settings", { method: "PATCH", body: JSON.stringify({ settings: next }) });
+      state.settings = saved.settings || {};
+      renderSettings();
+      show("Settings saved.");
+    } catch (error) {
+      show(error.message, "error");
+    } finally {
+      if (button) button.disabled = !state.canManageSettings;
+    }
+  }
+
+  document.querySelector(".nav").addEventListener("click", function(event) {
+    var button = event.target.closest("button[data-tab]");
+    if (button) setTab(button.dataset.tab);
+  });
+  document.getElementById("approvalList").addEventListener("click", function(event) {
+    var button = event.target.closest("button[data-action]");
+    if (!button) return;
+    if (button.dataset.action === "approve") patchUser(button.dataset.id, { status: "active" }, button);
+    if (button.dataset.action === "demo") patchUser(button.dataset.id, { status: "active", role: "demo" }, button);
+    if (button.dataset.action === "disable") patchUser(button.dataset.id, { status: "disabled" }, button);
+  });
+  document.querySelectorAll("[data-save]").forEach(function(button) {
+    button.addEventListener("click", function() { saveSettings(button.dataset.save, button); });
+  });
+
+  async function init() {
+    try {
+      state.profile = await api("/profile");
+      var roles = (state.profile.user && state.profile.user.roles) || [];
+      state.isAdmin = roles.indexOf("admin") !== -1;
+      state.canManageSettings = state.isAdmin || roles.indexOf("customer") !== -1;
+      renderProfile();
+    } catch (error) {
+      show(error.message, "error");
+      renderProfile();
+      return;
+    }
+    try {
+      var settings = await api("/settings");
+      state.settings = settings.settings || {};
+    } catch (error) {
+      state.canManageSettings = false;
+      state.settings = {};
+    }
+    renderSettings();
+    await loadUsers();
+  }
+  init();
+})();
+</script></body></html>`;
   return new Response(html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
 }
 
@@ -183,8 +379,8 @@ export function createFrontendWorker(config) {
         return servePage(request, env, config.page);
       }
 
-      const assetResponse = await env.ASSETS.fetch(request);
-      if (assetResponse.status !== 404) return assetResponse;
+      const assetResponse = await fetchAsset(request, env);
+      if (assetResponse.status !== 404) return request.method === "HEAD" ? new Response(null, assetResponse) : assetResponse;
 
       if (wantsHtml(request)) {
         const denied = await requirePageAccess(request, env, config);
