@@ -22,14 +22,21 @@
 | secops.basyrix.com/* | secops | yes |
 | deceng.basyrix.com/* | deceng | yes |
 
-## DNS permission preflight
+## DNS restoration
 
-| Hostname | GET HTTP | Existing records |
-|---|---:|---:|
+
+DNS reads are intentionally not required: this incident path only attempts
+to create the four expected records. Cloudflare rejects duplicates or conflicts.
+
+| Hostname | Action | API HTTP |
+|---|---|---:|
+
+Cloudflare response for auto.basyrix.com:
+{"success":false,"errors":[{"code":10000,"message":"Authentication error"}],"messages":[]}
 
 ## Conclusion
 
 - Result: FAILED
-- Detail: DNS lookup for auto.basyrix.com returned HTTP 403; no write was attempted
-- Run: https://github.com/murtazaraj786/Basyrix-Decision-Engine/actions/runs/30137349959
-- Recorded: 2026-07-25T00:54:14Z
+- Detail: Creating DNS record for auto.basyrix.com returned HTTP 403
+- Run: https://github.com/murtazaraj786/Basyrix-Decision-Engine/actions/runs/30137418041
+- Recorded: 2026-07-25T00:56:06Z
