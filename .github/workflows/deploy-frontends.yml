@@ -41,5 +41,22 @@ jobs:
           accountId: 4c06be3dd92e053ee2f9415862f8e6ee
           workingDirectory: frontends/${{ matrix.app }}
           command: deploy
-
-# Last manual deployment nudge: 2026-07-25T23:59:00+01:00
+      - name: Purge frontend HTML cache
+        env:
+          CF_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          ZONE_ID: 12fdd5e9a8d0fbd2871e47570ce2c705
+          APP: ${{ matrix.app }}
+        run: |
+          case "$APP" in
+            auto) files='["https://auto.basyrix.com/","https://auto.basyrix.com/automation","https://auto.basyrix.com/automation.html"]' ;;
+            council) files='["https://council.basyrix.com/","https://council.basyrix.com/council","https://council.basyrix.com/council.html"]' ;;
+            secops) files='["https://secops.basyrix.com/","https://secops.basyrix.com/secops","https://secops.basyrix.com/monitor","https://secops.basyrix.com/monitor.html"]' ;;
+            deceng) files='["https://deceng.basyrix.com/","https://deceng.basyrix.com/deceng","https://deceng.basyrix.com/fabric","https://deceng.basyrix.com/fabric.html"]' ;;
+            atlas) files='["https://atlas.basyrix.com/","https://atlas.basyrix.com/atlas","https://atlas.basyrix.com/index.html"]' ;;
+          esac
+          curl --fail-with-body --silent --show-error \
+            --request POST \
+            --header "Authorization: Bearer ${CF_API_TOKEN}" \
+            --header "content-type: application/json" \
+            --data "{\"files\":${files}}" \
+            "https://api.cloudflare.com/client/v4/zones/${ZONE_ID}/purge_cache"
