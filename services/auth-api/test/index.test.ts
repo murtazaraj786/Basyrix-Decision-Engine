@@ -6,7 +6,7 @@ import { TEST_AUD, TEST_JWKS, TEST_TEAM_DOMAIN, VALID_ACCESS_JWT } from "./acces
 
 const SECRET = "test-signing-secret";
 const TEST_ENV = (db: FakeD1, overrides: Partial<Env> = {}): Env =>
-  ({ AUTH_DB: db as unknown as D1Database, JWT_SIGNING_SECRET: SECRET, AUTH_REQUIRED: "false", ...overrides }) as Env;
+  ({ AUTH_DB: db as unknown as D1Database, JWT_SIGNING_SECRET: SECRET, ...overrides }) as Env;
 
 function sessionCookieFrom(res: Response): string {
   const raw = res.headers.get("set-cookie") ?? "";
@@ -15,13 +15,23 @@ function sessionCookieFrom(res: Response): string {
   return match;
 }
 
-async function signup(db: FakeD1, email = "analyst@example.com", password = "correct horse battery") {
+async function signup(db: FakeD1, email = "analyst@example.com", password = "correct horse battery", role?: string) {
   const res = await app.request(
     "/auth/signup",
-    { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, password }) },
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(role ? { email, password, role } : { email, password }),
+    },
     TEST_ENV(db)
   );
   return { res, cookie: sessionCookieFrom(res), body: await res.clone().json() };
+}
+
+/** Most tests care about a non-admin signup, so burn the first-user admin bootstrap up front. */
+async function signupNonFirst(db: FakeD1, email: string, role?: string, password = "correct horse battery") {
+  await signup(db, "first-user@example.com", "correct horse battery");
+  return signup(db, email, password, role);
 }
 
 describe("GET /health", () => {
@@ -33,12 +43,56 @@ describe("GET /health", () => {
 });
 
 describe("POST /signup", () => {
-  it("creates a tenant + admin user and returns a session cookie", async () => {
+  it("creates a tenant + user and returns a session cookie", async () => {
     const { res, body } = await signup(new FakeD1());
     expect(res.status).toBe(200);
     expect(body.user.email).toBe("analyst@example.com");
-    expect(body.user.roles).toEqual(["admin"]);
     expect(body.tenant.id).toBe(body.user.tenant_id);
+  });
+
+  it("makes the very first user an admin regardless of the role they asked for", async () => {
+    const { body } = await signup(new FakeD1(), "founder@example.com", "correct horse battery", "soc");
+    expect(body.user.roles).toEqual(["admin"]);
+  });
+
+  it("does NOT make the second user an admin", async () => {
+    const { body } = await signupNonFirst(new FakeD1(), "second@example.com", "customer");
+    expect(body.user.roles).toEqual(["customer"]);
+  });
+
+  it("defaults to the least-privileged role when none is requested", async () => {
+    const { body } = await signupNonFirst(new FakeD1(), "norole@example.com");
+    expect(body.user.roles).toEqual(["demo"]);
+  });
+
+  it("refuses to grant admin through the signup body", async () => {
+    const db = new FakeD1();
+    await signup(db, "first-user@example.com");
+    const res = await app.request(
+      "/auth/signup",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: "sneaky@example.com", password: "correct horse battery", role: "admin" }),
+      },
+      TEST_ENV(db)
+    );
+    expect(res.status).toBe(400);
+  });
+
+  it("rejects an unknown role", async () => {
+    const db = new FakeD1();
+    await signup(db, "first-user@example.com");
+    const res = await app.request(
+      "/auth/signup",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: "who@example.com", password: "correct horse battery", role: "superuser" }),
+      },
+      TEST_ENV(db)
+    );
+    expect(res.status).toBe(400);
   });
 
   it("rejects an invalid email", async () => {
@@ -187,18 +241,21 @@ describe("GET /me", () => {
     expect((await res.json()).kind).toBe("api_key");
   });
 
-  it("falls back to the local-dev identity when nothing is presented and AUTH_REQUIRED is false", async () => {
+  it("falls back to a least-privileged guest identity when nothing is presented", async () => {
     const res = await app.request("/auth/me", {}, TEST_ENV(new FakeD1()));
     expect(res.status).toBe(200);
-    expect((await res.json()).kind).toBe("dev");
+    const body = await res.json();
+    expect(body.kind).toBe("guest");
+    expect(body.roles).toEqual(["guest"]);
   });
 
-  it("401s with no credential when AUTH_REQUIRED is true", async () => {
-    const res = await app.request("/auth/me", {}, TEST_ENV(new FakeD1(), { AUTH_REQUIRED: "true" }));
-    expect(res.status).toBe(401);
+  it("ignores a caller-supplied x-tenant-id on the guest path (no self-assigned tenant)", async () => {
+    const res = await app.request("/auth/me", { headers: { "x-tenant-id": "someone-elses-tenant" } }, TEST_ENV(new FakeD1()));
+    expect(res.status).toBe(200);
+    expect((await res.json()).tenant_id).toBe("guest");
   });
 
-  it("401s a forged/garbage session cookie rather than falling back to dev", async () => {
+  it("401s a forged/garbage session cookie rather than falling back to guest", async () => {
     const res = await app.request("/auth/me", { headers: { cookie: "session=not-a-real-jwt" } }, TEST_ENV(new FakeD1()));
     expect(res.status).toBe(401);
   });
@@ -215,7 +272,9 @@ describe("POST /logout", () => {
     const logoutRes = await app.request("/auth/logout", { method: "POST", headers: { cookie } }, TEST_ENV(db));
     expect(logoutRes.status).toBe(200);
 
-    const meAfter = await app.request("/auth/me", { headers: { cookie }, }, TEST_ENV(db, { AUTH_REQUIRED: "true" }));
+    // A revoked cookie is a credential that WAS presented and is now invalid -- it must be
+    // rejected outright, never silently downgraded to the guest identity.
+    const meAfter = await app.request("/auth/me", { headers: { cookie } }, TEST_ENV(db));
     expect(meAfter.status).toBe(401);
   });
 });
@@ -243,11 +302,7 @@ describe("API key management", () => {
     const revokeRes = await app.request(`/auth/api-keys/${created.id}`, { method: "DELETE", headers: { cookie } }, TEST_ENV(db));
     expect(revokeRes.status).toBe(200);
 
-    const meAfterRevoke = await app.request(
-      "/auth/me",
-      { headers: { "x-api-key": created.key } },
-      TEST_ENV(db, { AUTH_REQUIRED: "true" })
-    );
+    const meAfterRevoke = await app.request("/auth/me", { headers: { "x-api-key": created.key } }, TEST_ENV(db));
     expect(meAfterRevoke.status).toBe(401);
   });
 

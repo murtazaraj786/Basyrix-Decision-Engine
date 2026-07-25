@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Basyrix — Access denied</title>
+<link rel="icon" type="image/png" href="basyrix-logo.png">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#0A0C10;--surface:#0F1117;--surface2:#161B26;--surface3:#1E2433;
+  --border:#1E2D40;--cyan:#00D9FF;--violet:#8B7FFF;--green:#10B981;
+  --amber:#F59E0B;--red:#EF4444;--text:#E2E8F0;--muted:#64748B;--dim:#94A3B8
+}
+html,body{height:100%;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:13px}
+body{display:flex;align-items:center;justify-content:center;padding:24px}
+.card{width:100%;max-width:420px;background:var(--surface2);border:1px solid var(--border);border-radius:12px;padding:28px;text-align:center}
+.logo{display:inline-flex;align-items:center;gap:8px;font-weight:700;font-size:15px;color:var(--cyan);letter-spacing:-.02em;margin-bottom:20px}
+.logo img{width:22px;height:22px;object-fit:contain}
+.code{font-size:44px;font-weight:800;letter-spacing:-.03em;line-height:1;color:var(--amber)}
+h1{font-size:16px;font-weight:700;margin:12px 0 6px}
+p{color:var(--muted);font-size:12.5px;line-height:1.6;margin-bottom:20px}
+.detail{display:inline-block;padding:4px 10px;border-radius:999px;background:var(--surface3);border:1px solid var(--border);color:var(--dim);font-size:11px;font-weight:600;margin-bottom:18px}
+.actions{display:flex;flex-direction:column;gap:8px}
+a.btn{display:block;padding:10px;border-radius:6px;font-size:13px;font-weight:700;text-decoration:none;background:var(--cyan);color:#000}
+a.btn:hover{background:#00B8D9}
+a.alt{display:block;padding:10px;border-radius:6px;font-size:12.5px;font-weight:600;text-decoration:none;border:1px solid var(--border);background:var(--surface3);color:var(--text)}
+a.alt:hover{border-color:var(--cyan);color:var(--cyan)}
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="logo"><img src="basyrix-logo.png" alt="Basyrix"> BASYRIX</div>
+  <div class="code" id="code">403</div>
+  <h1 id="heading">Access denied</h1>
+  <p id="message">Your account doesn't have permission to view this.</p>
+  <div class="detail" id="detail" hidden></div>
+  <div class="actions" id="actions"></div>
+</div>
+
+<script>
+// Two distinct cases, deliberately worded differently: 401 means signing in could fix it, 403
+// means the account is known and still isn't allowed -- don't imply a retry that can't succeed.
+var params = new URLSearchParams(location.search);
+var code = params.get("code") === "401" ? "401" : "403";
+var surface = params.get("surface");
+
+var COPY = {
+  "401": {
+    heading: "Sign in to continue",
+    message: "This area needs an account. Signing in should get you through.",
+    accent: "var(--cyan)",
+  },
+  "403": {
+    heading: "Access denied",
+    message: "You're signed in, but this account's access level doesn't include this area. If that looks wrong, ask an administrator to review your access.",
+    accent: "var(--amber)",
+  },
+};
+
+var copy = COPY[code];
+document.getElementById("code").textContent = code;
+document.getElementById("code").style.color = copy.accent;
+document.getElementById("heading").textContent = copy.heading;
+document.getElementById("message").textContent = copy.message;
+document.title = "Basyrix — " + copy.heading;
+
+if (surface) {
+  var el = document.getElementById("detail");
+  el.textContent = "Requested: " + surface;
+  el.hidden = false;
+}
+
+var actions = document.getElementById("actions");
+function add(href, label, primary) {
+  var a = document.createElement("a");
+  a.className = primary ? "btn" : "alt";
+  a.href = href;
+  a.textContent = label;
+  actions.appendChild(a);
+}
+
+if (code === "401") {
+  var back = location.pathname + location.search;
+  add("/login.html?redirect=" + encodeURIComponent(back), "Sign in", true);
+} else {
+  add("/login.html", "Sign in as someone else", true);
+}
+add("https://atlas.basyrix.com/", "Go to Atlas", false);
+</script>
+</body>
+</html>

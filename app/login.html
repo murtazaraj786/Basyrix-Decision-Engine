@@ -37,6 +37,13 @@ input:focus{border-color:var(--cyan)}
 .banner.info{background:#00D9FF10;color:var(--cyan);border:1px solid #00D9FF33}
 .hint{font-size:10.5px;color:var(--muted);margin-top:14px;text-align:center;line-height:1.5}
 .hint a{color:var(--cyan);text-decoration:none}
+.roles{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.role{position:relative}
+.role input{position:absolute;opacity:0;pointer-events:none}
+.role span{display:block;padding:8px 10px;border:1px solid var(--border);border-radius:6px;background:var(--surface3);cursor:pointer;font-size:11.5px;font-weight:600;transition:all .15s}
+.role span small{display:block;font-weight:500;font-size:10px;color:var(--muted);margin-top:2px;line-height:1.35}
+.role input:checked + span{border-color:var(--cyan);background:#00D9FF10;color:var(--cyan)}
+.role input:focus-visible + span{outline:2px solid var(--cyan);outline-offset:1px}
 </style>
 </head>
 <body>
@@ -76,6 +83,15 @@ input:focus{border-color:var(--cyan)}
     <div>
       <label for="signup-tenant">Workspace name (optional)</label>
       <input type="text" id="signup-tenant" placeholder="Acme Security" autocomplete="organization">
+    </div>
+    <div>
+      <label>Access level</label>
+      <div class="roles">
+        <label class="role"><input type="radio" name="role" value="customer"><span>Customer<small>Full access</small></span></label>
+        <label class="role"><input type="radio" name="role" value="demo" checked><span>Demo<small>Read-only</small></span></label>
+        <label class="role"><input type="radio" name="role" value="atlas"><span>Atlas<small>Atlas + read-only</small></span></label>
+        <label class="role"><input type="radio" name="role" value="soc"><span>SOC<small>Atlas only</small></span></label>
+      </div>
     </div>
     <button class="btn" id="signup-submit" type="submit">Create workspace</button>
   </form>
@@ -151,6 +167,7 @@ document.getElementById("form-signup").addEventListener("submit", async (e) => {
       body: JSON.stringify({
         email: document.getElementById("signup-email").value.trim(),
         password: document.getElementById("signup-password").value,
+        role: document.querySelector('input[name="role"]:checked').value,
         ...(tenantName ? { tenant_name: tenantName } : {}),
       }),
     });

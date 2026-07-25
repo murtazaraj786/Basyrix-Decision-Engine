@@ -93,6 +93,13 @@ export async function createUser(db: D1Database, input: { tenant_id: string; ema
   return user;
 }
 
+/** Backs the first-user-becomes-admin bootstrap in auth-api's /signup. */
+export async function countUsers(db: D1Database): Promise<number> {
+  await ensureSchema(db);
+  const row = await db.prepare("SELECT COUNT(*) AS count FROM users").first<{ count: number }>();
+  return row?.count ?? 0;
+}
+
 export async function getUserByEmail(db: D1Database, email: string): Promise<User | null> {
   await ensureSchema(db);
   const row = await db.prepare("SELECT * FROM users WHERE email = ?").bind(email).first<UserRow>();

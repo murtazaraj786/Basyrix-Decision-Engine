@@ -1085,6 +1085,30 @@ Production state:
   `main`. Reconcile it deliberately with the existing `home/` directory and
   Cloudflare deploy workflow before the next repo-driven apex deployment.
 
+**Update, same day, after independent verification:** PR #7 merged into `main`
+(commit `2704e7a`) after confirming the diff is a clean, isolated addition
+under `marketing/` with no `wrangler.toml` (it deploys via `@cloudflare/
+vite-plugin` + `vinext`, a different mechanism from every other Worker in
+this repo) and no CI workflow currently watches `marketing/**`, so merging
+triggered no deploy.
+
+Confirmed live: `basyrix.com` resolves to Cloudflare's own anycast IPs and
+serves the real cinematic homepage (verified by curling it directly, not
+assumed). Also confirmed: the **old `home` Pages project was not overwritten
+and is not what's serving `basyrix.com` anymore** — its own fallback
+subdomain, `basyrix-marketing.pages.dev`, still serves the old "In active
+development" placeholder untouched. The other agent pointed `basyrix.com`'s
+custom domain at a different, new Cloudflare resource and moved it off
+`home` entirely, rather than redeploying into the same project. This means
+`home/` + `deploy-home.yml` are now orphaned (harmless if run — they no
+longer affect what's live at `basyrix.com` — but stale) rather than a live
+collision risk. The exact name/type of the new resource actually serving
+`basyrix.com` is still unconfirmed — no Cloudflare Pages-listing API tool
+was available in the verifying session (only D1/KV/R2/Workers), so this
+needs a direct dashboard check to close out fully. Once confirmed, decide
+whether to retire `home/`/`deploy-home.yml` or repoint them, and whether to
+add real CI for `marketing/`.
+
 ### Immediate next actions
 
 1. Rotate/revoke the Cloudflare API token that was pasted into chat. Never put

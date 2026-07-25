@@ -14,11 +14,6 @@ database_name = "auth"
 database_id = "5c1204c5-999b-4f07-946c-b0ce2015d439"
 
 [vars]
-# Not yet "true" anywhere -- see services/shared/auth/middleware.ts: until every dashboard has a
-# working login flow confirmed end-to-end, credential-less requests still fall back to the
-# local-dev identity everywhere, matching today's behavior. Flip once ready to actually enforce.
-AUTH_REQUIRED = "false"
-
 # GET /auth/access-login (admin-only Cloudflare Access login, see docs/cloudflare-access-setup.md)
 # 500s clearly until both of these are filled in -- add them here once the Access application and
 # its One-Time-PIN policy exist in the Cloudflare Zero Trust dashboard:

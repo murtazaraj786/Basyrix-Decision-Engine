@@ -5,7 +5,33 @@ import { FakeAuthD1 } from "./fake-auth-d1";
 import { createApiKey, hashApiKey } from "../../shared/auth";
 import type { Env } from "../src/env";
 
-const TEST_ENV = (db: FakeD1): Env => ({ AUDIT_DB: db as unknown as D1Database }) as Env;
+const SECRET = "test-signing-secret";
+const WRITER_KEY = "tenant-a-key";
+const READER_KEY = "tenant-b-key";
+
+/** tenant-a can write, tenant-b is read-only -- enough to exercise both RBAC and tenant isolation. */
+async function seedAuthDb(): Promise<D1Database> {
+  const db = new FakeAuthD1() as unknown as D1Database;
+  await createApiKey(db, { tenant_id: "tenant-a", key_hash: await hashApiKey(WRITER_KEY), label: "alice", roles: ["analyst"] });
+  await createApiKey(db, { tenant_id: "tenant-b", key_hash: await hashApiKey(READER_KEY), label: "bob", roles: ["read_only"] });
+  return db;
+}
+
+/**
+ * Async because seeding an API key hashes it. Every env carries a real AUTH_DB now -- since
+ * authenticate() resolves an unauthenticated caller to the least-privileged `guest` identity
+ * rather than a dev/admin one, write routes need a genuine credential even in tests.
+ */
+async function TEST_ENV(db: FakeD1, extra: Partial<Env> = {}): Promise<Env> {
+  return {
+    AUDIT_DB: db as unknown as D1Database,
+    AUTH_DB: await seedAuthDb(),
+    JWT_SIGNING_SECRET: SECRET,
+    ...extra,
+  } as Env;
+}
+
+const WRITER = { "Content-Type": "application/json", "X-Api-Key": WRITER_KEY };
 
 function inlineWorkflow(overrides: Record<string, unknown> = {}) {
   return {
@@ -37,14 +63,14 @@ describe("POST /runs — inline workflow (not workflow_id)", () => {
       "/runs",
       {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: WRITER,
         body: JSON.stringify({
           workflow: inlineWorkflow(),
           trigger_event: {},
           reason_outputs: { triage: { decision: "a", confidence: 0.9, rationale: "test" } },
         }),
       },
-      TEST_ENV(db)
+      await TEST_ENV(db)
     );
     const body = await res.json();
     expect(res.status, JSON.stringify(body)).toBe(200);
@@ -57,10 +83,10 @@ describe("POST /runs — inline workflow (not workflow_id)", () => {
       "/runs",
       {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: WRITER,
         body: JSON.stringify({ workflow: { id: "bad" } }),
       },
-      TEST_ENV(db)
+      await TEST_ENV(db)
     );
     expect(res.status).toBe(422);
     const body = await res.json();
@@ -69,26 +95,7 @@ describe("POST /runs — inline workflow (not workflow_id)", () => {
 });
 
 describe("SecOps API auth and tenant boundary", () => {
-  const SECRET = "test-signing-secret";
-
-  async function seedAuthDb() {
-    const authDb = new FakeAuthD1();
-    const db = authDb as unknown as D1Database;
-    await createApiKey(db, { tenant_id: "tenant-a", key_hash: await hashApiKey("tenant-a-key"), label: "alice", roles: ["analyst"] });
-    await createApiKey(db, { tenant_id: "tenant-b", key_hash: await hashApiKey("tenant-b-key"), label: "bob", roles: ["read_only"] });
-    return authDb;
-  }
-
-  async function securedEnv(auditDb: FakeD1): Promise<Env> {
-    return {
-      ...TEST_ENV(auditDb),
-      AUTH_DB: (await seedAuthDb()) as unknown as D1Database,
-      JWT_SIGNING_SECRET: SECRET,
-      AUTH_REQUIRED: "true",
-    } as Env;
-  }
-
-  it("fails closed when AUTH_REQUIRED is true and no credential is supplied", async () => {
+  it("denies an anonymous write instead of falling back to a privileged identity", async () => {
     const db = new FakeD1();
     const res = await app.request(
       "/runs",
@@ -97,9 +104,9 @@ describe("SecOps API auth and tenant boundary", () => {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ workflow: inlineWorkflow() }),
       },
-      await securedEnv(db)
+      await TEST_ENV(db)
     );
-    expect(res.status).toBe(401);
+    expect(res.status).toBe(403);
   });
 
   it("rejects cross-tenant trigger context before a workflow can run", async () => {
@@ -108,14 +115,14 @@ describe("SecOps API auth and tenant boundary", () => {
       "/runs",
       {
         method: "POST",
-        headers: { "Content-Type": "application/json", "X-Api-Key": "tenant-a-key" },
+        headers: WRITER,
         body: JSON.stringify({
           workflow: inlineWorkflow(),
           trigger_event: { id: "alert-1", tenant_id: "tenant-b" },
           reason_outputs: { triage: { decision: "a", confidence: 0.9, rationale: "test" } },
         }),
       },
-      await securedEnv(db)
+      await TEST_ENV(db)
     );
     expect(res.status).toBe(403);
   });
@@ -126,14 +133,14 @@ describe("SecOps API auth and tenant boundary", () => {
       "/runs",
       {
         method: "POST",
-        headers: { "Content-Type": "application/json", "X-Api-Key": "tenant-a-key", "X-Correlation-Id": "corr-123" },
+        headers: { ...WRITER, "X-Correlation-Id": "corr-123" },
         body: JSON.stringify({
           workflow: inlineWorkflow(),
           trigger_event: { id: "alert-1", tenant_id: "tenant-a" },
           reason_outputs: { triage: { decision: "a", confidence: 0.9, rationale: "test" } },
         }),
       },
-      await securedEnv(db)
+      await TEST_ENV(db)
     );
     const body = await res.json();
     expect(res.status, JSON.stringify(body)).toBe(200);
@@ -147,32 +154,12 @@ describe("SecOps API auth and tenant boundary", () => {
       "/runs",
       {
         method: "POST",
-        headers: { "Content-Type": "application/json", "X-Api-Key": "tenant-b-key" },
+        headers: { "Content-Type": "application/json", "X-Api-Key": READER_KEY },
         body: JSON.stringify({ workflow: inlineWorkflow() }),
       },
-      await securedEnv(db)
+      await TEST_ENV(db)
     );
     expect(res.status).toBe(403);
-  });
-
-  it("still falls back to the local-dev identity when AUTH_REQUIRED is unset (today's default)", async () => {
-    const db = new FakeD1();
-    const res = await app.request(
-      "/runs",
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          workflow: inlineWorkflow(),
-          trigger_event: {},
-          reason_outputs: { triage: { decision: "a", confidence: 0.9, rationale: "test" } },
-        }),
-      },
-      TEST_ENV(db)
-    );
-    const body = await res.json();
-    expect(res.status, JSON.stringify(body)).toBe(200);
-    expect(body.tenant_id).toBe("local-dev");
   });
 });
 
@@ -183,14 +170,14 @@ describe("POST /runs — council escalation on halted workflows", () => {
       "/runs",
       {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: WRITER,
         body: JSON.stringify({
           workflow: inlineWorkflow(),
           trigger_event: {},
           reason_outputs: { triage: { decision: "a", confidence: 0.9, rationale: "test" } },
         }),
       },
-      TEST_ENV(db)
+      await TEST_ENV(db)
     );
     const body = await res.json();
     expect(res.status, JSON.stringify(body)).toBe(200);
@@ -220,14 +207,14 @@ describe("POST /runs — council escalation on halted workflows", () => {
         "/runs",
         {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: WRITER,
           body: JSON.stringify({
             workflow: inlineWorkflow(),
             trigger_event: { alert_type: "test-alert", source: "unit-test" },
             reason_outputs: { triage: { decision: "a", confidence: 0.9, rationale: "test" } },
           }),
         },
-        { ...TEST_ENV(db), COUNCIL_API_URL: "https://council.example" } as Env
+        await TEST_ENV(db, { COUNCIL_API_URL: "https://council.example" } as Partial<Env>)
       );
       const body = await res.json();
       expect(res.status, JSON.stringify(body)).toBe(200);
@@ -255,14 +242,14 @@ describe("POST /runs — council escalation on halted workflows", () => {
         "/runs",
         {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: WRITER,
           body: JSON.stringify({
             workflow: inlineWorkflow(),
             trigger_event: {},
             reason_outputs: { triage: { decision: "a", confidence: 0.9, rationale: "test" } },
           }),
         },
-        { ...TEST_ENV(db), COUNCIL_API_URL: "https://council.example" } as Env
+        await TEST_ENV(db, { COUNCIL_API_URL: "https://council.example" } as Partial<Env>)
       );
       const body = await res.json();
       expect(res.status, JSON.stringify(body)).toBe(200);

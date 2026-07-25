@@ -8,7 +8,9 @@ import {
   hashApiKey,
   createTenant,
   createUser,
+  countUsers,
   getUserByEmail,
+  isAssignableRole,
   createSession,
   revokeSession,
   createApiKey,
@@ -55,13 +57,27 @@ app.get("/health", (c) => c.json({ service: "auth-api", status: "ok" }));
 // a workspace" are the same action for now, same as most SaaS onboarding.
 app.post("/signup", async (c) => {
   const body = await c.req.json().catch(() => ({}));
-  const { email, password, tenant_name } = body as { email?: unknown; password?: unknown; tenant_name?: unknown };
+  const { email, password, tenant_name, role } = body as {
+    email?: unknown;
+    password?: unknown;
+    tenant_name?: unknown;
+    role?: unknown;
+  };
 
   if (!isValidEmail(email)) return c.json({ detail: "a valid email is required" }, 400);
   if (!isValidPassword(password)) return c.json({ detail: `password must be between 8 and ${MAX_PASSWORD_LENGTH} characters` }, 400);
   if (typeof tenant_name === "string" && tenant_name.length > MAX_NAME_LENGTH) return c.json({ detail: "tenant_name is too long" }, 400);
+  // isAssignableRole rejects "admin" by construction -- self-service admin signup would let anyone
+  // grant themselves cross-tenant access to every other customer's data.
+  if (role !== undefined && !isAssignableRole(role)) return c.json({ detail: "unknown role" }, 400);
 
   if (!c.env.JWT_SIGNING_SECRET) return c.json({ detail: "server is not configured for auth (missing JWT_SIGNING_SECRET)" }, 500);
+
+  // Bootstrap: the very first account on a fresh deployment becomes the platform admin, so the
+  // operator can get in without a manual D1 edit. Promoting anyone else to admin later still
+  // requires a direct database update -- there's no invite/promote flow yet.
+  const isFirstUser = (await countUsers(c.env.AUTH_DB)) === 0;
+  const roles = isFirstUser ? ["admin"] : [isAssignableRole(role) ? role : "demo"];
 
   const tenant = await createTenant(c.env.AUTH_DB, typeof tenant_name === "string" && tenant_name.trim() ? tenant_name.trim() : `${email}'s workspace`);
 
@@ -71,7 +87,7 @@ app.post("/signup", async (c) => {
       tenant_id: tenant.id,
       email,
       password_hash: await hashPassword(password),
-      roles: ["admin"],
+      roles,
     });
   } catch (error) {
     if (error instanceof AuthStoreError) return c.json({ detail: error.message }, 409);

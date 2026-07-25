@@ -1,11 +1,16 @@
 /**
  * Shared authentication entry point for every backend Worker. Tries a session cookie first (human
  * dashboard users), then an X-Api-Key/Bearer header (service-to-service calls), and falls back to
- * a fail-open local-dev identity when neither is presented AND env.AUTH_REQUIRED isn't "true" --
- * the same fail-open-in-dev/fail-closed-when-configured shape secops-api's original auth.ts used,
- * now backed by real sessions/API keys instead of a static BASYRIX_API_KEYS list. An invalid or
- * expired credential is always rejected outright -- the fallback only applies when nothing was
- * presented at all, never to something presented but wrong.
+ * an anonymous "guest" identity when neither is presented. An invalid or expired credential is
+ * always rejected outright -- the guest fallback only applies when nothing was presented at all,
+ * never to something presented but wrong.
+ *
+ * The guest identity carries the `guest` role, which services/shared/auth/permissions.ts grants
+ * read-only access and nothing more. This replaced an earlier fallback that handed out
+ * `["admin","analyst"]` to anyone without a credential, gated behind an AUTH_REQUIRED env flag --
+ * i.e. it failed *open to admin*, and the flag was the only thing standing in the way. Resolving
+ * to a least-privilege identity instead is safe by construction, so the flag is gone: every route
+ * now decides via requireSurfaceAccess() rather than a global switch.
  */
 import { verifySession, hashApiKey } from "./crypto";
 import { getSession, getApiKeyByHash } from "./store";
@@ -15,15 +20,12 @@ export interface AuthContext {
   roles: string[];
   subject: string;
   correlation_id: string;
-  kind: "session" | "api_key" | "dev";
+  kind: "session" | "api_key" | "guest";
 }
 
 export interface AuthEnv {
   AUTH_DB: D1Database;
   JWT_SIGNING_SECRET?: string;
-  /** Set to "true" once a real login flow is confirmed working end-to-end -- until then, requests
-   * with no credential at all still fall back to the local-dev identity, same as today. */
-  AUTH_REQUIRED?: string;
 }
 
 /**
@@ -78,16 +80,14 @@ export async function authenticate<E extends AuthEnv = AuthEnv>(c: MinimalContex
     return { tenant_id: record.tenant_id, roles: record.roles, subject: `api-key:${record.label}`, correlation_id, kind: "api_key" };
   }
 
-  if (c.env.AUTH_REQUIRED === "true") {
-    return c.json({ detail: "authentication required" }, 401);
-  }
-
+  // No credential presented at all. Note this deliberately ignores any x-tenant-id header -- an
+  // anonymous caller must not be able to name the tenant they're read-scoped to.
   return {
-    tenant_id: c.req.header("x-tenant-id") ?? "local-dev",
-    roles: ["admin", "analyst"],
-    subject: "local-dev",
+    tenant_id: "guest",
+    roles: ["guest"],
+    subject: "guest",
     correlation_id,
-    kind: "dev",
+    kind: "guest",
   };
 }
 

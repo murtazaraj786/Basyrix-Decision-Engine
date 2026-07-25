@@ -97,6 +97,9 @@ class FakeStatement {
   async first<T = Record<string, unknown>>(): Promise<T | null> {
     const sql = this.sql.trim();
 
+    if (/^SELECT COUNT\(\*\) AS count FROM users/i.test(sql)) {
+      return { count: this.db.users.length } as unknown as T;
+    }
     if (/^SELECT id FROM users WHERE email = \?/i.test(sql)) {
       const row = this.db.users.find((u) => u.email === this.binds[0]);
       return (row ? { id: row.id } : null) as T | null;
