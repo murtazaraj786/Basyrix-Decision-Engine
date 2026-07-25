@@ -2,6 +2,21 @@ name: Deploy APIs
 
 on:
   workflow_dispatch: {}
+  push:
+    branches: [main]
+    paths:
+      - 'services/secops-api/**'
+      - 'services/council-api/**'
+      - 'services/automations-api/**'
+      - 'secops/soc-monitor/worker/**'
+      - '.github/workflows/deploy-workers.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-apis
+  cancel-in-progress: true
 
 jobs:
   deploy-api:
@@ -23,7 +38,7 @@ jobs:
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          accountId: 4c06be3dd92e053ee2f9415862f8e6ee
           workingDirectory: services/${{ matrix.api }}
           command: deploy
 
@@ -42,6 +57,6 @@ jobs:
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          accountId: 4c06be3dd92e053ee2f9415862f8e6ee
           workingDirectory: secops/soc-monitor/worker
           command: deploy
