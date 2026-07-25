@@ -1,5 +1,7 @@
 name: CI
 
+# Verification run for RBAC Phase 2 and tenant isolation Phase 3.
+
 on:
   workflow_dispatch: {}
   push:
