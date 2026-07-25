@@ -89,17 +89,33 @@ export function buildSocMonitorWorkflowResult(
  * dashboard must not fail or slow down a real workflow run -- this is telemetry, not the source of truth
  * (the D1 audit trail is). Call via `c.executionCtx.waitUntil(...)` so it doesn't add to run latency. */
 export async function pushToSocMonitor(env: Env, payload: SocMonitorWorkflowResult): Promise<void> {
-  if (!env.SOC_MONITOR_INGEST_URL) return;
+  if (!env.SOC_MONITOR && !env.SOC_MONITOR_INGEST_URL) return;
+
+  const path = "/ingest/torq/workflow-result";
+  const init: RequestInit = {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      ...(env.SOC_MONITOR_INGEST_API_KEY ? { "x-api-key": env.SOC_MONITOR_INGEST_API_KEY } : {}),
+    },
+    body: JSON.stringify(payload),
+  };
+
   try {
-    await fetch(`${env.SOC_MONITOR_INGEST_URL.replace(/\/$/, "")}/ingest/torq/workflow-result`, {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        ...(env.SOC_MONITOR_INGEST_API_KEY ? { "x-api-key": env.SOC_MONITOR_INGEST_API_KEY } : {}),
-      },
-      body: JSON.stringify(payload),
+    const response = env.SOC_MONITOR
+      ? await env.SOC_MONITOR.fetch(new Request(`https://secops-portal${path}`, init))
+      : await fetch(`${env.SOC_MONITOR_INGEST_URL!.replace(/\/$/, "")}${path}`, init);
+
+    if (!response.ok) {
+      console.error("SecOps monitor bridge rejected telemetry", {
+        status: response.status,
+        workflow_result_id: payload.id,
+      });
+    }
+  } catch (error) {
+    console.error("SecOps monitor bridge failed", {
+      message: error instanceof Error ? error.message : String(error),
+      workflow_result_id: payload.id,
     });
-  } catch {
-    // best-effort -- see doc comment above
   }
 }
