@@ -165,13 +165,13 @@ class FakeStatement {
 
   async all<T = Record<string, unknown>>(): Promise<{ results: T[] }> {
     const sql = this.sql.trim();
-    if (/^SELECT \* FROM workflow_results ORDER BY started_at DESC/i.test(sql)) {
+    if (/^SELECT \* FROM workflow_results/i.test(sql)) {
       const results = [...this.db.workflowResults]
         .filter((r) => !sql.includes("tenant_id = ?") || r.tenant_id === this.binds[0])
         .sort((a, b) => b.started_at.localeCompare(a.started_at));
       return { results: results as unknown as T[] };
     }
-    if (/^SELECT \* FROM dashboard_events ORDER BY ts DESC/i.test(sql)) {
+    if (/^SELECT \* FROM dashboard_events/i.test(sql)) {
       const results = [...this.db.dashboardEvents]
         .filter((r) => !sql.includes("tenant_id = ?") || r.tenant_id === this.binds[0])
         .sort((a, b) => b.ts.localeCompare(a.ts));
@@ -207,7 +207,7 @@ class FakeStatement {
         .sort((a, b) => b.created_at.localeCompare(a.created_at));
       return { results: results as unknown as T[] };
     }
-    if (/^SELECT \* FROM council_reviews ORDER BY created_at DESC/i.test(sql)) {
+    if (/^SELECT \* FROM council_reviews( WHERE tenant_id = \?)? ORDER BY created_at DESC/i.test(sql)) {
       const tenantId = sql.includes("tenant_id = ?") ? this.binds[0] : null;
       const results = [...this.db.councilReviews]
         .filter((r) => tenantId === null || r.tenant_id === tenantId)
