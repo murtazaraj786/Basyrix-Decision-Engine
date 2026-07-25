@@ -51,10 +51,8 @@ test.describe("fabric.html — parked Decision Engine canvas", () => {
 
   test("links to the Hyper-Automation designer", async ({ page }) => {
     await page.goto("/fabric.html");
-    const link = page.locator('a.nav-link[href="automation.html"]');
+    const link = page.locator('a.nav-link[href="https://auto.basyrix.com/"]');
     await expect(link).toBeVisible();
-    await link.click();
-    await expect(page).toHaveURL(/automation\.html$/);
-    await expect(page).toHaveTitle(/Hyper-Automation/);
+    await expect(link).toHaveAttribute("href", "https://auto.basyrix.com/");
   });
 });

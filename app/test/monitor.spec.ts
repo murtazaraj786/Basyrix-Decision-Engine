@@ -51,8 +51,8 @@ test.describe("monitor.html — SecOps Monitor dashboard", () => {
 
   test("header links to the other Basyrix surfaces", async ({ page }) => {
     await page.goto("/monitor.html");
-    await expect(page.locator('a.nav-link[href="automation.html"]')).toBeVisible();
-    await expect(page.locator('a.nav-link[href="council.html"]')).toBeVisible();
-    await expect(page.locator('a.nav-link[href="fabric.html"]')).toBeVisible();
+    await expect(page.locator('a.nav-link[href="https://auto.basyrix.com/"]')).toBeVisible();
+    await expect(page.locator('a.nav-link[href="https://council.basyrix.com/"]')).toBeVisible();
+    await expect(page.locator('a.nav-link[href="https://deceng.basyrix.com/"]')).toBeVisible();
   });
 });

@@ -183,10 +183,10 @@ describe("POST /indicators/custom", () => {
   });
 });
 
-describe("GET /integrations/misp/status", () => {
+describe("GET /integrations/feeds/status", () => {
   it("reports scheduler_enabled: true and no sync history when nothing has synced yet", async () => {
     const env = await TEST_ENV(new FakeD1());
-    const status = await (await app.request("/integrations/misp/status", { headers: AUTH }, env)).json();
+    const status = await (await app.request("/integrations/feeds/status", { headers: AUTH }, env)).json();
     expect(status.scheduler_enabled).toBe(true);
     expect(status.interval_seconds).toBe(6 * 60 * 60);
     expect(status.last_sync_completed_at).toBeNull();
@@ -204,7 +204,7 @@ describe("GET /integrations/misp/status", () => {
       globalThis.fetch = originalFetch;
     }
 
-    const status = await (await app.request("/integrations/misp/status", { headers: AUTH }, env)).json();
+    const status = await (await app.request("/integrations/feeds/status", { headers: AUTH }, env)).json();
     expect(status.last_sync_completed_at).not.toBeNull();
     expect(status.last_error).toMatch(/HTTP 503/);
   });

@@ -5,6 +5,7 @@ import {
   createWorkspace,
   getWorkspace,
   getOrCreateMainWorkspace,
+  mainWorkspaceId,
   addContext,
   addTask,
   updateTask,
@@ -77,7 +78,7 @@ app.post("/council/deliberate", async (c) => {
 });
 
 app.get("/council/sessions/:id", async (c) => {
-  const record = await getSession(c.env.COUNCIL_DB, c.req.param("id"), tenantFilter(c.get("auth")));
+  const record = await getSession(c.env.COUNCIL_DB, (c.req.param("id") === "main" ? mainWorkspaceId(c.get("auth").tenant_id) : c.req.param("id")), tenantFilter(c.get("auth")));
   return record ? c.json(record) : c.json({ detail: `no session '${c.req.param("id")}'` }, 404);
 });
 
@@ -122,14 +123,14 @@ app.get("/workspaces/main", async (c) => {
 });
 
 app.get("/workspaces/:id", async (c) => {
-  const ws = await getWorkspace(c.env.COUNCIL_DB, c.req.param("id"), tenantFilter(c.get("auth")));
+  const ws = await getWorkspace(c.env.COUNCIL_DB, (c.req.param("id") === "main" ? mainWorkspaceId(c.get("auth").tenant_id) : c.req.param("id")), tenantFilter(c.get("auth")));
   return ws ? c.json(ws) : c.json({ detail: `no workspace '${c.req.param("id")}'` }, 404);
 });
 
 app.post("/workspaces/:id/context", async (c) => {
   const body = await c.req.json();
   try {
-    const ws = await addContext(c.env.COUNCIL_DB, c.req.param("id"), {
+    const ws = await addContext(c.env.COUNCIL_DB, (c.req.param("id") === "main" ? mainWorkspaceId(c.get("auth").tenant_id) : c.req.param("id")), {
       type: body.type ?? "note",
       content: body.content,
       added_by: body.added_by,
@@ -144,7 +145,7 @@ app.post("/workspaces/:id/context", async (c) => {
 app.post("/workspaces/:id/tasks", async (c) => {
   const body = await c.req.json();
   try {
-    const ws = await addTask(c.env.COUNCIL_DB, c.req.param("id"), { title: body.title, assigned_to: body.assigned_to }, tenantFilter(c.get("auth")));
+    const ws = await addTask(c.env.COUNCIL_DB, (c.req.param("id") === "main" ? mainWorkspaceId(c.get("auth").tenant_id) : c.req.param("id")), { title: body.title, assigned_to: body.assigned_to }, tenantFilter(c.get("auth")));
     return c.json(ws);
   } catch (error) {
     if (error instanceof WorkspaceError) return c.json({ detail: error.message }, 404);
@@ -172,7 +173,7 @@ app.post("/workspaces/:id/decompose", async (c) => {
     return c.json({ detail: "goal is required" }, 400);
   }
   try {
-    const result = await decomposeGoal(c.env.COUNCIL_DB, c.req.param("id"), {
+    const result = await decomposeGoal(c.env.COUNCIL_DB, (c.req.param("id") === "main" ? mainWorkspaceId(c.get("auth").tenant_id) : c.req.param("id")), {
       goal: body.goal,
       members: Array.isArray(body.members) && body.members.length > 0 ? body.members : DEFAULT_MEMBERS,
       chairman: body.chairman ?? DEFAULT_CHAIRMAN,
