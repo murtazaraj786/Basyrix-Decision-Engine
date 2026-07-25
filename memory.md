@@ -1,6 +1,6 @@
 # memory.md — Basyrix-Decision-Engine
 
-Last updated: 2026-07-12. Persistent source of truth for any assistant or engineer continuing work on this repository.
+Last updated: 2026-07-25. Persistent source of truth for any assistant or engineer continuing work on this repository.
 
 ## Product direction
 
@@ -998,3 +998,104 @@ confirmed all 6 hostnames + the SecOps API return 200 afterward.
 Live account state after cleanup: Pages = `home`, `atlas` only. Workers =
 `auto`, `council`, `secops`, `deceng`, `secops-api`, `council-api`,
 `automations-api`, `secops-portal` -- 8 total, nothing stray.
+
+## 2026-07-25 — Cloudflare-native auth and cinematic marketing launch
+
+This section is the authoritative correction to earlier entries that describe
+`basyrix.com` as a minimal placeholder, say the apex cutover is pending, or
+list only eight deployed Workers. Those statements are stale as of the end of
+2026-07-25.
+
+### Cloudflare-native authentication shipped on `main`
+
+Six commits from `d1119e8` through `457507e` added and production-hardened a
+custom authentication foundation using Cloudflare Workers + D1 only:
+
+- `services/auth-api/` is the identity provider: workspace/tenant signup,
+  login, logout with real session revocation, `/me`, and API-key lifecycle
+  endpoints.
+- `services/shared/auth/` is the repository's first shared backend auth module.
+  It provides D1-backed tenants, users, sessions and API keys; PBKDF2 password
+  hashing; HS256 session JWTs; and middleware that accepts a session cookie or
+  service API key.
+- Session cookies use `Domain=.basyrix.com`, so one valid login can cover the
+  four application subdomains.
+- All four frontend Workers proxy `/auth/*` to `auth-api`, and `app/login.html`
+  supplies the signup/login interface.
+- `secops-api` now uses the shared auth module instead of the old static-key
+  placeholder.
+- An optional admin-only Cloudflare Access login path was added. It verifies
+  Access RS256 JWTs against Cloudflare's JWKS before issuing the normal Basyrix
+  session. Exact manual setup is documented in
+  `docs/cloudflare-access-setup.md`.
+- The live `/auth/*` routing mismatch was fixed by mounting the API at the
+  external prefix expected by the frontend service-binding proxy.
+- Workers Free allows only about 10 ms CPU per invocation and rejected a raised
+  CPU limit. PBKDF2 was therefore reduced from 210,000 to 40,000 iterations
+  (roughly 5–6 ms in the measured environment), with email, password, tenant
+  name and API-key-label length bounds added. This is explicitly temporary
+  security debt: restore a stronger work factor when the account moves to
+  Workers Paid or the authentication design changes.
+- `JWT_SIGNING_SECRET` is generated and distributed through CI; it was not
+  committed or exposed.
+
+Authentication is not yet a complete authorization system:
+
+- `AUTH_REQUIRED` remains false until the production login flow and every
+  downstream dependency are fully verified; do not turn it on as a blind
+  flag-day cutover.
+- `council-api`, `automations-api`, and `secops-portal` are not yet wired to the
+  shared auth module.
+- Profiles, invitations, tenant membership, roles, fine-grained customer/admin
+  permissions, password reset, email verification, session management UI,
+  MFA/passkeys, audit events and account recovery remain open.
+- The Cloudflare Access application/policy still requires the documented
+  dashboard configuration before that admin login path can be relied on.
+
+### Cinematic public marketing site is live
+
+A new investor-grade Basyrix homepage was built and visually verified. It uses
+the canonical shield logo and genuine Basyrix product captures rather than
+invented dashboard mock-ups. Its main presentation features are:
+
+- an obsidian decision-control-plane visual system with cyan signals and
+  restrained amber risk states;
+- film-style hero motion and oversized kinetic typography;
+- a scroll-directed `Signal -> Policy -> Action -> Evidence` product story;
+- animated product frames, decision traces, scanning and depth effects;
+- real SecOps, Council, Hyper Automation and Decision Engine interfaces;
+- honest live/build/roadmap product-state labels and no fake customer logos,
+  revenue claims, adoption metrics or fabricated screenshots;
+- mobile-specific stacked storytelling, touch-friendly navigation and
+  reduced-motion accessibility support.
+
+Production state:
+
+- `https://basyrix.com` serves the cinematic homepage publicly with HTTPS.
+- The Sites deployment remains available at
+  `https://basyrix-marketing.m-rajulawalla.chatgpt.site`.
+- The apex DNS/hostname cutover was completed without changing the `auto`,
+  `council`, `secops`, `deceng`, Atlas or API hostnames.
+- The exact deployed source, canonical logo and real product screenshots were
+  added under `marketing/` on branch `agent/add-marketing-homepage`, commit
+  `dc3a5ab`, in draft PR #7:
+  `https://github.com/murtazaraj786/Basyrix-Decision-Engine/pull/7`.
+- Treat the live deployment and repository integration as separate facts:
+  verify whether PR #7 has been merged before assuming `marketing/` exists on
+  `main`. Reconcile it deliberately with the existing `home/` directory and
+  Cloudflare deploy workflow before the next repo-driven apex deployment.
+
+### Immediate next actions
+
+1. Rotate/revoke the Cloudflare API token that was pasted into chat. Never put
+   that token or a replacement value in Git, docs, logs or prompts.
+2. Inspect and merge/reconcile PR #7 so the production marketing source of
+   truth is on `main` and its deploy target is unambiguous.
+3. Design profiles, tenant membership, roles and customer/admin permissions
+   before adding UI-only role checks. Authorization must be enforced in each
+   backend and D1 query, not only hidden in the frontend.
+4. Wire the shared auth module into Council, Automations and SecOps Portal;
+   add tenant scoping and authorization tests; then enable `AUTH_REQUIRED`
+   through a staged, verified rollout.
+5. Raise the password-hash work factor when the platform is no longer bound by
+   the Workers Free 10 ms CPU ceiling.
