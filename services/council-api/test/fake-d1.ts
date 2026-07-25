@@ -8,6 +8,7 @@
  */
 export interface SessionRow {
   session_id: string;
+  tenant_id: string;
   ts: string;
   query: string;
   record: string;
@@ -15,6 +16,7 @@ export interface SessionRow {
 
 export interface WorkspaceRow {
   workspace_id: string;
+  tenant_id: string;
   ts: string;
   updated_at: string;
   data: string;
@@ -22,6 +24,7 @@ export interface WorkspaceRow {
 
 export interface ChatThreadRow {
   thread_id: string;
+  tenant_id: string;
   ts: string;
   updated_at: string;
   data: string;
@@ -40,25 +43,25 @@ class FakeStatement {
 
   async run(): Promise<{ success: true }> {
     const sql = this.sql.trim();
-    if (/^CREATE TABLE/i.test(sql)) return { success: true };
+    if (/^(CREATE TABLE|ALTER TABLE)/i.test(sql)) return { success: true };
 
     if (/^INSERT INTO council_sessions/i.test(sql)) {
-      const [session_id, ts, query, record] = this.binds as [string, string, string, string];
-      this.db.sessions.push({ session_id, ts, query, record });
+      const [session_id, tenant_id, ts, query, record] = this.binds as [string, string, string, string, string];
+      this.db.sessions.push({ session_id, tenant_id, ts, query, record });
       return { success: true };
     }
 
     if (/^INSERT (OR IGNORE )?INTO workspaces/i.test(sql)) {
-      const [workspace_id, ts, updated_at, data] = this.binds as [string, string, string, string];
+      const [workspace_id, tenant_id, ts, updated_at, data] = this.binds as [string, string, string, string, string];
       const isIgnore = /^INSERT OR IGNORE/i.test(sql);
-      const exists = this.db.workspaces.some((w) => w.workspace_id === workspace_id);
-      if (!(isIgnore && exists)) this.db.workspaces.push({ workspace_id, ts, updated_at, data });
+      const exists = this.db.workspaces.some((w) => w.workspace_id === workspace_id && w.tenant_id === tenant_id);
+      if (!(isIgnore && exists)) this.db.workspaces.push({ workspace_id, tenant_id, ts, updated_at, data });
       return { success: true };
     }
 
     if (/^UPDATE workspaces SET/i.test(sql)) {
-      const [data, updated_at, workspace_id] = this.binds as [string, string, string];
-      const row = this.db.workspaces.find((w) => w.workspace_id === workspace_id);
+      const [data, updated_at, workspace_id, tenant_id] = this.binds as [string, string, string, string | undefined];
+      const row = this.db.workspaces.find((w) => w.workspace_id === workspace_id && (tenant_id === undefined || w.tenant_id === tenant_id));
       if (row) {
         row.data = data;
         row.updated_at = updated_at;
@@ -67,16 +70,16 @@ class FakeStatement {
     }
 
     if (/^INSERT (OR IGNORE )?INTO chat_threads/i.test(sql)) {
-      const [thread_id, ts, updated_at, data] = this.binds as [string, string, string, string];
+      const [thread_id, tenant_id, ts, updated_at, data] = this.binds as [string, string, string, string, string];
       const isIgnore = /^INSERT OR IGNORE/i.test(sql);
-      const exists = this.db.chatThreads.some((t) => t.thread_id === thread_id);
-      if (!(isIgnore && exists)) this.db.chatThreads.push({ thread_id, ts, updated_at, data });
+      const exists = this.db.chatThreads.some((t) => t.thread_id === thread_id && t.tenant_id === tenant_id);
+      if (!(isIgnore && exists)) this.db.chatThreads.push({ thread_id, tenant_id, ts, updated_at, data });
       return { success: true };
     }
 
     if (/^UPDATE chat_threads SET/i.test(sql)) {
-      const [data, updated_at, thread_id] = this.binds as [string, string, string];
-      const row = this.db.chatThreads.find((t) => t.thread_id === thread_id);
+      const [data, updated_at, thread_id, tenant_id] = this.binds as [string, string, string, string | undefined];
+      const row = this.db.chatThreads.find((t) => t.thread_id === thread_id && (tenant_id === undefined || t.tenant_id === tenant_id));
       if (row) {
         row.data = data;
         row.updated_at = updated_at;
@@ -90,15 +93,15 @@ class FakeStatement {
   async first<T = Record<string, unknown>>(): Promise<T | null> {
     const sql = this.sql.trim();
     if (/^SELECT \* FROM council_sessions WHERE session_id = \?/i.test(sql)) {
-      const row = this.db.sessions.find((s) => s.session_id === this.binds[0]);
+      const row = this.db.sessions.find((s) => s.session_id === this.binds[0] && (!sql.includes("tenant_id = ?") || s.tenant_id === this.binds[1]));
       return (row as unknown as T) ?? null;
     }
     if (/^SELECT \* FROM workspaces WHERE workspace_id = \?/i.test(sql)) {
-      const row = this.db.workspaces.find((w) => w.workspace_id === this.binds[0]);
+      const row = this.db.workspaces.find((w) => w.workspace_id === this.binds[0] && (!sql.includes("tenant_id = ?") || w.tenant_id === this.binds[1]));
       return (row as unknown as T) ?? null;
     }
     if (/^SELECT \* FROM chat_threads WHERE thread_id = \?/i.test(sql)) {
-      const row = this.db.chatThreads.find((t) => t.thread_id === this.binds[0]);
+      const row = this.db.chatThreads.find((t) => t.thread_id === this.binds[0] && (!sql.includes("tenant_id = ?") || t.tenant_id === this.binds[1]));
       return (row as unknown as T) ?? null;
     }
     throw new Error(`FakeD1: unsupported statement for .first(): ${sql}`);
