@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { app } from "../src/index";
 import { FakeD1 } from "./fake-d1";
+import { FakeAuthD1 } from "./fake-auth-d1";
+import { createApiKey, hashApiKey } from "../../../../services/shared/auth";
 import type { Env } from "../src/env";
 
 const TEST_ENV = (db: FakeD1, overrides: Partial<Env> = {}): Env =>
@@ -8,7 +10,7 @@ const TEST_ENV = (db: FakeD1, overrides: Partial<Env> = {}): Env =>
 
 describe("GET /health", () => {
   it("reports ok", async () => {
-    const res = await app.request("/health", {}, TEST_ENV(new FakeD1()));
+    const res = await app.request("/health", { headers: AUTH }, await TEST_ENV(new FakeD1()));
     expect(await res.json()).toEqual({ status: "ok", service: "soc-monitor" });
   });
 });
@@ -31,15 +33,15 @@ describe("POST /ingest/torq/workflow-result", () => {
   it("rejects a missing/wrong API key", async () => {
     const res = await app.request(
       "/ingest/torq/workflow-result",
-      { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(payload) },
-      TEST_ENV(new FakeD1())
+      { method: "POST", headers: JSON_AUTH, body: JSON.stringify(payload) },
+      await TEST_ENV(new FakeD1())
     );
     expect(res.status).toBe(401);
   });
 
   it("accepts with the correct key and shows up on the dashboard", async () => {
     const db = new FakeD1();
-    const env = TEST_ENV(db);
+    const env = await TEST_ENV(db);
     const res = await app.request(
       "/ingest/torq/workflow-result",
       { method: "POST", headers: { "content-type": "application/json", "x-api-key": "secret-torq" }, body: JSON.stringify(payload) },
@@ -58,7 +60,7 @@ describe("POST /ingest/torq/workflow-result", () => {
 describe("POST /ingest/torq/dashboard-event", () => {
   it("requires the API key and then appears on /dashboard/threats", async () => {
     const db = new FakeD1();
-    const env = TEST_ENV(db);
+    const env = await TEST_ENV(db);
     const event = {
       event_id: "evt-1",
       timestamp: "2026-07-23T18:00:00.000Z",
@@ -74,7 +76,7 @@ describe("POST /ingest/torq/dashboard-event", () => {
     };
     const unauthorized = await app.request(
       "/ingest/torq/dashboard-event",
-      { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(event) },
+      { method: "POST", headers: JSON_AUTH, body: JSON.stringify(event) },
       env
     );
     expect(unauthorized.status).toBe(401);
@@ -93,9 +95,9 @@ describe("POST /ingest/torq/dashboard-event", () => {
 describe("POST /ingest/simulate and /ingest/misp/simulate", () => {
   it("need no auth and populate the dashboard/indicators", async () => {
     const db = new FakeD1();
-    const env = TEST_ENV(db);
-    await app.request("/ingest/simulate", { method: "POST" }, env);
-    await app.request("/ingest/misp/simulate", { method: "POST" }, env);
+    const env = await TEST_ENV(db);
+    await app.request("/ingest/simulate", { method: "POST", headers: AUTH }, env);
+    await app.request("/ingest/misp/simulate", { method: "POST", headers: AUTH }, env);
 
     const threats = await (await app.request("/dashboard/threats", {}, env)).json();
     expect(threats).toHaveLength(1);
@@ -107,7 +109,7 @@ describe("POST /ingest/simulate and /ingest/misp/simulate", () => {
 describe("POST /ingest/misp/indicator", () => {
   it("requires MISP_INGEST_API_KEY, not TORQ_INGEST_API_KEY", async () => {
     const db = new FakeD1();
-    const env = TEST_ENV(db);
+    const env = await TEST_ENV(db);
     const indicator = {
       id: "ind-1",
       value: "1.2.3.4",
@@ -139,10 +141,10 @@ describe("POST /ingest/misp/indicator", () => {
 
 describe("POST /indicators/custom", () => {
   it("rejects a payload missing value/indicator_type", async () => {
-    const env = TEST_ENV(new FakeD1());
+    const env = await TEST_ENV(new FakeD1());
     const res = await app.request(
       "/indicators/custom",
-      { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ value: "1.2.3.4" }) },
+      { method: "POST", headers: JSON_AUTH, body: JSON.stringify({ value: "1.2.3.4" }) },
       env
     );
     expect(res.status).toBe(400);
@@ -150,12 +152,12 @@ describe("POST /indicators/custom", () => {
 
   it("accepts a manual entry with no API key and it shows up in /indicators", async () => {
     const db = new FakeD1();
-    const env = TEST_ENV(db);
+    const env = await TEST_ENV(db);
     const res = await app.request(
       "/indicators/custom",
       {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: JSON_AUTH,
         body: JSON.stringify({ value: "evil.example.test", indicator_type: "domain" }),
       },
       env
@@ -171,7 +173,7 @@ describe("POST /indicators/custom", () => {
 
 describe("GET /integrations/misp/status", () => {
   it("reports scheduler_enabled: false and no sync history when nothing has synced yet", async () => {
-    const env = TEST_ENV(new FakeD1());
+    const env = await TEST_ENV(new FakeD1());
     const status = await (await app.request("/integrations/misp/status", {}, env)).json();
     expect(status.scheduler_enabled).toBe(true);
     expect(status.interval_seconds).toBe(6 * 60 * 60);
@@ -181,11 +183,11 @@ describe("GET /integrations/misp/status", () => {
 
   it("reflects a real sync outcome recorded via POST /ingest/feeds/sync", async () => {
     const db = new FakeD1();
-    const env = TEST_ENV(db);
+    const env = await TEST_ENV(db);
     const originalFetch = globalThis.fetch;
     globalThis.fetch = vi.fn().mockResolvedValue(new Response("", { status: 503 }));
     try {
-      await app.request("/ingest/feeds/sync", { method: "POST" }, env);
+      await app.request("/ingest/feeds/sync", { method: "POST", headers: AUTH }, env);
     } finally {
       globalThis.fetch = originalFetch;
     }
@@ -212,22 +214,22 @@ describe("POST /indicators/:id/council-review", () => {
   };
 
   it("404s for an unknown indicator", async () => {
-    const env = TEST_ENV(new FakeD1(), { COUNCIL_API_URL: "https://council.example.test" });
-    const res = await app.request("/indicators/unknown/council-review", { method: "POST" }, env);
+    const env = await TEST_ENV(new FakeD1(), { COUNCIL_API_URL: "https://council.example.test" });
+    const res = await app.request("/indicators/unknown/council-review", { method: "POST", headers: AUTH }, env);
     expect(res.status).toBe(404);
   });
 
   it("501s when COUNCIL_API_URL is not configured", async () => {
     const db = new FakeD1();
-    const env = TEST_ENV(db);
+    const env = await TEST_ENV(db);
     await app.request("/ingest/misp/indicator", { method: "POST", headers: { "content-type": "application/json", "x-api-key": "secret-misp" }, body: JSON.stringify(indicator) }, env);
-    const res = await app.request(`/indicators/${indicator.id}/council-review`, { method: "POST" }, env);
+    const res = await app.request(`/indicators/${indicator.id}/council-review`, { method: "POST", headers: AUTH }, env);
     expect(res.status).toBe(501);
   });
 
   it("calls council-api, persists the review, and lists it back", async () => {
     const db = new FakeD1();
-    const env = TEST_ENV(db, { COUNCIL_API_URL: "https://council.example.test" });
+    const env = await TEST_ENV(db, { COUNCIL_API_URL: "https://council.example.test" });
     await app.request("/ingest/misp/indicator", { method: "POST", headers: { "content-type": "application/json", "x-api-key": "secret-misp" }, body: JSON.stringify(indicator) }, env);
 
     const originalFetch = globalThis.fetch;
@@ -239,17 +241,17 @@ describe("POST /indicators/:id/council-review", () => {
           consensus_score: 0.82,
           verification_score: 0.9,
         }),
-        { status: 200, headers: { "content-type": "application/json" } }
+        { status: 200, headers: JSON_AUTH }
       )
     );
     try {
-      const res = await app.request(`/indicators/${indicator.id}/council-review`, { method: "POST" }, env);
+      const res = await app.request(`/indicators/${indicator.id}/council-review`, { method: "POST", headers: AUTH }, env);
       expect(res.status).toBe(200);
       const review = await res.json();
       expect(review.indicator_id).toBe(indicator.id);
       expect(review.synthesis).toMatch(/isolate/i);
       expect(review.consensus_score).toBe(0.82);
-      expect(globalThis.fetch).toHaveBeenCalledWith("https://council.example.test/council/deliberate", expect.objectContaining({ method: "POST" }));
+      expect(globalThis.fetch).toHaveBeenCalledWith("https://council.example.test/council/deliberate", expect.objectContaining({ method: "POST", headers: AUTH }));
     } finally {
       globalThis.fetch = originalFetch;
     }
@@ -265,7 +267,7 @@ describe("POST /indicators/:id/council-review", () => {
 
 describe("stub routes ported as-is from the FastAPI backend", () => {
   it("findings, assets, cases are empty; customers has the one static row", async () => {
-    const env = TEST_ENV(new FakeD1());
+    const env = await TEST_ENV(new FakeD1());
     expect(await (await app.request("/findings", {}, env)).json()).toEqual([]);
     expect(await (await app.request("/assets", {}, env)).json()).toEqual([]);
     expect(await (await app.request("/cases", {}, env)).json()).toEqual([]);
@@ -273,9 +275,9 @@ describe("stub routes ported as-is from the FastAPI backend", () => {
   });
 
   it("action stubs return queued without doing anything real", async () => {
-    const env = TEST_ENV(new FakeD1());
+    const env = await TEST_ENV(new FakeD1());
     for (const path of ["/actions/acknowledge", "/actions/escalate", "/actions/create-report"]) {
-      const res = await app.request(path, { method: "POST" }, env);
+      const res = await app.request(path, { method: "POST", headers: AUTH }, env);
       expect(await res.json()).toEqual({ status: "queued" });
     }
   });
