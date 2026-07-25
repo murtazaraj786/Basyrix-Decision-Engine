@@ -10,7 +10,7 @@ routes = [
 directory = "../../soc-response-atlas/dist"
 binding = "ASSETS"
 not_found_handling = "none"
-run_worker_first = ["/*"]
+run_worker_first = true
 
 [[services]]
 binding = "AUTH_API"
