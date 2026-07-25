@@ -82,7 +82,7 @@ class FakeStatement {
 
   async all<T = Record<string, unknown>>(): Promise<{ results: T[] }> {
     const sql = this.sql.trim();
-    if (/^SELECT id, name, updated_at FROM saved_workflows/i.test(sql)) {
+    if (/^SELECT id, tenant_id, name, updated_at FROM saved_workflows/i.test(sql)) {
       const results = [...this.db.workflows]
         .sort((a, b) => b.updated_at.localeCompare(a.updated_at))
         .filter((w) => !sql.includes("tenant_id = ?") || w.tenant_id === this.binds[0])
