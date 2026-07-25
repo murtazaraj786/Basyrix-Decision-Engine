@@ -5,19 +5,30 @@ import { FakeAuthD1 } from "./fake-auth-d1";
 import { createApiKey, hashApiKey } from "../../../../services/shared/auth";
 import type { Env } from "../src/env";
 
-const TEST_ENV = (db: FakeD1, overrides: Partial<Env> = {}): Env =>
-  ({ SOC_MONITOR_DB: db as unknown as D1Database, TORQ_INGEST_API_KEY: "secret-torq", MISP_INGEST_API_KEY: "secret-misp", ...overrides }) as Env;
+const CUSTOMER_KEY = "tenant-a-key";
+const AUTH = { "X-Api-Key": CUSTOMER_KEY };
+const JSON_AUTH = { "content-type": "application/json", "X-Api-Key": CUSTOMER_KEY };
+
+async function seedAuthDb(): Promise<D1Database> {
+  const db = new FakeAuthD1() as unknown as D1Database;
+  await createApiKey(db, { tenant_id: "tenant-a", key_hash: await hashApiKey(CUSTOMER_KEY), label: "customer", roles: ["customer"] });
+  return db;
+}
+
+const TEST_ENV = async (db: FakeD1, overrides: Partial<Env> = {}): Promise<Env> =>
+  ({ SOC_MONITOR_DB: db as unknown as D1Database, TORQ_INGEST_API_KEY: "secret-torq", MISP_INGEST_API_KEY: "secret-misp", AUTH_DB: await seedAuthDb(), JWT_SIGNING_SECRET: "test-signing-secret", ...overrides }) as Env;
 
 describe("GET /health", () => {
   it("reports ok", async () => {
     const res = await app.request("/health", { headers: AUTH }, await TEST_ENV(new FakeD1()));
-    expect(await res.json()).toEqual({ status: "ok", service: "soc-monitor" });
+    expect(await res.json()).toEqual({ status: "ok", service: "secops-portal" });
   });
 });
 
 describe("POST /ingest/torq/workflow-result", () => {
   const payload = {
     id: "wf-result-1",
+    tenant_id: "tenant-a",
     workflow_name: "test",
     source_event_id: null,
     status: "completed",
@@ -50,7 +61,7 @@ describe("POST /ingest/torq/workflow-result", () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ accepted: true, message: "created", id: "wf-result-1" });
 
-    const dashboard = await app.request("/dashboard/workflows", {}, env);
+    const dashboard = await app.request("/dashboard/workflows", { headers: AUTH }, env);
     const results = await dashboard.json();
     expect(results).toHaveLength(1);
     expect(results[0].id).toBe("wf-result-1");
@@ -63,6 +74,7 @@ describe("POST /ingest/torq/dashboard-event", () => {
     const env = await TEST_ENV(db);
     const event = {
       event_id: "evt-1",
+      tenant_id: "tenant-a",
       timestamp: "2026-07-23T18:00:00.000Z",
       customer_id: "customer-a",
       category: "threat",
@@ -86,7 +98,7 @@ describe("POST /ingest/torq/dashboard-event", () => {
       { method: "POST", headers: { "content-type": "application/json", "x-api-key": "secret-torq" }, body: JSON.stringify(event) },
       env
     );
-    const threats = await (await app.request("/dashboard/threats", {}, env)).json();
+    const threats = await (await app.request("/dashboard/threats", { headers: AUTH }, env)).json();
     expect(threats).toHaveLength(1);
     expect(threats[0].event_id).toBe("evt-1");
   });
@@ -99,7 +111,7 @@ describe("POST /ingest/simulate and /ingest/misp/simulate", () => {
     await app.request("/ingest/simulate", { method: "POST", headers: AUTH }, env);
     await app.request("/ingest/misp/simulate", { method: "POST", headers: AUTH }, env);
 
-    const threats = await (await app.request("/dashboard/threats", {}, env)).json();
+    const threats = await (await app.request("/dashboard/threats", { headers: AUTH }, env)).json();
     expect(threats).toHaveLength(1);
     const indicators = await (await app.request("/indicators", {}, env)).json();
     expect(indicators).toHaveLength(2);
@@ -174,7 +186,7 @@ describe("POST /indicators/custom", () => {
 describe("GET /integrations/misp/status", () => {
   it("reports scheduler_enabled: false and no sync history when nothing has synced yet", async () => {
     const env = await TEST_ENV(new FakeD1());
-    const status = await (await app.request("/integrations/misp/status", {}, env)).json();
+    const status = await (await app.request("/integrations/misp/status", { headers: AUTH }, env)).json();
     expect(status.scheduler_enabled).toBe(true);
     expect(status.interval_seconds).toBe(6 * 60 * 60);
     expect(status.last_sync_completed_at).toBeNull();
@@ -192,7 +204,7 @@ describe("GET /integrations/misp/status", () => {
       globalThis.fetch = originalFetch;
     }
 
-    const status = await (await app.request("/integrations/misp/status", {}, env)).json();
+    const status = await (await app.request("/integrations/misp/status", { headers: AUTH }, env)).json();
     expect(status.last_sync_completed_at).not.toBeNull();
     expect(status.last_error).toMatch(/HTTP 503/);
   });
@@ -256,11 +268,11 @@ describe("POST /indicators/:id/council-review", () => {
       globalThis.fetch = originalFetch;
     }
 
-    const list = await (await app.request(`/indicators/${indicator.id}/council-review`, {}, env)).json();
+    const list = await (await app.request(`/indicators/${indicator.id}/council-review`, { headers: AUTH }, env)).json();
     expect(list).toHaveLength(1);
     expect(list[0].session_id).toBe("session-1");
 
-    const all = await (await app.request("/council-reviews", {}, env)).json();
+    const all = await (await app.request("/council-reviews", { headers: AUTH }, env)).json();
     expect(all).toHaveLength(1);
   });
 });
