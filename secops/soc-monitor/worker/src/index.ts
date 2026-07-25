@@ -20,7 +20,8 @@ import {
   type WorkflowResult,
 } from "./store";
 import type { Env } from "./env";
-import { authenticate, requireSurfaceAccess } from "../../../../services/shared/auth";
+import { authenticate, requireSurfaceAccess, tenantFilter } from "../../../../services/shared/auth";
+import type { AuthContext } from "../../../../services/shared/auth";
 
 interface FeedSyncOutcome {
   feed: string;
@@ -56,7 +57,7 @@ async function syncFeeds(db: D1Database): Promise<FeedSyncOutcome[]> {
   return outcomes;
 }
 
-const app = new Hono<{ Bindings: Env }>();
+const app = new Hono<{ Bindings: Env; Variables: { auth: AuthContext } }>();
 
 // The dashboard frontend (secops/soc-monitor/frontend/, deployed separately as a static Pages
 // site) calls this Worker cross-origin. Reads are meant to be publicly dashboard-visible and
@@ -85,36 +86,37 @@ app.use("*", async (c, next) => {
   const need = c.req.method === "GET" ? "read" : "write";
   const accessError = requireSurfaceAccess(c, auth, "secops", need);
   if (accessError) return accessError;
+  c.set("auth", auth);
   await next();
 });
 
 app.get("/version", (c) => c.json({ version: "0.1.0" }));
 
-app.get("/dashboard/summary", async (c) => c.json(await getSummary(c.env.SOC_MONITOR_DB)));
+app.get("/dashboard/summary", async (c) => c.json(await getSummary(c.env.SOC_MONITOR_DB, tenantFilter(c.get("auth")))));
 
 app.get("/dashboard/threats", async (c) => {
-  const events = await listDashboardEvents(c.env.SOC_MONITOR_DB);
+  const events = await listDashboardEvents(c.env.SOC_MONITOR_DB, tenantFilter(c.get("auth")));
   return c.json(events.filter((e) => e.category.toLowerCase() === "threat"));
 });
 
 app.get("/dashboard/vulnerabilities", async (c) => {
-  const events = await listDashboardEvents(c.env.SOC_MONITOR_DB);
+  const events = await listDashboardEvents(c.env.SOC_MONITOR_DB, tenantFilter(c.get("auth")));
   return c.json(events.filter((e) => e.category.toLowerCase() === "vulnerability"));
 });
 
 app.get("/dashboard/incidents", async (c) => {
-  const events = await listDashboardEvents(c.env.SOC_MONITOR_DB);
+  const events = await listDashboardEvents(c.env.SOC_MONITOR_DB, tenantFilter(c.get("auth")));
   return c.json(events.filter((e) => ["incident", "case"].includes(e.category.toLowerCase())));
 });
 
-app.get("/dashboard/workflows", async (c) => c.json(await listWorkflowResults(c.env.SOC_MONITOR_DB)));
+app.get("/dashboard/workflows", async (c) => c.json(await listWorkflowResults(c.env.SOC_MONITOR_DB, tenantFilter(c.get("auth")))));
 
 app.post("/ingest/torq/dashboard-event", async (c) => {
   if (!requireApiKey(c.env.TORQ_INGEST_API_KEY, c.req.header("x-api-key"))) {
     return c.json({ detail: "Invalid ingest API key" }, 401);
   }
   const payload = (await c.req.json()) as DashboardEvent;
-  const created = await upsertDashboardEvent(c.env.SOC_MONITOR_DB, payload);
+  const created = await upsertDashboardEvent(c.env.SOC_MONITOR_DB, payload, payload.tenant_id ?? payload.customer_id ?? "system");
   return c.json({ accepted: true, message: created ? "created" : "updated", id: payload.event_id });
 });
 
@@ -126,7 +128,7 @@ app.post("/ingest/torq/workflow-result", async (c) => {
     return c.json({ detail: "Invalid ingest API key" }, 401);
   }
   const payload = (await c.req.json()) as WorkflowResult;
-  const created = await upsertWorkflowResult(c.env.SOC_MONITOR_DB, payload);
+  const created = await upsertWorkflowResult(c.env.SOC_MONITOR_DB, payload, payload.tenant_id ?? "system");
   return c.json({ accepted: true, message: created ? "created" : "updated", id: payload.id });
 });
 
@@ -144,7 +146,7 @@ app.post("/ingest/simulate", async (c) => {
     summary: "Simulated event for local dashboard testing",
     linked_records: { finding_id: "finding-sim-001" },
   };
-  await upsertDashboardEvent(c.env.SOC_MONITOR_DB, event);
+  await upsertDashboardEvent(c.env.SOC_MONITOR_DB, event, c.get("auth").tenant_id);
   return c.json({ accepted: true, message: "simulation ingested", id: event.event_id });
 });
 
@@ -272,16 +274,16 @@ app.post("/indicators/:id/council-review", async (c) => {
     verification_score: typeof record.verification_score === "number" ? record.verification_score : null,
     session_id: record.id ?? record.session_id ?? null,
     raw: record,
-  });
+  }, c.get("auth").tenant_id);
   return c.json(review);
 });
 
 app.get("/indicators/:id/council-review", async (c) => {
-  const reviews = await listCouncilReviews(c.env.SOC_MONITOR_DB, c.req.param("id"));
+  const reviews = await listCouncilReviews(c.env.SOC_MONITOR_DB, c.req.param("id"), tenantFilter(c.get("auth")));
   return c.json(reviews);
 });
 
-app.get("/council-reviews", async (c) => c.json(await listCouncilReviews(c.env.SOC_MONITOR_DB)));
+app.get("/council-reviews", async (c) => c.json(await listCouncilReviews(c.env.SOC_MONITOR_DB, undefined, tenantFilter(c.get("auth")))));
 
 // Real threat-intel ingestion, replacing the Cyble/MISP-only narrative the original design
 // assumed (neither was ever wired up -- Cyble specifically needs a paid subscription nobody
