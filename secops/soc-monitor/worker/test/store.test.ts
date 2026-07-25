@@ -76,6 +76,15 @@ describe("workflow results", () => {
     expect(results[0].status).toBe("halted");
     expect(results[0].decisions).toEqual([{ node_id: "triage", decision: "compromise" }]);
   });
+
+  it("lists only workflow results for the requested tenant", async () => {
+    const db = new FakeD1();
+    await upsertWorkflowResult(db, workflowResult({ id: "wf-a", tenant_id: "tenant-a" }), "tenant-a");
+    await upsertWorkflowResult(db, workflowResult({ id: "wf-b", tenant_id: "tenant-b" }), "tenant-b");
+    const results = await listWorkflowResults(db, "tenant-a");
+    expect(results).toHaveLength(1);
+    expect(results[0].id).toBe("wf-a");
+  });
 });
 
 describe("dashboard events", () => {
@@ -87,6 +96,15 @@ describe("dashboard events", () => {
     expect(events).toHaveLength(1);
     expect(events[0].status).toBe("closed");
     expect(events[0].source_systems).toEqual(["sentinel"]);
+  });
+
+  it("lists only dashboard events for the requested tenant", async () => {
+    const db = new FakeD1();
+    await upsertDashboardEvent(db, dashboardEvent({ event_id: "evt-a", tenant_id: "tenant-a", customer_id: "tenant-a" }), "tenant-a");
+    await upsertDashboardEvent(db, dashboardEvent({ event_id: "evt-b", tenant_id: "tenant-b", customer_id: "tenant-b" }), "tenant-b");
+    const events = await listDashboardEvents(db, "tenant-a");
+    expect(events).toHaveLength(1);
+    expect(events[0].event_id).toBe("evt-a");
   });
 });
 
