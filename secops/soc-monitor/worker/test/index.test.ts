@@ -184,7 +184,7 @@ describe("POST /indicators/custom", () => {
 });
 
 describe("GET /integrations/misp/status", () => {
-  it("reports scheduler_enabled: false and no sync history when nothing has synced yet", async () => {
+  it("reports scheduler_enabled: true and no sync history when nothing has synced yet", async () => {
     const env = await TEST_ENV(new FakeD1());
     const status = await (await app.request("/integrations/misp/status", { headers: AUTH }, env)).json();
     expect(status.scheduler_enabled).toBe(true);
