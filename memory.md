@@ -1205,3 +1205,14 @@ Phases 2–4 are no longer open. They are complete on `main`, CI-verified, deplo
 - Aligned Atlas' Astro base layout with the Basyrix app family: shared-style header, cross-app links, login/settings links, and footer language explaining it is managed through the same Basyrix app shell while preserving the full static ATT&CK/D3FEND Atlas product.
 - Fixed a Worker 500/1101 edge case for `HEAD /`: frontend Workers now call `/auth/me` with `GET` when resolving identity, regardless of the original request method. Live probe confirmed `HEAD https://secops.basyrix.com/` returns 200.
 - Cookie note: new self-service signups correctly return `202 pending` and no `Set-Cookie`. Session cookies are only issued after an account is active/approved and successfully logs in.
+
+## 2026-07-25 Profile/Atlas hotfix
+
+Merged PR #11 as `d27bb59` after CI run `196` passed.
+
+- The Council "Providers" control no longer opens a Council-local modal. It routes to the unified Profile settings wheel at `/settings#council`, where provider API keys and Council BYOK/model config are managed together.
+- Removed stale Council modal handlers that caused `Cannot read properties of null (reading 'addEventListener')` and made Council buttons appear dead after the modal HTML was removed.
+- Profile settings now owns Provider API keys in the Council BYOK section. The keys remain browser-local/localStorage for the current hostname, so use the profile page on `council.basyrix.com` for keys Council requests need to send.
+- Atlas now has a first-class `app/atlas.html` shell matching the rest of the Basyrix app format. The Atlas frontend Worker serves shared `app/` assets with `page: "/atlas.html"` instead of the old `soc-response-atlas/dist` shell.
+- Updated frontend deploy/cache purge paths for `atlas.html`, and added Playwright coverage for the new Atlas shell plus Council's Profile settings link.
+
