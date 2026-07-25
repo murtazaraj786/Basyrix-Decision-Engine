@@ -23,8 +23,9 @@ export interface Env {
    */
   BASYRIX_API_KEYS?: string;
 
-  /** Base URL of secops/soc-monitor's FastAPI backend. Unset = bridge is a no-op (soc-monitor is
-   * optional, best-effort telemetry — this engine's D1 audit trail is the real source of truth). */
+  /** Native binding to secops-portal. Preferred over public fetch to avoid Worker-to-Worker 1042 loops. */
+  SOC_MONITOR?: Fetcher;
+  /** Public fallback URL for local development or deployments without the service binding. */
   SOC_MONITOR_INGEST_URL?: string;
   /** Sent as X-Api-Key; must match soc-monitor's TORQ_INGEST_API_KEY env var. */
   SOC_MONITOR_INGEST_API_KEY?: string;
