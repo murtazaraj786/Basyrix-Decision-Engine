@@ -14,12 +14,13 @@ on:
         options:
           - list
           - stale-basyrix
+          - stale-worker-custom-domains
           - pages
           - worker
           - d1
           - all
       name:
-        description: "Resource name for pages/worker/d1. Ignored for list, stale-basyrix, and all."
+        description: "Resource name for pages/worker/d1. Ignored for list, stale-basyrix, stale-worker-custom-domains, and all."
         required: false
         type: string
 
@@ -155,6 +156,24 @@ jobs:
 
               for worker in decision-engine basyrix-decision-engine basyrix-soc-monitor soc-monitor soc-monitor-api basyrix-soc-monitor-api appv0 appv2; do
                 delete_worker "$worker"
+              done
+              ;;
+
+            stale-worker-custom-domains)
+              # Each frontends/*/wrangler.toml declares a zone-level Route (pattern = "host/*") as
+              # its source of truth, kept in sync by `wrangler deploy`. Workers Custom Domains for
+              # the exact same hostnames were also created some other way (dashboard, most likely)
+              # -- two overlapping ownership mechanisms for the same hostname is exactly the kind of
+              # conflict that caused the earlier Pages-vs-Route 404s. Routes stay; Custom Domains go.
+              echo "Removing Workers Custom Domains that duplicate an existing zone Route."
+              domains_json=$(cf_get "${api}/workers/domains")
+              for host in auto.basyrix.com council.basyrix.com secops.basyrix.com deceng.basyrix.com; do
+                domain_id=$(printf '%s' "$domains_json" | jq -r --arg h "$host" '.result[]? | select(.hostname == $h) | .id')
+                if [ -z "$domain_id" ]; then
+                  echo "-- no Workers Custom Domain for $host"
+                  continue
+                fi
+                cf_delete "${api}/workers/domains/${domain_id}"
               done
               ;;
 
