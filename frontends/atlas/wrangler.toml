@@ -7,7 +7,7 @@ routes = [
 ]
 
 [assets]
-directory = "../../soc-response-atlas/dist"
+directory = "../../app"
 binding = "ASSETS"
 not_found_handling = "none"
 run_worker_first = true
