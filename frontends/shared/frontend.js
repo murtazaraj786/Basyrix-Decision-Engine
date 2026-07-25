@@ -103,7 +103,7 @@ textarea{min-height:136px;resize:vertical}.btn{border:0;background:var(--cyan);c
 <section id="customers" class="panel hidden"><h2>Customer profile</h2><p class="muted">Tenant/customer-level metadata shared by all app surfaces.</p><label for="customerJson">Customer profile JSON</label><textarea id="customerJson"></textarea><div class="actions"><button class="btn" type="button" data-save="customer_profile">Save customer profile</button></div></section>
 <section id="environments" class="panel hidden"><h2>Environments</h2><p class="muted">Store environment names, URLs, tenant IDs, and deployment labels in one place.</p><label for="environmentsJson">Environments JSON</label><textarea id="environmentsJson"></textarea><div class="actions"><button class="btn" type="button" data-save="environments">Save environments</button></div></section>
 <section id="automation" class="panel hidden"><h2>Automation tools</h2><p class="muted">Torq and other automation integration config belongs here, not inside individual apps.</p><label for="automationJson">Automation tools JSON</label><textarea id="automationJson"></textarea><div class="actions"><button class="btn" type="button" data-save="automation_tools">Save automation tools</button></div></section>
-<section id="council" class="panel hidden"><h2>Council BYOK models</h2><p class="muted">Register external model providers and BYOK metadata for Council. Store provider metadata here; rotate actual secrets carefully.</p><label for="councilJson">Council/model config JSON</label><textarea id="councilJson"></textarea><div class="actions"><button class="btn" type="button" data-save="council">Save Council settings</button></div></section>
+<section id="council" class="panel hidden"><h2>Council BYOK models</h2><p class="muted">Provider API keys are stored only in this browser for this app origin and sent with Council requests. Leave a field blank to use configured server keys or deterministic mock mode.</p><label for="keyAnthropic">Anthropic API key</label><input id="keyAnthropic" type="password" placeholder="sk-ant-..." autocomplete="off"><label for="keyOpenai">OpenAI API key</label><input id="keyOpenai" type="password" placeholder="sk-..." autocomplete="off"><label for="keyOpenrouter">OpenRouter API key</label><input id="keyOpenrouter" type="password" placeholder="sk-or-..." autocomplete="off"><div class="actions"><button class="btn" type="button" id="saveProviderKeys">Save provider keys</button><button class="btn secondary" type="button" id="clearProviderKeys">Clear keys</button></div><label for="councilJson">Council/model config JSON</label><textarea id="councilJson"></textarea><div class="actions"><button class="btn" type="button" data-save="council">Save Council settings</button></div></section>
 </main></div></div>
 <script>
 (function(){
@@ -152,10 +152,11 @@ textarea{min-height:136px;resize:vertical}.btn{border:0;background:var(--cyan);c
     if (!response.ok) throw new Error(body.detail || ("Request failed: " + response.status));
     return body;
   }
-  function setTab(name) {
+  function setTab(name, updateHash) {
     hideMessage();
     document.querySelectorAll(".nav button").forEach(function(button) { button.classList.toggle("on", button.dataset.tab === name); });
     document.querySelectorAll("main section").forEach(function(section) { section.classList.toggle("hidden", section.id !== name); });
+    if (updateHash !== false) history.replaceState(null, "", "#" + name);
   }
   function renderProfile() {
     var target = document.getElementById("profileBody");
@@ -191,6 +192,26 @@ textarea{min-height:136px;resize:vertical}.btn{border:0;background:var(--cyan);c
       button.title = state.canManageSettings ? "" : "Admin or customer access required";
     });
     if (!state.canManageSettings) show("Settings are visible only to active admin/customer accounts. New accounts do not receive a session cookie until approval.", "notice");
+  }
+  function setOrClear(key, value) {
+    if (value) localStorage.setItem(key, value);
+    else localStorage.removeItem(key);
+  }
+  function loadProviderKeys() {
+    document.getElementById("keyAnthropic").value = localStorage.getItem("basyrix_key_anthropic") || "";
+    document.getElementById("keyOpenai").value = localStorage.getItem("basyrix_key_openai") || "";
+    document.getElementById("keyOpenrouter").value = localStorage.getItem("basyrix_key_openrouter") || "";
+  }
+  function saveProviderKeys() {
+    setOrClear("basyrix_key_anthropic", document.getElementById("keyAnthropic").value.trim());
+    setOrClear("basyrix_key_openai", document.getElementById("keyOpenai").value.trim());
+    setOrClear("basyrix_key_openrouter", document.getElementById("keyOpenrouter").value.trim());
+    show("Provider keys saved in this browser.");
+  }
+  function clearProviderKeys() {
+    ["basyrix_key_anthropic", "basyrix_key_openai", "basyrix_key_openrouter"].forEach(function(key) { localStorage.removeItem(key); });
+    loadProviderKeys();
+    show("Provider keys cleared from this browser.");
   }
   function renderApprovals(users) {
     var list = document.getElementById("approvalList");
@@ -265,6 +286,10 @@ textarea{min-height:136px;resize:vertical}.btn{border:0;background:var(--cyan);c
     var button = event.target.closest("button[data-tab]");
     if (button) setTab(button.dataset.tab);
   });
+  window.addEventListener("hashchange", function() {
+    var name = location.hash.slice(1);
+    if (document.getElementById(name)) setTab(name, false);
+  });
   document.getElementById("approvalList").addEventListener("click", function(event) {
     var button = event.target.closest("button[data-action]");
     if (!button) return;
@@ -275,6 +300,8 @@ textarea{min-height:136px;resize:vertical}.btn{border:0;background:var(--cyan);c
   document.querySelectorAll("[data-save]").forEach(function(button) {
     button.addEventListener("click", function() { saveSettings(button.dataset.save, button); });
   });
+  document.getElementById("saveProviderKeys").addEventListener("click", saveProviderKeys);
+  document.getElementById("clearProviderKeys").addEventListener("click", clearProviderKeys);
 
   async function init() {
     try {
@@ -296,7 +323,10 @@ textarea{min-height:136px;resize:vertical}.btn{border:0;background:var(--cyan);c
       state.settings = {};
     }
     renderSettings();
+    loadProviderKeys();
     await loadUsers();
+    var initialTab = location.hash.slice(1);
+    if (document.getElementById(initialTab)) setTab(initialTab, false);
   }
   init();
 })();
