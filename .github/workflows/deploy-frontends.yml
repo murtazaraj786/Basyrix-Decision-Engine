@@ -1,5 +1,8 @@
 name: Deploy Apps
 
+# Frontend deployment: Workers + static assets.
+# Nudge: redeploy after Worker-first asset routing fix.
+
 on:
   workflow_dispatch: {}
   push:
