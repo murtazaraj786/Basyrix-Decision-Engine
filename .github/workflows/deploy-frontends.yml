@@ -41,3 +41,5 @@ jobs:
           accountId: 4c06be3dd92e053ee2f9415862f8e6ee
           workingDirectory: frontends/${{ matrix.app }}
           command: deploy
+
+# Last manual deployment nudge: 2026-07-25T23:59:00+01:00
