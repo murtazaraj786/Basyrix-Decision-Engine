@@ -263,7 +263,13 @@ describe("POST /indicators/:id/council-review", () => {
       expect(review.indicator_id).toBe(indicator.id);
       expect(review.synthesis).toMatch(/isolate/i);
       expect(review.consensus_score).toBe(0.82);
-      expect(globalThis.fetch).toHaveBeenCalledWith("https://council.example.test/council/deliberate", expect.objectContaining({ method: "POST", headers: AUTH }));
+      expect(globalThis.fetch).toHaveBeenCalledWith(
+        "https://council.example.test/council/deliberate",
+        expect.objectContaining({
+          method: "POST",
+          headers: expect.objectContaining({ "x-api-key": CUSTOMER_KEY }),
+        })
+      );
     } finally {
       globalThis.fetch = originalFetch;
     }
