@@ -19,8 +19,14 @@ function cloneForPath(request, pathname) {
   return new Request(url.toString(), request);
 }
 
+function canonicalAssetPath(page) {
+  if (page === "/index.html") return "/";
+  if (page.endsWith(".html")) return page.slice(0, -".html".length);
+  return page;
+}
+
 async function servePage(request, env, page) {
-  return env.ASSETS.fetch(cloneForPath(request, page));
+  return env.ASSETS.fetch(cloneForPath(request, canonicalAssetPath(page)));
 }
 
 function wantsHtml(request) {
