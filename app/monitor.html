@@ -116,6 +116,16 @@ tr:hover td{background:var(--surface3)}
 #globe-container,#map-container{width:100%;height:min(62vh,560px);border:1px solid var(--border);border-radius:10px;overflow:hidden;background:radial-gradient(circle at 50% 40%,#0d1826,var(--bg))}
 .maplibregl-popup-content{background:var(--surface2);color:var(--text);border:1px solid var(--border);font-family:inherit;font-size:12px}
 .maplibregl-popup-tip{border-top-color:var(--surface2) !important;border-bottom-color:var(--surface2) !important}
+.geo-note{margin:0 0 10px;color:var(--muted);font-size:11px;line-height:1.45}
+.geo-fallback{position:relative;width:100%;height:100%;min-height:300px;overflow:hidden;background:
+  radial-gradient(circle at 50% 45%,#163049 0,#0d1826 42%,#080d14 100%)}
+.geo-fallback::before{content:"";position:absolute;inset:0;background-image:
+  linear-gradient(#2a405344 1px,transparent 1px),linear-gradient(90deg,#2a405344 1px,transparent 1px);
+  background-size:12.5% 16.666%;pointer-events:none}
+.geo-fallback-marker{position:absolute;width:8px;height:8px;border:1px solid #07131d;border-radius:50%;
+  transform:translate(-50%,-50%);box-shadow:0 0 10px currentColor;opacity:.82}
+.geo-fallback-label{position:absolute;left:12px;bottom:10px;z-index:2;padding:5px 8px;border:1px solid var(--border);
+  border-radius:5px;background:#0a0c10d9;color:var(--dim);font-size:10.5px}
 
 /* mobile responsive shell */
 @media (max-width: 860px){
@@ -213,6 +223,7 @@ tr:hover td{background:var(--surface3)}
           <span><span class="geo-dot" style="background:#57cc99"></span>Low</span>
         </div>
       </div>
+      <p class="geo-note">Positions are deterministic visual approximations. URLhaus and ThreatFox do not provide authoritative indicator geolocation.</p>
       <div id="globe-container" aria-label="SecOps 3D globe"></div>
     </div>
 
@@ -233,6 +244,7 @@ tr:hover td{background:var(--surface3)}
           <span><span class="geo-dot" style="background:#57cc99"></span>Low</span>
         </div>
       </div>
+      <p class="geo-note">Positions are deterministic visual approximations. URLhaus and ThreatFox do not provide authoritative indicator geolocation.</p>
       <div id="map-container" aria-label="SecOps world map"></div>
     </div>
 
@@ -369,9 +381,40 @@ const REGION_COORDS = {
   EU: { lat: 52.52, lng: 13.405 },
   APAC: { lat: 1.3521, lng: 103.8198 },
 };
-function regionCoords(region) {
-  return REGION_COORDS[(region || "GLOBAL").toUpperCase()] || { lat: 51.5072, lng: -0.1276 };
+
+function stableHash(value) {
+  let hash = 2166136261;
+  for (let i = 0; i < value.length; i++) {
+    hash ^= value.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return hash >>> 0;
 }
+
+function hashUnit(value, salt) {
+  return stableHash(salt + ":" + value) / 4294967295;
+}
+
+function indicatorCoords(indicator) {
+  const regionKey = String(indicator.region || "").toUpperCase();
+  const base = REGION_COORDS[regionKey];
+  const key = String(indicator.id || indicator.value || "indicator");
+
+  if (base) {
+    return {
+      lat: Math.max(-72, Math.min(72, base.lat + (hashUnit(key, "lat") - 0.5) * 14)),
+      lng: Math.max(-178, Math.min(178, base.lng + (hashUnit(key, "lng") - 0.5) * 22)),
+      placement: "Approximate " + regionKey + " cluster",
+    };
+  }
+
+  return {
+    lat: -62 + hashUnit(key, "global-lat") * 124,
+    lng: -174 + hashUnit(key, "global-lng") * 348,
+    placement: "Unlocated — deterministic global distribution",
+  };
+}
+
 function severityColor(level) {
   const l = String(level || "").toLowerCase();
   if (l === "critical") return "#ff5f68";
@@ -402,16 +445,16 @@ function geoPoints(regionFilter) {
     title: i.value,
     severity: String(i.threat_level || "low").toLowerCase(),
     source: i.feed_source || i.source,
-    ...regionCoords(i.region),
+    ...indicatorCoords(i),
   }));
 }
 function renderGeoStats(containerId, points) {
-  const regions = new Set(geoIndicatorsCache.map((i) => (i.region || "Global").toUpperCase())).size;
+  const feedLocated = geoIndicatorsCache.filter((i) => Boolean(REGION_COORDS[String(i.region || "").toUpperCase()])).length;
   const critical = points.filter((p) => p.severity === "critical").length;
   document.getElementById(containerId).innerHTML = [
     ["Plotted indicators", points.length, ""],
     ["Critical", critical, critical > 0 ? "bad" : ""],
-    ["Regions", regions, ""],
+    ["Feed-located", feedLocated, ""],
   ].map(([label, value, cls]) =>
     '<div class="tile"><div class="tile-label">' + escapeHtml(label) + '</div><div class="tile-value ' + cls + '">' + value + '</div></div>'
   ).join("");
@@ -460,13 +503,48 @@ function geoFeatureCollection(points) {
     type: "FeatureCollection",
     features: points.map((p) => ({
       type: "Feature",
-      properties: { id: p.id, title: p.title, source: p.source, severity: p.severity },
+      properties: { id: p.id, title: p.title, source: p.source, severity: p.severity, placement: p.placement },
       geometry: { type: "Point", coordinates: [p.lng, p.lat] },
     })),
   };
 }
 
 let mapInstance = null;
+let mapFallbackActive = false;
+
+function canUseInteractiveMap() {
+  try {
+    return typeof maplibregl !== "undefined"
+      && typeof maplibregl.Map === "function"
+      && (typeof maplibregl.supported !== "function" || maplibregl.supported());
+  } catch {
+    return false;
+  }
+}
+
+function renderMapFallback(points, reason) {
+  const container = document.getElementById("map-container");
+  mapFallbackActive = true;
+  mapInstance = null;
+  container.innerHTML = '<div class="geo-fallback" role="img" aria-label="Approximate global indicator distribution">'
+    + '<div class="geo-fallback-label">Compatibility view · ' + escapeHtml(points.length) + ' indicators'
+    + (reason ? ' · interactive map unavailable' : '') + '</div></div>';
+
+  const plot = container.querySelector(".geo-fallback");
+  const fragment = document.createDocumentFragment();
+  points.slice(0, 400).forEach((point) => {
+    const marker = document.createElement("span");
+    marker.className = "geo-fallback-marker";
+    marker.style.left = (((point.lng + 180) / 360) * 100) + "%";
+    marker.style.top = (((90 - point.lat) / 180) * 100) + "%";
+    marker.style.background = severityColor(point.severity);
+    marker.style.color = severityColor(point.severity);
+    marker.title = point.severity.toUpperCase() + " · " + point.title + " · " + point.source + " · " + point.placement;
+    fragment.appendChild(marker);
+  });
+  plot.appendChild(fragment);
+}
+
 async function loadMapTab() {
   await fetchGeoIndicators();
   clearBanner();
@@ -475,20 +553,32 @@ async function loadMapTab() {
   renderGeoStats("map-stats", points);
   const featureCollection = geoFeatureCollection(points);
 
+  if (!canUseInteractiveMap()) {
+    renderMapFallback(points, "WebGL unavailable");
+    return;
+  }
+
   if (!mapInstance) {
-    mapInstance = new maplibregl.Map({
-      container: "map-container",
-      style: {
-        version: 8,
-        sources: {
-          osm: { type: "raster", tiles: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"], tileSize: 256, attribution: "© OpenStreetMap contributors" },
+    try {
+      mapFallbackActive = false;
+      mapInstance = new maplibregl.Map({
+        container: "map-container",
+        style: {
+          version: 8,
+          sources: {
+            osm: { type: "raster", tiles: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"], tileSize: 256, attribution: "© OpenStreetMap contributors" },
+          },
+          layers: [{ id: "osm", type: "raster", source: "osm" }],
         },
-        layers: [{ id: "osm", type: "raster", source: "osm" }],
-      },
-      center: [20, 20],
-      zoom: 1.35,
-      maxZoom: 7,
-    });
+        center: [20, 20],
+        zoom: 1.35,
+        maxZoom: 7,
+      });
+    } catch (error) {
+      renderMapFallback(points, error instanceof Error ? error.message : "Map renderer unavailable");
+      return;
+    }
+
     mapInstance.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), "top-right");
     mapInstance.on("load", () => {
       mapInstance.addSource("secops-events", { type: "geojson", data: featureCollection });
@@ -517,9 +607,11 @@ async function loadMapTab() {
         const severity = String(feature.properties.severity || "unknown");
         const source = String(feature.properties.source || "unknown");
         const title = String(feature.properties.title || "SecOps event");
+        const placement = String(feature.properties.placement || "Approximate placement");
         new maplibregl.Popup({ closeButton: false, offset: 14 })
           .setLngLat(coordinates)
-          .setHTML("<strong>" + severity.toUpperCase() + "</strong><br/>" + escapeHtml(title) + "<br/><small>" + escapeHtml(source) + "</small>")
+          .setHTML("<strong>" + severity.toUpperCase() + "</strong><br/>" + escapeHtml(title)
+            + "<br/><small>" + escapeHtml(source) + "</small><br/><small>" + escapeHtml(placement) + "</small>")
           .addTo(mapInstance);
       });
       mapInstance.on("mouseenter", "secops-events-circles", () => { mapInstance.getCanvas().style.cursor = "pointer"; });
@@ -537,9 +629,12 @@ async function loadMapTab() {
   }
 }
 document.getElementById("map-region-filter").addEventListener("change", () => {
-  if (!mapInstance) return;
   const points = geoPoints(document.getElementById("map-region-filter").value);
   renderGeoStats("map-stats", points);
+  if (mapFallbackActive || !mapInstance) {
+    renderMapFallback(points, "WebGL unavailable");
+    return;
+  }
   const source = mapInstance.getSource("secops-events");
   if (source) source.setData(geoFeatureCollection(points));
 });
