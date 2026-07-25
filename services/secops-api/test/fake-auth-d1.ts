@@ -144,6 +144,22 @@ class FakeStatement {
 
   async all<T = Record<string, unknown>>(): Promise<{ results: T[] }> {
     const sql = this.sql.trim();
+    if (/^PRAGMA table_info\(users\)/i.test(sql)) {
+      return {
+        results: [
+          "id",
+          "tenant_id",
+          "email",
+          "password_hash",
+          "roles",
+          "status",
+          "requested_role",
+          "approved_at",
+          "approved_by",
+          "created_at",
+        ].map((name) => ({ name })) as unknown as T[],
+      };
+    }
     if (/^SELECT \* FROM api_keys WHERE tenant_id = \?/i.test(sql)) {
       const results = this.db.apiKeys.filter((k) => k.tenant_id === this.binds[0]).sort((a, b) => b.created_at.localeCompare(a.created_at));
       return { results: results as unknown as T[] };
