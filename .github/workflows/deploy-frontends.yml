@@ -1,7 +1,6 @@
 name: Deploy Apps
 
-# Frontend deployment: Workers + static assets.
-# Nudge: redeploy after canonical asset path fix.
+# Frontend deployment: Workers + shared app static assets.
 
 on:
   workflow_dispatch: {}
@@ -33,10 +32,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Build Atlas assets
-        if: matrix.app == 'atlas'
-        working-directory: soc-response-atlas
-        run: npm ci && npm run build
       - name: Deploy
         uses: cloudflare/wrangler-action@v3
         with:
@@ -56,7 +51,7 @@ jobs:
             council) files='["https://council.basyrix.com/","https://council.basyrix.com/council","https://council.basyrix.com/council.html"]' ;;
             secops) files='["https://secops.basyrix.com/","https://secops.basyrix.com/secops","https://secops.basyrix.com/monitor","https://secops.basyrix.com/monitor.html"]' ;;
             deceng) files='["https://deceng.basyrix.com/","https://deceng.basyrix.com/deceng","https://deceng.basyrix.com/fabric","https://deceng.basyrix.com/fabric.html"]' ;;
-            atlas) files='["https://atlas.basyrix.com/","https://atlas.basyrix.com/atlas","https://atlas.basyrix.com/index.html"]' ;;
+            atlas) files='["https://atlas.basyrix.com/","https://atlas.basyrix.com/atlas","https://atlas.basyrix.com/atlas.html"]' ;;
           esac
           curl --fail-with-body --silent --show-error \
             --request POST \
