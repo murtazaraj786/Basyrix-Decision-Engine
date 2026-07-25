@@ -120,7 +120,9 @@ export async function postChatMessage(
   if (!input.message.trim()) throw new ChatError("message must not be empty");
   if (input.members.length === 0) throw new ChatError("chat needs at least 1 member");
 
-  const thread = await loadRaw(db, threadId, tenantId);
+  const resolvedThreadId =
+    threadId === MAIN_CHAT_THREAD_ID && tenantId !== null ? mainChatThreadId(tenantId) : threadId;
+  const thread = await loadRaw(db, resolvedThreadId, tenantId);
   if (!thread) throw new ChatError(`no chat thread '${threadId}'`);
 
   const now = new Date().toISOString();
