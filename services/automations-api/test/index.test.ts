@@ -15,7 +15,8 @@ async function seedAuthDb(): Promise<D1Database> {
   return db;
 }
 
-const TEST_ENV = async (db: FakeD1): Promise<Env> => ({ ({ AUTOMATIONS_DB: db as unknown as D1Database }) as Env, AUTH_DB: await seedAuthDb(), JWT_SIGNING_SECRET: "test-signing-secret" }) as Env;
+const TEST_ENV = async (db: FakeD1): Promise<Env> =>
+  ({ AUTOMATIONS_DB: db as unknown as D1Database, AUTH_DB: await seedAuthDb(), JWT_SIGNING_SECRET: "test-signing-secret" }) as Env;
 
 describe("GET /health", () => {
   it("reports ok", async () => {
