@@ -1,4 +1,6 @@
-export interface Env {
+import type { AuthEnv } from "../../../../services/shared/auth";
+
+export interface Env extends AuthEnv {
   /** D1-backed store of dashboard events, ingested workflow results, and indicators. */
   SOC_MONITOR_DB: D1Database;
   /** Shared bridge key -- must match services/secops-api's SOC_MONITOR_INGEST_API_KEY exactly. */
