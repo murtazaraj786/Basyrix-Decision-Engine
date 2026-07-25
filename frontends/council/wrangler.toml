@@ -10,7 +10,7 @@ routes = [
 directory = "../../app"
 binding = "ASSETS"
 not_found_handling = "none"
-run_worker_first = true
+run_worker_first = ["/*"]
 
 [[services]]
 binding = "COUNCIL_API"
