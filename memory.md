@@ -1195,3 +1195,13 @@ Phases 2–4 are no longer open. They are complete on `main`, CI-verified, deplo
    admin promotion/invitation flows as those features land.
 5. Raise the password-hash work factor when the platform is no longer bound by
    the Workers Free 10 ms CPU ceiling.
+
+
+## 2026-07-25 late — profile/settings, Council BYOK, Atlas shell
+
+- Fixed the shared frontend profile/settings page after the first Phase 5 deployment exposed brittle button behavior. The page now uses safer event delegation, visible error/notice messages, disables admin/customer-only settings for insufficient roles, and compiles cleanly.
+- Moved Council provider API key management into the shared profile/settings surface under `/settings#council`. Keys remain browser-local using the existing `basyrix_key_anthropic`, `basyrix_key_openai`, and `basyrix_key_openrouter` localStorage keys; they are not stored in D1 tenant settings.
+- Routed the Council header `Providers` control to `/settings#council` instead of the old Council-local modal. The old modal markup remains harmless but is no longer the visible management path.
+- Aligned Atlas' Astro base layout with the Basyrix app family: shared-style header, cross-app links, login/settings links, and footer language explaining it is managed through the same Basyrix app shell while preserving the full static ATT&CK/D3FEND Atlas product.
+- Fixed a Worker 500/1101 edge case for `HEAD /`: frontend Workers now call `/auth/me` with `GET` when resolving identity, regardless of the original request method. Live probe confirmed `HEAD https://secops.basyrix.com/` returns 200.
+- Cookie note: new self-service signups correctly return `202 pending` and no `Set-Cookie`. Session cookies are only issued after an account is active/approved and successfully logs in.
