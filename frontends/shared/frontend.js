@@ -106,6 +106,7 @@ textarea{min-height:128px;resize:vertical}.btn{border:0;background:var(--cyan);c
       <button type="button" data-tab="customers">Customers</button>
       <button type="button" data-tab="environments">Environments</button>
       <button type="button" data-tab="automation">Automation tools</button>
+      <button type="button" data-tab="providers">Provider keys</button>
       <button type="button" data-tab="council">Council BYOK models</button>
     </nav>
     <main>
@@ -114,6 +115,7 @@ textarea{min-height:128px;resize:vertical}.btn{border:0;background:var(--cyan);c
       <section id="customers" class="panel hidden"><h2>Customer profile</h2><p class="muted">Tenant/customer-level metadata shared by all app surfaces.</p><label>Customer profile JSON</label><textarea id="customerJson">{}</textarea><div class="actions"><button class="btn" type="button" data-save="customer_profile">Save customer profile</button></div></section>
       <section id="environments" class="panel hidden"><h2>Environments</h2><p class="muted">Store environment names, URLs, tenant IDs, and deployment labels in one place.</p><label>Environments JSON</label><textarea id="environmentsJson">{}</textarea><div class="actions"><button class="btn" type="button" data-save="environments">Save environments</button></div></section>
       <section id="automation" class="panel hidden"><h2>Automation tools</h2><p class="muted">Torq and other automation integration config belongs here, not inside individual apps.</p><label>Automation tools JSON</label><textarea id="automationJson">{}</textarea><div class="actions"><button class="btn" type="button" data-save="automation_tools">Save automation tools</button></div></section>
+      <section id="providers" class="panel hidden"><h2>Provider API keys</h2><p class="muted">Stored only in this browser on the current app hostname and sent with Council requests. Leave a field blank to fall back to this deployment's configured key, or to deterministic mock mode.</p><label>Anthropic API key</label><input id="keyAnthropic" type="password" placeholder="sk-ant-..." autocomplete="off"><label>OpenAI API key</label><input id="keyOpenai" type="password" placeholder="sk-..." autocomplete="off"><label>OpenRouter API key</label><input id="keyOpenrouter" type="password" placeholder="sk-or-..." autocomplete="off"><div class="actions"><button class="btn" type="button" id="providerKeysSave">Save provider keys</button><button class="btn secondary" type="button" id="providerKeysClear">Clear local keys</button></div><p class="muted" style="margin-top:10px">Tip: use this tab from <b>council.basyrix.com</b> so Council requests can read the same browser-local keys.</p></section>
       <section id="council" class="panel hidden"><h2>Council BYOK models</h2><p class="muted">Register external model providers and BYOK metadata for Council. Store real provider secrets in the managed secret store, not pasted notes.</p><label>Council/model config JSON</label><textarea id="councilJson">{}</textarea><div class="actions"><button class="btn" type="button" data-save="council">Save Council settings</button></div></section>
     </main>
   </div>
@@ -162,6 +164,23 @@ textarea{min-height:128px;resize:vertical}.btn{border:0;background:var(--cyan);c
   function renderSettings(){
     Object.keys(map).forEach(function(k){byId(map[k]).value=pretty(state.settings[k])});
   }
+  function setOrClearLocal(key,value){if(value)localStorage.setItem(key,value);else localStorage.removeItem(key)}
+  function loadProviderKeys(){
+    byId("keyAnthropic").value=localStorage.getItem("basyrix_key_anthropic")||"";
+    byId("keyOpenai").value=localStorage.getItem("basyrix_key_openai")||"";
+    byId("keyOpenrouter").value=localStorage.getItem("basyrix_key_openrouter")||"";
+  }
+  function saveProviderKeys(){
+    setOrClearLocal("basyrix_key_anthropic",byId("keyAnthropic").value.trim());
+    setOrClearLocal("basyrix_key_openai",byId("keyOpenai").value.trim());
+    setOrClearLocal("basyrix_key_openrouter",byId("keyOpenrouter").value.trim());
+    show("Provider keys saved in this browser for "+location.hostname);
+  }
+  function clearProviderKeys(){
+    ["basyrix_key_anthropic","basyrix_key_openai","basyrix_key_openrouter"].forEach(function(k){localStorage.removeItem(k)});
+    loadProviderKeys();
+    show("Provider keys cleared from this browser");
+  }
   function renderApprovals(users){
     var list=byId("approvalList");
     if(!users){list.className="section-state";list.textContent="Admin only, or user list could not be loaded.";return}
@@ -191,6 +210,8 @@ textarea{min-height:128px;resize:vertical}.btn{border:0;background:var(--cyan);c
     var demo=e.target.closest("[data-demo]");
     var disable=e.target.closest("[data-disable]");
     var save=e.target.closest("[data-save]");
+    if(e.target.closest("#providerKeysSave")){saveProviderKeys();return}
+    if(e.target.closest("#providerKeysClear")){clearProviderKeys();return}
     if(approve){patchUser(approve.dataset.approve,{status:"active"}).catch(function(err){show(err.message,true)});return}
     if(demo){patchUser(demo.dataset.demo,{status:"active",role:"demo"}).catch(function(err){show(err.message,true)});return}
     if(disable){patchUser(disable.dataset.disable,{status:"disabled"}).catch(function(err){show(err.message,true)});return}
@@ -223,6 +244,8 @@ textarea{min-height:128px;resize:vertical}.btn{border:0;background:var(--cyan);c
     catch(e){state.users=null;renderApprovals(null)}
   }
   async function init(){
+    loadProviderKeys();
+    if(location.hash==="#providers")tab("providers");
     await loadSession();
     if(!state.me||state.me.kind!=="session"){renderProfile();return}
     await Promise.all([loadProfile(),loadSettings(),loadUsers()]);
