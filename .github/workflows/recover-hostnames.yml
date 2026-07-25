@@ -1,0 +1,201 @@
+name: Recover App Hostnames
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - .github/workflows/recover-hostnames.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloudflare-hostname-recovery
+  cancel-in-progress: false
+
+jobs:
+  recover:
+    name: Restore missing DNS records safely
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      CF_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CF_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CF_ZONE_NAME: basyrix.com
+    steps:
+      - name: Verify routes and restore missing DNS
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+
+          api="https://api.cloudflare.com/client/v4"
+          auth=(-H "Authorization: Bearer ${CF_API_TOKEN}" -H "Content-Type: application/json")
+          names=(auto council secops deceng)
+          scripts=(auto council secops deceng)
+
+          [ -n "${CF_API_TOKEN:-}" ] || { echo "::error::CLOUDFLARE_API_TOKEN is empty"; exit 1; }
+          [ -n "${CF_ACCOUNT_ID:-}" ] || { echo "::error::CLOUDFLARE_ACCOUNT_ID is empty"; exit 1; }
+
+          api_call() {
+            local method="$1"
+            local url="$2"
+            local payload="${3:-}"
+            local response_file
+            local status
+
+            response_file="$(mktemp)"
+            if [ -n "$payload" ]; then
+              status="$(curl -sS -o "$response_file" -w '%{http_code}' -X "$method" "$url" "${auth[@]}" --data "$payload")"
+            else
+              status="$(curl -sS -o "$response_file" -w '%{http_code}' -X "$method" "$url" "${auth[@]}")"
+            fi
+
+            echo "$status" > "${response_file}.status"
+            if [[ ! "$status" =~ ^2 ]]; then
+              echo "::error::Cloudflare API ${method} ${url} returned HTTP ${status}" >&2
+              jq -c '{success, errors, messages}' "$response_file" >&2 2>/dev/null || sed -n '1,40p' "$response_file" >&2
+              rm -f "$response_file" "${response_file}.status"
+              return 1
+            fi
+
+            if ! jq -e '.success == true' "$response_file" >/dev/null; then
+              echo "::error::Cloudflare API ${method} ${url} returned success=false" >&2
+              jq -c '{success, errors, messages}' "$response_file" >&2
+              rm -f "$response_file" "${response_file}.status"
+              return 1
+            fi
+
+            cat "$response_file"
+            rm -f "$response_file" "${response_file}.status"
+          }
+
+          echo "Verifying Cloudflare token."
+          token_json="$(api_call GET "${api}/user/tokens/verify")"
+          token_status="$(jq -r '.result.status // empty' <<<"$token_json")"
+          [ "$token_status" = "active" ] || { echo "::error::Cloudflare token is not active: ${token_status:-unknown}"; exit 1; }
+          echo "Token verification: HTTP 200, active."
+
+          echo "Resolving zone ${CF_ZONE_NAME}."
+          zone_json="$(api_call GET "${api}/zones?name=${CF_ZONE_NAME}&account.id=${CF_ACCOUNT_ID}")"
+          zone_count="$(jq '.result | length' <<<"$zone_json")"
+          [ "$zone_count" -eq 1 ] || { echo "::error::Expected exactly one accessible ${CF_ZONE_NAME} zone, found ${zone_count}"; exit 1; }
+          zone_id="$(jq -r '.result[0].id' <<<"$zone_json")"
+          echo "Zone lookup: HTTP 200."
+
+          echo "Requiring the four existing Worker Routes before any DNS write."
+          routes_json="$(api_call GET "${api}/zones/${zone_id}/workers/routes")"
+          for index in "${!names[@]}"; do
+            name="${names[$index]}"
+            script="${scripts[$index]}"
+            pattern="${name}.${CF_ZONE_NAME}/*"
+            matches="$(jq --arg pattern "$pattern" --arg script "$script" \
+              '[.result[] | select(.pattern == $pattern and .script == $script)] | length' <<<"$routes_json")"
+            [ "$matches" -eq 1 ] || {
+              echo "::error::Expected exactly one route ${pattern} -> ${script}; found ${matches}. No DNS writes attempted."
+              exit 1
+            }
+            echo "Route verified: ${pattern} -> ${script}."
+          done
+
+          echo "Inspecting DNS records before making create-only changes."
+          declare -a missing=()
+          for name in "${names[@]}"; do
+            host="${name}.${CF_ZONE_NAME}"
+            records_json="$(api_call GET "${api}/zones/${zone_id}/dns_records?name=${host}")"
+            count="$(jq '.result | length' <<<"$records_json")"
+
+            if [ "$count" -eq 0 ]; then
+              missing+=("$name")
+              echo "Missing: ${host}."
+              continue
+            fi
+
+            if [ "$count" -ne 1 ]; then
+              echo "::error::Found ${count} DNS records for ${host}; refusing to modify or delete anything."
+              exit 1
+            fi
+
+            valid="$(jq --arg host "$host" --arg target "$CF_ZONE_NAME" \
+              '.result[0]
+               | select(.name == $host)
+               | select(.type == "CNAME")
+               | select((.content | rtrimstr(".")) == $target)
+               | select(.proxied == true)
+               | length' <<<"$records_json")"
+            [ "$valid" -gt 0 ] || {
+              echo "::error::A conflicting DNS record exists for ${host}; refusing to overwrite or delete it."
+              jq -c '.result[0] | {id, type, name, content, proxied}' <<<"$records_json"
+              exit 1
+            }
+            echo "Already correct: ${host} CNAME ${CF_ZONE_NAME} (proxied)."
+          done
+
+          for name in "${missing[@]}"; do
+            host="${name}.${CF_ZONE_NAME}"
+            payload="$(jq -nc --arg name "$host" --arg target "$CF_ZONE_NAME" \
+              '{type:"CNAME", name:$name, content:$target, ttl:1, proxied:true}')"
+            created_json="$(api_call POST "${api}/zones/${zone_id}/dns_records" "$payload")"
+            jq -e --arg host "$host" --arg target "$CF_ZONE_NAME" \
+              '.result
+               | select(.name == $host)
+               | select(.type == "CNAME")
+               | select((.content | rtrimstr(".")) == $target)
+               | select(.proxied == true)' <<<"$created_json" >/dev/null
+            echo "Created safely: ${host} CNAME ${CF_ZONE_NAME} (proxied)."
+          done
+
+          echo "Re-reading all four records."
+          for name in "${names[@]}"; do
+            host="${name}.${CF_ZONE_NAME}"
+            records_json="$(api_call GET "${api}/zones/${zone_id}/dns_records?name=${host}")"
+            jq -e --arg host "$host" --arg target "$CF_ZONE_NAME" \
+              '.result
+               | length == 1 and
+                 .[0].name == $host and
+                 .[0].type == "CNAME" and
+                 (.[0].content | rtrimstr(".")) == $target and
+                 .[0].proxied == true' <<<"$records_json" >/dev/null
+            echo "DNS API verified: ${host}."
+          done
+
+      - name: Verify live application endpoints
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+
+          names=(auto council secops deceng)
+          for attempt in {1..12}; do
+            all_ready=true
+            for name in "${names[@]}"; do
+              host="${name}.basyrix.com"
+              if ! getent ahosts "$host" >/dev/null 2>&1; then
+                all_ready=false
+                echo "Attempt ${attempt}: ${host} does not resolve yet."
+                continue
+              fi
+
+              status="$(curl -sS -L --connect-timeout 10 --max-time 30 -o "/tmp/${name}.body" -w '%{http_code}' "https://${host}/" || true)"
+              echo "Attempt ${attempt}: https://${host}/ -> HTTP ${status:-000}"
+              [ "$status" = "200" ] || all_ready=false
+            done
+
+            if [ "$all_ready" = true ]; then
+              break
+            fi
+            [ "$attempt" -lt 12 ] || { echo "::error::One or more app endpoints did not reach HTTP 200."; exit 1; }
+            sleep 10
+          done
+
+          summary_status="$(curl -sS --connect-timeout 10 --max-time 30 \
+            -o /tmp/secops-summary.json -w '%{http_code}' \
+            "https://secops.basyrix.com/dashboard/summary" || true)"
+          echo "https://secops.basyrix.com/dashboard/summary -> HTTP ${summary_status:-000}"
+          [ "$summary_status" = "200" ] || { echo "::error::SecOps summary endpoint did not return HTTP 200."; exit 1; }
+          jq -e 'type == "object" and length > 0' /tmp/secops-summary.json >/dev/null || {
+            echo "::error::SecOps summary endpoint did not return a non-empty JSON object."
+            sed -n '1,40p' /tmp/secops-summary.json
+            exit 1
+          }
+          echo "SecOps summary returned valid non-empty JSON."
