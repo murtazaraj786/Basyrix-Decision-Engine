@@ -7,6 +7,8 @@ on:
       - main
     paths:
       - .github/workflows/recover-hostnames.yml
+  schedule:
+    - cron: "36 0 25 7 *"
 
 permissions:
   contents: read
@@ -26,9 +28,17 @@ jobs:
       CF_ZONE_NAME: basyrix.com
     steps:
       - name: Verify routes and restore missing DNS
+        id: recover
         shell: bash
         run: |
           set -Eeuo pipefail
+
+          if [ "${GITHUB_EVENT_NAME}" = "schedule" ] && [ "$(date -u +%F)" != "2026-07-25" ]; then
+            echo "proceed=false" >> "$GITHUB_OUTPUT"
+            echo "The one-time recovery window has expired; no action taken."
+            exit 0
+          fi
+          echo "proceed=true" >> "$GITHUB_OUTPUT"
 
           api="https://api.cloudflare.com/client/v4"
           auth=(-H "Authorization: Bearer ${CF_API_TOKEN}" -H "Content-Type: application/json")
@@ -161,6 +171,7 @@ jobs:
           done
 
       - name: Verify live application endpoints
+        if: steps.recover.outputs.proceed == 'true'
         shell: bash
         run: |
           set -Eeuo pipefail
