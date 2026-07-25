@@ -2,9 +2,6 @@ name: Deploy Apps
 
 on:
   workflow_dispatch: {}
-  schedule:
-    - cron: '48 1 25 7 *'
-    - cron: '52 1 25 7 *'
   push:
     branches: [main]
     paths:
