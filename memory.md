@@ -48,9 +48,17 @@ Phase 3 tenant-scoped D1 isolation is complete and CI-verified on `main`:
 - `secops/soc-monitor/worker` keeps `indicators` and `feed_sync_state` as shared reference/feed data, but tenant-scopes `dashboard_events`, `workflow_results`, `council_reviews`, and summary counts. Machine ingestion still uses API-key auth and stamps tenant from payload metadata; human dashboard reads use `tenantFilter(auth)`.
 - Fake-D1 test harnesses were updated for the new `tenant_id` columns, guarded `ALTER TABLE` statements, and tenant-aware bind positions. New store/SQL-boundary tests prove tenant A cannot read tenant B for SecOps audit/control evidence, Council main workspaces, Automation workflows, and SecOps portal dashboard data.
 
-Verification: GitHub Actions CI run 157 passed the complete 12-job matrix before PR #8 was merged, including `npm run typecheck` and `npm test` for SecOps API, Council API, Automations API, and the SecOps Portal Worker, plus both frontends and Atlas. CI caught and fixed tenant-main alias handling, the SecOps Portal tenant default, stale Fake-D1 query matching, and outdated frontend navigation expectations. The verified fixes were squash-merged to `main` as `f50a27e03466d011cf3142ac52cf2d05668aa7de`. Remaining production verification is `wrangler deploy --dry-run` for each touched Worker and live two-tenant curl checks after deployment.
+Verification: GitHub Actions CI run 157 passed the complete 12-job matrix before PR #8 was merged, including `npm run typecheck` and `npm test` for SecOps API, Council API, Automations API, and the SecOps Portal Worker, plus both frontends and Atlas. CI caught and fixed tenant-main alias handling, the SecOps Portal tenant default, stale Fake-D1 query matching, and outdated frontend navigation expectations. The verified fixes were squash-merged to `main` as `f50a27e03466d011cf3142ac52cf2d05668aa7de`.
 
-Next auth item is Phase 4: Atlas Worker conversion plus frontend gating. Also update or retire the stale "Immediate next actions" entry below that still mentions enabling `AUTH_REQUIRED`; that flag was retired in Phase 1 and should not be reintroduced.
+Phase 4 frontend gating and Atlas Worker conversion are complete and CI-verified on `main`:
+
+- `frontends/shared/frontend.js` now resolves `/auth/me` through the `AUTH_API` service binding before serving product page shells and checks the shared `canAccess(..., surface, "read")` permission matrix. API routes still pass through to the backend services unchanged so Phase 2 remains the authoritative write/API gate.
+- Auto, Council, SecOps, Decision Engine, and Atlas each declare their required surface. Unauthorized page-shell requests redirect to `app/access-denied.html` with code/surface/redirect context.
+- `frontends/atlas` now wraps the SOC Response Atlas static build in a Cloudflare Worker with an `AUTH_API` binding and `atlas.basyrix.com/*` route; `soc-response-atlas` remains the static Astro source and build output provider.
+- `.github/workflows/ci.yml` now runs `wrangler deploy --dry-run` for all five frontend Workers, building Atlas assets first for the Atlas matrix entry. `.github/workflows/deploy-frontends.yml` now deploys Atlas alongside Auto/Council/SecOps/Decision Engine and triggers when `soc-response-atlas/**` changes.
+- PR #9 passed the expanded 17-job CI matrix before merge, including backend services, app frontends, SOC Response Atlas build/typecheck, and all five frontend Worker dry-runs. It was squash-merged to `main` as `61bf3da5debcd28ee5dc2cac42cc1695d83635d1`.
+
+Remaining auth follow-ups: live role-matrix smoke tests with customer/demo/atlas/soc accounts after frontend deployment, an invite/admin-promotion flow, MFA/passkeys, password reset, email verification, account recovery, and cleanup of any stale "Immediate next actions" text that still mentions the retired `AUTH_REQUIRED` flag.
 
 
 ## MVP 1 operating model
