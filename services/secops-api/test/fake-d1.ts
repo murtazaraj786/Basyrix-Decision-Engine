@@ -7,6 +7,7 @@
  */
 export interface AuditRow {
   audit_id: string;
+  tenant_id: string;
   ts: string;
   workflow_id: string | null;
   policy_id: string | null;
@@ -28,9 +29,10 @@ class FakeStatement {
 
   async run(): Promise<{ success: true }> {
     const sql = this.sql.trim();
-    if (/^CREATE TABLE/i.test(sql)) return { success: true };
+    if (/^(CREATE TABLE|ALTER TABLE)/i.test(sql)) return { success: true };
     if (/^INSERT INTO audit/i.test(sql)) {
-      const [audit_id, ts, workflow_id, policy_id, policy_version, result, log_fields] = this.binds as [
+      const [audit_id, tenant_id, ts, workflow_id, policy_id, policy_version, result, log_fields] = this.binds as [
+        string,
         string,
         string,
         string | null,
@@ -39,7 +41,7 @@ class FakeStatement {
         string,
         string,
       ];
-      this.db.rows.push({ audit_id, ts, workflow_id, policy_id, policy_version, result, log_fields });
+      this.db.rows.push({ audit_id, tenant_id, ts, workflow_id, policy_id, policy_version, result, log_fields });
       return { success: true };
     }
     throw new Error(`FakeD1: unsupported statement for .run(): ${sql}`);
@@ -56,6 +58,9 @@ class FakeStatement {
       if (sql.includes("policy_id = ?")) {
         rows = rows.filter((r) => r.policy_id === this.binds[bindIndex++]);
       }
+      if (sql.includes("tenant_id = ?")) {
+        rows = rows.filter((r) => r.tenant_id === this.binds[bindIndex++]);
+      }
       rows.sort((a, b) => (a.ts < b.ts ? -1 : a.ts > b.ts ? 1 : 0));
       return { results: rows as unknown as T[] };
     }
@@ -66,7 +71,8 @@ class FakeStatement {
     const sql = this.sql.trim();
     if (/^SELECT MAX\(ts\) AS newest FROM audit WHERE policy_id = \?/i.test(sql)) {
       const policyId = this.binds[0];
-      const matching = this.db.rows.filter((r) => r.policy_id === policyId);
+      const tenantId = sql.includes("tenant_id = ?") ? this.binds[1] : null;
+      const matching = this.db.rows.filter((r) => r.policy_id === policyId && (tenantId === null || r.tenant_id === tenantId));
       const newest = matching.reduce<string | null>((max, r) => (!max || r.ts > max ? r.ts : max), null);
       return { newest } as unknown as T;
     }
