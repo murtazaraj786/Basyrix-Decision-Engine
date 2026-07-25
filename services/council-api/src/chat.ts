@@ -56,54 +56,71 @@ async function getMemberReply(env: Env, member: CouncilMember, transcript: strin
 }
 
 const SCHEMA = `CREATE TABLE IF NOT EXISTS chat_threads (
-  thread_id TEXT PRIMARY KEY, ts TEXT NOT NULL, updated_at TEXT NOT NULL, data TEXT NOT NULL)`;
+  thread_id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL DEFAULT 'system', ts TEXT NOT NULL, updated_at TEXT NOT NULL, data TEXT NOT NULL)`;
 
 let schemaReady = false;
 async function ensureSchema(db: D1Database): Promise<void> {
   if (schemaReady) return;
   await db.prepare(SCHEMA).run();
+  try {
+    await db.prepare("ALTER TABLE chat_threads ADD COLUMN tenant_id TEXT NOT NULL DEFAULT 'system'").run();
+  } catch {
+    // Existing D1 tables may already have the column; SQLite has no ADD COLUMN IF NOT EXISTS.
+  }
   schemaReady = true;
 }
 
-async function loadRaw(db: D1Database, threadId: string): Promise<ChatThread | null> {
+async function loadRaw(db: D1Database, threadId: string, tenantId: string | null = "system"): Promise<ChatThread | null> {
   await ensureSchema(db);
-  const row = await db.prepare("SELECT * FROM chat_threads WHERE thread_id = ?").bind(threadId).first<{ data: string }>();
+  const row = tenantId === null
+    ? await db.prepare("SELECT * FROM chat_threads WHERE thread_id = ?").bind(threadId).first<{ data: string }>()
+    : await db.prepare("SELECT * FROM chat_threads WHERE thread_id = ? AND tenant_id = ?").bind(threadId, tenantId).first<{ data: string }>();
   return row ? (JSON.parse(row.data) as ChatThread) : null;
 }
 
-async function persist(db: D1Database, thread: ChatThread): Promise<void> {
+async function persist(db: D1Database, thread: ChatThread, tenantId: string | null = "system"): Promise<void> {
   thread.updated_at = new Date().toISOString();
+  if (tenantId === null) {
+    await db.prepare("UPDATE chat_threads SET data = ?, updated_at = ? WHERE thread_id = ?").bind(JSON.stringify(thread), thread.updated_at, thread.thread_id).run();
+    return;
+  }
   await db
-    .prepare("UPDATE chat_threads SET data = ?, updated_at = ? WHERE thread_id = ?")
-    .bind(JSON.stringify(thread), thread.updated_at, thread.thread_id)
+    .prepare("UPDATE chat_threads SET data = ?, updated_at = ? WHERE thread_id = ? AND tenant_id = ?")
+    .bind(JSON.stringify(thread), thread.updated_at, thread.thread_id, tenantId)
     .run();
 }
 
 /** The one shared chat thread everyone lands in by default -- same well-known-id pattern as the "main" workspace. */
 export const MAIN_CHAT_THREAD_ID = "main";
 
-export async function getOrCreateMainChatThread(db: D1Database): Promise<ChatThread> {
-  const existing = await loadRaw(db, MAIN_CHAT_THREAD_ID);
+export function mainChatThreadId(tenantId: string): string {
+  return `${MAIN_CHAT_THREAD_ID}:${tenantId}`;
+}
+
+export async function getOrCreateMainChatThread(db: D1Database, tenantId = "system"): Promise<ChatThread> {
+  const id = mainChatThreadId(tenantId);
+  const existing = await loadRaw(db, id, tenantId);
   if (existing) return existing;
   await ensureSchema(db);
   const now = new Date().toISOString();
-  const thread: ChatThread = { thread_id: MAIN_CHAT_THREAD_ID, messages: [], created_at: now, updated_at: now };
+  const thread: ChatThread = { thread_id: id, messages: [], created_at: now, updated_at: now };
   await db
-    .prepare("INSERT OR IGNORE INTO chat_threads (thread_id, ts, updated_at, data) VALUES (?, ?, ?, ?)")
-    .bind(thread.thread_id, now, now, JSON.stringify(thread))
+    .prepare("INSERT OR IGNORE INTO chat_threads (thread_id, tenant_id, ts, updated_at, data) VALUES (?, ?, ?, ?, ?)")
+    .bind(thread.thread_id, tenantId, now, now, JSON.stringify(thread))
     .run();
-  return (await loadRaw(db, MAIN_CHAT_THREAD_ID))!;
+  return (await loadRaw(db, id, tenantId))!;
 }
 
 export async function postChatMessage(
   db: D1Database,
   threadId: string,
-  input: { message: string; members: CouncilMember[]; env: Env }
+  input: { message: string; members: CouncilMember[]; env: Env },
+  tenantId: string | null = "system"
 ): Promise<ChatThread> {
   if (!input.message.trim()) throw new ChatError("message must not be empty");
   if (input.members.length === 0) throw new ChatError("chat needs at least 1 member");
 
-  const thread = await loadRaw(db, threadId);
+  const thread = await loadRaw(db, threadId, tenantId);
   if (!thread) throw new ChatError(`no chat thread '${threadId}'`);
 
   const now = new Date().toISOString();
@@ -133,6 +150,6 @@ export async function postChatMessage(
     });
   }
 
-  await persist(db, thread);
+  await persist(db, thread, tenantId);
   return thread;
 }
