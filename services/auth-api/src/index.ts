@@ -1,4 +1,4 @@
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import {
   hashPassword,
   verifyPassword,
@@ -10,6 +10,7 @@ import {
   createUser,
   countUsers,
   getUserByEmail,
+  getUserById,
   getTenantById,
   getTenantSettings,
   listUsers,
@@ -91,14 +92,14 @@ function publicUser(user: {
   };
 }
 
-async function requireAdmin(c: Parameters<typeof app.get>[1] extends (arg: infer C) => unknown ? C : never) {
+async function requireAdmin(c: Context<{ Bindings: Env }>) {
   const auth = await authenticate(c);
   if (auth instanceof Response) return auth;
   if (auth.kind !== "session" || !auth.roles.includes("admin")) return c.json({ detail: "admin access required" }, 403);
   return auth;
 }
 
-async function requireSettingsManager(c: Parameters<typeof app.get>[1] extends (arg: infer C) => unknown ? C : never) {
+async function requireSettingsManager(c: Context<{ Bindings: Env }>) {
   const auth = await authenticate(c);
   if (auth instanceof Response) return auth;
   if (auth.kind !== "session") return c.json({ detail: "sign in to manage settings" }, 403);
@@ -307,9 +308,7 @@ app.get("/profile", async (c) => {
   if (auth instanceof Response) return auth;
   if (auth.kind !== "session") return c.json({ detail: "sign in to view profile" }, 403);
 
-  // auth.subject is the user id; use the store lookup through listUsers to avoid exposing password_hash.
-  const users = await listUsers(c.env.AUTH_DB);
-  const current = users.find((candidate) => candidate.id === auth.subject);
+  const current = await getUserById(c.env.AUTH_DB, auth.subject);
   if (!current) return c.json({ detail: "profile not found" }, 404);
   const tenant = await getTenantById(c.env.AUTH_DB, current.tenant_id);
   return c.json({ user: publicUser(current), tenant });
