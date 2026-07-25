@@ -28,6 +28,22 @@ Detailed MVP scope, launch gates, and TODO:
 - `prompts/claude-code-mvp1.md`
 - `prompts/codex-mvp1.md`
 
+## Auth and authorization status
+
+Phase 1 of the custom auth hardening is complete on `main`: anonymous callers now resolve to `kind: "guest"` with `roles: ["guest"]` instead of the old fail-open admin/dev identity, `AUTH_REQUIRED` has been retired, `services/shared/auth/permissions.ts` is the single role/surface matrix, signup supports only `customer`, `demo`, `atlas`, and `soc` self-service roles, and the first-user bootstrap remains the only normal-signup path to `admin`.
+
+Phase 2 route-level role enforcement is now committed across the four backend services in scope:
+
+- `services/secops-api/src/index.ts`: every route except `/health` authenticates and calls `requireSurfaceAccess(..., "secops", ...)`; `POST /decisions` and `POST /runs` require write, other SecOps API routes require read.
+- `services/council-api/src/index.ts`: every route except `/health` is behind the Council surface guard; GET routes require read, mutating routes require write.
+- `services/automations-api/src/index.ts`: every route except `/health` is behind the Automation surface guard; GET routes require read, mutating routes require write.
+- `secops/soc-monitor/worker/src/index.ts`: human-facing SecOps portal routes are behind the SecOps surface guard; `/ingest/torq/*` and `/ingest/misp/indicator` keep their existing machine-to-machine API-key checks. The indicator council-review route forwards the caller's cookie/authorization/x-api-key headers to Council API so Council's new guard sees the same caller.
+
+Current limitation: this Work Mode shell did not have a cloneable private GitHub credential, so these changes were made through the GitHub connector and have not been locally test-run or dry-run bundled here. Run `npm test` and `wrangler deploy --dry-run` in each touched service before production deployment.
+
+Next high-risk auth item is Phase 3: real per-tenant SQL isolation. The known leaks remain until that lands: SecOps API audit is still filtered after reading rows, `controlStatus` is not tenant-filtered, Council's `main` workspace/chat singleton still needs per-tenant keys, and tenant-scoped D1 tables still need real `tenant_id` columns and guarded `WHERE tenant_id = ?` queries.
+
+
 ## MVP 1 operating model
 
 ```text
