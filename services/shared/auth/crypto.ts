@@ -57,7 +57,7 @@ function base64url(input: ArrayBuffer | Uint8Array | string): string {
   return btoa(str).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
-function base64urlDecode(input: string): Uint8Array {
+export function base64urlDecode(input: string): Uint8Array {
   const padded = input.replace(/-/g, "+").replace(/_/g, "/").padEnd(input.length + ((4 - (input.length % 4)) % 4), "=");
   const str = atob(padded);
   const bytes = new Uint8Array(str.length);

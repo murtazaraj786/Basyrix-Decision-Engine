@@ -16,6 +16,7 @@ import {
   revokeApiKey,
   authenticate,
   AuthStoreError,
+  verifyAccessJwt,
 } from "../../shared/auth";
 import type { Env } from "./env";
 
@@ -110,6 +111,61 @@ app.post("/login", async (c) => {
 
   c.header("Set-Cookie", setSessionCookie(token, SESSION_TTL_SECONDS));
   return c.json({ user: { id: user.id, email: user.email, tenant_id: user.tenant_id, roles: user.roles } });
+});
+
+// Sentinel password_hash for Access-provisioned accounts: doesn't match verifyPassword()'s
+// "pbkdf2:<iterations>:<salt>:<hash>" format, so it can never verify true -- these accounts can
+// only ever authenticate via Cloudflare Access, never a password, since one was never set.
+const ACCESS_ONLY_PASSWORD_HASH = "access-only:no-password-set";
+
+// Meant to sit behind a Cloudflare Access application (One-Time-PIN policy, admin email only --
+// see the Access setup docs) so this route only ever gets hit once Access has already verified
+// the caller's email. Re-verifies the Cf-Access-Jwt-Assertion header itself rather than trusting
+// it blindly, then looks up (or bootstraps, first time) the matching user and issues a normal app
+// session -- same session/cookie machinery as password login, just a different way of proving who
+// you are. No password is ever set or needed for an Access-provisioned account.
+app.get("/access-login", async (c) => {
+  const token = c.req.header("cf-access-jwt-assertion");
+  if (!token) return c.json({ detail: "no Cloudflare Access identity presented" }, 401);
+
+  const teamDomain = c.env.ACCESS_TEAM_DOMAIN;
+  const aud = c.env.ACCESS_AUD;
+  if (!teamDomain || !aud) {
+    return c.json({ detail: "server is not configured for Cloudflare Access (missing ACCESS_TEAM_DOMAIN/ACCESS_AUD)" }, 500);
+  }
+  if (!c.env.JWT_SIGNING_SECRET) return c.json({ detail: "server is not configured for auth (missing JWT_SIGNING_SECRET)" }, 500);
+
+  const identity = await verifyAccessJwt(token, teamDomain, aud);
+  if (!identity) return c.json({ detail: "invalid Cloudflare Access identity" }, 401);
+
+  let user = await getUserByEmail(c.env.AUTH_DB, identity.email);
+  if (!user) {
+    const tenant = await createTenant(c.env.AUTH_DB, `${identity.email}'s workspace`);
+    user = await createUser(c.env.AUTH_DB, {
+      tenant_id: tenant.id,
+      email: identity.email,
+      password_hash: ACCESS_ONLY_PASSWORD_HASH,
+      roles: ["admin"],
+    });
+  }
+
+  const session = await createSession(c.env.AUTH_DB, {
+    user_id: user.id,
+    tenant_id: user.tenant_id,
+    roles: user.roles,
+    ttlSeconds: SESSION_TTL_SECONDS,
+  });
+  const sessionToken = await signSession(
+    { sub: user.id, tenant_id: user.tenant_id, roles: user.roles, sid: session.id, exp: Math.floor(Date.now() / 1000) + SESSION_TTL_SECONDS },
+    c.env.JWT_SIGNING_SECRET
+  );
+  c.header("Set-Cookie", setSessionCookie(sessionToken, SESSION_TTL_SECONDS));
+
+  // Only ever redirect to a path on the same site -- a leading "/" but not "//" (which browsers
+  // treat as protocol-relative, i.e. an open redirect to any host).
+  const requested = c.req.query("redirect");
+  const target = requested && requested.startsWith("/") && !requested.startsWith("//") ? requested : "/";
+  return c.redirect(target, 302);
 });
 
 app.post("/logout", async (c) => {

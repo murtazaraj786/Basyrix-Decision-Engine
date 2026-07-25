@@ -1,7 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import app from "../src/index";
 import { FakeD1 } from "./fake-d1";
 import type { Env } from "../src/env";
+import { TEST_AUD, TEST_JWKS, TEST_TEAM_DOMAIN, VALID_ACCESS_JWT } from "./access-fixtures";
 
 const SECRET = "test-signing-secret";
 const TEST_ENV = (db: FakeD1, overrides: Partial<Env> = {}): Env =>
@@ -277,5 +278,103 @@ describe("API key management", () => {
       TEST_ENV(db)
     );
     expect(res.status).toBe(403);
+  });
+});
+
+describe("GET /access-login", () => {
+  const ACCESS_ENV = (db: FakeD1, overrides: Partial<Env> = {}): Env =>
+    TEST_ENV(db, { ACCESS_TEAM_DOMAIN: TEST_TEAM_DOMAIN, ACCESS_AUD: TEST_AUD, ...overrides } as Partial<Env>);
+
+  function mockJwksFetch() {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = typeof input === "string" ? input : input.toString();
+        if (url === `https://${TEST_TEAM_DOMAIN}/cdn-cgi/access/certs`) {
+          return new Response(JSON.stringify(TEST_JWKS), { status: 200, headers: { "content-type": "application/json" } });
+        }
+        throw new Error(`unexpected fetch in test: ${url}`);
+      })
+    );
+  }
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("401s with no Cf-Access-Jwt-Assertion header", async () => {
+    const res = await app.request("/auth/access-login", {}, ACCESS_ENV(new FakeD1()));
+    expect(res.status).toBe(401);
+  });
+
+  it("500s clearly if ACCESS_TEAM_DOMAIN/ACCESS_AUD aren't configured", async () => {
+    const res = await app.request(
+      "/auth/access-login",
+      { headers: { "cf-access-jwt-assertion": VALID_ACCESS_JWT } },
+      TEST_ENV(new FakeD1())
+    );
+    expect(res.status).toBe(500);
+  });
+
+  it("401s a JWT with the wrong audience rather than trusting it", async () => {
+    mockJwksFetch();
+    const res = await app.request(
+      "/auth/access-login",
+      { headers: { "cf-access-jwt-assertion": VALID_ACCESS_JWT } },
+      ACCESS_ENV(new FakeD1(), { ACCESS_AUD: "some-other-app" } as Partial<Env>)
+    );
+    expect(res.status).toBe(401);
+  });
+
+  it("bootstraps a new admin account (no password) from a first-time Access identity and issues a session", async () => {
+    mockJwksFetch();
+    const db = new FakeD1();
+    const res = await app.request("/auth/access-login", { headers: { "cf-access-jwt-assertion": VALID_ACCESS_JWT } }, ACCESS_ENV(db));
+    expect(res.status).toBe(302);
+    expect(res.headers.get("location")).toBe("/");
+    const cookie = sessionCookieFrom(res);
+
+    const meRes = await app.request("/auth/me", { headers: { cookie } }, ACCESS_ENV(db));
+    expect(meRes.status).toBe(200);
+    const me = await meRes.json();
+    expect(me.kind).toBe("session");
+    expect(me.roles).toEqual(["admin"]);
+  });
+
+  it("reuses the same account on a second Access login instead of creating a duplicate tenant", async () => {
+    mockJwksFetch();
+    const db = new FakeD1();
+    const first = await app.request("/auth/access-login", { headers: { "cf-access-jwt-assertion": VALID_ACCESS_JWT } }, ACCESS_ENV(db));
+    const firstMe = await app.request("/auth/me", { headers: { cookie: sessionCookieFrom(first) } }, ACCESS_ENV(db));
+    const firstIdentity = await firstMe.json();
+
+    const second = await app.request("/auth/access-login", { headers: { "cf-access-jwt-assertion": VALID_ACCESS_JWT } }, ACCESS_ENV(db));
+    const secondMe = await app.request("/auth/me", { headers: { cookie: sessionCookieFrom(second) } }, ACCESS_ENV(db));
+    const secondIdentity = await secondMe.json();
+
+    expect(secondIdentity.subject).toBe(firstIdentity.subject);
+    expect(secondIdentity.tenant_id).toBe(firstIdentity.tenant_id);
+  });
+
+  it("rejects redirect targets that aren't a same-site path (open-redirect guard)", async () => {
+    mockJwksFetch();
+    const res = await app.request(
+      "/auth/access-login?redirect=//evil.example.com",
+      { headers: { "cf-access-jwt-assertion": VALID_ACCESS_JWT } },
+      ACCESS_ENV(new FakeD1())
+    );
+    expect(res.status).toBe(302);
+    expect(res.headers.get("location")).toBe("/");
+  });
+
+  it("honors a valid same-site redirect target", async () => {
+    mockJwksFetch();
+    const res = await app.request(
+      "/auth/access-login?redirect=/monitor",
+      { headers: { "cf-access-jwt-assertion": VALID_ACCESS_JWT } },
+      ACCESS_ENV(new FakeD1())
+    );
+    expect(res.status).toBe(302);
+    expect(res.headers.get("location")).toBe("/monitor");
   });
 });
