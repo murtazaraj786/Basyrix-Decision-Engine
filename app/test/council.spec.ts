@@ -57,15 +57,11 @@ test.describe("council.html — Basyrix Council designer", () => {
     await expect(banner).toContainText(/Deliberation failed/i, { timeout: 5000 });
   });
 
-  test("provider settings modal saves keys to localStorage only", async ({ page }) => {
+  test("provider settings opens the unified Profile provider-key tab", async ({ page }) => {
     await page.goto("/council.html");
-    await page.locator("#settings-btn").click();
-    await expect(page.locator("#settings-veil")).toHaveClass(/show/);
-    await page.locator("#key-anthropic").fill("sk-ant-test-key");
-    await page.locator("#settings-save").click();
-    await expect(page.locator("#settings-veil")).not.toHaveClass(/show/);
-    const stored = await page.evaluate(() => localStorage.getItem("basyrix_key_anthropic"));
-    expect(stored).toBe("sk-ant-test-key");
+    const providers = page.locator("#settings-btn");
+    await expect(providers).toHaveAttribute("href", "/settings#providers");
+    await expect(providers).toContainText("Providers");
   });
 
   test("Chat tab switches panes and attempts to send without a backend", async ({ page }) => {
