@@ -262,7 +262,8 @@ export async function recordFailedLoginAttempt(
   const now = new Date();
   const updated_at = now.toISOString();
   const existing = await db.prepare("SELECT * FROM login_attempts WHERE email = ?").bind(input.email).first<LoginAttemptRow>();
-  const failed_count = (existing?.failed_count ?? 0) + 1;
+  const previousCount = existing?.locked_until && Date.parse(existing.locked_until) <= now.getTime() ? 0 : existing?.failed_count ?? 0;
+  const failed_count = previousCount + 1;
   const locked_until = failed_count >= input.maxAttempts ? new Date(now.getTime() + input.lockoutSeconds * 1000).toISOString() : null;
 
   if (existing) {
@@ -310,7 +311,7 @@ export async function createPasswordResetToken(
 
 export async function resetPasswordWithToken(
   db: D1Database,
-  input: { token_hash: string; password_hash: string }
+  input: { token_hash: string; passwordHash: () => Promise<string> }
 ): Promise<User | null> {
   await ensureSchema(db);
   const now = new Date().toISOString();
@@ -320,10 +321,11 @@ export async function resetPasswordWithToken(
   const user = await getUserById(db, token.user_id);
   if (!user || user.status !== "active") return null;
 
-  await db.prepare("UPDATE users SET password_hash = ? WHERE id = ?").bind(input.password_hash, user.id).run();
+  const password_hash = await input.passwordHash();
+  await db.prepare("UPDATE users SET password_hash = ? WHERE id = ?").bind(password_hash, user.id).run();
   await db.prepare("UPDATE password_reset_tokens SET used_at = ? WHERE id = ?").bind(now, token.id).run();
   await db.prepare("UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL").bind(now, user.id).run();
-  return { ...user, password_hash: input.password_hash };
+  return { ...user, password_hash };
 }
 
 export async function createSession(db: D1Database, input: { user_id: string; tenant_id: string; roles: string[]; ttlSeconds: number }): Promise<Session> {
