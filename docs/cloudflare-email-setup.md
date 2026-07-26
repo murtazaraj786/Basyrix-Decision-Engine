@@ -1,12 +1,10 @@
 # Setting up Cloudflare Email Service
 
-Like `docs/cloudflare-access-setup.md`, this is a one-time manual setup in the Cloudflare dashboard
-— there's no API/CI path for onboarding a sending domain, so it has to be done by hand.
-
 The code side (`services/auth-api/src/mailer.ts`, `src/inbox.ts`, the `email()` handler, the
-`[[send_email]]` binding in `wrangler.toml`) is already deployed and works without any of this —
-it just silently can't deliver outbound mail, and won't receive inbound mail, until you do the
-steps below.
+`[[send_email]]` binding in `wrangler.toml`) is deployed and live. This doc covers the two
+separate onboarding steps Cloudflare requires before it actually delivers mail — Email Sending
+(outbound) and Email Routing (inbound) are onboarded independently, per domain, even though
+they're both part of "Cloudflare Email Service."
 
 ## Why not just send email from a Worker directly
 
@@ -24,53 +22,58 @@ reputation, and you call it via `env.EMAIL.send()` from a Worker. That's what `m
 ## Cost
 
 This account is on **Workers Paid** ($5/month), which includes 3,000 outbound emails/month, then
-$0.35/1,000 after that — outbound to *any* recipient works once the domain is onboarded below, not
-just verified addresses. Inbound (Email Routing) is free and unlimited on every plan regardless.
+$0.35/1,000 after that — outbound to *any* recipient works once the sending domain is onboarded
+(step 1 below), not just verified addresses. Inbound (Email Routing) is free and unlimited on
+every plan regardless.
 
-For reference, the Workers Free-plan behavior this account previously had: outbound to arbitrary
-recipients isn't available at all — only to individually verified destination addresses on the
-account, free and unlimited. Useful to know if this ever runs on a Free-plan account again.
+## 1. Outbound: onboard the sending domain — still manual, not yet done
 
-## 1. Onboard the sending domain (outbound)
+**Status: not done.** Password reset (`POST /auth/password-reset/request`) will keep silently
+no-op'ing delivery (logged, not surfaced — see `mailer.ts`) until this step happens.
 
-1. Cloudflare dashboard → **Compute & AI → Email Service** (or **Email Routing**, same product).
-2. **Onboard Domain** → select `basyrix.com`.
-3. Cloudflare shows SPF and DKIM DNS records to add. Since `basyrix.com` is already on Cloudflare
-   DNS, add them there — propagation is usually 5–15 minutes.
-4. Wait for the domain to show as verified in the dashboard before testing sends. Once verified,
-   `env.EMAIL.send()` can deliver to any recipient, not just verified destination addresses.
+1. Cloudflare dashboard → **Compute & AI → Email Service → Email Sending**.
+2. **Onboard Domain** → select `basyrix.com`. Cloudflare adds its own MX/SPF/DKIM/DMARC records to
+   a `cf-bounce.basyrix.com` subdomain automatically — no manual DNS entry needed.
+3. Wait for the domain to show verified (usually 5–15 minutes). Once verified, `env.EMAIL.send()`
+   delivers to any recipient.
 
-## 2. (Optional) Verify a destination address for testing
+No confirmed API/CI path for *this specific* onboarding step (unlike Email Routing below, which
+does have one) — has to be the dashboard button.
 
-Only needed if you want to test sends *before* domain onboarding finishes, or on a Free-plan
-account. **Email Service → Email Routing → Destination Addresses** → add an address → confirm the
-verification email. Not required on this account once step 1 is done.
+## 2. Inbound: Email Routing — done
 
-## 3. Add the inbound routing rule (free, unlimited, any plan)
+**Status: done**, both parts:
 
-To make `support@basyrix.com` (or any address) land in the `email()` handler already deployed in
-`auth-api`:
+- Email Routing enabled on `basyrix.com` via the dashboard (**Email Service → Email Routing →
+  Enable**) — auto-provisioned the MX/SPF/DKIM records for routing, separate from the outbound
+  ones in step 1.
+- A routing rule sending `support@basyrix.com` into the `auth-api` Worker's `email()` handler was
+  created via `.github/workflows/setup-email-routing.yml` (`workflow_dispatch`, re-runnable with a
+  different `local_part`/`worker_name` for additional addresses).
 
-1. **Email Service → Email Routing → Routing Rules → Create address**.
-2. Address: whatever you want to receive, e.g. `support@basyrix.com`.
-3. Action: **Send to a Worker** → select `auth-api`.
-4. Save. Mail sent to that address now shows up as a row in the `inbound_email` table — view it via
-   `GET https://auth.basyrix.com/auth/inbound-email` (admin session required).
+**Permission gotcha, worth knowing if this needs touching again**: the Cloudflare API token
+permission named **"Email Routing Rules"** (Zone-level) governs the `/email/routing/rules`
+sub-resource — creating/listing rules — but does **not** cover the top-level
+`/zones/{id}/email/routing` enable/settings endpoint, which 403'd repeatedly even with a
+freshly-rolled token that had that permission and the right zone scope. Root-caused by testing the
+two endpoints in isolation, not assumed. The workflow only calls the `/rules` endpoint now; enable
+stays a one-time dashboard action.
 
-Nothing is auto-forwarded or auto-replied to yet — see `services/auth-api/src/inbox.ts` for why
-that's deliberately out of scope for now (metadata-only log, no MIME body parsing, no concrete
-consumer for the body yet).
+Mail sent to `support@basyrix.com` lands in the `inbound_email` table (metadata only — see
+`services/auth-api/src/inbox.ts` for why body parsing is deliberately out of scope). View it via
+`GET https://auth.basyrix.com/auth/inbound-email` (admin session required).
 
-## 4. Try it
+## Try it
 
 ```bash
-# Outbound: trigger a real password reset for any email address
+# Outbound -- only works once step 1 above is done:
 curl -X POST https://auth.basyrix.com/auth/password-reset/request \
   -H "Content-Type: application/json" \
   -d '{"email":"m.rajulawalla@gmail.com"}'
 # Check the inbox for a "Reset your Basyrix password" email with a working link.
 
-# Inbound: send any email to whatever address you routed in step 3, then:
+# Inbound -- already works:
+# Send any email to support@basyrix.com, then:
 curl https://auth.basyrix.com/auth/inbound-email \
   -H "Cookie: session=<your admin session cookie>"
 ```
