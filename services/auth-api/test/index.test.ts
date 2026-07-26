@@ -260,6 +260,147 @@ describe("POST /login", () => {
     expect(res.status).toBe(401);
     expect((await res.json()).detail).toBe("invalid email or password");
   });
+
+  it("locks an email bucket on the fifth failed login attempt", async () => {
+    const db = new FakeD1();
+    await signup(db, "locked@example.com", "correct horse battery");
+
+    for (let i = 0; i < 4; i++) {
+      const res = await app.request(
+        "/auth/login",
+        { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "locked@example.com", password: "wrong password" }) },
+        TEST_ENV(db)
+      );
+      expect(res.status).toBe(401);
+      expect((await res.json()).attempts_remaining).toBe(4 - i);
+    }
+
+    const locked = await app.request(
+      "/auth/login",
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "locked@example.com", password: "wrong password" }) },
+      TEST_ENV(db)
+    );
+    expect(locked.status).toBe(429);
+    expect(locked.headers.get("retry-after")).toBeTruthy();
+
+    const stillLocked = await app.request(
+      "/auth/login",
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "locked@example.com", password: "correct horse battery" }) },
+      TEST_ENV(db)
+    );
+    expect(stillLocked.status).toBe(429);
+  });
+
+  it("clears failed-login state after a successful login", async () => {
+    const db = new FakeD1();
+    await signup(db, "clear-lock@example.com", "correct horse battery");
+
+    const bad = await app.request(
+      "/auth/login",
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "clear-lock@example.com", password: "wrong password" }) },
+      TEST_ENV(db)
+    );
+    expect(bad.status).toBe(401);
+    expect(db.loginAttempts).toHaveLength(1);
+
+    const good = await app.request(
+      "/auth/login",
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "clear-lock@example.com", password: "correct horse battery" }) },
+      TEST_ENV(db)
+    );
+    expect(good.status).toBe(200);
+    expect(db.loginAttempts).toHaveLength(0);
+  });
+});
+
+describe("Password reset", () => {
+  it("issues a reset token only through the debug test flag and does not enumerate unknown emails", async () => {
+    const db = new FakeD1();
+    await signup(db, "reset@example.com", "correct horse battery");
+
+    const known = await app.request(
+      "/auth/password-reset/request",
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "reset@example.com" }) },
+      TEST_ENV(db, { DEBUG_RETURN_PASSWORD_RESET_TOKEN: "true" })
+    );
+    expect(known.status).toBe(202);
+    expect((await known.json()).reset_token).toMatch(/^bxr_/);
+
+    const unknown = await app.request(
+      "/auth/password-reset/request",
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "unknown-reset@example.com" }) },
+      TEST_ENV(db, { DEBUG_RETURN_PASSWORD_RESET_TOKEN: "true" })
+    );
+    expect(unknown.status).toBe(202);
+    expect((await unknown.json()).reset_token).toBeUndefined();
+  });
+
+  it("resets the password, revokes old sessions, clears failed attempts, and rejects token reuse", async () => {
+    const db = new FakeD1();
+    const { cookie } = await signup(db, "change-password@example.com", "correct horse battery");
+
+    await app.request(
+      "/auth/login",
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "change-password@example.com", password: "wrong password" }) },
+      TEST_ENV(db)
+    );
+    expect(db.loginAttempts).toHaveLength(1);
+
+    const request = await app.request(
+      "/auth/password-reset/request",
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "change-password@example.com" }) },
+      TEST_ENV(db, { DEBUG_RETURN_PASSWORD_RESET_TOKEN: "true" })
+    );
+    const { reset_token } = await request.json();
+
+    const confirm = await app.request(
+      "/auth/password-reset/confirm",
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: reset_token, password: "new correct password" }) },
+      TEST_ENV(db)
+    );
+    expect(confirm.status).toBe(200);
+    expect((await confirm.json()).reset).toBe(true);
+    expect(db.loginAttempts).toHaveLength(0);
+
+    const oldSession = await app.request("/auth/me", { headers: { cookie } }, TEST_ENV(db));
+    expect(oldSession.status).toBe(401);
+
+    const oldPassword = await app.request(
+      "/auth/login",
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "change-password@example.com", password: "correct horse battery" }) },
+      TEST_ENV(db)
+    );
+    expect(oldPassword.status).toBe(401);
+
+    const newPassword = await app.request(
+      "/auth/login",
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "change-password@example.com", password: "new correct password" }) },
+      TEST_ENV(db)
+    );
+    expect(newPassword.status).toBe(200);
+    expect(sessionCookieFrom(newPassword)).toMatch(/^session=/);
+
+    const reused = await app.request(
+      "/auth/password-reset/confirm",
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: reset_token, password: "another password" }) },
+      TEST_ENV(db)
+    );
+    expect(reused.status).toBe(400);
+  });
+
+  it("does not issue reset tokens for pending accounts", async () => {
+    const db = new FakeD1();
+    await signup(db, "admin-reset@example.com", "correct horse battery");
+    await signup(db, "pending-reset@example.com", "correct horse battery", "soc");
+
+    const res = await app.request(
+      "/auth/password-reset/request",
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "pending-reset@example.com" }) },
+      TEST_ENV(db, { DEBUG_RETURN_PASSWORD_RESET_TOKEN: "true" })
+    );
+    expect(res.status).toBe(202);
+    expect((await res.json()).reset_token).toBeUndefined();
+  });
 });
 
 describe("GET /me", () => {
