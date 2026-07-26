@@ -1,0 +1,68 @@
+name: Setup Email Routing
+
+# Manual, re-runnable. Enables Cloudflare Email Routing on the basyrix.com zone (which
+# auto-provisions the MX/SPF/DKIM DNS records -- no manual DNS entry needed) and creates a
+# routing rule sending mail at <local_part>@basyrix.com into the auth-api Worker's email()
+# handler (see services/auth-api/src/index.ts, services/auth-api/src/inbox.ts). Complements
+# docs/cloudflare-email-setup.md, whose inbound section this replaces the manual dashboard steps
+# for. Outbound (Email Sending) domain onboarding is not attempted here -- unlike Email Routing,
+# no public REST endpoint for that specific onboarding step was confirmed at the time this was
+# written, so that half still goes through the dashboard per the docs.
+on:
+  workflow_dispatch:
+    inputs:
+      local_part:
+        description: 'Mailbox local part to route (before the @), e.g. "support" for support@basyrix.com'
+        required: false
+        default: 'support'
+      worker_name:
+        description: 'Worker to send matching mail to'
+        required: false
+        default: 'auth-api'
+
+jobs:
+  setup:
+    name: Enable Email Routing and create routing rule
+    runs-on: ubuntu-latest
+    env:
+      CF_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      ZONE_ID: 12fdd5e9a8d0fbd2871e47570ce2c705
+      LOCAL_PART: ${{ github.event.inputs.local_part }}
+      WORKER_NAME: ${{ github.event.inputs.worker_name }}
+    steps:
+      - name: Enable Email Routing on the zone
+        run: |
+          echo "Enabling Email Routing on basyrix.com (auto-provisions MX/SPF/DKIM records)..."
+          curl --fail-with-body --silent --show-error \
+            --request POST \
+            --header "Authorization: Bearer ${CF_API_TOKEN}" \
+            --header "content-type: application/json" \
+            "https://api.cloudflare.com/client/v4/zones/${ZONE_ID}/email/routing/enable" | tee enable_response.json
+          echo
+          echo "--- current routing status ---"
+          curl --fail-with-body --silent --show-error \
+            --header "Authorization: Bearer ${CF_API_TOKEN}" \
+            "https://api.cloudflare.com/client/v4/zones/${ZONE_ID}/email/routing"
+
+      - name: Create routing rule -> Worker
+        run: |
+          echo "Routing ${LOCAL_PART}@basyrix.com to Worker '${WORKER_NAME}'..."
+          curl --fail-with-body --silent --show-error \
+            --request POST \
+            --header "Authorization: Bearer ${CF_API_TOKEN}" \
+            --header "content-type: application/json" \
+            --data "{
+              \"matchers\": [{\"type\": \"literal\", \"field\": \"to\", \"value\": \"${LOCAL_PART}@basyrix.com\"}],
+              \"actions\": [{\"type\": \"worker\", \"value\": [\"${WORKER_NAME}\"]}],
+              \"enabled\": true,
+              \"name\": \"Route ${LOCAL_PART}@basyrix.com to ${WORKER_NAME}\"
+            }" \
+            "https://api.cloudflare.com/client/v4/zones/${ZONE_ID}/email/routing/rules"
+
+      - name: Done
+        run: |
+          echo "If both calls above returned \"success\": true, mail to ${LOCAL_PART}@basyrix.com"
+          echo "now lands in the auth-api email() handler -- view it via:"
+          echo "  GET https://auth.basyrix.com/auth/inbound-email  (admin session required)"
+          echo
+          echo "DNS propagation for the new MX/SPF/DKIM records can take 5-15 minutes."
