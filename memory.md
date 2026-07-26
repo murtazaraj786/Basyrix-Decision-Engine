@@ -71,7 +71,16 @@ Phase 5 account approval and unified profile/settings is complete on `main` and 
 - A shared frontend `/settings` / `/profile` route is served from `frontends/shared/frontend.js` across Auto, Council, SecOps, Decision Engine, and Atlas. It centralises account approvals, customer profile JSON, environments, Torq/automation tool config, and Council BYOK/model config behind one profile/settings wheel.
 - Live smoke after deployment: a new disposable `soc` signup returned HTTP 202 with no `Set-Cookie`, `roles: ["pending"]`, `status: "pending"`, and `requested_role: "soc"`; login for that account returned HTTP 403 `account pending admin approval`. Unauthenticated `/settings` redirects to `access-denied.html?code=401&surface=profile`.
 
-Remaining auth follow-ups: invite/email verification, MFA/passkeys, password reset, account recovery, richer customer settings validation, secret masking/rotation UX for BYOK/provider keys, and broader live regression coverage for approved customer/admin settings changes.
+Phase 6 password reset and login attempt limiting is in progress on branch `codex/password-reset-rate-limit`:
+
+- Uses the existing `AUTH_DB` D1 database only; it adds tables inside the current auth DB and does not create another Cloudflare D1 database.
+- Adds login-attempt tracking keyed by normalized email with a hard maximum of five failed credential attempts before a 15-minute `429` lockout. Successful login clears the attempt bucket.
+- Adds hashed one-time password reset tokens with 30-minute expiry, single-use semantics, invalidation of earlier outstanding reset tokens for the user, and revocation of existing sessions after a successful password reset.
+- Adds API endpoints `/auth/password-reset/request` and `/auth/password-reset/confirm`. Reset requests return a generic 202 to avoid account enumeration; plaintext reset tokens are only returned when `DEBUG_RETURN_PASSWORD_RESET_TOKEN=true` for tests/staging until email delivery is wired.
+- Adds reset UI in `app/login.html`.
+- Pending/disabled accounts are not resettable, preserving the Phase 5 admin-approval gate.
+
+Remaining auth follow-ups: invite/email verification, MFA/passkeys, account recovery, production email delivery for password reset links, richer customer settings validation, secret masking/rotation UX for BYOK/provider keys, and broader live regression coverage for approved customer/admin settings changes.
 
 
 ## MVP 1 operating model

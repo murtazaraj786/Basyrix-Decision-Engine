@@ -55,6 +55,7 @@ input:focus{border-color:var(--cyan)}
   <div class="tabs">
     <button class="tab on" id="tab-login" onclick="switchTab('login')">Log in</button>
     <button class="tab" id="tab-signup" onclick="switchTab('signup')">Sign up</button>
+    <button class="tab" id="tab-reset" onclick="switchTab('reset')">Reset</button>
   </div>
 
   <div class="banner" id="banner"></div>
@@ -69,6 +70,23 @@ input:focus{border-color:var(--cyan)}
       <input type="password" id="login-password" autocomplete="current-password" required>
     </div>
     <button class="btn" id="login-submit" type="submit">Log in</button>
+  </form>
+
+  <form id="form-reset" class="hidden">
+    <div>
+      <label for="reset-email">Email</label>
+      <input type="email" id="reset-email" autocomplete="email">
+    </div>
+    <button class="btn" id="reset-request-submit" type="button">Send reset instructions</button>
+    <div>
+      <label for="reset-token">Reset token</label>
+      <input type="text" id="reset-token" autocomplete="one-time-code" placeholder="bxr_...">
+    </div>
+    <div>
+      <label for="reset-password">New password</label>
+      <input type="password" id="reset-password" autocomplete="new-password" minlength="8">
+    </div>
+    <button class="btn" id="reset-confirm-submit" type="button">Set new password</button>
   </form>
 
   <form id="form-signup" class="hidden">
@@ -113,14 +131,20 @@ function clearBanner() {
 function switchTab(mode) {
   clearBanner();
   const isLogin = mode === "login";
+  const isSignup = mode === "signup";
+  const isReset = mode === "reset";
   document.getElementById("form-login").classList.toggle("hidden", !isLogin);
-  document.getElementById("form-signup").classList.toggle("hidden", isLogin);
+  document.getElementById("form-signup").classList.toggle("hidden", !isSignup);
+  document.getElementById("form-reset").classList.toggle("hidden", !isReset);
   document.getElementById("tab-login").classList.toggle("on", isLogin);
-  document.getElementById("tab-signup").classList.toggle("on", !isLogin);
-  document.getElementById("heading").textContent = isLogin ? "Welcome back" : "Request access";
+  document.getElementById("tab-signup").classList.toggle("on", isSignup);
+  document.getElementById("tab-reset").classList.toggle("on", isReset);
+  document.getElementById("heading").textContent = isLogin ? "Welcome back" : isSignup ? "Request access" : "Reset password";
   document.getElementById("subheading").textContent = isLogin
     ? "Sign in to Hyper-Automation, Council, SecOps, and the Decision Engine."
-    : "New accounts are queued for admin approval before access is granted.";
+    : isSignup
+      ? "New accounts are queued for admin approval before access is granted."
+      : "Request a reset, then use the token from your reset message to set a new password.";
 }
 
 function afterAuth() {
@@ -149,6 +173,53 @@ document.getElementById("form-login").addEventListener("submit", async (e) => {
     afterAuth();
   } catch (err) {
     banner(err.message, "error");
+    btn.disabled = false;
+  }
+});
+
+document.getElementById("reset-request-submit").addEventListener("click", async () => {
+  clearBanner();
+  const btn = document.getElementById("reset-request-submit");
+  btn.disabled = true;
+  try {
+    const res = await fetch("/auth/password-reset/request", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      body: JSON.stringify({ email: document.getElementById("reset-email").value.trim() }),
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(body.detail || "reset request failed");
+    if (body.reset_token) document.getElementById("reset-token").value = body.reset_token;
+    banner(body.detail || "If the account exists, reset instructions have been issued.", "info");
+  } catch (err) {
+    banner(err.message, "error");
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+document.getElementById("reset-confirm-submit").addEventListener("click", async () => {
+  clearBanner();
+  const btn = document.getElementById("reset-confirm-submit");
+  btn.disabled = true;
+  try {
+    const res = await fetch("/auth/password-reset/confirm", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      body: JSON.stringify({
+        token: document.getElementById("reset-token").value.trim(),
+        password: document.getElementById("reset-password").value,
+      }),
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(body.detail || "password reset failed");
+    switchTab("login");
+    banner("Password reset. You can log in with the new password.", "info");
+  } catch (err) {
+    banner(err.message, "error");
+  } finally {
     btn.disabled = false;
   }
 });
@@ -185,7 +256,13 @@ document.getElementById("form-signup").addEventListener("submit", async (e) => {
   }
 });
 
-if (new URLSearchParams(location.search).get("mode") === "signup") switchTab("signup");
+const params = new URLSearchParams(location.search);
+if (params.get("mode") === "signup") switchTab("signup");
+if (params.get("mode") === "reset" || params.get("reset_token")) {
+  switchTab("reset");
+  if (params.get("email")) document.getElementById("reset-email").value = params.get("email");
+  if (params.get("reset_token")) document.getElementById("reset-token").value = params.get("reset_token");
+}
 </script>
 </body>
 </html>

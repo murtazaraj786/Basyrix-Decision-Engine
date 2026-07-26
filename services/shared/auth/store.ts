@@ -41,6 +41,22 @@ export interface ApiKey {
   revoked_at: string | null;
 }
 
+export interface LoginAttempt {
+  email: string;
+  failed_count: number;
+  locked_until: string | null;
+  updated_at: string;
+}
+
+export interface PasswordResetToken {
+  id: string;
+  user_id: string;
+  token_hash: string;
+  created_at: string;
+  expires_at: string;
+  used_at: string | null;
+}
+
 export interface TenantSettings {
   tenant_id: string;
   settings: Record<string, unknown>;
@@ -61,6 +77,11 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS api_keys (
     id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, key_hash TEXT NOT NULL UNIQUE,
     label TEXT NOT NULL, roles TEXT NOT NULL, created_at TEXT NOT NULL, revoked_at TEXT)`,
+  `CREATE TABLE IF NOT EXISTS login_attempts (
+    email TEXT PRIMARY KEY, failed_count INTEGER NOT NULL, locked_until TEXT, updated_at TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS password_reset_tokens (
+    id TEXT PRIMARY KEY, user_id TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE,
+    created_at TEXT NOT NULL, expires_at TEXT NOT NULL, used_at TEXT)`,
   `CREATE TABLE IF NOT EXISTS tenant_settings (
     tenant_id TEXT PRIMARY KEY, settings TEXT NOT NULL, updated_at TEXT NOT NULL, updated_by TEXT NOT NULL)`,
 ];
@@ -98,6 +119,8 @@ type UserRow = {
 };
 type SessionRow = { id: string; user_id: string; tenant_id: string; roles: string; created_at: string; expires_at: string; revoked_at: string | null };
 type ApiKeyRow = { id: string; tenant_id: string; key_hash: string; label: string; roles: string; created_at: string; revoked_at: string | null };
+type LoginAttemptRow = { email: string; failed_count: number; locked_until: string | null; updated_at: string };
+type PasswordResetTokenRow = { id: string; user_id: string; token_hash: string; created_at: string; expires_at: string; used_at: string | null };
 type TenantSettingsRow = { tenant_id: string; settings: string; updated_at: string; updated_by: string };
 
 function parseStatus(value: string | null | undefined): UserStatus {
@@ -223,6 +246,86 @@ export async function updateUserAccess(
     .bind(JSON.stringify(roles), status, requestedRole, approvedAt, approvedBy, id)
     .run();
   return { ...existing, roles, status, requested_role: requestedRole, approved_at: approvedAt, approved_by: approvedBy };
+}
+
+export async function getLoginAttempt(db: D1Database, email: string): Promise<LoginAttempt | null> {
+  await ensureSchema(db);
+  const row = await db.prepare("SELECT * FROM login_attempts WHERE email = ?").bind(email).first<LoginAttemptRow>();
+  return row ?? null;
+}
+
+export async function recordFailedLoginAttempt(
+  db: D1Database,
+  input: { email: string; maxAttempts: number; lockoutSeconds: number }
+): Promise<LoginAttempt> {
+  await ensureSchema(db);
+  const now = new Date();
+  const updated_at = now.toISOString();
+  const existing = await db.prepare("SELECT * FROM login_attempts WHERE email = ?").bind(input.email).first<LoginAttemptRow>();
+  const previousCount = existing?.locked_until && Date.parse(existing.locked_until) <= now.getTime() ? 0 : existing?.failed_count ?? 0;
+  const failed_count = previousCount + 1;
+  const locked_until = failed_count >= input.maxAttempts ? new Date(now.getTime() + input.lockoutSeconds * 1000).toISOString() : null;
+
+  if (existing) {
+    await db
+      .prepare("UPDATE login_attempts SET failed_count = ?, locked_until = ?, updated_at = ? WHERE email = ?")
+      .bind(failed_count, locked_until, updated_at, input.email)
+      .run();
+  } else {
+    await db
+      .prepare("INSERT INTO login_attempts (email, failed_count, locked_until, updated_at) VALUES (?, ?, ?, ?)")
+      .bind(input.email, failed_count, locked_until, updated_at)
+      .run();
+  }
+  return { email: input.email, failed_count, locked_until, updated_at };
+}
+
+export async function clearLoginAttempts(db: D1Database, email: string): Promise<void> {
+  await ensureSchema(db);
+  await db.prepare("DELETE FROM login_attempts WHERE email = ?").bind(email).run();
+}
+
+export async function createPasswordResetToken(
+  db: D1Database,
+  input: { user_id: string; token_hash: string; ttlSeconds: number }
+): Promise<PasswordResetToken> {
+  await ensureSchema(db);
+  const now = new Date();
+  const used_at = now.toISOString();
+  await db.prepare("UPDATE password_reset_tokens SET used_at = ? WHERE user_id = ? AND used_at IS NULL").bind(used_at, input.user_id).run();
+
+  const token: PasswordResetToken = {
+    id: crypto.randomUUID(),
+    user_id: input.user_id,
+    token_hash: input.token_hash,
+    created_at: now.toISOString(),
+    expires_at: new Date(now.getTime() + input.ttlSeconds * 1000).toISOString(),
+    used_at: null,
+  };
+  await db
+    .prepare("INSERT INTO password_reset_tokens (id, user_id, token_hash, created_at, expires_at, used_at) VALUES (?, ?, ?, ?, ?, NULL)")
+    .bind(token.id, token.user_id, token.token_hash, token.created_at, token.expires_at)
+    .run();
+  return token;
+}
+
+export async function resetPasswordWithToken(
+  db: D1Database,
+  input: { token_hash: string; passwordHash: () => Promise<string> }
+): Promise<User | null> {
+  await ensureSchema(db);
+  const now = new Date().toISOString();
+  const token = await db.prepare("SELECT * FROM password_reset_tokens WHERE token_hash = ?").bind(input.token_hash).first<PasswordResetTokenRow>();
+  if (!token || token.used_at || token.expires_at <= now) return null;
+
+  const user = await getUserById(db, token.user_id);
+  if (!user || user.status !== "active") return null;
+
+  const password_hash = await input.passwordHash();
+  await db.prepare("UPDATE users SET password_hash = ? WHERE id = ?").bind(password_hash, user.id).run();
+  await db.prepare("UPDATE password_reset_tokens SET used_at = ? WHERE id = ?").bind(now, token.id).run();
+  await db.prepare("UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL").bind(now, user.id).run();
+  return { ...user, password_hash };
 }
 
 export async function createSession(db: D1Database, input: { user_id: string; tenant_id: string; roles: string[]; ttlSeconds: number }): Promise<Session> {

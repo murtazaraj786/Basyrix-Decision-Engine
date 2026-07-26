@@ -7,4 +7,7 @@ export interface Env extends AuthEnv {
   ACCESS_TEAM_DOMAIN?: string;
   /** The Access application's Audience (AUD) tag, from the Access application's Overview page. */
   ACCESS_AUD?: string;
+  /** Test/staging escape hatch: when set to "true", reset-request responses include the plaintext
+   * reset token. Leave unset in production until email delivery is wired. */
+  DEBUG_RETURN_PASSWORD_RESET_TOKEN?: string;
 }
