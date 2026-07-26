@@ -115,7 +115,16 @@ export function generateApiKey(): string {
   return `bxk_${base64url(bytes)}`;
 }
 
-export async function hashApiKey(key: string): Promise<string> {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(key));
+export function generatePasswordResetToken(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(32));
+  return `bxr_${base64url(bytes)}`;
+}
+
+export async function hashSecret(value: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
   return toHex(digest);
+}
+
+export async function hashApiKey(key: string): Promise<string> {
+  return hashSecret(key);
 }
