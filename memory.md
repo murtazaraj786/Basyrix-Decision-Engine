@@ -1290,3 +1290,22 @@ Merged PR #11 as `d27bb59` after CI run `196` passed.
 - Atlas now has a first-class `app/atlas.html` shell matching the rest of the Basyrix app format. The Atlas frontend Worker serves shared `app/` assets with `page: "/atlas.html"` instead of the old `soc-response-atlas/dist` shell.
 - Updated frontend deploy/cache purge paths for `atlas.html`, and added Playwright coverage for the new Atlas shell plus Council's Profile settings link.
 
+## 2026-07-26 — Workers Paid upgrade, PBKDF2 restored, Cloudflare Email Service live (inbound confirmed, outbound pending)
+
+Account moved from Workers Free to **Workers Paid**. Two things gated on this closed out:
+
+- `PBKDF2_ITERATIONS` in `services/shared/auth/crypto.ts` restored to OWASP's 210,000 (was 40,000 under Free's 10ms CPU cap). Paid's default is 30s/request; 210k iterations is ~28ms, no `[limits]` config needed. Existing hashes unaffected — iteration count is stored in the hash string itself, not read from the constant. `docs/cloudflare-access-setup.md` and `docs/cloudflare-email-setup.md` updated to drop stale Free-plan caveats.
+- A same-millisecond timestamp tie in `services/auth-api/test/inbox.test.ts` flaked on CI's faster runner (passed locally 5/5, failed in CI). Root-caused, not papered over: `listInboundEmail` now orders by SQLite's implicit `rowid` (true insertion order) instead of the `received_at` text column, in both `inbox.ts` and the matching `FakeD1` branch.
+
+**Cloudflare Email Service wired in** (`services/auth-api/src/mailer.ts` outbound, `src/inbox.ts` + `email()` handler inbound, `GET /auth/inbound-email` admin route, `[[send_email]]` binding) — commit `9baa2e0`. Staying Cloudflare-native rather than a third-party provider (Resend/SendGrid/etc): Workers can't open outbound port 25, and even if they could, shared anycast IPs with no controllable reverse-DNS would get flagged as spam regardless of provider choice.
+
+**Inbound (Email Routing): done and live-verified with a real email**, not just deployed:
+- Enabled on `basyrix.com` via the **dashboard** (Email Service → Email Routing → Enable) — auto-provisions its own MX/SPF/DKIM records, separate from the Email Sending ones outbound needs.
+- Routing rule (`support@basyrix.com` → `auth-api` Worker) created via the Cloudflare API through a new one-off workflow, `.github/workflows/setup-email-routing.yml` (`workflow_dispatch`, re-runnable for more addresses).
+- **Real permission-scope finding, worth remembering if this needs touching again**: the API token permission named "Email Routing Rules" (Zone-level) covers the `/email/routing/rules` sub-resource but does **not** cover the top-level `/zones/{id}/email/routing` enable/settings endpoint — that 403'd repeatedly (4 attempts, including with a freshly-rolled token confirmed to have the right permission and zone scope) until the enable call was dropped from the workflow entirely and done via the dashboard instead. Root-caused by testing the two endpoints in isolation, not assumed or guessed.
+- **Confirmed live**: a real email sent from `m.rajulawalla@gmail.com` to `support@basyrix.com` was received and landed in the `inbound_email` D1 table via the `email()` handler, checked directly via D1 query.
+
+**Outbound (Email Sending domain onboarding): still not done.** `POST /auth/password-reset/request` keeps silently no-op'ing delivery (logged, not surfaced to the caller — deliberate, since that route must respond identically whether or not the account exists) until `basyrix.com` is onboarded to Email Sending specifically via the dashboard — a separate onboarding flow from Email Routing even though both live under "Email Service." No confirmed API path for this specific step, unlike Email Routing's rules API. See `docs/cloudflare-email-setup.md` for the exact remaining step.
+
+Security note: a live Cloudflare API token was pasted into this chat session during the permission-troubleshooting process (a re-roll, prompted by the 403s above). User's explicit, standing call from earlier in the project: not rotating, MFA is enforced everywhere, only they have tooling access. Noted for the record each time it recurs rather than silently ignored, per that same standing instruction not to push back on it.
+
