@@ -1309,3 +1309,15 @@ Account moved from Workers Free to **Workers Paid**. Two things gated on this cl
 
 Security note: a live Cloudflare API token was pasted into this chat session during the permission-troubleshooting process (a re-roll, prompted by the 403s above). User's explicit, standing call from earlier in the project: not rotating, MFA is enforced everywhere, only they have tooling access. Noted for the record each time it recurs rather than silently ignored, per that same standing instruction not to push back on it.
 
+## 2026-07-26 — Admin webmail tool: planned, deliberately deferred (~next month)
+
+User asked for a Gmail-like admin inbox UI for the mail already landing at `support@basyrix.com` (today, only metadata is stored — the body is read from `message.raw` in `email()` and discarded, never parsed or persisted), plus attachment support and a safety-net forward to a real personal inbox. Explicit scope decisions locked in via `AskUserQuestion`: list+read only for v1 (no reply/compose, no per-admin mailbox provisioning at signup — both named and parked by the user for later), attachments required, forwarding wanted, a dedicated new subdomain (`mail.basyrix.com`) rather than folding into Profile/Settings, admin-only access (no other role at all).
+
+Full architecture researched and written up in a plan file rather than implemented — **user explicitly said to leave implementation for later, maybe next month.** Key decisions already made, so a future session doesn't need to re-derive them:
+- Add `"mail"` as a new `Surface` in `services/shared/auth/permissions.ts`, granted only under `admin` — the existing "absent key = no access" convention (already used for `atlas` having no `council` entry) expresses admin-only cleanly with no new mechanism.
+- Everything funnels through `auth-api` (already owns `AUTH_DB` and the `email()` handler); the new `mail` frontend is a thin UI + proxy Worker mirroring `frontends/atlas/`, same as every other frontend — it does not bind D1 or R2 itself.
+- New D1 columns on `inbound_email` (`body_text`, `body_html`, `forwarded_at`) plus a new `inbound_email_attachments` table; a new R2 bucket (`mail-attachments`, confirmed via repo-wide grep that no bucket exists anywhere yet) for attachment binaries; `postal-mime` as a new dependency (confirmed not present anywhere in the repo) for MIME parsing.
+- `message.forward()` for the safety-net copy requires the target address to be a verified Email Routing destination address — a separate verification system from the Email Sending domain onboarding already documented in `docs/cloudflare-email-setup.md`, likely still needs its own one-time dashboard step whenever this gets built.
+
+Full detail (exact schema, route shapes, wrangler.toml diffs, CI wiring, test plan) is in `C:\Users\BRoKe\.claude\plans\swift-marinating-babbage.md` — read that file first if picking this up rather than re-planning from scratch. Nothing was implemented: no new files, no schema changes, no dependency added, no R2 bucket created.
+
