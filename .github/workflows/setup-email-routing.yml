@@ -30,20 +30,10 @@ jobs:
       LOCAL_PART: ${{ github.event.inputs.local_part }}
       WORKER_NAME: ${{ github.event.inputs.worker_name }}
     steps:
-      - name: Enable Email Routing on the zone
-        run: |
-          echo "Enabling Email Routing on basyrix.com (auto-provisions MX/SPF/DKIM records)..."
-          curl --fail-with-body --silent --show-error \
-            --request POST \
-            --header "Authorization: Bearer ${CF_API_TOKEN}" \
-            --header "content-type: application/json" \
-            "https://api.cloudflare.com/client/v4/zones/${ZONE_ID}/email/routing/enable" | tee enable_response.json
-          echo
-          echo "--- current routing status ---"
-          curl --fail-with-body --silent --show-error \
-            --header "Authorization: Bearer ${CF_API_TOKEN}" \
-            "https://api.cloudflare.com/client/v4/zones/${ZONE_ID}/email/routing"
-
+      # Enable is deliberately not called here -- it was done via the dashboard directly after the
+      # API call to it kept 403ing even with a freshly-rolled token that has Email Routing Rules:
+      # Edit and basyrix.com in its Zone Resources. That permission apparently doesn't cover the
+      # top-level /email/routing settings endpoint, only (per this step) the /rules sub-resource.
       - name: Create routing rule -> Worker
         run: |
           echo "Routing ${LOCAL_PART}@basyrix.com to Worker '${WORKER_NAME}'..."
