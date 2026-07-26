@@ -1193,17 +1193,82 @@ Phases 2–4 are no longer open. They are complete on `main`, CI-verified, deplo
 
 ### Immediate next actions
 
-1. Rotate/revoke the Cloudflare API token that was pasted into chat. Never put
-   that token or a replacement value in Git, docs, logs or prompts.
-2. Reconcile the production marketing deploy target with repo workflows so the
-   live `basyrix.com` source of truth is unambiguous.
-3. Build profiles, tenant membership, invitations, admin/customer permission
-   management, password reset, email verification, session UI, MFA/passkeys,
-   and account recovery.
-4. Add broader role-matrix regression tests for customer/demo/atlas/soc and
+Stale as of the entries below — see "Workers Paid upgrade" and "Cloudflare
+Email Service" further down for what's since shipped. Remaining open:
+
+1. Reconcile the production marketing deploy target with repo workflows so the
+   live `basyrix.com` source of truth is unambiguous (still open — see the PR
+   #7 update above; the exact Cloudflare resource now serving `basyrix.com`
+   was never confirmed via dashboard).
+2. Build tenant membership/invitations UI, session management UI, MFA/passkeys,
+   email verification, and account recovery (password reset itself is done —
+   see below).
+3. Add broader role-matrix regression tests for customer/demo/atlas/soc and
    admin promotion/invitation flows as those features land.
-5. Raise the password-hash work factor when the platform is no longer bound by
-   the Workers Free 10 ms CPU ceiling.
+
+Explicitly no longer open, do not re-flag: rotating the pasted Cloudflare API
+token (user's explicit call — MFA is enforced everywhere, declined); raising
+the PBKDF2 work factor (done, see below).
+
+## Workers Paid upgrade + PBKDF2 restored (2026-07-26)
+
+Account moved from Workers Free to Workers Paid. Two things were gated on
+this and are now resolved:
+
+- `PBKDF2_ITERATIONS` in `services/shared/auth/crypto.ts` is back to OWASP's
+  210,000 (was temporarily 40,000 under Workers Free's 10ms CPU cap). Paid's
+  default CPU limit is 30 seconds/request — 210k iterations benchmarks at
+  ~28ms, trivial headroom, no `[limits]` config needed. Existing password
+  hashes are unaffected: the iteration count is stored in the hash string
+  itself (`pbkdf2:<iterations>:<salt>:<hash>`) and read from there at verify
+  time, not from the constant, so old and new hashes both keep working.
+- Cloudflare Email Service outbound (see next entry) now delivers to *any*
+  recipient once the sending domain is onboarded, not just verified
+  destination addresses — the Free-plan restriction no longer applies.
+
+`docs/cloudflare-access-setup.md` and `docs/cloudflare-email-setup.md` were
+updated to drop stale Free-plan-specific caveats.
+
+## Cloudflare Email Service: outbound + inbound (2026-07-26, commit `9baa2e0`)
+
+Password reset worked at the API/UI level since the previous session but
+never actually emailed anyone — production always returned the generic
+response with no real delivery. Closed via Cloudflare's own Email Service
+(public beta) rather than a third-party provider (Resend/SendGrid/etc),
+matching the platform's stay-on-Cloudflare direction. Sending mail from a
+Worker by hand isn't an option regardless of provider preference: Workers
+can't open outbound port 25 connections, and even if they could, Workers run
+on shared anycast IPs with no controllable reverse-DNS, so major providers
+would reject or spam-folder everything.
+
+- `services/auth-api/src/mailer.ts`: `sendPasswordResetEmail()` via the new
+  `[[send_email]]` binding. Never throws -- `/password-reset/request` returns
+  an identical generic response whether or not the account exists, so a
+  delivery error surfacing to the caller would leak exactly that; failures
+  are logged and swallowed instead.
+- `services/auth-api/src/inbox.ts`: inbound mail handling via Cloudflare
+  Email Routing (free, unlimited, every plan). A new `email()` handler on the
+  Worker's default export records from/to/subject/message-id/size into the
+  existing `AUTH_DB` -- this account is already at Cloudflare's 10-D1
+  Free-plan-inherited limit (10/10 databases in use), so no new database was
+  spent on it. Deliberately metadata-only, no MIME body parsing: no concrete
+  consumer (support-ticket creation, reply-threading) needs the body yet.
+  Admin-only `GET /inbound-email` to view what's come in.
+- `wrangler.toml`: `[[send_email]]` binding, `EMAIL_FROM`/`APP_BASE_URL` vars.
+- `docs/cloudflare-email-setup.md`: manual dashboard/DNS steps (domain
+  onboarding, SPF/DKIM, inbound routing rule) -- no API exists for onboarding
+  a sending domain, same reasoning as `docs/cloudflare-access-setup.md`.
+
+Default export of `services/auth-api/src/index.ts` changed from the bare
+Hono `app` to `{ fetch, email }` so the Workers runtime can dispatch both;
+`app` is now also a named export so tests keep using Hono's `app.request()`
+test helper. 69/69 tests pass (10 new: mailer, inbox, inbound handler,
+admin-gated route).
+
+Still needs a dashboard walkthrough of `docs/cloudflare-email-setup.md`
+(domain onboarding + DNS records) before outbound/inbound actually work in
+production -- the code is deployed and live but silently no-ops on delivery
+until that manual step happens, same pattern as Cloudflare Access.
 
 
 ## 2026-07-25 late — profile/settings, Council BYOK, Atlas shell

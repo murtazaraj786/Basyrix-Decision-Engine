@@ -56,12 +56,15 @@ export async function recordInboundEmail(
   return record;
 }
 
-/** Admin-only inbox view -- see GET /inbound-email in index.ts. */
+/**
+ * Admin-only inbox view -- see GET /inbound-email in index.ts. Orders by SQLite's implicit
+ * `rowid` (present on any table without WITHOUT ROWID, which this one isn't) rather than
+ * `received_at`: two messages recorded within the same millisecond would tie on the text
+ * timestamp and fall back to storage-defined order, whereas rowid always reflects true insertion
+ * order.
+ */
 export async function listInboundEmail(db: D1Database, limit = 100): Promise<InboundEmailRecord[]> {
   await ensureSchema(db);
-  const { results } = await db
-    .prepare("SELECT * FROM inbound_email ORDER BY received_at DESC LIMIT ?")
-    .bind(limit)
-    .all<InboundEmailRecord>();
+  const { results } = await db.prepare("SELECT * FROM inbound_email ORDER BY rowid DESC LIMIT ?").bind(limit).all<InboundEmailRecord>();
   return results ?? [];
 }

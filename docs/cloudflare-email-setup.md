@@ -23,15 +23,13 @@ reputation, and you call it via `env.EMAIL.send()` from a Worker. That's what `m
 
 ## Cost
 
-| | Workers Free | Workers Paid ($5/mo) |
-|---|---|---|
-| Inbound (Email Routing) | Unlimited, free | Unlimited, free |
-| Outbound to **your own verified addresses** | Free, unlimited, no quota | Free |
-| Outbound to **any recipient** | Not available | 3,000/month included, then $0.35/1,000 |
+This account is on **Workers Paid** ($5/month), which includes 3,000 outbound emails/month, then
+$0.35/1,000 after that — outbound to *any* recipient works once the domain is onboarded below, not
+just verified addresses. Inbound (Email Routing) is free and unlimited on every plan regardless.
 
-This means password-reset email works for your own admin address on Free plan today, once you do
-the steps below — and starts working for real customer self-service the moment the account moves
-to Workers Paid, with no code change.
+For reference, the Workers Free-plan behavior this account previously had: outbound to arbitrary
+recipients isn't available at all — only to individually verified destination addresses on the
+account, free and unlimited. Useful to know if this ever runs on a Free-plan account again.
 
 ## 1. Onboard the sending domain (outbound)
 
@@ -39,15 +37,14 @@ to Workers Paid, with no code change.
 2. **Onboard Domain** → select `basyrix.com`.
 3. Cloudflare shows SPF and DKIM DNS records to add. Since `basyrix.com` is already on Cloudflare
    DNS, add them there — propagation is usually 5–15 minutes.
-4. Wait for the domain to show as verified in the dashboard before testing sends.
+4. Wait for the domain to show as verified in the dashboard before testing sends. Once verified,
+   `env.EMAIL.send()` can deliver to any recipient, not just verified destination addresses.
 
-## 2. Verify your own address (works on Free plan immediately)
+## 2. (Optional) Verify a destination address for testing
 
-1. **Email Service → Email Routing → Destination Addresses**.
-2. Add `m.rajulawalla@gmail.com` (or whichever address you want reset mail to actually reach while
-   testing) and confirm the verification email.
-3. On Workers Free, sends to this address now work at zero cost, no quota, immediately — this is
-   enough to prove the whole password-reset flow end to end before spending anything.
+Only needed if you want to test sends *before* domain onboarding finishes, or on a Free-plan
+account. **Email Service → Email Routing → Destination Addresses** → add an address → confirm the
+verification email. Not required on this account once step 1 is done.
 
 ## 3. Add the inbound routing rule (free, unlimited, any plan)
 
@@ -67,23 +64,13 @@ consumer for the body yet).
 ## 4. Try it
 
 ```bash
-# Outbound: trigger a real password reset for your verified address
+# Outbound: trigger a real password reset for any email address
 curl -X POST https://auth.basyrix.com/auth/password-reset/request \
   -H "Content-Type: application/json" \
   -d '{"email":"m.rajulawalla@gmail.com"}'
-# Check your inbox for a "Reset your Basyrix password" email with a working link.
+# Check the inbox for a "Reset your Basyrix password" email with a working link.
 
 # Inbound: send any email to whatever address you routed in step 3, then:
 curl https://auth.basyrix.com/auth/inbound-email \
   -H "Cookie: session=<your admin session cookie>"
 ```
-
-## 5. Move to Workers Paid when ready
-
-No code or config change needed. Once the account is on Workers Paid, `env.EMAIL.send()` starts
-succeeding for *any* recipient, not just verified destination addresses — real customer
-self-service password reset starts working the moment the plan changes.
-
-This is also the same upgrade that lifts the Workers Free 10ms CPU cap currently forcing PBKDF2
-down to 40,000 iterations (see the comment above `PBKDF2_ITERATIONS` in
-`services/shared/auth/crypto.ts`) — one upgrade closes both open items.

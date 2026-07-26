@@ -697,7 +697,7 @@ describe("GET /inbound-email", () => {
     expect(res.status).toBe(403);
   });
 
-  it("lists recorded mail for an admin", async () => {
+  it("lists recorded mail for an admin, newest first", async () => {
     const db = new FakeD1();
     const { cookie } = await signup(db, "admin@example.com");
     const env = TEST_ENV(db);
@@ -709,6 +709,6 @@ describe("GET /inbound-email", () => {
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body).toHaveLength(2);
-    expect(body.map((r: { subject: string }) => r.subject).sort()).toEqual(["First", "Second"]);
+    expect(body[0].subject).toBe("Second");
   });
 });

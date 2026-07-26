@@ -310,9 +310,10 @@ class FakeStatement {
         .sort((a, b) => b.created_at.localeCompare(a.created_at));
       return { results: results as unknown as T[] };
     }
-    if (/^SELECT \* FROM inbound_email ORDER BY received_at DESC LIMIT \?/i.test(sql)) {
+    if (/^SELECT \* FROM inbound_email ORDER BY rowid DESC LIMIT \?/i.test(sql)) {
+      // Array push order already matches SQLite rowid insertion order -- just reverse it.
       const limit = this.binds[0] as number;
-      const results = [...this.db.inboundEmail].sort((a, b) => b.received_at.localeCompare(a.received_at)).slice(0, limit);
+      const results = [...this.db.inboundEmail].reverse().slice(0, limit);
       return { results: results as unknown as T[] };
     }
     throw new Error(`FakeD1: unsupported statement for .all(): ${sql}`);

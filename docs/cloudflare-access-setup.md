@@ -70,11 +70,9 @@ involved), and redirects you into the dashboard already logged in.
 Both paths coexist:
 
 - **Password** (`/login.html`, `/auth/signup`, `/auth/login`): the general-purpose path, open to
-  anyone who signs up. Currently uses a reduced PBKDF2 iteration count (40k, not OWASP's
-  210k-minimum recommendation) because this Cloudflare account is on the Workers Free plan, which
-  hard-caps CPU time at 10ms/request and doesn't allow raising it. Revisit once this account moves
-  to Workers Paid ($5/month, removes the cap) — see the comment above `PBKDF2_ITERATIONS` in
-  `services/shared/auth/crypto.ts`.
+  anyone who signs up. Uses OWASP's 2023-recommended 210k PBKDF2 iterations — this account was
+  briefly on Workers Free (10ms CPU cap, forcing a temporary drop to 40k) but has since moved to
+  Workers Paid, so the full work factor applies. See `services/shared/auth/crypto.ts`.
 - **Cloudflare Access** (`/auth/access-login`, set up above): sidesteps that problem entirely for
   whichever email(s) you add to the policy, since Cloudflare's own edge does the authentication —
   no password is ever set or checked for an Access-provisioned account.
