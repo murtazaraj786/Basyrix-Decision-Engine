@@ -13,7 +13,18 @@ binding = "AUTH_DB"
 database_name = "auth"
 database_id = "5c1204c5-999b-4f07-946c-b0ce2015d439"
 
+# Outbound password-reset email via Cloudflare Email Service (see docs/cloudflare-email-setup.md).
+# Sending to arbitrary recipients needs basyrix.com onboarded to Email Service + Workers Paid;
+# until then this silently only reaches verified destination addresses on the account (see
+# src/mailer.ts). Absence of this binding is handled gracefully, not an error -- reset still works,
+# it just logs instead of emailing (see DEBUG_RETURN_PASSWORD_RESET_TOKEN below).
+[[send_email]]
+name = "EMAIL"
+
 [vars]
+EMAIL_FROM = "no-reply@basyrix.com"
+APP_BASE_URL = "https://secops.basyrix.com"
+
 # GET /auth/access-login (admin-only Cloudflare Access login, see docs/cloudflare-access-setup.md)
 # 500s clearly until both of these are filled in -- add them here once the Access application and
 # its One-Time-PIN policy exist in the Cloudflare Zero Trust dashboard:

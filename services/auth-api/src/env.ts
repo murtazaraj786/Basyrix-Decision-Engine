@@ -1,6 +1,7 @@
 import type { AuthEnv } from "../../shared/auth";
+import type { MailerEnv } from "./mailer";
 
-export interface Env extends AuthEnv {
+export interface Env extends AuthEnv, MailerEnv {
   /** Team domain for Cloudflare Access JWT verification, e.g. "yourteam.cloudflareaccess.com" --
    * unset until Access is configured in the Cloudflare dashboard, at which point GET /access-login
    * starts working (it 500s clearly until then, same pattern as a missing JWT_SIGNING_SECRET). */

@@ -35,6 +35,8 @@ import {
   verifyAccessJwt,
 } from "../../shared/auth";
 import type { Env } from "./env";
+import { sendPasswordResetEmail } from "./mailer";
+import { recordInboundEmail, listInboundEmail } from "./inbox";
 
 // Frontend Workers forward requests under /auth/* to this service's binding without stripping
 // the prefix (see frontends/shared/frontend.js -- apiRoutes hands the raw Request straight to
@@ -279,8 +281,16 @@ app.post("/password-reset/request", async (c) => {
     ttlSeconds: PASSWORD_RESET_TTL_SECONDS,
   });
 
-  // Email delivery is the next integration point. Until then, production stays generic and never
-  // returns the plaintext token unless DEBUG_RETURN_PASSWORD_RESET_TOKEN is explicitly enabled.
+  // Delivery failure is logged but never surfaced: this route returns the same generic body whether
+  // or not the account exists, so propagating a send error would leak exactly that. On Workers Free
+  // this fails for any recipient that isn't a verified destination address -- see src/mailer.ts.
+  const mail = await sendPasswordResetEmail(c.env, {
+    to: user.email,
+    token: resetToken,
+    ttlSeconds: PASSWORD_RESET_TTL_SECONDS,
+  });
+  if (!mail.sent) console.warn("password reset email not delivered:", mail.reason);
+
   return genericPasswordResetResponse(c, resetToken);
 });
 
@@ -405,6 +415,16 @@ app.get("/users", async (c) => {
   return c.json(users.map(publicUser));
 });
 
+// Metadata log of mail received at @basyrix.com addresses -- see src/inbox.ts and the email()
+// handler at the bottom of this file. Admin-only: sender/recipient/subject of inbound mail is
+// exactly the kind of thing that shouldn't be readable tenant-wide.
+app.get("/inbound-email", async (c) => {
+  const auth = await requireAdmin(c);
+  if (auth instanceof Response) return auth;
+  const limit = Math.min(Math.max(Number(c.req.query("limit")) || 100, 1), 500);
+  return c.json(await listInboundEmail(c.env.AUTH_DB, limit));
+});
+
 app.patch("/users/:id", async (c) => {
   const auth = await requireAdmin(c);
   if (auth instanceof Response) return auth;
@@ -494,4 +514,33 @@ app.delete("/api-keys/:id", async (c) => {
   return revoked ? c.json({ revoked: true }) : c.json({ detail: "no such API key" }, 404);
 });
 
-export default app;
+/**
+ * Cloudflare Email Routing invokes this for every message addressed to an @basyrix.com mailbox
+ * once a routing rule points the pattern at this Worker (see docs/cloudflare-email-setup.md) --
+ * free and unlimited on every plan, unrelated to the paid Email Sending quota used for outbound
+ * password-reset mail in src/mailer.ts. Metadata-only for now (see inbox.ts); not forwarded or
+ * auto-replied to, since no destination for that exists yet. Never rejects -- a transient D1
+ * failure here shouldn't bounce real mail.
+ */
+async function handleInboundEmail(message: ForwardableEmailMessage, env: Env): Promise<void> {
+  try {
+    await recordInboundEmail(env.AUTH_DB, {
+      message_id: message.headers.get("message-id"),
+      from_address: message.from,
+      to_address: message.to,
+      subject: message.headers.get("subject"),
+      raw_size: message.rawSize,
+    });
+  } catch (error) {
+    console.error("failed to record inbound email:", error instanceof Error ? error.message : error);
+  }
+}
+
+// Named export so tests can keep using Hono's own app.request() test helper -- that only exists
+// on the router instance itself, not the plain { fetch, email } object the Workers runtime wants.
+export { app };
+
+export default {
+  fetch: app.fetch,
+  email: handleInboundEmail,
+};

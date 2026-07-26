@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import app from "../src/index";
+import handler, { app } from "../src/index";
 import { FakeD1 } from "./fake-d1";
 import type { Env } from "../src/env";
 import { TEST_AUD, TEST_JWKS, TEST_TEAM_DOMAIN, VALID_ACCESS_JWT } from "./access-fixtures";
@@ -656,5 +656,59 @@ describe("GET /access-login", () => {
     );
     expect(res.status).toBe(302);
     expect(res.headers.get("location")).toBe("/monitor");
+  });
+});
+
+function fakeInboundMessage(overrides: Partial<{ from: string; to: string; subject: string | null; messageId: string | null; rawSize: number }> = {}) {
+  const headers = new Map<string, string>();
+  if (overrides.subject !== undefined && overrides.subject !== null) headers.set("subject", overrides.subject);
+  if (overrides.messageId !== undefined && overrides.messageId !== null) headers.set("message-id", overrides.messageId);
+  return {
+    from: overrides.from ?? "someone@example.com",
+    to: overrides.to ?? "support@basyrix.com",
+    rawSize: overrides.rawSize ?? 2048,
+    headers: { get: (name: string) => headers.get(name.toLowerCase()) ?? null },
+  } as unknown as ForwardableEmailMessage;
+}
+
+describe("email() -- inbound mail via Cloudflare Email Routing", () => {
+  it("records the message and never throws", async () => {
+    const db = new FakeD1();
+    await expect(
+      handler.email(
+        fakeInboundMessage({ from: "prospect@example.com", to: "support@basyrix.com", subject: "Question", messageId: "<abc@mail>" }),
+        TEST_ENV(db)
+      )
+    ).resolves.toBeUndefined();
+  });
+
+  it("does not throw even if the D1 write fails", async () => {
+    const db = new FakeD1();
+    const brokenDb = { prepare: () => ({ bind: () => ({ run: () => Promise.reject(new Error("db down")) }) }) } as unknown as D1Database;
+    await expect(handler.email(fakeInboundMessage(), { ...TEST_ENV(db), AUTH_DB: brokenDb })).resolves.toBeUndefined();
+  });
+});
+
+describe("GET /inbound-email", () => {
+  it("requires an admin session", async () => {
+    const db = new FakeD1();
+    const { cookie } = await signupNonFirst(db, "notadmin@example.com", "customer");
+    const res = await app.request("/auth/inbound-email", { headers: { cookie } }, TEST_ENV(db));
+    expect(res.status).toBe(403);
+  });
+
+  it("lists recorded mail for an admin", async () => {
+    const db = new FakeD1();
+    const { cookie } = await signup(db, "admin@example.com");
+    const env = TEST_ENV(db);
+
+    await handler.email(fakeInboundMessage({ subject: "First" }), env);
+    await handler.email(fakeInboundMessage({ subject: "Second" }), env);
+
+    const res = await app.request("/auth/inbound-email", { headers: { cookie } }, env);
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body).toHaveLength(2);
+    expect(body.map((r: { subject: string }) => r.subject).sort()).toEqual(["First", "Second"]);
   });
 });

@@ -65,6 +65,16 @@ export interface TenantSettingsRow {
   updated_by: string;
 }
 
+export interface InboundEmailRow {
+  id: string;
+  message_id: string | null;
+  from_address: string;
+  to_address: string;
+  subject: string | null;
+  raw_size: number;
+  received_at: string;
+}
+
 class FakeStatement {
   constructor(
     private readonly db: FakeD1,
@@ -201,6 +211,20 @@ class FakeStatement {
       return { success: true };
     }
 
+    if (/^INSERT INTO inbound_email/i.test(sql)) {
+      const [id, message_id, from_address, to_address, subject, raw_size, received_at] = this.binds as [
+        string,
+        string | null,
+        string,
+        string,
+        string | null,
+        number,
+        string,
+      ];
+      this.db.inboundEmail.push({ id, message_id, from_address, to_address, subject, raw_size, received_at });
+      return { success: true };
+    }
+
     throw new Error(`FakeD1: unsupported statement for .run(): ${sql}`);
   }
 
@@ -286,6 +310,11 @@ class FakeStatement {
         .sort((a, b) => b.created_at.localeCompare(a.created_at));
       return { results: results as unknown as T[] };
     }
+    if (/^SELECT \* FROM inbound_email ORDER BY received_at DESC LIMIT \?/i.test(sql)) {
+      const limit = this.binds[0] as number;
+      const results = [...this.db.inboundEmail].sort((a, b) => b.received_at.localeCompare(a.received_at)).slice(0, limit);
+      return { results: results as unknown as T[] };
+    }
     throw new Error(`FakeD1: unsupported statement for .all(): ${sql}`);
   }
 }
@@ -298,6 +327,7 @@ export class FakeD1 {
   loginAttempts: LoginAttemptRow[] = [];
   passwordResetTokens: PasswordResetTokenRow[] = [];
   tenantSettings: TenantSettingsRow[] = [];
+  inboundEmail: InboundEmailRow[] = [];
 
   prepare(sql: string): FakeStatement {
     return new FakeStatement(this, sql);
