@@ -2,6 +2,8 @@ import { Hono, type Context } from "hono";
 import {
   hashPassword,
   verifyPassword,
+  generatePasswordResetToken,
+  hashSecret,
   signSession,
   verifySession,
   generateApiKey,
@@ -13,7 +15,12 @@ import {
   getUserById,
   getTenantById,
   getTenantSettings,
+  getLoginAttempt,
   listUsers,
+  recordFailedLoginAttempt,
+  resetPasswordWithToken,
+  clearLoginAttempts,
+  createPasswordResetToken,
   updateTenantSettings,
   updateUserAccess,
   isAssignableRole,
@@ -35,6 +42,9 @@ import type { Env } from "./env";
 const app = new Hono<{ Bindings: Env }>().basePath("/auth");
 
 const SESSION_TTL_SECONDS = 60 * 60 * 24 * 7; // 7 days
+const PASSWORD_RESET_TTL_SECONDS = 60 * 30; // 30 minutes
+const LOGIN_MAX_FAILED_ATTEMPTS = 5;
+const LOGIN_LOCKOUT_SECONDS = 60 * 15; // 15 minutes
 const COOKIE_DOMAIN = ".basyrix.com";
 
 function setSessionCookie(value: string, maxAgeSeconds: number): string {
@@ -58,6 +68,22 @@ function isValidPassword(password: unknown): password is string {
 }
 
 const USER_STATUSES = ["active", "pending", "disabled"] as const;
+
+function rateLimitKey(email: string): string {
+  return email.trim().toLowerCase();
+}
+
+function secondsUntil(value: string): number {
+  return Math.max(1, Math.ceil((Date.parse(value) - Date.now()) / 1000));
+}
+
+function genericPasswordResetResponse(c: Context<{ Bindings: Env }>, resetToken?: string) {
+  const body: Record<string, unknown> = {
+    detail: "If an active account exists for that email, password reset instructions have been issued.",
+  };
+  if (c.env.DEBUG_RETURN_PASSWORD_RESET_TOKEN === "true" && resetToken) body.reset_token = resetToken;
+  return c.json(body, 202);
+}
 const ADMIN_ASSIGNABLE_ROLES = [...ASSIGNABLE_ROLES, "admin"] as const;
 
 function isUserStatus(value: unknown): value is (typeof USER_STATUSES)[number] {
@@ -201,16 +227,33 @@ app.post("/login", async (c) => {
   }
   if (!c.env.JWT_SIGNING_SECRET) return c.json({ detail: "server is not configured for auth (missing JWT_SIGNING_SECRET)" }, 500);
 
+  const attemptEmail = rateLimitKey(email);
+  const existingAttempt = await getLoginAttempt(c.env.AUTH_DB, attemptEmail);
+  if (existingAttempt?.locked_until && Date.parse(existingAttempt.locked_until) > Date.now()) {
+    c.header("Retry-After", String(secondsUntil(existingAttempt.locked_until)));
+    return c.json({ detail: "too many failed login attempts; try again later" }, 429);
+  }
+
   const user = await getUserByEmail(c.env.AUTH_DB, email);
   // Deliberately identical response whether the email doesn't exist or the password is wrong --
   // distinguishing the two lets an attacker enumerate registered emails.
   if (!user || !(await verifyPassword(password, user.password_hash))) {
-    return c.json({ detail: "invalid email or password" }, 401);
+    const attempt = await recordFailedLoginAttempt(c.env.AUTH_DB, {
+      email: attemptEmail,
+      maxAttempts: LOGIN_MAX_FAILED_ATTEMPTS,
+      lockoutSeconds: LOGIN_LOCKOUT_SECONDS,
+    });
+    if (attempt.locked_until && Date.parse(attempt.locked_until) > Date.now()) {
+      c.header("Retry-After", String(secondsUntil(attempt.locked_until)));
+      return c.json({ detail: "too many failed login attempts; try again later" }, 429);
+    }
+    return c.json({ detail: "invalid email or password", attempts_remaining: Math.max(0, LOGIN_MAX_FAILED_ATTEMPTS - attempt.failed_count) }, 401);
   }
   if (user.status !== "active") {
     return c.json({ detail: user.status === "pending" ? "account pending admin approval" : "account disabled" }, 403);
   }
 
+  await clearLoginAttempts(c.env.AUTH_DB, attemptEmail);
   const session = await createSession(c.env.AUTH_DB, { user_id: user.id, tenant_id: user.tenant_id, roles: user.roles, ttlSeconds: SESSION_TTL_SECONDS });
   const token = await signSession(
     { sub: user.id, tenant_id: user.tenant_id, roles: user.roles, sid: session.id, exp: Math.floor(Date.now() / 1000) + SESSION_TTL_SECONDS },
@@ -219,6 +262,43 @@ app.post("/login", async (c) => {
 
   c.header("Set-Cookie", setSessionCookie(token, SESSION_TTL_SECONDS));
   return c.json({ user: { id: user.id, email: user.email, tenant_id: user.tenant_id, roles: user.roles } });
+});
+
+app.post("/password-reset/request", async (c) => {
+  const body = await c.req.json().catch(() => ({}));
+  const { email } = body as { email?: unknown };
+  if (!isValidEmail(email)) return genericPasswordResetResponse(c);
+
+  const user = await getUserByEmail(c.env.AUTH_DB, email);
+  if (!user || user.status !== "active") return genericPasswordResetResponse(c);
+
+  const resetToken = generatePasswordResetToken();
+  await createPasswordResetToken(c.env.AUTH_DB, {
+    user_id: user.id,
+    token_hash: await hashSecret(resetToken),
+    ttlSeconds: PASSWORD_RESET_TTL_SECONDS,
+  });
+
+  // Email delivery is the next integration point. Until then, production stays generic and never
+  // returns the plaintext token unless DEBUG_RETURN_PASSWORD_RESET_TOKEN is explicitly enabled.
+  return genericPasswordResetResponse(c, resetToken);
+});
+
+app.post("/password-reset/confirm", async (c) => {
+  const body = await c.req.json().catch(() => ({}));
+  const { token, password } = body as { token?: unknown; password?: unknown };
+  if (typeof token !== "string" || !token.startsWith("bxr_") || !isValidPassword(password)) {
+    return c.json({ detail: `valid reset token and password between 8 and ${MAX_PASSWORD_LENGTH} characters are required` }, 400);
+  }
+
+  const user = await resetPasswordWithToken(c.env.AUTH_DB, {
+    token_hash: await hashSecret(token),
+    password_hash: await hashPassword(password),
+  });
+  if (!user) return c.json({ detail: "password reset token is invalid or expired" }, 400);
+
+  await clearLoginAttempts(c.env.AUTH_DB, rateLimitKey(user.email));
+  return c.json({ reset: true });
 });
 
 // Sentinel password_hash for Access-provisioned accounts: doesn't match verifyPassword()'s
