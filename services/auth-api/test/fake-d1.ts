@@ -42,6 +42,22 @@ export interface ApiKeyRow {
   revoked_at: string | null;
 }
 
+export interface LoginAttemptRow {
+  email: string;
+  failed_count: number;
+  locked_until: string | null;
+  updated_at: string;
+}
+
+export interface PasswordResetTokenRow {
+  id: string;
+  user_id: string;
+  token_hash: string;
+  created_at: string;
+  expires_at: string;
+  used_at: string | null;
+}
+
 export interface TenantSettingsRow {
   tenant_id: string;
   settings: string;
@@ -95,16 +111,29 @@ class FakeStatement {
       return { success: true };
     }
 
+    if (/^UPDATE users SET password_hash = \? WHERE id = \?/i.test(sql)) {
+      const [password_hash, id] = this.binds as [string, string];
+      const row = this.db.users.find((u) => u.id === id);
+      if (row) row.password_hash = password_hash;
+      return { success: true };
+    }
+
     if (/^INSERT INTO sessions/i.test(sql)) {
       const [id, user_id, tenant_id, roles, created_at, expires_at] = this.binds as [string, string, string, string, string, string];
       this.db.sessions.push({ id, user_id, tenant_id, roles, created_at, expires_at, revoked_at: null });
       return { success: true };
     }
 
-    if (/^UPDATE sessions SET revoked_at/i.test(sql)) {
+    if (/^UPDATE sessions SET revoked_at = \? WHERE id = \?/i.test(sql)) {
       const [revoked_at, id] = this.binds as [string, string];
       const row = this.db.sessions.find((s) => s.id === id);
       if (row) row.revoked_at = revoked_at;
+      return { success: true };
+    }
+
+    if (/^UPDATE sessions SET revoked_at = \? WHERE user_id = \? AND revoked_at IS NULL/i.test(sql)) {
+      const [revoked_at, user_id] = this.binds as [string, string];
+      for (const row of this.db.sessions.filter((s) => s.user_id === user_id && !s.revoked_at)) row.revoked_at = revoked_at;
       return { success: true };
     }
 
@@ -118,6 +147,44 @@ class FakeStatement {
       const [revoked_at, id] = this.binds as [string, string];
       const row = this.db.apiKeys.find((k) => k.id === id);
       if (row) row.revoked_at = revoked_at;
+      return { success: true };
+    }
+
+    if (/^INSERT INTO login_attempts/i.test(sql)) {
+      const [email, failed_count, locked_until, updated_at] = this.binds as [string, number, string | null, string];
+      this.db.loginAttempts.push({ email, failed_count, locked_until, updated_at });
+      return { success: true };
+    }
+
+    if (/^UPDATE login_attempts SET failed_count = \?, locked_until = \?, updated_at = \? WHERE email = \?/i.test(sql)) {
+      const [failed_count, locked_until, updated_at, email] = this.binds as [number, string | null, string, string];
+      const row = this.db.loginAttempts.find((a) => a.email === email);
+      if (row) Object.assign(row, { failed_count, locked_until, updated_at });
+      return { success: true };
+    }
+
+    if (/^DELETE FROM login_attempts WHERE email = \?/i.test(sql)) {
+      const [email] = this.binds as [string];
+      this.db.loginAttempts = this.db.loginAttempts.filter((a) => a.email !== email);
+      return { success: true };
+    }
+
+    if (/^UPDATE password_reset_tokens SET used_at = \? WHERE user_id = \? AND used_at IS NULL/i.test(sql)) {
+      const [used_at, user_id] = this.binds as [string, string];
+      for (const row of this.db.passwordResetTokens.filter((t) => t.user_id === user_id && !t.used_at)) row.used_at = used_at;
+      return { success: true };
+    }
+
+    if (/^INSERT INTO password_reset_tokens/i.test(sql)) {
+      const [id, user_id, token_hash, created_at, expires_at] = this.binds as [string, string, string, string, string];
+      this.db.passwordResetTokens.push({ id, user_id, token_hash, created_at, expires_at, used_at: null });
+      return { success: true };
+    }
+
+    if (/^UPDATE password_reset_tokens SET used_at = \? WHERE id = \?/i.test(sql)) {
+      const [used_at, id] = this.binds as [string, string];
+      const row = this.db.passwordResetTokens.find((t) => t.id === id);
+      if (row) row.used_at = used_at;
       return { success: true };
     }
 
@@ -165,6 +232,14 @@ class FakeStatement {
     }
     if (/^SELECT \* FROM api_keys WHERE key_hash = \?/i.test(sql)) {
       const row = this.db.apiKeys.find((k) => k.key_hash === this.binds[0]);
+      return (row as unknown as T) ?? null;
+    }
+    if (/^SELECT \* FROM login_attempts WHERE email = \?/i.test(sql)) {
+      const row = this.db.loginAttempts.find((a) => a.email === this.binds[0]);
+      return (row as unknown as T) ?? null;
+    }
+    if (/^SELECT \* FROM password_reset_tokens WHERE token_hash = \?/i.test(sql)) {
+      const row = this.db.passwordResetTokens.find((t) => t.token_hash === this.binds[0]);
       return (row as unknown as T) ?? null;
     }
     if (/^SELECT id FROM api_keys WHERE id = \? AND tenant_id = \?/i.test(sql)) {
@@ -220,6 +295,8 @@ export class FakeD1 {
   users: UserRow[] = [];
   sessions: SessionRow[] = [];
   apiKeys: ApiKeyRow[] = [];
+  loginAttempts: LoginAttemptRow[] = [];
+  passwordResetTokens: PasswordResetTokenRow[] = [];
   tenantSettings: TenantSettingsRow[] = [];
 
   prepare(sql: string): FakeStatement {
