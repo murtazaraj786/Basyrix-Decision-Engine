@@ -293,7 +293,7 @@ app.post("/password-reset/confirm", async (c) => {
 
   const user = await resetPasswordWithToken(c.env.AUTH_DB, {
     token_hash: await hashSecret(token),
-    password_hash: await hashPassword(password),
+    passwordHash: () => hashPassword(password),
   });
   if (!user) return c.json({ detail: "password reset token is invalid or expired" }, 400);
 
