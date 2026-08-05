@@ -50,6 +50,7 @@ function dashboardEvent(overrides: Partial<DashboardEvent> = {}): DashboardEvent
 }
 
 function indicator(overrides: Partial<Indicator> = {}): Indicator {
+  const now = new Date().toISOString();
   return {
     id: "ind-1",
     value: "1.2.3.4",
@@ -59,9 +60,9 @@ function indicator(overrides: Partial<Indicator> = {}): Indicator {
     source: "test-feed",
     feed_source: null,
     region: null,
-    first_seen: "2026-07-23T00:00:00.000Z",
-    last_seen: "2026-07-23T00:00:00.000Z",
-    ingested_at: "2026-07-23T00:00:00.000Z",
+    first_seen: now,
+    last_seen: now,
+    ingested_at: now,
     ...overrides,
   };
 }
