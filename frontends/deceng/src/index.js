@@ -13,6 +13,8 @@ export default createFrontendWorker({
     "/monitor": "https://secops.basyrix.com/",
     "/monitor.html": "https://secops.basyrix.com/",
     "/secops": "https://secops.basyrix.com/",
+    "/atlas": "https://atlas.basyrix.com/",
+    "/atlas.html": "https://atlas.basyrix.com/",
   },
   apiRoutes: [{ binding: "AUTH_API", prefixes: ["/auth"] }],
 });

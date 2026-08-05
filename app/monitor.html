@@ -178,6 +178,7 @@ tr:hover td{background:var(--surface3)}
     <a class="nav-link" href="https://auto.basyrix.com/">Hyper-Automation</a>
     <a class="nav-link" href="https://council.basyrix.com/">Council</a>
     <a class="nav-link" href="https://deceng.basyrix.com/">Decision Engine</a>
+    <a class="nav-link" href="https://atlas.basyrix.com/">Atlas</a>
     <a class="nav-link" href="/login.html">Log in</a>
     <div class="hdr-actions">
       <button class="btn btn-ghost btn-sm" id="refresh-btn">&#8635; Refresh</button>
@@ -567,9 +568,22 @@ async function loadMapTab() {
         style: {
           version: 8,
           sources: {
-            osm: { type: "raster", tiles: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"], tileSize: 256, attribution: "© OpenStreetMap contributors" },
+            // CARTO's free dark-matter basemap -- matches the app's dark theme instead of
+            // stock OSM's bright white/cream tiles, which read as a jarring flash of light
+            // against the rest of the (dark) SecOps UI.
+            dark: {
+              type: "raster",
+              tiles: [
+                "https://a.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png",
+                "https://b.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png",
+                "https://c.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png",
+                "https://d.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png",
+              ],
+              tileSize: 256,
+              attribution: "© OpenStreetMap contributors © CARTO",
+            },
           },
-          layers: [{ id: "osm", type: "raster", source: "osm" }],
+          layers: [{ id: "dark", type: "raster", source: "dark" }],
         },
         center: [20, 20],
         zoom: 1.35,
@@ -581,6 +595,11 @@ async function loadMapTab() {
     }
 
     mapInstance.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), "top-right");
+    // The 3D globe explicitly re-applies its container size on window resize (see
+    // loadGlobeTab above); the 2D map had no equivalent, so its canvas could drift out of
+    // sync with #map-container (e.g. after a browser resize or an orientation change) and
+    // spill past the container's rounded border instead of resizing to fit it.
+    window.addEventListener("resize", () => mapInstance.resize());
     mapInstance.on("load", () => {
       mapInstance.addSource("secops-events", { type: "geojson", data: featureCollection });
       mapInstance.addLayer({

@@ -13,6 +13,8 @@ export default createFrontendWorker({
     "/fabric": "https://deceng.basyrix.com/",
     "/fabric.html": "https://deceng.basyrix.com/",
     "/deceng": "https://deceng.basyrix.com/",
+    "/atlas": "https://atlas.basyrix.com/",
+    "/atlas.html": "https://atlas.basyrix.com/",
   },
   apiRoutes: [
     {

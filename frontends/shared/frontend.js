@@ -43,13 +43,21 @@ async function decorateHtmlResponse(response) {
   const contentType = response.headers.get("content-type") || "";
   if (!contentType.includes("text/html")) return response;
 
+  // Injected into every frontend's raw HTML at the Worker layer (this file doesn't know
+  // each page's specific header markup -- automation.html/council.html/monitor.html use a
+  // static ".hdr" bar, fabric.html's header is built client-side by JS, and the Atlas Astro
+  // site has its own layout entirely). A fixed-position element is the one placement that
+  // works identically everywhere. It used to sit bottom-right, disconnected from the rest of
+  // the header's buttons and overlapping page content (e.g. the SecOps 2D map's own
+  // zoom/attribution controls in that same corner) -- moved to top-right instead, in line
+  // with the header row's own right-aligned buttons (nav links, "Log in", etc.).
   const wheel = [
     '<style id="basyrix-profile-wheel-css">',
-    '.basyrix-profile-wheel{position:fixed;right:18px;bottom:18px;z-index:2147483647;width:42px;height:42px;border-radius:999px;',
-    'display:flex;align-items:center;justify-content:center;background:#00D9FF;color:#000;text-decoration:none;font:700 20px/1 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;',
-    'box-shadow:0 10px 30px rgba(0,217,255,.28);border:1px solid rgba(255,255,255,.22)}',
+    '.basyrix-profile-wheel{position:fixed;right:16px;top:7px;z-index:2147483647;width:30px;height:30px;border-radius:999px;',
+    'display:flex;align-items:center;justify-content:center;background:#00D9FF;color:#000;text-decoration:none;font:700 15px/1 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;',
+    'box-shadow:0 6px 18px rgba(0,217,255,.28);border:1px solid rgba(255,255,255,.22)}',
     '.basyrix-profile-wheel:hover{background:#00B8D9}',
-    '@media(max-width:640px){.basyrix-profile-wheel{right:12px;bottom:12px;width:38px;height:38px}}',
+    '@media(max-width:640px){.basyrix-profile-wheel{right:10px;top:6px;width:26px;height:26px}}',
     '</style>',
     '<a class="basyrix-profile-wheel" href="/settings" title="Profile and settings" aria-label="Profile and settings">&#9881;</a>',
   ].join("");
