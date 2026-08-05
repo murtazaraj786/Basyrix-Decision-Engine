@@ -177,14 +177,18 @@ class FakeStatement {
         .sort((a, b) => b.ts.localeCompare(a.ts));
       return { results: results as unknown as T[] };
     }
-    if (/^SELECT \* FROM indicators/i.test(sql)) {
+    if (/^SELECT \* FROM indicators(?:\s+WHERE|\s+ORDER BY|$)/i.test(sql)) {
       let rows = [...this.db.indicators];
+      if (/^SELECT \* FROM indicators WHERE id = \?/i.test(sql)) {
+        rows = rows.filter((r) => r.id === this.binds[0]);
+        return { results: rows as unknown as T[] };
+      }
       let bindIndex = 0;
       if (sql.includes("LOWER(source) = LOWER(?)")) {
         const wanted = String(this.binds[bindIndex++]).toLowerCase();
         rows = rows.filter((r) => r.source.toLowerCase() === wanted);
       }
-      if (sql.includes("COALESCE(last_seen, first_seen, ingested_at) >=")) {
+      if (sql.includes("COALESCE(last_seen, first_seen, ingested_at)")) {
         const cutoff = String(this.binds[bindIndex++]);
         rows = rows.filter((r) => {
           const ref = r.last_seen ?? r.first_seen ?? r.ingested_at;
