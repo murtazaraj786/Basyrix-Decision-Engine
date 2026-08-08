@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Basyrix — Mail</title>
+<link rel="icon" type="image/png" href="basyrix-logo.png">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#0A0C10;--surface:#0F1117;--surface2:#161B26;--surface3:#1E2433;
+  --border:#1E2D40;--cyan:#00D9FF;--green:#10B981;--amber:#F59E0B;
+  --red:#EF4444;--text:#E2E8F0;--muted:#64748B;--dim:#94A3B8
+}
+html,body{height:100%;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:13px}
+body{display:flex;flex-direction:column}
+.hdr{display:flex;align-items:center;gap:14px;padding:12px 18px;border-bottom:1px solid var(--border);background:var(--surface)}
+.logo{display:flex;align-items:center;gap:8px;font-weight:700;font-size:14px;color:var(--cyan);letter-spacing:-.02em}
+.logo img{width:20px;height:20px;object-fit:contain}
+.hdr h1{font-size:14px;font-weight:700;margin-left:2px}
+.hdr .spacer{flex:1}
+.pill{border:1px solid var(--border);background:var(--surface2);color:var(--text);border-radius:6px;padding:7px 11px;font:600 12px inherit;text-decoration:none;cursor:pointer}
+.pill:hover{border-color:var(--cyan);color:var(--cyan)}
+.shell{flex:1;display:flex;min-height:0}
+.list-pane{width:340px;min-width:260px;border-right:1px solid var(--border);display:flex;flex-direction:column;background:var(--surface)}
+.list-head{display:flex;align-items:center;justify-content:space-between;padding:12px 14px;border-bottom:1px solid var(--border)}
+.list-head .count{color:var(--muted);font-size:11.5px}
+.list{flex:1;overflow-y:auto}
+.row{display:flex;flex-direction:column;gap:3px;padding:11px 14px;border-bottom:1px solid var(--border);cursor:pointer}
+.row:hover{background:var(--surface2)}
+.row.active{background:#00D9FF10;border-left:2px solid var(--cyan)}
+.row .top{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.row .from{font-weight:700;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .date{color:var(--muted);font-size:10.5px;white-space:nowrap}
+.row .subject{font-size:12px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .meta{display:flex;gap:6px;align-items:center;margin-top:1px}
+.badge{display:inline-flex;align-items:center;gap:3px;font-size:10px;color:var(--muted);border:1px solid var(--border);border-radius:999px;padding:1px 7px}
+.badge.fwd{color:var(--green);border-color:#10B98155}
+.detail-pane{flex:1;display:flex;flex-direction:column;min-width:0}
+.detail-empty{flex:1;display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:12.5px}
+.detail-head{padding:16px 20px;border-bottom:1px solid var(--border)}
+.detail-head .subject{font-size:16px;font-weight:700;margin-bottom:10px}
+.kv-row{display:flex;gap:8px;font-size:12px;color:var(--dim);padding:2px 0}
+.kv-row b{color:var(--muted);font-weight:600;width:52px;flex-shrink:0}
+.attachments{display:flex;flex-wrap:wrap;gap:8px;padding:14px 20px;border-bottom:1px solid var(--border)}
+.attachments.hidden{display:none}
+.attachment{display:flex;align-items:center;gap:7px;border:1px solid var(--border);background:var(--surface2);border-radius:6px;padding:7px 10px;text-decoration:none;color:var(--text);font-size:11.5px}
+.attachment:hover{border-color:var(--cyan);color:var(--cyan)}
+.attachment .size{color:var(--muted)}
+.body-frame{flex:1;min-height:0;border:0;width:100%;background:#fff}
+.body-text{flex:1;min-height:0;overflow:auto;padding:20px;white-space:pre-wrap;word-break:break-word;font:12.5px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--text)}
+.msg{margin:12px 14px;padding:9px 12px;border:1px solid #EF444455;background:#EF444414;color:#FCA5A5;border-radius:6px;font-size:11.5px}
+.msg.hidden{display:none}
+.empty{padding:24px 14px;color:var(--muted);text-align:center;font-size:12px}
+@media(max-width:760px){.shell{flex-direction:column}.list-pane{width:100%;max-height:40vh;border-right:0;border-bottom:1px solid var(--border)}}
+</style>
+</head>
+<body>
+<div class="hdr">
+  <div class="logo"><img src="basyrix-logo.png" alt="Basyrix"> BASYRIX</div>
+  <h1>Mail</h1>
+  <div class="spacer"></div>
+  <button class="pill" id="refresh" type="button">Refresh</button>
+  <a class="pill" href="https://secops.basyrix.com/">Back to app</a>
+</div>
+<div id="topMsg" class="msg hidden"></div>
+<div class="shell">
+  <div class="list-pane">
+    <div class="list-head"><span>Inbox</span><span class="count" id="count"></span></div>
+    <div class="list" id="list"><div class="empty">Loading...</div></div>
+  </div>
+  <div class="detail-pane" id="detailPane">
+    <div class="detail-empty">Select a message to read it.</div>
+  </div>
+</div>
+
+<script>
+(function () {
+  var state = { messages: [], selectedId: null };
+  var listEl = document.getElementById("list");
+  var countEl = document.getElementById("count");
+  var detailPane = document.getElementById("detailPane");
+  var topMsg = document.getElementById("topMsg");
+
+  function showError(message) {
+    topMsg.textContent = message;
+    topMsg.className = "msg";
+  }
+  function clearError() {
+    topMsg.className = "msg hidden";
+  }
+
+  async function api(path) {
+    var res = await fetch(path, { credentials: "include" });
+    var text = await res.text();
+    var body = {};
+    if (text) {
+      try { body = JSON.parse(text); } catch (_) { body = { detail: text }; }
+    }
+    if (!res.ok) throw new Error(body.detail || ("Request failed: " + res.status));
+    return body;
+  }
+
+  function fmtDate(iso) {
+    try {
+      var d = new Date(iso);
+      return d.toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+    } catch (_) {
+      return iso;
+    }
+  }
+  function fmtSize(bytes) {
+    if (bytes < 1024) return bytes + " B";
+    if (bytes < 1024 * 1024) return Math.round(bytes / 1024) + " KB";
+    return (bytes / (1024 * 1024)).toFixed(1) + " MB";
+  }
+  function escapeHtml(value) {
+    var div = document.createElement("div");
+    div.textContent = value == null ? "" : String(value);
+    return div.innerHTML;
+  }
+
+  function renderList() {
+    listEl.textContent = "";
+    countEl.textContent = state.messages.length ? state.messages.length + " message" + (state.messages.length === 1 ? "" : "s") : "";
+    if (state.messages.length === 0) {
+      listEl.innerHTML = '<div class="empty">No mail yet. Inbound messages to any @basyrix.com address appear here.</div>';
+      return;
+    }
+    state.messages.forEach(function (message) {
+      var row = document.createElement("div");
+      row.className = "row" + (message.id === state.selectedId ? " active" : "");
+      row.dataset.id = message.id;
+
+      var top = document.createElement("div");
+      top.className = "top";
+      var from = document.createElement("div");
+      from.className = "from";
+      from.textContent = message.from_address;
+      var date = document.createElement("div");
+      date.className = "date";
+      date.textContent = fmtDate(message.received_at);
+      top.appendChild(from);
+      top.appendChild(date);
+
+      var subject = document.createElement("div");
+      subject.className = "subject";
+      subject.textContent = message.subject || "(no subject)";
+
+      var meta = document.createElement("div");
+      meta.className = "meta";
+      var toBadge = document.createElement("span");
+      toBadge.className = "badge";
+      toBadge.textContent = message.to_address;
+      meta.appendChild(toBadge);
+      if (message.has_attachments) {
+        var attBadge = document.createElement("span");
+        attBadge.className = "badge";
+        attBadge.textContent = "📎 attachment";
+        meta.appendChild(attBadge);
+      }
+      if (message.forwarded_at) {
+        var fwdBadge = document.createElement("span");
+        fwdBadge.className = "badge fwd";
+        fwdBadge.textContent = "forwarded";
+        meta.appendChild(fwdBadge);
+      }
+
+      row.appendChild(top);
+      row.appendChild(subject);
+      row.appendChild(meta);
+      row.addEventListener("click", function () { selectMessage(message.id); });
+      listEl.appendChild(row);
+    });
+  }
+
+  function renderDetail(detail) {
+    detailPane.textContent = "";
+
+    var head = document.createElement("div");
+    head.className = "detail-head";
+    var subject = document.createElement("div");
+    subject.className = "subject";
+    subject.textContent = detail.subject || "(no subject)";
+    head.appendChild(subject);
+    [
+      ["From", detail.from_address],
+      ["To", detail.to_address],
+      ["Date", fmtDate(detail.received_at)],
+    ].forEach(function (pair) {
+      var row = document.createElement("div");
+      row.className = "kv-row";
+      var label = document.createElement("b");
+      label.textContent = pair[0];
+      var value = document.createElement("span");
+      value.textContent = pair[1];
+      row.appendChild(label);
+      row.appendChild(value);
+      head.appendChild(row);
+    });
+    detailPane.appendChild(head);
+
+    var attachmentsWrap = document.createElement("div");
+    attachmentsWrap.className = "attachments" + (detail.attachments.length ? "" : " hidden");
+    detail.attachments.forEach(function (attachment) {
+      var link = document.createElement("a");
+      link.className = "attachment";
+      link.href = attachment.download_url;
+      link.target = "_blank";
+      link.rel = "noopener";
+      var name = document.createElement("span");
+      name.textContent = attachment.filename;
+      var size = document.createElement("span");
+      size.className = "size";
+      size.textContent = fmtSize(attachment.size);
+      link.appendChild(name);
+      link.appendChild(size);
+      attachmentsWrap.appendChild(link);
+    });
+    detailPane.appendChild(attachmentsWrap);
+
+    if (detail.body_html) {
+      // Sandboxed with no allow-scripts/allow-same-origin: inbound mail is untrusted content, and
+      // rendering it as a live document (even read-only) is exactly the surface a phishing/tracker
+      // payload targets. srcdoc + a bare sandbox attribute blocks script execution, form
+      // submission, top-level navigation, and same-origin access to this page's cookies/DOM.
+      var frame = document.createElement("iframe");
+      frame.className = "body-frame";
+      frame.setAttribute("sandbox", "");
+      frame.srcdoc = detail.body_html;
+      detailPane.appendChild(frame);
+    } else {
+      var pre = document.createElement("div");
+      pre.className = "body-text";
+      pre.textContent = detail.body_text || "(no body)";
+      detailPane.appendChild(pre);
+    }
+  }
+
+  async function selectMessage(id) {
+    state.selectedId = id;
+    renderList();
+    detailPane.innerHTML = '<div class="detail-empty">Loading...</div>';
+    try {
+      var detail = await api("/auth/inbound-email/" + encodeURIComponent(id));
+      renderDetail(detail);
+    } catch (error) {
+      detailPane.innerHTML = '<div class="detail-empty">' + escapeHtml(error.message) + "</div>";
+    }
+  }
+
+  async function loadList() {
+    clearError();
+    try {
+      state.messages = await api("/auth/inbound-email");
+      renderList();
+    } catch (error) {
+      listEl.innerHTML = "";
+      showError(error.message);
+    }
+  }
+
+  document.getElementById("refresh").addEventListener("click", loadList);
+  loadList();
+})();
+</script>
+</body>
+</html>

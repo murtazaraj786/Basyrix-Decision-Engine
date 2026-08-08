@@ -7,18 +7,21 @@
  */
 import type { AuthContext, MinimalContext } from "./middleware";
 
-/** The five product surfaces. Each backend service maps to exactly one. */
-export type Surface = "secops" | "council" | "automation" | "deceng" | "atlas";
+/** The six product surfaces. Each backend service maps to exactly one. */
+export type Surface = "secops" | "council" | "automation" | "deceng" | "atlas" | "mail";
 
 /** "write" implies "read"; a surface absent from a role's entry means no access at all. */
 export type Access = "read" | "write";
 
 /**
  * Absent key = no access (403), not "read". `atlas` deliberately has no `council` entry: that role
- * must not reach Council at all, which is different from reading it.
+ * must not reach Council at all, which is different from reading it. `mail` (the admin webmail
+ * tool) follows the same convention: only `admin` gets an entry for it -- every other role,
+ * including `customer`, has no `mail` key at all, since inbound mail to @basyrix.com addresses is
+ * platform-operator territory, not a per-tenant surface.
  */
 const MATRIX: Record<string, Partial<Record<Surface, Access>>> = {
-  admin: { secops: "write", council: "write", automation: "write", deceng: "write", atlas: "write" },
+  admin: { secops: "write", council: "write", automation: "write", deceng: "write", atlas: "write", mail: "write" },
   customer: { secops: "write", council: "write", automation: "write", deceng: "write", atlas: "write" },
   demo: { secops: "read", council: "read", automation: "read", deceng: "read", atlas: "read" },
   atlas: { secops: "read", automation: "read", deceng: "read", atlas: "write" },

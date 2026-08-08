@@ -1,12 +1,17 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import handler, { app } from "../src/index";
-import { FakeD1 } from "./fake-d1";
+import { FakeD1, FakeR2 } from "./fake-d1";
 import type { Env } from "../src/env";
 import { TEST_AUD, TEST_JWKS, TEST_TEAM_DOMAIN, VALID_ACCESS_JWT } from "./access-fixtures";
 
 const SECRET = "test-signing-secret";
 const TEST_ENV = (db: FakeD1, overrides: Partial<Env> = {}): Env =>
-  ({ AUTH_DB: db as unknown as D1Database, JWT_SIGNING_SECRET: SECRET, ...overrides }) as Env;
+  ({
+    AUTH_DB: db as unknown as D1Database,
+    JWT_SIGNING_SECRET: SECRET,
+    MAIL_ATTACHMENTS: new FakeR2() as unknown as R2Bucket,
+    ...overrides,
+  }) as Env;
 
 function sessionCookieFrom(res: Response): string {
   const raw = res.headers.get("set-cookie") ?? "";
@@ -659,15 +664,101 @@ describe("GET /access-login", () => {
   });
 });
 
-function fakeInboundMessage(overrides: Partial<{ from: string; to: string; subject: string | null; messageId: string | null; rawSize: number }> = {}) {
+/**
+ * Builds a real MIME message so postal-mime has something genuine to parse. text+html siblings
+ * must nest under their own multipart/alternative part (not sit directly in multipart/mixed
+ * alongside attachments) -- otherwise postal-mime treats the html part as extra plain-text
+ * content and concatenates it onto `.text`, which isn't what a real MTA-composed message looks
+ * like.
+ */
+function buildRawMime(input: {
+  from: string;
+  to: string;
+  subject: string;
+  text?: string;
+  html?: string;
+  attachments?: Array<{ filename: string; contentType: string; content: string }>;
+}): string {
+  const mixedBoundary = "----basyrix-test-mixed";
+  const altBoundary = "----basyrix-test-alt";
+  const bodyLines = input.html
+    ? [
+        `--${mixedBoundary}`,
+        `Content-Type: multipart/alternative; boundary="${altBoundary}"`,
+        "",
+        `--${altBoundary}`,
+        `Content-Type: text/plain; charset="utf-8"`,
+        "",
+        input.text ?? "Hello there",
+        `--${altBoundary}`,
+        `Content-Type: text/html; charset="utf-8"`,
+        "",
+        input.html,
+        `--${altBoundary}--`,
+      ]
+    : [`--${mixedBoundary}`, `Content-Type: text/plain; charset="utf-8"`, "", input.text ?? "Hello there"];
+
+  const lines = [
+    `From: ${input.from}`,
+    `To: ${input.to}`,
+    `Subject: ${input.subject}`,
+    `Message-ID: <test@basyrix.com>`,
+    `MIME-Version: 1.0`,
+    `Content-Type: multipart/mixed; boundary="${mixedBoundary}"`,
+    "",
+    ...bodyLines,
+  ];
+  for (const attachment of input.attachments ?? []) {
+    lines.push(
+      `--${mixedBoundary}`,
+      `Content-Type: ${attachment.contentType}`,
+      `Content-Disposition: attachment; filename="${attachment.filename}"`,
+      `Content-Transfer-Encoding: base64`,
+      "",
+      Buffer.from(attachment.content).toString("base64")
+    );
+  }
+  lines.push(`--${mixedBoundary}--`, "");
+  return lines.join("\r\n");
+}
+
+function fakeInboundMessage(
+  overrides: Partial<{
+    from: string;
+    to: string;
+    subject: string | null;
+    messageId: string | null;
+    rawSize: number;
+    text: string;
+    html: string;
+    attachments: Array<{ filename: string; contentType: string; content: string }>;
+    raw: string | null;
+    forward: ReturnType<typeof vi.fn>;
+  }> = {}
+) {
   const headers = new Map<string, string>();
   if (overrides.subject !== undefined && overrides.subject !== null) headers.set("subject", overrides.subject);
   if (overrides.messageId !== undefined && overrides.messageId !== null) headers.set("message-id", overrides.messageId);
+  const from = overrides.from ?? "someone@example.com";
+  const to = overrides.to ?? "support@basyrix.com";
+  const raw =
+    overrides.raw !== undefined
+      ? overrides.raw
+      : buildRawMime({
+          from,
+          to,
+          subject: overrides.subject ?? "Question",
+          text: overrides.text,
+          html: overrides.html,
+          attachments: overrides.attachments,
+        });
   return {
-    from: overrides.from ?? "someone@example.com",
-    to: overrides.to ?? "support@basyrix.com",
+    from,
+    to,
     rawSize: overrides.rawSize ?? 2048,
     headers: { get: (name: string) => headers.get(name.toLowerCase()) ?? null },
+    raw,
+    forward: overrides.forward ?? vi.fn().mockResolvedValue(undefined),
   } as unknown as ForwardableEmailMessage;
 }
 
@@ -687,6 +778,130 @@ describe("email() -- inbound mail via Cloudflare Email Routing", () => {
     const brokenDb = { prepare: () => ({ bind: () => ({ run: () => Promise.reject(new Error("db down")) }) }) } as unknown as D1Database;
     await expect(handler.email(fakeInboundMessage(), { ...TEST_ENV(db), AUTH_DB: brokenDb })).resolves.toBeUndefined();
   });
+
+  it("parses and stores the MIME body", async () => {
+    const db = new FakeD1();
+    const { cookie } = await signup(db, "admin@example.com");
+    const env = TEST_ENV(db);
+
+    await handler.email(fakeInboundMessage({ subject: "With a body", text: "plain body", html: "<p>html body</p>" }), env);
+
+    const list = await app.request("/auth/inbound-email", { headers: { cookie } }, env);
+    const [summary] = await list.json();
+    const detail = await app.request(`/auth/inbound-email/${summary.id}`, { headers: { cookie } }, env);
+    expect(detail.status).toBe(200);
+    const body = await detail.json();
+    expect(body.body_text.trim()).toBe("plain body");
+    expect(body.body_html.trim()).toBe("<p>html body</p>");
+  });
+
+  it("falls back to a metadata-only record when MIME parsing fails, without throwing", async () => {
+    const db = new FakeD1();
+    const { cookie } = await signup(db, "admin@example.com");
+    const env = TEST_ENV(db);
+
+    await expect(handler.email(fakeInboundMessage({ subject: "Unparseable", raw: null }), env)).resolves.toBeUndefined();
+
+    const list = await app.request("/auth/inbound-email", { headers: { cookie } }, env);
+    const [summary] = await list.json();
+    expect(summary.subject).toBe("Unparseable");
+    const detail = await app.request(`/auth/inbound-email/${summary.id}`, { headers: { cookie } }, env);
+    const body = await detail.json();
+    expect(body.body_text).toBeNull();
+    expect(body.body_html).toBeNull();
+    expect(body.attachments).toEqual([]);
+  });
+
+  it("stores attachments in R2 and lets an admin download the original bytes", async () => {
+    const db = new FakeD1();
+    const { cookie } = await signup(db, "admin@example.com");
+    const env = TEST_ENV(db);
+
+    await handler.email(
+      fakeInboundMessage({ subject: "Has an attachment", attachments: [{ filename: "notes.txt", contentType: "text/plain", content: "top secret" }] }),
+      env
+    );
+
+    const list = await app.request("/auth/inbound-email", { headers: { cookie } }, env);
+    const [summary] = await list.json();
+    expect(summary.has_attachments).toBe(true);
+
+    const detailRes = await app.request(`/auth/inbound-email/${summary.id}`, { headers: { cookie } }, env);
+    const detail = await detailRes.json();
+    expect(detail.attachments).toHaveLength(1);
+    expect(detail.attachments[0].filename).toBe("notes.txt");
+
+    const downloadRes = await app.request(detail.attachments[0].download_url, { headers: { cookie } }, env);
+    expect(downloadRes.status).toBe(200);
+    expect(await downloadRes.text()).toBe("top secret");
+  });
+
+  it("keeps the message and other attachments when one attachment fails to store", async () => {
+    const db = new FakeD1();
+    const { cookie } = await signup(db, "admin@example.com");
+    const brokenR2 = new FakeR2();
+    let calls = 0;
+    const originalPut = brokenR2.put.bind(brokenR2);
+    brokenR2.put = async (key: string, value: Uint8Array) => {
+      calls += 1;
+      if (calls === 1) throw new Error("R2 down");
+      return originalPut(key, value);
+    };
+    const env = TEST_ENV(db, { MAIL_ATTACHMENTS: brokenR2 as unknown as R2Bucket });
+
+    await expect(
+      handler.email(
+        fakeInboundMessage({
+          subject: "Two attachments, one bad",
+          attachments: [
+            { filename: "bad.txt", contentType: "text/plain", content: "never lands" },
+            { filename: "good.txt", contentType: "text/plain", content: "lands fine" },
+          ],
+        }),
+        env
+      )
+    ).resolves.toBeUndefined();
+
+    const list = await app.request("/auth/inbound-email", { headers: { cookie } }, env);
+    const [summary] = await list.json();
+    const detail = await (await app.request(`/auth/inbound-email/${summary.id}`, { headers: { cookie } }, env)).json();
+    expect(detail.attachments).toHaveLength(1);
+    expect(detail.attachments[0].filename).toBe("good.txt");
+  });
+
+  it("forwards to FORWARD_TO_ADDRESS and stamps forwarded_at on success", async () => {
+    const db = new FakeD1();
+    const { cookie } = await signup(db, "admin@example.com");
+    const forward = vi.fn().mockResolvedValue(undefined);
+    const env = TEST_ENV(db, { FORWARD_TO_ADDRESS: "you@example.com" });
+
+    await handler.email(fakeInboundMessage({ subject: "Forward me", forward }), env);
+
+    expect(forward).toHaveBeenCalledWith("you@example.com");
+    const list = await app.request("/auth/inbound-email", { headers: { cookie } }, env);
+    const [summary] = await list.json();
+    expect(summary.forwarded_at).not.toBeNull();
+  });
+
+  it("leaves forwarded_at null and does not throw when forwarding fails", async () => {
+    const db = new FakeD1();
+    const { cookie } = await signup(db, "admin@example.com");
+    const forward = vi.fn().mockRejectedValue(new Error("no verified destination address"));
+    const env = TEST_ENV(db, { FORWARD_TO_ADDRESS: "you@example.com" });
+
+    await expect(handler.email(fakeInboundMessage({ subject: "Forward fails", forward }), env)).resolves.toBeUndefined();
+
+    const list = await app.request("/auth/inbound-email", { headers: { cookie } }, env);
+    const [summary] = await list.json();
+    expect(summary.forwarded_at).toBeNull();
+  });
+
+  it("does not forward when FORWARD_TO_ADDRESS is unset", async () => {
+    const db = new FakeD1();
+    const forward = vi.fn().mockResolvedValue(undefined);
+    await handler.email(fakeInboundMessage({ subject: "No forward configured", forward }), TEST_ENV(db));
+    expect(forward).not.toHaveBeenCalled();
+  });
 });
 
 describe("GET /inbound-email", () => {
@@ -697,7 +912,7 @@ describe("GET /inbound-email", () => {
     expect(res.status).toBe(403);
   });
 
-  it("lists recorded mail for an admin, newest first", async () => {
+  it("lists recorded mail for an admin, newest first, without full bodies", async () => {
     const db = new FakeD1();
     const { cookie } = await signup(db, "admin@example.com");
     const env = TEST_ENV(db);
@@ -710,5 +925,43 @@ describe("GET /inbound-email", () => {
     const body = await res.json();
     expect(body).toHaveLength(2);
     expect(body[0].subject).toBe("Second");
+    expect(body[0].body_text).toBeUndefined();
+    expect(body[0].body_html).toBeUndefined();
+  });
+});
+
+describe("GET /inbound-email/:id", () => {
+  it("requires an admin session", async () => {
+    const db = new FakeD1();
+    const { cookie } = await signupNonFirst(db, "notadmin@example.com", "customer");
+    const res = await app.request("/auth/inbound-email/does-not-exist", { headers: { cookie } }, TEST_ENV(db));
+    expect(res.status).toBe(403);
+  });
+
+  it("404s for an admin on an unknown id", async () => {
+    const db = new FakeD1();
+    const { cookie } = await signup(db, "admin@example.com");
+    const res = await app.request("/auth/inbound-email/does-not-exist", { headers: { cookie } }, TEST_ENV(db));
+    expect(res.status).toBe(404);
+  });
+});
+
+describe("GET /inbound-email/:id/attachments/:attachmentId", () => {
+  it("requires an admin session", async () => {
+    const db = new FakeD1();
+    const { cookie } = await signupNonFirst(db, "notadmin@example.com", "customer");
+    const res = await app.request("/auth/inbound-email/e/attachments/a", { headers: { cookie } }, TEST_ENV(db));
+    expect(res.status).toBe(403);
+  });
+
+  it("404s for an admin on an unknown attachment", async () => {
+    const db = new FakeD1();
+    const { cookie } = await signup(db, "admin@example.com");
+    const env = TEST_ENV(db);
+    await handler.email(fakeInboundMessage({ subject: "No attachments here" }), env);
+    const [summary] = await (await app.request("/auth/inbound-email", { headers: { cookie } }, env)).json();
+
+    const res = await app.request(`/auth/inbound-email/${summary.id}/attachments/does-not-exist`, { headers: { cookie } }, env);
+    expect(res.status).toBe(404);
   });
 });

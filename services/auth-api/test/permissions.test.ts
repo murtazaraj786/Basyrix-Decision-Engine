@@ -20,7 +20,7 @@ function auth(roles: string[], kind: AuthContext["kind"] = "session", tenant_id 
   return { tenant_id, roles, subject: "test", correlation_id: "corr", kind };
 }
 
-const ALL_SURFACES: Surface[] = ["secops", "council", "automation", "deceng", "atlas"];
+const ALL_SURFACES: Surface[] = ["secops", "council", "automation", "deceng", "atlas", "mail"];
 
 describe("role -> surface matrix", () => {
   it("gives admin write on everything", () => {
@@ -29,22 +29,32 @@ describe("role -> surface matrix", () => {
     }
   });
 
-  it("gives customer write on everything", () => {
-    for (const surface of ALL_SURFACES) {
+  it("gives customer write on every surface except mail", () => {
+    for (const surface of ALL_SURFACES.filter((s) => s !== "mail")) {
       expect(canAccess(["customer"], surface, "write"), surface).toBe(true);
     }
+    expect(canAccess(["customer"], "mail", "read")).toBe(false);
+    expect(canAccess(["customer"], "mail", "write")).toBe(false);
   });
 
-  it("gives demo read but never write", () => {
-    for (const surface of ALL_SURFACES) {
+  it("gives demo read but never write, except mail which it can't reach at all", () => {
+    for (const surface of ALL_SURFACES.filter((s) => s !== "mail")) {
       expect(canAccess(["demo"], surface, "read"), surface).toBe(true);
       expect(canAccess(["demo"], surface, "write"), surface).toBe(false);
     }
+    expect(canAccess(["demo"], "mail", "read")).toBe(false);
   });
 
   it("locks atlas out of council entirely -- not even read", () => {
     expect(canAccess(["atlas"], "council", "read")).toBe(false);
     expect(canAccess(["atlas"], "council", "write")).toBe(false);
+  });
+
+  it("gives mail access to admin only -- not even customer", () => {
+    expect(canAccess(["admin"], "mail", "write")).toBe(true);
+    for (const role of ["customer", "demo", "atlas", "soc", "guest"]) {
+      expect(canAccess([role], "mail", "read"), role).toBe(false);
+    }
   });
 
   it("gives atlas read elsewhere and write only on atlas", () => {
@@ -62,11 +72,12 @@ describe("role -> surface matrix", () => {
     }
   });
 
-  it("gives guest read everywhere but write nowhere", () => {
-    for (const surface of ALL_SURFACES) {
+  it("gives guest read everywhere but write nowhere, except mail which it can't reach at all", () => {
+    for (const surface of ALL_SURFACES.filter((s) => s !== "mail")) {
       expect(canAccess(["guest"], surface, "read"), surface).toBe(true);
       expect(canAccess(["guest"], surface, "write"), surface).toBe(false);
     }
+    expect(canAccess(["guest"], "mail", "read")).toBe(false);
   });
 
   it("treats an unknown role as no access rather than defaulting open", () => {

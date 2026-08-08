@@ -1,4 +1,5 @@
 import { Hono, type Context } from "hono";
+import PostalMime from "postal-mime";
 import {
   hashPassword,
   verifyPassword,
@@ -36,7 +37,14 @@ import {
 } from "../../shared/auth";
 import type { Env } from "./env";
 import { sendPasswordResetEmail } from "./mailer";
-import { recordInboundEmail, listInboundEmail } from "./inbox";
+import {
+  recordInboundEmail,
+  recordInboundEmailAttachment,
+  markInboundEmailForwarded,
+  listInboundEmail,
+  getInboundEmail,
+  getInboundEmailAttachment,
+} from "./inbox";
 
 // Frontend Workers forward requests under /auth/* to this service's binding without stripping
 // the prefix (see frontends/shared/frontend.js -- apiRoutes hands the raw Request straight to
@@ -415,14 +423,53 @@ app.get("/users", async (c) => {
   return c.json(users.map(publicUser));
 });
 
-// Metadata log of mail received at @basyrix.com addresses -- see src/inbox.ts and the email()
-// handler at the bottom of this file. Admin-only: sender/recipient/subject of inbound mail is
-// exactly the kind of thing that shouldn't be readable tenant-wide.
+// Log of mail received at @basyrix.com addresses -- see src/inbox.ts and the email() handler at
+// the bottom of this file. Admin-only: sender/recipient/subject/body of inbound mail is exactly
+// the kind of thing that shouldn't be readable tenant-wide. Lightweight columns only (no body) to
+// keep list responses small -- see GET /inbound-email/:id for full detail.
 app.get("/inbound-email", async (c) => {
   const auth = await requireAdmin(c);
   if (auth instanceof Response) return auth;
   const limit = Math.min(Math.max(Number(c.req.query("limit")) || 100, 1), 500);
   return c.json(await listInboundEmail(c.env.AUTH_DB, limit));
+});
+
+app.get("/inbound-email/:id", async (c) => {
+  const auth = await requireAdmin(c);
+  if (auth instanceof Response) return auth;
+  const email = await getInboundEmail(c.env.AUTH_DB, c.req.param("id"));
+  if (!email) return c.json({ detail: "no such message" }, 404);
+
+  const { attachments, ...rest } = email;
+  return c.json({
+    ...rest,
+    attachments: attachments.map((attachment) => ({
+      id: attachment.id,
+      filename: attachment.filename,
+      content_type: attachment.content_type,
+      size: attachment.size,
+      download_url: `/auth/inbound-email/${email.id}/attachments/${attachment.id}`,
+    })),
+  });
+});
+
+app.get("/inbound-email/:id/attachments/:attachmentId", async (c) => {
+  const auth = await requireAdmin(c);
+  if (auth instanceof Response) return auth;
+
+  const attachment = await getInboundEmailAttachment(c.env.AUTH_DB, c.req.param("id"), c.req.param("attachmentId"));
+  if (!attachment) return c.json({ detail: "no such attachment" }, 404);
+
+  const object = await c.env.MAIL_ATTACHMENTS.get(attachment.r2_key);
+  if (!object) return c.json({ detail: "attachment content is no longer available" }, 404);
+
+  return new Response(object.body, {
+    headers: {
+      "content-type": attachment.content_type || "application/octet-stream",
+      "content-disposition": `attachment; filename="${attachment.filename.replace(/"/g, "")}"`,
+      "content-length": String(attachment.size),
+    },
+  });
 });
 
 app.patch("/users/:id", async (c) => {
@@ -514,25 +561,86 @@ app.delete("/api-keys/:id", async (c) => {
   return revoked ? c.json({ revoked: true }) : c.json({ detail: "no such API key" }, 404);
 });
 
+// Path separators/control characters stripped so a hostile filename in a MIME part can't inject
+// extra "/" segments into the R2 key -- R2's namespace is flat (no real directory traversal), but
+// this keeps every attachment's key exactly "<email_id>/<sanitized_filename>" as intended rather
+// than letting the sender choose the key shape.
+function sanitizeAttachmentFilename(name: string | null): string {
+  const cleaned = (name ?? "").replace(/[/\\]+/g, "_").replace(/[\x00-\x1f]/g, "").trim();
+  return (cleaned || "attachment").slice(0, 200);
+}
+
+function attachmentBytes(content: ArrayBuffer | Uint8Array | string): Uint8Array {
+  if (typeof content === "string") return new TextEncoder().encode(content);
+  return content instanceof Uint8Array ? content : new Uint8Array(content);
+}
+
 /**
  * Cloudflare Email Routing invokes this for every message addressed to an @basyrix.com mailbox
  * once a routing rule points the pattern at this Worker (see docs/cloudflare-email-setup.md) --
  * free and unlimited on every plan, unrelated to the paid Email Sending quota used for outbound
- * password-reset mail in src/mailer.ts. Metadata-only for now (see inbox.ts); not forwarded or
- * auto-replied to, since no destination for that exists yet. Never rejects -- a transient D1
- * failure here shouldn't bounce real mail.
+ * password-reset mail in src/mailer.ts. Never rejects -- a transient D1/R2/parsing failure here
+ * shouldn't bounce real mail, so every step below is independently defensive and the metadata-only
+ * insert always happens even if MIME parsing, attachment storage, or forwarding all fail.
  */
 async function handleInboundEmail(message: ForwardableEmailMessage, env: Env): Promise<void> {
+  const meta = {
+    message_id: message.headers.get("message-id"),
+    from_address: message.from,
+    to_address: message.to,
+    subject: message.headers.get("subject"),
+    raw_size: message.rawSize,
+  };
+
+  let parsed: Awaited<ReturnType<typeof PostalMime.parse>> | null = null;
   try {
-    await recordInboundEmail(env.AUTH_DB, {
-      message_id: message.headers.get("message-id"),
-      from_address: message.from,
-      to_address: message.to,
-      subject: message.headers.get("subject"),
-      raw_size: message.rawSize,
+    parsed = await PostalMime.parse(message.raw);
+  } catch (error) {
+    console.error("failed to parse inbound email MIME, falling back to metadata-only:", error instanceof Error ? error.message : error);
+  }
+
+  let record;
+  try {
+    record = await recordInboundEmail(env.AUTH_DB, {
+      ...meta,
+      body_text: parsed?.text ?? null,
+      body_html: parsed?.html ?? null,
     });
   } catch (error) {
     console.error("failed to record inbound email:", error instanceof Error ? error.message : error);
+    record = null;
+  }
+
+  if (record) {
+    for (const attachment of parsed?.attachments ?? []) {
+      try {
+        const filename = sanitizeAttachmentFilename(attachment.filename);
+        const bytes = attachmentBytes(attachment.content);
+        const r2_key = `${record.id}/${filename}`;
+        await env.MAIL_ATTACHMENTS.put(r2_key, bytes, { httpMetadata: { contentType: attachment.mimeType } });
+        await recordInboundEmailAttachment(env.AUTH_DB, {
+          email_id: record.id,
+          filename,
+          content_type: attachment.mimeType,
+          size: bytes.byteLength,
+          r2_key,
+        });
+      } catch (error) {
+        // Wrapped per-attachment so one bad attachment doesn't lose the others or the message.
+        console.error("failed to store inbound email attachment:", error instanceof Error ? error.message : error);
+      }
+    }
+  }
+
+  if (env.FORWARD_TO_ADDRESS) {
+    try {
+      await message.forward(env.FORWARD_TO_ADDRESS);
+      if (record) await markInboundEmailForwarded(env.AUTH_DB, record.id, new Date().toISOString());
+    } catch (error) {
+      // Requires FORWARD_TO_ADDRESS to already be a verified Email Routing destination address --
+      // expected to fail until that one-time dashboard step is done. Never affects delivery/storage.
+      console.error("failed to forward inbound email:", error instanceof Error ? error.message : error);
+    }
   }
 }
 

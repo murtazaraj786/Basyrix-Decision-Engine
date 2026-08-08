@@ -73,6 +73,19 @@ export interface InboundEmailRow {
   subject: string | null;
   raw_size: number;
   received_at: string;
+  body_text: string | null;
+  body_html: string | null;
+  forwarded_at: string | null;
+}
+
+export interface InboundEmailAttachmentRow {
+  id: string;
+  email_id: string;
+  filename: string;
+  content_type: string;
+  size: number;
+  r2_key: string;
+  created_at: string;
 }
 
 class FakeStatement {
@@ -90,6 +103,7 @@ class FakeStatement {
     const sql = this.sql.trim();
     if (/^CREATE TABLE/i.test(sql)) return { success: true };
     if (/^ALTER TABLE users ADD COLUMN/i.test(sql)) return { success: true };
+    if (/^ALTER TABLE inbound_email ADD COLUMN/i.test(sql)) return { success: true };
 
     if (/^INSERT INTO tenants/i.test(sql)) {
       const [id, name, created_at] = this.binds as [string, string, string];
@@ -211,8 +225,22 @@ class FakeStatement {
       return { success: true };
     }
 
+    if (/^INSERT INTO inbound_email_attachments/i.test(sql)) {
+      const [id, email_id, filename, content_type, size, r2_key, created_at] = this.binds as [
+        string,
+        string,
+        string,
+        string,
+        number,
+        string,
+        string,
+      ];
+      this.db.inboundEmailAttachments.push({ id, email_id, filename, content_type, size, r2_key, created_at });
+      return { success: true };
+    }
+
     if (/^INSERT INTO inbound_email/i.test(sql)) {
-      const [id, message_id, from_address, to_address, subject, raw_size, received_at] = this.binds as [
+      const [id, message_id, from_address, to_address, subject, raw_size, received_at, body_text, body_html] = this.binds as [
         string,
         string | null,
         string,
@@ -220,8 +248,17 @@ class FakeStatement {
         string | null,
         number,
         string,
+        string | null,
+        string | null,
       ];
-      this.db.inboundEmail.push({ id, message_id, from_address, to_address, subject, raw_size, received_at });
+      this.db.inboundEmail.push({ id, message_id, from_address, to_address, subject, raw_size, received_at, body_text, body_html, forwarded_at: null });
+      return { success: true };
+    }
+
+    if (/^UPDATE inbound_email SET forwarded_at = \? WHERE id = \?/i.test(sql)) {
+      const [forwarded_at, id] = this.binds as [string, string];
+      const row = this.db.inboundEmail.find((e) => e.id === id);
+      if (row) row.forwarded_at = forwarded_at;
       return { success: true };
     }
 
@@ -278,6 +315,14 @@ class FakeStatement {
       const row = this.db.tenantSettings.find((s) => s.tenant_id === this.binds[0]);
       return (row as unknown as T) ?? null;
     }
+    if (/^SELECT \* FROM inbound_email WHERE id = \?/i.test(sql)) {
+      const row = this.db.inboundEmail.find((e) => e.id === this.binds[0]);
+      return (row as unknown as T) ?? null;
+    }
+    if (/^SELECT \* FROM inbound_email_attachments WHERE id = \? AND email_id = \?/i.test(sql)) {
+      const row = this.db.inboundEmailAttachments.find((a) => a.id === this.binds[0] && a.email_id === this.binds[1]);
+      return (row as unknown as T) ?? null;
+    }
 
     throw new Error(`FakeD1: unsupported statement for .first(): ${sql}`);
   }
@@ -310,10 +355,31 @@ class FakeStatement {
         .sort((a, b) => b.created_at.localeCompare(a.created_at));
       return { results: results as unknown as T[] };
     }
-    if (/^SELECT \* FROM inbound_email ORDER BY rowid DESC LIMIT \?/i.test(sql)) {
+    if (/^SELECT id, message_id, from_address, to_address, subject, raw_size, received_at, forwarded_at FROM inbound_email ORDER BY rowid DESC LIMIT \?/i.test(sql)) {
       // Array push order already matches SQLite rowid insertion order -- just reverse it.
       const limit = this.binds[0] as number;
-      const results = [...this.db.inboundEmail].reverse().slice(0, limit);
+      const results = [...this.db.inboundEmail]
+        .reverse()
+        .slice(0, limit)
+        .map(({ id, message_id, from_address, to_address, subject, raw_size, received_at, forwarded_at }) => ({
+          id,
+          message_id,
+          from_address,
+          to_address,
+          subject,
+          raw_size,
+          received_at,
+          forwarded_at,
+        }));
+      return { results: results as unknown as T[] };
+    }
+    if (/^SELECT email_id FROM inbound_email_attachments WHERE email_id IN \(/i.test(sql)) {
+      const ids = new Set(this.binds as string[]);
+      const results = this.db.inboundEmailAttachments.filter((a) => ids.has(a.email_id)).map((a) => ({ email_id: a.email_id }));
+      return { results: results as unknown as T[] };
+    }
+    if (/^SELECT \* FROM inbound_email_attachments WHERE email_id = \? ORDER BY rowid ASC/i.test(sql)) {
+      const results = this.db.inboundEmailAttachments.filter((a) => a.email_id === this.binds[0]);
       return { results: results as unknown as T[] };
     }
     throw new Error(`FakeD1: unsupported statement for .all(): ${sql}`);
@@ -329,8 +395,37 @@ export class FakeD1 {
   passwordResetTokens: PasswordResetTokenRow[] = [];
   tenantSettings: TenantSettingsRow[] = [];
   inboundEmail: InboundEmailRow[] = [];
+  inboundEmailAttachments: InboundEmailAttachmentRow[] = [];
 
   prepare(sql: string): FakeStatement {
     return new FakeStatement(this, sql);
+  }
+}
+
+/**
+ * Minimal in-memory stand-in for the Workers R2 binding -- covers only what src/index.ts's
+ * email() handler and attachment-download route actually call: put() and get(). Object bodies are
+ * kept as Uint8Array and handed back as a Response-compatible ReadableStream via `.body` so
+ * `new Response(object.body, ...)` in the real route works unchanged against this fake.
+ */
+export class FakeR2 {
+  objects = new Map<string, Uint8Array>();
+
+  async put(key: string, value: Uint8Array): Promise<void> {
+    this.objects.set(key, value);
+  }
+
+  async get(key: string): Promise<{ body: ReadableStream } | null> {
+    const value = this.objects.get(key);
+    if (!value) return null;
+    const bytes = value;
+    return {
+      body: new ReadableStream({
+        start(controller) {
+          controller.enqueue(bytes);
+          controller.close();
+        },
+      }),
+    };
   }
 }

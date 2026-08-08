@@ -21,9 +21,24 @@ database_id = "5c1204c5-999b-4f07-946c-b0ce2015d439"
 [[send_email]]
 name = "EMAIL"
 
+# Attachment binary storage for the admin webmail tool (mail.basyrix.com) -- inbound MIME parsing
+# happens in the email() handler; D1 (AUTH_DB) only stores the inbound_email_attachments
+# reference rows, binaries live here, bound only to auth-api. First R2 bucket in this account
+# (confirmed via repo-wide grep before creating it), plain naming convention like every other
+# Basyrix resource.
+[[r2_buckets]]
+binding = "MAIL_ATTACHMENTS"
+bucket_name = "mail-attachments"
+
 [vars]
 EMAIL_FROM = "no-reply@basyrix.com"
 APP_BASE_URL = "https://secops.basyrix.com"
+
+# Safety-net copy of every inbound @basyrix.com message, sent via message.forward() in the
+# email() handler in addition to being stored. Must be a verified Email Routing destination
+# address (Zero Trust > Email Routing > Destination addresses) -- a separate one-time dashboard
+# step from Email Sending domain onboarding. Forward failures are logged, never fatal.
+# FORWARD_TO_ADDRESS = "you@example.com"
 
 # GET /auth/access-login (admin-only Cloudflare Access login, see docs/cloudflare-access-setup.md)
 # 500s clearly until both of these are filled in -- add them here once the Access application and

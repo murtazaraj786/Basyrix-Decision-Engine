@@ -35,6 +35,18 @@
   Referrer-Policy: strict-origin-when-cross-origin
   Content-Security-Policy: default-src 'self'; script-src 'unsafe-inline' https://unpkg.com; style-src 'unsafe-inline' https://unpkg.com; img-src 'self' data: https://unpkg.com https://tile.openstreetmap.org; connect-src 'self' https://unpkg.com https://tile.openstreetmap.org; worker-src blob:; frame-ancestors 'none'; base-uri 'self'
 
+# Admin webmail (mail.basyrix.com) -- renders inbound mail bodies inside a sandboxed srcdoc
+# iframe (see app/mail.html), which has no URL of its own and so inherits this document's CSP.
+# img-src/media-src/font-src are restricted to 'self' data: specifically to stop a remote
+# tracking-pixel or web-bug embedded in a phishing/spam message from silently loading and
+# leaking the admin's IP the moment they read it -- the sandbox attribute alone only blocks
+# script execution, not passive resource fetches.
+/mail.html
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: strict-origin-when-cross-origin
+  Content-Security-Policy: default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; media-src 'self'; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'
+
 # All pages
 /*
   X-Content-Type-Options: nosniff

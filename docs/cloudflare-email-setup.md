@@ -59,9 +59,31 @@ freshly-rolled token that had that permission and the right zone scope. Root-cau
 two endpoints in isolation, not assumed. The workflow only calls the `/rules` endpoint now; enable
 stays a one-time dashboard action.
 
-Mail sent to `support@basyrix.com` lands in the `inbound_email` table (metadata only — see
-`services/auth-api/src/inbox.ts` for why body parsing is deliberately out of scope). View it via
-`GET https://auth.basyrix.com/auth/inbound-email` (admin session required).
+Mail sent to `support@basyrix.com` lands in the `inbound_email` table -- full body (text/html) and
+attachments now parsed and stored (`services/auth-api/src/inbox.ts`, `postal-mime`), not just
+metadata. Read it at **mail.basyrix.com** (admin-only, see [[basyrix-naming-convention]] /
+`frontends/mail/`) rather than calling the API directly.
+
+## 3. Admin webmail (mail.basyrix.com) -- two more one-time dashboard steps
+
+Both are independent of the Email Sending/Routing onboarding above and gate different parts of the
+webmail tool. Neither blocks the other -- the tool degrades gracefully either way (attachments
+just don't get stored without R2; forwarding just silently fails without a verified destination,
+same non-fatal pattern as everything else in this handler).
+
+**R2 (attachment storage) -- not done.** `services/auth-api/wrangler.toml`'s `[[r2_buckets]]`
+binding (`mail-attachments`) will fail to deploy/bind until R2 itself is enabled on the account:
+Cloudflare dashboard → **R2** → **Enable R2** (discovered via `r2_buckets_list` returning
+`"Please enable R2 through the Cloudflare Dashboard"`, error code 10042 -- this account had never
+touched R2 before). Once enabled, `wrangler deploy` creates the bucket itself from the binding, no
+separate manual bucket-creation step needed.
+
+**Forwarding destination -- not done.** `message.forward(env.FORWARD_TO_ADDRESS)` in the `email()`
+handler requires `FORWARD_TO_ADDRESS` to already be a **verified Email Routing destination
+address** -- a different verification system from Email Sending domain onboarding (step 1 above).
+Cloudflare dashboard → **Email Service → Email Routing → Destination addresses** → add + verify
+the personal address that should receive the safety-net copy, then set `FORWARD_TO_ADDRESS` in
+`services/auth-api/wrangler.toml`'s `[vars]` (commented out today) and redeploy.
 
 ## Try it
 
