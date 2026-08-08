@@ -31,6 +31,12 @@ export interface ConnectorRunSummary {
   errors: string[];
 }
 
+/** Filenames that commonly hold developer credentials even when no single secret pattern matches
+ * (e.g. a .env file with plain KEY=VALUE pairs GitHub's search wouldn't otherwise surface) --
+ * searched in addition to the per-pattern keyword queries above, still gated on our own
+ * classifyText() confirming a recognizable secret before anything is ingested. */
+const DEV_CREDENTIAL_FILENAMES = [".env", "credentials", "secrets.yml", "appsettings.json", "id_rsa"];
+
 async function searchGitHubCode(token: string, query: string): Promise<GitHubCodeSearchItem[]> {
   const res = await fetch(`https://api.github.com/search/code?q=${encodeURIComponent(query)}&per_page=20`, {
     headers: {
@@ -60,6 +66,24 @@ export async function runGithubSecretScan(env: Env, tenantId: string): Promise<C
   const githubOrgAssets = assets.filter((a) => a.type === "github_org");
   const assetById = new Map<string, Asset>(assets.map((a) => [a.id, a]));
 
+  const ingestConfirmedHit = async (orgAsset: Asset, item: GitHubCodeSearchItem, expectedPatternId?: string) => {
+    const fragment = item.text_matches?.[0]?.fragment ?? "";
+    const classified = classifyText(fragment);
+    // Trust our own regex over GitHub's fuzzy full-text match before ever ingesting.
+    if (!classified || (expectedPatternId && classified.pattern.id !== expectedPatternId)) return false;
+
+    const sourceLabel = `${item.repository.full_name}/${item.path}`;
+    await ingestFinding(env.AUDIT_DB, {
+      tenant_id: tenantId,
+      category: classified.pattern.category,
+      source: { type: "public_github", name: sourceLabel, collected_at: new Date().toISOString() },
+      raw_excerpt: redactSecret(fragment.slice(0, 300), classified.match),
+      ai: buildAIAnalysis(classified.pattern, sourceLabel),
+      risk_factors: buildRiskFactors(classified.pattern, assetById.get(orgAsset.id) ?? null),
+    });
+    return true;
+  };
+
   for (const orgAsset of githubOrgAssets) {
     for (const pattern of SECRET_PATTERNS) {
       let items: GitHubCodeSearchItem[];
@@ -71,23 +95,25 @@ export async function runGithubSecretScan(env: Env, tenantId: string): Promise<C
         continue;
       }
       summary.items_seen += items.length;
-
       for (const item of items) {
-        const fragment = item.text_matches?.[0]?.fragment ?? "";
-        const classified = classifyText(fragment);
-        // Trust our own regex over GitHub's fuzzy full-text match before ever ingesting.
-        if (!classified || classified.pattern.id !== pattern.id) continue;
+        if (await ingestConfirmedHit(orgAsset, item, pattern.id)) summary.findings_created++;
+      }
+    }
 
-        const sourceLabel = `${item.repository.full_name}/${item.path}`;
-        await ingestFinding(env.AUDIT_DB, {
-          tenant_id: tenantId,
-          category: classified.pattern.category,
-          source: { type: "public_github", name: sourceLabel, collected_at: new Date().toISOString() },
-          raw_excerpt: redactSecret(fragment.slice(0, 300), classified.match),
-          ai: buildAIAnalysis(classified.pattern, sourceLabel),
-          risk_factors: buildRiskFactors(classified.pattern, assetById.get(orgAsset.id) ?? null),
-        });
-        summary.findings_created++;
+    // Filename-scoped dev-credential sweep: catches leaked .env/config files whose contents
+    // wouldn't otherwise surface from a single secret-pattern keyword search.
+    for (const filename of DEV_CREDENTIAL_FILENAMES) {
+      let items: GitHubCodeSearchItem[];
+      try {
+        items = await searchGitHubCode(env.GITHUB_TOKEN, `org:${orgAsset.value} filename:${filename}`);
+        summary.queries_run++;
+      } catch (error) {
+        summary.errors.push(error instanceof Error ? error.message : String(error));
+        continue;
+      }
+      summary.items_seen += items.length;
+      for (const item of items) {
+        if (await ingestConfirmedHit(orgAsset, item)) summary.findings_created++;
       }
     }
   }

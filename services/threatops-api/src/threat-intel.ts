@@ -45,6 +45,85 @@ export interface Asset {
   added_at: string;
 }
 
+// ---- Watchlist (reputation protection) --------------------------------------
+
+/**
+ * A watchlist term is deliberately separate from an Asset: assets are structured
+ * identifiers used for the stricter, two-factor-confirmed credential/access
+ * correlation connectors require (github-secret-scan.ts, pastebin-scan.ts); a
+ * watchlist term is "tell me any time this word/phrase shows up anywhere",
+ * used by reputation-protection connectors (security-blog-rss.ts) where the
+ * bar for surfacing a finding is lower -- a brand mention or exec name showing
+ * up in a security blog or forum discussion is itself the signal, not proof of
+ * a credential leak, so it doesn't need the same corroboration.
+ */
+export interface WatchlistTerm {
+  id: string;
+  tenant_id: string;
+  term: string;
+  notes: string | null;
+  added_at: string;
+}
+
+const WATCHLIST_SCHEMA = `CREATE TABLE IF NOT EXISTS watchlist (
+  id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, term TEXT NOT NULL, notes TEXT, added_at TEXT NOT NULL)`;
+
+export async function createWatchlistTerm(
+  db: D1Database,
+  input: { tenant_id: string; term: string; notes?: string | null }
+): Promise<WatchlistTerm> {
+  await ensureThreatSchema(db);
+  const entry: WatchlistTerm = {
+    id: crypto.randomUUID(),
+    tenant_id: input.tenant_id,
+    term: input.term,
+    notes: input.notes ?? null,
+    added_at: new Date().toISOString(),
+  };
+  await db
+    .prepare("INSERT INTO watchlist (id, tenant_id, term, notes, added_at) VALUES (?, ?, ?, ?, ?)")
+    .bind(entry.id, entry.tenant_id, entry.term, entry.notes, entry.added_at)
+    .run();
+  return entry;
+}
+
+function rowToWatchlistTerm(row: Record<string, unknown>): WatchlistTerm {
+  return {
+    id: String(row.id),
+    tenant_id: String(row.tenant_id),
+    term: String(row.term),
+    notes: row.notes === null || row.notes === undefined ? null : String(row.notes),
+    added_at: String(row.added_at),
+  };
+}
+
+export async function listWatchlistTerms(db: D1Database, tenantId?: string): Promise<WatchlistTerm[]> {
+  await ensureThreatSchema(db);
+  const { results } = tenantId
+    ? await db.prepare("SELECT * FROM watchlist WHERE tenant_id = ? ORDER BY added_at ASC").bind(tenantId).all<Record<string, unknown>>()
+    : await db.prepare("SELECT * FROM watchlist ORDER BY added_at ASC").all<Record<string, unknown>>();
+  return results.map(rowToWatchlistTerm);
+}
+
+export async function deleteWatchlistTerm(db: D1Database, id: string): Promise<boolean> {
+  await ensureThreatSchema(db);
+  const { results } = await db.prepare("SELECT * FROM watchlist WHERE id = ?").bind(id).all<Record<string, unknown>>();
+  if (results.length === 0) return false;
+  await db.prepare("DELETE FROM watchlist WHERE id = ?").bind(id).run();
+  return true;
+}
+
+/** Same naive substring-match tier as matchAssets(), kept as a separate function (rather than
+ * merging watchlist terms into the asset list) so callers can apply different confirmation
+ * policies to each -- see the WatchlistTerm doc comment above for why that distinction matters. */
+export function matchWatchlist(text: string, terms: WatchlistTerm[]): WatchlistTerm[] {
+  const haystack = text.toLowerCase();
+  return terms.filter((entry) => {
+    const needle = entry.term.toLowerCase().trim();
+    return needle.length > 0 && haystack.includes(needle);
+  });
+}
+
 // ---- Findings ---------------------------------------------------------------
 
 export const FINDING_CATEGORIES = [
@@ -230,6 +309,7 @@ async function ensureThreatSchema(db: D1Database): Promise<void> {
   if (threatSchemaReady) return;
   await db.prepare(ASSETS_SCHEMA).run();
   await db.prepare(FINDINGS_SCHEMA).run();
+  await db.prepare(WATCHLIST_SCHEMA).run();
   threatSchemaReady = true;
 }
 

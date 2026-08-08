@@ -21,7 +21,7 @@ what this platform actually is, and is explicit about the gap:
 
 | Generic ask | Here |
 |---|---|
-| Python/Go/Rust polyglot crawler fleet | Partly built: two first-party clearnet connectors (GitHub public code search, Pastebin) run on a schedule, see §4. Tor/Telegram/Discord collection is not built — needs legal authorization + dedicated infrastructure first; `licensed_ti_feed` + `POST /findings/ingest` is the intended integration point for a vendor feed once that exists |
+| Python/Go/Rust polyglot crawler fleet | Partly built: six first-party connectors (GitHub, GitLab, Pastebin, DeHashed, LeakCheck, security-blog RSS) run on a schedule, see §4. Tor/Telegram/Discord collection is not built — needs legal authorization + dedicated infrastructure first; `licensed_ti_feed` + `POST /findings/ingest` is the intended integration point for a vendor feed once that exists |
 | Kafka/NATS event bus | Cloudflare Queues (§3) — same trigger→normalize→classify→correlate→score→notify shape, Workers-native primitives instead |
 | PostgreSQL + OpenSearch + Redis | D1 (SQLite-based, per-engine database) for structured data; no search index or cache layer yet, see §9 |
 | Kubernetes deployment | Not applicable — Workers are already serverless/auto-scaling; §9 covers what *would* need Kubernetes-shaped infrastructure and why |
@@ -107,6 +107,13 @@ erDiagram
         text created_at
         text recommended_workflow_id FK
     }
+    WATCHLIST {
+        text id PK
+        text tenant_id
+        text term
+        text notes
+        text added_at
+    }
     AUDIT {
         text audit_id PK
         text ts
@@ -117,6 +124,7 @@ erDiagram
         text log_fields "JSON"
     }
     FINDING }o--o{ ASSET : "matched_assets (correlation)"
+    FINDING }o--o{ WATCHLIST : "reputation-protection match (security-blog-rss.ts)"
     FINDING }o--|| AUDIT : "workflow run writes evidence"
 ```
 
@@ -153,25 +161,43 @@ ingest volume needs backpressure or multiple producers (§9).
 
 ## 4. Collection strategy
 
-**Clearnet: built.** `services/threatops-api/src/connectors/` has two real,
-fully-automated first-party connectors, both scheduled via
+**Clearnet + breach indexes: built.** `services/threatops-api/src/connectors/`
+has six real, fully-automated first-party connectors, all scheduled via
 `wrangler.toml`'s `[triggers] crons` (every 6 hours, no manual invocation):
 
 - `github-secret-scan.ts` — polls GitHub's public code search API, scoped
-  per monitored `github_org` asset, for six secret patterns; every hit is
+  per monitored `github_org` asset, for six secret patterns plus a
+  dev-credential filename sweep (`.env`, `credentials`, etc.); every hit is
   re-confirmed against Basyrix's own regex before ingestion (GitHub's search
   is fuzzy full-text, not a secret scanner).
+- `gitlab-secret-scan.ts` — the same idea against GitLab's public blob
+  search, unscoped by org so it requires two-factor confirmation (see below).
 - `pastebin-scan.ts` — searches a keyword-indexed paste-dump API for each
   correlatable monitored asset, fetches candidates from Pastebin's public
   `/raw/<id>` endpoint, and requires **two-factor confirmation** (a secret
   pattern match *and* independent asset correlation) before ingesting, since
   paste search alone is an unscoped firehose.
+- `dehashed-scan.ts` / `leakcheck-scan.ts` — query commercial breach-search
+  APIs (DeHashed, LeakCheck) per monitored domain/email — the same "buy the
+  data" category as Have I Been Pwned, not collection.
+- `security-blog-rss.ts` — polls security research blog feeds for mentions
+  of monitored brands/execs/products or explicit watchlist terms (the
+  reputation-protection use case), enriching any CVE mentioned via NVD/CISA
+  KEV (§ IOC enrichment, below).
 
-`connectors/registry.ts` is the extension point for more clearnet sources
-(security-blog RSS, Stack Overflow, GitLab/Codeberg) — one file + one
-registry entry, no changes needed elsewhere. See
-`services/threatops-api/README.md`'s "First-party connectors" section for
-the full detail and test coverage.
+`connectors/registry.ts` is the extension point for more sources (Stack
+Overflow, Codeberg, another breach index) — one file + one registry entry,
+no changes needed elsewhere. See `services/threatops-api/README.md`'s
+"First-party connectors" section for the full detail and test coverage.
+
+**IOC enrichment: partly built.** `src/enrichment/cisa-kev.ts` (CISA Known
+Exploited Vulnerabilities catalog, public, no key) and `src/enrichment/nvd.ts`
+(CVSS score/severity, public, optional key for a higher rate limit) are
+implemented and combined in `cve-enrichment.ts`, exposed at
+`GET /enrich/cve/:id` and used automatically by `security-blog-rss.ts`.
+VirusTotal, AbuseIPDB, GreyNoise, Shodan, passive DNS, WHOIS, and SSL
+certificate intelligence — the rest of the spec's enrichment list — remain
+unimplemented.
 
 **Dark web (Tor/Telegram/Discord): deliberately not built.** Production
 dark-web monitoring platforms buy this coverage rather than crawl it
@@ -223,23 +249,34 @@ the next slice.
 
 ## 6. Correlation engine
 
-`matchAssets()` (implemented) is the substring-match MVP tier: does any
-monitored asset's identifier literally appear in the finding's text. The
-spec's fuller example —
+Two tiers, both implemented:
 
-```
-Leaked Azure credential → recent Azure sign-in → impossible travel →
-Defender alert → high-risk alert
-```
+1. **Static asset-identifier matching** — `matchAssets()`/`matchWatchlist()`
+   (`threat-intel.ts`): does a monitored asset's identifier, or an explicit
+   watchlist term, literally appear in a finding's text. Substring-match
+   MVP tier, used by every connector.
+2. **Live-telemetry correlation** — `src/correlation/entra-signin.ts`
+   implements the spec's fuller example verbatim:
 
-— is multi-hop correlation across *live telemetry* (IdP sign-in logs, EDR,
-SIEM), not just static asset-identifier matching. That requires connectors
-into those systems' read APIs (not just the `thin_proxy` write-side
-connectors `engine.ts already models for actions) and a graph/sequence
-matcher over time-windowed events — out of scope for this slice, and a
-natural fit for a dedicated `correlation-engine` addition once at least one
-live telemetry source (Entra ID sign-in logs is the obvious first, given
-`entra_id` is already a connector target in `wf-001`) is wired in.
+   ```
+   Leaked Azure credential → recent Azure sign-in → impossible travel →
+   high-risk alert
+   ```
+
+   Given a monitored employee's UPN, it queries Microsoft Graph's
+   `/auditLogs/signIns` for recent activity and checks Entra's own P2 risk
+   detection (`riskEventTypes_v2` — `unlikelyTravel`, `leakedCredentials`,
+   `anonymizedIPAddress`, `maliciousIPAddress`) first, falling back to a
+   first-party geo-velocity check (haversine distance between consecutive
+   sign-ins' coordinates vs elapsed time, flagged past ~900 km/h) when P2
+   isn't licensed. Exposed at `POST /correlate/entra-signin`, requires an
+   Entra app registration with `AuditLog.Read.All`.
+
+**Not yet wired**: this correlation doesn't fire automatically when a
+`credential_leak` finding is ingested — it's an on-demand/schedulable route
+today. Auto-firing it (and folding the result into the finding's risk score)
+is the natural next step. EDR and SIEM read-side correlation (Defender,
+Sentinel) remain undesigned beyond this one Entra sign-in slice.
 
 ## 7. Risk scoring
 
@@ -374,39 +411,47 @@ Fourteen views the spec names, and which read routes each would consume:
 | Attack Surface | `GET /assets` |
 | Global Threat Map | none — needs GeoIP enrichment on findings, not implemented |
 | MITRE / Compliance | `GET /compliance` |
+| Reputation Mentions | `GET /findings?category=dark_web_mention`, backed by `GET/POST /watchlist` |
 
 ## 13. Roadmap
 
 - **MVP (this slice, done)**: DSL engine + 4 gated response workflows, asset
-  inventory, findings ingest with correlation + risk scoring, two automated
-  clearnet connectors (GitHub, Pastebin) on a 6-hourly cron, D1 persistence,
-  87 passing tests.
+  inventory + watchlist, findings ingest with correlation + risk scoring, six
+  automated connectors (GitHub, GitLab, Pastebin, DeHashed, LeakCheck,
+  security-blog RSS) on a 6-hourly cron, NVD/CISA-KEV enrichment, Entra ID
+  sign-in correlation (on-demand), D1 persistence, 116 passing tests.
 - **Phase 2**: `classifyFinding()` AI classifier wired ahead of ingest (to
-  replace connectors' current regex-only classification with the fuller
-  `AIAnalysis` the spec asks for), more clearnet connectors via the
-  `registry.ts` extension point (GitLab/Codeberg, Stack Overflow, security
-  blogs), SecOps bridge (once its ingest schema is verified).
+  replace connectors' current regex/keyword classification with the fuller
+  `AIAnalysis` the spec asks for), auto-firing Entra correlation on
+  `credential_leak` ingest, more connectors via the `registry.ts` extension
+  point (Stack Overflow, Codeberg), SecOps bridge (once its ingest schema is
+  verified).
 - **Phase 3**: multi-tenant AuthN/RBAC (§8), Cloudflare Queue-backed ingest
-  (§9 stage 2), dashboard read routes (§12 gaps).
+  (§9 stage 2), dashboard read routes (§12 gaps), VirusTotal/AbuseIPDB/
+  GreyNoise/Shodan enrichment.
 - **Phase 4 / Enterprise**: licensed dark-web TI vendor integration, search
-  index (§9 stage 3), live-telemetry correlation engine (§6), executive
-  reporting / advisory generation via the AI Recommendations surface (§5).
+  index (§9 stage 3), EDR/SIEM correlation beyond Entra sign-ins (§6),
+  executive reporting / advisory generation via the AI Recommendations
+  surface (§5).
 
 ## 14. Testing strategy
 
 Matches this repo's existing convention (`services/README.md`): `vitest`
-against a hand-rolled `FakeD1` (extended in this service to cover `assets`
-and `findings` tables, not just `audit`), no `workerd`/miniflare process.
-87 tests: `engine.test.ts` (DSL compiler/gate/audit invariants, identical
-suite to every other engine service, since `engine.ts` is a verbatim
-duplicate), `data.test.ts` (seeded content self-consistency, extended here
-with a MITRE-technique-present assertion), `threat-intel.test.ts`
-(`matchAssets`/`scoreRisk` unit coverage — monotonicity, recency decay,
-clamping, tier boundaries), `connectors.test.ts` (GitHub/Pastebin connector
-logic against a mocked `fetch` — pattern classification, redaction,
-two-factor correlation, no-op-without-credentials, best-effort per-query
-error isolation, registry behavior), `index.test.ts` (HTTP-level coverage of
-the asset/findings/connector routes plus the shared `/runs` behavior).
+against a hand-rolled `FakeD1` (extended in this service to cover `assets`,
+`findings`, and `watchlist` tables, not just `audit`), no `workerd`/miniflare
+process. 116 tests across `engine.test.ts` (DSL compiler/gate/audit
+invariants, identical suite to every other engine service, since `engine.ts`
+is a verbatim duplicate), `data.test.ts` (seeded content self-consistency,
+extended here with a MITRE-technique-present assertion), `threat-intel.test.ts`
+(`matchAssets`/`matchWatchlist`/`scoreRisk`/watchlist CRUD unit coverage —
+monotonicity, recency decay, clamping, tier boundaries), `connectors.test.ts`
+(all six connectors against a mocked `fetch` — pattern classification,
+redaction, two-factor correlation, no-op-without-credentials, best-effort
+per-query error isolation, registry behavior), `enrichment.test.ts`
+(CVE extraction, KEV caching, NVD parsing, combined enrichment with partial-
+failure tolerance), `correlation.test.ts` (Entra native risk detection,
+geo-velocity fallback, no-op without credentials, token-failure propagation),
+`index.test.ts` (HTTP-level coverage of every route above).
 
 ## 15. Observability
 

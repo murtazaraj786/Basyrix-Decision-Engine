@@ -31,5 +31,12 @@ crons = ["0 */6 * * *"]
 #   BASYRIX_LLM_BASE_URL, BASYRIX_LLM_API_KEY       — self_hosted provider
 #   AZURE_FOUNDRY_ENDPOINT, AZURE_FOUNDRY_API_KEY   — azure_foundry provider
 #   AZURE_FOUNDRY_API_VERSION                       — optional, defaults to 2024-05-01-preview
-#   GITHUB_TOKEN                                    — connectors/github-secret-scan.ts; PAT with public `search` scope
+#   GITHUB_TOKEN                                    — connectors/github-secret-scan.ts; PAT with public `search` scope, required
 #   PASTEBIN_SEARCH_API_URL                         — connectors/pastebin-scan.ts; optional, defaults to psbdmp.ws
+#   DEHASHED_API_KEY, DEHASHED_API_BASE_URL         — connectors/dehashed-scan.ts; key required, URL optional override
+#   LEAKCHECK_API_KEY, LEAKCHECK_API_BASE_URL       — connectors/leakcheck-scan.ts; both optional (free public endpoint used without a key)
+#   GITLAB_TOKEN, GITLAB_API_BASE_URL               — connectors/gitlab-secret-scan.ts; token required (read_api scope), URL optional override
+#   SECURITY_BLOG_FEEDS                             — connectors/security-blog-rss.ts; optional, comma-separated feed URLs, sane default list used without it
+#   NVD_API_KEY                                     — enrichment/nvd.ts; optional, raises rate limit from 5/30s to 50/30s
+#   AZURE_GRAPH_TENANT_ID, AZURE_GRAPH_CLIENT_ID,
+#   AZURE_GRAPH_CLIENT_SECRET                       — correlation/entra-signin.ts; all three required (app registration needs AuditLog.Read.All)

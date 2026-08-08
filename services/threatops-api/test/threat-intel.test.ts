@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { matchAssets, scoreRisk, type Asset, type RiskFactors } from "../src/threat-intel";
+import {
+  createWatchlistTerm,
+  deleteWatchlistTerm,
+  listWatchlistTerms,
+  matchAssets,
+  matchWatchlist,
+  scoreRisk,
+  type Asset,
+  type RiskFactors,
+} from "../src/threat-intel";
+import { FakeD1 } from "./fake-d1";
 
 function asset(overrides: Partial<Asset> = {}): Asset {
   return {
@@ -103,5 +113,27 @@ describe("scoreRisk", () => {
     const result = scoreRisk({ ...baseFactors, exposure: 5, business_criticality: -3 });
     expect(result.score).toBeGreaterThanOrEqual(0);
     expect(result.score).toBeLessThanOrEqual(100);
+  });
+});
+
+describe("watchlist (reputation protection)", () => {
+  it("creates, lists (scoped by tenant), and deletes a watchlist term", async () => {
+    const db = new FakeD1() as unknown as D1Database;
+    const term = await createWatchlistTerm(db, { tenant_id: "tenant-a", term: "AcmeCorp" });
+    expect(term.notes).toBeNull();
+
+    await createWatchlistTerm(db, { tenant_id: "tenant-b", term: "OtherCorp" });
+    expect(await listWatchlistTerms(db, "tenant-a")).toHaveLength(1);
+    expect(await listWatchlistTerms(db)).toHaveLength(2);
+
+    expect(await deleteWatchlistTerm(db, term.id)).toBe(true);
+    expect(await deleteWatchlistTerm(db, term.id)).toBe(false);
+    expect(await listWatchlistTerms(db, "tenant-a")).toHaveLength(0);
+  });
+
+  it("matchWatchlist matches case-insensitively, same as matchAssets", () => {
+    const terms = [{ id: "w1", tenant_id: "tenant-a", term: "AcmeCorp", notes: null, added_at: new Date().toISOString() }];
+    expect(matchWatchlist("breach mentions acmecorp employees", terms)).toHaveLength(1);
+    expect(matchWatchlist("unrelated text", terms)).toHaveLength(0);
   });
 });

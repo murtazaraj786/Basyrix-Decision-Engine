@@ -25,4 +25,33 @@ export interface Env {
    * (Pastebin's own official scraping API needs a static whitelisted IP, incompatible with
    * a Worker's dynamic outbound IPs -- see that file's doc comment). Defaults to psbdmp.ws. */
   PASTEBIN_SEARCH_API_URL?: string;
+
+  /** DeHashed breach-search API key, used by connectors/dehashed-scan.ts. No-op without it. */
+  DEHASHED_API_KEY?: string;
+  DEHASHED_API_BASE_URL?: string; // override if DeHashed's documented v2 API surface changes
+
+  /** LeakCheck breach-search API key, used by connectors/leakcheck-scan.ts. Optional -- the
+   * connector defaults to LeakCheck's free public (no-key) email-lookup endpoint without it. */
+  LEAKCHECK_API_KEY?: string;
+  LEAKCHECK_API_BASE_URL?: string;
+
+  /** GitLab PAT with `read_api` scope, used by connectors/gitlab-secret-scan.ts. No-op without it. */
+  GITLAB_TOKEN?: string;
+  GITLAB_API_BASE_URL?: string;
+
+  /** Comma-separated RSS/Atom feed URLs for connectors/security-blog-rss.ts. Optional -- a
+   * built-in default feed list is used when unset. */
+  SECURITY_BLOG_FEEDS?: string;
+
+  /** NVD API key (free) for enrichment/nvd.ts -- optional, raises the rate limit from 5/30s
+   * to 50/30s. CISA KEV enrichment (enrichment/cisa-kev.ts) needs no key at all. */
+  NVD_API_KEY?: string;
+
+  /** Entra ID app registration (AuditLog.Read.All application permission) for
+   * correlation/entra-signin.ts's live sign-in correlation. Deliberately distinct from
+   * AZURE_FOUNDRY_* above, which authenticates to Azure AI Foundry for LLM reasoning --
+   * an unrelated system. No-op without all three. */
+  AZURE_GRAPH_TENANT_ID?: string;
+  AZURE_GRAPH_CLIENT_ID?: string;
+  AZURE_GRAPH_CLIENT_SECRET?: string;
 }

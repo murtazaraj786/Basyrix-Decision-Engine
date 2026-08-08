@@ -2,6 +2,10 @@ import type { Env } from "../env";
 import type { ConnectorRunSummary } from "./github-secret-scan";
 import { runGithubSecretScan } from "./github-secret-scan";
 import { runPastebinScan } from "./pastebin-scan";
+import { runDehashedScan } from "./dehashed-scan";
+import { runLeakCheckScan } from "./leakcheck-scan";
+import { runGitlabSecretScan } from "./gitlab-secret-scan";
+import { runSecurityBlogRss } from "./security-blog-rss";
 
 export interface Connector {
   id: string;
@@ -22,6 +26,10 @@ export interface Connector {
 export const CONNECTORS: Connector[] = [
   { id: "github_secret_scan", name: "GitHub public code search", run: runGithubSecretScan },
   { id: "pastebin_scan", name: "Pastebin public paste search", run: runPastebinScan },
+  { id: "dehashed_scan", name: "DeHashed breach search", run: runDehashedScan },
+  { id: "leakcheck_scan", name: "LeakCheck breach search", run: runLeakCheckScan },
+  { id: "gitlab_secret_scan", name: "GitLab public code search", run: runGitlabSecretScan },
+  { id: "security_blog_rss", name: "Security research blog RSS (reputation protection)", run: runSecurityBlogRss },
 ];
 
 export async function runConnector(id: string, env: Env, tenantId: string): Promise<ConnectorRunSummary | null> {

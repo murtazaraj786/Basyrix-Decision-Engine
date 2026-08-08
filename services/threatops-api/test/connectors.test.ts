@@ -1,8 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Env } from "../src/env";
-import { createAsset, listFindings } from "../src/threat-intel";
+import { createAsset, createWatchlistTerm, listFindings } from "../src/threat-intel";
 import { runGithubSecretScan } from "../src/connectors/github-secret-scan";
 import { runPastebinScan } from "../src/connectors/pastebin-scan";
+import { runDehashedScan } from "../src/connectors/dehashed-scan";
+import { runLeakCheckScan } from "../src/connectors/leakcheck-scan";
+import { runGitlabSecretScan } from "../src/connectors/gitlab-secret-scan";
+import { runSecurityBlogRss, parseFeed } from "../src/connectors/security-blog-rss";
 import { runAllConnectors, runConnector, CONNECTORS } from "../src/connectors/registry";
 import { classifyText, redactSecret } from "../src/connectors/secret-patterns";
 import { FakeD1 } from "./fake-d1";
@@ -189,18 +193,142 @@ describe("runPastebinScan", () => {
   });
 });
 
+describe("runDehashedScan", () => {
+  it("is a documented no-op when DEHASHED_API_KEY is not configured", async () => {
+    const db = new FakeD1();
+    const env = { AUDIT_DB: db as unknown as D1Database } as Env;
+    const summary = await runDehashedScan(env, "tenant-a");
+    expect(summary.findings_created).toBe(0);
+    expect(summary.errors[0]).toMatch(/DEHASHED_API_KEY not configured/);
+  });
+
+  it("ingests a redacted finding per breach entry for domain/email_domain assets", async () => {
+    const db = new FakeD1();
+    const env = { AUDIT_DB: db as unknown as D1Database, DEHASHED_API_KEY: "test-key" } as Env;
+    await createAsset(db as unknown as D1Database, { tenant_id: "tenant-a", type: "domain", value: "acme.example", criticality: "high" });
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        jsonResponse({
+          success: true,
+          total: 1,
+          entries: [{ id: "e1", email: "user@acme.example", password: "hunter2", database_name: "SomeBreach2019" }],
+        })
+      )
+    );
+
+    const summary = await runDehashedScan(env, "tenant-a");
+    expect(summary.findings_created).toBe(1);
+    const findings = await listFindings(db as unknown as D1Database, { tenant_id: "tenant-a" });
+    expect(findings[0].category).toBe("credential_leak");
+    expect(findings[0].raw_excerpt).not.toContain("hunter2");
+  });
+});
+
+describe("runLeakCheckScan", () => {
+  it("uses the free public endpoint by default and skips employees not found in a breach", async () => {
+    const db = new FakeD1();
+    const env = { AUDIT_DB: db as unknown as D1Database } as Env;
+    await createAsset(db as unknown as D1Database, { tenant_id: "tenant-a", type: "employee_email", value: "jane@acme.example", criticality: "high" });
+
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      expect(String(url)).toContain("leakcheck.io/api/public");
+      return jsonResponse({ success: true, found: 0 });
+    }));
+
+    const summary = await runLeakCheckScan(env, "tenant-a");
+    expect(summary.queries_run).toBe(1);
+    expect(summary.findings_created).toBe(0);
+  });
+
+  it("ingests a finding when a breach is found, and uses the v2 endpoint when LEAKCHECK_API_KEY is set", async () => {
+    const db = new FakeD1();
+    const env = { AUDIT_DB: db as unknown as D1Database, LEAKCHECK_API_KEY: "test-key" } as Env;
+    await createAsset(db as unknown as D1Database, { tenant_id: "tenant-a", type: "employee_email", value: "jane@acme.example", criticality: "high" });
+
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      expect(String(url)).toContain("leakcheck.io/api/v2/query");
+      return jsonResponse({ success: true, found: 1, sources: [{ name: "SomeBreach2019" }] });
+    }));
+
+    const summary = await runLeakCheckScan(env, "tenant-a");
+    expect(summary.findings_created).toBe(1);
+  });
+});
+
+describe("runGitlabSecretScan", () => {
+  it("is a documented no-op when GITLAB_TOKEN is not configured", async () => {
+    const db = new FakeD1();
+    const env = { AUDIT_DB: db as unknown as D1Database } as Env;
+    const summary = await runGitlabSecretScan(env, "tenant-a");
+    expect(summary.errors[0]).toMatch(/GITLAB_TOKEN not configured/);
+  });
+
+  it("requires both a pattern match and asset correlation before ingesting", async () => {
+    const db = new FakeD1();
+    const env = { AUDIT_DB: db as unknown as D1Database, GITLAB_TOKEN: "test-token" } as Env;
+    await createAsset(db as unknown as D1Database, { tenant_id: "tenant-a", type: "domain", value: "acme.example", criticality: "high" });
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        jsonResponse([
+          { basename: "deploy", data: "acme.example key: AKIAABCDEFGHIJKLMNOP", path: "config/deploy.yml", filename: "deploy.yml", project_id: 42, ref: "main" },
+        ])
+      )
+    );
+
+    const summary = await runGitlabSecretScan(env, "tenant-a");
+    expect(summary.findings_created).toBeGreaterThan(0);
+  });
+});
+
+describe("security-blog-rss connector", () => {
+  const SAMPLE_RSS = `<?xml version="1.0"?><rss><channel>
+    <item><title>AcmeCorp breach exposes CVE-2024-12345</title><link>https://example-blog.test/post1</link>
+      <description>Researchers found AcmeCorp systems affected.</description><pubDate>Mon, 01 Jan 2026 00:00:00 GMT</pubDate></item>
+    <item><title>Unrelated roundup</title><link>https://example-blog.test/post2</link><description>Nothing relevant here.</description></item>
+  </channel></rss>`;
+
+  it("parseFeed extracts items from RSS 2.0", () => {
+    const items = parseFeed(SAMPLE_RSS);
+    expect(items).toHaveLength(2);
+    expect(items[0].title).toContain("AcmeCorp");
+  });
+
+  it("ingests a finding only for items matching a watchlist term or reputation asset", async () => {
+    const db = new FakeD1();
+    const env = { AUDIT_DB: db as unknown as D1Database, SECURITY_BLOG_FEEDS: "https://example-blog.test/feed" } as Env;
+    await createWatchlistTerm(db as unknown as D1Database, { tenant_id: "tenant-a", term: "AcmeCorp" });
+
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      if (String(url).includes("example-blog.test/feed")) return new Response(SAMPLE_RSS, { status: 200 });
+      if (String(url).includes("cisa.gov")) return jsonResponse({ vulnerabilities: [] });
+      if (String(url).includes("nvd.nist.gov")) return jsonResponse({ vulnerabilities: [] });
+      return new Response("not found", { status: 404 });
+    }));
+
+    const summary = await runSecurityBlogRss(env, "tenant-a");
+    expect(summary.findings_created).toBe(1);
+    const findings = await listFindings(db as unknown as D1Database, { tenant_id: "tenant-a" });
+    expect(findings[0].category).toBe("dark_web_mention");
+  });
+});
+
 describe("connector registry", () => {
-  it("lists both registered connectors", () => {
-    expect(CONNECTORS.map((c) => c.id).sort()).toEqual(["github_secret_scan", "pastebin_scan"]);
+  it("lists all six registered connectors", () => {
+    expect(CONNECTORS.map((c) => c.id).sort()).toEqual(
+      ["dehashed_scan", "github_secret_scan", "gitlab_secret_scan", "leakcheck_scan", "pastebin_scan", "security_blog_rss"].sort()
+    );
   });
 
   it("runAllConnectors runs every connector and isolates one connector's failure from the others", async () => {
     const db = new FakeD1();
-    const env = { AUDIT_DB: db as unknown as D1Database } as Env; // no GITHUB_TOKEN, no paste hits
+    const env = { AUDIT_DB: db as unknown as D1Database } as Env; // no credentials configured for any connector
     vi.stubGlobal("fetch", vi.fn(async () => jsonResponse({ data: [] })));
     const summaries = await runAllConnectors(env, "tenant-a");
-    expect(summaries).toHaveLength(2);
-    expect(summaries.map((s) => s.connector).sort()).toEqual(["github_secret_scan", "pastebin_scan"]);
+    expect(summaries).toHaveLength(6);
   });
 
   it("runConnector returns null for an unknown connector id", async () => {
