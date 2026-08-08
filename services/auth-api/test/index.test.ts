@@ -52,6 +52,17 @@ async function signupNonFirst(db: FakeD1, email: string, role?: string, password
   return signup(db, email, password, role);
 }
 
+/** Signing in an already-approved account -- signup only returns a cookie for the bootstrap admin,
+ * so any test needing a session for an approved non-first user has to log in for it. */
+async function login(db: FakeD1, email: string, password = "correct horse battery") {
+  const res = await app.request(
+    "/auth/login",
+    { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, password }) },
+    TEST_ENV(db)
+  );
+  return { res, cookie: sessionCookieFrom(res) };
+}
+
 describe("GET /health", () => {
   it("reports ok", async () => {
     const res = await app.request("/auth/health", {}, TEST_ENV(new FakeD1()));
@@ -844,6 +855,36 @@ describe("API key management", () => {
       TEST_ENV(db)
     );
     expect(res.status).toBe(400);
+  });
+
+  // An API key inherits its creator's roles and never expires, so a read-only trial account
+  // minting one would be a permanent credential handed out by a role that can't otherwise write.
+  it("rejects api-key management from a read-only role, not just from non-session callers", async () => {
+    const db = new FakeD1();
+    await signup(db, "first-user@example.com", "correct horse battery");
+    const { body: pending } = await signup(db, "readonly@example.com", "correct horse battery", "demo");
+
+    // Approve into the demo role so the account is active but read-only.
+    const adminCookie = (await login(db, "first-user@example.com", "correct horse battery")).cookie;
+    await app.request(
+      `/auth/users/${pending.user.id}`,
+      { method: "PATCH", headers: { cookie: adminCookie, "Content-Type": "application/json" }, body: JSON.stringify({ status: "active", role: "demo" }) },
+      TEST_ENV(db)
+    );
+    const { cookie } = await login(db, "readonly@example.com", "correct horse battery");
+
+    for (const [method, path] of [
+      ["POST", "/auth/api-keys"],
+      ["GET", "/auth/api-keys"],
+      ["DELETE", "/auth/api-keys/some-id"],
+    ] as const) {
+      const res = await app.request(
+        path,
+        { method, headers: { cookie, "Content-Type": "application/json" }, ...(method === "POST" ? { body: JSON.stringify({ label: "sneaky" }) } : {}) },
+        TEST_ENV(db)
+      );
+      expect(res.status, `${method} ${path}`).toBe(403);
+    }
   });
 
   it("rejects api-key management from a non-session caller (e.g. another API key)", async () => {

@@ -41,6 +41,10 @@ export interface DashboardEvent {
 
 export interface Indicator {
   id: string;
+  /** Owning tenant, or "system" for feed-sourced IOCs (URLhaus/ThreatFox and the machine-ingest
+   * endpoints), which are shared across every tenant on purpose. Analyst-authored indicators from
+   * POST /indicators/custom carry their author's tenant and are visible only to that tenant. */
+  tenant_id?: string;
   value: string;
   indicator_type: string;
   threat_level: string;
@@ -75,7 +79,7 @@ const SCHEMA = [
     confidence REAL NOT NULL, source_systems TEXT NOT NULL, status TEXT NOT NULL,
     summary TEXT NOT NULL, linked_records TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS indicators (
-    id TEXT PRIMARY KEY, canonical_key TEXT NOT NULL, value TEXT NOT NULL,
+    id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL DEFAULT 'system', canonical_key TEXT NOT NULL, value TEXT NOT NULL,
     indicator_type TEXT NOT NULL, threat_level TEXT NOT NULL, confidence REAL NOT NULL,
     source TEXT NOT NULL, feed_source TEXT, region TEXT,
     first_seen TEXT, last_seen TEXT, ingested_at TEXT)`,
@@ -95,6 +99,11 @@ async function ensureSchema(db: D1Database): Promise<void> {
     "ALTER TABLE workflow_results ADD COLUMN tenant_id TEXT NOT NULL DEFAULT 'system'",
     "ALTER TABLE dashboard_events ADD COLUMN tenant_id TEXT NOT NULL DEFAULT 'system'",
     "ALTER TABLE council_reviews ADD COLUMN tenant_id TEXT NOT NULL DEFAULT 'system'",
+    // Existing rows backfill to 'system' (the column default), i.e. they stay shared. That is the
+    // only honest option: this table never recorded who added an indicator, so the provenance to
+    // retroactively assign manual IOCs to a tenant simply does not exist. Everything added from
+    // here on is attributed correctly.
+    "ALTER TABLE indicators ADD COLUMN tenant_id TEXT NOT NULL DEFAULT 'system'",
   ]) {
     try {
       await db.prepare(stmt).run();
@@ -247,6 +256,7 @@ export async function listDashboardEvents(db: D1Database, tenantId: string | nul
 
 interface IndicatorRow {
   id: string;
+  tenant_id?: string;
   canonical_key: string;
   value: string;
   indicator_type: string;
@@ -262,7 +272,7 @@ interface IndicatorRow {
 
 function toIndicator(row: IndicatorRow): Indicator {
   const { canonical_key: _drop, ...rest } = row;
-  return rest;
+  return { ...rest, tenant_id: row.tenant_id ?? "system" };
 }
 
 function canonicalKey(indicator: Pick<Indicator, "source" | "indicator_type" | "value">): string {
@@ -275,10 +285,19 @@ const SEVERITY_RANK: Record<string, number> = { low: 1, medium: 2, high: 3, crit
  * FastAPI InMemoryStore used: best (highest) severity wins, confidence takes the max, first_seen
  * takes the earliest, last_seen takes the latest. Returns whether a brand-new indicator was
  * created (true) or an existing one was merged into (false). */
-export async function upsertIndicator(db: D1Database, input: Indicator): Promise<boolean> {
+export async function upsertIndicator(db: D1Database, input: Indicator, tenantId = input.tenant_id ?? "system"): Promise<boolean> {
   await ensureSchema(db);
   const key = canonicalKey(input);
-  const existing = await db.prepare("SELECT * FROM indicators WHERE canonical_key = ?").bind(key).first<IndicatorRow>();
+  // Scoped by tenant as well as canonical key. Without the tenant clause, two tenants adding the
+  // same value would collide on canonical_key and the second add would silently merge into the
+  // first tenant's row (the UPDATE branch below never rewrites tenant_id), so one tenant's
+  // indicator would vanish into another's. Scoping the *lookup* rather than folding tenant_id
+  // into canonicalKey() keeps every already-stored key value valid -- no key rewrite, no
+  // migration, and canonical_key was never declared UNIQUE so duplicates across tenants are fine.
+  const existing = await db
+    .prepare("SELECT * FROM indicators WHERE canonical_key = ? AND tenant_id = ?")
+    .bind(key, tenantId)
+    .first<IndicatorRow>();
   const now = new Date().toISOString();
 
   if (existing) {
@@ -297,9 +316,9 @@ export async function upsertIndicator(db: D1Database, input: Indicator): Promise
     };
     await db
       .prepare(
-        `UPDATE indicators SET threat_level = ?, confidence = ?, feed_source = ?, region = ?, first_seen = ?, last_seen = ?, ingested_at = ? WHERE canonical_key = ?`
+        `UPDATE indicators SET threat_level = ?, confidence = ?, feed_source = ?, region = ?, first_seen = ?, last_seen = ?, ingested_at = ? WHERE canonical_key = ? AND tenant_id = ?`
       )
-      .bind(merged.threat_level, merged.confidence, merged.feed_source, merged.region, merged.first_seen, merged.last_seen, merged.ingested_at, key)
+      .bind(merged.threat_level, merged.confidence, merged.feed_source, merged.region, merged.first_seen, merged.last_seen, merged.ingested_at, key, tenantId)
       .run();
     return false;
   }
@@ -309,11 +328,12 @@ export async function upsertIndicator(db: D1Database, input: Indicator): Promise
   await db
     .prepare(
       `INSERT INTO indicators
-        (id, canonical_key, value, indicator_type, threat_level, confidence, source, feed_source, region, first_seen, last_seen, ingested_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        (id, tenant_id, canonical_key, value, indicator_type, threat_level, confidence, source, feed_source, region, first_seen, last_seen, ingested_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
     .bind(
       normalized.id,
+      tenantId,
       key,
       normalized.value,
       normalized.indicator_type,
@@ -330,10 +350,28 @@ export async function upsertIndicator(db: D1Database, input: Indicator): Promise
   return priorById === null;
 }
 
-export async function listIndicators(db: D1Database, opts: { source?: string; maxAgeHours: number } = { maxAgeHours: 168 }): Promise<Indicator[]> {
+/**
+ * `tenantId` semantics, deliberately fail-closed: omit it and you get shared ("system") IOCs only;
+ * pass a tenant and you get that tenant's own indicators plus the shared feed ones; pass `null`
+ * -- which only tenantFilter() produces, and only for a cross-tenant platform operator -- to see
+ * every tenant's. Defaulting to shared-only means a caller who forgets to pass a tenant under-
+ * fetches rather than leaking another tenant's indicators.
+ */
+export async function listIndicators(
+  db: D1Database,
+  opts: { source?: string; maxAgeHours: number; tenantId?: string | null } = { maxAgeHours: 168 }
+): Promise<Indicator[]> {
   await ensureSchema(db);
   const clauses: string[] = [];
   const binds: unknown[] = [];
+  if (opts.tenantId !== null) {
+    if (opts.tenantId === undefined) {
+      clauses.push("tenant_id = 'system'");
+    } else {
+      clauses.push("(tenant_id = ? OR tenant_id = 'system')");
+      binds.push(opts.tenantId);
+    }
+  }
   if (opts.source) {
     clauses.push("LOWER(source) = LOWER(?)");
     binds.push(opts.source);
@@ -351,7 +389,10 @@ export async function listIndicators(db: D1Database, opts: { source?: string; ma
   return (results ?? []).map(toIndicator);
 }
 
-export async function indicatorSourceCounts(db: D1Database, opts: { source?: string; maxAgeHours: number }): Promise<Record<string, number>> {
+export async function indicatorSourceCounts(
+  db: D1Database,
+  opts: { source?: string; maxAgeHours: number; tenantId?: string | null }
+): Promise<Record<string, number>> {
   const indicators = await listIndicators(db, opts);
   const counts: Record<string, number> = {};
   for (const indicator of indicators) {
@@ -361,10 +402,14 @@ export async function indicatorSourceCounts(db: D1Database, opts: { source?: str
   return Object.fromEntries(Object.entries(counts).sort((a, b) => b[1] - a[1]));
 }
 
-export async function getIndicator(db: D1Database, id: string): Promise<Indicator | null> {
+/** Same fail-closed `tenantId` semantics as listIndicators() above. */
+export async function getIndicator(db: D1Database, id: string, tenantId?: string | null): Promise<Indicator | null> {
   await ensureSchema(db);
   const row = await db.prepare("SELECT * FROM indicators WHERE id = ?").bind(id).first<IndicatorRow>();
-  return row ? toIndicator(row) : null;
+  if (!row) return null;
+  const owner = row.tenant_id ?? "system";
+  if (tenantId !== null && owner !== "system" && owner !== tenantId) return null;
+  return toIndicator(row);
 }
 
 // ---- feed sync state ----

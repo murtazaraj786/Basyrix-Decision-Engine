@@ -160,6 +160,28 @@ async function requireSettingsManager(c: Context<{ Bindings: Env }>) {
   return auth;
 }
 
+/**
+ * API keys are long-lived, non-expiring credentials that inherit the creator's roles, so minting
+ * and revoking them is a privileged action rather than something any signed-in account should do.
+ * Previously all three /api-keys routes required only `kind === "session"`, which meant a
+ * read-only `demo` (trial) account could mint a permanent demo-scoped credential, and any user in
+ * a tenant could revoke any other key in that tenant. Neither is currently exploitable -- every
+ * tenant has exactly one user today, since signup always creates a fresh tenant and there is no
+ * invite flow -- but both become real the moment a second user joins a tenant.
+ *
+ * Proper per-key ownership (a created_by_user_id column, so a key can be tied to and revoked with
+ * its creator) is Phase 3 of the auth roadmap; this is the coarse role gate that holds until then.
+ */
+async function requireKeyManager(c: Context<{ Bindings: Env }>) {
+  const auth = await authenticate(c);
+  if (auth instanceof Response) return auth;
+  if (auth.kind !== "session") return c.json({ detail: "sign in to manage API keys" }, 403);
+  if (!auth.roles.some((role) => role === "admin" || role === "customer")) {
+    return c.json({ detail: "customer or admin access required to manage API keys" }, 403);
+  }
+  return auth;
+}
+
 function rolesFromBody(value: unknown): string[] | null {
   if (value === undefined) return null;
   const values = Array.isArray(value) ? value : [value];
@@ -692,9 +714,8 @@ app.patch("/settings", async (c) => {
 });
 
 app.post("/api-keys", async (c) => {
-  const auth = await authenticate(c);
+  const auth = await requireKeyManager(c);
   if (auth instanceof Response) return auth;
-  if (auth.kind !== "session") return c.json({ detail: "sign in to manage API keys" }, 403);
 
   const body = await c.req.json().catch(() => ({}));
   const { label } = body as { label?: unknown };
@@ -713,17 +734,15 @@ app.post("/api-keys", async (c) => {
 });
 
 app.get("/api-keys", async (c) => {
-  const auth = await authenticate(c);
+  const auth = await requireKeyManager(c);
   if (auth instanceof Response) return auth;
-  if (auth.kind !== "session") return c.json({ detail: "sign in to manage API keys" }, 403);
   const keys = await listApiKeys(c.env.AUTH_DB, auth.tenant_id);
   return c.json(keys.map(({ key_hash: _drop, ...rest }) => rest));
 });
 
 app.delete("/api-keys/:id", async (c) => {
-  const auth = await authenticate(c);
+  const auth = await requireKeyManager(c);
   if (auth instanceof Response) return auth;
-  if (auth.kind !== "session") return c.json({ detail: "sign in to manage API keys" }, 403);
   const revoked = await revokeApiKey(c.env.AUTH_DB, c.req.param("id"), auth.tenant_id);
   return revoked ? c.json({ revoked: true }) : c.json({ detail: "no such API key" }, 404);
 });

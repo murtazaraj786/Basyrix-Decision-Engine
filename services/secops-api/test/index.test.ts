@@ -109,6 +109,21 @@ describe("SecOps API auth and tenant boundary", () => {
     expect(res.status).toBe(401);
   });
 
+  // Every backend Worker is published on its own *.workers.dev hostname with no route
+  // restriction, so "anonymous" here means the open internet, not just a logged-out tab. These
+  // routes return non-tenant-scoped config -- GET /reasoners spreads each reasoner's
+  // system_prompt and model/provider settings -- which used to be world-readable because the
+  // `guest` role held `read` on secops. Guard the fix, since every other test here authenticates
+  // with an API key and would not notice a regression.
+  it("denies anonymous reads of reasoner/policy/workflow config", async () => {
+    const db = new FakeD1();
+    const env = await TEST_ENV(db);
+    for (const path of ["/reasoners", "/policies", "/workflows"]) {
+      const res = await app.request(path, {}, env);
+      expect(res.status, path).toBe(401);
+    }
+  });
+
   it("rejects cross-tenant trigger context before a workflow can run", async () => {
     const db = new FakeD1();
     const res = await app.request(

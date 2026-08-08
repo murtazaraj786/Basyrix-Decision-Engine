@@ -38,6 +38,13 @@ async function requireSecOpsAccess(c: Context<{ Bindings: Env }>, need: AccessNe
 
 app.get("/health", (c) => c.json({ service: "secops-api", status: "ok" }));
 
+// Deliberately "read" even though this is a POST that does caller-controlled work (parsing and
+// validating an arbitrary workflow document): it persists nothing, and it backs the automation
+// designer's "Simulate" button (app/automation.html), which read-only demo/atlas accounts are
+// meant to be able to use -- that's most of what a demo account is for. It was briefly raised to
+// "write" to stop anonymous CPU burn, but the `guest` role no longer has any secops access at all
+// (see the MATRIX in services/shared/auth/permissions.ts), so this is already unreachable without
+// an account; the remaining callers are authenticated, attributable, and rate-limitable.
 app.post("/workflows/compile", async (c) => {
   const auth = await requireSecOpsAccess(c, "read");
   if (auth instanceof Response) return auth;

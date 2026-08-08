@@ -72,12 +72,17 @@ describe("role -> surface matrix", () => {
     }
   });
 
-  it("gives guest read everywhere but write nowhere, except mail which it can't reach at all", () => {
-    for (const surface of ALL_SURFACES.filter((s) => s !== "mail")) {
-      expect(canAccess(["guest"], surface, "read"), surface).toBe(true);
+  // The unauthenticated fallback identity. Atlas is the public ATT&CK/D3FEND reference site and is
+  // meant to be readable without an account; everything else must require signing in, because each
+  // backend Worker is reachable directly on its own *.workers.dev hostname -- a guest `read` grant
+  // on secops/council/automation is the open internet, not just a logged-out browser tab.
+  it("gives guest read on atlas and nothing else, at any level", () => {
+    expect(canAccess(["guest"], "atlas", "read")).toBe(true);
+    expect(canAccess(["guest"], "atlas", "write")).toBe(false);
+    for (const surface of ALL_SURFACES.filter((s) => s !== "atlas")) {
+      expect(canAccess(["guest"], surface, "read"), surface).toBe(false);
       expect(canAccess(["guest"], surface, "write"), surface).toBe(false);
     }
-    expect(canAccess(["guest"], "mail", "read")).toBe(false);
   });
 
   it("treats an unknown role as no access rather than defaulting open", () => {

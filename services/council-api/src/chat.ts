@@ -97,13 +97,20 @@ export function mainChatThreadId(tenantId: string): string {
   return `${MAIN_CHAT_THREAD_ID}:${tenantId}`;
 }
 
-export async function getOrCreateMainChatThread(db: D1Database, tenantId = "system"): Promise<ChatThread> {
+/**
+ * `persist: false` returns the empty thread without writing it. GET /council/chat is a read as far
+ * as the permission middleware is concerned (need is derived from the HTTP method), so without
+ * this a read-only role -- `demo` holds council:"read" -- would create a row simply by loading the
+ * page. Readers get an identical-looking empty thread; the first actual writer persists it.
+ */
+export async function getOrCreateMainChatThread(db: D1Database, tenantId = "system", persist = true): Promise<ChatThread> {
   const id = mainChatThreadId(tenantId);
   const existing = await loadRaw(db, id, tenantId);
   if (existing) return existing;
   await ensureSchema(db);
   const now = new Date().toISOString();
   const thread: ChatThread = { thread_id: id, messages: [], created_at: now, updated_at: now };
+  if (!persist) return thread;
   await db
     .prepare("INSERT OR IGNORE INTO chat_threads (thread_id, tenant_id, ts, updated_at, data) VALUES (?, ?, ?, ?, ?)")
     .bind(thread.thread_id, tenantId, now, now, JSON.stringify(thread))

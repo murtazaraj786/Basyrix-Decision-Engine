@@ -15,6 +15,14 @@ async function seedAuthDb(): Promise<D1Database> {
   return db;
 }
 
+/** A second tenant, for proving one tenant's manually-added indicators aren't visible to another. */
+const OTHER_TENANT_KEY = "tenant-b-key";
+async function seedOtherTenantAuthDb(): Promise<D1Database> {
+  const db = new FakeAuthD1() as unknown as D1Database;
+  await createApiKey(db, { tenant_id: "tenant-b", key_hash: await hashApiKey(OTHER_TENANT_KEY), label: "other", roles: ["customer"] });
+  return db;
+}
+
 const TEST_ENV = async (db: FakeD1, overrides: Partial<Env> = {}): Promise<Env> =>
   ({ SOC_MONITOR_DB: db as unknown as D1Database, TORQ_INGEST_API_KEY: "secret-torq", MISP_INGEST_API_KEY: "secret-misp", AUTH_DB: await seedAuthDb(), JWT_SIGNING_SECRET: "test-signing-secret", ...overrides }) as Env;
 
@@ -113,7 +121,7 @@ describe("POST /ingest/simulate and /ingest/misp/simulate", () => {
 
     const threats = await (await app.request("/dashboard/threats", { headers: AUTH }, env)).json();
     expect(threats).toHaveLength(1);
-    const indicators = await (await app.request("/indicators", {}, env)).json();
+    const indicators = await (await app.request("/indicators", { headers: AUTH }, env)).json();
     expect(indicators).toHaveLength(2);
   });
 });
@@ -176,10 +184,30 @@ describe("POST /indicators/custom", () => {
     );
     expect(res.status).toBe(200);
 
-    const indicators = await (await app.request("/indicators", {}, env)).json();
+    // Read back as the same tenant that created it: a manually-added indicator is attributed to
+    // its author's tenant (not the shared "system" pool), so it's only visible to that tenant.
+    const indicators = await (await app.request("/indicators", { headers: AUTH }, env)).json();
     expect(indicators).toHaveLength(1);
     expect(indicators[0].source).toBe("manual");
     expect(indicators[0].value).toBe("evil.example.test");
+    expect(indicators[0].tenant_id).toBe("tenant-a");
+  });
+
+  it("keeps a manual indicator out of another tenant's view, while shared feed IOCs stay visible", async () => {
+    const db = new FakeD1();
+    const env = await TEST_ENV(db);
+    await app.request(
+      "/indicators/custom",
+      { method: "POST", headers: JSON_AUTH, body: JSON.stringify({ value: "tenant-a-only.test", indicator_type: "domain" }) },
+      env
+    );
+    // A feed-sourced indicator lands under "system" and is shared with every tenant.
+    await app.request("/ingest/misp/simulate", { method: "POST", headers: AUTH }, env);
+
+    const otherTenantEnv = await TEST_ENV(db, { AUTH_DB: await seedOtherTenantAuthDb() });
+    const visible = await (await app.request("/indicators", { headers: { "X-Api-Key": OTHER_TENANT_KEY } }, otherTenantEnv)).json();
+    expect(visible.map((i: { value: string }) => i.value)).not.toContain("tenant-a-only.test");
+    expect(visible.length).toBeGreaterThan(0); // the shared system IOC is still there
   });
 });
 
@@ -286,10 +314,10 @@ describe("POST /indicators/:id/council-review", () => {
 describe("stub routes ported as-is from the FastAPI backend", () => {
   it("findings, assets, cases are empty; customers has the one static row", async () => {
     const env = await TEST_ENV(new FakeD1());
-    expect(await (await app.request("/findings", {}, env)).json()).toEqual([]);
-    expect(await (await app.request("/assets", {}, env)).json()).toEqual([]);
-    expect(await (await app.request("/cases", {}, env)).json()).toEqual([]);
-    expect(await (await app.request("/customers", {}, env)).json()).toEqual([{ id: "customer-a", name: "Customer A" }]);
+    expect(await (await app.request("/findings", { headers: AUTH }, env)).json()).toEqual([]);
+    expect(await (await app.request("/assets", { headers: AUTH }, env)).json()).toEqual([]);
+    expect(await (await app.request("/cases", { headers: AUTH }, env)).json()).toEqual([]);
+    expect(await (await app.request("/customers", { headers: AUTH }, env)).json()).toEqual([{ id: "customer-a", name: "Customer A" }]);
   });
 
   it("action stubs return queued without doing anything real", async () => {

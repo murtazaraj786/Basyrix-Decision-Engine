@@ -9,9 +9,14 @@ const CUSTOMER_KEY = "tenant-a-key";
 const AUTH = { "X-Api-Key": CUSTOMER_KEY };
 const JSON_AUTH = { "Content-Type": "application/json", "X-Api-Key": CUSTOMER_KEY };
 
+/** A read-only role on the same tenant -- `demo` holds council:"read" but not "write". */
+const READER_KEY = "tenant-a-reader-key";
+const READER_AUTH = { "X-Api-Key": READER_KEY };
+
 async function seedAuthDb(): Promise<D1Database> {
   const db = new FakeAuthD1() as unknown as D1Database;
   await createApiKey(db, { tenant_id: "tenant-a", key_hash: await hashApiKey(CUSTOMER_KEY), label: "customer", roles: ["customer"] });
+  await createApiKey(db, { tenant_id: "tenant-a", key_hash: await hashApiKey(READER_KEY), label: "reader", roles: ["demo"] });
   return db;
 }
 
@@ -124,6 +129,17 @@ describe("GET/POST /council/chat", () => {
     const body = await res.json();
     expect(body.thread_id).toBe("main:tenant-a");
     expect(body.messages).toEqual([]);
+    expect(db.chatThreads).toHaveLength(1);
+  });
+
+  // The permission middleware derives need from the HTTP method, so a GET is only ever checked as
+  // "read" -- a read-only role reaching a create-if-missing handler would otherwise write a row.
+  it("does not create a row when a read-only role loads the thread", async () => {
+    const db = new FakeD1();
+    const res = await app.request("/council/chat", { headers: READER_AUTH }, await TEST_ENV(db));
+    expect(res.status).toBe(200);
+    expect((await res.json()).messages).toEqual([]);
+    expect(db.chatThreads).toHaveLength(0);
   });
 
   it("posts a message and gets every member's reply, visible on the next GET", async () => {
@@ -168,6 +184,14 @@ describe("GET/POST /council/chat", () => {
 });
 
 describe("GET /workspaces/main", () => {
+  it("does not create a row when a read-only role loads it", async () => {
+    const db = new FakeD1();
+    const res = await app.request("/workspaces/main", { headers: READER_AUTH }, await TEST_ENV(db));
+    expect(res.status).toBe(200);
+    expect((await res.json()).workspace_id).toBe("main:tenant-a");
+    expect(db.workspaces).toHaveLength(0);
+  });
+
   it("creates the shared workspace on first access and returns the same one thereafter", async () => {
     const db = new FakeD1();
     const first = await app.request("/workspaces/main", { headers: AUTH }, await TEST_ENV(db));

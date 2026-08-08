@@ -14,7 +14,7 @@ import {
 } from "./workspace";
 import { POLICIES, DEFAULT_MEMBERS, DEFAULT_CHAIRMAN } from "./data";
 import type { Env } from "./env";
-import { authenticate, requireSurfaceAccess, tenantFilter } from "../../shared/auth";
+import { authenticate, requireSurfaceAccess, tenantFilter, canAccess } from "../../shared/auth";
 import type { AuthContext } from "../../shared/auth";
 
 const app = new Hono<{ Bindings: Env; Variables: { auth: AuthContext } }>();
@@ -84,7 +84,10 @@ app.get("/council/sessions/:id", async (c) => {
 
 // The shared group chat -- every model sees the whole transcript and can react to what other
 // models said, unlike /council/deliberate's governed respond/rank/synthesize/verify pipeline.
-app.get("/council/chat", async (c) => c.json(await getOrCreateMainChatThread(c.env.COUNCIL_DB, c.get("auth").tenant_id)));
+app.get("/council/chat", async (c) => {
+  const auth = c.get("auth");
+  return c.json(await getOrCreateMainChatThread(c.env.COUNCIL_DB, auth.tenant_id, canAccess(auth.roles, "council", "write")));
+});
 
 app.post("/council/chat", async (c) => {
   const body = await c.req.json();
@@ -118,7 +121,8 @@ app.post("/workspaces", async (c) => {
 // in with no prior coordination (create-if-missing), rather than every browser/session getting
 // its own private, disconnected workspace.
 app.get("/workspaces/main", async (c) => {
-  const ws = await getOrCreateMainWorkspace(c.env.COUNCIL_DB, c.get("auth").tenant_id);
+  const auth = c.get("auth");
+  const ws = await getOrCreateMainWorkspace(c.env.COUNCIL_DB, auth.tenant_id, canAccess(auth.roles, "council", "write"));
   return c.json(ws);
 });
 

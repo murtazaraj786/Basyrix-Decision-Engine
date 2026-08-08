@@ -35,6 +35,7 @@ export interface DashboardEventRow {
 
 export interface IndicatorRow {
   id: string;
+  tenant_id: string;
   canonical_key: string;
   value: string;
   indicator_type: string;
@@ -104,17 +105,17 @@ class FakeStatement {
     }
 
     if (/^UPDATE indicators SET/i.test(sql)) {
-      const [threat_level, confidence, feed_source, region, first_seen, last_seen, ingested_at, canonical_key] =
-        this.binds as [string, number, string | null, string | null, string | null, string | null, string, string];
-      const row = this.db.indicators.find((r) => r.canonical_key === canonical_key);
+      const [threat_level, confidence, feed_source, region, first_seen, last_seen, ingested_at, canonical_key, tenant_id] =
+        this.binds as [string, number, string | null, string | null, string | null, string | null, string, string, string];
+      const row = this.db.indicators.find((r) => r.canonical_key === canonical_key && r.tenant_id === tenant_id);
       if (row) Object.assign(row, { threat_level, confidence, feed_source, region, first_seen, last_seen, ingested_at });
       return { success: true };
     }
 
     if (/^INSERT INTO indicators/i.test(sql)) {
-      const [id, canonical_key, value, indicator_type, threat_level, confidence, source, feed_source, region, first_seen, last_seen, ingested_at] =
-        this.binds as [string, string, string, string, string, number, string, string | null, string | null, string | null, string | null, string | null];
-      this.db.indicators.push({ id, canonical_key, value, indicator_type, threat_level, confidence, source, feed_source, region, first_seen, last_seen, ingested_at });
+      const [id, tenant_id, canonical_key, value, indicator_type, threat_level, confidence, source, feed_source, region, first_seen, last_seen, ingested_at] =
+        this.binds as [string, string, string, string, string, string, number, string, string | null, string | null, string | null, string | null, string | null];
+      this.db.indicators.push({ id, tenant_id, canonical_key, value, indicator_type, threat_level, confidence, source, feed_source, region, first_seen, last_seen, ingested_at });
       return { success: true };
     }
 
@@ -151,7 +152,12 @@ class FakeStatement {
       return (row ? { event_id: row.event_id } : null) as T | null;
     }
     if (/^SELECT \* FROM indicators WHERE canonical_key = \?/i.test(sql)) {
-      return (this.db.indicators.find((r) => r.canonical_key === this.binds[0]) as unknown as T) ?? null;
+      const wantedTenant = sql.includes("tenant_id = ?") ? this.binds[1] : undefined;
+      return (
+        (this.db.indicators.find(
+          (r) => r.canonical_key === this.binds[0] && (wantedTenant === undefined || r.tenant_id === wantedTenant)
+        ) as unknown as T) ?? null
+      );
     }
     if (/^SELECT id FROM indicators WHERE id = \?/i.test(sql)) {
       const row = this.db.indicators.find((r) => r.id === this.binds[0]);
@@ -180,6 +186,17 @@ class FakeStatement {
     if (/^SELECT \* FROM indicators/i.test(sql)) {
       let rows = [...this.db.indicators];
       let bindIndex = 0;
+      // Must come first -- listIndicators() pushes the tenant clause before source/recency, so
+      // its placeholder occupies bind 0 whenever it's present. Test the two-tenant form BEFORE the
+      // system-only form: "(tenant_id = ? OR tenant_id = 'system')" also contains the substring
+      // "tenant_id = 'system'", so checking the shorter pattern first would swallow both cases and
+      // silently narrow every tenant-scoped read to shared rows only.
+      if (sql.includes("(tenant_id = ? OR tenant_id = 'system')")) {
+        const wanted = this.binds[bindIndex++];
+        rows = rows.filter((r) => r.tenant_id === wanted || r.tenant_id === "system");
+      } else if (sql.includes("tenant_id = 'system'")) {
+        rows = rows.filter((r) => r.tenant_id === "system");
+      }
       if (sql.includes("LOWER(source) = LOWER(?)")) {
         const wanted = String(this.binds[bindIndex++]).toLowerCase();
         rows = rows.filter((r) => r.source.toLowerCase() === wanted);

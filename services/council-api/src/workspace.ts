@@ -116,7 +116,9 @@ export function mainWorkspaceId(tenantId: string): string {
   return `${MAIN_WORKSPACE_ID}:${tenantId}`;
 }
 
-export async function getOrCreateMainWorkspace(db: D1Database, tenantId = "system"): Promise<Workspace> {
+/** `persist: false` returns the empty workspace without writing it -- see the equivalent flag on
+ * getOrCreateMainChatThread() in chat.ts for why a read-only caller must not create rows. */
+export async function getOrCreateMainWorkspace(db: D1Database, tenantId = "system", persist = true): Promise<Workspace> {
   const id = mainWorkspaceId(tenantId);
   const existing = await loadRaw(db, id, tenantId);
   if (existing) return existing;
@@ -131,6 +133,7 @@ export async function getOrCreateMainWorkspace(db: D1Database, tenantId = "syste
     created_at: now,
     updated_at: now,
   };
+  if (!persist) return ws;
   // OR IGNORE: two concurrent first-callers can both race past the `existing` check above; the
   // loser's insert is a no-op rather than a primary-key error, and the re-fetch below returns
   // whichever row actually won.

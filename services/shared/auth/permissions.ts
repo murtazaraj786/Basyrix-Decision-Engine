@@ -19,6 +19,16 @@ export type Access = "read" | "write";
  * tool) follows the same convention: only `admin` gets an entry for it -- every other role,
  * including `customer`, has no `mail` key at all, since inbound mail to @basyrix.com addresses is
  * platform-operator territory, not a per-tenant surface.
+ *
+ * `guest` is the unauthenticated fallback identity (services/shared/auth/middleware.ts), and it is
+ * deliberately limited to `atlas` and nothing else. It used to hold `read` on secops/council/
+ * automation/deceng too, which -- because every backend Worker is published on its own
+ * *.workers.dev hostname with no route restriction -- meant the public internet could read
+ * non-tenant-scoped config: LLM system prompts and model config via secops-api's GET /reasoners,
+ * plus seeded policy and workflow definitions. Customer data was never exposed (a guest resolves
+ * to tenant_id "guest", so every tenant-scoped query returns nothing), but prompts and policies
+ * are not things to hand out anonymously. `atlas` stays readable on purpose: atlas.basyrix.com is
+ * the public ATT&CK/D3FEND reference site and is meant to be reachable without an account.
  */
 const MATRIX: Record<string, Partial<Record<Surface, Access>>> = {
   admin: { secops: "write", council: "write", automation: "write", deceng: "write", atlas: "write", mail: "write" },
@@ -26,7 +36,7 @@ const MATRIX: Record<string, Partial<Record<Surface, Access>>> = {
   demo: { secops: "read", council: "read", automation: "read", deceng: "read", atlas: "read" },
   atlas: { secops: "read", automation: "read", deceng: "read", atlas: "write" },
   soc: { atlas: "write" },
-  guest: { secops: "read", council: "read", automation: "read", deceng: "read", atlas: "read" },
+  guest: { atlas: "read" },
 };
 
 /** Only this role sees across tenant boundaries -- it's the Basyrix platform-operator role. */

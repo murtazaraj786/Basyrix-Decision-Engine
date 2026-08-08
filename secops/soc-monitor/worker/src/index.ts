@@ -60,9 +60,15 @@ async function syncFeeds(db: D1Database): Promise<FeedSyncOutcome[]> {
 const app = new Hono<{ Bindings: Env; Variables: { auth: AuthContext } }>();
 
 // The dashboard frontend (secops/soc-monitor/frontend/, deployed separately as a static Pages
-// site) calls this Worker cross-origin. Reads are meant to be publicly dashboard-visible and
-// writes are already gated by the ingest API keys above, so a wildcard origin is fine here --
-// there's no cookie/session auth this could leak.
+// site) calls this Worker cross-origin, so a wildcard origin is deliberate.
+//
+// This used to be justified with "there's no cookie/session auth this could leak" -- that is no
+// longer true: the middleware below authenticates session cookies. It stays safe only because
+// Hono's default cors() does NOT set Access-Control-Allow-Credentials, so browsers won't attach
+// the session cookie to cross-origin requests and a wildcard origin can't read authenticated
+// responses. **Do not add `credentials: true` here.** Doing so with a wildcard origin would let
+// any site read a logged-in user's SecOps data; if per-origin credentialed access is ever needed,
+// pin `origin` to an explicit allowlist at the same time.
 app.use("*", cors());
 
 function requireApiKey(expected: string | undefined, provided: string | undefined | null): boolean {
@@ -197,16 +203,16 @@ app.post("/ingest/misp/simulate", async (c) => {
 
 app.get("/indicators", async (c) => {
   const source = c.req.query("source");
-  return c.json(await listIndicators(c.env.SOC_MONITOR_DB, { source, maxAgeHours: 168 }));
+  return c.json(await listIndicators(c.env.SOC_MONITOR_DB, { source, maxAgeHours: 168, tenantId: tenantFilter(c.get("auth")) }));
 });
 
 app.get("/indicators/source-counts", async (c) => {
   const source = c.req.query("source");
-  return c.json(await indicatorSourceCounts(c.env.SOC_MONITOR_DB, { source, maxAgeHours: 168 }));
+  return c.json(await indicatorSourceCounts(c.env.SOC_MONITOR_DB, { source, maxAgeHours: 168, tenantId: tenantFilter(c.get("auth")) }));
 });
 
 app.get("/indicators/:id", async (c) => {
-  const indicator = await getIndicator(c.env.SOC_MONITOR_DB, c.req.param("id"));
+  const indicator = await getIndicator(c.env.SOC_MONITOR_DB, c.req.param("id"), tenantFilter(c.get("auth")));
   return indicator ? c.json(indicator) : c.json({ detail: "Indicator not found" }, 404);
 });
 
@@ -216,7 +222,7 @@ app.get("/indicators/:id", async (c) => {
 // alone. The deliberation itself runs entirely in council-api; this just builds the query, calls
 // it, and keeps a local copy of the result for the dashboard.
 app.post("/indicators/:id/council-review", async (c) => {
-  const indicator = await getIndicator(c.env.SOC_MONITOR_DB, c.req.param("id"));
+  const indicator = await getIndicator(c.env.SOC_MONITOR_DB, c.req.param("id"), tenantFilter(c.get("auth")));
   if (!indicator) return c.json({ detail: "Indicator not found" }, 404);
 
   const councilUrl = c.env.COUNCIL_API_URL;
@@ -312,7 +318,10 @@ app.post("/indicators/custom", async (c) => {
     last_seen: now,
     ingested_at: now,
   };
-  const created = await upsertIndicator(c.env.SOC_MONITOR_DB, indicator);
+  // Attributed to the analyst's own tenant, not "system" -- an analyst-authored IOC is that
+  // tenant's intelligence. Feed-sourced indicators (syncFeeds, /ingest/misp/*) keep the "system"
+  // default and stay shared with everyone.
+  const created = await upsertIndicator(c.env.SOC_MONITOR_DB, indicator, c.get("auth").tenant_id);
   return c.json({ accepted: true, message: created ? "created" : "updated", id: indicator.id });
 });
 
