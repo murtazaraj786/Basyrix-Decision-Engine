@@ -71,6 +71,126 @@ export function needsRehash(stored: string): boolean {
   return !Number.isFinite(iterations) || iterations < PBKDF2_ITERATIONS;
 }
 
+/**
+ * TOTP (RFC 6238) for authenticator-app MFA -- SHA-1, 6 digits, 30-second period specifically
+ * because Google Authenticator hardcodes exactly those and ignores any algorithm/digits/period
+ * parameters in the otpauth:// URI; using SHA-256 or a longer period would silently break
+ * compatibility with the single most common authenticator app. HMAC's security here rests on it
+ * being a keyed PRF, not on SHA-1's (broken) collision resistance, so this is a legitimate, still-
+ * current use of SHA-1 despite its deprecation elsewhere. Algorithm validated against all five of
+ * RFC 6238 Appendix B's official test vectors -- see crypto.test.ts.
+ */
+const TOTP_PERIOD_SECONDS = 30;
+const TOTP_DIGITS = 6;
+
+const BASE32_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+
+export function base32Encode(bytes: Uint8Array): string {
+  let bits = 0;
+  let value = 0;
+  let output = "";
+  for (const byte of bytes) {
+    value = (value << 8) | byte;
+    bits += 8;
+    while (bits >= 5) {
+      output += BASE32_ALPHABET[(value >>> (bits - 5)) & 31];
+      bits -= 5;
+    }
+  }
+  if (bits > 0) output += BASE32_ALPHABET[(value << (5 - bits)) & 31];
+  return output;
+}
+
+export function base32Decode(input: string): Uint8Array {
+  const clean = input.toUpperCase().replace(/[^A-Z2-7]/g, "");
+  const bytes: number[] = [];
+  let bits = 0;
+  let value = 0;
+  for (const char of clean) {
+    const idx = BASE32_ALPHABET.indexOf(char);
+    if (idx === -1) continue;
+    value = (value << 5) | idx;
+    bits += 5;
+    if (bits >= 8) {
+      bytes.push((value >>> (bits - 8)) & 0xff);
+      bits -= 8;
+    }
+  }
+  return new Uint8Array(bytes);
+}
+
+/** A fresh random 160-bit TOTP secret, base32-encoded -- matches RFC 4226's recommended
+ * HMAC-SHA1 key length and what every authenticator app's QR/manual-entry flow expects. */
+export function generateTotpSecret(): string {
+  return base32Encode(crypto.getRandomValues(new Uint8Array(20)));
+}
+
+async function hotp(secret: Uint8Array, counter: number, digits: number): Promise<string> {
+  // Counter is a big-endian 64-bit integer (RFC 4226). `counter` here is Date.now()/1000/30,
+  // nowhere near Number.MAX_SAFE_INTEGER for any real clock, so splitting into two 32-bit halves
+  // via DataView is exact -- no precision loss.
+  const counterBytes = new Uint8Array(8);
+  const view = new DataView(counterBytes.buffer);
+  view.setUint32(0, Math.floor(counter / 0x100000000));
+  view.setUint32(4, counter >>> 0);
+
+  const key = await crypto.subtle.importKey("raw", secret, { name: "HMAC", hash: "SHA-1" }, false, ["sign"]);
+  const signature = new Uint8Array(await crypto.subtle.sign("HMAC", key, counterBytes));
+
+  // RFC 4226 dynamic truncation: take a 4-byte window starting at the offset named by the
+  // signature's own last nibble, mask off the top bit (keeps the result positive), then reduce
+  // mod 10^digits.
+  const offset = signature[signature.length - 1] & 0x0f;
+  const binary =
+    ((signature[offset] & 0x7f) << 24) |
+    ((signature[offset + 1] & 0xff) << 16) |
+    ((signature[offset + 2] & 0xff) << 8) |
+    (signature[offset + 3] & 0xff);
+  return String(binary % 10 ** digits).padStart(digits, "0");
+}
+
+export async function totpCode(secretBase32: string, unixSeconds: number = Date.now() / 1000): Promise<string> {
+  return hotp(base32Decode(secretBase32), Math.floor(unixSeconds / TOTP_PERIOD_SECONDS), TOTP_DIGITS);
+}
+
+/** Accepts a code from the current time step or one step to either side (±30s) to tolerate clock
+ * drift between the server and the user's device -- the same tolerance window most TOTP server
+ * implementations use. */
+export async function verifyTotpCode(secretBase32: string, code: string, unixSeconds: number = Date.now() / 1000): Promise<boolean> {
+  if (!/^\d{6}$/.test(code)) return false;
+  const secret = base32Decode(secretBase32);
+  const counter = Math.floor(unixSeconds / TOTP_PERIOD_SECONDS);
+  for (const delta of [0, -1, 1]) {
+    if (timingSafeEqual(await hotp(secret, counter + delta, TOTP_DIGITS), code)) return true;
+  }
+  return false;
+}
+
+/** The otpauth:// URI an authenticator app scans (as a QR code) or accepts via deep link. */
+export function totpAuthUrl(secretBase32: string, accountLabel: string, issuer = "Basyrix"): string {
+  const label = encodeURIComponent(`${issuer}:${accountLabel}`);
+  const params = new URLSearchParams({
+    secret: secretBase32,
+    issuer,
+    algorithm: "SHA1",
+    digits: String(TOTP_DIGITS),
+    period: String(TOTP_PERIOD_SECONDS),
+  });
+  return `otpauth://totp/${label}?${params.toString()}`;
+}
+
+/** Human-typeable single-use recovery codes for when the user's authenticator device is
+ * unavailable -- shown to the user exactly once at MFA-enrollment time; only their hash (via
+ * hashSecret()) is ever persisted, same as API keys and password-reset tokens. */
+export function generateRecoveryCodes(count = 10): string[] {
+  const codes: string[] = [];
+  for (let i = 0; i < count; i++) {
+    const hex = toHex(crypto.getRandomValues(new Uint8Array(5))); // 10 hex chars
+    codes.push(`${hex.slice(0, 5)}-${hex.slice(5, 10)}`);
+  }
+  return codes;
+}
+
 function base64url(input: ArrayBuffer | Uint8Array | string): string {
   const bytes = typeof input === "string" ? new TextEncoder().encode(input) : new Uint8Array(input);
   let str = "";
@@ -125,8 +245,75 @@ export async function verifySession(token: string, secret: string): Promise<Sess
   } catch {
     return null;
   }
-  if (typeof claims.exp !== "number" || claims.exp < Math.floor(Date.now() / 1000)) return null;
+  // Shape-checked, not just exp -- signMfaChallenge() below signs tokens with this same secret
+  // but a deliberately different, smaller payload shape ({sub, purpose, exp}, no sid/tenant_id/
+  // roles). Without this check, an MFA challenge token would still pass HMAC verification here
+  // (same key) and be handed back as if it were valid SessionClaims with sid/tenant_id/roles
+  // silently undefined -- middleware.ts's authenticate() would then either hard-fail in a
+  // confusing way or, worse, be trusted somewhere that doesn't re-validate those fields. Rejecting
+  // any wrong-shaped payload here, once, is cheaper than auditing every caller.
+  if (
+    typeof claims.exp !== "number" ||
+    claims.exp < Math.floor(Date.now() / 1000) ||
+    typeof claims.sub !== "string" ||
+    typeof claims.tenant_id !== "string" ||
+    typeof claims.sid !== "string" ||
+    !Array.isArray(claims.roles)
+  ) {
+    return null;
+  }
   return claims;
+}
+
+/**
+ * A short-lived, single-purpose token for the gap between "password verified" and "MFA code
+ * verified" in POST /login -- deliberately not a session (see verifySession()'s shape check
+ * above): it carries no tenant_id/roles/sid, so even if it leaked or were replayed against a
+ * session-checking route, it cannot be mistaken for a real session token. Stateless by design
+ * (no DB row) since it's inherently short-lived and single-use-in-spirit (POST /login/mfa is the
+ * only thing that ever reads it).
+ */
+const MFA_CHALLENGE_PURPOSE = "mfa_challenge";
+const MFA_CHALLENGE_TTL_SECONDS = 5 * 60;
+
+export async function signMfaChallenge(userId: string, secret: string): Promise<string> {
+  const header = base64url(JSON.stringify({ alg: "HS256", typ: "MFA" }));
+  const payload = base64url(
+    JSON.stringify({ sub: userId, purpose: MFA_CHALLENGE_PURPOSE, exp: Math.floor(Date.now() / 1000) + MFA_CHALLENGE_TTL_SECONDS })
+  );
+  const key = await hmacKey(secret);
+  const signature = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(`${header}.${payload}`));
+  return `${header}.${payload}.${base64url(signature)}`;
+}
+
+export async function verifyMfaChallenge(token: string, secret: string): Promise<{ sub: string } | null> {
+  const parts = token.split(".");
+  if (parts.length !== 3) return null;
+  const [header, payload, signature] = parts;
+  const key = await hmacKey(secret);
+  let signatureBytes: Uint8Array;
+  try {
+    signatureBytes = base64urlDecode(signature);
+  } catch {
+    return null;
+  }
+  const valid = await crypto.subtle.verify("HMAC", key, signatureBytes, new TextEncoder().encode(`${header}.${payload}`));
+  if (!valid) return null;
+  let claims: { sub?: unknown; purpose?: unknown; exp?: unknown };
+  try {
+    claims = JSON.parse(new TextDecoder().decode(base64urlDecode(payload)));
+  } catch {
+    return null;
+  }
+  if (
+    claims.purpose !== MFA_CHALLENGE_PURPOSE ||
+    typeof claims.sub !== "string" ||
+    typeof claims.exp !== "number" ||
+    claims.exp < Math.floor(Date.now() / 1000)
+  ) {
+    return null;
+  }
+  return { sub: claims.sub };
 }
 
 /** "bxk_" prefix (Basyrix Key) makes a leaked key greppable/identifiable in logs, same idea as

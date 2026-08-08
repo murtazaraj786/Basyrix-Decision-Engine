@@ -36,6 +36,17 @@ import {
   AuthStoreError,
   verifyAccessJwt,
   needsRehash,
+  signMfaChallenge,
+  verifyMfaChallenge,
+  generateTotpSecret,
+  totpAuthUrl,
+  verifyTotpCode,
+  generateRecoveryCodes,
+  setMfaSecret,
+  confirmMfaEnabled,
+  disableMfa,
+  replaceMfaRecoveryCodes,
+  consumeMfaRecoveryCode,
 } from "../../shared/auth";
 import type { Env } from "./env";
 import { sendPasswordResetEmail } from "./mailer";
@@ -116,6 +127,7 @@ function publicUser(user: {
   approved_at?: string | null;
   approved_by?: string | null;
   created_at?: string;
+  mfa_enabled_at?: string | null;
 }) {
   return {
     id: user.id,
@@ -127,6 +139,9 @@ function publicUser(user: {
     approved_at: user.approved_at ?? null,
     approved_by: user.approved_by ?? null,
     created_at: user.created_at,
+    // Never the secret itself -- just whether it's on, same "derive a boolean, never leak the
+    // underlying credential material" rule password_hash already follows here.
+    mfa_enabled: Boolean(user.mfa_enabled_at),
   };
 }
 
@@ -231,6 +246,19 @@ app.post("/signup", async (c) => {
   return c.json({ user: publicUser(user), tenant });
 });
 
+/** Shared by POST /login (non-MFA accounts) and POST /login/mfa (after a correct code) -- the
+ * only two places that actually mint a session, so the cookie/claims shape can't drift between
+ * them. */
+async function issueSessionResponse(c: Context<{ Bindings: Env }>, user: { id: string; email: string; tenant_id: string; roles: string[] }) {
+  const session = await createSession(c.env.AUTH_DB, { user_id: user.id, tenant_id: user.tenant_id, roles: user.roles, ttlSeconds: SESSION_TTL_SECONDS });
+  const token = await signSession(
+    { sub: user.id, tenant_id: user.tenant_id, roles: user.roles, sid: session.id, exp: Math.floor(Date.now() / 1000) + SESSION_TTL_SECONDS },
+    c.env.JWT_SIGNING_SECRET!
+  );
+  c.header("Set-Cookie", setSessionCookie(token, SESSION_TTL_SECONDS));
+  return c.json({ user: { id: user.id, email: user.email, tenant_id: user.tenant_id, roles: user.roles } });
+}
+
 app.post("/login", async (c) => {
   const body = await c.req.json().catch(() => ({}));
   const { email, password } = body as { email?: unknown; password?: unknown };
@@ -277,15 +305,67 @@ app.post("/login", async (c) => {
     }
   }
 
+  // Password alone proved identity; whether that's enough to finish logging in depends on MFA.
   await clearLoginAttempts(c.env.AUTH_DB, attemptEmail);
-  const session = await createSession(c.env.AUTH_DB, { user_id: user.id, tenant_id: user.tenant_id, roles: user.roles, ttlSeconds: SESSION_TTL_SECONDS });
-  const token = await signSession(
-    { sub: user.id, tenant_id: user.tenant_id, roles: user.roles, sid: session.id, exp: Math.floor(Date.now() / 1000) + SESSION_TTL_SECONDS },
-    c.env.JWT_SIGNING_SECRET
-  );
 
-  c.header("Set-Cookie", setSessionCookie(token, SESSION_TTL_SECONDS));
-  return c.json({ user: { id: user.id, email: user.email, tenant_id: user.tenant_id, roles: user.roles } });
+  if (user.mfa_enabled_at) {
+    // No session yet -- mfa_token is deliberately not a session (see verifyMfaChallenge()'s doc
+    // comment in crypto.ts) and proves nothing beyond "this caller knew the password a moment
+    // ago." POST /login/mfa is the only route that can turn it into a real session.
+    return c.json({ mfa_required: true, mfa_token: await signMfaChallenge(user.id, c.env.JWT_SIGNING_SECRET) });
+  }
+
+  return issueSessionResponse(c, user);
+});
+
+app.post("/login/mfa", async (c) => {
+  const body = await c.req.json().catch(() => ({}));
+  const { mfa_token, code } = body as { mfa_token?: unknown; code?: unknown };
+  if (typeof mfa_token !== "string" || typeof code !== "string" || !code.trim()) {
+    return c.json({ detail: "mfa_token and code are required" }, 400);
+  }
+  if (!c.env.JWT_SIGNING_SECRET) return c.json({ detail: "server is not configured for auth (missing JWT_SIGNING_SECRET)" }, 500);
+
+  const challenge = await verifyMfaChallenge(mfa_token, c.env.JWT_SIGNING_SECRET);
+  if (!challenge) return c.json({ detail: "MFA challenge is invalid or expired -- log in again" }, 401);
+
+  const user = await getUserById(c.env.AUTH_DB, challenge.sub);
+  // Re-check mfa_enabled_at (not just that the token verified): it could have been disabled in the
+  // few minutes between POST /login and this call, and status could have changed too.
+  if (!user || !user.mfa_enabled_at || user.status !== "active") {
+    return c.json({ detail: "MFA challenge is invalid or expired -- log in again" }, 401);
+  }
+
+  // Same failed-attempt budget as the password step (services/shared/auth's login_attempts,
+  // keyed by email) -- a correct password doesn't grant unlimited guesses at the second factor.
+  const attemptEmail = rateLimitKey(user.email);
+  const existingAttempt = await getLoginAttempt(c.env.AUTH_DB, attemptEmail);
+  if (existingAttempt?.locked_until && Date.parse(existingAttempt.locked_until) > Date.now()) {
+    c.header("Retry-After", String(secondsUntil(existingAttempt.locked_until)));
+    return c.json({ detail: "too many failed attempts; try again later" }, 429);
+  }
+
+  // Accept either a live 6-digit TOTP code or a one-time recovery code (xxxxx-xxxxx) -- whichever
+  // shape the input matches. user.mfa_secret is guaranteed non-null here since mfa_enabled_at is
+  // only ever set by POST /mfa/confirm right after a secret was already stored.
+  const validTotp = /^\d{6}$/.test(code) && (await verifyTotpCode(user.mfa_secret!, code));
+  const validRecovery = !validTotp && (await consumeMfaRecoveryCode(c.env.AUTH_DB, user.id, await hashSecret(code.trim().toLowerCase())));
+
+  if (!validTotp && !validRecovery) {
+    const attempt = await recordFailedLoginAttempt(c.env.AUTH_DB, {
+      email: attemptEmail,
+      maxAttempts: LOGIN_MAX_FAILED_ATTEMPTS,
+      lockoutSeconds: LOGIN_LOCKOUT_SECONDS,
+    });
+    if (attempt.locked_until && Date.parse(attempt.locked_until) > Date.now()) {
+      c.header("Retry-After", String(secondsUntil(attempt.locked_until)));
+      return c.json({ detail: "too many failed attempts; try again later" }, 429);
+    }
+    return c.json({ detail: "invalid code" }, 401);
+  }
+
+  await clearLoginAttempts(c.env.AUTH_DB, attemptEmail);
+  return issueSessionResponse(c, user);
 });
 
 app.post("/password-reset/request", async (c) => {
@@ -428,6 +508,79 @@ app.get("/profile", async (c) => {
   if (!current) return c.json({ detail: "profile not found" }, 404);
   const tenant = await getTenantById(c.env.AUTH_DB, current.tenant_id);
   return c.json({ user: publicUser(current), tenant });
+});
+
+// MFA applies specifically to the password login path (POST /login) -- a Cloudflare-Access-
+// provisioned account (see ACCESS_ONLY_PASSWORD_HASH above) already authenticates through Access's
+// own flow, never touches POST /login, and has no real password to re-enter for POST /mfa/disable.
+// Letting one enroll would set a flag that visibly does nothing (their actual login path never
+// checks it) and can never be turned back off through this API -- reject enrollment up front
+// instead of leaving that dead end reachable.
+function requireMfaEligible(c: Context<{ Bindings: Env }>, user: { password_hash: string }): Response | null {
+  if (user.password_hash === ACCESS_ONLY_PASSWORD_HASH) {
+    return c.json({ detail: "this account signs in via Cloudflare Access, not a password -- MFA doesn't apply here" }, 409);
+  }
+  return null;
+}
+
+app.post("/mfa/enroll", async (c) => {
+  const auth = await authenticate(c);
+  if (auth instanceof Response) return auth;
+  if (auth.kind !== "session") return c.json({ detail: "sign in to enable MFA" }, 403);
+
+  const user = await getUserById(c.env.AUTH_DB, auth.subject);
+  if (!user) return c.json({ detail: "profile not found" }, 404);
+  const ineligible = requireMfaEligible(c, user);
+  if (ineligible) return ineligible;
+  if (user.mfa_enabled_at) return c.json({ detail: "MFA is already enabled -- disable it first to re-enroll" }, 409);
+
+  // Stored as pending immediately (setMfaSecret), before the user has proven they can produce a
+  // valid code -- login behavior is unaffected until POST /mfa/confirm sets mfa_enabled_at.
+  const secret = generateTotpSecret();
+  await setMfaSecret(c.env.AUTH_DB, user.id, secret);
+  return c.json({ secret, otpauth_url: totpAuthUrl(secret, user.email) });
+});
+
+app.post("/mfa/confirm", async (c) => {
+  const auth = await authenticate(c);
+  if (auth instanceof Response) return auth;
+  if (auth.kind !== "session") return c.json({ detail: "sign in to enable MFA" }, 403);
+
+  const body = await c.req.json().catch(() => ({}));
+  const { code } = body as { code?: unknown };
+  if (typeof code !== "string" || !/^\d{6}$/.test(code)) return c.json({ detail: "a 6-digit code is required" }, 400);
+
+  const user = await getUserById(c.env.AUTH_DB, auth.subject);
+  if (!user) return c.json({ detail: "profile not found" }, 404);
+  if (user.mfa_enabled_at) return c.json({ detail: "MFA is already enabled" }, 409);
+  if (!user.mfa_secret) return c.json({ detail: "call POST /mfa/enroll first" }, 400);
+  if (!(await verifyTotpCode(user.mfa_secret, code))) return c.json({ detail: "invalid code" }, 401);
+
+  await confirmMfaEnabled(c.env.AUTH_DB, user.id);
+  // Shown to the user exactly once, right here -- only the hashes are ever persisted (see
+  // replaceMfaRecoveryCodes), same as an API key's plaintext.
+  const recoveryCodes = generateRecoveryCodes();
+  await replaceMfaRecoveryCodes(c.env.AUTH_DB, user.id, await Promise.all(recoveryCodes.map((rc) => hashSecret(rc))));
+  return c.json({ enabled: true, recovery_codes: recoveryCodes });
+});
+
+app.post("/mfa/disable", async (c) => {
+  const auth = await authenticate(c);
+  if (auth instanceof Response) return auth;
+  if (auth.kind !== "session") return c.json({ detail: "sign in to disable MFA" }, 403);
+
+  const body = await c.req.json().catch(() => ({}));
+  const { password } = body as { password?: unknown };
+  if (typeof password !== "string") return c.json({ detail: "current password is required" }, 400);
+
+  const user = await getUserById(c.env.AUTH_DB, auth.subject);
+  if (!user) return c.json({ detail: "profile not found" }, 404);
+  // Re-proving the password (rather than trusting the session alone) keeps a hijacked/left-open
+  // session from silently turning off the user's own second factor.
+  if (!(await verifyPassword(password, user.password_hash))) return c.json({ detail: "incorrect password" }, 401);
+
+  await disableMfa(c.env.AUTH_DB, user.id);
+  return c.json({ disabled: true });
 });
 
 app.get("/users", async (c) => {

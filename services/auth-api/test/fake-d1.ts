@@ -20,6 +20,16 @@ export interface UserRow {
   approved_at: string | null;
   approved_by: string | null;
   created_at: string;
+  mfa_secret: string | null;
+  mfa_enabled_at: string | null;
+}
+
+export interface MfaRecoveryCodeRow {
+  id: string;
+  user_id: string;
+  code_hash: string;
+  used_at: string | null;
+  created_at: string;
 }
 
 export interface SessionRow {
@@ -124,7 +134,23 @@ class FakeStatement {
         string | null,
         string,
       ];
-      this.db.users.push({ id, tenant_id, email, password_hash, roles, status, requested_role, approved_at, approved_by, created_at });
+      // mfa_secret/mfa_enabled_at aren't part of this INSERT's column list (SQLite defaults
+      // omitted columns to NULL) -- set explicitly here since this fake has no real column
+      // defaults of its own.
+      this.db.users.push({
+        id,
+        tenant_id,
+        email,
+        password_hash,
+        roles,
+        status,
+        requested_role,
+        approved_at,
+        approved_by,
+        created_at,
+        mfa_secret: null,
+        mfa_enabled_at: null,
+      });
       return { success: true };
     }
 
@@ -139,6 +165,49 @@ class FakeStatement {
       const [password_hash, id] = this.binds as [string, string];
       const row = this.db.users.find((u) => u.id === id);
       if (row) row.password_hash = password_hash;
+      return { success: true };
+    }
+
+    if (/^UPDATE users SET mfa_secret = \? WHERE id = \?/i.test(sql)) {
+      const [mfa_secret, id] = this.binds as [string, string];
+      const row = this.db.users.find((u) => u.id === id);
+      if (row) row.mfa_secret = mfa_secret;
+      return { success: true };
+    }
+
+    if (/^UPDATE users SET mfa_enabled_at = \? WHERE id = \?/i.test(sql)) {
+      const [mfa_enabled_at, id] = this.binds as [string, string];
+      const row = this.db.users.find((u) => u.id === id);
+      if (row) row.mfa_enabled_at = mfa_enabled_at;
+      return { success: true };
+    }
+
+    if (/^UPDATE users SET mfa_secret = NULL, mfa_enabled_at = NULL WHERE id = \?/i.test(sql)) {
+      const [id] = this.binds as [string];
+      const row = this.db.users.find((u) => u.id === id);
+      if (row) {
+        row.mfa_secret = null;
+        row.mfa_enabled_at = null;
+      }
+      return { success: true };
+    }
+
+    if (/^DELETE FROM mfa_recovery_codes WHERE user_id = \?/i.test(sql)) {
+      const [user_id] = this.binds as [string];
+      this.db.mfaRecoveryCodes = this.db.mfaRecoveryCodes.filter((c) => c.user_id !== user_id);
+      return { success: true };
+    }
+
+    if (/^INSERT INTO mfa_recovery_codes/i.test(sql)) {
+      const [id, user_id, code_hash, created_at] = this.binds as [string, string, string, string];
+      this.db.mfaRecoveryCodes.push({ id, user_id, code_hash, used_at: null, created_at });
+      return { success: true };
+    }
+
+    if (/^UPDATE mfa_recovery_codes SET used_at = \? WHERE id = \?/i.test(sql)) {
+      const [used_at, id] = this.binds as [string, string];
+      const row = this.db.mfaRecoveryCodes.find((c) => c.id === id);
+      if (row) row.used_at = used_at;
       return { success: true };
     }
 
@@ -323,6 +392,10 @@ class FakeStatement {
       const row = this.db.inboundEmailAttachments.find((a) => a.id === this.binds[0] && a.email_id === this.binds[1]);
       return (row as unknown as T) ?? null;
     }
+    if (/^SELECT \* FROM mfa_recovery_codes WHERE user_id = \? AND code_hash = \? AND used_at IS NULL/i.test(sql)) {
+      const row = this.db.mfaRecoveryCodes.find((c) => c.user_id === this.binds[0] && c.code_hash === this.binds[1] && !c.used_at);
+      return (row as unknown as T) ?? null;
+    }
 
     throw new Error(`FakeD1: unsupported statement for .first(): ${sql}`);
   }
@@ -343,6 +416,8 @@ class FakeStatement {
           "approved_at",
           "approved_by",
           "created_at",
+          "mfa_secret",
+          "mfa_enabled_at",
         ].map((name) => ({ name })) as unknown as T[],
       };
     }
@@ -396,6 +471,7 @@ export class FakeD1 {
   tenantSettings: TenantSettingsRow[] = [];
   inboundEmail: InboundEmailRow[] = [];
   inboundEmailAttachments: InboundEmailAttachmentRow[] = [];
+  mfaRecoveryCodes: MfaRecoveryCodeRow[] = [];
 
   prepare(sql: string): FakeStatement {
     return new FakeStatement(this, sql);

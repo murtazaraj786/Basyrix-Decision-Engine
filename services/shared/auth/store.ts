@@ -19,6 +19,22 @@ export interface User {
   approved_at: string | null;
   approved_by: string | null;
   created_at: string;
+  /** Set (pending) as soon as POST /mfa/enroll generates a secret, before the user has proven
+   * they can produce a valid code -- MFA isn't actually required at login until mfa_enabled_at is
+   * also set. Never sent to the client directly; routes must derive a boolean (see publicUser()
+   * in index.ts) the same way password_hash never leaves this layer as itself either. */
+  mfa_secret: string | null;
+  /** Null until POST /mfa/confirm succeeds. Presence (not mfa_secret's) is what POST /login
+   * checks to decide whether a password alone is enough. */
+  mfa_enabled_at: string | null;
+}
+
+export interface MfaRecoveryCode {
+  id: string;
+  user_id: string;
+  code_hash: string;
+  used_at: string | null;
+  created_at: string;
 }
 
 export interface Session {
@@ -84,6 +100,9 @@ const SCHEMA = [
     created_at TEXT NOT NULL, expires_at TEXT NOT NULL, used_at TEXT)`,
   `CREATE TABLE IF NOT EXISTS tenant_settings (
     tenant_id TEXT PRIMARY KEY, settings TEXT NOT NULL, updated_at TEXT NOT NULL, updated_by TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS mfa_recovery_codes (
+    id TEXT PRIMARY KEY, user_id TEXT NOT NULL, code_hash TEXT NOT NULL UNIQUE,
+    used_at TEXT, created_at TEXT NOT NULL)`,
 ];
 
 let schemaReady = false;
@@ -101,6 +120,8 @@ async function ensureSchema(db: D1Database): Promise<void> {
   await ensureColumn(db, "users", "requested_role", "ALTER TABLE users ADD COLUMN requested_role TEXT");
   await ensureColumn(db, "users", "approved_at", "ALTER TABLE users ADD COLUMN approved_at TEXT");
   await ensureColumn(db, "users", "approved_by", "ALTER TABLE users ADD COLUMN approved_by TEXT");
+  await ensureColumn(db, "users", "mfa_secret", "ALTER TABLE users ADD COLUMN mfa_secret TEXT");
+  await ensureColumn(db, "users", "mfa_enabled_at", "ALTER TABLE users ADD COLUMN mfa_enabled_at TEXT");
   schemaReady = true;
 }
 
@@ -116,7 +137,10 @@ type UserRow = {
   approved_at?: string | null;
   approved_by?: string | null;
   created_at: string;
+  mfa_secret?: string | null;
+  mfa_enabled_at?: string | null;
 };
+type MfaRecoveryCodeRow = { id: string; user_id: string; code_hash: string; used_at: string | null; created_at: string };
 type SessionRow = { id: string; user_id: string; tenant_id: string; roles: string; created_at: string; expires_at: string; revoked_at: string | null };
 type ApiKeyRow = { id: string; tenant_id: string; key_hash: string; label: string; roles: string; created_at: string; revoked_at: string | null };
 type LoginAttemptRow = { email: string; failed_count: number; locked_until: string | null; updated_at: string };
@@ -135,6 +159,8 @@ function parseUser(row: UserRow): User {
     requested_role: row.requested_role ?? null,
     approved_at: row.approved_at ?? null,
     approved_by: row.approved_by ?? null,
+    mfa_secret: row.mfa_secret ?? null,
+    mfa_enabled_at: row.mfa_enabled_at ?? null,
   };
 }
 
@@ -183,6 +209,8 @@ export async function createUser(
     approved_at: input.approved_at ?? (status === "active" ? new Date().toISOString() : null),
     approved_by: input.approved_by ?? null,
     created_at: new Date().toISOString(),
+    mfa_secret: null,
+    mfa_enabled_at: null,
   };
   await db
     .prepare(
@@ -246,6 +274,61 @@ export async function updateUserAccess(
     .bind(JSON.stringify(roles), status, requestedRole, approvedAt, approvedBy, id)
     .run();
   return { ...existing, roles, status, requested_role: requestedRole, approved_at: approvedAt, approved_by: approvedBy };
+}
+
+/** Stores a newly-generated TOTP secret as *pending* -- mfa_enabled_at is untouched, so login
+ * behavior doesn't change until confirmMfaEnabled() below runs (i.e. the user has proven they can
+ * produce a valid code). Safe to call again before confirming: overwrites any earlier pending
+ * secret, e.g. if the user re-scans a fresh QR code after an abandoned attempt. */
+export async function setMfaSecret(db: D1Database, userId: string, secret: string): Promise<void> {
+  await ensureSchema(db);
+  await db.prepare("UPDATE users SET mfa_secret = ? WHERE id = ?").bind(secret, userId).run();
+}
+
+export async function confirmMfaEnabled(db: D1Database, userId: string): Promise<void> {
+  await ensureSchema(db);
+  await db.prepare("UPDATE users SET mfa_enabled_at = ? WHERE id = ?").bind(new Date().toISOString(), userId).run();
+}
+
+/** Clears both the secret and the enabled flag, and burns every recovery code -- a half-disabled
+ * state (e.g. mfa_secret cleared but mfa_enabled_at left set) must never be reachable, since
+ * POST /login only checks mfa_enabled_at but a stray mfa_secret from a previous enrollment could
+ * otherwise be reused by whatever re-enrolls next. */
+export async function disableMfa(db: D1Database, userId: string): Promise<void> {
+  await ensureSchema(db);
+  await db.prepare("UPDATE users SET mfa_secret = NULL, mfa_enabled_at = NULL WHERE id = ?").bind(userId).run();
+  await db.prepare("DELETE FROM mfa_recovery_codes WHERE user_id = ?").bind(userId).run();
+}
+
+/** Replaces every existing recovery code for the user with a fresh set -- called once, from
+ * POST /mfa/confirm, right after the codes are generated and shown to the user exactly that one
+ * time. Clearing first makes re-enrollment (disable, then enable again) start clean rather than
+ * accumulating orphaned rows from a previous enrollment. */
+export async function replaceMfaRecoveryCodes(db: D1Database, userId: string, codeHashes: string[]): Promise<void> {
+  await ensureSchema(db);
+  await db.prepare("DELETE FROM mfa_recovery_codes WHERE user_id = ?").bind(userId).run();
+  const now = new Date().toISOString();
+  for (const code_hash of codeHashes) {
+    await db
+      .prepare("INSERT INTO mfa_recovery_codes (id, user_id, code_hash, used_at, created_at) VALUES (?, ?, ?, NULL, ?)")
+      .bind(crypto.randomUUID(), userId, code_hash, now)
+      .run();
+  }
+}
+
+/** Looks up an unused recovery code by its hash and burns it atomically-enough for this scale
+ * (single UPDATE keyed by the row's own id, immediately after the matching SELECT) -- returns
+ * whether a matching, not-yet-used code was found. Same hash-then-lookup shape as
+ * resetPasswordWithToken()'s token check. */
+export async function consumeMfaRecoveryCode(db: D1Database, userId: string, codeHash: string): Promise<boolean> {
+  await ensureSchema(db);
+  const row = await db
+    .prepare("SELECT * FROM mfa_recovery_codes WHERE user_id = ? AND code_hash = ? AND used_at IS NULL")
+    .bind(userId, codeHash)
+    .first<MfaRecoveryCodeRow>();
+  if (!row) return false;
+  await db.prepare("UPDATE mfa_recovery_codes SET used_at = ? WHERE id = ?").bind(new Date().toISOString(), row.id).run();
+  return true;
 }
 
 export async function getLoginAttempt(db: D1Database, email: string): Promise<LoginAttempt | null> {

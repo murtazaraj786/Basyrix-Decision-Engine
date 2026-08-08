@@ -3,7 +3,7 @@ import handler, { app } from "../src/index";
 import { FakeD1, FakeR2 } from "./fake-d1";
 import type { Env } from "../src/env";
 import { TEST_AUD, TEST_JWKS, TEST_TEAM_DOMAIN, VALID_ACCESS_JWT } from "./access-fixtures";
-import { verifyPassword } from "../../shared/auth";
+import { verifyPassword, totpCode } from "../../shared/auth";
 
 /** Hand-rolled at an arbitrary iteration count, same "pbkdf2:<iterations>:<salt>:<hash>" format
  * hashPassword() produces -- used to simulate a legacy hash from before PBKDF2_ITERATIONS was
@@ -363,6 +363,257 @@ describe("POST /login", () => {
     );
     expect(good.status).toBe(200);
     expect(db.loginAttempts).toHaveLength(0);
+  });
+});
+
+describe("MFA enrollment and login", () => {
+  async function enrollAndConfirm(env: Env, cookie: string): Promise<string> {
+    const enroll = await app.request("/auth/mfa/enroll", { method: "POST", headers: { cookie } }, env);
+    const { secret } = await enroll.json();
+    await app.request(
+      "/auth/mfa/confirm",
+      { method: "POST", headers: { cookie, "Content-Type": "application/json" }, body: JSON.stringify({ code: await totpCode(secret) }) },
+      env
+    );
+    return secret;
+  }
+
+  it("requires a session for every MFA route", async () => {
+    const db = new FakeD1();
+    for (const path of ["/auth/mfa/enroll", "/auth/mfa/confirm", "/auth/mfa/disable"]) {
+      const res = await app.request(path, { method: "POST" }, TEST_ENV(db));
+      expect(res.status, path).toBe(403);
+    }
+  });
+
+  it("enroll returns a secret and an otpauth:// URL naming the account, without enabling MFA yet", async () => {
+    const db = new FakeD1();
+    const { cookie } = await signup(db, "enroll@example.com", "correct horse battery");
+    const env = TEST_ENV(db);
+
+    const res = await app.request("/auth/mfa/enroll", { method: "POST", headers: { cookie } }, env);
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.secret).toMatch(/^[A-Z2-7]+$/);
+    expect(body.otpauth_url).toContain(encodeURIComponent("enroll@example.com"));
+
+    const profile = await app.request("/auth/profile", { headers: { cookie } }, env);
+    expect((await profile.json()).user.mfa_enabled).toBe(false);
+  });
+
+  it("confirm rejects a wrong code and leaves MFA disabled", async () => {
+    const db = new FakeD1();
+    const { cookie } = await signup(db, "badcode@example.com", "correct horse battery");
+    const env = TEST_ENV(db);
+    await app.request("/auth/mfa/enroll", { method: "POST", headers: { cookie } }, env);
+
+    const confirm = await app.request(
+      "/auth/mfa/confirm",
+      { method: "POST", headers: { cookie, "Content-Type": "application/json" }, body: JSON.stringify({ code: "000000" }) },
+      env
+    );
+    expect(confirm.status).toBe(401);
+    const profile = await app.request("/auth/profile", { headers: { cookie } }, env);
+    expect((await profile.json()).user.mfa_enabled).toBe(false);
+  });
+
+  it("confirm with the right code enables MFA and returns 10 one-time recovery codes", async () => {
+    const db = new FakeD1();
+    const { cookie } = await signup(db, "confirm@example.com", "correct horse battery");
+    const env = TEST_ENV(db);
+    const enroll = await app.request("/auth/mfa/enroll", { method: "POST", headers: { cookie } }, env);
+    const { secret } = await enroll.json();
+
+    const confirm = await app.request(
+      "/auth/mfa/confirm",
+      { method: "POST", headers: { cookie, "Content-Type": "application/json" }, body: JSON.stringify({ code: await totpCode(secret) }) },
+      env
+    );
+    expect(confirm.status).toBe(200);
+    const body = await confirm.json();
+    expect(body.enabled).toBe(true);
+    expect(body.recovery_codes).toHaveLength(10);
+
+    const profile = await app.request("/auth/profile", { headers: { cookie } }, env);
+    expect((await profile.json()).user.mfa_enabled).toBe(true);
+  });
+
+  it("full flow: password login now stalls on mfa_required, and the code finishes it", async () => {
+    const db = new FakeD1();
+    const { cookie } = await signup(db, "fullflow@example.com", "correct horse battery");
+    const env = TEST_ENV(db);
+    const secret = await enrollAndConfirm(env, cookie);
+
+    const login = await app.request(
+      "/auth/login",
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "fullflow@example.com", password: "correct horse battery" }) },
+      env
+    );
+    expect(login.status).toBe(200);
+    const loginBody = await login.json();
+    expect(loginBody.mfa_required).toBe(true);
+    expect(typeof loginBody.mfa_token).toBe("string");
+    expect(login.headers.get("set-cookie")).toBeNull(); // no session yet
+
+    const mfaLogin = await app.request(
+      "/auth/login/mfa",
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mfa_token: loginBody.mfa_token, code: await totpCode(secret) }) },
+      env
+    );
+    expect(mfaLogin.status).toBe(200);
+    expect(sessionCookieFrom(mfaLogin)).toMatch(/^session=/);
+  });
+
+  it("rejects a wrong code at /login/mfa without issuing a session", async () => {
+    const db = new FakeD1();
+    const { cookie } = await signup(db, "wrongcode@example.com", "correct horse battery");
+    const env = TEST_ENV(db);
+    await enrollAndConfirm(env, cookie);
+
+    const login = await app.request(
+      "/auth/login",
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "wrongcode@example.com", password: "correct horse battery" }) },
+      env
+    );
+    const { mfa_token } = await login.json();
+
+    const res = await app.request(
+      "/auth/login/mfa",
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mfa_token, code: "000000" }) },
+      env
+    );
+    expect(res.status).toBe(401);
+    expect(res.headers.get("set-cookie")).toBeNull();
+  });
+
+  it("rejects an expired or forged mfa_token", async () => {
+    const db = new FakeD1();
+    const res = await app.request(
+      "/auth/login/mfa",
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mfa_token: "not-a-real-token", code: "123456" }) },
+      TEST_ENV(db)
+    );
+    expect(res.status).toBe(401);
+  });
+
+  it("locks out /login/mfa after five wrong codes, same budget as password login", async () => {
+    const db = new FakeD1();
+    const { cookie } = await signup(db, "mfalockout@example.com", "correct horse battery");
+    const env = TEST_ENV(db);
+    await enrollAndConfirm(env, cookie);
+
+    const login = await app.request(
+      "/auth/login",
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "mfalockout@example.com", password: "correct horse battery" }) },
+      env
+    );
+    const { mfa_token } = await login.json();
+
+    for (let i = 0; i < 4; i++) {
+      const res = await app.request(
+        "/auth/login/mfa",
+        { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mfa_token, code: "000000" }) },
+        env
+      );
+      expect(res.status).toBe(401);
+    }
+
+    const locked = await app.request(
+      "/auth/login/mfa",
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mfa_token, code: "000000" }) },
+      env
+    );
+    expect(locked.status).toBe(429);
+  });
+
+  it("accepts a one-time recovery code in place of a TOTP code, and it can't be reused", async () => {
+    const db = new FakeD1();
+    const { cookie } = await signup(db, "recovery@example.com", "correct horse battery");
+    const env = TEST_ENV(db);
+    const enroll = await app.request("/auth/mfa/enroll", { method: "POST", headers: { cookie } }, env);
+    const { secret } = await enroll.json();
+    const confirm = await app.request(
+      "/auth/mfa/confirm",
+      { method: "POST", headers: { cookie, "Content-Type": "application/json" }, body: JSON.stringify({ code: await totpCode(secret) }) },
+      env
+    );
+    const { recovery_codes: recoveryCodes } = await confirm.json();
+    const recoveryCode = recoveryCodes[0];
+
+    const login = await app.request(
+      "/auth/login",
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "recovery@example.com", password: "correct horse battery" }) },
+      env
+    );
+    const { mfa_token } = await login.json();
+
+    const firstUse = await app.request(
+      "/auth/login/mfa",
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mfa_token, code: recoveryCode }) },
+      env
+    );
+    expect(firstUse.status).toBe(200);
+    expect(sessionCookieFrom(firstUse)).toMatch(/^session=/);
+
+    // Second login also stalls on MFA, and the same recovery code no longer works.
+    const login2 = await app.request(
+      "/auth/login",
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "recovery@example.com", password: "correct horse battery" }) },
+      env
+    );
+    const { mfa_token: mfaToken2 } = await login2.json();
+    const reuse = await app.request(
+      "/auth/login/mfa",
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mfa_token: mfaToken2, code: recoveryCode }) },
+      env
+    );
+    expect(reuse.status).toBe(401);
+  });
+
+  it("disable requires the current password, not just a valid session", async () => {
+    const db = new FakeD1();
+    const { cookie } = await signup(db, "disable@example.com", "correct horse battery");
+    const env = TEST_ENV(db);
+    await enrollAndConfirm(env, cookie);
+
+    const wrongPassword = await app.request(
+      "/auth/mfa/disable",
+      { method: "POST", headers: { cookie, "Content-Type": "application/json" }, body: JSON.stringify({ password: "not the password" }) },
+      env
+    );
+    expect(wrongPassword.status).toBe(401);
+    expect((await (await app.request("/auth/profile", { headers: { cookie } }, env)).json()).user.mfa_enabled).toBe(true);
+
+    const disable = await app.request(
+      "/auth/mfa/disable",
+      { method: "POST", headers: { cookie, "Content-Type": "application/json" }, body: JSON.stringify({ password: "correct horse battery" }) },
+      env
+    );
+    expect(disable.status).toBe(200);
+    expect((await (await app.request("/auth/profile", { headers: { cookie } }, env)).json()).user.mfa_enabled).toBe(false);
+
+    // Password login alone is enough again, immediately.
+    const login = await app.request(
+      "/auth/login",
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "disable@example.com", password: "correct horse battery" }) },
+      env
+    );
+    expect(login.status).toBe(200);
+    expect(sessionCookieFrom(login)).toMatch(/^session=/);
+  });
+
+  it("refuses enrollment for a Cloudflare-Access-provisioned account (no password to re-enter for disable)", async () => {
+    const db = new FakeD1();
+    const { cookie } = await signup(db, "access-only@example.com", "correct horse battery");
+    // Simulates what GET /access-login actually sets on an Access-provisioned account (see
+    // ACCESS_ONLY_PASSWORD_HASH in src/index.ts) without needing the full JWKS-mocked access-login
+    // flow (that machinery is local to the "GET /access-login" describe block below) -- what
+    // matters here is only the sentinel password_hash shape, not how it got there.
+    const user = db.users.find((u) => u.email === "access-only@example.com")!;
+    user.password_hash = "access-only:no-password-set";
+
+    const res = await app.request("/auth/mfa/enroll", { method: "POST", headers: { cookie } }, TEST_ENV(db));
+    expect(res.status).toBe(409);
   });
 });
 

@@ -31,6 +31,9 @@ input:focus{border-color:var(--cyan)}
 .btn{width:100%;padding:10px;border-radius:6px;border:none;font-size:13px;font-weight:700;cursor:pointer;background:var(--cyan);color:#000;font-family:inherit;margin-top:4px}
 .btn:hover{background:#00B8D9}
 .btn:disabled{opacity:.5;cursor:not-allowed}
+.btn.secondary{background:var(--surface3);color:var(--text);border:1px solid var(--border)}
+.btn.secondary:hover{background:var(--surface2)}
+.tabs.hidden{display:none}
 .banner{padding:9px 12px;border-radius:6px;font-size:11.5px;margin-bottom:14px;display:none}
 .banner.show{display:block}
 .banner.error{background:#EF444414;color:#FCA5A5;border:1px solid #EF444433}
@@ -52,7 +55,7 @@ input:focus{border-color:var(--cyan)}
   <h1 id="heading">Welcome back</h1>
   <p class="sub" id="subheading">Sign in to Hyper-Automation, Council, SecOps, and the Decision Engine.</p>
 
-  <div class="tabs">
+  <div class="tabs" id="tabs">
     <button class="tab on" id="tab-login" onclick="switchTab('login')">Log in</button>
     <button class="tab" id="tab-signup" onclick="switchTab('signup')">Sign up</button>
     <button class="tab" id="tab-reset" onclick="switchTab('reset')">Reset</button>
@@ -70,6 +73,15 @@ input:focus{border-color:var(--cyan)}
       <input type="password" id="login-password" autocomplete="current-password" required>
     </div>
     <button class="btn" id="login-submit" type="submit">Log in</button>
+  </form>
+
+  <form id="form-mfa" class="hidden">
+    <div>
+      <label for="mfa-code">Authenticator code</label>
+      <input type="text" id="mfa-code" inputmode="numeric" autocomplete="one-time-code" placeholder="123456" maxlength="11" required>
+    </div>
+    <button class="btn" id="mfa-submit" type="submit">Verify</button>
+    <button class="btn secondary" id="mfa-cancel" type="button">Back to login</button>
   </form>
 
   <form id="form-reset" class="hidden">
@@ -153,6 +165,30 @@ function afterAuth() {
   location.href = redirectTo && redirectTo.startsWith("/") ? redirectTo : "/automation.html";
 }
 
+// Set only while the password step has succeeded and an authenticator/recovery code is still
+// needed -- see POST /login's mfa_required response. Deliberately kept in memory only, never
+// stored (localStorage/sessionStorage), so it doesn't outlive this page load.
+let pendingMfaToken = null;
+
+function showMfaStep() {
+  document.getElementById("tabs").classList.add("hidden");
+  document.getElementById("form-login").classList.add("hidden");
+  document.getElementById("form-signup").classList.add("hidden");
+  document.getElementById("form-reset").classList.add("hidden");
+  document.getElementById("form-mfa").classList.remove("hidden");
+  document.getElementById("heading").textContent = "Enter your code";
+  document.getElementById("subheading").textContent = "Open your authenticator app, or use one of your recovery codes if you've lost access to it.";
+  document.getElementById("mfa-code").value = "";
+  document.getElementById("mfa-code").focus();
+}
+
+function exitMfaStep() {
+  pendingMfaToken = null;
+  document.getElementById("form-mfa").classList.add("hidden");
+  document.getElementById("tabs").classList.remove("hidden");
+  switchTab("login");
+}
+
 document.getElementById("form-login").addEventListener("submit", async (e) => {
   e.preventDefault();
   clearBanner();
@@ -170,12 +206,46 @@ document.getElementById("form-login").addEventListener("submit", async (e) => {
     });
     const body = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(body.detail || "login failed");
+    if (body.mfa_required) {
+      pendingMfaToken = body.mfa_token;
+      btn.disabled = false; // re-enabled in case the user comes back via "Back to login"
+      showMfaStep();
+      return;
+    }
     afterAuth();
   } catch (err) {
     banner(err.message, "error");
     btn.disabled = false;
   }
 });
+
+document.getElementById("form-mfa").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  clearBanner();
+  const btn = document.getElementById("mfa-submit");
+  btn.disabled = true;
+  try {
+    const res = await fetch("/auth/login/mfa", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      body: JSON.stringify({
+        mfa_token: pendingMfaToken,
+        code: document.getElementById("mfa-code").value.trim(),
+      }),
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(body.detail || "invalid code");
+    afterAuth();
+  } catch (err) {
+    banner(err.message, "error");
+    document.getElementById("mfa-code").value = "";
+    document.getElementById("mfa-code").focus();
+    btn.disabled = false;
+  }
+});
+
+document.getElementById("mfa-cancel").addEventListener("click", exitMfaStep);
 
 document.getElementById("reset-request-submit").addEventListener("click", async () => {
   clearBanner();

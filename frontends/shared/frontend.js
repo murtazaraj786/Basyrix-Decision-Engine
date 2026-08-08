@@ -104,9 +104,33 @@ textarea{min-height:136px;resize:vertical}.btn{border:0;background:var(--cyan);c
 </style></head><body><div class="shell">
 <div class="top"><div><div class="brand">BASYRIX</div><div class="title">Profile Settings</div><div class="sub">One settings wheel for every app: account approvals, customer profiles, environments, Torq and automation tools, and Council BYOK model keys.</div></div><a class="pill" href="/">Back to app</a></div>
 <div id="msg" class="msg hidden"></div><div class="grid"><nav class="nav" aria-label="Settings sections">
-<button type="button" data-tab="profile" class="on">Profile</button><button type="button" data-tab="approvals">Approvals</button><button type="button" data-tab="customers">Customers</button><button type="button" data-tab="environments">Environments</button><button type="button" data-tab="automation">Automation tools</button><button type="button" data-tab="council">Council BYOK models</button>
+<button type="button" data-tab="profile" class="on">Profile</button><button type="button" data-tab="mfa">Multi-factor auth</button><button type="button" data-tab="approvals">Approvals</button><button type="button" data-tab="customers">Customers</button><button type="button" data-tab="environments">Environments</button><button type="button" data-tab="automation">Automation tools</button><button type="button" data-tab="council">Council BYOK models</button>
 </nav><main>
 <section id="profile" class="panel"><h2>Profile</h2><div id="profileBody" class="muted">Loading profile...</div></section>
+<section id="mfa" class="panel hidden">
+<h2>Multi-factor authentication</h2>
+<p class="muted">Adds a 6-digit authenticator-app code to password sign-in. Applies only to the password login path -- accounts that sign in via Cloudflare Access are unaffected and can't enroll here.</p>
+<div id="mfaStatus" class="muted">Loading...</div>
+<div id="mfaEnableActions" class="actions hidden"><button class="btn" type="button" id="mfaEnableBtn">Enable MFA</button></div>
+<div id="mfaEnrollStep" class="hidden">
+<p class="muted">Scan this into Google Authenticator, Authy, 1Password, or any TOTP app -- or enter the key manually if you can't scan.</p>
+<div class="kv"><div class="muted">Secret key</div><div id="mfaSecretValue" style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace;word-break:break-all"></div></div>
+<label for="mfaConfirmCode">6-digit code from your app</label>
+<input id="mfaConfirmCode" type="text" inputmode="numeric" placeholder="123456" maxlength="6" autocomplete="one-time-code">
+<div class="actions"><button class="btn" type="button" id="mfaConfirmBtn">Confirm and enable</button><button class="btn secondary" type="button" id="mfaEnrollCancelBtn">Cancel</button></div>
+</div>
+<div id="mfaRecoveryStep" class="hidden">
+<p class="muted"><strong>Save these recovery codes now.</strong> Each one works once, only if you lose access to your authenticator app. They will not be shown again.</p>
+<div id="mfaRecoveryCodes" style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-line;padding:10px;background:var(--surface3);border:1px solid var(--border);border-radius:6px"></div>
+<div class="actions"><button class="btn" type="button" id="mfaRecoveryDoneBtn">I've saved these codes</button></div>
+</div>
+<div id="mfaDisableToggle" class="actions hidden"><button class="btn warn" type="button" id="mfaShowDisableBtn">Disable MFA</button></div>
+<div id="mfaDisableStep" class="hidden">
+<label for="mfaDisablePassword">Current password, to confirm it's you</label>
+<input id="mfaDisablePassword" type="password" autocomplete="current-password">
+<div class="actions"><button class="btn warn" type="button" id="mfaDisableBtn">Disable MFA</button><button class="btn secondary" type="button" id="mfaDisableCancelBtn">Cancel</button></div>
+</div>
+</section>
 <section id="approvals" class="panel hidden"><h2>Account approvals</h2><p class="muted">All new accounts stay pending until an admin activates them.</p><div id="approvalList" class="empty">Loading users...</div></section>
 <section id="customers" class="panel hidden"><h2>Customer profile</h2><p class="muted">Tenant/customer-level metadata shared by all app surfaces.</p><label for="customerJson">Customer profile JSON</label><textarea id="customerJson"></textarea><div class="actions"><button class="btn" type="button" data-save="customer_profile">Save customer profile</button></div></section>
 <section id="environments" class="panel hidden"><h2>Environments</h2><p class="muted">Store environment names, URLs, tenant IDs, and deployment labels in one place.</p><label for="environmentsJson">Environments JSON</label><textarea id="environmentsJson"></textarea><div class="actions"><button class="btn" type="button" data-save="environments">Save environments</button></div></section>
@@ -115,7 +139,7 @@ textarea{min-height:136px;resize:vertical}.btn{border:0;background:var(--cyan);c
 </main></div></div>
 <script>
 (function(){
-  var state = { profile: null, settings: {}, isAdmin: false, canManageSettings: false };
+  var state = { profile: null, settings: {}, isAdmin: false, canManageSettings: false, mfaEnabled: false, mfaStep: "idle" };
   var map = { customer_profile: "customerJson", environments: "environmentsJson", automation_tools: "automationJson", council: "councilJson" };
   var msg = document.getElementById("msg");
 
@@ -189,6 +213,33 @@ textarea{min-height:136px;resize:vertical}.btn{border:0;background:var(--cyan);c
       target.appendChild(wrap);
     });
   }
+  function renderMfa() {
+    var status = document.getElementById("mfaStatus");
+    var enableActions = document.getElementById("mfaEnableActions");
+    var enrollStep = document.getElementById("mfaEnrollStep");
+    var recoveryStep = document.getElementById("mfaRecoveryStep");
+    var disableToggle = document.getElementById("mfaDisableToggle");
+    var disableStep = document.getElementById("mfaDisableStep");
+    [enableActions, enrollStep, recoveryStep, disableToggle, disableStep].forEach(function(el) { el.classList.add("hidden"); });
+
+    if (state.mfaStep === "enrolling") {
+      status.textContent = "Finish setting up your authenticator app.";
+      enrollStep.classList.remove("hidden");
+    } else if (state.mfaStep === "recovery") {
+      status.textContent = "MFA is now on for your account.";
+      recoveryStep.classList.remove("hidden");
+    } else if (state.mfaStep === "disabling") {
+      status.textContent = "MFA is on for your account.";
+      disableStep.classList.remove("hidden");
+    } else if (state.mfaEnabled) {
+      status.textContent = "MFA is on for your account.";
+      disableToggle.classList.remove("hidden");
+    } else {
+      status.textContent = "MFA is off -- password alone signs you in.";
+      enableActions.classList.remove("hidden");
+    }
+  }
+
   function renderSettings() {
     Object.keys(map).forEach(function(key) {
       var textarea = document.getElementById(map[key]);
@@ -311,13 +362,79 @@ textarea{min-height:136px;resize:vertical}.btn{border:0;background:var(--cyan);c
   document.getElementById("saveProviderKeys").addEventListener("click", saveProviderKeys);
   document.getElementById("clearProviderKeys").addEventListener("click", clearProviderKeys);
 
+  document.getElementById("mfaEnableBtn").addEventListener("click", async function() {
+    hideMessage();
+    try {
+      var res = await api("/mfa/enroll", { method: "POST" });
+      document.getElementById("mfaSecretValue").textContent = res.secret;
+      document.getElementById("mfaConfirmCode").value = "";
+      state.mfaStep = "enrolling";
+      renderMfa();
+    } catch (error) {
+      show(error.message, "error");
+    }
+  });
+  document.getElementById("mfaEnrollCancelBtn").addEventListener("click", function() {
+    state.mfaStep = "idle";
+    renderMfa();
+  });
+  document.getElementById("mfaConfirmBtn").addEventListener("click", async function() {
+    hideMessage();
+    var btn = document.getElementById("mfaConfirmBtn");
+    btn.disabled = true;
+    try {
+      var code = document.getElementById("mfaConfirmCode").value.trim();
+      var res = await api("/mfa/confirm", { method: "POST", body: JSON.stringify({ code: code }) });
+      state.mfaEnabled = true;
+      document.getElementById("mfaRecoveryCodes").textContent = (res.recovery_codes || []).join("\n");
+      state.mfaStep = "recovery";
+      renderMfa();
+    } catch (error) {
+      show(error.message, "error");
+    } finally {
+      btn.disabled = false;
+    }
+  });
+  document.getElementById("mfaRecoveryDoneBtn").addEventListener("click", function() {
+    state.mfaStep = "idle";
+    renderMfa();
+  });
+  document.getElementById("mfaShowDisableBtn").addEventListener("click", function() {
+    document.getElementById("mfaDisablePassword").value = "";
+    state.mfaStep = "disabling";
+    renderMfa();
+  });
+  document.getElementById("mfaDisableCancelBtn").addEventListener("click", function() {
+    state.mfaStep = "idle";
+    renderMfa();
+  });
+  document.getElementById("mfaDisableBtn").addEventListener("click", async function() {
+    hideMessage();
+    var btn = document.getElementById("mfaDisableBtn");
+    btn.disabled = true;
+    try {
+      var password = document.getElementById("mfaDisablePassword").value;
+      await api("/mfa/disable", { method: "POST", body: JSON.stringify({ password: password }) });
+      state.mfaEnabled = false;
+      state.mfaStep = "idle";
+      renderMfa();
+      show("MFA disabled.");
+    } catch (error) {
+      show(error.message, "error");
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
   async function init() {
     try {
       state.profile = await api("/profile");
       var roles = (state.profile.user && state.profile.user.roles) || [];
       state.isAdmin = roles.indexOf("admin") !== -1;
       state.canManageSettings = state.isAdmin || roles.indexOf("customer") !== -1;
+      state.mfaEnabled = !!(state.profile.user && state.profile.user.mfa_enabled);
       renderProfile();
+      renderMfa();
     } catch (error) {
       show(error.message, "error");
       renderProfile();
