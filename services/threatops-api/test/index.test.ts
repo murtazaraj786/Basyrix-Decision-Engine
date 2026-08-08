@@ -212,7 +212,9 @@ describe("connector routes", () => {
     const db = new FakeD1();
     const res = await app.request("/connectors", {}, TEST_ENV(db));
     const body = await res.json();
-    expect(body.map((c: { id: string }) => c.id).sort()).toEqual(["github_secret_scan", "pastebin_scan"]);
+    expect(body.map((c: { id: string }) => c.id).sort()).toEqual(
+      ["dehashed_scan", "github_secret_scan", "gitlab_secret_scan", "leakcheck_scan", "pastebin_scan", "security_blog_rss"].sort()
+    );
   });
 
   it("POST /connectors/run requires tenant_id", async () => {
@@ -229,5 +231,68 @@ describe("connector routes", () => {
       TEST_ENV(db)
     );
     expect(res.status).toBe(404);
+  });
+});
+
+describe("watchlist routes", () => {
+  it("creates, lists, and deletes a watchlist term", async () => {
+    const db = new FakeD1();
+    const env = TEST_ENV(db);
+
+    const createRes = await app.request(
+      "/watchlist",
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ tenant_id: "tenant-a", term: "AcmeCorp" }) },
+      env
+    );
+    expect(createRes.status).toBe(201);
+    const created = await createRes.json();
+
+    const listRes = await app.request("/watchlist?tenant_id=tenant-a", {}, env);
+    expect(await listRes.json()).toHaveLength(1);
+
+    const deleteRes = await app.request(`/watchlist/${created.id}`, { method: "DELETE" }, env);
+    expect(deleteRes.status).toBe(200);
+  });
+
+  it("rejects a watchlist entry with no term", async () => {
+    const db = new FakeD1();
+    const res = await app.request(
+      "/watchlist",
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ tenant_id: "tenant-a" }) },
+      TEST_ENV(db)
+    );
+    expect(res.status).toBe(400);
+  });
+});
+
+describe("correlation + enrichment routes", () => {
+  it("POST /correlate/entra-signin requires employee_email", async () => {
+    const db = new FakeD1();
+    const res = await app.request("/correlate/entra-signin", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }, TEST_ENV(db));
+    expect(res.status).toBe(400);
+  });
+
+  it("POST /correlate/entra-signin returns checked:false when Azure Graph is not configured", async () => {
+    const db = new FakeD1();
+    const res = await app.request(
+      "/correlate/entra-signin",
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ employee_email: "jane@acme.example" }) },
+      TEST_ENV(db)
+    );
+    const body = await res.json();
+    expect(body.checked).toBe(false);
+  });
+
+  it("GET /enrich/cve/:id returns not-KEV-listed for an unlisted CVE", async () => {
+    const db = new FakeD1();
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = (async () => new Response(JSON.stringify({ vulnerabilities: [] }), { status: 200, headers: { "content-type": "application/json" } })) as typeof fetch;
+    try {
+      const res = await app.request("/enrich/cve/CVE-2024-00000", {}, TEST_ENV(db));
+      const body = await res.json();
+      expect(body.cisa_kev).toBe(false);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
   });
 });

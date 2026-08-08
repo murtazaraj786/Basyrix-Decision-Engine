@@ -86,41 +86,73 @@ Beyond the shared DSL routes, this service implements:
 (monotonicity, recency decay, clamping, tier boundaries); the ingest/asset
 HTTP routes are covered in `test/index.test.ts`.
 
+## Watchlist / reputation protection (`src/threat-intel.ts`)
+
+A watchlist term is a lighter-weight sibling of an asset: "tell me any time
+this word/phrase shows up anywhere," used where the bar for surfacing a
+finding is lower than credential correlation needs (a brand or exec name
+turning up in a security blog is itself the signal, not proof of a leak — see
+the `WatchlistTerm` doc comment for the full reasoning). **Routes**:
+`POST/GET /watchlist`, `DELETE /watchlist/:id`. Consumed by
+`security-blog-rss.ts` below.
+
 ## First-party connectors (`src/connectors/`)
 
-Two real, legal, fully-automated clearnet connectors — feeding
-`ingestFinding()` directly, no manual searching:
+Six real, legal, fully-automated connectors — five clearnet + one breach-
+index API — feeding `ingestFinding()` directly, no manual searching:
 
 - **`github-secret-scan.ts`** — polls GitHub's public code search API,
   scoped per monitored `github_org` asset, for six secret patterns (AWS
   access keys, private key blocks, GitHub PATs, Slack tokens, Azure storage
-  connection strings, JWTs — `secret-patterns.ts`). GitHub's search is fuzzy
-  full-text, so every hit is re-checked against our own regex before it's
-  ever ingested.
+  connection strings, JWTs — `secret-patterns.ts`) plus a filename sweep
+  (`.env`, `credentials`, `secrets.yml`, `appsettings.json`, `id_rsa`) for
+  leaked dev-credential files a pattern-keyword search alone would miss.
+  GitHub's search is fuzzy full-text, so every hit is re-checked against our
+  own regex before it's ever ingested.
+- **`gitlab-secret-scan.ts`** — same idea against GitLab's public blob
+  search API. No `gitlab_org`-shaped asset exists, so this searches by
+  `domain`/`company_name`/`github_org` value + pattern keyword instead of an
+  org-scoped filter — broader and noisier than GitHub's `org:` search, so
+  (like Pastebin below) it requires a pattern match **and** independent
+  asset correlation before ingesting.
 - **`pastebin-scan.ts`** — searches a keyword-searchable paste-dump index
   (defaults to psbdmp.ws; overridable via `PASTEBIN_SEARCH_API_URL`) for each
   correlatable monitored asset, fetches candidate pastes from Pastebin's
-  public `/raw/<id>` endpoint, and only ingests when a paste **both** matches
-  a secret pattern **and** independently correlates against the asset
-  inventory — two-factor confirmation, since paste search alone is an
-  unscoped firehose (unlike GitHub's `org:` filter). Pastebin's *official*
-  scraping API needs a paid, static-IP-whitelisted account, incompatible
-  with a Worker's dynamic outbound IPs — see the file's doc comment for why
-  this connector doesn't use it.
-- **`registry.ts`** — the extension point. Adding another clearnet source
-  (a security-blog RSS poller, Stack Overflow, GitLab/Codeberg) is one file
-  exporting a `run(env, tenantId)` shaped like the two above, plus one
-  registry entry.
+  public `/raw/<id>` endpoint, two-factor confirmation as above. Pastebin's
+  *official* scraping API needs a paid, static-IP-whitelisted account,
+  incompatible with a Worker's dynamic outbound IPs — see the file's doc
+  comment for why this connector doesn't use it.
+- **`dehashed-scan.ts`** — queries DeHashed's paid breach-search API per
+  monitored `domain`/`email_domain` asset. A legitimate "buy the data"
+  service, same category as Have I Been Pwned. No-op without
+  `DEHASHED_API_KEY`.
+- **`leakcheck-scan.ts`** — queries LeakCheck per monitored `employee_email`
+  asset. Uses LeakCheck's free public no-key endpoint by default (genuinely
+  zero-config); set `LEAKCHECK_API_KEY` to upgrade to their authenticated v2
+  API for fuller results.
+- **`security-blog-rss.ts`** — polls a configurable list of security
+  research blog RSS/Atom feeds (sane defaults built in) and ingests a
+  finding whenever an item mentions a monitored `company_name`/`brand`/
+  `executive_name`/`product` asset **or** an explicit watchlist term — this
+  is the reputation-protection connector. Any CVE ID mentioned in a matched
+  item is enriched via `enrichment/cve-enrichment.ts` (NVD + CISA KEV) and
+  factored into the finding's severity.
+- **`registry.ts`** — the extension point. Adding another source (Stack
+  Overflow, Codeberg, another breach index) is one file exporting a
+  `run(env, tenantId)` shaped like the above, plus one registry entry.
 
 Every secret found is redacted (`redactSecret` — first/last 4 characters
-only) before it's ever persisted as `raw_excerpt`.
+only) before it's ever persisted as `raw_excerpt`; DeHashed/LeakCheck
+findings never store the raw password field either, only whether one was
+present.
 
 **Routes**: `GET /connectors` (list), `POST /connectors/run` (run every
 connector for a tenant), `POST /connectors/:id/run` (run one). **Automated
 trigger**: `wrangler.toml`'s `[triggers] crons` fires every registered
 connector for every tenant on file every 6 hours via the exported
-`scheduled` handler in `index.ts` — no manual invocation required once
-`GITHUB_TOKEN` is set as a secret.
+`scheduled` handler in `index.ts` — no manual invocation required once the
+relevant secrets are set (each connector is independently no-op-safe
+without its own credentials, so partial configuration is fine).
 
 **Deliberately not built**: Tor/Telegram/Discord collection. Real dark-web
 monitoring needs proper legal authorization and dedicated collection
@@ -129,41 +161,71 @@ see `spec/03-threatops-engine.md` §4. `SOURCE_TYPES` in `threat-intel.ts`
 already enumerates that surface so a future connector slots into the same
 registry once that groundwork is in place.
 
-`test/connectors.test.ts` covers both connectors against a mocked `fetch`
-(pattern classification, redaction, two-factor correlation, no-op-without-
-credentials behavior, best-effort per-query error isolation) plus the
-registry; `test/index.test.ts` covers the HTTP routes.
+`test/connectors.test.ts` covers all six connectors against a mocked
+`fetch` (pattern classification, redaction, two-factor correlation, no-op-
+without-credentials behavior, best-effort per-query error isolation) plus
+the registry; `test/index.test.ts` covers the HTTP routes.
+
+## IOC enrichment (`src/enrichment/`)
+
+Two of the spec's named enrichment sources are implemented, both public/
+free: **`cisa-kev.ts`** (CISA's Known Exploited Vulnerabilities catalog,
+no key needed, 6h in-module cache) and **`nvd.ts`** (CVSS score/severity +
+description, works without a key at a lower rate limit).
+**`cve-enrichment.ts`** combines both and extracts CVE IDs from free text
+(`extractCveIds`). **Route**: `GET /enrich/cve/:id`. VirusTotal, AbuseIPDB,
+GreyNoise, Shodan, passive DNS, WHOIS, and SSL certificate intelligence
+remain unimplemented — see "Not yet done".
+
+## Live-telemetry correlation (`src/correlation/`)
+
+**`entra-signin.ts`** implements the spec's headline correlation example —
+leaked credential → recent Entra ID sign-in → impossible travel → high-risk
+alert. Two-tier detection: trusts Microsoft Entra's own P2 risk detection
+(`riskEventTypes_v2` on the `signIn` resource) when available, and falls
+back to a first-party geo-velocity check (haversine distance vs elapsed
+time between consecutive sign-ins) when it isn't. **Route**: `POST
+/correlate/entra-signin` `{employee_email, since?}`. Requires
+`AZURE_GRAPH_TENANT_ID`/`AZURE_GRAPH_CLIENT_ID`/`AZURE_GRAPH_CLIENT_SECRET`
+(an app registration with `AuditLog.Read.All`); returns `checked: false`
+without them rather than failing. Not yet wired to auto-fire when a
+`credential_leak` finding is ingested — it's an on-demand/schedulable route
+today, not part of the ingest path itself.
 
 ## API
 
 Same shared-DSL routes as every other engine service (`GET /health`,
 `POST /workflows/compile`, `GET/POST /workflows`, `GET /policies`,
 `GET /reasoners`, `POST /decisions`, `POST /runs`, `GET /audit`,
-`GET /compliance`) plus the asset/findings routes above. See
-`services/README.md` for the full shared route table.
+`GET /compliance`) plus the asset/findings/watchlist/connector/correlation/
+enrichment routes above. See `services/README.md` for the full shared route
+table, and `openapi.yaml` for the complete spec of ThreatOps-specific routes.
 
 ## Not yet done
 
 Named explicitly, matching this repo's convention of saying what's designed
 but not built rather than letting a README imply more than exists:
 
-- **Dark-web/Telegram/Discord crawlers.** GitHub and Pastebin (the clearnet,
-  always-legal surface) are implemented — see "First-party connectors"
-  above. Tor/Telegram/Discord collection is not, and deliberately so until
-  real legal authorization and dedicated collection infrastructure exist;
+- **Dark-web/Telegram/Discord crawlers.** Six clearnet/breach-index
+  connectors are implemented — see "First-party connectors" above.
+  Tor/Telegram/Discord collection is not, and deliberately so until real
+  legal authorization and dedicated collection infrastructure exist;
   `SOURCE_TYPES` in `threat-intel.ts` already enumerates that surface and
   `licensed_ti_feed` documents the intended path once it's ready (buying
   vetted dark-web coverage from a vendor — Flashpoint, Recorded Future, KELA,
   SpyCloud and similar — the same pattern `secops/soc-monitor` already uses
   for URLhaus/ThreatFox rather than re-implementing malware collection).
 - **AI classification is not called from this service.** `POST
-  /findings/ingest` expects the `ai` field pre-populated. Wiring a live
-  classifier (a `reason` node against `engine.ts`'s existing LLM-provider
-  plumbing, given a raw artifact) is the natural next step but out of scope
-  here — see `spec/03-threatops-engine.md`'s AI Architecture section.
-  IOC enrichment (VirusTotal, AbuseIPDB, GreyNoise, Shodan, CISA KEV, NVD,
-  passive DNS, WHOIS, SSL cert intelligence) is likewise designed in the spec
-  but not called from any code path here.
+  /findings/ingest` still expects the `ai` field pre-populated — connectors
+  build it from regex/keyword heuristics (`secret-patterns.ts`), not a real
+  classifier. Wiring a live classifier (a `reason` node against `engine.ts`'s
+  existing LLM-provider plumbing, given a raw artifact) is the natural next
+  step — see `spec/03-threatops-engine.md`'s AI Architecture section.
+  VirusTotal/AbuseIPDB/GreyNoise/Shodan/passive-DNS/WHOIS/SSL-cert
+  enrichment remain undone (NVD + CISA KEV are done, see above).
+- **Entra sign-in correlation isn't auto-triggered.** The route exists and
+  works; nothing calls it automatically when a `credential_leak` finding
+  matching an `employee_email` asset is ingested yet.
 - **No SOC Monitor bridge.** `secops-api` pushes its `RunResult`s to
   `secops/soc-monitor`'s dashboard best-effort; this service doesn't yet,
   since soc-monitor's schemas weren't verified to have a threat-intel-shaped
@@ -171,10 +233,10 @@ but not built rather than letting a README imply more than exists:
   building a bridge against an unverified shape risks silently mismatching
   it. Worth doing once soc-monitor's ingest surface is checked.
 - **No multi-tenant RBAC/SSO.** `tenant_id` is a plain string field on every
-  asset/finding row — real tenant isolation, RBAC, Entra ID/Okta SSO, and API
-  keys are unimplemented; anyone who can reach this Worker can read/write any
-  tenant's data. Fine for the current single-tenant MVP context, a real gap
-  before onboarding a second customer.
+  asset/finding/watchlist row — real tenant isolation, RBAC, Entra ID/Okta
+  SSO, and API keys are unimplemented; anyone who can reach this Worker can
+  read/write any tenant's data. Fine for the current single-tenant MVP
+  context, a real gap before onboarding a second customer.
 - **No dashboards.** The spec's fourteen dashboard views are wireframed in
   `spec/03-threatops-engine.md` only; `GET /risk-summary` is the one
   aggregate read route a dashboard would consume today.

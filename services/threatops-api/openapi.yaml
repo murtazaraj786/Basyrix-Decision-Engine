@@ -23,7 +23,13 @@ tags:
   - name: findings
     description: Threat-intel findings ingestion and read paths
   - name: connectors
-    description: First-party automated clearnet connectors (GitHub, Pastebin) — see src/connectors/
+    description: First-party automated connectors (GitHub, GitLab, Pastebin, DeHashed, LeakCheck, security-blog RSS) — see src/connectors/
+  - name: watchlist
+    description: Reputation-protection word/phrase watchlist — see src/threat-intel.ts
+  - name: correlation
+    description: Live-telemetry correlation (Entra ID sign-ins) — see src/correlation/
+  - name: enrichment
+    description: IOC enrichment (NVD, CISA KEV) — see src/enrichment/
 
 paths:
   /health:
@@ -442,8 +448,134 @@ paths:
         "400": { description: Missing tenant_id }
         "404": { description: No such connector }
 
+  /watchlist:
+    post:
+      tags: [watchlist]
+      summary: Add a reputation-protection watchlist term
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [tenant_id, term]
+              properties:
+                tenant_id: { type: string }
+                term: { type: string }
+                notes: { type: string, nullable: true }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WatchlistTerm" }
+        "400": { description: Missing tenant_id or term }
+    get:
+      tags: [watchlist]
+      summary: List watchlist terms, optionally filtered by tenant
+      parameters:
+        - name: tenant_id
+          in: query
+          schema: { type: string }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/WatchlistTerm" }
+
+  /watchlist/{id}:
+    delete:
+      tags: [watchlist]
+      summary: Remove a watchlist term
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Deleted }
+        "404": { description: No such watchlist term }
+
+  /correlate/entra-signin:
+    post:
+      tags: [correlation]
+      summary: >
+        Checks a monitored employee's recent Entra ID sign-ins for risk signals
+        (native P2 risk detection, falling back to a geo-velocity impossible-travel
+        check) following a leaked-credential finding. Returns checked:false rather
+        than erroring when Azure Graph credentials aren't configured.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [employee_email]
+              properties:
+                employee_email: { type: string }
+                since: { type: string, format: date-time, description: "Defaults to 7 days ago" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CorrelationResult" }
+        "400": { description: Missing employee_email }
+        "502": { description: Graph API call failed (e.g. bad credentials, network error) }
+
+  /enrich/cve/{id}:
+    get:
+      tags: [enrichment]
+      summary: Enrich a CVE ID with NVD (CVSS/description) and CISA KEV (confirmed active exploitation) data
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+          example: CVE-2024-12345
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CveEnrichment" }
+        "502": { description: NVD/CISA lookup failed }
+
 components:
   schemas:
+    WatchlistTerm:
+      type: object
+      properties:
+        id: { type: string }
+        tenant_id: { type: string }
+        term: { type: string }
+        notes: { type: string, nullable: true }
+        added_at: { type: string, format: date-time }
+
+    CorrelationResult:
+      type: object
+      properties:
+        checked: { type: boolean }
+        reason: { type: string, nullable: true }
+        signins_reviewed: { type: integer }
+        risk_signals_detected: { type: array, items: { type: string } }
+        impossible_travel_detected: { type: boolean }
+        detection_tier: { type: string, enum: [entra_native_risk_detection, geo_velocity_fallback, none] }
+        matched_signin_ids: { type: array, items: { type: string } }
+
+    CveEnrichment:
+      type: object
+      properties:
+        cve_id: { type: string }
+        description: { type: string, nullable: true }
+        cvss_base_score: { type: number, nullable: true }
+        cvss_base_severity: { type: string, nullable: true }
+        cisa_kev: { type: boolean }
+        kev_date_added: { type: string, nullable: true }
+
     ConnectorRunSummary:
       type: object
       properties:

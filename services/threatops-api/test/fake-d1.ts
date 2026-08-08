@@ -25,6 +25,14 @@ export interface AssetRow {
   added_at: string;
 }
 
+export interface WatchlistRow {
+  id: string;
+  tenant_id: string;
+  term: string;
+  notes: string | null;
+  added_at: string;
+}
+
 export interface FindingRow {
   id: string;
   tenant_id: string;
@@ -107,6 +115,18 @@ class FakeStatement {
       return { success: true };
     }
 
+    if (/^INSERT INTO watchlist/i.test(sql)) {
+      const [id, tenant_id, term, notes, added_at] = this.binds as [string, string, string, string | null, string];
+      this.db.watchlistRows.push({ id, tenant_id, term, notes, added_at });
+      return { success: true };
+    }
+
+    if (/^DELETE FROM watchlist WHERE id = \?/i.test(sql)) {
+      const id = this.binds[0];
+      this.db.watchlistRows = this.db.watchlistRows.filter((r) => r.id !== id);
+      return { success: true };
+    }
+
     throw new Error(`FakeD1: unsupported statement for .run(): ${sql}`);
   }
 
@@ -135,6 +155,18 @@ class FakeStatement {
 
     if (/^SELECT \* FROM findings/i.test(sql)) {
       const rows = [...this.db.findingRows].sort((a, b) => (a.created_at < b.created_at ? 1 : a.created_at > b.created_at ? -1 : 0));
+      return { results: rows as unknown as T[] };
+    }
+
+    if (/^SELECT \* FROM watchlist WHERE id = \?/i.test(sql)) {
+      const rows = this.db.watchlistRows.filter((r) => r.id === this.binds[0]);
+      return { results: rows as unknown as T[] };
+    }
+
+    if (/^SELECT \* FROM watchlist/i.test(sql)) {
+      let rows = [...this.db.watchlistRows];
+      if (sql.includes("tenant_id = ?")) rows = rows.filter((r) => r.tenant_id === this.binds[0]);
+      rows.sort((a, b) => (a.added_at < b.added_at ? -1 : a.added_at > b.added_at ? 1 : 0));
       return { results: rows as unknown as T[] };
     }
 
@@ -169,6 +201,7 @@ export class FakeD1 {
   auditRows: AuditRow[] = [];
   assetRows: AssetRow[] = [];
   findingRows: FindingRow[] = [];
+  watchlistRows: WatchlistRow[] = [];
 
   /** @deprecated kept for callers written against the older audit-only fake; prefer .auditRows. */
   get rows(): AuditRow[] {

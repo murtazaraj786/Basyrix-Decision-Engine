@@ -15,7 +15,9 @@ import type { Env } from "./env";
 import {
   ASSET_CRITICALITY,
   createAsset,
+  createWatchlistTerm,
   deleteAsset,
+  deleteWatchlistTerm,
   getAsset,
   getFinding,
   ingestFinding,
@@ -23,11 +25,14 @@ import {
   isValidFindingCategory,
   listAssets,
   listFindings,
+  listWatchlistTerms,
   riskSummary,
   SEVERITY_TIERS,
   type AssetCriticality,
 } from "./threat-intel";
 import { CONNECTORS, runAllConnectors, runConnector } from "./connectors/registry";
+import { correlateLeakedCredential } from "./correlation/entra-signin";
+import { enrichCve } from "./enrichment/cve-enrichment";
 
 const WORKFLOWS = new Map<string, CompiledWorkflow>(
   WORKFLOW_DOCUMENTS.map((doc) => {
@@ -251,6 +256,34 @@ app.get("/risk-summary", async (c) => {
   return c.json(summary);
 });
 
+// ---- Watchlist (reputation protection) ----
+
+app.post("/watchlist", async (c) => {
+  const body = await c.req.json().catch(() => null);
+  if (!body || typeof body.tenant_id !== "string" || !body.tenant_id) {
+    return c.json({ detail: "tenant_id is required" }, 400);
+  }
+  if (typeof body.term !== "string" || !body.term.trim()) {
+    return c.json({ detail: "term is required" }, 400);
+  }
+  const entry = await createWatchlistTerm(c.env.AUDIT_DB, {
+    tenant_id: body.tenant_id,
+    term: body.term,
+    notes: typeof body.notes === "string" ? body.notes : null,
+  });
+  return c.json(entry, 201);
+});
+
+app.get("/watchlist", async (c) => {
+  const terms = await listWatchlistTerms(c.env.AUDIT_DB, c.req.query("tenant_id"));
+  return c.json(terms);
+});
+
+app.delete("/watchlist/:id", async (c) => {
+  const deleted = await deleteWatchlistTerm(c.env.AUDIT_DB, c.req.param("id"));
+  return deleted ? c.json({ deleted: true }) : c.json({ detail: `no watchlist term '${c.req.param("id")}'` }, 404);
+});
+
 // ---- First-party clearnet connectors (see src/connectors/) ----
 
 app.get("/connectors", (c) => c.json(CONNECTORS.map((conn) => ({ id: conn.id, name: conn.name }))));
@@ -271,6 +304,31 @@ app.post("/connectors/:id/run", async (c) => {
   }
   const summary = await runConnector(c.req.param("id"), c.env, body.tenant_id);
   return summary ? c.json(summary) : c.json({ detail: `no connector '${c.req.param("id")}'` }, 404);
+});
+
+// ---- Live-telemetry correlation + IOC enrichment ----
+
+app.post("/correlate/entra-signin", async (c) => {
+  const body = await c.req.json().catch(() => null);
+  if (!body || typeof body.employee_email !== "string" || !body.employee_email) {
+    return c.json({ detail: "employee_email is required" }, 400);
+  }
+  const sinceIso = typeof body.since === "string" ? body.since : new Date(Date.now() - 7 * 24 * 3_600_000).toISOString();
+  try {
+    const result = await correlateLeakedCredential(c.env, body.employee_email, sinceIso);
+    return c.json(result);
+  } catch (error) {
+    return c.json({ detail: error instanceof Error ? error.message : String(error) }, 502);
+  }
+});
+
+app.get("/enrich/cve/:id", async (c) => {
+  try {
+    const enrichment = await enrichCve(c.req.param("id"), c.env);
+    return c.json(enrichment);
+  } catch (error) {
+    return c.json({ detail: error instanceof Error ? error.message : String(error) }, 502);
+  }
 });
 
 export { app };
