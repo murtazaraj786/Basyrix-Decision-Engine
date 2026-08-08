@@ -24,6 +24,7 @@ import {
   createPasswordResetToken,
   updateTenantSettings,
   updateUserAccess,
+  updatePasswordHash,
   isAssignableRole,
   ASSIGNABLE_ROLES,
   createSession,
@@ -34,6 +35,7 @@ import {
   authenticate,
   AuthStoreError,
   verifyAccessJwt,
+  needsRehash,
 } from "../../shared/auth";
 import type { Env } from "./env";
 import { sendPasswordResetEmail } from "./mailer";
@@ -261,6 +263,18 @@ app.post("/login", async (c) => {
   }
   if (user.status !== "active") {
     return c.json({ detail: user.status === "pending" ? "account pending admin approval" : "account disabled" }, 403);
+  }
+
+  // Opportunistic upgrade for accounts still on a weaker iteration count (40k from the brief
+  // Workers-Free period, or a previous PBKDF2_ITERATIONS value) -- transparent to the user, never
+  // blocks login on failure. Only reachable here because verifyPassword() already succeeded above,
+  // so the plaintext is in hand for exactly as long as this request lives.
+  if (needsRehash(user.password_hash)) {
+    try {
+      await updatePasswordHash(c.env.AUTH_DB, user.id, await hashPassword(password));
+    } catch (error) {
+      console.error("opportunistic password rehash failed:", error instanceof Error ? error.message : error);
+    }
   }
 
   await clearLoginAttempts(c.env.AUTH_DB, attemptEmail);

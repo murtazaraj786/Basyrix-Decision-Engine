@@ -5,13 +5,20 @@
  * credentials) and every other backend Worker (which only ever verifies them).
  */
 
-// OWASP's 2023 minimum for PBKDF2-SHA256. This account was briefly on Workers Free (10ms CPU cap
-// per request, forcing a temporary drop to 40k iterations) but has since moved to Workers Paid,
-// whose default CPU limit is 30 seconds per request -- 210k iterations benchmarks at ~28ms even on
-// fast native WebCrypto, so it fits with enormous headroom. Existing hashes keep working
-// regardless of this constant: the iteration count is stored in the hash string itself
-// ("pbkdf2:<iterations>:<salt>:<hash>") and verifyPassword() reads it from there, not from here.
-const PBKDF2_ITERATIONS = 210_000;
+// OWASP's actual current minimum for PBKDF2-HMAC-SHA256 (Password Storage Cheat Sheet, benchmarked
+// against RTX 4000-class GPUs) is 600,000, not 210,000 -- that lower figure previously here was
+// stale/wrong for this hash function (210k is OWASP's PBKDF2-HMAC-SHA512 number; SHA-256 needs a
+// higher iteration count for equivalent cost since it's cheaper per iteration). This account was
+// briefly on Workers Free (10ms CPU cap per request, forcing a temporary drop to 40k iterations)
+// but has since moved to Workers Paid, whose default CPU limit is 30 seconds per request -- 600k
+// iterations benchmarks at ~67ms even on fast native WebCrypto (measured locally; Node's
+// crypto.subtle, not workerd, but the same order of magnitude), so it fits with enormous headroom.
+// Existing hashes keep working regardless of this constant: the iteration count is stored in the
+// hash string itself ("pbkdf2:<iterations>:<salt>:<hash>") and verifyPassword() reads it from
+// there, not from here. Accounts hashed at a lower iteration count (40k from the Free-plan era, or
+// the previous 210k) transparently upgrade to this value the next time they log in successfully --
+// see needsRehash()/POST /login in index.ts -- rather than needing a forced mass reset.
+const PBKDF2_ITERATIONS = 600_000;
 
 function toHex(bytes: ArrayBuffer | Uint8Array): string {
   return [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -47,6 +54,21 @@ export async function verifyPassword(password: string, stored: string): Promise<
   const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
   const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", salt, iterations, hash: "SHA-256" }, key, 256);
   return timingSafeEqual(toHex(bits), expected);
+}
+
+/**
+ * True when a stored hash was created at a weaker iteration count than today's PBKDF2_ITERATIONS
+ * target (e.g. 40k from the brief Workers-Free period, or the previous 210k). Callers that already
+ * have the plaintext password in hand -- i.e. right after a successful verifyPassword() -- should
+ * hashPassword() it again and persist the new value, migrating the account forward opportunistically
+ * on next login rather than needing a forced mass password reset. A hash in an unrecognized format
+ * is not this function's concern -- verifyPassword() already rejected it, so login never gets here.
+ */
+export function needsRehash(stored: string): boolean {
+  const parts = stored.split(":");
+  if (parts.length !== 4 || parts[0] !== "pbkdf2") return false;
+  const iterations = parseInt(parts[1], 10);
+  return !Number.isFinite(iterations) || iterations < PBKDF2_ITERATIONS;
 }
 
 function base64url(input: ArrayBuffer | Uint8Array | string): string {

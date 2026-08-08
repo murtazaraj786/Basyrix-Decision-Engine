@@ -3,6 +3,18 @@ import handler, { app } from "../src/index";
 import { FakeD1, FakeR2 } from "./fake-d1";
 import type { Env } from "../src/env";
 import { TEST_AUD, TEST_JWKS, TEST_TEAM_DOMAIN, VALID_ACCESS_JWT } from "./access-fixtures";
+import { verifyPassword } from "../../shared/auth";
+
+/** Hand-rolled at an arbitrary iteration count, same "pbkdf2:<iterations>:<salt>:<hash>" format
+ * hashPassword() produces -- used to simulate a legacy hash from before PBKDF2_ITERATIONS was
+ * raised, since hashPassword() itself always hashes at today's target and can't produce one. */
+async function hashAtIterations(password: string, iterations: number): Promise<string> {
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", salt, iterations, hash: "SHA-256" }, key, 256);
+  const toHex = (b: ArrayBuffer | Uint8Array) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
+  return `pbkdf2:${iterations}:${toHex(salt)}:${toHex(bits)}`;
+}
 
 const SECRET = "test-signing-secret";
 const TEST_ENV = (db: FakeD1, overrides: Partial<Env> = {}): Env =>
@@ -243,6 +255,42 @@ describe("POST /login", () => {
       TEST_ENV(db)
     );
     expect(res.status).toBe(401);
+  });
+
+  it("opportunistically upgrades a legacy low-iteration hash on successful login", async () => {
+    const db = new FakeD1();
+    await signup(db, "legacy@example.com", "correct horse battery");
+    const user = db.users.find((u) => u.email === "legacy@example.com")!;
+    const legacyHash = await hashAtIterations("correct horse battery", 40000);
+    user.password_hash = legacyHash;
+
+    const res = await app.request(
+      "/auth/login",
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "legacy@example.com", password: "correct horse battery" }) },
+      TEST_ENV(db)
+    );
+    expect(res.status).toBe(200);
+
+    const updated = db.users.find((u) => u.email === "legacy@example.com")!;
+    expect(updated.password_hash).not.toBe(legacyHash);
+    expect(updated.password_hash.split(":")[1]).toBe("600000");
+    // The upgrade must not itself change what password logs the account in.
+    expect(await verifyPassword("correct horse battery", updated.password_hash)).toBe(true);
+  });
+
+  it("leaves an already-current-strength hash untouched on login", async () => {
+    const db = new FakeD1();
+    await signup(db, "current@example.com", "correct horse battery");
+    const before = db.users.find((u) => u.email === "current@example.com")!.password_hash;
+
+    await app.request(
+      "/auth/login",
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "current@example.com", password: "correct horse battery" }) },
+      TEST_ENV(db)
+    );
+
+    const after = db.users.find((u) => u.email === "current@example.com")!.password_hash;
+    expect(after).toBe(before);
   });
 
   it("rejects an oversized password with 400, not by hashing it", async () => {

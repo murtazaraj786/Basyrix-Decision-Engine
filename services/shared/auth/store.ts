@@ -328,6 +328,17 @@ export async function resetPasswordWithToken(
   return { ...user, password_hash };
 }
 
+/**
+ * Opportunistic rehash-on-login (see crypto.ts's needsRehash()) -- deliberately does not touch
+ * sessions or login_attempts, unlike resetPasswordWithToken()'s explicit user-initiated reset:
+ * this is a transparent background upgrade of the stored hash's cost factor, not a security event
+ * the user asked for, so nothing else about their account should change.
+ */
+export async function updatePasswordHash(db: D1Database, userId: string, password_hash: string): Promise<void> {
+  await ensureSchema(db);
+  await db.prepare("UPDATE users SET password_hash = ? WHERE id = ?").bind(password_hash, userId).run();
+}
+
 export async function createSession(db: D1Database, input: { user_id: string; tenant_id: string; roles: string[]; ttlSeconds: number }): Promise<Session> {
   await ensureSchema(db);
   const now = new Date();
