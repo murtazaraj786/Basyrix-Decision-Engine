@@ -49,7 +49,13 @@ function dashboardEvent(overrides: Partial<DashboardEvent> = {}): DashboardEvent
   };
 }
 
+// first_seen/last_seen/ingested_at default to "now" rather than a fixed past date -- listIndicators
+// and indicatorSourceCounts filter by maxAgeHours relative to Date.now() (see src/store.ts), so a
+// hardcoded historical timestamp here silently rots: it reads as "fresh" only until maxAgeHours
+// (168h/7d in every test below) actually elapses since that fixed date, then every indicator test
+// starts failing for a reason that has nothing to do with the code under test.
 function indicator(overrides: Partial<Indicator> = {}): Indicator {
+  const now = new Date().toISOString();
   return {
     id: "ind-1",
     value: "1.2.3.4",
@@ -59,9 +65,9 @@ function indicator(overrides: Partial<Indicator> = {}): Indicator {
     source: "test-feed",
     feed_source: null,
     region: null,
-    first_seen: "2026-07-23T00:00:00.000Z",
-    last_seen: "2026-07-23T00:00:00.000Z",
-    ingested_at: "2026-07-23T00:00:00.000Z",
+    first_seen: now,
+    last_seen: now,
+    ingested_at: now,
     ...overrides,
   };
 }

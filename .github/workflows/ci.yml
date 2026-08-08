@@ -136,12 +136,22 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        app: [auto, council, secops, deceng, atlas]
+        app: [auto, council, secops, deceng, atlas, mail]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      # atlas's [assets] directory points at the real Astro build output (soc-response-atlas/dist),
+      # not a committed directory -- without building it first, `wrangler deploy --dry-run` fails
+      # with "The directory specified by the assets.directory field ... does not exist" every time,
+      # same build step deploy-frontends.yml already runs before its own atlas deploy.
+      - name: Build real Atlas content (ATT&CK/D3FEND Astro site)
+        if: matrix.app == 'atlas'
+        working-directory: soc-response-atlas
+        run: |
+          npm ci
+          npm run build
       - name: Wrangler dry-run
         working-directory: frontends/${{ matrix.app }}
         run: npx wrangler@4 deploy --dry-run
