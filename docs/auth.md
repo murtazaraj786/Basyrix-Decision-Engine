@@ -98,6 +98,14 @@ levels, `read` and `write` (`write` implies `read`). The matrix in
 caller's own `tenant_id` otherwise, and store functions take it directly so the scoping decision
 is made once rather than re-derived at each call site.
 
+**The rule that prevents IDOR — follow it on every new route:** pass `tenantFilter(auth)` *into
+the store lookup* so the tenant becomes part of the query, rather than fetching by id and then
+checking ownership afterwards. A miss in the second style returns another tenant's row; a miss in
+the first returns nothing. This holds today across `/workspaces/:id` (reads **and** the
+`/context`, `/tasks`, `/tasks/:taskId` writes), `/automations/:id`, `/council/sessions/:id`,
+`/api-keys/:id` and `/indicators/:id`. A by-id route that does not take a tenant filter should be
+treated as a bug unless it is deliberately admin-only.
+
 Rows owned by the platform rather than a customer use the sentinel tenant `"system"` — notably
 feed-sourced threat indicators (URLhaus/ThreatFox and the machine-ingest endpoints), which are
 shared with every tenant, whereas analyst-authored IOCs from `POST /indicators/custom` are
