@@ -10,7 +10,7 @@ import {
   StoreError,
 } from "./store";
 import type { Env } from "./env";
-import { authenticate, requireSurfaceAccess, tenantFilter } from "../../shared/auth";
+import { authenticate, requireSurfaceAccess, tenantFilter, type Action } from "../../shared/auth";
 import type { AuthContext } from "../../shared/auth";
 
 const app = new Hono<{ Bindings: Env; Variables: { auth: AuthContext } }>();
@@ -24,7 +24,11 @@ app.use("*", async (c, next) => {
   }
   const auth = await authenticate(c);
   if (auth instanceof Response) return auth;
-  const need = c.req.method === "GET" ? "read" : "write";
+  // Running a saved automation is a different authority from editing one -- see SURFACE_ACTIONS in
+  // services/shared/auth/permissions.ts. Roles with automation write still get it automatically;
+  // this exists so a scoped API key can be run-only.
+  const isRun = c.req.method === "POST" && /^\/automations\/[^/]+\/runs$/.test(c.req.path);
+  const need: Action = isRun ? "execute" : c.req.method === "GET" ? "read" : "write";
   const accessError = requireSurfaceAccess(c, auth, "automation", need);
   if (accessError) return accessError;
   c.set("auth", auth);

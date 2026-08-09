@@ -14,7 +14,7 @@ import {
 import { CONTROLS, DEFAULT_SYSTEM_PROMPT, POLICIES, REASONERS, WORKFLOW_DOCUMENTS } from "./data";
 import type { Env } from "./env";
 import { authenticate, enforceTenant, requireSurfaceAccess, tenantFilter } from "../../shared/auth";
-import type { AuthContext } from "../../shared/auth";
+import type { AuthContext, Action } from "../../shared/auth";
 import { buildSocMonitorWorkflowResult, pushToSocMonitor } from "./soc-monitor-bridge";
 import { buildEscalationQuery, requestCouncilEscalation } from "./council-bridge";
 
@@ -27,7 +27,9 @@ const WORKFLOWS = new Map<string, CompiledWorkflow>(
 
 const app = new Hono<{ Bindings: Env }>();
 
-type AccessNeed = "read" | "write";
+/** Mirrors the shared Action vocabulary rather than redeclaring read/write, so a new action
+ * (see SURFACE_ACTIONS in services/shared/auth/permissions.ts) is usable here without an edit. */
+type AccessNeed = Action;
 
 async function requireSecOpsAccess(c: Context<{ Bindings: Env }>, need: AccessNeed): Promise<AuthContext | Response> {
   const auth = await authenticate(c);
@@ -137,8 +139,12 @@ app.post("/decisions", async (c) => {
   return c.json({ ...decision, audit_id: record.audit_id, tenant_id: auth.tenant_id, correlation_id: auth.correlation_id });
 });
 
+// "execute" rather than "write": running a workflow and editing one are different authorities,
+// and a CI/automation credential usually wants exactly one of them. A role with secops write still
+// gets this automatically (write expands to every action on the surface), so this only narrows
+// what a *scoped API key* can do -- see SURFACE_ACTIONS in services/shared/auth/permissions.ts.
 app.post("/runs", async (c) => {
-  const auth = await requireSecOpsAccess(c, "write");
+  const auth = await requireSecOpsAccess(c, "execute");
   if (auth instanceof Response) return auth;
 
   const body = await c.req.json();

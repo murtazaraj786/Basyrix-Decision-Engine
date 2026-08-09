@@ -843,22 +843,44 @@ describe("API key scoping and lifecycle (Phase 3)", () => {
     expect(days).toBeLessThan(91);
   });
 
-  it("honours an explicit narrower scope, and write implies read", async () => {
+  it("honours an explicit narrower scope, and write implies every action on that surface", async () => {
     const db = new FakeD1();
     const { cookie } = await signup(db, "admin@example.com");
     const { body } = await mintKey(db, cookie, { scopes: ["secops:read"] });
     expect(body.scopes).toEqual(["secops:read"]);
 
+    // council defines a `deliberate` action, so a write scope picks it up automatically -- that's
+    // what keeps the MATRIX on read/write while finer actions still exist.
     const { body: writeKey } = await mintKey(db, cookie, { scopes: ["council:write"] });
-    expect(writeKey.scopes).toEqual(["council:read", "council:write"]);
+    expect(writeKey.scopes).toEqual(["council:deliberate", "council:read", "council:write"]);
+  });
+
+  it("grants execute without granting write -- the point of the finer vocabulary", async () => {
+    const db = new FakeD1();
+    const { cookie } = await signup(db, "admin@example.com");
+    const { body } = await mintKey(db, cookie, { scopes: ["secops:execute"] });
+    expect(body.scopes).toEqual(["secops:execute"]);
+    expect(body.scopes).not.toContain("secops:write");
   });
 
   it("expands \"*\" sugar rather than storing a wildcard", async () => {
     const db = new FakeD1();
     const { cookie } = await signup(db, "admin@example.com");
     const { body } = await mintKey(db, cookie, { scopes: ["secops:*"] });
-    expect(body.scopes).toEqual(["secops:read", "secops:write"]);
+    expect(body.scopes).toEqual(["secops:execute", "secops:read", "secops:write"]);
     expect(body.scopes.some((s: string) => s.includes("*"))).toBe(false);
+  });
+
+  it("drops an action a surface does not define", async () => {
+    const db = new FakeD1();
+    const { cookie } = await signup(db, "admin@example.com");
+    // `deliberate` is council-only; asking for it on atlas yields nothing valid.
+    const res = await app.request(
+      "/auth/api-keys",
+      { method: "POST", headers: { cookie, "Content-Type": "application/json" }, body: JSON.stringify({ label: "bot", scopes: ["atlas:deliberate"] }) },
+      TEST_ENV(db)
+    );
+    expect(res.status).toBe(400);
   });
 
   it("refuses a scope the creator does not hold", async () => {

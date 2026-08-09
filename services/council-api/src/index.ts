@@ -14,7 +14,7 @@ import {
 } from "./workspace";
 import { POLICIES, DEFAULT_MEMBERS, DEFAULT_CHAIRMAN } from "./data";
 import type { Env } from "./env";
-import { authenticate, requireSurfaceAccess, tenantFilter, canAccess } from "../../shared/auth";
+import { authenticate, requireSurfaceAccess, tenantFilter, canAccess, type Action } from "../../shared/auth";
 import type { AuthContext } from "../../shared/auth";
 
 const app = new Hono<{ Bindings: Env; Variables: { auth: AuthContext } }>();
@@ -45,7 +45,11 @@ app.use("*", async (c, next) => {
   }
   const auth = await authenticate(c);
   if (auth instanceof Response) return auth;
-  const need = c.req.method === "GET" ? "read" : "write";
+  // Deliberation is the one route here that spends real model tokens per call, so it demands its
+  // own action rather than generic "write". A role holding council write still gets it (write
+  // expands to every action on the surface); this only lets a *scoped API key* be issued that can
+  // read Council without being able to run up a bill.
+  const need: Action = c.req.path === "/council/deliberate" ? "deliberate" : c.req.method === "GET" ? "read" : "write";
   const accessError = requireSurfaceAccess(c, auth, "council", need);
   if (accessError) return accessError;
   c.set("auth", auth);

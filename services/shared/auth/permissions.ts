@@ -10,8 +10,37 @@ import type { AuthContext, MinimalContext } from "./middleware";
 /** The six product surfaces. Each backend service maps to exactly one. */
 export type Surface = "secops" | "council" | "automation" | "deceng" | "atlas" | "mail";
 
-/** "write" implies "read"; a surface absent from a role's entry means no access at all. */
+/**
+ * The coarse level a MATRIX entry stores, and what almost every route asks for. `write` implies
+ * every other action on that surface; a surface absent from a role's entry means no access at all.
+ */
 export type Access = "read" | "write";
+
+/**
+ * The finer vocabulary a *grant* can name. Deliberately small and derived from operations that
+ * already exist and cost something materially different -- not invented verbs:
+ *
+ * - `execute` runs a workflow or automation (secops `POST /runs`, automations
+ *   `POST /automations/:id/runs`). Running someone's workflow is not the same authority as editing
+ *   it, and a CI bot usually wants exactly one of the two.
+ * - `deliberate` spends model tokens on a Council deliberation (`POST /council/deliberate`), which
+ *   is the only permission here that maps to real per-call money.
+ *
+ * Roles still store `read`/`write` -- `write` expands to every action for that surface -- so adding
+ * to this list never edits the MATRIX and never changes the ~40 existing call sites. The
+ * granularity is expressible where it matters: an API key can hold `secops:execute` without
+ * `secops:write`.
+ */
+export type Action = Access | "execute" | "deliberate";
+
+const SURFACE_ACTIONS: Record<Surface, readonly Action[]> = {
+  secops: ["read", "write", "execute"],
+  council: ["read", "write", "deliberate"],
+  automation: ["read", "write", "execute"],
+  deceng: ["read", "write"],
+  atlas: ["read", "write"],
+  mail: ["read", "write"],
+};
 
 /**
  * Absent key = no access (403), not "read". `atlas` deliberately has no `council` entry: that role
@@ -50,12 +79,10 @@ export function isAssignableRole(value: unknown): value is AssignableRole {
   return typeof value === "string" && (ASSIGNABLE_ROLES as readonly string[]).includes(value);
 }
 
-export function canAccess(roles: string[], surface: Surface, need: Access): boolean {
-  return roles.some((role) => {
-    const granted = MATRIX[role]?.[surface];
-    if (!granted) return false;
-    return need === "read" ? true : granted === "write";
-  });
+/** Routed through the grant expansion so roles and API-key scopes share one definition of what an
+ * action means -- there is no second implementation of the rules to drift out of sync. */
+export function canAccess(roles: string[], surface: Surface, need: Action = "read"): boolean {
+  return grantAllows(grantsForRoles(roles), surface, need);
 }
 
 export const ALL_SURFACES: readonly Surface[] = ["secops", "council", "automation", "deceng", "atlas", "mail"];
@@ -75,47 +102,58 @@ export const ALL_SURFACES: readonly Surface[] = ["secops", "council", "automatio
  */
 export type Grant = string;
 
-/** The grants a set of roles confers. `write` implies `read`, so both are emitted. */
+/**
+ * The grants a set of roles confers. A `write` entry expands to *every* action defined for that
+ * surface, which is what keeps the MATRIX on the coarse read/write vocabulary while still letting
+ * finer actions exist: adding an action to SURFACE_ACTIONS grants it to every writer automatically,
+ * with no matrix edit and no migration.
+ */
 export function grantsForRoles(roles: string[]): Grant[] {
   const out = new Set<Grant>();
   for (const role of roles) {
     for (const [surface, access] of Object.entries(MATRIX[role] ?? {})) {
-      out.add(`${surface}:read`);
-      if (access === "write") out.add(`${surface}:write`);
+      if (access === "write") {
+        for (const action of SURFACE_ACTIONS[surface as Surface]) out.add(`${surface}:${action}`);
+      } else {
+        out.add(`${surface}:read`);
+      }
     }
   }
   return [...out].sort();
 }
 
 /**
- * Whether a grant list permits an action. `action` is typed loosely rather than as `Access` so a
- * future vocabulary doesn't require changing this signature: read/write keep their implication
- * relationship, anything else matches exactly.
+ * Whether a grant list permits an action.
+ *
+ * Only one implication rule, kept deliberately simple: **any grant on a surface implies you may
+ * read it** -- you cannot run or deliberate on something you're not allowed to see. Everything else
+ * is an exact match, so `secops:execute` does *not* confer `secops:write`. That asymmetry is the
+ * point: a CI key can run workflows without being able to rewrite them.
  */
-export function grantAllows(grants: Grant[], surface: Surface, action: string): boolean {
+export function grantAllows(grants: Grant[], surface: Surface, action: Action | string): boolean {
   return grants.some((grant) => {
     const [grantSurface, grantAction] = grant.split(":");
-    if (grantSurface !== "*" && grantSurface !== surface) return false;
-    if (grantAction === "*") return true;
-    if (action === "read") return grantAction === "read" || grantAction === "write";
-    return grantAction === action;
+    if (grantSurface !== surface) return false;
+    return action === "read" ? true : grantAction === action;
   });
 }
 
-/** Expands `*` sugar into concrete grants, drops unknown surfaces, and de-duplicates. */
+/** Expands `*` sugar into concrete grants, drops actions that surface doesn't define, and
+ * de-duplicates. Nothing containing a wildcard is ever returned, so stored scopes stay concrete. */
 export function expandGrants(requested: string[]): Grant[] {
   const out = new Set<Grant>();
   for (const raw of requested) {
     const [surfaceInput, actionInput] = String(raw).split(":");
     if (!surfaceInput || !actionInput) continue;
     const surfaces = surfaceInput === "*" ? ALL_SURFACES : ALL_SURFACES.filter((s) => s === surfaceInput);
-    const actions = actionInput === "*" ? (["read", "write"] as const) : ([actionInput] as const);
     for (const surface of surfaces) {
+      const available = SURFACE_ACTIONS[surface];
+      const actions = actionInput === "*" ? available : available.filter((a) => a === actionInput);
       for (const action of actions) {
-        if (action !== "read" && action !== "write") continue;
         out.add(`${surface}:${action}`);
-        // write implies read, so store both -- keeps grantAllows honest without special cases.
-        if (action === "write") out.add(`${surface}:read`);
+        // write implies every other action on the surface -- mirror grantsForRoles so a scope
+        // requested as "secops:write" behaves identically to the role-derived one.
+        if (action === "write") for (const implied of available) out.add(`${surface}:${implied}`);
       }
     }
   }
@@ -158,7 +196,7 @@ export function requireSurfaceAccess(
   c: MinimalContext,
   auth: AuthContext,
   surface: Surface,
-  need: Access
+  need: Action
 ): Response | null {
   if (!canAccess(auth.roles, surface, need)) {
     if (auth.kind === "guest") {
