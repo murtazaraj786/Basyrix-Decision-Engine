@@ -29,6 +29,36 @@ Presenting **no** credential resolves to the anonymous `guest` identity with `te
 An **invalid** credential is always rejected outright — the guest fallback applies only to the
 absence of a credential, never to a bad one.
 
+Signing out is `POST /auth/logout`, surfaced as the **Log out** button on the Profile Settings page
+(reachable from every app via the profile wheel). It revokes the session *row*, not just the
+cookie, so a copied cookie stops working too, and clears the per-browser BYOK provider keys so the
+next person at a shared machine doesn't inherit them.
+
+### Abuse limits
+
+| Route | Limit |
+|---|---|
+| `POST /login` | 5 failed attempts → 15-minute lockout, keyed by email |
+| `POST /login/mfa` | Shares the login budget — a correct password doesn't buy unlimited code guesses |
+| `POST /password-reset/request` | 3 per 15 minutes, keyed separately (`reset:`) so reset spam can't lock someone out of signing in |
+
+The reset limiter returns the same generic `202` whether or not it's engaged: a `429` only for real
+accounts would confirm which addresses exist, defeating the uniform response.
+
+**Still missing: any IP-based limit.** All of the above are keyed by email, so password *spraying*
+(one guess against each of many accounts) never trips them, and a caller who knows an address can
+repeatedly lock it out. Cloudflare WAF rate-limiting rules at the zone level are the intended fix.
+
+### Session lifetime and revocation
+
+Sessions last 7 days. Expiry is enforced **both** on the JWT's `exp` and on the stored row's
+`expires_at`, so the database stays authoritative — a forged long-lived token can't outlive its
+session row even if a signing secret leaked. Sessions are revoked on logout, on password reset (all
+of them), and on **enabling MFA** (every session except the one enabling it — people turn MFA on
+precisely when they suspect compromise, so an already-stolen session must not survive it).
+
+There is no idle timeout and no "log out everywhere" control yet.
+
 ### Password hashing
 
 PBKDF2-HMAC-SHA256 at **600,000 iterations** — OWASP's current Password Storage Cheat Sheet
@@ -65,7 +95,7 @@ never turn it back off. Access already provides its own second factor via One-Ti
 ## Roles and surfaces
 
 Six surfaces — `secops`, `council`, `automation`, `deceng`, `atlas`, `mail` — and two access
-levels, `read` and `write` (`write` implies `read`). The matrix in
+levels stored in the matrix, `read` and `write`. The matrix in
 `services/shared/auth/permissions.ts` is the single source of truth:
 
 | Role | secops | council | automation | deceng | atlas | mail |
@@ -92,11 +122,36 @@ levels, `read` and `write` (`write` implies `read`). The matrix in
   self-service signup — `isAssignableRole()` rejects it by construction. It comes from the
   first-user bootstrap or a direct D1 edit.
 
+### Finer actions
+
+Grants can name more than `read`/`write`. The extra actions are deliberately few, and each maps to
+an operation that already exists and costs something materially different:
+
+| Action | Surfaces | What it gates |
+|---|---|---|
+| `execute` | `secops`, `automation` | Running a workflow — `POST /runs`, `POST /automations/:id/runs` |
+| `deliberate` | `council` | `POST /council/deliberate`, the one route that spends model tokens per call |
+
+A role's `write` entry expands to **every** action on that surface, so the matrix stays on
+read/write and adding an action never requires editing it. The granularity is expressible where it
+matters: an API key can hold `secops:execute` **without** `secops:write`, so a CI bot can run
+workflows it cannot rewrite. `canAccess()` routes through the same grant expansion, so roles and key
+scopes share one definition rather than two that can drift.
+
+One implication rule: any grant on a surface implies `read` (you can't run what you can't see).
+Everything else is exact — `execute` never confers `write`.
+
 ### Tenancy
 
 `tenantFilter(auth)` returns `null` for a cross-tenant operator (meaning "every tenant") or the
 caller's own `tenant_id` otherwise, and store functions take it directly so the scoping decision
 is made once rather than re-derived at each call site.
+
+**Cross-tenant settings writes are audited.** `PATCH /settings` accepts a body `tenant_id`, so a
+platform operator can edit another tenant's Council BYOK keys, Torq config and environments. Every
+write records who changed whose settings (flagged when cross-tenant) in `settings_audit`, readable
+at `GET /settings/audit`. It stores only the key *names* that changed — never values, since an
+audit trail that copied the secrets it exists to protect would be worse than none.
 
 **The rule that prevents IDOR — follow it on every new route:** pass `tenantFilter(auth)` *into
 the store lookup* so the tenant becomes part of the query, rather than fetching by id and then
