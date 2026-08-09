@@ -9,4 +9,8 @@ export interface Env extends AuthEnv {
   MISP_INGEST_API_KEY?: string;
   /** Base URL of services/council-api's deployed Worker -- powers POST /indicators/:id/council-review. */
   COUNCIL_API_URL?: string;
+  /** IP-geolocation provider for GET /indicators/:id/geo (see src/geo.ts). Defaults to the keyless
+   * freeipapi.com endpoint; override to swap providers or point at a paid/self-hosted one without
+   * a code change. The lookup is server-side, so the browser never talks to this host. */
+  GEOIP_API_URL?: string;
 }

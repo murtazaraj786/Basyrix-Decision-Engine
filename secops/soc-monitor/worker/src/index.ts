@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { fetchThreatFoxRecent, fetchUrlhausRecent } from "./feeds";
+import { locateIndicator } from "./geo";
 import {
   getIndicator,
   getSummary,
@@ -214,6 +215,24 @@ app.get("/indicators/source-counts", async (c) => {
 app.get("/indicators/:id", async (c) => {
   const indicator = await getIndicator(c.env.SOC_MONITOR_DB, c.req.param("id"), tenantFilter(c.get("auth")));
   return indicator ? c.json(indicator) : c.json({ detail: "Indicator not found" }, 404);
+});
+
+// Real geolocation for a single indicator, resolved on demand rather than for every indicator at
+// once -- see src/geo.ts. `located: false` is a normal answer (a hash has no location, a domain may
+// not resolve, a provider may not place an IP); the map shows that plainly instead of inventing a
+// position, which is what the old client-side pseudo-random placement did.
+app.get("/indicators/:id/geo", async (c) => {
+  const indicator = await getIndicator(c.env.SOC_MONITOR_DB, c.req.param("id"), tenantFilter(c.get("auth")));
+  if (!indicator) return c.json({ detail: "Indicator not found" }, 404);
+
+  const location = await locateIndicator(
+    c.env.SOC_MONITOR_DB,
+    { value: indicator.value, indicator_type: indicator.indicator_type },
+    { geoipUrl: c.env.GEOIP_API_URL }
+  );
+  return location
+    ? c.json({ located: true, indicator_id: indicator.id, value: indicator.value, ...location })
+    : c.json({ located: false, indicator_id: indicator.id, value: indicator.value, detail: "No location could be resolved for this indicator" });
 });
 
 // Ties SecOps to services/council-api: an analyst can send any indicator to the Basyrix

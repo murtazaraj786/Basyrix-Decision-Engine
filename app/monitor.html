@@ -110,6 +110,24 @@ tr:hover td{background:var(--surface3)}
 .geo-toolbar{display:flex;align-items:center;gap:8px;margin-bottom:12px}
 .geo-toolbar select{background:var(--surface3);border:1px solid var(--border);border-radius:6px;color:var(--text);font-size:12px;padding:6px 9px;outline:none;font-family:inherit}
 .geo-toolbar select:focus{border-color:var(--cyan)}
+.geo-search{flex:1;max-width:420px;background:var(--surface3);border:1px solid var(--border);border-radius:6px;color:var(--text);font-size:12px;padding:7px 10px;outline:none;font-family:inherit}
+.geo-search:focus{border-color:var(--cyan)}
+.geo-clear{background:var(--surface3);border:1px solid var(--border);border-radius:6px;color:var(--text);font-size:12px;padding:7px 12px;cursor:pointer;font-family:inherit}
+.geo-clear:hover{border-color:var(--cyan);color:var(--cyan)}
+.geo-results{display:flex;flex-direction:column;gap:2px;max-height:190px;overflow-y:auto;margin-bottom:10px}
+.geo-results:empty{display:none}
+.geo-result{display:flex;align-items:center;gap:9px;width:100%;text-align:left;background:var(--surface2);border:1px solid var(--border);border-radius:6px;padding:7px 10px;color:var(--text);font:12px inherit;cursor:pointer}
+.geo-result:hover{border-color:var(--cyan)}
+.geo-result-value{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.geo-result-meta{margin-left:auto;color:var(--muted);font-size:11px;white-space:nowrap}
+.geo-result-empty{color:var(--muted);font-size:12px;padding:8px 2px}
+.geo-detail{margin-bottom:12px}
+.geo-detail-empty{color:var(--muted);font-size:12px;padding:10px;border:1px dashed var(--border);border-radius:8px}
+.geo-detail-grid{display:grid;grid-template-columns:132px 1fr;gap:6px 12px;background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:12px}
+.geo-detail-k{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04em}
+.geo-detail-v{font-size:12px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;word-break:break-all}
+.geo-note.bad{color:#ff9a9a}
+@media(max-width:640px){.geo-detail-grid{grid-template-columns:1fr}.geo-search{max-width:none}}
 .geo-legend{display:flex;gap:14px;margin-left:auto;font-size:11px;color:var(--muted)}
 .geo-legend span{display:inline-flex;align-items:center;gap:5px}
 .geo-dot{width:8px;height:8px;border-radius:50%;display:inline-block}
@@ -212,12 +230,8 @@ tr:hover td{background:var(--surface3)}
     <div class="pane" id="pane-globe">
       <div class="geo-stats" id="globe-stats"></div>
       <div class="geo-toolbar">
-        <select id="globe-region-filter">
-          <option value="Global">All regions</option>
-          <option value="US">US</option>
-          <option value="EU">EU</option>
-          <option value="APAC">APAC</option>
-        </select>
+        <input type="search" id="globe-search" class="geo-search" placeholder="Search an indicator to locate and plot…" autocomplete="off">
+        <button type="button" id="globe-clear" class="geo-clear">Clear</button>
         <div class="geo-legend">
           <span><span class="geo-dot" style="background:#ff5f68"></span>Critical</span>
           <span><span class="geo-dot" style="background:#ff9a4f"></span>High</span>
@@ -225,7 +239,8 @@ tr:hover td{background:var(--surface3)}
           <span><span class="geo-dot" style="background:#57cc99"></span>Low</span>
         </div>
       </div>
-      <p class="geo-note">Positions are deterministic visual approximations. URLhaus and ThreatFox do not provide authoritative indicator geolocation.</p>
+      <div id="globe-results" class="geo-results"></div>
+      <div id="globe-detail" class="geo-detail"></div>
       <div id="globe-container" aria-label="SecOps 3D globe"></div>
     </div>
 
@@ -233,12 +248,8 @@ tr:hover td{background:var(--surface3)}
     <div class="pane" id="pane-map">
       <div class="geo-stats" id="map-stats"></div>
       <div class="geo-toolbar">
-        <select id="map-region-filter">
-          <option value="Global">All regions</option>
-          <option value="US">US</option>
-          <option value="EU">EU</option>
-          <option value="APAC">APAC</option>
-        </select>
+        <input type="search" id="map-search" class="geo-search" placeholder="Search an indicator to locate and plot…" autocomplete="off">
+        <button type="button" id="map-clear" class="geo-clear">Clear</button>
         <div class="geo-legend">
           <span><span class="geo-dot" style="background:#ff5f68"></span>Critical</span>
           <span><span class="geo-dot" style="background:#ff9a4f"></span>High</span>
@@ -246,7 +257,8 @@ tr:hover td{background:var(--surface3)}
           <span><span class="geo-dot" style="background:#57cc99"></span>Low</span>
         </div>
       </div>
-      <p class="geo-note">Positions are deterministic visual approximations. URLhaus and ThreatFox do not provide authoritative indicator geolocation.</p>
+      <div id="map-results" class="geo-results"></div>
+      <div id="map-detail" class="geo-detail"></div>
       <div id="map-container" aria-label="SecOps world map"></div>
     </div>
 
@@ -375,47 +387,17 @@ function switchTab(tab) {
 document.querySelectorAll(".mode-tab").forEach((btn) => btn.addEventListener("click", () => switchTab(btn.dataset.tab)));
 
 /* ---------- 3D globe + 2D map ---------- */
-// Indicator "region" is a coarse feed-metadata bucket (US/EU/APAC/Global), not precise IP
-// geolocation -- same estimate the original React dashboard used (see secops/soc-monitor/
-// frontend/src/App.tsx's mapRegionToCoords). These are the same fixed coordinates it used.
-const REGION_COORDS = {
-  US: { lat: 37.7749, lng: -122.4194 },
-  EU: { lat: 52.52, lng: 13.405 },
-  APAC: { lat: 1.3521, lng: 103.8198 },
-};
+// REGION_COORDS / stableHash / hashUnit lived here to synthesise a plausible-looking coordinate for
+// every indicator from a coarse US/EU/APAC bucket plus a hash of its id. They're gone: the map now
+// asks the backend for a real location, and there is nothing left that needs a fabricated one.
 
-function stableHash(value) {
-  let hash = 2166136261;
-  for (let i = 0; i < value.length; i++) {
-    hash ^= value.charCodeAt(i);
-    hash = Math.imul(hash, 16777619);
-  }
-  return hash >>> 0;
-}
-
-function hashUnit(value, salt) {
-  return stableHash(salt + ":" + value) / 4294967295;
-}
-
-function indicatorCoords(indicator) {
-  const regionKey = String(indicator.region || "").toUpperCase();
-  const base = REGION_COORDS[regionKey];
-  const key = String(indicator.id || indicator.value || "indicator");
-
-  if (base) {
-    return {
-      lat: Math.max(-72, Math.min(72, base.lat + (hashUnit(key, "lat") - 0.5) * 14)),
-      lng: Math.max(-178, Math.min(178, base.lng + (hashUnit(key, "lng") - 0.5) * 22)),
-      placement: "Approximate " + regionKey + " cluster",
-    };
-  }
-
-  return {
-    lat: -62 + hashUnit(key, "global-lat") * 124,
-    lng: -174 + hashUnit(key, "global-lng") * 348,
-    placement: "Unlocated — deterministic global distribution",
-  };
-}
+// Indicator positions are no longer invented client-side. They come from GET /indicators/:id/geo,
+// which resolves the indicator's host to an IP (DNS-over-HTTPS) and geolocates it through a real
+// provider, server-side and cached -- see secops/soc-monitor/worker/src/geo.ts. Nothing is plotted
+// until you pick an indicator, because plotting every one of them at a made-up coordinate was both
+// unreadable and misleading.
+let geoSelection = null; // { indicator, location } | null
+let geoLocateToken = 0;  // guards against a slow lookup landing after a newer selection
 
 function severityColor(level) {
   const l = String(level || "").toLowerCase();
@@ -438,37 +420,153 @@ async function fetchGeoIndicators() {
   geoIndicatorsCache = await api("/indicators");
   return geoIndicatorsCache;
 }
-function geoPoints(regionFilter) {
-  const filtered = regionFilter && regionFilter !== "Global"
-    ? geoIndicatorsCache.filter((i) => (i.region || "").toUpperCase() === regionFilter)
-    : geoIndicatorsCache;
-  return filtered.map((i) => ({
+/** Exactly the selected indicator, or nothing at all. */
+function geoPoints() {
+  if (!geoSelection || !geoSelection.location) return [];
+  const i = geoSelection.indicator;
+  const loc = geoSelection.location;
+  return [{
     id: i.id,
     title: i.value,
     severity: String(i.threat_level || "low").toLowerCase(),
     source: i.feed_source || i.source,
-    ...indicatorCoords(i),
-  }));
+    lat: loc.lat,
+    lng: loc.lng,
+    placement: [loc.city, loc.country].filter(Boolean).join(", ") || loc.ip,
+  }];
 }
-function renderGeoStats(containerId, points) {
-  const feedLocated = geoIndicatorsCache.filter((i) => Boolean(REGION_COORDS[String(i.region || "").toUpperCase()])).length;
-  const critical = points.filter((p) => p.severity === "critical").length;
+
+function renderGeoStats(containerId) {
+  const total = geoIndicatorsCache.length;
+  const critical = geoIndicatorsCache.filter((i) => String(i.threat_level || "").toLowerCase() === "critical").length;
+  const selected = geoSelection ? (geoSelection.location ? "Located" : "No location") : "None";
   document.getElementById(containerId).innerHTML = [
-    ["Plotted indicators", points.length, ""],
+    ["Indicators available", total, ""],
     ["Critical", critical, critical > 0 ? "bad" : ""],
-    ["Feed-located", feedLocated, ""],
+    ["Selection", selected, geoSelection && !geoSelection.location ? "bad" : ""],
   ].map(([label, value, cls]) =>
-    '<div class="tile"><div class="tile-label">' + escapeHtml(label) + '</div><div class="tile-value ' + cls + '">' + value + '</div></div>'
+    '<div class="tile"><div class="tile-label">' + escapeHtml(label) + '</div><div class="tile-value ' + cls + '">' + escapeHtml(value) + '</div></div>'
   ).join("");
+}
+
+/** Search results, capped -- the feeds carry thousands of indicators and a full list is unusable. */
+function renderGeoSearch(prefix) {
+  const query = document.getElementById(prefix + "-search").value.trim().toLowerCase();
+  const list = document.getElementById(prefix + "-results");
+  if (!query) { list.innerHTML = ""; return; }
+  const matches = geoIndicatorsCache
+    .filter((i) => String(i.value || "").toLowerCase().includes(query))
+    .slice(0, 25);
+  if (matches.length === 0) {
+    list.innerHTML = '<div class="geo-result-empty">No indicator matches that.</div>';
+    return;
+  }
+  list.innerHTML = matches.map((i) =>
+    '<button type="button" class="geo-result" data-id="' + escapeHtml(i.id) + '">'
+    + '<span class="geo-dot" style="background:' + severityColor(i.threat_level) + '"></span>'
+    + '<span class="geo-result-value">' + escapeHtml(i.value) + '</span>'
+    + '<span class="geo-result-meta">' + escapeHtml(i.indicator_type || "") + " · " + escapeHtml(i.feed_source || i.source || "") + '</span>'
+    + '</button>'
+  ).join("");
+}
+
+function renderGeoDetail(prefix) {
+  const el = document.getElementById(prefix + "-detail");
+  if (!geoSelection) {
+    el.innerHTML = '<div class="geo-detail-empty">Search for an indicator above to look up its real location and plot it.</div>';
+    return;
+  }
+  const i = geoSelection.indicator;
+  const loc = geoSelection.location;
+  const rows = [
+    ["Indicator", i.value],
+    ["Type", i.indicator_type || "—"],
+    ["Threat level", i.threat_level || "—"],
+    ["Source", i.feed_source || i.source || "—"],
+  ];
+  if (loc) {
+    rows.push(["Resolved IP", loc.ip]);
+    rows.push(["Location", [loc.city, loc.country].filter(Boolean).join(", ") || "Unknown"]);
+    rows.push(["Coordinates", loc.lat.toFixed(4) + ", " + loc.lng.toFixed(4)]);
+    rows.push(["Geolocated by", loc.provider + (loc.cached ? " (cached)" : "")]);
+  }
+  el.innerHTML = '<div class="geo-detail-grid">'
+    + rows.map(([k, v]) => '<div class="geo-detail-k">' + escapeHtml(k) + '</div><div class="geo-detail-v">' + escapeHtml(v) + '</div>').join("")
+    + '</div>'
+    + (loc
+      ? '<p class="geo-note">IP geolocation locates the hosting network, not a person — treat it as approximate.</p>'
+      : '<p class="geo-note bad">' + escapeHtml(geoSelection.reason || "No location could be resolved for this indicator.") + '</p>');
+}
+
+/** Selects an indicator, looks up its real location, and redraws whichever view is active. */
+async function selectGeoIndicator(prefix, id) {
+  const indicator = geoIndicatorsCache.find((i) => i.id === id);
+  if (!indicator) return;
+  const token = ++geoLocateToken;
+  geoSelection = { indicator, location: null, reason: "Looking up location…" };
+  renderGeoDetail(prefix);
+  renderGeoStats(prefix + "-stats");
+
+  let result = null;
+  try {
+    result = await api("/indicators/" + encodeURIComponent(id) + "/geo");
+  } catch (error) {
+    result = { located: false, detail: error.message };
+  }
+  // A newer selection landed while this was in flight -- drop this result rather than clobbering it.
+  if (token !== geoLocateToken) return;
+
+  geoSelection = {
+    indicator,
+    location: result && result.located ? result : null,
+    reason: result && result.detail ? result.detail : "No location could be resolved for this indicator.",
+  };
+  renderGeoDetail(prefix);
+  renderGeoStats(prefix + "-stats");
+  redrawGeoView(prefix);
+}
+
+function clearGeoSelection(prefix) {
+  geoLocateToken++;
+  geoSelection = null;
+  document.getElementById(prefix + "-search").value = "";
+  document.getElementById(prefix + "-results").innerHTML = "";
+  renderGeoDetail(prefix);
+  renderGeoStats(prefix + "-stats");
+  redrawGeoView(prefix);
+}
+
+function redrawGeoView(prefix) {
+  const points = geoPoints();
+  if (prefix === "globe" && globeInstance) {
+    globeInstance.pointsData(points);
+    if (points.length > 0) {
+      globeInstance.controls().autoRotate = false;
+      globeInstance.pointOfView({ lat: points[0].lat, lng: points[0].lng, altitude: 1.6 }, 900);
+    } else {
+      globeInstance.controls().autoRotate = true;
+    }
+  }
+  if (prefix === "map") updateMapPoints(points);
+}
+
+/** Wires the shared search/clear/result-click behaviour for either geo pane. */
+function bindGeoControls(prefix) {
+  document.getElementById(prefix + "-search").addEventListener("input", () => renderGeoSearch(prefix));
+  document.getElementById(prefix + "-clear").addEventListener("click", () => clearGeoSelection(prefix));
+  document.getElementById(prefix + "-results").addEventListener("click", (event) => {
+    const button = event.target.closest("button[data-id]");
+    if (button) selectGeoIndicator(prefix, button.dataset.id);
+  });
 }
 
 let globeInstance = null;
 async function loadGlobeTab() {
   await fetchGeoIndicators();
   clearBanner();
-  const regionSel = document.getElementById("globe-region-filter");
-  const points = geoPoints(regionSel.value);
-  renderGeoStats("globe-stats", points);
+  renderGeoStats("globe-stats");
+  renderGeoDetail("globe");
+  const points = geoPoints();
 
   if (!globeInstance) {
     const container = document.getElementById("globe-container");
@@ -492,13 +590,7 @@ async function loadGlobeTab() {
   }
   globeInstance.pointsData(points);
 }
-document.getElementById("globe-region-filter").addEventListener("change", () => {
-  if (globeInstance) {
-    const points = geoPoints(document.getElementById("globe-region-filter").value);
-    renderGeoStats("globe-stats", points);
-    globeInstance.pointsData(points);
-  }
-});
+bindGeoControls("globe");
 
 function geoFeatureCollection(points) {
   return {
@@ -550,9 +642,9 @@ function renderMapFallback(points, reason) {
 async function loadMapTab() {
   await fetchGeoIndicators();
   clearBanner();
-  const regionSel = document.getElementById("map-region-filter");
-  const points = geoPoints(regionSel.value);
-  renderGeoStats("map-stats", points);
+  renderGeoStats("map-stats");
+  renderGeoDetail("map");
+  const points = geoPoints();
   const featureCollection = geoFeatureCollection(points);
 
   if (!canUseInteractiveMap()) {
@@ -643,21 +735,23 @@ async function loadMapTab() {
   }
 
   if (points.length > 0) {
-    const bounds = new maplibregl.LngLatBounds();
-    points.forEach((p) => bounds.extend([p.lng, p.lat]));
-    mapInstance.once("idle", () => mapInstance.fitBounds(bounds, { padding: 50, maxZoom: 4, duration: 900 }));
+    mapInstance.once("idle", () => mapInstance.flyTo({ center: [points[0].lng, points[0].lat], zoom: 5, duration: 900 }));
   }
 }
-document.getElementById("map-region-filter").addEventListener("change", () => {
-  const points = geoPoints(document.getElementById("map-region-filter").value);
-  renderGeoStats("map-stats", points);
+
+/** Pushes the current selection (one point, or none) onto whichever renderer is live. */
+function updateMapPoints(points) {
   if (mapFallbackActive || !mapInstance) {
-    renderMapFallback(points, "WebGL unavailable");
+    if (mapFallbackActive) renderMapFallback(points, "WebGL unavailable");
     return;
   }
   const source = mapInstance.getSource("secops-events");
   if (source) source.setData(geoFeatureCollection(points));
-});
+  if (points.length > 0) {
+    mapInstance.flyTo({ center: [points[0].lng, points[0].lat], zoom: 5, duration: 900 });
+  }
+}
+bindGeoControls("map");
 
 /* ---------- overview ---------- */
 async function loadOverview() {

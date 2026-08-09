@@ -49,6 +49,16 @@ export interface IndicatorRow {
   ingested_at: string | null;
 }
 
+export interface GeoCacheRow {
+  ip: string;
+  lat: number;
+  lng: number;
+  country: string | null;
+  city: string | null;
+  provider: string;
+  fetched_at: string;
+}
+
 export interface FeedSyncStateRow {
   feed: string;
   last_synced_at: string | null;
@@ -119,6 +129,16 @@ class FakeStatement {
       return { success: true };
     }
 
+    if (/^INSERT INTO geo_cache/i.test(sql)) {
+      const [ip, lat, lng, country, city, provider, fetched_at] = this.binds as [string, number, number, string | null, string | null, string, string];
+      const idx = this.db.geoCache.findIndex((r) => r.ip === ip);
+      const row: GeoCacheRow = { ip, lat, lng, country, city, provider, fetched_at };
+      // The real statement is an upsert (ON CONFLICT DO UPDATE), so replace rather than duplicate.
+      if (idx >= 0) this.db.geoCache[idx] = row;
+      else this.db.geoCache.push(row);
+      return { success: true };
+    }
+
     if (/^INSERT INTO feed_sync_state/i.test(sql)) {
       const [feed, last_synced_at, fetched, last_error] = this.binds as [string, string | null, number, string | null];
       const idx = this.db.feedSyncState.findIndex((r) => r.feed === feed);
@@ -165,6 +185,9 @@ class FakeStatement {
     }
     if (/^SELECT \* FROM indicators WHERE id = \?/i.test(sql)) {
       return (this.db.indicators.find((r) => r.id === this.binds[0]) as unknown as T) ?? null;
+    }
+    if (/^SELECT \* FROM geo_cache WHERE ip = \?/i.test(sql)) {
+      return (this.db.geoCache.find((r) => r.ip === this.binds[0]) as unknown as T) ?? null;
     }
     throw new Error(`FakeD1: unsupported statement for .first(): ${sql}`);
   }
@@ -241,6 +264,7 @@ export class FakeD1 {
   dashboardEvents: DashboardEventRow[] = [];
   indicators: IndicatorRow[] = [];
   feedSyncState: FeedSyncStateRow[] = [];
+  geoCache: GeoCacheRow[] = [];
   councilReviews: CouncilReviewRow[] = [];
 
   prepare(sql: string): FakeStatement {
