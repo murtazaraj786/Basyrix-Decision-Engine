@@ -112,6 +112,13 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS mfa_recovery_codes (
     id TEXT PRIMARY KEY, user_id TEXT NOT NULL, code_hash TEXT NOT NULL UNIQUE,
     used_at TEXT, created_at TEXT NOT NULL)`,
+  // Deliberately records only *which* settings keys changed, never their values -- tenant_settings
+  // holds Council BYOK provider keys and Torq credentials, and an audit trail that copied them
+  // would duplicate the secret it exists to protect.
+  `CREATE TABLE IF NOT EXISTS settings_audit (
+    id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, actor_user_id TEXT NOT NULL,
+    actor_tenant_id TEXT NOT NULL, cross_tenant INTEGER NOT NULL,
+    changed_keys TEXT NOT NULL, ts TEXT NOT NULL)`,
 ];
 
 let schemaReady = false;
@@ -477,6 +484,24 @@ export async function createSession(db: D1Database, input: { user_id: string; te
   return session;
 }
 
+/** Revokes every other live session for a user, keeping the one they're currently using. Called
+ * when MFA is switched on: a session that was already stolen must not survive the user adding a
+ * second factor, which is the whole reason they're turning it on. */
+export async function revokeOtherSessions(db: D1Database, userId: string, keepSessionId: string): Promise<number> {
+  await ensureSchema(db);
+  const { results } = await db
+    .prepare("SELECT id FROM sessions WHERE user_id = ? AND revoked_at IS NULL AND id != ?")
+    .bind(userId, keepSessionId)
+    .all<{ id: string }>();
+  const count = (results ?? []).length;
+  if (count === 0) return 0;
+  await db
+    .prepare("UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL AND id != ?")
+    .bind(new Date().toISOString(), userId, keepSessionId)
+    .run();
+  return count;
+}
+
 export async function getSession(db: D1Database, id: string): Promise<Session | null> {
   await ensureSchema(db);
   const row = await db.prepare("SELECT * FROM sessions WHERE id = ?").bind(id).first<SessionRow>();
@@ -574,6 +599,59 @@ export async function revokeApiKeysForUser(db: D1Database, userId: string): Prom
  * must not turn a valid credential into a 401. */
 export async function touchApiKey(db: D1Database, id: string): Promise<void> {
   await db.prepare("UPDATE api_keys SET last_used_at = ? WHERE id = ?").bind(new Date().toISOString(), id).run();
+}
+
+export interface SettingsAuditEntry {
+  id: string;
+  tenant_id: string;
+  actor_user_id: string;
+  actor_tenant_id: string;
+  cross_tenant: boolean;
+  changed_keys: string[];
+  ts: string;
+}
+
+/**
+ * One row per settings write. The case that matters is a platform operator editing *another*
+ * tenant's settings -- `PATCH /settings` accepts a body `tenant_id`, so an admin can overwrite any
+ * tenant's Council BYOK keys, Torq config and environments, and until now that left no trace at
+ * all. Values are never stored; only the key names that changed.
+ */
+export async function recordSettingsChange(
+  db: D1Database,
+  input: { tenant_id: string; actor_user_id: string; actor_tenant_id: string; changed_keys: string[] }
+): Promise<void> {
+  await ensureSchema(db);
+  await db
+    .prepare("INSERT INTO settings_audit (id, tenant_id, actor_user_id, actor_tenant_id, cross_tenant, changed_keys, ts) VALUES (?, ?, ?, ?, ?, ?, ?)")
+    .bind(
+      crypto.randomUUID(),
+      input.tenant_id,
+      input.actor_user_id,
+      input.actor_tenant_id,
+      input.tenant_id === input.actor_tenant_id ? 0 : 1,
+      JSON.stringify(input.changed_keys),
+      new Date().toISOString()
+    )
+    .run();
+}
+
+export async function listSettingsAudit(db: D1Database, tenant_id: string | null, limit = 100): Promise<SettingsAuditEntry[]> {
+  await ensureSchema(db);
+  const sql = tenant_id
+    ? "SELECT * FROM settings_audit WHERE tenant_id = ? ORDER BY rowid DESC LIMIT ?"
+    : "SELECT * FROM settings_audit ORDER BY rowid DESC LIMIT ?";
+  const stmt = tenant_id ? db.prepare(sql).bind(tenant_id, limit) : db.prepare(sql).bind(limit);
+  const { results } = await stmt.all<{
+    id: string;
+    tenant_id: string;
+    actor_user_id: string;
+    actor_tenant_id: string;
+    cross_tenant: number;
+    changed_keys: string;
+    ts: string;
+  }>();
+  return (results ?? []).map((row) => ({ ...row, cross_tenant: row.cross_tenant === 1, changed_keys: JSON.parse(row.changed_keys) }));
 }
 
 export async function getTenantSettings(db: D1Database, tenant_id: string): Promise<TenantSettings> {

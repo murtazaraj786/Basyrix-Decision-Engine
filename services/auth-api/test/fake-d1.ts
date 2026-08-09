@@ -24,6 +24,16 @@ export interface UserRow {
   mfa_enabled_at: string | null;
 }
 
+export interface SettingsAuditRow {
+  id: string;
+  tenant_id: string;
+  actor_user_id: string;
+  actor_tenant_id: string;
+  cross_tenant: number;
+  changed_keys: string;
+  ts: string;
+}
+
 export interface MfaRecoveryCodeRow {
   id: string;
   user_id: string;
@@ -229,6 +239,14 @@ class FakeStatement {
       return { success: true };
     }
 
+    // The "keep one" form must be tested first -- it also matches the broader pattern below, and
+    // matching that one instead would revoke the caller's own session too.
+    if (/^UPDATE sessions SET revoked_at = \? WHERE user_id = \? AND revoked_at IS NULL AND id != \?/i.test(sql)) {
+      const [revoked_at, user_id, keepId] = this.binds as [string, string, string];
+      for (const row of this.db.sessions.filter((s) => s.user_id === user_id && !s.revoked_at && s.id !== keepId)) row.revoked_at = revoked_at;
+      return { success: true };
+    }
+
     if (/^UPDATE sessions SET revoked_at = \? WHERE user_id = \? AND revoked_at IS NULL/i.test(sql)) {
       const [revoked_at, user_id] = this.binds as [string, string];
       for (const row of this.db.sessions.filter((s) => s.user_id === user_id && !s.revoked_at)) row.revoked_at = revoked_at;
@@ -322,6 +340,20 @@ class FakeStatement {
       const [used_at, id] = this.binds as [string, string];
       const row = this.db.passwordResetTokens.find((t) => t.id === id);
       if (row) row.used_at = used_at;
+      return { success: true };
+    }
+
+    if (/^INSERT INTO settings_audit/i.test(sql)) {
+      const [id, tenant_id, actor_user_id, actor_tenant_id, cross_tenant, changed_keys, ts] = this.binds as [
+        string,
+        string,
+        string,
+        string,
+        number,
+        string,
+        string,
+      ];
+      this.db.settingsAudit.push({ id, tenant_id, actor_user_id, actor_tenant_id, cross_tenant, changed_keys, ts });
       return { success: true };
     }
 
@@ -486,6 +518,19 @@ class FakeStatement {
       const results = this.db.apiKeys.filter((k) => k.created_by_user_id === this.binds[0] && !k.revoked_at).map((k) => ({ id: k.id }));
       return { results: results as unknown as T[] };
     }
+    if (/^SELECT id FROM sessions WHERE user_id = \? AND revoked_at IS NULL AND id != \?/i.test(sql)) {
+      const results = this.db.sessions
+        .filter((s) => s.user_id === this.binds[0] && !s.revoked_at && s.id !== this.binds[1])
+        .map((s) => ({ id: s.id }));
+      return { results: results as unknown as T[] };
+    }
+    if (/^SELECT \* FROM settings_audit/i.test(sql)) {
+      const scoped = sql.includes("WHERE tenant_id = ?")
+        ? this.db.settingsAudit.filter((r) => r.tenant_id === this.binds[0])
+        : [...this.db.settingsAudit];
+      const limit = Number(this.binds[this.binds.length - 1]) || 100;
+      return { results: [...scoped].reverse().slice(0, limit) as unknown as T[] };
+    }
     if (/^SELECT \* FROM users ORDER BY created_at DESC/i.test(sql)) {
       return { results: [...this.db.users].sort((a, b) => b.created_at.localeCompare(a.created_at)) as unknown as T[] };
     }
@@ -537,6 +582,7 @@ export class FakeD1 {
   inboundEmail: InboundEmailRow[] = [];
   inboundEmailAttachments: InboundEmailAttachmentRow[] = [];
   mfaRecoveryCodes: MfaRecoveryCodeRow[] = [];
+  settingsAudit: SettingsAuditRow[] = [];
 
   prepare(sql: string): FakeStatement {
     return new FakeStatement(this, sql);

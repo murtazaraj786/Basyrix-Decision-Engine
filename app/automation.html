@@ -940,7 +940,7 @@ function walkForResult(steps, nodes) {
     if (!r) { s._s = null; continue; }
     if (r.status === 'skipped_branch') {
       s._s = null;
-      appendLog('&#8943; skipped: '+s.name, 'info');
+      appendLog('&#8943; skipped: '+x(s.name), 'info');
       if (s.branches) { walkForResult(s.branches.true||[], nodes); walkForResult(s.branches.false||[], nodes); }
       continue;
     }
@@ -960,7 +960,7 @@ function walkForResult(steps, nodes) {
       const authorized = r.status === 'executed';
       s._s = authorized ? 'ok' : 'err';
       const dispatch = r.dispatch ? ` &rarr; ${r.dispatch.mode} ${r.dispatch.target}.${r.dispatch.operation}` : '';
-      appendLog((authorized?'&#10003; ':'&#10007; ')+x(s.name)+': '+r.status+dispatch, authorized?'ok':'err');
+      appendLog((authorized?'&#10003; ':'&#10007; ')+x(s.name)+': '+x(r.status)+dispatch, authorized?'ok':'err');
     } else if (r.type === 'audit') {
       appendLog('&#128220; Audit written &mdash; '+x(r.audit_id), 'ok');
     }
@@ -1091,10 +1091,20 @@ async function openLibrary(){
           <div class="wf-row-meta">updated ${new Date(w.updated_at).toLocaleString()}</div>
         </div>
         <div class="wf-row-acts">
-          <button class="btn btn-ghost" style="padding:5px 10px;font-size:11px" onclick="loadSaved('${w.id}')">Load</button>
-          <button class="btn btn-ghost" style="padding:5px 10px;font-size:11px" onclick="deleteSaved('${w.id}')">Delete</button>
+          <button class="btn btn-ghost" style="padding:5px 10px;font-size:11px" data-wf-action="load" data-wf-id="${x(w.id)}">Load</button>
+          <button class="btn btn-ghost" style="padding:5px 10px;font-size:11px" data-wf-action="delete" data-wf-id="${x(w.id)}">Delete</button>
         </div>
       </div>`).join('');
+    // Delegated rather than inline onclick="fn('${id}')". That idiom dropped a value straight into
+    // a JS string literal inside an HTML attribute, where x() is no help -- it escapes & < > " but
+    // not the single quote that would terminate the string. Ids are server-generated UUIDs today,
+    // so it was never exploitable; this removes the trap rather than relying on that staying true.
+    body.querySelectorAll('button[data-wf-action]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        if (btn.dataset.wfAction === 'load') loadSaved(btn.dataset.wfId);
+        else deleteSaved(btn.dataset.wfId);
+      });
+    });
   } catch (e) {
     body.innerHTML = `<div class="wf-banner">Couldn't reach the automations library (${x(e.message)}). Is automations-api deployed and bound?</div>`;
   }

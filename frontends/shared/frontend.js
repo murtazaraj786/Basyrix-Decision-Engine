@@ -92,6 +92,7 @@ function settingsPageResponse() {
 html,body{min-height:100%;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-size:13px}
 body{padding:28px}.shell{max-width:1180px;margin:0 auto}.top{display:flex;justify-content:space-between;gap:16px;align-items:flex-start;margin-bottom:22px}
 .brand{color:var(--cyan);font-weight:800;letter-spacing:.08em;font-size:12px}.title{font-size:24px;font-weight:800;margin-top:8px}.sub{color:var(--muted);margin-top:6px;line-height:1.5;max-width:760px}
+.top-actions{display:flex;gap:8px;align-items:center;flex-shrink:0}#logoutBtn:hover{border-color:var(--red);color:var(--red)}
 .grid{display:grid;grid-template-columns:260px 1fr;gap:16px}.nav{display:flex;flex-direction:column;gap:6px}.nav button,.pill{border:1px solid var(--border);background:var(--surface2);color:var(--text);border-radius:8px;padding:10px 12px;font:600 12px inherit;text-align:left;cursor:pointer;text-decoration:none}
 .nav button.on{border-color:var(--cyan);color:var(--cyan);background:#00D9FF10}.panel{background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:16px;margin-bottom:14px}
 h2{font-size:15px;margin-bottom:10px}.muted{color:var(--muted);line-height:1.5}.row{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--border)}
@@ -102,7 +103,7 @@ textarea{min-height:136px;resize:vertical}.btn{border:0;background:var(--cyan);c
 .kv{display:grid;grid-template-columns:160px 1fr;gap:8px;padding:8px 0;border-top:1px solid var(--border)}.kv:first-child{border-top:0}.empty{padding:12px;color:var(--muted);border:1px dashed var(--border);border-radius:8px}
 @media(max-width:760px){body{padding:16px}.grid{grid-template-columns:1fr}.top{flex-direction:column}.row{grid-template-columns:1fr}.kv{grid-template-columns:1fr}}
 </style></head><body><div class="shell">
-<div class="top"><div><div class="brand">BASYRIX</div><div class="title">Profile Settings</div><div class="sub">One settings wheel for every app: account approvals, customer profiles, environments, Torq and automation tools, and Council BYOK model keys.</div></div><a class="pill" href="/">Back to app</a></div>
+<div class="top"><div><div class="brand">BASYRIX</div><div class="title">Profile Settings</div><div class="sub">One settings wheel for every app: account approvals, customer profiles, environments, Torq and automation tools, and Council BYOK model keys.</div></div><div class="top-actions"><a class="pill" href="/">Back to app</a><button class="pill" type="button" id="logoutBtn">Log out</button></div></div>
 <div id="msg" class="msg hidden"></div><div class="grid"><nav class="nav" aria-label="Settings sections">
 <button type="button" data-tab="profile" class="on">Profile</button><button type="button" data-tab="mfa">Multi-factor auth</button><button type="button" data-tab="approvals">Approvals</button><button type="button" data-tab="customers">Customers</button><button type="button" data-tab="environments">Environments</button><button type="button" data-tab="automation">Automation tools</button><button type="button" data-tab="council">Council BYOK models</button>
 </nav><main>
@@ -361,6 +362,26 @@ textarea{min-height:136px;resize:vertical}.btn{border:0;background:var(--cyan);c
   });
   document.getElementById("saveProviderKeys").addEventListener("click", saveProviderKeys);
   document.getElementById("clearProviderKeys").addEventListener("click", clearProviderKeys);
+
+  // The /auth/logout endpoint existed but nothing in any UI called it -- there was no way to sign
+  // out short of clearing cookies by hand. Logging out server-side matters here rather than just
+  // dropping the cookie: the session row is revoked, so a copied cookie stops working too.
+  document.getElementById("logoutBtn").addEventListener("click", async function() {
+    var btn = document.getElementById("logoutBtn");
+    btn.disabled = true;
+    try {
+      await api("/logout", { method: "POST" });
+    } catch (error) {
+      // Even a failed call should land the user on the login page rather than stranding them on a
+      // settings screen they may no longer be authorised for.
+      show(error.message, "error");
+    } finally {
+      // Provider keys are per-browser, not per-session -- clearing them on logout stops the next
+      // person at a shared machine inheriting someone else's BYOK credentials.
+      ["basyrix_key_anthropic", "basyrix_key_openai", "basyrix_key_openrouter"].forEach(function(key) { localStorage.removeItem(key); });
+      location.href = "/login.html";
+    }
+  });
 
   document.getElementById("mfaEnableBtn").addEventListener("click", async function() {
     hideMessage();

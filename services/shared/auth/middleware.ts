@@ -74,6 +74,10 @@ export async function authenticate<E extends AuthEnv = AuthEnv>(c: MinimalContex
     if (!claims) return c.json({ detail: "session expired or invalid" }, 401);
     const session = await getSession(c.env.AUTH_DB, claims.sid);
     if (!session || session.revoked_at) return c.json({ detail: "session revoked" }, 401);
+    // The JWT's own `exp` is checked in verifySession, and both are set from the same TTL, so in
+    // practice they agree. Checking the stored row too means the database is authoritative: if a
+    // signing secret ever leaked, a forged long-lived token still can't outlive its session row.
+    if (Date.parse(session.expires_at) <= Date.now()) return c.json({ detail: "session expired" }, 401);
 
     // Sessions are revocable, but user access can also change after login. Re-check the user row
     // every time so pending/disabled accounts and role changes take effect immediately.

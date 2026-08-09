@@ -819,6 +819,111 @@ describe("POST /logout", () => {
   });
 });
 
+describe("Abuse limiting and session hardening (Phase 2b)", () => {
+  async function requestReset(db: FakeD1, email: string) {
+    return app.request(
+      "/auth/password-reset/request",
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email }) },
+      TEST_ENV(db)
+    );
+  }
+
+  it("stops minting reset tokens after the request limit, without revealing that it did", async () => {
+    const db = new FakeD1();
+    await signup(db, "reset-target@example.com");
+
+    for (let i = 0; i < 3; i++) expect((await requestReset(db, "reset-target@example.com")).status).toBe(202);
+    const tokensAfterLimit = db.passwordResetTokens.length;
+
+    // Over the limit: still a 202 with the same generic body -- a 429 here would confirm the
+    // address exists, which is exactly what this route's uniform response prevents.
+    const limited = await requestReset(db, "reset-target@example.com");
+    expect(limited.status).toBe(202);
+    expect(db.passwordResetTokens.length).toBe(tokensAfterLimit); // no new token minted
+  });
+
+  it("keeps the reset limiter separate from the login lockout, so reset spam can't lock someone out", async () => {
+    const db = new FakeD1();
+    await signup(db, "separate@example.com", "correct horse battery");
+    for (let i = 0; i < 5; i++) await requestReset(db, "separate@example.com");
+
+    const login = await app.request(
+      "/auth/login",
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "separate@example.com", password: "correct horse battery" }) },
+      TEST_ENV(db)
+    );
+    expect(login.status).toBe(200);
+  });
+
+  it("rejects a session whose stored row has expired, even with an otherwise valid cookie", async () => {
+    const db = new FakeD1();
+    const { cookie } = await signup(db, "expiring@example.com");
+    expect((await app.request("/auth/me", { headers: { cookie } }, TEST_ENV(db))).status).toBe(200);
+
+    // The JWT is still within its own exp; the database row is what expires here.
+    db.sessions.forEach((s) => { s.expires_at = new Date(Date.now() - 1000).toISOString(); });
+
+    const res = await app.request("/auth/me", { headers: { cookie } }, TEST_ENV(db));
+    expect(res.status).toBe(401);
+    expect((await res.json()).detail).toBe("session expired");
+  });
+
+  it("revokes other sessions when MFA is enabled, keeping the one doing the enabling", async () => {
+    const db = new FakeD1();
+    const { cookie: firstCookie } = await signup(db, "mfa-sessions@example.com", "correct horse battery");
+    // A second, independent login -- this is the session that must be evicted.
+    const { cookie: secondCookie } = await login(db, "mfa-sessions@example.com", "correct horse battery");
+    expect(db.sessions.filter((s) => !s.revoked_at)).toHaveLength(2);
+
+    const env = TEST_ENV(db);
+    const enroll = await app.request("/auth/mfa/enroll", { method: "POST", headers: { cookie: secondCookie } }, env);
+    const { secret } = await enroll.json();
+    const confirm = await app.request(
+      "/auth/mfa/confirm",
+      { method: "POST", headers: { cookie: secondCookie, "Content-Type": "application/json" }, body: JSON.stringify({ code: await totpCode(secret) }) },
+      env
+    );
+    expect(confirm.status).toBe(200);
+    expect((await confirm.json()).revoked_other_sessions).toBe(1);
+
+    // The enabling session still works; the older one is gone.
+    expect((await app.request("/auth/me", { headers: { cookie: secondCookie } }, env)).status).toBe(200);
+    expect((await app.request("/auth/me", { headers: { cookie: firstCookie } }, env)).status).toBe(401);
+  });
+});
+
+describe("Settings audit (Phase 5)", () => {
+  it("records who changed whose settings, flags cross-tenant edits, and never stores values", async () => {
+    const db = new FakeD1();
+    const { cookie } = await signup(db, "admin@example.com");
+    const env = TEST_ENV(db);
+
+    await app.request(
+      "/auth/settings",
+      { method: "PATCH", headers: { cookie, "Content-Type": "application/json" }, body: JSON.stringify({ settings: { council: { anthropic: "sk-secret-value" } } }) },
+      env
+    );
+    // An admin reaching into a different tenant -- the case the audit exists for.
+    await app.request(
+      "/auth/settings",
+      { method: "PATCH", headers: { cookie, "Content-Type": "application/json" }, body: JSON.stringify({ tenant_id: "someone-elses-tenant", settings: { automation_tools: { torq: "x" } } }) },
+      env
+    );
+
+    const res = await app.request("/auth/settings/audit", { headers: { cookie } }, env);
+    expect(res.status).toBe(200);
+    const entries = await res.json();
+    expect(entries).toHaveLength(2);
+
+    const cross = entries.find((e: { tenant_id: string }) => e.tenant_id === "someone-elses-tenant");
+    expect(cross.cross_tenant).toBe(true);
+    expect(cross.changed_keys).toEqual(["automation_tools"]);
+
+    // The secret that was written must not appear anywhere in the audit trail.
+    expect(JSON.stringify(entries)).not.toContain("sk-secret-value");
+  });
+});
+
 describe("API key scoping and lifecycle (Phase 3)", () => {
   /** Mints a key as the bootstrap admin. Returns the plaintext plus the created record. */
   async function mintKey(db: FakeD1, cookie: string, body: Record<string, unknown>) {

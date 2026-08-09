@@ -33,6 +33,10 @@ import {
   listApiKeys,
   revokeApiKey,
   revokeApiKeysForUser,
+  revokeOtherSessions,
+  recordSettingsChange,
+  listSettingsAudit,
+  isCrossTenant,
   grantsForRoles,
   expandGrants,
   authenticate,
@@ -71,6 +75,10 @@ const SESSION_TTL_SECONDS = 60 * 60 * 24 * 7; // 7 days
 const PASSWORD_RESET_TTL_SECONDS = 60 * 30; // 30 minutes
 const LOGIN_MAX_FAILED_ATTEMPTS = 5;
 const LOGIN_LOCKOUT_SECONDS = 60 * 15; // 15 minutes
+/** Reset mail is the abusable side of this route -- a handful per window is ample for a real user
+ * who mistyped or lost the first message, and far below what an inbox-bombing attempt needs. */
+const PASSWORD_RESET_MAX_REQUESTS = 3;
+const PASSWORD_RESET_LOCKOUT_SECONDS = 60 * 15; // 15 minutes
 const COOKIE_DOMAIN = ".basyrix.com";
 
 function setSessionCookie(value: string, maxAgeSeconds: number): string {
@@ -398,6 +406,25 @@ app.post("/password-reset/request", async (c) => {
   const { email } = body as { email?: unknown };
   if (!isValidEmail(email)) return genericPasswordResetResponse(c);
 
+  // Rate limited because every call mints a token and sends mail: unlimited, it's an inbox-bombing
+  // tool aimed at any address the caller names, and it burns the account's monthly email quota.
+  //
+  // Two deliberate details:
+  //  - A separate key namespace from login (`reset:`), so spamming resets can't lock someone out
+  //    of signing in -- that would turn this limiter into its own denial-of-service.
+  //  - The attempt is recorded *before* the account is looked up, and a limited caller still gets
+  //    the same generic 202. Returning 429 only for real accounts would confirm which addresses
+  //    exist, which is exactly what this route's uniform response exists to prevent.
+  const resetKey = `reset:${rateLimitKey(email)}`;
+  const priorAttempt = await getLoginAttempt(c.env.AUTH_DB, resetKey);
+  const limited = Boolean(priorAttempt?.locked_until && Date.parse(priorAttempt.locked_until) > Date.now());
+  if (limited) return genericPasswordResetResponse(c);
+  await recordFailedLoginAttempt(c.env.AUTH_DB, {
+    email: resetKey,
+    maxAttempts: PASSWORD_RESET_MAX_REQUESTS,
+    lockoutSeconds: PASSWORD_RESET_LOCKOUT_SECONDS,
+  });
+
   const user = await getUserByEmail(c.env.AUTH_DB, email);
   if (!user || user.status !== "active") return genericPasswordResetResponse(c);
 
@@ -434,7 +461,10 @@ app.post("/password-reset/confirm", async (c) => {
   });
   if (!user) return c.json({ detail: "password reset token is invalid or expired" }, 400);
 
+  // Clear both counters: the login lockout (so a user who reset *because* they were locked out can
+  // get straight back in) and the reset-request limiter keyed separately above.
   await clearLoginAttempts(c.env.AUTH_DB, rateLimitKey(user.email));
+  await clearLoginAttempts(c.env.AUTH_DB, `reset:${rateLimitKey(user.email)}`);
   return c.json({ reset: true });
 });
 
@@ -500,19 +530,26 @@ app.get("/access-login", async (c) => {
   return c.redirect(target, 302);
 });
 
+/**
+ * The session id behind the current request, re-derived from the cookie. AuthContext deliberately
+ * doesn't carry `sid` -- almost no caller needs it -- so the two routes that operate on *this
+ * specific session* (logout, and MFA-enable revoking its siblings) share this instead of each
+ * re-implementing the cookie parse.
+ */
+async function currentSessionId(c: Context<{ Bindings: Env }>): Promise<string | null> {
+  const cookie = c.req.header("cookie") ?? "";
+  const match = cookie.split(";").map((p) => p.trim()).find((p) => p.startsWith("session="));
+  if (!match || !c.env.JWT_SIGNING_SECRET) return null;
+  const claims = await verifySession(decodeURIComponent(match.slice("session=".length)), c.env.JWT_SIGNING_SECRET);
+  return claims ? claims.sid : null;
+}
+
 app.post("/logout", async (c) => {
   const auth = await authenticate(c);
   if (auth instanceof Response) return auth;
   if (auth.kind === "session") {
-    // authenticate() already verified the session and confirmed it's not revoked; re-derive the
-    // session id the same way rather than threading it through AuthContext, which every other
-    // caller of authenticate() has no use for.
-    const cookie = c.req.header("cookie") ?? "";
-    const match = cookie.split(";").map((p) => p.trim()).find((p) => p.startsWith("session="));
-    if (match && c.env.JWT_SIGNING_SECRET) {
-      const claims = await verifySession(decodeURIComponent(match.slice("session=".length)), c.env.JWT_SIGNING_SECRET);
-      if (claims) await revokeSession(c.env.AUTH_DB, claims.sid);
-    }
+    const sid = await currentSessionId(c);
+    if (sid) await revokeSession(c.env.AUTH_DB, sid);
   }
   c.header("Set-Cookie", setSessionCookie("", 0));
   return c.json({ logged_out: true });
@@ -586,7 +623,16 @@ app.post("/mfa/confirm", async (c) => {
   // replaceMfaRecoveryCodes), same as an API key's plaintext.
   const recoveryCodes = generateRecoveryCodes();
   await replaceMfaRecoveryCodes(c.env.AUTH_DB, user.id, await Promise.all(recoveryCodes.map((rc) => hashSecret(rc))));
-  return c.json({ enabled: true, recovery_codes: recoveryCodes });
+
+  // Turning MFA on has to evict every *other* live session. Someone enabling a second factor is
+  // often doing it precisely because they suspect their account is compromised -- leaving an
+  // already-stolen session alive would defeat the point. The current session is kept so the user
+  // isn't logged out of the flow they're in the middle of.
+  let revoked_other_sessions = 0;
+  const currentSid = await currentSessionId(c);
+  if (currentSid) revoked_other_sessions = await revokeOtherSessions(c.env.AUTH_DB, user.id, currentSid);
+
+  return c.json({ enabled: true, recovery_codes: recoveryCodes, ...(revoked_other_sessions > 0 ? { revoked_other_sessions } : {}) });
 });
 
 app.post("/mfa/disable", async (c) => {
@@ -702,9 +748,24 @@ app.patch("/users/:id", async (c) => {
 app.get("/settings", async (c) => {
   const auth = await requireSettingsManager(c);
   if (auth instanceof Response) return auth;
-  const tenantId = auth.roles.includes("admin") && c.req.query("tenant_id") ? c.req.query("tenant_id")! : auth.tenant_id;
+  // isCrossTenant() rather than a second, hand-rolled roles.includes("admin") -- cross-tenant
+  // reach should have exactly one definition (CROSS_TENANT_ROLES), not a copy per call site that
+  // can drift when the role set changes.
+  const tenantId = isCrossTenant(auth.roles) && c.req.query("tenant_id") ? c.req.query("tenant_id")! : auth.tenant_id;
   const settings = await getTenantSettings(c.env.AUTH_DB, tenantId);
   return c.json(settings);
+});
+
+/** Who changed whose settings. Cross-tenant edits are the reason this exists, so an operator
+ * reaching into a customer's Council keys or Torq config leaves a record. */
+app.get("/settings/audit", async (c) => {
+  const auth = await requireSettingsManager(c);
+  if (auth instanceof Response) return auth;
+  const limit = Math.min(Math.max(Number(c.req.query("limit")) || 100, 1), 500);
+  // A platform operator may ask for a specific tenant, or omit it to see every tenant's.
+  const requested = c.req.query("tenant_id");
+  const scope = isCrossTenant(auth.roles) ? (requested ?? null) : auth.tenant_id;
+  return c.json(await listSettingsAudit(c.env.AUTH_DB, scope, limit));
 });
 
 app.patch("/settings", async (c) => {
@@ -715,12 +776,25 @@ app.patch("/settings", async (c) => {
   const { tenant_id, settings } = body as { tenant_id?: unknown; settings?: unknown };
   if (!isPlainSettings(settings)) return c.json({ detail: "settings object is required" }, 400);
 
-  const tenantId = auth.roles.includes("admin") && typeof tenant_id === "string" ? tenant_id : auth.tenant_id;
+  const tenantId = isCrossTenant(auth.roles) && typeof tenant_id === "string" ? tenant_id : auth.tenant_id;
   const updated = await updateTenantSettings(c.env.AUTH_DB, {
     tenant_id: tenantId,
     settings,
     updated_by: auth.subject,
   });
+
+  // Never fails the write -- but this is the only record that a cross-tenant edit happened, so a
+  // failure is worth surfacing in logs rather than swallowing silently.
+  try {
+    await recordSettingsChange(c.env.AUTH_DB, {
+      tenant_id: tenantId,
+      actor_user_id: auth.subject,
+      actor_tenant_id: auth.tenant_id,
+      changed_keys: Object.keys(settings),
+    });
+  } catch (error) {
+    console.error("failed to record settings audit entry:", error instanceof Error ? error.message : error);
+  }
   return c.json(updated);
 });
 
