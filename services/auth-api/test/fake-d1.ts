@@ -50,6 +50,10 @@ export interface ApiKeyRow {
   roles: string;
   created_at: string;
   revoked_at: string | null;
+  created_by_user_id: string | null;
+  scopes: string | null;
+  expires_at: string | null;
+  last_used_at: string | null;
 }
 
 export interface LoginAttemptRow {
@@ -114,6 +118,7 @@ class FakeStatement {
     if (/^CREATE TABLE/i.test(sql)) return { success: true };
     if (/^ALTER TABLE users ADD COLUMN/i.test(sql)) return { success: true };
     if (/^ALTER TABLE inbound_email ADD COLUMN/i.test(sql)) return { success: true };
+    if (/^ALTER TABLE api_keys ADD COLUMN/i.test(sql)) return { success: true };
 
     if (/^INSERT INTO tenants/i.test(sql)) {
       const [id, name, created_at] = this.binds as [string, string, string];
@@ -231,8 +236,40 @@ class FakeStatement {
     }
 
     if (/^INSERT INTO api_keys/i.test(sql)) {
-      const [id, tenant_id, key_hash, label, roles, created_at] = this.binds as [string, string, string, string, string, string];
-      this.db.apiKeys.push({ id, tenant_id, key_hash, label, roles, created_at, revoked_at: null });
+      const [id, tenant_id, key_hash, label, roles, created_at, created_by_user_id, scopes, expires_at] = this.binds as [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string | null,
+        string | null,
+        string | null,
+      ];
+      this.db.apiKeys.push({
+        id,
+        tenant_id,
+        key_hash,
+        label,
+        roles,
+        created_at,
+        revoked_at: null,
+        created_by_user_id: created_by_user_id ?? null,
+        scopes: scopes ?? null,
+        expires_at: expires_at ?? null,
+        last_used_at: null,
+      });
+      return { success: true };
+    }
+
+    // Must precede the generic revoked_at branch -- the bulk form binds (revoked_at, user_id),
+    // not (revoked_at, id), so matching the narrower pattern second would revoke nothing.
+    if (/^UPDATE api_keys SET revoked_at = \? WHERE created_by_user_id = \?/i.test(sql)) {
+      const [revoked_at, user_id] = this.binds as [string, string];
+      for (const row of this.db.apiKeys.filter((k) => k.created_by_user_id === user_id && !k.revoked_at)) {
+        row.revoked_at = revoked_at;
+      }
       return { success: true };
     }
 
@@ -240,6 +277,13 @@ class FakeStatement {
       const [revoked_at, id] = this.binds as [string, string];
       const row = this.db.apiKeys.find((k) => k.id === id);
       if (row) row.revoked_at = revoked_at;
+      return { success: true };
+    }
+
+    if (/^UPDATE api_keys SET last_used_at = \? WHERE id = \?/i.test(sql)) {
+      const [last_used_at, id] = this.binds as [string, string];
+      const row = this.db.apiKeys.find((k) => k.id === id);
+      if (row) row.last_used_at = last_used_at;
       return { success: true };
     }
 
@@ -420,6 +464,27 @@ class FakeStatement {
           "mfa_enabled_at",
         ].map((name) => ({ name })) as unknown as T[],
       };
+    }
+    if (/^PRAGMA table_info\(api_keys\)/i.test(sql)) {
+      return {
+        results: [
+          "id",
+          "tenant_id",
+          "key_hash",
+          "label",
+          "roles",
+          "created_at",
+          "revoked_at",
+          "created_by_user_id",
+          "scopes",
+          "expires_at",
+          "last_used_at",
+        ].map((name) => ({ name })) as unknown as T[],
+      };
+    }
+    if (/^SELECT id FROM api_keys WHERE created_by_user_id = \? AND revoked_at IS NULL/i.test(sql)) {
+      const results = this.db.apiKeys.filter((k) => k.created_by_user_id === this.binds[0] && !k.revoked_at).map((k) => ({ id: k.id }));
+      return { results: results as unknown as T[] };
     }
     if (/^SELECT \* FROM users ORDER BY created_at DESC/i.test(sql)) {
       return { results: [...this.db.users].sort((a, b) => b.created_at.localeCompare(a.created_at)) as unknown as T[] };

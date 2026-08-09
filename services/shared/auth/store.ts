@@ -55,6 +55,15 @@ export interface ApiKey {
   roles: string[];
   created_at: string;
   revoked_at: string | null;
+  /** The user who minted this key. Null only for keys created before ownership was tracked --
+   * without it, "disable this user and revoke their keys" cannot be expressed at all. */
+  created_by_user_id: string | null;
+  /** Concrete `"<surface>:<action>"` grants (see Grant in permissions.ts). Null means "not
+   * scoped" -- a legacy key, whose reach falls back to its stored `roles`. */
+  scopes: string[] | null;
+  /** Null means never expires; that has to be asked for explicitly at creation. */
+  expires_at: string | null;
+  last_used_at: string | null;
 }
 
 export interface LoginAttempt {
@@ -122,6 +131,10 @@ async function ensureSchema(db: D1Database): Promise<void> {
   await ensureColumn(db, "users", "approved_by", "ALTER TABLE users ADD COLUMN approved_by TEXT");
   await ensureColumn(db, "users", "mfa_secret", "ALTER TABLE users ADD COLUMN mfa_secret TEXT");
   await ensureColumn(db, "users", "mfa_enabled_at", "ALTER TABLE users ADD COLUMN mfa_enabled_at TEXT");
+  await ensureColumn(db, "api_keys", "created_by_user_id", "ALTER TABLE api_keys ADD COLUMN created_by_user_id TEXT");
+  await ensureColumn(db, "api_keys", "scopes", "ALTER TABLE api_keys ADD COLUMN scopes TEXT");
+  await ensureColumn(db, "api_keys", "expires_at", "ALTER TABLE api_keys ADD COLUMN expires_at TEXT");
+  await ensureColumn(db, "api_keys", "last_used_at", "ALTER TABLE api_keys ADD COLUMN last_used_at TEXT");
   schemaReady = true;
 }
 
@@ -142,7 +155,30 @@ type UserRow = {
 };
 type MfaRecoveryCodeRow = { id: string; user_id: string; code_hash: string; used_at: string | null; created_at: string };
 type SessionRow = { id: string; user_id: string; tenant_id: string; roles: string; created_at: string; expires_at: string; revoked_at: string | null };
-type ApiKeyRow = { id: string; tenant_id: string; key_hash: string; label: string; roles: string; created_at: string; revoked_at: string | null };
+type ApiKeyRow = {
+  id: string;
+  tenant_id: string;
+  key_hash: string;
+  label: string;
+  roles: string;
+  created_at: string;
+  revoked_at: string | null;
+  created_by_user_id?: string | null;
+  scopes?: string | null;
+  expires_at?: string | null;
+  last_used_at?: string | null;
+};
+
+function parseApiKey(row: ApiKeyRow): ApiKey {
+  return {
+    ...row,
+    roles: JSON.parse(row.roles),
+    created_by_user_id: row.created_by_user_id ?? null,
+    scopes: row.scopes ? (JSON.parse(row.scopes) as string[]) : null,
+    expires_at: row.expires_at ?? null,
+    last_used_at: row.last_used_at ?? null,
+  };
+}
 type LoginAttemptRow = { email: string; failed_count: number; locked_until: string | null; updated_at: string };
 type PasswordResetTokenRow = { id: string; user_id: string; token_hash: string; created_at: string; expires_at: string; used_at: string | null };
 type TenantSettingsRow = { tenant_id: string; settings: string; updated_at: string; updated_by: string };
@@ -452,7 +488,18 @@ export async function revokeSession(db: D1Database, id: string): Promise<void> {
   await db.prepare("UPDATE sessions SET revoked_at = ? WHERE id = ?").bind(new Date().toISOString(), id).run();
 }
 
-export async function createApiKey(db: D1Database, input: { tenant_id: string; key_hash: string; label: string; roles: string[] }): Promise<ApiKey> {
+export async function createApiKey(
+  db: D1Database,
+  input: {
+    tenant_id: string;
+    key_hash: string;
+    label: string;
+    roles: string[];
+    created_by_user_id?: string | null;
+    scopes?: string[] | null;
+    expires_at?: string | null;
+  }
+): Promise<ApiKey> {
   await ensureSchema(db);
   const key: ApiKey = {
     id: crypto.randomUUID(),
@@ -462,10 +509,26 @@ export async function createApiKey(db: D1Database, input: { tenant_id: string; k
     roles: input.roles,
     created_at: new Date().toISOString(),
     revoked_at: null,
+    created_by_user_id: input.created_by_user_id ?? null,
+    scopes: input.scopes ?? null,
+    expires_at: input.expires_at ?? null,
+    last_used_at: null,
   };
   await db
-    .prepare("INSERT INTO api_keys (id, tenant_id, key_hash, label, roles, created_at, revoked_at) VALUES (?, ?, ?, ?, ?, ?, NULL)")
-    .bind(key.id, key.tenant_id, key.key_hash, key.label, JSON.stringify(key.roles), key.created_at)
+    .prepare(
+      "INSERT INTO api_keys (id, tenant_id, key_hash, label, roles, created_at, revoked_at, created_by_user_id, scopes, expires_at, last_used_at) VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, NULL)"
+    )
+    .bind(
+      key.id,
+      key.tenant_id,
+      key.key_hash,
+      key.label,
+      JSON.stringify(key.roles),
+      key.created_at,
+      key.created_by_user_id,
+      key.scopes ? JSON.stringify(key.scopes) : null,
+      key.expires_at
+    )
     .run();
   return key;
 }
@@ -473,13 +536,13 @@ export async function createApiKey(db: D1Database, input: { tenant_id: string; k
 export async function getApiKeyByHash(db: D1Database, hash: string): Promise<ApiKey | null> {
   await ensureSchema(db);
   const row = await db.prepare("SELECT * FROM api_keys WHERE key_hash = ?").bind(hash).first<ApiKeyRow>();
-  return row ? { ...row, roles: JSON.parse(row.roles) } : null;
+  return row ? parseApiKey(row) : null;
 }
 
 export async function listApiKeys(db: D1Database, tenant_id: string): Promise<ApiKey[]> {
   await ensureSchema(db);
   const { results } = await db.prepare("SELECT * FROM api_keys WHERE tenant_id = ? ORDER BY created_at DESC").bind(tenant_id).all<ApiKeyRow>();
-  return (results ?? []).map((r) => ({ ...r, roles: JSON.parse(r.roles) }));
+  return (results ?? []).map(parseApiKey);
 }
 
 export async function revokeApiKey(db: D1Database, id: string, tenant_id: string): Promise<boolean> {
@@ -488,6 +551,29 @@ export async function revokeApiKey(db: D1Database, id: string, tenant_id: string
   if (!existing) return false;
   await db.prepare("UPDATE api_keys SET revoked_at = ? WHERE id = ?").bind(new Date().toISOString(), id).run();
   return true;
+}
+
+/** Revokes every live key a user minted -- called when their account is disabled, so "disable this
+ * account" actually cuts off the credentials it issued rather than leaving them working. */
+export async function revokeApiKeysForUser(db: D1Database, userId: string): Promise<number> {
+  await ensureSchema(db);
+  const { results } = await db
+    .prepare("SELECT id FROM api_keys WHERE created_by_user_id = ? AND revoked_at IS NULL")
+    .bind(userId)
+    .all<{ id: string }>();
+  const ids = (results ?? []).map((row) => row.id);
+  if (ids.length === 0) return 0;
+  await db
+    .prepare(`UPDATE api_keys SET revoked_at = ? WHERE created_by_user_id = ? AND revoked_at IS NULL`)
+    .bind(new Date().toISOString(), userId)
+    .run();
+  return ids.length;
+}
+
+/** Best-effort last-seen stamp. Never awaited on the auth path's critical result -- a failure here
+ * must not turn a valid credential into a 401. */
+export async function touchApiKey(db: D1Database, id: string): Promise<void> {
+  await db.prepare("UPDATE api_keys SET last_used_at = ? WHERE id = ?").bind(new Date().toISOString(), id).run();
 }
 
 export async function getTenantSettings(db: D1Database, tenant_id: string): Promise<TenantSettings> {

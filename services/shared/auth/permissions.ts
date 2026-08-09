@@ -58,6 +58,79 @@ export function canAccess(roles: string[], surface: Surface, need: Access): bool
   });
 }
 
+export const ALL_SURFACES: readonly Surface[] = ["secops", "council", "automation", "deceng", "atlas", "mail"];
+
+/**
+ * A single permission serialised as `"<surface>:<action>"` -- e.g. `"secops:read"`.
+ *
+ * This string form is the storage format for API-key scopes, and is deliberately the same shape
+ * that per-tenant custom roles will persist later: adding new actions beyond read/write is then
+ * purely additive, with no migration of already-issued keys. Storing a
+ * `Record<Surface, Access>` blob instead would mean re-migrating every key each time the
+ * vocabulary grows.
+ *
+ * **Only concrete grants are ever stored.** `"<surface>:*"` and `"*:*"` are accepted as *input*
+ * sugar and expanded at creation time (see expandGrants), so nothing at request time has to reason
+ * about wildcard-versus-wildcard overlap.
+ */
+export type Grant = string;
+
+/** The grants a set of roles confers. `write` implies `read`, so both are emitted. */
+export function grantsForRoles(roles: string[]): Grant[] {
+  const out = new Set<Grant>();
+  for (const role of roles) {
+    for (const [surface, access] of Object.entries(MATRIX[role] ?? {})) {
+      out.add(`${surface}:read`);
+      if (access === "write") out.add(`${surface}:write`);
+    }
+  }
+  return [...out].sort();
+}
+
+/**
+ * Whether a grant list permits an action. `action` is typed loosely rather than as `Access` so a
+ * future vocabulary doesn't require changing this signature: read/write keep their implication
+ * relationship, anything else matches exactly.
+ */
+export function grantAllows(grants: Grant[], surface: Surface, action: string): boolean {
+  return grants.some((grant) => {
+    const [grantSurface, grantAction] = grant.split(":");
+    if (grantSurface !== "*" && grantSurface !== surface) return false;
+    if (grantAction === "*") return true;
+    if (action === "read") return grantAction === "read" || grantAction === "write";
+    return grantAction === action;
+  });
+}
+
+/** Expands `*` sugar into concrete grants, drops unknown surfaces, and de-duplicates. */
+export function expandGrants(requested: string[]): Grant[] {
+  const out = new Set<Grant>();
+  for (const raw of requested) {
+    const [surfaceInput, actionInput] = String(raw).split(":");
+    if (!surfaceInput || !actionInput) continue;
+    const surfaces = surfaceInput === "*" ? ALL_SURFACES : ALL_SURFACES.filter((s) => s === surfaceInput);
+    const actions = actionInput === "*" ? (["read", "write"] as const) : ([actionInput] as const);
+    for (const surface of surfaces) {
+      for (const action of actions) {
+        if (action !== "read" && action !== "write") continue;
+        out.add(`${surface}:${action}`);
+        // write implies read, so store both -- keeps grantAllows honest without special cases.
+        if (action === "write") out.add(`${surface}:read`);
+      }
+    }
+  }
+  return [...out].sort();
+}
+
+/** The subset of `grants` that `ceiling` also permits. Used to clamp an API key to its owner's
+ * *current* roles, so demoting the owner narrows the key rather than leaving it over-privileged. */
+export function intersectGrants(grants: Grant[], ceiling: Grant[]): Grant[] {
+  return grants.filter((grant) => {
+    const [surface, action] = grant.split(":");
+    return grantAllows(ceiling, surface as Surface, action);
+  });
+}
+
 /** True when the caller may read across every tenant rather than just their own. */
 export function isCrossTenant(roles: string[]): boolean {
   return roles.some((role) => CROSS_TENANT_ROLES.includes(role));
@@ -75,6 +148,11 @@ export function tenantFilter(auth: AuthContext): string | null {
 /**
  * 401 vs 403 is deliberate: an anonymous caller might succeed after signing in, so tell them to;
  * an authenticated caller whose role simply lacks the permission never will, so don't imply it.
+ *
+ * Two gates, both of which must pass. `auth.roles` is the identity's own ceiling. `auth.grants`,
+ * when present, narrows it further -- it is only set for a scoped API key, and is already clamped
+ * to the owning user's current roles by authenticate(). A key therefore can never out-live or
+ * out-rank its owner, and a scope is a genuine restriction rather than a label.
  */
 export function requireSurfaceAccess(
   c: MinimalContext,
@@ -82,9 +160,16 @@ export function requireSurfaceAccess(
   surface: Surface,
   need: Access
 ): Response | null {
-  if (canAccess(auth.roles, surface, need)) return null;
-  if (auth.kind === "guest") {
-    return c.json({ detail: "sign in to access this", surface, required: need }, 401);
+  if (!canAccess(auth.roles, surface, need)) {
+    if (auth.kind === "guest") {
+      return c.json({ detail: "sign in to access this", surface, required: need }, 401);
+    }
+    return c.json({ detail: "your account does not have access to this", surface, required: need }, 403);
   }
-  return c.json({ detail: "your account does not have access to this", surface, required: need }, 403);
+  if (auth.grants && !grantAllows(auth.grants, surface, need)) {
+    // Distinct message on purpose: the account is allowed, this credential isn't -- the fix is a
+    // differently-scoped key, not different roles.
+    return c.json({ detail: "this API key's scope does not cover this", surface, required: need }, 403);
+  }
+  return null;
 }

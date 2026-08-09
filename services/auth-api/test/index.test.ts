@@ -819,6 +819,149 @@ describe("POST /logout", () => {
   });
 });
 
+describe("API key scoping and lifecycle (Phase 3)", () => {
+  /** Mints a key as the bootstrap admin. Returns the plaintext plus the created record. */
+  async function mintKey(db: FakeD1, cookie: string, body: Record<string, unknown>) {
+    const res = await app.request(
+      "/auth/api-keys",
+      { method: "POST", headers: { cookie, "Content-Type": "application/json" }, body: JSON.stringify({ label: "bot", ...body }) },
+      TEST_ENV(db)
+    );
+    return { res, body: await res.json() };
+  }
+
+  it("defaults to the creator's full grants and a 90-day expiry", async () => {
+    const db = new FakeD1();
+    const { cookie } = await signup(db, "admin@example.com");
+    const { res, body } = await mintKey(db, cookie, {});
+    expect(res.status).toBe(200);
+    // admin holds every surface, so the default scope set covers secops write.
+    expect(body.scopes).toContain("secops:write");
+    expect(body.expires_at).toBeTruthy();
+    const days = (Date.parse(body.expires_at) - Date.now()) / 86_400_000;
+    expect(days).toBeGreaterThan(89);
+    expect(days).toBeLessThan(91);
+  });
+
+  it("honours an explicit narrower scope, and write implies read", async () => {
+    const db = new FakeD1();
+    const { cookie } = await signup(db, "admin@example.com");
+    const { body } = await mintKey(db, cookie, { scopes: ["secops:read"] });
+    expect(body.scopes).toEqual(["secops:read"]);
+
+    const { body: writeKey } = await mintKey(db, cookie, { scopes: ["council:write"] });
+    expect(writeKey.scopes).toEqual(["council:read", "council:write"]);
+  });
+
+  it("expands \"*\" sugar rather than storing a wildcard", async () => {
+    const db = new FakeD1();
+    const { cookie } = await signup(db, "admin@example.com");
+    const { body } = await mintKey(db, cookie, { scopes: ["secops:*"] });
+    expect(body.scopes).toEqual(["secops:read", "secops:write"]);
+    expect(body.scopes.some((s: string) => s.includes("*"))).toBe(false);
+  });
+
+  it("refuses a scope the creator does not hold", async () => {
+    const db = new FakeD1();
+    await signup(db, "first-user@example.com");
+    const { body: pending } = await signup(db, "cust@example.com", "correct horse battery", "customer");
+    const adminCookie = (await login(db, "first-user@example.com")).cookie;
+    await app.request(
+      `/auth/users/${pending.user.id}`,
+      { method: "PATCH", headers: { cookie: adminCookie, "Content-Type": "application/json" }, body: JSON.stringify({ status: "active", role: "customer" }) },
+      TEST_ENV(db)
+    );
+    const { cookie } = await login(db, "cust@example.com");
+
+    // `customer` has no `mail` grant at all -- only admin does.
+    const res = await app.request(
+      "/auth/api-keys",
+      { method: "POST", headers: { cookie, "Content-Type": "application/json" }, body: JSON.stringify({ label: "bot", scopes: ["mail:read"] }) },
+      TEST_ENV(db)
+    );
+    expect(res.status).toBe(403);
+  });
+
+  it("rejects a request once the key's expiry has passed", async () => {
+    const db = new FakeD1();
+    const { cookie } = await signup(db, "admin@example.com");
+    const { body } = await mintKey(db, cookie, {});
+    const row = db.apiKeys.find((k) => k.id === body.id)!;
+    row.expires_at = new Date(Date.now() - 1000).toISOString();
+
+    const res = await app.request("/auth/me", { headers: { "x-api-key": body.key } }, TEST_ENV(db));
+    expect(res.status).toBe(401);
+    expect((await res.json()).detail).toBe("api key expired");
+  });
+
+  it("allows opting out of expiry only explicitly", async () => {
+    const db = new FakeD1();
+    const { cookie } = await signup(db, "admin@example.com");
+    const { body } = await mintKey(db, cookie, { expires_in_days: null });
+    expect(body.expires_at).toBeNull();
+
+    const bad = await mintKey(db, cookie, { expires_in_days: 0 });
+    expect(bad.res.status).toBe(400);
+  });
+
+  it("stops working when the owning user is disabled -- without the key itself being revoked", async () => {
+    const db = new FakeD1();
+    await signup(db, "first-user@example.com");
+    const { body: second } = await signup(db, "owner@example.com", "correct horse battery", "customer");
+    const adminCookie = (await login(db, "first-user@example.com")).cookie;
+    await app.request(
+      `/auth/users/${second.user.id}`,
+      { method: "PATCH", headers: { cookie: adminCookie, "Content-Type": "application/json" }, body: JSON.stringify({ status: "active", role: "customer" }) },
+      TEST_ENV(db)
+    );
+    const { cookie } = await login(db, "owner@example.com");
+    const { body: key } = await mintKey(db, cookie, {});
+
+    expect((await app.request("/auth/me", { headers: { "x-api-key": key.key } }, TEST_ENV(db))).status).toBe(200);
+
+    await app.request(
+      `/auth/users/${second.user.id}`,
+      { method: "PATCH", headers: { cookie: adminCookie, "Content-Type": "application/json" }, body: JSON.stringify({ status: "disabled" }) },
+      TEST_ENV(db)
+    );
+
+    // This is the point of the phase: the key was never explicitly revoked by id.
+    const after = await app.request("/auth/me", { headers: { "x-api-key": key.key } }, TEST_ENV(db));
+    expect(after.status).toBe(401);
+  });
+
+  it("also marks the disabled user's keys revoked, so they don't linger as live-looking rows", async () => {
+    const db = new FakeD1();
+    await signup(db, "first-user@example.com");
+    const { body: second } = await signup(db, "owner2@example.com", "correct horse battery", "customer");
+    const adminCookie = (await login(db, "first-user@example.com")).cookie;
+    await app.request(
+      `/auth/users/${second.user.id}`,
+      { method: "PATCH", headers: { cookie: adminCookie, "Content-Type": "application/json" }, body: JSON.stringify({ status: "active", role: "customer" }) },
+      TEST_ENV(db)
+    );
+    const { cookie } = await login(db, "owner2@example.com");
+    await mintKey(db, cookie, {});
+
+    const res = await app.request(
+      `/auth/users/${second.user.id}`,
+      { method: "PATCH", headers: { cookie: adminCookie, "Content-Type": "application/json" }, body: JSON.stringify({ status: "disabled" }) },
+      TEST_ENV(db)
+    );
+    expect((await res.json()).revoked_api_keys).toBe(1);
+    expect(db.apiKeys.every((k) => k.revoked_at)).toBe(true);
+  });
+
+  it("stamps last_used_at on use", async () => {
+    const db = new FakeD1();
+    const { cookie } = await signup(db, "admin@example.com");
+    const { body } = await mintKey(db, cookie, {});
+    expect(db.apiKeys.find((k) => k.id === body.id)!.last_used_at).toBeNull();
+    await app.request("/auth/me", { headers: { "x-api-key": body.key } }, TEST_ENV(db));
+    expect(db.apiKeys.find((k) => k.id === body.id)!.last_used_at).toBeTruthy();
+  });
+});
+
 describe("API key management", () => {
   it("creates, lists, and revokes an API key -- only the plaintext key is ever shown, only once", async () => {
     const db = new FakeD1();

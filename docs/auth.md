@@ -133,19 +133,35 @@ matrix without wiring `shared/auth` first would expose it. `threatops-api` in pa
 `tenant_id` from a caller-supplied query parameter and returns every tenant's rows when it is
 omitted.
 
-## API keys — known limitations
+## API keys
 
-Being addressed in Phase 3 of the auth roadmap; documented here so nobody assumes otherwise:
+Managing keys (create/list/revoke) requires `admin` or `customer`, so a read-only trial account
+cannot mint a credential.
 
-- A key **inherits its creator's full role set** verbatim. There is no scoping parameter.
-- Keys **never expire**.
-- The `api_keys` table has **no owner column**, so "disable this user and revoke their keys" is
-  not merely unimplemented — it is currently inexpressible.
-- The api-key branch of `authenticate()` does **not** re-read the owning user (the session branch
-  does, so role/status changes take effect immediately there). A demoted or disabled user's
-  existing keys keep working until explicitly revoked.
-- Managing keys (create/list/revoke) requires `admin` or `customer`, so a read-only trial account
-  cannot mint a permanent credential.
+**Scopes.** A key carries a set of concrete `"<surface>:<action>"` grants (see `Grant` in
+`permissions.ts`). `POST /auth/api-keys` accepts `scopes: ["secops:read", "council:*"]`; `*` is
+input sugar that is expanded at creation, so only concrete grants are ever stored and nothing at
+request time reasons about wildcard overlap. `write` always implies `read`. Omitting `scopes`
+mints a key with everything the creator currently holds. **A scope you don't hold is rejected with
+403** — a key can never be minted above its creator.
+
+Enforcement is two gates in `requireSurfaceAccess`, both of which must pass: the identity's
+`roles`, and — for a scoped key — its `grants`. The narrower wins, so a key whose roles permit
+writing but whose scopes say `secops:read` is refused a write.
+
+**Expiry.** Keys default to **90 days**. `expires_in_days` may be set (1–365) or explicitly
+`null` for a non-expiring key; an expired key is rejected at authentication with
+`"api key expired"`.
+
+**Ownership and revocation.** Every key records `created_by_user_id`. At authentication the api-key
+branch loads that user and rejects unless they are `active`, then clamps the key's grants to the
+owner's *current* roles — so **demoting the owner narrows the key, and disabling them kills it,
+without anyone having to revoke it by id**. Disabling a user via `PATCH /users/:id` also marks
+their keys revoked, so they don't linger looking live in `GET /api-keys`. `last_used_at` is stamped
+best-effort on each use and never fails the request.
+
+Keys created before ownership tracking have a null `created_by_user_id` and fall back to their
+stored `roles`; there are none in production, but the path is defined.
 
 ## Configuration
 

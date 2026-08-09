@@ -32,6 +32,9 @@ import {
   createApiKey,
   listApiKeys,
   revokeApiKey,
+  revokeApiKeysForUser,
+  grantsForRoles,
+  expandGrants,
   authenticate,
   AuthStoreError,
   verifyAccessJwt,
@@ -685,7 +688,15 @@ app.patch("/users/:id", async (c) => {
     roles: nextRoles,
     approved_by: auth.subject,
   });
-  return c.json({ user: publicUser(updated!) });
+
+  // Disabling an account has to take its credentials with it. The api_key auth path already
+  // rejects keys whose owner isn't active, so this is belt-and-braces -- but it also means the
+  // keys show as revoked in GET /api-keys rather than silently lingering as live-looking rows.
+  let revoked_api_keys = 0;
+  if (nextStatus === "disabled" && existing.status !== "disabled") {
+    revoked_api_keys = await revokeApiKeysForUser(c.env.AUTH_DB, existing.id);
+  }
+  return c.json({ user: publicUser(updated!), ...(revoked_api_keys > 0 ? { revoked_api_keys } : {}) });
 });
 
 app.get("/settings", async (c) => {
@@ -713,13 +724,48 @@ app.patch("/settings", async (c) => {
   return c.json(updated);
 });
 
+// Keys default to a 90-day life. Opting out is possible but has to be deliberate
+// (`expires_in_days: null`) -- the previous behaviour was that every key lived forever by default,
+// which is the wrong way round for a credential that is copied into CI config and forgotten.
+const DEFAULT_API_KEY_TTL_DAYS = 90;
+const MAX_API_KEY_TTL_DAYS = 365;
+
 app.post("/api-keys", async (c) => {
   const auth = await requireKeyManager(c);
   if (auth instanceof Response) return auth;
 
   const body = await c.req.json().catch(() => ({}));
-  const { label } = body as { label?: unknown };
+  const { label, scopes, expires_in_days } = body as { label?: unknown; scopes?: unknown; expires_in_days?: unknown };
   if (typeof label !== "string" || !label.trim() || label.length > MAX_NAME_LENGTH) return c.json({ detail: "label is required" }, 400);
+
+  // The creator's own grants are the ceiling. Omitting `scopes` mints a key with everything the
+  // creator currently has -- the old behaviour, kept so existing callers don't break -- but a
+  // narrower key is now expressible, which it previously was not at any cost.
+  const ceiling = grantsForRoles(auth.roles);
+  let granted = ceiling;
+  if (scopes !== undefined) {
+    if (!Array.isArray(scopes) || scopes.some((s) => typeof s !== "string")) {
+      return c.json({ detail: "scopes must be an array of \"<surface>:<action>\" strings" }, 400);
+    }
+    const requested = expandGrants(scopes as string[]);
+    if (requested.length === 0) return c.json({ detail: "no valid scopes requested" }, 400);
+    const overreach = requested.filter((g) => !ceiling.includes(g));
+    if (overreach.length > 0) {
+      return c.json({ detail: "cannot grant a scope you do not hold", scopes: overreach }, 403);
+    }
+    granted = requested;
+  }
+
+  let expires_at: string | null = null;
+  if (expires_in_days === null) {
+    expires_at = null; // explicit opt-out
+  } else {
+    const days = expires_in_days === undefined ? DEFAULT_API_KEY_TTL_DAYS : Number(expires_in_days);
+    if (!Number.isFinite(days) || days <= 0 || days > MAX_API_KEY_TTL_DAYS) {
+      return c.json({ detail: `expires_in_days must be between 1 and ${MAX_API_KEY_TTL_DAYS}, or null for no expiry` }, 400);
+    }
+    expires_at = new Date(Date.now() + days * 86_400_000).toISOString();
+  }
 
   const plaintext = generateApiKey();
   const key = await createApiKey(c.env.AUTH_DB, {
@@ -727,10 +773,21 @@ app.post("/api-keys", async (c) => {
     key_hash: await hashApiKey(plaintext),
     label: label.trim(),
     roles: auth.roles,
+    created_by_user_id: auth.subject,
+    scopes: granted,
+    expires_at,
   });
 
   // The plaintext key is returned exactly once, here, and never again -- only its hash is stored.
-  return c.json({ id: key.id, label: key.label, roles: key.roles, created_at: key.created_at, key: plaintext });
+  return c.json({
+    id: key.id,
+    label: key.label,
+    roles: key.roles,
+    scopes: key.scopes,
+    expires_at: key.expires_at,
+    created_at: key.created_at,
+    key: plaintext,
+  });
 });
 
 app.get("/api-keys", async (c) => {

@@ -13,7 +13,8 @@
  * now decides via requireSurfaceAccess() rather than a global switch.
  */
 import { verifySession, hashApiKey } from "./crypto";
-import { getSession, getApiKeyByHash, getUserById } from "./store";
+import { getSession, getApiKeyByHash, getUserById, touchApiKey } from "./store";
+import { grantsForRoles, intersectGrants, type Grant } from "./permissions";
 
 export interface AuthContext {
   tenant_id: string;
@@ -21,6 +22,10 @@ export interface AuthContext {
   subject: string;
   correlation_id: string;
   kind: "session" | "api_key" | "guest";
+  /** Set only for a scoped API key, and already clamped to the owner's current roles. When
+   * present it narrows `roles` further -- see requireSurfaceAccess in permissions.ts. Absent for
+   * sessions and guests, which are bounded by their roles alone. */
+  grants?: Grant[];
 }
 
 export interface AuthEnv {
@@ -86,7 +91,32 @@ export async function authenticate<E extends AuthEnv = AuthEnv>(c: MinimalContex
     const hash = await hashApiKey(apiKey);
     const record = await getApiKeyByHash(c.env.AUTH_DB, hash);
     if (!record || record.revoked_at) return c.json({ detail: "unauthorized" }, 401);
-    return { tenant_id: record.tenant_id, roles: record.roles, subject: `api-key:${record.label}`, correlation_id, kind: "api_key" };
+    if (record.expires_at && Date.parse(record.expires_at) <= Date.now()) {
+      return c.json({ detail: "api key expired" }, 401);
+    }
+
+    // A key must never out-rank or out-live the person who minted it. The session branch above
+    // re-reads the user every request so role/status changes land immediately; before this, the
+    // api_key branch did not, so a demoted or disabled user's keys kept full access forever unless
+    // explicitly revoked. Keys predating ownership tracking have no created_by_user_id and fall
+    // back to their stored roles -- there are none in production, but the path stays defined.
+    let roles = record.roles;
+    let grants = record.scopes ?? undefined;
+    if (record.created_by_user_id) {
+      const owner = await getUserById(c.env.AUTH_DB, record.created_by_user_id);
+      if (!owner || owner.status !== "active") return c.json({ detail: "unauthorized" }, 401);
+      roles = owner.roles;
+      // Clamp to the owner's *current* grants: demoting them narrows the key instead of leaving
+      // it over-privileged, and a key with nothing left is no longer a usable credential.
+      const ceiling = grantsForRoles(owner.roles);
+      grants = intersectGrants(grants ?? grantsForRoles(record.roles), ceiling);
+      if (grants.length === 0) return c.json({ detail: "unauthorized" }, 401);
+    }
+
+    // Deliberately not awaited into the result: a write failure here must not reject a valid key.
+    await touchApiKey(c.env.AUTH_DB, record.id).catch(() => {});
+
+    return { tenant_id: record.tenant_id, roles, grants, subject: `api-key:${record.label}`, correlation_id, kind: "api_key" };
   }
 
   // No credential presented at all. Note this deliberately ignores any x-tenant-id header -- an

@@ -9,11 +9,22 @@ const SECRET = "test-signing-secret";
 const WRITER_KEY = "tenant-a-key";
 const READER_KEY = "tenant-b-key";
 
+/** A key whose ROLES allow writing but whose SCOPES do not -- the case that proves a scope is a
+ * real restriction rather than a label. */
+const SCOPED_READ_KEY = "tenant-a-scoped-read-key";
+
 /** tenant-a can write, tenant-b is read-only -- enough to exercise both RBAC and tenant isolation. */
 async function seedAuthDb(): Promise<D1Database> {
   const db = new FakeAuthD1() as unknown as D1Database;
   await createApiKey(db, { tenant_id: "tenant-a", key_hash: await hashApiKey(WRITER_KEY), label: "alice", roles: ["customer"] });
   await createApiKey(db, { tenant_id: "tenant-b", key_hash: await hashApiKey(READER_KEY), label: "bob", roles: ["demo"] });
+  await createApiKey(db, {
+    tenant_id: "tenant-a",
+    key_hash: await hashApiKey(SCOPED_READ_KEY),
+    label: "scoped",
+    roles: ["customer"],
+    scopes: ["secops:read"],
+  });
   return db;
 }
 
@@ -115,6 +126,37 @@ describe("SecOps API auth and tenant boundary", () => {
   // system_prompt and model/provider settings -- which used to be world-readable because the
   // `guest` role held `read` on secops. Guard the fix, since every other test here authenticates
   // with an API key and would not notice a regression.
+  // The key's roles (["customer"]) permit writing; its scopes don't. Both gates must pass, so the
+  // narrower of the two wins -- otherwise a "scope" would be decoration.
+  it("lets a read-scoped key read but refuses it a write, despite write-capable roles", async () => {
+    const db = new FakeD1();
+    const env = await TEST_ENV(db);
+
+    const read = await app.request("/policies", { headers: { "X-Api-Key": SCOPED_READ_KEY } }, env);
+    expect(read.status).toBe(200);
+
+    const write = await app.request(
+      "/runs",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Api-Key": SCOPED_READ_KEY },
+        body: JSON.stringify({ workflow: inlineWorkflow() }),
+      },
+      env
+    );
+    expect(write.status).toBe(403);
+    expect((await write.json()).detail).toMatch(/scope/i);
+
+    // Same request with the unscoped key of the same tenant and roles succeeds -- proving the 403
+    // above is the scope talking, not some unrelated validation failure.
+    const unscoped = await app.request(
+      "/runs",
+      { method: "POST", headers: WRITER, body: JSON.stringify({ workflow: inlineWorkflow() }) },
+      env
+    );
+    expect(unscoped.status).not.toBe(403);
+  });
+
   it("denies anonymous reads of reasoner/policy/workflow config", async () => {
     const db = new FakeD1();
     const env = await TEST_ENV(db);
