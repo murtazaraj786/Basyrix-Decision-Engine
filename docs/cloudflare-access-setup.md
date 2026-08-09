@@ -70,9 +70,11 @@ involved), and redirects you into the dashboard already logged in.
 Both paths coexist:
 
 - **Password** (`/login.html`, `/auth/signup`, `/auth/login`): the general-purpose path, open to
-  anyone who signs up. Uses OWASP's 2023-recommended 210k PBKDF2 iterations — this account was
-  briefly on Workers Free (10ms CPU cap, forcing a temporary drop to 40k) but has since moved to
-  Workers Paid, so the full work factor applies. See `services/shared/auth/crypto.ts`.
+  anyone who signs up. Uses **600k** PBKDF2-HMAC-SHA256 iterations — OWASP's current minimum for
+  SHA-256. (This doc previously said 210k, quoting the code's own mislabelled constant; 210k is
+  OWASP's figure for SHA-**512**. Corrected 2026-08-08.) This account was briefly on Workers Free
+  (10ms CPU cap, forcing a temporary drop to 40k) but has since moved to Workers Paid, so the full
+  work factor applies. See `services/shared/auth/crypto.ts`.
 - **Cloudflare Access** (`/auth/access-login`, set up above): sidesteps that problem entirely for
   whichever email(s) you add to the policy, since Cloudflare's own edge does the authentication —
   no password is ever set or checked for an Access-provisioned account.
@@ -80,3 +82,17 @@ Both paths coexist:
 Both produce the exact same kind of app session cookie once established, so every other service
 (secops-api, and any future service wired to `services/shared/auth`) treats them identically —
 nothing downstream needs to know which path was used.
+
+## MFA does not apply to Access accounts
+
+Password accounts can enable TOTP MFA (authenticator app) from Profile Settings → Multi-factor
+auth. An **Access-provisioned account cannot** — `POST /auth/mfa/enroll` returns 409 for it, on
+purpose:
+
+- `/auth/access-login` never checks `mfa_enabled_at`, so enabling MFA would set a flag that does
+  nothing on the only login path that account actually uses; and
+- `POST /auth/mfa/disable` requires the current password to confirm identity, and these accounts
+  have no password — so once enabled it could never be turned off through the API.
+
+This isn't a downgrade: Access already enforces its own second factor via the One-Time-PIN policy
+configured above. See `docs/auth.md` for the full auth model.

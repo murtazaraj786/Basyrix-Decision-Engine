@@ -1,0 +1,147 @@
+# Authentication and authorization
+
+How a caller proves who they are, and what that gets them. Code lives in
+`services/shared/auth/` (`crypto.ts`, `store.ts`, `middleware.ts`, `permissions.ts`), shared by
+every backend Worker; `auth-api` is the only service that *writes* to `AUTH_DB` — everyone else
+verifies against it locally rather than calling out on each request.
+
+## Read this first: backends are on the public internet
+
+No `services/*/wrangler.toml` declares `routes`, and none sets `workers_dev = false`, so every
+backend Worker is published at `<name>.<subdomain>.workers.dev` and is directly reachable by
+anyone. The repo's own config depends on this — `secops/soc-monitor/worker/wrangler.toml` points
+`COUNCIL_API_URL` at `https://council-api.basyrix.workers.dev`.
+
+**Consequence:** whatever the matrix grants the `guest` role is granted to the open internet.
+Do not reason about backend permissions as "defence in depth behind the frontend proxy". (The
+proxy wouldn't help regardless: `frontends/shared/frontend.js` matches `apiRoutes` and returns
+`service.fetch(request)` *before* `requirePageAccess` runs.)
+
+## Three ways to authenticate
+
+| Path | Who | Mechanism |
+|---|---|---|
+| Password login | Anyone with an account | `POST /auth/login` → PBKDF2 verify → session JWT in an `HttpOnly; Secure; SameSite=Lax` cookie on `.basyrix.com`. TOTP MFA if enabled (below). |
+| Cloudflare Access | The platform admin | `GET /auth/access-login` behind an Access app with a One-Time-PIN policy (see `cloudflare-access-setup.md`). Issues the *same* session cookie, so nothing downstream cares which path was used. No password is ever set for these accounts. |
+| API key | Service-to-service | `X-Api-Key` or `Authorization: Bearer`. Hashed at rest; only the plaintext prefix `bxk_` is ever shown, once, at creation. |
+
+Presenting **no** credential resolves to the anonymous `guest` identity with `tenant_id: "guest"`.
+An **invalid** credential is always rejected outright — the guest fallback applies only to the
+absence of a credential, never to a bad one.
+
+### Password hashing
+
+PBKDF2-HMAC-SHA256 at **600,000 iterations** — OWASP's current Password Storage Cheat Sheet
+minimum for SHA-256. (210,000 is OWASP's figure for SHA-**512**; this codebase used it against
+SHA-256 by mistake until 2026-08-08.) The iteration count is stored in the hash string itself
+(`pbkdf2:<iterations>:<salt>:<hash>`), so older hashes keep verifying, and any hash below the
+current target is transparently upgraded on the next successful login (`needsRehash()` +
+`POST /login`) rather than requiring a mass reset.
+
+### MFA (TOTP)
+
+RFC 6238, **SHA-1 / 6 digits / 30-second period** — not a choice, but what Google Authenticator
+hardcodes; it ignores the `algorithm`/`digits`/`period` parameters in the `otpauth://` URI, so
+anything else silently breaks the most common app. HMAC's security here rests on it being a keyed
+PRF, not on SHA-1 collision resistance, so this is a legitimate use of SHA-1.
+
+- `POST /auth/mfa/enroll` → secret + `otpauth://` URL. Stores the secret as *pending*; login is
+  unaffected until confirmed.
+- `POST /auth/mfa/confirm` → verifies a live code, enables MFA, and returns **10 single-use
+  recovery codes shown exactly once** (only their hashes are stored).
+- `POST /auth/mfa/disable` → requires the current **password**, not just a live session, so a
+  hijacked or left-open session can't quietly remove someone's second factor.
+
+With MFA on, `POST /auth/login` returns `{mfa_required: true, mfa_token}` and **no session**.
+`POST /auth/login/mfa` exchanges that token plus a TOTP or recovery code for the real session, and
+shares the same failed-attempt lockout budget as the password step. The `mfa_token` is
+deliberately not a session token — `verifySession()` shape-checks claims so the two can never be
+confused despite sharing a signing secret.
+
+**Cloudflare Access accounts cannot enroll** (409). That login path never checks `mfa_enabled_at`,
+so enabling it would set a flag with no effect — and with no password, `POST /mfa/disable` could
+never turn it back off. Access already provides its own second factor via One-Time PIN.
+
+## Roles and surfaces
+
+Six surfaces — `secops`, `council`, `automation`, `deceng`, `atlas`, `mail` — and two access
+levels, `read` and `write` (`write` implies `read`). The matrix in
+`services/shared/auth/permissions.ts` is the single source of truth:
+
+| Role | secops | council | automation | deceng | atlas | mail |
+|---|---|---|---|---|---|---|
+| `admin` | write | write | write | write | write | write |
+| `customer` | write | write | write | write | write | — |
+| `demo` | read | read | read | read | read | — |
+| `atlas` | read | — | read | read | write | — |
+| `soc` | — | — | — | — | write | — |
+| `guest` | — | — | — | — | read | — |
+
+**An absent cell means no access at all (403) — not "read".** That distinction is load-bearing:
+`atlas` must not reach Council *at all*, which is different from reading it.
+
+- **`guest` is limited to `atlas` on purpose.** `atlas.basyrix.com` is the public ATT&CK/D3FEND
+  reference site and is meant to work without an account; everything else requires signing in.
+  Until 2026-08-09 `guest` held `read` on four more surfaces, which — per the warning at the top —
+  meant LLM system prompts (`GET /reasoners` spreads each reasoner's `system_prompt`) and seeded
+  policy/workflow definitions were world-readable. Customer data was never exposed, because a
+  guest resolves to `tenant_id: "guest"` and every tenant-scoped query returns nothing.
+- **`"pending"` is stored in the roles array**, not only in `status`. It has no matrix entry, so a
+  pending account resolves to no access anywhere. Treat it as reserved.
+- **`admin` is the only cross-tenant role** (`isCrossTenant()`), and the only one never granted by
+  self-service signup — `isAssignableRole()` rejects it by construction. It comes from the
+  first-user bootstrap or a direct D1 edit.
+
+### Tenancy
+
+`tenantFilter(auth)` returns `null` for a cross-tenant operator (meaning "every tenant") or the
+caller's own `tenant_id` otherwise, and store functions take it directly so the scoping decision
+is made once rather than re-derived at each call site.
+
+Rows owned by the platform rather than a customer use the sentinel tenant `"system"` — notably
+feed-sourced threat indicators (URLhaus/ThreatFox and the machine-ingest endpoints), which are
+shared with every tenant, whereas analyst-authored IOCs from `POST /indicators/custom` are
+attributed to their author's tenant and visible only to it.
+
+## Where enforcement actually happens
+
+Enforced in each backend handler, never only in the UI — a hidden button is not access control.
+
+| Service | How |
+|---|---|
+| `secops-api` | Per-route `requireSurfaceAccess(..., "secops", read\|write)` |
+| `council-api`, `automations-api` | Blanket `app.use("*")`; `need` derived from HTTP method |
+| `secops-portal` | Blanket, with an explicit bypass for machine ingest (`/ingest/torq/*`, `/ingest/misp/indicator`) which authenticate by their own ingest API keys |
+| `auth-api` | `authenticate()` plus `requireAdmin` / `requireSettingsManager` / `requireKeyManager` |
+
+Because `need` is derived from the HTTP method, a `GET` is only ever checked as `read` — so a
+create-if-missing handler on a GET would let a read-only role write. `GET /council/chat` and
+`GET /workspaces/main` therefore persist only for callers who can actually write.
+
+`threatops-api`, `dataops-api`, `govops-api`, `aiops-api`, `finops-api` and
+`legacy-monolith-api` have **no enforcement at all**. They are also **not deployed** and not in
+`deploy-workers.yml`'s matrix, so this is a tripwire rather than a live gap — adding one to that
+matrix without wiring `shared/auth` first would expose it. `threatops-api` in particular reads
+`tenant_id` from a caller-supplied query parameter and returns every tenant's rows when it is
+omitted.
+
+## API keys — known limitations
+
+Being addressed in Phase 3 of the auth roadmap; documented here so nobody assumes otherwise:
+
+- A key **inherits its creator's full role set** verbatim. There is no scoping parameter.
+- Keys **never expire**.
+- The `api_keys` table has **no owner column**, so "disable this user and revoke their keys" is
+  not merely unimplemented — it is currently inexpressible.
+- The api-key branch of `authenticate()` does **not** re-read the owning user (the session branch
+  does, so role/status changes take effect immediately there). A demoted or disabled user's
+  existing keys keep working until explicitly revoked.
+- Managing keys (create/list/revoke) requires `admin` or `customer`, so a read-only trial account
+  cannot mint a permanent credential.
+
+## Configuration
+
+`JWT_SIGNING_SECRET` must be set **identically on every backend Worker** that binds `AUTH_DB`, or
+a session signed by one won't verify on another. Set via `wrangler secret put`, never committed.
+`ACCESS_TEAM_DOMAIN` / `ACCESS_AUD` gate `/auth/access-login`, which returns a clear 500 until
+both are filled in.
