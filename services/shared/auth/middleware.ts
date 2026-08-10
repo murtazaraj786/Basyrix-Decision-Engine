@@ -69,6 +69,17 @@ export async function authenticate<E extends AuthEnv = AuthEnv>(c: MinimalContex
   const secret = c.env.JWT_SIGNING_SECRET;
   const cookie = sessionCookie(c);
 
+  // A presented session cookie on a Worker with no signing secret is a *server* misconfiguration,
+  // not an anonymous visitor. This used to fall straight through to the guest identity, which meant
+  // a service missing JWT_SIGNING_SECRET silently treated every logged-in user as anonymous --
+  // invisible for as long as `guest` still had read access, and then a total outage the moment it
+  // didn't. secops-portal, council-api and automations-api all shipped in exactly that state. Fail
+  // loudly instead: 500 names the real problem rather than presenting it as "please sign in", which
+  // sends people to re-authenticate against something that can never accept their session.
+  if (cookie && !secret) {
+    return c.json({ detail: "server is not configured for auth (missing JWT_SIGNING_SECRET)" }, 500);
+  }
+
   if (cookie && secret) {
     const claims = await verifySession(cookie, secret);
     if (!claims) return c.json({ detail: "session expired or invalid" }, 401);
