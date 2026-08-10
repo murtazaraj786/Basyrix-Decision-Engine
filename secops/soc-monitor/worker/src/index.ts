@@ -244,8 +244,13 @@ app.post("/indicators/:id/council-review", async (c) => {
   const indicator = await getIndicator(c.env.SOC_MONITOR_DB, c.req.param("id"), tenantFilter(c.get("auth")));
   if (!indicator) return c.json({ detail: "Indicator not found" }, 404);
 
-  const councilUrl = c.env.COUNCIL_API_URL;
-  if (!councilUrl) return c.json({ detail: "COUNCIL_API_URL is not configured on this Worker" }, 501);
+  // With the service binding present the hostname is never actually dialled -- the binding
+  // dispatches directly -- but a URL is still needed to build a well-formed Request, and it's what
+  // the fallback path uses.
+  const councilUrl = c.env.COUNCIL_API_URL ?? "https://council-api.internal";
+  if (!c.env.COUNCIL_API && !c.env.COUNCIL_API_URL) {
+    return c.json({ detail: "council-api is not reachable: neither the COUNCIL_API service binding nor COUNCIL_API_URL is configured" }, 501);
+  }
 
   const query =
     `Triage this threat indicator for a SecOps analyst. Indicator type: ${indicator.indicator_type}. ` +
@@ -267,13 +272,23 @@ app.post("/indicators/:id/council-review", async (c) => {
     if (value) headers[name] = value;
   }
 
+  const request = new Request(`${councilUrl}/council/deliberate`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ query, gate_policy_ref: body.gate_policy_ref, api_keys: body.api_keys }),
+  });
+
   let response: Response;
   try {
-    response = await fetch(`${councilUrl}/council/deliberate`, {
-      method: "POST",
-      headers,
-      body: JSON.stringify({ query, gate_policy_ref: body.gate_policy_ref, api_keys: body.api_keys }),
-    });
+    // Prefer the service binding: it dispatches to council-api over Cloudflare's internal network
+    // rather than making a public round-trip out to council-api.basyrix.workers.dev and back. That
+    // avoids the DNS + TLS + internet hop entirely, and -- more importantly -- it means this call
+    // keeps working if the backends are ever taken off their public workers.dev hostnames, which
+    // is the direction this platform should move. The URL fetch stays only as a fallback for
+    // environments where the binding isn't configured (e.g. a local dev run).
+    response = c.env.COUNCIL_API
+      ? await c.env.COUNCIL_API.fetch(request)
+      : await fetch(request);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     return c.json({ detail: `council-api unreachable: ${message}` }, 502);

@@ -7,7 +7,11 @@ export interface Env extends AuthEnv {
   TORQ_INGEST_API_KEY?: string;
   /** Auth for the generic indicator-ingest endpoint. Legacy name; MISP-specific work is parked. */
   MISP_INGEST_API_KEY?: string;
-  /** Base URL of services/council-api's deployed Worker -- powers POST /indicators/:id/council-review. */
+  /** Service binding to services/council-api -- powers POST /indicators/:id/council-review over
+   * Cloudflare's internal network instead of a public round-trip. Preferred over COUNCIL_API_URL. */
+  COUNCIL_API?: { fetch(request: Request): Promise<Response> };
+  /** Fallback base URL for the same call, used only when the binding above isn't configured (local
+   * dev, or a deployment that hasn't been re-provisioned). */
   COUNCIL_API_URL?: string;
   /** IP-geolocation provider for GET /indicators/:id/geo (see src/geo.ts). Defaults to the keyless
    * freeipapi.com endpoint; override to swap providers or point at a paid/self-hosted one without

@@ -32,6 +32,13 @@ crons = ["0 */6 * * *"]
 # multi-model deliberation for indicator triage. See that service's README.
 COUNCIL_API_URL = "https://council-api.basyrix.workers.dev"
 
+# Preferred path for the same call: a service binding dispatches to council-api over Cloudflare's
+# internal network, with no public DNS/TLS round-trip out to the workers.dev hostname and back.
+# COUNCIL_API_URL above is kept purely as a fallback for environments without the binding.
+[[services]]
+binding = "COUNCIL_API"
+service = "council-api"
+
 # Secrets (set via `wrangler secret put <NAME>`, not committed here):
 #   JWT_SIGNING_SECRET  — must match auth-api's exactly, or sessions issued by auth-api won't verify here
 #   TORQ_INGEST_API_KEY   — must match services/secops-api's SOC_MONITOR_INGEST_API_KEY exactly while the legacy bridge env remains in use

@@ -1,0 +1,105 @@
+name: Add app hostname
+
+# Creates the DNS record (and Worker route) for one frontend hostname.
+#
+# This replaces the old setup-hostnames.yml, which was removed in 12ffe89 for being destructive:
+# it deleted every existing A/AAAA/CNAME for a host before recreating it, and it looped over every
+# app on each run, so one mistake could take down all of them. This workflow is deliberately the
+# opposite:
+#
+#   * it touches exactly ONE hostname, named explicitly at dispatch time -- no matrix, no loop;
+#   * it NEVER deletes anything. If a record or route already exists it reports and leaves it be,
+#     so a re-run is a no-op rather than a rewrite;
+#   * it is dry-run by default. You have to pass apply=true to make a change.
+#
+# Why it's needed: adding a frontend Worker means adding it to deploy-frontends.yml AND creating a
+# DNS record for its hostname. The Worker's `routes` entry in wrangler.toml does NOT create DNS --
+# without a proxied record the hostname simply doesn't resolve, and the route never matches. That
+# is exactly how mail.basyrix.com shipped deployed-but-unreachable.
+
+on:
+  workflow_dispatch:
+    inputs:
+      hostname:
+        description: 'Full hostname, e.g. mail.basyrix.com'
+        required: true
+        type: string
+      worker:
+        description: 'Worker name to route it to, e.g. mail'
+        required: true
+        type: string
+      apply:
+        description: 'Set true to actually create. Left false, this only reports what it would do.'
+        required: true
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  add-hostname:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Create DNS record and Worker route (additive only)
+        env:
+          CF_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          ZONE_NAME: basyrix.com
+          HOSTNAME: ${{ inputs.hostname }}
+          WORKER: ${{ inputs.worker }}
+          APPLY: ${{ inputs.apply }}
+        run: |
+          set -euo pipefail
+          api="https://api.cloudflare.com/client/v4"
+          auth=(-H "Authorization: Bearer ${CF_API_TOKEN}" -H "Content-Type: application/json")
+
+          case "$HOSTNAME" in
+            *".${ZONE_NAME}") ;;
+            *) echo "::error::${HOSTNAME} is not inside ${ZONE_NAME}"; exit 1 ;;
+          esac
+
+          zone_id=$(curl -fsS "${api}/zones?name=${ZONE_NAME}" "${auth[@]}" | jq -r '.result[0].id // empty')
+          if [ -z "$zone_id" ]; then
+            echo "::error::Could not resolve zone ${ZONE_NAME}. The API token needs Zone:Read on it."
+            exit 1
+          fi
+          echo "Zone ${ZONE_NAME} -> ${zone_id}"
+
+          existing=$(curl -fsS "${api}/zones/${zone_id}/dns_records?name=${HOSTNAME}" "${auth[@]}" | jq -r '.result[]? | "\(.type) \(.content) proxied=\(.proxied)"')
+          if [ -n "$existing" ]; then
+            echo "DNS record already exists for ${HOSTNAME}:"
+            echo "$existing"
+            echo "Leaving it untouched -- this workflow never deletes or rewrites records."
+          else
+            echo "No DNS record for ${HOSTNAME}."
+            # A proxied CNAME to the zone apex is the shape the other app hostnames use: the record
+            # exists only so the name resolves to Cloudflare's edge, where the Worker route matches.
+            payload=$(jq -nc --arg name "$HOSTNAME" --arg content "$ZONE_NAME" \
+              '{type:"CNAME", name:$name, content:$content, ttl:1, proxied:true}')
+            if [ "$APPLY" != "true" ]; then
+              echo "DRY RUN -- would POST: ${payload}"
+            else
+              curl -fsS -X POST "${api}/zones/${zone_id}/dns_records" "${auth[@]}" --data "$payload" | jq -r '"Created DNS: \(.result.type) \(.result.name) -> \(.result.content)"'
+            fi
+          fi
+
+          pattern="${HOSTNAME}/*"
+          route_id=$(curl -fsS "${api}/zones/${zone_id}/workers/routes" "${auth[@]}" | jq -r --arg p "$pattern" '.result[]? | select(.pattern == $p) | .id')
+          if [ -n "$route_id" ]; then
+            echo "Worker route ${pattern} already exists (${route_id}) -- leaving it untouched."
+          else
+            payload=$(jq -nc --arg pattern "$pattern" --arg script "$WORKER" '{pattern:$pattern, script:$script}')
+            if [ "$APPLY" != "true" ]; then
+              echo "DRY RUN -- would POST route: ${payload}"
+            else
+              curl -fsS -X POST "${api}/zones/${zone_id}/workers/routes" "${auth[@]}" --data "$payload" | jq -r '"Created route: \(.result.pattern)"'
+            fi
+          fi
+
+          echo
+          if [ "$APPLY" != "true" ]; then
+            echo "Dry run complete. Re-run with apply=true to make these changes."
+          else
+            echo "Done. DNS can take a minute to propagate; verify with:"
+            echo "  curl -s -o /dev/null -w '%{http_code}' https://${HOSTNAME}/"
+          fi

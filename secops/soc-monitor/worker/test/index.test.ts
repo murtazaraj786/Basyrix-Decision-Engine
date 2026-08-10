@@ -267,6 +267,39 @@ describe("POST /indicators/:id/council-review", () => {
     expect(res.status).toBe(501);
   });
 
+  // The binding dispatches over Cloudflare's internal network; the URL fetch is only a fallback.
+  // If this ever regressed to the public path it would still "work", just slower and dependent on
+  // council-api staying publicly reachable -- so assert the binding is genuinely preferred.
+  it("uses the COUNCIL_API service binding in preference to a public fetch", async () => {
+    const db = new FakeD1();
+    const bindingCalls: Request[] = [];
+    const env = await TEST_ENV(db, {
+      COUNCIL_API_URL: "https://council.example.test",
+      COUNCIL_API: {
+        fetch: async (request: Request) => {
+          bindingCalls.push(request);
+          return new Response(
+            JSON.stringify({ id: "sess-bound", synthesis: { answer: "isolate the host" }, consensus_score: 0.9, verification_score: 0.9 }),
+            { status: 200, headers: { "content-type": "application/json" } }
+          );
+        },
+      },
+    } as Partial<Env>);
+    await app.request("/ingest/misp/indicator", { method: "POST", headers: { "content-type": "application/json", "x-api-key": "secret-misp" }, body: JSON.stringify(indicator) }, env);
+
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = vi.fn();
+    try {
+      const res = await app.request(`/indicators/${indicator.id}/council-review`, { method: "POST", headers: JSON_AUTH, body: "{}" }, env);
+      expect(res.status).toBe(200);
+      expect(bindingCalls).toHaveLength(1);
+      expect(bindingCalls[0].url).toBe("https://council.example.test/council/deliberate");
+      expect(globalThis.fetch).not.toHaveBeenCalled(); // never went out to the public internet
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
   it("calls council-api, persists the review, and lists it back", async () => {
     const db = new FakeD1();
     const env = await TEST_ENV(db, { COUNCIL_API_URL: "https://council.example.test" });
@@ -291,13 +324,12 @@ describe("POST /indicators/:id/council-review", () => {
       expect(review.indicator_id).toBe(indicator.id);
       expect(review.synthesis).toMatch(/isolate/i);
       expect(review.consensus_score).toBe(0.82);
-      expect(globalThis.fetch).toHaveBeenCalledWith(
-        "https://council.example.test/council/deliberate",
-        expect.objectContaining({
-          method: "POST",
-          headers: expect.objectContaining({ "x-api-key": CUSTOMER_KEY }),
-        })
-      );
+      // Now called with a single Request rather than (url, init) -- the same object the service
+      // binding takes, so both paths dispatch identically.
+      const sent = (globalThis.fetch as unknown as { mock: { calls: [Request][] } }).mock.calls[0][0];
+      expect(sent.url).toBe("https://council.example.test/council/deliberate");
+      expect(sent.method).toBe("POST");
+      expect(sent.headers.get("x-api-key")).toBe(CUSTOMER_KEY);
     } finally {
       globalThis.fetch = originalFetch;
     }
