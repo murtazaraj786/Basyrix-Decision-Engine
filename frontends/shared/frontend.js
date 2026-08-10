@@ -407,7 +407,11 @@ textarea{min-height:136px;resize:vertical}.btn{border:0;background:var(--cyan);c
       var code = document.getElementById("mfaConfirmCode").value.trim();
       var res = await api("/mfa/confirm", { method: "POST", body: JSON.stringify({ code: code }) });
       state.mfaEnabled = true;
-      document.getElementById("mfaRecoveryCodes").textContent = (res.recovery_codes || []).join("\n");
+      // The doubled backslash below is required. This whole page is a JS template literal, so a
+      // single backslash is consumed when the literal is evaluated and emits a REAL newline inside
+      // the string -- an unterminated string literal, which is a syntax error that takes the entire
+      // settings page script down with it: no profile, no MFA, no logout, nothing.
+      document.getElementById("mfaRecoveryCodes").textContent = (res.recovery_codes || []).join("\\n");
       state.mfaStep = "recovery";
       renderMfa();
     } catch (error) {
