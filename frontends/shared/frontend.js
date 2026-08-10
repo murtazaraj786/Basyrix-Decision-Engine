@@ -493,11 +493,31 @@ async function resolveIdentity(request, env) {
   url.pathname = "/auth/me";
   url.search = "";
   const response = await env.AUTH_API.fetch(new Request(url.toString(), { method: "GET", headers: request.headers }));
+
+  // A rejected *credential* is not a server error: the cookie is stale, revoked, or was signed
+  // with a secret that has since been rotated. Treating it as an error dumped raw JSON
+  // ("could not resolve auth identity") in place of the app, and -- because the dead cookie was
+  // still sitting in the browser -- every subsequent page did the same. Rotating
+  // JWT_SIGNING_SECRET invalidated every live session at once and turned that into a total UI
+  // outage. Resolve it to the signed-out identity instead and let the normal login flow take
+  // over, flagging it so the caller can bin the cookie on the way past.
+  if (response.status === 401 || response.status === 403) {
+    return { auth: { tenant_id: "guest", roles: ["guest"], subject: "guest", kind: "guest" }, staleCredential: true };
+  }
   if (!response.ok) {
     return { error: Response.json({ detail: "could not resolve auth identity" }, { status: response.status }) };
   }
 
   return { auth: await response.json() };
+}
+
+/** Expires the session cookie. Without this a stale cookie survives the redirect and the user
+ * bounces off the login wall again on the very next request. Must mirror the Domain/Path the
+ * cookie was set with (services/auth-api's setSessionCookie) or the browser keeps the old one. */
+function clearStaleSessionCookie(response) {
+  const headers = new Headers(response.headers);
+  headers.append("Set-Cookie", "session=; Domain=.basyrix.com; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0");
+  return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
 }
 
 function accessDeniedRedirect(request, auth, surface) {
@@ -513,12 +533,13 @@ function accessDeniedRedirect(request, auth, surface) {
 async function requirePageAccess(request, env, config) {
   if (!config.requiredSurface) return null;
 
-  const { auth, error } = await resolveIdentity(request, env);
+  const { auth, error, staleCredential } = await resolveIdentity(request, env);
   if (error) return error;
 
   const roles = Array.isArray(auth?.roles) ? auth.roles : [];
   if (canAccess(roles, config.requiredSurface, "read")) return null;
-  return accessDeniedRedirect(request, auth, config.requiredSurface);
+  const denied = accessDeniedRedirect(request, auth, config.requiredSurface);
+  return staleCredential ? clearStaleSessionCookie(denied) : denied;
 }
 
 export function createFrontendWorker(config) {
@@ -532,9 +553,12 @@ export function createFrontendWorker(config) {
       const { pathname } = url;
 
       if (pathname === "/settings" || pathname === "/settings.html" || pathname === "/profile" || pathname === "/profile.html") {
-        const { auth, error } = await resolveIdentity(request, env);
+        const { auth, error, staleCredential } = await resolveIdentity(request, env);
         if (error) return error;
-        if (auth?.kind !== "session") return accessDeniedRedirect(request, auth, "profile");
+        if (auth?.kind !== "session") {
+          const denied = accessDeniedRedirect(request, auth, "profile");
+          return staleCredential ? clearStaleSessionCookie(denied) : denied;
+        }
         return settingsPageResponse();
       }
 
