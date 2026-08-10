@@ -64,6 +64,13 @@ attachments now parsed and stored (`services/auth-api/src/inbox.ts`, `postal-mim
 metadata. Read it at **mail.basyrix.com** (admin-only, see [[basyrix-naming-convention]] /
 `frontends/mail/`) rather than calling the API directly.
 
+> **Reachability note (2026-08-10).** `mail.basyrix.com` was deployed but **NXDOMAIN** from
+> 2026-08-08 until 2026-08-10: `wrangler deploy` creates the *Worker route* from `wrangler.toml`,
+> but it does **not** create a DNS record, and a route only matches once the hostname already
+> resolves to Cloudflare. Fixed by creating a proxied `CNAME mail.basyrix.com -> basyrix.com`.
+> Use `.github/workflows/add-app-hostname.yml` when adding any future subdomain, and always load
+> the hostname over HTTPS afterwards — a green deploy says nothing about reachability.
+
 ## 3. Admin webmail (mail.basyrix.com) -- one more one-time dashboard step
 
 Independent of the Email Sending/Routing onboarding above.
