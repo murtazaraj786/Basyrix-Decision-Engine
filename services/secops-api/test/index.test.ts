@@ -5,7 +5,7 @@ import { FakeAuthD1 } from "./fake-auth-d1";
 import { createApiKey, hashApiKey } from "../../shared/auth";
 import type { Env } from "../src/env";
 
-const SECRET = "test-signing-secret";
+const SECRET = "test-signing-secret-at-least-32-chars-long";
 const WRITER_KEY = "tenant-a-key";
 const READER_KEY = "tenant-b-key";
 

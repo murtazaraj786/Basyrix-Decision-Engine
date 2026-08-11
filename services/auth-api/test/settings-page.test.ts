@@ -22,7 +22,9 @@ const here = dirname(fileURLToPath(import.meta.url));
 const frontendSource = readFileSync(resolve(here, "../../../frontends/shared/frontend.js"), "utf8");
 
 function renderSettingsHtml(): string {
-  const match = frontendSource.match(/const html = (`[\s\S]*?`);\n {2}return new Response/);
+  // \r?\n, not \n: git's autocrlf rewrites this file's line endings on checkout under Windows, and
+  // an anchor that assumes LF turns a green suite red purely from switching branches.
+  const match = frontendSource.match(/const html = (`[\s\S]*?`);\r?\n {2}return new Response/);
   if (!match) throw new Error("could not locate the settings page template literal in frontend.js");
   // eslint-disable-next-line no-eval -- evaluating the literal is the point: it reproduces exactly
   // what the Worker sends, escape processing and all.

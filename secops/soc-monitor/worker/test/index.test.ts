@@ -24,7 +24,7 @@ async function seedOtherTenantAuthDb(): Promise<D1Database> {
 }
 
 const TEST_ENV = async (db: FakeD1, overrides: Partial<Env> = {}): Promise<Env> =>
-  ({ SOC_MONITOR_DB: db as unknown as D1Database, TORQ_INGEST_API_KEY: "secret-torq", MISP_INGEST_API_KEY: "secret-misp", AUTH_DB: await seedAuthDb(), JWT_SIGNING_SECRET: "test-signing-secret", ...overrides }) as Env;
+  ({ SOC_MONITOR_DB: db as unknown as D1Database, TORQ_INGEST_API_KEY: "secret-torq", MISP_INGEST_API_KEY: "secret-misp", AUTH_DB: await seedAuthDb(), JWT_SIGNING_SECRET: "test-signing-secret-at-least-32-chars-long", ...overrides }) as Env;
 
 describe("GET /health", () => {
   it("reports ok", async () => {

@@ -27,7 +27,7 @@ describe("hashPassword / verifyPassword", () => {
   // silent constant bump.
   it("bakes the deployment's supported iteration count into new hashes", async () => {
     const stored = await hashPassword("correct horse battery staple");
-    expect(stored.split(":")[1]).toBe("40000");
+    expect(stored.split(":")[1]).toBe("75000");
   });
 
   it("salts every hash independently -- the same password never produces the same stored value twice", async () => {
@@ -147,8 +147,27 @@ describe("generateRecoveryCodes", () => {
   });
 });
 
+describe("signing secret strength", () => {
+  // HS256's security is exactly this secret's entropy. HMAC-SHA256 isn't broken by Shor, so the
+  // relevant quantum attack is Grover's, which halves the search space -- a 256-bit secret keeps a
+  // 128-bit post-quantum margin, and a short one silently doesn't. The supported generator
+  // (.github/workflows/set-jwt-secret.yml) emits `openssl rand -base64 32`: 44 characters.
+  it("refuses to sign or verify with a secret below the minimum", async () => {
+    const { signSession, MIN_SIGNING_SECRET_LENGTH } = await import("../../shared/auth");
+    expect(MIN_SIGNING_SECRET_LENGTH).toBe(32);
+    await expect(signSession({ sub: "u", tenant_id: "t", roles: [], sid: "s", exp: 1 }, "too-short")).rejects.toThrow(/at least 32 characters/);
+  });
+
+  it("accepts what the rotation workflow actually produces", async () => {
+    const { signSession } = await import("../../shared/auth");
+    const generated = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64");
+    expect(generated.length).toBeGreaterThanOrEqual(32);
+    await expect(signSession({ sub: "u", tenant_id: "t", roles: [], sid: "s", exp: 1 }, generated)).resolves.toBeTypeOf("string");
+  });
+});
+
 describe("MFA challenge tokens", () => {
-  const SECRET = "test-signing-secret";
+  const SECRET = "test-signing-secret-at-least-32-chars-long";
 
   it("round-trips: signs a challenge for a user, verifies back to that same user id", async () => {
     const token = await signMfaChallenge("user-123", SECRET);
@@ -158,7 +177,7 @@ describe("MFA challenge tokens", () => {
 
   it("rejects a token signed with a different secret", async () => {
     const token = await signMfaChallenge("user-123", SECRET);
-    expect(await verifyMfaChallenge(token, "wrong-secret")).toBeNull();
+    expect(await verifyMfaChallenge(token, "a-different-secret-also-at-least-32-chars")).toBeNull();
   });
 
   it("is never accepted by verifySession, even though both are HMAC'd with the same secret", async () => {

@@ -61,15 +61,34 @@ There is no idle timeout and no "log out everywhere" control yet.
 
 ### Password hashing
 
-PBKDF2-HMAC-SHA256 at **40,000 iterations**. The iteration count is stored in the hash string
+PBKDF2-HMAC-SHA256 at **75,000 iterations**. The iteration count is stored in the hash string
 itself (`pbkdf2:<iterations>:<salt>:<hash>`), so older hashes keep verifying, and any hash below
 the current target is transparently upgraded on the next successful login (`needsRehash()` +
-`POST /login`) rather than requiring a mass reset.
+`POST /login`) rather than requiring a mass reset. `needsRehash()` is one-directional: a hash
+minted at a *higher* count than today's target is stronger and must never be downgraded.
 
-**40,000 is well below OWASP's 600,000 recommendation for this algorithm, and that is a hosting
-constraint, not a preference.** The Workers CPU budget is what caps it: 600,000 iterations was set
-on 2026-08-08 from a Node benchmark plus an assumption that the account was on Workers Paid, and it
-took down signup completely for three days —
+**75,000 is well below OWASP's 600,000 recommendation for this algorithm, and that is a hosting
+constraint, not a preference.** The Workers CPU budget is what caps it, and the ceiling has been
+measured directly against production rather than estimated. Because `verifyPassword()` uses the
+count baked into each stored hash, seeding accounts with hashes at known counts and logging in
+turns each into a probe of the real budget:
+
+| Iterations | Result |
+|---|---|
+| 40,000 – 100,000 | login completes |
+| 110,000 and above | 500, every time, reproducibly |
+
+That boundary is the Workers **Free** plan's 10ms-per-request CPU limit. 75,000 sits ~32% below the
+first observed failure; the margin is deliberate, because CPU time varies with colo and load and an
+intermittent 500 on *login* locks people out — a far worse failure than the ~1.2× cracking
+resistance given up by not running at 90,000.
+
+**To reach 600,000, upgrade the Workers plan.** 600k needs roughly six times the Free plan's entire
+per-request budget, so no code tuning gets there. Re-run the probe above after any plan change.
+
+This limit was found the hard way. 600,000 was set on 2026-08-08 from a Node benchmark plus an
+assumption that the account was already on Workers Paid, and it took down signup completely for
+three days —
 
 - `POST /signup` 500'd on every attempt, and because the tenant is written before the user it also
   stranded an empty workspace each time (14 accumulated);
@@ -84,6 +103,44 @@ passes locally and still dies in production. To raise it, confirm the account's 
 CPU limit, deploy the higher value, then verify both that a real signup succeeds and that a login
 upgrades a stored hash past 40,000. 210,000 (set 2026-07-26) was never exercised in production and
 is an untested value, not a known-safe one.
+
+### Post-quantum posture ("Q-day")
+
+**Iteration count and quantum resistance are orthogonal, and it is easy to conflate them.** Raising
+PBKDF2 iterations defends against *classical* GPU/ASIC cracking of a leaked hash database. It has
+essentially nothing to do with Q-day.
+
+Everything this platform relies on for its own credentials is symmetric or hash-based, and none of
+it is broken by Shor's algorithm — the attack that breaks RSA and elliptic-curve cryptography. The
+applicable quantum attack is Grover's, a quadratic speedup on brute-force search, which halves the
+effective security level:
+
+| Primitive | Used for | Post-quantum standing |
+|---|---|---|
+| PBKDF2-HMAC-SHA256, 256-bit output | password hashing | 128-bit margin under Grover — fine |
+| HMAC-SHA256 (HS256) | session + MFA-challenge JWTs | 128-bit margin **provided the secret is ≥256 bits** |
+| SHA-256 | API-key and recovery-code hashing | 128-bit margin under Grover — fine |
+| TOTP (HMAC-SHA1) | MFA codes | not a confidentiality primitive; 6 digits for 30s is the real bound |
+
+So the one place a quantum adversary changes anything is **secret length**, which is why
+`hmacKey()` refuses a `JWT_SIGNING_SECRET` shorter than `MIN_SIGNING_SECRET_LENGTH` (32 chars). The
+supported generator — `.github/workflows/set-jwt-secret.yml` — emits `openssl rand -base64 32`,
+i.e. 32 random bytes / 44 characters, which clears it. The guard exists to catch a hand-set
+placeholder, which would otherwise weaken every session token on the platform with no symptom.
+
+Two genuine Q-day exposures are **not** in this codebase and can't be fixed here:
+
+- **TLS key exchange** is the real harvest-now-decrypt-later risk. That is Cloudflare's edge, and
+  Cloudflare already offers hybrid post-quantum key agreement; it is a zone setting, not our code.
+- **Cloudflare Access tokens** are RS256 — classically Shor-vulnerable — but they are Cloudflare's
+  tokens, short-lived, and verified against their JWKS. Out of our hands.
+
+The honest summary: the password KDF's weakness here is **classical, not quantum**, and the fix for
+it is the Workers plan, not a different algorithm. Memory-hard KDFs (Argon2id, scrypt) do not help
+under a 10ms CPU budget — they consume the same budget, and a WASM build would be slower than
+native WebCrypto PBKDF2 for equivalent work. The durable answer to offline cracking is to stop
+relying on password entropy at all: MFA (already built) blunts it today, and WebAuthn/passkeys
+would remove the crackable secret entirely.
 
 ### MFA (TOTP)
 

@@ -16,7 +16,7 @@ async function hashAtIterations(password: string, iterations: number): Promise<s
   return `pbkdf2:${iterations}:${toHex(salt)}:${toHex(bits)}`;
 }
 
-const SECRET = "test-signing-secret";
+const SECRET = "test-signing-secret-at-least-32-chars-long";
 const TEST_ENV = (db: FakeD1, overrides: Partial<Env> = {}): Env =>
   ({
     AUTH_DB: db as unknown as D1Database,
@@ -286,7 +286,7 @@ describe("POST /login", () => {
 
     const updated = db.users.find((u) => u.email === "legacy@example.com")!;
     expect(updated.password_hash).not.toBe(legacyHash);
-    expect(updated.password_hash.split(":")[1]).toBe("40000");
+    expect(updated.password_hash.split(":")[1]).toBe("75000");
     // The upgrade must not itself change what password logs the account in.
     expect(await verifyPassword("correct horse battery", updated.password_hash)).toBe(true);
   });

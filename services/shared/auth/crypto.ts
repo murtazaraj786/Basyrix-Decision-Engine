@@ -21,22 +21,33 @@
  *     one place that *would* have surfaced the fault swallowed it instead. The tell was that after
  *     three days of logins, zero accounts had been upgraded past 40k.
  *
- * So: 40,000 is the only value this deployment is known to sustain -- every stored hash uses it and
- * verifies successfully on every login. 210,000 was set on 2026-07-26 but never actually exercised
- * (no signup happened between then and the change to 600k, and no rehash ever completed), so it is
- * an untested value, not a safe one. Do not raise this on the basis of a local benchmark: local
- * `wrangler dev` does not enforce the CPU limit, so 600k "passes" there and still dies in
- * production.
+ * The ceiling was then measured directly against production rather than guessed. verifyPassword()
+ * uses the iteration count baked into each stored hash, so seeding accounts with hashes at known
+ * counts and logging in turns each one into a probe of the real CPU budget:
  *
- * To raise it: confirm the account's Workers plan and its CPU limit, deploy the higher value, then
- * verify a real signup succeeds *and* that a login upgrades a stored hash past 40k. Until both are
- * observed, this stays where it is. The weakness is real and accepted: under a 10ms CPU budget no
- * password KDF can be made strong, which is a property of the hosting plan, not of this code.
+ *     40k .. 100k   login completes
+ *     110k and up   500, every time, reproducibly
+ *
+ * That boundary is the Workers **Free** plan's 10ms-per-request CPU limit. The claim that the
+ * account had moved to Workers Paid (30s) was simply not true of the deployment.
+ *
+ * 75,000 therefore sits ~32% below the first observed failure. The margin is deliberate: CPU time
+ * varies with colo and load, and an intermittent 500 on *login* locks people out of their
+ * accounts, which is a far worse failure than the ~1.2x cracking resistance given up by not
+ * running at 90k.
+ *
+ * **To reach OWASP's 600,000, upgrade the Workers plan.** That is the whole fix -- 600k needs
+ * roughly six times the Free plan's entire per-request budget, so no amount of code tuning gets
+ * there. Under a 10ms budget no password KDF can be made strong; this is a property of the hosting
+ * plan, not of this code, and the gap is real and accepted rather than papered over.
+ *
+ * Never raise this from a local benchmark: `wrangler dev` does not enforce the CPU limit, so 600k
+ * "passes" locally and still dies in production. Re-run the probe above after any plan change.
  *
  * Existing hashes are unaffected by changes here either way -- the iteration count lives in the
  * hash string ("pbkdf2:<iterations>:<salt>:<hash>") and verifyPassword() reads it from there.
  */
-const PBKDF2_ITERATIONS = 40_000;
+const PBKDF2_ITERATIONS = 75_000;
 
 function toHex(bytes: ArrayBuffer | Uint8Array): string {
   return [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -232,7 +243,24 @@ export interface SessionClaims {
   exp: number; // unix seconds
 }
 
+/**
+ * HS256's security is exactly the entropy of this secret, and that is also where the *only*
+ * quantum-relevant choice in this file sits. HMAC-SHA256 is not broken by Shor's algorithm the way
+ * RSA/ECC signatures are; the applicable attack is Grover's, which halves the effective search
+ * space. A 256-bit secret therefore still carries a 128-bit post-quantum margin -- which is the
+ * bar, and which a shorter secret silently fails to meet.
+ *
+ * 32 characters is the floor rather than the target: `.github/workflows/set-jwt-secret.yml`
+ * generates `openssl rand -base64 32` -- 32 random *bytes*, 44 base64 characters -- so anything
+ * produced the supported way clears this comfortably. The check exists to catch a hand-set
+ * placeholder, which would otherwise weaken every session token in the platform with no symptom.
+ */
+export const MIN_SIGNING_SECRET_LENGTH = 32;
+
 async function hmacKey(secret: string): Promise<CryptoKey> {
+  if (secret.length < MIN_SIGNING_SECRET_LENGTH) {
+    throw new Error(`JWT_SIGNING_SECRET must be at least ${MIN_SIGNING_SECRET_LENGTH} characters (use: openssl rand -base64 32)`);
+  }
   return crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign", "verify"]);
 }
 
