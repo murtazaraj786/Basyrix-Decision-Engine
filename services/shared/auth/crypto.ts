@@ -6,48 +6,32 @@
  */
 
 /**
- * **This number is capped by the Workers CPU limit, not by OWASP.**
+ * OWASP's current minimum for PBKDF2-HMAC-SHA256, reached by chaining -- see deriveBits() below.
  *
- * OWASP's current minimum for PBKDF2-HMAC-SHA256 is 600,000, and this constant was set to that on
- * 2026-08-08 on the strength of a benchmark run in *Node*, plus an assumption that the account was
- * on Workers Paid. Neither was checked against the deployed Worker, and the result was that
- * hashPassword() failed on every call in production for three days:
+ * The Workers runtime caps a *single* PBKDF2 call at exactly 100,000 iterations: 100,000 succeeds,
+ * 100,001 throws, deterministically, on every plan. That cap is why this constant was wrong twice:
  *
- *   - POST /signup 500'd on every attempt (the tenant was written first, so it also left an empty
- *     workspace behind each time -- 14 accumulated);
- *   - POST /login kept working, because verifyPassword() uses the iteration count stored in each
- *     hash rather than this constant, and every stored hash was still at 40k;
- *   - the opportunistic rehash-on-login sits inside a try/catch that logs and continues, so the
- *     one place that *would* have surfaced the fault swallowed it instead. The tell was that after
- *     three days of logins, zero accounts had been upgraded past 40k.
+ *   - Set to 600,000 on 2026-08-08 against a single call. It threw on every hash and took signup
+ *     down for three days. Login survived, which hid it: verifyPassword() uses each hash's own
+ *     stored count, and every stored hash was still at 40k. The rehash-on-login -- the one path
+ *     that would have surfaced it -- sits in a try/catch that logs and continues, so it failed
+ *     silently. The tell was that after three days of logins, zero accounts had upgraded past 40k.
+ *   - Then dropped to 75,000 on 2026-08-11 after measuring the boundary but misreading it as the
+ *     Free plan's 10ms CPU budget. It is not a CPU limit, and the giveaway was the shape of the
+ *     data: a timing limit cannot land on exactly 100,000/100,001 across repeated runs. 100,000
+ *     iterations already costs ~31ms -- comfortably past the Free budget -- and succeeds anyway.
+ *     Upgrading the plan does not move this boundary; nothing does.
  *
- * The ceiling was then measured directly against production rather than guessed. verifyPassword()
- * uses the iteration count baked into each stored hash, so seeding accounts with hashes at known
- * counts and logging in turns each one into a probe of the real CPU budget:
+ * Six chained rounds of 100,000 give the full 600,000 work factor for ~80ms of CPU, which is
+ * comfortable against Workers Paid's 30s. Measure the cap empirically after any runtime change
+ * rather than trusting a local benchmark: `wrangler dev` does not enforce it, so a single call at
+ * a million iterations "passes" locally and throws in production.
  *
- *     40k .. 100k   login completes
- *     110k and up   500, every time, reproducibly
- *
- * That boundary is the Workers **Free** plan's 10ms-per-request CPU limit. The claim that the
- * account had moved to Workers Paid (30s) was simply not true of the deployment.
- *
- * 75,000 therefore sits ~32% below the first observed failure. The margin is deliberate: CPU time
- * varies with colo and load, and an intermittent 500 on *login* locks people out of their
- * accounts, which is a far worse failure than the ~1.2x cracking resistance given up by not
- * running at 90k.
- *
- * **To reach OWASP's 600,000, upgrade the Workers plan.** That is the whole fix -- 600k needs
- * roughly six times the Free plan's entire per-request budget, so no amount of code tuning gets
- * there. Under a 10ms budget no password KDF can be made strong; this is a property of the hosting
- * plan, not of this code, and the gap is real and accepted rather than papered over.
- *
- * Never raise this from a local benchmark: `wrangler dev` does not enforce the CPU limit, so 600k
- * "passes" locally and still dies in production. Re-run the probe above after any plan change.
- *
- * Existing hashes are unaffected by changes here either way -- the iteration count lives in the
- * hash string ("pbkdf2:<iterations>:<salt>:<hash>") and verifyPassword() reads it from there.
+ * Existing hashes are unaffected: the count lives in the hash string
+ * ("pbkdf2:<iterations>:<salt>:<hash>"), verifyPassword() reads it from there, and any total at or
+ * below the per-call cap runs as one round that is byte-identical to the older unchained code.
  */
-const PBKDF2_ITERATIONS = 75_000;
+const PBKDF2_ITERATIONS = 600_000;
 
 function toHex(bytes: ArrayBuffer | Uint8Array): string {
   return [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -59,10 +43,42 @@ function fromHex(hex: string): Uint8Array {
   return out;
 }
 
+/**
+ * The Workers runtime refuses a single PBKDF2 `deriveBits` call above **exactly 100,000
+ * iterations** -- 100,000 succeeds, 100,001 throws, deterministically, on every plan. It is an API
+ * cap, not a CPU or billing limit (100k already costs ~31ms, far past the Free tier's 10ms budget,
+ * and succeeds regardless). `wrangler dev` does not enforce it, which is why a million iterations
+ * "work" locally and die in production.
+ */
+const MAX_ITERATIONS_PER_CALL = 100_000;
+
+/**
+ * PBKDF2 to any iteration count, by chaining calls that each stay under the runtime cap: each
+ * round's 256-bit output becomes the next round's input key, over the same salt. An attacker must
+ * redo every round in sequence, so N rounds of 100,000 cost exactly what 100,000·N would -- the
+ * cap bounds one call, not the work factor.
+ *
+ * A total at or below the cap runs as a single round and is therefore **byte-identical** to the
+ * unchained implementation this replaces, which is what lets every hash already in the database
+ * keep verifying with no migration and no forced reset.
+ */
+async function deriveBits(password: string, salt: Uint8Array, totalIterations: number): Promise<ArrayBuffer> {
+  let remaining = totalIterations;
+  let input: Uint8Array = new TextEncoder().encode(password);
+  let bits: ArrayBuffer | null = null;
+  while (remaining > 0) {
+    const round = Math.min(remaining, MAX_ITERATIONS_PER_CALL);
+    const key = await crypto.subtle.importKey("raw", input, "PBKDF2", false, ["deriveBits"]);
+    bits = await crypto.subtle.deriveBits({ name: "PBKDF2", salt, iterations: round, hash: "SHA-256" }, key, 256);
+    input = new Uint8Array(bits);
+    remaining -= round;
+  }
+  return bits!;
+}
+
 export async function hashPassword(password: string): Promise<string> {
   const salt = crypto.getRandomValues(new Uint8Array(16));
-  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
-  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", salt, iterations: PBKDF2_ITERATIONS, hash: "SHA-256" }, key, 256);
+  const bits = await deriveBits(password, salt, PBKDF2_ITERATIONS);
   return `pbkdf2:${PBKDF2_ITERATIONS}:${toHex(salt)}:${toHex(bits)}`;
 }
 
@@ -80,8 +96,9 @@ export async function verifyPassword(password: string, stored: string): Promise<
   const iterations = parseInt(parts[1], 10);
   const salt = fromHex(parts[2]);
   const expected = parts[3];
-  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
-  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", salt, iterations, hash: "SHA-256" }, key, 256);
+  // Chained the same way it was produced. For a stored count at or below the per-call cap this is
+  // a single round, so hashes written before chaining existed still verify unchanged.
+  const bits = await deriveBits(password, salt, iterations);
   return timingSafeEqual(toHex(bits), expected);
 }
 

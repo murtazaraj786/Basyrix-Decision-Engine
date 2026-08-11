@@ -14,6 +14,21 @@ import {
   signSession,
 } from "../../shared/auth";
 
+/**
+ * A hash produced by a *single* unchained PBKDF2 call -- i.e. exactly what this codebase wrote
+ * before deriveBits() started chaining. Deliberately not built on hashPassword(), because the
+ * whole point is to reproduce the older format independently and prove it still verifies.
+ */
+async function hashAtIterations(password: string, iterations: number, saltHex?: string): Promise<string> {
+  const salt = saltHex
+    ? new Uint8Array((saltHex.match(/../g) ?? []).map((b) => parseInt(b, 16)))
+    : crypto.getRandomValues(new Uint8Array(16));
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", salt, iterations, hash: "SHA-256" }, key, 256);
+  const toHex = (b: ArrayBuffer | Uint8Array) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
+  return `pbkdf2:${iterations}:${toHex(salt)}:${toHex(bits)}`;
+}
+
 describe("hashPassword / verifyPassword", () => {
   it("round-trips: the same password verifies, a different one doesn't", async () => {
     const stored = await hashPassword("correct horse battery staple");
@@ -21,13 +36,32 @@ describe("hashPassword / verifyPassword", () => {
     expect(await verifyPassword("wrong password", stored)).toBe(false);
   });
 
-  // Pinned deliberately, and low deliberately: this number is capped by the Workers CPU budget,
-  // not by OWASP (see the comment on PBKDF2_ITERATIONS). Raising it broke signup in production for
-  // three days on 2026-08-08, so a change here should be a conscious edit to this test, not a
-  // silent constant bump.
-  it("bakes the deployment's supported iteration count into new hashes", async () => {
+  // Pinned deliberately. 600,000 exceeds the Workers runtime's 100,000-per-call PBKDF2 cap, so it
+  // is only reachable by chaining -- setting it against a single call threw on every hash and took
+  // signup down for three days on 2026-08-08. A change here should be a conscious edit to this
+  // test, not a silent constant bump.
+  it("bakes OWASP's iteration count into new hashes", async () => {
     const stored = await hashPassword("correct horse battery staple");
-    expect(stored.split(":")[1]).toBe("75000");
+    expect(stored.split(":")[1]).toBe("600000");
+  });
+
+  // The property that makes chaining safe to deploy: totals at or below the per-call cap run as a
+  // single round, so every hash already in the database still verifies without a migration.
+  it("still verifies hashes written before chaining existed", async () => {
+    const legacy = await hashAtIterations("correct horse battery staple", 40000);
+    expect(legacy.split(":")[1]).toBe("40000");
+    expect(await verifyPassword("correct horse battery staple", legacy)).toBe(true);
+    expect(await verifyPassword("wrong password", legacy)).toBe(false);
+  });
+
+  it("round-trips a chained hash, and chaining actually changes the result", async () => {
+    const chained = await hashPassword("correct horse battery staple");
+    expect(await verifyPassword("correct horse battery staple", chained)).toBe(true);
+    // Same salt, same password, one round vs six: the extra rounds must materially change the
+    // output, otherwise the work factor isn't real.
+    const salt = chained.split(":")[2];
+    const oneRound = await hashAtIterations("correct horse battery staple", 100000, salt);
+    expect(oneRound.split(":")[3]).not.toBe(chained.split(":")[3]);
   });
 
   it("salts every hash independently -- the same password never produces the same stored value twice", async () => {
@@ -46,12 +80,15 @@ describe("needsRehash", () => {
     expect(needsRehash("pbkdf2:1000:aabbcc:deadbeef")).toBe(true);
   });
 
-  // The comparison is one-directional on purpose. A hash minted while the target was briefly
-  // higher (210k, or the 600k that could never actually be produced in production) is *stronger*
-  // than today's, and rehashing it would quietly weaken the account.
+  it("is true for the 40k and 210k values this codebase used previously", () => {
+    expect(needsRehash("pbkdf2:40000:aabbcc:deadbeef")).toBe(true);
+    expect(needsRehash("pbkdf2:210000:aabbcc:deadbeef")).toBe(true);
+  });
+
+  // One-directional on purpose: a hash minted at a higher count than today's target is *stronger*,
+  // and "upgrading" it would quietly weaken the account.
   it("is false for a hash stronger than the current target -- never downgrade", () => {
-    expect(needsRehash("pbkdf2:210000:aabbcc:deadbeef")).toBe(false);
-    expect(needsRehash("pbkdf2:600000:aabbcc:deadbeef")).toBe(false);
+    expect(needsRehash("pbkdf2:1000000:aabbcc:deadbeef")).toBe(false);
   });
 
   it("is false for a non-pbkdf2 or malformed value -- not this function's concern, verifyPassword already gated on it", () => {

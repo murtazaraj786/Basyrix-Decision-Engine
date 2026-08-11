@@ -286,7 +286,7 @@ describe("POST /login", () => {
 
     const updated = db.users.find((u) => u.email === "legacy@example.com")!;
     expect(updated.password_hash).not.toBe(legacyHash);
-    expect(updated.password_hash.split(":")[1]).toBe("75000");
+    expect(updated.password_hash.split(":")[1]).toBe("600000");
     // The upgrade must not itself change what password logs the account in.
     expect(await verifyPassword("correct horse battery", updated.password_hash)).toBe(true);
   });

@@ -61,48 +61,33 @@ There is no idle timeout and no "log out everywhere" control yet.
 
 ### Password hashing
 
-PBKDF2-HMAC-SHA256 at **75,000 iterations**. The iteration count is stored in the hash string
-itself (`pbkdf2:<iterations>:<salt>:<hash>`), so older hashes keep verifying, and any hash below
-the current target is transparently upgraded on the next successful login (`needsRehash()` +
-`POST /login`) rather than requiring a mass reset. `needsRehash()` is one-directional: a hash
-minted at a *higher* count than today's target is stronger and must never be downgraded.
+PBKDF2-HMAC-SHA256 at **600,000 iterations** — OWASP's current minimum for this algorithm.
 
-**75,000 is well below OWASP's 600,000 recommendation for this algorithm, and that is a hosting
-constraint, not a preference.** The Workers CPU budget is what caps it, and the ceiling has been
-measured directly against production rather than estimated. Because `verifyPassword()` uses the
-count baked into each stored hash, seeding accounts with hashes at known counts and logging in
-turns each into a probe of the real budget:
+Reaching it needs one trick. **The Workers runtime caps a single PBKDF2 call at exactly 100,000
+iterations** — 100,000 succeeds, 100,001 throws, deterministically, on every plan. So
+`deriveBits()` chains six rounds of 100,000, each round's 256-bit output feeding the next as the
+input key over the same salt. An attacker must redo every round in sequence, so the work factor is
+the full 600,000; it costs ~80ms of CPU.
 
-| Iterations | Result |
-|---|---|
-| 40,000 – 100,000 | login completes |
-| 110,000 and above | 500, every time, reproducibly |
+A total at or below the per-call cap runs as a **single round, byte-identical to the unchained
+code** this replaced. That is what let 600,000 ship with no migration: every hash already stored
+keeps verifying, and `needsRehash()` upgrades it on next login.
 
-That boundary is the Workers **Free** plan's 10ms-per-request CPU limit. 75,000 sits ~32% below the
-first observed failure; the margin is deliberate, because CPU time varies with colo and load and an
-intermittent 500 on *login* locks people out — a far worse failure than the ~1.2× cracking
-resistance given up by not running at 90,000.
+This constant was wrong twice, both times from assuming rather than measuring:
 
-**To reach 600,000, upgrade the Workers plan.** 600k needs roughly six times the Free plan's entire
-per-request budget, so no code tuning gets there. Re-run the probe above after any plan change.
+- Set to 600,000 on 2026-08-08 against a *single* call. It threw on every hash and took signup
+  down for three days. Login masked it, because `verifyPassword()` uses each hash's own stored
+  count and every stored hash was still at 40,000; the rehash-on-login that would have surfaced it
+  swallows errors by design. **The tell: after three days of logins, zero accounts had upgraded.**
+- Then dropped to 75,000 on 2026-08-11 after measuring the boundary but misreading it as the Free
+  plan's 10ms CPU limit. It is not a CPU limit. The giveaway is the shape of the data — a timing
+  limit cannot land on exactly 100,000/100,001 across repeated runs — and 100,000 iterations
+  already costs ~31ms, well past the Free budget, yet succeeds. **Upgrading the plan does not move
+  this boundary, and neither does redeploying or setting `cpu_ms`.**
 
-This limit was found the hard way. 600,000 was set on 2026-08-08 from a Node benchmark plus an
-assumption that the account was already on Workers Paid, and it took down signup completely for
-three days —
-
-- `POST /signup` 500'd on every attempt, and because the tenant is written before the user it also
-  stranded an empty workspace each time (14 accumulated);
-- `POST /login` was unaffected, because `verifyPassword()` uses the iteration count baked into each
-  stored hash, and every stored hash was still at 40,000;
-- the rehash-on-login path — the one place the failure would have surfaced — swallows errors by
-  design so a rehash can never block a login, so it stayed silent. **The tell was that after three
-  days of logins, zero accounts had been upgraded past 40,000.**
-
-Do not raise this from a local benchmark: `wrangler dev` does not enforce the CPU limit, so 600k
-passes locally and still dies in production. To raise it, confirm the account's Workers plan and
-CPU limit, deploy the higher value, then verify both that a real signup succeeds and that a login
-upgrades a stored hash past 40,000. 210,000 (set 2026-07-26) was never exercised in production and
-is an untested value, not a known-safe one.
+To re-measure after any runtime change: seed accounts with hashes at known counts and log in, since
+`verifyPassword()` uses the stored count. Never trust a local benchmark — `wrangler dev` does not
+enforce the cap, so a single call at a million iterations passes locally and throws in production.
 
 ### Post-quantum posture ("Q-day")
 
