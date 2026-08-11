@@ -10,6 +10,7 @@ import {
   generateApiKey,
   hashApiKey,
   createTenant,
+  deleteEmptyTenant,
   createUser,
   countUsers,
   getUserByEmail,
@@ -47,6 +48,8 @@ import {
   verifyMfaChallenge,
   generateTotpSecret,
   totpAuthUrl,
+  qrRows,
+  QrTooLongError,
   verifyTotpCode,
   generateRecoveryCodes,
   setMfaSecret,
@@ -253,6 +256,15 @@ app.post("/signup", async (c) => {
       approved_by: isFirstUser ? "bootstrap" : null,
     });
   } catch (error) {
+    // Signup is two writes -- the tenant, then its first user -- and D1 gives us no transaction we
+    // can hold open across the await between them. Without this rollback a failed user insert
+    // strands a tenant with no members: invisible in every UI (which lists users, not tenants),
+    // impossible to sign into, and accumulating one row per failed attempt. That is exactly what
+    // happened on 2026-08-11, when a signup fault left 14 orphans behind before anyone noticed.
+    //
+    // Best-effort on purpose: if the cleanup itself fails, the caller still gets the real error
+    // rather than having it masked by a secondary failure in the rollback.
+    await deleteEmptyTenant(c.env.AUTH_DB, tenant.id).catch(() => {});
     if (error instanceof AuthStoreError) return c.json({ detail: error.message }, 409);
     throw error;
   }
@@ -585,6 +597,23 @@ function requireMfaEligible(c: Context<{ Bindings: Env }>, user: { password_hash
   return null;
 }
 
+// The otpauth:// URI as a scannable grid, so enrolling doesn't mean hand-typing a 32-character
+// base32 secret into a phone. Returned as a bitmap of "0"/"1" rows rather than rendered SVG: the
+// settings page builds every node it displays (see frontends/shared/frontend.js), and shipping it
+// markup to inject would be the one exception.
+//
+// A QR is a convenience on top of the secret, never a prerequisite -- so if the URI somehow can't
+// be encoded (only reachable via an absurdly long email address, ~230+ characters), enrollment
+// still succeeds and the page falls back to manual entry.
+function otpauthQr(otpauthUrl: string): { size: number; rows: string[] } | null {
+  try {
+    return qrRows(otpauthUrl);
+  } catch (error) {
+    if (error instanceof QrTooLongError) return null;
+    throw error;
+  }
+}
+
 app.post("/mfa/enroll", async (c) => {
   const auth = await authenticate(c);
   if (auth instanceof Response) return auth;
@@ -600,7 +629,8 @@ app.post("/mfa/enroll", async (c) => {
   // valid code -- login behavior is unaffected until POST /mfa/confirm sets mfa_enabled_at.
   const secret = generateTotpSecret();
   await setMfaSecret(c.env.AUTH_DB, user.id, secret);
-  return c.json({ secret, otpauth_url: totpAuthUrl(secret, user.email) });
+  const otpauthUrl = totpAuthUrl(secret, user.email);
+  return c.json({ secret, otpauth_url: otpauthUrl, otpauth_qr: otpauthQr(otpauthUrl) });
 });
 
 app.post("/mfa/confirm", async (c) => {
@@ -718,7 +748,8 @@ app.patch("/users/:id", async (c) => {
   const { status, role, roles } = body as { status?: unknown; role?: unknown; roles?: unknown };
   if (status !== undefined && !isUserStatus(status)) return c.json({ detail: "unknown user status" }, 400);
 
-  const existing = (await listUsers(c.env.AUTH_DB)).find((user) => user.id === c.req.param("id"));
+  const allUsers = await listUsers(c.env.AUTH_DB);
+  const existing = allUsers.find((user) => user.id === c.req.param("id"));
   if (!existing) return c.json({ detail: "no such user" }, 404);
 
   const requestedRoles = rolesFromBody(roles !== undefined ? roles : role);
@@ -728,6 +759,19 @@ app.patch("/users/:id", async (c) => {
   const nextStatus = status ?? existing.status;
   if (nextStatus === "pending") nextRoles = ["pending"];
   if (nextStatus === "active" && nextRoles.includes("pending")) nextRoles = [isAdminAssignableRole(existing.requested_role) ? existing.requested_role : "demo"];
+
+  // Losing your own admin here is a one-way door: this route *requires* admin, so an admin who
+  // strips their own -- by picking another role, or by disabling themselves -- cannot undo it
+  // through the API. On 2026-08-11 exactly that happened: one click on "demo" demoted the
+  // platform's only admin, and restoring it took a manual D1 edit.
+  //
+  // Only the self case needs guarding. requireAdmin() above admits sessions alone, so the caller
+  // is always an active admin with a real user id, which means demoting *someone else* can never
+  // remove the last admin -- the caller still holds it. Checked in the API rather than by hiding
+  // the button, because the endpoint is reachable whatever the page chooses to render.
+  if (existing.id === auth.subject && (!nextRoles.includes("admin") || nextStatus !== "active")) {
+    return c.json({ detail: "you can't remove your own admin access -- another admin has to do it for you" }, 409);
+  }
 
   const updated = await updateUserAccess(c.env.AUTH_DB, existing.id, {
     status: nextStatus,

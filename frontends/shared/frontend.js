@@ -114,7 +114,9 @@ textarea{min-height:136px;resize:vertical}.btn{border:0;background:var(--cyan);c
 <div id="mfaStatus" class="muted">Loading...</div>
 <div id="mfaEnableActions" class="actions hidden"><button class="btn" type="button" id="mfaEnableBtn">Enable MFA</button></div>
 <div id="mfaEnrollStep" class="hidden">
-<p class="muted">Scan this into Google Authenticator, Authy, 1Password, or any TOTP app -- or enter the key manually if you can't scan.</p>
+<p class="muted">Scan this with Google Authenticator, Authy, 1Password, or any TOTP app -- or enter the secret key manually if you can't scan.</p>
+<div id="mfaQrWrap" class="hidden"><div id="mfaQrCode" style="display:inline-block;padding:12px;background:#FFFFFF;border-radius:8px;line-height:0"></div></div>
+<p id="mfaQrNote" class="muted hidden">A QR code couldn't be generated for this account -- add it to your authenticator app using the secret key below.</p>
 <div class="kv"><div class="muted">Secret key</div><div id="mfaSecretValue" style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace;word-break:break-all"></div></div>
 <label for="mfaConfirmCode">6-digit code from your app</label>
 <input id="mfaConfirmCode" type="text" inputmode="numeric" placeholder="123456" maxlength="6" autocomplete="one-time-code">
@@ -214,6 +216,50 @@ textarea{min-height:136px;resize:vertical}.btn{border:0;background:var(--cyan);c
       target.appendChild(wrap);
     });
   }
+  // Draws the module grid POST /auth/mfa/enroll returns as an inline SVG, built node by node --
+  // the server sends a bitmap, not markup, so nothing here parses server-supplied HTML. Returns
+  // false when there's no usable grid, which is the caller's cue to fall back to manual entry.
+  //
+  // The white background and the 4-module quiet zone around the grid are not decoration: this
+  // page is dark-themed, and a QR printed light-on-dark or crowded to its edge is one many phone
+  // cameras will not lock onto.
+  function renderQrCode(container, qr) {
+    container.textContent = "";
+    if (!qr || !qr.size || !qr.rows || qr.rows.length !== qr.size) return false;
+    var ns = "http://www.w3.org/2000/svg";
+    var quiet = 4;
+    var span = qr.size + quiet * 2;
+    var svg = document.createElementNS(ns, "svg");
+    svg.setAttribute("viewBox", "0 0 " + span + " " + span);
+    svg.setAttribute("width", "196");
+    svg.setAttribute("height", "196");
+    svg.setAttribute("role", "img");
+    svg.setAttribute("aria-label", "QR code for adding this account to an authenticator app");
+    var background = document.createElementNS(ns, "rect");
+    background.setAttribute("width", String(span));
+    background.setAttribute("height", String(span));
+    background.setAttribute("fill", "#FFFFFF");
+    svg.appendChild(background);
+    // One path for the whole symbol, with each horizontal run of dark modules as a single
+    // subpath -- roughly 2,500 individual rects would otherwise land in the DOM.
+    var d = "";
+    for (var y = 0; y < qr.size; y++) {
+      var row = qr.rows[y];
+      for (var x = 0; x < qr.size; x++) {
+        if (row.charAt(x) !== "1") continue;
+        var run = 1;
+        while (x + run < qr.size && row.charAt(x + run) === "1") run++;
+        d += "M" + (x + quiet) + " " + (y + quiet) + "h" + run + "v1h-" + run + "z";
+        x += run - 1;
+      }
+    }
+    var path = document.createElementNS(ns, "path");
+    path.setAttribute("d", d);
+    path.setAttribute("fill", "#000000");
+    svg.appendChild(path);
+    container.appendChild(svg);
+    return true;
+  }
   function renderMfa() {
     var status = document.getElementById("mfaStatus");
     var enableActions = document.getElementById("mfaEnableActions");
@@ -296,10 +342,19 @@ textarea{min-height:136px;resize:vertical}.btn{border:0;background:var(--cyan);c
       left.appendChild(el("br"));
       left.appendChild(el("span", { class: "badge " + (user.status || "") }, user.status || "unknown"));
       left.appendChild(el("span", { class: "badge" }, "requested: " + (user.requested_role || (user.roles || []).join(", ") || "none")));
+      // Your own row gets no action buttons. "Demo" and "Disable" here are a one-way door -- this
+      // whole panel is admin-only, so an admin who demotes or disables themselves locks themselves
+      // out of the very screen that could undo it. The API refuses it too (PATCH /users/:id), but
+      // the button should never have been sitting there inviting the click in the first place.
+      var isSelf = state.profile && state.profile.user && state.profile.user.id === user.id;
       var actions = el("div", { class: "actions" });
-      actions.appendChild(el("button", { class: "btn", type: "button", dataset: { action: "approve", id: user.id } }, "Approve"));
-      actions.appendChild(el("button", { class: "btn secondary", type: "button", dataset: { action: "demo", id: user.id } }, "Demo"));
-      actions.appendChild(el("button", { class: "btn warn", type: "button", dataset: { action: "disable", id: user.id } }, "Disable"));
+      if (isSelf) {
+        actions.appendChild(el("span", { class: "badge active" }, "this is you"));
+      } else {
+        actions.appendChild(el("button", { class: "btn", type: "button", dataset: { action: "approve", id: user.id } }, "Approve"));
+        actions.appendChild(el("button", { class: "btn secondary", type: "button", dataset: { action: "demo", id: user.id } }, "Demo"));
+        actions.appendChild(el("button", { class: "btn warn", type: "button", dataset: { action: "disable", id: user.id } }, "Disable"));
+      }
       row.appendChild(left);
       row.appendChild(actions);
       list.appendChild(row);
@@ -388,6 +443,9 @@ textarea{min-height:136px;resize:vertical}.btn{border:0;background:var(--cyan);c
     try {
       var res = await api("/mfa/enroll", { method: "POST" });
       document.getElementById("mfaSecretValue").textContent = res.secret;
+      var scannable = renderQrCode(document.getElementById("mfaQrCode"), res.otpauth_qr);
+      document.getElementById("mfaQrWrap").classList.toggle("hidden", !scannable);
+      document.getElementById("mfaQrNote").classList.toggle("hidden", scannable);
       document.getElementById("mfaConfirmCode").value = "";
       state.mfaStep = "enrolling";
       renderMfa();

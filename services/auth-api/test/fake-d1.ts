@@ -123,7 +123,7 @@ class FakeStatement {
     return new FakeStatement(this.db, this.sql, values);
   }
 
-  async run(): Promise<{ success: true }> {
+  async run(): Promise<{ success: true; meta?: { changes: number } }> {
     const sql = this.sql.trim();
     if (/^CREATE TABLE/i.test(sql)) return { success: true };
     if (/^ALTER TABLE users ADD COLUMN/i.test(sql)) return { success: true };
@@ -134,6 +134,16 @@ class FakeStatement {
       const [id, name, created_at] = this.binds as [string, string, string];
       this.db.tenants.push({ id, name, created_at });
       return { success: true };
+    }
+
+    // Mirrors deleteEmptyTenant()'s guard: the NOT EXISTS clause is the whole point of the
+    // statement, so the fake has to honour it rather than deleting unconditionally.
+    if (/^DELETE FROM tenants WHERE id = \? AND NOT EXISTS/i.test(sql)) {
+      const [id] = this.binds as [string];
+      const hasMembers = this.db.users.some((u) => u.tenant_id === id);
+      const before = this.db.tenants.length;
+      if (!hasMembers) this.db.tenants = this.db.tenants.filter((t) => t.id !== id);
+      return { success: true, meta: { changes: before - this.db.tenants.length } };
     }
 
     if (/^INSERT INTO users/i.test(sql)) {

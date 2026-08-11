@@ -75,8 +75,8 @@ hardcodes; it ignores the `algorithm`/`digits`/`period` parameters in the `otpau
 anything else silently breaks the most common app. HMAC's security here rests on it being a keyed
 PRF, not on SHA-1 collision resistance, so this is a legitimate use of SHA-1.
 
-- `POST /auth/mfa/enroll` → secret + `otpauth://` URL. Stores the secret as *pending*; login is
-  unaffected until confirmed.
+- `POST /auth/mfa/enroll` → secret, `otpauth://` URL, and `otpauth_qr`. Stores the secret as
+  *pending*; login is unaffected until confirmed.
 - `POST /auth/mfa/confirm` → verifies a live code, enables MFA, and returns **10 single-use
   recovery codes shown exactly once** (only their hashes are stored).
 - `POST /auth/mfa/disable` → requires the current **password**, not just a live session, so a
@@ -87,6 +87,15 @@ With MFA on, `POST /auth/login` returns `{mfa_required: true, mfa_token}` and **
 shares the same failed-attempt lockout budget as the password step. The `mfa_token` is
 deliberately not a session token — `verifySession()` shape-checks claims so the two can never be
 confused despite sharing a signing secret.
+
+`otpauth_qr` is the enrollment URI as a QR code, so setting up an authenticator doesn't mean
+hand-typing a 32-character base32 secret. It is encoded in the Worker
+(`services/shared/auth/qr.ts`, byte mode / level M / versions 1–15, ~1ms — the free plan's 10ms
+CPU cap is the reason that file is as small as it is) and returned as a `{size, rows}` bitmap of
+`"0"`/`"1"` strings rather than rendered SVG: the settings page constructs every node it displays,
+and shipping it markup to inject would be the sole exception to that. The secret key stays on
+screen alongside it — the QR is a convenience, and if a URI ever can't be encoded, `otpauth_qr` is
+`null` and enrollment still completes through manual entry.
 
 **Cloudflare Access accounts cannot enroll** (409). That login path never checks `mfa_enabled_at`,
 so enabling it would set a flag with no effect — and with no password, `POST /mfa/disable` could

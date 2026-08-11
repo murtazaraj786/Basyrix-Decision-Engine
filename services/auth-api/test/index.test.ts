@@ -3,7 +3,7 @@ import handler, { app } from "../src/index";
 import { FakeD1, FakeR2 } from "./fake-d1";
 import type { Env } from "../src/env";
 import { TEST_AUD, TEST_JWKS, TEST_TEAM_DOMAIN, VALID_ACCESS_JWT } from "./access-fixtures";
-import { verifyPassword, totpCode } from "../../shared/auth";
+import { verifyPassword, totpCode, qrRows } from "../../shared/auth";
 
 /** Hand-rolled at an arbitrary iteration count, same "pbkdf2:<iterations>:<salt>:<hash>" format
  * hashPassword() produces -- used to simulate a legacy hash from before PBKDF2_ITERATIONS was
@@ -377,6 +377,97 @@ describe("POST /login", () => {
   });
 });
 
+describe("signup leaves no empty tenants behind", () => {
+  it("rolls the tenant back when the user can't be created", async () => {
+    const db = new FakeD1();
+    await signup(db, "first-user@example.com", "correct horse battery");
+    const tenantsBefore = db.tenants.length;
+
+    // A duplicate email is the reachable way to make createUser fail. The tenant is written before
+    // the user, so without the rollback this would strand one empty workspace per attempt -- which
+    // is how 14 orphans accumulated in production on 2026-08-11.
+    const duplicate = await signup(db, "first-user@example.com", "correct horse battery");
+    expect(duplicate.res.status).toBe(409);
+    expect(db.tenants).toHaveLength(tenantsBefore);
+  });
+
+  it("keeps the tenant when signup succeeds", async () => {
+    const db = new FakeD1();
+    await signup(db, "first-user@example.com", "correct horse battery");
+    const { res } = await signup(db, "second@example.com", "correct horse battery");
+    expect(res.status).toBe(202);
+    expect(db.tenants).toHaveLength(2);
+    expect(db.tenants.every((tenant) => db.users.some((user) => user.tenant_id === tenant.id))).toBe(true);
+  });
+});
+
+describe("PATCH /users/:id cannot strip the platform's last admin", () => {
+  async function patchUser(db: FakeD1, cookie: string, id: string, body: unknown) {
+    return app.request(
+      `/auth/users/${id}`,
+      { method: "PATCH", headers: { cookie, "Content-Type": "application/json" }, body: JSON.stringify(body) },
+      TEST_ENV(db)
+    );
+  }
+
+  it("refuses to let an admin demote themselves", async () => {
+    const db = new FakeD1();
+    const { cookie, body } = await signup(db, "boss@example.com", "correct horse battery");
+
+    const res = await patchUser(db, cookie, body.user.id, { role: "demo" });
+    expect(res.status).toBe(409);
+
+    const profile = await app.request("/auth/profile", { headers: { cookie } }, TEST_ENV(db));
+    expect((await profile.json()).user.roles).toEqual(["admin"]);
+  });
+
+  it("refuses to let an admin disable themselves", async () => {
+    const db = new FakeD1();
+    const { cookie, body } = await signup(db, "boss@example.com", "correct horse battery");
+
+    expect((await patchUser(db, cookie, body.user.id, { status: "disabled" })).status).toBe(409);
+    const profile = await app.request("/auth/profile", { headers: { cookie } }, TEST_ENV(db));
+    expect((await profile.json()).user.status).toBe("active");
+  });
+
+  // The self-check keys off auth.subject being a user id, which holds only because requireAdmin()
+  // admits sessions and nothing else. If that ever loosens to accept API keys -- whose subject is
+  // "api-key:<label>" -- the guard silently stops matching and self-demotion returns.
+  it("keeps admin routes session-only, which is what makes the self-check sound", async () => {
+    const db = new FakeD1();
+    const { cookie, body } = await signup(db, "boss@example.com", "correct horse battery");
+    const keyRes = await app.request(
+      "/auth/api-keys",
+      { method: "POST", headers: { cookie, "Content-Type": "application/json" }, body: JSON.stringify({ label: "ci-bot" }) },
+      TEST_ENV(db)
+    );
+    const { key } = await keyRes.json();
+
+    const res = await app.request(
+      `/auth/users/${body.user.id}`,
+      { method: "PATCH", headers: { "x-api-key": key, "Content-Type": "application/json" }, body: JSON.stringify({ role: "demo" }) },
+      TEST_ENV(db)
+    );
+    expect(res.status).toBe(403);
+  });
+
+  it("still allows demoting another admin while one remains", async () => {
+    const db = new FakeD1();
+    const { cookie, body: first } = await signup(db, "boss@example.com", "correct horse battery");
+    const { body: second } = await signup(db, "deputy@example.com", "correct horse battery");
+
+    // Promote the second account so there are genuinely two admins, then demote it again.
+    expect((await patchUser(db, cookie, second.user.id, { status: "active", role: "admin" })).status).toBe(200);
+    const res = await patchUser(db, cookie, second.user.id, { role: "demo" });
+    expect(res.status).toBe(200);
+    expect((await res.json()).user.roles).toEqual(["demo"]);
+
+    // ...and the original admin is untouched.
+    const profile = await app.request("/auth/profile", { headers: { cookie } }, TEST_ENV(db));
+    expect((await profile.json()).user.id).toBe(first.user.id);
+  });
+});
+
 describe("MFA enrollment and login", () => {
   async function enrollAndConfirm(env: Env, cookie: string): Promise<string> {
     const enroll = await app.request("/auth/mfa/enroll", { method: "POST", headers: { cookie } }, env);
@@ -410,6 +501,20 @@ describe("MFA enrollment and login", () => {
 
     const profile = await app.request("/auth/profile", { headers: { cookie } }, env);
     expect((await profile.json()).user.mfa_enabled).toBe(false);
+  });
+
+  it("enroll also returns the otpauth:// URL as a scannable QR grid", async () => {
+    const db = new FakeD1();
+    const { cookie } = await signup(db, "qr@example.com", "correct horse battery");
+
+    const res = await app.request("/auth/mfa/enroll", { method: "POST", headers: { cookie } }, TEST_ENV(db));
+    const { otpauth_url, otpauth_qr } = await res.json();
+
+    // The grid itself is pinned in qr.test.ts; what matters here is that the route hands the page
+    // a well-formed square bitmap, and that it encodes *this* enrollment rather than a constant.
+    expect(otpauth_qr.rows).toHaveLength(otpauth_qr.size);
+    for (const row of otpauth_qr.rows) expect(row).toMatch(new RegExp(`^[01]{${otpauth_qr.size}}$`));
+    expect(otpauth_qr).toEqual(qrRows(otpauth_url));
   });
 
   it("confirm rejects a wrong code and leaves MFA disabled", async () => {

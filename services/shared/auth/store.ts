@@ -218,6 +218,18 @@ export async function createTenant(db: D1Database, name: string): Promise<Tenant
   return tenant;
 }
 
+/** Compensating delete for a tenant that was created but never got its first user -- see the
+ * rollback in POST /signup. Deliberately refuses to delete a tenant that has any members, so a
+ * mistaken call can't take a live workspace with it; returns whether a row was actually removed. */
+export async function deleteEmptyTenant(db: D1Database, id: string): Promise<boolean> {
+  await ensureSchema(db);
+  const result = await db
+    .prepare("DELETE FROM tenants WHERE id = ? AND NOT EXISTS (SELECT 1 FROM users WHERE tenant_id = ?)")
+    .bind(id, id)
+    .run();
+  return (result.meta?.changes ?? 0) > 0;
+}
+
 export async function getTenantById(db: D1Database, id: string): Promise<Tenant | null> {
   await ensureSchema(db);
   const row = await db.prepare("SELECT * FROM tenants WHERE id = ?").bind(id).first<TenantRow>();
