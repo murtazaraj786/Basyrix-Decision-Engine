@@ -11,6 +11,8 @@ import {
   hashApiKey,
   createTenant,
   deleteEmptyTenant,
+  listTenantsWithUserCounts,
+  renameTenant,
   createUser,
   countUsers,
   getUserByEmail,
@@ -38,6 +40,8 @@ import {
   recordSettingsChange,
   listSettingsAudit,
   isCrossTenant,
+  canManageUsers,
+  tenantFilter,
   grantsForRoles,
   expandGrants,
   authenticate,
@@ -121,7 +125,15 @@ function genericPasswordResetResponse(c: Context<{ Bindings: Env }>, resetToken?
   if (c.env.DEBUG_RETURN_PASSWORD_RESET_TOKEN === "true" && resetToken) body.reset_token = resetToken;
   return c.json(body, 202);
 }
-const ADMIN_ASSIGNABLE_ROLES = [...ASSIGNABLE_ROLES, "admin"] as const;
+// What a *manager* may hand out, which is strictly more than self-service signup (ASSIGNABLE_ROLES)
+// and still not everything: see MANAGER_ONLY_ROLES for the two that need a manager of the right
+// tier behind them.
+const ADMIN_ASSIGNABLE_ROLES = [...ASSIGNABLE_ROLES, "tenant_admin", "admin"] as const;
+
+/** Granting these confers authority over other people's accounts, so each has a floor:
+ * `admin` (platform-wide reach) may only be granted by an existing platform admin, and
+ * `tenant_admin` only by a manager -- never by self-service signup. */
+const MANAGER_ONLY_ROLES = ["admin", "tenant_admin"];
 
 function isUserStatus(value: unknown): value is (typeof USER_STATUSES)[number] {
   return typeof value === "string" && (USER_STATUSES as readonly string[]).includes(value);
@@ -164,6 +176,49 @@ async function requireAdmin(c: Context<{ Bindings: Env }>) {
   if (auth instanceof Response) return auth;
   if (auth.kind !== "session" || !auth.roles.includes("admin")) return c.json({ detail: "admin access required" }, 403);
   return auth;
+}
+
+/**
+ * User management, which `tenant_admin` holds inside its own tenant and `admin` holds everywhere.
+ *
+ * Session-only, like requireAdmin: an API key's subject is "api-key:<label>" rather than a user id,
+ * and the self-demotion guard in PATCH /users/:id depends on being able to recognise the caller by
+ * id. Admitting keys here would silently break that guard.
+ */
+async function requireUserManager(c: Context<{ Bindings: Env }>) {
+  const auth = await authenticate(c);
+  if (auth instanceof Response) return auth;
+  if (auth.kind !== "session" || !canManageUsers(auth.roles)) return c.json({ detail: "user management access required" }, 403);
+  return auth;
+}
+
+/**
+ * Whether `auth` may act on `target`, and what they may turn them into. Every rule that stops a
+ * tenant admin becoming a platform admin lives here, in one place, rather than being re-derived per
+ * route:
+ *
+ *  - a tenant admin only sees and touches users in their own tenant (the cross-tenant IDOR guard);
+ *  - only a platform admin may grant or revoke `admin`, so a tenant admin cannot escalate itself
+ *    or anyone else out of its tenant;
+ *  - a tenant admin may still appoint further tenant admins beside it, which is the whole point --
+ *    customers manage their own joiners without coming to us.
+ */
+function assertManageable(
+  c: Context<{ Bindings: Env }>,
+  auth: { roles: string[]; tenant_id: string },
+  target: { tenant_id: string; roles: string[] },
+  nextRoles: string[]
+): Response | null {
+  const isPlatformAdmin = isCrossTenant(auth.roles);
+  if (!isPlatformAdmin && target.tenant_id !== auth.tenant_id) {
+    // Deliberately 404, not 403: confirming "that user exists, just not yours" would turn this
+    // endpoint into a cross-tenant account probe.
+    return c.json({ detail: "no such user" }, 404);
+  }
+  if (!isPlatformAdmin && (nextRoles.includes("admin") || target.roles.includes("admin"))) {
+    return c.json({ detail: "only a platform admin can grant or remove platform admin" }, 403);
+  }
+  return null;
 }
 
 async function requireSettingsManager(c: Context<{ Bindings: Env }>) {
@@ -685,10 +740,54 @@ app.post("/mfa/disable", async (c) => {
 });
 
 app.get("/users", async (c) => {
+  const auth = await requireUserManager(c);
+  if (auth instanceof Response) return auth;
+  // tenantFilter() returns null only for a platform admin; every other manager is pinned to their
+  // own tenant here rather than at the call site, so this list can never become a directory of
+  // every customer's staff.
+  const scope = tenantFilter(auth);
+  const users = await listUsers(c.env.AUTH_DB);
+  const visible = scope === null ? users : users.filter((user) => user.tenant_id === scope);
+  return c.json(visible.map(publicUser));
+});
+
+// Tenant management is platform-operator work, so these three are requireAdmin (cross-tenant) and
+// not requireUserManager: a tenant_admin manages the people inside its workspace, not the set of
+// workspaces. Listing tenants at all is new -- until now nothing in any UI showed them, which is
+// why 14 empty ones sat unnoticed.
+app.get("/tenants", async (c) => {
   const auth = await requireAdmin(c);
   if (auth instanceof Response) return auth;
-  const users = await listUsers(c.env.AUTH_DB);
-  return c.json(users.map(publicUser));
+  return c.json(await listTenantsWithUserCounts(c.env.AUTH_DB));
+});
+
+app.patch("/tenants/:id", async (c) => {
+  const auth = await requireAdmin(c);
+  if (auth instanceof Response) return auth;
+
+  const body = await c.req.json().catch(() => ({}));
+  const { name } = body as { name?: unknown };
+  if (typeof name !== "string" || !name.trim()) return c.json({ detail: "name is required" }, 400);
+  if (name.length > MAX_NAME_LENGTH) return c.json({ detail: "name is too long" }, 400);
+
+  const tenant = await renameTenant(c.env.AUTH_DB, c.req.param("id"), name.trim());
+  if (!tenant) return c.json({ detail: "no such tenant" }, 404);
+  return c.json(tenant);
+});
+
+app.delete("/tenants/:id", async (c) => {
+  const auth = await requireAdmin(c);
+  if (auth instanceof Response) return auth;
+
+  const id = c.req.param("id");
+  if (!(await getTenantById(c.env.AUTH_DB, id))) return c.json({ detail: "no such tenant" }, 404);
+  // deleteEmptyTenant() carries the "has no members" condition in the statement itself rather than
+  // checking first and deleting after -- a workspace with people in it can't be removed here even
+  // if someone signs up into it between the two calls.
+  if (!(await deleteEmptyTenant(c.env.AUTH_DB, id))) {
+    return c.json({ detail: "this workspace still has users -- move or disable them first" }, 409);
+  }
+  return c.json({ deleted: true });
 });
 
 // Log of mail received at @basyrix.com addresses -- see src/inbox.ts and the email() handler at
@@ -741,7 +840,7 @@ app.get("/inbound-email/:id/attachments/:attachmentId", async (c) => {
 });
 
 app.patch("/users/:id", async (c) => {
-  const auth = await requireAdmin(c);
+  const auth = await requireUserManager(c);
   if (auth instanceof Response) return auth;
 
   const body = await c.req.json().catch(() => ({}));
@@ -760,16 +859,21 @@ app.patch("/users/:id", async (c) => {
   if (nextStatus === "pending") nextRoles = ["pending"];
   if (nextStatus === "active" && nextRoles.includes("pending")) nextRoles = [isAdminAssignableRole(existing.requested_role) ? existing.requested_role : "demo"];
 
-  // Losing your own admin here is a one-way door: this route *requires* admin, so an admin who
-  // strips their own -- by picking another role, or by disabling themselves -- cannot undo it
-  // through the API. On 2026-08-11 exactly that happened: one click on "demo" demoted the
+  // Tenant scoping and the platform-admin ceiling, both defined once in assertManageable().
+  const forbidden = assertManageable(c, auth, existing, nextRoles);
+  if (forbidden) return forbidden;
+
+  // Losing your own management access here is a one-way door: this route requires it, so a manager
+  // who strips their own -- by picking another role, or by deactivating themselves -- cannot undo
+  // it through the API. On 2026-08-11 exactly that happened: one click on "demo" demoted the
   // platform's only admin, and restoring it took a manual D1 edit.
   //
-  // Only the self case needs guarding. requireAdmin() above admits sessions alone, so the caller
-  // is always an active admin with a real user id, which means demoting *someone else* can never
-  // remove the last admin -- the caller still holds it. Checked in the API rather than by hiding
-  // the button, because the endpoint is reachable whatever the page chooses to render.
-  if (existing.id === auth.subject && (!nextRoles.includes("admin") || nextStatus !== "active")) {
+  // Only the self case needs guarding. requireUserManager() admits sessions alone, so the caller
+  // is always an active manager with a real user id -- meaning demoting *someone else* can never
+  // strand a tenant with nobody to manage it, because the caller still holds that authority (and a
+  // platform admin can always reach in regardless). Checked in the API rather than by hiding the
+  // button, because the endpoint is reachable whatever the page chooses to render.
+  if (existing.id === auth.subject && !(canManageUsers(nextRoles) && nextStatus === "active")) {
     return c.json({ detail: "you can't remove your own admin access -- another admin has to do it for you" }, 409);
   }
 

@@ -468,6 +468,160 @@ describe("PATCH /users/:id cannot strip the platform's last admin", () => {
   });
 });
 
+describe("tenant_admin manages its own tenant and nothing beyond it", () => {
+  /** A platform admin, plus a tenant_admin in a separate tenant with a colleague alongside them. */
+  async function twoTenants(db: FakeD1) {
+    const platform = await signup(db, "platform@example.com", "correct horse battery");
+    const boss = await signup(db, "boss@acme.example", "correct horse battery");
+    const staff = await signup(db, "staff@acme.example", "correct horse battery");
+
+    // Put both Acme accounts in one tenant, and make one of them its tenant_admin.
+    const acme = boss.body.tenant.id;
+    db.users.find((u) => u.email === "staff@acme.example")!.tenant_id = acme;
+    await app.request(
+      `/auth/users/${boss.body.user.id}`,
+      { method: "PATCH", headers: { cookie: platform.cookie, "Content-Type": "application/json" }, body: JSON.stringify({ status: "active", role: "tenant_admin" }) },
+      TEST_ENV(db)
+    );
+    await app.request(
+      `/auth/users/${staff.body.user.id}`,
+      { method: "PATCH", headers: { cookie: platform.cookie, "Content-Type": "application/json" }, body: JSON.stringify({ status: "active", role: "demo" }) },
+      TEST_ENV(db)
+    );
+    return { platform, boss: { ...boss, cookie: await loginCookie(db, "boss@acme.example") }, staff, acme };
+  }
+
+  async function loginCookie(db: FakeD1, email: string) {
+    const res = await app.request(
+      "/auth/login",
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, password: "correct horse battery" }) },
+      TEST_ENV(db)
+    );
+    return sessionCookieFrom(res);
+  }
+
+  it("sees only its own tenant's users, never the whole platform", async () => {
+    const db = new FakeD1();
+    const { platform, boss, acme } = await twoTenants(db);
+
+    const mine = await app.request("/auth/users", { headers: { cookie: boss.cookie } }, TEST_ENV(db));
+    const visible = await mine.json();
+    expect(mine.status).toBe(200);
+    expect(visible.every((user: { tenant_id: string }) => user.tenant_id === acme)).toBe(true);
+    expect(visible.map((user: { email: string }) => user.email)).not.toContain("platform@example.com");
+
+    // The platform admin still sees everyone.
+    const all = await app.request("/auth/users", { headers: { cookie: platform.cookie } }, TEST_ENV(db));
+    expect((await all.json()).length).toBeGreaterThan(visible.length);
+  });
+
+  it("can role a colleague inside its own tenant", async () => {
+    const db = new FakeD1();
+    const { boss, staff } = await twoTenants(db);
+
+    const res = await app.request(
+      `/auth/users/${staff.body.user.id}`,
+      { method: "PATCH", headers: { cookie: boss.cookie, "Content-Type": "application/json" }, body: JSON.stringify({ role: "tenant_admin" }) },
+      TEST_ENV(db)
+    );
+    expect(res.status).toBe(200);
+    expect((await res.json()).user.roles).toEqual(["tenant_admin"]);
+  });
+
+  it("cannot touch a user in another tenant, and isn't told they exist", async () => {
+    const db = new FakeD1();
+    const { boss, platform } = await twoTenants(db);
+
+    const res = await app.request(
+      `/auth/users/${platform.body.user.id}`,
+      { method: "PATCH", headers: { cookie: boss.cookie, "Content-Type": "application/json" }, body: JSON.stringify({ role: "demo" }) },
+      TEST_ENV(db)
+    );
+    // 404 rather than 403 -- a 403 would confirm the account exists, turning this into a probe.
+    expect(res.status).toBe(404);
+  });
+
+  it("cannot promote anyone -- including itself -- to platform admin", async () => {
+    const db = new FakeD1();
+    const { boss, staff } = await twoTenants(db);
+
+    for (const target of [staff.body.user.id, boss.body.user.id]) {
+      const res = await app.request(
+        `/auth/users/${target}`,
+        { method: "PATCH", headers: { cookie: boss.cookie, "Content-Type": "application/json" }, body: JSON.stringify({ role: "admin" }) },
+        TEST_ENV(db)
+      );
+      expect(res.status, target).toBe(403);
+    }
+  });
+
+  it("cannot remove its own management access either", async () => {
+    const db = new FakeD1();
+    const { boss } = await twoTenants(db);
+
+    const res = await app.request(
+      `/auth/users/${boss.body.user.id}`,
+      { method: "PATCH", headers: { cookie: boss.cookie, "Content-Type": "application/json" }, body: JSON.stringify({ role: "demo" }) },
+      TEST_ENV(db)
+    );
+    expect(res.status).toBe(409);
+  });
+
+  it("is refused tenant management, which stays platform-operator work", async () => {
+    const db = new FakeD1();
+    const { boss } = await twoTenants(db);
+    expect((await app.request("/auth/tenants", { headers: { cookie: boss.cookie } }, TEST_ENV(db))).status).toBe(403);
+  });
+});
+
+describe("tenant management", () => {
+  it("lists every tenant with its user count, including empty ones", async () => {
+    const db = new FakeD1();
+    const { cookie } = await signup(db, "platform@example.com", "correct horse battery");
+    db.tenants.push({ id: "empty-1", name: "Abandoned", created_at: new Date().toISOString() });
+
+    const res = await app.request("/auth/tenants", { headers: { cookie } }, TEST_ENV(db));
+    expect(res.status).toBe(200);
+    const tenants = await res.json();
+    expect(tenants.find((t: { id: string }) => t.id === "empty-1").user_count).toBe(0);
+    expect(tenants.find((t: { name: string }) => t.name !== "Abandoned").user_count).toBe(1);
+  });
+
+  it("renames a tenant", async () => {
+    const db = new FakeD1();
+    const { cookie, body } = await signup(db, "platform@example.com", "correct horse battery");
+
+    const res = await app.request(
+      `/auth/tenants/${body.tenant.id}`,
+      { method: "PATCH", headers: { cookie, "Content-Type": "application/json" }, body: JSON.stringify({ name: "Renamed Co" }) },
+      TEST_ENV(db)
+    );
+    expect(res.status).toBe(200);
+    expect((await res.json()).name).toBe("Renamed Co");
+  });
+
+  it("deletes an empty tenant but refuses one with users", async () => {
+    const db = new FakeD1();
+    const { cookie, body } = await signup(db, "platform@example.com", "correct horse battery");
+    db.tenants.push({ id: "empty-1", name: "Abandoned", created_at: new Date().toISOString() });
+
+    expect((await app.request("/auth/tenants/empty-1", { method: "DELETE", headers: { cookie } }, TEST_ENV(db))).status).toBe(200);
+    expect(db.tenants.find((t) => t.id === "empty-1")).toBeUndefined();
+
+    // The signup's own tenant still has its admin in it, so it must survive.
+    const occupied = await app.request(`/auth/tenants/${body.tenant.id}`, { method: "DELETE", headers: { cookie } }, TEST_ENV(db));
+    expect(occupied.status).toBe(409);
+    expect(db.tenants.find((t) => t.id === body.tenant.id)).toBeDefined();
+  });
+
+  it("is admin-only", async () => {
+    const db = new FakeD1();
+    await signup(db, "first-user@example.com", "correct horse battery");
+    const { cookie } = await signup(db, "nobody@example.com", "correct horse battery");
+    expect((await app.request("/auth/tenants", { headers: { cookie } }, TEST_ENV(db))).status).toBe(403);
+  });
+});
+
 describe("MFA enrollment and login", () => {
   async function enrollAndConfirm(env: Env, cookie: string): Promise<string> {
     const enroll = await app.request("/auth/mfa/enroll", { method: "POST", headers: { cookie } }, env);

@@ -136,6 +136,13 @@ class FakeStatement {
       return { success: true };
     }
 
+    if (/^UPDATE tenants SET name = \? WHERE id = \?/i.test(sql)) {
+      const [name, id] = this.binds as [string, string];
+      const tenant = this.db.tenants.find((t) => t.id === id);
+      if (tenant) tenant.name = name;
+      return { success: true, meta: { changes: tenant ? 1 : 0 } };
+    }
+
     // Mirrors deleteEmptyTenant()'s guard: the NOT EXISTS clause is the whole point of the
     // statement, so the fake has to honour it rather than deleting unconditionally.
     if (/^DELETE FROM tenants WHERE id = \? AND NOT EXISTS/i.test(sql)) {
@@ -488,6 +495,18 @@ class FakeStatement {
 
   async all<T = Record<string, unknown>>(): Promise<{ results: T[] }> {
     const sql = this.sql.trim();
+
+    // The real query is a LEFT JOIN + GROUP BY; what matters to callers is that an empty tenant
+    // reports user_count 0 rather than being dropped, so the fake models that shape directly.
+    if (/^SELECT t\.id, t\.name, t\.created_at, COUNT\(u\.id\) AS user_count FROM tenants t/i.test(sql)) {
+      const rows = [...this.db.tenants]
+        .sort((a, b) => (a.created_at < b.created_at ? 1 : -1))
+        .map((tenant) => ({
+          ...tenant,
+          user_count: this.db.users.filter((user) => user.tenant_id === tenant.id).length,
+        }));
+      return { results: rows as unknown as T[] };
+    }
 
     if (/^PRAGMA table_info\(users\)/i.test(sql)) {
       return {

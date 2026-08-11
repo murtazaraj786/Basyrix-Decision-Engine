@@ -218,6 +218,24 @@ export async function createTenant(db: D1Database, name: string): Promise<Tenant
   return tenant;
 }
 
+/** Every tenant with how many accounts belong to it. The count is the point: an empty tenant is
+ * invisible in a user list, which is how 14 orphans went unnoticed until 2026-08-11. */
+export async function listTenantsWithUserCounts(db: D1Database): Promise<Array<Tenant & { user_count: number }>> {
+  await ensureSchema(db);
+  const { results } = await db
+    .prepare(
+      "SELECT t.id, t.name, t.created_at, COUNT(u.id) AS user_count FROM tenants t LEFT JOIN users u ON u.tenant_id = t.id GROUP BY t.id, t.name, t.created_at ORDER BY t.created_at DESC"
+    )
+    .all<TenantRow & { user_count: number }>();
+  return (results ?? []).map((row) => ({ ...row, user_count: Number(row.user_count) }));
+}
+
+export async function renameTenant(db: D1Database, id: string, name: string): Promise<Tenant | null> {
+  await ensureSchema(db);
+  await db.prepare("UPDATE tenants SET name = ? WHERE id = ?").bind(name, id).run();
+  return getTenantById(db, id);
+}
+
 /** Compensating delete for a tenant that was created but never got its first user -- see the
  * rollback in POST /signup. Deliberately refuses to delete a tenant that has any members, so a
  * mistaken call can't take a live workspace with it; returns whether a row was actually removed. */

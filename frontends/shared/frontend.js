@@ -105,7 +105,7 @@ textarea{min-height:136px;resize:vertical}.btn{border:0;background:var(--cyan);c
 </style></head><body><div class="shell">
 <div class="top"><div><div class="brand">BASYRIX</div><div class="title">Profile Settings</div><div class="sub">One settings wheel for every app: account approvals, customer profiles, environments, Torq and automation tools, and Council BYOK model keys.</div></div><div class="top-actions"><a class="pill" href="/">Back to app</a><button class="pill" type="button" id="logoutBtn">Log out</button></div></div>
 <div id="msg" class="msg hidden"></div><div class="grid"><nav class="nav" aria-label="Settings sections">
-<button type="button" data-tab="profile" class="on">Profile</button><button type="button" data-tab="mfa">Multi-factor auth</button><button type="button" data-tab="approvals">Approvals</button><button type="button" data-tab="customers">Customers</button><button type="button" data-tab="environments">Environments</button><button type="button" data-tab="automation">Automation tools</button><button type="button" data-tab="council">Council BYOK models</button>
+<button type="button" data-tab="profile" class="on">Profile</button><button type="button" data-tab="mfa">Multi-factor auth</button><button type="button" data-tab="approvals">Users</button><button type="button" data-tab="tenants">Workspaces</button><button type="button" data-tab="customers">Customers</button><button type="button" data-tab="environments">Environments</button><button type="button" data-tab="automation">Automation tools</button><button type="button" data-tab="council">Council BYOK models</button>
 </nav><main>
 <section id="profile" class="panel"><h2>Profile</h2><div id="profileBody" class="muted">Loading profile...</div></section>
 <section id="mfa" class="panel hidden">
@@ -134,7 +134,8 @@ textarea{min-height:136px;resize:vertical}.btn{border:0;background:var(--cyan);c
 <div class="actions"><button class="btn warn" type="button" id="mfaDisableBtn">Disable MFA</button><button class="btn secondary" type="button" id="mfaDisableCancelBtn">Cancel</button></div>
 </div>
 </section>
-<section id="approvals" class="panel hidden"><h2>Account approvals</h2><p class="muted">All new accounts stay pending until an admin activates them.</p><div id="approvalList" class="empty">Loading users...</div></section>
+<section id="approvals" class="panel hidden"><h2>User management</h2><p class="muted" id="approvalScope">All new accounts stay pending until an admin activates them. Set someone's role to change what they can reach.</p><div id="approvalList" class="empty">Loading users...</div></section>
+<section id="tenants" class="panel hidden"><h2>Workspaces</h2><p class="muted">Every tenant on the platform, with how many accounts belong to it. A workspace with no users can be removed; one with users cannot.</p><div id="tenantList" class="empty">Loading workspaces...</div></section>
 <section id="customers" class="panel hidden"><h2>Customer profile</h2><p class="muted">Tenant/customer-level metadata shared by all app surfaces.</p><label for="customerJson">Customer profile JSON</label><textarea id="customerJson"></textarea><div class="actions"><button class="btn" type="button" data-save="customer_profile">Save customer profile</button></div></section>
 <section id="environments" class="panel hidden"><h2>Environments</h2><p class="muted">Store environment names, URLs, tenant IDs, and deployment labels in one place.</p><label for="environmentsJson">Environments JSON</label><textarea id="environmentsJson"></textarea><div class="actions"><button class="btn" type="button" data-save="environments">Save environments</button></div></section>
 <section id="automation" class="panel hidden"><h2>Automation tools</h2><p class="muted">Torq and other automation integration config belongs here, not inside individual apps.</p><label for="automationJson">Automation tools JSON</label><textarea id="automationJson"></textarea><div class="actions"><button class="btn" type="button" data-save="automation_tools">Save automation tools</button></div></section>
@@ -142,7 +143,11 @@ textarea{min-height:136px;resize:vertical}.btn{border:0;background:var(--cyan);c
 </main></div></div>
 <script>
 (function(){
-  var state = { profile: null, settings: {}, isAdmin: false, canManageSettings: false, mfaEnabled: false, mfaStep: "idle" };
+  // isAdmin is the *platform* operator (cross-tenant). canManageUsers also covers tenant_admin,
+  // who manages people inside their own workspace only -- the API enforces that scoping; these
+  // flags just decide what's worth rendering.
+  var state = { profile: null, settings: {}, isAdmin: false, canManageUsers: false, canManageSettings: false, mfaEnabled: false, mfaStep: "idle", users: [], tenants: [] };
+  var MANAGED_ROLES = ["customer", "demo", "atlas", "soc", "tenant_admin", "admin"];
   var map = { customer_profile: "customerJson", environments: "environmentsJson", automation_tools: "automationJson", council: "councilJson" };
   var msg = document.getElementById("msg");
 
@@ -323,9 +328,9 @@ textarea{min-height:136px;resize:vertical}.btn{border:0;background:var(--cyan);c
     var list = document.getElementById("approvalList");
     list.textContent = "";
     list.className = "";
-    if (!state.isAdmin) {
+    if (!state.canManageUsers) {
       list.className = "empty";
-      list.textContent = "Admin only. Use an active admin account to approve pending users.";
+      list.textContent = "Admin only. Use an admin or workspace-admin account to manage users.";
       return;
     }
     if (!Array.isArray(users) || users.length === 0) {
@@ -333,8 +338,10 @@ textarea{min-height:136px;resize:vertical}.btn{border:0;background:var(--cyan);c
       list.textContent = "No users found.";
       return;
     }
-    var visible = users.filter(function(user) { return user.status === "pending"; });
-    if (visible.length === 0) visible = users.slice(0, 25);
+    // Pending accounts first -- they're the ones waiting on somebody -- then everyone else, so
+    // this is a full management view rather than only an approvals queue.
+    var visible = users.filter(function(user) { return user.status === "pending"; })
+      .concat(users.filter(function(user) { return user.status !== "pending"; }));
     visible.forEach(function(user) {
       var row = el("div", { class: "row" });
       var left = el("div");
@@ -351,9 +358,59 @@ textarea{min-height:136px;resize:vertical}.btn{border:0;background:var(--cyan);c
       if (isSelf) {
         actions.appendChild(el("span", { class: "badge active" }, "this is you"));
       } else {
-        actions.appendChild(el("button", { class: "btn", type: "button", dataset: { action: "approve", id: user.id } }, "Approve"));
-        actions.appendChild(el("button", { class: "btn secondary", type: "button", dataset: { action: "demo", id: user.id } }, "Demo"));
-        actions.appendChild(el("button", { class: "btn warn", type: "button", dataset: { action: "disable", id: user.id } }, "Disable"));
+        if (user.status === "pending") {
+          actions.appendChild(el("button", { class: "btn", type: "button", dataset: { action: "approve", id: user.id } }, "Approve"));
+        }
+        // Only a platform admin may grant or remove platform admin, so that option simply isn't
+        // offered to a workspace admin. The API refuses it either way (assertManageable); this
+        // just avoids presenting a choice that would always fail.
+        var select = el("select", { dataset: { role: user.id }, "aria-label": "Role for " + user.email });
+        MANAGED_ROLES.forEach(function(role) {
+          if (role === "admin" && !state.isAdmin) return;
+          var option = el("option", { value: role }, role);
+          if ((user.roles || []).indexOf(role) !== -1) option.selected = true;
+          select.appendChild(option);
+        });
+        actions.appendChild(select);
+        actions.appendChild(el("button", { class: "btn secondary", type: "button", dataset: { action: "role", id: user.id } }, "Set role"));
+        if (user.status === "disabled") {
+          actions.appendChild(el("button", { class: "btn", type: "button", dataset: { action: "approve", id: user.id } }, "Re-enable"));
+        } else {
+          actions.appendChild(el("button", { class: "btn warn", type: "button", dataset: { action: "disable", id: user.id } }, "Disable"));
+        }
+      }
+      row.appendChild(left);
+      row.appendChild(actions);
+      list.appendChild(row);
+    });
+  }
+  function renderTenants(tenants) {
+    var list = document.getElementById("tenantList");
+    list.textContent = "";
+    list.className = "";
+    if (!state.isAdmin) {
+      list.className = "empty";
+      list.textContent = "Platform admins only. Workspaces are managed by Basyrix, not per-tenant.";
+      return;
+    }
+    if (!Array.isArray(tenants) || tenants.length === 0) {
+      list.className = "empty";
+      list.textContent = "No workspaces found.";
+      return;
+    }
+    tenants.forEach(function(tenant) {
+      var row = el("div", { class: "row" });
+      var left = el("div");
+      left.appendChild(el("b", {}, tenant.name));
+      left.appendChild(el("br"));
+      left.appendChild(el("span", { class: "badge " + (tenant.user_count === 0 ? "pending" : "active") }, tenant.user_count === 1 ? "1 user" : tenant.user_count + " users"));
+      left.appendChild(el("span", { class: "badge" }, tenant.id));
+      var actions = el("div", { class: "actions" });
+      actions.appendChild(el("input", { type: "text", value: tenant.name, dataset: { name: tenant.id }, "aria-label": "Name for " + tenant.name }));
+      actions.appendChild(el("button", { class: "btn secondary", type: "button", dataset: { action: "rename-tenant", id: tenant.id } }, "Rename"));
+      // Only offered when it can actually succeed -- the API refuses a workspace with members.
+      if (tenant.user_count === 0) {
+        actions.appendChild(el("button", { class: "btn warn", type: "button", dataset: { action: "delete-tenant", id: tenant.id } }, "Delete"));
       }
       row.appendChild(left);
       row.appendChild(actions);
@@ -362,11 +419,49 @@ textarea{min-height:136px;resize:vertical}.btn{border:0;background:var(--cyan);c
   }
   async function loadUsers() {
     try {
-      var users = await api("/users");
-      renderApprovals(users);
+      state.users = await api("/users");
+      renderApprovals(state.users);
+    } catch (error) {
+      // A 403 here is the authoritative answer, whatever the profile roles suggested.
+      state.canManageUsers = false;
+      renderApprovals(null);
+    }
+  }
+  async function loadTenants() {
+    if (!state.isAdmin) {
+      renderTenants(null);
+      return;
+    }
+    try {
+      state.tenants = await api("/tenants");
+      renderTenants(state.tenants);
     } catch (error) {
       state.isAdmin = false;
-      renderApprovals(null);
+      renderTenants(null);
+    }
+  }
+  async function patchTenant(id, body, button) {
+    if (button) button.disabled = true;
+    try {
+      await api("/tenants/" + encodeURIComponent(id), { method: "PATCH", body: JSON.stringify(body) });
+      show("Workspace updated.");
+      await loadTenants();
+    } catch (error) {
+      show(error.message, "error");
+    } finally {
+      if (button) button.disabled = false;
+    }
+  }
+  async function deleteTenant(id, button) {
+    if (button) button.disabled = true;
+    try {
+      await api("/tenants/" + encodeURIComponent(id), { method: "DELETE" });
+      show("Workspace deleted.");
+      await loadTenants();
+    } catch (error) {
+      show(error.message, "error");
+    } finally {
+      if (button) button.disabled = false;
     }
   }
   async function patchUser(id, body, button) {
@@ -408,9 +503,21 @@ textarea{min-height:136px;resize:vertical}.btn{border:0;background:var(--cyan);c
   document.getElementById("approvalList").addEventListener("click", function(event) {
     var button = event.target.closest("button[data-action]");
     if (!button) return;
-    if (button.dataset.action === "approve") patchUser(button.dataset.id, { status: "active" }, button);
-    if (button.dataset.action === "demo") patchUser(button.dataset.id, { status: "active", role: "demo" }, button);
-    if (button.dataset.action === "disable") patchUser(button.dataset.id, { status: "disabled" }, button);
+    var action = button.dataset.action;
+    var id = button.dataset.id;
+    if (action === "approve") patchUser(id, { status: "active" }, button);
+    if (action === "disable") patchUser(id, { status: "disabled" }, button);
+    if (action === "role") {
+      var select = document.querySelector('[data-role="' + id + '"]');
+      // Sent with status:"active" because a role is meaningless on a pending account -- the API
+      // forces roles back to ["pending"] for any user left in that state.
+      if (select) patchUser(id, { status: "active", role: select.value }, button);
+    }
+    if (action === "rename-tenant") {
+      var input = document.querySelector('[data-name="' + id + '"]');
+      if (input) patchTenant(id, { name: input.value }, button);
+    }
+    if (action === "delete-tenant") deleteTenant(id, button);
   });
   document.querySelectorAll("[data-save]").forEach(function(button) {
     button.addEventListener("click", function() { saveSettings(button.dataset.save, button); });
@@ -514,7 +621,13 @@ textarea{min-height:136px;resize:vertical}.btn{border:0;background:var(--cyan);c
       state.profile = await api("/profile");
       var roles = (state.profile.user && state.profile.user.roles) || [];
       state.isAdmin = roles.indexOf("admin") !== -1;
-      state.canManageSettings = state.isAdmin || roles.indexOf("customer") !== -1;
+      state.canManageUsers = state.isAdmin || roles.indexOf("tenant_admin") !== -1;
+      state.canManageSettings = state.isAdmin || roles.indexOf("customer") !== -1 || roles.indexOf("tenant_admin") !== -1;
+      // A workspace admin's list is their own tenant only, so say so rather than implying they're
+      // looking at the whole platform.
+      if (state.canManageUsers && !state.isAdmin) {
+        document.getElementById("approvalScope").textContent = "The people in your workspace. New accounts stay pending until you activate them; set a role to change what someone can reach.";
+      }
       state.mfaEnabled = !!(state.profile.user && state.profile.user.mfa_enabled);
       renderProfile();
       renderMfa();
@@ -533,6 +646,7 @@ textarea{min-height:136px;resize:vertical}.btn{border:0;background:var(--cyan);c
     renderSettings();
     loadProviderKeys();
     await loadUsers();
+    await loadTenants();
     var initialTab = location.hash.slice(1);
     if (document.getElementById(initialTab)) setTab(initialTab, false);
   }

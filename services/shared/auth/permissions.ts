@@ -61,6 +61,12 @@ const SURFACE_ACTIONS: Record<Surface, readonly Action[]> = {
  */
 const MATRIX: Record<string, Partial<Record<Surface, Access>>> = {
   admin: { secops: "write", council: "write", automation: "write", deceng: "write", atlas: "write", mail: "write" },
+  // Same product access as `customer`, plus the ability to manage users *inside its own tenant*
+  // (see requireUserManager in auth-api). That extra authority is not expressible here -- this
+  // matrix covers product surfaces, not the identity API -- which is exactly why tenant_admin is
+  // absent from CROSS_TENANT_ROLES below: its reach has to stop at its own tenant. No `mail`
+  // entry, deliberately: inbound @basyrix.com mail is platform-operator territory, not per-tenant.
+  tenant_admin: { secops: "write", council: "write", automation: "write", deceng: "write", atlas: "write" },
   customer: { secops: "write", council: "write", automation: "write", deceng: "write", atlas: "write" },
   demo: { secops: "read", council: "read", automation: "read", deceng: "read", atlas: "read" },
   atlas: { secops: "read", automation: "read", deceng: "read", atlas: "write" },
@@ -74,9 +80,26 @@ const CROSS_TENANT_ROLES = ["admin"];
 export const ASSIGNABLE_ROLES = ["customer", "demo", "atlas", "soc"] as const;
 export type AssignableRole = (typeof ASSIGNABLE_ROLES)[number];
 
-/** Rejects "admin" -- that role is only ever granted by the first-user bootstrap or a direct D1 edit. */
+/** Rejects "admin" *and* "tenant_admin" -- neither is self-service. Both confer authority over
+ * other people's accounts, so they are only ever granted by the first-user bootstrap or by an
+ * existing manager through PATCH /users/:id. */
 export function isAssignableRole(value: unknown): value is AssignableRole {
   return typeof value === "string" && (ASSIGNABLE_ROLES as readonly string[]).includes(value);
+}
+
+/**
+ * Roles that may manage *other* users. The two differ in reach, not in kind:
+ *
+ * - `admin` is the Basyrix platform operator -- every tenant, and the only role that can mint
+ *   another platform admin.
+ * - `tenant_admin` manages users inside its own tenant only, so a customer can approve and role
+ *   their own people instead of raising a ticket with us for every joiner.
+ *
+ * The scoping itself lives in auth-api (requireUserManager / assertManageable), because this
+ * module deliberately knows nothing about a specific request's target.
+ */
+export function canManageUsers(roles: string[]): boolean {
+  return roles.some((role) => role === "admin" || role === "tenant_admin");
 }
 
 /** Routed through the grant expansion so roles and API-key scopes share one definition of what an

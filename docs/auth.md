@@ -110,6 +110,7 @@ levels stored in the matrix, `read` and `write`. The matrix in
 | Role | secops | council | automation | deceng | atlas | mail |
 |---|---|---|---|---|---|---|
 | `admin` | write | write | write | write | write | write |
+| `tenant_admin` | write | write | write | write | write | — |
 | `customer` | write | write | write | write | write | — |
 | `demo` | read | read | read | read | read | — |
 | `atlas` | read | — | read | read | write | — |
@@ -127,9 +128,41 @@ levels stored in the matrix, `read` and `write`. The matrix in
   guest resolves to `tenant_id: "guest"` and every tenant-scoped query returns nothing.
 - **`"pending"` is stored in the roles array**, not only in `status`. It has no matrix entry, so a
   pending account resolves to no access anywhere. Treat it as reserved.
-- **`admin` is the only cross-tenant role** (`isCrossTenant()`), and the only one never granted by
-  self-service signup — `isAssignableRole()` rejects it by construction. It comes from the
-  first-user bootstrap or a direct D1 edit.
+- **`admin` is the only cross-tenant role** (`isCrossTenant()`). It is the Basyrix platform
+  operator: every tenant, and the only role that can grant or remove `admin`.
+- **`tenant_admin` manages users inside its own tenant only.** Product access matches `customer`;
+  the difference is the identity API, not the matrix — see below.
+- **Neither is self-service.** `isAssignableRole()` rejects both by construction, so they can only
+  come from the first-user bootstrap or from an existing manager via `PATCH /users/:id`.
+
+### Who may manage users
+
+Two tiers, both session-only (`requireUserManager` rejects API keys — an API key's subject is
+`api-key:<label>` rather than a user id, which would silently defeat the self-demotion guard):
+
+| | `GET /users` sees | May grant | May act on |
+|---|---|---|---|
+| `admin` | every tenant | any role, including `admin` | anyone |
+| `tenant_admin` | its own tenant only | anything except `admin` | its own tenant only |
+
+Every rule sits in `assertManageable()` so there is one definition rather than a copy per route:
+
+- A tenant admin acting outside its tenant gets **404, not 403** — a 403 would confirm the account
+  exists, turning the endpoint into a cross-tenant account probe.
+- Only a platform admin may grant *or remove* `admin`, so a tenant admin can neither escalate
+  itself out of its tenant nor demote a platform operator who happens to sit in it.
+- A tenant admin **can** appoint further tenant admins beside it. That is the point: customers add
+  their own joiners instead of raising a ticket for every one.
+
+**Nobody can remove their own management access** (409). The route requires that access, so
+stripping your own is a one-way door — on 2026-08-11 one click on "demo" demoted the platform's
+only admin and restoring it took a manual D1 edit. Only the self case needs guarding: the caller is
+always an active manager, so demoting *someone else* can never leave a tenant unmanaged.
+
+Tenant management (`GET/PATCH/DELETE /tenants`) is platform-operator work and stays `requireAdmin`
+— a tenant admin manages the people in its workspace, not the set of workspaces. `DELETE` carries
+its "has no members" condition inside the SQL (`deleteEmptyTenant`), so a workspace can't be
+removed by a signup racing between the check and the delete.
 
 ### Finer actions
 
