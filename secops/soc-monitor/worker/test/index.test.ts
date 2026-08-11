@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { app, DEV_INGEST_KEY } from "../src/index";
+import { app, DEV_INGEST_KEY, MAX_GEO_BATCH } from "../src/index";
 import { FakeD1 } from "./fake-d1";
 import { FakeAuthD1 } from "./fake-auth-d1";
 import { createApiKey, hashApiKey } from "../../../../services/shared/auth";
@@ -151,6 +151,110 @@ describe("POST /ingest/simulate and /ingest/misp/simulate", () => {
     expect(threats).toHaveLength(1);
     const indicators = await (await app.request("/indicators", { headers: AUTH }, env)).json();
     expect(indicators).toHaveLength(2);
+  });
+});
+
+/**
+ * Route-level coverage for geolocation, which had none -- only geo.ts's unit layer was tested, so
+ * the routes themselves (tenant scoping, batching, and Hono's declaration-order matching) were
+ * unverified.
+ */
+describe("geolocation routes", () => {
+  const GEO = { latitude: 51.5074, longitude: -0.1278, countryName: "United Kingdom", cityName: "London" };
+
+  /** Bare IPs skip DNS entirely (see geo.test.ts), so only the provider is stubbed here. */
+  function stubGeoProvider(): () => void {
+    const original = globalThis.fetch;
+    globalThis.fetch = (async (input: RequestInfo | URL) =>
+      String(input).includes("freeipapi.com")
+        ? new Response(JSON.stringify(GEO), { status: 200, headers: { "content-type": "application/json" } })
+        : new Response("not found", { status: 404 })) as unknown as typeof fetch;
+    return () => { globalThis.fetch = original; };
+  }
+
+  function ipIndicator(id: string, value: string, threat_level = "high") {
+    return { id, value, indicator_type: "ip-dst", threat_level, confidence: 0.8, source: "custom-feed", feed_source: null, region: null, first_seen: null, last_seen: null, ingested_at: null };
+  }
+
+  async function seed(env: Env, ...indicators: ReturnType<typeof ipIndicator>[]) {
+    for (const indicator of indicators) {
+      await app.request("/ingest/misp/indicator", { method: "POST", headers: { "content-type": "application/json", "x-api-key": "secret-misp" }, body: JSON.stringify(indicator) }, env);
+    }
+  }
+
+  // The trap this guards: Hono matches in declaration order, so if /indicators/:id is registered
+  // first it swallows "geo" as an id and this 404s with "Indicator not found".
+  it("routes /indicators/geo to the batch handler, not to /indicators/:id", async () => {
+    const restore = stubGeoProvider();
+    try {
+      const env = await TEST_ENV(new FakeD1());
+      const res = await app.request("/indicators/geo?ids=", { headers: AUTH }, env);
+      expect(res.status).toBe(200);
+      expect(await res.json()).toMatchObject({ requested: 0, results: [] });
+    } finally { restore(); }
+  });
+
+  it("resolves several indicators in one call, reporting hits and misses independently", async () => {
+    const restore = stubGeoProvider();
+    try {
+      const db = new FakeD1();
+      const env = await TEST_ENV(db);
+      await seed(env, ipIndicator("geo-1", "8.8.8.8", "critical"), ipIndicator("geo-2", "1.1.1.1"));
+
+      const body = await (await app.request("/indicators/geo?ids=geo-1,geo-2,does-not-exist", { headers: AUTH }, env)).json();
+      expect(body.requested).toBe(3);
+      expect(body.results).toHaveLength(3);
+      expect(body.results[0]).toMatchObject({ located: true, indicator_id: "geo-1", lat: 51.5074, severity: "critical" });
+      expect(body.results[1]).toMatchObject({ located: true, indicator_id: "geo-2" });
+      // One unknown id degrades that entry only -- the batch still answers for the rest.
+      expect(body.results[2]).toMatchObject({ located: false, indicator_id: "does-not-exist", detail: "Indicator not found" });
+    } finally { restore(); }
+  });
+
+  it("caps the batch so one request can't fan out unbounded", async () => {
+    const restore = stubGeoProvider();
+    try {
+      const env = await TEST_ENV(new FakeD1());
+      const ids = Array.from({ length: 40 }, (_, i) => `id-${i}`).join(",");
+      const body = await (await app.request(`/indicators/geo?ids=${ids}`, { headers: AUTH }, env)).json();
+      expect(body.requested).toBe(MAX_GEO_BATCH);
+      expect(body.results).toHaveLength(MAX_GEO_BATCH);
+    } finally { restore(); }
+  });
+
+  // A tenant must not learn another tenant's indicator exists, let alone where it is hosted.
+  it("will not locate another tenant's indicator, and says only 'not found'", async () => {
+    const restore = stubGeoProvider();
+    try {
+      const db = new FakeD1();
+      const env = await TEST_ENV(db);
+      await seed(env, ipIndicator("geo-1", "8.8.8.8"));
+      await app.request("/indicators/custom", { method: "POST", headers: JSON_AUTH, body: JSON.stringify({ value: "9.9.9.9", indicator_type: "ip-dst", threat_level: "high" }) }, env);
+      const mine = await (await app.request("/indicators", { headers: AUTH }, env)).json();
+      const ownId = mine.find((i: { value: string }) => i.value === "9.9.9.9").id;
+
+      const otherEnv = await TEST_ENV(db, { AUTH_DB: await seedOtherTenantAuthDb() });
+      const body = await (await app.request(`/indicators/geo?ids=${ownId}`, { headers: { "X-Api-Key": OTHER_TENANT_KEY } }, otherEnv)).json();
+      expect(body.results[0]).toMatchObject({ located: false, detail: "Indicator not found" });
+      expect(body.results[0].lat).toBeUndefined();
+    } finally { restore(); }
+  });
+
+  it("keeps the single-indicator route working, including its 404", async () => {
+    const restore = stubGeoProvider();
+    try {
+      const db = new FakeD1();
+      const env = await TEST_ENV(db);
+      await seed(env, ipIndicator("geo-1", "8.8.8.8"));
+
+      const ok = await app.request("/indicators/geo-1/geo", { headers: AUTH }, env);
+      expect(ok.status).toBe(200);
+      expect(await ok.json()).toMatchObject({ located: true, indicator_id: "geo-1", city: "London" });
+
+      const missing = await app.request("/indicators/nope/geo", { headers: AUTH }, env);
+      expect(missing.status).toBe(404);
+      expect(await missing.json()).toEqual({ detail: "Indicator not found" });
+    } finally { restore(); }
   });
 });
 

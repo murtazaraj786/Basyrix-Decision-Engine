@@ -231,27 +231,79 @@ app.get("/indicators/source-counts", async (c) => {
   return c.json(await indicatorSourceCounts(c.env.SOC_MONITOR_DB, { source, maxAgeHours: 168, tenantId: tenantFilter(c.get("auth")) }));
 });
 
+/** How many indicators one geo request may resolve. Matches the map's selection cap, and bounds
+ * how long a single request can sit in the sequential loop below. */
+export const MAX_GEO_BATCH = 25;
+
+type GeoLookup =
+  | { located: true; indicator_id: string; value: string; severity: string }
+  | { located: false; indicator_id: string; value?: string; detail: string };
+
+/**
+ * Resolve locations for several indicators in one pass.
+ *
+ * Sequential on purpose. The default provider is the keyless freeipapi.com endpoint, which
+ * rate-limits a burst, and geo.ts caches each resolved IP for 7 days -- so a parallel fan-out
+ * would mostly buy throttling on the first run and nothing at all on later ones. Each id also
+ * succeeds or fails independently: one unresolvable domain or one throttled lookup degrades that
+ * entry, never the batch.
+ */
+async function locateMany(
+  db: D1Database,
+  ids: string[],
+  tenantId: string | null,
+  geoipUrl: string | undefined
+): Promise<GeoLookup[]> {
+  const results: GeoLookup[] = [];
+  for (const id of ids) {
+    const indicator = await getIndicator(db, id, tenantId);
+    // Deliberately the same answer as an id that doesn't exist: getIndicator already refuses
+    // another tenant's indicator, and distinguishing "not yours" from "not real" here would turn
+    // this into a cross-tenant existence probe.
+    if (!indicator) {
+      results.push({ located: false, indicator_id: id, detail: "Indicator not found" });
+      continue;
+    }
+    const location = await locateIndicator(db, { value: indicator.value, indicator_type: indicator.indicator_type }, { geoipUrl });
+    results.push(
+      location
+        ? { located: true, indicator_id: indicator.id, value: indicator.value, severity: indicator.threat_level, ...location }
+        : { located: false, indicator_id: indicator.id, value: indicator.value, detail: "No location could be resolved for this indicator" }
+    );
+  }
+  return results;
+}
+
+// Batch geolocation, for plotting a multi-indicator selection in one round-trip.
+//
+// Registered before /indicators/:id -- Hono matches in declaration order, so the param route would
+// otherwise swallow "geo" and 404. A GET, not a POST, because the auth middleware derives
+// `need = method === "GET" ? "read" : "write"`: a POST here would demand secops:write for what is
+// purely a read.
+app.get("/indicators/geo", async (c) => {
+  const ids = (c.req.query("ids") ?? "")
+    .split(",")
+    .map((id) => id.trim())
+    .filter(Boolean)
+    .slice(0, MAX_GEO_BATCH);
+  const results = await locateMany(c.env.SOC_MONITOR_DB, ids, tenantFilter(c.get("auth")), c.env.GEOIP_API_URL);
+  return c.json({ requested: ids.length, limit: MAX_GEO_BATCH, results });
+});
+
 app.get("/indicators/:id", async (c) => {
   const indicator = await getIndicator(c.env.SOC_MONITOR_DB, c.req.param("id"), tenantFilter(c.get("auth")));
   return indicator ? c.json(indicator) : c.json({ detail: "Indicator not found" }, 404);
 });
+
 
 // Real geolocation for a single indicator, resolved on demand rather than for every indicator at
 // once -- see src/geo.ts. `located: false` is a normal answer (a hash has no location, a domain may
 // not resolve, a provider may not place an IP); the map shows that plainly instead of inventing a
 // position, which is what the old client-side pseudo-random placement did.
 app.get("/indicators/:id/geo", async (c) => {
-  const indicator = await getIndicator(c.env.SOC_MONITOR_DB, c.req.param("id"), tenantFilter(c.get("auth")));
-  if (!indicator) return c.json({ detail: "Indicator not found" }, 404);
-
-  const location = await locateIndicator(
-    c.env.SOC_MONITOR_DB,
-    { value: indicator.value, indicator_type: indicator.indicator_type },
-    { geoipUrl: c.env.GEOIP_API_URL }
-  );
-  return location
-    ? c.json({ located: true, indicator_id: indicator.id, value: indicator.value, ...location })
-    : c.json({ located: false, indicator_id: indicator.id, value: indicator.value, detail: "No location could be resolved for this indicator" });
+  const [result] = await locateMany(c.env.SOC_MONITOR_DB, [c.req.param("id")], tenantFilter(c.get("auth")), c.env.GEOIP_API_URL);
+  if (!result.located && result.detail === "Indicator not found") return c.json({ detail: "Indicator not found" }, 404);
+  return c.json(result);
 });
 
 // Ties SecOps to services/council-api: an analyst can send any indicator to the Basyrix
