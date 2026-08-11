@@ -21,9 +21,13 @@ describe("hashPassword / verifyPassword", () => {
     expect(await verifyPassword("wrong password", stored)).toBe(false);
   });
 
-  it("bakes today's target iteration count (600k, OWASP's PBKDF2-HMAC-SHA256 minimum) into new hashes", async () => {
+  // Pinned deliberately, and low deliberately: this number is capped by the Workers CPU budget,
+  // not by OWASP (see the comment on PBKDF2_ITERATIONS). Raising it broke signup in production for
+  // three days on 2026-08-08, so a change here should be a conscious edit to this test, not a
+  // silent constant bump.
+  it("bakes the deployment's supported iteration count into new hashes", async () => {
     const stored = await hashPassword("correct horse battery staple");
-    expect(stored.split(":")[1]).toBe("600000");
+    expect(stored.split(":")[1]).toBe("40000");
   });
 
   it("salts every hash independently -- the same password never produces the same stored value twice", async () => {
@@ -38,12 +42,16 @@ describe("needsRehash", () => {
     expect(needsRehash(await hashPassword("x"))).toBe(false);
   });
 
-  it("is true for a legacy hash below the current target (e.g. the 40k Workers-Free-era value)", () => {
-    expect(needsRehash("pbkdf2:40000:aabbcc:deadbeef")).toBe(true);
+  it("is true for a legacy hash below the current target", () => {
+    expect(needsRehash("pbkdf2:1000:aabbcc:deadbeef")).toBe(true);
   });
 
-  it("is true for the previous 210k target, now itself below the 600k target", () => {
-    expect(needsRehash("pbkdf2:210000:aabbcc:deadbeef")).toBe(true);
+  // The comparison is one-directional on purpose. A hash minted while the target was briefly
+  // higher (210k, or the 600k that could never actually be produced in production) is *stronger*
+  // than today's, and rehashing it would quietly weaken the account.
+  it("is false for a hash stronger than the current target -- never downgrade", () => {
+    expect(needsRehash("pbkdf2:210000:aabbcc:deadbeef")).toBe(false);
+    expect(needsRehash("pbkdf2:600000:aabbcc:deadbeef")).toBe(false);
   });
 
   it("is false for a non-pbkdf2 or malformed value -- not this function's concern, verifyPassword already gated on it", () => {

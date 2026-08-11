@@ -61,12 +61,29 @@ There is no idle timeout and no "log out everywhere" control yet.
 
 ### Password hashing
 
-PBKDF2-HMAC-SHA256 at **600,000 iterations** — OWASP's current Password Storage Cheat Sheet
-minimum for SHA-256. (210,000 is OWASP's figure for SHA-**512**; this codebase used it against
-SHA-256 by mistake until 2026-08-08.) The iteration count is stored in the hash string itself
-(`pbkdf2:<iterations>:<salt>:<hash>`), so older hashes keep verifying, and any hash below the
-current target is transparently upgraded on the next successful login (`needsRehash()` +
+PBKDF2-HMAC-SHA256 at **40,000 iterations**. The iteration count is stored in the hash string
+itself (`pbkdf2:<iterations>:<salt>:<hash>`), so older hashes keep verifying, and any hash below
+the current target is transparently upgraded on the next successful login (`needsRehash()` +
 `POST /login`) rather than requiring a mass reset.
+
+**40,000 is well below OWASP's 600,000 recommendation for this algorithm, and that is a hosting
+constraint, not a preference.** The Workers CPU budget is what caps it: 600,000 iterations was set
+on 2026-08-08 from a Node benchmark plus an assumption that the account was on Workers Paid, and it
+took down signup completely for three days —
+
+- `POST /signup` 500'd on every attempt, and because the tenant is written before the user it also
+  stranded an empty workspace each time (14 accumulated);
+- `POST /login` was unaffected, because `verifyPassword()` uses the iteration count baked into each
+  stored hash, and every stored hash was still at 40,000;
+- the rehash-on-login path — the one place the failure would have surfaced — swallows errors by
+  design so a rehash can never block a login, so it stayed silent. **The tell was that after three
+  days of logins, zero accounts had been upgraded past 40,000.**
+
+Do not raise this from a local benchmark: `wrangler dev` does not enforce the CPU limit, so 600k
+passes locally and still dies in production. To raise it, confirm the account's Workers plan and
+CPU limit, deploy the higher value, then verify both that a real signup succeeds and that a login
+upgrades a stored hash past 40,000. 210,000 (set 2026-07-26) was never exercised in production and
+is an untested value, not a known-safe one.
 
 ### MFA (TOTP)
 

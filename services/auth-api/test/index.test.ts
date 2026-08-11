@@ -272,7 +272,9 @@ describe("POST /login", () => {
     const db = new FakeD1();
     await signup(db, "legacy@example.com", "correct horse battery");
     const user = db.users.find((u) => u.email === "legacy@example.com")!;
-    const legacyHash = await hashAtIterations("correct horse battery", 40000);
+    // Any value below the current target; kept far below so this test doesn't have to move every
+    // time the deployment's supported iteration count changes.
+    const legacyHash = await hashAtIterations("correct horse battery", 1000);
     user.password_hash = legacyHash;
 
     const res = await app.request(
@@ -284,7 +286,7 @@ describe("POST /login", () => {
 
     const updated = db.users.find((u) => u.email === "legacy@example.com")!;
     expect(updated.password_hash).not.toBe(legacyHash);
-    expect(updated.password_hash.split(":")[1]).toBe("600000");
+    expect(updated.password_hash.split(":")[1]).toBe("40000");
     // The upgrade must not itself change what password logs the account in.
     expect(await verifyPassword("correct horse battery", updated.password_hash)).toBe(true);
   });

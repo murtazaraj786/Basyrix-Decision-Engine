@@ -5,20 +5,38 @@
  * credentials) and every other backend Worker (which only ever verifies them).
  */
 
-// OWASP's actual current minimum for PBKDF2-HMAC-SHA256 (Password Storage Cheat Sheet, benchmarked
-// against RTX 4000-class GPUs) is 600,000, not 210,000 -- that lower figure previously here was
-// stale/wrong for this hash function (210k is OWASP's PBKDF2-HMAC-SHA512 number; SHA-256 needs a
-// higher iteration count for equivalent cost since it's cheaper per iteration). This account was
-// briefly on Workers Free (10ms CPU cap per request, forcing a temporary drop to 40k iterations)
-// but has since moved to Workers Paid, whose default CPU limit is 30 seconds per request -- 600k
-// iterations benchmarks at ~67ms even on fast native WebCrypto (measured locally; Node's
-// crypto.subtle, not workerd, but the same order of magnitude), so it fits with enormous headroom.
-// Existing hashes keep working regardless of this constant: the iteration count is stored in the
-// hash string itself ("pbkdf2:<iterations>:<salt>:<hash>") and verifyPassword() reads it from
-// there, not from here. Accounts hashed at a lower iteration count (40k from the Free-plan era, or
-// the previous 210k) transparently upgrade to this value the next time they log in successfully --
-// see needsRehash()/POST /login in index.ts -- rather than needing a forced mass reset.
-const PBKDF2_ITERATIONS = 600_000;
+/**
+ * **This number is capped by the Workers CPU limit, not by OWASP.**
+ *
+ * OWASP's current minimum for PBKDF2-HMAC-SHA256 is 600,000, and this constant was set to that on
+ * 2026-08-08 on the strength of a benchmark run in *Node*, plus an assumption that the account was
+ * on Workers Paid. Neither was checked against the deployed Worker, and the result was that
+ * hashPassword() failed on every call in production for three days:
+ *
+ *   - POST /signup 500'd on every attempt (the tenant was written first, so it also left an empty
+ *     workspace behind each time -- 14 accumulated);
+ *   - POST /login kept working, because verifyPassword() uses the iteration count stored in each
+ *     hash rather than this constant, and every stored hash was still at 40k;
+ *   - the opportunistic rehash-on-login sits inside a try/catch that logs and continues, so the
+ *     one place that *would* have surfaced the fault swallowed it instead. The tell was that after
+ *     three days of logins, zero accounts had been upgraded past 40k.
+ *
+ * So: 40,000 is the only value this deployment is known to sustain -- every stored hash uses it and
+ * verifies successfully on every login. 210,000 was set on 2026-07-26 but never actually exercised
+ * (no signup happened between then and the change to 600k, and no rehash ever completed), so it is
+ * an untested value, not a safe one. Do not raise this on the basis of a local benchmark: local
+ * `wrangler dev` does not enforce the CPU limit, so 600k "passes" there and still dies in
+ * production.
+ *
+ * To raise it: confirm the account's Workers plan and its CPU limit, deploy the higher value, then
+ * verify a real signup succeeds *and* that a login upgrades a stored hash past 40k. Until both are
+ * observed, this stays where it is. The weakness is real and accepted: under a 10ms CPU budget no
+ * password KDF can be made strong, which is a property of the hosting plan, not of this code.
+ *
+ * Existing hashes are unaffected by changes here either way -- the iteration count lives in the
+ * hash string ("pbkdf2:<iterations>:<salt>:<hash>") and verifyPassword() reads it from there.
+ */
+const PBKDF2_ITERATIONS = 40_000;
 
 function toHex(bytes: ArrayBuffer | Uint8Array): string {
   return [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, "0")).join("");
