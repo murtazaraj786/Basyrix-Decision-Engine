@@ -3,6 +3,15 @@ main = "src/index.ts"
 compatibility_date = "2025-04-01"
 compatibility_flags = ["nodejs_compat"]
 
+# Password hashing is the only CPU-heavy thing this Worker does, and its cost is bounded by this
+# limit, not by the algorithm (see PBKDF2_ITERATIONS in services/shared/auth/crypto.ts). Stated
+# explicitly rather than relying on the plan default, because "the account is on Workers Paid" was
+# assumed once before and was not true of the deployment -- which capped hashing at ~100k
+# iterations and took signup down for three days. A deploy that cannot honour this should fail
+# here rather than silently leave a 10ms ceiling in place.
+[limits]
+cpu_ms = 30000
+
 # The identity provider for the whole platform: signup/login/logout issue real sessions (JWT +
 # a revocable D1 row), and tenants manage their own API keys for service-to-service calls. Every
 # other backend Worker verifies sessions/keys locally against this same AUTH_DB via
