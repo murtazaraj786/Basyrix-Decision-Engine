@@ -98,9 +98,10 @@ export function buildIndicatorTriageQuery(indicator: Indicator): string {
  * rather than silently invented.
  */
 export const VERDICT_INSTRUCTION =
-  `\n\nBegin your final answer with a single line of exactly this form and nothing else on that line:\n` +
-  `VERDICT: <escalate|contain|monitor|dismiss>\n` +
-  `Then a blank line, then your assessment.`;
+  `\n\nFormatting requirement for the synthesized answer's text: make its first line read exactly ` +
+  `"VERDICT: X" where X is one of escalate, contain, monitor or dismiss, then a blank line, then ` +
+  `the assessment. This applies to the content of the answer only -- keep responding in the JSON ` +
+  `structure your instructions require.`;
 
 export type DispatchResult =
   | { ok: true; parsed: ParsedDeliberation; raw: Record<string, unknown> }

@@ -239,7 +239,17 @@ export async function runCouncil(options: RunCouncilOptions): Promise<Deliberati
     `\n\nPeer rankings (by label):\n` +
     validRankings.map((r) => `[${r.ranker_id}] ranked: ${r.ranked_labels.join(" > ")} — ${r.rationale}`).join("\n");
   const chairmanText = await getMemberText(env, chairman, SYNTHESIZE_SYSTEM_PROMPT, synthesisPrompt, mockOverrides[chairman.id]);
-  const chairmanParsed = parseJsonLoose(chairmanText);
+  // The respond, rank and verify stages all wrap their parse; this one did not, so a chairman that
+  // answered in prose threw a raw SyntaxError straight out of the handler and the caller got an
+  // opaque 500 -- instead of the fail-closed 422 the check immediately below was written to give.
+  // A model declining to emit JSON is ordinary, not exceptional: any caller whose query nudges the
+  // chairman off-format could reach it, which is exactly how it was found.
+  let chairmanParsed: unknown;
+  try {
+    chairmanParsed = parseJsonLoose(chairmanText);
+  } catch {
+    chairmanParsed = null; // falls through to the fail-closed CouncilError below
+  }
   if (
     !isRecord(chairmanParsed) ||
     typeof chairmanParsed.final_answer !== "string" ||

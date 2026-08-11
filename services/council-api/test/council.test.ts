@@ -94,6 +94,34 @@ describe("runCouncil — deliberation (mock mode)", () => {
     // the deliberation still completes using the two valid responses
     expect(record.synthesis.final_answer.length).toBeGreaterThan(0);
   });
+
+  /**
+   * A chairman that answers in prose used to throw a raw SyntaxError out of parseJsonLoose,
+   * straight past the fail-closed CouncilError written directly below it -- so the caller got an
+   * opaque 500 instead of a 422 naming the problem. The respond, rank and verify stages all
+   * guarded their parse; only this one did not.
+   *
+   * It is reachable from any caller whose query nudges the chairman off-format, which is exactly
+   * how it surfaced: SecOps added a "start your answer with VERDICT: ..." instruction and every
+   * enrichment began 500ing.
+   */
+  it("fails closed with CouncilError when the chairman answers in prose instead of JSON", async () => {
+    await expect(
+      runCouncil(baseOptions({ mockOverrides: { chair: "VERDICT: escalate\n\nI'd isolate the host immediately." } }))
+    ).rejects.toThrow(CouncilError);
+    await expect(
+      runCouncil(baseOptions({ mockOverrides: { chair: "VERDICT: escalate\n\nI'd isolate the host immediately." } }))
+    ).rejects.toThrow(/chairman synthesis did not parse/);
+  });
+
+  // parseJsonLoose already digs a JSON object out of surrounding prose; that path must keep
+  // working, or the fix above would look like it passes for the wrong reason.
+  it("still accepts a chairman that wraps its JSON in prose or a code fence", async () => {
+    const record = await runCouncil(
+      baseOptions({ mockOverrides: { chair: 'Here you go:\n```json\n{"final_answer":"VERDICT: monitor\\n\\nWatch it.","rationale":"low signal"}\n```' } })
+    );
+    expect(record.synthesis.final_answer).toContain("VERDICT: monitor");
+  });
 });
 
 describe("runCouncil — verification stage", () => {
