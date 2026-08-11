@@ -84,24 +84,32 @@ export function buildIndicatorTriageQuery(indicator: Indicator): string {
     `Value: ${indicator.value}. Source: ${indicator.source}${indicator.feed_source ? ` (${indicator.feed_source})` : ""}. ` +
     `Reported threat level: ${indicator.threat_level}, confidence: ${indicator.confidence}. ` +
     `Region: ${indicator.region ?? "unknown"}. Last seen: ${indicator.last_seen ?? "unknown"}. ` +
-    `Assess likely severity, recommended analyst action, and whether this warrants an automated response workflow.` +
-    VERDICT_INSTRUCTION
+    `Assess likely severity, recommended analyst action, and whether this warrants an automated response workflow.`
   );
 }
 
 /**
- * Asks the chairman for a machine-readable verdict on a fixed first line.
+ * The verdict instruction that used to be appended here, and why it isn't.
  *
- * The alternative -- pattern-matching the free-text synthesis for words like "escalate" -- would
- * be guessing at an analyst decision from prose. Stating the contract in the prompt and parsing it
- * strictly means an absent or malformed verdict is *visible* (null, rendered as "no verdict")
- * rather than silently invented.
+ * Asking the council to open its answer with `VERDICT: <escalate|contain|monitor|dismiss>` broke
+ * deliberation outright in production. The `query` is not addressed to one model -- council-api
+ * feeds the same string to the respond, rank, synthesize and verify stages, each of which demands
+ * its own JSON shape. A formatting instruction inside it therefore fights all four, and the
+ * default members are 8B llamas that cannot hold "emit this JSON, and inside one field use that
+ * text layout". Both wordings tried failed live: the first collapsed the chairman's synthesis, the
+ * second collapsed every member's response.
+ *
+ * So no verdict is requested, and `parseVerdict` simply finds none -- which surfaces honestly as
+ * "enriched, no verdict" rather than a value inferred from prose or, worse, derived from the
+ * consensus/verification scores and presented as if a human-style judgement had been made. The
+ * scores measure agreement, not severity; dressing them up as an analyst decision would be
+ * inventing exactly the thing this pipeline refuses to invent elsewhere.
+ *
+ * The parser and the `verdict` column stay: they cost nothing, and the moment council-api can take
+ * a response schema (or the chairman is a model that honours one), this becomes a one-line change
+ * rather than a migration. That is the real fix and it belongs in council-api.
  */
-export const VERDICT_INSTRUCTION =
-  `\n\nFormatting requirement for the synthesized answer's text: make its first line read exactly ` +
-  `"VERDICT: X" where X is one of escalate, contain, monitor or dismiss, then a blank line, then ` +
-  `the assessment. This applies to the content of the answer only -- keep responding in the JSON ` +
-  `structure your instructions require.`;
+export const VERDICT_NOT_REQUESTED = true;
 
 export type DispatchResult =
   | { ok: true; parsed: ParsedDeliberation; raw: Record<string, unknown> }

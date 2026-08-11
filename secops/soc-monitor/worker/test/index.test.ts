@@ -278,15 +278,30 @@ describe("Council enrichment cost controls", () => {
     return { fetch: async (request: Request) => { calls.push(request); return new Response(JSON.stringify(councilResponse({ final_answer })), { status: 200, headers: { "content-type": "application/json" } }); } };
   }
 
-  it("stores the chairman's verdict alongside the synthesis", async () => {
+  it("stores a verdict when the synthesis carries one", async () => {
     const calls: Request[] = [];
     const { env } = await seeded({ COUNCIL_API: countingCouncil(calls) } as Partial<Env>);
     const review = await (await app.request(`/indicators/${indicator.id}/council-review`, { method: "POST", headers: JSON_AUTH, body: "{}" }, env)).json();
     expect(review.verdict).toBe("escalate");
     expect(review.synthesis).toContain("Active C2");
     expect(review.cached).toBe(false);
-    // The prompt has to actually ask for the verdict, or the parse would never match.
-    expect(await calls[0].clone().text()).toContain("VERDICT:");
+  });
+
+  /**
+   * The query must carry no output-format instruction. council-api feeds this same string to the
+   * respond, rank, synthesize and verify stages, each demanding its own JSON shape, so anything
+   * telling a model how to format its answer fights all four -- which is precisely what took
+   * enrichment down in production (see VERDICT_NOT_REQUESTED in council-client.ts).
+   */
+  it("sends a query that asks for analysis only, never an output format", async () => {
+    const calls: Request[] = [];
+    const { env } = await seeded({ COUNCIL_API: countingCouncil(calls) } as Partial<Env>);
+    await app.request(`/indicators/${indicator.id}/council-review`, { method: "POST", headers: JSON_AUTH, body: "{}" }, env);
+    const sent = JSON.parse(await calls[0].clone().text());
+    expect(sent.query).toContain("Triage this threat indicator");
+    for (const forbidden of ["VERDICT:", "JSON", "first line", "Formatting requirement"]) {
+      expect(sent.query, `query must not instruct output format (${forbidden})`).not.toContain(forbidden);
+    }
   });
 
   it("records no verdict rather than inventing one when the chairman omits it", async () => {
