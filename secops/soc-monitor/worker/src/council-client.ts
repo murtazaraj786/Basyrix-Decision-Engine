@@ -84,9 +84,23 @@ export function buildIndicatorTriageQuery(indicator: Indicator): string {
     `Value: ${indicator.value}. Source: ${indicator.source}${indicator.feed_source ? ` (${indicator.feed_source})` : ""}. ` +
     `Reported threat level: ${indicator.threat_level}, confidence: ${indicator.confidence}. ` +
     `Region: ${indicator.region ?? "unknown"}. Last seen: ${indicator.last_seen ?? "unknown"}. ` +
-    `Assess likely severity, recommended analyst action, and whether this warrants an automated response workflow.`
+    `Assess likely severity, recommended analyst action, and whether this warrants an automated response workflow.` +
+    VERDICT_INSTRUCTION
   );
 }
+
+/**
+ * Asks the chairman for a machine-readable verdict on a fixed first line.
+ *
+ * The alternative -- pattern-matching the free-text synthesis for words like "escalate" -- would
+ * be guessing at an analyst decision from prose. Stating the contract in the prompt and parsing it
+ * strictly means an absent or malformed verdict is *visible* (null, rendered as "no verdict")
+ * rather than silently invented.
+ */
+export const VERDICT_INSTRUCTION =
+  `\n\nBegin your final answer with a single line of exactly this form and nothing else on that line:\n` +
+  `VERDICT: <escalate|contain|monitor|dismiss>\n` +
+  `Then a blank line, then your assessment.`;
 
 export type DispatchResult =
   | { ok: true; parsed: ParsedDeliberation; raw: Record<string, unknown> }

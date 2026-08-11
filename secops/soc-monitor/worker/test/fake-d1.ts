@@ -70,8 +70,10 @@ export interface CouncilReviewRow {
   id: string;
   tenant_id: string;
   indicator_id: string;
+  subject_kind: string;
   query: string;
   synthesis: string | null;
+  verdict: string | null;
   consensus_score: number | null;
   verification_score: number | null;
   session_id: string | null;
@@ -92,7 +94,7 @@ class FakeStatement {
 
   async run(): Promise<{ success: true }> {
     const sql = this.sql.trim();
-    if (/^(CREATE TABLE|ALTER TABLE)/i.test(sql)) return { success: true };
+    if (/^(CREATE TABLE|ALTER TABLE|CREATE INDEX)/i.test(sql)) return { success: true };
 
     if (/^INSERT INTO workflow_results/i.test(sql)) {
       const [id, tenant_id, workflow_name, source_event_id, status, started_at, completed_at, decisions, actions_taken, errors, ticket_id, dashboard_event_id] =
@@ -148,10 +150,21 @@ class FakeStatement {
       return { success: true };
     }
 
+    // Positional, so it MUST track the column list in store.ts's INSERT exactly. Appending a
+    // column there without updating here mis-assigns every field after it -- silently, with the
+    // suite still green. If you add one, add it here in the same position.
     if (/^INSERT INTO council_reviews/i.test(sql)) {
-      const [id, tenant_id, indicator_id, query, synthesis, consensus_score, verification_score, session_id, created_at, raw_json] =
-        this.binds as [string, string, string, string, string | null, number | null, number | null, string | null, string, string];
-      this.db.councilReviews.push({ id, tenant_id, indicator_id, query, synthesis, consensus_score, verification_score, session_id, created_at, raw_json });
+      const [id, tenant_id, indicator_id, subject_kind, query, synthesis, verdict, consensus_score, verification_score, session_id, created_at, raw_json] =
+        this.binds as [string, string, string, string, string, string | null, string | null, number | null, number | null, string | null, string, string];
+      this.db.councilReviews.push({ id, tenant_id, indicator_id, subject_kind, query, synthesis, verdict, consensus_score, verification_score, session_id, created_at, raw_json });
+      return { success: true };
+    }
+
+    if (/^INSERT INTO council_spend/i.test(sql)) {
+      const [tenant_id, day] = this.binds as [string, string];
+      const existing = this.db.councilSpend.find((r) => r.tenant_id === tenant_id && r.day === day);
+      if (existing) existing.deliberations += 1;
+      else this.db.councilSpend.push({ tenant_id, day, deliberations: 1 });
       return { success: true };
     }
 
@@ -160,6 +173,11 @@ class FakeStatement {
 
   async first<T = Record<string, unknown>>(): Promise<T | null> {
     const sql = this.sql.trim();
+    if (/^SELECT deliberations FROM council_spend WHERE tenant_id = \? AND day = \?/i.test(sql)) {
+      const [tenant_id, day] = this.binds as [string, string];
+      const row = this.db.councilSpend.find((r) => r.tenant_id === tenant_id && r.day === day);
+      return (row ? { deliberations: row.deliberations } : null) as T | null;
+    }
     if (/^SELECT id FROM workflow_results WHERE id = \?/i.test(sql)) {
       const row = this.db.workflowResults.find((r) => r.id === this.binds[0] && (!sql.includes("tenant_id = ?") || r.tenant_id === this.binds[1]));
       return (row ? { id: row.id } : null) as T | null;
@@ -238,6 +256,19 @@ class FakeStatement {
       const results = [...this.db.feedSyncState].sort((a, b) => a.feed.localeCompare(b.feed));
       return { results: results as unknown as T[] };
     }
+    // listLatestCouncilReviews: WHERE indicator_id IN (?,?,…) AND (subject_kind = ? OR subject_kind IS NULL) [AND tenant_id = ?]
+    if (/^SELECT \* FROM council_reviews WHERE indicator_id IN \(/i.test(sql)) {
+      const idCount = (sql.match(/indicator_id IN \(([^)]*)\)/i)?.[1] ?? "").split(",").filter((s) => s.trim() === "?").length;
+      const ids = this.binds.slice(0, idCount);
+      const subjectKind = this.binds[idCount];
+      const tenantId = sql.includes("tenant_id = ?") ? this.binds[idCount + 1] : null;
+      const results = this.db.councilReviews
+        .filter((r) => ids.includes(r.indicator_id))
+        .filter((r) => (r.subject_kind ?? "indicator") === subjectKind)
+        .filter((r) => tenantId === null || r.tenant_id === tenantId)
+        .sort((a, b) => b.created_at.localeCompare(a.created_at));
+      return { results: results as unknown as T[] };
+    }
     if (/^SELECT \* FROM council_reviews WHERE indicator_id = \?(?: AND tenant_id = \?)? ORDER BY created_at DESC/i.test(sql)) {
       let bindIndex = 0;
       const wanted = this.binds[bindIndex++];
@@ -266,6 +297,7 @@ export class FakeD1 {
   feedSyncState: FeedSyncStateRow[] = [];
   geoCache: GeoCacheRow[] = [];
   councilReviews: CouncilReviewRow[] = [];
+  councilSpend: Array<{ tenant_id: string; day: string; deliberations: number }> = [];
 
   prepare(sql: string): FakeStatement {
     return new FakeStatement(this, sql);

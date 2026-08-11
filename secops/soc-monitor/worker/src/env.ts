@@ -21,4 +21,10 @@ export interface Env extends AuthEnv {
    * freeipapi.com endpoint; override to swap providers or point at a paid/self-hosted one without
    * a code change. The lookup is server-side, so the browser never talks to this host. */
   GEOIP_API_URL?: string;
+  /** Hours a Council review stays fresh before a re-request re-dispatches. Default 24. Set to 0
+   * to disable caching entirely (every request spends a deliberation). */
+  COUNCIL_REVIEW_TTL_HOURS?: string;
+  /** Deliberations one tenant may spend per UTC day through this service. Default 50; 0 disables
+   * the cap. council-api has no quota of its own, so this is the only bound on the SecOps path. */
+  COUNCIL_DAILY_DELIBERATION_CAP?: string;
 }

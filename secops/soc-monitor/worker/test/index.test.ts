@@ -258,6 +258,115 @@ describe("geolocation routes", () => {
   });
 });
 
+/**
+ * The cost controls. A deliberation is roughly 10 sequential live model calls and council-api has
+ * no quota of its own, so these are the only thing between a map click and an unbounded bill.
+ * Each test asserts the expensive path was *not* taken, not merely that the response looked right.
+ */
+describe("Council enrichment cost controls", () => {
+  const indicator = { id: "ind-c1", value: "evil.example", indicator_type: "domain", threat_level: "high", confidence: 0.9, source: "custom-feed", feed_source: null, region: null, first_seen: null, last_seen: null, ingested_at: null };
+
+  async function seeded(overrides: Partial<Env> = {}) {
+    const db = new FakeD1();
+    const env = await TEST_ENV(db, { COUNCIL_API_URL: "https://council.example.test", ...overrides });
+    await app.request("/ingest/misp/indicator", { method: "POST", headers: { "content-type": "application/json", "x-api-key": "secret-misp" }, body: JSON.stringify(indicator) }, env);
+    return { db, env };
+  }
+
+  /** Counts dispatches so a test can prove council-api was never called. */
+  function countingCouncil(calls: Request[], final_answer = "VERDICT: escalate\n\nActive C2 infrastructure.") {
+    return { fetch: async (request: Request) => { calls.push(request); return new Response(JSON.stringify(councilResponse({ final_answer })), { status: 200, headers: { "content-type": "application/json" } }); } };
+  }
+
+  it("stores the chairman's verdict alongside the synthesis", async () => {
+    const calls: Request[] = [];
+    const { env } = await seeded({ COUNCIL_API: countingCouncil(calls) } as Partial<Env>);
+    const review = await (await app.request(`/indicators/${indicator.id}/council-review`, { method: "POST", headers: JSON_AUTH, body: "{}" }, env)).json();
+    expect(review.verdict).toBe("escalate");
+    expect(review.synthesis).toContain("Active C2");
+    expect(review.cached).toBe(false);
+    // The prompt has to actually ask for the verdict, or the parse would never match.
+    expect(await calls[0].clone().text()).toContain("VERDICT:");
+  });
+
+  it("records no verdict rather than inventing one when the chairman omits it", async () => {
+    const calls: Request[] = [];
+    const { env } = await seeded({ COUNCIL_API: countingCouncil(calls, "This looks like commodity malware hosting.") } as Partial<Env>);
+    const review = await (await app.request(`/indicators/${indicator.id}/council-review`, { method: "POST", headers: JSON_AUTH, body: "{}" }, env)).json();
+    expect(review.verdict).toBeNull();
+    expect(review.synthesis).toContain("commodity malware");
+  });
+
+  it("serves a fresh review from cache without dispatching again", async () => {
+    const calls: Request[] = [];
+    const { env } = await seeded({ COUNCIL_API: countingCouncil(calls) } as Partial<Env>);
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = vi.fn();
+    try {
+      await app.request(`/indicators/${indicator.id}/council-review`, { method: "POST", headers: JSON_AUTH, body: "{}" }, env);
+      expect(calls).toHaveLength(1);
+
+      const second = await (await app.request(`/indicators/${indicator.id}/council-review`, { method: "POST", headers: JSON_AUTH, body: "{}" }, env)).json();
+      expect(second.cached).toBe(true);
+      expect(second.verdict).toBe("escalate");
+      expect(calls, "a cached review must not re-dispatch").toHaveLength(1);
+      expect(globalThis.fetch).not.toHaveBeenCalled();
+    } finally { globalThis.fetch = originalFetch; }
+  });
+
+  it("re-dispatches when force is set, and when the TTL is zero", async () => {
+    const calls: Request[] = [];
+    const { env } = await seeded({ COUNCIL_API: countingCouncil(calls) } as Partial<Env>);
+    await app.request(`/indicators/${indicator.id}/council-review`, { method: "POST", headers: JSON_AUTH, body: "{}" }, env);
+    const forced = await (await app.request(`/indicators/${indicator.id}/council-review`, { method: "POST", headers: JSON_AUTH, body: JSON.stringify({ force: true }) }, env)).json();
+    expect(forced.cached).toBe(false);
+    expect(calls).toHaveLength(2);
+
+    const noCacheCalls: Request[] = [];
+    const { env: noCache } = await seeded({ COUNCIL_API: countingCouncil(noCacheCalls), COUNCIL_REVIEW_TTL_HOURS: "0" } as Partial<Env>);
+    await app.request(`/indicators/${indicator.id}/council-review`, { method: "POST", headers: JSON_AUTH, body: "{}" }, noCache);
+    await app.request(`/indicators/${indicator.id}/council-review`, { method: "POST", headers: JSON_AUTH, body: "{}" }, noCache);
+    expect(noCacheCalls).toHaveLength(2);
+  });
+
+  it("refuses past the daily cap and dispatches nothing", async () => {
+    const calls: Request[] = [];
+    const { env } = await seeded({ COUNCIL_API: countingCouncil(calls), COUNCIL_DAILY_DELIBERATION_CAP: "2" } as Partial<Env>);
+    const force = { method: "POST" as const, headers: JSON_AUTH, body: JSON.stringify({ force: true }) };
+
+    expect((await app.request(`/indicators/${indicator.id}/council-review`, force, env)).status).toBe(200);
+    expect((await app.request(`/indicators/${indicator.id}/council-review`, force, env)).status).toBe(200);
+    const overCap = await app.request(`/indicators/${indicator.id}/council-review`, force, env);
+    expect(overCap.status).toBe(429);
+    expect((await overCap.json()).detail).toMatch(/daily council limit/i);
+    expect(calls, "the over-cap request must not reach council-api").toHaveLength(2);
+  });
+
+  it("returns cached reviews for a whole selection in one call", async () => {
+    const calls: Request[] = [];
+    const { env } = await seeded({ COUNCIL_API: countingCouncil(calls) } as Partial<Env>);
+    const other = { ...indicator, id: "ind-c2", value: "other.example" };
+    await app.request("/ingest/misp/indicator", { method: "POST", headers: { "content-type": "application/json", "x-api-key": "secret-misp" }, body: JSON.stringify(other) }, env);
+    await app.request(`/indicators/${indicator.id}/council-review`, { method: "POST", headers: JSON_AUTH, body: "{}" }, env);
+
+    const body = await (await app.request(`/indicators/enrichment?ids=${indicator.id},${other.id}`, { headers: AUTH }, env)).json();
+    expect(body.requested).toBe(2);
+    expect(body.reviews[indicator.id].verdict).toBe("escalate");
+    // The un-enriched one is simply absent -- that's the page's cue to offer a dispatch for it.
+    expect(body.reviews[other.id]).toBeUndefined();
+  });
+
+  it("does not leak another tenant's reviews through the enrichment lookup", async () => {
+    const calls: Request[] = [];
+    const { db, env } = await seeded({ COUNCIL_API: countingCouncil(calls) } as Partial<Env>);
+    await app.request(`/indicators/${indicator.id}/council-review`, { method: "POST", headers: JSON_AUTH, body: "{}" }, env);
+
+    const otherEnv = await TEST_ENV(db, { AUTH_DB: await seedOtherTenantAuthDb() });
+    const body = await (await app.request(`/indicators/enrichment?ids=${indicator.id}`, { headers: { "X-Api-Key": OTHER_TENANT_KEY } }, otherEnv)).json();
+    expect(body.reviews[indicator.id]).toBeUndefined();
+  });
+});
+
 describe("machine ingest auth is fail-closed", () => {
   const event = { event_id: "e-1", timestamp: "2026-01-01T00:00:00.000Z", customer_id: "c", category: "threat", title: "t", severity: "high", confidence: 0.9, source_systems: [], status: "open", summary: "s", linked_records: {} };
 

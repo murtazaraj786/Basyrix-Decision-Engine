@@ -8,6 +8,9 @@ import {
   getSummary,
   indicatorSourceCounts,
   listCouncilReviews,
+  listLatestCouncilReviews,
+  countCouncilSpend,
+  recordCouncilSpend,
   listDashboardEvents,
   listFeedSyncState,
   listIndicators,
@@ -290,6 +293,14 @@ app.get("/indicators/geo", async (c) => {
   return c.json({ requested: ids.length, limit: MAX_GEO_BATCH, results });
 });
 
+/** Cached reviews for a whole selection, so the page paints what's already enriched and only
+ * spends deliberations on the gaps. Registered before /indicators/:id -- see the note there. */
+app.get("/indicators/enrichment", async (c) => {
+  const ids = (c.req.query("ids") ?? "").split(",").map((id) => id.trim()).filter(Boolean).slice(0, MAX_GEO_BATCH);
+  const reviews = await listLatestCouncilReviews(c.env.SOC_MONITOR_DB, ids, tenantFilter(c.get("auth")));
+  return c.json({ requested: ids.length, reviews });
+});
+
 app.get("/indicators/:id", async (c) => {
   const indicator = await getIndicator(c.env.SOC_MONITOR_DB, c.req.param("id"), tenantFilter(c.get("auth")));
   return indicator ? c.json(indicator) : c.json({ detail: "Indicator not found" }, 404);
@@ -311,8 +322,21 @@ app.get("/indicators/:id/geo", async (c) => {
 // synthesis -> independent verification -> fail-closed gate) instead of reading raw feed fields
 // alone. The deliberation itself runs entirely in council-api; this just builds the query, calls
 // it, and keeps a local copy of the result for the dashboard.
+
+/** Hours a review stays fresh. Re-enriching inside this window returns the stored row instead of
+ * spending ~10 model calls to re-derive the same verdict. */
+const COUNCIL_REVIEW_TTL_HOURS_DEFAULT = 24;
+/** Deliberations one tenant may spend per UTC day through this service. */
+const COUNCIL_DAILY_CAP_DEFAULT = 50;
+
+function numericEnv(value: string | undefined, fallback: number): number {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : fallback;
+}
+
 app.post("/indicators/:id/council-review", async (c) => {
-  const indicator = await getIndicator(c.env.SOC_MONITOR_DB, c.req.param("id"), tenantFilter(c.get("auth")));
+  const auth = c.get("auth");
+  const indicator = await getIndicator(c.env.SOC_MONITOR_DB, c.req.param("id"), tenantFilter(auth));
   if (!indicator) return c.json({ detail: "Indicator not found" }, 404);
 
   let body: Record<string, unknown> = {};
@@ -322,11 +346,35 @@ app.post("/indicators/:id/council-review", async (c) => {
     // no body is fine -- the query is built from the indicator
   }
 
+  // A deliberation is ~10 sequential live model calls, so the cheapest one is the one not made.
+  // Re-selecting an indicator on the map re-requests its review; without this that would re-spend
+  // every time. `force: true` is the explicit opt-out for "I want a fresh opinion".
+  const ttlHours = numericEnv(c.env.COUNCIL_REVIEW_TTL_HOURS, COUNCIL_REVIEW_TTL_HOURS_DEFAULT);
+  if (body.force !== true && ttlHours > 0) {
+    const cached = (await listLatestCouncilReviews(c.env.SOC_MONITOR_DB, [indicator.id], tenantFilter(auth)))[indicator.id];
+    if (cached && Date.now() - Date.parse(cached.created_at) < ttlHours * 3600_000) {
+      return c.json({ ...cached, cached: true });
+    }
+  }
+
+  // council-api itself has no quota, no rate limit and no concurrency cap, so this bounds spend at
+  // the SecOps boundary only -- any other caller of /council/deliberate bypasses it entirely. The
+  // real fix belongs in council-api; this stops one map click running up a bill in the meantime.
+  const cap = numericEnv(c.env.COUNCIL_DAILY_DELIBERATION_CAP, COUNCIL_DAILY_CAP_DEFAULT);
+  const day = new Date().toISOString().slice(0, 10);
+  if (cap > 0 && (await countCouncilSpend(c.env.SOC_MONITOR_DB, auth.tenant_id, day)) >= cap) {
+    return c.json({ detail: `Daily Council limit reached (${cap} deliberations). Resets at 00:00 UTC.`, cap, day }, 429);
+  }
+
   const headers: Record<string, string> = {};
   for (const name of FORWARDED_AUTH_HEADERS) {
     const value = c.req.header(name);
     if (value) headers[name] = value;
   }
+
+  // Counted before dispatch: a deliberation that fails partway has still spent the model calls, so
+  // charging only on success would let repeated failures run past the cap.
+  await recordCouncilSpend(c.env.SOC_MONITOR_DB, auth.tenant_id, day);
 
   const query = buildIndicatorTriageQuery(indicator);
   const result = await dispatchDeliberation(c.env, headers, query, {
@@ -338,14 +386,16 @@ app.post("/indicators/:id/council-review", async (c) => {
   const review = await recordCouncilReview(c.env.SOC_MONITOR_DB, {
     id: crypto.randomUUID(),
     indicator_id: indicator.id,
+    subject_kind: "indicator",
     query,
     synthesis: result.parsed.final_answer,
+    verdict: result.parsed.verdict,
     consensus_score: result.parsed.consensus_score,
     verification_score: result.parsed.verification_score,
     session_id: result.parsed.session_id,
     raw: result.raw,
-  }, c.get("auth").tenant_id);
-  return c.json(review);
+  }, auth.tenant_id);
+  return c.json({ ...review, cached: false });
 });
 
 app.get("/indicators/:id/council-review", async (c) => {

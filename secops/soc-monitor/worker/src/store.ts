@@ -89,6 +89,15 @@ const SCHEMA = [
     id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL DEFAULT 'system', indicator_id TEXT NOT NULL, query TEXT NOT NULL, synthesis TEXT,
     consensus_score REAL, verification_score REAL, session_id TEXT, created_at TEXT NOT NULL,
     raw_json TEXT NOT NULL)`,
+  // Looking up the newest review per subject is the hot path once the map paints verdicts for a
+  // whole selection at once.
+  `CREATE INDEX IF NOT EXISTS idx_council_reviews_subject ON council_reviews(indicator_id, created_at DESC)`,
+  // Per-tenant, per-day deliberation count. council-api has no quota of its own, so this is the
+  // only thing standing between a click and an unbounded model bill -- see the cap enforced in
+  // POST /indicators/:id/council-review.
+  `CREATE TABLE IF NOT EXISTS council_spend (
+    tenant_id TEXT NOT NULL, day TEXT NOT NULL, deliberations INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (tenant_id, day))`,
 ];
 
 let schemaReady = false;
@@ -104,6 +113,13 @@ async function ensureSchema(db: D1Database): Promise<void> {
     // retroactively assign manual IOCs to a tenant simply does not exist. Everything added from
     // here on is attributed correctly.
     "ALTER TABLE indicators ADD COLUMN tenant_id TEXT NOT NULL DEFAULT 'system'",
+    // The chairman's verdict, parsed out of the synthesis (see council-client.ts). NULL is a real
+    // value meaning "enriched, but no verdict was produced" -- never a defaulted one.
+    "ALTER TABLE council_reviews ADD COLUMN verdict TEXT",
+    // Which kind of thing indicator_id points at. The column keeps its name -- renaming it on D1
+    // mid-flight buys nothing and breaks every FakeD1 statement matcher -- but it means "subject
+    // id", so incidents can share this table rather than getting a parallel one.
+    "ALTER TABLE council_reviews ADD COLUMN subject_kind TEXT NOT NULL DEFAULT 'indicator'",
   ]) {
     try {
       await db.prepare(stmt).run();
@@ -446,9 +462,14 @@ export async function listFeedSyncState(db: D1Database): Promise<FeedSyncState[]
 export interface CouncilReview {
   id: string;
   tenant_id?: string;
+  /** The subject this review is about. Named for indicators because that is all it held when the
+   * table was created; `subject_kind` says what it actually points at. */
   indicator_id: string;
+  subject_kind?: string;
   query: string;
   synthesis: string | null;
+  /** escalate | contain | monitor | dismiss, or null when the chairman produced no verdict line. */
+  verdict?: string | null;
   consensus_score: number | null;
   verification_score: number | null;
   session_id: string | null;
@@ -460,8 +481,10 @@ interface CouncilReviewRow {
   id: string;
   tenant_id?: string;
   indicator_id: string;
+  subject_kind?: string | null;
   query: string;
   synthesis: string | null;
+  verdict?: string | null;
   consensus_score: number | null;
   verification_score: number | null;
   session_id: string | null;
@@ -470,8 +493,9 @@ interface CouncilReviewRow {
 }
 
 function toCouncilReview(row: CouncilReviewRow): CouncilReview {
-  const { raw_json, ...rest } = row;
-  return { ...rest, tenant_id: rest.tenant_id ?? "system", raw: JSON.parse(raw_json) };
+  // subject_kind is NULL on rows written before the column existed; those are all indicators.
+  const { raw_json, subject_kind, ...rest } = row;
+  return { ...rest, subject_kind: subject_kind ?? "indicator", tenant_id: rest.tenant_id ?? "system", raw: JSON.parse(raw_json) };
 }
 
 /** Persists one council-api deliberation record against an indicator -- the deliberation itself
@@ -482,15 +506,17 @@ export async function recordCouncilReview(db: D1Database, input: Omit<CouncilRev
   const created_at = new Date().toISOString();
   await db
     .prepare(
-      `INSERT INTO council_reviews (id, tenant_id, indicator_id, query, synthesis, consensus_score, verification_score, session_id, created_at, raw_json)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO council_reviews (id, tenant_id, indicator_id, subject_kind, query, synthesis, verdict, consensus_score, verification_score, session_id, created_at, raw_json)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
     .bind(
       input.id,
       tenantId,
       input.indicator_id,
+      input.subject_kind ?? "indicator",
       input.query,
       input.synthesis,
+      input.verdict ?? null,
       input.consensus_score,
       input.verification_score,
       input.session_id,
@@ -498,7 +524,7 @@ export async function recordCouncilReview(db: D1Database, input: Omit<CouncilRev
       JSON.stringify(input.raw)
     )
     .run();
-  return { ...input, tenant_id: tenantId, created_at };
+  return { ...input, tenant_id: tenantId, subject_kind: input.subject_kind ?? "indicator", created_at };
 }
 
 export async function listCouncilReviews(db: D1Database, indicatorId?: string, tenantId: string | null = "system"): Promise<CouncilReview[]> {
@@ -517,6 +543,61 @@ export async function listCouncilReviews(db: D1Database, indicatorId?: string, t
   const limit = indicatorId ? "" : " LIMIT 200";
   const { results } = await db.prepare(`SELECT * FROM council_reviews${where} ORDER BY created_at DESC${limit}`).bind(...binds).all<CouncilReviewRow>();
   return (results ?? []).map(toCouncilReview);
+}
+
+/**
+ * The newest review for each of the given subjects.
+ *
+ * This is what makes re-selecting an already-enriched indicator free: the page asks for the whole
+ * selection in one call, paints whatever is cached, and only spends a deliberation on the gaps.
+ * Same fail-closed tenant semantics as listIndicators() -- omitting tenantId gets you the shared
+ * 'system' scope, and only an explicit null crosses tenants.
+ */
+export async function listLatestCouncilReviews(
+  db: D1Database,
+  subjectIds: string[],
+  tenantId: string | null = "system",
+  subjectKind = "indicator"
+): Promise<Record<string, CouncilReview>> {
+  await ensureSchema(db);
+  if (subjectIds.length === 0) return {};
+  const clauses = [`indicator_id IN (${subjectIds.map(() => "?").join(",")})`, "(subject_kind = ? OR subject_kind IS NULL)"];
+  const binds: unknown[] = [...subjectIds, subjectKind];
+  if (tenantId !== null) {
+    clauses.push("tenant_id = ?");
+    binds.push(tenantId);
+  }
+  const { results } = await db
+    .prepare(`SELECT * FROM council_reviews WHERE ${clauses.join(" AND ")} ORDER BY created_at DESC`)
+    .bind(...binds)
+    .all<CouncilReviewRow>();
+  const latest: Record<string, CouncilReview> = {};
+  // Ordered newest-first, so the first row seen for a subject is the one to keep.
+  for (const row of results ?? []) {
+    if (!latest[row.indicator_id]) latest[row.indicator_id] = toCouncilReview(row);
+  }
+  return latest;
+}
+
+/** Deliberations this tenant has spent today (UTC). */
+export async function countCouncilSpend(db: D1Database, tenantId: string, day: string): Promise<number> {
+  await ensureSchema(db);
+  const row = await db.prepare("SELECT deliberations FROM council_spend WHERE tenant_id = ? AND day = ?").bind(tenantId, day).first<{ deliberations: number }>();
+  return row?.deliberations ?? 0;
+}
+
+/** Record one spent deliberation and return the new total. Counted at dispatch, not on success:
+ * a deliberation that errors after the models ran has still cost the money. */
+export async function recordCouncilSpend(db: D1Database, tenantId: string, day: string): Promise<number> {
+  await ensureSchema(db);
+  await db
+    .prepare(
+      `INSERT INTO council_spend (tenant_id, day, deliberations) VALUES (?, ?, 1)
+       ON CONFLICT(tenant_id, day) DO UPDATE SET deliberations = deliberations + 1`
+    )
+    .bind(tenantId, day)
+    .run();
+  return countCouncilSpend(db, tenantId, day);
 }
 
 // ---- summary ----
