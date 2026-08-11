@@ -18,6 +18,7 @@
 import type { DeliberationRecord } from "../../../../services/council-api/src/council";
 import type { Indicator } from "./store";
 import type { Env } from "./env";
+import { getTenantSettings } from "../../../../services/shared/auth";
 
 /**
  * A council verdict, constrained to four analyst actions so it can drive a marker's colour.
@@ -120,6 +121,36 @@ export interface DispatchOptions {
   /** BYOK provider keys forwarded from the browser. Passed straight through and never persisted --
    * council-api overlays them onto its env for that one call only. */
   api_keys?: unknown;
+  /** The tenant's configured council, so an enrichment run from the map uses the same models as a
+   * deliberation started in the Council designer. Omitted, council-api falls back to its own
+   * defaults -- which is the correct behaviour for a tenant that has never chosen. */
+  members?: unknown;
+  chairman?: unknown;
+}
+
+/**
+ * The council a tenant has configured in Profile Settings, or null to let council-api decide.
+ *
+ * Read from AUTH_DB (this Worker already binds it read-only for authentication), not by calling
+ * auth-api -- same "verify locally, don't add a network hop" pattern the auth middleware uses.
+ * Anything malformed yields null rather than a partial council: sending one member would fail
+ * council-api's two-member minimum, and sending a member with no model would fail at inference.
+ */
+export async function configuredCouncil(
+  db: D1Database,
+  tenantId: string
+): Promise<{ members: unknown[]; chairman: unknown } | null> {
+  try {
+    const { settings } = await getTenantSettings(db, tenantId);
+    const council = settings?.council as { members?: unknown; chairman?: unknown } | undefined;
+    const members = Array.isArray(council?.members)
+      ? council.members.filter((m) => m && typeof (m as { model?: unknown }).model === "string")
+      : [];
+    if (members.length < 2) return null;
+    return { members, chairman: council?.chairman };
+  } catch {
+    return null; // a settings read must never block enrichment
+  }
 }
 
 /**
@@ -149,7 +180,7 @@ export async function dispatchDeliberation(
   const request = new Request(`${councilUrl}/council/deliberate`, {
     method: "POST",
     headers: { "content-type": "application/json", ...forwardHeaders },
-    body: JSON.stringify({ query, gate_policy_ref: options.gate_policy_ref, api_keys: options.api_keys }),
+    body: JSON.stringify({ query, gate_policy_ref: options.gate_policy_ref, api_keys: options.api_keys, members: options.members, chairman: options.chairman }),
   });
 
   let response: Response;

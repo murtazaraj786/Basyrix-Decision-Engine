@@ -153,6 +153,15 @@ class FakeStatement {
       return { success: true };
     }
 
+    if (/^INSERT INTO tenant_settings/i.test(sql)) {
+      const [tenant_id, settings, updated_at, updated_by] = this.binds as [string, string, string, string];
+      const idx = this.db.tenantSettings.findIndex((r) => r.tenant_id === tenant_id);
+      const row = { tenant_id, settings, updated_at, updated_by };
+      if (idx >= 0) this.db.tenantSettings[idx] = row;
+      else this.db.tenantSettings.push(row);
+      return { success: true };
+    }
+
     throw new Error(`FakeAuthD1: unsupported statement for .run(): ${sql}`);
   }
 
@@ -178,6 +187,11 @@ class FakeStatement {
       const row = this.db.apiKeys.find((k) => k.id === this.binds[0] && k.tenant_id === this.binds[1]);
       return (row ? { id: row.id } : null) as T | null;
     }
+    if (/^SELECT (\*|tenant_id) FROM tenant_settings WHERE tenant_id = \?/i.test(sql)) {
+      const row = this.db.tenantSettings.find((r) => r.tenant_id === this.binds[0]);
+      return (row as unknown as T) ?? null;
+    }
+
     throw new Error(`FakeAuthD1: unsupported statement for .first(): ${sql}`);
   }
 
@@ -235,6 +249,8 @@ export class FakeAuthD1 {
   users: UserRow[] = [];
   sessions: SessionRow[] = [];
   apiKeys: ApiKeyRow[] = [];
+  /** Only the council panel is read from here (see configuredCouncil in src/council-client.ts). */
+  tenantSettings: Array<{ tenant_id: string; settings: string; updated_at: string; updated_by: string }> = [];
 
   prepare(sql: string): FakeStatement {
     return new FakeStatement(this, sql);

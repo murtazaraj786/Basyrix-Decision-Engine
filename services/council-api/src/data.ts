@@ -18,14 +18,30 @@ export const POLICIES: Record<string, Policy> = {
 };
 
 /** A reasonable default council when the caller doesn't specify one — same model repeated is a stand-in until real multi-vendor credentials (e.g. OPENROUTER_API_KEY) are configured; the deliberation shape doesn't change either way. */
+/**
+ * The council used when a caller sends no `members` of its own.
+ *
+ * Three *different* models, not three copies of one. consensus_score is computed from how much the
+ * members agree, so a council of identical models mostly agrees with itself and reports a high
+ * score that reflects nothing -- the number only means something across genuinely different
+ * judgement.
+ *
+ * These were all three llama-3.1-8b-instruct-fast, which is fast and cheap and the weakest of the
+ * available models at holding a strict JSON contract. Every member has to return parseable JSON at
+ * four separate stages and anything else is discarded as malformed, so that default made
+ * deliberations fragile: on 2026-08-11 a prompt that nudged the models slightly produced "every
+ * council member's response was malformed" outright. Instruction-following matters more here than
+ * raw capability, which is why Nemotron 3 Super leads -- Cloudflare positions it specifically for
+ * many collaborating agents.
+ */
 export const DEFAULT_MEMBERS: CouncilMember[] = [
-  { id: "council-member-1", provider: "workers_ai", model: "@cf/meta/llama-3.1-8b-instruct-fast" },
-  { id: "council-member-2", provider: "workers_ai", model: "@cf/meta/llama-3.1-8b-instruct-fast" },
-  { id: "council-member-3", provider: "workers_ai", model: "@cf/meta/llama-3.1-8b-instruct-fast" },
+  { id: "council-member-1", provider: "workers_ai", model: "@cf/nvidia/nemotron-3-120b-a12b" },
+  { id: "council-member-2", provider: "workers_ai", model: "@cf/google/gemma-4-26b-a4b-it" },
+  { id: "council-member-3", provider: "workers_ai", model: "@cf/meta/llama-3.3-70b-instruct-fp8-fast" },
 ];
 
 export const DEFAULT_CHAIRMAN: CouncilMember = {
   id: "chairman",
   provider: "workers_ai",
-  model: "@cf/meta/llama-3.1-8b-instruct-fast",
+  model: "@cf/nvidia/nemotron-3-120b-a12b",
 };

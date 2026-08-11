@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { app, DEV_INGEST_KEY, MAX_GEO_BATCH } from "../src/index";
 import { FakeD1 } from "./fake-d1";
 import { FakeAuthD1 } from "./fake-auth-d1";
-import { createApiKey, hashApiKey } from "../../../../services/shared/auth";
+import { createApiKey, hashApiKey, updateTenantSettings } from "../../../../services/shared/auth";
 import type { Env } from "../src/env";
 import type { DeliberationRecord } from "../../../../services/council-api/src/council";
 
@@ -355,6 +355,47 @@ describe("Council enrichment cost controls", () => {
     expect(overCap.status).toBe(429);
     expect((await overCap.json()).detail).toMatch(/daily council limit/i);
     expect(calls, "the over-cap request must not reach council-api").toHaveLength(2);
+  });
+
+  /**
+   * Enrichment from the map and a deliberation started in the Council designer must use the same
+   * models. They didn't: this path sent no members at all, so council-api fell back to its own
+   * defaults and the panel chosen in Profile Settings governed only the designer.
+   */
+  it("dispatches with the council configured in Profile Settings", async () => {
+    const calls: Request[] = [];
+    const db = new FakeD1();
+    const authDb = await seedAuthDb();
+    await updateTenantSettings(authDb, {
+      tenant_id: "tenant-a",
+      updated_by: "test",
+      settings: {
+        council: {
+          members: [
+            { id: "m1", provider: "workers_ai", model: "@cf/nvidia/nemotron-3-120b-a12b" },
+            { id: "m2", provider: "workers_ai", model: "@cf/qwen/qwen3-30b-a3b-fp8" },
+          ],
+          chairman: { id: "chairman", provider: "workers_ai", model: "@cf/google/gemma-4-26b-a4b-it" },
+        },
+      },
+    });
+    const env = await TEST_ENV(db, { AUTH_DB: authDb, COUNCIL_API: countingCouncil(calls) } as Partial<Env>);
+    await app.request("/ingest/misp/indicator", { method: "POST", headers: { "content-type": "application/json", "x-api-key": "secret-misp" }, body: JSON.stringify(indicator) }, env);
+    await app.request(`/indicators/${indicator.id}/council-review`, { method: "POST", headers: JSON_AUTH, body: "{}" }, env);
+
+    const sent = JSON.parse(await calls[0].clone().text());
+    expect(sent.members.map((m: { model: string }) => m.model)).toEqual(["@cf/nvidia/nemotron-3-120b-a12b", "@cf/qwen/qwen3-30b-a3b-fp8"]);
+    expect(sent.chairman.model).toBe("@cf/google/gemma-4-26b-a4b-it");
+  });
+
+  // A tenant that has never chosen must get council-api's defaults, not a broken partial council.
+  it("sends no members when nothing is configured, letting council-api decide", async () => {
+    const calls: Request[] = [];
+    const { env } = await seeded({ COUNCIL_API: countingCouncil(calls) } as Partial<Env>);
+    await app.request(`/indicators/${indicator.id}/council-review`, { method: "POST", headers: JSON_AUTH, body: "{}" }, env);
+    const sent = JSON.parse(await calls[0].clone().text());
+    expect(sent.members).toBeUndefined();
+    expect(sent.chairman).toBeUndefined();
   });
 
   it("returns cached reviews for a whole selection in one call", async () => {

@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { fetchThreatFoxRecent, fetchUrlhausRecent } from "./feeds";
 import { locateIndicator } from "./geo";
-import { buildIndicatorTriageQuery, dispatchDeliberation, FORWARDED_AUTH_HEADERS } from "./council-client";
+import { buildIndicatorTriageQuery, configuredCouncil, dispatchDeliberation, FORWARDED_AUTH_HEADERS } from "./council-client";
 import {
   getIndicator,
   getSummary,
@@ -376,10 +376,16 @@ app.post("/indicators/:id/council-review", async (c) => {
   // charging only on success would let repeated failures run past the cap.
   await recordCouncilSpend(c.env.SOC_MONITOR_DB, auth.tenant_id, day);
 
+  // The tenant's configured council, so enriching from the map uses the same models as a
+  // deliberation started in the Council designer rather than council-api's built-in fallback.
+  const council = await configuredCouncil(c.env.AUTH_DB, auth.tenant_id);
+
   const query = buildIndicatorTriageQuery(indicator);
   const result = await dispatchDeliberation(c.env, headers, query, {
     gate_policy_ref: body.gate_policy_ref,
     api_keys: body.api_keys,
+    members: council?.members,
+    chairman: council?.chairman,
   });
   if (!result.ok) return c.json({ detail: result.detail }, result.status);
 
