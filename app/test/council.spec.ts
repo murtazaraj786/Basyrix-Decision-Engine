@@ -27,26 +27,53 @@ test.describe("council.html — Basyrix Council designer", () => {
     await expect(banner).toContainText(/council API|shared chat/i);
   });
 
-  test("defaults to a 3-member council and enforces a 2-member minimum", async ({ page }) => {
+  // Composition moved to Profile Settings so that one tenant-wide panel is used by both this page
+  // and SecOps enrichment. This page now only displays it -- there is deliberately no editor here.
+  test("shows the council read-only, with the chairman, and no inline model editor", async ({ page }) => {
     await page.goto("/council.html");
-    const rows = page.locator("#member-list .member-row");
-    await expect(rows).toHaveCount(3);
+    const rows = page.locator("#member-list .member-row-static");
+    await expect(rows).toHaveCount(4); // 3 members + the chairman row
+    await expect(rows.last()).toContainText("chairman");
 
-    await rows.nth(0).locator(".rm").click();
-    await expect(rows).toHaveCount(2);
-
-    await rows.nth(0).locator(".rm").click();
-    await expect(rows).toHaveCount(2); // refused to go below 2
-    const banner = page.locator("#banner");
-    await expect(banner).toContainText(/at least 2 members/i);
+    // The old editing affordances must be gone, not merely hidden.
+    await expect(page.locator("#add-member-btn")).toHaveCount(0);
+    await expect(page.locator("#chairman-model")).toHaveCount(0);
+    await expect(page.locator("#member-list .m-model")).toHaveCount(0);
   });
 
-  test("adding a member appends a row with the default workers_ai model", async ({ page }) => {
+  test("falls back to sensible defaults and points at Settings when nothing is configured", async ({ page }) => {
     await page.goto("/council.html");
-    await page.locator("#add-member-btn").click();
-    const rows = page.locator("#member-list .member-row");
-    await expect(rows).toHaveCount(4);
-    await expect(rows.nth(3).locator(".m-model")).toHaveValue("@cf/meta/llama-3.1-8b-instruct-fast");
+    // No backend here, so /auth/settings 404s -- the page must still show a usable council rather
+    // than an empty one, and say which it is using.
+    await expect(page.locator("#member-list")).toContainText(/default members/i);
+    // Scoped to the composition panel: the header also links to Settings, so an unscoped locator
+    // matches two elements and trips strict mode.
+    await expect(page.locator('.col-right a[href="/settings#council"]')).toBeVisible();
+  });
+
+  test("uses the council configured in Settings when one exists", async ({ page }) => {
+    await page.route(/\/auth\/settings$/, async (route) => {
+      await route.fulfill({
+        json: {
+          settings: {
+            council: {
+              members: [
+                { id: "m1", provider: "workers_ai", model: "@cf/nvidia/nemotron-3-120b-a12b" },
+                { id: "m2", provider: "workers_ai", model: "@cf/qwen/qwen3-30b-a3b-fp8" },
+              ],
+              chairman: { id: "chairman", provider: "workers_ai", model: "@cf/google/gemma-4-26b-a4b-it" },
+            },
+          },
+        },
+      });
+    });
+    await page.goto("/council.html");
+    const rows = page.locator("#member-list .member-row-static");
+    await expect(rows).toHaveCount(3); // 2 configured members + chairman
+    await expect(page.locator("#member-list")).toContainText("nemotron-3-120b-a12b");
+    await expect(page.locator("#member-list")).toContainText("qwen3-30b-a3b-fp8");
+    await expect(rows.last()).toContainText("gemma-4-26b-a4b-it");
+    await expect(page.locator("#member-list")).toContainText(/from Profile Settings/i);
   });
 
   test("Ask the Council attempts a live deliberation and surfaces the failure without a backend", async ({ page }) => {

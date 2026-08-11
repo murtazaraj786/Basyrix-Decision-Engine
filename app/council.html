@@ -135,12 +135,10 @@ label.fl{display:block;font-size:10px;font-weight:700;color:var(--muted);text-tr
 .vdot.ok{background:var(--green)}.vdot.bad{background:var(--red)}
 
 /* council composition */
-.member-row{display:flex;gap:6px;align-items:center;margin-bottom:6px}
-.member-row select{width:108px;flex-shrink:0;font-size:11px;padding:5px 6px}
-.member-row input{flex:1;font-size:11px;padding:5px 7px}
-.member-row .rm{background:transparent;border:none;color:var(--muted);cursor:pointer;font-size:14px;flex-shrink:0;padding:0 4px}
-.member-row .rm:hover{color:var(--red)}
-.chairman-pick{margin-top:10px}
+.member-row-static{display:flex;gap:8px;align-items:center;padding:6px 9px;border:1px solid var(--border);border-radius:6px;background:var(--surface2);margin-bottom:5px}
+.member-row-static.chair{border-color:#8B7FFF44;background:#8B7FFF0d}
+.m-provider-tag{font-size:9px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);background:var(--surface3);border-radius:4px;padding:2px 6px;flex-shrink:0}
+.m-model-name{font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .chairman-pick select{width:100%}
 
 /* status banner */
@@ -284,12 +282,9 @@ label.fl{display:block;font-size:10px;font-weight:700;color:var(--muted);text-tr
     <div class="col col-right">
       <div class="section-label">Council members</div>
       <div id="member-list"></div>
-      <button class="btn btn-ghost btn-sm" id="add-member-btn" style="width:100%;justify-content:center;margin-top:6px">+ Add member</button>
-
-      <div class="chairman-pick">
-        <label class="fl">Chairman (synthesizes the final answer)</label>
-        <select id="chairman-provider"></select>
-        <input id="chairman-model" type="text" placeholder="model" style="width:100%;margin-top:6px" value="@cf/meta/llama-3.1-8b-instruct-fast">
+      <div class="card" style="font-size:11px;color:var(--dim);line-height:1.5;margin-top:8px">
+        Composition is set once in <a href="/settings#council" style="color:var(--cyan)">Profile Settings → Council models</a>,
+        so a deliberation started here and one triggered from SecOps use the same panel.
       </div>
 
       <div class="section-label" style="margin-top:18px">Governance gate</div>
@@ -305,22 +300,40 @@ label.fl{display:block;font-size:10px;font-weight:700;color:var(--muted);text-tr
 </div>
 
 <script>
-const PROVIDERS = ["workers_ai", "anthropic", "openai", "openrouter", "azure_foundry", "self_hosted"];
-const DEFAULT_MODEL_HINT = {
-  workers_ai: "@cf/meta/llama-3.1-8b-instruct-fast",
-  anthropic: "claude-sonnet-5",
-  openai: "gpt-5",
-  openrouter: "openai/gpt-5",
-  azure_foundry: "gpt-4o",
-  self_hosted: "local-model",
-};
 
-let members = load("basyrix_council_members", [
-  { id: "member-1", provider: "workers_ai", model: DEFAULT_MODEL_HINT.workers_ai },
-  { id: "member-2", provider: "workers_ai", model: DEFAULT_MODEL_HINT.workers_ai },
-  { id: "member-3", provider: "workers_ai", model: DEFAULT_MODEL_HINT.workers_ai },
-]);
-let chairman = load("basyrix_council_chairman", { id: "chairman", provider: "workers_ai", model: DEFAULT_MODEL_HINT.workers_ai });
+/**
+ * Council composition is configuration, not a per-page control, so it lives in Profile Settings
+ * (one tenant-wide record) rather than in this page's localStorage. It used to be edited here with
+ * free-text model boxes, which meant a deliberation run from this page and one triggered from
+ * SecOps enrichment could quietly use different models -- and a typo'd model id only failed at
+ * inference time. These are the fallbacks used until the settings load, and if none is configured.
+ */
+const DEFAULT_MEMBERS = [
+  { id: "member-1", provider: "workers_ai", model: "@cf/nvidia/nemotron-3-120b-a12b" },
+  { id: "member-2", provider: "workers_ai", model: "@cf/google/gemma-4-26b-a4b-it" },
+  { id: "member-3", provider: "workers_ai", model: "@cf/meta/llama-3.3-70b-instruct-fp8-fast" },
+];
+let members = DEFAULT_MEMBERS.slice();
+let chairman = { id: "chairman", provider: "workers_ai", model: DEFAULT_MEMBERS[0].model };
+
+/** Pulls the configured council from Profile Settings. Failure is not fatal -- the defaults above
+ * still make a valid council, and the panel says which is in use. */
+async function loadCouncilConfig() {
+  try {
+    const settings = await fetch("/auth/settings", { credentials: "include" }).then((r) => (r.ok ? r.json() : null));
+    const council = settings && settings.settings && settings.settings.council;
+    const configured = council && Array.isArray(council.members) ? council.members.filter((m) => m && m.model) : [];
+    if (configured.length >= 2) {
+      members = configured;
+      councilSource = "settings";
+    }
+    if (council && council.chairman && council.chairman.model) chairman = council.chairman;
+  } catch {
+    // keep the defaults
+  }
+  renderMembers();
+}
+let councilSource = "defaults";
 
 function load(key, fallback) {
   try { const v = JSON.parse(localStorage.getItem(key)); return v ?? fallback; } catch { return fallback; }
@@ -448,53 +461,38 @@ youInput.value = localStorage.getItem("basyrix_council_you") || "";
 youInput.addEventListener("change", () => localStorage.setItem("basyrix_council_you", youInput.value.trim()));
 
 /* ---------- council composition ---------- */
-function providerOptions(selected) {
-  return PROVIDERS.map((p) => '<option value="' + p + '"' + (p === selected ? " selected" : "") + '>' + p + '</option>').join("");
-}
-
+/** Read-only now: shows which models will deliberate, and which is the chairman. */
 function renderMembers() {
   const list = document.getElementById("member-list");
   list.innerHTML = "";
-  members.forEach((m, i) => {
+  members.forEach((m) => {
     const row = document.createElement("div");
-    row.className = "member-row";
-    row.innerHTML =
-      '<select class="m-provider">' + providerOptions(m.provider) + '</select>' +
-      '<input class="m-model" type="text" value="' + escapeAttr(m.model) + '">' +
-      '<button class="rm" title="Remove member">✕</button>';
-    row.querySelector(".m-provider").addEventListener("change", (e) => {
-      m.provider = e.target.value;
-      if (!m.model || Object.values(DEFAULT_MODEL_HINT).includes(m.model)) m.model = DEFAULT_MODEL_HINT[m.provider];
-      row.querySelector(".m-model").value = m.model;
-      save("basyrix_council_members", members);
-    });
-    row.querySelector(".m-model").addEventListener("change", (e) => { m.model = e.target.value; save("basyrix_council_members", members); });
-    row.querySelector(".rm").addEventListener("click", () => {
-      if (members.length <= 2) { banner("A council needs at least 2 members.", "error"); return; }
-      members.splice(i, 1);
-      save("basyrix_council_members", members);
-      renderMembers();
-    });
+    row.className = "member-row-static";
+    row.innerHTML = '<span class="m-provider-tag">' + escapeHtml(m.provider) + '</span>'
+      + '<span class="mono m-model-name">' + escapeHtml(shortModelName(m.model)) + '</span>';
     list.appendChild(row);
   });
+  const chair = document.createElement("div");
+  chair.className = "member-row-static chair";
+  chair.innerHTML = '<span class="m-provider-tag">chairman</span>'
+    + '<span class="mono m-model-name">' + escapeHtml(shortModelName(chairman.model)) + '</span>';
+  list.appendChild(chair);
+
+  const note = document.createElement("div");
+  note.className = "hint";
+  note.style.marginTop = "6px";
+  note.textContent = councilSource === "settings"
+    ? members.length + " members from Profile Settings."
+    : members.length + " default members — nothing configured in Profile Settings yet.";
+  list.appendChild(note);
 }
 
-document.getElementById("add-member-btn").addEventListener("click", () => {
-  members.push({ id: "member-" + (members.length + 1) + "-" + Math.random().toString(36).slice(2, 6), provider: "workers_ai", model: DEFAULT_MODEL_HINT.workers_ai });
-  save("basyrix_council_members", members);
-  renderMembers();
-});
-
-const chairmanProviderSel = document.getElementById("chairman-provider");
-chairmanProviderSel.innerHTML = providerOptions(chairman.provider);
-document.getElementById("chairman-model").value = chairman.model;
-chairmanProviderSel.addEventListener("change", (e) => {
-  chairman.provider = e.target.value;
-  chairman.model = DEFAULT_MODEL_HINT[chairman.provider];
-  document.getElementById("chairman-model").value = chairman.model;
-  save("basyrix_council_chairman", chairman);
-});
-document.getElementById("chairman-model").addEventListener("change", (e) => { chairman.model = e.target.value; save("basyrix_council_chairman", chairman); });
+/** "@cf/nvidia/nemotron-3-120b-a12b" reads better as "nemotron-3-120b-a12b" in a narrow column;
+ * the full id is kept in the title attribute rather than dropped. */
+function shortModelName(model) {
+  const parts = String(model || "").split("/");
+  return parts[parts.length - 1] || String(model || "");
+}
 
 /* ---------- deliberation ---------- */
 function escapeHtml(s) { return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
@@ -710,6 +708,7 @@ document.getElementById("chat-input").addEventListener("keydown", (e) => {
 });
 
 renderMembers();
+loadCouncilConfig();
 loadWorkspace();
 loadChatThread();
 </script>

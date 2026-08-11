@@ -101,6 +101,11 @@ label{display:block;color:var(--muted);font-size:11px;font-weight:700;text-trans
 textarea{min-height:136px;resize:vertical}.btn{border:0;background:var(--cyan);color:#000;border-radius:6px;padding:9px 12px;font-weight:800;cursor:pointer}.btn.secondary{background:var(--surface3);color:var(--text);border:1px solid var(--border)}.btn.warn{background:var(--amber)}.btn:disabled,textarea:disabled{opacity:.55;cursor:not-allowed}
 .actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.hidden{display:none}.msg{margin:12px 0;padding:10px 12px;border:1px solid #00D9FF44;background:#00D9FF10;color:var(--cyan);border-radius:6px}.error{border-color:#EF444455;background:#EF444410;color:#FCA5A5}.notice{border-color:#F59E0B55;background:#F59E0B12;color:#FCD34D}
 .kv{display:grid;grid-template-columns:160px 1fr;gap:8px;padding:8px 0;border-top:1px solid var(--border)}.kv:first-child{border-top:0}.empty{padding:12px;color:var(--muted);border:1px dashed var(--border);border-radius:8px}
+.model-row{display:grid;grid-template-columns:18px 1fr;gap:9px;align-items:start;padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:var(--surface3);margin-bottom:6px;cursor:pointer}
+.model-row:hover{border-color:var(--cyan)}.model-row input{width:auto;margin-top:2px}
+.model-row b{display:block;font-size:12.5px}
+.model-id{display:block;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:10.5px;color:var(--cyan);margin:2px 0 3px;word-break:break-all}
+.model-note{display:block;color:var(--muted);font-size:11px;line-height:1.45}
 @media(max-width:760px){body{padding:16px}.grid{grid-template-columns:1fr}.top{flex-direction:column}.row{grid-template-columns:1fr}.kv{grid-template-columns:1fr}}
 </style></head><body><div class="shell">
 <div class="top"><div><div class="brand">BASYRIX</div><div class="title">Profile Settings</div><div class="sub">One settings wheel for every app: account approvals, customer profiles, environments, Torq and automation tools, and Council BYOK model keys.</div></div><div class="top-actions"><a class="pill" href="/">Back to app</a><button class="pill" type="button" id="logoutBtn">Log out</button></div></div>
@@ -139,7 +144,20 @@ textarea{min-height:136px;resize:vertical}.btn{border:0;background:var(--cyan);c
 <section id="customers" class="panel hidden"><h2>Customer profile</h2><p class="muted">Tenant/customer-level metadata shared by all app surfaces.</p><label for="customerJson">Customer profile JSON</label><textarea id="customerJson"></textarea><div class="actions"><button class="btn" type="button" data-save="customer_profile">Save customer profile</button></div></section>
 <section id="environments" class="panel hidden"><h2>Environments</h2><p class="muted">Store environment names, URLs, tenant IDs, and deployment labels in one place.</p><label for="environmentsJson">Environments JSON</label><textarea id="environmentsJson"></textarea><div class="actions"><button class="btn" type="button" data-save="environments">Save environments</button></div></section>
 <section id="automation" class="panel hidden"><h2>Automation tools</h2><p class="muted">Torq and other automation integration config belongs here, not inside individual apps.</p><label for="automationJson">Automation tools JSON</label><textarea id="automationJson"></textarea><div class="actions"><button class="btn" type="button" data-save="automation_tools">Save automation tools</button></div></section>
-<section id="council" class="panel hidden"><h2>Council BYOK models</h2><p class="muted">Provider API keys are stored only in this browser for this app origin and sent with Council requests. Leave a field blank to use configured server keys or deterministic mock mode.</p><label for="keyAnthropic">Anthropic API key</label><input id="keyAnthropic" type="password" placeholder="sk-ant-..." autocomplete="off"><label for="keyOpenai">OpenAI API key</label><input id="keyOpenai" type="password" placeholder="sk-..." autocomplete="off"><label for="keyOpenrouter">OpenRouter API key</label><input id="keyOpenrouter" type="password" placeholder="sk-or-..." autocomplete="off"><div class="actions"><button class="btn" type="button" id="saveProviderKeys">Save provider keys</button><button class="btn secondary" type="button" id="clearProviderKeys">Clear keys</button></div><label for="councilJson">Council/model config JSON</label><textarea id="councilJson"></textarea><div class="actions"><button class="btn" type="button" data-save="council">Save Council settings</button></div></section>
+<section id="council" class="panel hidden"><h2>Council models</h2>
+<p class="muted">The models that make up your Council. This is the single place they're chosen — the Council designer uses whatever is set here rather than offering its own picker, so a deliberation from the app and one triggered from SecOps use the same panel.</p>
+<label>Built-in Cloudflare models</label>
+<p class="muted">No API key needed — these run on Workers AI. Pick at least two: a council of differing models disagrees usefully, while copies of one model mostly agree with themselves and inflate the consensus score without adding scrutiny.</p>
+<div id="cfModelList"></div>
+<label for="chairmanModel">Chairman <span style="text-transform:none;font-weight:400">— synthesizes the final answer from the members' responses</span></label>
+<select id="chairmanModel"></select>
+<div class="actions"><button class="btn" type="button" id="saveCouncilModels">Save Council models</button><button class="btn secondary" type="button" id="resetCouncilModels">Reset to defaults</button></div>
+<h2 style="margin-top:22px">Bring your own key</h2>
+<p class="muted">Optional. Keys are stored only in this browser for this app origin and sent with Council requests; they let you add models from these providers instead of, or alongside, the built-in ones. Leave blank to use the built-in Cloudflare models, configured server keys, or deterministic mock mode.</p>
+<label for="keyAnthropic">Anthropic API key</label><input id="keyAnthropic" type="password" placeholder="sk-ant-..." autocomplete="off"><label for="keyOpenai">OpenAI API key</label><input id="keyOpenai" type="password" placeholder="sk-..." autocomplete="off"><label for="keyOpenrouter">OpenRouter API key</label><input id="keyOpenrouter" type="password" placeholder="sk-or-..." autocomplete="off"><div class="actions"><button class="btn" type="button" id="saveProviderKeys">Save provider keys</button><button class="btn secondary" type="button" id="clearProviderKeys">Clear keys</button></div>
+<label for="councilJson">Advanced: raw Council config JSON</label>
+<p class="muted">The stored object, including any BYOK members the checkboxes above can't express. Editing here overwrites what's set above.</p>
+<textarea id="councilJson"></textarea><div class="actions"><button class="btn" type="button" data-save="council">Save raw JSON</button></div></section>
 </main></div></div>
 <script>
 (function(){
@@ -148,6 +166,39 @@ textarea{min-height:136px;resize:vertical}.btn{border:0;background:var(--cyan);c
   // flags just decide what's worth rendering.
   var state = { profile: null, settings: {}, isAdmin: false, canManageUsers: false, canManageSettings: false, mfaEnabled: false, mfaStep: "idle", users: [], tenants: [] };
   var MANAGED_ROLES = ["customer", "demo", "atlas", "soc", "tenant_admin", "admin"];
+
+  /**
+   * Built-in Cloudflare Workers AI models a council can be composed from.
+   *
+   * Built-in means no key: they run on the Workers AI binding council-api already has, so a
+   * deliberation costs Cloudflare Neurons rather than needing an Anthropic/OpenAI key pasted into
+   * this page. Model ids are taken from Cloudflare's own model catalogue -- do not invent one, a
+   * wrong id fails at inference time with nothing useful in the UI.
+   *
+   * The note is the reason you'd pick it, and it matters more here than raw benchmark quality: a
+   * council member has to return strict JSON at four separate stages, and a model that answers in
+   * prose instead gets its response discarded as malformed. The 8B default is fast and cheap and
+   * is exactly where that bites -- it is why the verdict experiment had to be abandoned.
+   */
+  var CF_MODELS = [
+    { id: "@cf/nvidia/nemotron-3-120b-a12b", label: "Nemotron 3 Super (120B MoE)", note: "Built for many collaborating agents; strong instruction following and tool calling. Best default for a council." },
+    { id: "@cf/google/gemma-4-26b-a4b-it", label: "Gemma 4 26B", note: "256k context, built-in thinking mode, function calling." },
+    { id: "@cf/meta/llama-3.3-70b-instruct-fp8-fast", label: "Llama 3.3 70B", note: "Strong general-purpose reasoning at speed." },
+    { id: "@cf/meta/llama-4-scout-17b-16e-instruct", label: "Llama 4 Scout 17B", note: "131k context, good breadth for long evidence." },
+    { id: "@cf/qwen/qwen3-30b-a3b-fp8", label: "Qwen3 30B A3B", note: "Solid structured-output behaviour for its size." },
+    { id: "@cf/deepseek-ai/deepseek-r1-distill-qwen-32b", label: "DeepSeek R1 Distill 32B", note: "Reasoning-tuned; useful as a dissenting voice." },
+    { id: "@cf/zai-org/glm-4.7-flash", label: "GLM 4.7 Flash", note: "131k context, fast and inexpensive." },
+    { id: "@cf/meta/llama-3.1-8b-instruct-fast", label: "Llama 3.1 8B Fast", note: "Cheapest and quickest, but the weakest at holding a JSON contract." },
+  ];
+
+  /** A council of differing models disagrees usefully; three copies of one model mostly agree with
+   * themselves, which inflates consensus_score without adding scrutiny. */
+  var DEFAULT_COUNCIL_MODELS = [
+    "@cf/nvidia/nemotron-3-120b-a12b",
+    "@cf/google/gemma-4-26b-a4b-it",
+    "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+  ];
+  var MIN_COUNCIL_MEMBERS = 2;
   var map = { customer_profile: "customerJson", environments: "environmentsJson", automation_tools: "automationJson", council: "councilJson" };
   var msg = document.getElementById("msg");
 
@@ -302,7 +353,96 @@ textarea{min-height:136px;resize:vertical}.btn{border:0;background:var(--cyan);c
       button.disabled = !state.canManageSettings;
       button.title = state.canManageSettings ? "" : "Admin or customer access required";
     });
+    renderCouncilModels();
     if (!state.canManageSettings) show("Settings are visible only to active admin/customer accounts. New accounts do not receive a session cookie until approval.", "notice");
+  }
+
+  /** The model ids currently configured as council members, built-in or not. */
+  function configuredCouncilMembers() {
+    var council = state.settings.council || {};
+    return Array.isArray(council.members) ? council.members : [];
+  }
+
+  function renderCouncilModels() {
+    var list = document.getElementById("cfModelList");
+    var chairmanSelect = document.getElementById("chairmanModel");
+    if (!list || !chairmanSelect) return;
+
+    var members = configuredCouncilMembers();
+    var selected = {};
+    members.forEach(function(m) { if (m && m.model) selected[m.model] = true; });
+    // Nothing configured yet: show the defaults ticked, so saving without touching anything
+    // records exactly what the Council would have used anyway rather than an empty council.
+    if (members.length === 0) DEFAULT_COUNCIL_MODELS.forEach(function(id) { selected[id] = true; });
+
+    list.textContent = "";
+    CF_MODELS.forEach(function(model) {
+      var row = el("label", { class: "model-row" });
+      var box = el("input", { type: "checkbox", value: model.id });
+      box.checked = Boolean(selected[model.id]);
+      box.disabled = !state.canManageSettings;
+      row.appendChild(box);
+      var text = el("span", {});
+      text.appendChild(el("b", {}, model.label));
+      text.appendChild(el("span", { class: "model-id" }, model.id));
+      text.appendChild(el("span", { class: "model-note" }, model.note));
+      row.appendChild(text);
+      list.appendChild(row);
+    });
+
+    // A BYOK member (an Anthropic or OpenAI model) has no checkbox to live in, so say it's there
+    // rather than letting the panel imply the council is only what's ticked.
+    var external = members.filter(function(m) { return m && m.provider && m.provider !== "workers_ai"; });
+    if (external.length > 0) {
+      list.appendChild(el("p", { class: "muted" }, external.length + " additional non-Cloudflare member(s) configured via the raw JSON below: "
+        + external.map(function(m) { return m.provider + "/" + m.model; }).join(", ")));
+    }
+
+    var council = state.settings.council || {};
+    var chairmanModel = (council.chairman && council.chairman.model) || DEFAULT_COUNCIL_MODELS[0];
+    chairmanSelect.textContent = "";
+    CF_MODELS.forEach(function(model) {
+      var option = el("option", { value: model.id }, model.label);
+      if (model.id === chairmanModel) option.selected = true;
+      chairmanSelect.appendChild(option);
+    });
+    chairmanSelect.disabled = !state.canManageSettings;
+    document.getElementById("saveCouncilModels").disabled = !state.canManageSettings;
+    document.getElementById("resetCouncilModels").disabled = !state.canManageSettings;
+  }
+
+  function checkedCouncilModels() {
+    return [].slice.call(document.querySelectorAll("#cfModelList input[type=checkbox]"))
+      .filter(function(box) { return box.checked; })
+      .map(function(box) { return box.value; });
+  }
+
+  async function saveCouncilModels(models, chairmanModel) {
+    if (models.length < MIN_COUNCIL_MEMBERS) {
+      show("Pick at least " + MIN_COUNCIL_MEMBERS + " models — a council needs more than one voice to rank and verify.", "error");
+      return;
+    }
+    // Non-Cloudflare members are preserved: they're configured through the raw JSON and the
+    // checkboxes have no way to represent them, so rebuilding from ticks alone would delete them.
+    var keptExternal = configuredCouncilMembers().filter(function(m) { return m && m.provider && m.provider !== "workers_ai"; });
+    var next = Object.assign({}, state.settings.council || {}, {
+      members: models.map(function(model, i) { return { id: "member-" + (i + 1), provider: "workers_ai", model: model }; }).concat(keptExternal),
+      chairman: { id: "chairman", provider: "workers_ai", model: chairmanModel },
+    });
+    var button = document.getElementById("saveCouncilModels");
+    button.disabled = true;
+    try {
+      var settings = Object.assign({}, state.settings);
+      settings.council = next;
+      var saved = await api("/settings", { method: "PATCH", body: JSON.stringify({ settings: settings }) });
+      state.settings = saved.settings || {};
+      renderSettings();
+      show("Council models saved. The Council designer and SecOps enrichment both use these.");
+    } catch (error) {
+      show(error.message, "error");
+    } finally {
+      button.disabled = false;
+    }
   }
   function setOrClear(key, value) {
     if (value) localStorage.setItem(key, value);
@@ -521,6 +661,12 @@ textarea{min-height:136px;resize:vertical}.btn{border:0;background:var(--cyan);c
   });
   document.querySelectorAll("[data-save]").forEach(function(button) {
     button.addEventListener("click", function() { saveSettings(button.dataset.save, button); });
+  });
+  document.getElementById("saveCouncilModels").addEventListener("click", function() {
+    saveCouncilModels(checkedCouncilModels(), document.getElementById("chairmanModel").value);
+  });
+  document.getElementById("resetCouncilModels").addEventListener("click", function() {
+    saveCouncilModels(DEFAULT_COUNCIL_MODELS.slice(), DEFAULT_COUNCIL_MODELS[0]);
   });
   document.getElementById("saveProviderKeys").addEventListener("click", saveProviderKeys);
   document.getElementById("clearProviderKeys").addEventListener("click", clearProviderKeys);
