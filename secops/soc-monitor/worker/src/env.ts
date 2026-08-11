@@ -7,6 +7,10 @@ export interface Env extends AuthEnv {
   TORQ_INGEST_API_KEY?: string;
   /** Auth for the generic indicator-ingest endpoint. Legacy name; MISP-specific work is parked. */
   MISP_INGEST_API_KEY?: string;
+  /** Set to "1" to let the ingest endpoints accept the well-known local dev key when no real
+   * secret is configured. Local development only -- without it, an unset secret rejects every
+   * ingest request, which is the intended behaviour for any deployed environment. */
+  ALLOW_DEV_INGEST_KEY?: string;
   /** Service binding to services/council-api -- powers POST /indicators/:id/council-review over
    * Cloudflare's internal network instead of a public round-trip. Preferred over COUNCIL_API_URL. */
   COUNCIL_API?: { fetch(request: Request): Promise<Response> };

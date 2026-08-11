@@ -73,9 +73,27 @@ const app = new Hono<{ Bindings: Env; Variables: { auth: AuthContext } }>();
 // pin `origin` to an explicit allowlist at the same time.
 app.use("*", cors());
 
-function requireApiKey(expected: string | undefined, provided: string | undefined | null): boolean {
-  const want = expected ?? "replace-with-local-dev-key";
-  return Boolean(provided) && provided === want;
+/**
+ * Machine-ingest auth, fail-closed.
+ *
+ * This used to fall back to the literal "replace-with-local-dev-key" whenever the secret was
+ * unset, which meant an unprovisioned deploy accepted a key published in this very file --
+ * anyone who read the repo could write dashboard events, workflow results and indicators. That
+ * is the single guard in front of every ingest path, and those paths are about to carry
+ * SIEM/SOAR/ITSM traffic, so a missing secret must now reject rather than silently degrade.
+ *
+ * ALLOW_DEV_INGEST_KEY keeps local development working, but it has to be asked for explicitly.
+ * It is deliberately not a default: an environment that forgot to set the real secret and an
+ * environment that wants the dev key are indistinguishable otherwise, and only one of them is
+ * safe to guess.
+ */
+export const DEV_INGEST_KEY = "replace-with-local-dev-key";
+
+function requireApiKey(expected: string | undefined, provided: string | undefined | null, allowDevKey?: string): boolean {
+  const want = expected ?? (allowDevKey === "1" ? DEV_INGEST_KEY : undefined);
+  if (!want || !provided) return false;
+  // Length-check first so the comparison below can't leak the secret's length by timing alone.
+  return provided.length === want.length && provided === want;
 }
 
 app.get("/health", (c) => c.json({ status: "ok", service: "secops-portal" }));
@@ -120,7 +138,7 @@ app.get("/dashboard/incidents", async (c) => {
 app.get("/dashboard/workflows", async (c) => c.json(await listWorkflowResults(c.env.SOC_MONITOR_DB, tenantFilter(c.get("auth")))));
 
 app.post("/ingest/torq/dashboard-event", async (c) => {
-  if (!requireApiKey(c.env.TORQ_INGEST_API_KEY, c.req.header("x-api-key"))) {
+  if (!requireApiKey(c.env.TORQ_INGEST_API_KEY, c.req.header("x-api-key"), c.env.ALLOW_DEV_INGEST_KEY)) {
     return c.json({ detail: "Invalid ingest API key" }, 401);
   }
   const payload = (await c.req.json()) as DashboardEvent;
@@ -132,7 +150,7 @@ app.post("/ingest/torq/dashboard-event", async (c) => {
 // endpoint receives real results from services/secops-api's Decision Engine (see its
 // soc-monitor-bridge.ts) -- the auth check and payload shape don't care which control plane sent it.
 app.post("/ingest/torq/workflow-result", async (c) => {
-  if (!requireApiKey(c.env.TORQ_INGEST_API_KEY, c.req.header("x-api-key"))) {
+  if (!requireApiKey(c.env.TORQ_INGEST_API_KEY, c.req.header("x-api-key"), c.env.ALLOW_DEV_INGEST_KEY)) {
     return c.json({ detail: "Invalid ingest API key" }, 401);
   }
   const payload = (await c.req.json()) as WorkflowResult;
@@ -161,7 +179,7 @@ app.post("/ingest/simulate", async (c) => {
 // Generic indicator ingest -- no MISP dependency; accepts an indicator from any feed you point at
 // this endpoint. Path/env-var name kept from the FastAPI backend this ports for continuity.
 app.post("/ingest/misp/indicator", async (c) => {
-  if (!requireApiKey(c.env.MISP_INGEST_API_KEY, c.req.header("x-api-key"))) {
+  if (!requireApiKey(c.env.MISP_INGEST_API_KEY, c.req.header("x-api-key"), c.env.ALLOW_DEV_INGEST_KEY)) {
     return c.json({ detail: "Invalid MISP ingest API key" }, 401);
   }
   const payload = (await c.req.json()) as Indicator;

@@ -43,3 +43,8 @@ service = "council-api"
 #   JWT_SIGNING_SECRET  — must match auth-api's exactly, or sessions issued by auth-api won't verify here
 #   TORQ_INGEST_API_KEY   — must match services/secops-api's SOC_MONITOR_INGEST_API_KEY exactly while the legacy bridge env remains in use
 #   MISP_INGEST_API_KEY   — legacy auth for the generic indicator ingest endpoint; MISP-specific work is parked
+#
+# Both are now REQUIRED for their ingest paths to accept anything. This Worker used to fall back to
+# a dev key hardcoded in src/index.ts whenever the secret was unset, so an unprovisioned deploy
+# accepted a key anyone could read out of the repo. Set ALLOW_DEV_INGEST_KEY = "1" (local dev only)
+# if you actually want that fallback; a deployed environment should never have it.

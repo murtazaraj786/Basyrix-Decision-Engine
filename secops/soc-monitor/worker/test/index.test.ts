@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { app } from "../src/index";
+import { app, DEV_INGEST_KEY } from "../src/index";
 import { FakeD1 } from "./fake-d1";
 import { FakeAuthD1 } from "./fake-auth-d1";
 import { createApiKey, hashApiKey } from "../../../../services/shared/auth";
@@ -151,6 +151,40 @@ describe("POST /ingest/simulate and /ingest/misp/simulate", () => {
     expect(threats).toHaveLength(1);
     const indicators = await (await app.request("/indicators", { headers: AUTH }, env)).json();
     expect(indicators).toHaveLength(2);
+  });
+});
+
+describe("machine ingest auth is fail-closed", () => {
+  const event = { event_id: "e-1", timestamp: "2026-01-01T00:00:00.000Z", customer_id: "c", category: "threat", title: "t", severity: "high", confidence: 0.9, source_systems: [], status: "open", summary: "s", linked_records: {} };
+
+  async function post(env: Env, key: string) {
+    return app.request("/ingest/torq/dashboard-event", { method: "POST", headers: { "content-type": "application/json", "x-api-key": key }, body: JSON.stringify(event) }, env);
+  }
+
+  // The whole point of this change: an unprovisioned deploy used to accept a key printed in the
+  // source tree, which is the only guard in front of every ingest path.
+  it("rejects the well-known dev key when no secret is configured", async () => {
+    const env = await TEST_ENV(new FakeD1(), { TORQ_INGEST_API_KEY: undefined } as Partial<Env>);
+    expect((await post(env, DEV_INGEST_KEY)).status).toBe(401);
+    expect((await post(env, "anything-else")).status).toBe(401);
+  });
+
+  it("accepts the dev key only when ALLOW_DEV_INGEST_KEY is explicitly set", async () => {
+    const env = await TEST_ENV(new FakeD1(), { TORQ_INGEST_API_KEY: undefined, ALLOW_DEV_INGEST_KEY: "1" } as Partial<Env>);
+    expect((await post(env, DEV_INGEST_KEY)).status).toBe(200);
+    expect((await post(env, "still-wrong")).status).toBe(401);
+  });
+
+  it("ignores the dev key entirely once a real secret is configured", async () => {
+    const env = await TEST_ENV(new FakeD1(), { ALLOW_DEV_INGEST_KEY: "1" } as Partial<Env>);
+    expect((await post(env, DEV_INGEST_KEY)).status).toBe(401);
+    expect((await post(env, "secret-torq")).status).toBe(200);
+  });
+
+  it("rejects a missing or empty key", async () => {
+    const env = await TEST_ENV(new FakeD1());
+    expect((await post(env, "")).status).toBe(401);
+    expect((await app.request("/ingest/torq/dashboard-event", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(event) }, env)).status).toBe(401);
   });
 });
 
