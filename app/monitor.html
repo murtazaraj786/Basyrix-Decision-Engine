@@ -125,6 +125,21 @@ tr:hover td{background:var(--surface3)}
 .geo-notice{background:#F59E0B12;border:1px solid #F59E0B44;color:#FCD34D;border-radius:6px;padding:7px 10px;font-size:11.5px;margin-bottom:10px}
 .geo-detail-card{border-bottom:1px solid var(--border);padding-bottom:8px;margin-bottom:8px}
 .geo-detail-card:last-of-type{border-bottom:none;margin-bottom:4px}
+.geo-enrich-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.geo-enrich-bar:empty{display:none}
+.geo-enrich-status{color:var(--muted);font-size:11.5px}
+.geo-verdict-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:6px}
+.geo-popup-verdict{display:inline-block;font-size:9.5px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;padding:2px 7px;border-radius:9px;border:1px solid}
+.geo-popup-verdict.v-escalate{color:#ff5f68;border-color:#ff5f6866;background:#ff5f6814}
+.geo-popup-verdict.v-contain{color:#ff9a4f;border-color:#ff9a4f66;background:#ff9a4f14}
+.geo-popup-verdict.v-monitor{color:#57cc99;border-color:#57cc9966;background:#57cc9914}
+.geo-popup-verdict.v-dismiss{color:#6b8794;border-color:#6b879466;background:#6b879414}
+.geo-popup-verdict.v-none{color:var(--muted);border-color:var(--border)}
+.geo-popup-item{padding:5px 0;border-top:1px solid #ffffff18}
+.geo-popup-item:first-of-type{border-top:none}
+.geo-popup-synthesis{color:#9fb3c8;display:inline-block;margin-top:3px;line-height:1.45}
+.geo-legend-ring{display:inline-block;width:9px;height:9px;border-radius:50%;background:transparent;border:2px solid;margin-right:4px;vertical-align:-1px}
+.geo-legend-sep{color:var(--border)}
 .geo-result{display:flex;align-items:center;gap:9px;width:100%;text-align:left;background:var(--surface2);border:1px solid var(--border);border-radius:6px;padding:7px 10px;color:var(--text);font:12px inherit;cursor:pointer}
 .geo-result:hover{border-color:var(--cyan)}
 .geo-result.on{border-color:var(--cyan);background:#00D9FF12}
@@ -249,10 +264,16 @@ tr:hover td{background:var(--surface3)}
           <span><span class="geo-dot" style="background:#ff9a4f"></span>High</span>
           <span><span class="geo-dot" style="background:#f2d675"></span>Medium</span>
           <span><span class="geo-dot" style="background:#57cc99"></span>Low</span>
+          <span class="geo-legend-sep">·</span>
+          <span><span class="geo-legend-ring" style="border-color:#ff5f68"></span>escalate</span>
+          <span><span class="geo-legend-ring" style="border-color:#ff9a4f"></span>contain</span>
+          <span><span class="geo-legend-ring" style="border-color:#57cc99"></span>monitor</span>
+          <span><span class="geo-legend-ring" style="border-color:#6b8794"></span>dismiss</span>
         </div>
       </div>
       <div id="globe-results" class="geo-results"></div>
       <div id="globe-chips" class="geo-chips"></div>
+      <div id="globe-enrich-bar" class="geo-enrich-bar"></div>
       <div id="globe-notice" class="geo-notice" style="display:none"></div>
       <div id="globe-detail" class="geo-detail"></div>
       <div id="globe-container" aria-label="SecOps 3D globe"></div>
@@ -270,10 +291,16 @@ tr:hover td{background:var(--surface3)}
           <span><span class="geo-dot" style="background:#ff9a4f"></span>High</span>
           <span><span class="geo-dot" style="background:#f2d675"></span>Medium</span>
           <span><span class="geo-dot" style="background:#57cc99"></span>Low</span>
+          <span class="geo-legend-sep">·</span>
+          <span><span class="geo-legend-ring" style="border-color:#ff5f68"></span>escalate</span>
+          <span><span class="geo-legend-ring" style="border-color:#ff9a4f"></span>contain</span>
+          <span><span class="geo-legend-ring" style="border-color:#57cc99"></span>monitor</span>
+          <span><span class="geo-legend-ring" style="border-color:#6b8794"></span>dismiss</span>
         </div>
       </div>
       <div id="map-results" class="geo-results"></div>
       <div id="map-chips" class="geo-chips"></div>
+      <div id="map-enrich-bar" class="geo-enrich-bar"></div>
       <div id="map-notice" class="geo-notice" style="display:none"></div>
       <div id="map-detail" class="geo-detail"></div>
       <div id="map-container" aria-label="SecOps world map"></div>
@@ -466,6 +493,10 @@ function geoPoints() {
     lat: s.location.lat,
     lng: s.location.lng,
     placement: [s.location.city, s.location.country].filter(Boolean).join(", ") || s.location.ip,
+    verdict: s.review ? s.review.verdict : null,
+    synthesis: s.review ? s.review.synthesis : null,
+    consensus: s.review ? s.review.consensus_score : null,
+    verification: s.review ? s.review.verification_score : null,
   }));
 }
 
@@ -482,6 +513,23 @@ function renderGeoStats(containerId) {
   ].map(([label, value, cls]) =>
     '<div class="tile"><div class="tile-label">' + escapeHtml(label) + '</div><div class="tile-value ' + cls + '">' + escapeHtml(value) + '</div></div>'
   ).join("");
+}
+
+/** The Council block on a selection card: verdict, scores, and the synthesis. */
+function renderEnrichmentBlock(s) {
+  if (s.enrichState === "running") return '<p class="geo-note">Asking the Council…</p>';
+  if (s.enrichState === "failed") return '<p class="geo-note bad">Council: ' + escapeHtml(s.enrichError || "failed") + '</p>';
+  if (!s.review) return '<p class="geo-note">Not enriched.</p>';
+  const r = s.review;
+  const scores = [
+    r.consensus_score == null ? "" : "consensus " + r.consensus_score.toFixed(2),
+    r.verification_score == null ? "" : "verification " + r.verification_score.toFixed(2),
+  ].filter(Boolean);
+  return '<div class="geo-verdict-row">'
+    + '<span class="geo-popup-verdict v-' + escapeHtml(r.verdict || "none") + '">' + escapeHtml(r.verdict || "no verdict") + '</span>'
+    + scores.map((s2) => '<span class="score-pill">' + escapeHtml(s2) + '</span>').join("")
+    + '</div>'
+    + (r.synthesis ? '<p class="geo-note">' + escapeHtml(String(r.synthesis).replace(/^VERDICT:.*\n*/i, "").slice(0, 320)) + '</p>' : "");
 }
 
 /** The removable chips showing what's currently selected. */
@@ -549,6 +597,7 @@ function renderGeoDetail(prefix) {
       + '</div>'
       + (s.status === "pending" ? '<p class="geo-note">Looking up location…</p>' : "")
       + (s.status === "unlocated" ? '<p class="geo-note bad">' + escapeHtml(s.reason || "No location could be resolved for this indicator.") + '</p>' : "")
+      + renderEnrichmentBlock(s)
       + '</div>';
   }).join("");
   // One footer note rather than one per card -- the caveat is about IP geolocation in general.
@@ -560,7 +609,113 @@ function renderGeoAll(prefix) {
   renderGeoDetail(prefix);
   renderGeoStats(prefix + "-stats");
   renderGeoSearch(prefix);
+  renderEnrichBar(prefix);
   redrawGeoView(prefix);
+}
+
+/* ---------- Council enrichment ---------- */
+
+// Per click, independent of the selection cap. A deliberation is roughly (3 x members + 1) live
+// model calls -- ~10 at the default 3 members -- run sequentially, so five is already a minute or
+// two of wall clock and real money.
+const MAX_COUNCIL_BATCH = 5;
+const COUNCIL_CALLS_PER_DELIBERATION = 10;
+let enrichAbort = null;
+
+function applyEnrichment(id, review) {
+  const entry = geoSelections.get(id);
+  if (!entry || !review) return;
+  entry.review = review;
+  entry.enrichState = "done";
+}
+
+/** The toolbar line: what's cached, what a click would actually cost, and a way to stop. */
+function renderEnrichBar(prefix) {
+  const bar = document.getElementById(prefix + "-enrich-bar");
+  if (!bar) return;
+  const all = geoSelectionList();
+  if (all.length === 0) { bar.innerHTML = ""; return; }
+  const enriched = all.filter((s) => s.review).length;
+  const running = all.filter((s) => s.enrichState === "running").length;
+  const todo = Math.min(all.length - enriched, MAX_COUNCIL_BATCH);
+
+  if (running > 0) {
+    bar.innerHTML = '<span class="geo-enrich-status">Enriching… ' + enriched + " of " + all.length + " done</span>"
+      + '<button type="button" class="geo-clear" id="' + prefix + '-enrich-cancel">Stop</button>';
+    return;
+  }
+  // State the real number of model calls. Hiding the cost behind a friendly button is how you end
+  // up spending it by accident.
+  const cost = todo > 0 ? " · ~" + todo * COUNCIL_CALLS_PER_DELIBERATION + " model calls" : "";
+  bar.innerHTML = '<button type="button" class="geo-clear" id="' + prefix + '-enrich">'
+    + (todo > 0 ? "Enrich " + todo + " with Council" : "All selected are enriched") + '</button>'
+    + '<span class="geo-enrich-status">' + enriched + " cached · " + todo + " to dispatch" + escapeHtml(cost) + "</span>"
+    + (enriched > 0 ? '<button type="button" class="geo-clear" id="' + prefix + '-enrich-force">Re-run all</button>' : "");
+}
+
+/**
+ * Enrich the current selection.
+ *
+ * Sequential and cancellable on purpose. Fanning out would multiply an already-unbounded cost
+ * against a service with no rate limit, and it would hide how much is being spent; going one at a
+ * time makes each verdict land visibly and lets the analyst stop after the first two. Each call is
+ * its own request, so BYOK keys from localStorage ride along exactly as they do elsewhere.
+ */
+async function enrichSelection(prefix, options) {
+  const force = Boolean(options && options.force);
+  const ids = [...geoSelections.keys()];
+  if (ids.length === 0) return;
+
+  // Paint anything already stored before spending anything.
+  try {
+    const body = await api("/indicators/enrichment?ids=" + ids.map(encodeURIComponent).join(","));
+    for (const [id, review] of Object.entries((body && body.reviews) || {})) applyEnrichment(id, review);
+  } catch (error) {
+    setGeoNotice(prefix, "Couldn't load cached Council reviews (" + error.message + ").");
+  }
+  renderGeoAll(prefix);
+
+  const todo = (force ? ids : ids.filter((id) => !(geoSelections.get(id) || {}).review)).slice(0, MAX_COUNCIL_BATCH);
+  if (todo.length === 0) { setGeoNotice(prefix, "Everything selected is already enriched."); return; }
+  if (!confirm("Ask the Council about " + todo.length + " indicator(s)?\n\nThis runs roughly "
+      + todo.length * COUNCIL_CALLS_PER_DELIBERATION + " live model calls, one indicator at a time.")) return;
+
+  setGeoNotice(prefix, "");
+  enrichAbort = new AbortController();
+  for (const id of todo) {
+    if (enrichAbort.signal.aborted) break;
+    const entry = geoSelections.get(id);
+    if (!entry) continue;              // deselected mid-run
+    entry.enrichState = "running";
+    renderGeoAll(prefix);
+    try {
+      const review = await api("/indicators/" + encodeURIComponent(id) + "/council-review", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ force: force, api_keys: councilApiKeys() }),
+        signal: enrichAbort.signal,
+      });
+      applyEnrichment(id, review);
+    } catch (error) {
+      // One failure must not stop the run -- the remaining indicators are still worth enriching,
+      // and a daily-cap 429 in particular should be shown once and moved past.
+      const entryNow = geoSelections.get(id);
+      if (entryNow) { entryNow.enrichState = "failed"; entryNow.enrichError = error.message; }
+      setGeoNotice(prefix, "Council: " + error.message);
+    }
+    renderGeoAll(prefix);
+  }
+  enrichAbort = null;
+  renderGeoAll(prefix);
+}
+
+/** BYOK keys, same localStorage names the Council designer and settings page use. */
+function councilApiKeys() {
+  return {
+    anthropic: localStorage.getItem("basyrix_key_anthropic") || undefined,
+    openai: localStorage.getItem("basyrix_key_openai") || undefined,
+    openrouter: localStorage.getItem("basyrix_key_openrouter") || undefined,
+  };
 }
 
 /** Add indicators to the selection (ignoring ones already there) and locate the new ones. */
@@ -708,6 +863,18 @@ function bindGeoControls(prefix) {
       if (button) removeGeoIndicator(prefix, button.dataset.remove);
     });
   }
+  // The enrich bar is re-rendered on every state change, so its buttons are bound by delegation
+  // rather than directly -- a direct listener would be lost on the next repaint.
+  const enrichBar = document.getElementById(prefix + "-enrich-bar");
+  if (enrichBar) {
+    enrichBar.addEventListener("click", (event) => {
+      const button = event.target.closest("button");
+      if (!button) return;
+      if (button.id === prefix + "-enrich") enrichSelection(prefix, { force: false });
+      if (button.id === prefix + "-enrich-force") enrichSelection(prefix, { force: true });
+      if (button.id === prefix + "-enrich-cancel" && enrichAbort) enrichAbort.abort();
+    });
+  }
   const selectAll = document.getElementById(prefix + "-select-all");
   if (selectAll) {
     selectAll.addEventListener("click", () => {
@@ -761,7 +928,14 @@ function geoFeatureCollection(points) {
     type: "FeatureCollection",
     features: points.map((p) => ({
       type: "Feature",
-      properties: { id: p.id, title: p.title, source: p.source, severity: p.severity, placement: p.placement },
+      properties: {
+        id: p.id, title: p.title, source: p.source, severity: p.severity, placement: p.placement,
+        // Enrichment rides alongside severity rather than replacing it -- see the layer paint.
+        verdict: p.verdict || "", enriched: Boolean(p.verdict || p.synthesis),
+        consensus: p.consensus == null ? "" : p.consensus.toFixed(2),
+        verification: p.verification == null ? "" : p.verification.toFixed(2),
+        synthesis: p.synthesis || "",
+      },
       geometry: { type: "Point", coordinates: [p.lng, p.lat] },
     })),
   };
@@ -872,22 +1046,42 @@ async function loadMapTab() {
           "circle-radius": ["match", ["get", "severity"], "critical", 10, "high", 8, "medium", 7, 6],
           "circle-color": ["match", ["get", "severity"], "critical", "#ff5f68", "high", "#ff9a4f", "medium", "#f2d675", "#57cc99"],
           "circle-opacity": 0.92,
-          "circle-stroke-color": "#0b1d27",
-          "circle-stroke-width": 2,
+          // Fill stays the feed's severity; the RING is the Council verdict. Keeping them on
+          // separate channels is the whole point -- an amber "high" dot with a grey "dismiss" ring
+          // is Council disagreeing with the feed, which is exactly what an analyst wants to spot.
+          // Colouring the fill by verdict would destroy the severity legend and hide that.
+          "circle-stroke-color": ["match", ["get", "verdict"],
+            "escalate", "#ff5f68", "contain", "#ff9a4f", "monitor", "#57cc99", "dismiss", "#6b8794", "#0b1d27"],
+          "circle-stroke-width": ["case", ["get", "enriched"], 4, 2],
         },
       }, undefined);
       mapInstance.on("click", "secops-events-circles", (event) => {
-        const feature = event.features && event.features[0];
-        if (!feature) return;
-        const coordinates = feature.geometry.coordinates.slice();
-        const severity = String(feature.properties.severity || "unknown");
-        const source = String(feature.properties.source || "unknown");
-        const title = String(feature.properties.title || "SecOps event");
-        const placement = String(feature.properties.placement || "Approximate placement");
-        new maplibregl.Popup({ closeButton: false, offset: 14 })
+        // queryRenderedFeatures, not event.features[0]: indicators routinely share an IP (one CDN
+        // edge, one bulletproof host), so their markers land on identical coordinates. Showing
+        // only the top one would hide the rest, and jittering them apart would reintroduce the
+        // fabricated positions this map deliberately removed.
+        const features = mapInstance.queryRenderedFeatures(event.point, { layers: ["secops-events-circles"] });
+        if (features.length === 0) return;
+        const coordinates = features[0].geometry.coordinates.slice();
+        const header = features.length > 1
+          ? '<strong>' + features.length + ' indicators at this location</strong>'
+          : "";
+        const cards = features.map((feature) => {
+          const p = feature.properties;
+          const verdict = String(p.verdict || "");
+          const scores = [p.consensus ? "consensus " + p.consensus : "", p.verification ? "verification " + p.verification : ""].filter(Boolean);
+          return '<div class="geo-popup-item">'
+            + '<strong>' + escapeHtml(String(p.severity || "unknown").toUpperCase()) + '</strong> '
+            + (verdict ? '<span class="geo-popup-verdict v-' + escapeHtml(verdict) + '">' + escapeHtml(verdict) + '</span>' : '<span class="geo-popup-verdict v-none">not enriched</span>')
+            + '<br/>' + escapeHtml(String(p.title || "SecOps event"))
+            + '<br/><small>' + escapeHtml(String(p.source || "unknown")) + ' · ' + escapeHtml(String(p.placement || "")) + '</small>'
+            + (scores.length ? '<br/><small>' + escapeHtml(scores.join(" · ")) + '</small>' : "")
+            + (p.synthesis ? '<br/><small class="geo-popup-synthesis">' + escapeHtml(String(p.synthesis).slice(0, 200)) + (String(p.synthesis).length > 200 ? "…" : "") + '</small>' : "")
+            + '</div>';
+        }).join("");
+        new maplibregl.Popup({ closeButton: false, offset: 14, maxWidth: "320px" })
           .setLngLat(coordinates)
-          .setHTML("<strong>" + severity.toUpperCase() + "</strong><br/>" + escapeHtml(title)
-            + "<br/><small>" + escapeHtml(source) + "</small><br/><small>" + escapeHtml(placement) + "</small>")
+          .setHTML(header + cards)
           .addTo(mapInstance);
       });
       mapInstance.on("mouseenter", "secops-events-circles", () => { mapInstance.getCanvas().style.cursor = "pointer"; });

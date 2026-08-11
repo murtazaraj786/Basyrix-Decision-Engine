@@ -93,6 +93,59 @@ test.describe("monitor.html — SecOps Monitor dashboard", () => {
       await expect(page.locator("#map-chips .geo-chip")).toHaveCount(3);
     });
 
+    test("enriches a selection via Council and shows the verdict", async ({ page }) => {
+      await stubBackend(page);
+      const dispatched: string[] = [];
+      await page.route(/\/indicators\/enrichment\?/, async (route) => {
+        await route.fulfill({ json: { requested: 1, reviews: {} } });
+      });
+      await page.route(/\/indicators\/[^/]+\/council-review$/, async (route) => {
+        dispatched.push(route.request().url());
+        await route.fulfill({
+          json: { id: "rev-1", indicator_id: "i-1", verdict: "escalate", synthesis: "VERDICT: escalate\n\nActive C2 infrastructure.", consensus_score: 0.9, verification_score: 0.85, session_id: "s-1", created_at: new Date().toISOString(), cached: false },
+        });
+      });
+
+      await page.goto("/monitor.html");
+      await page.click('.mode-tab[data-tab="map"]');
+      await expect(page.locator("#map-stats")).toContainText("3");
+      await page.fill("#map-search", "alpha.example");
+      await page.locator('#map-results .geo-result[data-id="i-1"]').click();
+      await expect(page.locator("#map-chips .geo-chip")).toHaveCount(1);
+
+      // The cost must be stated before anything is spent, and confirmed explicitly.
+      await expect(page.locator("#map-enrich-bar")).toContainText("model calls");
+      let prompt = "";
+      page.on("dialog", (dialog) => { prompt = dialog.message(); dialog.accept(); });
+      await page.click("#map-enrich");
+
+      await expect(page.locator("#map-detail")).toContainText("escalate");
+      await expect(page.locator("#map-detail")).toContainText("Active C2");
+      expect(prompt).toMatch(/live model calls/i);
+      expect(dispatched).toHaveLength(1);
+    });
+
+    test("declining the cost prompt dispatches nothing", async ({ page }) => {
+      await stubBackend(page);
+      const dispatched: string[] = [];
+      await page.route(/\/indicators\/enrichment\?/, async (route) => route.fulfill({ json: { requested: 1, reviews: {} } }));
+      await page.route(/\/indicators\/[^/]+\/council-review$/, async (route) => {
+        dispatched.push(route.request().url());
+        await route.fulfill({ json: {} });
+      });
+
+      await page.goto("/monitor.html");
+      await page.click('.mode-tab[data-tab="map"]');
+      await expect(page.locator("#map-stats")).toContainText("3");
+      await page.fill("#map-search", "alpha.example");
+      await page.locator('#map-results .geo-result[data-id="i-1"]').click();
+
+      page.on("dialog", (dialog) => dialog.dismiss());
+      await page.click("#map-enrich");
+      await expect(page.locator("#map-detail")).toContainText("Not enriched");
+      expect(dispatched, "cancelling the prompt must not spend a deliberation").toHaveLength(0);
+    });
+
     // The link the Indicators table never had -- previously you had to retype a value into the
     // map's search box to plot something you were already looking at.
     test("Plot on an indicator row hands off to the map tab", async ({ page }) => {
