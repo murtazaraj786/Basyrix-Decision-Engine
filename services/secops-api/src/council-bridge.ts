@@ -1,5 +1,6 @@
 import type { CompiledWorkflow, RunResult } from "./engine";
 import type { Env } from "./env";
+import type { DeliberationRecord } from "../../council-api/src/council";
 
 export interface CouncilEscalation {
   query: string;
@@ -72,23 +73,25 @@ export async function requestCouncilEscalation(
       body: JSON.stringify({ query }),
     });
     if (!response.ok) return null;
-    const record = (await response.json()) as {
-      id?: string;
-      synthesis?: { answer?: string };
-      consensus_score?: number;
-      verification_score?: number;
-    };
+    // Typed against council-api's own record rather than a hand-written guess. This read was wrong
+    // for the entire life of the feature -- it looked for `id` and `synthesis.answer`, which
+    // council-api has never emitted, so every council_escalation.synthesis was null while the
+    // scores beside it looked fine. Declaring the fields via Pick<> makes a rename over there a
+    // compile error here instead of another silently-null column.
+    const record = (await response.json()) as Partial<
+      Pick<DeliberationRecord, "session_id" | "synthesis" | "consensus_score" | "verification_score">
+    >;
     // council-api's governance.council.auto_publish_v1 requires consensus >= 0.7 AND verification >= 0.7
     const consensus = typeof record.consensus_score === "number" ? record.consensus_score : null;
     const verification = typeof record.verification_score === "number" ? record.verification_score : null;
     const gateAuthorized = consensus !== null && verification !== null && consensus >= 0.7 && verification >= 0.7;
     return {
       query,
-      synthesis: record.synthesis?.answer ?? null,
+      synthesis: typeof record.synthesis?.final_answer === "string" ? record.synthesis.final_answer : null,
       consensus_score: consensus,
       verification_score: verification,
       gate_authorized: gateAuthorized,
-      session_id: record.id ?? null,
+      session_id: typeof record.session_id === "string" ? record.session_id : null,
     };
   } catch {
     return null;

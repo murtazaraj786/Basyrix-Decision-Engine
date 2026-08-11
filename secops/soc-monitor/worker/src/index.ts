@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { fetchThreatFoxRecent, fetchUrlhausRecent } from "./feeds";
 import { locateIndicator } from "./geo";
+import { buildIndicatorTriageQuery, dispatchDeliberation, FORWARDED_AUTH_HEADERS } from "./council-client";
 import {
   getIndicator,
   getSummary,
@@ -244,76 +245,35 @@ app.post("/indicators/:id/council-review", async (c) => {
   const indicator = await getIndicator(c.env.SOC_MONITOR_DB, c.req.param("id"), tenantFilter(c.get("auth")));
   if (!indicator) return c.json({ detail: "Indicator not found" }, 404);
 
-  // With the service binding present the hostname is never actually dialled -- the binding
-  // dispatches directly -- but a URL is still needed to build a well-formed Request, and it's what
-  // the fallback path uses.
-  const councilUrl = c.env.COUNCIL_API_URL ?? "https://council-api.internal";
-  if (!c.env.COUNCIL_API && !c.env.COUNCIL_API_URL) {
-    return c.json({ detail: "council-api is not reachable: neither the COUNCIL_API service binding nor COUNCIL_API_URL is configured" }, 501);
-  }
-
-  const query =
-    `Triage this threat indicator for a SecOps analyst. Indicator type: ${indicator.indicator_type}. ` +
-    `Value: ${indicator.value}. Source: ${indicator.source}${indicator.feed_source ? ` (${indicator.feed_source})` : ""}. ` +
-    `Reported threat level: ${indicator.threat_level}, confidence: ${indicator.confidence}. ` +
-    `Region: ${indicator.region ?? "unknown"}. Last seen: ${indicator.last_seen ?? "unknown"}. ` +
-    `Assess likely severity, recommended analyst action, and whether this warrants an automated response workflow.`;
-
   let body: Record<string, unknown> = {};
   try {
     body = await c.req.json();
   } catch {
-    // no body is fine -- query is auto-built above
+    // no body is fine -- the query is built from the indicator
   }
 
-  const headers: Record<string, string> = { "content-type": "application/json" };
-  for (const name of ["cookie", "authorization", "x-api-key"]) {
+  const headers: Record<string, string> = {};
+  for (const name of FORWARDED_AUTH_HEADERS) {
     const value = c.req.header(name);
     if (value) headers[name] = value;
   }
 
-  const request = new Request(`${councilUrl}/council/deliberate`, {
-    method: "POST",
-    headers,
-    body: JSON.stringify({ query, gate_policy_ref: body.gate_policy_ref, api_keys: body.api_keys }),
+  const query = buildIndicatorTriageQuery(indicator);
+  const result = await dispatchDeliberation(c.env, headers, query, {
+    gate_policy_ref: body.gate_policy_ref,
+    api_keys: body.api_keys,
   });
-
-  let response: Response;
-  try {
-    // Prefer the service binding: it dispatches to council-api over Cloudflare's internal network
-    // rather than making a public round-trip out to council-api.basyrix.workers.dev and back. That
-    // avoids the DNS + TLS + internet hop entirely, and -- more importantly -- it means this call
-    // keeps working if the backends are ever taken off their public workers.dev hostnames, which
-    // is the direction this platform should move. The URL fetch stays only as a fallback for
-    // environments where the binding isn't configured (e.g. a local dev run).
-    response = c.env.COUNCIL_API
-      ? await c.env.COUNCIL_API.fetch(request)
-      : await fetch(request);
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    return c.json({ detail: `council-api unreachable: ${message}` }, 502);
-  }
-  if (!response.ok) {
-    const detail = await response.text();
-    return c.json({ detail: `council-api returned ${response.status}: ${detail}` }, 502);
-  }
-  const record = (await response.json()) as {
-    id?: string;
-    session_id?: string;
-    synthesis?: { answer?: string };
-    consensus_score?: number;
-    verification_score?: number;
-  };
+  if (!result.ok) return c.json({ detail: result.detail }, result.status);
 
   const review = await recordCouncilReview(c.env.SOC_MONITOR_DB, {
     id: crypto.randomUUID(),
     indicator_id: indicator.id,
     query,
-    synthesis: record.synthesis?.answer ?? null,
-    consensus_score: typeof record.consensus_score === "number" ? record.consensus_score : null,
-    verification_score: typeof record.verification_score === "number" ? record.verification_score : null,
-    session_id: record.id ?? record.session_id ?? null,
-    raw: record,
+    synthesis: result.parsed.final_answer,
+    consensus_score: result.parsed.consensus_score,
+    verification_score: result.parsed.verification_score,
+    session_id: result.parsed.session_id,
+    raw: result.raw,
   }, c.get("auth").tenant_id);
   return c.json(review);
 });

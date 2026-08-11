@@ -4,6 +4,7 @@ import { FakeD1 } from "./fake-d1";
 import { FakeAuthD1 } from "./fake-auth-d1";
 import { createApiKey, hashApiKey } from "../../shared/auth";
 import type { Env } from "../src/env";
+import type { DeliberationRecord } from "../../council-api/src/council";
 
 const SECRET = "test-signing-secret-at-least-32-chars-long";
 const WRITER_KEY = "tenant-a-key";
@@ -248,15 +249,26 @@ describe("POST /runs — council escalation on halted workflows", () => {
     const calls: Array<{ url: string; body: unknown }> = [];
     globalThis.fetch = (async (url: string, init?: RequestInit) => {
       calls.push({ url: String(url), body: init?.body ? JSON.parse(init.body as string) : null });
-      return new Response(
-        JSON.stringify({
-          id: "session-123",
-          synthesis: { answer: "Authorize as a justified exception; risk is contained." },
-          consensus_score: 0.82,
-          verification_score: 0.9,
-        }),
-        { status: 200, headers: { "content-type": "application/json" } }
-      );
+      // council-api's real record shape, typed so a rename over there breaks this file rather than
+      // being silently mocked around. It used to emit `{id, synthesis:{answer}}` -- fields that
+      // never existed -- which is why council_escalation.synthesis was always null in production
+      // while this test passed.
+      const record: DeliberationRecord = {
+        session_id: "session-123",
+        query: "escalation",
+        members: [],
+        chairman_id: "chairman",
+        responses: [],
+        rankings: [],
+        synthesis: { chairman_id: "chairman", final_answer: "Authorize as a justified exception; risk is contained.", rationale: "contained blast radius" },
+        consensus_score: 0.82,
+        verifications: [],
+        verification_score: 0.9,
+        gate_decision: null,
+        halted: false,
+        created_at: "2026-01-01T00:00:00.000Z",
+      };
+      return new Response(JSON.stringify(record), { status: 200, headers: { "content-type": "application/json" } });
     }) as typeof fetch;
 
     try {

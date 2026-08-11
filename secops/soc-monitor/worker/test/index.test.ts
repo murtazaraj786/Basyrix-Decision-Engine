@@ -4,6 +4,34 @@ import { FakeD1 } from "./fake-d1";
 import { FakeAuthD1 } from "./fake-auth-d1";
 import { createApiKey, hashApiKey } from "../../../../services/shared/auth";
 import type { Env } from "../src/env";
+import type { DeliberationRecord } from "../../../../services/council-api/src/council";
+
+/**
+ * A council-api response in its *real* shape.
+ *
+ * The mocks here used to emit `{ id, synthesis: { answer } }` -- fields council-api has never
+ * produced -- which made the consumer's matching misread invisible: the assertions passed while
+ * production persisted NULL into every council_reviews.synthesis. Typing the literal as
+ * DeliberationRecord is what stops that recurring; a rename in council-api now fails this file's
+ * typecheck instead of being silently mocked around.
+ */
+function councilResponse(overrides: { session_id?: string; final_answer?: string; consensus_score?: number; verification_score?: number } = {}): DeliberationRecord {
+  return {
+    session_id: overrides.session_id ?? "session-test",
+    query: "triage",
+    members: [],
+    chairman_id: "chairman",
+    responses: [],
+    rankings: [],
+    synthesis: { chairman_id: "chairman", final_answer: overrides.final_answer ?? "mock synthesis", rationale: "because" },
+    consensus_score: overrides.consensus_score ?? 0.9,
+    verifications: [],
+    verification_score: overrides.verification_score ?? 0.9,
+    gate_decision: null,
+    halted: false,
+    created_at: "2026-01-01T00:00:00.000Z",
+  };
+}
 
 const CUSTOMER_KEY = "tenant-a-key";
 const AUTH = { "X-Api-Key": CUSTOMER_KEY };
@@ -279,7 +307,7 @@ describe("POST /indicators/:id/council-review", () => {
         fetch: async (request: Request) => {
           bindingCalls.push(request);
           return new Response(
-            JSON.stringify({ id: "sess-bound", synthesis: { answer: "isolate the host" }, consensus_score: 0.9, verification_score: 0.9 }),
+            JSON.stringify(councilResponse({ session_id: "sess-bound", final_answer: "isolate the host" })),
             { status: 200, headers: { "content-type": "application/json" } }
           );
         },
@@ -308,12 +336,11 @@ describe("POST /indicators/:id/council-review", () => {
     const originalFetch = globalThis.fetch;
     globalThis.fetch = vi.fn().mockResolvedValue(
       new Response(
-        JSON.stringify({
-          id: "session-1",
-          synthesis: { answer: "This domain looks like an active malware C2 -- isolate and block." },
+        JSON.stringify(councilResponse({
+          session_id: "session-1",
+          final_answer: "This domain looks like an active malware C2 -- isolate and block.",
           consensus_score: 0.82,
-          verification_score: 0.9,
-        }),
+        })),
         { status: 200, headers: JSON_AUTH }
       )
     );
