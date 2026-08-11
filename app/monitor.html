@@ -116,8 +116,19 @@ tr:hover td{background:var(--surface3)}
 .geo-clear:hover{border-color:var(--cyan);color:var(--cyan)}
 .geo-results{display:flex;flex-direction:column;gap:2px;max-height:190px;overflow-y:auto;margin-bottom:10px}
 .geo-results:empty{display:none}
+.geo-chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.geo-chips:empty{display:none}
+.geo-chip{display:inline-flex;align-items:center;gap:6px;background:var(--surface3);border:1px solid var(--border);border-radius:14px;padding:3px 6px 3px 9px;font-size:11.5px;font-family:'SF Mono','Fira Code',monospace;max-width:280px}
+.geo-chip-bad{border-color:#EF444455;color:#FCA5A5}
+.geo-chip-x{background:transparent;border:none;color:var(--muted);cursor:pointer;font-size:14px;line-height:1;padding:0 3px;font-family:inherit}
+.geo-chip-x:hover{color:var(--red)}
+.geo-notice{background:#F59E0B12;border:1px solid #F59E0B44;color:#FCD34D;border-radius:6px;padding:7px 10px;font-size:11.5px;margin-bottom:10px}
+.geo-detail-card{border-bottom:1px solid var(--border);padding-bottom:8px;margin-bottom:8px}
+.geo-detail-card:last-of-type{border-bottom:none;margin-bottom:4px}
 .geo-result{display:flex;align-items:center;gap:9px;width:100%;text-align:left;background:var(--surface2);border:1px solid var(--border);border-radius:6px;padding:7px 10px;color:var(--text);font:12px inherit;cursor:pointer}
 .geo-result:hover{border-color:var(--cyan)}
+.geo-result.on{border-color:var(--cyan);background:#00D9FF12}
+.geo-result.on::after{content:"✓";margin-left:8px;color:var(--cyan);font-size:11px}
 .geo-result-value{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .geo-result-meta{margin-left:auto;color:var(--muted);font-size:11px;white-space:nowrap}
 .geo-result-empty{color:var(--muted);font-size:12px;padding:8px 2px}
@@ -230,7 +241,8 @@ tr:hover td{background:var(--surface3)}
     <div class="pane" id="pane-globe">
       <div class="geo-stats" id="globe-stats"></div>
       <div class="geo-toolbar">
-        <input type="search" id="globe-search" class="geo-search" placeholder="Search an indicator to locate and plot…" autocomplete="off">
+        <input type="search" id="globe-search" class="geo-search" placeholder="Search indicators to locate and plot…" autocomplete="off">
+        <button type="button" id="globe-select-all" class="geo-clear">Select all matches</button>
         <button type="button" id="globe-clear" class="geo-clear">Clear</button>
         <div class="geo-legend">
           <span><span class="geo-dot" style="background:#ff5f68"></span>Critical</span>
@@ -240,6 +252,8 @@ tr:hover td{background:var(--surface3)}
         </div>
       </div>
       <div id="globe-results" class="geo-results"></div>
+      <div id="globe-chips" class="geo-chips"></div>
+      <div id="globe-notice" class="geo-notice" style="display:none"></div>
       <div id="globe-detail" class="geo-detail"></div>
       <div id="globe-container" aria-label="SecOps 3D globe"></div>
     </div>
@@ -248,7 +262,8 @@ tr:hover td{background:var(--surface3)}
     <div class="pane" id="pane-map">
       <div class="geo-stats" id="map-stats"></div>
       <div class="geo-toolbar">
-        <input type="search" id="map-search" class="geo-search" placeholder="Search an indicator to locate and plot…" autocomplete="off">
+        <input type="search" id="map-search" class="geo-search" placeholder="Search indicators to locate and plot…" autocomplete="off">
+        <button type="button" id="map-select-all" class="geo-clear">Select all matches</button>
         <button type="button" id="map-clear" class="geo-clear">Clear</button>
         <div class="geo-legend">
           <span><span class="geo-dot" style="background:#ff5f68"></span>Critical</span>
@@ -258,6 +273,8 @@ tr:hover td{background:var(--surface3)}
         </div>
       </div>
       <div id="map-results" class="geo-results"></div>
+      <div id="map-chips" class="geo-chips"></div>
+      <div id="map-notice" class="geo-notice" style="display:none"></div>
       <div id="map-detail" class="geo-detail"></div>
       <div id="map-container" aria-label="SecOps world map"></div>
     </div>
@@ -305,8 +322,9 @@ tr:hover td{background:var(--surface3)}
           <option value="manual">manual</option>
         </select>
         <div class="spacer"></div>
+        <button class="btn btn-ghost btn-sm" id="ind-plot-selected">Plot selected on map</button>
       </div>
-      <div class="tbl-wrap"><table id="tbl-indicators"><thead><tr><th>Value</th><th>Type</th><th>Threat level</th><th>Confidence</th><th>Source</th><th>Region</th><th>Last seen</th><th>Council</th></tr></thead><tbody><tr><td colspan="8" class="loading-note">Loading…</td></tr></tbody></table></div>
+      <div class="tbl-wrap"><table id="tbl-indicators"><thead><tr><th style="width:28px"><input type="checkbox" id="ind-select-all" aria-label="Select all indicators"></th><th>Value</th><th>Type</th><th>Threat level</th><th>Confidence</th><th>Source</th><th>Region</th><th>Last seen</th><th>Council</th></tr></thead><tbody><tr><td colspan="9" class="loading-note">Loading…</td></tr></tbody></table></div>
     </div>
 
     <!-- Workflow results -->
@@ -396,8 +414,20 @@ document.querySelectorAll(".mode-tab").forEach((btn) => btn.addEventListener("cl
 // provider, server-side and cached -- see secops/soc-monitor/worker/src/geo.ts. Nothing is plotted
 // until you pick an indicator, because plotting every one of them at a made-up coordinate was both
 // unreadable and misleading.
-let geoSelection = null; // { indicator, location } | null
-let geoLocateToken = 0;  // guards against a slow lookup landing after a newer selection
+// Selection is a set, not a single indicator: an analyst comparing infrastructure needs to see
+// several at once. Entries are keyed by indicator id and carry their own status, so one
+// unresolvable host shows as unlocated beside its located neighbours instead of failing the batch.
+const MAX_GEO_SELECTION = 25;                   // matches the search-result cap and the API's batch limit
+let geoSelections = new Map();                  // id -> { indicator, status, location, reason }
+let geoGeneration = 0;                          // bumped on clear/replace; stale lookups check it
+
+/** status: "pending" | "located" | "unlocated" */
+function geoSelectionList() {
+  return [...geoSelections.values()];
+}
+function geoLocated() {
+  return geoSelectionList().filter((s) => s.status === "located");
+}
 
 function severityColor(level) {
   const l = String(level || "").toLowerCase();
@@ -420,33 +450,54 @@ async function fetchGeoIndicators() {
   geoIndicatorsCache = await api("/indicators");
   return geoIndicatorsCache;
 }
-/** Exactly the selected indicator, or nothing at all. */
+/**
+ * Every selected indicator that actually resolved to a location.
+ *
+ * Deliberately says nothing about *what kind* of thing a point came from -- it reads generic
+ * fields off the selection entry. Incidents will plot through this same function once they carry
+ * an observable, with no change to the layers, the popup or the fallback renderer.
+ */
 function geoPoints() {
-  if (!geoSelection || !geoSelection.location) return [];
-  const i = geoSelection.indicator;
-  const loc = geoSelection.location;
-  return [{
-    id: i.id,
-    title: i.value,
-    severity: String(i.threat_level || "low").toLowerCase(),
-    source: i.feed_source || i.source,
-    lat: loc.lat,
-    lng: loc.lng,
-    placement: [loc.city, loc.country].filter(Boolean).join(", ") || loc.ip,
-  }];
+  return geoLocated().map((s) => ({
+    id: s.indicator.id,
+    title: s.indicator.value,
+    severity: String(s.indicator.threat_level || "low").toLowerCase(),
+    source: s.indicator.feed_source || s.indicator.source,
+    lat: s.location.lat,
+    lng: s.location.lng,
+    placement: [s.location.city, s.location.country].filter(Boolean).join(", ") || s.location.ip,
+  }));
 }
 
 function renderGeoStats(containerId) {
   const total = geoIndicatorsCache.length;
-  const critical = geoIndicatorsCache.filter((i) => String(i.threat_level || "").toLowerCase() === "critical").length;
-  const selected = geoSelection ? (geoSelection.location ? "Located" : "No location") : "None";
+  const all = geoSelectionList();
+  const located = geoLocated().length;
+  const unlocated = all.filter((s) => s.status === "unlocated").length;
   document.getElementById(containerId).innerHTML = [
     ["Indicators available", total, ""],
-    ["Critical", critical, critical > 0 ? "bad" : ""],
-    ["Selection", selected, geoSelection && !geoSelection.location ? "bad" : ""],
+    ["Selected", all.length, ""],
+    ["Located", located, ""],
+    ["No location", unlocated, unlocated > 0 ? "bad" : ""],
   ].map(([label, value, cls]) =>
     '<div class="tile"><div class="tile-label">' + escapeHtml(label) + '</div><div class="tile-value ' + cls + '">' + escapeHtml(value) + '</div></div>'
   ).join("");
+}
+
+/** The removable chips showing what's currently selected. */
+function renderGeoChips(prefix) {
+  const el = document.getElementById(prefix + "-chips");
+  if (!el) return;
+  const all = geoSelectionList();
+  if (all.length === 0) { el.innerHTML = ""; return; }
+  el.innerHTML = all.map((s) => {
+    const glyph = s.status === "located" ? "" : s.status === "pending" ? " …" : " ⃠";
+    return '<span class="geo-chip' + (s.status === "unlocated" ? " geo-chip-bad" : "") + '">'
+      + '<span class="geo-dot" style="background:' + severityColor(s.indicator.threat_level) + '"></span>'
+      + escapeHtml(s.indicator.value) + escapeHtml(glyph)
+      + '<button type="button" class="geo-chip-x" data-remove="' + escapeHtml(s.indicator.id) + '" aria-label="Remove ' + escapeHtml(s.indicator.value) + '">×</button>'
+      + '</span>';
+  }).join("");
 }
 
 /** Search results, capped -- the feeds carry thousands of indicators and a full list is unusable. */
@@ -461,93 +512,185 @@ function renderGeoSearch(prefix) {
     list.innerHTML = '<div class="geo-result-empty">No indicator matches that.</div>';
     return;
   }
-  list.innerHTML = matches.map((i) =>
-    '<button type="button" class="geo-result" data-id="' + escapeHtml(i.id) + '">'
-    + '<span class="geo-dot" style="background:' + severityColor(i.threat_level) + '"></span>'
-    + '<span class="geo-result-value">' + escapeHtml(i.value) + '</span>'
-    + '<span class="geo-result-meta">' + escapeHtml(i.indicator_type || "") + " · " + escapeHtml(i.feed_source || i.source || "") + '</span>'
-    + '</button>'
-  ).join("");
+  list.innerHTML = matches.map((i) => {
+    const on = geoSelections.has(i.id);
+    return '<button type="button" class="geo-result' + (on ? " on" : "") + '" data-id="' + escapeHtml(i.id) + '" aria-pressed="' + (on ? "true" : "false") + '">'
+      + '<span class="geo-dot" style="background:' + severityColor(i.threat_level) + '"></span>'
+      + '<span class="geo-result-value">' + escapeHtml(i.value) + '</span>'
+      + '<span class="geo-result-meta">' + escapeHtml(i.indicator_type || "") + " · " + escapeHtml(i.feed_source || i.source || "") + '</span>'
+      + '</button>';
+  }).join("");
 }
 
 function renderGeoDetail(prefix) {
   const el = document.getElementById(prefix + "-detail");
-  if (!geoSelection) {
-    el.innerHTML = '<div class="geo-detail-empty">Search for an indicator above to look up its real location and plot it.</div>';
+  if (geoSelections.size === 0) {
+    el.innerHTML = '<div class="geo-detail-empty">Search for indicators above to look up their real locations and plot them. You can select several.</div>';
     return;
   }
-  const i = geoSelection.indicator;
-  const loc = geoSelection.location;
-  const rows = [
-    ["Indicator", i.value],
-    ["Type", i.indicator_type || "—"],
-    ["Threat level", i.threat_level || "—"],
-    ["Source", i.feed_source || i.source || "—"],
-  ];
-  if (loc) {
-    rows.push(["Resolved IP", loc.ip]);
-    rows.push(["Location", [loc.city, loc.country].filter(Boolean).join(", ") || "Unknown"]);
-    rows.push(["Coordinates", loc.lat.toFixed(4) + ", " + loc.lng.toFixed(4)]);
-    rows.push(["Geolocated by", loc.provider + (loc.cached ? " (cached)" : "")]);
-  }
-  el.innerHTML = '<div class="geo-detail-grid">'
-    + rows.map(([k, v]) => '<div class="geo-detail-k">' + escapeHtml(k) + '</div><div class="geo-detail-v">' + escapeHtml(v) + '</div>').join("")
-    + '</div>'
-    + (loc
-      ? '<p class="geo-note">IP geolocation locates the hosting network, not a person — treat it as approximate.</p>'
-      : '<p class="geo-note bad">' + escapeHtml(geoSelection.reason || "No location could be resolved for this indicator.") + '</p>');
+  const cards = geoSelectionList().map((s) => {
+    const i = s.indicator;
+    const loc = s.location;
+    const rows = [
+      ["Indicator", i.value],
+      ["Type", i.indicator_type || "—"],
+      ["Threat level", i.threat_level || "—"],
+      ["Source", i.feed_source || i.source || "—"],
+    ];
+    if (loc) {
+      rows.push(["Resolved IP", loc.ip]);
+      rows.push(["Location", [loc.city, loc.country].filter(Boolean).join(", ") || "Unknown"]);
+      rows.push(["Coordinates", loc.lat.toFixed(4) + ", " + loc.lng.toFixed(4)]);
+      rows.push(["Geolocated by", loc.provider + (loc.cached ? " (cached)" : "")]);
+    }
+    return '<div class="geo-detail-card">'
+      + '<div class="geo-detail-grid">'
+      + rows.map(([k, v]) => '<div class="geo-detail-k">' + escapeHtml(k) + '</div><div class="geo-detail-v">' + escapeHtml(v) + '</div>').join("")
+      + '</div>'
+      + (s.status === "pending" ? '<p class="geo-note">Looking up location…</p>' : "")
+      + (s.status === "unlocated" ? '<p class="geo-note bad">' + escapeHtml(s.reason || "No location could be resolved for this indicator.") + '</p>' : "")
+      + '</div>';
+  }).join("");
+  // One footer note rather than one per card -- the caveat is about IP geolocation in general.
+  el.innerHTML = cards + '<p class="geo-note">IP geolocation locates the hosting network, not a person — treat it as approximate.</p>';
 }
 
-/** Selects an indicator, looks up its real location, and redraws whichever view is active. */
-async function selectGeoIndicator(prefix, id) {
-  const indicator = geoIndicatorsCache.find((i) => i.id === id);
-  if (!indicator) return;
-  const token = ++geoLocateToken;
-  geoSelection = { indicator, location: null, reason: "Looking up location…" };
+function renderGeoAll(prefix) {
+  renderGeoChips(prefix);
   renderGeoDetail(prefix);
   renderGeoStats(prefix + "-stats");
-
-  let result = null;
-  try {
-    result = await api("/indicators/" + encodeURIComponent(id) + "/geo");
-  } catch (error) {
-    result = { located: false, detail: error.message };
-  }
-  // A newer selection landed while this was in flight -- drop this result rather than clobbering it.
-  if (token !== geoLocateToken) return;
-
-  geoSelection = {
-    indicator,
-    location: result && result.located ? result : null,
-    reason: result && result.detail ? result.detail : "No location could be resolved for this indicator.",
-  };
-  renderGeoDetail(prefix);
-  renderGeoStats(prefix + "-stats");
+  renderGeoSearch(prefix);
   redrawGeoView(prefix);
+}
+
+/** Add indicators to the selection (ignoring ones already there) and locate the new ones. */
+async function addGeoIndicators(prefix, ids) {
+  const added = [];
+  for (const id of ids) {
+    if (geoSelections.has(id)) continue;
+    if (geoSelections.size >= MAX_GEO_SELECTION) {
+      setGeoNotice(prefix, "Selection is capped at " + MAX_GEO_SELECTION + " indicators. Clear some to add more.");
+      break;
+    }
+    const indicator = geoIndicatorsCache.find((i) => i.id === id);
+    if (!indicator) continue;
+    geoSelections.set(id, { indicator, status: "pending", location: null, reason: "" });
+    added.push(id);
+  }
+  if (added.length === 0) { renderGeoAll(prefix); return; }
+  renderGeoAll(prefix);
+  await locateSelections(prefix, added);
+}
+
+function removeGeoIndicator(prefix, id) {
+  geoSelections.delete(id);
+  renderGeoAll(prefix);
+}
+
+function toggleGeoIndicator(prefix, id) {
+  if (geoSelections.has(id)) { removeGeoIndicator(prefix, id); return Promise.resolve(); }
+  return addGeoIndicators(prefix, [id]);
+}
+
+/**
+ * Resolve locations for the given ids in one request.
+ *
+ * Two staleness guards, because a selection can change twice while one lookup is in flight: the
+ * generation counter catches a clear-all, and the per-id membership check catches an individual
+ * deselect. The old code had only a single token, which covered replacing the selection but not
+ * removing one entry from it.
+ */
+async function locateSelections(prefix, ids) {
+  const generation = geoGeneration;
+  let results = [];
+  try {
+    const body = await api("/indicators/geo?ids=" + ids.map(encodeURIComponent).join(","));
+    results = (body && body.results) || [];
+  } catch (error) {
+    results = ids.map((id) => ({ indicator_id: id, located: false, detail: error.message }));
+  }
+  if (generation !== geoGeneration) return;
+
+  for (const result of results) {
+    const entry = geoSelections.get(result.indicator_id);
+    if (!entry) continue; // deselected while the lookup was in flight
+    entry.status = result.located ? "located" : "unlocated";
+    entry.location = result.located ? result : null;
+    entry.reason = result.detail || "No location could be resolved for this indicator.";
+  }
+  renderGeoAll(prefix);
+}
+
+function setGeoNotice(prefix, message) {
+  const el = document.getElementById(prefix + "-notice");
+  if (!el) return;
+  el.textContent = message || "";
+  el.style.display = message ? "" : "none";
 }
 
 function clearGeoSelection(prefix) {
-  geoLocateToken++;
-  geoSelection = null;
+  geoGeneration++;
+  geoSelections = new Map();
   document.getElementById(prefix + "-search").value = "";
   document.getElementById(prefix + "-results").innerHTML = "";
-  renderGeoDetail(prefix);
-  renderGeoStats(prefix + "-stats");
-  redrawGeoView(prefix);
+  setGeoNotice(prefix, "");
+  renderGeoAll(prefix);
+}
+
+/**
+ * Mean position of several points, computed as a unit-vector average rather than an arithmetic
+ * mean of degrees.
+ *
+ * Averaging longitudes directly breaks across the antimeridian: points at -179 and +179 are two
+ * degrees apart but average to 0, dropping the camera in the Gulf of Guinea. That is the same
+ * fabricated-position failure geo.ts already refuses at the provider level, so it shouldn't be
+ * reintroduced here. Also returns the angular spread, which sets how far out to pull the camera.
+ */
+function geoCentroid(points) {
+  const rad = Math.PI / 180;
+  let x = 0, y = 0, z = 0;
+  for (const p of points) {
+    const lat = p.lat * rad, lng = p.lng * rad;
+    x += Math.cos(lat) * Math.cos(lng);
+    y += Math.cos(lat) * Math.sin(lng);
+    z += Math.sin(lat);
+  }
+  x /= points.length; y /= points.length; z /= points.length;
+  const lng = Math.atan2(y, x) / rad;
+  const lat = Math.atan2(z, Math.sqrt(x * x + y * y)) / rad;
+  // |mean vector| shrinks as points spread out; 1 means coincident, 0 means antipodal.
+  const spreadDeg = Math.acos(Math.min(1, Math.sqrt(x * x + y * y + z * z))) / rad * 2;
+  return { lat, lng, spreadDeg };
+}
+
+/** Frame the whole selection rather than flying to one point. */
+function fitGeoView(prefix, points) {
+  if (points.length === 0) return;
+  if (prefix === "map" && mapInstance && !mapFallbackActive) {
+    if (points.length === 1) {
+      mapInstance.flyTo({ center: [points[0].lng, points[0].lat], zoom: 5, duration: 900 });
+      return;
+    }
+    const bounds = points.reduce(
+      (acc, p) => acc.extend([p.lng, p.lat]),
+      new maplibregl.LngLatBounds([points[0].lng, points[0].lat], [points[0].lng, points[0].lat])
+    );
+    mapInstance.fitBounds(bounds, { padding: 60, maxZoom: 5, duration: 900 });
+  }
+  if (prefix === "globe" && globeInstance) {
+    const { lat, lng, spreadDeg } = geoCentroid(points);
+    globeInstance.pointOfView({ lat, lng, altitude: Math.min(2.6, Math.max(1.2, 1.2 + spreadDeg / 60)) }, 900);
+  }
 }
 
 function redrawGeoView(prefix) {
   const points = geoPoints();
   if (prefix === "globe" && globeInstance) {
     globeInstance.pointsData(points);
-    if (points.length > 0) {
-      globeInstance.controls().autoRotate = false;
-      globeInstance.pointOfView({ lat: points[0].lat, lng: points[0].lng, altitude: 1.6 }, 900);
-    } else {
-      globeInstance.controls().autoRotate = true;
-    }
+    globeInstance.controls().autoRotate = points.length === 0;
   }
   if (prefix === "map") updateMapPoints(points);
+  fitGeoView(prefix, points);
 }
 
 /** Wires the shared search/clear/result-click behaviour for either geo pane. */
@@ -556,8 +699,29 @@ function bindGeoControls(prefix) {
   document.getElementById(prefix + "-clear").addEventListener("click", () => clearGeoSelection(prefix));
   document.getElementById(prefix + "-results").addEventListener("click", (event) => {
     const button = event.target.closest("button[data-id]");
-    if (button) selectGeoIndicator(prefix, button.dataset.id);
+    if (button) toggleGeoIndicator(prefix, button.dataset.id);
   });
+  const chips = document.getElementById(prefix + "-chips");
+  if (chips) {
+    chips.addEventListener("click", (event) => {
+      const button = event.target.closest("button[data-remove]");
+      if (button) removeGeoIndicator(prefix, button.dataset.remove);
+    });
+  }
+  const selectAll = document.getElementById(prefix + "-select-all");
+  if (selectAll) {
+    selectAll.addEventListener("click", () => {
+      // Bounded by the selection cap, not by the match count: /indicators returns up to a week of
+      // feed data, so "all matches" for a short query can be thousands of indicators.
+      const query = document.getElementById(prefix + "-search").value.trim().toLowerCase();
+      if (!query) return;
+      const ids = geoIndicatorsCache
+        .filter((i) => String(i.value || "").toLowerCase().includes(query))
+        .slice(0, MAX_GEO_SELECTION)
+        .map((i) => i.id);
+      addGeoIndicators(prefix, ids);
+    });
+  }
 }
 
 let globeInstance = null;
@@ -747,9 +911,8 @@ function updateMapPoints(points) {
   }
   const source = mapInstance.getSource("secops-events");
   if (source) source.setData(geoFeatureCollection(points));
-  if (points.length > 0) {
-    mapInstance.flyTo({ center: [points[0].lng, points[0].lat], zoom: 5, duration: 900 });
-  }
+  // Framing is fitGeoView's job now (redrawGeoView calls it right after this). Keeping a flyTo
+  // here as well would fight fitBounds whenever more than one point is selected.
 }
 bindGeoControls("map");
 
@@ -860,11 +1023,12 @@ async function refreshIndicators() {
 function renderIndicators() {
   const tbody = document.querySelector("#tbl-indicators tbody");
   if (indicatorsCache.length === 0) {
-    tbody.innerHTML = '<tr><td colspan="8" class="empty-note">No indicators ingested yet — try "Sync feeds now" or add one manually.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="9" class="empty-note">No indicators ingested yet — try "Sync feeds now" or add one manually.</td></tr>';
     return;
   }
   tbody.innerHTML = indicatorsCache.map((i) =>
     '<tr data-id="' + escapeHtml(i.id) + '">' +
+      '<td><input type="checkbox" class="ind-pick" aria-label="Select ' + escapeHtml(i.value) + '"></td>' +
       '<td class="mono" style="max-width:260px;overflow-wrap:anywhere">' + escapeHtml(i.value) + '</td>' +
       '<td>' + escapeHtml(i.indicator_type) + '</td>' +
       '<td>' + severityBadge(i.threat_level) + '</td>' +
@@ -872,16 +1036,56 @@ function renderIndicators() {
       '<td>' + escapeHtml(i.feed_source || i.source) + '</td>' +
       '<td>' + escapeHtml(i.region || "—") + '</td>' +
       '<td style="white-space:nowrap;color:var(--muted)">' + fmtTime(i.last_seen) + '</td>' +
-      '<td><button class="btn btn-ghost btn-sm review-btn">Ask Council</button></td>' +
+      '<td style="white-space:nowrap"><button class="btn btn-ghost btn-sm plot-btn">Plot</button> ' +
+        '<button class="btn btn-ghost btn-sm review-btn">Ask Council</button></td>' +
     '</tr>'
   ).join("");
   tbody.querySelectorAll(".review-btn").forEach((btn) => {
     btn.addEventListener("click", () => runCouncilReview(btn.closest("tr").dataset.id, btn));
   });
+  // The link this table never had: until now you could see an indicator here but had to retype its
+  // value into the map's search box to plot it.
+  tbody.querySelectorAll(".plot-btn").forEach((btn) => {
+    btn.addEventListener("click", () => plotOnMap([btn.closest("tr").dataset.id]));
+  });
+  const selectAll = document.getElementById("ind-select-all");
+  if (selectAll) selectAll.checked = false;
+}
+
+/**
+ * Send indicators to the map tab and switch to it.
+ *
+ * geoIndicatorsCache is the map's own copy of /indicators and may be empty if the map tab has
+ * never been opened -- addGeoIndicators looks entries up in it, so fill it first or the selection
+ * silently comes out empty. switchTab only loads a tab once, so the redraw has to be explicit.
+ */
+async function plotOnMap(ids) {
+  if (ids.length === 0) { banner("Select at least one indicator to plot.", "error"); return; }
+  try {
+    if (geoIndicatorsCache.length === 0) await fetchGeoIndicators();
+    switchTab("map");
+    await addGeoIndicators("map", ids.slice(0, MAX_GEO_SELECTION));
+    if (ids.length > MAX_GEO_SELECTION) {
+      setGeoNotice("map", "Plotted the first " + MAX_GEO_SELECTION + " of " + ids.length + " selected indicators.");
+    }
+  } catch (error) {
+    banner("Couldn't plot those indicators (" + error.message + ").", "error");
+  }
 }
 
 document.getElementById("ind-source-filter").addEventListener("change", () => {
   refreshIndicators().catch((e) => banner("Couldn't filter indicators (" + e.message + ").", "error"));
+});
+
+document.getElementById("ind-select-all").addEventListener("change", (event) => {
+  document.querySelectorAll("#tbl-indicators .ind-pick").forEach((box) => { box.checked = event.target.checked; });
+});
+
+document.getElementById("ind-plot-selected").addEventListener("click", () => {
+  const ids = [...document.querySelectorAll("#tbl-indicators .ind-pick")]
+    .filter((box) => box.checked)
+    .map((box) => box.closest("tr").dataset.id);
+  plotOnMap(ids);
 });
 
 document.getElementById("ind-add-btn").addEventListener("click", async () => {
