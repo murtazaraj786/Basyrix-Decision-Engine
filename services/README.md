@@ -8,7 +8,7 @@ no shared runtime or shared audit database between them:
 
 | Service | Engine | D1 database | Seeded content |
 |---|---|---|---|
-| `secops-api/` | SecOps | `basyrix-secops` | 9 policies / 9 workflows: `wf-001` OIDC token reuse → isolate, `wf-002` brute-force → lock account, `wf-003` phishing → quarantine, `wf-004` ransomware → isolate endpoint (added 2026-07-23) |
+| `secops-api/` | SecOps | `basyrix-secops` | 11 policies / 11 workflows: `wf-001` OIDC token reuse → isolate, `wf-002` brute-force → lock account, `wf-003` phishing → quarantine, `wf-004` ransomware → isolate endpoint (added 2026-07-23), `wf-005`–`wf-009` DLP/lateral movement/privilege escalation/C2/MFA fatigue, `wf-010`–`wf-011` baseline drift → remediate (added 2026-08-12). Also the security baselines layer: 183 baseline files extracted from the `SecurityBaselines` repo + 24 fail-closed posture policies, served at `/baselines*` |
 | `dataops-api/` | DataOps | `basyrix-dataops` | `governance.data.residency_enforce_v1` policy, `wf-002` |
 | `govops-api/` | GovernanceOps | `basyrix-govops` | `governance.policy_change_approval` policy, `wf-003` |
 | `aiops-api/` | AI Ops | `basyrix-aiops` | empty scaffold -- no content defined yet |
@@ -120,8 +120,9 @@ next touched, not as a separate cleanup pass.
   on every push touching `services/*-api/**`.
 - `dataops-api`, `govops-api` still have their original single seed
   workflow/policy each; `aiops-api` and `finops-api` remain empty scaffolds.
-  `secops-api` is the one being actively built out (9 policies / 9 workflows
-  as of 2026-07-23) since it's the current priority alongside Hyper-Automation.
+  `secops-api` is the one being actively built out (11 policies / 11 workflows
+  plus the security baselines catalog and posture layer as of 2026-08-12) since
+  it's the current priority alongside Hyper-Automation.
 - `threatops-api` (added 2026-07-24) has no dark-web/Telegram/Discord
   crawlers, no live AI classifier wired ahead of ingest, no SOC Monitor
   bridge, and no multi-tenant RBAC/SSO — see its own README's "Not yet done"

@@ -16,6 +16,13 @@ run_worker_first = true
 binding = "SECOPS_PORTAL"
 service = "secops-portal"
 
+# The baselines catalog and posture live on the engine, not the dashboard backend, so the
+# Baselines tab in monitor.html reaches secops-api directly rather than proxying through
+# secops-portal. Only /baselines is routed here -- /health and the rest stay with the portal.
+[[services]]
+binding = "SECOPS_API"
+service = "secops-api"
+
 [[services]]
 binding = "AUTH_API"
 service = "auth-api"

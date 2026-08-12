@@ -297,6 +297,9 @@ let state = {
   selected: "policy_check",
   view: "canvas",
   staleness: {},
+  // Everything else on this canvas is in-memory demo content. The Baselines view is the one
+  // that talks to a real engine: secops-api, reached through this Worker's /baselines route.
+  baselines: { status: "idle", summary: null, posture: null, error: "" },
 };
 
 let _dragId = null;
@@ -359,6 +362,7 @@ function render() {
     ["dsl", "code-2", "DSL"],
     ["policy", "book-lock", "Policy"],
     ["compliance", "file-check-2", "Compliance"],
+    ["baselines", "shield-check", "Baselines"],
   ].map(([key, ic, label]) =>
     `<button class="tab ${state.view === key ? "active" : ""}" onclick="setView('${key}')">${icon(ic)}${label}</button>`
   ).join("");
@@ -400,6 +404,7 @@ function renderMain(wf) {
   if (state.view === "canvas") main.innerHTML = renderCanvas(wf);
   else if (state.view === "dsl") main.innerHTML = renderDsl(wf);
   else if (state.view === "policy") main.innerHTML = renderPolicy();
+  else if (state.view === "baselines") main.innerHTML = renderBaselines();
   else main.innerHTML = renderCompliance();
 }
 
@@ -582,6 +587,96 @@ function renderCompliance() {
   </div>`;
 }
 
+/* ---- baselines (live) ----
+ * The Microsoft security baselines from the SecurityBaselines repo, extracted into secops-api's
+ * catalog at build time and served with the posture this workspace has actually proven. Fetched
+ * lazily on first open rather than at page load: this page is otherwise entirely static and is
+ * served in contexts (local file server, smoke tests) where no engine is behind it.
+ */
+const BASELINE_STATUS_COLOR = {
+  compliant: { fg: "var(--green)", bg: "#34D39918" },
+  violation: { fg: "var(--red)", bg: "#FF5C5C1E" },
+  drift: { fg: "var(--amber)", bg: "#FFB0201E" },
+  unproven: { fg: "var(--dim)", bg: "#6B728022" },
+};
+
+async function loadBaselines() {
+  state.baselines.status = "loading";
+  render();
+  try {
+    const [summaryRes, postureRes] = await Promise.all([fetch("/baselines/summary"), fetch("/baselines/posture")]);
+    if (!summaryRes.ok || !postureRes.ok) throw new Error("engine returned " + summaryRes.status + " / " + postureRes.status);
+    state.baselines.summary = await summaryRes.json();
+    state.baselines.posture = await postureRes.json();
+    state.baselines.status = "ready";
+  } catch (error) {
+    // Swallowed rather than logged: a missing engine is an expected state for this page, and
+    // the smoke test asserts a clean console.
+    state.baselines.status = "error";
+    state.baselines.error = error && error.message ? error.message : "unreachable";
+  }
+  render();
+}
+
+function renderBaselines() {
+  const { status, summary, posture, error } = state.baselines;
+
+  if (status === "loading") {
+    return `<div class="view"><div class="inspector-label">Loading baselines from secops-api…</div></div>`;
+  }
+  if (status === "error") {
+    return `<div class="view">
+      <div class="inspector-label">Security baselines — served by secops-api</div>
+      <div class="banner">${icon("alert-triangle", `style="color:var(--red)"`)}<span>Couldn't reach the baselines engine (${escapeHtml(error)}). This view is the one part of the canvas backed by a real service; the rest of the page is in-memory and unaffected.</span></div>
+    </div>`;
+  }
+  if (status !== "ready") {
+    return `<div class="view"><div class="inspector-label">Baselines</div></div>`;
+  }
+
+  const products = summary.by_product.map(p => {
+    const postureRows = posture.by_product.find(entry => entry.product === p.product) || { compliant: 0, violation: 0, drift: 0, unproven: 0 };
+    return `<div class="policy-card">
+      <div class="policy-top"><span class="policy-id mono">${escapeHtml(p.label)}</span><span class="sev mono" style="background:#00D9FF18;color:var(--cyan)">${p.items} baselines</span></div>
+      <div class="policy-grid">
+        <div><div class="k mono">GATED BY A POLICY</div><div class="v mono">${p.mapped} of ${p.items} · ${p.policies} policies</div></div>
+        <div><div class="k mono">PLATFORMS</div><div class="v mono">${p.platforms.length ? p.platforms.map(escapeHtml).join(", ") : "tenant-wide"}</div></div>
+        <div><div class="k mono">POSTURE</div><div class="v mono">${postureRows.compliant} compliant · ${postureRows.violation} violation · ${postureRows.drift} drift · ${postureRows.unproven} unproven</div></div>
+      </div>
+    </div>`;
+  }).join("");
+
+  const rows = posture.policies.map(entry => {
+    const color = BASELINE_STATUS_COLOR[entry.status] || BASELINE_STATUS_COLOR.unproven;
+    return `<div class="control">
+      <div class="control-bar" style="background:${color.fg}"></div>
+      <div style="flex:1">
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:3px">
+          <span class="control-fw mono" style="color:var(--cyan)">${escapeHtml(entry.product)}</span>
+          <span class="control-id mono">${escapeHtml(entry.policy_ref)}</span>
+        </div>
+        <div class="control-title">${escapeHtml(entry.requirement)}</div>
+        <div class="control-meta mono">${entry.backed_by_count} baseline file(s) · window ${entry.evaluation_window_hours}h · ${entry.compliance_controls.map(c => escapeHtml(c.framework + " " + c.control)).join(" · ") || "no control mapped"}${entry.remediation.workflow_ref ? " · remediates via " + escapeHtml(entry.remediation.workflow_ref) : ""}</div>
+      </div>
+      <div class="status-pill" style="background:${color.bg}"><span class="mono" style="color:${color.fg}">${escapeHtml(entry.status)}</span></div>
+    </div>`;
+  }).join("");
+
+  const commit = String(summary.source.commit || "unknown").slice(0, 12);
+  return `<div class="view">
+    <div class="comp-head">
+      <div class="inspector-label" style="margin-bottom:0">Security baselines — ${summary.total} Microsoft baseline files from ${escapeHtml(summary.source.repo)}, ${summary.mapped} of them gated by ${summary.policies} Basyrix posture policies</div>
+      <span class="mono" style="font-size:10.5px;color:var(--dim)">snapshot @ ${escapeHtml(commit)}</span>
+    </div>
+    ${products}
+    <div class="inspector-label" style="margin-top:14px">Posture — proven against this workspace's audit trail</div>
+    ${rows}
+    <div class="banner" style="margin-top:12px">
+      <span>A posture policy nobody has evaluated reads <span class="mono" style="color:#C5CAD3">unproven</span>, never compliant — the same stance the Compliance tab takes on a control with no fresh evidence. ${summary.unmapped} catalog item(s) have no posture policy yet and are reported as unmapped rather than counted as covered.</span>
+    </div>
+  </div>`;
+}
+
 function escapeHtml(s) {
   return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
@@ -596,7 +691,11 @@ function attrJs(s) {
 }
 
 // ---- event handlers ----
-function setView(v) { state.view = v; render(); }
+function setView(v) {
+  state.view = v;
+  render();
+  if (v === "baselines" && state.baselines.status === "idle") loadBaselines();
+}
 function setWorkflow(id) { state.wfId = id; state.selected = WORKFLOWS[id].nodes[0]?.id ?? null; render(); }
 function selectNode(id) { state.selected = id; render(); }
 

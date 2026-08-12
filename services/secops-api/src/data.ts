@@ -144,6 +144,44 @@ export const POLICIES: Record<string, Policy> = {
     owner: "Head of SecOps",
     review_cycle: "quarterly",
   },
+  /* The two baseline-remediation gates. Unlike the posture policies in baselines.ts — which ask a
+   * deterministic question of observed configuration and have no reasoner — these authorize an
+   * *action* taken because a baseline failed, so they sit here with the rest of the action gates
+   * and carry a reason node in front of them. The judgment they need is genuinely a judgment: a
+   * device failing its baseline during a staged pilot ring, or offline for a fortnight, or covered
+   * by a signed exception, is not the same as one whose protection was switched off. */
+  "governance.identity.intune.compliance_enforce_v1": {
+    id: "governance.identity.intune.compliance_enforce_v1",
+    version: "1.0",
+    description:
+      "Authorizes marking a device non-compliant in Intune — which revokes its Conditional Access token — when a failed Intune baseline check is assessed as genuine configuration drift rather than a staged rollout, an offline device, or a documented exception.",
+    applies_to: ["secops"],
+    severity: "high",
+    conditions: [
+      { field: "triage.decision", operator: "equals", value: "genuine_drift" },
+      { field: "triage.confidence", operator: "gte", value: 0.7 },
+    ],
+    effect: "allow",
+    escalation: { channel: "endpoint-engineering", sla_minutes: 60 },
+    owner: "Head of Endpoint Engineering",
+    review_cycle: "quarterly",
+  },
+  "governance.security.mde.baseline_enforce_v1": {
+    id: "governance.security.mde.baseline_enforce_v1",
+    version: "1.0",
+    description:
+      "Authorizes re-applying the Defender for Endpoint baseline profile (ASR, tamper protection, network protection) to a device whose protection state has regressed, when triage assesses the regression as drift or tampering rather than an authorized change.",
+    applies_to: ["secops"],
+    severity: "critical",
+    conditions: [
+      { field: "triage.decision", operator: "equals", value: "protection_regressed" },
+      { field: "triage.confidence", operator: "gte", value: 0.65 },
+    ],
+    effect: "allow",
+    escalation: { channel: "soc-oncall", sla_minutes: 30 },
+    owner: "Head of SecOps",
+    review_cycle: "quarterly",
+  },
 };
 
 export const CONTROLS: Record<string, Control> = {
@@ -212,6 +250,8 @@ export const CONTROLS: Record<string, Control> = {
       "governance.identity.escalation_revoke_v1",
       "governance.network.c2_block_v1",
       "governance.identity.mfa_disable_v1",
+      "governance.identity.intune.compliance_enforce_v1",
+      "governance.security.mde.baseline_enforce_v1",
     ],
     evidence_source: { node_type: "audit", log_fields: ["policy_check.result", "triage.rationale"] },
     evaluation: "continuous",
@@ -233,6 +273,8 @@ export const CONTROLS: Record<string, Control> = {
       "governance.identity.escalation_revoke_v1",
       "governance.network.c2_block_v1",
       "governance.identity.mfa_disable_v1",
+      "governance.identity.intune.compliance_enforce_v1",
+      "governance.security.mde.baseline_enforce_v1",
     ],
     evidence_source: { node_type: "audit", log_fields: ["triage.rationale", "policy_check.result", "isolate_action.status"] },
     evaluation: "continuous",
@@ -253,6 +295,8 @@ export const CONTROLS: Record<string, Control> = {
       "governance.identity.escalation_revoke_v1",
       "governance.network.c2_block_v1",
       "governance.identity.mfa_disable_v1",
+      "governance.identity.intune.compliance_enforce_v1",
+      "governance.security.mde.baseline_enforce_v1",
     ],
     evidence_source: { node_type: "audit", log_fields: ["policy_check.result", "notify_action.status"] },
     evaluation: "continuous",
@@ -814,6 +858,128 @@ export const WORKFLOW_DOCUMENTS: WorkflowDocument[] = [
       ],
     },
   },
+  {
+    workflow: {
+      id: "wf-010",
+      name: "Intune baseline drift → mark non-compliant + notify",
+      engine_origin: "secops",
+      version: "0.1",
+      trigger: { type: "log_event", source: "basyrix.baseline_posture", filter: { product: "intune", result: "deny" } },
+      nodes: [
+        {
+          id: "triage",
+          type: "reason",
+          depends_on: [],
+          prompt:
+            "A device failed one of the Intune baseline posture policies (BitLocker, device health, Defender AV, firewall, OS version, passcode). Assess whether this is genuine configuration drift or an expected state: a device in an earlier pilot/UAT rollout ring that has not received the profile yet, a device offline long enough for its last check-in to be stale, a documented exception, or a freshly enrolled device still applying policy. Marking a device non-compliant revokes its Conditional Access token and locks the user out of corporate resources, so an expected state must not be treated as drift.",
+          inputs: ["trigger"],
+          output_schema: { decision: "genuine_drift|expected_state", confidence: "float" },
+          rationale_required: true,
+        },
+        {
+          id: "policy_check",
+          type: "gate",
+          depends_on: ["triage"],
+          policy_ref: "governance.identity.intune.compliance_enforce_v1",
+          on_deny: "escalate",
+          on_allow: "mark_noncompliant_action",
+        },
+        {
+          id: "mark_noncompliant_action",
+          type: "action",
+          depends_on: ["policy_check"],
+          connector: {
+            mode: "native",
+            target: "intune",
+            operation: "mark_device_noncompliant",
+            params: { device_id: "{{trigger.device_id}}", policy_ref: "{{trigger.policy_ref}}" },
+            credential_mode: "thin_proxy",
+          },
+          requires_gate: "policy_check",
+        },
+        {
+          id: "notify_action",
+          type: "action",
+          depends_on: ["policy_check"],
+          connector: {
+            mode: "adapter",
+            target: "power_automate.security_notify_flow",
+            operation: "trigger",
+            params: { channel: "endpoint-engineering", severity: "high" },
+            credential_mode: "thin_proxy",
+          },
+          requires_gate: "policy_check",
+        },
+        {
+          id: "log",
+          type: "audit",
+          depends_on: ["mark_noncompliant_action", "notify_action"],
+          log_fields: ["triage.rationale", "policy_check.result", "mark_noncompliant_action.status", "notify_action.status"],
+        },
+      ],
+    },
+  },
+  {
+    workflow: {
+      id: "wf-011",
+      name: "MDE protection regressed → re-apply baseline profile + notify",
+      engine_origin: "secops",
+      version: "0.1",
+      trigger: { type: "log_event", source: "basyrix.baseline_posture", filter: { product: "mde", result: "deny" } },
+      nodes: [
+        {
+          id: "triage",
+          type: "reason",
+          depends_on: [],
+          prompt:
+            "A device's Defender for Endpoint protection state has regressed against the MDE baseline — ASR rules dropped out of Block mode, tamper protection off, network protection back to Audit, or the sensor unhealthy. Assess whether this is drift or tampering rather than an authorized change (an approved exclusion rolled out by endpoint engineering, a documented troubleshooting window, an in-flight ring migration). Weigh whether the regression coincides with other alerts on the same host: protection being disabled shortly before or after suspicious activity is the signature of an attacker clearing the way, not a misconfiguration.",
+          inputs: ["trigger"],
+          output_schema: { decision: "protection_regressed|authorized_change", confidence: "float" },
+          rationale_required: true,
+        },
+        {
+          id: "policy_check",
+          type: "gate",
+          depends_on: ["triage"],
+          policy_ref: "governance.security.mde.baseline_enforce_v1",
+          on_deny: "escalate",
+          on_allow: "reapply_baseline_action",
+        },
+        {
+          id: "reapply_baseline_action",
+          type: "action",
+          depends_on: ["policy_check"],
+          connector: {
+            mode: "native",
+            target: "defender_endpoint",
+            operation: "reapply_baseline_profile",
+            params: { device_id: "{{trigger.device_id}}", policy_ref: "{{trigger.policy_ref}}" },
+            credential_mode: "thin_proxy",
+          },
+          requires_gate: "policy_check",
+        },
+        {
+          id: "notify_action",
+          type: "action",
+          depends_on: ["policy_check"],
+          connector: {
+            mode: "adapter",
+            target: "power_automate.security_notify_flow",
+            operation: "trigger",
+            params: { channel: "soc-oncall", severity: "critical" },
+            credential_mode: "thin_proxy",
+          },
+          requires_gate: "policy_check",
+        },
+        {
+          id: "log",
+          type: "audit",
+          depends_on: ["reapply_baseline_action", "notify_action"],
+          log_fields: ["triage.rationale", "policy_check.result", "reapply_baseline_action.status", "notify_action.status"],
+        },
+      ],
+    },
+  },
 ];
 
 export const DEFAULT_SYSTEM_PROMPT =
@@ -873,5 +1039,17 @@ export const REASONERS: Record<string, ReasonerConfig> = {
     max_tokens: 2048,
     system_prompt:
       "You are a senior SOC identity-threat analyst inside the Basyrix Decision Engine, reasoning ahead of the MFA-disable gate. You assess MFA push-notification bursts to distinguish a fatigue/push-bombing attack from a benign cause such as a user repeatedly trying with stale credentials or an app misconfiguration. Weigh push request rate and cadence, whether any push was approved (a red flag), concurrent password-spray alerts on the same account, time-of-day, and the source IP's reputation. A successful MFA fatigue attack gives an adversary full account access; err toward protective action when evidence is present but ambiguous. You do not decide whether to disable push MFA; a deterministic Policy-as-Code gate downstream authorizes that. Give your honest assessment with calibrated confidence and an evidence-based rationale.",
+  },
+  "governance.identity.intune.compliance_enforce_v1": {
+    policy_ref: "governance.identity.intune.compliance_enforce_v1",
+    max_tokens: 2048,
+    system_prompt:
+      "You are a senior endpoint engineer inside the Basyrix Decision Engine, reasoning ahead of the Intune compliance-enforcement gate. A device has failed one of the Intune baseline posture checks derived from the SecurityBaselines repo. You distinguish genuine configuration drift from an expected state: a device in an earlier pilot or UAT rollout ring that has not received the profile yet, a device offline long enough that its last check-in is stale, a documented exception, or a newly enrolled device still applying policy. Weigh the device's enrollment date, last check-in time, assigned rollout ring, and whether the same check has failed repeatedly or only once. Marking a device non-compliant revokes its Conditional Access token and locks a real person out of their work, so a false positive here has a genuine cost — but so does leaving an unencrypted or unprotected device with a valid token. You do not decide whether to mark the device non-compliant; a deterministic Policy-as-Code gate downstream authorizes that. Give your honest assessment with calibrated confidence and an evidence-based rationale.",
+  },
+  "governance.security.mde.baseline_enforce_v1": {
+    policy_ref: "governance.security.mde.baseline_enforce_v1",
+    max_tokens: 2048,
+    system_prompt:
+      "You are a senior SOC endpoint-threat analyst inside the Basyrix Decision Engine, reasoning ahead of the MDE baseline-enforcement gate. A device's Defender for Endpoint protection state has regressed against the baseline — ASR rules out of Block mode, tamper protection off, network protection back to Audit, or an unhealthy sensor. You distinguish drift or tampering from an authorized change such as an approved exclusion, a documented troubleshooting window, or an in-flight ring migration. Weigh the timing above all: protection disabled shortly before or after other suspicious activity on the same host is the signature of an attacker clearing the way, not a misconfiguration, and tamper protection turning itself off is not a thing that happens by accident. You do not decide whether to re-apply the baseline profile; a deterministic Policy-as-Code gate downstream authorizes that. Give your honest assessment with calibrated confidence and an evidence-based rationale.",
   },
 };

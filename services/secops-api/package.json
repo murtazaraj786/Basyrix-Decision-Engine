@@ -6,6 +6,8 @@
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
     "typecheck": "tsc --noEmit",
+    "baselines:build": "node scripts/build-baselines.mjs",
+    "baselines:check": "node scripts/build-baselines.mjs --check",
     "test": "vitest run",
     "test:watch": "vitest"
   },
@@ -16,6 +18,7 @@
     "@cloudflare/workers-types": "^5.20250101.0",
     "typescript": "^5.9.0",
     "vitest": "^4.1.0",
-    "wrangler": "^4.114.0"
+    "wrangler": "^4.114.0",
+    "yaml": "^2.9.0"
   }
 }

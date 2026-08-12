@@ -552,6 +552,38 @@ export async function writeAudit(
   return full;
 }
 
+/**
+ * Newest audit row per policy, with its result.
+ *
+ * controlStatus() deliberately looks only at *when* evidence last arrived, because for an
+ * incident-response control the arrival of a gate decision is itself the evidence. Baseline
+ * posture needs the other half too: a policy evaluated 10 minutes ago and denied is a live
+ * violation, not a compliant control, and reporting it as fresh-therefore-fine would be worse
+ * than saying nothing. One query for the whole set rather than one per policy — the posture
+ * view asks about every baseline policy at once.
+ */
+export async function latestDecisions(
+  db: D1Database,
+  policyIds: string[],
+  tenantId: string | null = null
+): Promise<Map<string, { result: string; timestamp: string }>> {
+  await ensureSchema(db);
+  const latest = new Map<string, { result: string; timestamp: string }>();
+  if (policyIds.length === 0) return latest;
+
+  const placeholders = policyIds.map(() => "?").join(", ");
+  const tenantClause = tenantId === null ? "" : " AND tenant_id = ?";
+  const binds = tenantId === null ? policyIds : [...policyIds, tenantId];
+  const { results } = await db
+    .prepare(`SELECT policy_id, result, ts FROM audit WHERE policy_id IN (${placeholders})${tenantClause} ORDER BY ts ASC`)
+    .bind(...binds)
+    .all<{ policy_id: string; result: string; ts: string }>();
+
+  // Ascending order means the last write for a policy wins, which is the newest.
+  for (const row of results) latest.set(row.policy_id, { result: row.result, timestamp: row.ts });
+  return latest;
+}
+
 export async function listAudit(
   db: D1Database,
   filters: { workflow_id?: string; policy_id?: string; tenant_id?: string | null }
