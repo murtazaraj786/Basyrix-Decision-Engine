@@ -86,8 +86,60 @@ async function chatCompletions(
   return content;
 }
 
+export const DEFAULT_MEMBER_TIMEOUT_MS = 60_000;
+
+/** Per-call ceiling for one member, overridable per deployment. Invalid or absent values fall back to the default rather than disabling the bound. */
+export function memberTimeoutMs(env: Env): number {
+  const configured = Number(env.COUNCIL_MEMBER_TIMEOUT_MS);
+  return Number.isFinite(configured) && configured > 0 ? configured : DEFAULT_MEMBER_TIMEOUT_MS;
+}
+
+/**
+ * Bounds one member call.
+ *
+ * Nothing upstream imposes a deadline: `env.AI.run` and the provider `fetch`es all wait
+ * indefinitely. That is not hypothetical — `@cf/google/gemma-4-26b-a4b-it`, one of the three
+ * default members, answers in about a second most of the time and then intermittently hangs; it
+ * was still open at 180s when checked against the live account on 2026-08-15, on the same prompt
+ * that had just succeeded twice.
+ *
+ * Unbounded, that one member decides how long everything else takes. Chat gathers replies with
+ * `Promise.all`, so a single hung member holds the whole turn — the human sees a request that
+ * never lands rather than two good replies and one failure. runCouncil is worse: four stages, each
+ * awaiting members, so one hang stalls a deliberation that has already spent real calls.
+ *
+ * A timed-out member now fails like any other failing member, and the surrounding degradation
+ * handles it. The bound is per call, not per deliberation, since each stage's cost is its own.
+ *
+ * The losing promise is abandoned, not cancelled — `env.AI.run` takes no AbortSignal, so the
+ * upstream request keeps running until the platform reclaims it. This frees the caller, which is
+ * what the stall needed; it does not stop the spend already committed to that call.
+ */
+async function withTimeout<T>(operation: Promise<T>, ms: number, label: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      operation,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new ReasonerError(`${label} timed out after ${ms}ms`)), ms);
+      }),
+    ]);
+  } finally {
+    // Without this the pending timer keeps the isolate's event loop alive past a fast success.
+    if (timer !== undefined) clearTimeout(timer);
+  }
+}
+
 /** Calls a council member's live provider and returns its raw text response — parsing/validating the response shape (answer, ranking, synthesis) is the caller's job, since it differs per deliberation stage. */
 export async function callLive(env: Env, member: CouncilMember, systemPrompt: string, userPrompt: string): Promise<string> {
+  return withTimeout(
+    callProvider(env, member, systemPrompt, userPrompt),
+    memberTimeoutMs(env),
+    `${member.provider} call to ${member.model}`
+  );
+}
+
+async function callProvider(env: Env, member: CouncilMember, systemPrompt: string, userPrompt: string): Promise<string> {
   const messages = [
     { role: "system", content: systemPrompt },
     { role: "user", content: userPrompt },

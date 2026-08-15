@@ -10,6 +10,8 @@ export interface Env extends AuthEnv {
   BASYRIX_LLM_MODEL?: string;
   /** "auto" picks live reasoning when the resolved provider is configured, otherwise falls back to the deterministic mock reasoner. */
   BASYRIX_REASONER_MODE?: "auto" | "mock" | "live";
+  /** Per-member call ceiling in ms (default 60000). Bounds a provider that hangs instead of answering — see reasoners.ts withTimeout(). */
+  COUNCIL_MEMBER_TIMEOUT_MS?: string;
 
   BASYRIX_LLM_BASE_URL?: string;
   BASYRIX_LLM_API_KEY?: string;

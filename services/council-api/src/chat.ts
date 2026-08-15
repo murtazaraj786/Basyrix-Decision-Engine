@@ -19,6 +19,12 @@ export interface ChatMessage {
   member_id?: string;
   content: string;
   created_at: string;
+  /**
+   * Set when this "reply" is a failure notice rather than something a model said. Rendered in the
+   * UI -- a member that fell over is exactly what an operator needs to see -- but withheld from the
+   * transcript the models are given. See isSpoken().
+   */
+  error?: boolean;
 }
 
 export interface ChatThread {
@@ -39,8 +45,34 @@ function speakerLabel(message: ChatMessage): string {
   return message.role === "user" ? "Human" : (message.member_id ?? "model");
 }
 
+/** Legacy marker: threads written before ChatMessage.error existed stored failures as content. */
+const LEGACY_ERROR_PREFIX = "⚠ ";
+
+/**
+ * Whether a stored message is something a participant actually said, and so belongs in the
+ * transcript the models are shown.
+ *
+ * A failed member used to be persisted as an ordinary member message holding the error text, which
+ * meant every later turn replayed lines like
+ *
+ *     council-member-1: ⚠ workers_ai returned no text from @cf/nvidia/nemotron-3-120b-a12b
+ *
+ * back to the models as though a colleague had contributed them. Because a member that fails once
+ * usually fails again, the same line accumulated turn after turn, and the models -- correctly --
+ * started describing what they saw: remarking on the repetition, speculating about duplicate
+ * instances of themselves, and inventing ids to tell the copies apart. The conversation degraded
+ * into commentary on its own broken transcript instead of answering anything.
+ *
+ * Failures still reach the human; they are simply not attributed to a speaker. The prefix check
+ * covers threads already carrying poisoned history, which would otherwise stay poisoned for good.
+ */
+function isSpoken(message: ChatMessage): boolean {
+  if (message.error) return false;
+  return !(message.role === "member" && message.content.startsWith(LEGACY_ERROR_PREFIX));
+}
+
 function renderTranscript(history: ChatMessage[], latestUserMessage: string): string {
-  const lines = history.map((m) => `${speakerLabel(m)}: ${m.content}`);
+  const lines = history.filter(isSpoken).map((m) => `${speakerLabel(m)}: ${m.content}`);
   lines.push(`Human: ${latestUserMessage}`);
   return lines.join("\n\n");
 }
@@ -154,8 +186,9 @@ export async function postChatMessage(
       id: crypto.randomUUID(),
       role: "member",
       member_id: reply.member_id,
-      content: reply.error ? `⚠ ${reply.error}` : reply.content,
+      content: reply.error ? `${LEGACY_ERROR_PREFIX}${reply.error}` : reply.content,
       created_at: new Date().toISOString(),
+      ...(reply.error ? { error: true } : {}),
     });
   }
 
