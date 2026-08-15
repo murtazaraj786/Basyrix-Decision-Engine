@@ -29,10 +29,16 @@ export const POLICIES: Record<string, Policy> = {
  * These were all three llama-3.1-8b-instruct-fast, which is fast and cheap and the weakest of the
  * available models at holding a strict JSON contract. Every member has to return parseable JSON at
  * four separate stages and anything else is discarded as malformed, so that default made
- * deliberations fragile: on 2026-08-11 a prompt that nudged the models slightly produced "every
- * council member's response was malformed" outright. Instruction-following matters more here than
- * raw capability, which is why Nemotron 3 Super leads -- Cloudflare positions it specifically for
- * many collaborating agents.
+ * deliberations fragile: on 2026-08-11 a prompt that nudged the models slightly produced no usable
+ * member response at all. Instruction-following matters more here than raw capability, which is
+ * why Nemotron 3 Super leads -- Cloudflare positions it specifically for many collaborating agents.
+ *
+ * Two of these three (Nemotron 3 and Gemma 4, plus the chairman below) answer in Workers AI's
+ * OpenAI-shaped envelope and carry no `response` key, which `reasoners.ts` could not read until
+ * 2026-08-15 -- so this default shipped on 2026-08-11 and 500'd every deliberation until then.
+ * Anything added here should be checked against `extractWorkersAiText`'s envelope handling, not
+ * just against the model id being real: every id in the Settings catalogue resolves, and that was
+ * never what was broken.
  */
 export const DEFAULT_MEMBERS: CouncilMember[] = [
   { id: "council-member-1", provider: "workers_ai", model: "@cf/nvidia/nemotron-3-120b-a12b" },

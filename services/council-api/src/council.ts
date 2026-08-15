@@ -1,5 +1,5 @@
 import type { Env } from "./env";
-import { resolveMode, callLive, type CouncilMember } from "./reasoners";
+import { resolveMode, callLive, ReasonerError, type CouncilMember } from "./reasoners";
 import { evaluatePolicy, type Policy, type PolicyDecision } from "./policy";
 
 /**
@@ -142,6 +142,23 @@ async function getMemberText(
   return mode === "mock" ? mockText(systemPrompt, userPrompt) : callLive(env, member, systemPrompt, userPrompt);
 }
 
+/**
+ * Both ways a member can fail to contribute — the provider call itself errored, or it returned text
+ * that doesn't hold the stage's JSON contract — record that member as errored and let the rest of
+ * the council carry on. Only the parse failure used to be handled: `getMemberText` was awaited
+ * *outside* each stage's try, so a ReasonerError propagated out of `runCouncil`, past the
+ * CouncilError handler in index.ts, and reached the caller as an opaque 500. That is how a
+ * two-of-three model incompatibility presented as a total outage rather than a degraded council
+ * with two members marked errored.
+ *
+ * The two stay distinguishable in the record — a provider that can't be reached is a different
+ * operational problem from a model that answers in prose, and flattening them would hide which one
+ * you have.
+ */
+function stageError(error: unknown, malformed: string): string {
+  return error instanceof ReasonerError ? `provider call failed: ${error.message}` : malformed;
+}
+
 function shuffle<T>(items: T[]): T[] {
   const arr = [...items];
   for (let i = arr.length - 1; i > 0; i--) {
@@ -169,27 +186,36 @@ export async function runCouncil(options: RunCouncilOptions): Promise<Deliberati
   for (let i = 0; i < members.length; i++) {
     const member = members[i];
     const label = labelAssignment[i];
-    const text = await getMemberText(env, member, RESPOND_SYSTEM_PROMPT, query, mockOverrides[member.id]);
     try {
+      const text = await getMemberText(env, member, RESPOND_SYSTEM_PROMPT, query, mockOverrides[member.id]);
       const parsed = parseJsonLoose(text);
       if (!isRecord(parsed) || typeof parsed.answer !== "string" || typeof parsed.rationale !== "string" || !parsed.rationale) {
         throw new Error("missing answer/rationale");
       }
       responses.push({ member_id: member.id, label, answer: parsed.answer, rationale: parsed.rationale });
-    } catch {
+    } catch (error) {
       responses.push({
         member_id: member.id,
         label,
         answer: "",
         rationale: "",
-        error: "response did not parse as {answer, rationale} with a non-empty rationale — no silent LLM decisions, fail-closed",
+        error: stageError(
+          error,
+          "response did not parse as {answer, rationale} with a non-empty rationale — no silent LLM decisions, fail-closed"
+        ),
       });
     }
   }
 
   const validResponses = responses.filter((r) => !r.error);
   if (validResponses.length === 0) {
-    throw new CouncilError("every council member's response was malformed — nothing valid to deliberate on, fail-closed");
+    // The per-member reasons are attached, because "every member failed" has two very different
+    // causes -- every provider call erroring and every model answering off-contract -- and the
+    // operator cannot tell which they have from the headline alone.
+    throw new CouncilError(
+      "no council member produced a usable response — nothing valid to deliberate on, fail-closed: " +
+        responses.map((r) => `[${r.member_id}] ${r.error}`).join("; ")
+    );
   }
 
   // Stage 2: anonymized peer ranking. Every member ranks the *valid* responses (never their own
@@ -199,8 +225,8 @@ export async function runCouncil(options: RunCouncilOptions): Promise<Deliberati
     validResponses.map((r) => `${r.label}:\n${r.answer}`).join("\n\n");
   const rankings: PeerRanking[] = [];
   for (const member of members) {
-    const text = await getMemberText(env, member, RANK_SYSTEM_PROMPT, rankPrompt, mockOverrides[member.id]);
     try {
+      const text = await getMemberText(env, member, RANK_SYSTEM_PROMPT, rankPrompt, mockOverrides[member.id]);
       const parsed = parseJsonLoose(text);
       const validLabels = new Set(validResponses.map((r) => r.label));
       if (
@@ -215,12 +241,12 @@ export async function runCouncil(options: RunCouncilOptions): Promise<Deliberati
         throw new Error("malformed ranking");
       }
       rankings.push({ ranker_id: member.id, ranked_labels: parsed.ranked_labels as string[], rationale: parsed.rationale });
-    } catch {
+    } catch (error) {
       rankings.push({
         ranker_id: member.id,
         ranked_labels: [],
         rationale: "",
-        error: "ranking did not parse as a complete, valid permutation of the presented labels — fail-closed",
+        error: stageError(error, "ranking did not parse as a complete, valid permutation of the presented labels — fail-closed"),
       });
     }
   }
@@ -238,16 +264,24 @@ export async function runCouncil(options: RunCouncilOptions): Promise<Deliberati
     validResponses.map((r) => `[${r.member_id}] ${r.answer}\nRationale: ${r.rationale}`).join("\n\n") +
     `\n\nPeer rankings (by label):\n` +
     validRankings.map((r) => `[${r.ranker_id}] ranked: ${r.ranked_labels.join(" > ")} — ${r.rationale}`).join("\n");
-  const chairmanText = await getMemberText(env, chairman, SYNTHESIZE_SYSTEM_PROMPT, synthesisPrompt, mockOverrides[chairman.id]);
   // The respond, rank and verify stages all wrap their parse; this one did not, so a chairman that
   // answered in prose threw a raw SyntaxError straight out of the handler and the caller got an
   // opaque 500 -- instead of the fail-closed 422 the check immediately below was written to give.
   // A model declining to emit JSON is ordinary, not exceptional: any caller whose query nudges the
   // chairman off-format could reach it, which is exactly how it was found.
+  //
+  // The chairman's provider call is wrapped for the same reason, but cannot degrade the way a
+  // member's can: there is exactly one chairman, and no synthesis at all is a fail-closed 422 with
+  // the provider's own message attached, not a 500 the operator has to go read Worker logs to
+  // explain.
   let chairmanParsed: unknown;
   try {
+    const chairmanText = await getMemberText(env, chairman, SYNTHESIZE_SYSTEM_PROMPT, synthesisPrompt, mockOverrides[chairman.id]);
     chairmanParsed = parseJsonLoose(chairmanText);
-  } catch {
+  } catch (error) {
+    if (error instanceof ReasonerError) {
+      throw new CouncilError(`chairman ${chairman.id} could not be reached — provider call failed: ${error.message}`);
+    }
     chairmanParsed = null; // falls through to the fail-closed CouncilError below
   }
   if (
@@ -274,8 +308,8 @@ export async function runCouncil(options: RunCouncilOptions): Promise<Deliberati
     validResponses.map((r) => `[${r.member_id}] ${r.answer}`).join("\n");
   const verifications: MemberVerification[] = [];
   for (const member of members) {
-    const text = await getMemberText(env, member, VERIFY_SYSTEM_PROMPT, verifyPrompt, mockOverrides[member.id]);
     try {
+      const text = await getMemberText(env, member, VERIFY_SYSTEM_PROMPT, verifyPrompt, mockOverrides[member.id]);
       const parsed = parseJsonLoose(text);
       if (
         !isRecord(parsed) ||
@@ -287,13 +321,13 @@ export async function runCouncil(options: RunCouncilOptions): Promise<Deliberati
         throw new Error("malformed verification");
       }
       verifications.push({ member_id: member.id, verified: parsed.verified, issues: parsed.issues, rationale: parsed.rationale });
-    } catch {
+    } catch (error) {
       verifications.push({
         member_id: member.id,
         verified: false,
         issues: "",
         rationale: "",
-        error: "verification did not parse as {verified, issues, rationale} — fail-closed, treated as not verified",
+        error: stageError(error, "verification did not parse as {verified, issues, rationale} — fail-closed, treated as not verified"),
       });
     }
   }
