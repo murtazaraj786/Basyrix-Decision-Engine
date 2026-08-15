@@ -134,3 +134,60 @@ describe("callLive", () => {
     await expect(callLive(env, anMember, "system", "user")).rejects.toThrow(ReasonerError);
   });
 });
+
+/**
+ * Which envelope Workers AI returns is a property of the model, not of the request — so a council
+ * that mixes models mixes envelopes, and extraction has to handle every one of them.
+ *
+ * These three shapes are not hypothetical: each was captured from a real `/ai/run` call against the
+ * live account on 2026-08-15, one per model in the Settings catalogue. Handling only `response`
+ * meant `nemotron-3-120b-a12b` (both a default member and the default chairman) and
+ * `gemma-4-26b-a4b-it` threw on every single call, which is why deliberations started 500ing the
+ * moment the defaults moved off llama-3.1-8b.
+ */
+describe("callLive workers_ai envelopes", () => {
+  const member: CouncilMember = { id: "m1", provider: "workers_ai", model: "@cf/test/model" };
+  const envWith = (result: unknown): Env => ({ AI: { run: vi.fn().mockResolvedValue(result) } } as unknown as Env);
+
+  it("reads the native Workers AI envelope — { response: string } (llama-3.1-8b, deepseek-r1)", async () => {
+    expect(await callLive(envWith({ response: '{"answer":"yes"}' }), member, "system", "user")).toBe('{"answer":"yes"}');
+  });
+
+  it("reads the OpenAI envelope — choices[0].message.content, with no response key at all (nemotron-3, gemma-4, glm-4.7)", async () => {
+    const result = { choices: [{ message: { role: "assistant", content: '{"answer":"yes"}' } }] };
+    expect(await callLive(envWith(result), member, "system", "user")).toBe('{"answer":"yes"}');
+  });
+
+  it("prefers the raw content over an already-parsed response object when a model returns both (llama-3.3-70b, llama-4-scout, qwen3)", async () => {
+    const result = {
+      response: { answer: "yes", rationale: "because" },
+      choices: [{ message: { content: '{"answer":"yes","rationale":"because"}' } }],
+    };
+    expect(await callLive(envWith(result), member, "system", "user")).toBe('{"answer":"yes","rationale":"because"}');
+  });
+
+  it("falls back to stringifying a parsed response object when there is no raw content", async () => {
+    const text = await callLive(envWith({ response: { answer: "yes", rationale: "because" } }), member, "system", "user");
+    expect(JSON.parse(text)).toEqual({ answer: "yes", rationale: "because" });
+  });
+
+  // A reasoning model puts its chain-of-thought in a sibling field. Only `content` is the answer:
+  // concatenating them would hand every stage prose wrapped around its JSON.
+  it("ignores a reasoning model's chain-of-thought and returns only the content", async () => {
+    const result = { choices: [{ message: { content: '{"answer":"yes"}', reasoning: "Let me think about this..." } }] };
+    expect(await callLive(envWith(result), member, "system", "user")).toBe('{"answer":"yes"}');
+  });
+
+  it("throws ReasonerError naming the model when neither envelope carries text", async () => {
+    await expect(callLive(envWith({ usage: { total_tokens: 0 } }), member, "system", "user")).rejects.toThrow(
+      /@cf\/test\/model/
+    );
+    // an empty string is no more usable than a missing key, and must not reach the JSON parse as ""
+    await expect(callLive(envWith({ response: "   " }), member, "system", "user")).rejects.toThrow(ReasonerError);
+  });
+
+  it("throws ReasonerError when the AI binding itself rejects", async () => {
+    const env = { AI: { run: vi.fn().mockRejectedValue(new Error("model not found")) } } as unknown as Env;
+    await expect(callLive(env, member, "system", "user")).rejects.toThrow(ReasonerError);
+  });
+});

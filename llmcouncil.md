@@ -117,6 +117,55 @@ all collaborate," not one private workspace per browser tab. Regular
 `POST /workspaces` (random id) still exists for anyone who wants an isolated
 scratch workspace instead.
 
+## Workers AI response envelopes
+
+A council mixes models on purpose, and on Workers AI *the model decides
+which response envelope you get* — the caller has no say. There are two,
+and both are current:
+
+| Envelope | Shape | Models (verified live 2026-08-15) |
+|---|---|---|
+| Native Workers AI | `{ response: "..." }` | `llama-3.1-8b-instruct-fp8`, `deepseek-r1-distill-qwen-32b` |
+| OpenAI chat completion | `{ choices: [{ message: { content } }] }`, **no `response` key** | `nemotron-3-120b-a12b`, `gemma-4-26b-a4b-it`, `glm-4.7-flash`, `kimi-k2.6`, `glm-5.2`, `gpt-oss-*` |
+| Both | `response` holding the *parsed object*, alongside `choices` | `llama-3.3-70b-instruct-fp8-fast`, `llama-4-scout-17b-16e-instruct`, `qwen3-30b-a3b-fp8` |
+
+`extractWorkersAiText()` in `reasoners.ts` reads all three. Reading only
+`response` — which is what shipped originally, when every model in use was
+an older one — is why the 2026-08-11 default council (Nemotron 3 + Gemma 4
++ Llama 3.3, chaired by Nemotron 3) returned HTTP 500 on every
+deliberation: two of the three members and the chairman answered in the
+OpenAI envelope, so extraction threw before a single token reached the
+parse. The model ids were all valid; nothing about the catalogue was wrong.
+
+Reasoning models (Nemotron 3, Gemma 4, GLM, Qwen3, DeepSeek R1) put their
+chain-of-thought in a sibling `message.reasoning` field. Only `content` is
+read — the two concatenated would be prose wrapped around the JSON every
+stage requires.
+
+**When adding a model to the Settings catalogue**, check the envelope, not
+just that the id resolves: `curl .../ai/run/<model> -d '{"messages":[...]}'`
+and look at which keys come back.
+
+## How a member failure degrades
+
+A member can fail two ways, and both are recorded rather than fatal:
+
+- **the provider call errors** (model unreachable, no text in the
+  envelope) → `ReasonerError`, recorded on that member as
+  `provider call failed: …`;
+- **the model answers off-contract** (prose instead of the stage's JSON) →
+  recorded as `did not parse …`.
+
+They stay distinguishable in the audited record because they are different
+operational problems. Until 2026-08-15 only the second was handled: each
+stage awaited its provider call *outside* its own `try`, so a
+`ReasonerError` propagated out of `runCouncil`, past index.ts's
+`CouncilError` handler, and reached the caller as an opaque 500 — a
+two-of-three model incompatibility presenting as a total outage instead of
+a degraded council. The chairman is the exception with nowhere to degrade
+to: there is only one, so an unreachable chairman is a fail-closed 422
+naming the provider error, not a 500.
+
 ## Bring-your-own-key (BYOK)
 
 `POST /council/deliberate` and `POST /workspaces/:id/decompose` both accept
@@ -138,9 +187,14 @@ TDD throughout, plain Vitest + a service-specific `test/fake-d1.ts` (two
 tables: `council_sessions` append-only, `workspaces` mutable) — same
 conventions as the other five engines, scoped to this service's own schema.
 `policy.test.ts`, `reasoners.test.ts`, `council.test.ts`, `workspace.test.ts`,
-and `index.test.ts` (HTTP layer via `app.request()`) — 64 tests as of the
-verification-stage/BYOK/shared-workspace addition (2026-07-22), up from the
-original 48.
+and `index.test.ts` (HTTP layer via `app.request()`) — 97 tests as of the
+Workers AI envelope fix (2026-08-15), up from 64 at the
+verification-stage/BYOK/shared-workspace addition and 48 originally.
+
+The envelope fix added the first tests that put `resolveMode` into **live**
+mode with a stubbed `AI` binding. Everything before it ran in mock mode,
+where `getMemberText` can never throw — which is precisely why a whole
+class of provider-level failure was invisible to a green suite.
 
 ## Frontend
 
@@ -162,10 +216,11 @@ already use for `secops-api`. Playwright smoke tests in
 
 ## Roadmap (not yet built)
 
-- Live-verified multi-vendor deliberation in production against real
-  provider credentials (implemented and tested in mock mode + against
-  mocked HTTP responses only so far — no session in this repo has run it
-  against a live Anthropic/OpenAI/OpenRouter account).
+- Live-verified deliberation against a real *third-party* account
+  (Anthropic/OpenAI/OpenRouter) — those four providers are still exercised
+  only against mocked HTTP responses. The `workers_ai` provider *has* now
+  been run live in production (2026-08-15), which is what surfaced the
+  envelope problem described under "Workers AI response envelopes" below.
 - Tutti's fuller surface: app ecosystem, real-time push, multi-device/
   multi-user presence (the shared workspace exists; live collaboration
   while multiple people have it open at once does not — every client polls

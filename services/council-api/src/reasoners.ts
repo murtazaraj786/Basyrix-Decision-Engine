@@ -31,6 +31,39 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+/**
+ * Workers AI hands back generated text in one of two envelopes, and which one you get depends on
+ * the model — not on anything the caller sends:
+ *
+ *   - the native Workers AI envelope, `{ response: "..." }`, from the older models
+ *     (`llama-3.1-8b-instruct-fp8`, `deepseek-r1-distill-qwen-32b`);
+ *   - the OpenAI chat-completion envelope, `{ choices: [{ message: { content } }] }`, from the
+ *     newer ones (`nemotron-3-120b-a12b`, `gemma-4-26b-a4b-it`, `glm-4.7-flash`, `kimi-k2.6`,
+ *     `gpt-oss-*`), which carry **no** `response` key at all;
+ *   - and a hybrid, both keys populated, from `llama-3.3-70b-instruct-fp8-fast`,
+ *     `llama-4-scout-17b-16e-instruct` and `qwen3-30b-a3b-fp8` — `response` holding the already
+ *     parsed object rather than the raw string.
+ *
+ * Reading only `response` is why the council broke the moment its defaults moved to newer models:
+ * two of the three members and the chairman all returned choices-only, so extraction threw before
+ * any of this file's callers could see a single token. Verified against the live account on
+ * 2026-08-15, one `/ai/run` call per model in the Settings catalogue.
+ *
+ * A reasoning model's chain-of-thought arrives in a sibling `message.reasoning` field and is
+ * deliberately not read: `content` alone is the answer, and concatenating the two would break the
+ * strict-JSON contract every deliberation stage requires.
+ */
+function extractWorkersAiText(result: unknown, model: string): string {
+  if (isRecord(result)) {
+    const response = (result as any).response;
+    if (typeof response === "string" && response.trim()) return response;
+    const content = (result as any).choices?.[0]?.message?.content;
+    if (typeof content === "string" && content.trim()) return content;
+    if (isRecord(response)) return JSON.stringify(response);
+  }
+  throw new ReasonerError(`workers_ai returned no text from ${model}`);
+}
+
 async function chatCompletions(
   url: string,
   headers: Record<string, string>,
@@ -68,10 +101,7 @@ export async function callLive(env: Env, member: CouncilMember, systemPrompt: st
     } catch (error) {
       throw new ReasonerError(`workers_ai call to ${member.model} failed: ${error}`);
     }
-    const response = isRecord(result) ? (result as any).response : undefined;
-    if (typeof response === "string") return response;
-    if (isRecord(response)) return JSON.stringify(response);
-    throw new ReasonerError(`workers_ai returned no text from ${member.model}`);
+    return extractWorkersAiText(result, member.model);
   }
 
   if (member.provider === "self_hosted") {

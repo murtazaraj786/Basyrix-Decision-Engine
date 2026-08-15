@@ -29,6 +29,18 @@ const MEMBERS = [
 ];
 const CHAIRMAN = { id: "chair", provider: "workers_ai", model: "@cf/test/chair" };
 
+/**
+ * Live-mode AI bindings. Supplying any binding at all puts resolveMode into "live"; the other
+ * tests deliberately leave it off so every provider resolves to mock. These two cover the shapes
+ * a real Workers AI model answers with — the OpenAI envelope the newer models use, and a reply
+ * carrying no text at all.
+ */
+const OPENAI_ENVELOPE_AI_ENV = async (db: FakeD1): Promise<Env> =>
+  ({ ...(await TEST_ENV(db)), AI: { run: async () => ({ choices: [{ message: { content: "a live reply" } }] }) } }) as unknown as Env;
+
+const FAILING_AI_ENV = async (db: FakeD1): Promise<Env> =>
+  ({ ...(await TEST_ENV(db)), AI: { run: async () => ({ usage: { total_tokens: 0 } }) } }) as unknown as Env;
+
 describe("GET /health", () => {
   it("reports ok", async () => {
     const res = await app.request("/health", { headers: AUTH }, await TEST_ENV(new FakeD1()));
@@ -140,6 +152,35 @@ describe("GET/POST /council/chat", () => {
     expect(res.status).toBe(200);
     expect((await res.json()).messages).toEqual([]);
     expect(db.chatThreads).toHaveLength(0);
+  });
+
+  // Chat calls a provider directly rather than through runCouncil's stages, so it is the other
+  // surface the Workers AI envelope difference reaches: a member on nemotron-3 or gemma-4 replied
+  // "⚠ workers_ai returned no text" to every message until extraction learned the OpenAI shape.
+  it("gets a reply from a member whose model returns the OpenAI envelope", async () => {
+    const res = await app.request(
+      "/council/chat",
+      { method: "POST", headers: JSON_AUTH, body: JSON.stringify({ message: "hello council", members: MEMBERS }) },
+      await OPENAI_ENVELOPE_AI_ENV(new FakeD1())
+    );
+    expect(res.status).toBe(200);
+    const replies = (await res.json()).messages.filter((m: any) => m.role === "member");
+    expect(replies).toHaveLength(2);
+    expect(replies.every((m: any) => m.content === "a live reply")).toBe(true);
+  });
+
+  // A provider that genuinely cannot be reached still degrades per-member rather than failing the
+  // whole thread -- the other members' replies are worth keeping.
+  it("marks only the unreachable member when a provider call fails", async () => {
+    const res = await app.request(
+      "/council/chat",
+      { method: "POST", headers: JSON_AUTH, body: JSON.stringify({ message: "hello council", members: MEMBERS }) },
+      await FAILING_AI_ENV(new FakeD1())
+    );
+    expect(res.status).toBe(200);
+    const replies = (await res.json()).messages.filter((m: any) => m.role === "member");
+    expect(replies).toHaveLength(2);
+    expect(replies[0].content).toMatch(/⚠ .*@cf\/test\/alpha/);
   });
 
   it("posts a message and gets every member's reply, visible on the next GET", async () => {

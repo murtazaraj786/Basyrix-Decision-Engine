@@ -35,6 +35,124 @@ function baseOptions(overrides: Partial<RunCouncilOptions> = {}): RunCouncilOpti
   };
 }
 
+/**
+ * Live-mode harness. `mockEnv` above exercises the deliberation shape with no provider at all,
+ * which is why a whole class of provider-level failure went unseen: in mock mode `getMemberText`
+ * can never throw, so nothing covered what happens when a real model call does.
+ *
+ * `liveEnv` supplies an AI binding, putting resolveMode into "live", and lets each test decide per
+ * model whether the call succeeds (and in which of Workers AI's two envelopes) or fails.
+ */
+function stageJson(systemPrompt: string, userPrompt: string): string {
+  if (systemPrompt.startsWith("RESPOND_STAGE")) return JSON.stringify({ answer: "isolate", rationale: "live rationale" });
+  if (systemPrompt.startsWith("RANK_STAGE")) {
+    const labels = [...new Set([...userPrompt.matchAll(/Response [A-Z]/g)].map((m) => m[0]))];
+    return JSON.stringify({ ranked_labels: labels, rationale: "live ranking rationale" });
+  }
+  if (systemPrompt.startsWith("VERIFY_STAGE")) return JSON.stringify({ verified: true, issues: "", rationale: "live check" });
+  return JSON.stringify({ final_answer: "isolate host-42", rationale: "live synthesis rationale" });
+}
+
+function liveEnv(behaviour: (model: string) => "openai_envelope" | "native_envelope" | "no_text" | "reject"): Env {
+  return {
+    AI: {
+      run: async (model: string, input: any) => {
+        const system = input.messages[0].content as string;
+        const user = input.messages[1].content as string;
+        const text = stageJson(system, user);
+        switch (behaviour(model)) {
+          case "openai_envelope":
+            return { choices: [{ message: { content: text } }] }; // nemotron-3, gemma-4, glm-4.7: no `response` key
+          case "native_envelope":
+            return { response: text }; // llama-3.1-8b, deepseek-r1
+          case "no_text":
+            return { usage: { total_tokens: 0 } };
+          case "reject":
+            throw new Error("model not found");
+        }
+      },
+    },
+  } as unknown as Env;
+}
+
+/**
+ * The production failure this suite exists for: on 2026-08-11 the default council moved to
+ * nemotron-3 / gemma-4 / llama-3.3 with nemotron-3 as chairman. Two of those three return the
+ * OpenAI envelope and nothing else, so extraction threw ReasonerError on the very first member --
+ * which no stage caught, because each stage awaited its provider call *outside* its try. Every
+ * `POST /council/deliberate` against the defaults answered 500.
+ */
+describe("runCouncil — live provider envelopes and failures", () => {
+  it("completes a deliberation whose members return the OpenAI envelope", async () => {
+    const record = await runCouncil(baseOptions({ env: liveEnv(() => "openai_envelope") }));
+    expect(record.responses.every((r) => !r.error)).toBe(true);
+    expect(record.synthesis.final_answer).toBe("isolate host-42");
+    expect(record.consensus_score).toBe(1);
+  });
+
+  it("completes a deliberation that mixes both envelopes across its members", async () => {
+    const record = await runCouncil(
+      baseOptions({ env: liveEnv((m) => (m === "@cf/test/alpha" ? "native_envelope" : "openai_envelope")) })
+    );
+    expect(record.responses.every((r) => !r.error)).toBe(true);
+    expect(record.synthesis.final_answer).toBe("isolate host-42");
+  });
+
+  it("records a member whose provider call fails as errored, and deliberates on the rest", async () => {
+    const record = await runCouncil(
+      baseOptions({ env: liveEnv((m) => (m === "@cf/test/beta" ? "reject" : "openai_envelope")) })
+    );
+    const beta = record.responses.find((r) => r.member_id === "beta")!;
+    expect(beta.error).toMatch(/provider call failed/);
+    expect(record.responses).toHaveLength(3); // recorded, not dropped
+    expect(record.responses.filter((r) => !r.error)).toHaveLength(2);
+    expect(record.synthesis.final_answer).toBe("isolate host-42");
+  });
+
+  // A provider error and a model answering off-contract are different operational problems and
+  // must stay distinguishable in the audited record.
+  it("distinguishes a provider failure from a malformed response in the recorded error", async () => {
+    const record = await runCouncil(
+      baseOptions({
+        env: liveEnv((m) => (m === "@cf/test/beta" ? "reject" : "openai_envelope")),
+        mockOverrides: { gamma: "not json at all" },
+      })
+    );
+    expect(record.responses.find((r) => r.member_id === "beta")!.error).toMatch(/provider call failed/);
+    expect(record.responses.find((r) => r.member_id === "gamma")!.error).toMatch(/did not parse/);
+  });
+
+  it("fails closed with a CouncilError naming each member when every provider call fails", async () => {
+    await expect(runCouncil(baseOptions({ env: liveEnv(() => "reject") }))).rejects.toThrow(CouncilError);
+    await expect(runCouncil(baseOptions({ env: liveEnv(() => "reject") }))).rejects.toThrow(/\[alpha\] provider call failed/);
+  });
+
+  // One chairman, so there is nothing to degrade to -- but the caller still gets a 422 naming the
+  // provider problem rather than the opaque 500 an escaping ReasonerError produced.
+  it("fails closed with CouncilError when the chairman's provider call fails", async () => {
+    const env = liveEnv((m) => (m === "@cf/test/chair" ? "no_text" : "openai_envelope"));
+    await expect(runCouncil(baseOptions({ env }))).rejects.toThrow(CouncilError);
+    await expect(runCouncil(baseOptions({ env }))).rejects.toThrow(/chairman chair could not be reached/);
+  });
+
+  it("counts a member whose verification call fails as not verified rather than crashing", async () => {
+    let respondsDone = 0;
+    const env = {
+      AI: {
+        run: async (_model: string, input: any) => {
+          const system = input.messages[0].content as string;
+          if (system.startsWith("VERIFY_STAGE") && respondsDone++ === 0) throw new Error("upstream timeout");
+          return { choices: [{ message: { content: stageJson(system, input.messages[1].content) } }] };
+        },
+      },
+    } as unknown as Env;
+    const record = await runCouncil(baseOptions({ env }));
+    expect(record.verifications.filter((v) => v.error)).toHaveLength(1);
+    expect(record.verifications.find((v) => v.error)!.verified).toBe(false);
+    expect(record.verification_score).toBeCloseTo(2 / 3);
+  });
+});
+
 describe("runCouncil — validation", () => {
   it("rejects a council with fewer than 2 members", async () => {
     await expect(runCouncil(baseOptions({ members: [MEMBERS[0]] }))).rejects.toThrow(CouncilError);
