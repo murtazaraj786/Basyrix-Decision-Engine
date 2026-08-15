@@ -311,8 +311,13 @@ app.post("/baselines/evaluate", async (c) => {
   } catch {
     return c.json({ detail: "body must be JSON with policy_ref and context" }, 400);
   }
-  if (!body.policy_ref || typeof body.context !== "object" || body.context === null) {
-    return c.json({ detail: "policy_ref and context are required" }, 400);
+  // Array.isArray, because `typeof [] === "object"`: an array would otherwise satisfy this check,
+  // then spread into `context` below as numeric keys ({0: ..., 1: ...}). tenantFromRecord() returns
+  // null for arrays, so enforceTenant() waves it through, and the policy then fail-closes on
+  // evidence it cannot find -- a denial recorded against a junk audit payload, rather than a 400
+  // saying the body was the wrong shape. The contract here is a JSON object; say so.
+  if (!body.policy_ref || typeof body.context !== "object" || body.context === null || Array.isArray(body.context)) {
+    return c.json({ detail: "policy_ref and context are required, and context must be a JSON object" }, 400);
   }
   const meta = BASELINE_POLICY_META[body.policy_ref];
   if (!meta) {

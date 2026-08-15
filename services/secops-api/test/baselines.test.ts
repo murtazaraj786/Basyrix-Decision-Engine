@@ -253,6 +253,25 @@ describe("HTTP surface", () => {
     expect(db.rows[0].result).toBe("deny");
   });
 
+  it("rejects an array context instead of spreading it into a junk audit payload", async () => {
+    const db = new FakeD1();
+    const env = await TEST_ENV(db);
+    const res = await app.request(
+      "/baselines/evaluate",
+      {
+        method: "POST",
+        headers: WRITER,
+        body: JSON.stringify({ policy_ref: "governance.identity.intune.bitlocker_v1", context: [{ device: {} }] }),
+      },
+      env
+    );
+    // `typeof [] === "object"`, so without the Array.isArray guard this reaches evaluatePolicy,
+    // fail-closes on evidence it cannot find, and writes a deny against {0: {...}} -- a recorded
+    // policy denial that is really a malformed request.
+    expect(res.status).toBe(400);
+    expect(db.rows).toHaveLength(0);
+  });
+
   it("does not leak one tenant's posture evidence into another's", async () => {
     const db = new FakeD1();
     const env = await TEST_ENV(db);
