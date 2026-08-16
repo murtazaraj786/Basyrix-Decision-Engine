@@ -97,6 +97,9 @@ label.fl{display:block;font-size:10px;font-weight:700;color:var(--muted);text-tr
 .chat-composer{display:flex;gap:8px;align-items:flex-end;position:sticky;bottom:0;background:var(--bg);padding-top:6px}
 .chat-composer textarea{flex:1;min-height:44px;font-size:13px}
 .chat-empty{color:var(--muted);font-size:12px;padding:20px 0;text-align:center}
+.chat-header{display:flex;gap:12px;align-items:flex-start;margin-bottom:10px}
+.chat-header .hint{flex:1;margin:0}
+.chat-header .btn{flex:none;white-space:nowrap}
 
 /* results */
 .result{display:flex;flex-direction:column;gap:14px}
@@ -269,7 +272,10 @@ label.fl{display:block;font-size:10px;font-weight:700;color:var(--muted);text-tr
       </div>
 
       <div id="pane-chat" style="display:none">
-        <div class="hint" style="margin-bottom:10px">Shared group chat — every model sees the whole conversation, including what the others just said, and can build on it. No ranking, no synthesis, no gate: just a fast, cross-model conversation.</div>
+        <div class="chat-header">
+          <div class="hint">Shared group chat — every model sees the whole conversation, including what the others just said, and can build on it. No ranking, no synthesis, no gate: just a fast, cross-model conversation.</div>
+          <button class="btn" id="chat-clear-btn" title="Delete every message in this thread and start over">Clear chat</button>
+        </div>
         <div id="chat-thread"></div>
         <div class="chat-composer">
           <textarea id="chat-input" placeholder="Say something to the group…"></textarea>
@@ -664,7 +670,9 @@ function renderChatThread(thread) {
           replies
             .map(
               (r) =>
-                '<div class="chat-reply' + (r.content.startsWith("⚠") ? " err" : "") + '">' +
+                // r.error is authoritative for anything written since the flag existed; the prefix
+                // check still catches replies stored before it.
+                '<div class="chat-reply' + (r.error || r.content.startsWith("⚠") ? " err" : "") + '">' +
                   '<div class="chat-reply-id">' + escapeHtml(r.member_id) + "</div>" +
                   '<div class="chat-reply-text">' + escapeHtml(r.content) + "</div>" +
                 "</div>"
@@ -702,6 +710,22 @@ async function sendChatMessage() {
   }
 }
 
+async function clearChat() {
+  // Confirm first: this is unrecoverable, and the button sits next to the thread it destroys.
+  if (!confirm("Delete every message in this chat and start over? This cannot be undone.")) return;
+  const btn = document.getElementById("chat-clear-btn");
+  btn.disabled = true;
+  clearBanner();
+  try {
+    renderChatThread(await api("/council/chat", { method: "DELETE" }));
+  } catch (e) {
+    banner("Couldn't clear the chat (" + e.message + ").", "error");
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+document.getElementById("chat-clear-btn").addEventListener("click", clearChat);
 document.getElementById("chat-send-btn").addEventListener("click", sendChatMessage);
 document.getElementById("chat-input").addEventListener("keydown", (e) => {
   if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendChatMessage(); }

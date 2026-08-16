@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getOrCreateMainChatThread, postChatMessage, ChatError, MAIN_CHAT_THREAD_ID, mainChatThreadId } from "../src/chat";
+import { getOrCreateMainChatThread, postChatMessage, clearChatThread, ChatError, MAIN_CHAT_THREAD_ID, mainChatThreadId } from "../src/chat";
 import type { Env } from "../src/env";
 import { FakeD1 } from "./fake-d1";
 
@@ -197,5 +197,66 @@ describe("chat — what the models are shown", () => {
     expect(thread.messages.find((m) => m.member_id === "slow")!.error).toBe(true);
     // The member that answered is unaffected -- the point of the bound.
     expect(thread.messages.find((m) => m.member_id === "quick")!.content).toBe("quick");
+  });
+});
+
+describe("chat — clearing the thread", () => {
+  it("empties the thread but keeps its id", async () => {
+    const db = new FakeD1();
+    const created = await getOrCreateMainChatThread(db as unknown as D1Database);
+    await postChatMessage(db as unknown as D1Database, MAIN_CHAT_THREAD_ID, { message: "hi", members: MEMBERS, env: mockEnv });
+
+    const cleared = await clearChatThread(db as unknown as D1Database, MAIN_CHAT_THREAD_ID);
+    expect(cleared.thread_id).toBe(created.thread_id);
+    expect(cleared.messages).toEqual([]);
+
+    // Persisted, not just returned -- a reload must not resurrect the old conversation.
+    expect((await getOrCreateMainChatThread(db as unknown as D1Database)).messages).toEqual([]);
+  });
+
+  it("drops history the models would otherwise keep seeing", async () => {
+    const db = new FakeD1();
+    await getOrCreateMainChatThread(db as unknown as D1Database);
+    const first = recordingAi();
+    await postChatMessage(db as unknown as D1Database, MAIN_CHAT_THREAD_ID, {
+      message: "the conversation that went badly",
+      members: [{ id: "alpha", provider: "workers_ai" as const, model: "@cf/test/alpha" }],
+      env: first.env,
+    });
+    await clearChatThread(db as unknown as D1Database, MAIN_CHAT_THREAD_ID);
+
+    const after = recordingAi();
+    await postChatMessage(db as unknown as D1Database, MAIN_CHAT_THREAD_ID, {
+      message: "a fresh start",
+      members: [{ id: "alpha", provider: "workers_ai" as const, model: "@cf/test/alpha" }],
+      env: after.env,
+    });
+    expect(after.transcripts[0]).not.toContain("went badly");
+    expect(after.transcripts[0]).toContain("a fresh start");
+  });
+
+  it("is idempotent on an already-empty thread", async () => {
+    const db = new FakeD1();
+    await getOrCreateMainChatThread(db as unknown as D1Database);
+    await clearChatThread(db as unknown as D1Database, MAIN_CHAT_THREAD_ID);
+    expect((await clearChatThread(db as unknown as D1Database, MAIN_CHAT_THREAD_ID)).messages).toEqual([]);
+  });
+
+  it("throws ChatError for an unknown thread rather than creating one", async () => {
+    const db = new FakeD1();
+    await expect(clearChatThread(db as unknown as D1Database, "does-not-exist")).rejects.toThrow(ChatError);
+  });
+
+  it("will not clear another tenant's thread", async () => {
+    const db = new FakeD1();
+    await getOrCreateMainChatThread(db as unknown as D1Database, "tenant-a");
+    await postChatMessage(
+      db as unknown as D1Database,
+      MAIN_CHAT_THREAD_ID,
+      { message: "tenant-a's conversation", members: MEMBERS, env: mockEnv },
+      "tenant-a"
+    );
+    await expect(clearChatThread(db as unknown as D1Database, MAIN_CHAT_THREAD_ID, "tenant-b")).rejects.toThrow(ChatError);
+    expect((await getOrCreateMainChatThread(db as unknown as D1Database, "tenant-a")).messages.length).toBeGreaterThan(0);
   });
 });

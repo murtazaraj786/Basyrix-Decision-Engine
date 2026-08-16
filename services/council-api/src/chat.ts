@@ -195,3 +195,28 @@ export async function postChatMessage(
   await persist(db, thread, tenantId);
   return thread;
 }
+
+/**
+ * Empties the thread, keeping its id.
+ *
+ * There was previously no way to end a conversation, which matters more than "tidy UI": every turn
+ * ships the whole transcript to every member, so a thread only ever gets more expensive and more
+ * distracting to reason over. A conversation that went badly -- the models talking about the
+ * conversation rather than the question -- stayed that way, because their own earlier replies are
+ * genuine speech that isSpoken() cannot filter and should not: the fix for a poisoned transcript is
+ * to withhold what nobody said, not to quietly edit what they did.
+ *
+ * The row is kept and blanked rather than deleted so the thread id stays stable for anyone holding
+ * it, and so a reader with council:read still finds an (empty) thread instead of a 404.
+ *
+ * This is unrecoverable, which is the caller's business to confirm -- council.html asks first.
+ */
+export async function clearChatThread(db: D1Database, threadId: string, tenantId: string | null = "system"): Promise<ChatThread> {
+  const resolvedThreadId =
+    threadId === MAIN_CHAT_THREAD_ID && tenantId !== null ? mainChatThreadId(tenantId) : threadId;
+  const thread = await loadRaw(db, resolvedThreadId, tenantId);
+  if (!thread) throw new ChatError(`no chat thread '${threadId}'`);
+  thread.messages = [];
+  await persist(db, thread, tenantId);
+  return thread;
+}
