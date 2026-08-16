@@ -16,5 +16,8 @@ export default createFrontendWorker({
     "/atlas": "https://atlas.basyrix.com/",
     "/atlas.html": "https://atlas.basyrix.com/",
   },
-  apiRoutes: [{ binding: "AUTH_API", prefixes: ["/auth"] }],
+  apiRoutes: [
+    { binding: "SECOPS_API", prefixes: ["/baselines"] },
+    { binding: "AUTH_API", prefixes: ["/auth"] },
+  ],
 });

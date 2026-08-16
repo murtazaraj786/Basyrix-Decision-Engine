@@ -32,7 +32,7 @@ whatever the live Worker's dashboard configuration actually is — the
 
 ## Seeded content
 
-9 policies, 9 workflows:
+11 policies, 11 workflows:
 
 - `wf-001` suspicious OIDC token reuse → triage → gate
   (`governance.identity.auto_isolate_v2`) → revoke token + notify SOC → audit
@@ -52,6 +52,12 @@ whatever the live Worker's dashboard configuration actually is — the
   (`governance.network.c2_block_v1`) → block indicator + notify SOC → audit
 - `wf-009` MFA push-bombing / fatigue attack → triage → gate
   (`governance.identity.mfa_disable_v1`) → disable MFA push + notify → audit
+- `wf-010` Intune baseline drift → triage → gate
+  (`governance.identity.intune.compliance_enforce_v1`) → mark device
+  non-compliant + notify endpoint engineering → audit
+- `wf-011` MDE protection regressed → triage → gate
+  (`governance.security.mde.baseline_enforce_v1`) → re-apply the baseline
+  profile + notify SOC → audit
 
 Controls: `dora.ict.art9`, `fca.sysc.13.7`, `nis2.art21` — all three mapped
 across the nine policies. The five newer policies (`wf-005`–`wf-009`) also
@@ -63,6 +69,55 @@ technique it counters.
 `test/data.test.ts` asserts every seeded workflow actually compiles, every
 gate's `policy_ref` resolves, every policy has a reasoner config, and each
 policy's allow conditions are satisfiable by its own workflow's triage output.
+
+## Security baselines
+
+The Microsoft security baselines from the
+[SecurityBaselines](https://github.com/murtazaraj786/SecurityBaselines) repo,
+served to the SecOps dashboard (`app/monitor.html`) and the Decision Engine
+canvas (`app/fabric.html`). Two files, deliberately kept apart:
+
+| File | Contents | Edited by |
+|---|---|---|
+| `src/baselines.generated.ts` | 183 baseline files as facts: name, product, platform, category, what it configures, source path + sha256 | `scripts/build-baselines.mjs` only |
+| `src/baselines.ts` | 24 fail-closed posture policies, their compliance-control mappings, and the matchers that decide which catalog items back which policy | by hand, under review |
+
+That split is the point. SecurityBaselines is a separate repo with no shared
+runtime — a Worker has no filesystem, and the two deploy independently — so the
+catalog is extracted ahead of time and committed. Regenerating it after an
+upstream change can add, remove or re-describe catalog items, but it cannot
+quietly downgrade a severity or drop a control mapping somebody signed off on.
+
+```bash
+npm run baselines:build -- --source ../../../SecurityBaselines   # regenerate
+npm run baselines:check -- --source ../../../SecurityBaselines   # fail if stale
+```
+
+Posture policies are *not* the action-authorization policies in `data.ts`.
+Those gate an action ("may the engine isolate this device?") and are preceded
+by an LLM reason node, so every one has a reasoner. A posture policy asks a
+deterministic question of observed configuration ("is BitLocker on?") and has
+no reasoner by design — hence its own map, and its own routes. The two
+baseline *remediation* gates (`wf-010`, `wf-011`) do sit in `data.ts`, because
+deciding whether a failed baseline is genuine drift or a staged rollout is a
+real judgment.
+
+Fail-closed carries over unchanged: `POST /baselines/evaluate` denies when the
+supplied context is missing any of the policy's evidence fields, and a policy
+nobody has evaluated reads `unproven`, never `compliant`.
+
+106 of the 183 catalog items are currently claimed by a posture policy; the
+other 77 are reported as `unmapped` rather than counted as covered. Control
+mappings are NIST SP 800-53 R5, ISO/IEC 27001:2022 Annex A, DORA and NIS2. CIS
+benchmark numbers are deliberately **not** asserted even though
+`policy/security-baseline-requirements.md` asks for them — pinning a baseline
+to a CIS control number without the benchmark to hand produces a citation that
+looks authoritative and isn't.
+
+Evidence today is caller-supplied attestation, not observation: there is no
+Microsoft Graph connector yet, which is why every evaluation writes the exact
+context it was given to the audit trail. See the connector roadmap in
+`policy/security-baseline-requirements.md`.
 
 ## SecOps bridge
 
@@ -96,6 +151,23 @@ Same shape as every other engine service: `GET /health`,
 `POST /workflows/compile`, `GET/POST /workflows`, `GET /policies`,
 `GET /reasoners`, `POST /decisions`, `POST /runs`, `GET /audit`,
 `GET /compliance`. See `services/README.md` for the full route table.
+
+Baselines add:
+
+| Route | Returns |
+|---|---|
+| `GET /baselines` | the catalog, filterable by `product`, `platform`, `policy_ref`, `q`, `unmapped=true` |
+| `GET /baselines/summary` | totals, per-product coverage, framework coverage |
+| `GET /baselines/posture` | one row per posture policy: `compliant` / `violation` / `drift` / `unproven`, from this tenant's audit trail |
+| `GET /baselines/compliance` | the baseline layer's controls, aged by the same drift machinery as `/compliance` |
+| `GET /baselines/policies` | the posture policies with the catalog items backing each |
+| `GET /baselines/:id` | one catalog item and the policies that gate it |
+| `POST /baselines/evaluate` | evaluates `{policy_ref, context}` fail-closed and writes the verdict to the audit trail |
+
+`/baselines` is routed to this service from both the `secops` and `deceng`
+frontend Workers (`SECOPS_API` service binding) — the SecOps dashboard is
+otherwise served entirely by `secops-portal`, and the canvas is otherwise
+entirely in-memory.
 
 ## Local development
 

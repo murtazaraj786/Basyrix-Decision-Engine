@@ -1450,3 +1450,67 @@ User reported the platform broken, then "can't see anything even logged in", the
 - A local resolver negative-caches NXDOMAIN long after a DNS fix lands; verify via a public DoH resolver or `curl --resolve` before concluding anything.
 
 **Requested for later:** an admin **maintenance mode** that force-logs-out everyone — the point being to make that an intentional one-click action rather than a side effect of rotating a signing secret. Recorded in the plan file alongside the still-missing per-user "log out everywhere".
+
+## 2026-08-12 — Security baselines from the SecurityBaselines repo, wired into secops and deceng
+
+The Microsoft security baselines built in the separate `SecurityBaselines` repo (Intune,
+Defender for Endpoint / Office 365 / Cloud Apps, Purview) now exist inside this platform.
+`policy/security-baseline-requirements.md` had described this as a TODO since before that
+repo existed; it is now the status doc for what got built and what didn't.
+
+**Architecture, and why it's split in two.** `SecurityBaselines` is a separate repo with no
+shared runtime — a Worker has no filesystem and the two deploy independently — so nothing
+can read it at request time. `services/secops-api/scripts/build-baselines.mjs` extracts it
+ahead of time into `src/baselines.generated.ts`: 183 baseline files with product, platform,
+category, what each configures, and a sha256 + path per file, plus the source repo's commit
+in the header. `--check` re-derives and fails when the two have diverged, which is what
+makes catalog drift provable rather than suspected.
+
+The generator extracts **facts only**. Severity, which posture policy an item backs, and
+every control mapping live in the hand-written `src/baselines.ts`. That split is the whole
+point: regenerating after an upstream change can add or re-describe catalog items, but it
+cannot quietly downgrade a severity or drop a control mapping somebody signed off on.
+
+**Posture policies are not action gates.** 24 fail-closed posture policies in
+`baselines.ts` ask deterministic questions of observed configuration ("is BitLocker on?")
+and have **no reasoner** — there is nothing to assess, only something to check. They are
+deliberately kept out of `POLICIES` in `data.ts`, whose invariant (asserted in
+`data.test.ts`) is that every entry has a reasoner because every one is preceded by an LLM
+reason node. Keeping them separate preserved that invariant instead of weakening it. The
+two baseline *remediation* gates (`wf-010` Intune drift, `wf-011` MDE protection regressed)
+do live in `data.ts`, because "genuine drift vs staged pilot ring vs offline device" is a
+real judgment and wants a reason node.
+
+**`latestDecisions()` added to `engine.ts`.** `controlStatus()` only asks *when* evidence
+last arrived, which is right for incident-response controls — the arrival of a gate decision
+is itself the evidence. Baseline posture needs the verdict too: a policy evaluated ten
+minutes ago and denied is a live violation, not a fresh-therefore-fine control. Hence four
+states, not two: `compliant` / `violation` / `drift` / `unproven`. `unproven` is the start
+state and the important one.
+
+**Coverage, stated rather than rounded up.** 106 of 183 catalog items are claimed by a
+posture policy; the other 77 report as `unmapped` and are never folded into the mapped
+count. Two deliberate omissions: **no CIS control numbers** (the requirements doc asks for
+CIS Azure Foundations, but a CIS number cited without the benchmark to hand is a citation
+that looks authoritative and isn't), and **no Defender for Cloud policy** (SecurityBaselines
+has no MDC content, so an MDC policy would gate on a baseline that doesn't exist).
+
+**Surfaces.** A Baselines tab in `app/monitor.html` (secops: tiles, posture table, filterable
+catalog) and in `app/fabric.html` (deceng: per-product coverage cards + posture rows). Both
+reach `secops-api` via a new `SECOPS_API` service binding on their frontend Workers, routed
+only for `/baselines` — the secops frontend already routes `/health` and the rest to
+`secops-portal`, so a broader prefix would have hijacked them. Both tabs fetch **lazily on
+first open**: `fabric.spec.ts` asserts zero failed network requests on load, and fabric is
+otherwise a fully static page served in contexts with no engine behind it.
+
+**Known limitation, deliberately visible.** Evidence is caller-supplied attestation, not
+observation — there is no Graph connector, so `POST /baselines/evaluate` takes the observed
+config in the request body and records the exact context it was given alongside the verdict.
+The connector that replaces this (Graph read path + baseline *deployment* write path;
+Lighthouse/GDAP + Graph B2B + Entra B2B for multi-tenant, Graph app registration + Entra
+External ID for single-tenant; secops and Hyper-Automation execute, Council drafts candidate
+policies, deceng governs them through the existing `governance.policy_change_approval`
+meta-gate) is specified at the end of `policy/security-baseline-requirements.md`. A
+Council-drafted policy is a proposal, never a live gate.
+
+**Tests:** 96 vitest in secops-api (24 new), 33 Playwright in app/ (5 new). Both suites green.

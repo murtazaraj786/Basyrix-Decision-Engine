@@ -242,6 +242,7 @@ tr:hover td{background:var(--surface3)}
       <button class="mode-tab" data-tab="incidents">Incidents</button>
       <button class="mode-tab" data-tab="indicators">Indicators</button>
       <button class="mode-tab" data-tab="workflows">Workflow results</button>
+      <button class="mode-tab" data-tab="baselines">Baselines</button>
       <button class="mode-tab" data-tab="reviews">Council reviews</button>
     </div>
 
@@ -359,6 +360,21 @@ tr:hover td{background:var(--surface3)}
       <div class="tbl-wrap"><table id="tbl-workflows"><thead><tr><th>Workflow</th><th>Status</th><th>Started</th><th>Completed</th><th>Decisions</th><th>Actions</th><th>Errors</th></tr></thead><tbody><tr><td colspan="7" class="loading-note">Loading…</td></tr></tbody></table></div>
     </div>
 
+    <!-- Baselines -->
+    <div class="pane" id="pane-baselines">
+      <div class="tiles" id="baseline-tiles"></div>
+      <div class="section-label">Posture — one row per baseline policy, evaluated against this workspace's audit trail</div>
+      <div class="tbl-wrap"><table id="tbl-baseline-posture"><thead><tr><th>Policy</th><th>Product</th><th>Severity</th><th>Status</th><th>Last evaluated</th><th>Window</th><th>Backed by</th><th>Controls</th></tr></thead><tbody><tr><td colspan="8" class="loading-note">Loading…</td></tr></tbody></table></div>
+      <div class="section-label" style="margin-top:18px">Catalog — the baseline files themselves, from the SecurityBaselines repo</div>
+      <div class="geo-toolbar">
+        <input type="search" id="baseline-search" class="geo-search" placeholder="Search baselines by name, area or description…" autocomplete="off">
+        <select id="baseline-product" class="geo-search" style="max-width:220px"><option value="">All products</option></select>
+        <button type="button" id="baseline-unmapped" class="geo-clear">Show unmapped only</button>
+      </div>
+      <div class="tbl-wrap"><table id="tbl-baseline-catalog"><thead><tr><th>Baseline</th><th>Product</th><th>Platform</th><th>Category</th><th>Severity</th><th>Gated by</th><th>Source file</th></tr></thead><tbody><tr><td colspan="7" class="loading-note">Loading…</td></tr></tbody></table></div>
+      <div class="section-label" style="margin-top:14px" id="baseline-source-note"></div>
+    </div>
+
     <!-- Council reviews -->
     <div class="pane" id="pane-reviews">
       <div class="tbl-wrap"><table id="tbl-reviews"><thead><tr><th>Indicator</th><th>Query</th><th>Synthesis</th><th>Scores</th><th>Time</th></tr></thead><tbody><tr><td colspan="5" class="loading-note">Loading…</td></tr></tbody></table></div>
@@ -405,8 +421,9 @@ function statusBadge(status) {
 }
 
 /* ---------- tabs ---------- */
-const TABS = ["overview", "globe", "map", "threats", "vulnerabilities", "incidents", "indicators", "workflows", "reviews"];
+const TABS = ["overview", "globe", "map", "threats", "vulnerabilities", "incidents", "indicators", "workflows", "baselines", "reviews"];
 const LOADERS = {
+  baselines: loadBaselines,
   overview: loadOverview,
   globe: loadGlobeTab,
   map: loadMapTab,
@@ -1322,6 +1339,130 @@ async function runCouncilReview(id, btn) {
 }
 
 /* ---------- workflow results ---------- */
+/* ---------- baselines ----------
+ * Served by secops-api (the engine), not secops-portal like every other tab here -- the
+ * frontend Worker routes /baselines to the SECOPS_API binding. Worth knowing when this tab
+ * errors and the rest of the dashboard is fine.
+ */
+const baselineState = { catalog: [], posture: null, unmappedOnly: false, source: null };
+
+const BASELINE_STATUS_BADGE = {
+  compliant: "badge-low",
+  violation: "badge-critical",
+  drift: "badge-medium",
+  unproven: "badge-default",
+};
+
+function baselineStatusBadge(status) {
+  return '<span class="badge ' + (BASELINE_STATUS_BADGE[status] || "badge-default") + '">' + escapeHtml(status) + "</span>";
+}
+
+function renderBaselineTiles() {
+  const posture = baselineState.posture;
+  const summary = posture ? posture.summary : { compliant: 0, violation: 0, drift: 0, unproven: 0, total: 0 };
+  const mapped = baselineState.catalog.filter((item) => item.policy_refs.length > 0).length;
+  const tiles = [
+    { label: "Baselines in catalog", value: baselineState.catalog.length, cls: "" },
+    { label: "Gated by a policy", value: mapped + " / " + baselineState.catalog.length, cls: "" },
+    { label: "Posture policies", value: summary.total, cls: "" },
+    { label: "Compliant", value: summary.compliant, cls: summary.compliant > 0 ? "ok" : "" },
+    { label: "Violations", value: summary.violation, cls: summary.violation > 0 ? "bad" : "" },
+    { label: "Drift", value: summary.drift, cls: summary.drift > 0 ? "warn" : "" },
+    // Unproven is the honest default, not an error state: nothing has attested to these yet.
+    { label: "Unproven", value: summary.unproven, cls: summary.unproven > 0 ? "warn" : "" },
+  ];
+  document.getElementById("baseline-tiles").innerHTML = tiles.map((tile) =>
+    '<div class="tile"><div class="tile-label">' + escapeHtml(tile.label) + '</div>' +
+      '<div class="tile-value ' + tile.cls + '">' + escapeHtml(String(tile.value)) + "</div></div>"
+  ).join("");
+}
+
+function renderBaselinePosture() {
+  const tbody = document.querySelector("#tbl-baseline-posture tbody");
+  const rows = (baselineState.posture && baselineState.posture.policies) || [];
+  if (rows.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="8" class="empty-note">No baseline policies configured.</td></tr>';
+    return;
+  }
+  tbody.innerHTML = rows.map((entry) =>
+    "<tr>" +
+      '<td><b>' + escapeHtml(entry.policy_ref) + "</b><div style=\"color:var(--muted);font-size:10.5px\">" + escapeHtml(entry.requirement) + "</div></td>" +
+      '<td class="mono">' + escapeHtml(entry.product) + "</td>" +
+      "<td>" + severityBadge(entry.severity) + "</td>" +
+      "<td>" + baselineStatusBadge(entry.status) + "</td>" +
+      '<td style="white-space:nowrap;color:var(--muted)">' + (entry.last_evaluated_at ? fmtTime(entry.last_evaluated_at) : "never") + "</td>" +
+      '<td class="mono">' + escapeHtml(String(entry.evaluation_window_hours)) + "h</td>" +
+      '<td class="mono">' + escapeHtml(String(entry.backed_by_count)) + "</td>" +
+      '<td style="color:var(--muted);font-size:10.5px">' + entry.compliance_controls.map((control) => escapeHtml(control.framework + " " + control.control)).join("<br>") + "</td>" +
+    "</tr>"
+  ).join("");
+}
+
+function renderBaselineCatalog() {
+  const needle = (document.getElementById("baseline-search").value || "").trim().toLowerCase();
+  const product = document.getElementById("baseline-product").value;
+  const rows = baselineState.catalog.filter((item) => {
+    if (product && item.product !== product) return false;
+    if (baselineState.unmappedOnly && item.policy_refs.length > 0) return false;
+    if (!needle) return true;
+    return [item.name, item.description, item.area || "", item.category].join(" ").toLowerCase().includes(needle);
+  });
+
+  const tbody = document.querySelector("#tbl-baseline-catalog tbody");
+  if (rows.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="7" class="empty-note">No baselines match that filter.</td></tr>';
+    return;
+  }
+  tbody.innerHTML = rows.slice(0, 400).map((item) =>
+    "<tr>" +
+      "<td><b>" + escapeHtml(item.name) + "</b><div style=\"color:var(--muted);font-size:10.5px\">" + escapeHtml(item.description) + "</div></td>" +
+      '<td class="mono">' + escapeHtml(item.product) + "</td>" +
+      '<td class="mono">' + escapeHtml(item.platform || "—") + "</td>" +
+      "<td>" + escapeHtml(item.category) + "</td>" +
+      "<td>" + (item.severity ? severityBadge(item.severity) : '<span class="badge badge-default">unmapped</span>') + "</td>" +
+      '<td class="mono" style="font-size:10.5px">' + (item.policy_refs.length > 0 ? item.policy_refs.map(escapeHtml).join("<br>") : "—") + "</td>" +
+      '<td class="mono" style="font-size:10.5px;color:var(--muted)">' + escapeHtml(item.source.path) + "</td>" +
+    "</tr>"
+  ).join("");
+
+  const note = rows.length > 400 ? " Showing the first 400 of " + rows.length + " matches." : "";
+  document.getElementById("baseline-source-note").textContent =
+    "Source: " + (baselineState.source ? baselineState.source.repo + " @ " + String(baselineState.source.commit).slice(0, 12) : "unknown") +
+    ". Extracted at build time — the catalog is a snapshot, not a live read of that repo." + note;
+}
+
+async function loadBaselines() {
+  const [catalog, posture] = await Promise.all([api("/baselines"), api("/baselines/posture")]);
+  clearBanner();
+  baselineState.catalog = catalog.items || [];
+  baselineState.source = catalog.source || null;
+  baselineState.posture = posture;
+
+  const select = document.getElementById("baseline-product");
+  if (select.options.length === 1) {
+    const products = [...new Set(baselineState.catalog.map((item) => item.product))].sort();
+    for (const product of products) {
+      const option = document.createElement("option");
+      option.value = product;
+      option.textContent = product;
+      select.appendChild(option);
+    }
+  }
+
+  renderBaselineTiles();
+  renderBaselinePosture();
+  renderBaselineCatalog();
+}
+
+document.getElementById("baseline-search").addEventListener("input", renderBaselineCatalog);
+document.getElementById("baseline-product").addEventListener("change", renderBaselineCatalog);
+document.getElementById("baseline-unmapped").addEventListener("click", () => {
+  baselineState.unmappedOnly = !baselineState.unmappedOnly;
+  const button = document.getElementById("baseline-unmapped");
+  button.textContent = baselineState.unmappedOnly ? "Show all" : "Show unmapped only";
+  renderBaselineCatalog();
+});
+
 async function loadWorkflows() {
   const rows = await api("/dashboard/workflows");
   clearBanner();

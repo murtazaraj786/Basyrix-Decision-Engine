@@ -1,10 +1,46 @@
 # Security Baseline Requirements
 
-**Status: TODO — Policy-as-Code baselines to be built**
+**Status: PARTIALLY BUILT — catalog and posture layer live in `services/secops-api/`**
 
 This document tracks the required Basyrix Policy-as-Code baselines for the full Microsoft security stack. Each baseline will be expressed as a `policy/` entry following `policy-as-code.md` schema and mapped to compliance controls per `compliance-as-code.md`.
 
 All baselines follow the fail-closed default: unresolvable policy → deny.
+
+## What exists now
+
+The baseline content itself was built out in a separate repo,
+[SecurityBaselines](https://github.com/murtazaraj786/SecurityBaselines) — Intune,
+Defender for Endpoint, Defender for Office 365, Defender for Cloud Apps and Purview,
+one folder per product. Basyrix consumes it rather than duplicating it:
+
+- **Catalog** — `scripts/build-baselines.mjs` extracts all 183 baseline files into
+  `services/secops-api/src/baselines.generated.ts` with a sha256 and source path per file
+  and the source repo's commit in the header. Committed, not read at runtime: the two
+  repos deploy independently and a Worker has no filesystem.
+- **Posture policies** — 24 hand-authored fail-closed policies in
+  `services/secops-api/src/baselines.ts`, covering the P0/P1 items below that
+  SecurityBaselines actually ships content for. 106 of the 183 catalog items are claimed
+  by one; the other 77 are reported as `unmapped`, not as covered.
+- **Remediation gates** — `wf-010` (Intune drift → mark non-compliant) and `wf-011`
+  (MDE protection regressed → re-apply baseline), each with a reason node in front of the
+  gate, because "genuine drift vs staged rollout" is a judgment and not a config check.
+- **Surfaces** — a Baselines tab in `app/monitor.html` (secops) and in `app/fabric.html`
+  (deceng), both reaching `secops-api` through their frontend Worker's `SECOPS_API` binding.
+
+Two deliberate omissions, both stated rather than quietly skipped:
+
+1. **CIS control numbers are not asserted.** The framework mappings are NIST SP 800-53 R5,
+   ISO/IEC 27001:2022 Annex A, DORA and NIS2. Section 3.3 below asks for CIS Azure
+   Foundations; a CIS control number cited without the benchmark to hand is a citation
+   that looks authoritative and isn't, so those stay open.
+2. **Defender for Cloud (section 3) has no baseline.** SecurityBaselines has no MDC
+   content, so asserting an MDC posture policy here would gate on a baseline that doesn't
+   exist. An empty product is more honest than an empty policy.
+
+Evidence today is **caller-supplied attestation, not observation** — `POST /baselines/evaluate`
+takes the observed configuration in the request body, which is why it records the exact
+context it was given alongside the verdict. The connector that replaces attestation with
+observation is specified at the end of this document.
 
 ---
 
@@ -307,3 +343,57 @@ These hyper-automation workflows connect the security products to the Decision E
 - [ ] `flow.data_exfiltration` — Purview insider risk signal → MDCA session block → Gate → HR notification
 - [ ] `flow.cloud_misconfiguration` — MDC critical recommendation → Gate → Auto-remediate or ticket
 - [ ] `flow.oauth_abuse` — MDCA OAuth alert → Gate → Revoke consent → Notify admin
+
+---
+
+## Microsoft Graph / Entra connector — TO BUILD
+
+The gap between what exists and what this document describes is a connector. Everything
+above is currently evaluated against configuration a caller hands to
+`POST /baselines/evaluate`; nothing reads a real tenant, and nothing deploys a baseline
+into one. The connector closes both directions.
+
+**Read path — replace attestation with observation.** Pull the live state each posture
+policy's `evidence_fields` name (device compliance and configuration from Intune, ASR and
+tamper-protection state and sensor health from Defender, DLP/label/retention/audit
+configuration from Purview) and evaluate against it on a schedule, so posture is
+observed rather than asserted. `unproven` then means "not yet collected", which is a fault
+in the connector rather than a gap in the process.
+
+**Write path — deploy the baselines.** The catalog already carries what each baseline file
+is and where it lives; the connector applies it — Intune profiles and compliance policies
+via Graph, MDO and Purview via their PowerShell baselines, MDCA by manifest where no
+policy-CRUD API exists. Every deployment goes through the gate first: applying a baseline
+is an action, so it compiles to a workflow with a gate node like any other, and lands in
+the audit trail with who authorized it.
+
+**Tenancy — two paths, not one.**
+
+- *Multi-tenant (MSP / managed estate):* Microsoft 365 Lighthouse with GDAP for delegated
+  access, plus Graph B2B and Entra B2B for cross-tenant identity. Every read and every
+  deployment carries the customer tenant it acted on, and the existing per-tenant audit
+  scoping is what keeps one customer's posture out of another's view.
+- *Single tenant:* a Graph app registration in the tenant itself, with Entra External ID
+  for identities outside the home directory. Same connector, narrower consent.
+
+**Ownership across the surfaces.**
+
+- **secops** executes: scheduled collection, deployment runs, and the drift workflows
+  (`wf-010`, `wf-011`) that fire when observed posture regresses.
+- **Hyper-Automation** (`app/automation.html`) is the other execution path — a deployment
+  composed as a workflow in the designer, compiled and run against the same engine.
+- **Council** (`services/council-api`) proposes: given a gap in coverage — one of the 77
+  unmapped catalog items, a new Microsoft recommendation, a regulator's new control — the
+  council drafts a candidate posture policy rather than leaving it to be hand-written.
+  A drafted policy is a *proposal*, never a live gate: it is authored, not authorized.
+- **deceng** governs: a Council-drafted or human-drafted baseline policy enters through the
+  same `governance.policy_change_approval` meta-gate that governs every other policy
+  change, carries a version and a review cycle, and is rolled back the same way. Policy
+  changes are not exempt from the fabric they govern — least of all ones a model wrote.
+
+Open questions worth settling before building: how a GDAP relationship's expiry is
+surfaced (an expired delegation should read as a collection fault, not as compliance);
+whether deployment credentials sit behind the existing thin-proxy connector mode or need
+their own; and what the blast-radius limit is on an automated multi-tenant deployment —
+a baseline pushed to every customer at once is exactly the shape of change that wants a
+staged ring, the same way the Intune baselines themselves do.

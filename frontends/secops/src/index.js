@@ -34,6 +34,7 @@ export default createFrontendWorker({
         "/version",
       ],
     },
+    { binding: "SECOPS_API", prefixes: ["/baselines"] },
     { binding: "AUTH_API", prefixes: ["/auth"] },
   ],
 });

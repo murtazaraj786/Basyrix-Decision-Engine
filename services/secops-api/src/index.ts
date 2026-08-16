@@ -7,11 +7,22 @@ import {
   controlStatus,
   evaluatePolicy,
   executeRun,
+  latestDecisions,
   listAudit,
   writeAudit,
   type CompiledWorkflow,
 } from "./engine";
 import { CONTROLS, DEFAULT_SYSTEM_PROMPT, POLICIES, REASONERS, WORKFLOW_DOCUMENTS } from "./data";
+import {
+  BASELINE_CATALOG,
+  BASELINE_CONTROLS,
+  BASELINE_POLICIES,
+  BASELINE_POLICY_META,
+  BASELINE_SOURCE,
+  buildPosture,
+  queryCatalog,
+  summarize,
+} from "./baselines";
 import type { Env } from "./env";
 import { authenticate, enforceTenant, requireSurfaceAccess, tenantFilter } from "../../shared/auth";
 import type { AuthContext, Action } from "../../shared/auth";
@@ -218,6 +229,152 @@ app.get("/audit", async (c) => {
     tenant_id: tenantFilter(auth),
   });
   return c.json(records);
+});
+
+/* ---------------------------------------------------------------------------------------------
+ * Baselines — the Microsoft security baselines from the SecurityBaselines repo.
+ *
+ * Static routes are registered before /baselines/:id: Hono matches in registration order, and
+ * "/baselines/posture" would otherwise be served as an item lookup for an id called "posture".
+ * ------------------------------------------------------------------------------------------- */
+
+app.get("/baselines", async (c) => {
+  const auth = await requireSecOpsAccess(c, "read");
+  if (auth instanceof Response) return auth;
+  const items = queryCatalog({
+    product: c.req.query("product"),
+    platform: c.req.query("platform"),
+    policy_ref: c.req.query("policy_ref"),
+    q: c.req.query("q"),
+    unmapped: c.req.query("unmapped") === "true",
+  });
+  return c.json({ source: BASELINE_SOURCE, count: items.length, items });
+});
+
+app.get("/baselines/summary", async (c) => {
+  const auth = await requireSecOpsAccess(c, "read");
+  if (auth instanceof Response) return auth;
+  return c.json(summarize());
+});
+
+/** Posture per baseline policy, derived from this tenant's audit trail. A policy nobody has
+ * evaluated reads `unproven`, never `compliant` — the same stance the compliance view takes. */
+app.get("/baselines/posture", async (c) => {
+  const auth = await requireSecOpsAccess(c, "read");
+  if (auth instanceof Response) return auth;
+  const latest = await latestDecisions(c.env.AUDIT_DB, Object.keys(BASELINE_POLICIES), tenantFilter(auth));
+  return c.json({ tenant_id: auth.tenant_id, source: BASELINE_SOURCE, ...buildPosture(latest) });
+});
+
+/** The baseline layer's own compliance controls (NIST/ISO/DORA/NIS2), aged by the same
+ * drift-detection machinery as /compliance rather than a parallel notion of freshness. */
+app.get("/baselines/compliance", async (c) => {
+  const auth = await requireSecOpsAccess(c, "read");
+  if (auth instanceof Response) return auth;
+  const now = new Date();
+  const controls = await Promise.all(
+    Object.values(BASELINE_CONTROLS).map((control) => controlStatus(c.env.AUDIT_DB, control, now, tenantFilter(auth)))
+  );
+  return c.json({ tenant_id: auth.tenant_id, controls });
+});
+
+app.get("/baselines/policies", async (c) => {
+  const auth = await requireSecOpsAccess(c, "read");
+  if (auth instanceof Response) return auth;
+  return c.json(
+    Object.values(BASELINE_POLICIES).map((policy) => ({
+      ...policy,
+      meta: { ...BASELINE_POLICY_META[policy.id], backed_by: undefined },
+      backed_by: BASELINE_CATALOG.filter((item) => item.policy_refs.includes(policy.id)).map((item) => item.id),
+    }))
+  );
+});
+
+/**
+ * Evaluates observed configuration against one baseline posture policy and records the verdict.
+ *
+ * The context is supplied by the caller because there is no Graph connector yet — see the
+ * connector roadmap in policy/security-baseline-requirements.md. That makes this an attestation
+ * rather than an observation, which is why every evaluation is written to the audit trail with
+ * the exact context it was given: the claim and its author are recoverable later.
+ *
+ * Fail-closed carries over from evaluatePolicy unchanged — a context missing any of the policy's
+ * evidence fields denies. An unreported device is non-compliant, not compliant.
+ */
+app.post("/baselines/evaluate", async (c) => {
+  const auth = await requireSecOpsAccess(c, "write");
+  if (auth instanceof Response) return auth;
+
+  let body: { policy_ref?: string; context?: Record<string, unknown> };
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json({ detail: "body must be JSON with policy_ref and context" }, 400);
+  }
+  // Array.isArray, because `typeof [] === "object"`: an array would otherwise satisfy this check,
+  // then spread into `context` below as numeric keys ({0: ..., 1: ...}). tenantFromRecord() returns
+  // null for arrays, so enforceTenant() waves it through, and the policy then fail-closes on
+  // evidence it cannot find -- a denial recorded against a junk audit payload, rather than a 400
+  // saying the body was the wrong shape. The contract here is a JSON object; say so.
+  if (!body.policy_ref || typeof body.context !== "object" || body.context === null || Array.isArray(body.context)) {
+    return c.json({ detail: "policy_ref and context are required, and context must be a JSON object" }, 400);
+  }
+  const meta = BASELINE_POLICY_META[body.policy_ref];
+  if (!meta) {
+    return c.json({ detail: `no baseline policy '${body.policy_ref}'`, known: Object.keys(BASELINE_POLICIES) }, 404);
+  }
+  const tenantError = enforceTenant(c, auth, body.context);
+  if (tenantError) return tenantError;
+
+  const context = { ...body.context, tenant_id: auth.tenant_id, correlation_id: auth.correlation_id };
+  const decision = evaluatePolicy(BASELINE_POLICIES, body.policy_ref, context);
+  const record = await writeAudit(
+    c.env.AUDIT_DB,
+    {
+      workflow_id: meta.remediation.workflow_ref,
+      policy_id: decision.policy_id,
+      policy_version: decision.policy_version,
+      result: decision.result,
+      log_fields: {
+        "baseline.policy_ref": body.policy_ref,
+        "baseline.result": decision.result,
+        "baseline.context": context,
+        "baseline.product": meta.product,
+        reason: decision.reason,
+        auth: { tenant_id: auth.tenant_id, subject: auth.subject },
+      },
+    },
+    auth.tenant_id
+  );
+  return c.json({
+    ...decision,
+    product: meta.product,
+    requirement: meta.requirement,
+    remediation: meta.remediation,
+    compliance_controls: meta.compliance_controls,
+    audit_id: record.audit_id,
+    tenant_id: auth.tenant_id,
+    correlation_id: auth.correlation_id,
+  });
+});
+
+app.get("/baselines/:id", async (c) => {
+  const auth = await requireSecOpsAccess(c, "read");
+  if (auth instanceof Response) return auth;
+  const id = c.req.param("id");
+  const item = BASELINE_CATALOG.find((candidate) => candidate.id === id);
+  if (!item) return c.json({ detail: `no baseline '${id}'` }, 404);
+  return c.json({
+    source: BASELINE_SOURCE,
+    item,
+    policies: item.policy_refs.map((ref) => ({
+      ...BASELINE_POLICIES[ref],
+      requirement: BASELINE_POLICY_META[ref].requirement,
+      remediation: BASELINE_POLICY_META[ref].remediation,
+      evidence_fields: BASELINE_POLICY_META[ref].evidence_fields,
+      compliance_controls: BASELINE_POLICY_META[ref].compliance_controls,
+    })),
+  });
 });
 
 app.get("/compliance", async (c) => {

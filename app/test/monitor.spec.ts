@@ -188,4 +188,87 @@ test.describe("monitor.html — SecOps Monitor dashboard", () => {
     await expect(page.locator('a.nav-link[href="https://council.basyrix.com/"]')).toBeVisible();
     await expect(page.locator('a.nav-link[href="https://deceng.basyrix.com/"]')).toBeVisible();
   });
+
+  // The Baselines tab is the one view here backed by secops-api rather than secops-portal, so
+  // its stubs are the engine's shapes, not the dashboard's.
+  test.describe("baselines", () => {
+    const SUMMARY = {
+      source: { repo: "murtazaraj786/SecurityBaselines", commit: "550dc4646f05d8a483dde225a3a5de9e1cb59822", item_count: 2 },
+      total: 2, mapped: 1, unmapped: 1, policies: 1,
+      by_product: [{ product: "mde", label: "Defender for Endpoint", items: 2, mapped: 1, policies: 1, platforms: ["windows"] }],
+      frameworks: [{ framework: "ISO_27001_2022", controls: 1, policies: 1 }],
+    };
+    const CATALOG = {
+      source: SUMMARY.source,
+      count: 2,
+      items: [
+        {
+          id: "mde.windows.settingscatalog.asr", product: "mde", platform: "windows", category: "Settings catalog profile",
+          area: "Attack Surface Reduction", name: "ASR Rules and Controlled Folder Access", description: "18 ASR rules",
+          scope: "device", baseline_version: "1.0", enforcement: "intune_profile", sources: [],
+          policy_refs: ["governance.security.mde.asr_v1"], severity: "critical", controls: ["ISO_27001_2022:A.8.7"],
+          source: { path: "DEFENDER_ENDPOINT/IntuneDelivered/WINDOWS/SettingsCatalog/asr.json", bytes: 10, sha256: "a".repeat(64) },
+        },
+        {
+          id: "mde.portal.alert-suppression", product: "mde", platform: null, category: "Alert suppression",
+          area: null, name: "Alert suppression rules", description: "No generic recommended rule set",
+          scope: null, baseline_version: null, enforcement: "portal_manifest", sources: [],
+          policy_refs: [], severity: null, controls: [],
+          source: { path: "DEFENDER_ENDPOINT/PortalConfigured/mde-portal-settings.yaml", bytes: 10, sha256: "b".repeat(64) },
+        },
+      ],
+    };
+    const POSTURE = {
+      tenant_id: "tenant-a", source: SUMMARY.source,
+      summary: { compliant: 1, violation: 0, drift: 0, unproven: 0, total: 1 },
+      by_product: [{ product: "mde", label: "Defender for Endpoint", compliant: 1, violation: 0, drift: 0, unproven: 0 }],
+      policies: [{
+        policy_ref: "governance.security.mde.asr_v1", product: "mde", severity: "critical",
+        requirement: "18 ASR rules configured, at least 3 enforcing Block.", description: "ASR baseline",
+        status: "compliant", last_evaluated_at: "2026-08-12T10:00:00Z", last_result: "allow",
+        evaluation_window_hours: 24, evidence_fields: [], compliance_controls: [{ framework: "ISO_27001_2022", control: "A.8.7" }],
+        remediation: { workflow_ref: "wf-011", description: "re-apply" }, backed_by_count: 1,
+      }],
+    };
+
+    async function stubBaselines(page: import("@playwright/test").Page) {
+      await page.route(/\/baselines\/posture$/, (route) => route.fulfill({ json: POSTURE }));
+      await page.route(/\/baselines\/summary$/, (route) => route.fulfill({ json: SUMMARY }));
+      await page.route(/\/baselines(\?.*)?$/, (route) => route.fulfill({ json: CATALOG }));
+    }
+
+    test("shows posture and the catalog, and marks an ungated baseline unmapped", async ({ page }) => {
+      await stubBaselines(page);
+      await page.goto("/monitor.html");
+      await page.locator('.mode-tab[data-tab="baselines"]').click();
+      await expect(page.locator("#pane-baselines")).toHaveClass(/on/);
+
+      await expect(page.locator("#tbl-baseline-posture tbody")).toContainText("governance.security.mde.asr_v1");
+      await expect(page.locator("#tbl-baseline-posture tbody")).toContainText("compliant");
+      await expect(page.locator("#baseline-tiles")).toContainText("Unproven");
+
+      const catalog = page.locator("#tbl-baseline-catalog tbody");
+      await expect(catalog).toContainText("ASR Rules and Controlled Folder Access");
+      await expect(catalog).toContainText("unmapped");
+      await expect(page.locator("#baseline-source-note")).toContainText("murtazaraj786/SecurityBaselines");
+    });
+
+    test("filters the catalog down to baselines no policy gates", async ({ page }) => {
+      await stubBaselines(page);
+      await page.goto("/monitor.html");
+      await page.locator('.mode-tab[data-tab="baselines"]').click();
+      const catalog = page.locator("#tbl-baseline-catalog tbody");
+      await expect(catalog).toContainText("ASR Rules and Controlled Folder Access");
+
+      await page.locator("#baseline-unmapped").click();
+      await expect(catalog).not.toContainText("ASR Rules and Controlled Folder Access");
+      await expect(catalog).toContainText("Alert suppression rules");
+    });
+
+    test("surfaces a banner when the baselines engine can't be reached", async ({ page }) => {
+      await page.goto("/monitor.html");
+      await page.locator('.mode-tab[data-tab="baselines"]').click();
+      await expect(page.locator("#banner")).toContainText(/couldn't load baselines/i, { timeout: 5000 });
+    });
+  });
 });

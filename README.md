@@ -103,6 +103,28 @@ secops/soc-monitor/ → SecOps dashboard: MISP/Torq ingest, threat intel, comman
                        publishes findings and indicators back into the Decision Engine audit trail
 ```
 
+### Security baselines
+
+The Microsoft security baselines from the separate
+[SecurityBaselines](https://github.com/murtazaraj786/SecurityBaselines) repo (Intune,
+Defender for Endpoint / Office 365 / Cloud Apps, Purview) are extracted into
+`services/secops-api/src/baselines.generated.ts` at build time by
+`services/secops-api/scripts/build-baselines.mjs` — 183 baseline files, each with its
+source path and sha256 — and joined to 24 hand-authored fail-closed posture policies in
+`baselines.ts`. Facts are generated; severity, policy mapping and compliance controls are
+hand-held, so a regeneration can't rewrite a signed-off judgment.
+
+Served at `/baselines*` and surfaced in two places: a **Baselines** tab in the SecOps
+dashboard (`app/monitor.html`, catalog + posture + coverage) and one in the Decision
+Engine canvas (`app/fabric.html`, per-product coverage and posture). Both reach
+`secops-api` through their frontend Worker's `SECOPS_API` binding.
+
+A posture policy nobody has evaluated reads `unproven`, never `compliant`, and catalog
+items no policy claims are reported as `unmapped` rather than counted as covered.
+Evidence is currently caller-supplied attestation — the Microsoft Graph / Entra connector
+that would make it observation, and deploy baselines rather than only check them, is
+specified in `policy/security-baseline-requirements.md`.
+
 The `sandbox/engines/` registry (`localMockEngine`, `lookyloo`, `cape`, `assemblyline`) is the pluggable execution layer that the Decision Engine DSL references via `engine:` fields on action nodes. SecOps indicators and events feed into the compliance posture via the same `governance.data.*` and `governance.identity.*` policy refs used in the canvas.
 
 Both UIs are Basyrix-themed (dark palette: `--bg:#0A0C10`, `--cyan:#00D9FF`, `--violet:#8B7FFF`).
@@ -113,7 +135,7 @@ Both UIs are Basyrix-themed (dark palette: `--bg:#0A0C10`, `--cyan:#00D9FF`, `--
 - `app/automation.html` — Hyper-Automation designer, compiles + runs real workflows against the live `secops-api` Worker
 - `app/council.html` — Basyrix Council, live multi-model deliberation against `council-api`
 - `app/fabric.html` — parked Decision Engine Canvas, in-memory only, no backend (see spec note)
-- `services/secops-api/` — the real SecOps engine: DSL compiler, fail-closed policy gate, D1 audit trail, 9 policies / 9 workflows (identity compromise, brute-force, phishing, ransomware, DLP, lateral movement, privilege escalation, C2 beacon, MFA push-bombing)
+- `services/secops-api/` — the real SecOps engine: DSL compiler, fail-closed policy gate, D1 audit trail, 11 policies / 11 workflows (identity compromise, brute-force, phishing, ransomware, DLP, lateral movement, privilege escalation, C2 beacon, MFA push-bombing, Intune baseline drift, MDE protection regression), plus the security baselines layer below
 - `services/threatops-api/` — the ThreatOps engine: same DSL/gate/audit machinery plus a customer asset inventory + findings/risk-scoring store, 4 policies / 4 workflows (leaked credential, ransomware victim listing, IAB access listing, leaked cloud credential). GitHub/Pastebin clearnet connectors run on a 6-hour cron; see its README and `spec/03-threatops-engine.md`
 - `secops/sandbox/` — SecOps triage workbench, pluggable sandbox engine registry, Azure CAPE infra (parked, future work)
 - `secops/soc-monitor/` — serverless SecOps threat-intel Worker, React 7-tab SecOps dashboard, 2D/3D globe. `secops-api` pushes real workflow results to it with tenant/correlation metadata (`soc-monitor-bridge.ts`, legacy filename) — indicators-in and full investigation linkage remain open, see `memory.md`.

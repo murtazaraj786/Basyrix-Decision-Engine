@@ -61,6 +61,16 @@ class FakeStatement {
       rows.sort((a, b) => (a.ts < b.ts ? -1 : a.ts > b.ts ? 1 : 0));
       return { results: rows as unknown as T[] };
     }
+    if (/^SELECT policy_id, result, ts FROM audit WHERE policy_id IN/i.test(sql)) {
+      const idCount = (sql.match(/IN \(([^)]*)\)/)?.[1] ?? "").split(",").length;
+      const policyIds = this.binds.slice(0, idCount);
+      const tenantId = sql.includes("tenant_id = ?") ? this.binds[idCount] : null;
+      const rows = this.db.rows
+        .filter((r) => policyIds.includes(r.policy_id) && (tenantId === null || r.tenant_id === tenantId))
+        .sort((a, b) => (a.ts < b.ts ? -1 : a.ts > b.ts ? 1 : 0))
+        .map((r) => ({ policy_id: r.policy_id, result: r.result, ts: r.ts }));
+      return { results: rows as unknown as T[] };
+    }
     throw new Error(`FakeD1: unsupported statement for .all(): ${sql}`);
   }
 

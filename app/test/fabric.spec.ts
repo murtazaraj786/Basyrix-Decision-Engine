@@ -55,4 +55,50 @@ test.describe("fabric.html — parked Decision Engine canvas", () => {
     await expect(link).toBeVisible();
     await expect(link).toHaveAttribute("href", "https://auto.basyrix.com/");
   });
+
+  // The Baselines tab is the one view on this otherwise in-memory canvas that calls a real
+  // service (secops-api, via this Worker's /baselines route), so both paths are worth pinning:
+  // rendered data when the engine answers, and a stated failure when it doesn't.
+  test.describe("baselines tab", () => {
+    const SUMMARY = {
+      source: { repo: "murtazaraj786/SecurityBaselines", commit: "550dc4646f05d8a483dde225a3a5de9e1cb59822", item_count: 183 },
+      total: 183, mapped: 106, unmapped: 77, policies: 24,
+      by_product: [{ product: "purview", label: "Microsoft Purview", items: 10, mapped: 10, policies: 4, platforms: [] }],
+      frameworks: [{ framework: "ISO_27001_2022", controls: 13, policies: 22 }],
+    };
+    const POSTURE = {
+      tenant_id: "tenant-a", source: SUMMARY.source,
+      summary: { compliant: 0, violation: 0, drift: 0, unproven: 1, total: 1 },
+      by_product: [{ product: "purview", label: "Microsoft Purview", compliant: 0, violation: 0, drift: 0, unproven: 1 }],
+      policies: [{
+        policy_ref: "governance.data.purview.dlp_v1", product: "purview", severity: "critical",
+        requirement: "O365 and endpoint DLP baseline policies active and enforcing.", description: "DLP baseline",
+        status: "unproven", last_evaluated_at: null, last_result: null, evaluation_window_hours: 24,
+        evidence_fields: [], compliance_controls: [{ framework: "DORA", control: "Art. 9" }],
+        remediation: { workflow_ref: null, description: "re-run the DLP scripts" }, backed_by_count: 4,
+      }],
+    };
+
+    test("renders the catalog summary and posture from the engine", async ({ page }) => {
+      await page.route(/\/baselines\/posture$/, (route) => route.fulfill({ json: POSTURE }));
+      await page.route(/\/baselines\/summary$/, (route) => route.fulfill({ json: SUMMARY }));
+
+      await page.goto("/fabric.html");
+      await page.locator('button.tab', { hasText: "Baselines" }).click();
+
+      const main = page.locator("#main");
+      await expect(main).toContainText("183 Microsoft baseline files");
+      await expect(main).toContainText("Microsoft Purview");
+      await expect(main).toContainText("governance.data.purview.dlp_v1");
+      // An unevaluated baseline must read unproven, not compliant.
+      await expect(main).toContainText("unproven");
+      await expect(main).toContainText("77 catalog item(s) have no posture policy yet");
+    });
+
+    test("says so when the engine is unreachable instead of showing an empty view", async ({ page }) => {
+      await page.goto("/fabric.html");
+      await page.locator('button.tab', { hasText: "Baselines" }).click();
+      await expect(page.locator("#main")).toContainText(/couldn't reach the baselines engine/i, { timeout: 5000 });
+    });
+  });
 });
