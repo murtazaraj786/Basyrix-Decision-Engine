@@ -89,5 +89,113 @@ describe("chat — posting a message", () => {
     });
     const reply = thread.messages.find((m) => m.member_id === "broken")!;
     expect(reply.content).toContain("⚠");
+    expect(reply.error).toBe(true);
+  });
+});
+
+/**
+ * A stubbed Workers AI binding that records the user-role prompt of every call -- which, for chat,
+ * is the rendered transcript. Nothing else can observe what the models were actually shown, and
+ * mock mode can't: mockReply ignores the transcript entirely, which is why a green suite said
+ * nothing about the transcript being poisoned.
+ */
+function recordingAi(reply = "noted") {
+  const transcripts: string[] = [];
+  const AI = {
+    run: async (_model: string, options: { messages: { role: string; content: string }[] }) => {
+      transcripts.push(options.messages.find((m) => m.role === "user")!.content);
+      return { response: reply };
+    },
+  };
+  return { transcripts, env: { AI } as unknown as Env };
+}
+
+describe("chat — what the models are shown", () => {
+  it("keeps a failed member's error out of the next turn's transcript", async () => {
+    const db = new FakeD1();
+    await getOrCreateMainChatThread(db as unknown as D1Database);
+
+    // Turn one: "broken" fails and is recorded; "alpha" answers.
+    const failing = { id: "broken", provider: "workers_ai" as const, model: "@cf/test/broken" };
+    const alpha = { id: "alpha", provider: "workers_ai" as const, model: "@cf/test/alpha" };
+    const firstTurn = recordingAi();
+    (firstTurn.env.AI as any).run = async (model: string, options: any) => {
+      if (model === "@cf/test/broken") return {}; // no text in either envelope -> ReasonerError
+      firstTurn.transcripts.push(options.messages.find((m: any) => m.role === "user").content);
+      return { response: "alpha's answer" };
+    };
+    await postChatMessage(db as unknown as D1Database, MAIN_CHAT_THREAD_ID, {
+      message: "first question",
+      members: [failing, alpha],
+      env: firstTurn.env,
+    });
+
+    // Turn two: whatever the models see must not include turn one's failure notice.
+    const secondTurn = recordingAi();
+    await postChatMessage(db as unknown as D1Database, MAIN_CHAT_THREAD_ID, {
+      message: "second question",
+      members: [alpha],
+      env: secondTurn.env,
+    });
+
+    const shown = secondTurn.transcripts[0];
+    expect(shown).toContain("alpha's answer"); // real speech is still there
+    expect(shown).toContain("second question");
+    expect(shown).not.toContain("⚠");
+    expect(shown).not.toContain("returned no text");
+    expect(shown).not.toContain("broken:");
+  });
+
+  it("also withholds poisoned history written before the error flag existed", async () => {
+    const db = new FakeD1();
+    const thread = await getOrCreateMainChatThread(db as unknown as D1Database);
+    // A pre-existing thread: the failure was stored as an ordinary member message, no flag.
+    thread.messages.push(
+      { id: "1", role: "user", content: "old question", created_at: new Date().toISOString() },
+      {
+        id: "2",
+        role: "member",
+        member_id: "council-member-1",
+        content: "⚠ workers_ai returned no text from @cf/nvidia/nemotron-3-120b-a12b",
+        created_at: new Date().toISOString(),
+      }
+    );
+    await (db as any)
+      .prepare("UPDATE chat_threads SET data = ?, updated_at = ? WHERE thread_id = ? AND tenant_id = ?")
+      .bind(JSON.stringify(thread), new Date().toISOString(), mainChatThreadId("system"), "system")
+      .run();
+
+    const turn = recordingAi();
+    await postChatMessage(db as unknown as D1Database, MAIN_CHAT_THREAD_ID, {
+      message: "new question",
+      members: [{ id: "alpha", provider: "workers_ai" as const, model: "@cf/test/alpha" }],
+      env: turn.env,
+    });
+
+    expect(turn.transcripts[0]).toContain("old question");
+    expect(turn.transcripts[0]).not.toContain("returned no text");
+  });
+
+  it("degrades a hung member instead of hanging the turn", async () => {
+    const db = new FakeD1();
+    await getOrCreateMainChatThread(db as unknown as D1Database);
+    const env = {
+      COUNCIL_MEMBER_TIMEOUT_MS: "25",
+      AI: { run: (model: string) => (model === "@cf/test/slow" ? new Promise(() => {}) : Promise.resolve({ response: "quick" })) },
+    } as unknown as Env;
+
+    const thread = await postChatMessage(db as unknown as D1Database, MAIN_CHAT_THREAD_ID, {
+      message: "hi",
+      members: [
+        { id: "slow", provider: "workers_ai", model: "@cf/test/slow" },
+        { id: "quick", provider: "workers_ai", model: "@cf/test/quick" },
+      ],
+      env,
+    });
+
+    expect(thread.messages.find((m) => m.member_id === "slow")!.content).toContain("timed out");
+    expect(thread.messages.find((m) => m.member_id === "slow")!.error).toBe(true);
+    // The member that answered is unaffected -- the point of the bound.
+    expect(thread.messages.find((m) => m.member_id === "quick")!.content).toBe("quick");
   });
 });
