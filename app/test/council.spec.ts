@@ -106,4 +106,40 @@ test.describe("council.html — Basyrix Council designer", () => {
     const banner = page.locator("#banner");
     await expect(banner).toContainText(/couldn't send that message/i, { timeout: 5000 });
   });
+
+  // Clearing is unrecoverable, so the confirm is part of the feature, not decoration: the first
+  // half of this test is the one that matters -- declining must dispatch nothing.
+  test("clears the chat only after the confirm is accepted", async ({ page }) => {
+    const thread = {
+      thread_id: "main:t1",
+      created_at: "2026-01-01T00:00:00Z",
+      updated_at: "2026-01-01T00:00:00Z",
+      messages: [
+        { id: "1", role: "user", content: "a conversation that went badly", created_at: "2026-01-01T00:00:00Z" },
+        { id: "2", role: "member", member_id: "council-member-1", content: "some earlier reply", created_at: "2026-01-01T00:00:00Z" },
+      ],
+    };
+    let deletes = 0;
+    await page.route("**/council/chat", async (route) => {
+      if (route.request().method() === "DELETE") {
+        deletes += 1;
+        return route.fulfill({ json: { ...thread, messages: [] } });
+      }
+      return route.fulfill({ json: thread });
+    });
+
+    await page.goto("/council.html");
+    await page.locator("#mode-chat-btn").click();
+    await expect(page.locator("#chat-thread")).toContainText("went badly");
+
+    page.once("dialog", (d) => d.dismiss());
+    await page.locator("#chat-clear-btn").click();
+    await expect(page.locator("#chat-thread")).toContainText("went badly");
+    expect(deletes, "declining the confirm must not dispatch a DELETE").toBe(0);
+
+    page.once("dialog", (d) => d.accept());
+    await page.locator("#chat-clear-btn").click();
+    await expect(page.locator("#chat-thread")).toContainText("No messages yet");
+    expect(deletes).toBe(1);
+  });
 });

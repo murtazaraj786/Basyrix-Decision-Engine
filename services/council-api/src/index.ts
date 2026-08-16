@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { runCouncil, writeSession, getSession, CouncilError, type RunCouncilOptions } from "./council";
-import { getOrCreateMainChatThread, postChatMessage, ChatError } from "./chat";
+import { getOrCreateMainChatThread, postChatMessage, clearChatThread, ChatError } from "./chat";
 import {
   createWorkspace,
   getWorkspace,
@@ -110,6 +110,19 @@ app.post("/council/chat", async (c) => {
     if (error instanceof ChatError) return c.json({ detail: error.message }, 422);
     throw error;
   }
+});
+
+/**
+ * Starts the conversation over. DELETE resolves to council:"write" through the middleware's
+ * method rule, which is the authority that already governs posting to the thread.
+ *
+ * Idempotent: clearing an already-empty (or never-used) thread succeeds, since the caller's intent
+ * -- "leave me an empty thread" -- is satisfied either way.
+ */
+app.delete("/council/chat", async (c) => {
+  const auth = c.get("auth");
+  await getOrCreateMainChatThread(c.env.COUNCIL_DB, auth.tenant_id); // a thread that was only ever read has no row yet
+  return c.json(await clearChatThread(c.env.COUNCIL_DB, "main", auth.tenant_id));
 });
 
 app.post("/workspaces", async (c) => {
