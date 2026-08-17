@@ -1,0 +1,104 @@
+{
+  "index_patterns": ["logs-cloudflare.*"],
+  "priority": 500,
+  "data_stream": {},
+  "composed_of": ["soc-base-mappings"],
+  "template": {
+    "settings": {
+      "index": {
+        "number_of_shards": 1,
+        "number_of_replicas": 0,
+        "lifecycle": {
+          "name": "soc-syslog-ilm"
+        }
+      }
+    },
+    "mappings": {
+      "properties": {
+        "observer": {
+          "properties": {
+            "vendor": { "type": "keyword", "ignore_above": 128 },
+            "product": { "type": "keyword", "ignore_above": 128 },
+            "type": { "type": "keyword", "ignore_above": 128 }
+          }
+        },
+        "cloudflare": {
+          "properties": {
+            "zone_id": { "type": "keyword", "ignore_above": 128 },
+            "account_id": { "type": "keyword", "ignore_above": 128 },
+            "ray_id": { "type": "keyword", "ignore_above": 128 },
+            "rule_id": { "type": "keyword", "ignore_above": 256 },
+            "source": { "type": "keyword", "ignore_above": 256 },
+            "kind": { "type": "keyword", "ignore_above": 128 },
+            "match_index": { "type": "long" },
+            "actor_type": { "type": "keyword", "ignore_above": 128 },
+            "resource_type": { "type": "keyword", "ignore_above": 256 },
+            "resource_id": { "type": "keyword", "ignore_above": 256 },
+            "interface": { "type": "keyword", "ignore_above": 128 },
+            "owner_id": { "type": "keyword", "ignore_above": 128 }
+          }
+        },
+        "rule": {
+          "properties": {
+            "id": { "type": "keyword", "ignore_above": 256 },
+            "name": { "type": "keyword", "ignore_above": 512 },
+            "ruleset": { "type": "keyword", "ignore_above": 128 }
+          }
+        },
+        "source": {
+          "properties": {
+            "ip": { "type": "ip" },
+            "as": {
+              "properties": {
+                "number": { "type": "long" }
+              }
+            },
+            "geo": {
+              "properties": {
+                "country_name": { "type": "keyword", "ignore_above": 128 }
+              }
+            }
+          }
+        },
+        "user": {
+          "properties": {
+            "name": { "type": "keyword", "ignore_above": 1024 },
+            "id": { "type": "keyword", "ignore_above": 1024 },
+            "email": { "type": "keyword", "ignore_above": 1024 }
+          }
+        },
+        "http": {
+          "properties": {
+            "request": {
+              "properties": {
+                "method": { "type": "keyword", "ignore_above": 32 }
+              }
+            },
+            "response": {
+              "properties": {
+                "status_code": { "type": "long" }
+              }
+            }
+          }
+        },
+        "url": {
+          "properties": {
+            "full": { "type": "keyword", "ignore_above": 4096 },
+            "domain": { "type": "keyword", "ignore_above": 1024 },
+            "path": { "type": "keyword", "ignore_above": 2048 },
+            "scheme": { "type": "keyword", "ignore_above": 32 }
+          }
+        },
+        "user_agent": {
+          "properties": {
+            "original": { "type": "keyword", "ignore_above": 2048 }
+          }
+        }
+      }
+    }
+  },
+  "_meta": {
+    "description": "Cloudflare WAF/firewall events, control-plane audit logs, and HTTP request samples (logs-cloudflare.*).",
+    "managed_by": "soc-monitor"
+  }
+}

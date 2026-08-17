@@ -1,0 +1,311 @@
+# SOC Monitor OpenTelemetry syslog gateway.
+#
+# Replaces a traditional syslog server (rsyslog/syslog-ng) with a collector that
+# parses vendor log formats once and fans the normalised result out to every
+# destination SIEM. Adding a SIEM is an exporter entry, not another forwarder.
+#
+#   Palo Alto PAN-OS ---udp/tcp 5514--\
+#   FortiGate FortiOS ---udp/tcp 5515--+--> parse to ECS --+--> Elasticsearch
+#   Other syslog      ---udp/tcp 5516--/                   +--> Microsoft Sentinel
+#   SOC Monitor apps  ---OTLP 4317/4318 -------------------+--> (add more here)
+#
+# Field offsets for PAN-OS and key names for FortiOS vary by firmware version.
+# Both are pinned in the transform blocks below with the version they were
+# written against - validate against a real sample before production use.
+
+receivers:
+  syslog/panos_udp:
+    udp:
+      listen_address: "0.0.0.0:5514"
+    protocol: rfc3164
+    location: UTC
+
+  syslog/panos_tcp:
+    tcp:
+      listen_address: "0.0.0.0:5514"
+    protocol: rfc3164
+    location: UTC
+
+  syslog/fortigate_udp:
+    udp:
+      listen_address: "0.0.0.0:5515"
+    protocol: rfc3164
+    location: UTC
+
+  syslog/fortigate_tcp:
+    tcp:
+      listen_address: "0.0.0.0:5515"
+    protocol: rfc3164
+    location: UTC
+
+  syslog/generic:
+    udp:
+      listen_address: "0.0.0.0:5516"
+    protocol: rfc5424
+    location: UTC
+
+  # Application security logs from SOC Monitor services and anything else that
+  # speaks OTLP.
+  otlp:
+    protocols:
+      grpc:
+        endpoint: "0.0.0.0:4317"
+      http:
+        endpoint: "0.0.0.0:4318"
+
+processors:
+  memory_limiter:
+    check_interval: 5s
+    limit_percentage: 80
+    spike_limit_percentage: 20
+
+  batch:
+    send_batch_size: 1000
+    send_batch_max_size: 2000
+    timeout: 5s
+
+  # ---------------------------------------------------------------
+  # Palo Alto PAN-OS (validated against PAN-OS 11.1 comma-separated syslog)
+  # ---------------------------------------------------------------
+  transform/panos:
+    error_mode: ignore
+    log_statements:
+      - context: log
+        statements:
+          # The syslog receiver leaves the RFC3164 header ("<14>Aug 16
+          # 21:09:23 host tag: ") on the body, so strip it before splitting.
+          # PAN-OS appears to parse without this because the header merges into
+          # field 0, which is FUTURE_USE - that is luck, not correctness, and it
+          # breaks the moment a device uses a different header shape.
+          - set(cache["raw"], body) where IsString(body)
+          - 'replace_pattern(cache["raw"], "^<[0-9]+>[A-Za-z]{3} +[0-9]{1,2} +[0-9]{2}:[0-9]{2}:[0-9]{2} +[^ ]+ +[^:]+: *", "")'
+          - set(cache["csv"], Split(cache["raw"], ",")) where IsString(cache["raw"])
+
+          # Common header fields shared by every PAN-OS log type.
+          - set(attributes["observer.vendor"], "paloaltonetworks")
+          - set(attributes["observer.product"], "PAN-OS")
+          - set(attributes["observer.type"], "firewall")
+          - set(attributes["event.dataset"], "syslog.panos")
+          - set(attributes["observer.serial_number"], cache["csv"][2]) where Len(cache["csv"]) > 2
+          - set(attributes["panos.type"], cache["csv"][3]) where Len(cache["csv"]) > 3
+          - set(attributes["event.action"], cache["csv"][4]) where Len(cache["csv"]) > 4
+
+          # Network 5-tuple.
+          - set(attributes["source.ip"], cache["csv"][7]) where Len(cache["csv"]) > 7
+          - set(attributes["destination.ip"], cache["csv"][8]) where Len(cache["csv"]) > 8
+          - set(attributes["source.nat.ip"], cache["csv"][9]) where Len(cache["csv"]) > 9
+          - set(attributes["destination.nat.ip"], cache["csv"][10]) where Len(cache["csv"]) > 10
+          - set(attributes["rule.name"], cache["csv"][11]) where Len(cache["csv"]) > 11
+          - set(attributes["source.user.name"], cache["csv"][12]) where Len(cache["csv"]) > 12
+          - set(attributes["destination.user.name"], cache["csv"][13]) where Len(cache["csv"]) > 13
+          - set(attributes["network.application"], cache["csv"][14]) where Len(cache["csv"]) > 14
+          - set(attributes["observer.ingress.zone"], cache["csv"][16]) where Len(cache["csv"]) > 16
+          - set(attributes["observer.egress.zone"], cache["csv"][17]) where Len(cache["csv"]) > 17
+          - set(attributes["observer.ingress.interface.name"], cache["csv"][18]) where Len(cache["csv"]) > 18
+          - set(attributes["observer.egress.interface.name"], cache["csv"][19]) where Len(cache["csv"]) > 19
+          - set(attributes["source.port"], Int(cache["csv"][24])) where Len(cache["csv"]) > 24
+          - set(attributes["destination.port"], Int(cache["csv"][25])) where Len(cache["csv"]) > 25
+          - set(attributes["network.transport"], cache["csv"][29]) where Len(cache["csv"]) > 29
+          - set(attributes["panos.action"], cache["csv"][30]) where Len(cache["csv"]) > 30
+          - set(attributes["network.bytes"], Int(cache["csv"][31])) where Len(cache["csv"]) > 31
+          - set(attributes["source.bytes"], Int(cache["csv"][32])) where Len(cache["csv"]) > 32
+          - set(attributes["destination.bytes"], Int(cache["csv"][33])) where Len(cache["csv"]) > 33
+          - set(attributes["network.packets"], Int(cache["csv"][34])) where Len(cache["csv"]) > 34
+
+          # ECS outcome: PAN-OS spells denial several different ways.
+          - set(attributes["event.outcome"], "allow") where attributes["panos.action"] == "allow"
+          - set(attributes["event.outcome"], "deny") where attributes["panos.action"] == "deny"
+          - set(attributes["event.outcome"], "deny") where attributes["panos.action"] == "drop"
+          - set(attributes["event.outcome"], "deny") where attributes["panos.action"] == "reset-both"
+          - set(attributes["event.outcome"], "deny") where attributes["panos.action"] == "reset-client"
+          - set(attributes["event.outcome"], "deny") where attributes["panos.action"] == "reset-server"
+
+          # Severity must be written to the log record's severity_text, NOT to
+          # an attribute called "log.level": the Elasticsearch exporter derives
+          # log.level from the record severity and overwrites any attribute of
+          # that name, so the value silently reverted to the syslog priority
+          # ("info") and the critical-threat detection rule never fired.
+          #
+          # UNVERIFIED OFFSET: field 45 is where THREAT severity sits in the
+          # sample under infrastructure/otel/samples/. It has NOT been confirmed
+          # against a real PAN-OS device - the column varies by version and by
+          # which fields the log profile emits. Confirm before relying on the
+          # soc-panos-critical-threat rule.
+          - set(severity_text, cache["csv"][45]) where attributes["panos.type"] == "THREAT" and Len(cache["csv"]) > 45
+          - set(attributes["rule.category"], cache["csv"][37]) where Len(cache["csv"]) > 37
+
+  # ---------------------------------------------------------------
+  # FortiGate FortiOS (validated against FortiOS 7.4 key=value syslog)
+  # ---------------------------------------------------------------
+  transform/fortigate:
+    error_mode: ignore
+    log_statements:
+      - context: log
+        statements:
+          # Strip the RFC3164 header first: ParseKeyValue fails on the header
+          # tokens ("<14>Aug", "16", "21:09:23", ...) because they contain no
+          # "=" separator, which aborts the whole statement.
+          - set(cache["raw"], body) where IsString(body)
+          - 'replace_pattern(cache["raw"], "^<[0-9]+>[A-Za-z]{3} +[0-9]{1,2} +[0-9]{2}:[0-9]{2}:[0-9]{2} +[^ ]+ +[^:]+: *", "")'
+          - merge_maps(cache, ParseKeyValue(cache["raw"], "=", " "), "insert") where IsString(cache["raw"])
+
+          - set(attributes["observer.vendor"], "fortinet")
+          - set(attributes["observer.product"], "FortiGate")
+          - set(attributes["observer.type"], "firewall")
+          - set(attributes["event.dataset"], "syslog.fortigate")
+          - set(attributes["observer.hostname"], cache["devname"]) where cache["devname"] != nil
+          - set(attributes["observer.serial_number"], cache["devid"]) where cache["devid"] != nil
+          - set(attributes["fortigate.type"], cache["type"]) where cache["type"] != nil
+          - set(attributes["fortigate.subtype"], cache["subtype"]) where cache["subtype"] != nil
+          - set(attributes["event.action"], cache["action"]) where cache["action"] != nil
+          # severity_text, not attributes["log.level"] - see the PAN-OS block.
+          - set(severity_text, cache["level"]) where cache["level"] != nil
+          - set(attributes["rule.id"], cache["policyid"]) where cache["policyid"] != nil
+          - set(attributes["rule.name"], cache["policyname"]) where cache["policyname"] != nil
+
+          - set(attributes["source.ip"], cache["srcip"]) where cache["srcip"] != nil
+          - set(attributes["destination.ip"], cache["dstip"]) where cache["dstip"] != nil
+          - set(attributes["source.port"], Int(cache["srcport"])) where cache["srcport"] != nil
+          - set(attributes["destination.port"], Int(cache["dstport"])) where cache["dstport"] != nil
+          - set(attributes["source.user.name"], cache["srcuser"]) where cache["srcuser"] != nil
+          # FortiOS reports the IANA protocol number; ECS network.transport
+          # expects the name.
+          - set(attributes["network.transport"], cache["proto"]) where cache["proto"] != nil
+          - set(attributes["network.transport"], "tcp") where cache["proto"] == "6"
+          - set(attributes["network.transport"], "udp") where cache["proto"] == "17"
+          - set(attributes["network.transport"], "icmp") where cache["proto"] == "1"
+          - set(attributes["network.transport"], "gre") where cache["proto"] == "47"
+          - set(attributes["network.transport"], "esp") where cache["proto"] == "50"
+          - set(attributes["network.application"], cache["app"]) where cache["app"] != nil
+          - set(attributes["source.bytes"], Int(cache["sentbyte"])) where cache["sentbyte"] != nil
+          - set(attributes["destination.bytes"], Int(cache["rcvdbyte"])) where cache["rcvdbyte"] != nil
+          - set(attributes["observer.ingress.interface.name"], cache["srcintf"]) where cache["srcintf"] != nil
+          - set(attributes["observer.egress.interface.name"], cache["dstintf"]) where cache["dstintf"] != nil
+          - set(attributes["fortigate.logid"], cache["logid"]) where cache["logid"] != nil
+
+          - set(attributes["event.outcome"], "allow") where attributes["event.action"] == "accept"
+          - set(attributes["event.outcome"], "deny") where attributes["event.action"] == "deny"
+          - set(attributes["event.outcome"], "deny") where attributes["event.action"] == "blocked"
+          - set(attributes["event.outcome"], "deny") where attributes["event.action"] == "dropped"
+
+  transform/generic:
+    error_mode: ignore
+    log_statements:
+      - context: log
+        statements:
+          - set(attributes["event.dataset"], "syslog.generic")
+          - set(attributes["observer.type"], "syslog")
+          - set(attributes["log.level"], "informational") where attributes["log.level"] == nil
+
+  transform/apps:
+    error_mode: ignore
+    log_statements:
+      - context: log
+        statements:
+          - set(attributes["event.dataset"], "app.otel")
+          - set(attributes["event.module"], "soc_monitor")
+
+  # Drop the raw payload once it has been parsed. Comment this out while
+  # tuning parsers - it is the only copy of the original line.
+  attributes/strip_raw:
+    actions:
+      - key: log.original
+        action: delete
+
+exporters:
+  elasticsearch/panos:
+    endpoints:
+      - ${env:ELASTIC_URL}
+    user: ${env:ELASTIC_USERNAME}
+    password: ${env:ELASTIC_PASSWORD}
+    logs_index: logs-syslog.panos-default
+    mapping:
+      mode: ecs
+    retry:
+      enabled: true
+      max_requests: 5
+    sending_queue:
+      enabled: true
+      num_consumers: 4
+      queue_size: 5000
+
+  elasticsearch/fortigate:
+    endpoints:
+      - ${env:ELASTIC_URL}
+    user: ${env:ELASTIC_USERNAME}
+    password: ${env:ELASTIC_PASSWORD}
+    logs_index: logs-syslog.fortigate-default
+    mapping:
+      mode: ecs
+    retry:
+      enabled: true
+    sending_queue:
+      enabled: true
+      queue_size: 5000
+
+  elasticsearch/generic:
+    endpoints:
+      - ${env:ELASTIC_URL}
+    user: ${env:ELASTIC_USERNAME}
+    password: ${env:ELASTIC_PASSWORD}
+    logs_index: logs-syslog.generic-default
+    mapping:
+      mode: ecs
+
+  elasticsearch/apps:
+    endpoints:
+      - ${env:ELASTIC_URL}
+    user: ${env:ELASTIC_USERNAME}
+    password: ${env:ELASTIC_PASSWORD}
+    logs_index: logs-app.otel-default
+    mapping:
+      mode: ecs
+
+  # Microsoft Sentinel. The collector has no native Sentinel exporter, so
+  # normalised logs go to the SOC Monitor Sentinel forwarder, which posts them
+  # to the Azure Monitor Logs Ingestion API (DCR endpoint). See
+  # infrastructure/otel/sentinel-forwarder/ for that service, and the README for
+  # the alternative Azure Monitor Agent path.
+  otlphttp/sentinel:
+    endpoint: ${env:SENTINEL_FORWARDER_ENDPOINT}
+    encoding: json
+    compression: gzip
+    retry_on_failure:
+      enabled: true
+      max_elapsed_time: 300s
+    sending_queue:
+      enabled: true
+      queue_size: 5000
+
+  debug:
+    verbosity: basic
+
+extensions:
+  health_check:
+    endpoint: "0.0.0.0:13133"
+
+service:
+  extensions: [health_check]
+  telemetry:
+    logs:
+      level: info
+  pipelines:
+    logs/panos:
+      receivers: [syslog/panos_udp, syslog/panos_tcp]
+      processors: [memory_limiter, transform/panos, batch]
+      exporters: [elasticsearch/panos, otlphttp/sentinel]
+
+    logs/fortigate:
+      receivers: [syslog/fortigate_udp, syslog/fortigate_tcp]
+      processors: [memory_limiter, transform/fortigate, batch]
+      exporters: [elasticsearch/fortigate, otlphttp/sentinel]
+
+    logs/generic:
+      receivers: [syslog/generic]
+      processors: [memory_limiter, transform/generic, batch]
+      exporters: [elasticsearch/generic]
+
+    logs/apps:
+      receivers: [otlp]
+      processors: [memory_limiter, transform/apps, batch]
+      exporters: [elasticsearch/apps]

@@ -1,0 +1,20 @@
+{
+  "index_patterns": ["soc-threat-intel*"],
+  "priority": 500,
+  "composed_of": ["soc-base-mappings", "soc-threat-intel-mappings"],
+  "template": {
+    "settings": {
+      "index": {
+        "number_of_shards": 1,
+        "number_of_replicas": 0
+      }
+    },
+    "aliases": {
+      "soc-threat-intel-read": {}
+    }
+  },
+  "_meta": {
+    "description": "SOC Monitor threat intelligence index. Documents are written with a deterministic _id (sha256 of type|value|feed) so repeated feed pulls upsert instead of duplicating. Expiry is handled by delete-by-query against soc.expires_at rather than ILM, because a non-rollover index keeps dedupe correct.",
+    "managed_by": "soc-monitor"
+  }
+}

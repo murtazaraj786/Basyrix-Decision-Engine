@@ -1,0 +1,20 @@
+{
+  "index_patterns": ["soc-alerts*"],
+  "priority": 500,
+  "composed_of": ["soc-base-mappings", "soc-alerts-mappings"],
+  "template": {
+    "settings": {
+      "index": {
+        "number_of_shards": 1,
+        "number_of_replicas": 0
+      }
+    },
+    "aliases": {
+      "soc-alerts-read": {}
+    }
+  },
+  "_meta": {
+    "description": "Normalised alerts pulled by SOC Monitor SIEM/SOAR connectors (Sentinel, Defender XDR, and future connectors). Deterministic _id of source_system:alert_id keeps incident updates in place.",
+    "managed_by": "soc-monitor"
+  }
+}

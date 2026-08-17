@@ -1,0 +1,60 @@
+# Kibana configuration for the SOC Monitor Elastic stack.
+# Connection details (hosts, credentials, encryption keys) come from the
+# environment block in elastic.compose.yml. This file carries the settings
+# Kibana only accepts from a config file.
+
+server.name: soc-kibana
+server.host: "0.0.0.0"
+
+# Fleet: pre-install the integrations the SOC lab relies on so the packages
+# are present before an agent is enrolled.
+xpack.fleet.packages:
+  - name: fleet_server
+    version: latest
+  - name: system
+    version: latest
+  - name: elastic_agent
+    version: latest
+  - name: endpoint
+    version: latest
+  - name: panw
+    version: latest
+  - name: fortinet
+    version: latest
+  - name: ti_abusech
+    version: latest
+
+xpack.fleet.agentPolicies:
+  - name: Fleet Server Policy
+    id: fleet-server-policy
+    description: Policy hosting the Fleet Server for the SOC lab
+    namespace: default
+    monitoring_enabled:
+      - logs
+      - metrics
+    package_policies:
+      - name: fleet_server-1
+        package:
+          name: fleet_server
+  - name: SOC Endpoint Policy
+    id: soc-endpoint-policy
+    description: Default policy for SOC lab hosts
+    namespace: default
+    monitoring_enabled:
+      - logs
+      - metrics
+    package_policies:
+      - name: system-1
+        package:
+          name: system
+
+# Security solution index defaults are NOT set here. As of Kibana 8.x,
+# `xpack.securitySolution.defaultIndex` and `defaultThreatIndex` are no longer
+# valid kibana.yml keys - Kibana exits with
+# "config validation of [xpack.securitySolution].defaultIndex: definition for
+# this key is missing" and never starts. They are advanced (UI) settings now,
+# and infrastructure/elastic/provision.py applies them via
+# POST /api/kibana/settings instead.
+
+telemetry.optIn: false
+telemetry.allowChangingOptInStatus: false
