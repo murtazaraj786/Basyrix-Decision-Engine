@@ -234,13 +234,13 @@ class TestIndicatorDocuments:
         _, document = build_indicator_document(
             feed, ParsedIndicator(value="https://x.example/a"), now=now, max_age_hours=24
         )
-        assert document["soc"]["expires_at"] == datetime(2026, 8, 17, 12, 0, tzinfo=timezone.utc)
+        assert document["secops"]["expires_at"] == datetime(2026, 8, 17, 12, 0, tzinfo=timezone.utc)
 
     def test_customer_id_is_carried_for_multi_tenant_use(self):
         _, document = build_indicator_document(
             make_feed(), ParsedIndicator(value="https://x.example/a"), customer_id="customer-a"
         )
-        assert document["soc"]["customer_id"] == "customer-a"
+        assert document["secops"]["customer_id"] == "customer-a"
         assert document["organization"]["id"] == "customer-a"
 
     def test_tags_include_feed_slug(self):
@@ -259,7 +259,7 @@ class TestFeedCatalogue:
     def test_keyless_feeds_are_available_by_default(self, monkeypatch):
         monkeypatch.delenv("PHISHTANK_APP_KEY", raising=False)
         monkeypatch.delenv("ABUSECH_AUTH_KEY", raising=False)
-        monkeypatch.delenv("SOC_TI_DISABLED_FEEDS", raising=False)
+        monkeypatch.delenv("SECOPS_TI_DISABLED_FEEDS", raising=False)
 
         names = {feed.name for feed in enabled_feeds()}
         assert "OpenPhish" in names
@@ -270,7 +270,7 @@ class TestFeedCatalogue:
 
     def test_phishtank_key_swaps_anonymous_for_keyed_endpoint(self, monkeypatch):
         monkeypatch.setenv("PHISHTANK_APP_KEY", "test-key")
-        monkeypatch.delenv("SOC_TI_DISABLED_FEEDS", raising=False)
+        monkeypatch.delenv("SECOPS_TI_DISABLED_FEEDS", raising=False)
 
         names = {feed.name for feed in enabled_feeds()}
         assert "PhishTank" in names
@@ -278,14 +278,14 @@ class TestFeedCatalogue:
 
     def test_abusech_key_enables_threatfox_and_bazaar(self, monkeypatch):
         monkeypatch.setenv("ABUSECH_AUTH_KEY", "test-key")
-        monkeypatch.delenv("SOC_TI_DISABLED_FEEDS", raising=False)
+        monkeypatch.delenv("SECOPS_TI_DISABLED_FEEDS", raising=False)
 
         names = {feed.name for feed in enabled_feeds()}
         assert "ThreatFox" in names
         assert "MalwareBazaar Recent" in names
 
     def test_disabled_feeds_env_removes_feeds(self, monkeypatch):
-        monkeypatch.setenv("SOC_TI_DISABLED_FEEDS", "OpenPhish, Tor Exit Nodes")
+        monkeypatch.setenv("SECOPS_TI_DISABLED_FEEDS", "OpenPhish, Tor Exit Nodes")
         names = {feed.name for feed in enabled_feeds()}
         assert "OpenPhish" not in names
         assert "Tor Exit Nodes" not in names

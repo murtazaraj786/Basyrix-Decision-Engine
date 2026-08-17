@@ -258,7 +258,7 @@ class CloudflareConnector(BaseConnector):
             document["url"] = {"full": full_url, "domain": host, "path": path, "scheme": scheme}
         if self._customer_id:
             document["organization"] = {"id": self._customer_id}
-            document["soc"] = {"customer_id": self._customer_id}
+            document["secops"] = {"customer_id": self._customer_id}
 
         return document
 
@@ -345,7 +345,7 @@ class CloudflareConnector(BaseConnector):
 
         if self._customer_id:
             document["organization"] = {"id": self._customer_id}
-            document["soc"] = {"customer_id": self._customer_id}
+            document["secops"] = {"customer_id": self._customer_id}
 
         return document
 

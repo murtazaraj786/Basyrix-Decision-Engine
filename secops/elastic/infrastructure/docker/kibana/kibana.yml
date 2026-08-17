@@ -3,7 +3,7 @@
 # environment block in elastic.compose.yml. This file carries the settings
 # Kibana only accepts from a config file.
 
-server.name: soc-kibana
+server.name: secops-kibana
 server.host: "0.0.0.0"
 
 # Fleet: pre-install the integrations the SOC lab relies on so the packages
@@ -37,7 +37,7 @@ xpack.fleet.agentPolicies:
         package:
           name: fleet_server
   - name: SOC Endpoint Policy
-    id: soc-endpoint-policy
+    id: secops-endpoint-policy
     description: Default policy for SOC lab hosts
     namespace: default
     monitoring_enabled:

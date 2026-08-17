@@ -1,7 +1,13 @@
 {
-  "index_patterns": ["soc-alerts*"],
+  "_name": "secops-alerts",
+  "index_patterns": [
+    "secops-alerts*"
+  ],
   "priority": 500,
-  "composed_of": ["soc-base-mappings", "soc-alerts-mappings"],
+  "composed_of": [
+    "secops-base-mappings",
+    "secops-alerts-mappings"
+  ],
   "template": {
     "settings": {
       "index": {
@@ -10,7 +16,7 @@
       }
     },
     "aliases": {
-      "soc-alerts-read": {}
+      "secops-alerts-read": {}
     }
   },
   "_meta": {

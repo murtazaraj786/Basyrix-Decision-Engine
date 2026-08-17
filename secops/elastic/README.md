@@ -65,9 +65,9 @@ docs/             Data sources, connectors, runbook, ADR
 
 | Data | Target | Source |
 | --- | --- | --- |
-| Threat intel indicators | `soc-threat-intel` | 17 open feeds incl. PhishTank |
-| Normalised alerts | `soc-alerts` | Sentinel, Defender XDR, Cloudflare |
-| Service audit trail | `logs-app.soc_monitor-default` | this service |
+| Threat intel indicators | `secops-threat-intel` | 17 open feeds incl. PhishTank |
+| Normalised alerts | `secops-alerts` | Sentinel, Defender XDR, Cloudflare |
+| Service audit trail | `logs-app.secops-default` | this service |
 | Firewall syslog | `logs-syslog.*` | OTel gateway (PAN-OS, FortiGate) |
 | Cloudflare security logs | `logs-cloudflare.*` | Cloudflare connector |
 
@@ -140,7 +140,7 @@ Stood up end to end against Elasticsearch/Kibana 8.15.3:
 Known gaps, both tracked in [docs/runbooks/elastic-stack.md](docs/runbooks/elastic-stack.md):
 
 - The PAN-OS THREAT severity offset (field 45) matches the synthetic sample, not
-  real hardware. Confirm before relying on `soc-panos-critical-threat`.
+  real hardware. Confirm before relying on `secops-panos-critical-threat`.
 - The Sentinel forwarder image has never been built in CI; only the Elastic
   export branch has been exercised.
 

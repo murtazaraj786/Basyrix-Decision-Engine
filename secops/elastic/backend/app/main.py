@@ -4,9 +4,9 @@ The ingestion and intelligence half of Basyrix SecOps. It owns everything that
 has to run as a long-lived process against Elasticsearch, which a Cloudflare
 Worker cannot do:
 
-    * scheduled threat intelligence feed pulls into `soc-threat-intel`
-    * SIEM/XDR/Cloudflare connector pulls into `soc-alerts`
-    * its own ECS audit trail into `logs-app.soc_monitor-default`
+    * scheduled threat intelligence feed pulls into `secops-threat-intel`
+    * SIEM/XDR/Cloudflare connector pulls into `secops-alerts`
+    * its own ECS audit trail into `logs-app.secops-default`
 
 Decision compilation, policy gates, and the audit ledger stay in
 services/secops-api (the Worker). This service is what that Worker queries

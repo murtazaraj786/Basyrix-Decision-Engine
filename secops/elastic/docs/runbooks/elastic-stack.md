@@ -34,10 +34,10 @@ Default endpoints: Elasticsearch `http://localhost:9200`, Kibana
 curl -u "elastic:$ELASTIC_PASSWORD" http://localhost:9200/_cluster/health?pretty
 
 # Templates applied
-curl -u "elastic:$ELASTIC_PASSWORD" "http://localhost:9200/_index_template/soc-*?pretty"
+curl -u "elastic:$ELASTIC_PASSWORD" "http://localhost:9200/_index_template/secops-*?pretty"
 
 # Threat intel arrived
-curl -u "elastic:$ELASTIC_PASSWORD" http://localhost:9200/soc-threat-intel/_count
+curl -u "elastic:$ELASTIC_PASSWORD" http://localhost:9200/secops-threat-intel/_count
 
 # Backend agrees
 curl http://localhost:8000/integrations/elastic/status
@@ -89,8 +89,8 @@ rule import fails on licence grounds.
 2. Confirm the index it points at actually has data - most rules target
    `logs-*`, which is empty until Elastic Agent or the syslog gateway is
    running.
-3. For indicator match rules, confirm `soc-threat-intel` is populated:
-   `curl -u elastic:$ELASTIC_PASSWORD http://localhost:9200/soc-threat-intel/_count`
+3. For indicator match rules, confirm `secops-threat-intel` is populated:
+   `curl -u elastic:$ELASTIC_PASSWORD http://localhost:9200/secops-threat-intel/_count`
 
 ### Threat intel index is empty
 
@@ -124,7 +124,7 @@ will never block a request.
 
 ```bash
 docker compose -f infrastructure/docker/elastic.compose.yml up elastic-setup
-docker run --rm -v soc-elastic_elastic_setup_state:/setup alpine cat /setup/backend-api-key
+docker run --rm -v secops-elastic_elastic_setup_state:/setup alpine cat /setup/backend-api-key
 ```
 
 Set the result as `ELASTIC_API_KEY` and restart the backend. The key is scoped
@@ -147,7 +147,7 @@ alone.
 curl -X POST http://localhost:8000/integrations/threat-intel/expire
 ```
 
-Expiry is a delete-by-query against `soc.expires_at`, not ILM. ILM works at
+Expiry is a delete-by-query against `secops.expires_at`, not ILM. ILM works at
 index granularity and would break the deterministic-id dedupe that keeps feed
 re-pulls from duplicating.
 

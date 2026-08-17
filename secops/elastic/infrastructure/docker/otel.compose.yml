@@ -12,12 +12,12 @@
 #   Other      -> udp     5516  (RFC5424)
 #   Apps       -> OTLP    4317 (gRPC) / 4318 (HTTP)
 
-name: soc-otel
+name: secops-otel
 
 services:
   otel-collector:
     image: otel/opentelemetry-collector-contrib:${OTEL_VERSION:-0.111.0}
-    container_name: soc-otel-collector
+    container_name: secops-otel-collector
     restart: unless-stopped
     command: ["--config=/etc/otelcol-contrib/config.yaml"]
     environment:
@@ -49,7 +49,7 @@ services:
     build:
       context: ../otel/sentinel-forwarder
       dockerfile: Dockerfile
-    container_name: soc-sentinel-forwarder
+    container_name: secops-sentinel-forwarder
     restart: unless-stopped
     environment:
       AZURE_TENANT_ID: ${AZURE_TENANT_ID:-}
@@ -72,5 +72,5 @@ services:
 # Join the Elastic stack's network so `elasticsearch` resolves.
 networks:
   default:
-    name: ${ELASTIC_NETWORK:-soc-elastic_default}
+    name: ${ELASTIC_NETWORK:-secops-elastic_default}
     external: true

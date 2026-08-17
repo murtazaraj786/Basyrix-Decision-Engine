@@ -10,7 +10,7 @@ Design notes:
 
 * Documents use a deterministic `_id` (sha256 of type|value|feed) so a feed
   pull every 15 minutes upserts rather than duplicating.
-* `soc.expires_at` carries the TTL. Stale indicators are removed by
+* `secops.expires_at` carries the TTL. Stale indicators are removed by
   delete-by-query rather than ILM, because ILM works at index granularity and
   would break the dedupe guarantee above.
 * Feeds that now require a free API key (abuse.ch, PhishTank) are wired up but
@@ -615,7 +615,7 @@ def enabled_feeds() -> list[FeedDefinition]:
     """
     disabled = {
         name.strip().lower()
-        for name in (os.getenv("SOC_TI_DISABLED_FEEDS") or "").split(",")
+        for name in (os.getenv("SECOPS_TI_DISABLED_FEEDS") or "").split(",")
         if name.strip()
     }
 
@@ -740,8 +740,8 @@ def build_indicator_document(
             "kind": "enrichment",
             "category": ["threat"],
             "type": ["indicator"],
-            "dataset": "soc_ti.indicator",
-            "module": "soc_monitor",
+            "dataset": "secops_ti.indicator",
+            "module": "secops",
             "provider": feed.name,
             "created": now,
             "ingested": now,
@@ -751,7 +751,7 @@ def build_indicator_document(
             "feed": {"name": feed.name, "reference": feed.reference},
             "indicator": indicator,
         },
-        "soc": {
+        "secops": {
             "indicator_value": value,
             "threat_level": feed.threat_level,
             "feed_source": feed.name,
@@ -762,11 +762,11 @@ def build_indicator_document(
     }
 
     if customer_id:
-        document["soc"]["customer_id"] = customer_id
+        document["secops"]["customer_id"] = customer_id
         document["organization"] = {"id": customer_id}
 
     doc_id = deterministic_id(indicator_type, value, feed.name)
-    document["soc"]["indicator_id"] = doc_id
+    document["secops"]["indicator_id"] = doc_id
     return doc_id, document
 
 
@@ -901,9 +901,9 @@ def indicator_view_from_document(document: dict[str, Any]) -> dict[str, Any]:
     """
     threat = document.get("threat", {}) or {}
     indicator = threat.get("indicator", {}) or {}
-    soc = document.get("soc", {}) or {}
+    secops = document.get("secops", {}) or {}
 
-    value = soc.get("indicator_value")
+    value = secops.get("indicator_value")
     if not value:
         value = (
             indicator.get("ip")
@@ -918,14 +918,14 @@ def indicator_view_from_document(document: dict[str, Any]) -> dict[str, Any]:
     confidence = confidence_map.get(str(indicator.get("confidence", "")).lower(), 0.6)
 
     return {
-        "id": soc.get("indicator_id") or document.get("_id") or "",
+        "id": secops.get("indicator_id") or document.get("_id") or "",
         "value": str(value),
         "indicator_type": indicator.get("type") or "unknown",
-        "threat_level": soc.get("threat_level") or "medium",
+        "threat_level": secops.get("threat_level") or "medium",
         "confidence": confidence,
         "source": "Elastic",
-        "feed_source": soc.get("feed_source") or indicator.get("provider"),
-        "region": soc.get("region"),
+        "feed_source": secops.get("feed_source") or indicator.get("provider"),
+        "region": secops.get("region"),
         "first_seen": indicator.get("first_seen"),
         "last_seen": indicator.get("last_seen"),
         "ingested_at": (document.get("event") or {}).get("ingested"),
@@ -948,9 +948,9 @@ def search_indicators(
     if indicator_type:
         filters.append({"term": {"threat.indicator.type": indicator_type}})
     if feed_source:
-        filters.append({"term": {"soc.feed_source": feed_source}})
+        filters.append({"term": {"secops.feed_source": feed_source}})
     if threat_level:
-        filters.append({"term": {"soc.threat_level": threat_level.lower()}})
+        filters.append({"term": {"secops.threat_level": threat_level.lower()}})
 
     must: list[dict[str, Any]] = []
     if query_text:
@@ -959,7 +959,7 @@ def search_indicators(
                 "query_string": {
                     "query": f"*{query_text}*",
                     "fields": [
-                        "soc.indicator_value",
+                        "secops.indicator_value",
                         "threat.indicator.domain",
                         "threat.indicator.url.full",
                         "threat.indicator.file.hash.sha256",
@@ -980,7 +980,7 @@ def search_indicators(
 def feed_source_counts(elastic: ElasticClient, limit: int = 50) -> dict[str, int]:
     if not elastic.index_exists(THREAT_INTEL_INDEX):
         return {}
-    return elastic.terms_aggregation(THREAT_INTEL_INDEX, "soc.feed_source", size=limit)
+    return elastic.terms_aggregation(THREAT_INTEL_INDEX, "secops.feed_source", size=limit)
 
 
 def indicator_type_counts(elastic: ElasticClient, limit: int = 20) -> dict[str, int]:
@@ -996,7 +996,7 @@ def expire_indicators(elastic: ElasticClient, now: datetime | None = None) -> in
         return 0
     return elastic.delete_by_query(
         THREAT_INTEL_INDEX,
-        {"range": {"soc.expires_at": {"lt": now.isoformat()}}},
+        {"range": {"secops.expires_at": {"lt": now.isoformat()}}},
     )
 
 

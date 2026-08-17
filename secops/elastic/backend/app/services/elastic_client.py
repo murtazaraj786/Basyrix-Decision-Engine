@@ -20,12 +20,12 @@ from typing import Any, Iterable, Sequence
 
 import httpx
 
-THREAT_INTEL_INDEX = "soc-threat-intel"
-ALERTS_INDEX = "soc-alerts"
+THREAT_INTEL_INDEX = "secops-threat-intel"
+ALERTS_INDEX = "secops-alerts"
 
 # Append-only telemetry lands in data streams rather than plain indices:
 # it is never updated in place and benefits from ILM-driven rollover.
-APP_LOGS_DATA_STREAM = "logs-app.soc_monitor-default"
+APP_LOGS_DATA_STREAM = "logs-app.secops-default"
 CLOUDFLARE_FIREWALL_DATA_STREAM = "logs-cloudflare.firewall-default"
 CLOUDFLARE_AUDIT_DATA_STREAM = "logs-cloudflare.audit-default"
 CLOUDFLARE_HTTP_DATA_STREAM = "logs-cloudflare.http-default"

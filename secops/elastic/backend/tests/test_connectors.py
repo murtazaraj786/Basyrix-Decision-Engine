@@ -110,9 +110,9 @@ class TestNormalisedAlertDocument:
 
         assert document["event"]["kind"] == "alert"
         assert document["event"]["id"] == "INC-1024"
-        assert document["soc"]["severity"] == "high"
-        assert document["soc"]["status"] == "active"
-        assert document["soc"]["customer_id"] == "customer-a"
+        assert document["secops"]["severity"] == "high"
+        assert document["secops"]["status"] == "active"
+        assert document["secops"]["customer_id"] == "customer-a"
         assert document["host"]["name"] == "WKS-001"
         assert document["user"]["name"] == "a.patel@example.test"
         assert document["source"]["ip"] == "203.0.113.10"
@@ -120,20 +120,20 @@ class TestNormalisedAlertDocument:
 
     def test_observables_are_collected_into_linked_iocs(self):
         document = self.make_alert().ecs_document()
-        linked = document["soc"]["linked_iocs"]
+        linked = document["secops"]["linked_iocs"]
         assert "203.0.113.10" in linked
         assert "https://phish.example/login" in linked
         assert "e" * 64 in linked
 
     def test_empty_fields_are_dropped(self):
         document = NormalisedAlert(alert_id="A1", source_system="test", title="t").ecs_document()
-        assert "assigned_to" not in document["soc"]
-        assert "closed_at" not in document["soc"]
+        assert "assigned_to" not in document["secops"]
+        assert "closed_at" not in document["secops"]
 
     def test_raw_payload_can_be_excluded(self):
         alert = self.make_alert(raw={"secret_ish": "value"})
-        assert "raw" in alert.ecs_document(include_raw=True)["soc"]
-        assert "raw" not in alert.ecs_document(include_raw=False)["soc"]
+        assert "raw" in alert.ecs_document(include_raw=True)["secops"]
+        assert "raw" not in alert.ecs_document(include_raw=False)["secops"]
 
 
 class TestSentinelConnector:
@@ -172,7 +172,7 @@ class TestSentinelConnector:
                 "lastModifiedTimeUtc": "2026-08-16T09:30:00Z",
                 "firstActivityTimeUtc": "2026-08-16T08:55:00Z",
                 "incidentUrl": "https://portal.azure.com/#asset/incident/abc",
-                "owner": {"assignedTo": "soc.analyst@example.test"},
+                "owner": {"assignedTo": "secops.analyst@example.test"},
                 "classification": "TruePositive",
                 "labels": [{"labelName": "brute-force"}],
                 "relatedAnalyticRuleIds": ["/rules/rule-1"],
@@ -189,15 +189,15 @@ class TestSentinelConnector:
         assert alert.alert_id == "4212"
         assert alert.incident_number == 4212
         assert alert.severity == "High"
-        assert alert.assigned_to == "soc.analyst@example.test"
+        assert alert.assigned_to == "secops.analyst@example.test"
         assert alert.alert_count == 7
         assert alert.mitre_techniques == ["T1110"]
         assert alert.tags == ["brute-force"]
         assert alert.customer_id == "customer-a"
 
         document = alert.ecs_document()
-        assert document["soc"]["severity"] == "high"
-        assert document["soc"]["workspace"] == "ws"
+        assert document["secops"]["severity"] == "high"
+        assert document["secops"]["workspace"] == "ws"
 
     def test_normalise_incident_tolerates_sparse_payload(self):
         alert = self.make_connector()._normalise_incident({"name": "xyz", "properties": {}})
@@ -281,7 +281,7 @@ class TestDefenderConnector:
             "createdDateTime": "2026-08-16T09:00:00Z",
             "lastUpdateDateTime": "2026-08-16T09:45:00.1234567Z",
             "incidentWebUrl": "https://security.microsoft.com/incidents/99",
-            "assignedTo": "soc.lead@example.test",
+            "assignedTo": "secops.lead@example.test",
             "classification": "truePositive",
             "determination": "malware",
             "tags": ["ransomware"],

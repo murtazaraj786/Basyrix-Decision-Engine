@@ -105,7 +105,7 @@ reintroduce:
 > synthetic sample in `samples/`, not a real device. THREAT column layout varies
 > by PAN-OS version and by which fields the log forwarding profile emits.
 > Confirm it against a real THREAT log before relying on
-> `soc-panos-critical-threat`. Everything else above was validated against
+> `secops-panos-critical-threat`. Everything else above was validated against
 > traffic-log structure that is stable across versions.
 >
 > To debug offsets, comment out the `attributes/strip_raw` processor so the

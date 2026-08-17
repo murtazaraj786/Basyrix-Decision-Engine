@@ -1,114 +1,269 @@
 {
+  "_name": "secops-alerts-mappings",
   "template": {
     "mappings": {
       "properties": {
         "rule": {
           "properties": {
-            "id": { "type": "keyword", "ignore_above": 1024 },
-            "name": { "type": "keyword", "ignore_above": 1024 },
-            "description": { "type": "match_only_text" },
-            "ruleset": { "type": "keyword", "ignore_above": 256 }
+            "id": {
+              "type": "keyword",
+              "ignore_above": 1024
+            },
+            "name": {
+              "type": "keyword",
+              "ignore_above": 1024
+            },
+            "description": {
+              "type": "match_only_text"
+            },
+            "ruleset": {
+              "type": "keyword",
+              "ignore_above": 256
+            }
           }
         },
         "host": {
           "properties": {
-            "name": { "type": "keyword", "ignore_above": 1024 },
-            "hostname": { "type": "keyword", "ignore_above": 1024 },
-            "id": { "type": "keyword", "ignore_above": 1024 },
-            "ip": { "type": "ip" },
+            "name": {
+              "type": "keyword",
+              "ignore_above": 1024
+            },
+            "hostname": {
+              "type": "keyword",
+              "ignore_above": 1024
+            },
+            "id": {
+              "type": "keyword",
+              "ignore_above": 1024
+            },
+            "ip": {
+              "type": "ip"
+            },
             "os": {
               "properties": {
-                "name": { "type": "keyword", "ignore_above": 256 },
-                "version": { "type": "keyword", "ignore_above": 256 }
+                "name": {
+                  "type": "keyword",
+                  "ignore_above": 256
+                },
+                "version": {
+                  "type": "keyword",
+                  "ignore_above": 256
+                }
               }
             }
           }
         },
         "user": {
           "properties": {
-            "name": { "type": "keyword", "ignore_above": 1024 },
-            "id": { "type": "keyword", "ignore_above": 1024 },
-            "domain": { "type": "keyword", "ignore_above": 1024 },
-            "email": { "type": "keyword", "ignore_above": 1024 }
+            "name": {
+              "type": "keyword",
+              "ignore_above": 1024
+            },
+            "id": {
+              "type": "keyword",
+              "ignore_above": 1024
+            },
+            "domain": {
+              "type": "keyword",
+              "ignore_above": 1024
+            },
+            "email": {
+              "type": "keyword",
+              "ignore_above": 1024
+            }
           }
         },
         "source": {
           "properties": {
-            "ip": { "type": "ip" },
-            "port": { "type": "long" },
-            "domain": { "type": "keyword", "ignore_above": 1024 }
+            "ip": {
+              "type": "ip"
+            },
+            "port": {
+              "type": "long"
+            },
+            "domain": {
+              "type": "keyword",
+              "ignore_above": 1024
+            }
           }
         },
         "destination": {
           "properties": {
-            "ip": { "type": "ip" },
-            "port": { "type": "long" },
-            "domain": { "type": "keyword", "ignore_above": 1024 }
+            "ip": {
+              "type": "ip"
+            },
+            "port": {
+              "type": "long"
+            },
+            "domain": {
+              "type": "keyword",
+              "ignore_above": 1024
+            }
           }
         },
         "file": {
           "properties": {
-            "name": { "type": "keyword", "ignore_above": 1024 },
-            "path": { "type": "keyword", "ignore_above": 4096 },
+            "name": {
+              "type": "keyword",
+              "ignore_above": 1024
+            },
+            "path": {
+              "type": "keyword",
+              "ignore_above": 4096
+            },
             "hash": {
               "properties": {
-                "md5": { "type": "keyword", "ignore_above": 64 },
-                "sha1": { "type": "keyword", "ignore_above": 64 },
-                "sha256": { "type": "keyword", "ignore_above": 128 }
+                "md5": {
+                  "type": "keyword",
+                  "ignore_above": 64
+                },
+                "sha1": {
+                  "type": "keyword",
+                  "ignore_above": 64
+                },
+                "sha256": {
+                  "type": "keyword",
+                  "ignore_above": 128
+                }
               }
             }
           }
         },
         "url": {
           "properties": {
-            "full": { "type": "keyword", "ignore_above": 4096 },
-            "domain": { "type": "keyword", "ignore_above": 1024 }
+            "full": {
+              "type": "keyword",
+              "ignore_above": 4096
+            },
+            "domain": {
+              "type": "keyword",
+              "ignore_above": 1024
+            }
           }
         },
         "threat": {
           "properties": {
-            "framework": { "type": "keyword", "ignore_above": 256 },
+            "framework": {
+              "type": "keyword",
+              "ignore_above": 256
+            },
             "technique": {
               "properties": {
-                "id": { "type": "keyword", "ignore_above": 64 },
-                "name": { "type": "keyword", "ignore_above": 512 }
+                "id": {
+                  "type": "keyword",
+                  "ignore_above": 64
+                },
+                "name": {
+                  "type": "keyword",
+                  "ignore_above": 512
+                }
               }
             },
             "tactic": {
               "properties": {
-                "id": { "type": "keyword", "ignore_above": 64 },
-                "name": { "type": "keyword", "ignore_above": 512 }
+                "id": {
+                  "type": "keyword",
+                  "ignore_above": 64
+                },
+                "name": {
+                  "type": "keyword",
+                  "ignore_above": 512
+                }
               }
             }
           }
         },
-        "soc": {
+        "secops": {
           "properties": {
-            "alert_id": { "type": "keyword", "ignore_above": 1024 },
-            "customer_id": { "type": "keyword", "ignore_above": 256 },
-            "source_system": { "type": "keyword", "ignore_above": 128 },
-            "connector": { "type": "keyword", "ignore_above": 128 },
-            "title": { "type": "keyword", "ignore_above": 2048 },
-            "description": { "type": "match_only_text" },
-            "severity": { "type": "keyword", "ignore_above": 32 },
-            "status": { "type": "keyword", "ignore_above": 64 },
-            "classification": { "type": "keyword", "ignore_above": 128 },
-            "determination": { "type": "keyword", "ignore_above": 128 },
-            "confidence": { "type": "float" },
-            "assigned_to": { "type": "keyword", "ignore_above": 256 },
-            "source_url": { "type": "keyword", "ignore_above": 4096 },
-            "created_at": { "type": "date" },
-            "updated_at": { "type": "date" },
-            "closed_at": { "type": "date" },
-            "first_activity_at": { "type": "date" },
-            "last_activity_at": { "type": "date" },
-            "tenant_id": { "type": "keyword", "ignore_above": 256 },
-            "workspace": { "type": "keyword", "ignore_above": 512 },
-            "incident_number": { "type": "long" },
-            "alert_count": { "type": "long" },
-            "entities": { "type": "flattened" },
-            "linked_iocs": { "type": "keyword", "ignore_above": 4096 },
-            "raw": { "type": "flattened" }
+            "alert_id": {
+              "type": "keyword",
+              "ignore_above": 1024
+            },
+            "customer_id": {
+              "type": "keyword",
+              "ignore_above": 256
+            },
+            "source_system": {
+              "type": "keyword",
+              "ignore_above": 128
+            },
+            "connector": {
+              "type": "keyword",
+              "ignore_above": 128
+            },
+            "title": {
+              "type": "keyword",
+              "ignore_above": 2048
+            },
+            "description": {
+              "type": "match_only_text"
+            },
+            "severity": {
+              "type": "keyword",
+              "ignore_above": 32
+            },
+            "status": {
+              "type": "keyword",
+              "ignore_above": 64
+            },
+            "classification": {
+              "type": "keyword",
+              "ignore_above": 128
+            },
+            "determination": {
+              "type": "keyword",
+              "ignore_above": 128
+            },
+            "confidence": {
+              "type": "float"
+            },
+            "assigned_to": {
+              "type": "keyword",
+              "ignore_above": 256
+            },
+            "source_url": {
+              "type": "keyword",
+              "ignore_above": 4096
+            },
+            "created_at": {
+              "type": "date"
+            },
+            "updated_at": {
+              "type": "date"
+            },
+            "closed_at": {
+              "type": "date"
+            },
+            "first_activity_at": {
+              "type": "date"
+            },
+            "last_activity_at": {
+              "type": "date"
+            },
+            "tenant_id": {
+              "type": "keyword",
+              "ignore_above": 256
+            },
+            "workspace": {
+              "type": "keyword",
+              "ignore_above": 512
+            },
+            "incident_number": {
+              "type": "long"
+            },
+            "alert_count": {
+              "type": "long"
+            },
+            "entities": {
+              "type": "flattened"
+            },
+            "linked_iocs": {
+              "type": "keyword",
+              "ignore_above": 4096
+            },
+            "raw": {
+              "type": "flattened"
+            }
           }
         }
       }

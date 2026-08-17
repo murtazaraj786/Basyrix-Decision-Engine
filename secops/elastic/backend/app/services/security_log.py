@@ -14,7 +14,7 @@ Events go two places:
 
     1. stdout as ECS JSON, so container log collection (Elastic Agent, the OTel
        gateway, or `docker logs`) picks them up with no extra wiring
-    2. the `logs-app.soc_monitor-default` data stream in Elastic, shipped by a
+    2. the `logs-app.secops-default` data stream in Elastic, shipped by a
        background worker
 
 Shipping is deliberately fire-and-forget. A request must never fail, block, or
@@ -44,9 +44,9 @@ ECS_VERSION = "8.11.0"
 SERVICE_NAME = "basyrix-secops-elastic"
 
 # Bounded so a stalled Elastic cannot grow memory without limit.
-QUEUE_MAX_SIZE = int(os.getenv("SOC_SECURITY_LOG_QUEUE_SIZE", "5000"))
-FLUSH_INTERVAL_SECONDS = float(os.getenv("SOC_SECURITY_LOG_FLUSH_SECONDS", "5"))
-FLUSH_BATCH_SIZE = int(os.getenv("SOC_SECURITY_LOG_BATCH_SIZE", "100"))
+QUEUE_MAX_SIZE = int(os.getenv("SECOPS_SECURITY_LOG_QUEUE_SIZE", "5000"))
+FLUSH_INTERVAL_SECONDS = float(os.getenv("SECOPS_SECURITY_LOG_FLUSH_SECONDS", "5"))
+FLUSH_BATCH_SIZE = int(os.getenv("SECOPS_SECURITY_LOG_BATCH_SIZE", "100"))
 
 
 def _as_bool(raw: str | None, default: bool = False) -> bool:
@@ -56,11 +56,11 @@ def _as_bool(raw: str | None, default: bool = False) -> bool:
 
 
 def ship_to_elastic_enabled() -> bool:
-    return _as_bool(os.getenv("SOC_SECURITY_LOG_TO_ELASTIC"), default=True)
+    return _as_bool(os.getenv("SECOPS_SECURITY_LOG_TO_ELASTIC"), default=True)
 
 
 def stdout_enabled() -> bool:
-    return _as_bool(os.getenv("SOC_SECURITY_LOG_TO_STDOUT"), default=True)
+    return _as_bool(os.getenv("SECOPS_SECURITY_LOG_TO_STDOUT"), default=True)
 
 
 class SecurityLogger:
@@ -87,7 +87,7 @@ class SecurityLogger:
         if self._worker and self._worker.is_alive():
             return
         self._stop.clear()
-        self._worker = threading.Thread(target=self._run, name="soc-security-log", daemon=True)
+        self._worker = threading.Thread(target=self._run, name="secops-security-log", daemon=True)
         self._worker.start()
 
     def stop(self, drain: bool = True) -> None:
@@ -149,8 +149,8 @@ class SecurityLogger:
                 "type": ["info"],
                 "action": action,
                 "outcome": outcome,
-                "dataset": "soc_monitor.audit",
-                "module": "soc_monitor",
+                "dataset": "secops.audit",
+                "module": "secops",
                 "provider": SERVICE_NAME,
                 "created": now,
                 "ingested": now,
@@ -164,7 +164,7 @@ class SecurityLogger:
             "host": {"name": self._host},
             "message": message or action,
             "log": {"level": _level_for(outcome, severity)},
-            "soc": {
+            "secops": {
                 "audit_action": action,
                 "severity": severity,
                 "customer_id": customer_id,
@@ -176,7 +176,7 @@ class SecurityLogger:
 
         if actor:
             event["user"] = {"name": actor, "id": actor}
-            event["soc"]["actor_type"] = actor_type
+            event["secops"]["actor_type"] = actor_type
         if source_ip:
             event["source"] = {"ip": source_ip}
         if http_method or http_path or http_status is not None:
@@ -189,10 +189,10 @@ class SecurityLogger:
             event["error"] = {"message": redact(error)}
 
         if extra:
-            event["soc"]["details"] = {key: redact_field(key, value) for key, value in extra.items()}
+            event["secops"]["details"] = {key: redact_field(key, value) for key, value in extra.items()}
 
         event["event"] = {key: value for key, value in event["event"].items() if value is not None}
-        event["soc"] = {key: value for key, value in event["soc"].items() if value is not None}
+        event["secops"] = {key: value for key, value in event["secops"].items() if value is not None}
 
         self._emit(event)
         return event

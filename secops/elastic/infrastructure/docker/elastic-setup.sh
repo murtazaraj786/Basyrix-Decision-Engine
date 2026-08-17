@@ -43,7 +43,7 @@ set_kibana_system_password() {
 }
 
 create_fleet_service_token() {
-  local token_name="soc-fleet-server"
+  local token_name="secops-fleet-server"
   local token_file="${SETUP_DIR}/fleet-server-service-token"
 
   log "minting Fleet Server service token"
@@ -71,14 +71,14 @@ create_fleet_service_token() {
 create_backend_api_key() {
   local key_file="${SETUP_DIR}/backend-api-key"
 
-  log "creating soc_monitor_backend role"
-  curl -fsS "${AUTH[@]}" -X PUT "${ES_URL}/_security/role/soc_monitor_backend" \
+  log "creating secops_backend role"
+  curl -fsS "${AUTH[@]}" -X PUT "${ES_URL}/_security/role/secops_backend" \
     -H 'Content-Type: application/json' \
     -d '{
       "cluster": ["monitor", "manage_index_templates", "manage_ilm"],
       "indices": [
         {
-          "names": ["soc-threat-intel*", "soc-alerts*", "logs-*", ".alerts-security.alerts-*"],
+          "names": ["secops-threat-intel*", "secops-alerts*", "logs-*", ".alerts-security.alerts-*"],
           "privileges": ["read", "write", "create_index", "view_index_metadata", "manage"]
         }
       ]
@@ -91,11 +91,11 @@ create_backend_api_key() {
     -d '{
       "name": "soc-monitor-backend",
       "role_descriptors": {
-        "soc_monitor_backend": {
+        "secops_backend": {
           "cluster": ["monitor", "manage_index_templates", "manage_ilm"],
           "indices": [
             {
-              "names": ["soc-threat-intel*", "soc-alerts*", "logs-*", ".alerts-security.alerts-*"],
+              "names": ["secops-threat-intel*", "secops-alerts*", "logs-*", ".alerts-security.alerts-*"],
               "privileges": ["read", "write", "create_index", "view_index_metadata", "manage"]
             }
           ]

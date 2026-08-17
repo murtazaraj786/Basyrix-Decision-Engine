@@ -9,6 +9,6 @@ if str(BACKEND_ROOT) not in sys.path:
 
 # Never let a developer's real Elastic credentials or a live shipper thread
 # leak into a test run.
-os.environ.setdefault("SOC_SECURITY_LOG_TO_ELASTIC", "false")
-os.environ.setdefault("SOC_SECURITY_LOG_TO_STDOUT", "false")
-os.environ.setdefault("SOC_TI_SCHEDULER_ENABLED", "false")
+os.environ.setdefault("SECOPS_SECURITY_LOG_TO_ELASTIC", "false")
+os.environ.setdefault("SECOPS_SECURITY_LOG_TO_STDOUT", "false")
+os.environ.setdefault("SECOPS_TI_SCHEDULER_ENABLED", "false")

@@ -130,7 +130,7 @@ processors:
           # sample under infrastructure/otel/samples/. It has NOT been confirmed
           # against a real PAN-OS device - the column varies by version and by
           # which fields the log profile emits. Confirm before relying on the
-          # soc-panos-critical-threat rule.
+          # secops-panos-critical-threat rule.
           - set(severity_text, cache["csv"][45]) where attributes["panos.type"] == "THREAT" and Len(cache["csv"]) > 45
           - set(attributes["rule.category"], cache["csv"][37]) where Len(cache["csv"]) > 37
 
@@ -203,7 +203,7 @@ processors:
       - context: log
         statements:
           - set(attributes["event.dataset"], "app.otel")
-          - set(attributes["event.module"], "soc_monitor")
+          - set(attributes["event.module"], "secops")
 
   # Drop the raw payload once it has been parsed. Comment this out while
   # tuning parsers - it is the only copy of the original line.

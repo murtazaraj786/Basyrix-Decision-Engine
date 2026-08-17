@@ -1,7 +1,7 @@
 """SIEM, XDR, and security platform connectors for Basyrix SecOps.
 
 Every connector normalises upstream alerts into the same ECS-aligned shape and
-writes them into the `soc-alerts` index in Elastic, so the analyst workbench,
+writes them into the `secops-alerts` index in Elastic, so the analyst workbench,
 Kibana dashboards, and detection rules see one consistent alert model no matter
 which platform raised the original alert.
 

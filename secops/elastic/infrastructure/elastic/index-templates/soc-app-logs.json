@@ -1,15 +1,20 @@
 {
-  "index_patterns": ["logs-app.*"],
+  "_name": "secops-app-logs",
+  "index_patterns": [
+    "logs-app.*"
+  ],
   "priority": 500,
   "data_stream": {},
-  "composed_of": ["soc-base-mappings"],
+  "composed_of": [
+    "secops-base-mappings"
+  ],
   "template": {
     "settings": {
       "index": {
         "number_of_shards": 1,
         "number_of_replicas": 0,
         "lifecycle": {
-          "name": "soc-app-logs-ilm"
+          "name": "secops-app-logs-ilm"
         }
       }
     },
@@ -17,73 +22,129 @@
       "properties": {
         "service": {
           "properties": {
-            "name": { "type": "keyword", "ignore_above": 256 },
-            "version": { "type": "keyword", "ignore_above": 64 },
-            "environment": { "type": "keyword", "ignore_above": 64 }
+            "name": {
+              "type": "keyword",
+              "ignore_above": 256
+            },
+            "version": {
+              "type": "keyword",
+              "ignore_above": 64
+            },
+            "environment": {
+              "type": "keyword",
+              "ignore_above": 64
+            }
           }
         },
         "host": {
           "properties": {
-            "name": { "type": "keyword", "ignore_above": 1024 }
+            "name": {
+              "type": "keyword",
+              "ignore_above": 1024
+            }
           }
         },
         "user": {
           "properties": {
-            "name": { "type": "keyword", "ignore_above": 1024 },
-            "id": { "type": "keyword", "ignore_above": 1024 },
-            "email": { "type": "keyword", "ignore_above": 1024 }
+            "name": {
+              "type": "keyword",
+              "ignore_above": 1024
+            },
+            "id": {
+              "type": "keyword",
+              "ignore_above": 1024
+            },
+            "email": {
+              "type": "keyword",
+              "ignore_above": 1024
+            }
           }
         },
         "source": {
           "properties": {
-            "ip": { "type": "ip" }
+            "ip": {
+              "type": "ip"
+            }
           }
         },
         "http": {
           "properties": {
             "request": {
               "properties": {
-                "method": { "type": "keyword", "ignore_above": 32 }
+                "method": {
+                  "type": "keyword",
+                  "ignore_above": 32
+                }
               }
             },
             "response": {
               "properties": {
-                "status_code": { "type": "long" }
+                "status_code": {
+                  "type": "long"
+                }
               }
             }
           }
         },
         "url": {
           "properties": {
-            "path": { "type": "keyword", "ignore_above": 2048 }
+            "path": {
+              "type": "keyword",
+              "ignore_above": 2048
+            }
           }
         },
         "error": {
           "properties": {
-            "message": { "type": "match_only_text" }
+            "message": {
+              "type": "match_only_text"
+            }
           }
         },
         "log": {
           "properties": {
-            "level": { "type": "keyword", "ignore_above": 32 }
+            "level": {
+              "type": "keyword",
+              "ignore_above": 32
+            }
           }
         },
-        "soc": {
+        "secops": {
           "properties": {
-            "audit_action": { "type": "keyword", "ignore_above": 256 },
-            "severity": { "type": "keyword", "ignore_above": 32 },
-            "customer_id": { "type": "keyword", "ignore_above": 256 },
-            "actor_type": { "type": "keyword", "ignore_above": 64 },
-            "target": { "type": "keyword", "ignore_above": 1024 },
-            "target_type": { "type": "keyword", "ignore_above": 128 },
-            "details": { "type": "flattened" }
+            "audit_action": {
+              "type": "keyword",
+              "ignore_above": 256
+            },
+            "severity": {
+              "type": "keyword",
+              "ignore_above": 32
+            },
+            "customer_id": {
+              "type": "keyword",
+              "ignore_above": 256
+            },
+            "actor_type": {
+              "type": "keyword",
+              "ignore_above": 64
+            },
+            "target": {
+              "type": "keyword",
+              "ignore_above": 1024
+            },
+            "target_type": {
+              "type": "keyword",
+              "ignore_above": 128
+            },
+            "details": {
+              "type": "flattened"
+            }
           }
         }
       }
     }
   },
   "_meta": {
-    "description": "Application security/audit logs emitted by SOC Monitor services (logs-app.soc_monitor-*).",
+    "description": "Application security/audit logs emitted by SOC Monitor services (logs-app.secops-*).",
     "managed_by": "soc-monitor"
   }
 }

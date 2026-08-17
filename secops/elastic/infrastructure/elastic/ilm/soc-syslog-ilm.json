@@ -1,4 +1,5 @@
 {
+  "_name": "secops-syslog-ilm",
   "policy": {
     "phases": {
       "hot": {

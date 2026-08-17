@@ -59,7 +59,7 @@ class TestRouteRegistration:
     def test_routes_are_registered(self, paths, path):
         assert path in paths
 
-    def test_soc_monitor_routes_are_not_here(self, paths):
+    def test_secops_routes_are_not_here(self, paths):
         """The analyst workbench lives in secops/soc-monitor; its surface must
         not leak into this service."""
         for path in paths:

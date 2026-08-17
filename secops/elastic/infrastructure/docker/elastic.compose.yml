@@ -17,16 +17,16 @@
 # ML rules) work out of the box. The trial lasts 30 days; drop to `basic` to
 # stay free forever, at the cost of indicator match rules.
 
-name: soc-elastic
+name: secops-elastic
 
 services:
   elasticsearch:
     image: docker.elastic.co/elasticsearch/elasticsearch:${ELASTIC_VERSION:-8.15.3}
-    container_name: soc-elasticsearch
+    container_name: secops-elasticsearch
     restart: unless-stopped
     environment:
-      node.name: soc-es01
-      cluster.name: ${ELASTIC_CLUSTER_NAME:-soc-monitor}
+      node.name: secops-es01
+      cluster.name: ${ELASTIC_CLUSTER_NAME:-basyrix-secops}
       discovery.type: single-node
       ELASTIC_PASSWORD: ${ELASTIC_PASSWORD:-changeme-local-dev}
       # Off by default so the stack starts on hosts that cap RLIMIT_MEMLOCK
@@ -72,7 +72,7 @@ services:
 
   elastic-setup:
     image: docker.elastic.co/elasticsearch/elasticsearch:${ELASTIC_VERSION:-8.15.3}
-    container_name: soc-elastic-setup
+    container_name: secops-elastic-setup
     restart: "no"
     # Named volumes mount root-owned, and the Elasticsearch image runs as uid
     # 1000, so the bootstrap needs root to write the token files it mints.
@@ -91,22 +91,22 @@ services:
 
   kibana:
     image: docker.elastic.co/kibana/kibana:${ELASTIC_VERSION:-8.15.3}
-    container_name: soc-kibana
+    container_name: secops-kibana
     restart: unless-stopped
     depends_on:
       elastic-setup:
         condition: service_completed_successfully
     environment:
-      SERVER_NAME: soc-kibana
+      SERVER_NAME: secops-kibana
       SERVER_HOST: "0.0.0.0"
       SERVER_PUBLICBASEURL: http://localhost:${KIBANA_PORT:-5601}
       ELASTICSEARCH_HOSTS: http://elasticsearch:9200
       ELASTICSEARCH_USERNAME: kibana_system
       ELASTICSEARCH_PASSWORD: ${KIBANA_SYSTEM_PASSWORD:-changeme-kibana-dev}
       # Kibana refuses to start without these; they must be >= 32 characters.
-      XPACK_SECURITY_ENCRYPTIONKEY: ${KIBANA_SECURITY_KEY:-soc-monitor-kibana-security-key-0001}
-      XPACK_ENCRYPTEDSAVEDOBJECTS_ENCRYPTIONKEY: ${KIBANA_SAVED_OBJECTS_KEY:-soc-monitor-kibana-savedobj-key-0001}
-      XPACK_REPORTING_ENCRYPTIONKEY: ${KIBANA_REPORTING_KEY:-soc-monitor-kibana-reporting-key-001}
+      XPACK_SECURITY_ENCRYPTIONKEY: ${KIBANA_SECURITY_KEY:-basyrix-secops-kibana-security-key-01}
+      XPACK_ENCRYPTEDSAVEDOBJECTS_ENCRYPTIONKEY: ${KIBANA_SAVED_OBJECTS_KEY:-basyrix-secops-kibana-savedobj-key-01}
+      XPACK_REPORTING_ENCRYPTIONKEY: ${KIBANA_REPORTING_KEY:-basyrix-secops-kibana-reporting-key-01}
       XPACK_FLEET_AGENTS_FLEET_SERVER_HOSTS: '["http://fleet-server:8220"]'
       TELEMETRY_OPTIN: "false"
     volumes:
@@ -125,7 +125,7 @@ services:
 
   fleet-server:
     image: docker.elastic.co/beats/elastic-agent:${ELASTIC_VERSION:-8.15.3}
-    container_name: soc-fleet-server
+    container_name: secops-fleet-server
     restart: unless-stopped
     profiles: ["fleet"]
     user: root
@@ -163,7 +163,7 @@ services:
 
   elastic-agent:
     image: docker.elastic.co/beats/elastic-agent:${ELASTIC_VERSION:-8.15.3}
-    container_name: soc-elastic-agent
+    container_name: secops-elastic-agent
     restart: unless-stopped
     profiles: ["fleet"]
     user: root
@@ -176,7 +176,7 @@ services:
       KIBANA_HOST: http://kibana:5601
       KIBANA_FLEET_USERNAME: elastic
       KIBANA_FLEET_PASSWORD: ${ELASTIC_PASSWORD:-changeme-local-dev}
-      ELASTIC_AGENT_TAGS: soc-monitor,lab
+      ELASTIC_AGENT_TAGS: basyrix-secops,lab
     volumes:
       - elastic_setup_state:/setup:ro
       - /var/run/docker.sock:/var/run/docker.sock:ro

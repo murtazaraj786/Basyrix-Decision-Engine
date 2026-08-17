@@ -2,9 +2,9 @@
 
 Replaces the old MISP import/sync loop. Each cycle:
 
-    1. pull every enabled threat intel feed into `soc-threat-intel`
+    1. pull every enabled threat intel feed into `secops-threat-intel`
     2. delete indicators whose TTL has expired
-    3. optionally pull each configured connector into `soc-alerts`
+    3. optionally pull each configured connector into `secops-alerts`
 
 Failures are recorded and the loop continues - a broken feed or an expired
 Sentinel secret must not stop the rest of the platform from updating.
@@ -37,27 +37,27 @@ def _as_int(raw: str | None, default: int, minimum: int = 1) -> int:
 
 
 def scheduler_enabled() -> bool:
-    return _as_bool(os.getenv("SOC_TI_SCHEDULER_ENABLED"), default=True)
+    return _as_bool(os.getenv("SECOPS_TI_SCHEDULER_ENABLED"), default=True)
 
 
 def scheduler_interval_seconds() -> int:
-    return _as_int(os.getenv("SOC_TI_SCHEDULER_INTERVAL_SECONDS"), default=900, minimum=60)
+    return _as_int(os.getenv("SECOPS_TI_SCHEDULER_INTERVAL_SECONDS"), default=900, minimum=60)
 
 
 def max_per_feed() -> int:
-    return _as_int(os.getenv("SOC_TI_MAX_PER_FEED"), default=5000, minimum=1)
+    return _as_int(os.getenv("SECOPS_TI_MAX_PER_FEED"), default=5000, minimum=1)
 
 
 def indicator_max_age_hours() -> int:
-    return _as_int(os.getenv("SOC_INDICATOR_MAX_AGE_HOURS"), default=168, minimum=1)
+    return _as_int(os.getenv("SECOPS_INDICATOR_MAX_AGE_HOURS"), default=168, minimum=1)
 
 
 def connector_sync_enabled() -> bool:
-    return _as_bool(os.getenv("SOC_CONNECTOR_SCHEDULER_ENABLED"), default=False)
+    return _as_bool(os.getenv("SECOPS_CONNECTOR_SCHEDULER_ENABLED"), default=False)
 
 
 def scheduled_connectors() -> list[str]:
-    raw = os.getenv("SOC_CONNECTOR_SCHEDULE", "sentinel,defender,cloudflare")
+    raw = os.getenv("SECOPS_CONNECTOR_SCHEDULE", "sentinel,defender,cloudflare")
     return [name.strip().lower() for name in raw.split(",") if name.strip()]
 
 
@@ -89,7 +89,7 @@ class ThreatIntelScheduler:
         if self._thread and self._thread.is_alive():
             return True
         self._stop.clear()
-        self._thread = threading.Thread(target=self._run, name="soc-ti-scheduler", daemon=True)
+        self._thread = threading.Thread(target=self._run, name="secops-ti-scheduler", daemon=True)
         self._thread.start()
         return True
 

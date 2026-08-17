@@ -10,9 +10,9 @@ between them.
 
 | Data | Target | Type | Written by | Retention |
 | --- | --- | --- | --- | --- |
-| Threat intel indicators | `soc-threat-intel` | index | Backend TI pipeline | TTL via `soc.expires_at` (default 7 days) |
-| Normalised SIEM/XDR alerts | `soc-alerts` | index | Connectors (Sentinel, Defender, Cloudflare) | Kept until deleted |
-| Platform audit/security log | `logs-app.soc_monitor-default` | data stream | Backend `SecurityLogger` | 90 days (ILM) |
+| Threat intel indicators | `secops-threat-intel` | index | Backend TI pipeline | TTL via `secops.expires_at` (default 7 days) |
+| Normalised SIEM/XDR alerts | `secops-alerts` | index | Connectors (Sentinel, Defender, Cloudflare) | Kept until deleted |
+| Platform audit/security log | `logs-app.secops-default` | data stream | Backend `SecurityLogger` | 90 days (ILM) |
 | App logs via OTLP | `logs-app.otel-default` | data stream | OTel Collector | 90 days (ILM) |
 | Palo Alto PAN-OS syslog | `logs-syslog.panos-default` | data stream | OTel syslog gateway | 30 days (ILM) |
 | FortiGate syslog | `logs-syslog.fortigate-default` | data stream | OTel syslog gateway | 30 days (ILM) |
@@ -22,15 +22,15 @@ between them.
 | Host/endpoint telemetry | `logs-*`, `metrics-*` | data streams | Elastic Agent via Fleet | Integration defaults |
 | Detection alerts | `.alerts-security.alerts-*` | system | Elastic Security detection engine | Elastic default |
 
-Indices vs data streams is a deliberate split. `soc-threat-intel` and
-`soc-alerts` use plain indices with deterministic document ids so a re-pulled
+Indices vs data streams is a deliberate split. `secops-threat-intel` and
+`secops-alerts` use plain indices with deterministic document ids so a re-pulled
 indicator or an updated incident overwrites in place. Everything else is
 append-only telemetry, which is what data streams and ILM rollover are for.
 
 ## 1. Threat intelligence (replaces MISP)
 
 The backend pulls open feeds on a schedule, normalises each entry to ECS
-`threat.indicator.*`, and bulk-writes it into `soc-threat-intel`.
+`threat.indicator.*`, and bulk-writes it into `secops-threat-intel`.
 
 Feeds shipped in the catalogue:
 
@@ -54,7 +54,7 @@ Feeds shipped in the catalogue:
 
 Feeds needing a key stay disabled until the key is present, so a fresh clone
 still gets a useful intel set with no signup. Disable individual feeds with
-`SOC_TI_DISABLED_FEEDS="Tor Exit Nodes,CINS Army List"`.
+`SECOPS_TI_DISABLED_FEEDS="Tor Exit Nodes,CINS Army List"`.
 
 Document shape (abbreviated):
 
@@ -74,7 +74,7 @@ Document shape (abbreviated):
       "last_seen": "2026-08-16T09:00:00Z"
     }
   },
-  "soc": { "threat_level": "high", "feed_source": "PhishTank", "expires_at": "2026-08-23T09:00:00Z" }
+  "secops": { "threat_level": "high", "feed_source": "PhishTank", "expires_at": "2026-08-23T09:00:00Z" }
 }
 ```
 
@@ -84,7 +84,7 @@ matching it against every `logs-*` telemetry source below.
 ## 2. Upstream SIEM and XDR alerts
 
 Connectors pull from platforms that already do detection, normalise to one
-shape, and write to `soc-alerts`:
+shape, and write to `secops-alerts`:
 
 - **Microsoft Sentinel** - incidents via the Azure Management API, plus KQL
   execution against Log Analytics for hunting.
@@ -92,8 +92,8 @@ shape, and write to `soc-alerts`:
   API, with evidence objects unpacked into hosts, users, IPs, hashes and URLs.
 - **Cloudflare** - blocked and challenged WAF events promoted to alerts.
 
-Every alert carries `soc.source_system`, `soc.severity`, `soc.status`,
-`soc.linked_iocs` and the raw upstream payload, so one dashboard and one
+Every alert carries `secops.source_system`, `secops.severity`, `secops.status`,
+`secops.linked_iocs` and the raw upstream payload, so one dashboard and one
 detection rule work across all of them.
 
 ## 3. Application security logging
@@ -107,7 +107,7 @@ relevant:
 - connector runs and query execution
 - configuration changes such as index bootstrap
 
-Events go to stdout as ECS JSON *and* to `logs-app.soc_monitor-default` via a
+Events go to stdout as ECS JSON *and* to `logs-app.secops-default` via a
 background shipper. Shipping is fire-and-forget with a bounded queue: if Elastic
 is down, requests are unaffected and the stdout copy remains the record.
 Anything resembling a credential is redacted before it is written.

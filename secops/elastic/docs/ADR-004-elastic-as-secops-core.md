@@ -30,15 +30,15 @@ responsibility.
 Remove MISP. Use Elastic as the single SecOps core.
 
 1. **Threat intelligence** is pulled from open feeds by the backend, normalised
-   to ECS `threat.indicator.*`, and written straight into `soc-threat-intel`.
+   to ECS `threat.indicator.*`, and written straight into `secops-threat-intel`.
    Feed → Elastic, one hop, no intermediate platform and no API key to rotate.
 2. **Correlation** is done by Elastic Security indicator match rules, which
    match indicators against actual telemetry (`logs-*`) rather than against
    other indicators.
 3. **Everything else security-relevant** lands in the same cluster: connector
-   alerts in `soc-alerts`, firewall syslog in `logs-syslog.*`, Cloudflare in
+   alerts in `secops-alerts`, firewall syslog in `logs-syslog.*`, Cloudflare in
    `logs-cloudflare.*`, the platform's own audit trail in
-   `logs-app.soc_monitor-*`.
+   `logs-app.secops-*`.
 4. **Elastic configuration is code** under `infrastructure/elastic/` - mappings,
    templates, ILM policies, detection rules and dashboards, applied by
    `provision.py`.
@@ -84,9 +84,9 @@ agent deployed at all, which matters for a lab and for a small estate.
 - **Elastic becomes a single point of failure** for intelligence, alerts, and
   audit. Snapshots and retention policy matter more than they did.
 - **Deduplication is our responsibility.** Documents use a deterministic id of
-  `sha256(type|value|feed)` so re-pulls upsert. This is why `soc-threat-intel`
+  `sha256(type|value|feed)` so re-pulls upsert. This is why `secops-threat-intel`
   is a plain index rather than a data stream, and why expiry is a delete-by-query
-  against `soc.expires_at` rather than ILM - ILM operates per index and would
+  against `secops.expires_at` rather than ILM - ILM operates per index and would
   break the dedupe guarantee.
 
 ## Implementation notes

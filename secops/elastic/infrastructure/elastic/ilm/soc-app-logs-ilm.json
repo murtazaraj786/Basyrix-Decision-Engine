@@ -1,4 +1,5 @@
 {
+  "_name": "secops-app-logs-ilm",
   "policy": {
     "phases": {
       "hot": {

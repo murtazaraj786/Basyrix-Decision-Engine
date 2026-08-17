@@ -60,7 +60,7 @@ def connector_status(name: str) -> ConnectorStatus:
 
 @router.post("/connectors/{name}/sync", response_model=ConnectorSyncResult)
 def connector_sync(name: str, lookback_hours: int = 24, limit: int = 200) -> ConnectorSyncResult:
-    """Pull alerts from an upstream platform into the shared soc-alerts index."""
+    """Pull alerts from an upstream platform into the shared secops-alerts index."""
     try:
         connector = get_connector(name)
     except ConnectorError as exc:
@@ -212,13 +212,13 @@ def list_alerts(
 
     filters: list[dict] = []
     if source_system:
-        filters.append({"term": {"soc.source_system": source_system.lower()}})
+        filters.append({"term": {"secops.source_system": source_system.lower()}})
     if severity:
-        filters.append({"term": {"soc.severity": severity.lower()}})
+        filters.append({"term": {"secops.severity": severity.lower()}})
     if status:
-        filters.append({"term": {"soc.status": status.lower()}})
+        filters.append({"term": {"secops.status": status.lower()}})
     if customer_id:
-        filters.append({"term": {"soc.customer_id": customer_id}})
+        filters.append({"term": {"secops.customer_id": customer_id}})
 
     body = {
         "size": min(limit, 1000),
@@ -233,22 +233,22 @@ def list_alerts(
 
     records: list[AlertRecord] = []
     for hit in hits:
-        soc = hit.get("soc", {}) or {}
+        secops = hit.get("secops", {}) or {}
         records.append(
             AlertRecord(
-                alert_id=str(soc.get("alert_id") or hit.get("_id") or "unknown"),
-                source_system=str(soc.get("source_system") or "unknown"),
-                title=str(soc.get("title") or "Untitled alert"),
-                severity=str(soc.get("severity") or "medium"),
-                status=str(soc.get("status") or "new"),
-                customer_id=soc.get("customer_id"),
-                description=soc.get("description"),
-                created_at=soc.get("created_at"),
-                updated_at=soc.get("updated_at"),
-                assigned_to=soc.get("assigned_to"),
-                source_url=soc.get("source_url"),
+                alert_id=str(secops.get("alert_id") or hit.get("_id") or "unknown"),
+                source_system=str(secops.get("source_system") or "unknown"),
+                title=str(secops.get("title") or "Untitled alert"),
+                severity=str(secops.get("severity") or "medium"),
+                status=str(secops.get("status") or "new"),
+                customer_id=secops.get("customer_id"),
+                description=secops.get("description"),
+                created_at=secops.get("created_at"),
+                updated_at=secops.get("updated_at"),
+                assigned_to=secops.get("assigned_to"),
+                source_url=secops.get("source_url"),
                 rule_name=(hit.get("rule") or {}).get("name"),
-                linked_iocs=list(soc.get("linked_iocs") or []),
+                linked_iocs=list(secops.get("linked_iocs") or []),
             )
         )
     return records

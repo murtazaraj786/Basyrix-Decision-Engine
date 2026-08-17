@@ -147,13 +147,13 @@ class TestBulkOperations:
         client = RecordingClient(
             {"aggregations": {"grouped": {"buckets": [{"key": "OpenPhish", "doc_count": 42}]}}}
         )
-        assert client.terms_aggregation(THREAT_INTEL_INDEX, "soc.feed_source") == {"OpenPhish": 42}
+        assert client.terms_aggregation(THREAT_INTEL_INDEX, "secops.feed_source") == {"OpenPhish": 42}
 
     def test_search_hits_include_document_id(self):
-        client = RecordingClient({"hits": {"hits": [{"_id": "abc", "_source": {"soc": {"threat_level": "high"}}}]}})
+        client = RecordingClient({"hits": {"hits": [{"_id": "abc", "_source": {"secops": {"threat_level": "high"}}}]}})
         hits = client.search_hits(THREAT_INTEL_INDEX, {})
         assert hits[0]["_id"] == "abc"
-        assert hits[0]["soc"]["threat_level"] == "high"
+        assert hits[0]["secops"]["threat_level"] == "high"
 
     def test_ensure_index_swallows_race_on_already_exists(self, monkeypatch):
         client = RecordingClient()
@@ -163,7 +163,7 @@ class TestBulkOperations:
             raise ElasticError("resource_already_exists_exception")
 
         monkeypatch.setattr(client, "_request", raise_exists)
-        assert client.ensure_index("soc-alerts") is False
+        assert client.ensure_index("secops-alerts") is False
 
     def test_ensure_index_propagates_other_errors(self, monkeypatch):
         client = RecordingClient()
@@ -174,7 +174,7 @@ class TestBulkOperations:
 
         monkeypatch.setattr(client, "_request", raise_other)
         with pytest.raises(ElasticError, match="cluster_block_exception"):
-            client.ensure_index("soc-alerts")
+            client.ensure_index("secops-alerts")
 
 
 class TestIndicatorProjection:
@@ -191,7 +191,7 @@ class TestIndicatorProjection:
                     "last_seen": "2026-08-16T09:30:00Z",
                 }
             },
-            "soc": {
+            "secops": {
                 "indicator_id": "abc123",
                 "indicator_value": "https://phish.example/login",
                 "threat_level": "high",
@@ -212,12 +212,12 @@ class TestIndicatorProjection:
 
     def test_value_falls_back_to_ecs_fields(self):
         view = indicator_view_from_document(
-            {"threat": {"indicator": {"type": "ipv4-addr", "ip": "203.0.113.5"}}, "soc": {}}
+            {"threat": {"indicator": {"type": "ipv4-addr", "ip": "203.0.113.5"}}, "secops": {}}
         )
         assert view["value"] == "203.0.113.5"
 
     def test_confidence_defaults_when_missing(self):
-        view = indicator_view_from_document({"threat": {"indicator": {"type": "file"}}, "soc": {}})
+        view = indicator_view_from_document({"threat": {"indicator": {"type": "file"}}, "secops": {}})
         assert view["confidence"] == 0.6
 
 
@@ -231,8 +231,8 @@ class TestSecurityLog:
         assert len(redact("x" * 5000)) == 2000
 
     def test_log_builds_ecs_event(self, monkeypatch):
-        monkeypatch.setenv("SOC_SECURITY_LOG_TO_ELASTIC", "false")
-        monkeypatch.setenv("SOC_SECURITY_LOG_TO_STDOUT", "false")
+        monkeypatch.setenv("SECOPS_SECURITY_LOG_TO_ELASTIC", "false")
+        monkeypatch.setenv("SECOPS_SECURITY_LOG_TO_STDOUT", "false")
 
         logger = SecurityLogger()
         event = logger.log(
@@ -252,8 +252,8 @@ class TestSecurityLog:
         assert event["service"]["name"] == "basyrix-secops-elastic"
 
     def test_details_are_redacted_by_field_name(self, monkeypatch):
-        monkeypatch.setenv("SOC_SECURITY_LOG_TO_ELASTIC", "false")
-        monkeypatch.setenv("SOC_SECURITY_LOG_TO_STDOUT", "false")
+        monkeypatch.setenv("SECOPS_SECURITY_LOG_TO_ELASTIC", "false")
+        monkeypatch.setenv("SECOPS_SECURITY_LOG_TO_STDOUT", "false")
 
         # The value here deliberately looks like ordinary text, so this only
         # passes if redaction keys off the field NAME. An earlier version
@@ -262,20 +262,20 @@ class TestSecurityLog:
             "test.event",
             extra={"api_key": "AKIAIOSFODNN7EXAMPLE", "client_secret": "abc123", "count": 3},
         )
-        assert event["soc"]["details"]["api_key"] == "[redacted]"
-        assert event["soc"]["details"]["client_secret"] == "[redacted]"
-        assert event["soc"]["details"]["count"] == "3"
+        assert event["secops"]["details"]["api_key"] == "[redacted]"
+        assert event["secops"]["details"]["client_secret"] == "[redacted]"
+        assert event["secops"]["details"]["count"] == "3"
 
     def test_details_are_redacted_by_value_content(self, monkeypatch):
-        monkeypatch.setenv("SOC_SECURITY_LOG_TO_ELASTIC", "false")
-        monkeypatch.setenv("SOC_SECURITY_LOG_TO_STDOUT", "false")
+        monkeypatch.setenv("SECOPS_SECURITY_LOG_TO_ELASTIC", "false")
+        monkeypatch.setenv("SECOPS_SECURITY_LOG_TO_STDOUT", "false")
 
         event = SecurityLogger().log("test.event", extra={"detail": "Authorization header rejected"})
-        assert event["soc"]["details"]["detail"] == "[redacted]"
+        assert event["secops"]["details"]["detail"] == "[redacted]"
 
     def test_queue_drops_rather_than_blocking_when_full(self, monkeypatch):
-        monkeypatch.setenv("SOC_SECURITY_LOG_TO_ELASTIC", "true")
-        monkeypatch.setenv("SOC_SECURITY_LOG_TO_STDOUT", "false")
+        monkeypatch.setenv("SECOPS_SECURITY_LOG_TO_ELASTIC", "true")
+        monkeypatch.setenv("SECOPS_SECURITY_LOG_TO_STDOUT", "false")
 
         logger = SecurityLogger()
         # Fill the queue without starting the worker that would drain it.
@@ -288,8 +288,8 @@ class TestSecurityLog:
         assert stats["dropped"] == 3
 
     def test_high_severity_failure_logs_at_error_level(self, monkeypatch):
-        monkeypatch.setenv("SOC_SECURITY_LOG_TO_ELASTIC", "false")
-        monkeypatch.setenv("SOC_SECURITY_LOG_TO_STDOUT", "false")
+        monkeypatch.setenv("SECOPS_SECURITY_LOG_TO_ELASTIC", "false")
+        monkeypatch.setenv("SECOPS_SECURITY_LOG_TO_STDOUT", "false")
 
         event = SecurityLogger().log("connector.sync", outcome="failure", severity="critical")
         assert event["log"]["level"] == "error"

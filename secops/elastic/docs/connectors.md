@@ -19,7 +19,7 @@ class BaseConnector(ABC):
 ```
 
 `sync_to_elastic()` is inherited: it fetches, converts each `NormalisedAlert`
-to an ECS document, and upserts into `soc-alerts` with a deterministic
+to an ECS document, and upserts into `secops-alerts` with a deterministic
 `_id` of `sha256(source_system|alert_id)`. Incident updates land on the same
 document rather than duplicating.
 
@@ -32,10 +32,10 @@ already works.
 - **Severity** collapses to `informational | low | medium | high | critical`.
 - **Status** collapses to `new | active | resolved | closed | false_positive`.
 - **Observables** (IPs, hashes, URLs, domains) are collected into
-  `soc.linked_iocs` regardless of which upstream field carried them, so
+  `secops.linked_iocs` regardless of which upstream field carried them, so
   indicator match rules work uniformly.
-- **`soc.customer_id`** is set on every record for multi-tenant separation.
-- **Raw payload** is preserved in `soc.raw` for analyst drill-down.
+- **`secops.customer_id`** is set on every record for multi-tenant separation.
+- **Raw payload** is preserved in `secops.raw` for analyst drill-down.
 
 ## Implemented
 
@@ -96,15 +96,15 @@ curl -X POST "http://localhost:8000/connectors/cloudflare/sync-logs"   # full lo
 | --- | --- |
 | `GET /connectors` | Every connector with configuration and health state |
 | `GET /connectors/{name}/status` | One connector's health |
-| `POST /connectors/{name}/sync` | Pull alerts into `soc-alerts` now |
+| `POST /connectors/{name}/sync` | Pull alerts into `secops-alerts` now |
 | `GET /alerts` | Read normalised alerts back, filterable by source/severity/status |
 
 Scheduled pulls are off by default. Enable with:
 
 ```bash
-SOC_CONNECTOR_SCHEDULER_ENABLED=true
-SOC_CONNECTOR_SCHEDULE=sentinel,defender,cloudflare
-SOC_CONNECTOR_LOOKBACK_HOURS=24
+SECOPS_CONNECTOR_SCHEDULER_ENABLED=true
+SECOPS_CONNECTOR_SCHEDULE=sentinel,defender,cloudflare
+SECOPS_CONNECTOR_LOOKBACK_HOURS=24
 ```
 
 ## Roadmap
@@ -134,7 +134,7 @@ Ordered by how often they turn up in MSSP estates.
 
 - **Watermarking.** Connectors currently use a lookback window. Platforms with
   strict rate limits need a persisted watermark instead - store it in
-  `soc-alerts` metadata or the SQL store rather than in memory, so a restart
+  `secops-alerts` metadata or the SQL store rather than in memory, so a restart
   does not re-pull a day of incidents.
 - **Write-back.** Everything today is read-only. Acknowledge, assign and close
   actions should route through Hyper-Automation (`services/automations-api`)

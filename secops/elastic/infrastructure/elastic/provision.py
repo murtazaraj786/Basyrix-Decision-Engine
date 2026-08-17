@@ -47,7 +47,7 @@ ELASTIC_USERNAME = os.getenv("ELASTIC_USERNAME", "elastic")
 ELASTIC_PASSWORD = os.getenv("ELASTIC_PASSWORD", "changeme-local-dev")
 VERIFY_TLS = os.getenv("ELASTIC_VERIFY_TLS", "true").strip().lower() in {"1", "true", "yes", "on"}
 
-MANAGED_INDICES = ("soc-threat-intel", "soc-alerts")
+MANAGED_INDICES = ("secops-threat-intel", "secops-alerts")
 
 
 class ProvisionError(RuntimeError):
@@ -128,12 +128,23 @@ def wait_for(url: str, label: str, attempts: int = 60, delay: float = 5.0, heade
 
 
 def load_json_files(directory: Path) -> list[tuple[str, dict]]:
+    """Load managed objects, taking the name from `_name` rather than the file.
+
+    Filenames are deliberately left alone - other tooling references them - so
+    the object name is carried inside the document. Without this, a template
+    file called `soc-alerts.json` would be registered as `soc-alerts` while its
+    `composed_of` pointed at `secops-*` component templates, and creation would
+    fail on a missing component template.
+    """
     if not directory.is_dir():
         return []
     results = []
     for path in sorted(directory.glob("*.json")):
         with path.open("r", encoding="utf-8") as handle:
-            results.append((path.stem, json.load(handle)))
+            payload = json.load(handle)
+        # `_name` is metadata for this script; Elasticsearch must not see it.
+        name = payload.pop("_name", path.stem)
+        results.append((name, payload))
     return results
 
 
@@ -205,11 +216,11 @@ def configure_security_solution_settings() -> None:
                 "logs-*",
                 "packetbeat-*",
                 "winlogbeat-*",
-                "soc-alerts*",
+                "secops-alerts*",
             ],
             "securitySolution:defaultThreatIndex": [
                 "logs-ti_*",
-                "soc-threat-intel*",
+                "secops-threat-intel*",
             ],
         }
     }
@@ -218,7 +229,7 @@ def configure_security_solution_settings() -> None:
         "POST",
         f"{KIBANA_URL}/api/kibana/settings",
         payload,
-        {"kbn-xsrf": "soc-monitor"},
+        {"kbn-xsrf": "basyrix-secops"},
     )
     if ok(status):
         print("  ok  default index and threat index configured")
@@ -228,7 +239,7 @@ def configure_security_solution_settings() -> None:
 
 
 def import_saved_objects() -> None:
-    path = BASE_DIR / "kibana" / "soc-saved-objects.ndjson"
+    path = BASE_DIR / "kibana" / "secops-saved-objects.ndjson"
     if not path.is_file():
         return
 
@@ -238,7 +249,7 @@ def import_saved_objects() -> None:
         "POST",
         f"{KIBANA_URL}/api/saved_objects/_import?overwrite=true",
         body=body,
-        headers={"Content-Type": content_type, "kbn-xsrf": "soc-monitor"},
+        headers={"Content-Type": content_type, "kbn-xsrf": "basyrix-secops"},
     )
 
     if not ok(status):
@@ -258,7 +269,7 @@ def import_saved_objects() -> None:
 
 
 def initialise_detection_engine() -> None:
-    status, text = request_json("POST", f"{KIBANA_URL}/api/detection_engine/index", None, {"kbn-xsrf": "soc-monitor"})
+    status, text = request_json("POST", f"{KIBANA_URL}/api/detection_engine/index", None, {"kbn-xsrf": "basyrix-secops"})
     if ok(status):
         print("  ok  detection engine signals index ready")
     elif status == 409:
@@ -268,7 +279,7 @@ def initialise_detection_engine() -> None:
 
 
 def import_detection_rules() -> None:
-    path = BASE_DIR / "detection-rules" / "soc-detection-rules.ndjson"
+    path = BASE_DIR / "detection-rules" / "secops-detection-rules.ndjson"
     if not path.is_file():
         return
 
@@ -280,7 +291,7 @@ def import_detection_rules() -> None:
         "POST",
         f"{KIBANA_URL}/api/detection_engine/rules/_import?overwrite=true",
         body=body,
-        headers={"Content-Type": content_type, "kbn-xsrf": "soc-monitor"},
+        headers={"Content-Type": content_type, "kbn-xsrf": "basyrix-secops"},
     )
 
     if not ok(status):
@@ -320,7 +331,7 @@ def main() -> int:
         create_managed_indices()
 
         if not args.skip_kibana:
-            wait_for(f"{KIBANA_URL}/api/status", "Kibana", headers={"kbn-xsrf": "soc-monitor"})
+            wait_for(f"{KIBANA_URL}/api/status", "Kibana", headers={"kbn-xsrf": "basyrix-secops"})
             configure_security_solution_settings()
             import_saved_objects()
             if not args.skip_rules:

@@ -5,7 +5,7 @@ A connector's job is narrow on purpose:
     1. authenticate to the upstream platform
     2. pull alerts/incidents/events since a watermark
     3. normalise them into `NormalisedAlert`
-    4. hand them to Elastic as ECS documents in the `soc-alerts` index
+    4. hand them to Elastic as ECS documents in the `secops-alerts` index
 
 Correlation, enrichment, and analyst workflow stay in the platform, so adding a
 new SIEM means implementing `fetch_alerts` and nothing else.
@@ -189,7 +189,7 @@ class NormalisedAlert:
                 "category": ["intrusion_detection"],
                 "type": ["info"],
                 "dataset": f"soc_alerts.{self.source_system}",
-                "module": "soc_monitor",
+                "module": "secops",
                 "provider": self.source_system,
                 "id": self.alert_id,
                 "severity": SEVERITY_ORDER.index(severity) if severity in SEVERITY_ORDER else 2,
@@ -198,7 +198,7 @@ class NormalisedAlert:
                 "ingested": now,
                 "url": self.source_url,
             },
-            "soc": {
+            "secops": {
                 "alert_id": self.alert_id,
                 "source_system": self.source_system,
                 "connector": self.source_system,
@@ -225,7 +225,7 @@ class NormalisedAlert:
         }
 
         if self.description:
-            document["soc"]["description"] = self.description
+            document["secops"]["description"] = self.description
             document["message"] = self.description
         if self.rule_name or self.rule_id:
             document["rule"] = {"id": self.rule_id, "name": self.rule_name, "ruleset": self.source_system}
@@ -254,7 +254,7 @@ class NormalisedAlert:
             }
 
         if self.entities:
-            document["soc"]["entities"] = {"items": self.entities}
+            document["secops"]["entities"] = {"items": self.entities}
 
         # Every observable is kept in one place so indicator match rules and
         # analyst pivots do not have to know which upstream field it came from.
@@ -266,13 +266,13 @@ class NormalisedAlert:
             *self.domains,
         ]
         if linked:
-            document["soc"]["linked_iocs"] = sorted(set(linked))
+            document["secops"]["linked_iocs"] = sorted(set(linked))
 
         if include_raw and self.raw:
-            document["soc"]["raw"] = self.raw
+            document["secops"]["raw"] = self.raw
 
         # Drop empty values so the index does not fill with nulls.
-        document["soc"] = {key: value for key, value in document["soc"].items() if value not in (None, [], {})}
+        document["secops"] = {key: value for key, value in document["secops"].items() if value not in (None, [], {})}
         document["event"] = {key: value for key, value in document["event"].items() if value not in (None, [], {})}
         return document
 
@@ -299,7 +299,7 @@ class BaseConnector(ABC):
     # ------------------------------------------------------------------
 
     def default_since(self, lookback_hours: int | None = None) -> datetime:
-        hours = lookback_hours if lookback_hours is not None else int(os.getenv("SOC_CONNECTOR_LOOKBACK_HOURS", "24"))
+        hours = lookback_hours if lookback_hours is not None else int(os.getenv("SECOPS_CONNECTOR_LOOKBACK_HOURS", "24"))
         return datetime.now(timezone.utc) - timedelta(hours=max(hours, 1))
 
     def sync_to_elastic(
@@ -310,7 +310,7 @@ class BaseConnector(ABC):
         batch_size: int = 250,
         include_raw: bool = True,
     ) -> dict[str, Any]:
-        """Fetch alerts and upsert them into the shared `soc-alerts` index."""
+        """Fetch alerts and upsert them into the shared `secops-alerts` index."""
         if not self.is_configured():
             raise ConnectorError(f"{self.name} connector is not configured")
 
