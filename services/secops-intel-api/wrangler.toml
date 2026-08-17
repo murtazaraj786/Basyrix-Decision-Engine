@@ -20,9 +20,19 @@ dataset = "secops_audit"
 
 [triggers]
 crons = [
-  "*/15 * * * *",  # threat intel feed sync + indicator expiry
+  "0 * * * *",     # threat intel feed sync + indicator expiry (hourly)
   "*/30 * * * *",  # connector pulls (Sentinel, Defender)
 ]
+
+# Why hourly and not every 15 minutes: D1 bills per row WRITTEN, and an upsert
+# counts as a write whether or not the row changed - plus an extra written row
+# per index the write touches. Re-upserting ~34k indicators every 15 minutes is
+# roughly 98M rows/month against a 50M included allowance, about $48/month for
+# data that barely moved. Hourly lands inside the included allowance, and none
+# of these feeds publish faster than that anyway.
+#
+# If you do need tighter freshness, raise the frequency for the fast-moving
+# feeds only (URLhaus, ThreatFox) rather than the whole catalogue.
 
 [vars]
 SECOPS_TI_MAX_PER_FEED = "2000"

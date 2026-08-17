@@ -316,6 +316,19 @@ export const FEEDS: FeedDefinition[] = [
     tags: ["phishing"],
   },
   {
+    // Keyless fallback. Only used when PHISHTANK_APP_KEY is absent - the
+    // anonymous endpoint is heavily rate limited, so the keyed feed above
+    // supersedes it when a key exists.
+    name: "PhishTank Anonymous",
+    url: "http://data.phishtank.com/data/online-valid.csv",
+    indicatorType: "url",
+    parse: parsePhishTankCsv,
+    threatLevel: "high",
+    confidence: "High",
+    reference: "https://phishtank.org/",
+    tags: ["phishing"],
+  },
+  {
     name: "OpenPhish",
     url: "https://openphish.com/feed.txt",
     indicatorType: "url",
@@ -496,8 +509,11 @@ export function enabledFeeds(secrets: Record<string, string | undefined>, disabl
       .map((n) => n.trim().toLowerCase())
       .filter(Boolean),
   );
+  const phishtankKeyed = Boolean(secrets.PHISHTANK_APP_KEY);
   return FEEDS.filter((feed) => {
     if (skip.has(feed.name.toLowerCase())) return false;
+    // The anonymous PhishTank endpoint is a fallback, not an addition.
+    if (feed.name === "PhishTank Anonymous" && phishtankKeyed) return false;
     if (feed.authEnvVar && !secrets[feed.authEnvVar]) return false;
     return true;
   });

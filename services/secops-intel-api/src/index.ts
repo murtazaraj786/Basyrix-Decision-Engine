@@ -333,7 +333,7 @@ export default {
   fetch: app.fetch,
 
   async scheduled(event: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
-    // */30 drives connectors; everything else is the threat intel cycle.
+    // */30 drives connectors; the hourly cron drives the threat intel cycle.
     const isConnectorRun = event.cron.startsWith("*/30");
     ctx.waitUntil(
       (async () => {
