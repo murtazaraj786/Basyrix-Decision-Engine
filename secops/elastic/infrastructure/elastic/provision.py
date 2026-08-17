@@ -239,11 +239,11 @@ def configure_security_solution_settings() -> None:
 
 
 def import_saved_objects() -> None:
-    path = BASE_DIR / "kibana" / "secops-saved-objects.ndjson"
-    if not path.is_file():
-        return
-
+    path = BASE_DIR / "kibana" / "soc-saved-objects.ndjson"
     print("\n== Kibana saved objects ==")
+    if not path.is_file():
+        print(f"  FAIL saved object file missing: {path}")
+        return
     body, content_type = multipart_body(path.name, path.read_bytes())
     status, text = request(
         "POST",
@@ -279,11 +279,11 @@ def initialise_detection_engine() -> None:
 
 
 def import_detection_rules() -> None:
-    path = BASE_DIR / "detection-rules" / "secops-detection-rules.ndjson"
-    if not path.is_file():
-        return
-
+    path = BASE_DIR / "detection-rules" / "soc-detection-rules.ndjson"
     print("\n== Detection rules ==")
+    if not path.is_file():
+        print(f"  FAIL detection rule file missing: {path}")
+        return
     initialise_detection_engine()
 
     body, content_type = multipart_body(path.name, path.read_bytes())
