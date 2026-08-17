@@ -1,0 +1,105 @@
+# secops-intel-api
+
+The Basyrix SecOps data plane, native to Cloudflare. Threat intelligence feed
+ingestion, SIEM/XDR connector pulls, and an audit trail — all as a Worker on
+cron triggers. No container, no long-lived process.
+
+## What runs where
+
+| Concern | Cloudflare primitive |
+| --- | --- |
+| Feed fetching, parsing, ECS normalisation | Worker |
+| Scheduling (feeds every 15m, connectors every 30m) | Cron Triggers |
+| Indicators and connector alerts | D1 |
+| Audit trail (SQL-queryable) | Workers Analytics Engine |
+| Elasticsearch mirror | **Optional** — external cluster over HTTP |
+
+D1 is authoritative. Elastic is a second sink for estates that already run a
+cluster and want the Security app's detection engine on top; leave
+`ELASTIC_URL` unset to run entirely on Cloudflare primitives.
+
+> **Elasticsearch itself cannot run on Cloudflare.** It is a stateful JVM
+> cluster. "ELK on serverless" in practice means either shipping *to* Elastic
+> from Workers or replacing it with platform primitives — this service does
+> both, depending on configuration.
+
+## Setup
+
+```bash
+npm install
+npx wrangler d1 create secops-intel        # put the id in wrangler.toml
+npm run db:apply                           # apply schema.sql
+npx wrangler secret put SECOPS_INGEST_API_KEY
+npx wrangler deploy
+```
+
+Optional secrets: `PHISHTANK_APP_KEY`, `ABUSECH_AUTH_KEY` (ThreatFox +
+MalwareBazaar), `ELASTIC_API_KEY`, and the Azure set for connectors
+(`AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`,
+`AZURE_SUBSCRIPTION_ID`, `SENTINEL_RESOURCE_GROUP`, `SENTINEL_WORKSPACE_NAME`).
+
+Feeds behind a free API key stay disabled until the key exists, so a fresh
+deploy still gets a useful intel set from the 13 keyless sources.
+
+## API
+
+Everything except `/health` requires `x-api-key: $SECOPS_INGEST_API_KEY`. With
+the secret unset the service **refuses all requests** rather than failing open —
+it holds connector credentials.
+
+| Route | Purpose |
+| --- | --- |
+| `GET /health` | Liveness, unauthenticated |
+| `GET /feeds` | Catalogue with live/disabled state |
+| `POST /sync/threat-intel` | Pull every enabled feed now |
+| `POST /sync/connectors` | Pull Sentinel and Defender now |
+| `POST /expire` | Delete indicators past their TTL |
+| `GET /indicators` | Query indicators (`type`, `feed_source`, `limit`) |
+| `GET /indicators/source-counts` | Indicator volume per feed |
+| `GET /alerts` | Query connector alerts (`severity`, `limit`) |
+
+## Design notes
+
+- **Deterministic ids.** `sha256(type|value|feed)` for indicators,
+  `sha256(source|alert_id)` for alerts, so a feed pulled every 15 minutes and an
+  incident whose status changes both upsert rather than duplicate.
+- **Feed concurrency is capped at 4.** Workers limit outbound subrequests per
+  invocation; pulling 17 feeds unbounded would exhaust the budget.
+- **Type mismatches are rejected.** A feed that changes format fails closed
+  instead of quietly poisoning the store.
+- **Audit events are constructed field by field**, never from raw request data,
+  so credentials cannot leak into Analytics Engine by accident.
+
+## Querying the audit trail
+
+```sql
+SELECT blob1 AS action, blob2 AS outcome, sum(double2) AS records, count() AS runs
+FROM secops_audit
+WHERE timestamp > NOW() - INTERVAL '1' DAY
+GROUP BY action, outcome
+```
+
+Via `https://api.cloudflare.com/client/v4/accounts/{account_id}/analytics_engine/sql`.
+
+## Relationship to `secops/elastic/`
+
+`secops/elastic/` is the **self-hosted** path: a Python service plus a Docker
+Compose Elasticsearch/Kibana stack, an OpenTelemetry syslog gateway, and
+Elastic Security detection rules and dashboards as code. Use it when you want a
+full Elastic SIEM you operate yourself.
+
+This service is the **serverless** path. Same feeds, same ECS shape, same
+connector model, no infrastructure.
+
+The one capability that cannot move here is the **syslog gateway**: firewalls
+send raw UDP/TCP, and Cloudflare routes all Worker traffic over HTTP, so
+syslog ingestion stays with the self-hosted collector.
+
+## Verified
+
+33 tests (`npm test`) cover every feed parser, ECS normalisation, deterministic
+ids, type rejection, and connector normalisation. `npx tsc --noEmit` is clean and
+`wrangler deploy --dry-run` bundles at ~30 KiB gzipped.
+
+Not yet exercised against live Cloudflare: D1 writes, Analytics Engine writes,
+and cron firing have not been run against a real account from this environment.

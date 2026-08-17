@@ -126,54 +126,24 @@ docker compose -f infrastructure/docker/otel.compose.yml up -d
 Setup and the Azure DCR configuration:
 [infrastructure/otel/README.md](infrastructure/otel/README.md).
 
-## Deploying to Cloudflare
+## Cloudflare (serverless) alternative
 
-The Python service runs on [Cloudflare Containers](https://developers.cloudflare.com/containers/),
-fronted by a Worker in [`cf/`](cf/). `wrangler deploy` from that directory
-builds `backend/Dockerfile` and ships it.
+This directory is the **self-hosted** path: a Python service, a Docker Compose
+Elasticsearch/Kibana stack, and an OpenTelemetry syslog gateway that you run.
 
-```bash
-cd secops/elastic/cf
-npm install
-npx wrangler secret put ELASTIC_API_KEY
-npx wrangler secret put SECOPS_INGEST_API_KEY
-npx wrangler deploy
-```
+For the serverless path, `services/secops-intel-api/` runs the same feeds, the
+same ECS shape and the same connector model natively on Workers — D1 for
+indicators and alerts, Analytics Engine for the audit trail, Cron Triggers for
+scheduling, and an optional Elastic mirror. No containers.
 
-Before the first deploy, set `ELASTIC_URL` in `wrangler.toml` — it ships with a
-`REPLACE-ME` placeholder deliberately, so a deploy against an unconfigured
-cluster fails loudly instead of silently indexing nowhere.
+Two things cannot move there, and they are the reason this directory still
+exists:
 
-**What does and does not fit on Cloudflare:**
-
-| Component | On Cloudflare? | Why |
-| --- | --- | --- |
-| SecOps Elastic API (this service) | **Yes** — Containers | HTTP-only, fits `standard-1` (1/2 vCPU, 4 GiB) |
-| Scheduled feed and connector pulls | **Yes** — Worker Cron Triggers | Container instances sleep; cron wakes them |
-| Elasticsearch + Kibana | **No** | Stateful and always-on. Container disk is ephemeral and instances sleep, so cluster data would not survive. Use Elastic Cloud or a VM and point `ELASTIC_URL` at it |
-| OTel syslog gateway | **No** | Firewalls send raw UDP/TCP syslog. Cloudflare routes all container traffic through a Worker, so [non-HTTP TCP/UDP cannot reach a container](https://developers.cloudflare.com/containers/platform-details/architecture/). Run the collector next to the firewalls and have it write to Elastic directly |
-
-Two deployment details that follow from containers sleeping:
-
-- The in-process threat intel scheduler is **disabled** (`SECOPS_TI_SCHEDULER_ENABLED=false`).
-  The Worker's cron triggers call `/integrations/threat-intel/sync` every 15
-  minutes and the connector syncs every 30 instead.
-- The audit-log shipper flushes every **1 second** rather than 5, so a container
-  going to sleep is not holding unshipped security events in memory.
-
-The container has no authentication of its own. The Worker requires
-`x-api-key: $SECOPS_INGEST_API_KEY` on every route except `/health`, and
-**refuses all requests if that secret is unset** rather than failing open.
-
-> Not yet built in CI. `.github/workflows/deploy-workers.yml` does not include
-> `secops/elastic/cf/**`, deliberately: adding it would auto-deploy on merge to
-> `main` before the secrets and `ELASTIC_URL` are set. Add the path once the
-> Worker has been deployed by hand at least once.
->
-> The image build has **not** been verified — the sandbox this was developed in
-> blocks PyPI during `docker build`. The Dockerfile passes `docker buildx build
-> --check` with no warnings, but the first real `wrangler deploy` is the first
-> genuine test of the build.
+- **Elasticsearch and Kibana.** A stateful JVM cluster is not a Workers
+  workload. Run it here, or use Elastic Cloud.
+- **The syslog gateway.** Firewalls send raw UDP/TCP syslog, and Cloudflare
+  routes all Worker traffic over HTTP, so the collector belongs next to the
+  firewalls.
 
 ## Verified state
 

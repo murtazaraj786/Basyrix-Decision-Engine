@@ -1,0 +1,44 @@
+name = "secops-intel-api"
+main = "src/index.ts"
+compatibility_date = "2025-04-01"
+compatibility_flags = ["nodejs_compat"]
+
+# The SecOps data plane, native to Workers. Threat intel feeds, connector
+# pulls and the audit trail all run here on cron triggers - no container, no
+# long-lived process.
+
+[[d1_databases]]
+binding = "SECOPS_DB"
+database_name = "secops-intel"
+database_id = "REPLACE-WITH-D1-ID"
+
+# Audit trail. High-cardinality, append-only, queryable over the SQL API -
+# which is what Analytics Engine is for. D1 holds the state; this holds events.
+[[analytics_engine_datasets]]
+binding = "AUDIT"
+dataset = "secops_audit"
+
+[triggers]
+crons = [
+  "*/15 * * * *",  # threat intel feed sync + indicator expiry
+  "*/30 * * * *",  # connector pulls (Sentinel, Defender)
+]
+
+[vars]
+SECOPS_TI_MAX_PER_FEED = "2000"
+SECOPS_INDICATOR_MAX_AGE_HOURS = "168"
+SECOPS_CONNECTOR_LOOKBACK_HOURS = "24"
+SECOPS_TI_DISABLED_FEEDS = ""
+
+# Elasticsearch is OPTIONAL - a second sink for estates running Elastic
+# Security. D1 is authoritative for this API. Leave unset to run fully on
+# Cloudflare primitives.
+# ELASTIC_URL = "https://your-deployment.es.region.cloud.es.io:9243"
+
+# Secrets (`wrangler secret put <NAME>`):
+#   SECOPS_INGEST_API_KEY  — required; the service refuses all requests without it
+#   ELASTIC_API_KEY        — only if mirroring to Elastic
+#   PHISHTANK_APP_KEY      — optional, enables the keyed PhishTank endpoint
+#   ABUSECH_AUTH_KEY       — optional, enables ThreatFox and MalwareBazaar
+#   AZURE_TENANT_ID, AZURE_CLIENT_ID, AZURE_CLIENT_SECRET
+#   AZURE_SUBSCRIPTION_ID, SENTINEL_RESOURCE_GROUP, SENTINEL_WORKSPACE_NAME

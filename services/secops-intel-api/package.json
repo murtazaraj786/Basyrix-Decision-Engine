@@ -1,0 +1,22 @@
+{
+  "name": "basyrix-secops-intel-api",
+  "private": true,
+  "version": "0.1.0",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "typecheck": "tsc --noEmit",
+    "db:apply": "wrangler d1 execute secops-intel --remote --file schema.sql",
+    "db:local": "wrangler d1 execute secops-intel --local --file schema.sql",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "hono": "^4.12.0"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20250101.0",
+    "typescript": "^5.9.0",
+    "vitest": "^4.1.0",
+    "wrangler": "^4.114.0"
+  }
+}
