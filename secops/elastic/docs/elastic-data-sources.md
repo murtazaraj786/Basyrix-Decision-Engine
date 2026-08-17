@@ -49,12 +49,33 @@ Feeds shipped in the catalogue:
 | Stamparm Ipsum | IP | no |
 | Tor Exit Nodes | IP | no |
 | Botvrij Domains | domain | no |
+| ThreatView URLs | URL | no |
+| Binary Defense Banlist | IP | no |
+| GreenSnow | IP | no |
+| MalwareBazaar Recent CSV | file hash | no |
+| ThreatView MD5 Hashes | file hash | no |
 | ThreatFox | auto-detected | `ABUSECH_AUTH_KEY` |
 | MalwareBazaar Recent | file hash | `ABUSECH_AUTH_KEY` |
 
 Feeds needing a key stay disabled until the key is present, so a fresh clone
 still gets a useful intel set with no signup. Disable individual feeds with
 `SECOPS_TI_DISABLED_FEEDS="Tor Exit Nodes,CINS Army List"`.
+
+File hashes come from two keyless sources as well as the abuse.ch API. That is
+deliberate: `secops-file-hash-indicator-match` used to have nothing to match on
+until someone registered for an `ABUSECH_AUTH_KEY`, which made the rule look
+healthy while being blind.
+
+IP feeds drop unroutable addresses (RFC1918, loopback, link-local, CGNAT,
+multicast, `0.0.0.0/8`). Several public lists carry them, and as indicators they
+fire on ordinary internal traffic.
+
+Two caveats on the catalogue as it stands:
+
+- **DigitalSide** (`osint.digitalside.it`) refuses connections from this
+  environment and its GitHub mirror was last generated in October 2024. Treat
+  those three feeds as dormant.
+- **Botvrij** still responds but currently returns an almost empty list.
 
 Document shape (abbreviated):
 

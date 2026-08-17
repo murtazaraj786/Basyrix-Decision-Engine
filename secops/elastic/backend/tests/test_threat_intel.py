@@ -16,8 +16,10 @@ from app.services.threat_intel import (
     enabled_feeds,
     parse_domain_lines,
     parse_feodo_csv,
+    parse_hash_lines,
     parse_ip_lines,
     parse_ipsum,
+    parse_malwarebazaar_csv,
     parse_malwarebazaar_json,
     parse_phishtank_csv,
     parse_phishtank_json,
@@ -301,3 +303,93 @@ class TestFeedCatalogue:
         assert feed.confidence in {"Low", "Medium", "High"}
         assert feed.indicator_type in {TYPE_IPV4, TYPE_URL, TYPE_DOMAIN, TYPE_FILE, "auto"}
         assert feed.url.startswith("http")
+
+
+# The MalwareBazaar CSV export pads its separators and quotes every field. The
+# sample below is a trimmed copy of a real response, header comments included.
+MALWAREBAZAAR_CSV = '''\
+################################################################
+# MalwareBazaar recent malware samples (CSV)                   #
+################################################################
+#
+# "first_seen_utc","sha256_hash","md5_hash","sha1_hash","reporter","file_name","file_type_guess","mime_type","signature"
+"2026-08-17 10:03:52", "859de3cf69bdc175a91c150ecc23c825bb38d999c6ef4e17955a9a78fa139943", "f060577086b62fa9df2ce231f2221291", "af038b12ca0d58d24556bb81b6bdb549a7420c00", "threatcat_ch", "invoice.exe", "exe", "application/x-dosexec", "AgentTesla"
+"2026-08-17 09:52:30", "bc4bfc479321f0ec2785e1488ed5421ab3f540fe55f4943748e49b1e6030fdeb", "c90cfe92b30a060a62e271a8d0b9de3b", "dd7baeea71b4f30f37f5e747151bd6d7c7b0e315", "aachum", "composer.php", "exe", "application/x-dosexec", "n/a"
+'''
+
+
+class TestKeylessSources:
+    """Feeds added so a deployment with no API keys still has full coverage."""
+
+    def test_malwarebazaar_csv_yields_sha256_indicators(self):
+        indicators = parse_malwarebazaar_csv(MALWAREBAZAAR_CSV)
+
+        assert len(indicators) == 2
+        first = indicators[0]
+        assert first.value == "859de3cf69bdc175a91c150ecc23c825bb38d999c6ef4e17955a9a78fa139943"
+        assert "invoice.exe" in first.description
+        assert "AgentTesla" in first.description
+        assert first.reference.endswith(f"/{first.value}/")
+        assert first.first_seen == datetime(2026, 8, 17, 10, 3, 52, tzinfo=timezone.utc)
+        assert first.tags == ("signature:AgentTesla",)
+
+    def test_malwarebazaar_csv_drops_the_placeholder_signature(self):
+        second = parse_malwarebazaar_csv(MALWAREBAZAAR_CSV)[1]
+
+        assert second.tags == ()
+        assert "n/a" not in second.description
+
+    def test_malwarebazaar_csv_ignores_the_comment_header(self):
+        assert parse_malwarebazaar_csv("# only comments\n#\n") == []
+
+    def test_hash_lines_accepts_md5_sha1_sha256_and_lowercases(self):
+        text = "\n".join(
+            [
+                "# ThreatView MD5 feed",
+                "0008D8B7CEB7B1CD9FA3CD596FE8AB3B",
+                "af038b12ca0d58d24556bb81b6bdb549a7420c00",
+                "859de3cf69bdc175a91c150ecc23c825bb38d999c6ef4e17955a9a78fa139943",
+                "not-a-hash",
+                "zzz8d8b7ceb7b1cd9fa3cd596fe8ab3b",
+                "1234",
+            ]
+        )
+
+        values = [item.value for item in parse_hash_lines(text)]
+
+        assert values == [
+            "0008d8b7ceb7b1cd9fa3cd596fe8ab3b",
+            "af038b12ca0d58d24556bb81b6bdb549a7420c00",
+            "859de3cf69bdc175a91c150ecc23c825bb38d999c6ef4e17955a9a78fa139943",
+        ]
+
+    def test_ip_lines_reject_unroutable_addresses(self):
+        """ThreatView's IP list carries entries like 0.0.0.2 and 0.1.0.0.
+
+        Indexed as indicators they match ordinary internal traffic, so they are
+        dropped rather than stored.
+        """
+        text = "\n".join(
+            ["0.0.0.2", "0.1.0.0", "10.1.2.3", "192.168.1.10", "127.0.0.1", "169.254.1.1", "224.0.0.1", "45.83.64.1"]
+        )
+
+        assert [item.value for item in parse_ip_lines(text)] == ["45.83.64.1"]
+
+    def test_ipsum_also_rejects_unroutable_addresses(self):
+        text = "10.0.0.1\t7\n45.83.64.1\t9\n"
+
+        assert [item.value for item in parse_ipsum(text)] == ["45.83.64.1"]
+
+    def test_file_hash_coverage_survives_without_an_abusech_key(self, monkeypatch):
+        """The file indicator-match rule needs hashes even with no API keys.
+
+        Before the keyless MalwareBazaar export and the ThreatView hash list
+        were added, hashes came only from key-gated feeds, so a fresh deploy
+        left that rule with nothing to match on.
+        """
+        monkeypatch.delenv("ABUSECH_AUTH_KEY", raising=False)
+        monkeypatch.delenv("SECOPS_TI_DISABLED_FEEDS", raising=False)
+
+        hash_feeds = [feed.name for feed in enabled_feeds() if feed.indicator_type == TYPE_FILE]
+
+        assert hash_feeds, "no keyless source of file hashes"

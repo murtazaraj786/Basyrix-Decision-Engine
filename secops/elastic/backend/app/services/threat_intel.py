@@ -124,6 +124,46 @@ def _is_ip(value: str) -> bool:
         return False
 
 
+def _is_public_ip(value: str) -> bool:
+    """A routable address, so blocklist artefacts never become indicators.
+
+    Some public lists carry entries like 0.0.0.2 or 10.0.0.0. Indexed as
+    indicators they match ordinary internal traffic, which is worse than
+    missing them.
+
+    The ranges are listed explicitly rather than using ``is_private``, which
+    also covers the documentation ranges (192.0.2.0/24, 198.51.100.0/24,
+    203.0.113.0/24). Those are harmless in an indicator store and are what
+    every example and test in this repo uses.
+    """
+    try:
+        address = ipaddress.ip_address(value)
+    except ValueError:
+        return False
+
+    if address.version == 6:
+        return not (
+            address.is_loopback or address.is_link_local or address.is_multicast or address.is_unspecified
+        )
+
+    first, second = (int(part) for part in value.split(".")[:2])
+    if first in {0, 10, 127} or first >= 224:
+        return False
+    if first == 172 and 16 <= second <= 31:
+        return False
+    if first == 192 and second == 168:
+        return False
+    if first == 169 and second == 254:
+        return False
+    if first == 100 and 64 <= second <= 127:
+        return False
+    return True
+
+
+def _is_hash(value: str) -> bool:
+    return len(value) in {32, 40, 64} and all(char in "0123456789abcdefABCDEF" for char in value)
+
+
 def _is_domain(value: str) -> bool:
     if not value or " " in value or "/" in value or _is_ip(value):
         return False
@@ -142,9 +182,18 @@ def parse_ip_lines(text: str) -> list[ParsedIndicator]:
     indicators = []
     for line in _clean_lines(text):
         candidate = line.split()[0].strip()
-        if _is_ip(candidate):
+        if _is_public_ip(candidate):
             indicators.append(ParsedIndicator(value=candidate))
     return indicators
+
+
+def parse_hash_lines(text: str) -> list[ParsedIndicator]:
+    """Plain-text hash lists, one MD5/SHA1/SHA256 per line (ThreatView)."""
+    return [
+        ParsedIndicator(value=line.split()[0].strip().lower())
+        for line in _clean_lines(text)
+        if _is_hash(line.split()[0].strip())
+    ]
 
 
 def parse_domain_lines(text: str) -> list[ParsedIndicator]:
@@ -164,7 +213,7 @@ def parse_ipsum(text: str) -> list[ParsedIndicator]:
     indicators = []
     for line in _clean_lines(text):
         parts = line.split()
-        if not parts or not _is_ip(parts[0]):
+        if not parts or not _is_public_ip(parts[0]):
             continue
         description = None
         if len(parts) > 1:
@@ -385,6 +434,42 @@ def parse_malwarebazaar_json(text: str) -> list[ParsedIndicator]:
     return indicators
 
 
+def parse_malwarebazaar_csv(text: str) -> list[ParsedIndicator]:
+    """MalwareBazaar recent-samples CSV export.
+
+    The same samples as the API, but this endpoint needs no Auth-Key, so it is
+    the only source of file hashes on a deployment with no abuse.ch account.
+
+    Columns: first_seen_utc, sha256_hash, md5_hash, sha1_hash, reporter,
+    file_name, file_type_guess, mime_type, signature, ...
+    """
+    indicators: list[ParsedIndicator] = []
+    for row in _csv_rows(text):
+        # The export pads its separators (`", "`), so every field needs stripping.
+        fields = [field.strip().strip('"').strip() for field in row]
+        if len(fields) < 2:
+            continue
+        sha256 = fields[1]
+        if len(sha256) != 64 or not _is_hash(sha256):
+            continue
+        file_name = fields[5] if len(fields) > 5 else ""
+        signature = fields[8] if len(fields) > 8 else ""
+        signature = "" if signature.lower() in {"n/a", "none"} else signature
+        description = " ".join(
+            part for part in ("MalwareBazaar sample", file_name, f"({signature})" if signature else "") if part
+        )
+        indicators.append(
+            ParsedIndicator(
+                value=sha256.lower(),
+                description=description,
+                reference=f"https://bazaar.abuse.ch/sample/{sha256.lower()}/",
+                first_seen=_parse_timestamp(fields[0]),
+                tags=(f"signature:{signature}",) if signature else (),
+            )
+        )
+    return indicators
+
+
 def _parse_timestamp(raw: str | None) -> datetime | None:
     if not raw:
         return None
@@ -512,6 +597,56 @@ FEEDS: list[FeedDefinition] = [
         auth_header="Auth-Key",
         post_data={"query": "get_recent", "selector": "time"},
         tags=("malware",),
+    ),
+    FeedDefinition(
+        name="MalwareBazaar Recent CSV",
+        url="https://bazaar.abuse.ch/export/csv/recent/",
+        indicator_type=TYPE_FILE,
+        parser=parse_malwarebazaar_csv,
+        threat_level="critical",
+        confidence="High",
+        reference="https://bazaar.abuse.ch/",
+        tags=("malware",),
+    ),
+    FeedDefinition(
+        name="ThreatView MD5 Hashes",
+        url="https://threatview.io/Downloads/MD5-HASH-ALL.txt",
+        indicator_type=TYPE_FILE,
+        parser=parse_hash_lines,
+        threat_level="high",
+        confidence="Medium",
+        reference="https://threatview.io/",
+        tags=("malware",),
+    ),
+    FeedDefinition(
+        name="ThreatView URLs",
+        url="https://threatview.io/Downloads/URL-High-Confidence-Feed.txt",
+        indicator_type=TYPE_URL,
+        parser=parse_url_lines,
+        threat_level="high",
+        confidence="Medium",
+        reference="https://threatview.io/",
+        tags=("malware", "payload-delivery"),
+    ),
+    FeedDefinition(
+        name="Binary Defense Banlist",
+        url="https://binarydefense.com/banlist.txt",
+        indicator_type=TYPE_IPV4,
+        parser=parse_ip_lines,
+        threat_level="medium",
+        confidence="Medium",
+        reference="https://www.binarydefense.com/",
+        tags=("scanning", "attacker"),
+    ),
+    FeedDefinition(
+        name="GreenSnow",
+        url="https://blocklist.greensnow.co/greensnow.txt",
+        indicator_type=TYPE_IPV4,
+        parser=parse_ip_lines,
+        threat_level="medium",
+        confidence="Medium",
+        reference="https://greensnow.co/",
+        tags=("brute-force", "scanning"),
     ),
     FeedDefinition(
         name="Emerging Threats Compromised",

@@ -9,8 +9,11 @@ import {
   isUrl,
   parseDomainLines,
   parseFeodoCsv,
+  isPublicIpv4,
+  parseHashLines,
   parseIpLines,
   parseIpsum,
+  parseMalwareBazaarCsv,
   parseMalwareBazaarJson,
   parsePhishTankCsv,
   parseSslblCsv,
@@ -300,5 +303,85 @@ describe("connector normalisation", () => {
     expect(alert.sourceSystem).toBe("defender");
     expect(alert.linkedIocs).toEqual(["srv-fs-01"]);
     expect(alert.updatedAt).toBeTruthy();
+  });
+});
+
+// The MalwareBazaar CSV export pads its separators and quotes every field. The
+// sample below is a trimmed copy of a real response, header comments included.
+const MALWAREBAZAAR_CSV = `################################################################
+# MalwareBazaar recent malware samples (CSV)                   #
+################################################################
+#
+# "first_seen_utc","sha256_hash","md5_hash","sha1_hash","reporter","file_name","file_type_guess","mime_type","signature"
+"2026-08-17 10:03:52", "859de3cf69bdc175a91c150ecc23c825bb38d999c6ef4e17955a9a78fa139943", "f060577086b62fa9df2ce231f2221291", "af038b12ca0d58d24556bb81b6bdb549a7420c00", "threatcat_ch", "invoice.exe", "exe", "application/x-dosexec", "AgentTesla"
+"2026-08-17 09:52:30", "bc4bfc479321f0ec2785e1488ed5421ab3f540fe55f4943748e49b1e6030fdeb", "c90cfe92b30a060a62e271a8d0b9de3b", "dd7baeea71b4f30f37f5e747151bd6d7c7b0e315", "aachum", "composer.php", "exe", "application/x-dosexec", "n/a"
+`;
+
+describe("keyless sources", () => {
+  it("parses the MalwareBazaar CSV export into sha256 indicators", () => {
+    const parsed = parseMalwareBazaarCsv(MALWAREBAZAAR_CSV);
+
+    expect(parsed).toHaveLength(2);
+    expect(parsed[0].value).toBe("859de3cf69bdc175a91c150ecc23c825bb38d999c6ef4e17955a9a78fa139943");
+    expect(parsed[0].description).toContain("invoice.exe");
+    expect(parsed[0].description).toContain("AgentTesla");
+    expect(parsed[0].reference).toBe(`https://bazaar.abuse.ch/sample/${parsed[0].value}/`);
+    expect(parsed[0].firstSeen).toBe("2026-08-17T10:03:52.000Z");
+    expect(parsed[0].tags).toEqual(["signature:AgentTesla"]);
+  });
+
+  it("drops the placeholder signature rather than tagging with it", () => {
+    const parsed = parseMalwareBazaarCsv(MALWAREBAZAAR_CSV);
+
+    expect(parsed[1].tags).toBeUndefined();
+    expect(parsed[1].description).not.toContain("n/a");
+  });
+
+  it("returns nothing for a body that is only comments", () => {
+    expect(parseMalwareBazaarCsv("# only comments\n#\n")).toEqual([]);
+  });
+
+  it("accepts md5, sha1 and sha256 hash lines and lowercases them", () => {
+    const text = [
+      "# ThreatView MD5 feed",
+      "0008D8B7CEB7B1CD9FA3CD596FE8AB3B",
+      "af038b12ca0d58d24556bb81b6bdb549a7420c00",
+      "859de3cf69bdc175a91c150ecc23c825bb38d999c6ef4e17955a9a78fa139943",
+      "not-a-hash",
+      "zzz8d8b7ceb7b1cd9fa3cd596fe8ab3b",
+      "1234",
+    ].join("\n");
+
+    expect(parseHashLines(text).map((i) => i.value)).toEqual([
+      "0008d8b7ceb7b1cd9fa3cd596fe8ab3b",
+      "af038b12ca0d58d24556bb81b6bdb549a7420c00",
+      "859de3cf69bdc175a91c150ecc23c825bb38d999c6ef4e17955a9a78fa139943",
+    ]);
+  });
+
+  it("rejects unroutable addresses that public IP lists carry", () => {
+    // ThreatView's IP list really does contain entries like 0.0.0.2.
+    const text = ["0.0.0.2", "0.1.0.0", "10.1.2.3", "192.168.1.10", "127.0.0.1", "169.254.1.1", "224.0.0.1", "45.83.64.1"].join(
+      "\n",
+    );
+
+    expect(parseIpLines(text).map((i) => i.value)).toEqual(["45.83.64.1"]);
+    expect(parseIpsum("10.0.0.1\t7\n45.83.64.1\t9\n").map((i) => i.value)).toEqual(["45.83.64.1"]);
+  });
+
+  it("keeps documentation ranges, which every example in this repo uses", () => {
+    expect(isPublicIpv4("203.0.113.10")).toBe(true);
+    expect(isPublicIpv4("198.51.100.7")).toBe(true);
+  });
+
+  it("still has a source of file hashes with no abuse.ch key", () => {
+    // Before the keyless MalwareBazaar export and the ThreatView hash list were
+    // added, hashes came only from key-gated feeds, so a fresh deploy left the
+    // file indicator-match rule with nothing to match on.
+    const names = enabledFeeds({}, "")
+      .filter((f) => f.indicatorType === "file")
+      .map((f) => f.name);
+
+    expect(names.length).toBeGreaterThan(0);
   });
 });

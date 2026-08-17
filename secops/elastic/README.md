@@ -56,7 +56,7 @@ backend/
   app/services/   Elastic client, threat intel pipeline, audit log, scheduler
   app/connectors/ Sentinel, Defender XDR, Cloudflare
   app/api/        HTTP routes
-  tests/          173 unit tests
+  tests/          190 unit tests
 scripts/          Stack lifecycle and syslog replay
 docs/             Data sources, connectors, runbook, ADR
 ```
@@ -65,7 +65,7 @@ docs/             Data sources, connectors, runbook, ADR
 
 | Data | Target | Source |
 | --- | --- | --- |
-| Threat intel indicators | `secops-threat-intel` | 18 open feeds incl. PhishTank |
+| Threat intel indicators | `secops-threat-intel` | 23 open feeds incl. PhishTank |
 | Normalised alerts | `secops-alerts` | Sentinel, Defender XDR, Cloudflare |
 | Service audit trail | `logs-app.secops-default` | this service |
 | Firewall syslog | `logs-syslog.*` | OTel gateway (PAN-OS, FortiGate) |
@@ -78,7 +78,8 @@ Full inventory: [docs/elastic-data-sources.md](docs/elastic-data-sources.md).
 Feeds are pulled straight into Elasticsearch as ECS `threat.indicator.*`
 documents — no intermediate intelligence platform. Feeds needing a free API key
 (PhishTank keyed endpoint, abuse.ch) stay disabled until the key is set, so a
-fresh clone still gets a useful intel set with no signup.
+fresh clone still gets a useful intel set with no signup — file hashes included,
+via the keyless MalwareBazaar CSV export and the ThreatView hash list.
 
 ```bash
 curl http://localhost:8010/integrations/threat-intel/feeds

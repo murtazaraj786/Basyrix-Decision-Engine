@@ -61,6 +61,28 @@ export function isIpv4(value: string): boolean {
   return parts.every((p) => /^\d{1,3}$/.test(p) && Number(p) <= 255);
 }
 
+/**
+ * A routable address, so blocklist artefacts never become indicators.
+ *
+ * Some public lists carry entries like 0.0.0.2 or 10.0.0.0. Indexed as
+ * indicators they generate false positives against ordinary internal traffic,
+ * which is worse than missing them.
+ */
+export function isPublicIpv4(value: string): boolean {
+  if (!isIpv4(value)) return false;
+  const [a, b] = value.split(".").map(Number);
+  if (a === 0 || a === 10 || a === 127 || a >= 224) return false;
+  if (a === 172 && b >= 16 && b <= 31) return false;
+  if (a === 192 && b === 168) return false;
+  if (a === 169 && b === 254) return false;
+  if (a === 100 && b >= 64 && b <= 127) return false;
+  return true;
+}
+
+export function isHash(value: string): boolean {
+  return /^[0-9a-fA-F]+$/.test(value) && [32, 40, 64].includes(value.length);
+}
+
 export function isUrl(value: string): boolean {
   try {
     const u = new URL(value);
@@ -131,7 +153,16 @@ export function parseIpLines(text: string): ParsedIndicator[] {
   const out: ParsedIndicator[] = [];
   for (const line of cleanLines(text)) {
     const candidate = line.split(/\s+/)[0];
-    if (isIpv4(candidate)) out.push({ value: candidate });
+    if (isPublicIpv4(candidate)) out.push({ value: candidate });
+  }
+  return out;
+}
+
+export function parseHashLines(text: string): ParsedIndicator[] {
+  const out: ParsedIndicator[] = [];
+  for (const line of cleanLines(text)) {
+    const candidate = line.split(/\s+/)[0];
+    if (isHash(candidate)) out.push({ value: candidate.toLowerCase() });
   }
   return out;
 }
@@ -152,7 +183,7 @@ export function parseIpsum(text: string): ParsedIndicator[] {
   const out: ParsedIndicator[] = [];
   for (const line of cleanLines(text)) {
     const parts = line.split(/\s+/);
-    if (!parts.length || !isIpv4(parts[0])) continue;
+    if (!parts.length || !isPublicIpv4(parts[0])) continue;
     out.push({
       value: parts[0],
       description: parts[1] ? `Reported by ${parts[1]} blocklists` : undefined,
@@ -298,6 +329,40 @@ export function parseMalwareBazaarJson(text: string): ParsedIndicator[] {
   return out;
 }
 
+/**
+ * MalwareBazaar recent-samples CSV export.
+ *
+ * The same samples as the API, but this endpoint needs no Auth-Key, so it is
+ * the only source of file hashes on a deployment with no abuse.ch account.
+ *
+ * Columns: first_seen_utc, sha256_hash, md5_hash, sha1_hash, reporter,
+ * file_name, file_type_guess, mime_type, signature, ...
+ */
+export function parseMalwareBazaarCsv(text: string): ParsedIndicator[] {
+  const out: ParsedIndicator[] = [];
+  for (const row of csvRows(text)) {
+    // The export pads its separators (`", "`), so every field needs stripping.
+    const fields = row.map((f) => f.replace(/^"|"$/g, "").trim());
+    if (fields.length < 2) continue;
+    const sha256 = fields[1];
+    if (sha256.length !== 64 || !isHash(sha256)) continue;
+    const fileName = fields[5] ?? "";
+    let signature = fields[8] ?? "";
+    if (signature.toLowerCase() === "n/a" || signature.toLowerCase() === "none") signature = "";
+    const description = ["MalwareBazaar sample", fileName, signature ? `(${signature})` : ""]
+      .filter(Boolean)
+      .join(" ");
+    out.push({
+      value: sha256.toLowerCase(),
+      description,
+      reference: `https://bazaar.abuse.ch/sample/${sha256.toLowerCase()}/`,
+      firstSeen: parseTimestamp(fields[0]),
+      tags: signature ? [`signature:${signature}`] : undefined,
+    });
+  }
+  return out;
+}
+
 // ---------------------------------------------------------------------------
 // Catalogue
 // ---------------------------------------------------------------------------
@@ -405,6 +470,56 @@ export const FEEDS: FeedDefinition[] = [
     authHeader: "Auth-Key",
     postData: { query: "get_recent", selector: "time" },
     tags: ["malware"],
+  },
+  {
+    name: "MalwareBazaar Recent CSV",
+    url: "https://bazaar.abuse.ch/export/csv/recent/",
+    indicatorType: "file",
+    parse: parseMalwareBazaarCsv,
+    threatLevel: "critical",
+    confidence: "High",
+    reference: "https://bazaar.abuse.ch/",
+    tags: ["malware"],
+  },
+  {
+    name: "ThreatView MD5 Hashes",
+    url: "https://threatview.io/Downloads/MD5-HASH-ALL.txt",
+    indicatorType: "file",
+    parse: parseHashLines,
+    threatLevel: "high",
+    confidence: "Medium",
+    reference: "https://threatview.io/",
+    tags: ["malware"],
+  },
+  {
+    name: "ThreatView URLs",
+    url: "https://threatview.io/Downloads/URL-High-Confidence-Feed.txt",
+    indicatorType: "url",
+    parse: parseUrlLines,
+    threatLevel: "high",
+    confidence: "Medium",
+    reference: "https://threatview.io/",
+    tags: ["malware", "payload-delivery"],
+  },
+  {
+    name: "Binary Defense Banlist",
+    url: "https://binarydefense.com/banlist.txt",
+    indicatorType: "ipv4-addr",
+    parse: parseIpLines,
+    threatLevel: "medium",
+    confidence: "Medium",
+    reference: "https://www.binarydefense.com/",
+    tags: ["scanning", "attacker"],
+  },
+  {
+    name: "GreenSnow",
+    url: "https://blocklist.greensnow.co/greensnow.txt",
+    indicatorType: "ipv4-addr",
+    parse: parseIpLines,
+    threatLevel: "medium",
+    confidence: "Medium",
+    reference: "https://greensnow.co/",
+    tags: ["brute-force", "scanning"],
   },
   {
     name: "Emerging Threats Compromised",

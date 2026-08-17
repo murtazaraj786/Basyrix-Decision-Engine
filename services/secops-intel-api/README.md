@@ -39,7 +39,8 @@ MalwareBazaar), `ELASTIC_API_KEY`, and the Azure set for connectors
 `AZURE_SUBSCRIPTION_ID`, `SENTINEL_RESOURCE_GROUP`, `SENTINEL_WORKSPACE_NAME`).
 
 Feeds behind a free API key stay disabled until the key exists, so a fresh
-deploy still gets a useful intel set from the 15 keyless sources.
+deploy still gets a useful intel set from the 20 keyless sources, file hashes
+included.
 
 ## API
 
@@ -64,11 +65,15 @@ it holds connector credentials.
   `sha256(source|alert_id)` for alerts, so a re-pulled feed and an incident
   whose status changes both upsert rather than duplicate.
 - **Feed concurrency is capped at 4.** Workers limit outbound subrequests per
-  invocation; pulling 18 feeds unbounded would exhaust the budget.
+  invocation; pulling 23 feeds unbounded would exhaust the budget.
 - **Feeds sync hourly, not every 15 minutes.** D1 bills per row written and an
-  upsert counts even when nothing changed, so a quarter-hourly re-upsert of the
-  whole catalogue costs about $48/month to rewrite unchanged data. None of these
-  feeds publish faster than hourly anyway.
+  upsert counts even when nothing changed. At the 2000-row cap the catalogue is
+  roughly 40k rows a cycle: hourly stays inside the 50M rows the Paid plan
+  includes, quarter-hourly runs about 4x over it for no benefit, since none of
+  these feeds publish faster than hourly anyway.
+- **Unroutable IPs are dropped.** Several public lists carry entries like
+  `0.0.0.2` or `10.0.0.0`; stored as indicators they fire on ordinary internal
+  traffic.
 - **Type mismatches are rejected.** A feed that changes format fails closed
   instead of quietly poisoning the store.
 - **Audit events are constructed field by field**, never from raw request data,
@@ -107,7 +112,7 @@ syslog ingestion stays with the self-hosted collector.
 
 ## Verified
 
-33 tests (`npm test`) cover every feed parser, ECS normalisation, deterministic
+40 tests (`npm test`) cover every feed parser, ECS normalisation, deterministic
 ids, type rejection, and connector normalisation. `npx tsc --noEmit` is clean and
 `wrangler deploy --dry-run` bundles at ~30 KiB gzipped.
 
