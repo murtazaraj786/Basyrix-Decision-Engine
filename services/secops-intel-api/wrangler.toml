@@ -12,12 +12,6 @@ binding = "SECOPS_DB"
 database_name = "secops-intel"
 database_id = "REPLACE-WITH-D1-ID"
 
-# Audit trail. High-cardinality, append-only, queryable over the SQL API -
-# which is what Analytics Engine is for. D1 holds the state; this holds events.
-[[analytics_engine_datasets]]
-binding = "AUDIT"
-dataset = "secops_audit"
-
 [triggers]
 crons = [
   "0 * * * *",     # threat intel feed sync + indicator expiry (hourly)

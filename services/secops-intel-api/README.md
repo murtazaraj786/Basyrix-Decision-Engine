@@ -11,7 +11,7 @@ cron triggers. No container, no long-lived process.
 | Feed fetching, parsing, ECS normalisation | Worker |
 | Scheduling (feeds every 15m, connectors every 30m) | Cron Triggers |
 | Indicators and connector alerts | D1 |
-| Audit trail (SQL-queryable) | Workers Analytics Engine |
+| Audit trail (structured JSON) | Workers Logs |
 | Elasticsearch mirror | **Optional** — external cluster over HTTP |
 
 D1 is authoritative. Elastic is a second sink for estates that already run a
@@ -70,16 +70,22 @@ it holds connector credentials.
 - **Audit events are constructed field by field**, never from raw request data,
   so credentials cannot leak into Analytics Engine by accident.
 
-## Querying the audit trail
+## Audit trail
 
-```sql
-SELECT blob1 AS action, blob2 AS outcome, sum(double2) AS records, count() AS runs
-FROM secops_audit
-WHERE timestamp > NOW() - INTERVAL '1' DAY
-GROUP BY action, outcome
+Every sync, expiry and connector run emits an ECS-shaped JSON line to Workers
+Logs:
+
+```bash
+npx wrangler tail --format json
 ```
 
-Via `https://api.cloudflare.com/client/v4/accounts/{account_id}/analytics_engine/sql`.
+Workers Logs is included in the Paid plan (20M events/month, 7-day retention).
+Logpush it to R2 or a SIEM if you need longer retention.
+
+Analytics Engine was deliberately not used. It samples under load — data points
+carry a `_sample_interval` that queries multiply back up — which is right for
+metrics and wrong for a security audit trail that has to answer "who did what"
+completely rather than representatively.
 
 ## Relationship to `secops/elastic/`
 

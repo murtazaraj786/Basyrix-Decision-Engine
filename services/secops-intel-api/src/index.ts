@@ -5,8 +5,8 @@
  * connector pulls, and the audit trail all run as a Worker on Cron Triggers.
  *
  *   D1              indicators and connector alerts (updatable, bounded set)
- *   Analytics Engine audit trail, queryable over the SQL API
- *   Elasticsearch    optional mirror, for estates running Elastic Security
+ *   Workers Logs    audit trail, as structured JSON on stdout
+ *   Elasticsearch   optional mirror, for estates running Elastic Security
  *
  * Elasticsearch is not required. It is a second sink for people who want the
  * Security app's detection engine; D1 is authoritative for this API.
@@ -35,7 +35,6 @@ import type { NormalisedAlert } from "./connectors/base";
 
 export interface Env {
   SECOPS_DB: D1Database;
-  AUDIT: AnalyticsEngineDataset;
 
   SECOPS_INGEST_API_KEY?: string;
   SECOPS_TI_DISABLED_FEEDS?: string;
@@ -80,20 +79,31 @@ function elasticOf(env: Env): ElasticConfig {
 }
 
 /**
- * Audit event. Anything resembling a credential is kept out by construction:
- * only these fixed fields are ever written, never raw request data.
+ * Audit event, emitted as structured JSON to Workers Logs.
+ *
+ * Deliberately not Analytics Engine: that store samples under load, and a
+ * security audit trail that answers "who did what" cannot be a statistically
+ * representative subset. Workers Logs keeps every event, is included in the
+ * Paid plan, and can be Logpushed to long-term storage if retention beyond
+ * 7 days is needed.
+ *
+ * Anything resembling a credential is kept out by construction: only these
+ * fixed fields are ever emitted, never raw request data.
  */
 function audit(
-  env: Env,
+  _env: Env,
   action: string,
   outcome: "success" | "failure",
   detail: Record<string, string | number> = {},
 ): void {
-  env.AUDIT?.writeDataPoint({
-    indexes: [action],
-    blobs: [action, outcome, JSON.stringify(detail).slice(0, 4096)],
-    doubles: [outcome === "success" ? 1 : 0, Number(detail.count ?? 0)],
-  });
+  console.log(
+    JSON.stringify({
+      "@timestamp": new Date().toISOString(),
+      event: { kind: "event", category: ["process"], action, outcome, dataset: "secops.audit" },
+      service: { name: "secops-intel-api" },
+      secops: { audit_action: action, ...detail },
+    }),
+  );
 }
 
 // ---------------------------------------------------------------------------
