@@ -56,7 +56,7 @@ backend/
   app/services/   Elastic client, threat intel pipeline, audit log, scheduler
   app/connectors/ Sentinel, Defender XDR, Cloudflare
   app/api/        HTTP routes
-  tests/          153 unit tests
+  tests/          173 unit tests
 scripts/          Stack lifecycle and syslog replay
 docs/             Data sources, connectors, runbook, ADR
 ```
@@ -65,7 +65,7 @@ docs/             Data sources, connectors, runbook, ADR
 
 | Data | Target | Source |
 | --- | --- | --- |
-| Threat intel indicators | `secops-threat-intel` | 17 open feeds incl. PhishTank |
+| Threat intel indicators | `secops-threat-intel` | 18 open feeds incl. PhishTank |
 | Normalised alerts | `secops-alerts` | Sentinel, Defender XDR, Cloudflare |
 | Service audit trail | `logs-app.secops-default` | this service |
 | Firewall syslog | `logs-syslog.*` | OTel gateway (PAN-OS, FortiGate) |
@@ -133,8 +133,12 @@ Elasticsearch/Kibana stack, and an OpenTelemetry syslog gateway that you run.
 
 For the serverless path, `services/secops-intel-api/` runs the same feeds, the
 same ECS shape and the same connector model natively on Workers — D1 for
-indicators and alerts, Analytics Engine for the audit trail, Cron Triggers for
+indicators and alerts, Workers Logs for the audit trail, Cron Triggers for
 scheduling, and an optional Elastic mirror. No containers.
+
+A parity test (`backend/tests/test_catalogue_parity.py`) fails if the two feed
+catalogues disagree on which feeds exist or on their threat level, confidence
+or indicator type.
 
 Two things cannot move there, and they are the reason this directory still
 exists:
