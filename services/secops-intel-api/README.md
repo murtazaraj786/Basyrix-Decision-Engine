@@ -9,7 +9,7 @@ cron triggers. No container, no long-lived process.
 | Concern | Cloudflare primitive |
 | --- | --- |
 | Feed fetching, parsing, ECS normalisation | Worker |
-| Scheduling (feeds every 15m, connectors every 30m) | Cron Triggers |
+| Scheduling (feeds hourly, connectors every 30m) | Cron Triggers |
 | Indicators and connector alerts | D1 |
 | Audit trail (structured JSON) | Workers Logs |
 | Elasticsearch mirror | **Optional** — external cluster over HTTP |
@@ -39,7 +39,7 @@ MalwareBazaar), `ELASTIC_API_KEY`, and the Azure set for connectors
 `AZURE_SUBSCRIPTION_ID`, `SENTINEL_RESOURCE_GROUP`, `SENTINEL_WORKSPACE_NAME`).
 
 Feeds behind a free API key stay disabled until the key exists, so a fresh
-deploy still gets a useful intel set from the 13 keyless sources.
+deploy still gets a useful intel set from the 15 keyless sources.
 
 ## API
 
@@ -61,14 +61,18 @@ it holds connector credentials.
 ## Design notes
 
 - **Deterministic ids.** `sha256(type|value|feed)` for indicators,
-  `sha256(source|alert_id)` for alerts, so a feed pulled every 15 minutes and an
-  incident whose status changes both upsert rather than duplicate.
+  `sha256(source|alert_id)` for alerts, so a re-pulled feed and an incident
+  whose status changes both upsert rather than duplicate.
 - **Feed concurrency is capped at 4.** Workers limit outbound subrequests per
-  invocation; pulling 17 feeds unbounded would exhaust the budget.
+  invocation; pulling 18 feeds unbounded would exhaust the budget.
+- **Feeds sync hourly, not every 15 minutes.** D1 bills per row written and an
+  upsert counts even when nothing changed, so a quarter-hourly re-upsert of the
+  whole catalogue costs about $48/month to rewrite unchanged data. None of these
+  feeds publish faster than hourly anyway.
 - **Type mismatches are rejected.** A feed that changes format fails closed
   instead of quietly poisoning the store.
 - **Audit events are constructed field by field**, never from raw request data,
-  so credentials cannot leak into Analytics Engine by accident.
+  so credentials cannot leak into the log stream by accident.
 
 ## Audit trail
 
@@ -107,5 +111,9 @@ syslog ingestion stays with the self-hosted collector.
 ids, type rejection, and connector normalisation. `npx tsc --noEmit` is clean and
 `wrangler deploy --dry-run` bundles at ~30 KiB gzipped.
 
-Not yet exercised against live Cloudflare: D1 writes, Analytics Engine writes,
-and cron firing have not been run against a real account from this environment.
+Not yet exercised against live Cloudflare: D1 writes and cron firing have not
+been run against a real account from this environment.
+
+A parity test in `secops/elastic/backend/tests/test_catalogue_parity.py` fails
+if this catalogue and the Python one disagree on which feeds exist, or on their
+threat level, confidence or indicator type.
