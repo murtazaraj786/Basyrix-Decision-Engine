@@ -96,6 +96,16 @@ carry a `_sample_interval` that queries multiply back up — which is right for
 metrics and wrong for a security audit trail that has to answer "who did what"
 completely rather than representatively.
 
+## Consumers
+
+`secops/soc-monitor/worker` (deployed as `secops-portal`, the backend behind the
+Indicators tab at `secops.basyrix.com`) pulls from here on its own 6-hourly
+cron. Point it at this service with `SECOPS_INTEL_API_URL` and give it a
+`SECOPS_INTEL_API_KEY` matching `SECOPS_INGEST_API_KEY`, and the analyst view
+carries the whole catalogue instead of the two feeds that Worker fetches
+itself. It reads `/feeds` and then `/indicators?feed_source=…` per feed, so
+adding a source here shows up there with no change on that side.
+
 ## Relationship to `secops/elastic/`
 
 `secops/elastic/` is the **self-hosted** path: a Python service plus a Docker

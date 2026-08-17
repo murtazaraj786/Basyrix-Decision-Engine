@@ -27,4 +27,14 @@ export interface Env extends AuthEnv {
   /** Deliberations one tenant may spend per UTC day through this service. Default 50; 0 disables
    * the cap. council-api has no quota of its own, so this is the only bound on the SecOps path. */
   COUNCIL_DAILY_DELIBERATION_CAP?: string;
+  /** Base URL of services/secops-intel-api. Set it, and the feed sync also pulls that service's
+   * whole catalogue (see src/intel-bridge.ts) instead of just the two feeds this Worker fetches
+   * itself. Unset, the portal behaves exactly as it did before the bridge existed. */
+  SECOPS_INTEL_API_URL?: string;
+  /** Must match secops-intel-api's SECOPS_INGEST_API_KEY. Required alongside the URL above -- that
+   * service authenticates every route except /health, so a URL without a key only collects 401s. */
+  SECOPS_INTEL_API_KEY?: string;
+  /** Most-recent indicators to pull per sync. Default 200, hard cap 1000. Each one costs two D1
+   * round-trips to upsert, and the portal is an analyst view, not a copy of the intel store. */
+  SECOPS_INTEL_MAX_INDICATORS?: string;
 }

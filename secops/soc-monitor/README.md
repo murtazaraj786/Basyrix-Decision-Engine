@@ -185,7 +185,16 @@ tabs show real indicators synced every 6 hours from abuse.ch's URLhaus and
 ThreatFox feeds (see `worker/src/feeds.ts`), plus any indicators an analyst
 adds manually via the "Add Custom Indicator" form (backed by
 `POST /indicators/custom`) — replacing the original design's Cyble/MISP-only
-narrative, neither of which was ever actually wired up. The
+narrative, neither of which was ever actually wired up.
+
+The same sync also pulls the full Basyrix SecOps feed catalogue when the intel
+bridge is configured (`worker/src/intel-bridge.ts`): set `SECOPS_INTEL_API_URL`
+and the matching `SECOPS_INTEL_API_KEY` secret and every feed in
+`services/secops-intel-api` reaches the Indicators tab, hashes included. It
+asks each feed for its own slice rather than taking a flat "most recent N" —
+one sync stamps every indicator it writes with the same timestamp, so a flat
+pull returns whichever feed wins the tie-break and nothing else. Leave the
+secret unset and the portal keeps to the two feeds it fetches itself. The
 `/integrations/sandbox/*` stub returns an honest "not configured" response
 so that tab shows a clean disabled state instead of a stale or broken one.
 

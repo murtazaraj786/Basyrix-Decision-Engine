@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { fetchThreatFoxRecent, fetchUrlhausRecent } from "./feeds";
+import { fetchIntelIndicators, readBridgeConfig } from "./intel-bridge";
 import { locateIndicator } from "./geo";
 import { buildIndicatorTriageQuery, configuredCouncil, dispatchDeliberation, FORWARDED_AUTH_HEADERS } from "./council-client";
 import {
@@ -41,11 +42,19 @@ const SYNC_INTERVAL_SECONDS = 6 * 60 * 60;
 /** Each feed fails independently -- URLhaus being down (or rate-limiting us) shouldn't block
  * ThreatFox from syncing, and vice versa. Every outcome (success or failure) is persisted via
  * recordFeedSync so /integrations/misp/status reflects what actually happened, not a guess. */
-async function syncFeeds(db: D1Database): Promise<FeedSyncOutcome[]> {
+async function syncFeeds(db: D1Database, env?: Env): Promise<FeedSyncOutcome[]> {
   const feeds: [string, () => Promise<Indicator[]>][] = [
     ["URLhaus", fetchUrlhausRecent],
     ["ThreatFox", fetchThreatFoxRecent],
   ];
+
+  // Everything beyond those two comes from the SecOps intel plane, which
+  // already runs the full catalogue on its own cron. Unconfigured, the portal
+  // behaves exactly as it did before.
+  const bridge = env ? readBridgeConfig(env) : null;
+  if (bridge) {
+    feeds.push(["Basyrix SecOps Intel", () => fetchIntelIndicators(bridge)]);
+  }
   const outcomes: FeedSyncOutcome[] = [];
   for (const [name, fetcher] of feeds) {
     try {
@@ -415,7 +424,7 @@ app.get("/council-reviews", async (c) => c.json(await listCouncilReviews(c.env.S
 // assumed (neither was ever wired up -- Cyble specifically needs a paid subscription nobody
 // here has). URLhaus + ThreatFox are free, well-known, no-API-key-required feeds -- see feeds.ts.
 // Runs on the cron trigger (see scheduled() below) and can also be triggered on demand.
-app.post("/ingest/feeds/sync", async (c) => c.json({ synced_at: new Date().toISOString(), results: await syncFeeds(c.env.SOC_MONITOR_DB) }));
+app.post("/ingest/feeds/sync", async (c) => c.json({ synced_at: new Date().toISOString(), results: await syncFeeds(c.env.SOC_MONITOR_DB, c.env) }));
 
 // Open (no API key) -- for a human adding one indicator from the dashboard UI, not a feed
 // integration. Consistent with the rest of this app having no authentication yet at all.
@@ -506,6 +515,6 @@ export default {
   /** Cron trigger (see wrangler.toml's [triggers]) -- keeps the indicators table refreshed from
    * URLhaus + ThreatFox without anyone needing to hit /ingest/feeds/sync manually. */
   async scheduled(_event: ScheduledEvent, env: Env, ctx: ExecutionContext): Promise<void> {
-    ctx.waitUntil(syncFeeds(env.SOC_MONITOR_DB));
+    ctx.waitUntil(syncFeeds(env.SOC_MONITOR_DB, env));
   },
 };

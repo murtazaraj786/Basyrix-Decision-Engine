@@ -343,11 +343,11 @@ tr:hover td{background:var(--surface3)}
         <button class="btn btn-primary btn-sm" id="ind-add-btn">Add indicator</button>
       </div>
       <div class="toolbar">
+        <!-- Options are built from the indicators actually present (see syncSourceFilter). This
+             used to be a hardcoded list of URLhaus/ThreatFox/manual, which silently hid every
+             other feed the moment the intel bridge started delivering the full catalogue. -->
         <select id="ind-source-filter">
           <option value="">All sources</option>
-          <option value="URLhaus">URLhaus</option>
-          <option value="ThreatFox">ThreatFox</option>
-          <option value="manual">manual</option>
         </select>
         <div class="spacer"></div>
         <button class="btn btn-ghost btn-sm" id="ind-plot-selected">Plot selected on map</button>
@@ -1228,7 +1228,36 @@ async function refreshIndicators() {
   const source = document.getElementById("ind-source-filter").value;
   const path = "/indicators" + (source ? "?source=" + encodeURIComponent(source) : "");
   indicatorsCache = await api(path);
+  if (!source) syncSourceFilter(indicatorsCache);
   renderIndicators();
+}
+
+/**
+ * Rebuild the source filter from the sources actually present, with a count each.
+ *
+ * Only ever called on an unfiltered response -- a filtered one contains a single
+ * source by definition, and rebuilding from it would delete every other option.
+ *
+ * The values are `source`, not the `feed_source || source` bucket that
+ * /indicators/source-counts reports, because GET /indicators?source= filters on
+ * the source column. Using the display bucket would have produced options that
+ * match nothing for feeds whose feed_source carries a malware label.
+ */
+function syncSourceFilter(indicators) {
+  const select = document.getElementById("ind-source-filter");
+  const counts = new Map();
+  for (const indicator of indicators) {
+    const name = (indicator.source || "").trim();
+    if (name) counts.set(name, (counts.get(name) || 0) + 1);
+  }
+  const sorted = [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+
+  const selected = select.value;
+  select.innerHTML = '<option value="">All sources (' + indicators.length + ')</option>' +
+    sorted.map(([name, count]) =>
+      '<option value="' + escapeHtml(name) + '">' + escapeHtml(name) + ' (' + count + ')</option>'
+    ).join("");
+  select.value = selected;
 }
 
 function renderIndicators() {
@@ -1244,7 +1273,11 @@ function renderIndicators() {
       '<td>' + escapeHtml(i.indicator_type) + '</td>' +
       '<td>' + severityBadge(i.threat_level) + '</td>' +
       '<td class="mono">' + Math.round((i.confidence ?? 0) * 100) + '%</td>' +
-      '<td>' + escapeHtml(i.feed_source || i.source) + '</td>' +
+      // Feed name first so the column agrees with the source filter; the feed's own
+      // sub-label (URLhaus's malware family, for instance) follows it when there is one.
+      '<td>' + escapeHtml(i.source || "—") +
+        (i.feed_source ? ' <span style="color:var(--muted)">· ' + escapeHtml(i.feed_source) + '</span>' : '') +
+      '</td>' +
       '<td>' + escapeHtml(i.region || "—") + '</td>' +
       '<td style="white-space:nowrap;color:var(--muted)">' + fmtTime(i.last_seen) + '</td>' +
       '<td style="white-space:nowrap"><button class="btn btn-ghost btn-sm plot-btn">Plot</button> ' +

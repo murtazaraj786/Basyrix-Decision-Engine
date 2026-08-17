@@ -22,8 +22,8 @@ binding = "AUTH_DB"
 database_name = "auth"
 database_id = "5c1204c5-999b-4f07-946c-b0ce2015d439"
 
-# Refreshes the indicators table from URLhaus + ThreatFox every 6 hours (see src/feeds.ts) --
-# real threat intel, replacing the Cyble/MISP-only narrative that was never actually wired up.
+# Refreshes the indicators table from URLhaus + ThreatFox every 6 hours (see src/feeds.ts), plus
+# the full Basyrix SecOps catalogue when the intel bridge is configured (see src/intel-bridge.ts).
 [triggers]
 crons = ["0 */6 * * *"]
 
@@ -31,6 +31,12 @@ crons = ["0 */6 * * *"]
 # Powers POST /indicators/:id/council-review -- ties SecOps to services/council-api's
 # multi-model deliberation for indicator triage. See that service's README.
 COUNCIL_API_URL = "https://council-api.basyrix.workers.dev"
+
+# The Basyrix SecOps intel data plane (services/secops-intel-api). With this set and the matching
+# SECOPS_INTEL_API_KEY secret provisioned, the 6-hourly sync also pulls that service's whole feed
+# catalogue into the Indicators tab, so the portal is not limited to the two feeds this Worker
+# fetches itself. Leave the secret unset to keep the bridge off.
+SECOPS_INTEL_API_URL = "https://secops-intel-api.basyrix.workers.dev"
 
 # Preferred path for the same call: a service binding dispatches to council-api over Cloudflare's
 # internal network, with no public DNS/TLS round-trip out to the workers.dev hostname and back.
@@ -43,6 +49,8 @@ service = "council-api"
 #   JWT_SIGNING_SECRET  — must match auth-api's exactly, or sessions issued by auth-api won't verify here
 #   TORQ_INGEST_API_KEY   — must match services/secops-api's SOC_MONITOR_INGEST_API_KEY exactly while the legacy bridge env remains in use
 #   MISP_INGEST_API_KEY   — legacy auth for the generic indicator ingest endpoint; MISP-specific work is parked
+#   SECOPS_INTEL_API_KEY  — must match services/secops-intel-api's SECOPS_INGEST_API_KEY; set it together with
+#                           the SECOPS_INTEL_API_URL var below to pull that service's full feed catalogue
 #
 # Both are now REQUIRED for their ingest paths to accept anything. This Worker used to fall back to
 # a dev key hardcoded in src/index.ts whenever the secret was unset, so an unprovisioned deploy
