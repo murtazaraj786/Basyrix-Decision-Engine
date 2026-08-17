@@ -1,4 +1,4 @@
-"""Application security logging for SOC Monitor.
+"""Application security logging for Basyrix SecOps.
 
 A SOC platform that cannot answer "who did what, when, and did it work?" about
 itself is not defensible. This module gives the backend one ECS-shaped audit

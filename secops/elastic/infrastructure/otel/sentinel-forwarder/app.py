@@ -37,7 +37,7 @@ from typing import Any
 import httpx
 from fastapi import FastAPI, Request, Response
 
-app = FastAPI(title="SOC Monitor Sentinel Forwarder", version="1.0.0")
+app = FastAPI(title="Basyrix SecOps Sentinel Forwarder", version="1.0.0")
 
 LOGIN_HOST = os.getenv("AZURE_LOGIN_HOST", "https://login.microsoftonline.com").rstrip("/")
 INGEST_SCOPE = "https://monitor.azure.com/.default"

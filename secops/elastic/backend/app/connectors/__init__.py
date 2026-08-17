@@ -1,4 +1,4 @@
-"""SIEM, XDR, and security platform connectors for SOC Monitor.
+"""SIEM, XDR, and security platform connectors for Basyrix SecOps.
 
 Every connector normalises upstream alerts into the same ECS-aligned shape and
 writes them into the `soc-alerts` index in Elastic, so the analyst workbench,
@@ -11,7 +11,7 @@ Implemented:
     cloudflare - Cloudflare WAF/firewall events and Zero Trust Gateway logs
 
 See docs/connectors.md for the roadmap covering Splunk, QRadar, Chronicle,
-CrowdStrike, Torq, XSOAR, Tines, and Swimlane.
+CrowdStrike, XSOAR, Tines, and Swimlane.
 """
 
 from app.connectors.base import (

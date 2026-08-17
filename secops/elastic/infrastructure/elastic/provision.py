@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Apply the SOC Monitor Elastic configuration to a running stack.
+"""Apply the Basyrix SecOps Elastic configuration to a running stack.
 
 Everything this script pushes lives next to it as JSON/NDJSON, so the Elastic
 side of the platform is versioned in git rather than clicked together in Kibana:
@@ -303,7 +303,7 @@ def import_detection_rules() -> None:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Provision the SOC Monitor Elastic configuration")
+    parser = argparse.ArgumentParser(description="Provision the Basyrix SecOps Elastic configuration")
     parser.add_argument("--skip-rules", action="store_true", help="skip detection rule import")
     parser.add_argument("--skip-kibana", action="store_true", help="skip all Kibana work (templates only)")
     args = parser.parse_args()

@@ -1,7 +1,7 @@
 """Elastic-native threat intelligence pipeline.
 
 This replaces the previous MISP deployment. Instead of pushing indicators into
-MISP and syncing them back out, SOC Monitor pulls open threat intel feeds
+MISP and syncing them back out, Basyrix SecOps pulls open threat intel feeds
 directly, normalises them to ECS `threat.indicator.*` documents, and writes
 them straight into Elasticsearch. Elastic Security indicator match rules then
 run against that index, which is what MISP was standing in for.

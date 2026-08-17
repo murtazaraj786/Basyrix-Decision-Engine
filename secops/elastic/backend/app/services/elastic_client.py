@@ -1,4 +1,4 @@
-"""Elasticsearch client for SOC Monitor.
+"""Elasticsearch client for Basyrix SecOps.
 
 Elastic is the platform's SecOps backbone: it holds threat intelligence,
 normalised connector alerts, and the telemetry detection rules run against.

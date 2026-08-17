@@ -2,7 +2,7 @@
 
 Scoped deliberately: this service owns threat intelligence, upstream connector
 alerts, and its own audit trail. Workflow/decision models stay in
-services/secops-api, and analyst workbench models stay in SOC Monitor.
+services/secops-api, and analyst workbench models stay in secops/soc-monitor.
 """
 
 from datetime import datetime

@@ -10,6 +10,7 @@ service's own audit trail, and runs detection rules across all of it.
 services/secops-api/     Cloudflare Worker — DSL compilation, policy gates, D1 audit ledger
 secops/elastic/          THIS — the security data plane (Elasticsearch, feeds, connectors)
 secops/sandbox/          SecOps Triage Workbench — detonation and evidence
+secops/soc-monitor/      Analyst workbench + threat-intel Worker
 frontends/secops/        SecOps UI
 ```
 
@@ -18,7 +19,10 @@ security data those decisions run against. It is a long-lived Python process
 rather than a Worker because it does things a Worker cannot: scheduled feed
 pulls, bulk indexing, and a syslog listener.
 
-SOC Monitor is a **separate product** and is not vendored here.
+Analyst-facing workflow lives in `secops/soc-monitor/`; this service has no
+dependency on it and does not duplicate its surface. Write-back actions route
+through Hyper-Automation and Council, not an external SOAR — Basyrix is its own
+control plane.
 
 ## Quick start
 

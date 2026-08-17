@@ -1,8 +1,9 @@
 # SIEM, SOAR and Security Platform Connectors
 
-SOC Monitor is the analyst fusion layer, not another detection engine. Its job
-is to pull curated output from the platforms that already detect, normalise it
-into one shape, and put it in front of an analyst with everything else.
+This service is the security data plane, not another detection engine. Its job
+is to pull curated output from the platforms that already detect and normalise
+it into one shape, so the Decision Engine and the analyst workbench both see a
+single consistent alert model.
 
 ## The contract
 
@@ -117,8 +118,8 @@ Ordered by how often they turn up in MSSP estates.
   pull saved-search results or notable events from Enterprise Security.
 - **CrowdStrike Falcon** - detections and incidents via the Falcon API, RTR for
   response actions later. OAuth2 client credentials.
-- **Torq** - already the SOAR control plane and ingests *into* SOC Monitor
-  today; a pull connector would close the loop for workflow-generated alerts.
+- **ServiceNow / Halo** - case sync. Closer to ITSM than SIEM, but it shares
+  the connector contract and is what most estates actually raise tickets in.
 
 ### After that
 
@@ -128,8 +129,6 @@ Ordered by how often they turn up in MSSP estates.
 - **Elastic Security** - detection alerts from a *different* cluster than the
   platform's own, for customers who already run Elastic themselves.
 - **Tines / Swimlane** - story and case records.
-- **ServiceNow / Halo** - case sync, which is closer to ITSM than SIEM but
-  shares the same connector contract.
 
 ### Design notes for future connectors
 
@@ -138,8 +137,11 @@ Ordered by how often they turn up in MSSP estates.
   `soc-alerts` metadata or the SQL store rather than in memory, so a restart
   does not re-pull a day of incidents.
 - **Write-back.** Everything today is read-only. Acknowledge, assign and close
-  actions should route through Torq rather than each connector writing directly
-  to its own platform, keeping one audit path for analyst actions.
+  actions should route through Hyper-Automation (`services/automations-api`)
+  and, where a decision needs deliberation, Council — not each connector
+  writing directly to its own platform. That keeps one audit path through the
+  Decision Engine for every analyst action, which is the whole point of Basyrix
+  gating them. Basyrix does not use an external SOAR as its control plane.
 - **Rate limits.** Graph and the Azure Management API both throttle with
   `Retry-After`. The shared HTTP layer should honour it before more connectors
   are added.

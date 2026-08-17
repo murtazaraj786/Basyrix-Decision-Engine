@@ -15,7 +15,7 @@ was expensive for both.
 Operationally, the MISP deployment was four containers (core, modules, MariaDB,
 Redis), took minutes to start, and needed an API key that had to be scraped out
 of the running container before the backend could sync. Indicators made two
-network hops - feed → MISP → SOC Monitor - and the platform still had nowhere to
+network hops - feed → MISP → Basyrix SecOps - and the platform still had nowhere to
 run detection logic against real telemetry, because MISP correlates indicators
 against other indicators, not against logs.
 

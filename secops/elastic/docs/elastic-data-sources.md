@@ -1,6 +1,6 @@
 # What Lands in Elastic
 
-This is the inventory of everything SOC Monitor writes into Elasticsearch, why
+This is the inventory of everything Basyrix SecOps writes into Elasticsearch, why
 it is there, and how it gets there. Elastic is now the SecOps backbone: threat
 intelligence, upstream alerts, firewall telemetry, and the platform's own audit
 trail all live in one cluster so detection rules and analyst pivots can cross
@@ -98,7 +98,7 @@ detection rule work across all of them.
 
 ## 3. Application security logging
 
-Every SOC Monitor service emits an ECS audit event for anything security
+Every Basyrix SecOps service emits an ECS audit event for anything security
 relevant:
 
 - authentication outcomes on ingest endpoints (including rejected API keys)

@@ -1,4 +1,4 @@
-"""Shared contract for SOC Monitor SIEM/SOAR/security platform connectors.
+"""Shared contract for Basyrix SecOps SIEM/SOAR/security platform connectors.
 
 A connector's job is narrow on purpose:
 

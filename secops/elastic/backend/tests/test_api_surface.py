@@ -60,8 +60,8 @@ class TestRouteRegistration:
         assert path in paths
 
     def test_soc_monitor_routes_are_not_here(self, paths):
-        """SOC Monitor is a separate product; its workbench surface must not
-        leak into the Basyrix SecOps service."""
+        """The analyst workbench lives in secops/soc-monitor; its surface must
+        not leak into this service."""
         for path in paths:
             assert "sandbox" not in path
             assert "/ingest/torq" not in path
