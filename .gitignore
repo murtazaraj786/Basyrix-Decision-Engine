@@ -22,3 +22,6 @@ Thumbs.db
 
 # Cloudflare
 .wrangler/
+
+# graphify knowledge graph output (generated locally)
+graphify-out/
