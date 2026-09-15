@@ -27,4 +27,12 @@ export interface Env extends AuthEnv {
   /** Deliberations one tenant may spend per UTC day through this service. Default 50; 0 disables
    * the cap. council-api has no quota of its own, so this is the only bound on the SecOps path. */
   COUNCIL_DAILY_DELIBERATION_CAP?: string;
+  /** Service binding to services/secops-api -- powers the situation -> Decision Engine bridge
+   * (POST /situations/:id/decide, /situations/:id/run). Preferred over SECOPS_API_URL. */
+  SECOPS_API?: { fetch(request: Request): Promise<Response> };
+  /** Fallback base URL for the same calls when the binding isn't configured. */
+  SECOPS_API_URL?: string;
+  /** How many hours an open situation keeps absorbing related alerts after its last activity.
+   * Default 24 (see DEFAULT_CORRELATION_WINDOW_HOURS in situations.ts). */
+  SITUATION_WINDOW_HOURS?: string;
 }

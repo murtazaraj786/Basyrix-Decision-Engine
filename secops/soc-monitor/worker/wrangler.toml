@@ -31,6 +31,8 @@ crons = ["0 */6 * * *"]
 # Powers POST /indicators/:id/council-review -- ties SecOps to services/council-api's
 # multi-model deliberation for indicator triage. See that service's README.
 COUNCIL_API_URL = "https://council-api.basyrix.workers.dev"
+# Fallback for the SECOPS_API service binding below (situation -> Decision Engine bridge).
+SECOPS_API_URL = "https://secops-api.basyrix.workers.dev"
 
 # Preferred path for the same call: a service binding dispatches to council-api over Cloudflare's
 # internal network, with no public DNS/TLS round-trip out to the workers.dev hostname and back.
@@ -38,6 +40,15 @@ COUNCIL_API_URL = "https://council-api.basyrix.workers.dev"
 [[services]]
 binding = "COUNCIL_API"
 service = "council-api"
+
+# The situation -> Decision Engine bridge: POST /situations/:id/decide evaluates a policy and
+# POST /situations/:id/run executes a governed workflow in services/secops-api, both with the
+# situation id as x-correlation-id so the engine's audit rows and the workflow result it pushes
+# back to /ingest/torq/workflow-result join on the same id. Binding preferred; SECOPS_API_URL
+# (under [vars] above) is the fallback.
+[[services]]
+binding = "SECOPS_API"
+service = "secops-api"
 
 # Secrets (set via `wrangler secret put <NAME>`, not committed here):
 #   JWT_SIGNING_SECRET  — must match auth-api's exactly, or sessions issued by auth-api won't verify here

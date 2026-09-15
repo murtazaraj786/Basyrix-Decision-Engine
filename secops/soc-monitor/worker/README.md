@@ -55,10 +55,53 @@ add one-off indicators from the dashboard's "Add Custom Indicator" form.
 
 ## Data model
 
-Five D1 tables (`src/store.ts`): `dashboard_events`, `workflow_results`, `indicators`,
-`feed_sync_state`, `council_reviews`. Indicator upserts merge by a canonical `(source, type, value)` key exactly like
+Seven D1 tables (`src/store.ts`): `dashboard_events`, `workflow_results`, `indicators`,
+`feed_sync_state`, `council_reviews`, `council_spend`, `situations`. Indicator upserts merge by a canonical `(source, type, value)` key exactly like
 the original `InMemoryStore` did -- best (highest) severity wins, confidence takes the max,
 `first_seen` takes the earliest and `last_seen` the latest across merges.
+
+## Operational situations
+
+`situations` holds the canonical MVP 1 `OperationalSituation` (`src/situations.ts`): the
+evidence-backed record that many low-context alerts collapse into. Every alert that lands on
+`POST /ingest/torq/dashboard-event` (or `/ingest/simulate`) is routed to a situation as it
+arrives, by deterministic, explainable rules in `matchSituation()`:
+
+1. **Duplicate** -- same normalised title, same source systems and the same entities as an alert
+   already grouped, inside the window. Kept in `alert_ids` *and* recorded in `duplicate_alert_ids`.
+2. **Related** -- shares at least one entity (user, host, IP, domain, URL, hash, incident,
+   finding or case, pulled out of `linked_records` by a tolerant key map) with an open situation.
+   Category alone never groups.
+3. Otherwise the alert opens a new situation.
+
+Each decision appends one line to `grouping_reasons`, so the analyst can always see why an alert
+is in there. Severity and confidence only ratchet up as alerts fold in. The window is
+`SITUATION_WINDOW_HOURS` (default 24) after the situation's last activity; closed situations never
+absorb alerts. Correlation is tenant- and customer-scoped and cannot bridge tenants.
+
+The situation's `id` (`sit-…`) is also its `correlation_id`, and that one value joins the
+investigation across services:
+
+- `POST /situations/:id/council-review` builds a **bounded context packet**
+  (`src/situation-bridge.ts`: capped lists, clipped text, `source_ids` + `bounds` recorded on the
+  review as AI provenance) and sends the Council a query built only from that packet. Same TTL
+  cache and daily spend cap as the indicator route; a review older than the situation's last
+  update is treated as stale.
+- `POST /situations/:id/decide` `{ policy_ref, triage? }` evaluates a policy in
+  `services/secops-api` (`/decisions`) with the situation as context and the situation id as
+  `x-correlation-id`, then links the returned `audit_id` into `decision_audit_ids`. The `triage`
+  block is the analyst's explicit call, or the latest Council review's -- never invented, so a
+  policy that needs `triage.decision` fails closed when nobody has made one.
+- `POST /situations/:id/run` `{ workflow_id, trigger? }` executes a governed workflow
+  (`/runs`) with the situation as the trigger event. The workflow result secops-api pushes back to
+  `/ingest/torq/workflow-result` carries the situation id as `correlation_id` and links itself.
+- `GET /situations/:id/context-packet` shows exactly what any AI step for the situation is given.
+- `GET /metrics/relief` reports the launch metrics from stored facts: raw alerts, situations,
+  alerts grouped, duplicates suppressed, queue reduction, and how many situations have a Council
+  review, a policy decision, or a workflow run.
+
+Both bridge routes forward the caller's own credentials (cookie / authorization / x-api-key) --
+the `SECOPS_API` service binding is transport, not trust -- and fall back to `SECOPS_API_URL`.
 
 ## LLM Council integration
 
@@ -95,7 +138,10 @@ supplied via council-api's `wrangler secret`).
 `POST /indicators/custom`, `GET /indicators`, `GET /indicators/source-counts`,
 `GET /indicators/:id`, `POST /indicators/:id/council-review`, `GET /indicators/:id/council-review`,
 `GET /council-reviews`, `GET /integrations/misp/status`, `GET /integrations/sandbox/status`,
-`GET /integrations/sandbox/jobs`, plus the placeholder routes listed above.
+`GET /integrations/sandbox/jobs`,
+`GET /situations`, `GET /situations/:id`, `GET /situations/:id/context-packet`,
+`POST /situations/:id/status`, `POST /situations/:id/council-review`, `POST /situations/:id/decide`,
+`POST /situations/:id/run`, `GET /metrics/relief`, plus the placeholder routes listed above.
 
 Live at `https://basyrix-soc-monitor.basyrix.workers.dev` (confirmed via `/health` and a round-trip
 through `/ingest/simulate` -> `/dashboard/threats`, persisted in D1 -- not in-memory).
