@@ -1,6 +1,6 @@
 # memory.md — Basyrix-Decision-Engine
 
-Last updated: 2026-07-25. Persistent source of truth for any assistant or engineer continuing work on this repository.
+Last updated: 2026-09-15. Persistent source of truth for any assistant or engineer continuing work on this repository.
 
 ## Product direction
 
@@ -1514,3 +1514,87 @@ meta-gate) is specified at the end of `policy/security-baseline-requirements.md`
 Council-drafted policy is a proposal, never a live gate.
 
 **Tests:** 96 vitest in secops-api (24 new), 33 Playwright in app/ (5 new). Both suites green.
+
+## 2026-09-15 — Sandbox un-parked: `sandbox-api` Worker, URL detonation on Browser Run, CAPE poll queue
+
+User: "help me find cheap hosting for what I want to do with elastic and security as
+code similar to what maester does" → "only what cant be done in cloudflare for free or
+on my package" → "dont want to use third party sandboxing e.g. tria.ge want to be able
+to detonate even do phishing link detection" → "no im on Workers paid plan" → "Lets
+build" → "Nothing that will cost money though".
+
+**The hosting answer, in one line:** nothing in this repo needs paid hosting beyond the
+Workers Paid plan already in place, and the only irreducible hardware requirement in the
+whole sandbox product is a Windows box for *executing* files — which can be the user's
+own, powered off between jobs. Full reasoning in the session plan; the parts that became
+code are below.
+
+**Stale-note correction.** `secops/soc-monitor/worker/README.md`, its `wrangler.toml`
+and `secops/soc-monitor/README.md` all justified "no Containers" with "the account isn't
+on the Workers Paid plan". That was true when written (2026-07-23) and false three days
+later (see the 2026-07-26 entry above). Corrected in place with a dated note rather than
+silently rewritten — the serverless design stands on its merits; it was never a budget
+constraint.
+
+**New: `secops/sandbox/worker/` (`sandbox-api`).** Hono + D1 port of the Express triage
+app, same shape as `secops/soc-monitor/worker`. `src/router.ts` carries every
+`routing_reason` / `blocked_reason` string over from `engineRouter.js` (the ported tests
+assert them verbatim) with one deliberate change: **`url` routes to a new `browser`
+engine**, not CAPE. That engine is **Cloudflare Browser Run** driven by
+`@cloudflare/puppeteer` — a real headless Chrome on this account, so phishing-link
+detonation is self-hosted in the sense the user meant: our code, our infrastructure,
+nothing handed to tria.ge/urlscan/anyone. It records redirect chain, landing URL, forms
+(password field?), contacted hosts, cookies, JPEG screenshot, and scores with *named*
+signals (`credential_form`, `brand_impersonation:microsoft`, `cross_host_redirect`,
+`ip_literal_host`, `form_posts_offsite`…) rather than a black-box number. Lookyloo
+adapter dropped — it assumed a Lookyloo on localhost a Worker can never reach.
+
+**"Nothing that will cost money" is enforced structurally, not by hope.** Browser Run is
+the one thing here that can bill past the included allowance, so every launch goes
+through `store.reserveBrowserSlot`: a per-UTC-day D1 ledger with
+`BROWSER_DAILY_BUDGET_SECONDS` (1080 s/day ⇒ 9.3 h/month < the 10 h included) and
+`BROWSER_MAX_INFLIGHT` (2 < the 10 concurrent included). The gate charges a *full
+capture-timeout reservation up front* so two captures racing on the last seconds of
+budget can't both get through, and `browser.close()` is in a `finally` on every path —
+an unclosed session bills until it times out, which is how people actually burn the
+allowance. A crashed invocation's in-flight counter is zeroed by the 5-minute cron. No
+Queues, no Containers, no R2. **Samples are never persisted** — uploads are SHA-256'd,
+described, and dropped in the request.
+
+**`cape` engine is now a poll queue, not a REST client.** `submit` writes a
+`sandbox_jobs` row; a self-hosted CAPE box (home lab, or the on-demand Azure VM the
+Bicep in `secops/sandbox/infra/` already builds) polls `POST /jobs/claim` *outward* with
+`CAPE_POLLER_KEY`, detonates, posts to `POST /jobs/:id/result`. 15-min lease, requeued
+on expiry, failed after 3 attempts. No inbound ports, no static IP, box can be off. This
+is why the engine is "configured" by the poller key existing rather than a base URL. Not
+built yet and stated so in the README: the Windows guest half of the local lab
+(`infra/cape/README.md` shows it configured, never created), the poll agent, and how the
+box fetches sample bytes (the job carries the hash so it can prove it got the right one).
+
+**Sandbox tab is live in the dashboard.** `secops/soc-monitor/worker/src/sandbox-bridge.ts`
+maps the FastAPI-era `/integrations/sandbox/*` contract the frontend was built against
+(`BackendSandboxJob` etc. in `App.tsx`) onto `sandbox-api`'s submissions API, forwarding
+the caller's own credential headers so the tenant matches. Transport: `SANDBOX_API`
+service binding when provisioned, `SANDBOX_API_URL` fallback — the binding is left
+commented in `wrangler.toml` because a binding to a Worker that doesn't exist yet fails
+*this* Worker's deploy.
+
+**One manual step before first deploy:** `wrangler d1 create sandbox` and paste the id
+into `secops/sandbox/worker/wrangler.toml` (account-specific; no session can do it).
+`deploy-workers.yml`'s new `deploy-sandbox` job greps for the placeholder and skips with
+a `::warning::` rather than going red on every push until then. Browser Run also has to
+be enabled on the account for the binding to resolve; until it is, URL submissions fall
+back to the mock with `browser_not_configured` recorded — nothing breaks.
+
+**Tests:** 97 vitest in sandbox-api (router + engines ported, capture against a scripted
+fake page asserting `close()` on every path and the budget gate refusing before launch,
+routes end-to-end incl. the CAPE claim/report cycle and lease expiry); 92 in secops-portal
+(+6 bridge). Both typecheck; both `wrangler deploy --dry-run` clean, Browser Run binding
+recognised.
+
+**Elastic security-as-code (the other half of the ask) needs no hosting at all** and was
+not built this session: rules in git, validation + an ephemeral Elasticsearch service
+container in GitHub Actions, HTML report to Cloudflare Pages, drift checks against a
+*target* Elastic via Kibana API key — the Maester model, where the customer's own
+instance is the thing tested. `soc-response-atlas/scripts/import-elastic-rules.ts`
+already parses `elastic/detection-rules`; the report is a renderer over that.

@@ -10,6 +10,7 @@ on:
       - 'services/**'
       - 'secops/soc-monitor/worker/**'
       - 'secops/soc-monitor/frontend/**'
+      - 'secops/sandbox/worker/**'
       - 'app/**'
       - 'soc-response-atlas/**'
       - 'frontends/**'
@@ -20,6 +21,7 @@ on:
       - 'services/**'
       - 'secops/soc-monitor/worker/**'
       - 'secops/soc-monitor/frontend/**'
+      - 'secops/sandbox/worker/**'
       - 'app/**'
       - 'soc-response-atlas/**'
       - 'frontends/**'
@@ -77,6 +79,26 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
+
+  sandbox-worker:
+    name: Sandbox Worker (sandbox-api)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: secops/sandbox/worker
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: secops/sandbox/worker/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      # Proves the bundle (including @cloudflare/puppeteer) and every binding in wrangler.toml
+      # resolve, without deploying.
+      - run: npx wrangler deploy --dry-run --outdir /tmp/sandbox-dry-run
 
   secops-dashboard-frontend:
     name: SecOps dashboard frontend

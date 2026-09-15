@@ -1,0 +1,75 @@
+name = "sandbox-api"
+main = "src/index.ts"
+compatibility_date = "2025-04-01"
+compatibility_flags = ["nodejs_compat"]
+
+# Serverless port of secops/sandbox (the Node/Express triage app) -- Hono + D1, same shape as
+# secops/soc-monitor/worker. The always-on control plane for artefact triage: submissions, engine
+# routing, URL detonation, and the job queue a self-hosted CAPE box polls for file detonation.
+#
+# Cost posture: everything here runs inside the Workers Paid plan's *included* allowances and
+# nothing can spill past them -- see BROWSER_DAILY_BUDGET_SECONDS / BROWSER_MAX_INFLIGHT below.
+# No Queues, no Containers, no R2. Samples are never persisted (only hash + verdict + evidence).
+
+# Submissions, browser-run results, evidence (screenshots), the CAPE poller job queue, and the
+# per-day browser-time budget ledger.
+#
+# One-time provisioning before the first deploy (the database id is account-specific):
+#   npx wrangler d1 create sandbox      # then paste the returned id below
+[[d1_databases]]
+binding = "SANDBOX_DB"
+database_name = "sandbox"
+database_id = "REPLACE_WITH_D1_ID_FROM_wrangler_d1_create_sandbox"
+
+# Shared identity store (services/shared/auth) -- read-only from here. auth-api owns writes;
+# this binding lets this Worker verify session cookies and API keys locally.
+[[d1_databases]]
+binding = "AUTH_DB"
+database_name = "auth"
+database_id = "5c1204c5-999b-4f07-946c-b0ce2015d439"
+
+# Browser Run (formerly Browser Rendering): a real headless Chrome driven from this Worker via
+# @cloudflare/puppeteer. This is the URL / phishing-link detonation engine -- our code, on our
+# account, nothing handed to a third-party analysis service.
+[browser]
+binding = "BROWSER"
+
+# Every 5 minutes: return expired CAPE job leases to the queue and reset any in-flight browser
+# counter that a crashed invocation left dangling. Cron Triggers are included in the plan.
+[triggers]
+crons = ["*/5 * * * *"]
+
+[vars]
+# 'mock' = every submission goes to localMockEngine (safe default for a fresh deploy);
+# 'real' = route to configured engines (browser / cape / assemblyline).
+SANDBOX_ENGINE_MODE = "real"
+DEFAULT_ENGINE = "localMockEngine"
+# Sensitive submissions never leave the mock engine unless this is explicitly "true" -- Browser
+# Run fetches the URL from Cloudflare's network, which is external to the customer's estate.
+ALLOW_EXTERNAL_SUBMISSION = "false"
+
+# --- Browser Run (URL detonation) -------------------------------------------------------------
+BROWSER_ENABLED = "true"
+# Hard daily cap on browser time. Workers Paid includes 10 browser-hours/month; 1080 s/day
+# (18 min) x 31 days = 9.3 h, so this can never reach the point where overage is billed. Change
+# with care: the number to stay under is 36000 s/month, not the per-day figure.
+BROWSER_DAILY_BUDGET_SECONDS = "1080"
+# Concurrent browsers at once. The plan includes 10 concurrent; anything above that averages
+# into a per-browser charge, so this stays well below.
+BROWSER_MAX_INFLIGHT = "2"
+# Per-capture wall-clock ceiling. Also the reservation size the budget gate charges up-front.
+BROWSER_CAPTURE_TIMEOUT_MS = "25000"
+
+# --- CAPE (file detonation, poll-based) -------------------------------------------------------
+# When "true" the `cape` engine enqueues jobs in D1 for a self-hosted CAPE box that polls
+# POST /jobs/claim with the CAPE_POLLER_KEY secret. Nothing is hosted here; the box can be off.
+CAPE_ENABLED = "false"
+
+# --- Assemblyline (remote, optional) ----------------------------------------------------------
+ASSEMBLYLINE_ENABLED = "false"
+ASSEMBLYLINE_BASE_URL = ""
+
+# Secrets (set via `wrangler secret put <NAME>`, not committed here):
+#   JWT_SIGNING_SECRET   — must match auth-api's exactly, or sessions issued by auth-api won't verify here
+#   CAPE_POLLER_KEY      — shared secret the CAPE box presents on /jobs/claim and /jobs/:id/result
+#   ASSEMBLYLINE_USER, ASSEMBLYLINE_API_KEY — only if ASSEMBLYLINE_ENABLED

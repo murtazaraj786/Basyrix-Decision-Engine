@@ -10,11 +10,14 @@ deployed to Cloudflare; the FastAPI backend stays in git for local dev/testing v
 
 The FastAPI backend needs a real container (MISP client dependencies, a background sync
 scheduler, pyodbc/SQLAlchemy) -- it was first ported to Cloudflare as a
-[Container](https://developers.cloudflare.com/containers/), but that requires the Workers Paid
-plan, which this account isn't on. Rather than pay for that, this Worker reimplements the parts
-that are actually load-bearing for the rest of this repo (secops-api's workflow-result bridge)
-without carrying along MISP or the sandbox integration -- neither of which this Worker needs to
-run at all.
+[Container](https://developers.cloudflare.com/containers/). This Worker instead reimplements the
+parts that are actually load-bearing for the rest of this repo (secops-api's workflow-result
+bridge) without carrying along MISP, which this Worker doesn't need to run at all.
+
+> **Correction (2026-09):** earlier revisions of this README and `wrangler.toml` said Containers
+> were ruled out because "the account isn't on the Workers Paid plan". The account *is* on Paid.
+> The serverless design stands on its own merits (nothing here needs a container); it was never a
+> budget constraint, and Containers are available for workloads that do need one.
 
 ## Deliberately not ported
 
@@ -23,10 +26,12 @@ run at all.
   `indicators` table and its ingest endpoint (`POST /ingest/misp/indicator`) are kept -- they're
   generic, accepting an indicator from any source -- there's just no automatic MISP sync feeding
   them anymore. Point whatever feed you actually use at that endpoint instead.
-- **Sandbox integration** (`/integrations/sandbox/*`). Explicitly out of scope per an earlier
-  decision -- `secops/sandbox/` is parked as future work, not part of this. `GET
-  /integrations/sandbox/status` and `/jobs` return an honest "not configured" / empty response so
-  `../frontend`'s Sandbox tab shows a clean disabled state instead of a stale/broken one.
+- ~~**Sandbox integration** (`/integrations/sandbox/*`).~~ **No longer parked (2026-09).** These
+  routes now bridge to [`secops/sandbox/worker`](../../sandbox/worker/README.md) (`sandbox-api`)
+  via `src/sandbox-bridge.ts`: URL detonation on Cloudflare Browser Run, file detonation queued
+  for a self-hosted CAPE box. `GET /integrations/sandbox/status` reports which engines are ready;
+  when neither the `SANDBOX_API` binding nor `SANDBOX_API_URL` is set it still returns an honest
+  "not configured" so the Sandbox tab shows a clean disabled state.
 - **MISP sync scheduler.** There's no MISP client here (see above). `GET /integrations/misp/status`
   (path kept for continuity with the FastAPI backend this ports) now reports the real state of the
   URLhaus/ThreatFox cron sync described below, not MISP -- see "Real threat intel feeds."
@@ -131,5 +136,13 @@ npm run dev
 npm run deploy
 ```
 
-No Docker, no Containers, works on the Free plan. Wired into CI:
-`.github/workflows/deploy-workers.yml`'s `deploy-soc-monitor` job.
+No Docker, no Containers. Wired into CI: `.github/workflows/deploy-workers.yml`'s
+`deploy-secops` job.
+
+## Sandbox tab
+
+`/integrations/sandbox/status`, `/jobs`, `/submit-url`, `/submit-file` and `/jobs/:id/cancel` are
+served by `src/sandbox-bridge.ts`, which maps the dashboard's original FastAPI-era contract onto
+`sandbox-api`'s submissions API and forwards the caller's own credential headers so the tenant
+matches. Transport is the `SANDBOX_API` service binding when provisioned, else `SANDBOX_API_URL`
+(see `wrangler.toml`).

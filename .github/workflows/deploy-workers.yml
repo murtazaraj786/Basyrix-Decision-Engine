@@ -11,6 +11,7 @@ on:
       - 'services/auth-api/**'
       - 'services/shared/**'
       - 'secops/soc-monitor/worker/**'
+      - 'secops/sandbox/worker/**'
       - '.github/workflows/deploy-workers.yml'
 
 permissions:
@@ -61,4 +62,37 @@ jobs:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: 4c06be3dd92e053ee2f9415862f8e6ee
           workingDirectory: secops/soc-monitor/worker
+          command: deploy
+
+  deploy-sandbox:
+    name: Deploy sandbox-api
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install dependencies
+        working-directory: secops/sandbox/worker
+        run: npm ci
+      # The D1 database is account-specific and created once by hand (`wrangler d1 create sandbox`,
+      # see secops/sandbox/worker/README.md). Until its id is pasted into wrangler.toml a deploy
+      # can only fail, so skip with a visible warning instead of going red on every push.
+      - name: Check D1 is provisioned
+        id: d1
+        working-directory: secops/sandbox/worker
+        run: |
+          if grep -q 'REPLACE_WITH_D1_ID' wrangler.toml; then
+            echo "::warning::sandbox-api: SANDBOX_DB database_id is still the placeholder; run 'wrangler d1 create sandbox' and commit the id. Skipping deploy."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Deploy
+        if: steps.d1.outputs.ready == 'true'
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: 4c06be3dd92e053ee2f9415862f8e6ee
+          workingDirectory: secops/sandbox/worker
           command: deploy

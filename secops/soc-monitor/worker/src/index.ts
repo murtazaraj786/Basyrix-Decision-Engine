@@ -3,6 +3,7 @@ import { cors } from "hono/cors";
 import { fetchThreatFoxRecent, fetchUrlhausRecent } from "./feeds";
 import { locateIndicator } from "./geo";
 import { buildIndicatorTriageQuery, configuredCouncil, dispatchDeliberation, FORWARDED_AUTH_HEADERS } from "./council-client";
+import { configuredSandbox, isSensitive, sandboxFetch, SandboxUpstreamError, submitAndAnalyse, toSandboxJob, type SandboxSubmission, type SubmitUrlBody } from "./sandbox-bridge";
 import {
   getIndicator,
   getSummary,
@@ -483,10 +484,110 @@ app.get("/integrations/misp/status", async (c) =>
   })
 );
 
-app.get("/integrations/sandbox/status", (c) =>
-  c.json({ configured: false, provider: "parked", base_url: null, healthy: false, detail: "Sandbox detonation is parked for this deployment." })
-);
-app.get("/integrations/sandbox/jobs", (c) => c.json([]));
+// ---- Sandbox tab -> sandbox-api (secops/sandbox/worker) ----
+//
+// Until 2026-09 these were "parked" stubs. They now bridge to sandbox-api (see sandbox-bridge.ts),
+// which does URL detonation on Browser Run and queues file detonation for a self-hosted CAPE box.
+
+function sandboxUnavailable(c: { json: (data: unknown, status?: 503) => Response }, detail: string): Response {
+  return c.json({ configured: false, provider: "sandbox-api", base_url: null, healthy: false, detail }, 503);
+}
+
+app.get("/integrations/sandbox/status", async (c) => {
+  if (!configuredSandbox(c.env)) {
+    return c.json({ configured: false, provider: "sandbox-api", base_url: null, healthy: false, detail: "sandbox-api is not configured: set the SANDBOX_API service binding (or SANDBOX_API_URL)." });
+  }
+  try {
+    const res = await sandboxFetch(c.env, c.req.raw, "/api/engines/status");
+    if (!res.ok) return c.json({ configured: true, provider: "sandbox-api", base_url: null, healthy: false, detail: `sandbox-api returned ${res.status}` });
+    const { engines } = (await res.json()) as { engines: { name: string; configured: boolean }[] };
+    const ready = engines.filter((e) => e.configured && e.name !== "localMockEngine").map((e) => e.name);
+    return c.json({
+      configured: true,
+      provider: "sandbox-api",
+      base_url: null,
+      healthy: true,
+      detail: ready.length ? `engines ready: ${ready.join(", ")}` : "reachable, but no real engine is configured -- submissions will use the mock engine",
+    });
+  } catch (error) {
+    return c.json({ configured: true, provider: "sandbox-api", base_url: null, healthy: false, detail: error instanceof Error ? error.message : String(error) });
+  }
+});
+
+app.get("/integrations/sandbox/jobs", async (c) => {
+  if (!configuredSandbox(c.env)) return c.json([]);
+  try {
+    const res = await sandboxFetch(c.env, c.req.raw, "/api/submissions");
+    if (!res.ok) return c.json({ detail: `sandbox-api returned ${res.status}` }, 502);
+    const items = (await res.json()) as SandboxSubmission[];
+    return c.json(items.map(toSandboxJob));
+  } catch (error) {
+    return c.json({ detail: error instanceof Error ? error.message : String(error) }, 502);
+  }
+});
+
+app.post("/integrations/sandbox/submit-url", async (c) => {
+  if (!configuredSandbox(c.env)) return sandboxUnavailable(c, "sandbox-api is not configured");
+  const body = (await c.req.json().catch(() => ({}))) as SubmitUrlBody;
+  if (!body.url) return c.json({ detail: "url is required" }, 400);
+  let host = body.url;
+  try {
+    host = new URL(body.url).hostname;
+  } catch {
+    return c.json({ detail: "url must be an absolute http(s) URL" }, 400);
+  }
+  try {
+    const record = await submitAndAnalyse(c.env, c.req.raw, {
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        sampleName: host,
+        source: body.submitted_by || "analyst",
+        url: body.url,
+        artifact_type: "url",
+        sensitive: isSensitive(body),
+        source_case_id: body.source_case_id || undefined,
+      }),
+    });
+    const job = toSandboxJob(record);
+    return c.json({ accepted: true, message: `Submitted to ${job.environment_profile ?? "sandbox"}: ${job.status}`, job });
+  } catch (error) {
+    if (error instanceof SandboxUpstreamError) return c.json({ detail: error.body || error.message }, 502);
+    return c.json({ detail: error instanceof Error ? error.message : String(error) }, 502);
+  }
+});
+
+app.post("/integrations/sandbox/submit-file", async (c) => {
+  if (!configuredSandbox(c.env)) return sandboxUnavailable(c, "sandbox-api is not configured");
+  const form = await c.req.parseBody();
+  const file = form.file;
+  if (!(file instanceof File)) return c.json({ detail: "file is required" }, 400);
+  const str = (v: unknown) => (typeof v === "string" ? v : "");
+  const forward = new FormData();
+  forward.append("sampleName", file.name);
+  forward.append("source", str(form.submitted_by) || "analyst");
+  forward.append("sensitive", String(isSensitive({ source_alert_id: str(form.source_alert_id) })));
+  if (str(form.source_case_id)) forward.append("source_case_id", str(form.source_case_id));
+  forward.append("file", file, file.name);
+  try {
+    const record = await submitAndAnalyse(c.env, c.req.raw, { body: forward });
+    const job = toSandboxJob(record);
+    return c.json({ accepted: true, message: `Submitted to ${job.environment_profile ?? "sandbox"}: ${job.status}`, job });
+  } catch (error) {
+    if (error instanceof SandboxUpstreamError) return c.json({ detail: error.body || error.message }, 502);
+    return c.json({ detail: error instanceof Error ? error.message : String(error) }, 502);
+  }
+});
+
+app.post("/integrations/sandbox/jobs/:id/cancel", async (c) => {
+  if (!configuredSandbox(c.env)) return sandboxUnavailable(c, "sandbox-api is not configured");
+  try {
+    const res = await sandboxFetch(c.env, c.req.raw, `/api/submissions/${encodeURIComponent(c.req.param("id"))}`, { method: "DELETE" });
+    if (!res.ok) return c.json({ detail: `sandbox-api returned ${res.status}` }, res.status === 404 ? 404 : 502);
+    return c.json({ cancelled: true, id: c.req.param("id") });
+  } catch (error) {
+    return c.json({ detail: error instanceof Error ? error.message : String(error) }, 502);
+  }
+});
 
 // Placeholder routes for the broader API surface, ported as-is from the FastAPI backend --
 // these were unimplemented there too (empty lists / static stub data), not something lost in the port.

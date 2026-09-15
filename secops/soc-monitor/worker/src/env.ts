@@ -21,6 +21,11 @@ export interface Env extends AuthEnv {
    * freeipapi.com endpoint; override to swap providers or point at a paid/self-hosted one without
    * a code change. The lookup is server-side, so the browser never talks to this host. */
   GEOIP_API_URL?: string;
+  /** Service binding to secops/sandbox/worker (sandbox-api) -- powers the dashboard's Sandbox tab
+   * (/integrations/sandbox/*) over Cloudflare's internal network. Preferred over SANDBOX_API_URL. */
+  SANDBOX_API?: { fetch(request: Request): Promise<Response> };
+  /** Public-fetch fallback for the same calls when the binding isn't provisioned. */
+  SANDBOX_API_URL?: string;
   /** Hours a Council review stays fresh before a re-request re-dispatches. Default 24. Set to 0
    * to disable caching entirely (every request spends a deliberation). */
   COUNCIL_REVIEW_TTL_HOURS?: string;

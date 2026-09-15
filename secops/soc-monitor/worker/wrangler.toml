@@ -4,11 +4,13 @@ compatibility_date = "2025-04-01"
 compatibility_flags = ["nodejs_compat"]
 
 # Standalone serverless Worker port of the SecOps dashboard backend's real (DB-backed) endpoints --
-# no Docker, no Containers, works on the Free plan. See ../backend/README (or the repo root
-# memory.md's 2026-07-23 entries) for why: MISP itself can't reasonably run serverless (full
-# PHP+MySQL+Redis platform), and Containers needs the Workers Paid plan this account isn't on.
-# The full FastAPI backend stays in git for local dev/testing (docker-compose, MISP integration,
-# sandbox integration when those parked modules are picked up) -- this Worker is the thing actually deployed.
+# no Docker, no Containers. See ../backend/README (or the repo root memory.md's 2026-07-23
+# entries) for why: MISP itself can't reasonably run serverless (full PHP+MySQL+Redis platform).
+# Note (2026-09): the account IS on the Workers Paid plan -- the earlier "Containers need Paid,
+# which this account isn't on" rationale here was stale. This Worker stays serverless because it
+# doesn't need a container, not because one is unaffordable. The full FastAPI backend stays in git
+# for local dev/testing (docker-compose, MISP integration) -- this Worker is the thing actually deployed.
+# Sandbox integration is no longer parked: /integrations/sandbox/* bridges to sandbox-api below.
 [[d1_databases]]
 binding = "SOC_MONITOR_DB"
 database_name = "secops-portal"
@@ -31,6 +33,8 @@ crons = ["0 */6 * * *"]
 # Powers POST /indicators/:id/council-review -- ties SecOps to services/council-api's
 # multi-model deliberation for indicator triage. See that service's README.
 COUNCIL_API_URL = "https://council-api.basyrix.workers.dev"
+# Sandbox tab bridge (see sandbox-bridge.ts). Superseded by the SANDBOX_API service binding below once provisioned.
+SANDBOX_API_URL = "https://sandbox-api.basyrix.workers.dev"
 
 # Preferred path for the same call: a service binding dispatches to council-api over Cloudflare's
 # internal network, with no public DNS/TLS round-trip out to the workers.dev hostname and back.
@@ -38,6 +42,13 @@ COUNCIL_API_URL = "https://council-api.basyrix.workers.dev"
 [[services]]
 binding = "COUNCIL_API"
 service = "council-api"
+
+# Sandbox tab (/integrations/sandbox/*) -> secops/sandbox/worker. SANDBOX_API_URL under [vars] is
+# the public-fetch path for now; switch to this service binding once sandbox-api has been deployed
+# (a binding to a Worker that doesn't exist yet fails this Worker's deploy, hence commented).
+# [[services]]
+# binding = "SANDBOX_API"
+# service = "sandbox-api"
 
 # Secrets (set via `wrangler secret put <NAME>`, not committed here):
 #   JWT_SIGNING_SECRET  — must match auth-api's exactly, or sessions issued by auth-api won't verify here

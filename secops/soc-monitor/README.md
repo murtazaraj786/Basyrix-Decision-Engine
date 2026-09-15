@@ -161,20 +161,22 @@ Notes:
 ## Cloud Deployment (updated 2026-07-23)
 
 `worker/` is a standalone serverless Cloudflare Worker (Hono + D1, no Docker,
-no Containers, Free plan) that ports the real dashboard/workflow-result/
-indicator endpoints from this backend — giving `services/secops-api`'s
-workflow-result bridge a real, persistent (D1-backed, not in-memory) endpoint
-to push to. See `worker/README.md` for the full setup, what's deliberately
-not ported (MISP client/scheduler, sandbox integration), and CI wiring.
+no Containers) that ports the real dashboard/workflow-result/indicator
+endpoints from this backend — giving `services/secops-api`'s workflow-result
+bridge a real, persistent (D1-backed, not in-memory) endpoint to push to. See
+`worker/README.md` for the full setup, what's deliberately not ported (MISP
+client/scheduler), and CI wiring. The Sandbox tab is live as of 2026-09: it
+bridges to `../sandbox/worker` (`sandbox-api`).
 
 A [Container](https://developers.cloudflare.com/containers/) deployment of
-the full FastAPI backend was tried first but requires the Workers Paid plan;
-this account isn't on it, so that approach was replaced with `worker/`
-instead of paying for Containers. The FastAPI backend itself (`backend/`)
-stays in git for local dev/testing via Docker Compose — it is not what's
-deployed to Cloudflare. MISP itself can't reasonably run serverless at all
-(see `worker/README.md`) and stays parked — it can come back later as a
-Container if that's ever worth paying for.
+the full FastAPI backend was tried first. Earlier revisions of this note said
+it was dropped because "the account isn't on the Workers Paid plan" — that
+was wrong; the account is on Paid. `worker/` stands because nothing in it
+needs a container, not because one is unaffordable. The FastAPI backend
+itself (`backend/`) stays in git for local dev/testing via Docker Compose —
+it is not what's deployed to Cloudflare. MISP itself can't reasonably run
+serverless at all (see `worker/README.md`) and stays parked — it can come
+back later as a Container if that's ever worth the included allowance.
 
 `frontend/` (the real 7-tab React dashboard — SecOps Command, Threat Intel,
 Vulnerability, IOC Feed, Workflow Health, Cases, Sandbox — including the
