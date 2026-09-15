@@ -21,6 +21,8 @@ export default createFrontendWorker({
       binding: "SECOPS_PORTAL",
       prefixes: [
         "/dashboard",
+        "/situations",
+        "/metrics",
         "/indicators",
         "/council-reviews",
         "/ingest",

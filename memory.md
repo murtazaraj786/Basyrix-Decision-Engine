@@ -1,6 +1,6 @@
 # memory.md — Basyrix-Decision-Engine
 
-Last updated: 2026-07-25. Persistent source of truth for any assistant or engineer continuing work on this repository.
+Last updated: 2026-09-15. Persistent source of truth for any assistant or engineer continuing work on this repository.
 
 ## Product direction
 
@@ -81,6 +81,23 @@ Phase 6 password reset and login attempt limiting is in progress on branch `code
 - Pending/disabled accounts are not resettable, preserving the Phase 5 admin-approval gate.
 
 Remaining auth follow-ups: invite/email verification, MFA/passkeys, account recovery, production email delivery for password reset links, richer customer settings validation, secret masking/rotation UX for BYOK/provider keys, and broader live regression coverage for approved customer/admin settings changes.
+
+## Operational situations (MVP 1 P0, 2026-09-15)
+
+The canonical `OperationalSituation` lives in the SecOps portal Worker, `secops/soc-monitor/worker/src/situations.ts`, persisted in that Worker's `situations` D1 table (`store.ts`). It is the record many alerts collapse into, and its `id` (`sit-…`) is also its `correlation_id`: every downstream call carries it, so an investigation joins across services on one value with no lookup table.
+
+Rules that must be preserved:
+
+- Grouping is deterministic and explainable, never model-based. `matchSituation()` checks, in order: exact duplicate (same normalised title, source systems and entities), shared entity (user/host/ip/domain/url/hash/incident/finding/case from `linked_records`), else open a new situation. Category alone never groups. Every decision appends a line to `grouping_reasons`.
+- Correlation is tenant- and customer-scoped, runs on every alert at ingest (`/ingest/torq/dashboard-event`, `/ingest/simulate`), and only considers situations not closed and active within `SITUATION_WINDOW_HOURS` (default 24). Severity and confidence only ratchet up.
+- AI sees only the bounded context packet (`situation-bridge.ts` `buildContextPacket`: capped lists, clipped strings, `source_ids` + `bounds` + `truncated` recorded). `POST /situations/:id/council-review` records the packet provenance on the review row (`subject_kind: "situation"`).
+- The bridge into `services/secops-api` (`POST /situations/:id/decide` -> `/decisions`, `POST /situations/:id/run` -> `/runs`) forwards the caller's own credentials and sets `x-correlation-id` to the situation id; secops-api's shared auth middleware adopts that header, so its audit rows and the workflow result it pushes back to `/ingest/torq/workflow-result` (which links itself when `correlation_id` starts with `sit-`) all carry the situation id. secops-api itself was not changed and does not know what a situation is.
+- The policy `triage` context is the analyst's explicit call or the latest Council review's, never invented, so a policy that needs `triage.decision` fails closed when nobody has made that call.
+- `GET /metrics/relief` reports the launch metrics from stored facts only.
+
+Portal Worker: `SECOPS_API` service binding plus `SECOPS_API_URL` fallback added to `wrangler.toml`; `frontends/secops` proxies `/situations` and `/metrics`. UI: Situations tab and Overview relief tiles in `app/monitor.html`, covered by Playwright in `app/test/monitor.spec.ts`. Worker suite: 121 Vitest tests (was 80).
+
+Still open on this path: a single-model summary/KQL/next-action reasoner with a structured output schema, copying provider/model/prompt version from council-api's session onto the review row, a case record, an indicators-in bridge, assets and sandbox-job links, and a dedicated investigation page with approval state and the engine audit timeline.
 
 
 ## MVP 1 operating model

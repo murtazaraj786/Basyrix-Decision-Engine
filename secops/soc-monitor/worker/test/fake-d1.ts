@@ -81,6 +81,37 @@ export interface CouncilReviewRow {
   raw_json: string;
 }
 
+export interface SituationRow {
+  id: string;
+  tenant_id: string;
+  customer_id: string;
+  title: string;
+  category: string;
+  severity: string;
+  confidence: number;
+  status: string;
+  entities: string;
+  source_systems: string;
+  alert_ids: string;
+  duplicate_alert_ids: string;
+  indicator_ids: string;
+  workflow_result_ids: string;
+  council_review_ids: string;
+  decision_audit_ids: string;
+  case_id: string | null;
+  grouping_reasons: string;
+  first_seen: string;
+  last_seen: string;
+  created_at: string;
+  updated_at: string;
+}
+
+/** Parses the placeholders inside `col IN (?,?,…)` so the id list can be sliced off the binds. */
+function inListSize(sql: string, column: string): number {
+  const match = new RegExp(`${column} IN \\(([^)]*)\\)`, "i").exec(sql);
+  return (match?.[1] ?? "").split(",").filter((s) => s.trim() === "?").length;
+}
+
 class FakeStatement {
   constructor(
     private readonly db: FakeD1,
@@ -168,6 +199,22 @@ class FakeStatement {
       return { success: true };
     }
 
+    // Positional like council_reviews above: must track store.ts's column order exactly.
+    if (/^INSERT INTO situations/i.test(sql)) {
+      const [
+        id, tenant_id, customer_id, title, category, severity, confidence, status, entities, source_systems,
+        alert_ids, duplicate_alert_ids, indicator_ids, workflow_result_ids, council_review_ids, decision_audit_ids,
+        case_id, grouping_reasons, first_seen, last_seen, created_at, updated_at,
+      ] = this.binds as [string, string, string, string, string, string, number, string, string, string, string, string, string, string, string, string, string | null, string, string, string, string, string];
+      const row: SituationRow = { id, tenant_id, customer_id, title, category, severity, confidence, status, entities, source_systems, alert_ids, duplicate_alert_ids, indicator_ids, workflow_result_ids, council_review_ids, decision_audit_ids, case_id, grouping_reasons, first_seen, last_seen, created_at, updated_at };
+      const idx = this.db.situations.findIndex((r) => r.id === id);
+      if (idx < 0) this.db.situations.push(row);
+      // The real statement's UPDATE branch is guarded by `WHERE situations.tenant_id = excluded.tenant_id`:
+      // a colliding id from another tenant is a no-op, never an overwrite.
+      else if (this.db.situations[idx].tenant_id === tenant_id) this.db.situations[idx] = { ...row, created_at: this.db.situations[idx].created_at };
+      return { success: true };
+    }
+
     throw new Error(`FakeD1: unsupported statement for .run(): ${sql}`);
   }
 
@@ -207,11 +254,63 @@ class FakeStatement {
     if (/^SELECT \* FROM geo_cache WHERE ip = \?/i.test(sql)) {
       return (this.db.geoCache.find((r) => r.ip === this.binds[0]) as unknown as T) ?? null;
     }
+    if (/^SELECT \* FROM situations WHERE id = \?/i.test(sql)) {
+      const row = this.db.situations.find((r) => r.id === this.binds[0] && (!sql.includes("tenant_id = ?") || r.tenant_id === this.binds[1]));
+      return (row as unknown as T) ?? null;
+    }
     throw new Error(`FakeD1: unsupported statement for .first(): ${sql}`);
   }
 
   async all<T = Record<string, unknown>>(): Promise<{ results: T[] }> {
     const sql = this.sql.trim();
+
+    // The by-id lookups come before the generic table scans below, whose prefixes they share.
+    if (/^SELECT \* FROM dashboard_events WHERE event_id IN \(/i.test(sql)) {
+      const n = inListSize(sql, "event_id");
+      const ids = this.binds.slice(0, n);
+      const tenantId = sql.includes("tenant_id = ?") ? this.binds[n] : null;
+      const results = this.db.dashboardEvents
+        .filter((r) => ids.includes(r.event_id) && (tenantId === null || r.tenant_id === tenantId))
+        .sort((a, b) => b.ts.localeCompare(a.ts));
+      return { results: results as unknown as T[] };
+    }
+    if (/^SELECT \* FROM workflow_results WHERE id IN \(/i.test(sql)) {
+      const n = inListSize(sql, "id");
+      const ids = this.binds.slice(0, n);
+      const tenantId = sql.includes("tenant_id = ?") ? this.binds[n] : null;
+      const results = this.db.workflowResults
+        .filter((r) => ids.includes(r.id) && (tenantId === null || r.tenant_id === tenantId))
+        .sort((a, b) => b.started_at.localeCompare(a.started_at));
+      return { results: results as unknown as T[] };
+    }
+    if (/^SELECT \* FROM indicators WHERE id IN \(/i.test(sql)) {
+      const n = inListSize(sql, "id");
+      const ids = this.binds.slice(0, n);
+      const tenantId = sql.includes("tenant_id = ?") ? this.binds[n] : null;
+      const results = this.db.indicators.filter((r) => ids.includes(r.id) && (tenantId === null || r.tenant_id === tenantId || r.tenant_id === "system"));
+      return { results: results as unknown as T[] };
+    }
+    // listCorrelationCandidates
+    if (/^SELECT \* FROM situations WHERE tenant_id = \? AND customer_id = \? AND status != 'closed' AND last_seen >= \?/i.test(sql)) {
+      const [tenantId, customerId, since] = this.binds as [string, string, string];
+      const results = this.db.situations
+        .filter((r) => r.tenant_id === tenantId && r.customer_id === customerId && r.status !== "closed" && r.last_seen >= since)
+        .sort((a, b) => b.last_seen.localeCompare(a.last_seen));
+      return { results: results as unknown as T[] };
+    }
+    // listSituations: [WHERE tenant_id = ?] [AND status = ?] ORDER BY last_seen DESC LIMIT n
+    if (/^SELECT \* FROM situations/i.test(sql)) {
+      let bindIndex = 0;
+      const tenantId = sql.includes("tenant_id = ?") ? this.binds[bindIndex++] : null;
+      const status = sql.includes("status = ?") ? this.binds[bindIndex++] : null;
+      const limit = Number(/LIMIT (\d+)/i.exec(sql)?.[1] ?? 1000);
+      const results = [...this.db.situations]
+        .filter((r) => (tenantId === null || r.tenant_id === tenantId) && (status === null || r.status === status))
+        .sort((a, b) => b.last_seen.localeCompare(a.last_seen))
+        .slice(0, limit);
+      return { results: results as unknown as T[] };
+    }
+
     if (/^SELECT \* FROM workflow_results/i.test(sql)) {
       const results = [...this.db.workflowResults]
         .filter((r) => !sql.includes("tenant_id = ?") || r.tenant_id === this.binds[0])
@@ -298,6 +397,7 @@ export class FakeD1 {
   geoCache: GeoCacheRow[] = [];
   councilReviews: CouncilReviewRow[] = [];
   councilSpend: Array<{ tenant_id: string; day: string; deliberations: number }> = [];
+  situations: SituationRow[] = [];
 
   prepare(sql: string): FakeStatement {
     return new FakeStatement(this, sql);

@@ -235,6 +235,7 @@ tr:hover td{background:var(--surface3)}
 
     <div class="mode-tabs">
       <button class="mode-tab on" data-tab="overview">Overview</button>
+      <button class="mode-tab" data-tab="situations">Situations</button>
       <button class="mode-tab" data-tab="globe">3D Globe</button>
       <button class="mode-tab" data-tab="map">2D Map</button>
       <button class="mode-tab" data-tab="threats">Threats</button>
@@ -249,8 +250,32 @@ tr:hover td{background:var(--surface3)}
     <!-- Overview -->
     <div class="pane on" id="pane-overview">
       <div class="tiles" id="summary-tiles"></div>
+      <div class="section-label">Operational relief</div>
+      <div class="tiles" id="relief-overview"></div>
       <div class="section-label">Feed sync status</div>
       <div class="card" id="feed-status"><div class="loading-note">Loading…</div></div>
+    </div>
+
+    <!-- Situations: the grouped queue. One row per operational situation; alerts folded into it
+         are counted, not listed, and the grouping reasons are one click away. -->
+    <div class="pane" id="pane-situations">
+      <div class="tiles" id="relief-tiles"></div>
+      <div class="add-form" style="margin-bottom:10px">
+        <select id="sit-status-filter" aria-label="Filter situations by status">
+          <option value="">All statuses</option>
+          <option value="open" selected>Open</option>
+          <option value="acknowledged">Acknowledged</option>
+          <option value="closed">Closed</option>
+        </select>
+        <select id="sit-policy" aria-label="Policy to evaluate">
+          <option value="governance.identity.auto_isolate_v2">governance.identity.auto_isolate_v2</option>
+          <option value="governance.identity.account_lockout_v1">governance.identity.account_lockout_v1</option>
+          <option value="governance.email.quarantine_v1">governance.email.quarantine_v1</option>
+          <option value="governance.endpoint.isolate_v1">governance.endpoint.isolate_v1</option>
+          <option value="governance.network.c2_block_v1">governance.network.c2_block_v1</option>
+        </select>
+      </div>
+      <div class="tbl-wrap"><table id="tbl-situations"><thead><tr><th>Situation</th><th>Severity</th><th>Confidence</th><th>Status</th><th>Alerts</th><th>Entities</th><th>Evidence</th><th>Last seen</th><th></th></tr></thead><tbody><tr><td colspan="9" class="loading-note">Loading…</td></tr></tbody></table></div>
     </div>
 
     <!-- 3D Globe -->
@@ -421,10 +446,11 @@ function statusBadge(status) {
 }
 
 /* ---------- tabs ---------- */
-const TABS = ["overview", "globe", "map", "threats", "vulnerabilities", "incidents", "indicators", "workflows", "baselines", "reviews"];
+const TABS = ["overview", "situations", "globe", "map", "threats", "vulnerabilities", "incidents", "indicators", "workflows", "baselines", "reviews"];
 const LOADERS = {
   baselines: loadBaselines,
   overview: loadOverview,
+  situations: loadSituations,
   globe: loadGlobeTab,
   map: loadMapTab,
   threats: () => loadEventTable("threats", "/dashboard/threats"),
@@ -1136,6 +1162,11 @@ async function loadOverview() {
   clearBanner();
   renderSummary(summary);
   renderFeedStatus(feedStatus);
+  // Separate call and never fatal: the overview must still render on a deployment whose frontend
+  // proxy doesn't route /metrics yet, and the tiles say "—" rather than pretending to be zero.
+  let relief = null;
+  try { relief = await api("/metrics/relief"); } catch { /* shown as unavailable */ }
+  renderReliefTiles(document.getElementById("relief-overview"), relief);
 }
 
 function tileClass(value, warnAt, badAt) {
@@ -1506,6 +1537,140 @@ async function loadReviews() {
     '</tr>'
   ).join("");
 }
+
+/* ---------- situations ---------- */
+// The grouped queue. Every action here goes through secops-portal, which forwards the analyst's
+// own credentials to secops-api for the policy step -- nothing is decided in the browser.
+let situationsCache = [];
+
+async function loadSituations() {
+  await Promise.all([refreshSituations(), refreshRelief()]);
+  clearBanner();
+}
+
+async function refreshRelief() {
+  let m = null;
+  try { m = await api("/metrics/relief"); } catch { /* rendered as unavailable below */ }
+  renderReliefTiles(document.getElementById("relief-tiles"), m);
+}
+
+function renderReliefTiles(el, m) {
+  if (!el) return;
+  const v = (k) => (m && typeof m[k] === "number") ? m[k] : "—";
+  const reduction = (m && typeof m.queue_reduction === "number") ? Math.round(m.queue_reduction * 100) + "%" : "—";
+  const tiles = [
+    ["Raw alerts", v("raw_alerts"), ""],
+    ["Situations", v("situations"), ""],
+    ["Open", v("situations_open"), tileClass(m ? m.situations_open : 0, 1, 5)],
+    ["Alerts grouped", v("alerts_grouped"), (m && m.alerts_grouped > 0) ? "ok" : ""],
+    ["Duplicates suppressed", v("duplicates_suppressed"), (m && m.duplicates_suppressed > 0) ? "ok" : ""],
+    ["Queue reduction", reduction, (m && m.queue_reduction > 0) ? "ok" : ""],
+  ];
+  el.innerHTML = tiles.map(([label, value, cls]) =>
+    '<div class="tile"><div class="tile-label">' + escapeHtml(label) + '</div><div class="tile-value ' + cls + '">' + escapeHtml(String(value)) + '</div></div>'
+  ).join("");
+}
+
+async function refreshSituations() {
+  const status = document.getElementById("sit-status-filter").value;
+  situationsCache = await api("/situations" + (status ? "?status=" + encodeURIComponent(status) : ""));
+  renderSituations();
+}
+
+function situationActions(s) {
+  const b = (action, label, cls) => '<button class="btn ' + (cls || "btn-ghost") + ' btn-sm sit-btn" data-action="' + action + '" data-id="' + escapeHtml(s.id) + '">' + label + '</button>';
+  const out = [];
+  if (s.status === "open") out.push(b("acknowledged", "Acknowledge"));
+  if (s.status !== "closed") out.push(b("closed", "Close"));
+  if (s.status === "closed") out.push(b("open", "Reopen"));
+  out.push(b("council", "Ask Council"));
+  out.push(b("decide", "Evaluate policy", "btn-primary"));
+  out.push(b("detail", "Details"));
+  return out.join(" ");
+}
+
+function renderSituations() {
+  const tbody = document.querySelector("#tbl-situations tbody");
+  if (situationsCache.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="9" class="empty-note">No situations yet — ingest an alert and it will be grouped here.</td></tr>';
+    return;
+  }
+  tbody.innerHTML = situationsCache.map((s) => {
+    const dupes = (s.duplicate_alert_ids || []).length;
+    const evidence = [
+      (s.council_review_ids || []).length ? (s.council_review_ids.length + " council") : null,
+      (s.decision_audit_ids || []).length ? (s.decision_audit_ids.length + " decision") : null,
+      (s.workflow_result_ids || []).length ? (s.workflow_result_ids.length + " run") : null,
+    ].filter(Boolean).join(", ") || "—";
+    return '<tr data-id="' + escapeHtml(s.id) + '">' +
+      '<td><b>' + escapeHtml(s.title) + '</b><div style="color:var(--muted);font-size:10.5px" class="mono">' + escapeHtml(s.id) + ' · ' + escapeHtml(s.category) + ' · ' + (s.source_systems || []).map(escapeHtml).join(", ") + '</div></td>' +
+      '<td>' + severityBadge(s.severity) + '</td>' +
+      '<td class="mono">' + Math.round((s.confidence ?? 0) * 100) + '%</td>' +
+      '<td>' + statusBadge(s.status) + '</td>' +
+      '<td class="mono">' + (s.alert_ids || []).length + (dupes ? ' <span class="score-pill" title="exact duplicates suppressed">' + dupes + ' dup</span>' : '') + '</td>' +
+      '<td style="font-size:11px">' + (s.entities || []).slice(0, 4).map((e) => '<span class="score-pill">' + escapeHtml(e.kind) + ' ' + escapeHtml(e.value) + '</span>').join(" ") + ((s.entities || []).length > 4 ? ' +' + (s.entities.length - 4) : '') + '</td>' +
+      '<td style="font-size:11px;color:var(--dim)">' + escapeHtml(evidence) + '</td>' +
+      '<td style="white-space:nowrap;color:var(--muted)">' + fmtTime(s.last_seen) + '</td>' +
+      '<td style="white-space:nowrap">' + situationActions(s) + '</td>' +
+    '</tr>' +
+    '<tr class="sit-detail" data-for="' + escapeHtml(s.id) + '" style="display:none"><td colspan="9" style="background:var(--surface);font-size:11.5px;line-height:1.6">' +
+      '<div class="section-label">Why these alerts are together</div>' +
+      '<ol style="margin:0 0 8px 18px;color:var(--dim)">' + (s.grouping_reasons || []).map((r) => '<li>' + escapeHtml(r) + '</li>').join("") + '</ol>' +
+      '<div id="sit-evidence-' + escapeHtml(s.id) + '" style="color:var(--dim)">Loading evidence…</div>' +
+    '</td></tr>';
+  }).join("");
+}
+
+async function showSituationDetail(id) {
+  const row = document.querySelector('.sit-detail[data-for="' + CSS.escape(id) + '"]');
+  if (!row) return;
+  const open = row.style.display === "none";
+  row.style.display = open ? "" : "none";
+  if (!open) return;
+  const el = document.getElementById("sit-evidence-" + id);
+  try {
+    const d = await api("/situations/" + encodeURIComponent(id));
+    const ev = d.evidence || {};
+    const alerts = (ev.alerts || []).map((a) => '<li>' + fmtTime(a.timestamp) + ' — ' + severityBadge(a.severity) + ' ' + escapeHtml(a.title) + ((d.duplicate_alert_ids || []).includes(a.event_id) ? ' <span class="score-pill">duplicate</span>' : '') + '<div style="color:var(--muted)">' + escapeHtml(a.summary || "") + '</div></li>').join("");
+    const reviews = (ev.council_reviews || []).map((r) => '<li>' + fmtTime(r.created_at) + ' — ' + escapeHtml(r.synthesis || "(no synthesis)") + ' <span class="score-pill">consensus ' + (r.consensus_score != null ? Math.round(r.consensus_score * 100) + '%' : '—') + '</span></li>').join("");
+    const runs = (ev.workflow_results || []).map((w) => '<li>' + escapeHtml(w.workflow_name) + ' — ' + statusBadge(w.status) + ' ' + (w.decisions || []).length + ' decisions, ' + (w.actions_taken || []).length + ' actions' + ((w.errors || []).length ? ', <span style="color:var(--red)">' + w.errors.length + ' errors</span>' : '') + '</li>').join("");
+    el.innerHTML =
+      '<div class="section-label">Alerts (' + (ev.alerts || []).length + ')</div><ul style="margin:0 0 8px 18px">' + (alerts || '<li>none visible</li>') + '</ul>' +
+      '<div class="section-label">Council reviews</div><ul style="margin:0 0 8px 18px">' + (reviews || '<li>none yet</li>') + '</ul>' +
+      '<div class="section-label">Workflow runs</div><ul style="margin:0 0 8px 18px">' + (runs || '<li>none yet</li>') + '</ul>' +
+      '<div class="section-label">Decision audit ids</div><div class="mono" style="color:var(--muted)">' + ((d.decision_audit_ids || []).map(escapeHtml).join(", ") || "none yet") + '</div>';
+  } catch (e) {
+    el.innerHTML = '<span style="color:var(--red)">Couldn\'t load evidence (' + escapeHtml(e.message) + ').</span>';
+  }
+}
+
+document.getElementById("sit-status-filter").addEventListener("change", () => refreshSituations().catch((e) => banner("Couldn't load situations (" + e.message + ").", "error")));
+
+document.querySelector("#tbl-situations tbody").addEventListener("click", async (ev) => {
+  const btn = ev.target.closest(".sit-btn");
+  if (!btn) return;
+  const id = btn.dataset.id;
+  const action = btn.dataset.action;
+  if (action === "detail") return showSituationDetail(id);
+  btn.disabled = true;
+  try {
+    if (action === "council") {
+      const review = await api("/situations/" + encodeURIComponent(id) + "/council-review", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+      banner("Council: " + (review.synthesis ? review.synthesis.slice(0, 240) : "enriched, no synthesis") + (review.cached ? " (cached)" : ""), "info");
+    } else if (action === "decide") {
+      const policy_ref = document.getElementById("sit-policy").value;
+      const out = await api("/situations/" + encodeURIComponent(id) + "/decide", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ policy_ref }) });
+      const d = out.decision || {};
+      banner("Policy " + escapeHtml(d.policy_id || policy_ref) + " → " + String(d.result || "?").toUpperCase() + (d.reason ? " — " + d.reason : "") + (d.audit_id ? " (audit " + d.audit_id + ")" : ""), d.result === "allow" ? "info" : "error");
+    } else {
+      await api("/situations/" + encodeURIComponent(id) + "/status", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status: action }) });
+    }
+    await Promise.all([refreshSituations(), refreshRelief()]);
+  } catch (e) {
+    banner("Situation action failed (" + e.message + ").", "error");
+    btn.disabled = false;
+  }
+});
 
 /* ---------- init ---------- */
 loaded.add("overview");

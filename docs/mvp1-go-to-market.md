@@ -186,15 +186,30 @@ The product must report customer-facing outcomes:
 
 ### P0 — Golden path and production boundary
 
-- [ ] Define one canonical `OperationalSituation` schema linking alerts, entities, IOCs, assets, sandbox jobs, workflows, AI decisions, cases, and audit records.
-- [ ] Complete the SecOps dashboard to Decision Engine bridge using correlation IDs and tenant IDs.
-      (2026-07-24: results-out now carries tenant_id and correlation_id from secops-api into
-      the SecOps dashboard ingest payload, see services/secops-api/src/soc-monitor-bridge.ts.
-      Still open: no indicators-in bridge yet and no complete investigation-ID-linked path from
-      finding/indicator to workflow run, case, AI provenance, and audit timeline.)
-- [ ] Add a bounded AI context-packet builder for a selected alert/situation.
+- [x] Define one canonical `OperationalSituation` schema linking alerts, entities, IOCs, assets, sandbox jobs, workflows, AI decisions, cases, and audit records.
+      (2026-09-15: `secops/soc-monitor/worker/src/situations.ts` -- tenant-scoped, `id` doubles as
+      `correlation_id`, links alerts/indicators/workflow results/Council reviews/decision audit ids/
+      case, with explainable `grouping_reasons`. Persisted in the portal's `situations` D1 table.
+      Assets and sandbox jobs are not yet linked because neither is stored anywhere yet.)
+- [x] Complete the SecOps dashboard to Decision Engine bridge using correlation IDs and tenant IDs.
+      (2026-07-24: results-out carries tenant_id and correlation_id from secops-api into the
+      SecOps dashboard ingest payload, see services/secops-api/src/soc-monitor-bridge.ts.
+      2026-09-15: situations-out -- `POST /situations/:id/decide` and `/run` call secops-api with
+      the situation id as `x-correlation-id`; the audit id links back, and the workflow result
+      secops-api pushes links itself on arrival. Still open: no indicators-in bridge, and no case
+      record yet.)
+- [x] Add a bounded AI context-packet builder for a selected alert/situation.
+      (2026-09-15: `secops/soc-monitor/worker/src/situation-bridge.ts` `buildContextPacket` --
+      capped lists, clipped text, `source_ids`/`bounds`/`truncated` recorded; served at
+      `GET /situations/:id/context-packet` and used for Council situation reviews.)
 - [ ] Implement AI alert summary, prioritisation, KQL suggestion, and next-action recommendation.
+      (2026-09-15: Council triage of a whole situation exists via `POST /situations/:id/council-review`
+      and feeds `triage` into the policy context. A single-model summary/KQL/next-action step
+      with a structured output schema is still to build.)
 - [ ] Persist AI provenance: provider/model, reasoner version, prompt version, context-source IDs, output, confidence, rationale, and timestamps.
+      (2026-09-15: context-source ids, bounds, packet version, output, scores and timestamps are
+      persisted on situation Council reviews. Provider/model per member and prompt version are
+      inside council-api's session record, not yet copied onto the review row.)
 - [ ] Build the compromised-identity golden workflow end to end.
 - [ ] Connect a safe containment adapter in simulation or approval-required mode.
 - [ ] Persist policy, approval, execution, and compliance evidence under one investigation ID.
@@ -205,8 +220,13 @@ The product must report customer-facing outcomes:
 
 ### P1 — Analyst experience and measurable relief
 
-- [ ] Replace dashboard-only framing with an operational-situation queue.
+- [x] Replace dashboard-only framing with an operational-situation queue.
+      (2026-09-15: Situations tab in `app/monitor.html` -- grouped queue with relief tiles,
+      status actions, Ask Council, Evaluate policy, and an expandable evidence/grouping-reason
+      panel. Overview shows the relief tiles too.)
 - [ ] Add investigation detail with evidence, AI summary, recommended actions, approval state, and audit timeline.
+      (2026-09-15: evidence and grouping reasons render inline in the queue; a dedicated
+      investigation page with approval state and the engine's audit timeline is still open.)
 - [ ] Add Hyper Automation templates for compromised identity and phishing/malware triage.
 - [ ] Add alert grouping and duplicate suppression with explainable grouping reasons.
 - [ ] Add compliance-evidence view and export.

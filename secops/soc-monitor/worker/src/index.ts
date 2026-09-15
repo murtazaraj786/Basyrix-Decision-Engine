@@ -4,11 +4,19 @@ import { fetchThreatFoxRecent, fetchUrlhausRecent } from "./feeds";
 import { locateIndicator } from "./geo";
 import { buildIndicatorTriageQuery, configuredCouncil, dispatchDeliberation, FORWARDED_AUTH_HEADERS } from "./council-client";
 import {
+  correlateDashboardEvent,
   getIndicator,
+  getReliefMetrics,
+  getSituation,
   getSummary,
   indicatorSourceCounts,
+  linkToSituation,
   listCouncilReviews,
+  listDashboardEventsByIds,
+  listIndicatorsByIds,
   listLatestCouncilReviews,
+  listSituations,
+  listWorkflowResultsByIds,
   countCouncilSpend,
   recordCouncilSpend,
   listDashboardEvents,
@@ -17,6 +25,7 @@ import {
   listWorkflowResults,
   recordCouncilReview,
   recordFeedSync,
+  setSituationStatus,
   upsertDashboardEvent,
   upsertIndicator,
   upsertWorkflowResult,
@@ -24,6 +33,15 @@ import {
   type Indicator,
   type WorkflowResult,
 } from "./store";
+import { DEFAULT_CORRELATION_WINDOW_HOURS, SITUATION_STATUSES, type OperationalSituation, type SituationStatus } from "./situations";
+import {
+  buildContextPacket,
+  buildDecisionContext,
+  buildSituationTriageQuery,
+  buildTriggerEvent,
+  callSecOpsApi,
+  type SituationEvidence,
+} from "./situation-bridge";
 import type { Env } from "./env";
 import { authenticate, requireSurfaceAccess, tenantFilter } from "../../../../services/shared/auth";
 import type { AuthContext } from "../../../../services/shared/auth";
@@ -145,8 +163,19 @@ app.post("/ingest/torq/dashboard-event", async (c) => {
     return c.json({ detail: "Invalid ingest API key" }, 401);
   }
   const payload = (await c.req.json()) as DashboardEvent;
-  const created = await upsertDashboardEvent(c.env.SOC_MONITOR_DB, payload, payload.tenant_id ?? payload.customer_id ?? "system");
-  return c.json({ accepted: true, message: created ? "created" : "updated", id: payload.event_id });
+  const tenantId = payload.tenant_id ?? payload.customer_id ?? "system";
+  const created = await upsertDashboardEvent(c.env.SOC_MONITOR_DB, payload, tenantId);
+  // Every alert is routed to a situation as it lands, so the queue the analyst sees is already
+  // grouped -- there is no separate "correlate later" job that could fall behind the alert feed.
+  const correlation = await correlateDashboardEvent(c.env.SOC_MONITOR_DB, payload, tenantId, { windowHours: situationWindowHours(c.env) });
+  return c.json({
+    accepted: true,
+    message: created ? "created" : "updated",
+    id: payload.event_id,
+    situation_id: correlation.situation.id,
+    correlation: correlation.outcome,
+    grouping_reason: correlation.reason,
+  });
 });
 
 // Despite the path/env-var name (a Torq-era holdover from the FastAPI backend this ports), this
@@ -156,9 +185,18 @@ app.post("/ingest/torq/workflow-result", async (c) => {
   if (!requireApiKey(c.env.TORQ_INGEST_API_KEY, c.req.header("x-api-key"), c.env.ALLOW_DEV_INGEST_KEY)) {
     return c.json({ detail: "Invalid ingest API key" }, 401);
   }
-  const payload = (await c.req.json()) as WorkflowResult;
-  const created = await upsertWorkflowResult(c.env.SOC_MONITOR_DB, payload, payload.tenant_id ?? "system");
-  return c.json({ accepted: true, message: created ? "created" : "updated", id: payload.id });
+  const payload = (await c.req.json()) as WorkflowResult & { correlation_id?: string };
+  const tenantId = payload.tenant_id ?? "system";
+  const created = await upsertWorkflowResult(c.env.SOC_MONITOR_DB, payload, tenantId);
+  // A run started from a situation carries the situation id as its correlation id (see
+  // situation-bridge.ts), so the result links itself back without secops-api knowing about
+  // situations. A correlation id that isn't a situation in this tenant is simply not a link.
+  let situationId: string | null = null;
+  if (typeof payload.correlation_id === "string" && payload.correlation_id.startsWith("sit-")) {
+    const linked = await linkToSituation(c.env.SOC_MONITOR_DB, payload.correlation_id, tenantId, "workflow_result_ids", [payload.id]);
+    situationId = linked?.id ?? null;
+  }
+  return c.json({ accepted: true, message: created ? "created" : "updated", id: payload.id, situation_id: situationId });
 });
 
 app.post("/ingest/simulate", async (c) => {
@@ -175,8 +213,10 @@ app.post("/ingest/simulate", async (c) => {
     summary: "Simulated event for local dashboard testing",
     linked_records: { finding_id: "finding-sim-001" },
   };
-  await upsertDashboardEvent(c.env.SOC_MONITOR_DB, event, c.get("auth").tenant_id);
-  return c.json({ accepted: true, message: "simulation ingested", id: event.event_id });
+  const tenantId = c.get("auth").tenant_id;
+  await upsertDashboardEvent(c.env.SOC_MONITOR_DB, event, tenantId);
+  const correlation = await correlateDashboardEvent(c.env.SOC_MONITOR_DB, event, tenantId, { windowHours: situationWindowHours(c.env) });
+  return c.json({ accepted: true, message: "simulation ingested", id: event.event_id, situation_id: correlation.situation.id, correlation: correlation.outcome, grouping_reason: correlation.reason });
 });
 
 // Generic indicator ingest -- no MISP dependency; accepts an indicator from any feed you point at
@@ -487,6 +527,224 @@ app.get("/integrations/sandbox/status", (c) =>
   c.json({ configured: false, provider: "parked", base_url: null, healthy: false, detail: "Sandbox detonation is parked for this deployment." })
 );
 app.get("/integrations/sandbox/jobs", (c) => c.json([]));
+
+/* ---------------------------------------------------------------------------------------------
+ * Operational situations -- the MVP 1 queue. See src/situations.ts for the model and grouping
+ * rules, src/situation-bridge.ts for the context packet and the calls into secops-api.
+ * ------------------------------------------------------------------------------------------- */
+
+function situationWindowHours(env: Env): number {
+  return numericEnv(env.SITUATION_WINDOW_HOURS, DEFAULT_CORRELATION_WINDOW_HOURS);
+}
+
+/** Everything the situation links to, read with the caller's tenant scope. Council reviews are
+ * found two ways -- by the ids the situation recorded and by subject -- so a review written by an
+ * older code path that didn't link back is still surfaced. */
+async function loadSituationEvidence(db: D1Database, situation: OperationalSituation, tenantId: string | null): Promise<SituationEvidence> {
+  const [alerts, indicators, workflow_results, bySubject] = await Promise.all([
+    listDashboardEventsByIds(db, situation.alert_ids, tenantId),
+    listIndicatorsByIds(db, situation.indicator_ids, tenantId),
+    listWorkflowResultsByIds(db, situation.workflow_result_ids, tenantId),
+    listCouncilReviews(db, situation.id, tenantId),
+  ]);
+  return { alerts, indicators, workflow_results, council_reviews: bySubject };
+}
+
+app.get("/situations", async (c) => {
+  const status = c.req.query("status");
+  if (status && !(SITUATION_STATUSES as readonly string[]).includes(status)) {
+    return c.json({ detail: `status must be one of ${SITUATION_STATUSES.join(", ")}` }, 400);
+  }
+  return c.json(await listSituations(c.env.SOC_MONITOR_DB, tenantFilter(c.get("auth")), { status }));
+});
+
+app.get("/situations/:id", async (c) => {
+  const tenantId = tenantFilter(c.get("auth"));
+  const situation = await getSituation(c.env.SOC_MONITOR_DB, c.req.param("id"), tenantId);
+  if (!situation) return c.json({ detail: "Situation not found" }, 404);
+  const evidence = await loadSituationEvidence(c.env.SOC_MONITOR_DB, situation, tenantId);
+  return c.json({ ...situation, evidence });
+});
+
+// The bounded context packet: the exact evidence any AI step for this situation is allowed to
+// see. Exposed as a GET so an analyst (or a test) can inspect what a Council review or a future
+// summary was built from -- "what did the model see" answered from the same function that fed it.
+app.get("/situations/:id/context-packet", async (c) => {
+  const tenantId = tenantFilter(c.get("auth"));
+  const situation = await getSituation(c.env.SOC_MONITOR_DB, c.req.param("id"), tenantId);
+  if (!situation) return c.json({ detail: "Situation not found" }, 404);
+  const evidence = await loadSituationEvidence(c.env.SOC_MONITOR_DB, situation, tenantId);
+  return c.json(buildContextPacket(situation, evidence));
+});
+
+app.post("/situations/:id/status", async (c) => {
+  let body: { status?: unknown } = {};
+  try {
+    body = await c.req.json();
+  } catch {
+    // handled below as a missing status
+  }
+  if (!(SITUATION_STATUSES as readonly unknown[]).includes(body.status)) {
+    return c.json({ detail: `status must be one of ${SITUATION_STATUSES.join(", ")}` }, 400);
+  }
+  const result = await setSituationStatus(c.env.SOC_MONITOR_DB, c.req.param("id"), tenantFilter(c.get("auth")), body.status as SituationStatus);
+  if (!result.ok && result.reason === "not_found") return c.json({ detail: "Situation not found" }, 404);
+  if (!result.ok) return c.json({ detail: `cannot move a ${result.situation!.status} situation to ${body.status}`, status: result.situation!.status }, 409);
+  return c.json(result.situation);
+});
+
+// Council triage for a whole situation. Same dispatch, cache and spend cap as the indicator
+// route above; the difference is the query is built from the bounded context packet, and the
+// review is recorded with subject_kind "situation" and linked back onto the situation.
+app.post("/situations/:id/council-review", async (c) => {
+  const auth = c.get("auth");
+  const tenantId = tenantFilter(auth);
+  const situation = await getSituation(c.env.SOC_MONITOR_DB, c.req.param("id"), tenantId);
+  if (!situation) return c.json({ detail: "Situation not found" }, 404);
+
+  let body: Record<string, unknown> = {};
+  try {
+    body = await c.req.json();
+  } catch {
+    // no body is fine
+  }
+
+  const ttlHours = numericEnv(c.env.COUNCIL_REVIEW_TTL_HOURS, COUNCIL_REVIEW_TTL_HOURS_DEFAULT);
+  if (body.force !== true && ttlHours > 0) {
+    const cached = (await listLatestCouncilReviews(c.env.SOC_MONITOR_DB, [situation.id], tenantId, "situation"))[situation.id];
+    // A review older than the situation's last activity is stale regardless of TTL: new alerts
+    // arrived since it was written, so the verdict no longer describes what's in front of the analyst.
+    if (cached && Date.now() - Date.parse(cached.created_at) < ttlHours * 3600_000 && cached.created_at >= situation.updated_at) {
+      return c.json({ ...cached, cached: true });
+    }
+  }
+
+  const cap = numericEnv(c.env.COUNCIL_DAILY_DELIBERATION_CAP, COUNCIL_DAILY_CAP_DEFAULT);
+  const day = new Date().toISOString().slice(0, 10);
+  if (cap > 0 && (await countCouncilSpend(c.env.SOC_MONITOR_DB, auth.tenant_id, day)) >= cap) {
+    return c.json({ detail: `Daily Council limit reached (${cap} deliberations). Resets at 00:00 UTC.`, cap, day }, 429);
+  }
+
+  const headers: Record<string, string> = {};
+  for (const name of FORWARDED_AUTH_HEADERS) {
+    const value = c.req.header(name);
+    if (value) headers[name] = value;
+  }
+  await recordCouncilSpend(c.env.SOC_MONITOR_DB, auth.tenant_id, day);
+  const council = await configuredCouncil(c.env.AUTH_DB, auth.tenant_id);
+
+  const evidence = await loadSituationEvidence(c.env.SOC_MONITOR_DB, situation, tenantId);
+  const packet = buildContextPacket(situation, evidence);
+  const query = buildSituationTriageQuery(packet);
+  const result = await dispatchDeliberation(c.env, headers, query, {
+    gate_policy_ref: body.gate_policy_ref,
+    api_keys: body.api_keys,
+    members: council?.members,
+    chairman: council?.chairman,
+  });
+  if (!result.ok) return c.json({ detail: result.detail }, result.status);
+
+  const review = await recordCouncilReview(
+    c.env.SOC_MONITOR_DB,
+    {
+      id: crypto.randomUUID(),
+      indicator_id: situation.id,
+      subject_kind: "situation",
+      query,
+      synthesis: result.parsed.final_answer,
+      verdict: result.parsed.verdict,
+      consensus_score: result.parsed.consensus_score,
+      verification_score: result.parsed.verification_score,
+      session_id: result.parsed.session_id,
+      // The packet's source ids ride along with the raw deliberation: this is the AI-provenance
+      // record -- which stored rows the models were shown, under which bounds.
+      raw: { ...result.raw, context_packet: { packet_version: packet.packet_version, built_at: packet.built_at, source_ids: packet.source_ids, bounds: packet.bounds, truncated: packet.truncated } },
+    },
+    situation.tenant_id
+  );
+  await linkToSituation(c.env.SOC_MONITOR_DB, situation.id, tenantId, "council_review_ids", [review.id]);
+  return c.json({ ...review, cached: false });
+});
+
+/** The caller's credential headers, forwarded so secops-api sees the same identity. */
+function forwardedAuthHeaders(c: { req: { header(name: string): string | undefined } }): Record<string, string> {
+  const headers: Record<string, string> = {};
+  for (const name of FORWARDED_AUTH_HEADERS) {
+    const value = c.req.header(name);
+    if (value) headers[name] = value;
+  }
+  return headers;
+}
+
+// Situation -> Decision Engine bridge, step one: evaluate a deterministic policy against the
+// situation. The policy result and its audit id come back from secops-api and are linked here, so
+// the situation's decision_audit_ids are the join into the engine's D1 audit ledger.
+app.post("/situations/:id/decide", async (c) => {
+  const tenantId = tenantFilter(c.get("auth"));
+  const situation = await getSituation(c.env.SOC_MONITOR_DB, c.req.param("id"), tenantId);
+  if (!situation) return c.json({ detail: "Situation not found" }, 404);
+
+  let body: { policy_ref?: unknown; workflow_id?: unknown; triage?: unknown } = {};
+  try {
+    body = await c.req.json();
+  } catch {
+    // handled below
+  }
+  if (typeof body.policy_ref !== "string" || body.policy_ref.trim() === "") return c.json({ detail: "policy_ref is required" }, 400);
+
+  const latestReview = (await listLatestCouncilReviews(c.env.SOC_MONITOR_DB, [situation.id], tenantId, "situation"))[situation.id] ?? null;
+  const triage = typeof body.triage === "object" && body.triage !== null ? (body.triage as Record<string, unknown>) : null;
+  const context = buildDecisionContext(situation, triage, latestReview);
+  const result = await callSecOpsApi(
+    c.env,
+    forwardedAuthHeaders(c),
+    "/decisions",
+    { policy_ref: body.policy_ref, workflow_id: typeof body.workflow_id === "string" ? body.workflow_id : undefined, context },
+    situation.id
+  );
+  if (!result.ok) return c.json({ detail: result.detail, upstream: result.body ?? null }, result.status as 400);
+
+  const auditId = typeof result.body.audit_id === "string" ? result.body.audit_id : null;
+  const updated = auditId ? await linkToSituation(c.env.SOC_MONITOR_DB, situation.id, tenantId, "decision_audit_ids", [auditId]) : situation;
+  return c.json({ situation: updated ?? situation, decision: result.body, context });
+});
+
+// Step two: run a governed workflow for the situation. The situation is the trigger event; the
+// engine's gates, actions and audit happen over there, and the workflow result it pushes back
+// (with correlation_id = situation id) links itself on arrival at /ingest/torq/workflow-result.
+app.post("/situations/:id/run", async (c) => {
+  const tenantId = tenantFilter(c.get("auth"));
+  const situation = await getSituation(c.env.SOC_MONITOR_DB, c.req.param("id"), tenantId);
+  if (!situation) return c.json({ detail: "Situation not found" }, 404);
+
+  let body: { workflow_id?: unknown; trigger?: unknown; reason_outputs?: unknown } = {};
+  try {
+    body = await c.req.json();
+  } catch {
+    // handled below
+  }
+  if (typeof body.workflow_id !== "string" || body.workflow_id.trim() === "") return c.json({ detail: "workflow_id is required" }, 400);
+
+  const extra = typeof body.trigger === "object" && body.trigger !== null ? (body.trigger as Record<string, unknown>) : {};
+  const triggerEvent = buildTriggerEvent(situation, extra);
+  const result = await callSecOpsApi(
+    c.env,
+    forwardedAuthHeaders(c),
+    "/runs",
+    { workflow_id: body.workflow_id, trigger_event: triggerEvent, reason_outputs: body.reason_outputs },
+    situation.id
+  );
+  if (!result.ok) return c.json({ detail: result.detail, upstream: result.body ?? null }, result.status as 400);
+
+  // The engine writes its own audit rows for the run; their ids aren't in the run response, so
+  // the durable link is the workflow result the engine pushes back. What we record here is that a
+  // run was dispatched, in the situation's own timeline.
+  const updated = await linkToSituation(c.env.SOC_MONITOR_DB, situation.id, tenantId, "decision_audit_ids", [`run:${body.workflow_id}:${new Date().toISOString()}`]);
+  return c.json({ situation: updated ?? situation, run: result.body, trigger_event: triggerEvent });
+});
+
+// The operational-relief numbers, straight from what is stored. See getReliefMetrics().
+app.get("/metrics/relief", async (c) => c.json(await getReliefMetrics(c.env.SOC_MONITOR_DB, tenantFilter(c.get("auth")))));
 
 // Placeholder routes for the broader API surface, ported as-is from the FastAPI backend --
 // these were unimplemented there too (empty lists / static stub data), not something lost in the port.

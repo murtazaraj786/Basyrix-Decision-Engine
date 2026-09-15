@@ -95,7 +95,7 @@ describe("POST /ingest/torq/workflow-result", () => {
       env
     );
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ accepted: true, message: "created", id: "wf-result-1" });
+    expect(await res.json()).toEqual({ accepted: true, message: "created", id: "wf-result-1", situation_id: null });
 
     const dashboard = await app.request("/dashboard/workflows", { headers: AUTH }, env);
     const results = await dashboard.json();

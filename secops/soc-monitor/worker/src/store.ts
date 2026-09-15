@@ -7,6 +7,17 @@
  * table and its ingest endpoint remain generic -- they accept an indicator from any source, they
  * just no longer have an automatic MISP sync feeding them.
  */
+import {
+  canTransition,
+  DEFAULT_CORRELATION_WINDOW_HOURS,
+  foldAlert,
+  matchSituation,
+  newSituation,
+  validateSituation,
+  type CorrelationOptions,
+  type OperationalSituation,
+} from "./situations";
+
 export class StoreError extends Error {}
 
 export interface WorkflowResult {
@@ -98,6 +109,19 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS council_spend (
     tenant_id TEXT NOT NULL, day TEXT NOT NULL, deliberations INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (tenant_id, day))`,
+  // The canonical OperationalSituation (see situations.ts). List columns are JSON arrays; the
+  // situation is read and written whole, so there is no join table to keep consistent.
+  `CREATE TABLE IF NOT EXISTS situations (
+    id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, customer_id TEXT NOT NULL, title TEXT NOT NULL,
+    category TEXT NOT NULL, severity TEXT NOT NULL, confidence REAL NOT NULL, status TEXT NOT NULL,
+    entities TEXT NOT NULL, source_systems TEXT NOT NULL, alert_ids TEXT NOT NULL,
+    duplicate_alert_ids TEXT NOT NULL, indicator_ids TEXT NOT NULL, workflow_result_ids TEXT NOT NULL,
+    council_review_ids TEXT NOT NULL, decision_audit_ids TEXT NOT NULL, case_id TEXT,
+    grouping_reasons TEXT NOT NULL, first_seen TEXT NOT NULL, last_seen TEXT NOT NULL,
+    created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`,
+  // Correlation runs on every ingested alert and asks for "this tenant's open situations, most
+  // recent first" -- the one query that must stay fast as the table grows.
+  `CREATE INDEX IF NOT EXISTS idx_situations_tenant_activity ON situations(tenant_id, customer_id, status, last_seen DESC)`,
 ];
 
 let schemaReady = false;
@@ -598,6 +622,303 @@ export async function recordCouncilSpend(db: D1Database, tenantId: string, day: 
     .bind(tenantId, day)
     .run();
   return countCouncilSpend(db, tenantId, day);
+}
+
+// ---- evidence lookups by id ----
+//
+// Used to hydrate a situation's linked records. Each takes the same `tenantId` semantics as the
+// list functions above: a tenant string scopes to that tenant, `null` (cross-tenant operator only)
+// does not filter. Nothing here defaults to unscoped.
+
+export async function listDashboardEventsByIds(db: D1Database, ids: string[], tenantId: string | null): Promise<DashboardEvent[]> {
+  await ensureSchema(db);
+  if (ids.length === 0) return [];
+  const placeholders = ids.map(() => "?").join(",");
+  const stmt = tenantId === null
+    ? db.prepare(`SELECT * FROM dashboard_events WHERE event_id IN (${placeholders}) ORDER BY ts DESC`).bind(...ids)
+    : db.prepare(`SELECT * FROM dashboard_events WHERE event_id IN (${placeholders}) AND tenant_id = ? ORDER BY ts DESC`).bind(...ids, tenantId);
+  const { results } = await stmt.all<DashboardEventRow>();
+  return (results ?? []).map(toDashboardEvent);
+}
+
+export async function listWorkflowResultsByIds(db: D1Database, ids: string[], tenantId: string | null): Promise<WorkflowResult[]> {
+  await ensureSchema(db);
+  if (ids.length === 0) return [];
+  const placeholders = ids.map(() => "?").join(",");
+  const stmt = tenantId === null
+    ? db.prepare(`SELECT * FROM workflow_results WHERE id IN (${placeholders}) ORDER BY started_at DESC`).bind(...ids)
+    : db.prepare(`SELECT * FROM workflow_results WHERE id IN (${placeholders}) AND tenant_id = ? ORDER BY started_at DESC`).bind(...ids, tenantId);
+  const { results } = await stmt.all<WorkflowResultRow>();
+  return (results ?? []).map(toWorkflowResult);
+}
+
+/** Same visibility rule as getIndicator(): a tenant sees its own indicators plus the shared feed ones. */
+export async function listIndicatorsByIds(db: D1Database, ids: string[], tenantId: string | null): Promise<Indicator[]> {
+  await ensureSchema(db);
+  if (ids.length === 0) return [];
+  const placeholders = ids.map(() => "?").join(",");
+  const stmt = tenantId === null
+    ? db.prepare(`SELECT * FROM indicators WHERE id IN (${placeholders})`).bind(...ids)
+    : db.prepare(`SELECT * FROM indicators WHERE id IN (${placeholders}) AND (tenant_id = ? OR tenant_id = 'system')`).bind(...ids, tenantId);
+  const { results } = await stmt.all<IndicatorRow>();
+  return (results ?? []).map(toIndicator);
+}
+
+// ---- operational situations ----
+
+interface SituationRow {
+  id: string;
+  tenant_id: string;
+  customer_id: string;
+  title: string;
+  category: string;
+  severity: string;
+  confidence: number;
+  status: string;
+  entities: string;
+  source_systems: string;
+  alert_ids: string;
+  duplicate_alert_ids: string;
+  indicator_ids: string;
+  workflow_result_ids: string;
+  council_review_ids: string;
+  decision_audit_ids: string;
+  case_id: string | null;
+  grouping_reasons: string;
+  first_seen: string;
+  last_seen: string;
+  created_at: string;
+  updated_at: string;
+}
+
+function toSituation(row: SituationRow): OperationalSituation {
+  return {
+    id: row.id,
+    tenant_id: row.tenant_id,
+    correlation_id: row.id,
+    customer_id: row.customer_id,
+    title: row.title,
+    category: row.category,
+    severity: row.severity as OperationalSituation["severity"],
+    confidence: row.confidence,
+    status: row.status as OperationalSituation["status"],
+    entities: JSON.parse(row.entities),
+    source_systems: JSON.parse(row.source_systems),
+    alert_ids: JSON.parse(row.alert_ids),
+    duplicate_alert_ids: JSON.parse(row.duplicate_alert_ids),
+    indicator_ids: JSON.parse(row.indicator_ids),
+    workflow_result_ids: JSON.parse(row.workflow_result_ids),
+    council_review_ids: JSON.parse(row.council_review_ids),
+    decision_audit_ids: JSON.parse(row.decision_audit_ids),
+    case_id: row.case_id,
+    grouping_reasons: JSON.parse(row.grouping_reasons),
+    first_seen: row.first_seen,
+    last_seen: row.last_seen,
+    created_at: row.created_at,
+    updated_at: row.updated_at,
+  };
+}
+
+/** Writes a situation whole. Validates first: a malformed situation must never reach D1, because
+ * every later read trusts the stored shape. The tenant clause on the UPDATE branch means an id
+ * collision across tenants cannot overwrite another tenant's row. */
+export async function upsertSituation(db: D1Database, situation: OperationalSituation): Promise<void> {
+  const problems = validateSituation(situation);
+  if (problems.length > 0) throw new StoreError(`invalid situation: ${problems.join("; ")}`);
+  await ensureSchema(db);
+  await db
+    .prepare(
+      `INSERT INTO situations
+        (id, tenant_id, customer_id, title, category, severity, confidence, status, entities, source_systems,
+         alert_ids, duplicate_alert_ids, indicator_ids, workflow_result_ids, council_review_ids, decision_audit_ids,
+         case_id, grouping_reasons, first_seen, last_seen, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(id) DO UPDATE SET
+        customer_id = excluded.customer_id, title = excluded.title, category = excluded.category,
+        severity = excluded.severity, confidence = excluded.confidence, status = excluded.status,
+        entities = excluded.entities, source_systems = excluded.source_systems, alert_ids = excluded.alert_ids,
+        duplicate_alert_ids = excluded.duplicate_alert_ids, indicator_ids = excluded.indicator_ids,
+        workflow_result_ids = excluded.workflow_result_ids, council_review_ids = excluded.council_review_ids,
+        decision_audit_ids = excluded.decision_audit_ids, case_id = excluded.case_id,
+        grouping_reasons = excluded.grouping_reasons, first_seen = excluded.first_seen, last_seen = excluded.last_seen,
+        updated_at = excluded.updated_at
+       WHERE situations.tenant_id = excluded.tenant_id`
+    )
+    .bind(
+      situation.id,
+      situation.tenant_id,
+      situation.customer_id,
+      situation.title,
+      situation.category,
+      situation.severity,
+      situation.confidence,
+      situation.status,
+      JSON.stringify(situation.entities),
+      JSON.stringify(situation.source_systems),
+      JSON.stringify(situation.alert_ids),
+      JSON.stringify(situation.duplicate_alert_ids),
+      JSON.stringify(situation.indicator_ids),
+      JSON.stringify(situation.workflow_result_ids),
+      JSON.stringify(situation.council_review_ids),
+      JSON.stringify(situation.decision_audit_ids),
+      situation.case_id,
+      JSON.stringify(situation.grouping_reasons),
+      situation.first_seen,
+      situation.last_seen,
+      situation.created_at,
+      situation.updated_at
+    )
+    .run();
+}
+
+/** Fail-closed like getIndicator(): another tenant's situation reads as not found. */
+export async function getSituation(db: D1Database, id: string, tenantId: string | null): Promise<OperationalSituation | null> {
+  await ensureSchema(db);
+  const row = tenantId === null
+    ? await db.prepare("SELECT * FROM situations WHERE id = ?").bind(id).first<SituationRow>()
+    : await db.prepare("SELECT * FROM situations WHERE id = ? AND tenant_id = ?").bind(id, tenantId).first<SituationRow>();
+  return row ? toSituation(row) : null;
+}
+
+export async function listSituations(
+  db: D1Database,
+  tenantId: string | null,
+  opts: { status?: string; limit?: number } = {}
+): Promise<OperationalSituation[]> {
+  await ensureSchema(db);
+  const clauses: string[] = [];
+  const binds: unknown[] = [];
+  if (tenantId !== null) {
+    clauses.push("tenant_id = ?");
+    binds.push(tenantId);
+  }
+  if (opts.status) {
+    clauses.push("status = ?");
+    binds.push(opts.status);
+  }
+  const where = clauses.length > 0 ? ` WHERE ${clauses.join(" AND ")}` : "";
+  const limit = Math.min(Math.max(opts.limit ?? 500, 1), 1000);
+  const { results } = await db.prepare(`SELECT * FROM situations${where} ORDER BY last_seen DESC LIMIT ${limit}`).bind(...binds).all<SituationRow>();
+  return (results ?? []).map(toSituation);
+}
+
+/** The situations an incoming alert may join: this tenant and customer, not closed, active inside
+ * the correlation window. Newest first, which is also the tie-break order matchSituation() wants. */
+export async function listCorrelationCandidates(db: D1Database, tenantId: string, customerId: string, sinceIso: string): Promise<OperationalSituation[]> {
+  await ensureSchema(db);
+  const { results } = await db
+    .prepare("SELECT * FROM situations WHERE tenant_id = ? AND customer_id = ? AND status != 'closed' AND last_seen >= ? ORDER BY last_seen DESC")
+    .bind(tenantId, customerId, sinceIso)
+    .all<SituationRow>();
+  return (results ?? []).map(toSituation);
+}
+
+export interface CorrelationOutcome {
+  situation: OperationalSituation;
+  /** "new" opened a situation; "related" grouped into one; "duplicate" grouped and suppressed. */
+  outcome: "new" | "related" | "duplicate";
+  reason: string;
+}
+
+/**
+ * Route an ingested alert to its situation and persist the result. This is the single entry point
+ * every alert-ingest path calls, so grouping happens the same way whether the alert came from a
+ * SIEM webhook, a simulation, or a manual submit.
+ */
+export async function correlateDashboardEvent(
+  db: D1Database,
+  event: DashboardEvent,
+  tenantId: string,
+  opts: CorrelationOptions = { windowHours: DEFAULT_CORRELATION_WINDOW_HOURS }
+): Promise<CorrelationOutcome> {
+  const now = opts.now ?? new Date();
+  const since = new Date(now.getTime() - opts.windowHours * 3_600_000).toISOString();
+  const candidates = await listCorrelationCandidates(db, tenantId, event.customer_id, since);
+  const match = matchSituation(event, candidates, tenantId, { ...opts, now });
+  if (match.kind === "new") {
+    const situation = newSituation(event, tenantId, match.reason, now);
+    await upsertSituation(db, situation);
+    return { situation, outcome: "new", reason: match.reason };
+  }
+  const situation = foldAlert(match.situation, event, match, now);
+  await upsertSituation(db, situation);
+  return { situation, outcome: match.kind, reason: match.reason };
+}
+
+export type SituationLinkField = "indicator_ids" | "workflow_result_ids" | "council_review_ids" | "decision_audit_ids";
+
+/** Append ids to one of the situation's link lists, skipping ones already present. Returns the
+ * updated situation, or null when the situation isn't visible to this tenant. */
+export async function linkToSituation(
+  db: D1Database,
+  id: string,
+  tenantId: string | null,
+  field: SituationLinkField,
+  ids: string[],
+  now: Date = new Date()
+): Promise<OperationalSituation | null> {
+  const situation = await getSituation(db, id, tenantId);
+  if (!situation) return null;
+  const merged = [...situation[field]];
+  for (const value of ids) if (!merged.includes(value)) merged.push(value);
+  if (merged.length === situation[field].length) return situation;
+  const updated = { ...situation, [field]: merged, updated_at: now.toISOString() };
+  await upsertSituation(db, updated);
+  return updated;
+}
+
+export async function setSituationStatus(
+  db: D1Database,
+  id: string,
+  tenantId: string | null,
+  status: OperationalSituation["status"],
+  now: Date = new Date()
+): Promise<{ ok: true; situation: OperationalSituation } | { ok: false; reason: "not_found" | "illegal_transition"; situation?: OperationalSituation }> {
+  const situation = await getSituation(db, id, tenantId);
+  if (!situation) return { ok: false, reason: "not_found" };
+  if (!canTransition(situation.status, status)) return { ok: false, reason: "illegal_transition", situation };
+  const updated = { ...situation, status, updated_at: now.toISOString() };
+  await upsertSituation(db, updated);
+  return { ok: true, situation: updated };
+}
+
+/** The operational-relief numbers MVP 1 promises to report, computed from what is actually stored.
+ * "Alerts grouped" counts alerts an analyst did not have to open separately: every alert beyond
+ * the first in each situation. Duplicates are the subset of those that were exact repeats. */
+export interface ReliefMetrics {
+  raw_alerts: number;
+  situations: number;
+  situations_open: number;
+  situations_acknowledged: number;
+  situations_closed: number;
+  alerts_grouped: number;
+  duplicates_suppressed: number;
+  /** raw_alerts -> situations, as a fraction of raw alerts removed from the queue. 0 when nothing is stored. */
+  queue_reduction: number;
+  situations_with_council_review: number;
+  situations_with_policy_decision: number;
+  situations_with_workflow_run: number;
+}
+
+export async function getReliefMetrics(db: D1Database, tenantId: string | null): Promise<ReliefMetrics> {
+  const [events, situations] = await Promise.all([listDashboardEvents(db, tenantId), listSituations(db, tenantId, { limit: 1000 })]);
+  const rawAlerts = events.length;
+  const grouped = situations.reduce((sum, s) => sum + Math.max(0, s.alert_ids.length - 1), 0);
+  const duplicates = situations.reduce((sum, s) => sum + s.duplicate_alert_ids.length, 0);
+  const byStatus = (status: string) => situations.filter((s) => s.status === status).length;
+  return {
+    raw_alerts: rawAlerts,
+    situations: situations.length,
+    situations_open: byStatus("open"),
+    situations_acknowledged: byStatus("acknowledged"),
+    situations_closed: byStatus("closed"),
+    alerts_grouped: grouped,
+    duplicates_suppressed: duplicates,
+    queue_reduction: rawAlerts > 0 ? Math.round(((rawAlerts - situations.length) / rawAlerts) * 1000) / 1000 : 0,
+    situations_with_council_review: situations.filter((s) => s.council_review_ids.length > 0).length,
+    situations_with_policy_decision: situations.filter((s) => s.decision_audit_ids.length > 0).length,
+    situations_with_workflow_run: situations.filter((s) => s.workflow_result_ids.length > 0).length,
+  };
 }
 
 // ---- summary ----

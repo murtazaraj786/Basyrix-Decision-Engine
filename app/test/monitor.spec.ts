@@ -271,4 +271,90 @@ test.describe("monitor.html — SecOps Monitor dashboard", () => {
       await expect(page.locator("#banner")).toContainText(/couldn't load baselines/i, { timeout: 5000 });
     });
   });
+
+  // The Situations tab is the grouped queue: one row per operational situation, with the
+  // relief metrics above it and the analyst actions (status, Council, policy) in the row. These
+  // stub secops-portal's /situations and /metrics routes and assert the page renders what the
+  // backend says and posts the right calls back.
+  test.describe("situations queue", () => {
+    const SITUATION = {
+      id: "sit-1",
+      tenant_id: "tenant-a",
+      correlation_id: "sit-1",
+      customer_id: "customer-a",
+      title: "Impossible travel for user",
+      category: "threat",
+      severity: "critical",
+      confidence: 0.9,
+      status: "open",
+      entities: [{ kind: "user", value: "alice@example.com" }, { kind: "ip", value: "203.0.113.9" }],
+      source_systems: ["sentinel", "defender"],
+      alert_ids: ["evt-1", "evt-2", "evt-3"],
+      duplicate_alert_ids: ["evt-2"],
+      indicator_ids: [],
+      workflow_result_ids: [],
+      council_review_ids: [],
+      decision_audit_ids: [],
+      case_id: null,
+      grouping_reasons: ["opened by evt-1: no open situation shares user 'alice@example.com' within 24h", "suppressed evt-2: duplicate of evt-1", "grouped evt-3: shares user 'alice@example.com' with 2 earlier alerts within 24h"],
+      first_seen: "2026-09-15T10:00:00.000Z",
+      last_seen: "2026-09-15T10:20:00.000Z",
+      created_at: "2026-09-15T10:00:00.000Z",
+      updated_at: "2026-09-15T10:20:00.000Z",
+    };
+    const RELIEF = { raw_alerts: 3, situations: 1, situations_open: 1, situations_acknowledged: 0, situations_closed: 0, alerts_grouped: 2, duplicates_suppressed: 1, queue_reduction: 0.667, situations_with_council_review: 0, situations_with_policy_decision: 0, situations_with_workflow_run: 0 };
+
+    async function stubBackend(page: import("@playwright/test").Page, posted: Array<{ url: string; body: unknown }>) {
+      await page.route(/\/metrics\/relief$/, (route) => route.fulfill({ json: RELIEF }));
+      await page.route(/\/situations(\?.*)?$/, (route) => route.fulfill({ json: [SITUATION] }));
+      await page.route(/\/situations\/sit-1$/, (route) => route.fulfill({ json: { ...SITUATION, evidence: { alerts: [{ event_id: "evt-1", timestamp: SITUATION.first_seen, title: "Impossible travel for user", severity: "high", summary: "two countries" }], indicators: [], workflow_results: [], council_reviews: [] } } }));
+      await page.route(/\/situations\/sit-1\/(status|decide|council-review)$/, async (route) => {
+        posted.push({ url: route.request().url(), body: route.request().postDataJSON() });
+        const url = route.request().url();
+        if (url.endsWith("/decide")) return route.fulfill({ json: { situation: SITUATION, decision: { policy_id: "governance.identity.auto_isolate_v2", result: "deny", reason: "triage.decision missing", audit_id: "aud-1" }, context: {} } });
+        return route.fulfill({ json: { ...SITUATION, status: "acknowledged" } });
+      });
+    }
+
+    test("renders the grouped queue with relief tiles and grouping reasons", async ({ page }) => {
+      const posted: Array<{ url: string; body: unknown }> = [];
+      await stubBackend(page, posted);
+      await page.goto("/monitor.html");
+      await page.locator('.mode-tab[data-tab="situations"]').click();
+
+      const row = page.locator('#tbl-situations tbody tr[data-id="sit-1"]');
+      await expect(row).toContainText("Impossible travel for user");
+      await expect(row).toContainText("critical");
+      await expect(row).toContainText("1 dup");
+      await expect(row).toContainText("user alice@example.com");
+      await expect(page.locator("#relief-tiles")).toContainText("Queue reduction");
+      await expect(page.locator("#relief-tiles")).toContainText("67%");
+
+      await row.locator('.sit-btn[data-action="detail"]').click();
+      const detail = page.locator('.sit-detail[data-for="sit-1"]');
+      await expect(detail).toBeVisible();
+      await expect(detail).toContainText("suppressed evt-2: duplicate of evt-1");
+      await expect(detail).toContainText("two countries");
+    });
+
+    test("posts status changes and policy evaluations back to the portal", async ({ page }) => {
+      const posted: Array<{ url: string; body: unknown }> = [];
+      await stubBackend(page, posted);
+      await page.goto("/monitor.html");
+      await page.locator('.mode-tab[data-tab="situations"]').click();
+      const row = page.locator('#tbl-situations tbody tr[data-id="sit-1"]');
+
+      await row.locator('.sit-btn[data-action="acknowledged"]').click();
+      await expect.poll(() => posted.length).toBe(1);
+      expect(posted[0].url).toMatch(/\/situations\/sit-1\/status$/);
+      expect(posted[0].body).toEqual({ status: "acknowledged" });
+
+      await row.locator('.sit-btn[data-action="decide"]').click();
+      await expect.poll(() => posted.length).toBe(2);
+      expect(posted[1].url).toMatch(/\/situations\/sit-1\/decide$/);
+      expect(posted[1].body).toEqual({ policy_ref: "governance.identity.auto_isolate_v2" });
+      await expect(page.locator("#banner")).toContainText(/DENY/);
+      await expect(page.locator("#banner")).toContainText(/aud-1/);
+    });
+  });
 });
