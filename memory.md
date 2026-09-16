@@ -1531,3 +1531,58 @@ meta-gate) is specified at the end of `policy/security-baseline-requirements.md`
 Council-drafted policy is a proposal, never a live gate.
 
 **Tests:** 96 vitest in secops-api (24 new), 33 Playwright in app/ (5 new). Both suites green.
+
+## Mail portal (2026-09-16)
+
+`mail.basyrix.com` is now a full webmail surface, not the read-only inbound log it was. New
+backend `services/mail-api/` (Hono, mounted at `/mail`, proxied by `frontends/mail`), new portal
+`app/mail.html`, new external-recipient page `app/secure.html`. Full write-up:
+`docs/mail-portal.md`.
+
+What it is:
+
+- **WYSIWYG multimedia composer.** Formatting, headings, lists, tables, links, colour, emoji;
+  inline images/video/audio by drop, paste or picker; attachments to 25 MB. Media uploads to R2
+  (`outbound/` prefix in the existing `mail-attachments` bucket) and is referenced by `cid:`.
+- **Four encryption modes**, chosen per message: `none`, `portal`, `smime`, `pgp`, plus `label`.
+- **Purview-compatible sensitivity labels** with real `msip_labels` headers.
+
+Rules that must be preserved:
+
+- **`portal` encryption is genuinely end-to-end and must stay that way.** The CEK is generated in
+  the composer's browser; only ciphertext and per-recipient wrapped keys reach the Worker. There
+  is deliberately no server-side path to unwrap one. An encrypted draft stores ciphertext only —
+  never keep a plaintext copy "for the drafts list". `test/envelope-roundtrip.test.ts` is the
+  guard: it reimplements both browser halves and asserts the stored envelope leaks no plaintext.
+- **Passcodes are shown once and never stored** — not in D1, not in the envelope. The sender
+  delivers them out of band. That is the design, not an omission.
+- One secure link **per recipient**, each addressing only that recipient's key slot. A shared link
+  would let one recipient grind another's passcode and would make revocation all-or-nothing.
+- Secure-link failures (missing / expired / over open-count / revoked) all return **one identical
+  message**, so probing tokens reveals nothing. The open-count check lives inside the `UPDATE`'s
+  `WHERE` clause so racing requests cannot both win.
+- The reading pane has **two independent layers**: `HTMLRewriter`-based sanitisation in
+  `src/sanitize.ts` (allowlists, never regex) *and* an iframe with `sandbox=""`. Neither is
+  sufficient alone; do not remove either. Remote images stay blocked until the reader opts in.
+
+Microsoft 365 cutover — **no code change**. Setting `MS_TENANT_ID`, `MS_CLIENT_ID`,
+`MS_CLIENT_SECRET` and `MS_MAILBOX` switches `resolveProvider()` onto Graph automatically, which
+unlocks S/MIME, PGP, MIP-enforced labels and `cid:` inline media (all four need a transport that
+accepts raw MIME, which Cloudflare Email Service does not). `MAIL_PROVIDER` forces either
+transport for rehearsal/rollback; asking for `graph` without credentials is a hard error rather
+than a silent downgrade, because a deployment that thinks it is protected and is not is the
+failure worth being loud about. The Entra app registration needs an **Exchange application access
+policy** — Graph application permissions are tenant-wide by default.
+
+Storage is in the existing `auth` D1 database under `mail_*` (no eleventh database — the account
+is at Cloudflare's 10-D1 limit). Inbound mail is still owned by auth-api's `email()` handler;
+mail-api only *reads* `inbound_email` / `inbound_email_attachments`.
+
+Wired into CI (`worker-services` matrix), `deploy-workers.yml` and `set-jwt-secret.yml` (mail-api
+binds `AUTH_DB`, so it needs the same `JWT_SIGNING_SECRET`). 59 tests, typecheck clean, both
+wrangler dry-runs pass.
+
+Still open: S/MIME and PGP payload construction in the composer (the MIME envelopes and key
+storage are done; the CMS/OpenPGP packet encoding is not), real MIP label GUIDs once the tenant's
+labels are published, and read/unread state — Email Routing exposes none, so everything currently
+reports as read.
