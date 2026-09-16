@@ -128,7 +128,7 @@ function genericPasswordResetResponse(c: Context<{ Bindings: Env }>, resetToken?
 // What a *manager* may hand out, which is strictly more than self-service signup (ASSIGNABLE_ROLES)
 // and still not everything: see MANAGER_ONLY_ROLES for the two that need a manager of the right
 // tier behind them.
-const ADMIN_ASSIGNABLE_ROLES = [...ASSIGNABLE_ROLES, "tenant_admin", "admin"] as const;
+const ADMIN_ASSIGNABLE_ROLES = [...ASSIGNABLE_ROLES, "mail", "tenant_admin", "admin"] as const;
 
 /** Granting these confers authority over other people's accounts, so each has a floor:
  * `admin` (platform-wide reach) may only be granted by an existing platform admin, and

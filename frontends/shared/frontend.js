@@ -110,9 +110,15 @@ textarea{min-height:136px;resize:vertical}.btn{border:0;background:var(--cyan);c
 </style></head><body><div class="shell">
 <div class="top"><div><div class="brand">BASYRIX</div><div class="title">Profile Settings</div><div class="sub">One settings wheel for every app: account approvals, customer profiles, environments, Torq and automation tools, and Council BYOK model keys.</div></div><div class="top-actions"><a class="pill" href="/">Back to app</a><button class="pill" type="button" id="logoutBtn">Log out</button></div></div>
 <div id="msg" class="msg hidden"></div><div class="grid"><nav class="nav" aria-label="Settings sections">
-<button type="button" data-tab="profile" class="on">Profile</button><button type="button" data-tab="mfa">Multi-factor auth</button><button type="button" data-tab="approvals">Users</button><button type="button" data-tab="tenants">Workspaces</button><button type="button" data-tab="customers">Customers</button><button type="button" data-tab="environments">Environments</button><button type="button" data-tab="automation">Automation tools</button><button type="button" data-tab="council">Council BYOK models</button>
+<button type="button" data-tab="profile" class="on">Profile</button><button type="button" data-tab="mail" id="navMail" hidden>Mail</button><button type="button" data-tab="mfa">Multi-factor auth</button><button type="button" data-tab="approvals">Users</button><button type="button" data-tab="tenants">Workspaces</button><button type="button" data-tab="customers">Customers</button><button type="button" data-tab="environments">Environments</button><button type="button" data-tab="automation">Automation tools</button><button type="button" data-tab="council">Council BYOK models</button>
 </nav><main>
 <section id="profile" class="panel"><h2>Profile</h2><div id="profileBody" class="muted">Loading profile...</div></section>
+<section id="mail" class="panel hidden">
+<h2>Mail</h2>
+<p class="muted">Basyrix Mail is a separate surface, reached from here rather than from the app navigation. It is off by default for every account and granted per person &mdash; if you can see this section, your account has been approved for it.</p>
+<div class="actions"><a class="pill" href="https://mail.basyrix.com/">Open Mail</a><a class="pill" id="mailAdminLink" href="https://mail.basyrix.com/mail-admin" hidden>Mail administration</a></div>
+<div id="mailAdminNote" class="kv" hidden><div>Administration</div><div class="muted">Create mailboxes on the domain and approve which accounts may use Mail. Platform admins only.</div></div>
+</section>
 <section id="mfa" class="panel hidden">
 <h2>Multi-factor authentication</h2>
 <p class="muted">Adds a 6-digit authenticator-app code to password sign-in. Applies only to the password login path -- accounts that sign in via Cloudflare Access are unaffected and can't enroll here.</p>
@@ -164,8 +170,8 @@ textarea{min-height:136px;resize:vertical}.btn{border:0;background:var(--cyan);c
   // isAdmin is the *platform* operator (cross-tenant). canManageUsers also covers tenant_admin,
   // who manages people inside their own workspace only -- the API enforces that scoping; these
   // flags just decide what's worth rendering.
-  var state = { profile: null, settings: {}, isAdmin: false, canManageUsers: false, canManageSettings: false, mfaEnabled: false, mfaStep: "idle", users: [], tenants: [] };
-  var MANAGED_ROLES = ["customer", "demo", "atlas", "soc", "tenant_admin", "admin"];
+  var state = { profile: null, settings: {}, isAdmin: false, hasMail: false, canManageUsers: false, canManageSettings: false, mfaEnabled: false, mfaStep: "idle", users: [], tenants: [] };
+  var MANAGED_ROLES = ["customer", "demo", "atlas", "soc", "mail", "tenant_admin", "admin"];
 
   /**
    * Built-in Cloudflare Workers AI models a council can be composed from.
@@ -769,6 +775,19 @@ textarea{min-height:136px;resize:vertical}.btn{border:0;background:var(--cyan);c
       state.isAdmin = roles.indexOf("admin") !== -1;
       state.canManageUsers = state.isAdmin || roles.indexOf("tenant_admin") !== -1;
       state.canManageSettings = state.isAdmin || roles.indexOf("customer") !== -1 || roles.indexOf("tenant_admin") !== -1;
+      // Mail is deliberately absent from every app's header nav: it is granted per person, so a
+      // link in the shared header would send almost everyone to access-denied. The settings page
+      // is where an account's own access is described, which makes it the honest place for it.
+      // The admin role carries the mail surface in the permission matrix; the mail role is the
+      // per-person grant. (No backticks in here -- this comment is inside a template literal.)
+      state.hasMail = state.isAdmin || roles.indexOf("mail") !== -1;
+      if (state.hasMail) {
+        document.getElementById("navMail").hidden = false;
+        if (state.isAdmin) {
+          document.getElementById("mailAdminLink").hidden = false;
+          document.getElementById("mailAdminNote").hidden = false;
+        }
+      }
       // A workspace admin's list is their own tenant only, so say so rather than implying they're
       // looking at the whole platform.
       if (state.canManageUsers && !state.isAdmin) {

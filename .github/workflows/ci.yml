@@ -39,6 +39,7 @@ jobs:
       matrix:
         service:
           - auth-api
+          - mail-api
           - secops-api
           - dataops-api
           - govops-api

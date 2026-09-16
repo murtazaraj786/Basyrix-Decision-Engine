@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<title>Basyrix — Secure message</title>
+<link rel="icon" type="image/png" href="basyrix-logo.png">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{--bg:#0A0C10;--surface:#0F1117;--surface2:#161B26;--border:#1E2D40;--cyan:#00D9FF;
+      --green:#10B981;--amber:#F59E0B;--red:#EF4444;--text:#E2E8F0;--muted:#64748B;--dim:#94A3B8}
+html,body{min-height:100%;background:var(--bg);color:var(--text);
+          font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:13px}
+body{display:flex;flex-direction:column;align-items:center;padding:28px 16px 48px}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+.logo{display:flex;align-items:center;gap:8px;font-weight:700;font-size:14px;color:var(--cyan);letter-spacing:-.02em;margin-bottom:22px}
+.logo img{width:20px;height:20px;object-fit:contain}
+.card{width:min(720px,100%);background:var(--surface);border:1px solid var(--border);border-radius:12px;overflow:hidden;box-shadow:0 24px 60px rgba(0,0,0,.45)}
+.card-head{padding:20px 24px;border-bottom:1px solid var(--border)}
+.card-head h1{font-size:16px;font-weight:700;display:flex;align-items:center;gap:9px}
+.card-head p{color:var(--dim);font-size:12.5px;line-height:1.6;margin-top:8px}
+.bd{padding:22px 24px;display:flex;flex-direction:column;gap:15px}
+.kv{display:flex;gap:9px;font-size:12.5px;color:var(--dim)}
+.kv b{color:var(--muted);font-weight:600;width:66px;flex-shrink:0}
+label.fl{font-size:11px;color:var(--muted);font-weight:700;text-transform:uppercase;letter-spacing:.05em;display:block;margin-bottom:6px}
+input[type=text]{width:100%;background:var(--surface2);border:1px solid var(--border);border-radius:7px;
+  padding:13px 14px;font:700 17px/1 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.12em;color:var(--text);outline:0;text-align:center}
+input[type=text]:focus{border-color:var(--cyan)}
+.pill{border:1px solid var(--border);background:var(--surface2);border-radius:7px;padding:11px 16px;font-weight:700;font-size:13px}
+.pill.primary{background:var(--cyan);color:#000;border-color:var(--cyan);width:100%}
+.pill.primary:hover:not(:disabled){background:#00B8D9}
+.pill:disabled{opacity:.5;cursor:not-allowed}
+.note{display:flex;gap:9px;align-items:flex-start;padding:11px 13px;border-radius:7px;font-size:11.5px;line-height:1.6;
+  border:1px solid var(--border);background:var(--surface2);color:var(--dim)}
+.note.warn{border-color:#F59E0B44;background:#F59E0B0F;color:#FCD34D}
+.note.bad{border-color:#EF444455;background:#EF44440F;color:#FCA5A5}
+.note.good{border-color:#10B98155;background:#10B9810F;color:#6EE7B7}
+.body-frame{width:100%;min-height:340px;border:0;background:#fff;border-radius:8px}
+.attachments{display:flex;flex-wrap:wrap;gap:8px}
+.attachment{display:flex;align-items:center;gap:8px;border:1px solid var(--border);background:var(--surface2);
+  border-radius:6px;padding:8px 11px;text-decoration:none;color:var(--text);font-size:11.5px}
+.attachment:hover{border-color:var(--cyan);color:var(--cyan)}
+.attachment .size{color:var(--muted)}
+.foot{font-size:11px;color:var(--muted);text-align:center;margin-top:18px;line-height:1.6;max-width:560px}
+.spin{display:inline-block;width:13px;height:13px;border:2px solid var(--border);border-top-color:var(--cyan);border-radius:50%;animation:spin .7s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.hidden{display:none!important}
+</style>
+</head>
+<body>
+
+<div class="logo"><img src="basyrix-logo.png" alt=""> BASYRIX</div>
+
+<div class="card">
+  <div class="card-head">
+    <h1><span id="hIcon">🔒</span> <span id="hTitle">Secure message</span></h1>
+    <p id="hSub">This message was encrypted before it left the sender's browser. Enter the passcode they gave you to open it.</p>
+  </div>
+  <div class="bd" id="bd">
+    <div class="note"><span class="spin"></span><span>Fetching the sealed message…</span></div>
+  </div>
+</div>
+
+<div class="foot">
+  Basyrix never holds the key to this message. It is decrypted in your browser and nowhere else.
+</div>
+
+<script>
+(function () {
+"use strict";
+
+/* ══════════════════════════════════════════════════════════════════════════════
+   Recipient side of `portal` encryption.
+
+   The token lives in the URL FRAGMENT, not the path, so it is never sent to the
+   server as part of this page's own request and never lands in an access log or a
+   Referer header. It is only used in the explicit API call below.
+
+   Everything here is unauthenticated on purpose -- the recipient is external and
+   has no Basyrix account. What protects the message is that the server hands out
+   ciphertext it cannot read, plus the passcode that only the sender and recipient
+   hold. See services/mail-api/src/encryption.ts.
+   ══════════════════════════════════════════════════════════════════════════════ */
+
+var API = "/mail";
+var token = (location.hash || "").replace(/^#/, "").trim();
+var sealed = null;
+
+function el(tag, cls, text) {
+  var node = document.createElement(tag);
+  if (cls) node.className = cls;
+  if (text != null) node.textContent = text;
+  return node;
+}
+function fmtSize(n) {
+  if (n < 1024) return n + " B";
+  if (n < 1048576) return Math.round(n / 1024) + " KB";
+  return (n / 1048576).toFixed(1) + " MB";
+}
+function unb64(value) {
+  var binary = atob(value), out = new Uint8Array(binary.length);
+  for (var i = 0; i < binary.length; i++) out[i] = binary.charCodeAt(i);
+  return out;
+}
+function fail(message, detail) {
+  document.getElementById("hIcon").textContent = "⚠";
+  document.getElementById("hTitle").textContent = message;
+  document.getElementById("hSub").textContent = detail || "";
+  var body = document.getElementById("bd");
+  body.textContent = "";
+  var note = el("div", "note bad");
+  note.appendChild(el("span", null, "✕"));
+  note.appendChild(el("span", null, detail || message));
+  body.appendChild(note);
+}
+
+async function load() {
+  if (!token) {
+    fail("Link incomplete", "This link is missing its token. Open the full link exactly as it was sent to you — some mail clients truncate long URLs.");
+    return;
+  }
+  var res, body;
+  try {
+    res = await fetch(API + "/secure/" + encodeURIComponent(token), { headers: { accept: "application/json" } });
+    body = await res.json();
+  } catch (error) {
+    fail("Could not reach the server", "Check your connection and try the link again.");
+    return;
+  }
+  if (!res.ok) {
+    fail("This message is not available", body.detail ||
+      "It may have expired, been opened the maximum number of times, or been revoked by the sender.");
+    return;
+  }
+  sealed = body;
+  renderPrompt();
+}
+
+function renderPrompt() {
+  var body = document.getElementById("bd");
+  body.textContent = "";
+
+  [["From", sealed.from_address], ["Sent", new Date(sealed.sent_at).toLocaleString()],
+   ["Expires", new Date(sealed.expires_at).toLocaleDateString()]].forEach(function (pair) {
+    var row = el("div", "kv");
+    row.appendChild(el("b", null, pair[0]));
+    row.appendChild(el("span", null, pair[1]));
+    body.appendChild(row);
+  });
+
+  var slot = sealed.envelope.recipients[0];
+
+  if (slot.method === "public-key") {
+    // A key-wrapped slot needs the recipient's private key, which a web page cannot
+    // and should not reach into. Saying so precisely beats a passcode box that can
+    // never succeed.
+    var note = el("div", "note warn");
+    note.appendChild(el("span", null, "🔑"));
+    note.appendChild(el("span", null,
+      "This message is wrapped to the private key registered for your address (" +
+      (slot.key_fingerprint || "registered key") +
+      "). Open it in the mail client that holds that key — it cannot be unwrapped here."));
+    body.appendChild(note);
+    return;
+  }
+
+  var wrap = el("div");
+  wrap.appendChild(el("label", "fl", "Passcode from the sender"));
+  var input = el("input");
+  input.type = "text";
+  input.placeholder = "XXXXX-XXXXX";
+  input.autocomplete = "off";
+  input.spellcheck = false;
+  input.maxLength = 12;
+  wrap.appendChild(input);
+  body.appendChild(wrap);
+
+  var open = el("button", "pill primary", "Open message");
+  body.appendChild(open);
+
+  var status = el("div", "note hidden");
+  body.appendChild(status);
+
+  function setStatus(kind, text) {
+    status.className = "note " + kind;
+    status.textContent = "";
+    status.appendChild(el("span", null, kind === "bad" ? "✕" : "🔓"));
+    status.appendChild(el("span", null, text));
+  }
+
+  async function attempt() {
+    var passcode = input.value.trim().toUpperCase();
+    if (!passcode) return;
+    open.disabled = true;
+    setStatus("", "Deriving key and decrypting…");
+    try {
+      var payload = await decrypt(passcode, slot);
+      renderMessage(payload);
+    } catch (error) {
+      // A GCM tag failure is indistinguishable from any other decrypt error, and it
+      // is overwhelmingly the wrong passcode — so say that rather than surfacing a
+      // WebCrypto exception the recipient can do nothing with.
+      setStatus("bad", "That passcode did not open the message. Check it with the sender — it is case-insensitive but the dash matters.");
+      open.disabled = false;
+    }
+  }
+
+  open.addEventListener("click", attempt);
+  input.addEventListener("keydown", function (event) { if (event.key === "Enter") attempt(); });
+  setTimeout(function () { input.focus(); }, 60);
+}
+
+/** Mirror of wrapWithPasscode in app/mail.html: PBKDF2-SHA256 over the passcode with
+ *  the envelope's own salt and iteration count, then AES-GCM with the IV prepended
+ *  to the wrapped key. */
+async function decrypt(passcode, slot) {
+  var joined = unb64(slot.wrapped_key);
+  var wrapIv = joined.slice(0, 12);
+  var wrapped = joined.slice(12);
+
+  var base = await crypto.subtle.importKey("raw", new TextEncoder().encode(passcode), "PBKDF2", false, ["deriveKey"]);
+  var kek = await crypto.subtle.deriveKey(
+    { name: "PBKDF2", salt: unb64(slot.kdf.salt), iterations: slot.kdf.iterations, hash: "SHA-256" },
+    base, { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
+
+  var rawCek = await crypto.subtle.decrypt({ name: "AES-GCM", iv: wrapIv }, kek, wrapped);
+  var cek = await crypto.subtle.importKey("raw", rawCek, { name: "AES-GCM" }, false, ["decrypt"]);
+  var plaintext = await crypto.subtle.decrypt(
+    { name: "AES-GCM", iv: unb64(sealed.envelope.iv) }, cek, unb64(sealed.envelope.ciphertext));
+  return JSON.parse(new TextDecoder().decode(plaintext));
+}
+
+function renderMessage(payload) {
+  document.getElementById("hIcon").textContent = "🔓";
+  document.getElementById("hTitle").textContent = payload.subject || "(no subject)";
+  document.getElementById("hSub").textContent = "Decrypted in your browser.";
+
+  var body = document.getElementById("bd");
+  body.textContent = "";
+
+  var ok = el("div", "note good");
+  ok.appendChild(el("span", null, "🔓"));
+  ok.appendChild(el("span", null, "Decrypted locally. " +
+    (sealed.opens_remaining > 0 ? sealed.opens_remaining + " more opening" + (sealed.opens_remaining === 1 ? "" : "s") + " remain on this link."
+                                : "This was the last permitted opening of this link.")));
+  body.appendChild(ok);
+
+  [["From", sealed.from_address], ["Sent", new Date(sealed.sent_at).toLocaleString()]].forEach(function (pair) {
+    var row = el("div", "kv");
+    row.appendChild(el("b", null, pair[0]));
+    row.appendChild(el("span", null, pair[1]));
+    body.appendChild(row);
+  });
+
+  // The decrypted body is still the sender's HTML, and a compromised sender account
+  // is a real threat. Rendered in a sandbox with no allow-scripts and no
+  // allow-same-origin, exactly as the main portal's reading pane does.
+  var frame = el("iframe", "body-frame");
+  frame.setAttribute("sandbox", "");
+  frame.setAttribute("referrerpolicy", "no-referrer");
+  frame.srcdoc = '<meta name="referrer" content="no-referrer">' +
+    '<style>body{font:14px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#111;padding:18px;margin:0}' +
+    'img,video{max-width:100%;height:auto}</style>' +
+    (payload.body_html || ("<pre>" + (payload.body_text || "") + "</pre>"));
+  body.appendChild(frame);
+
+  var files = (sealed.media || []).filter(function (item) { return item.disposition === "attachment"; });
+  if (files.length) {
+    var tray = el("div", "attachments");
+    files.forEach(function (item) {
+      var link = el("a", "attachment");
+      link.href = item.url;
+      link.target = "_blank";
+      link.rel = "noopener";
+      link.appendChild(el("span", null, "📎 " + item.filename));
+      link.appendChild(el("span", "size", fmtSize(item.size)));
+      tray.appendChild(link);
+    });
+    body.appendChild(tray);
+  }
+
+  var warn = el("div", "note warn");
+  warn.appendChild(el("span", null, "⚠"));
+  warn.appendChild(el("span", null,
+    "This message is not saved anywhere in your browser. Closing this tab discards it — save anything you need now."));
+  body.appendChild(warn);
+}
+
+load();
+
+})();
+</script>
+</body>
+</html>

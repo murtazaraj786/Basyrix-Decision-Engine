@@ -29,6 +29,11 @@ app/
   automation.html              ← Hyper-Automation designer — compiles to real Fabric DSL and runs
                                  against the live secops-api engine; saved workflows + run history
                                  persist via automations-api (services/automations-api/)
+  mail.html                   ← Basyrix Mail — full webmail portal with a multimedia WYSIWYG
+                                 composer and four encryption modes; wired to mail-api
+                                 (services/mail-api/). See docs/mail-portal.md
+  secure.html                 ← external-recipient decryption page for portal-encrypted mail
+                                 (unauthenticated by design — the server cannot read what it serves)
   council.html                 ← Basyrix Council — shared workspace + deliberated decisions,
                                  wired to council-api (services/council-api/); see llmcouncil.md
   _headers                    ← Cloudflare Pages headers config
@@ -71,7 +76,7 @@ Deploy the app with `npx wrangler pages deploy app --project-name=basyrix-decisi
 ## Quick Start
 
 ```bash
-cd services/secops-api   # or dataops-api / govops-api / aiops-api / finops-api / council-api / automations-api / threatops-api
+cd services/secops-api   # or dataops-api / govops-api / aiops-api / finops-api / council-api / automations-api / threatops-api / mail-api
 npm install
 npm run dev
 ```

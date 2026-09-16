@@ -10,258 +10,1394 @@
 :root{
   --bg:#0A0C10;--surface:#0F1117;--surface2:#161B26;--surface3:#1E2433;
   --border:#1E2D40;--cyan:#00D9FF;--green:#10B981;--amber:#F59E0B;
-  --red:#EF4444;--text:#E2E8F0;--muted:#64748B;--dim:#94A3B8
+  --red:#EF4444;--violet:#A78BFA;--text:#E2E8F0;--muted:#64748B;--dim:#94A3B8
 }
 html,body{height:100%;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:13px}
-body{display:flex;flex-direction:column}
-.hdr{display:flex;align-items:center;gap:14px;padding:12px 18px;border-bottom:1px solid var(--border);background:var(--surface)}
+body{display:flex;flex-direction:column;overflow:hidden}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+input,textarea,select{font:inherit;color:inherit}
+
+/* ── header ────────────────────────────────────────────────────────────────── */
+.hdr{display:flex;align-items:center;gap:14px;padding:11px 18px;border-bottom:1px solid var(--border);background:var(--surface);flex-shrink:0}
 .logo{display:flex;align-items:center;gap:8px;font-weight:700;font-size:14px;color:var(--cyan);letter-spacing:-.02em}
 .logo img{width:20px;height:20px;object-fit:contain}
 .hdr h1{font-size:14px;font-weight:700;margin-left:2px}
 .hdr .spacer{flex:1}
-.pill{border:1px solid var(--border);background:var(--surface2);color:var(--text);border-radius:6px;padding:7px 11px;font:600 12px inherit;text-decoration:none;cursor:pointer}
+.prov{display:flex;align-items:center;gap:7px;font-size:11px;color:var(--dim);border:1px solid var(--border);background:var(--surface2);border-radius:999px;padding:4px 11px;cursor:help}
+.prov .dot{width:6px;height:6px;border-radius:50%;background:var(--green);flex-shrink:0}
+.prov.pending .dot{background:var(--amber)}
+.pill{border:1px solid var(--border);background:var(--surface2);border-radius:6px;padding:7px 11px;font-weight:600;font-size:12px;text-decoration:none;color:var(--text);display:inline-flex;align-items:center;gap:6px}
 .pill:hover{border-color:var(--cyan);color:var(--cyan)}
+.pill.primary{background:var(--cyan);color:#000;border-color:var(--cyan)}
+.pill.primary:hover{background:#00B8D9;color:#000}
+
+/* ── layout ────────────────────────────────────────────────────────────────── */
 .shell{flex:1;display:flex;min-height:0}
-.list-pane{width:340px;min-width:260px;border-right:1px solid var(--border);display:flex;flex-direction:column;background:var(--surface)}
-.list-head{display:flex;align-items:center;justify-content:space-between;padding:12px 14px;border-bottom:1px solid var(--border)}
-.list-head .count{color:var(--muted);font-size:11.5px}
+.rail{width:190px;flex-shrink:0;border-right:1px solid var(--border);background:var(--surface);display:flex;flex-direction:column;padding:12px 10px;gap:2px;overflow-y:auto}
+.rail .compose{margin-bottom:12px;justify-content:center;width:100%}
+.rail .grouphdr{font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);padding:12px 8px 5px;font-weight:700}
+.folder{display:flex;align-items:center;gap:9px;padding:7px 9px;border-radius:6px;font-size:12.5px;color:var(--dim);text-align:left;width:100%}
+.folder:hover{background:var(--surface2);color:var(--text)}
+.folder.active{background:#00D9FF14;color:var(--cyan);font-weight:600}
+.folder .n{margin-left:auto;font-size:10.5px;color:var(--muted)}
+.folder .ic{width:15px;text-align:center;flex-shrink:0}
+
+.list-pane{width:340px;min-width:250px;flex-shrink:0;border-right:1px solid var(--border);display:flex;flex-direction:column;background:var(--surface)}
+.list-head{display:flex;align-items:center;justify-content:space-between;padding:11px 14px;border-bottom:1px solid var(--border);flex-shrink:0}
+.list-head b{font-size:12.5px}
+.list-head .count{color:var(--muted);font-size:11px}
 .list{flex:1;overflow-y:auto}
-.row{display:flex;flex-direction:column;gap:3px;padding:11px 14px;border-bottom:1px solid var(--border);cursor:pointer}
+.row{display:flex;flex-direction:column;gap:3px;padding:10px 14px;border-bottom:1px solid var(--border);cursor:pointer;width:100%;text-align:left}
 .row:hover{background:var(--surface2)}
-.row.active{background:#00D9FF10;border-left:2px solid var(--cyan)}
+.row.active{background:#00D9FF10;box-shadow:inset 2px 0 0 var(--cyan)}
 .row .top{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
 .row .from{font-weight:700;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.row .date{color:var(--muted);font-size:10.5px;white-space:nowrap}
-.row .subject{font-size:12px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.row .meta{display:flex;gap:6px;align-items:center;margin-top:1px}
-.badge{display:inline-flex;align-items:center;gap:3px;font-size:10px;color:var(--muted);border:1px solid var(--border);border-radius:999px;padding:1px 7px}
-.badge.fwd{color:var(--green);border-color:#10B98155}
-.detail-pane{flex:1;display:flex;flex-direction:column;min-width:0}
-.detail-empty{flex:1;display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:12.5px}
-.detail-head{padding:16px 20px;border-bottom:1px solid var(--border)}
-.detail-head .subject{font-size:16px;font-weight:700;margin-bottom:10px}
-.kv-row{display:flex;gap:8px;font-size:12px;color:var(--dim);padding:2px 0}
-.kv-row b{color:var(--muted);font-weight:600;width:52px;flex-shrink:0}
-.attachments{display:flex;flex-wrap:wrap;gap:8px;padding:14px 20px;border-bottom:1px solid var(--border)}
-.attachments.hidden{display:none}
-.attachment{display:flex;align-items:center;gap:7px;border:1px solid var(--border);background:var(--surface2);border-radius:6px;padding:7px 10px;text-decoration:none;color:var(--text);font-size:11.5px}
+.row.unread .from::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--cyan);margin-right:6px;vertical-align:middle}
+.row .date{color:var(--muted);font-size:10.5px;white-space:nowrap;flex-shrink:0}
+.row .subject{font-size:12px;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .prev{font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .meta{display:flex;gap:5px;align-items:center;flex-wrap:wrap;margin-top:2px}
+
+.badge{display:inline-flex;align-items:center;gap:4px;font-size:10px;color:var(--muted);border:1px solid var(--border);border-radius:999px;padding:1px 7px;white-space:nowrap}
+.badge.enc{color:var(--cyan);border-color:#00D9FF44;background:#00D9FF0F}
+.badge.lbl{color:var(--amber);border-color:#F59E0B44;background:#F59E0B0F}
+.badge.err{color:var(--red);border-color:#EF444455;background:#EF44440F}
+.badge.ok{color:var(--green);border-color:#10B98155}
+
+/* ── reading pane ──────────────────────────────────────────────────────────── */
+.detail-pane{flex:1;display:flex;flex-direction:column;min-width:0;background:var(--bg)}
+.detail-empty{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;color:var(--muted);font-size:12.5px;padding:30px;text-align:center}
+.detail-empty .big{font-size:34px;opacity:.35}
+.detail-head{padding:16px 22px;border-bottom:1px solid var(--border);flex-shrink:0}
+.detail-head .subject{font-size:17px;font-weight:700;margin-bottom:9px;line-height:1.35}
+.kv-row{display:flex;gap:9px;font-size:12px;color:var(--dim);padding:2px 0}
+.kv-row b{color:var(--muted);font-weight:600;width:48px;flex-shrink:0}
+.notice{display:flex;align-items:center;gap:9px;margin:12px 22px 0;padding:9px 12px;border-radius:6px;font-size:11.5px;border:1px solid var(--border);background:var(--surface2);color:var(--dim)}
+.notice.warn{border-color:#F59E0B44;background:#F59E0B0F;color:#FCD34D}
+.notice button{margin-left:auto;color:var(--cyan);font-weight:600;font-size:11.5px;white-space:nowrap}
+.attachments{display:flex;flex-wrap:wrap;gap:8px;padding:13px 22px;border-bottom:1px solid var(--border)}
+.attachments:empty{display:none}
+.attachment{display:flex;align-items:center;gap:8px;border:1px solid var(--border);background:var(--surface2);border-radius:6px;padding:7px 11px;text-decoration:none;color:var(--text);font-size:11.5px}
 .attachment:hover{border-color:var(--cyan);color:var(--cyan)}
 .attachment .size{color:var(--muted)}
 .body-frame{flex:1;min-height:0;border:0;width:100%;background:#fff}
-.body-text{flex:1;min-height:0;overflow:auto;padding:20px;white-space:pre-wrap;word-break:break-word;font:12.5px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--text)}
-.msg{margin:12px 14px;padding:9px 12px;border:1px solid #EF444455;background:#EF444414;color:#FCA5A5;border-radius:6px;font-size:11.5px}
-.msg.hidden{display:none}
-.empty{padding:24px 14px;color:var(--muted);text-align:center;font-size:12px}
-@media(max-width:760px){.shell{flex-direction:column}.list-pane{width:100%;max-height:40vh;border-right:0;border-bottom:1px solid var(--border)}}
+.body-text{flex:1;min-height:0;overflow:auto;padding:22px;white-space:pre-wrap;word-break:break-word;font:12.5px/1.65 ui-monospace,SFMono-Regular,Menlo,monospace}
+
+/* ── composer ──────────────────────────────────────────────────────────────── */
+.overlay{position:fixed;inset:0;background:rgba(5,7,10,.72);backdrop-filter:blur(3px);z-index:900;display:none}
+.overlay.open{display:block}
+.composer{position:fixed;right:0;top:0;bottom:0;width:min(940px,100vw);background:var(--surface);border-left:1px solid var(--border);z-index:901;display:none;flex-direction:column;box-shadow:-24px 0 60px rgba(0,0,0,.5)}
+.composer.open{display:flex}
+.composer-head{display:flex;align-items:center;gap:10px;padding:12px 18px;border-bottom:1px solid var(--border);flex-shrink:0}
+.composer-head b{font-size:13.5px}
+.composer-head .spacer{flex:1}
+.icon-btn{width:28px;height:28px;border-radius:6px;display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:16px}
+.icon-btn:hover{background:var(--surface3);color:var(--text)}
+
+.fields{padding:4px 18px;flex-shrink:0}
+.field{display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--border);padding:8px 0}
+.field label{font-size:11px;color:var(--muted);font-weight:600;width:46px;flex-shrink:0;text-transform:uppercase;letter-spacing:.05em}
+.field input{flex:1;background:none;border:0;outline:0;font-size:13px;min-width:0}
+.field input::placeholder{color:#3F4A5C}
+.field .toggle{font-size:11px;color:var(--muted);font-weight:600}
+.field .toggle:hover{color:var(--cyan)}
+.keychips{display:flex;gap:5px;flex-wrap:wrap}
+
+/* encryption bar */
+.encbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:11px 18px;border-bottom:1px solid var(--border);background:var(--surface2);flex-shrink:0}
+.seg{display:flex;border:1px solid var(--border);border-radius:7px;overflow:hidden;background:var(--surface)}
+.seg button{padding:6px 11px;font-size:11.5px;font-weight:600;color:var(--dim);border-right:1px solid var(--border)}
+.seg button:last-child{border-right:0}
+.seg button:hover:not(:disabled){background:var(--surface3);color:var(--text)}
+.seg button.on{background:var(--cyan);color:#000}
+.seg button:disabled{opacity:.34;cursor:not-allowed}
+.labelsel{display:flex;gap:5px;align-items:center}
+.chip{border:1px solid var(--border);border-radius:999px;padding:4px 10px;font-size:11px;font-weight:600;color:var(--dim);display:inline-flex;align-items:center;gap:5px}
+.chip .sw{width:7px;height:7px;border-radius:50%}
+.chip.on{color:var(--text);background:var(--surface3)}
+.encnote{width:100%;font-size:11px;color:var(--muted);line-height:1.5;display:flex;gap:7px;align-items:flex-start}
+.encnote .k{color:var(--cyan);font-weight:700;flex-shrink:0}
+.encnote.warn .k{color:var(--amber)}
+
+/* toolbar */
+.toolbar{display:flex;align-items:center;gap:2px;flex-wrap:wrap;padding:7px 14px;border-bottom:1px solid var(--border);background:var(--surface);flex-shrink:0}
+.tb{width:29px;height:29px;border-radius:5px;display:flex;align-items:center;justify-content:center;color:var(--dim);font-size:13px}
+.tb:hover{background:var(--surface3);color:var(--text)}
+.tb.on{background:var(--surface3);color:var(--cyan)}
+.tb.wide{width:auto;padding:0 9px;font-size:11.5px;font-weight:600;gap:5px}
+.tbsep{width:1px;height:18px;background:var(--border);margin:0 5px;flex-shrink:0}
+.toolbar select{background:var(--surface2);border:1px solid var(--border);border-radius:5px;padding:5px 7px;font-size:11.5px;outline:0}
+.toolbar input[type=color]{width:26px;height:26px;padding:0;border:1px solid var(--border);border-radius:5px;background:none;cursor:pointer}
+
+/* editor */
+.editor-wrap{flex:1;min-height:0;display:flex;flex-direction:column;background:var(--bg)}
+.editor{flex:1;overflow-y:auto;padding:20px 24px;outline:0;font-size:13.5px;line-height:1.65;color:var(--text)}
+.editor:empty::before{content:attr(data-placeholder);color:#3F4A5C;pointer-events:none}
+.editor img,.editor video{max-width:100%;height:auto;border-radius:6px;margin:6px 0;display:block}
+.editor img.sel,.editor video.sel{outline:2px solid var(--cyan);outline-offset:2px}
+.editor audio{width:100%;max-width:420px;margin:8px 0;display:block}
+.editor blockquote{border-left:3px solid var(--border);margin:8px 0;padding:2px 0 2px 14px;color:var(--dim)}
+.editor pre{background:var(--surface2);border:1px solid var(--border);border-radius:6px;padding:11px 13px;overflow-x:auto;font:12px/1.6 ui-monospace,Menlo,monospace;margin:8px 0}
+.editor code{background:var(--surface2);border-radius:3px;padding:1px 5px;font:12px ui-monospace,Menlo,monospace}
+.editor table{border-collapse:collapse;margin:10px 0;width:100%}
+.editor td,.editor th{border:1px solid var(--border);padding:7px 10px;font-size:12.5px}
+.editor th{background:var(--surface2);font-weight:700}
+.editor a{color:var(--cyan)}
+.editor hr{border:0;border-top:1px solid var(--border);margin:14px 0}
+.editor ul,.editor ol{padding-left:24px;margin:6px 0}
+.editor.drag{outline:2px dashed var(--cyan);outline-offset:-10px;background:#00D9FF08}
+
+/* attachment tray */
+.tray{display:flex;flex-wrap:wrap;gap:8px;padding:10px 18px;border-top:1px solid var(--border);flex-shrink:0;max-height:120px;overflow-y:auto}
+.tray:empty{display:none}
+.tile{display:flex;align-items:center;gap:8px;border:1px solid var(--border);background:var(--surface2);border-radius:6px;padding:6px 9px;font-size:11.5px}
+.tile .ic{font-size:14px}
+.tile .nm{max-width:170px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile .size{color:var(--muted);font-size:10.5px}
+.tile .x{color:var(--muted);font-size:14px;line-height:1;padding:0 2px}
+.tile .x:hover{color:var(--red)}
+.tile.up{opacity:.55}
+
+.composer-foot{display:flex;align-items:center;gap:10px;padding:12px 18px;border-top:1px solid var(--border);background:var(--surface);flex-shrink:0}
+.composer-foot .spacer{flex:1}
+.composer-foot .status{font-size:11.5px;color:var(--muted)}
+
+/* dialogs / toast */
+.modal{position:fixed;inset:0;z-index:950;display:none;align-items:center;justify-content:center;background:rgba(5,7,10,.75);padding:20px}
+.modal.open{display:flex}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:11px;width:min(520px,100%);max-height:86vh;overflow-y:auto;box-shadow:0 30px 70px rgba(0,0,0,.6)}
+.card h3{font-size:14px;padding:15px 18px;border-bottom:1px solid var(--border)}
+.card .bd{padding:16px 18px;display:flex;flex-direction:column;gap:12px;font-size:12.5px;color:var(--dim);line-height:1.6}
+.card .ft{display:flex;gap:9px;justify-content:flex-end;padding:13px 18px;border-top:1px solid var(--border)}
+.card input[type=text],.card input[type=url],.card input[type=number],.card select,.card textarea{
+  width:100%;background:var(--surface2);border:1px solid var(--border);border-radius:6px;padding:9px 11px;font-size:12.5px;outline:0}
+.card input:focus,.card select:focus,.card textarea:focus{border-color:var(--cyan)}
+.card label.fl{font-size:11px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.05em;display:block;margin-bottom:5px}
+.pass{font:700 19px/1 ui-monospace,Menlo,monospace;color:var(--cyan);letter-spacing:.1em;background:var(--surface2);border:1px dashed #00D9FF55;border-radius:7px;padding:14px;text-align:center;user-select:all}
+.linkrow{display:flex;flex-direction:column;gap:5px;border:1px solid var(--border);border-radius:7px;padding:11px;background:var(--surface2)}
+.linkrow .addr{font-weight:700;font-size:12px;color:var(--text)}
+.linkrow .url{font:11px ui-monospace,Menlo,monospace;color:var(--cyan);word-break:break-all;user-select:all}
+
+.toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%) translateY(90px);background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:11px 17px;font-size:12.5px;z-index:990;transition:transform .22s ease;box-shadow:0 12px 34px rgba(0,0,0,.45);max-width:90vw}
+.toast.show{transform:translateX(-50%) translateY(0)}
+.toast.err{border-color:#EF444466;color:#FCA5A5}
+.toast.ok{border-color:#10B98166;color:#6EE7B7}
+
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+@media(max-width:1000px){.rail{width:56px;padding:12px 6px}.rail .grouphdr,.folder span.nm,.folder .n,.rail .compose span{display:none}.rail .compose{padding:9px 0}.folder{justify-content:center}}
+@media(max-width:760px){.shell{flex-direction:column}.list-pane{width:100%;max-height:38vh;border-right:0;border-bottom:1px solid var(--border)}.composer{width:100vw}}
 </style>
 </head>
 <body>
+
 <div class="hdr">
-  <div class="logo"><img src="basyrix-logo.png" alt="Basyrix"> BASYRIX</div>
+  <div class="logo"><img src="basyrix-logo.png" alt=""> BASYRIX</div>
   <h1>Mail</h1>
   <div class="spacer"></div>
-  <button class="pill" id="refresh" type="button">Refresh</button>
+  <div class="prov" id="prov" title=""><span class="dot"></span><span id="provName">connecting…</span></div>
+  <button class="pill" id="btnKeys">🔑 Key ring</button>
+  <button class="pill" id="btnRefresh">↻ Refresh</button>
   <a class="pill" href="https://secops.basyrix.com/">Back to app</a>
 </div>
-<div id="topMsg" class="msg hidden"></div>
+
 <div class="shell">
+  <nav class="rail">
+    <button class="pill primary compose" id="btnCompose">✎ <span>Compose</span></button>
+    <div id="folders"></div>
+  </nav>
+
   <div class="list-pane">
-    <div class="list-head"><span>Inbox</span><span class="count" id="count"></span></div>
-    <div class="list" id="list"><div class="empty">Loading...</div></div>
+    <div class="list-head"><b id="folderName">Inbox</b><span class="count" id="count"></span></div>
+    <div class="list" id="list"></div>
   </div>
-  <div class="detail-pane" id="detailPane">
-    <div class="detail-empty">Select a message to read it.</div>
+
+  <div class="detail-pane" id="detail">
+    <div class="detail-empty"><div class="big">✉</div><div>Select a message to read it.</div></div>
   </div>
 </div>
+
+<!-- ── composer ────────────────────────────────────────────────────────────── -->
+<div class="overlay" id="overlay"></div>
+<section class="composer" id="composer" aria-label="Compose message">
+  <div class="composer-head">
+    <b id="composerTitle">New message</b>
+    <span class="badge" id="draftState">unsaved</span>
+    <div class="spacer"></div>
+    <button class="icon-btn" id="btnCloseComposer" title="Close">✕</button>
+  </div>
+
+  <div class="fields">
+    <div class="field">
+      <label for="fTo">To</label>
+      <input id="fTo" type="text" placeholder="name@example.com, another@example.com" autocomplete="off">
+      <button class="toggle" id="btnCc">Cc/Bcc</button>
+    </div>
+    <div class="field" id="rowCc" hidden>
+      <label for="fCc">Cc</label><input id="fCc" type="text" placeholder="Carbon copy" autocomplete="off">
+    </div>
+    <div class="field" id="rowBcc" hidden>
+      <label for="fBcc">Bcc</label><input id="fBcc" type="text" placeholder="Blind carbon copy" autocomplete="off">
+    </div>
+    <div class="field">
+      <label for="fSubject">Subject</label><input id="fSubject" type="text" placeholder="Subject" autocomplete="off">
+    </div>
+    <div class="field" id="rowKeys" hidden>
+      <label>Keys</label><div class="keychips" id="keychips"></div>
+    </div>
+  </div>
+
+  <div class="encbar">
+    <span style="font-size:11px;color:var(--muted);font-weight:700;text-transform:uppercase;letter-spacing:.05em">Protection</span>
+    <div class="seg" id="encSeg"></div>
+    <div class="labelsel" id="labelSel"></div>
+    <div class="encnote" id="encNote"></div>
+  </div>
+
+  <div class="toolbar" id="toolbar">
+    <select id="selBlock" title="Paragraph style">
+      <option value="p">Normal</option><option value="h1">Heading 1</option><option value="h2">Heading 2</option>
+      <option value="h3">Heading 3</option><option value="blockquote">Quote</option><option value="pre">Code block</option>
+    </select>
+    <select id="selSize" title="Font size">
+      <option value="2">Small</option><option value="3" selected>Normal</option><option value="5">Large</option><option value="6">Huge</option>
+    </select>
+    <span class="tbsep"></span>
+    <button class="tb" data-cmd="bold" title="Bold (⌘B)"><b>B</b></button>
+    <button class="tb" data-cmd="italic" title="Italic (⌘I)"><i>I</i></button>
+    <button class="tb" data-cmd="underline" title="Underline (⌘U)"><u>U</u></button>
+    <button class="tb" data-cmd="strikeThrough" title="Strikethrough"><s>S</s></button>
+    <input type="color" id="fgColor" value="#e2e8f0" title="Text colour">
+    <button class="tb" data-cmd="hiliteColor" data-arg="#F59E0B" title="Highlight">🖍</button>
+    <span class="tbsep"></span>
+    <button class="tb" data-cmd="insertUnorderedList" title="Bulleted list">•</button>
+    <button class="tb" data-cmd="insertOrderedList" title="Numbered list">1.</button>
+    <button class="tb" data-cmd="justifyLeft" title="Align left">⬅</button>
+    <button class="tb" data-cmd="justifyCenter" title="Align centre">⬌</button>
+    <button class="tb" data-cmd="outdent" title="Outdent">⇤</button>
+    <button class="tb" data-cmd="indent" title="Indent">⇥</button>
+    <span class="tbsep"></span>
+    <button class="tb" id="btnLink" title="Insert link">🔗</button>
+    <button class="tb" id="btnTable" title="Insert table">▦</button>
+    <button class="tb" data-cmd="insertHorizontalRule" title="Divider">―</button>
+    <button class="tb" id="btnEmoji" title="Emoji">☺</button>
+    <span class="tbsep"></span>
+    <button class="tb wide" id="btnImage" title="Insert image">🖼 Image</button>
+    <button class="tb wide" id="btnVideo" title="Insert video">🎬 Video</button>
+    <button class="tb wide" id="btnAudio" title="Insert audio">🎵 Audio</button>
+    <button class="tb wide" id="btnAttach" title="Attach a file">📎 Attach</button>
+    <span class="tbsep"></span>
+    <button class="tb" data-cmd="removeFormat" title="Clear formatting">⌫</button>
+  </div>
+
+  <div class="editor-wrap">
+    <div class="editor" id="editor" contenteditable="true" spellcheck="true"
+         data-placeholder="Write your message. Drop or paste images, video and audio straight in."></div>
+  </div>
+
+  <div class="tray" id="tray"></div>
+
+  <div class="composer-foot">
+    <button class="pill primary" id="btnSend">Send</button>
+    <button class="pill" id="btnSave">Save draft</button>
+    <button class="pill" id="btnDiscard">Discard</button>
+    <div class="spacer"></div>
+    <span class="status" id="composerStatus"></span>
+  </div>
+
+  <input type="file" id="filePicker" class="sr" multiple>
+</section>
+
+<!-- ── dialogs ─────────────────────────────────────────────────────────────── -->
+<div class="modal" id="modal"><div class="card" id="modalCard"></div></div>
+<div class="toast" id="toast"></div>
 
 <script>
 (function () {
-  var state = { messages: [], selectedId: null };
-  var listEl = document.getElementById("list");
-  var countEl = document.getElementById("count");
-  var detailPane = document.getElementById("detailPane");
-  var topMsg = document.getElementById("topMsg");
+"use strict";
 
-  function showError(message) {
-    topMsg.textContent = message;
-    topMsg.className = "msg";
-  }
-  function clearError() {
-    topMsg.className = "msg hidden";
-  }
+/* ══════════════════════════════════════════════════════════════════════════════
+   Basyrix Mail portal.
 
-  async function api(path) {
-    var res = await fetch(path, { credentials: "include" });
-    var text = await res.text();
-    var body = {};
-    if (text) {
-      try { body = JSON.parse(text); } catch (_) { body = { detail: text }; }
+   Talks to mail-api (services/mail-api) under /mail/*. When that backend is not
+   reachable -- an artifact preview, a static open of this file, a local dev box
+   with no Worker running -- it drops into DEMO mode against in-memory fixtures so
+   the whole surface, composer and encryption included, stays explorable. Demo mode
+   is announced in the provider chip; it never silently pretends a send happened.
+
+   Everything that encrypts happens HERE, in the page, via WebCrypto. The server
+   receives ciphertext and wrapped keys. See services/mail-api/src/encryption.ts.
+   ══════════════════════════════════════════════════════════════════════════════ */
+
+var API = "/mail";
+var state = {
+  demo: false,
+  caps: null,
+  folders: [],
+  folder: "inbox",
+  messages: [],
+  selected: null,
+  draft: null,        // { id, media: [...] }
+  encMode: "none",
+  label: null,
+  keyLookup: {},      // address -> { found, algorithm, public_key, fingerprint }
+  dirty: false,
+  savingPromise: null
+};
+
+/* ── tiny helpers ───────────────────────────────────────────────────────────── */
+var $ = function (id) { return document.getElementById(id); };
+function el(tag, cls, text) {
+  var node = document.createElement(tag);
+  if (cls) node.className = cls;
+  if (text != null) node.textContent = text;
+  return node;
+}
+function fmtDate(iso) {
+  try {
+    var d = new Date(iso), now = new Date();
+    var sameDay = d.toDateString() === now.toDateString();
+    return sameDay
+      ? d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })
+      : d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  } catch (e) { return iso || ""; }
+}
+function fmtSize(n) {
+  if (!n && n !== 0) return "";
+  if (n < 1024) return n + " B";
+  if (n < 1048576) return Math.round(n / 1024) + " KB";
+  return (n / 1048576).toFixed(1) + " MB";
+}
+var toastTimer;
+function toast(message, kind) {
+  var node = $("toast");
+  node.textContent = message;
+  node.className = "toast show" + (kind ? " " + kind : "");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(function () { node.className = "toast" + (kind ? " " + kind : ""); }, 4200);
+}
+function parseAddrs(value) {
+  return (value || "").split(/[,;]/).map(function (s) { return s.trim(); }).filter(function (s) { return s.indexOf("@") > 0; });
+}
+
+/* ── API layer, with demo fallback ──────────────────────────────────────────── */
+async function api(path, options) {
+  options = options || {};
+  var res = await fetch(API + path, {
+    method: options.method || "GET",
+    credentials: "include",
+    headers: options.headers || (options.json ? { "content-type": "application/json" } : undefined),
+    body: options.json ? JSON.stringify(options.json) : options.body
+  });
+  var text = await res.text();
+  var body = {};
+  if (text) { try { body = JSON.parse(text); } catch (e) { body = { detail: text }; } }
+  if (!res.ok) {
+    var err = new Error(body.detail || ("Request failed: " + res.status));
+    err.status = res.status;
+    err.body = body;
+    throw err;
+  }
+  return body;
+}
+
+/* ══ demo fixtures ════════════════════════════════════════════════════════════
+   Representative rather than decorative: a phishing report with an attachment, a
+   Defender alert, an already-encrypted inbound message, and a vendor thread --
+   the four shapes the reading pane has to handle differently.
+   ═════════════════════════════════════════════════════════════════════════════ */
+var DEMO = {
+  caps: {
+    provider: {
+      name: "demo", display: "Demo data (no backend)", serverFolders: false, canReceive: true,
+      canSendExternal: false, acceptsRawMime: false, inlineMedia: "hosted", enforcesLabels: false,
+      supportedEncryption: ["none", "portal", "label"],
+      notes: ["No backend reachable — this is a working preview against in-memory fixtures.",
+              "The composer, WYSIWYG editing and portal encryption are all real; nothing is delivered."]
+    },
+    encryption: null, labels: null,
+    limits: { max_media_bytes: 26214400, max_secure_link_days: 90 }
+  },
+  folders: [
+    { id: "inbox", display: "Inbox", unread: 2, total: 4 },
+    { id: "local:draft", display: "Drafts", unread: 0, total: 0 },
+    { id: "local:sent", display: "Sent", unread: 0, total: 1 },
+    { id: "local:failed", display: "Failed", unread: 0, total: 0 }
+  ],
+  messages: {
+    inbox: [
+      { id: "d1", from_address: "j.okafor@northwind-legal.com", from_name: "Joy Okafor", to_addresses: ["soc@basyrix.com"],
+        subject: "Suspicious invoice — please check before we pay", received_at: new Date(Date.now() - 2.4e6).toISOString(),
+        preview: "Hi — finance forwarded this to me this morning. The bank details don't match what we have on file…",
+        has_attachments: true, is_read: false, encryption_hint: null },
+      { id: "d2", from_address: "security-noreply@defender.microsoft.com", from_name: "Microsoft Defender",
+        to_addresses: ["soc@basyrix.com"], subject: "Medium severity alert: Suspicious sign-in from unfamiliar location",
+        received_at: new Date(Date.now() - 1.1e7).toISOString(),
+        preview: "A sign-in to the account m.rajulawalla@… was flagged as atypical travel. Review in the portal.",
+        has_attachments: false, is_read: false, encryption_hint: null },
+      { id: "d3", from_address: "cert@partner-csirt.eu", from_name: "Partner CSIRT", to_addresses: ["soc@basyrix.com"],
+        subject: "[ENCRYPTED] Indicator package — TLP:AMBER+STRICT", received_at: new Date(Date.now() - 8.2e7).toISOString(),
+        preview: "This message is encrypted. Open it with the private key registered for your address.",
+        has_attachments: false, is_read: true, encryption_hint: "pgp" },
+      { id: "d4", from_address: "accounts@cloudflare.com", from_name: "Cloudflare", to_addresses: ["billing@basyrix.com"],
+        subject: "Your Workers Paid invoice is ready", received_at: new Date(Date.now() - 1.9e8).toISOString(),
+        preview: "Invoice 2026-09 for $5.00 is available in your dashboard.", has_attachments: false, is_read: true, encryption_hint: null }
+    ],
+    "local:sent": [
+      { id: "msg-demo-sent", from_address: "soc@basyrix.com", to_addresses: ["j.okafor@northwind-legal.com"],
+        subject: "Re: Suspicious invoice — confirmed BEC attempt", received_at: new Date(Date.now() - 1.2e6).toISOString(),
+        preview: "Joy — we've confirmed this is a business email compromise attempt. Do not pay.",
+        has_attachments: false, is_read: true, encryption_hint: "portal", local: true }
+    ],
+    "local:draft": [], "local:failed": []
+  },
+  details: {
+    d1: { body_html: '<p>Hi &mdash;</p><p>Finance forwarded this to me this morning. The bank details don’t match what we have on file for this supplier, and the sender domain is <b>northwlnd-legal.com</b> (with an L, not an I).</p><p>Can you take a look before we pay anything? I’ve attached the original PDF.</p><p>Thanks,<br>Joy</p>',
+          attachments: [{ id: "a1", filename: "INV-88214.pdf", content_type: "application/pdf", size: 184320, download_url: "#", is_inline: false }],
+          cc_addresses: [], blocked_remote_refs: 2 },
+    d2: { body_html: '<p style="font-family:Segoe UI,sans-serif"><b>Medium severity alert</b></p><p>A sign-in was flagged as <b>atypical travel</b>: London, GB &rarr; Ho Chi Minh City, VN within 48 minutes.</p><ul><li>User: m.rajulawalla@basyrix.com</li><li>Risk level: Medium</li><li>Status: Not remediated</li></ul>',
+          attachments: [], cc_addresses: [], blocked_remote_refs: 1 },
+    d3: { body_html: null, body_text: "-----BEGIN PGP MESSAGE-----\n\nhQIMA7pCVx8kR2m9AQ//e3JvbSBhIGRlbW8gZml4dHVyZSAtLSB0aGlzIGlzIG5v\ndCByZWFsIGNpcGhlcnRleHQsIGl0IGlzIGhlcmUgdG8gc2hvdyBob3cgYW4gYWxy\nZWFkeS1lbmNyeXB0ZWQgaW5ib3VuZCBtZXNzYWdlIHJlbmRlcnMgaW4gdGhlIHJl\nYWRpbmcgcGFuZS4=\n=8Kv2\n-----END PGP MESSAGE-----",
+          attachments: [], cc_addresses: [], blocked_remote_refs: 0 },
+    d4: { body_html: "<p>Your invoice for September 2026 is ready.</p><p><b>$5.00</b> — Workers Paid</p>", attachments: [], cc_addresses: [], blocked_remote_refs: 0 },
+    "msg-demo-sent": { body_html: "<p>Joy — we've confirmed this is a business email compromise attempt. <b>Do not pay.</b></p><p>Details are in the secure message.</p>", attachments: [], cc_addresses: [], blocked_remote_refs: 0 }
+  }
+};
+
+async function safeApi(path, options) {
+  if (state.demo) return demoApi(path, options);
+  try {
+    return await api(path, options);
+  } catch (error) {
+    // Only a transport failure (or an auth bounce on first load) drops us into demo.
+    // A real 4xx from a live backend is a real error and must surface as one.
+    if (error.status && error.status !== 401 && error.status !== 403) throw error;
+    if (!state.demo) {
+      state.demo = true;
+      renderProvider();
+      toast("No mail backend reachable — showing demo data. The composer still works.", "");
     }
-    if (!res.ok) throw new Error(body.detail || ("Request failed: " + res.status));
-    return body;
+    return demoApi(path, options);
   }
+}
 
-  function fmtDate(iso) {
-    try {
-      var d = new Date(iso);
-      return d.toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
-    } catch (_) {
-      return iso;
-    }
+function demoApi(path, options) {
+  options = options || {};
+  if (path === "/capabilities") return Promise.resolve(DEMO.caps);
+  if (path === "/folders") return Promise.resolve(DEMO.folders);
+  if (path.indexOf("/messages?") === 0) {
+    var folder = decodeURIComponent((path.match(/folder=([^&]*)/) || [, "inbox"])[1]);
+    return Promise.resolve(DEMO.messages[folder] || []);
   }
-  function fmtSize(bytes) {
-    if (bytes < 1024) return bytes + " B";
-    if (bytes < 1024 * 1024) return Math.round(bytes / 1024) + " KB";
-    return (bytes / (1024 * 1024)).toFixed(1) + " MB";
-  }
-  function escapeHtml(value) {
-    var div = document.createElement("div");
-    div.textContent = value == null ? "" : String(value);
-    return div.innerHTML;
-  }
-
-  function renderList() {
-    listEl.textContent = "";
-    countEl.textContent = state.messages.length ? state.messages.length + " message" + (state.messages.length === 1 ? "" : "s") : "";
-    if (state.messages.length === 0) {
-      listEl.innerHTML = '<div class="empty">No mail yet. Inbound messages to any @basyrix.com address appear here.</div>';
-      return;
-    }
-    state.messages.forEach(function (message) {
-      var row = document.createElement("div");
-      row.className = "row" + (message.id === state.selectedId ? " active" : "");
-      row.dataset.id = message.id;
-
-      var top = document.createElement("div");
-      top.className = "top";
-      var from = document.createElement("div");
-      from.className = "from";
-      from.textContent = message.from_address;
-      var date = document.createElement("div");
-      date.className = "date";
-      date.textContent = fmtDate(message.received_at);
-      top.appendChild(from);
-      top.appendChild(date);
-
-      var subject = document.createElement("div");
-      subject.className = "subject";
-      subject.textContent = message.subject || "(no subject)";
-
-      var meta = document.createElement("div");
-      meta.className = "meta";
-      var toBadge = document.createElement("span");
-      toBadge.className = "badge";
-      toBadge.textContent = message.to_address;
-      meta.appendChild(toBadge);
-      if (message.has_attachments) {
-        var attBadge = document.createElement("span");
-        attBadge.className = "badge";
-        attBadge.textContent = "📎 attachment";
-        meta.appendChild(attBadge);
-      }
-      if (message.forwarded_at) {
-        var fwdBadge = document.createElement("span");
-        fwdBadge.className = "badge fwd";
-        fwdBadge.textContent = "forwarded";
-        meta.appendChild(fwdBadge);
-      }
-
-      row.appendChild(top);
-      row.appendChild(subject);
-      row.appendChild(meta);
-      row.addEventListener("click", function () { selectMessage(message.id); });
-      listEl.appendChild(row);
+  var messageMatch = path.match(/^\/messages\/([^/?]+)/);
+  if (messageMatch) {
+    var id = decodeURIComponent(messageMatch[1]);
+    var summary = null;
+    Object.keys(DEMO.messages).forEach(function (key) {
+      (DEMO.messages[key] || []).forEach(function (m) { if (m.id === id) summary = m; });
     });
+    if (!summary) return Promise.reject(new Error("no such message"));
+    return Promise.resolve(Object.assign({}, summary, DEMO.details[id] || {}));
   }
+  if (path === "/keys") return Promise.resolve([
+    { id: "key-demo", address: "cert@partner-csirt.eu", algorithm: "PGP", fingerprint: "9F3A 2B71 CC04 D8E5 6A19", created_at: new Date(Date.now() - 6e8).toISOString(), revoked_at: null }
+  ]);
+  if (path === "/keys/lookup") {
+    return Promise.resolve((options.json.addresses || []).map(function (address) {
+      return address === "cert@partner-csirt.eu"
+        ? { address: address, found: true, algorithm: "PGP", public_key: "demo", fingerprint: "9F3A 2B71 CC04 D8E5 6A19" }
+        : { address: address, found: false };
+    }));
+  }
+  if (path === "/passcode") return Promise.resolve({ passcode: randomPasscode() });
+  if (path === "/drafts") {
+    var draftId = (options.json && options.json.id) || "msg-demo-" + Math.random().toString(36).slice(2, 9);
+    return Promise.resolve(Object.assign({ id: draftId, media: (state.draft && state.draft.media) || [] }, options.json));
+  }
+  if (path === "/send") {
+    return Promise.reject(Object.assign(new Error("Demo mode: nothing is delivered. Connect mail-api to send for real."), { status: 503 }));
+  }
+  if (path.indexOf("/drafts/") === 0 && path.indexOf("/media") > 0) {
+    return Promise.reject(Object.assign(new Error("Demo mode: media is held in the page only."), { status: 503 }));
+  }
+  return Promise.resolve({});
+}
 
-  function renderDetail(detail) {
-    detailPane.textContent = "";
+/* ══ WebCrypto — the sealing side of `portal` encryption ═══════════════════════
+   The content encryption key is generated here and never leaves the page in the
+   clear. The server stores the ciphertext and the per-recipient wrapped copies,
+   and has no path to either the CEK or the plaintext.
+   ═════════════════════════════════════════════════════════════════════════════ */
+var KDF_ITERATIONS = 310000;   // must match PASSCODE_KDF_ITERATIONS server-side
 
-    var head = document.createElement("div");
-    head.className = "detail-head";
-    var subject = document.createElement("div");
-    subject.className = "subject";
-    subject.textContent = detail.subject || "(no subject)";
-    head.appendChild(subject);
-    [
-      ["From", detail.from_address],
-      ["To", detail.to_address],
-      ["Date", fmtDate(detail.received_at)],
-    ].forEach(function (pair) {
-      var row = document.createElement("div");
-      row.className = "kv-row";
-      var label = document.createElement("b");
-      label.textContent = pair[0];
-      var value = document.createElement("span");
-      value.textContent = pair[1];
-      row.appendChild(label);
-      row.appendChild(value);
-      head.appendChild(row);
-    });
-    detailPane.appendChild(head);
+function b64(bytes) {
+  var binary = "", view = new Uint8Array(bytes);
+  for (var i = 0; i < view.length; i++) binary += String.fromCharCode(view[i]);
+  return btoa(binary);
+}
+function unb64(value) {
+  var binary = atob(value), out = new Uint8Array(binary.length);
+  for (var i = 0; i < binary.length; i++) out[i] = binary.charCodeAt(i);
+  return out;
+}
+function randomPasscode() {
+  var alphabet = "23456789ABCDEFGHJKMNPQRSTVWXYZ", bytes = crypto.getRandomValues(new Uint8Array(10)), out = "";
+  for (var i = 0; i < bytes.length; i++) out += alphabet[bytes[i] % alphabet.length];
+  return out.slice(0, 5) + "-" + out.slice(5);
+}
 
-    var attachmentsWrap = document.createElement("div");
-    attachmentsWrap.className = "attachments" + (detail.attachments.length ? "" : " hidden");
-    detail.attachments.forEach(function (attachment) {
-      var link = document.createElement("a");
-      link.className = "attachment";
-      link.href = attachment.download_url;
-      link.target = "_blank";
-      link.rel = "noopener";
-      var name = document.createElement("span");
-      name.textContent = attachment.filename;
-      var size = document.createElement("span");
-      size.className = "size";
-      size.textContent = fmtSize(attachment.size);
-      link.appendChild(name);
-      link.appendChild(size);
-      attachmentsWrap.appendChild(link);
-    });
-    detailPane.appendChild(attachmentsWrap);
+/** Wraps the CEK with a key derived from a passcode. The IV is prepended to the
+ *  ciphertext so the reader needs only the passcode and this one blob. */
+async function wrapWithPasscode(rawCek, passcode) {
+  var salt = crypto.getRandomValues(new Uint8Array(16));
+  var iv = crypto.getRandomValues(new Uint8Array(12));
+  var base = await crypto.subtle.importKey("raw", new TextEncoder().encode(passcode), "PBKDF2", false, ["deriveKey"]);
+  var kek = await crypto.subtle.deriveKey(
+    { name: "PBKDF2", salt: salt, iterations: KDF_ITERATIONS, hash: "SHA-256" },
+    base, { name: "AES-GCM", length: 256 }, false, ["encrypt"]);
+  var wrapped = await crypto.subtle.encrypt({ name: "AES-GCM", iv: iv }, kek, rawCek);
+  var joined = new Uint8Array(iv.length + wrapped.byteLength);
+  joined.set(iv, 0);
+  joined.set(new Uint8Array(wrapped), iv.length);
+  return { wrapped_key: b64(joined), kdf: { algorithm: "PBKDF2-SHA256", salt: b64(salt), iterations: KDF_ITERATIONS } };
+}
 
-    if (detail.body_html) {
-      // Sandboxed with no allow-scripts/allow-same-origin: inbound mail is untrusted content, and
-      // rendering it as a live document (even read-only) is exactly the surface a phishing/tracker
-      // payload targets. srcdoc + a bare sandbox attribute blocks script execution, form
-      // submission, top-level navigation, and same-origin access to this page's cookies/DOM.
-      var frame = document.createElement("iframe");
-      frame.className = "body-frame";
-      frame.setAttribute("sandbox", "");
-      frame.srcdoc = detail.body_html;
-      detailPane.appendChild(frame);
+async function wrapWithPublicKey(rawCek, pem) {
+  var der = unb64(pem.replace(/-----[^-]+-----/g, "").replace(/\s+/g, ""));
+  var key = await crypto.subtle.importKey("spki", der, { name: "RSA-OAEP", hash: "SHA-256" }, false, ["encrypt"]);
+  return { wrapped_key: b64(await crypto.subtle.encrypt({ name: "RSA-OAEP" }, key, rawCek)) };
+}
+
+/**
+ * Seals the composed message. Returns the envelope plus any passcodes minted, so
+ * the composer can show them to the sender for out-of-band delivery -- this is the
+ * only moment they exist in readable form anywhere.
+ */
+async function sealMessage(payload, recipients) {
+  var cek = await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, true, ["encrypt", "decrypt"]);
+  var rawCek = await crypto.subtle.exportKey("raw", cek);
+  var iv = crypto.getRandomValues(new Uint8Array(12));
+  var plaintext = new TextEncoder().encode(JSON.stringify(payload));
+  var ciphertext = await crypto.subtle.encrypt({ name: "AES-GCM", iv: iv }, cek, plaintext);
+
+  var slots = [], passcodes = [];
+  for (var i = 0; i < recipients.length; i++) {
+    var address = recipients[i];
+    var known = state.keyLookup[address];
+    if (known && known.found && known.algorithm === "RSA-OAEP-256") {
+      var wrappedByKey = await wrapWithPublicKey(rawCek, known.public_key);
+      slots.push({ address: address, method: "public-key", wrapped_key: wrappedByKey.wrapped_key, key_fingerprint: known.fingerprint });
     } else {
-      var pre = document.createElement("div");
-      pre.className = "body-text";
-      pre.textContent = detail.body_text || "(no body)";
-      detailPane.appendChild(pre);
+      var passcode = randomPasscode();
+      var wrappedByPass = await wrapWithPasscode(rawCek, passcode);
+      slots.push({ address: address, method: "passcode", wrapped_key: wrappedByPass.wrapped_key, kdf: wrappedByPass.kdf });
+      passcodes.push({ address: address, passcode: passcode });
     }
   }
+  return {
+    envelope: { version: 1, algorithm: "AES-256-GCM", iv: b64(iv), ciphertext: b64(ciphertext), recipients: slots },
+    passcodes: passcodes
+  };
+}
 
-  async function selectMessage(id) {
-    state.selectedId = id;
+/* ── provider chip ──────────────────────────────────────────────────────────── */
+function renderProvider() {
+  var caps = (state.caps && state.caps.provider) || DEMO.caps.provider;
+  var chip = $("prov");
+  $("provName").textContent = state.demo ? "Demo data" : caps.display;
+  chip.className = "prov" + (state.demo || caps.name === "cloudflare" ? " pending" : "");
+  chip.title = (caps.notes || []).join("\n");
+}
+
+/* ── folders ────────────────────────────────────────────────────────────────── */
+var FOLDER_ICONS = { inbox: "📥", drafts: "📝", "sent items": "📤", sent: "📤", failed: "⚠", "deleted items": "🗑", "junk email": "🚫", archive: "🗄" };
+
+function renderFolders() {
+  var host = $("folders");
+  host.textContent = "";
+  var lastWasRemote = true;
+  state.folders.forEach(function (folder) {
+    var isLocal = folder.id.indexOf("local:") === 0;
+    if (isLocal && lastWasRemote) { host.appendChild(el("div", "grouphdr", "This portal")); lastWasRemote = false; }
+    var button = el("button", "folder" + (folder.id === state.folder ? " active" : ""));
+    button.appendChild(el("span", "ic", FOLDER_ICONS[folder.display.toLowerCase()] || "📁"));
+    button.appendChild(el("span", "nm", folder.display));
+    if (folder.total) button.appendChild(el("span", "n", String(folder.total)));
+    button.addEventListener("click", function () { selectFolder(folder.id, folder.display); });
+    host.appendChild(button);
+  });
+}
+
+async function selectFolder(id, display) {
+  state.folder = id;
+  state.selected = null;
+  $("folderName").textContent = display || id;
+  renderFolders();
+  $("detail").innerHTML = '<div class="detail-empty"><div class="big">✉</div><div>Select a message to read it.</div></div>';
+  await loadMessages();
+}
+
+/* ── message list ───────────────────────────────────────────────────────────── */
+async function loadMessages() {
+  $("list").innerHTML = '<div style="padding:22px;text-align:center;color:var(--muted);font-size:12px">Loading…</div>';
+  try {
+    state.messages = await safeApi("/messages?folder=" + encodeURIComponent(state.folder) + "&limit=100");
     renderList();
-    detailPane.innerHTML = '<div class="detail-empty">Loading...</div>';
-    try {
-      var detail = await api("/auth/inbound-email/" + encodeURIComponent(id));
-      renderDetail(detail);
-    } catch (error) {
-      detailPane.innerHTML = '<div class="detail-empty">' + escapeHtml(error.message) + "</div>";
+  } catch (error) {
+    $("list").innerHTML = "";
+    $("list").appendChild(el("div", "detail-empty", error.message));
+  }
+}
+
+function renderList() {
+  var host = $("list");
+  host.textContent = "";
+  $("count").textContent = state.messages.length ? state.messages.length + " message" + (state.messages.length === 1 ? "" : "s") : "";
+  if (!state.messages.length) {
+    host.appendChild(el("div", "detail-empty", "Nothing here yet."));
+    return;
+  }
+  state.messages.forEach(function (message) {
+    var row = el("button", "row" + (message.id === state.selected ? " active" : "") + (message.is_read === false ? " unread" : ""));
+    var top = el("div", "top");
+    top.appendChild(el("div", "from", message.from_name || message.from_address));
+    top.appendChild(el("div", "date", fmtDate(message.received_at)));
+    row.appendChild(top);
+    row.appendChild(el("div", "subject", message.subject || "(no subject)"));
+    if (message.preview) row.appendChild(el("div", "prev", message.preview));
+
+    var meta = el("div", "meta");
+    if (message.has_attachments) meta.appendChild(el("span", "badge", "📎"));
+    if (message.encryption_hint) meta.appendChild(el("span", "badge enc", "🔒 " + message.encryption_hint));
+    if (message.error) meta.appendChild(el("span", "badge err", "failed"));
+    if (meta.childNodes.length) row.appendChild(meta);
+
+    row.addEventListener("click", function () { openMessage(message.id); });
+    host.appendChild(row);
+  });
+}
+
+/* ── reading pane ───────────────────────────────────────────────────────────── */
+async function openMessage(id, loadRemote) {
+  state.selected = id;
+  renderList();
+  var pane = $("detail");
+  pane.innerHTML = '<div class="detail-empty">Loading…</div>';
+  try {
+    var detail = await safeApi("/messages/" + encodeURIComponent(id) + (loadRemote ? "?remote=1" : ""));
+    renderDetail(detail, loadRemote);
+  } catch (error) {
+    pane.innerHTML = "";
+    pane.appendChild(el("div", "detail-empty", error.message));
+  }
+}
+
+function renderDetail(detail, loadRemote) {
+  var pane = $("detail");
+  pane.textContent = "";
+
+  var head = el("div", "detail-head");
+  head.appendChild(el("div", "subject", detail.subject || "(no subject)"));
+  [["From", detail.from_name ? detail.from_name + " <" + detail.from_address + ">" : detail.from_address],
+   ["To", (detail.to_addresses || detail.to || []).join(", ")],
+   ["Cc", (detail.cc_addresses || []).join(", ")],
+   ["Date", new Date(detail.received_at || detail.sent_at || Date.now()).toLocaleString()]
+  ].forEach(function (pair) {
+    if (!pair[1]) return;
+    var row = el("div", "kv-row");
+    row.appendChild(el("b", null, pair[0]));
+    row.appendChild(el("span", null, pair[1]));
+    head.appendChild(row);
+  });
+
+  var actions = el("div", null);
+  actions.style.cssText = "display:flex;gap:8px;margin-top:12px";
+  var reply = el("button", "pill", "↩ Reply");
+  reply.addEventListener("click", function () { openComposer({ replyTo: detail }); });
+  var forward = el("button", "pill", "↪ Forward");
+  forward.addEventListener("click", function () { openComposer({ forward: detail }); });
+  actions.appendChild(reply);
+  actions.appendChild(forward);
+  head.appendChild(actions);
+  pane.appendChild(head);
+
+  if (detail.encryption_hint) {
+    var lock = el("div", "notice");
+    lock.appendChild(el("span", null, "🔒"));
+    lock.appendChild(el("span", null, "This message arrived encrypted (" + detail.encryption_hint +
+      "). It is shown as received — decryption happens in your mail client or with your registered private key."));
+    pane.appendChild(lock);
+  }
+
+  if (detail.blocked_remote_refs > 0 && !loadRemote) {
+    var blocked = el("div", "notice warn");
+    blocked.appendChild(el("span", null, "🛡"));
+    blocked.appendChild(el("span", null, detail.blocked_remote_refs + " remote image" +
+      (detail.blocked_remote_refs === 1 ? " was" : "s were") + " blocked. Loading them tells the sender you opened this."));
+    var load = el("button", null, "Load anyway");
+    load.addEventListener("click", function () { openMessage(detail.id, true); });
+    blocked.appendChild(load);
+    pane.appendChild(blocked);
+  }
+
+  var attachments = el("div", "attachments");
+  (detail.attachments || []).forEach(function (attachment) {
+    var link = el("a", "attachment");
+    link.href = attachment.download_url || "#";
+    link.target = "_blank";
+    link.rel = "noopener";
+    link.appendChild(el("span", null, "📎 " + attachment.filename));
+    link.appendChild(el("span", "size", fmtSize(attachment.size)));
+    attachments.appendChild(link);
+  });
+  pane.appendChild(attachments);
+
+  if (detail.body_html) {
+    // Two layers guard this, and both are load-bearing. The server sanitises with a
+    // real HTML parser (services/mail-api/src/sanitize.ts); this iframe is sandboxed
+    // with NO allow-scripts and NO allow-same-origin, so even a sanitiser bypass
+    // lands in an origin with no script execution and no access to this page's DOM
+    // or cookies.
+    var frame = el("iframe", "body-frame");
+    frame.setAttribute("sandbox", "");
+    frame.setAttribute("referrerpolicy", "no-referrer");
+    frame.srcdoc = '<meta name="referrer" content="no-referrer"><style>body{font:14px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#111;padding:20px;margin:0}img,video{max-width:100%;height:auto}</style>' + detail.body_html;
+    pane.appendChild(frame);
+  } else {
+    pane.appendChild(el("div", "body-text", detail.body_text || "(no body)"));
+  }
+}
+
+/* ══ composer ═════════════════════════════════════════════════════════════════ */
+function openComposer(options) {
+  options = options || {};
+  state.draft = { id: null, media: [] };
+  state.encMode = "none";
+  state.label = null;
+  state.dirty = false;
+  state.keyLookup = {};
+
+  $("fTo").value = "";
+  $("fCc").value = "";
+  $("fBcc").value = "";
+  $("fSubject").value = "";
+  $("editor").innerHTML = "";
+  $("tray").textContent = "";
+  $("draftState").textContent = "unsaved";
+  $("composerStatus").textContent = "";
+  $("rowKeys").hidden = true;
+
+  if (options.replyTo) {
+    $("composerTitle").textContent = "Reply";
+    $("fTo").value = options.replyTo.from_address || "";
+    $("fSubject").value = /^re:/i.test(options.replyTo.subject || "") ? options.replyTo.subject : "Re: " + (options.replyTo.subject || "");
+    $("editor").innerHTML = '<p><br></p><blockquote>' + quoteOf(options.replyTo) + "</blockquote>";
+  } else if (options.forward) {
+    $("composerTitle").textContent = "Forward";
+    $("fSubject").value = /^fwd:/i.test(options.forward.subject || "") ? options.forward.subject : "Fwd: " + (options.forward.subject || "");
+    $("editor").innerHTML = '<p><br></p><blockquote>' + quoteOf(options.forward) + "</blockquote>";
+  } else {
+    $("composerTitle").textContent = "New message";
+    $("editor").innerHTML = "<p><br></p>";
+  }
+
+  renderEncBar();
+  $("overlay").classList.add("open");
+  $("composer").classList.add("open");
+  setTimeout(function () { ($("fTo").value ? $("editor") : $("fTo")).focus(); }, 40);
+}
+
+function quoteOf(message) {
+  var head = "<p style=\"color:#64748B;font-size:12px\">On " +
+    new Date(message.received_at || Date.now()).toLocaleString() + ", " +
+    escapeHtml(message.from_name || message.from_address || "") + " wrote:</p>";
+  if (message.body_html) return head + message.body_html;
+  return head + "<pre>" + escapeHtml(message.body_text || "") + "</pre>";
+}
+function escapeHtml(value) {
+  var div = document.createElement("div");
+  div.textContent = value == null ? "" : String(value);
+  return div.innerHTML;
+}
+
+function closeComposer(force) {
+  if (!force && state.dirty && !confirm("Discard this message?")) return;
+  $("overlay").classList.remove("open");
+  $("composer").classList.remove("open");
+  state.draft = null;
+}
+
+/* ── encryption bar ─────────────────────────────────────────────────────────── */
+function availableModes() {
+  var caps = (state.caps && state.caps.provider) || DEMO.caps.provider;
+  var described = (state.caps && state.caps.encryption) || null;
+  var names = { none: "None", portal: "Secure portal", smime: "S/MIME", pgp: "PGP", label: "Label only" };
+  return ["none", "portal", "smime", "pgp", "label"].map(function (mode) {
+    var info = described && described.filter(function (d) { return d.mode === mode; })[0];
+    return {
+      mode: mode,
+      label: (info && info.label) || names[mode],
+      available: caps.supportedEncryption.indexOf(mode) >= 0,
+      summary: info && info.summary,
+      requires: info && info.requires
+    };
+  });
+}
+
+function renderEncBar() {
+  var seg = $("encSeg");
+  seg.textContent = "";
+  availableModes().forEach(function (mode) {
+    var button = el("button", state.encMode === mode.mode ? "on" : "", mode.label);
+    button.disabled = !mode.available;
+    button.title = mode.available
+      ? (mode.summary || "")
+      : (mode.label + " is not available on this transport. " + (mode.requires || "It unlocks with Microsoft 365."));
+    button.addEventListener("click", function () { state.encMode = mode.mode; state.dirty = true; renderEncBar(); refreshKeyChips(); });
+    seg.appendChild(button);
+  });
+
+  var labels = (state.caps && state.caps.labels) || [
+    { name: "public", display: "Public", color: "#10B981" },
+    { name: "general", display: "General", color: "#64748B" },
+    { name: "confidential", display: "Confidential", color: "#F59E0B" },
+    { name: "highly-confidential", display: "Highly Confidential", color: "#EF4444" }
+  ];
+  var host = $("labelSel");
+  host.textContent = "";
+  labels.forEach(function (label) {
+    var chip = el("button", "chip" + (state.label === label.name ? " on" : ""));
+    var swatch = el("span", "sw");
+    swatch.style.background = label.color;
+    chip.appendChild(swatch);
+    chip.appendChild(el("span", null, label.display));
+    chip.title = label.description || "";
+    chip.addEventListener("click", function () {
+      state.label = state.label === label.name ? null : label.name;
+      state.dirty = true;
+      renderEncBar();
+    });
+    host.appendChild(chip);
+  });
+
+  var caps = (state.caps && state.caps.provider) || DEMO.caps.provider;
+  var note = $("encNote");
+  note.textContent = "";
+  note.className = "encnote";
+  var text, key;
+  if (state.encMode === "portal") {
+    key = "End-to-end.";
+    text = "Sealed with AES-256-GCM in this browser. Recipients get a link, not the content — the server stores ciphertext it cannot read.";
+  } else if (state.encMode === "smime" || state.encMode === "pgp") {
+    key = "End-to-end.";
+    text = "Opens natively in the recipient's mail client. Needs their certificate or key in the key ring.";
+  } else if (state.encMode === "label") {
+    key = caps.enforcesLabels ? "Enforced." : "Classified, not enforced.";
+    text = caps.enforcesLabels
+      ? "Purview applies the label's encryption and usage rights."
+      : "The label travels as an msip_labels header, but nothing enforces it until Microsoft 365 is connected.";
+    if (!caps.enforcesLabels) note.className = "encnote warn";
+  } else {
+    key = "No encryption.";
+    text = "Protected in transit by TLS only. Both mail providers can read it.";
+  }
+  if (state.label && state.encMode !== "label") text += " Labelled " + state.label + ".";
+  note.appendChild(el("span", "k", key));
+  note.appendChild(el("span", null, text));
+}
+
+/** Shows, per recipient, whether we hold a key — which decides whether the portal
+ *  wraps to that key or has to mint a passcode the sender delivers separately. */
+async function refreshKeyChips() {
+  var recipients = parseAddrs($("fTo").value).concat(parseAddrs($("fCc").value));
+  if (state.encMode === "none" || state.encMode === "label" || !recipients.length) {
+    $("rowKeys").hidden = true;
+    return;
+  }
+  $("rowKeys").hidden = false;
+  var host = $("keychips");
+  host.textContent = "";
+  try {
+    var results = await safeApi("/keys/lookup", { method: "POST", json: { addresses: recipients } });
+    results.forEach(function (result) {
+      state.keyLookup[result.address] = result;
+      var chip = el("span", "badge " + (result.found ? "ok" : ""), (result.found ? "🔑 " : "🔐 ") + result.address +
+        (result.found ? " · " + result.algorithm : " · passcode"));
+      chip.title = result.found
+        ? "Wrapped to the registered key " + result.fingerprint
+        : "No key on file — this recipient gets a one-time passcode you deliver separately.";
+      host.appendChild(chip);
+    });
+  } catch (error) {
+    host.appendChild(el("span", "badge", "key lookup unavailable"));
+  }
+}
+
+/* ── WYSIWYG toolbar ────────────────────────────────────────────────────────────
+   document.execCommand is formally deprecated but is still the only editing API
+   every browser implements, and it is what keeps this page a single dependency-free
+   file like every other app/*.html here. A replacement means a build step and a
+   framework, which is a bigger change than this page warrants.
+   ──────────────────────────────────────────────────────────────────────────────*/
+var editor = $("editor");
+
+function exec(command, arg) {
+  editor.focus();
+  try { document.execCommand(command, false, arg); } catch (e) { /* unsupported command */ }
+  state.dirty = true;
+  syncToolbar();
+}
+
+function syncToolbar() {
+  ["bold", "italic", "underline", "strikeThrough", "insertUnorderedList", "insertOrderedList"].forEach(function (command) {
+    var button = document.querySelector('.tb[data-cmd="' + command + '"]');
+    if (!button) return;
+    var active = false;
+    try { active = document.queryCommandState(command); } catch (e) { /* not queryable */ }
+    button.classList.toggle("on", active);
+  });
+}
+
+document.querySelectorAll(".tb[data-cmd]").forEach(function (button) {
+  button.addEventListener("click", function () { exec(button.dataset.cmd, button.dataset.arg); });
+});
+$("selBlock").addEventListener("change", function () {
+  exec("formatBlock", "<" + this.value + ">");
+  this.selectedIndex = 0;
+});
+$("selSize").addEventListener("change", function () { exec("fontSize", this.value); });
+$("fgColor").addEventListener("input", function () { exec("foreColor", this.value); });
+editor.addEventListener("keyup", syncToolbar);
+editor.addEventListener("mouseup", syncToolbar);
+editor.addEventListener("input", function () { state.dirty = true; $("draftState").textContent = "unsaved"; });
+
+$("btnLink").addEventListener("click", function () {
+  var selection = String(document.getSelection());
+  showModal({
+    title: "Insert link",
+    fields: [{ id: "url", label: "URL", type: "url", placeholder: "https://example.com" },
+             { id: "text", label: "Text", type: "text", value: selection, placeholder: "Link text" }],
+    confirm: "Insert",
+    onConfirm: function (values) {
+      if (!values.url) return;
+      if (selection) exec("createLink", values.url);
+      else exec("insertHTML", '<a href="' + escapeHtml(values.url) + '">' + escapeHtml(values.text || values.url) + "</a>");
+    }
+  });
+});
+
+$("btnTable").addEventListener("click", function () {
+  showModal({
+    title: "Insert table",
+    fields: [{ id: "rows", label: "Rows", type: "number", value: "3" }, { id: "cols", label: "Columns", type: "number", value: "3" }],
+    confirm: "Insert",
+    onConfirm: function (values) {
+      var rows = Math.min(Math.max(parseInt(values.rows, 10) || 3, 1), 30);
+      var cols = Math.min(Math.max(parseInt(values.cols, 10) || 3, 1), 12);
+      var html = '<table><thead><tr>';
+      for (var c = 0; c < cols; c++) html += "<th>Heading " + (c + 1) + "</th>";
+      html += "</tr></thead><tbody>";
+      for (var r = 0; r < rows - 1; r++) {
+        html += "<tr>";
+        for (var c2 = 0; c2 < cols; c2++) html += "<td><br></td>";
+        html += "</tr>";
+      }
+      exec("insertHTML", html + "</tbody></table><p><br></p>");
+    }
+  });
+});
+
+var EMOJI = ["😀","🙂","👍","🙏","🎉","✅","⚠️","🔒","🔑","🚨","🛡️","📎","📈","📉","🔥","💡","⏰","✉️","🧪","🧭"];
+$("btnEmoji").addEventListener("click", function () {
+  showModal({
+    title: "Insert emoji",
+    html: function (body) {
+      var grid = el("div");
+      grid.style.cssText = "display:flex;flex-wrap:wrap;gap:6px";
+      EMOJI.forEach(function (emoji) {
+        var button = el("button", "tb", emoji);
+        button.style.fontSize = "19px";
+        button.addEventListener("click", function () { exec("insertText", emoji); closeModal(); });
+        grid.appendChild(button);
+      });
+      body.appendChild(grid);
+    },
+    confirm: null
+  });
+});
+
+/* ── media ──────────────────────────────────────────────────────────────────── */
+var pendingDisposition = "inline";
+var pendingAccept = "";
+
+function pickFiles(accept, disposition) {
+  pendingDisposition = disposition;
+  pendingAccept = accept;
+  var picker = $("filePicker");
+  picker.accept = accept;
+  picker.value = "";
+  picker.click();
+}
+
+$("btnImage").addEventListener("click", function () { pickFiles("image/*", "inline"); });
+$("btnVideo").addEventListener("click", function () { pickFiles("video/*", "inline"); });
+$("btnAudio").addEventListener("click", function () { pickFiles("audio/*", "inline"); });
+$("btnAttach").addEventListener("click", function () { pickFiles("", "attachment"); });
+$("filePicker").addEventListener("change", function () {
+  Array.prototype.forEach.call(this.files, function (file) { addMedia(file, pendingDisposition); });
+});
+
+/* Drag-and-drop and paste both land here, which is what makes the editor feel like
+   a real mail client rather than a form with a file input. */
+editor.addEventListener("dragover", function (event) { event.preventDefault(); editor.classList.add("drag"); });
+editor.addEventListener("dragleave", function () { editor.classList.remove("drag"); });
+editor.addEventListener("drop", function (event) {
+  event.preventDefault();
+  editor.classList.remove("drag");
+  var files = event.dataTransfer && event.dataTransfer.files;
+  if (!files || !files.length) return;
+  Array.prototype.forEach.call(files, function (file) {
+    addMedia(file, /^(image|video|audio)\//.test(file.type) ? "inline" : "attachment");
+  });
+});
+editor.addEventListener("paste", function (event) {
+  var items = event.clipboardData && event.clipboardData.items;
+  if (!items) return;
+  var handled = false;
+  Array.prototype.forEach.call(items, function (item) {
+    if (item.kind === "file") {
+      var file = item.getAsFile();
+      if (file) { addMedia(file, /^(image|video|audio)\//.test(file.type) ? "inline" : "attachment"); handled = true; }
+    }
+  });
+  if (handled) event.preventDefault();
+});
+
+/**
+ * Inserts the media optimistically against a local object URL, then uploads. The
+ * editor shows the image the instant it is dropped; if the upload fails the node is
+ * removed and the author is told, rather than being left with a picture that would
+ * silently not have travelled.
+ */
+async function addMedia(file, disposition) {
+  var limit = (state.caps && state.caps.limits && state.caps.limits.max_media_bytes) || 26214400;
+  if (file.size > limit) {
+    toast(file.name + " is " + fmtSize(file.size) + " — the limit is " + fmtSize(limit) + ".", "err");
+    return;
+  }
+
+  var localUrl = URL.createObjectURL(file);
+  var node = null;
+  if (disposition === "inline") {
+    if (file.type.indexOf("image/") === 0) { node = document.createElement("img"); node.src = localUrl; node.alt = file.name; }
+    else if (file.type.indexOf("video/") === 0) { node = document.createElement("video"); node.src = localUrl; node.controls = true; }
+    else if (file.type.indexOf("audio/") === 0) { node = document.createElement("audio"); node.src = localUrl; node.controls = true; }
+    if (node) {
+      editor.focus();
+      var selection = document.getSelection();
+      if (selection && selection.rangeCount && editor.contains(selection.anchorNode)) {
+        var range = selection.getRangeAt(0);
+        range.insertNode(node);
+        range.collapse(false);
+      } else {
+        editor.appendChild(node);
+      }
+      editor.appendChild(document.createElement("p")).innerHTML = "<br>";
     }
   }
 
-  async function loadList() {
-    clearError();
-    try {
-      state.messages = await api("/auth/inbound-email");
-      renderList();
-    } catch (error) {
-      listEl.innerHTML = "";
-      showError(error.message);
-    }
-  }
+  var tile = el("span", "tile up");
+  tile.appendChild(el("span", "ic", disposition === "inline" ? "🖼" : "📎"));
+  tile.appendChild(el("span", "nm", file.name));
+  tile.appendChild(el("span", "size", "uploading…"));
+  $("tray").appendChild(tile);
+  state.dirty = true;
 
-  document.getElementById("refresh").addEventListener("click", loadList);
-  loadList();
+  try {
+    var draftId = await ensureDraft();
+    var uploaded = await safeApi("/drafts/" + encodeURIComponent(draftId) + "/media", {
+      method: "POST",
+      headers: { "content-type": file.type || "application/octet-stream", "x-filename": file.name, "x-disposition": disposition },
+      body: file
+    });
+    state.draft.media.push(uploaded);
+    // Swap the object URL for the cid: the server assigned. That reference is what
+    // makes the media travel inside the message under a raw-MIME transport, and it
+    // is rewritten to a hosted URL when the transport cannot carry parts.
+    if (node) node.setAttribute("src", uploaded.cid);
+    tile.className = "tile";
+    tile.lastChild.textContent = fmtSize(file.size);
+    var remove = el("button", "x", "✕");
+    remove.addEventListener("click", function () { removeMedia(uploaded, node, tile); });
+    tile.appendChild(remove);
+  } catch (error) {
+    if (node && node.parentNode) node.parentNode.removeChild(node);
+    tile.className = "tile";
+    tile.lastChild.textContent = "failed";
+    tile.style.borderColor = "#EF444466";
+    toast(file.name + ": " + error.message, "err");
+    setTimeout(function () { if (tile.parentNode) tile.parentNode.removeChild(tile); }, 3500);
+  } finally {
+    URL.revokeObjectURL(localUrl);
+  }
+}
+
+async function removeMedia(media, node, tile) {
+  try { await safeApi("/media/" + encodeURIComponent(media.id), { method: "DELETE" }); } catch (e) { /* best effort */ }
+  state.draft.media = state.draft.media.filter(function (item) { return item.id !== media.id; });
+  if (node && node.parentNode) node.parentNode.removeChild(node);
+  if (tile && tile.parentNode) tile.parentNode.removeChild(tile);
+  state.dirty = true;
+}
+
+/* ── draft save / send ──────────────────────────────────────────────────────── */
+function draftPayload(extra) {
+  return Object.assign({
+    id: state.draft && state.draft.id,
+    to: parseAddrs($("fTo").value),
+    cc: parseAddrs($("fCc").value),
+    bcc: parseAddrs($("fBcc").value),
+    subject: $("fSubject").value,
+    body_html: editor.innerHTML,
+    encryption_mode: state.encMode,
+    sensitivity_label: state.label
+  }, extra || {});
+}
+
+/** Media upload needs a draft id, and so does send. Serialised through one promise so
+ *  dropping three images at once cannot create three drafts. */
+function ensureDraft() {
+  if (state.draft && state.draft.id) return Promise.resolve(state.draft.id);
+  if (state.savingPromise) return state.savingPromise;
+  state.savingPromise = safeApi("/drafts", { method: "POST", json: draftPayload() })
+    .then(function (saved) {
+      state.draft.id = saved.id;
+      $("draftState").textContent = "draft saved";
+      return saved.id;
+    })
+    .finally(function () { state.savingPromise = null; });
+  return state.savingPromise;
+}
+
+$("btnSave").addEventListener("click", async function () {
+  try {
+    await ensureDraft();
+    await safeApi("/drafts", { method: "POST", json: draftPayload() });
+    state.dirty = false;
+    $("draftState").textContent = "draft saved";
+    toast("Draft saved.", "ok");
+  } catch (error) { toast(error.message, "err"); }
+});
+
+$("btnDiscard").addEventListener("click", async function () {
+  if (state.draft && state.draft.id) {
+    try { await safeApi("/drafts/" + encodeURIComponent(state.draft.id), { method: "DELETE" }); } catch (e) { /* best effort */ }
+  }
+  closeComposer(true);
+});
+
+$("btnSend").addEventListener("click", async function () {
+  var recipients = parseAddrs($("fTo").value).concat(parseAddrs($("fCc").value)).concat(parseAddrs($("fBcc").value));
+  if (!recipients.length) { toast("Add at least one recipient.", "err"); return; }
+
+  $("btnSend").disabled = true;
+  $("composerStatus").textContent = state.encMode === "portal" ? "Sealing…" : "Sending…";
+
+  try {
+    var draftId = await ensureDraft();
+    var payload = draftPayload();
+    var passcodes = [];
+
+    if (state.encMode === "portal") {
+      await refreshKeyChips();
+      var sealed = await sealMessage({
+        subject: $("fSubject").value,
+        body_html: editor.innerHTML,
+        media: state.draft.media.map(function (m) {
+          return { id: m.id, content_id: m.content_id, filename: m.filename, content_type: m.content_type, size: m.size, kind: m.kind, disposition: m.disposition };
+        })
+      }, recipients);
+      passcodes = sealed.passcodes;
+      // The plaintext never goes up for an encrypted send.
+      payload.envelope = sealed.envelope;
+      payload.body_html = null;
+      payload.body_text = null;
+    }
+
+    payload.id = draftId;
+    await safeApi("/drafts", { method: "POST", json: payload });
+
+    $("composerStatus").textContent = "Sending…";
+    var result = await safeApi("/send", { method: "POST", json: { id: draftId, expires_in_days: 14 } });
+
+    state.dirty = false;
+    closeComposer(true);
+    if (result.secure_links && result.secure_links.length) showSecureLinks(result.secure_links, passcodes);
+    else toast("Message sent.", "ok");
+    await loadFolders();
+    await loadMessages();
+  } catch (error) {
+    toast(error.message, "err");
+    $("composerStatus").textContent = "";
+  } finally {
+    $("btnSend").disabled = false;
+  }
+});
+
+/** Shown once, after a portal send. The passcodes exist nowhere else — not in D1, not
+ *  in the envelope, not recoverable — so the dialog says so plainly. */
+function showSecureLinks(links, passcodes) {
+  var byAddress = {};
+  passcodes.forEach(function (entry) { byAddress[entry.address] = entry.passcode; });
+  showModal({
+    title: "Secure message sent",
+    html: function (body) {
+      body.appendChild(el("div", null,
+        "Each recipient received a link, not the content. Deliver any passcode below over a different channel — a call or a text, not this mailbox."));
+      links.forEach(function (link) {
+        var row = el("div", "linkrow");
+        row.appendChild(el("div", "addr", link.address));
+        row.appendChild(el("div", "url", link.url));
+        if (byAddress[link.address]) {
+          row.appendChild(el("div", null, "Passcode:"));
+          row.appendChild(el("div", "pass", byAddress[link.address]));
+        } else {
+          row.appendChild(el("div", "badge ok", "🔑 wrapped to their registered key — no passcode needed"));
+        }
+        row.appendChild(el("div", "size", "Expires " + new Date(link.expires_at).toLocaleDateString()));
+        body.appendChild(row);
+      });
+      if (passcodes.length) {
+        var warn = el("div", "notice warn");
+        warn.appendChild(el("span", null, "⚠"));
+        warn.appendChild(el("span", null, "These passcodes are shown once and are not stored anywhere. Copy them now."));
+        body.appendChild(warn);
+      }
+    },
+    confirm: "Done"
+  });
+}
+
+/* ── key ring ───────────────────────────────────────────────────────────────── */
+$("btnKeys").addEventListener("click", async function () {
+  var keys = [];
+  try { keys = await safeApi("/keys"); } catch (e) { /* shown as empty */ }
+  showModal({
+    title: "Recipient key ring",
+    html: function (body) {
+      body.appendChild(el("div", null,
+        "Public keys and certificates for the people you send encrypted mail to. A recipient with a key here gets the content key wrapped to it; everyone else gets a one-time passcode."));
+      if (!keys.length) body.appendChild(el("div", "badge", "No keys registered yet"));
+      keys.forEach(function (key) {
+        var row = el("div", "linkrow");
+        row.appendChild(el("div", "addr", key.address + (key.revoked_at ? "  (revoked)" : "")));
+        row.appendChild(el("div", "url", key.algorithm + " · " + key.fingerprint));
+        body.appendChild(row);
+      });
+      body.appendChild(el("div", "size", "Add a key: POST /mail/keys with { address, algorithm, public_key }."));
+    },
+    confirm: "Close"
+  });
+});
+
+/* ── modal plumbing ─────────────────────────────────────────────────────────── */
+function showModal(config) {
+  var card = $("modalCard");
+  card.textContent = "";
+  card.appendChild(el("h3", null, config.title));
+  var body = el("div", "bd");
+  var inputs = {};
+  (config.fields || []).forEach(function (field) {
+    var wrap = el("div");
+    wrap.appendChild(el("label", "fl", field.label));
+    var input = document.createElement("input");
+    input.type = field.type || "text";
+    input.value = field.value || "";
+    input.placeholder = field.placeholder || "";
+    wrap.appendChild(input);
+    inputs[field.id] = input;
+    body.appendChild(wrap);
+  });
+  if (config.html) config.html(body);
+  card.appendChild(body);
+
+  var foot = el("div", "ft");
+  var cancel = el("button", "pill", config.confirm ? "Cancel" : "Close");
+  cancel.addEventListener("click", closeModal);
+  foot.appendChild(cancel);
+  if (config.confirm) {
+    var confirm = el("button", "pill primary", config.confirm);
+    confirm.addEventListener("click", function () {
+      var values = {};
+      Object.keys(inputs).forEach(function (key) { values[key] = inputs[key].value; });
+      closeModal();
+      if (config.onConfirm) config.onConfirm(values);
+    });
+    foot.appendChild(confirm);
+  }
+  card.appendChild(foot);
+  $("modal").classList.add("open");
+  var first = Object.keys(inputs)[0];
+  if (first) setTimeout(function () { inputs[first].focus(); }, 40);
+}
+function closeModal() { $("modal").classList.remove("open"); }
+$("modal").addEventListener("click", function (event) { if (event.target === $("modal")) closeModal(); });
+
+/* ── wiring ─────────────────────────────────────────────────────────────────── */
+$("btnCompose").addEventListener("click", function () { openComposer(); });
+$("btnCloseComposer").addEventListener("click", function () { closeComposer(); });
+$("overlay").addEventListener("click", function () { closeComposer(); });
+$("btnRefresh").addEventListener("click", async function () { await loadFolders(); await loadMessages(); });
+$("btnCc").addEventListener("click", function () {
+  var hidden = $("rowCc").hidden;
+  $("rowCc").hidden = !hidden;
+  $("rowBcc").hidden = !hidden;
+});
+["fTo", "fCc"].forEach(function (id) {
+  var input = $(id);
+  var timer;
+  input.addEventListener("input", function () {
+    state.dirty = true;
+    clearTimeout(timer);
+    timer = setTimeout(refreshKeyChips, 420);
+  });
+});
+$("fSubject").addEventListener("input", function () { state.dirty = true; });
+
+document.addEventListener("keydown", function (event) {
+  if (event.key === "Escape") {
+    if ($("modal").classList.contains("open")) closeModal();
+    else if ($("composer").classList.contains("open")) closeComposer();
+  }
+  if ((event.metaKey || event.ctrlKey) && event.key === "Enter" && $("composer").classList.contains("open")) {
+    event.preventDefault();
+    $("btnSend").click();
+  }
+});
+window.addEventListener("beforeunload", function (event) {
+  if (state.dirty) { event.preventDefault(); event.returnValue = ""; }
+});
+
+async function loadFolders() {
+  try {
+    state.folders = await safeApi("/folders");
+  } catch (error) {
+    state.folders = DEMO.folders;
+  }
+  renderFolders();
+}
+
+(async function init() {
+  try {
+    state.caps = await safeApi("/capabilities");
+  } catch (error) {
+    state.demo = true;
+    state.caps = DEMO.caps;
+  }
+  renderProvider();
+  await loadFolders();
+  await loadMessages();
+})();
+
 })();
 </script>
 </body>

@@ -1,0 +1,344 @@
+/**
+ * Mailbox provisioning — creating the addresses the portal then reads and sends from.
+ *
+ * Same two-backend shape as the delivery provider, and for the same reason: what "create a mailbox"
+ * means is entirely different on each, and the admin portal should not have to know which it is
+ * talking to.
+ *
+ * ## What each backend can genuinely automate
+ *
+ * | Operation                    | Cloudflare        | Microsoft 365                        |
+ * |------------------------------|-------------------|--------------------------------------|
+ * | Create a receiving address   | Yes (routing rule)| Yes (user + licence)                 |
+ * | Create a *shared* mailbox    | n/a               | **No — Exchange PowerShell only**    |
+ * | Grant FullAccess / SendAs    | n/a               | **No — Exchange PowerShell only**    |
+ * | Delete / disable             | Yes               | Yes (user), PowerShell (shared)      |
+ *
+ * The two "no" rows are the ones worth being precise about, because they are a hard boundary of the
+ * Graph API rather than something left unimplemented here. A shared mailbox is created with
+ * `New-Mailbox -Shared`, and mailbox permissions with `Add-MailboxPermission` — both Exchange
+ * Online PowerShell, neither exposed by Graph at all. Rather than pretend otherwise, those
+ * operations return a `manual` outcome carrying the exact PowerShell to run, and the mailbox is
+ * recorded as `pending_manual` until an admin confirms it exists. A portal that silently failed, or
+ * that claimed success and left no mailbox, would be worse than one that hands over the command.
+ *
+ * On Cloudflare a "mailbox" is an Email Routing rule pointing an address at the Worker that handles
+ * inbound mail — the same thing `.github/workflows/setup-email-routing.yml` creates by hand today,
+ * lifted into the product so it does not need a workflow dispatch per address.
+ */
+
+import type { Env } from "./env";
+import { graphConfigFromEnv, type GraphConfig } from "./providers/graph";
+
+export type MailboxKind = "user" | "shared" | "routing";
+export type ProvisionStatus = "active" | "pending_manual" | "failed";
+
+export interface ProvisionRequest {
+  address: string;
+  display_name: string;
+  kind: MailboxKind;
+  /** For a `user` mailbox on 365: the SKU to assign. Without a licence the account exists in Entra
+   * but has no mailbox, which is the single most common way this goes half-done. */
+  license_sku_id?: string | null;
+}
+
+export interface ProvisionResult {
+  status: ProvisionStatus;
+  /** The backend's own identifier — an Email Routing rule id, or an Entra object id. */
+  provider_id: string | null;
+  /** Shown to the admin. For `pending_manual`, this is the command they must run. */
+  manual_steps: string[];
+  /** A one-time password, when creating a 365 user account. Shown once, never stored. */
+  initial_password?: string;
+  notes: string[];
+}
+
+export interface MailboxProvisioner {
+  readonly backend: string;
+  readonly display: string;
+  /** Which kinds this backend can create at all. The portal disables the rest. */
+  readonly supportedKinds: readonly MailboxKind[];
+  /** True when every supported operation is fully automatable here. */
+  readonly fullyAutomated: boolean;
+  readonly notes: string[];
+  create(request: ProvisionRequest): Promise<ProvisionResult>;
+  remove(providerId: string, kind: MailboxKind, address: string): Promise<ProvisionResult>;
+  /** Licence SKUs available to assign. Empty on backends where licensing is not a concept. */
+  listLicenses(): Promise<{ id: string; name: string; available: number }[]>;
+}
+
+export class ProvisioningError extends Error {
+  constructor(message: string, readonly status = 502) {
+    super(message);
+    this.name = "ProvisioningError";
+  }
+}
+
+/** Local part must be a legal address and must not be one of the reserved names that would let an
+ * operator hijack platform mail — a `no-reply@` routing rule would capture our own bounces, and
+ * `postmaster`/`abuse` are required by RFC 2142 to reach a human. */
+const RESERVED_LOCAL_PARTS = new Set(["no-reply", "noreply", "postmaster", "abuse", "mailer-daemon"]);
+
+export function validateAddress(address: string, domain: string): string {
+  const normalized = address.trim().toLowerCase();
+  if (!/^[a-z0-9]([a-z0-9._+-]*[a-z0-9])?@[a-z0-9.-]+\.[a-z]{2,}$/.test(normalized)) {
+    throw new ProvisioningError("that is not a valid email address", 400);
+  }
+  const [local, host] = normalized.split("@");
+  if (host !== domain.toLowerCase()) {
+    throw new ProvisioningError(`mailboxes can only be created on ${domain}`, 400);
+  }
+  if (RESERVED_LOCAL_PARTS.has(local)) {
+    throw new ProvisioningError(`${local}@ is reserved for the platform and cannot be reassigned`, 400);
+  }
+  return normalized;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Cloudflare Email Routing
+// ---------------------------------------------------------------------------------------------
+
+export class CloudflareProvisioner implements MailboxProvisioner {
+  readonly backend = "cloudflare";
+  readonly display = "Cloudflare Email Routing";
+  readonly supportedKinds = ["routing"] as const;
+  readonly fullyAutomated = true;
+  readonly notes = [
+    "A mailbox here is an Email Routing rule delivering that address into the inbound Worker.",
+    "Free and unlimited on every Cloudflare plan.",
+    "There is no per-mailbox login — everyone approved for the mail surface reads the same inbound stream.",
+  ];
+
+  constructor(private readonly token: string, private readonly zoneId: string, private readonly workerName: string) {}
+
+  private async api(path: string, init: RequestInit = {}): Promise<any> {
+    const response = await fetch(`https://api.cloudflare.com/client/v4/zones/${this.zoneId}${path}`, {
+      ...init,
+      headers: { authorization: `Bearer ${this.token}`, "content-type": "application/json", ...(init.headers ?? {}) },
+    });
+    const body = (await response.json().catch(() => null)) as { success?: boolean; errors?: { message?: string }[]; result?: unknown } | null;
+    if (!response.ok || !body?.success) {
+      // Cloudflare's own error messages are specific and actionable ("Email Routing is not enabled
+      // for this zone"), so they are surfaced rather than replaced with a generic failure.
+      const detail = body?.errors?.map((error) => error.message).filter(Boolean).join("; ") || `HTTP ${response.status}`;
+      throw new ProvisioningError(`Cloudflare Email Routing: ${detail}`, response.status === 403 ? 403 : 502);
+    }
+    return body.result;
+  }
+
+  async create(request: ProvisionRequest): Promise<ProvisionResult> {
+    const result = await this.api("/email/routing/rules", {
+      method: "POST",
+      body: JSON.stringify({
+        name: `Basyrix: ${request.display_name || request.address}`,
+        enabled: true,
+        matchers: [{ type: "literal", field: "to", value: request.address }],
+        actions: [{ type: "worker", value: [this.workerName] }],
+      }),
+    });
+    return {
+      status: "active",
+      provider_id: (result as { id?: string })?.id ?? null,
+      manual_steps: [],
+      notes: [`Mail to ${request.address} now reaches the ${this.workerName} Worker and appears in the portal.`],
+    };
+  }
+
+  async remove(providerId: string): Promise<ProvisionResult> {
+    await this.api(`/email/routing/rules/${encodeURIComponent(providerId)}`, { method: "DELETE" });
+    return { status: "active", provider_id: null, manual_steps: [], notes: ["Routing rule deleted. Mail to that address will now be rejected."] };
+  }
+
+  async listLicenses() {
+    return []; // Licensing is not a concept in Email Routing.
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Microsoft 365
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * A password for a brand-new 365 account, meeting Entra's default complexity policy by
+ * construction rather than by chance — one character drawn from each required class, then filled
+ * with mixed alphanumerics. It is shown to the admin once and never stored; the account is created
+ * with `forceChangePasswordNextSignIn`, so it is single-use by design.
+ */
+function initialPassword(): string {
+  const upper = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+  const lower = "abcdefghijkmnpqrstuvwxyz";
+  const digits = "23456789";
+  const symbols = "!@#$%^&*-_";
+  const all = upper + lower + digits + symbols;
+  const bytes = crypto.getRandomValues(new Uint8Array(20));
+  const pick = (set: string, index: number) => set[bytes[index] % set.length];
+
+  const required = [pick(upper, 0), pick(lower, 1), pick(digits, 2), pick(symbols, 3)];
+  const rest = Array.from({ length: 12 }, (_, i) => pick(all, i + 4));
+  const chars = [...required, ...rest];
+
+  // Fisher-Yates with fresh randomness, so the required characters do not always sit in the first
+  // four positions -- a predictable layout narrows the search space for anyone guessing.
+  const shuffle = crypto.getRandomValues(new Uint8Array(chars.length));
+  for (let i = chars.length - 1; i > 0; i -= 1) {
+    const j = shuffle[i] % (i + 1);
+    [chars[i], chars[j]] = [chars[j], chars[i]];
+  }
+  return chars.join("");
+}
+
+export class GraphProvisioner implements MailboxProvisioner {
+  readonly backend = "graph";
+  readonly display = "Microsoft 365 (Exchange Online)";
+  readonly supportedKinds = ["user", "shared"] as const;
+  readonly fullyAutomated = false;
+  readonly notes = [
+    "User mailboxes are created end to end: an Entra account plus a licence, which is what provisions the mailbox.",
+    "Shared mailboxes cannot be created through Graph at all — Exchange Online PowerShell only. The portal hands you the exact command.",
+    "Mailbox permissions (FullAccess, SendAs) are likewise Exchange PowerShell, not Graph.",
+    "Creating a user without assigning a licence leaves an account with no mailbox — the usual way this ends up half-done.",
+  ];
+
+  constructor(private readonly config: GraphConfig) {}
+
+  private async token(): Promise<string> {
+    const response = await fetch(`https://login.microsoftonline.com/${encodeURIComponent(this.config.tenant_id)}/oauth2/v2.0/token`, {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        client_id: this.config.client_id,
+        client_secret: this.config.client_secret,
+        scope: "https://graph.microsoft.com/.default",
+        grant_type: "client_credentials",
+      }),
+    });
+    if (!response.ok) {
+      throw new ProvisioningError(`Microsoft 365 sign-in failed (${response.status}): ${(await response.text().catch(() => "")).slice(0, 300)}`, 502);
+    }
+    const body = (await response.json()) as { access_token?: string };
+    if (!body.access_token) throw new ProvisioningError("Microsoft 365 sign-in returned no access token", 502);
+    return body.access_token;
+  }
+
+  private async graph(path: string, init: RequestInit = {}): Promise<Response> {
+    const response = await fetch(`https://graph.microsoft.com/v1.0${path}`, {
+      ...init,
+      headers: { authorization: `Bearer ${await this.token()}`, ...(init.headers ?? {}) },
+    });
+    if (!response.ok) {
+      const body = (await response.json().catch(() => null)) as { error?: { code?: string; message?: string } } | null;
+      const code = body?.error?.code;
+      // Authorization_RequestDenied is overwhelmingly "admin consent was never granted for
+      // User.ReadWrite.All" -- naming that directly saves an hour of looking in the wrong place.
+      const hint =
+        code === "Authorization_RequestDenied"
+          ? " — the app registration is missing admin consent for User.ReadWrite.All (see docs/mail-portal.md)"
+          : "";
+      throw new ProvisioningError(`Microsoft Graph ${response.status} — ${code ?? ""}: ${body?.error?.message ?? "unknown error"}${hint}`.slice(0, 400), 502);
+    }
+    return response;
+  }
+
+  async create(request: ProvisionRequest): Promise<ProvisionResult> {
+    if (request.kind === "shared") {
+      // Not a gap in this implementation: Graph has no shared-mailbox surface. The mailbox is
+      // recorded as pending_manual so it shows in the portal with its state visible, rather than
+      // silently not existing.
+      return {
+        status: "pending_manual",
+        provider_id: null,
+        manual_steps: [
+          "# Exchange Online PowerShell — Graph cannot create shared mailboxes",
+          "Connect-ExchangeOnline",
+          `New-Mailbox -Shared -Name "${request.display_name}" -DisplayName "${request.display_name}" -PrimarySmtpAddress ${request.address}`,
+          "",
+          "# Then grant access to whoever needs it:",
+          `Add-MailboxPermission -Identity ${request.address} -User <user@domain> -AccessRights FullAccess -InheritanceType All`,
+          `Add-RecipientPermission -Identity ${request.address} -Trustee <user@domain> -AccessRights SendAs`,
+        ],
+        notes: ["Mark this mailbox active in the portal once the commands above have run."],
+      };
+    }
+
+    const [mailNickname] = request.address.split("@");
+    const password = initialPassword();
+
+    const created = await this.graph("/users", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        accountEnabled: true,
+        displayName: request.display_name,
+        mailNickname,
+        userPrincipalName: request.address,
+        passwordProfile: { forceChangePasswordNextSignIn: true, password },
+      }),
+    });
+    const user = (await created.json()) as { id?: string };
+
+    const notes: string[] = [`Entra account created for ${request.address}.`];
+    let status: ProvisionStatus = "active";
+    const manual: string[] = [];
+
+    if (request.license_sku_id) {
+      await this.graph(`/users/${encodeURIComponent(user.id!)}/assignLicense`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ addLicenses: [{ skuId: request.license_sku_id, disabledPlans: [] }], removeLicenses: [] }),
+      });
+      notes.push("Licence assigned — Exchange Online provisions the mailbox within a few minutes.");
+    } else {
+      // Deliberately reported as pending rather than active: an account with no licence has no
+      // mailbox, and calling that "created" is how a mailbox silently never appears.
+      status = "pending_manual";
+      manual.push("No licence was assigned, so this account has no mailbox yet. Assign one in the portal or in the Microsoft 365 admin centre.");
+      notes.push("Account exists in Entra but has no mailbox until a licence is assigned.");
+    }
+
+    return { status, provider_id: user.id ?? null, manual_steps: manual, initial_password: password, notes };
+  }
+
+  async remove(providerId: string, kind: MailboxKind, address: string): Promise<ProvisionResult> {
+    if (kind === "shared" || !providerId) {
+      return {
+        status: "pending_manual",
+        provider_id: null,
+        manual_steps: ["Connect-ExchangeOnline", `Remove-Mailbox -Identity ${address} -Confirm:$false`],
+        notes: ["Shared mailboxes are removed through Exchange Online PowerShell."],
+      };
+    }
+    // Soft-deleted by Entra and recoverable for 30 days, which is the behaviour you want for an
+    // operation this destructive -- a mistyped removal is not immediately unrecoverable.
+    await this.graph(`/users/${encodeURIComponent(providerId)}`, { method: "DELETE" });
+    return { status: "active", provider_id: null, manual_steps: [], notes: ["Account deleted. Entra keeps it recoverable for 30 days."] };
+  }
+
+  async listLicenses() {
+    const response = await this.graph("/subscribedSkus");
+    const body = (await response.json()) as {
+      value?: { skuId: string; skuPartNumber?: string; prepaidUnits?: { enabled?: number }; consumedUnits?: number }[];
+    };
+    return (body.value ?? []).map((sku) => ({
+      id: sku.skuId,
+      name: sku.skuPartNumber ?? sku.skuId,
+      available: Math.max(0, (sku.prepaidUnits?.enabled ?? 0) - (sku.consumedUnits ?? 0)),
+    }));
+  }
+}
+
+/**
+ * Mirrors resolveProvider(): 365 when configured, Cloudflare otherwise. Returns null when neither
+ * is usable — Cloudflare provisioning needs an API token and zone id that plain mail delivery does
+ * not, so the portal can be fully working for reading and sending while mailbox *creation* is
+ * unavailable. The admin UI reports that state rather than offering a button that cannot work.
+ */
+export function resolveProvisioner(env: Env): MailboxProvisioner | null {
+  const graphConfig = graphConfigFromEnv(env);
+  const forced = env.MAIL_PROVIDER?.trim().toLowerCase();
+
+  if (forced !== "cloudflare" && graphConfig) return new GraphProvisioner(graphConfig);
+  if (env.CF_API_TOKEN && env.CF_ZONE_ID) {
+    return new CloudflareProvisioner(env.CF_API_TOKEN, env.CF_ZONE_ID, env.MAIL_INBOUND_WORKER ?? "auth-api");
+  }
+  return null;
+}

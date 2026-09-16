@@ -1,0 +1,487 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Basyrix — Mail administration</title>
+<link rel="icon" type="image/png" href="basyrix-logo.png">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{--bg:#0A0C10;--surface:#0F1117;--surface2:#161B26;--surface3:#1E2433;--border:#1E2D40;
+      --cyan:#00D9FF;--green:#10B981;--amber:#F59E0B;--red:#EF4444;--text:#E2E8F0;--muted:#64748B;--dim:#94A3B8}
+html,body{min-height:100%;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:13px}
+body{padding:26px 18px 60px}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+.shell{max-width:1120px;margin:0 auto}
+.top{display:flex;justify-content:space-between;gap:16px;align-items:flex-start;margin-bottom:22px;flex-wrap:wrap}
+.brand{color:var(--cyan);font-weight:800;letter-spacing:.08em;font-size:12px}
+.title{font-size:23px;font-weight:800;margin-top:7px}
+.sub{color:var(--muted);margin-top:6px;line-height:1.55;max-width:720px}
+.top-actions{display:flex;gap:8px;flex-shrink:0}
+.pill{border:1px solid var(--border);background:var(--surface2);border-radius:7px;padding:9px 12px;font-weight:600;font-size:12px;text-decoration:none;color:var(--text);display:inline-flex;align-items:center;gap:6px}
+.pill:hover{border-color:var(--cyan);color:var(--cyan)}
+.btn{background:var(--cyan);color:#000;border-radius:6px;padding:9px 13px;font-weight:800;font-size:12px}
+.btn:hover:not(:disabled){background:#00B8D9}
+.btn.secondary{background:var(--surface3);color:var(--text);border:1px solid var(--border)}
+.btn.danger{background:none;border:1px solid #EF444455;color:#FCA5A5;font-weight:700}
+.btn.danger:hover{background:#EF444414}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.panel{background:var(--surface2);border:1px solid var(--border);border-radius:9px;padding:17px;margin-bottom:15px}
+.panel h2{font-size:15px;margin-bottom:5px}
+.panel .hint{color:var(--muted);line-height:1.55;margin-bottom:13px}
+label{display:block;color:var(--muted);font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;margin:11px 0 5px}
+input,select{width:100%;border:1px solid var(--border);background:var(--surface3);color:var(--text);border-radius:6px;padding:9px 10px;font:12.5px inherit;outline:0}
+input:focus,select:focus{border-color:var(--cyan)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;align-items:center}
+.row{display:grid;grid-template-columns:1fr auto;gap:12px;align-items:center;padding:12px 0;border-top:1px solid var(--border)}
+.row:first-of-type{border-top:0}
+.row .addr{font-weight:700;font-size:13px}
+.row .meta{color:var(--muted);font-size:11.5px;margin-top:3px;display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.badge{display:inline-flex;align-items:center;gap:4px;border:1px solid var(--border);border-radius:999px;padding:2px 8px;color:var(--dim);font-size:10.5px;white-space:nowrap}
+.badge.ok{color:var(--green);border-color:#10B98155}
+.badge.warn{color:var(--amber);border-color:#F59E0B55}
+.badge.bad{color:var(--red);border-color:#EF444455}
+.badge.on{color:var(--cyan);border-color:#00D9FF55;background:#00D9FF0F}
+.note{display:flex;gap:9px;align-items:flex-start;padding:11px 13px;border-radius:7px;font-size:11.5px;line-height:1.6;border:1px solid var(--border);background:var(--surface3);color:var(--dim);margin-bottom:13px}
+.note.warn{border-color:#F59E0B44;background:#F59E0B0F;color:#FCD34D}
+.note.bad{border-color:#EF444455;background:#EF44440F;color:#FCA5A5}
+.note.good{border-color:#10B98155;background:#10B9810F;color:#6EE7B7}
+pre{background:#0A0C10;border:1px solid var(--border);border-radius:7px;padding:12px;overflow-x:auto;
+    font:11.5px/1.65 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--text);user-select:all;white-space:pre-wrap;word-break:break-word}
+.empty{padding:16px;color:var(--muted);border:1px dashed var(--border);border-radius:8px;text-align:center}
+.secret{font:700 16px/1.4 ui-monospace,Menlo,monospace;color:var(--cyan);background:var(--surface3);border:1px dashed #00D9FF55;border-radius:7px;padding:13px;text-align:center;user-select:all;word-break:break-all}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(90px);background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:11px 17px;font-size:12.5px;z-index:99;transition:transform .22s ease;box-shadow:0 12px 34px rgba(0,0,0,.45);max-width:92vw}
+.toast.show{transform:translateX(-50%) translateY(0)}
+.toast.err{border-color:#EF444466;color:#FCA5A5}
+.toast.ok{border-color:#10B98166;color:#6EE7B7}
+.rolebtn{border:1px solid var(--border);border-radius:999px;padding:4px 11px;font-size:11px;font-weight:700;color:var(--muted)}
+.rolebtn.on{background:var(--cyan);color:#000;border-color:var(--cyan)}
+.rolebtn:hover:not(.on){border-color:var(--cyan);color:var(--cyan)}
+@media(max-width:700px){.grid2{grid-template-columns:1fr}.row{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="shell">
+  <div class="top">
+    <div>
+      <div class="brand">BASYRIX</div>
+      <div class="title">Mail administration</div>
+      <div class="sub">Create the mailboxes this domain receives on, and approve which accounts may use the mail portal. Platform admins only.</div>
+    </div>
+    <div class="top-actions">
+      <a class="pill" href="https://mail.basyrix.com/">✉ Open Mail</a>
+      <a class="pill" href="/settings">⚙ Settings</a>
+    </div>
+  </div>
+
+  <div id="gate"></div>
+
+  <div id="main" hidden>
+    <!-- ── mailboxes ───────────────────────────────────────────────────────── -->
+    <div class="panel">
+      <h2>Mailboxes</h2>
+      <div class="hint" id="provHint"></div>
+      <div id="provNotes"></div>
+      <div id="mailboxList"><div class="empty">Loading…</div></div>
+    </div>
+
+    <div class="panel" id="createPanel">
+      <h2>Create a mailbox</h2>
+      <div class="hint" id="createHint"></div>
+      <div class="grid2">
+        <div>
+          <label for="fAddress">Address</label>
+          <input id="fAddress" type="text" placeholder="soc@basyrix.com" autocomplete="off">
+        </div>
+        <div>
+          <label for="fDisplay">Display name</label>
+          <input id="fDisplay" type="text" placeholder="SOC Team" autocomplete="off">
+        </div>
+      </div>
+      <div class="grid2">
+        <div>
+          <label for="fKind">Type</label>
+          <select id="fKind"></select>
+        </div>
+        <div id="licenseWrap" hidden>
+          <label for="fLicense">Licence</label>
+          <select id="fLicense"></select>
+        </div>
+      </div>
+      <div class="actions">
+        <button class="btn" id="btnCreate">Create mailbox</button>
+        <span class="badge" id="createState"></span>
+      </div>
+      <div id="createResult"></div>
+    </div>
+
+    <!-- ── mail access ─────────────────────────────────────────────────────── -->
+    <div class="panel">
+      <h2>Who can use Mail</h2>
+      <div class="hint">
+        Mail is off by default for every account. Granting the <b>mail</b> role adds the mail surface to whatever
+        access the person already has; it is never granted by signing up, only here. Revoking it takes effect on
+        their next request.
+      </div>
+      <div id="userList"><div class="empty">Loading…</div></div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(function () {
+"use strict";
+
+/* ══════════════════════════════════════════════════════════════════════════════
+   Mail administration.
+
+   Two backends, deliberately:
+     - /mail/admin/*  — mailbox provisioning (mail-api)
+     - /auth/users    — account roles (auth-api), reused rather than reimplemented.
+       User management already exists, is already tenant-scoped, and already has the
+       self-demotion guard. A second copy here would be a second thing to get wrong.
+
+   Every button is a request that the server independently authorises. Hiding a
+   control is presentation; /mail/admin/* requires the admin role on its own.
+   ══════════════════════════════════════════════════════════════════════════════ */
+
+var state = { provisioner: null, domain: "basyrix.com", mailboxes: [], users: [], licenses: [] };
+
+function $(id) { return document.getElementById(id); }
+function el(tag, cls, text) {
+  var node = document.createElement(tag);
+  if (cls) node.className = cls;
+  if (text != null) node.textContent = text;
+  return node;
+}
+var toastTimer;
+function toast(message, kind) {
+  var node = $("toast");
+  node.textContent = message;
+  node.className = "toast show" + (kind ? " " + kind : "");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(function () { node.className = "toast" + (kind ? " " + kind : ""); }, 5000);
+}
+
+async function api(path, options) {
+  options = options || {};
+  var res = await fetch(path, {
+    method: options.method || "GET",
+    credentials: "include",
+    headers: options.json ? { "content-type": "application/json" } : undefined,
+    body: options.json ? JSON.stringify(options.json) : undefined
+  });
+  var text = await res.text();
+  var body = {};
+  if (text) { try { body = JSON.parse(text); } catch (e) { body = { detail: text }; } }
+  if (!res.ok) {
+    var error = new Error(body.detail || ("Request failed: " + res.status));
+    error.status = res.status;
+    throw error;
+  }
+  return body;
+}
+
+function gate(kind, title, detail) {
+  var note = el("div", "note " + kind);
+  note.appendChild(el("span", null, kind === "bad" ? "✕" : "⚠"));
+  var wrap = el("div");
+  wrap.appendChild(el("div", null, title));
+  if (detail) {
+    var sub = el("div", null, detail);
+    sub.style.cssText = "margin-top:6px;opacity:.85";
+    wrap.appendChild(sub);
+  }
+  note.appendChild(wrap);
+  $("gate").appendChild(note);
+}
+
+/* ── mailboxes ──────────────────────────────────────────────────────────────── */
+function renderProvisioner() {
+  var p = state.provisioner;
+  $("provHint").textContent = p.available
+    ? "Provisioned through " + p.display + ". Mailboxes may only be created on " + state.domain + "."
+    : "Mailbox creation is unavailable on this deployment.";
+
+  var notes = $("provNotes");
+  notes.textContent = "";
+
+  if (!p.available) {
+    var bad = el("div", "note warn");
+    bad.appendChild(el("span", null, "⚠"));
+    bad.appendChild(el("span", null, p.detail));
+    notes.appendChild(bad);
+    $("createPanel").hidden = true;
+    return;
+  }
+
+  // Surfaced up front rather than discovered at failure time: on 365 the shared-mailbox and
+  // permissions gaps are properties of Graph, and an admin should know before they start.
+  if (!p.fullyAutomated) {
+    var warn = el("div", "note warn");
+    warn.appendChild(el("span", null, "⚠"));
+    warn.appendChild(el("span", null, "Some operations on this backend cannot be automated and will hand you the exact command to run."));
+    notes.appendChild(warn);
+  }
+  (p.notes || []).forEach(function (line) {
+    var note = el("div", "note");
+    note.appendChild(el("span", null, "•"));
+    note.appendChild(el("span", null, line));
+    notes.appendChild(note);
+  });
+
+  var kindSelect = $("fKind");
+  kindSelect.textContent = "";
+  var LABELS = { user: "User mailbox (account + licence)", shared: "Shared mailbox", routing: "Routing address" };
+  (p.supportedKinds || []).forEach(function (kind) {
+    var option = document.createElement("option");
+    option.value = kind;
+    option.textContent = LABELS[kind] || kind;
+    kindSelect.appendChild(option);
+  });
+  $("createHint").textContent = p.backend === "graph"
+    ? "A user mailbox creates an Entra account and assigns a licence — the licence is what actually provisions the mailbox. Shared mailboxes are Exchange PowerShell only."
+    : "Creates an Email Routing rule delivering that address into the inbound Worker. Free and unlimited.";
+  syncLicenceVisibility();
+}
+
+function syncLicenceVisibility() {
+  var needsLicence = state.provisioner.backend === "graph" && $("fKind").value === "user";
+  $("licenseWrap").hidden = !needsLicence;
+}
+
+function renderMailboxes() {
+  var host = $("mailboxList");
+  host.textContent = "";
+  if (!state.mailboxes.length) {
+    host.appendChild(el("div", "empty", "No mailboxes yet. Create the first one below."));
+    return;
+  }
+  state.mailboxes.forEach(function (mailbox) {
+    var row = el("div", "row");
+    var left = el("div");
+    left.appendChild(el("div", "addr", mailbox.address));
+    var meta = el("div", "meta");
+    meta.appendChild(el("span", null, mailbox.display_name));
+    meta.appendChild(el("span", "badge", mailbox.kind));
+    meta.appendChild(el("span", "badge", mailbox.backend));
+    if (mailbox.status === "active") meta.appendChild(el("span", "badge ok", "active"));
+    else if (mailbox.status === "pending_manual") meta.appendChild(el("span", "badge warn", "needs manual step"));
+    else meta.appendChild(el("span", "badge bad", mailbox.status));
+    left.appendChild(meta);
+
+    if (mailbox.manual_steps && mailbox.manual_steps.length) {
+      var steps = el("pre", null, mailbox.manual_steps.join("\n"));
+      steps.style.marginTop = "9px";
+      left.appendChild(steps);
+    }
+    row.appendChild(left);
+
+    var right = el("div");
+    right.style.cssText = "display:flex;gap:7px;flex-wrap:wrap";
+    if (mailbox.status === "pending_manual") {
+      var confirm = el("button", "btn secondary", "Mark active");
+      confirm.addEventListener("click", function () { setStatus(mailbox, "active"); });
+      right.appendChild(confirm);
+    }
+    var remove = el("button", "btn danger", "Delete");
+    remove.addEventListener("click", function () { removeMailbox(mailbox); });
+    right.appendChild(remove);
+    row.appendChild(right);
+    host.appendChild(row);
+  });
+}
+
+async function setStatus(mailbox, status) {
+  try {
+    await api("/mail/admin/mailboxes/" + encodeURIComponent(mailbox.id), { method: "PATCH", json: { status: status } });
+    toast(mailbox.address + " marked " + status + ".", "ok");
+    await loadMailboxes();
+  } catch (error) { toast(error.message, "err"); }
+}
+
+async function removeMailbox(mailbox) {
+  if (!confirm("Delete " + mailbox.address + "?\n\nMail sent to it will stop being accepted.")) return;
+  try {
+    var result = await api("/mail/admin/mailboxes/" + encodeURIComponent(mailbox.id), { method: "DELETE" });
+    toast((result.notes && result.notes[0]) || "Mailbox deleted.", "ok");
+    if (result.manual_steps && result.manual_steps.length) showManual("Finish removing it", result.manual_steps);
+    await loadMailboxes();
+  } catch (error) { toast(error.message, "err"); }
+}
+
+function showManual(title, steps) {
+  var host = $("createResult");
+  var note = el("div", "note warn");
+  note.appendChild(el("span", null, "⚠"));
+  note.appendChild(el("span", null, title + " — run this, then mark the mailbox active:"));
+  host.appendChild(note);
+  host.appendChild(el("pre", null, steps.join("\n")));
+}
+
+$("fKind").addEventListener("change", syncLicenceVisibility);
+
+$("btnCreate").addEventListener("click", async function () {
+  var address = $("fAddress").value.trim();
+  if (!address) { toast("Enter an address.", "err"); return; }
+
+  $("btnCreate").disabled = true;
+  $("createState").textContent = "creating…";
+  $("createResult").textContent = "";
+
+  try {
+    var payload = {
+      address: address,
+      display_name: $("fDisplay").value.trim(),
+      kind: $("fKind").value
+    };
+    if (!$("licenseWrap").hidden && $("fLicense").value) payload.license_sku_id = $("fLicense").value;
+
+    var result = await api("/mail/admin/mailboxes", { method: "POST", json: payload });
+
+    (result.notes || []).forEach(function (line) {
+      var note = el("div", "note good");
+      note.appendChild(el("span", null, "✓"));
+      note.appendChild(el("span", null, line));
+      $("createResult").appendChild(note);
+    });
+
+    // Shown once and never stored, same contract as the secure-link passcodes.
+    if (result.initial_password) {
+      var warn = el("div", "note warn");
+      warn.appendChild(el("span", null, "⚠"));
+      warn.appendChild(el("span", null, "One-time password, shown once and not stored anywhere. Copy it now — the account must change it at first sign-in."));
+      $("createResult").appendChild(warn);
+      $("createResult").appendChild(el("div", "secret", result.initial_password));
+    }
+    if (result.mailbox.manual_steps && result.mailbox.manual_steps.length) {
+      showManual("This backend cannot do it for you", result.mailbox.manual_steps);
+    }
+
+    $("fAddress").value = "";
+    $("fDisplay").value = "";
+    toast("Mailbox created.", "ok");
+    await loadMailboxes();
+  } catch (error) {
+    toast(error.message, "err");
+  } finally {
+    $("btnCreate").disabled = false;
+    $("createState").textContent = "";
+  }
+});
+
+/* ── mail access ────────────────────────────────────────────────────────────── */
+function renderUsers() {
+  var host = $("userList");
+  host.textContent = "";
+  if (!state.users.length) {
+    host.appendChild(el("div", "empty", "No accounts found."));
+    return;
+  }
+  state.users.forEach(function (user) {
+    var hasMail = (user.roles || []).indexOf("mail") !== -1;
+    var isAdmin = (user.roles || []).indexOf("admin") !== -1;
+
+    var row = el("div", "row");
+    var left = el("div");
+    left.appendChild(el("div", "addr", user.email));
+    var meta = el("div", "meta");
+    meta.appendChild(el("span", "badge" + (user.status === "active" ? " ok" : user.status === "pending" ? " warn" : " bad"), user.status));
+    (user.roles || []).forEach(function (role) {
+      meta.appendChild(el("span", "badge" + (role === "mail" ? " on" : ""), role));
+    });
+    left.appendChild(meta);
+    row.appendChild(left);
+
+    var toggle = el("button", "rolebtn" + (hasMail || isAdmin ? " on" : ""), hasMail || isAdmin ? "✉ Mail on" : "Grant mail");
+    if (isAdmin) {
+      // admin already carries the mail surface in the permission matrix, so a `mail` role on top
+      // would be a no-op that looks meaningful.
+      toggle.disabled = true;
+      toggle.title = "Platform admins already have mail access.";
+      toggle.style.cursor = "default";
+    } else {
+      toggle.addEventListener("click", function () { toggleMail(user, hasMail); });
+    }
+    row.appendChild(toggle);
+    host.appendChild(row);
+  });
+}
+
+async function toggleMail(user, hasMail) {
+  var roles = (user.roles || []).filter(function (role) { return role !== "mail"; });
+  if (!hasMail) roles.push("mail");
+  if (!roles.length) { toast("An account needs at least one role — give them a product role first.", "err"); return; }
+  try {
+    await api("/auth/users/" + encodeURIComponent(user.id), { method: "PATCH", json: { roles: roles } });
+    toast(user.email + (hasMail ? " no longer has mail." : " can now use Mail."), "ok");
+    await loadUsers();
+  } catch (error) { toast(error.message, "err"); }
+}
+
+/* ── load ───────────────────────────────────────────────────────────────────── */
+async function loadMailboxes() {
+  var data = await api("/mail/admin/mailboxes");
+  state.provisioner = data.provisioner;
+  state.domain = data.domain;
+  state.mailboxes = data.mailboxes;
+  renderProvisioner();
+  renderMailboxes();
+}
+
+async function loadUsers() {
+  try {
+    state.users = await api("/auth/users");
+    renderUsers();
+  } catch (error) {
+    $("userList").textContent = "";
+    $("userList").appendChild(el("div", "empty", error.message));
+  }
+}
+
+async function loadLicenses() {
+  try {
+    state.licenses = await api("/mail/admin/licenses");
+  } catch (error) {
+    state.licenses = [];
+  }
+  var select = $("fLicense");
+  select.textContent = "";
+  var none = document.createElement("option");
+  none.value = "";
+  none.textContent = state.licenses.length ? "— choose a licence —" : "none available";
+  select.appendChild(none);
+  state.licenses.forEach(function (license) {
+    var option = document.createElement("option");
+    option.value = license.id;
+    option.textContent = license.name + " (" + license.available + " free)";
+    option.disabled = license.available <= 0;
+    select.appendChild(option);
+  });
+}
+
+(async function init() {
+  try {
+    await loadMailboxes();
+  } catch (error) {
+    if (error.status === 403) {
+      gate("bad", "This page is for platform admins.",
+        "Your account can sign in but cannot manage mailboxes. Ask a platform admin if you need access.");
+    } else if (error.status === 401) {
+      gate("bad", "You are not signed in.", "Sign in and reopen this page.");
+    } else {
+      gate("bad", "Could not load mail administration.", error.message);
+    }
+    return;
+  }
+  $("main").hidden = false;
+  await Promise.all([loadUsers(), loadLicenses()]);
+})();
+
+})();
+</script>
+</body>
+</html>
