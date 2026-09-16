@@ -116,7 +116,7 @@ textarea{min-height:136px;resize:vertical}.btn{border:0;background:var(--cyan);c
 <section id="mail" class="panel hidden">
 <h2>Mail</h2>
 <p class="muted">Basyrix Mail is a separate surface, reached from here rather than from the app navigation. It is off by default for every account and granted per person &mdash; if you can see this section, your account has been approved for it.</p>
-<div class="actions"><a class="pill" href="https://mail.basyrix.com/">Open Mail</a><a class="pill" id="mailAdminLink" href="https://mail.basyrix.com/mail-admin.html" hidden>Mail administration</a></div>
+<div class="actions"><a class="pill" href="https://mail.basyrix.com/">Open Mail</a><a class="pill" id="mailAdminLink" href="https://mail.basyrix.com/mail-admin" hidden>Mail administration</a></div>
 <div id="mailAdminNote" class="kv" hidden><div>Administration</div><div class="muted">Create mailboxes on the domain and approve which accounts may use Mail. Platform admins only.</div></div>
 </section>
 <section id="mfa" class="panel hidden">

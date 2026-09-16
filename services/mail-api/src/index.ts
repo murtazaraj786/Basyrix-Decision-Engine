@@ -503,7 +503,11 @@ app.post("/send", async (c) => {
           expires_at: expiresAt,
           max_opens: maxOpens,
         });
-        const url = `${portalBase}/secure.html#${token}`;
+        // Canonical extensionless path on purpose: Workers Assets 307s /secure.html to
+        // /secure, and a redirect would leave this one-time link depending on the browser
+        // re-applying the #fragment to the new target. It does, but the token is the whole
+        // security of the link -- no reason to route it through a hop that can drop it.
+        const url = `${portalBase}/secure#${token}`;
         secureLinks.push({ address: slot.address, url, passcode_required: slot.method === "passcode", expires_at: expiresAt });
         notifications.push(slot.address);
       }
