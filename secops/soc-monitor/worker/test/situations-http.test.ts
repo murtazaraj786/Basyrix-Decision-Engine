@@ -36,11 +36,29 @@ async function env(db: FakeD1, overrides: Partial<Env> = {}): Promise<Env> {
   } as Env;
 }
 
+/**
+ * Fixture timestamps are anchored to *now*, not to a fixed calendar date.
+ *
+ * Correlation only groups situations whose `last_seen` falls inside
+ * DEFAULT_CORRELATION_WINDOW_HOURS of the current time, and the ingest route measures that against
+ * the real clock -- `CorrelationOptions.now` is injectable for unit tests, but nothing plumbs it
+ * through an HTTP request. Hardcoded dates therefore stop grouping the moment they age past the
+ * window: this suite passed on the day it was written and started failing ~24h later, with every
+ * alert opening its own situation instead of collapsing into one. The assertions never referenced
+ * the literal dates, so the failure looked like a correlation bug rather than a stale fixture.
+ *
+ * Anchoring to now keeps these tests exercising the branch they mean to -- alerts that arrived
+ * recently. One hour back, so the whole ordered series stays in the past while sitting comfortably
+ * inside the window.
+ */
+const BASE_MS = Date.now() - 60 * 60 * 1000;
+const at = (minutes = 0) => new Date(BASE_MS + minutes * 60_000).toISOString();
+
 function alert(overrides: Record<string, unknown> = {}) {
   return {
     event_id: "evt-1",
     tenant_id: "tenant-a",
-    timestamp: "2026-09-15T10:00:00.000Z",
+    timestamp: at(0),
     customer_id: "customer-a",
     category: "threat",
     title: "Impossible travel for user",
@@ -102,7 +120,7 @@ describe("alert ingest routes into situations", () => {
     expect(first.correlation).toBe("new");
     expect(first.situation_id).toMatch(/^sit-/);
 
-    const dup = await ingest(e, alert({ event_id: "evt-2", timestamp: "2026-09-15T10:01:00.000Z" }));
+    const dup = await ingest(e, alert({ event_id: "evt-2", timestamp: at(1) }));
     expect(dup).toMatchObject({ situation_id: first.situation_id, correlation: "duplicate" });
 
     const related = await ingest(e, alert({ event_id: "evt-3", title: "Inbox rule created", source_systems: ["defender"], linked_records: { AccountUpn: "alice@example.com" } }));
@@ -139,7 +157,7 @@ describe("GET /situations/:id and its context packet", () => {
     const e = await env(new FakeD1());
     const { situation_id } = await ingest(e, alert());
     for (let n = 2; n <= 14; n++) {
-      await ingest(e, alert({ event_id: `evt-${n}`, timestamp: `2026-09-15T10:${String(n).padStart(2, "0")}:00.000Z`, summary: "x".repeat(2000) }));
+      await ingest(e, alert({ event_id: `evt-${n}`, timestamp: at(n), summary: "x".repeat(2000) }));
     }
     const detail = (await (await app.request(`/situations/${situation_id}`, { headers: A }, e)).json()) as Record<string, any>;
     expect(detail.evidence.alerts).toHaveLength(14);
@@ -335,7 +353,7 @@ describe("GET /metrics/relief", () => {
   it("reports queue reduction for the caller's tenant only", async () => {
     const e = await env(new FakeD1());
     await ingest(e, alert());
-    await ingest(e, alert({ event_id: "evt-2", timestamp: "2026-09-15T10:01:00.000Z" }));
+    await ingest(e, alert({ event_id: "evt-2", timestamp: at(1) }));
     await ingest(e, alert({ event_id: "evt-3", title: "Other thing", linked_records: { host: "SRV-2" } }));
     await ingest(e, alert({ event_id: "evt-b", tenant_id: "tenant-b", customer_id: "customer-b" }));
     const metrics = (await (await app.request("/metrics/relief", { headers: A }, e)).json()) as Record<string, number>;
