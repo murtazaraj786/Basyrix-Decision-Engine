@@ -1586,3 +1586,30 @@ Still open: S/MIME and PGP payload construction in the composer (the MIME envelo
 storage are done; the CMS/OpenPGP packet encoding is not), real MIP label GUIDs once the tenant's
 labels are published, and read/unread state — Email Routing exposes none, so everything currently
 reports as read.
+
+### Mail access and administration (2026-09-16, same branch)
+
+Mail is **off by default for every account** and is **not in any app's header nav** — both
+deliberate, do not "fix" either by adding a nav link.
+
+- `mail` is a role in `permissions.ts` carrying the mail surface and nothing else. Roles union, so
+  approving someone is adding `mail` to what they already have. It is admin-grantable only
+  (`ADMIN_ASSIGNABLE_ROLES`), never self-service (absent from `ASSIGNABLE_ROLES`).
+- The only UI entry point is **Settings → Mail**, revealed from the roles the profile already
+  returns. A static header link was considered and rejected: mail is granted per person, so a link
+  every app shows would send almost everyone to access-denied.
+- `app/mail-admin.html` is the admin portal — mailbox creation plus granting/revoking the mail
+  role. `/mail/admin/*` requires `admin` specifically, not just the mail surface: being approved
+  for mail lets you read and send, not mint addresses. It reuses `/auth/users` for role changes
+  rather than reimplementing user management.
+
+`src/provisioning.ts` has the same two-backend seam as delivery. Hard boundaries of Graph, not
+gaps: **shared mailboxes and mailbox permissions (FullAccess/SendAs) cannot be created through
+Graph at all** — Exchange PowerShell only. Those return `pending_manual` with the exact command;
+the portal shows it and offers "Mark active". A 365 user created without a licence is also
+`pending_manual`, because an unlicensed account has no mailbox.
+
+**Trap worth remembering**: the settings page is a JS template literal inside
+`frontends/shared/frontend.js`. A backtick in a comment *inside* it terminates the literal and
+kills the whole page script while `node --check` still passes. `auth-api/test/settings-page.test.ts`
+evals the template specifically to catch this — it caught exactly that mistake during this work.

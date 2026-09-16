@@ -493,3 +493,123 @@ export async function revokeSecureLink(db: D1Database, id: string, tenant: strin
     : await db.prepare("UPDATE mail_secure_link SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL").bind(now, id).run();
   return Boolean(result.meta?.changes);
 }
+
+// ---- mailboxes -------------------------------------------------------------------------------
+
+export type MailboxKindRow = "user" | "shared" | "routing";
+
+export interface MailboxRow {
+  id: string;
+  tenant_id: string;
+  address: string;
+  display_name: string;
+  kind: MailboxKindRow;
+  backend: string;
+  provider_id: string | null;
+  status: string;
+  manual_steps: string | null;
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+}
+
+const MAILBOX_SCHEMA = [
+  `CREATE TABLE IF NOT EXISTS mail_mailbox (
+    id TEXT PRIMARY KEY,
+    tenant_id TEXT NOT NULL,
+    address TEXT NOT NULL,
+    display_name TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    backend TEXT NOT NULL,
+    provider_id TEXT,
+    status TEXT NOT NULL,
+    manual_steps TEXT,
+    created_by TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  )`,
+  // One row per address per tenant. Enforced in the schema rather than by checking first and
+  // inserting after: two admins creating the same address concurrently would both pass a
+  // read-then-write check, and the second would silently shadow the first.
+  `CREATE UNIQUE INDEX IF NOT EXISTS mail_mailbox_address ON mail_mailbox (tenant_id, address)`,
+];
+
+let mailboxSchemaReady = false;
+
+async function ensureMailboxSchema(db: D1Database): Promise<void> {
+  if (mailboxSchemaReady) return;
+  await ensureSchema(db);
+  for (const statement of MAILBOX_SCHEMA) await db.prepare(statement).run();
+  mailboxSchemaReady = true;
+}
+
+export function resetMailboxSchemaCacheForTests(): void {
+  mailboxSchemaReady = false;
+}
+
+export async function createMailbox(
+  db: D1Database,
+  input: {
+    tenant_id: string;
+    address: string;
+    display_name: string;
+    kind: MailboxKindRow;
+    backend: string;
+    provider_id: string | null;
+    status: string;
+    manual_steps: string[];
+    created_by: string;
+  }
+): Promise<MailboxRow> {
+  await ensureMailboxSchema(db);
+  const now = new Date().toISOString();
+  const row: MailboxRow = {
+    id: `mbx-${crypto.randomUUID()}`,
+    created_at: now,
+    updated_at: now,
+    ...input,
+    address: input.address.toLowerCase(),
+    manual_steps: input.manual_steps.length ? JSON.stringify(input.manual_steps) : null,
+  };
+  await db
+    .prepare(
+      `INSERT INTO mail_mailbox (id, tenant_id, address, display_name, kind, backend, provider_id, status, manual_steps, created_by, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    )
+    .bind(row.id, row.tenant_id, row.address, row.display_name, row.kind, row.backend, row.provider_id, row.status, row.manual_steps, row.created_by, row.created_at, row.updated_at)
+    .run();
+  return row;
+}
+
+export async function listMailboxes(db: D1Database, tenant: string | null): Promise<MailboxRow[]> {
+  await ensureMailboxSchema(db);
+  const { results } = tenant
+    ? await db.prepare("SELECT * FROM mail_mailbox WHERE tenant_id = ? ORDER BY rowid DESC").bind(tenant).all<MailboxRow>()
+    : await db.prepare("SELECT * FROM mail_mailbox ORDER BY rowid DESC").all<MailboxRow>();
+  return results ?? [];
+}
+
+export async function getMailbox(db: D1Database, id: string, tenant: string | null): Promise<MailboxRow | null> {
+  await ensureMailboxSchema(db);
+  return tenant
+    ? db.prepare("SELECT * FROM mail_mailbox WHERE id = ? AND tenant_id = ?").bind(id, tenant).first<MailboxRow>()
+    : db.prepare("SELECT * FROM mail_mailbox WHERE id = ?").bind(id).first<MailboxRow>();
+}
+
+/** Used to confirm a `pending_manual` mailbox once the admin has run the PowerShell it was given. */
+export async function setMailboxStatus(db: D1Database, id: string, tenant: string | null, status: string): Promise<boolean> {
+  await ensureMailboxSchema(db);
+  const now = new Date().toISOString();
+  const result = tenant
+    ? await db.prepare("UPDATE mail_mailbox SET status = ?, updated_at = ? WHERE id = ? AND tenant_id = ?").bind(status, now, id, tenant).run()
+    : await db.prepare("UPDATE mail_mailbox SET status = ?, updated_at = ? WHERE id = ?").bind(status, now, id).run();
+  return Boolean(result.meta?.changes);
+}
+
+export async function deleteMailbox(db: D1Database, id: string, tenant: string | null): Promise<boolean> {
+  await ensureMailboxSchema(db);
+  const result = tenant
+    ? await db.prepare("DELETE FROM mail_mailbox WHERE id = ? AND tenant_id = ?").bind(id, tenant).run()
+    : await db.prepare("DELETE FROM mail_mailbox WHERE id = ?").bind(id).run();
+  return Boolean(result.meta?.changes);
+}

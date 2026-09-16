@@ -251,3 +251,79 @@ npm run dev
 The portal degrades gracefully: with no backend reachable, `app/mail.html` drops into a demo mode
 against in-memory fixtures so the whole surface stays explorable. The provider chip says
 "Demo data", and a send attempt reports that nothing was delivered rather than pretending it was.
+
+---
+
+## 9. Access: who gets Mail
+
+Mail is **off by default for every account** and is not in any app's navigation. That is deliberate
+on both counts.
+
+`mail` is a role in `services/shared/auth/permissions.ts` carrying the mail surface and nothing
+else. Roles are a list and `grantsForRoles()` unions across them, so approving someone means adding
+`mail` to the roles they already have — `["customer", "mail"]` is a customer who has also been
+approved for mail. A user holding only `["mail"]` reaches the mail surface and nothing else, which
+is the right shape for a mailbox operator who is not a product user.
+
+It is **not self-service**: `mail` is absent from `ASSIGNABLE_ROLES`, so nobody can sign up into it.
+It is only grantable by an admin through `PATCH /auth/users/:id`, from either the Users tab in
+settings or the mail administration page.
+
+### Where it appears in the UI
+
+Only in **Settings → Mail**, and only for an account that holds the surface. There is no header
+link on any app.
+
+The reason is the grant model: a static nav link like Council or SecOps is shown to everyone
+regardless of role, which is fine for surfaces most people can reach. Mail is granted per person,
+so a header link would send almost everyone to `access-denied.html`. The settings page is where an
+account's own access is already described, which makes it the honest place for it.
+
+`admin` sees an extra **Mail administration** link there; everyone else sees just **Open Mail**.
+
+## 10. Mail administration
+
+`mail.basyrix.com/mail-admin.html` — creating mailboxes and approving people. Requires `admin`,
+enforced by `/mail/admin/*` independently of what the page renders. Being approved for mail lets
+you read and send; it does not let you mint addresses on the domain.
+
+It reuses `/auth/users` for role changes rather than reimplementing user management — that code is
+already tenant-scoped and already has the self-demotion guard, and a second copy would be a second
+thing to get wrong.
+
+### What each backend can actually automate
+
+| Operation | Cloudflare | Microsoft 365 |
+|---|---|---|
+| Create a receiving address | Yes (routing rule) | Yes (user + licence) |
+| Create a **shared** mailbox | n/a | **No — Exchange PowerShell only** |
+| Grant FullAccess / SendAs | n/a | **No — Exchange PowerShell only** |
+| Delete | Yes | Yes (user), PowerShell (shared) |
+
+The two "no" rows are hard boundaries of the Graph API, not unimplemented work. A shared mailbox is
+`New-Mailbox -Shared`; mailbox permissions are `Add-MailboxPermission`. Neither is exposed by Graph
+at all. Those operations therefore return a `pending_manual` mailbox carrying the exact PowerShell
+to run, and the portal shows it inline with a "Mark active" button once it has been run. A portal
+that silently failed, or claimed success and left no mailbox, would be worse than one that hands
+over the command.
+
+Creating a 365 user **without a licence** is likewise reported as `pending_manual`, not active: an
+unlicensed account has no mailbox, and calling that "created" is the usual way a mailbox silently
+never appears.
+
+One-time passwords for new 365 accounts are shown once and never stored, same contract as the
+secure-link passcodes. Accounts are created with `forceChangePasswordNextSignIn`.
+
+### Configuration
+
+Mailbox creation needs credentials plain delivery does not. Without them, reading and sending still
+work and only creation is unavailable — the admin page says so rather than offering a dead button.
+
+- **Cloudflare**: `CF_API_TOKEN` (zone-level *Email Routing Rules* permission) and `CF_ZONE_ID`.
+  Note that permission covers `/email/routing/rules` but **not** the top-level enable endpoint —
+  the same distinction documented in `docs/cloudflare-email-setup.md`.
+- **Microsoft 365**: the four `MS_*` values, plus `User.ReadWrite.All` (create users) and
+  `Organization.Read.All` (list licence SKUs) on top of the mail permissions in §3.1 — all
+  admin-consented. Scope the app with the application access policy in §3.2.
+- `MAIL_DOMAIN` restricts which domain mailboxes may be created on. `no-reply`, `postmaster`,
+  `abuse` and `mailer-daemon` are reserved and cannot be reassigned.

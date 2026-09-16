@@ -51,4 +51,21 @@ export interface Env extends AuthEnv {
   /** Forces a provider regardless of what is configured. "cloudflare" | "graph". Mostly a testing
    * and cutover-rehearsal lever -- normal operation auto-detects. */
   MAIL_PROVIDER?: string;
+
+  // ---- Mailbox provisioning (the admin portal) ------------------------------------------------
+  // Creating mailboxes needs credentials that plain delivery does not, so these are separate from
+  // the delivery config above. Without them the portal still reads and sends; only mailbox
+  // *creation* is unavailable, and the admin UI says so rather than offering a dead button.
+
+  /** Cloudflare API token with the zone-level "Email Routing Rules" permission. Note that this
+   * permission covers /email/routing/rules but NOT the top-level enable endpoint -- see
+   * docs/cloudflare-email-setup.md, where that exact distinction cost a day. */
+  CF_API_TOKEN?: string;
+  /** Zone id for the mail domain. */
+  CF_ZONE_ID?: string;
+  /** Worker that inbound routing rules deliver into. auth-api owns the email() handler today. */
+  MAIL_INBOUND_WORKER?: string;
+  /** The only domain mailboxes may be created on. Guards against an operator pointing a routing
+   * rule at a domain this deployment does not own. */
+  MAIL_DOMAIN?: string;
 }

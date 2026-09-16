@@ -49,6 +49,10 @@ const SURFACE_ACTIONS: Record<Surface, readonly Action[]> = {
  * including `customer`, has no `mail` key at all, since inbound mail to @basyrix.com addresses is
  * platform-operator territory, not a per-tenant surface.
  *
+ * `mail` is the one role here that exists to be *combined* with another rather than held alone:
+ * it carries the mail surface and nothing else, so an admin approves someone for mail by adding it
+ * to the roles they already have. Mail is deliberately not reachable by signing up.
+ *
  * `guest` is the unauthenticated fallback identity (services/shared/auth/middleware.ts), and it is
  * deliberately limited to `atlas` and nothing else. It used to hold `read` on secops/council/
  * automation/deceng too, which -- because every backend Worker is published on its own
@@ -67,6 +71,13 @@ const MATRIX: Record<string, Partial<Record<Surface, Access>>> = {
   // absent from CROSS_TENANT_ROLES below: its reach has to stop at its own tenant. No `mail`
   // entry, deliberately: inbound @basyrix.com mail is platform-operator territory, not per-tenant.
   tenant_admin: { secops: "write", council: "write", automation: "write", deceng: "write", atlas: "write" },
+  // Granted per person by an admin through PATCH /users/:id, never by self-service signup (it is
+  // absent from ASSIGNABLE_ROLES below for exactly that reason). Roles are a list and
+  // grantsForRoles() unions across them, so ["customer", "mail"] is a customer who has also been
+  // approved for mail -- which is what per-person mail approval means without inventing a second
+  // mechanism beside the role system. A user holding only ["mail"] reaches the mail surface and
+  // nothing else, which is the right shape for a mailbox operator who is not a product user.
+  mail: { mail: "write" },
   customer: { secops: "write", council: "write", automation: "write", deceng: "write", atlas: "write" },
   demo: { secops: "read", council: "read", automation: "read", deceng: "read", atlas: "read" },
   atlas: { secops: "read", automation: "read", deceng: "read", atlas: "write" },

@@ -13,7 +13,7 @@
  * handing out plaintext. See encryption.ts.
  */
 
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import type { Env } from "./env";
 import { authenticate, requireSurfaceAccess, tenantFilter, type AuthContext } from "../../shared/auth";
 import { resolveProvider, ProviderError } from "./providers";
@@ -33,6 +33,7 @@ import { SENSITIVITY_LABELS, findLabel, labelHeaders } from "./labels";
 import { buildMimeMessage, buildPgpMessage, buildSmimeMessage, type MimeMediaPart } from "./mime";
 import { htmlToPlainText, sanitizeComposedHtml, sanitizeInboundHtml } from "./sanitize";
 import * as store from "./store";
+import { ProvisioningError, resolveProvisioner, validateAddress } from "./provisioning";
 
 /**
  * Mounted at `/mail`, matching auth-api's `/auth` convention: the frontend Worker
@@ -648,8 +649,162 @@ app.delete("/secure-links/:id", async (c) => {
  * cannot quietly produce a weak one. */
 app.post("/passcode", (c) => c.json({ passcode: generatePasscode() }));
 
+// ---------------------------------------------------------------------------------------------
+// Admin: mailbox management
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * Mailbox creation is platform-operator work, so these routes need `admin` specifically -- not
+ * merely the `mail` surface. Someone approved for mail reads and sends; they do not get to mint
+ * new addresses on the domain or delete existing ones. The surface guard in the middleware above
+ * has already run; this narrows it further.
+ */
+function requireAdmin(c: Context<{ Bindings: Env; Variables: { auth: AuthContext } }>): Response | null {
+  const auth = c.get("auth");
+  if (!auth.roles.includes("admin")) {
+    return c.json({ detail: "managing mailboxes requires a platform admin account" }, 403);
+  }
+  return null;
+}
+
+function provisionerState(env: Env) {
+  const provisioner = resolveProvisioner(env);
+  if (!provisioner) {
+    return {
+      available: false as const,
+      // Named precisely, because "provisioning unavailable" alone sends people looking in the
+      // wrong place -- delivery can be working perfectly while these are missing.
+      detail:
+        "Mailbox creation is not configured. Cloudflare needs CF_API_TOKEN and CF_ZONE_ID; Microsoft 365 needs the four MS_* values. Reading and sending are unaffected.",
+      backend: null,
+      display: null,
+      supportedKinds: [] as readonly string[],
+      fullyAutomated: false,
+      notes: [] as string[],
+    };
+  }
+  return {
+    available: true as const,
+    detail: null,
+    backend: provisioner.backend,
+    display: provisioner.display,
+    supportedKinds: provisioner.supportedKinds,
+    fullyAutomated: provisioner.fullyAutomated,
+    notes: provisioner.notes,
+  };
+}
+
+app.get("/admin/mailboxes", async (c) => {
+  const forbidden = requireAdmin(c);
+  if (forbidden) return forbidden;
+  const mailboxes = await store.listMailboxes(c.env.AUTH_DB, tenantFilter(c.get("auth")));
+  return c.json({
+    provisioner: provisionerState(c.env),
+    domain: c.env.MAIL_DOMAIN ?? "basyrix.com",
+    mailboxes: mailboxes.map((row) => ({ ...row, manual_steps: row.manual_steps ? JSON.parse(row.manual_steps) : [] })),
+  });
+});
+
+app.get("/admin/licenses", async (c) => {
+  const forbidden = requireAdmin(c);
+  if (forbidden) return forbidden;
+  const provisioner = resolveProvisioner(c.env);
+  if (!provisioner) return c.json([]);
+  return c.json(await provisioner.listLicenses());
+});
+
+app.post("/admin/mailboxes", async (c) => {
+  const forbidden = requireAdmin(c);
+  if (forbidden) return forbidden;
+  const auth = c.get("auth");
+
+  const provisioner = resolveProvisioner(c.env);
+  if (!provisioner) return c.json({ detail: provisionerState(c.env).detail }, 503);
+
+  const body = await c.req.json().catch(() => ({}));
+  const kind = String(body.kind ?? "") as store.MailboxKindRow;
+  if (!provisioner.supportedKinds.includes(kind as never)) {
+    return c.json(
+      { detail: `${provisioner.display} cannot create a ${kind || "(unspecified)"} mailbox. It supports: ${provisioner.supportedKinds.join(", ")}.` },
+      400
+    );
+  }
+
+  const address = validateAddress(String(body.address ?? ""), c.env.MAIL_DOMAIN ?? "basyrix.com");
+  const displayName = typeof body.display_name === "string" && body.display_name.trim() ? body.display_name.trim().slice(0, 200) : address;
+
+  // Checked before calling the backend purely to give a clean error. The unique index on
+  // (tenant_id, address) is what actually prevents a duplicate under concurrency.
+  const existing = await store.listMailboxes(c.env.AUTH_DB, auth.tenant_id);
+  if (existing.some((row) => row.address === address)) {
+    return c.json({ detail: `${address} already exists in this workspace` }, 409);
+  }
+
+  const result = await provisioner.create({
+    address,
+    display_name: displayName,
+    kind,
+    license_sku_id: typeof body.license_sku_id === "string" ? body.license_sku_id : null,
+  });
+
+  const mailbox = await store.createMailbox(c.env.AUTH_DB, {
+    tenant_id: auth.tenant_id,
+    address,
+    display_name: displayName,
+    kind,
+    backend: provisioner.backend,
+    provider_id: result.provider_id,
+    status: result.status,
+    manual_steps: result.manual_steps,
+    created_by: auth.subject,
+  });
+
+  // initial_password is returned here and never persisted -- same contract as the secure-link
+  // passcodes and the plaintext API key: shown once, at the only moment it is useful.
+  return c.json({
+    mailbox: { ...mailbox, manual_steps: result.manual_steps },
+    initial_password: result.initial_password ?? null,
+    notes: result.notes,
+  });
+});
+
+/** Confirms a `pending_manual` mailbox once the admin has run the PowerShell it handed them. */
+app.patch("/admin/mailboxes/:id", async (c) => {
+  const forbidden = requireAdmin(c);
+  if (forbidden) return forbidden;
+  const body = await c.req.json().catch(() => ({}));
+  const status = String(body.status ?? "");
+  if (!["active", "pending_manual", "failed"].includes(status)) return c.json({ detail: "unknown status" }, 400);
+  const updated = await store.setMailboxStatus(c.env.AUTH_DB, c.req.param("id"), tenantFilter(c.get("auth")), status);
+  return updated ? c.json({ updated: true, status }) : c.json({ detail: "no such mailbox" }, 404);
+});
+
+app.delete("/admin/mailboxes/:id", async (c) => {
+  const forbidden = requireAdmin(c);
+  if (forbidden) return forbidden;
+  const tenant = tenantFilter(c.get("auth"));
+  const mailbox = await store.getMailbox(c.env.AUTH_DB, c.req.param("id"), tenant);
+  if (!mailbox) return c.json({ detail: "no such mailbox" }, 404);
+
+  const provisioner = resolveProvisioner(c.env);
+  let notes: string[] = [];
+  let manual: string[] = [];
+  if (provisioner) {
+    const result = await provisioner.remove(mailbox.provider_id ?? "", mailbox.kind, mailbox.address);
+    notes = result.notes;
+    manual = result.manual_steps;
+  }
+
+  // The local row goes regardless of what the backend said. Leaving it behind after the address is
+  // gone upstream would show a mailbox that no longer receives anything; the manual steps are
+  // returned so the admin can finish the backend side by hand where Graph cannot.
+  await store.deleteMailbox(c.env.AUTH_DB, mailbox.id, tenant);
+  return c.json({ deleted: true, notes, manual_steps: manual });
+});
+
 app.onError((error, c) => {
   if (error instanceof ProviderError) return c.json({ detail: error.message }, error.status as 502);
+  if (error instanceof ProvisioningError) return c.json({ detail: error.message }, error.status as 502);
   if (error instanceof EncryptionError) return c.json({ detail: error.message }, error.status as 400);
   console.error("mail-api error:", error instanceof Error ? error.stack ?? error.message : error);
   return c.json({ detail: "internal error" }, 500);
