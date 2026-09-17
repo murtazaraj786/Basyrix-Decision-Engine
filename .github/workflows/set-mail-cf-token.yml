@@ -1,0 +1,83 @@
+name: Set mail-api Cloudflare token
+
+# Sets CF_API_TOKEN on the mail-api Worker, which is what lets the admin portal
+# (app/mail-admin.html) create mailboxes -- an Email Routing rule per address -- instead of
+# reporting "mailbox creation is not configured". CF_ZONE_ID, MAIL_DOMAIN and MAIL_INBOUND_WORKER
+# are not secrets and live in services/mail-api/wrangler.toml; only the token belongs here.
+#
+# Manual and re-runnable, same shape as set-jwt-secret.yml. Unlike that workflow this one does NOT
+# rotate anything: it writes a value that already exists, so running it does not invalidate
+# sessions or break any other Worker.
+#
+# ## Which token this writes, and why it matters
+#
+# Prefers a dedicated MAIL_CF_API_TOKEN and falls back to the CLOUDFLARE_API_TOKEN used for
+# deploys. The fallback works, but it is worth understanding what it grants:
+#
+# CLOUDFLARE_API_TOKEN is the deployment token. It can publish Workers, edit DNS and purge cache.
+# Writing it into a Worker's runtime secret means that Worker holds a credential far broader than
+# the one operation it needs -- so a bug or an injection in mail-api reaches the whole account,
+# not just Email Routing. mail-api is the Worker that parses untrusted inbound mail, which makes it
+# a poor choice to hand the deploy token to.
+#
+# The least-privilege fix is a second token scoped to exactly one permission:
+#
+#   Cloudflare dashboard -> My Profile -> API Tokens -> Create Token -> Custom token
+#     Permissions:     Zone / Email Routing Rules / Edit
+#     Zone Resources:  Include / Specific zone / basyrix.com
+#
+# then add it to the repository as the MAIL_CF_API_TOKEN secret and re-run this workflow. That
+# permission covers the /email/routing/rules sub-resource this Worker calls. (Note the gotcha
+# recorded in docs/cloudflare-email-setup.md: it does NOT cover the top-level /email/routing
+# enable endpoint -- which mail-api never calls, so it is not needed here.)
+
+on:
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  set-token:
+    name: Write CF_API_TOKEN to mail-api
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/mail-api
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      # Reported so a run's log makes it obvious which of the two is in force. The condition tests
+      # only whether the secret is set, never its value, so nothing sensitive is printed.
+      - name: Report which token is being written
+        run: |
+          if [ "${{ secrets.MAIL_CF_API_TOKEN != '' }}" = "true" ]; then
+            echo "Using MAIL_CF_API_TOKEN (dedicated, least-privilege)."
+          else
+            echo "::warning::MAIL_CF_API_TOKEN is not set -- falling back to CLOUDFLARE_API_TOKEN."
+            echo "::warning::That is the deploy token: it can publish Workers, edit DNS and purge cache."
+            echo "::warning::Create a token scoped to Zone > Email Routing Rules > Edit on basyrix.com,"
+            echo "::warning::add it as MAIL_CF_API_TOKEN, and re-run this workflow."
+          fi
+
+      - name: Install dependencies
+        run: npm ci --silent
+
+      - name: Set the secret
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: 4c06be3dd92e053ee2f9415862f8e6ee
+          # The value written INTO the Worker. Distinct from CLOUDFLARE_API_TOKEN above, which is
+          # what authenticates wrangler itself for this call -- they are only the same value when
+          # the fallback is in effect.
+          SECRET_VALUE: ${{ secrets.MAIL_CF_API_TOKEN || secrets.CLOUDFLARE_API_TOKEN }}
+        run: echo "$SECRET_VALUE" | npx wrangler secret put CF_API_TOKEN
+
+      - name: Done
+        run: |
+          echo "CF_API_TOKEN is set on mail-api (value not logged)."
+          echo "Mailbox creation should now be available at https://mail.basyrix.com/mail-admin"
+          echo "Verify with GET /mail/admin/mailboxes -- provisioner.available should be true."

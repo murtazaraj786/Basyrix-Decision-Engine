@@ -28,6 +28,24 @@ name = "EMAIL"
 MAIL_FROM = "no-reply@basyrix.com"
 MAIL_PORTAL_URL = "https://mail.basyrix.com"
 
+# Mailbox provisioning from the admin portal (app/mail-admin.html). Creating a mailbox on the
+# Cloudflare backend means creating an Email Routing rule, which needs the zone and a token --
+# neither of which plain delivery requires, which is why they are separate from the bindings above.
+#
+# The zone id is not a secret: it is already committed in .github/workflows/setup-email-routing.yml,
+# which creates the same routing rules by hand. Same value deliberately, so the workflow and the
+# portal cannot drift onto different zones.
+CF_ZONE_ID = "12fdd5e9a8d0fbd2871e47570ce2c705"
+
+# Only addresses on this domain may be created, so an operator cannot point a routing rule at a
+# domain this deployment does not own. no-reply, postmaster, abuse and mailer-daemon are reserved
+# in code (see RESERVED_LOCAL_PARTS in src/provisioning.ts) and cannot be reassigned.
+MAIL_DOMAIN = "basyrix.com"
+
+# The Worker that inbound routing rules deliver into. auth-api owns the email() handler and the
+# MIME parsing; mail-api only reads the tables it writes.
+MAIL_INBOUND_WORKER = "auth-api"
+
 # Microsoft 365 cutover. Setting all four of MS_TENANT_ID / MS_CLIENT_ID / MS_CLIENT_SECRET /
 # MS_MAILBOX switches this service onto Exchange Online automatically -- no code change, no flag
 # (see resolveProvider in src/providers/index.ts). Doing so unlocks S/MIME, PGP, enforced Purview

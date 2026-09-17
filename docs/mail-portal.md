@@ -319,9 +319,26 @@ secure-link passcodes. Accounts are created with `forceChangePasswordNextSignIn`
 Mailbox creation needs credentials plain delivery does not. Without them, reading and sending still
 work and only creation is unavailable — the admin page says so rather than offering a dead button.
 
-- **Cloudflare**: `CF_API_TOKEN` (zone-level *Email Routing Rules* permission) and `CF_ZONE_ID`.
-  Note that permission covers `/email/routing/rules` but **not** the top-level enable endpoint —
-  the same distinction documented in `docs/cloudflare-email-setup.md`.
+- **Cloudflare**: `CF_ZONE_ID`, `MAIL_DOMAIN` and `MAIL_INBOUND_WORKER` are committed in
+  `services/mail-api/wrangler.toml` — none is a secret, and the zone id is deliberately the same
+  value `setup-email-routing.yml` uses so the workflow and the portal cannot drift onto different
+  zones. `CF_API_TOKEN` is a secret and is written by the **Set mail-api Cloudflare token**
+  workflow (`workflow_dispatch`, re-runnable, rotates nothing).
+
+  That workflow prefers a `MAIL_CF_API_TOKEN` repository secret and falls back to the
+  `CLOUDFLARE_API_TOKEN` used for deploys, warning loudly in the run log when it does. **Prefer the
+  dedicated token.** The deploy token can publish Workers, edit DNS and purge cache, and mail-api
+  is the Worker that parses untrusted inbound mail — giving it an account-wide credential for one
+  Email Routing call is a poor trade. Create a scoped one instead:
+
+  > Cloudflare → My Profile → API Tokens → Create Token → Custom token
+  > **Permissions:** Zone / Email Routing Rules / Edit
+  > **Zone Resources:** Include / Specific zone / basyrix.com
+
+  Add it as `MAIL_CF_API_TOKEN` and re-run the workflow. That permission covers
+  `/email/routing/rules`, which is all mail-api calls; it does **not** cover the top-level
+  `/email/routing` enable endpoint, which mail-api never calls — the same distinction recorded in
+  `docs/cloudflare-email-setup.md`.
 - **Microsoft 365**: the four `MS_*` values, plus `User.ReadWrite.All` (create users) and
   `Organization.Read.All` (list licence SKUs) on top of the mail permissions in §3.1 — all
   admin-consented. Scope the app with the application access policy in §3.2.
