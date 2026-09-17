@@ -325,11 +325,14 @@ work and only creation is unavailable — the admin page says so rather than off
   zones. `CF_API_TOKEN` is a secret and is written by the **Set mail-api Cloudflare token**
   workflow (`workflow_dispatch`, re-runnable, rotates nothing).
 
-  That workflow prefers a `MAIL_CF_API_TOKEN` repository secret and falls back to the
-  `CLOUDFLARE_API_TOKEN` used for deploys, warning loudly in the run log when it does. **Prefer the
-  dedicated token.** The deploy token can publish Workers, edit DNS and purge cache, and mail-api
-  is the Worker that parses untrusted inbound mail — giving it an account-wide credential for one
-  Email Routing call is a poor trade. Create a scoped one instead:
+  That workflow writes `MAIL_CF_API_TOKEN` and **fails closed if it is missing** — it does not
+  quietly fall back. The deploy token can publish Workers, edit DNS and purge cache, and mail-api
+  is the Worker that parses untrusted inbound mail, so giving it an account-wide credential for one
+  Email Routing call is a poor trade. An earlier revision only warned and fell back, which is not a
+  control: a repository where nobody got round to adding the secret would land in exactly the state
+  the warning described. The fallback is still reachable via the `allow_deploy_token` input, so it
+  is a deliberate, recorded choice rather than the result of an unfinished setup. Create the scoped
+  token:
 
   > Cloudflare → My Profile → API Tokens → Create Token → Custom token
   > **Permissions:** Zone / Email Routing Rules / Edit

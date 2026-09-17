@@ -32,9 +32,13 @@ MAIL_PORTAL_URL = "https://mail.basyrix.com"
 # Cloudflare backend means creating an Email Routing rule, which needs the zone and a token --
 # neither of which plain delivery requires, which is why they are separate from the bindings above.
 #
-# The zone id is not a secret: it is already committed in .github/workflows/setup-email-routing.yml,
-# which creates the same routing rules by hand. Same value deliberately, so the workflow and the
-# portal cannot drift onto different zones.
+# The zone id is not a secret, and this line is the authoritative copy of it:
+# .github/workflows/setup-email-routing.yml reads CF_ZONE_ID from here at run time rather than
+# repeating the literal. That workflow creates the same Email Routing rules this Worker creates
+# through the admin portal, so two hardcoded copies could be edited apart and leave the two
+# pointing at different zones -- a drift nothing would surface until mail quietly stopped
+# arriving. Keep the format parseable (CF_ZONE_ID = "<32 hex characters>"); the workflow fails
+# loudly if it cannot read this line.
 CF_ZONE_ID = "12fdd5e9a8d0fbd2871e47570ce2c705"
 
 # Only addresses on this domain may be created, so an operator cannot point a routing rule at a
