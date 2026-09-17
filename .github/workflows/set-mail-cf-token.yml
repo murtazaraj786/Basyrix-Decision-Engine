@@ -28,7 +28,9 @@ name: Set mail-api Cloudflare token
 #     Permissions:     Zone / Email Routing Rules / Edit
 #     Zone Resources:  Include / Specific zone / basyrix.com
 #
-# then add it to the repository as the MAIL_CF_API_TOKEN secret. That permission covers the
+# then add it to the repository as the MAIL_CF_API_TOKEN secret. The run verifies the token
+# against the Cloudflare API before installing it, so a wrong or expired value fails here
+# rather than silently at runtime the first time somebody creates a mailbox. That permission covers the
 # /email/routing/rules sub-resource this Worker calls. (Note the gotcha recorded in
 # docs/cloudflare-email-setup.md: it does NOT cover the top-level /email/routing enable endpoint --
 # which mail-api never calls, so it is not needed here.)
@@ -80,6 +82,67 @@ jobs:
           echo "::error::Add it as the MAIL_CF_API_TOKEN repository secret and re-run."
           echo "::error::To knowingly use the broad deploy token instead, re-run with allow_deploy_token ticked."
           exit 1
+
+      # The gate above only proves the secret is *present*. A token that is invalid, expired, or
+      # scoped to the wrong zone would be written successfully and then fail at runtime with a 403 --
+      # the first time somebody clicked "Create mailbox", long after this workflow went green. A
+      # deploy that succeeds into a broken feature is worse than one that fails here, so ask
+      # Cloudflare whether the token actually works before installing it. Not hypothetical: the
+      # first value tried during setup was rejected by Cloudflare as "Invalid API Token".
+      - name: Verify the token with Cloudflare before installing it
+        env:
+          SECRET_VALUE: ${{ secrets.MAIL_CF_API_TOKEN || secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          ZONE=$(sed -nE 's/^CF_ZONE_ID[[:space:]]*=[[:space:]]*"([0-9a-f]{32})".*/\1/p' wrangler.toml | head -1)
+          if [ -z "$ZONE" ]; then
+            echo "::error::Could not parse CF_ZONE_ID from services/mail-api/wrangler.toml."
+            exit 1
+          fi
+
+          # Reports OK, or why Cloudflare said no. Treats a non-JSON body (proxy error, outage) as a
+          # failure rather than crashing, so this step can only ever fail closed.
+          cat > "$RUNNER_TEMP/cfstatus.py" <<'PY'
+          import json, sys
+          try:
+              d = json.loads(sys.stdin.read())
+          except Exception:
+              print("non-JSON response from the Cloudflare API")
+              sys.exit()
+          if d.get("success"):
+              print("OK")
+              sys.exit()
+          errs = d.get("errors") or []
+          print("; ".join(str(e.get("code")) + " " + str(e.get("message")) for e in errs) or "unknown error")
+          PY
+
+          # curl reads the auth header from stdin, so the token never appears in the process list.
+          # Response bodies never contain the token, so they are safe to print.
+          check() {
+            printf 'header = "Authorization: Bearer %s"\n' "$SECRET_VALUE" \
+              | curl -sS --config - --max-time 25 "$1" \
+              | python3 "$RUNNER_TEMP/cfstatus.py"
+          }
+
+          RESULT=$(check "https://api.cloudflare.com/client/v4/user/tokens/verify")
+          if [ "$RESULT" != "OK" ]; then
+            echo "::error::Cloudflare rejected this token: $RESULT"
+            echo "::error::The secret is set but its value does not work, so it was NOT installed."
+            echo "::error::Mint a new one: My Profile > API Tokens > Create Token > Custom token"
+            echo "::error::  Permissions: Zone / Email Routing Rules / Edit   Zone: basyrix.com"
+            exit 1
+          fi
+          echo "Token is valid and active."
+
+          # Validity alone is not enough -- a token scoped to the wrong zone or the wrong permission
+          # verifies fine and still cannot create a mailbox. Exercise what mail-api actually calls.
+          RESULT=$(check "https://api.cloudflare.com/client/v4/zones/$ZONE/email/routing/rules")
+          if [ "$RESULT" != "OK" ]; then
+            echo "::error::Token is valid but cannot reach Email Routing rules on zone $ZONE:"
+            echo "::error::  $RESULT"
+            echo "::error::It needs Zone / Email Routing Rules / Edit on basyrix.com. NOT installed."
+            exit 1
+          fi
+          echo "Token can reach Email Routing rules on zone $ZONE. Safe to install."
 
       - uses: actions/setup-node@v4
         with:
