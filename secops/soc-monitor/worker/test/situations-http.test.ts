@@ -233,6 +233,56 @@ describe("POST /situations/:id/council-review", () => {
     expect(again.id).toBe(review.id);
   });
 
+  /**
+   * The cache must survive the review's own side effects. Writing a review links it to the
+   * situation, and that link bumps `updated_at` a beat after the review row is written -- so a
+   * staleness check against `updated_at` made every review invalidate itself, and the deliberation
+   * (the one call here that spends model tokens) re-ran on every duplicate request. It presented as
+   * an intermittently failing assertion rather than as the cost bug it was, because whether the two
+   * writes landed in the same millisecond decided the outcome.
+   *
+   * Asserted twice over so the fix cannot regress into "the cache never invalidates": a repeat call
+   * is cached, and a genuinely newer alert still busts it.
+   */
+  it("keeps the cached review when only updated_at moves, but invalidates on a newer alert", async () => {
+    let deliberations = 0;
+    const COUNCIL_API = {
+      async fetch(): Promise<Response> {
+        deliberations += 1;
+        return Response.json(councilResponse("Likely account compromise."));
+      },
+    };
+    const e = await env(new FakeD1(), { COUNCIL_API });
+    const { situation_id } = await ingest(e, alert());
+
+    const first = (await (await app.request(`/situations/${situation_id}/council-review`, { method: "POST", headers: A, body: "{}" }, e)).json()) as Record<string, any>;
+    expect(first.cached).toBe(false);
+    expect(deliberations).toBe(1);
+
+    // Acknowledging the situation is the deterministic version of the same hazard. It is a separate
+    // request, so it moves `updated_at` strictly past the review's `created_at` -- where the review's
+    // own link write only did so when the two happened to straddle a millisecond, which is why the
+    // bug read as flaky. It leaves `last_seen` untouched, because no new alert arrived.
+    //
+    // So the cache must hold: an analyst acknowledging a situation has not changed the evidence and
+    // must not cost another deliberation.
+    const ack = await app.request(`/situations/${situation_id}/status`, { method: "POST", headers: A, body: JSON.stringify({ status: "acknowledged" }) }, e);
+    expect(ack.status).toBe(200);
+
+    const repeat = (await (await app.request(`/situations/${situation_id}/council-review`, { method: "POST", headers: A, body: "{}" }, e)).json()) as Record<string, any>;
+    expect(repeat.cached).toBe(true);
+    expect(repeat.id).toBe(first.id);
+    expect(deliberations).toBe(1);
+
+    // A new alert on the same situation is the condition the staleness check exists for: the
+    // verdict no longer describes the evidence, so it must be recomputed. Timestamped after the
+    // review so last_seen genuinely advances past it.
+    await ingest(e, alert({ event_id: "evt-late", timestamp: at(61) }));
+    const afterAlert = (await (await app.request(`/situations/${situation_id}/council-review`, { method: "POST", headers: A, body: "{}" }, e)).json()) as Record<string, any>;
+    expect(afterAlert.cached).toBe(false);
+    expect(deliberations).toBe(2);
+  });
+
   it("reports 501 when council-api is not configured", async () => {
     const e = await env(new FakeD1());
     const { situation_id } = await ingest(e, alert());

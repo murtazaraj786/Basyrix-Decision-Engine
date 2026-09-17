@@ -26,10 +26,28 @@ jobs:
     runs-on: ubuntu-latest
     env:
       CF_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      ZONE_ID: 12fdd5e9a8d0fbd2871e47570ce2c705
       LOCAL_PART: ${{ github.event.inputs.local_part }}
       WORKER_NAME: ${{ github.event.inputs.worker_name }}
     steps:
+      - uses: actions/checkout@v4
+
+      # The zone id is read from services/mail-api/wrangler.toml rather than repeated here.
+      # mail-api creates the very same routing rules through the admin portal, so two hardcoded
+      # copies could be edited apart and leave the workflow and the deployed portal pointing at
+      # different zones -- a drift nothing would detect until mail silently stopped arriving.
+      # One authoritative value, read at run time, makes that impossible rather than merely
+      # unlikely.
+      - name: Resolve the zone id from wrangler.toml
+        run: |
+          ZONE_ID=$(sed -n 's/^CF_ZONE_ID[[:space:]]*=[[:space:]]*"\([0-9a-f]\{32\}\)".*/\1/p' services/mail-api/wrangler.toml)
+          if [ -z "$ZONE_ID" ]; then
+            echo "::error::Could not read CF_ZONE_ID from services/mail-api/wrangler.toml."
+            echo "::error::Expected a line like: CF_ZONE_ID = \"<32 hex characters>\""
+            exit 1
+          fi
+          echo "Zone id ${ZONE_ID} (from services/mail-api/wrangler.toml)"
+          echo "ZONE_ID=${ZONE_ID}" >> "$GITHUB_ENV"
+
       # Enable is deliberately not called here -- it was done via the dashboard directly after the
       # API call to it kept 403ing even with a freshly-rolled token that has Email Routing Rules:
       # Edit and basyrix.com in its Zone Resources. That permission apparently doesn't cover the

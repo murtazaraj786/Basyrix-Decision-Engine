@@ -612,9 +612,18 @@ app.post("/situations/:id/council-review", async (c) => {
   const ttlHours = numericEnv(c.env.COUNCIL_REVIEW_TTL_HOURS, COUNCIL_REVIEW_TTL_HOURS_DEFAULT);
   if (body.force !== true && ttlHours > 0) {
     const cached = (await listLatestCouncilReviews(c.env.SOC_MONITOR_DB, [situation.id], tenantId, "situation"))[situation.id];
-    // A review older than the situation's last activity is stale regardless of TTL: new alerts
-    // arrived since it was written, so the verdict no longer describes what's in front of the analyst.
-    if (cached && Date.now() - Date.parse(cached.created_at) < ttlHours * 3600_000 && cached.created_at >= situation.updated_at) {
+    // A review older than the situation's last alert is stale regardless of TTL: new alerts arrived
+    // since it was written, so the verdict no longer describes what's in front of the analyst.
+    //
+    // Compared against `last_seen`, not `updated_at`. `last_seen` advances only when an alert is
+    // ingested, which is exactly the condition above. `updated_at` moves on *any* mutation --
+    // including linking this very review to the situation, which happens microseconds after the
+    // review row is written (appendToSituationField in store.ts). Against `updated_at` a review
+    // therefore invalidated itself the moment it was stored: the two timestamps differed by a
+    // millisecond often enough that the cache mostly missed, and every repeat call re-ran the
+    // deliberation. That is the one path here that spends real model tokens, so the bug was
+    // costing money on every duplicate request while looking like nothing more than a flaky test.
+    if (cached && Date.now() - Date.parse(cached.created_at) < ttlHours * 3600_000 && cached.created_at >= situation.last_seen) {
       return c.json({ ...cached, cached: true });
     }
   }
