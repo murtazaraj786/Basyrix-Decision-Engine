@@ -533,7 +533,7 @@ function EngineCards() {
           <h3>{card.title}</h3>
           <p>{card.body}</p>
           <ul>{card.bullets.map((bullet) => <li key={bullet}>{bullet}</li>)}</ul>
-          <a href="#contact">Explore {card.title} <span>↗</span></a>
+          <a href="#contact">Talk to us about {card.title} <span>→</span></a>
         </article>
       ))}
     </div>
@@ -600,7 +600,15 @@ export default function Home() {
           <summary aria-label="Open navigation">
             <span /><span /><span />
           </summary>
-          <nav aria-label="Mobile navigation">
+          <nav
+            aria-label="Mobile navigation"
+            onClick={(event) => {
+              // Anchor links don't unload the page, so close the menu or it stays over the content.
+              if ((event.target as HTMLElement).closest("a")) {
+                event.currentTarget.closest("details")?.removeAttribute("open");
+              }
+            }}
+          >
             <a href="#platform"><span>01</span> Platform</a>
             <a href="#engines"><span>02</span> Decision engines</a>
             <a href="#security"><span>03</span> Security</a>

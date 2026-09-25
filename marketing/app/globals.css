@@ -3133,13 +3133,15 @@ h1 {
   }
   .cinematic-frame {
     inset: auto;
+    min-width: 0;
     opacity: 1;
     position: relative;
     transform: none;
   }
   .cinematic-frame > span { margin-bottom: 15px; }
   .cinematic-frame h3 {
-    font-size: clamp(54px, 18vw, 74px);
+    /* 14.5vw keeps the longest word ("EVIDENCE PRESERVED.") inside the 20px gutters down to 320px. */
+    font-size: clamp(40px, 14.5vw, 74px);
     line-height: .82;
   }
   .cinematic-frame p {
@@ -3241,4 +3243,50 @@ h1 {
     scroll-behavior: auto !important;
     transition-duration: .01ms !important;
   }
+}
+
+/* 404 and error boundary pages */
+.status-page {
+  align-items: flex-start;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  margin: 0 auto;
+  max-width: 720px;
+  min-height: 100vh;
+  padding: 80px 24px;
+}
+.status-code {
+  color: var(--cyan);
+  font-family: var(--font-geist-mono), monospace;
+  font-size: 12px;
+  letter-spacing: .14em;
+  margin: 0 0 18px;
+  text-transform: uppercase;
+}
+.status-page h1 {
+  font-size: clamp(34px, 6vw, 56px);
+  letter-spacing: -.04em;
+  line-height: 1.02;
+  margin: 0;
+}
+.status-page > p:not(.status-code) {
+  color: #8b9ca7;
+  font-size: 16px;
+  line-height: 1.7;
+  margin: 22px 0 0;
+  max-width: 520px;
+}
+.status-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 36px;
+}
+.status-page button.button {
+  border: 0;
+  cursor: pointer;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 650;
 }

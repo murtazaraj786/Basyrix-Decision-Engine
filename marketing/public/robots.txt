@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://basyrix.com/sitemap.xml
