@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Delete your account · SpyShield by Basyrix</title>
+<link rel="icon" type="image/png" href="basyrix-logo.png">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{--bg:#0A0C10;--surface:#161B26;--border:#1E2D40;--cyan:#00D9FF;--red:#EF4444;--text:#E2E8F0;--dim:#94A3B8;--muted:#64748B}
+body{background:var(--bg);color:var(--text);font:15px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,sans-serif}
+main{max-width:560px;margin:0 auto;padding:32px 18px 64px}
+a{color:var(--cyan)}
+h1{font-size:28px;margin:10px 0 6px}
+p,li{color:var(--dim)}
+ul{margin:8px 0 14px 20px}
+label{display:block;font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin:14px 0 6px}
+input{width:100%;background:#0F1117;border:1px solid var(--border);color:var(--text);border-radius:10px;padding:12px 14px;font:inherit}
+button{margin-top:18px;width:100%;border:0;border-radius:10px;padding:13px;font:700 15px inherit;cursor:pointer;background:var(--red);color:#fff}
+button:disabled{opacity:.5;cursor:not-allowed}
+.msg{margin-top:14px;padding:12px 14px;border-radius:10px;display:none;font-size:14px}
+.msg.on{display:block}.err{background:#EF444414;border:1px solid #EF444444;color:#FCA5A5}.ok{background:#10B98114;border:1px solid #10B98144;color:#6EE7B7}
+</style>
+</head>
+<body><main>
+<p><a href="/">← SpyShield</a></p>
+<h1>Delete your SpyShield account</h1>
+<p>This permanently deletes:</p>
+<ul>
+<li>your account (email address and password)</li>
+<li>all your scans, results and alerts</li>
+<li>any signed-in sessions, including in the Android app</li>
+</ul>
+<p>It can't be undone. Phones enrolled by an employer are managed by your employer and are not affected. More in our <a href="/spyshield-privacy">privacy policy</a>.</p>
+
+<form id="f">
+  <label for="email">Email</label><input id="email" type="email" autocomplete="email" required>
+  <label for="password">Password</label><input id="password" type="password" autocomplete="current-password" required>
+  <button id="go" type="submit">Delete my account and data</button>
+</form>
+<div class="msg" id="msg"></div>
+
+<script>
+const msg = document.getElementById("msg");
+const show = (t, ok) => { msg.textContent = t; msg.className = `msg on ${ok ? "ok" : "err"}`; };
+async function call(path, body) {
+  const r = await fetch(path, { method: "POST", credentials: "include", headers: { "content-type": "application/json" }, body: JSON.stringify(body || {}) });
+  let j = {}; try { j = await r.json(); } catch {}
+  if (!r.ok) { const e = new Error(j.detail || `Request failed (${r.status})`); e.body = j; throw e; }
+  return j;
+}
+document.getElementById("f").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const email = document.getElementById("email").value.trim(), password = document.getElementById("password").value;
+  if (!confirm("Permanently delete your SpyShield account and all your scans?")) return;
+  const btn = document.getElementById("go"); btn.disabled = true;
+  try {
+    // Sign in first so deletion is tied to a fresh, password-proven session.
+    const login = await call("/auth/login", { email, password });
+    if (login.mfa_required) {
+      const code = prompt("Enter the 6-digit code from your authenticator app");
+      if (!code) throw new Error("Authenticator code required.");
+      await call("/auth/login/mfa", { mfa_token: login.mfa_token, code: code.trim() });
+    }
+    await call("/spyshield/account/delete");
+    await call("/auth/account/delete", { password });
+    document.getElementById("f").remove();
+    show("Your account and all your SpyShield data have been deleted.", true);
+  } catch (err) {
+    show(err.message, false);
+  } finally { btn.disabled = false; }
+});
+</script>
+</main></body>
+</html>

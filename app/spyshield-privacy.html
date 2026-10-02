@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Privacy Policy · SpyShield by Basyrix</title>
+<link rel="icon" type="image/png" href="basyrix-logo.png">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{--bg:#0A0C10;--surface:#161B26;--border:#1E2D40;--cyan:#00D9FF;--text:#E2E8F0;--dim:#94A3B8;--muted:#64748B}
+body{background:var(--bg);color:var(--text);font:15px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,sans-serif}
+main{max-width:760px;margin:0 auto;padding:32px 18px 64px}
+a{color:var(--cyan)}
+h1{font-size:30px;line-height:1.2;margin-bottom:6px}
+h2{font-size:19px;margin:30px 0 8px}
+p,li{color:var(--dim)}
+ul{margin:8px 0 0 20px}
+li{margin:4px 0}
+b{color:var(--text)}
+.meta{color:var(--muted);font-size:13px;margin-bottom:22px}
+.box{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:14px 16px;margin:14px 0}
+table{width:100%;border-collapse:collapse;margin-top:8px;font-size:14px}
+th,td{text-align:left;padding:8px;border-top:1px solid var(--border);vertical-align:top;color:var(--dim)}
+th{color:var(--text)}
+</style>
+</head>
+<body><main>
+<p><a href="/">← SpyShield</a></p>
+<h1>Privacy Policy</h1>
+<p class="meta">SpyShield by Basyrix · Last updated 2 October 2026</p>
+
+<div class="box"><p><b>The short version.</b> SpyShield checks your phone for spyware. Your phone's diagnostic files are read <b>on your device</b>; we only receive the small technical details needed to look for spyware (such as app package names and certificate fingerprints), never your messages, photos, contacts, call history or location. We don't sell data, don't show ads, and you can delete everything at any time.</p></div>
+
+<h2>Who we are</h2>
+<p>SpyShield is operated by Basyrix ("we", "us"), the data controller for the personal data described here. Contact: <a href="mailto:spyshield@basyrix.com">spyshield@basyrix.com</a>.</p>
+
+<h2>What we collect, and why</h2>
+<table>
+<tr><th>Data</th><th>Why</th></tr>
+<tr><td><b>Account</b>: email address, password (stored only as a salted PBKDF2 hash)</td><td>To give you an account, keep your scan history private to you, and let you sign in.</td></tr>
+<tr><td><b>Android app inventory</b>: the package name, installer, signing-certificate fingerprints, granted permissions and launcher visibility of installed apps; the file hash of apps not installed from an app store; which apps are accessibility services, device administrators or notification listeners</td><td>To compare against published spyware indicators and to spot apps that behave like spyware. The SpyShield app asks for your consent before reading this.</td></tr>
+<tr><td><b>Device security details</b>: model, OS version, security patch level, system property <i>names</i>, and settings such as root, USB debugging and Play Protect status</td><td>To detect exploitation and tell you if your phone is exposed to known attacks.</td></tr>
+<tr><td><b>iPhone diagnostic details</b> (when you choose to scan an iPhone): process names and paths from the shutdown log and process list, and crash-report process names, extracted <b>in your browser</b> from the sysdiagnose file</td><td>To detect spyware persistence and exploit attempts. The sysdiagnose file itself is never uploaded.</td></tr>
+<tr><td><b>Links you choose to check</b></td><td>To compare against known spyware infrastructure.</td></tr>
+<tr><td><b>Country</b> (from the network, not GPS)</td><td>Only for aggregate, anonymous statistics about where spyware is found.</td></tr>
+</table>
+<p style="margin-top:10px">We do <b>not</b> collect message content, photos, files, contacts, call logs, browsing history, precise location, or advertising identifiers. We do not store your IP address; abuse protection uses a one-way salted hash of it.</p>
+
+<h2>Legal basis (UK GDPR / EU GDPR)</h2>
+<ul>
+<li><b>Contract</b>: to provide the scanning service you signed up for.</li>
+<li><b>Consent</b>: for the Android app inventory, which the app asks for before the first scan. You can withdraw it by not scanning, or by deleting your account.</li>
+<li><b>Legitimate interests</b>: security of the service, abuse prevention, and anonymous aggregate statistics.</li>
+</ul>
+
+<h2>How long we keep it</h2>
+<ul>
+<li>Scan details (the technical details listed above) are kept for <b>180 days</b> so we can re-check old scans when researchers publish new spyware and warn you if a past scan now matches. After 180 days only the result is kept.</li>
+<li>Your account and scan results are kept until you delete them.</li>
+</ul>
+
+<h2>Who we share it with</h2>
+<p>We don't sell or rent personal data. It is processed by our infrastructure provider, Cloudflare, Inc. (hosting and database), under a data processing agreement with standard contractual clauses for international transfers. If your phone is enrolled by your employer under SpyShield for Business, your scan results are visible to your employer's security team.</p>
+
+<h2>Your rights</h2>
+<p>You can access, correct, export or delete your data, object to processing, and complain to the UK Information Commissioner's Office (<a href="https://ico.org.uk/">ico.org.uk</a>) or your local authority. <b>Delete your account and all your data at any time</b> at <a href="/spyshield-delete-account">spyshield.basyrix.com/spyshield-delete-account</a> or from the SpyShield app. For anything else, email <a href="mailto:spyshield@basyrix.com">spyshield@basyrix.com</a>.</p>
+
+<h2>Security</h2>
+<p>All traffic is encrypted (HTTPS only). Passwords are hashed, sessions are revocable, and access to your scans is restricted to you. The Android app trusts only system certificate authorities and excludes its credentials from device backups.</p>
+
+<h2>Children</h2>
+<p>SpyShield is not directed at children under 13 and we don't knowingly collect their data.</p>
+
+<h2>Changes</h2>
+<p>We'll post changes here and update the date above. Significant changes will be announced in the app.</p>
+</main></body>
+</html>

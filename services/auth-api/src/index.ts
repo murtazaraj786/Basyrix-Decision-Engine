@@ -11,6 +11,7 @@ import {
   hashApiKey,
   createTenant,
   deleteEmptyTenant,
+  deleteUserAccount,
   listTenantsWithUserCounts,
   renameTenant,
   createUser,
@@ -665,6 +666,28 @@ async function currentSessionId(c: Context<{ Bindings: Env }>): Promise<string |
   const claims = await verifySession(decodeURIComponent(match.slice("session=".length)), c.env.JWT_SIGNING_SECRET);
   return claims ? claims.sid : null;
 }
+
+// Self-service account deletion. Requires a real session *and* the password again, so a stolen
+// cookie (or an API key) can't destroy an account. Product data held by other services (e.g.
+// SpyShield scans) is deleted by those services first -- see spyshield-api POST
+// /spyshield/account/delete, which the SpyShield web and Android apps call before this.
+app.post("/account/delete", async (c) => {
+  const auth = await authenticate(c);
+  if (auth instanceof Response) return auth;
+  if (auth.kind !== "session") return c.json({ detail: "sign in to delete your account" }, 401);
+  const body = (await c.req.json().catch(() => ({}))) as { password?: unknown };
+  const user = await getUserById(c.env.AUTH_DB, auth.subject);
+  if (!user) return c.json({ detail: "account not found" }, 404);
+  if (typeof body.password !== "string" || !(await verifyPassword(body.password, user.password_hash))) {
+    return c.json({ detail: "password is incorrect" }, 403);
+  }
+  const outcome = await deleteUserAccount(c.env.AUTH_DB, user.id);
+  if (outcome === "tenant_has_members") {
+    return c.json({ detail: "you manage a workspace other people use; hand it over to another admin before deleting your account" }, 409);
+  }
+  c.header("Set-Cookie", setSessionCookie("", 0));
+  return c.json({ deleted: outcome === "deleted" });
+});
 
 app.post("/logout", async (c) => {
   const auth = await authenticate(c);

@@ -31,6 +31,7 @@ import {
   allow,
   createEnrollment,
   deleteScan,
+  deleteSubjectData,
   enrollmentByCode,
   getScan,
   listAlerts,
@@ -231,6 +232,14 @@ app.get("/spyshield/scans/:id", async (c) => {
 app.delete("/spyshield/scans/:id", async (c) => {
   const deleted = await deleteScan(c.env.SPYSHIELD_DB, c.req.param("id"), scopeFor(c.get("auth"), c.get("plan")));
   return deleted ? c.json({ deleted: true }) : c.json({ detail: "scan not found" }, 404);
+});
+
+// Deletes all of the caller's SpyShield data. The web and Android apps call this, then auth-api's
+// POST /auth/account/delete, so nothing is left behind when someone deletes their account.
+app.post("/spyshield/account/delete", async (c) => {
+  const auth = c.get("auth");
+  if (auth.kind !== "session") return c.json({ detail: "sign in to delete your data" }, 401);
+  return c.json({ deleted: await deleteSubjectData(c.env.SPYSHIELD_DB, auth.subject) });
 });
 
 app.get("/spyshield/alerts", async (c) => c.json(await listAlerts(c.env.SPYSHIELD_DB, scopeFor(c.get("auth"), c.get("plan")))));

@@ -248,6 +248,40 @@ export async function deleteEmptyTenant(db: D1Database, id: string): Promise<boo
   return (result.meta?.changes ?? 0) > 0;
 }
 
+/**
+ * Self-service account deletion (UK GDPR Art. 17; also a Google Play requirement for any app that
+ * lets people create an account). Removes the user and everything that authenticates as them:
+ * sessions, API keys they minted, password-reset tokens, MFA recovery codes. Their tenant goes too
+ * when they were its only member. settings_audit rows are kept -- they record who changed a
+ * workspace setting and when, and hold only the opaque user id, not personal data.
+ *
+ * Refuses (returns "tenant_has_members") when the user still manages a workspace other people
+ * use: deleting them would orphan that workspace's administration.
+ */
+export async function deleteUserAccount(
+  db: D1Database,
+  userId: string
+): Promise<"deleted" | "not_found" | "tenant_has_members"> {
+  await ensureSchema(db);
+  const user = await db.prepare("SELECT id, tenant_id, roles FROM users WHERE id = ?").bind(userId).first<{ id: string; tenant_id: string; roles: string }>();
+  if (!user) return "not_found";
+  const others = await db.prepare("SELECT COUNT(*) AS n FROM users WHERE tenant_id = ? AND id != ?").bind(user.tenant_id, userId).first<{ n: number }>();
+  const roles: string[] = JSON.parse(user.roles);
+  if ((others?.n ?? 0) > 0 && roles.some((r) => r === "admin" || r === "tenant_admin")) return "tenant_has_members";
+
+  for (const stmt of [
+    "DELETE FROM sessions WHERE user_id = ?",
+    "DELETE FROM api_keys WHERE created_by_user_id = ?",
+    "DELETE FROM password_reset_tokens WHERE user_id = ?",
+    "DELETE FROM mfa_recovery_codes WHERE user_id = ?",
+    "DELETE FROM users WHERE id = ?",
+  ]) {
+    await db.prepare(stmt).bind(userId).run();
+  }
+  await deleteEmptyTenant(db, user.tenant_id);
+  return "deleted";
+}
+
 export async function getTenantById(db: D1Database, id: string): Promise<Tenant | null> {
   await ensureSchema(db);
   const row = await db.prepare("SELECT * FROM tenants WHERE id = ?").bind(id).first<TenantRow>();

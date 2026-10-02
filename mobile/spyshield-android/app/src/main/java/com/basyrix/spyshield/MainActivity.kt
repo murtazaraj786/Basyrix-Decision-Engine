@@ -87,7 +87,28 @@ class MainActivity : Activity() {
         footer()
     }
 
+    /** Shown once, before the first scan reads anything (Google Play prominent disclosure). */
+    private fun showDisclosure() {
+        root.removeAllViews()
+        header("Before your first scan", "To look for spyware, SpyShield needs to check the apps installed on this phone.")
+        card(cBorder) {
+            text("What SpyShield reads", 15f, cText, bold = true, into = it)
+            text("• The name, installer and signing certificate of every installed app\n• Which permissions each app has, and whether it can read your screen, manage the device or read notifications\n• A fingerprint of apps that didn't come from an app store\n• Your Android version, security patch and security settings", 14f, cDim, into = it)
+            text("What SpyShield never reads", 15f, cText, bold = true, into = it)
+            text("Your messages, photos, files, contacts, calls, browsing or location.", 14f, cDim, into = it)
+            text("Why", 15f, cText, bold = true, into = it)
+            text("These details are sent to SpyShield and compared with published evidence of Pegasus, Predator, stalkerware and other spyware, then saved to your private scan history.", 14f, cDim, into = it)
+        }
+        primary("Agree and continue") { api.inventoryConsent = true; showHome() }
+        secondary("Read the privacy policy") { open("/spyshield-privacy") }
+        secondary("Not now") { showAuth() }
+        footer()
+    }
+
+    private fun open(path: String) = startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(BuildConfig.BASE_URL + path)))
+
     private fun showHome() {
+        if (!api.inventoryConsent) return showDisclosure()
         root.removeAllViews()
         header("Ready to scan", "SpyShield will check every app on this phone, its signing certificate and what it's allowed to do, plus your security settings. Takes under a minute.")
         val status = text(if (api.enrollment != null) "Reporting to your company's security team." else "Signed in.", 14f, cDim)
@@ -113,6 +134,8 @@ class MainActivity : Activity() {
             }
         }
         secondary("Sign out") { api.signOut(); showAuth() }
+        if (api.enrollment == null) secondary("Delete my account and data") { open("/spyshield-delete-account") }
+        secondary("Privacy policy") { open("/spyshield-privacy") }
         footer()
     }
 
@@ -171,6 +194,7 @@ class MainActivity : Activity() {
     private fun footer() {
         spacer(24)
         text("In danger? Free help: accessnow.org/help · stopstalkerware.org", 12f, Color.parseColor("#64748B"))
+        text("Privacy: spyshield.basyrix.com/privacy", 12f, Color.parseColor("#64748B"))
     }
 
     private fun spacer(h: Int) = root.addView(View(this), LinearLayout.LayoutParams(1, dp(h)))

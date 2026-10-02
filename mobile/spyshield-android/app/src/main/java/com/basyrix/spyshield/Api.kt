@@ -31,6 +31,12 @@ class Api(context: Context, private val baseUrl: String = BuildConfig.BASE_URL) 
 
     val signedIn get() = session != null || enrollment != null
 
+    /** The user agreed to the installed-apps disclosure (Google Play's prominent-disclosure rule
+     * for app-inventory data). Versioned so a material change to what we collect re-asks. */
+    var inventoryConsent: Boolean
+        get() = prefs.getBoolean("inventory_consent_v1", false)
+        set(v) = prefs.edit().putBoolean("inventory_consent_v1", v).apply()
+
     fun signOut() = prefs.edit().remove("session").remove("enrollment").apply()
 
     /** Returns null on success, or an MFA token if the account needs a second factor. */

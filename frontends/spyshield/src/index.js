@@ -10,6 +10,8 @@ const site = createFrontendWorker({
   redirects: {
     "/secops": "https://secops.basyrix.com/",
     "/council": "https://council.basyrix.com/",
+    "/privacy": "https://spyshield.basyrix.com/spyshield-privacy",
+    "/delete-account": "https://spyshield.basyrix.com/spyshield-delete-account",
   },
   apiRoutes: [
     { binding: "SPYSHIELD_API", prefixes: ["/spyshield"] },

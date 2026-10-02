@@ -210,6 +210,18 @@ export async function expireArtifacts(db: D1Database, now = Date.now()): Promise
   await db.prepare("UPDATE scans SET artifacts_json = NULL WHERE created_at < ? AND artifacts_json IS NOT NULL").bind(cutoff).run();
 }
 
+/** Everything SpyShield holds about one person: their scans, alerts and rate-limit counter.
+ * Scoped to the subject, never the tenant, so a business user deleting their account doesn't
+ * take the company's enrolled-fleet scans with them. */
+export async function deleteSubjectData(db: D1Database, subject: string): Promise<{ scans: number; alerts: number }> {
+  await ensureSchema(db);
+  const changes = (r: unknown) => Number((r as { meta?: { changes?: number } }).meta?.changes ?? 0);
+  const scans = changes(await db.prepare("DELETE FROM scans WHERE subject = ?").bind(subject).run());
+  const alerts = changes(await db.prepare("DELETE FROM alerts WHERE subject = ?").bind(subject).run());
+  await db.prepare("DELETE FROM rate_limits WHERE key = ?").bind(`scan:${subject}`).run();
+  return { scans, alerts };
+}
+
 // ---- alerts -------------------------------------------------------------------------------------
 
 export async function addAlert(db: D1Database, a: { tenant_id: string; subject: string; scan_id: string; title: string; verdict: Verdict }) {

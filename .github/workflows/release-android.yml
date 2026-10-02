@@ -7,6 +7,7 @@ name: Release Android app
 #   - The signed APK's certificate must match EXPECTED_CERT_SHA256 below or nothing is published:
 #     a different key would ship an APK that can't update existing installs, and for a security
 #     app a surprise signer is exactly what users should be warned about.
+#   - Also builds the signed App Bundle (.aab) for Google Play, attached to the GitHub release.
 #   - Published to R2 (bucket spyshield-downloads), which spyshield.basyrix.com serves at
 #     /downloads/spyshield.apk with its SHA-256 and release metadata, and attached to a GitHub
 #     release for the record.
@@ -104,7 +105,7 @@ jobs:
           SPYSHIELD_KEY_ALIAS: ${{ secrets.SPYSHIELD_KEY_ALIAS }}
           SPYSHIELD_KEY_PASSWORD: ${{ secrets.SPYSHIELD_KEY_PASSWORD }}
         run: |
-          ./gradlew --no-daemon testDebugUnitTest assembleRelease \
+          ./gradlew --no-daemon testDebugUnitTest assembleRelease bundleRelease \
             -PspyshieldVersionCode=${{ steps.ver.outputs.code }} \
             -PspyshieldVersionName=${{ steps.ver.outputs.name }}
 
@@ -127,6 +128,9 @@ jobs:
           fi
           mkdir -p dist
           cp "$apk" dist/spyshield.apk
+          # Google Play takes the App Bundle; same signing key (it becomes Play's upload key).
+          cp app/build/outputs/bundle/release/app-release.aab dist/spyshield.aab
+          (cd dist && sha256sum spyshield.aab > spyshield.aab.sha256)
           (cd dist && sha256sum spyshield.apk > spyshield.apk.sha256)
           sha="$(cut -d' ' -f1 dist/spyshield.apk.sha256)"
           cat > dist/spyshield-release.json <<JSON
@@ -156,9 +160,9 @@ jobs:
           tag="spyshield-android-v$NAME"
           notes="SpyShield for Android $NAME. SHA-256: $(cut -d' ' -f1 dist/spyshield.apk.sha256). Signing cert SHA-256: $EXPECTED_CERT_SHA256. Download: https://spyshield.basyrix.com/downloads/spyshield.apk"
           if gh release view "$tag" >/dev/null 2>&1; then
-            gh release upload "$tag" dist/spyshield.apk dist/spyshield.apk.sha256 --clobber
+            gh release upload "$tag" dist/spyshield.apk dist/spyshield.apk.sha256 dist/spyshield.aab dist/spyshield.aab.sha256 --clobber
           else
-            gh release create "$tag" dist/spyshield.apk dist/spyshield.apk.sha256 --title "SpyShield Android $NAME" --notes "$notes" --target "$GITHUB_SHA"
+            gh release create "$tag" dist/spyshield.apk dist/spyshield.apk.sha256 dist/spyshield.aab dist/spyshield.aab.sha256 --title "SpyShield Android $NAME" --notes "$notes" --target "$GITHUB_SHA"
           fi
 
       - name: Smoke-test the published download

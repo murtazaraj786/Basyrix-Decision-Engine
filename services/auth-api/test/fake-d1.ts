@@ -143,6 +143,20 @@ class FakeStatement {
       return { success: true, meta: { changes: tenant ? 1 : 0 } };
     }
 
+    // deleteUserAccount(): one statement per table, all keyed by the user id.
+    {
+      const del = sql.match(/^DELETE FROM (sessions|api_keys|password_reset_tokens|mfa_recovery_codes|users) WHERE (user_id|created_by_user_id|id) = \?$/i);
+      if (del) {
+        const [userId] = this.binds as [string];
+        const key = del[2] as "user_id" | "created_by_user_id" | "id";
+        const table = { sessions: "sessions", api_keys: "apiKeys", password_reset_tokens: "passwordResetTokens", mfa_recovery_codes: "mfaRecoveryCodes", users: "users" }[del[1].toLowerCase()] as "sessions" | "apiKeys" | "passwordResetTokens" | "mfaRecoveryCodes" | "users";
+        const rows = this.db[table] as unknown as Record<string, unknown>[];
+        const kept = rows.filter((r) => r[key] !== userId);
+        (this.db as unknown as Record<string, unknown>)[table] = kept;
+        return { success: true, meta: { changes: rows.length - kept.length } };
+      }
+    }
+
     // Mirrors deleteEmptyTenant()'s guard: the NOT EXISTS clause is the whole point of the
     // statement, so the fake has to honour it rather than deleting unconditionally.
     if (/^DELETE FROM tenants WHERE id = \? AND NOT EXISTS/i.test(sql)) {
@@ -432,6 +446,13 @@ class FakeStatement {
 
     if (/^SELECT COUNT\(\*\) AS count FROM users/i.test(sql)) {
       return { count: this.db.users.length } as unknown as T;
+    }
+    if (/^SELECT id, tenant_id, roles FROM users WHERE id = \?/i.test(sql)) {
+      const row = this.db.users.find((u) => u.id === this.binds[0]);
+      return (row ? { id: row.id, tenant_id: row.tenant_id, roles: row.roles } : null) as T | null;
+    }
+    if (/^SELECT COUNT\(\*\) AS n FROM users WHERE tenant_id = \? AND id != \?/i.test(sql)) {
+      return { n: this.db.users.filter((u) => u.tenant_id === this.binds[0] && u.id !== this.binds[1]).length } as unknown as T;
     }
     if (/^SELECT id FROM users WHERE email = \?/i.test(sql)) {
       const row = this.db.users.find((u) => u.email === this.binds[0]);

@@ -249,3 +249,20 @@ describe("retro-hunt", () => {
     expect((await post("/spyshield/feeds/refresh", "pro", {})).status).toBe(403);
   });
 });
+
+describe("account deletion", () => {
+  it("deletes only the caller's own scans, alerts and counters", async () => {
+    const { deleteSubjectData } = await import("../src/store");
+    await post("/spyshield/scans", "free", PEGASUS_SCAN);
+    await post("/spyshield/scans", "free", PEGASUS_SCAN);
+    await post("/spyshield/scans", "free2", PEGASUS_SCAN);
+    const out = await deleteSubjectData(db.asD1(), "api-key:free-key");
+    expect(out.scans).toBe(2);
+    expect(await (await req("/spyshield/scans", "free")).json()).toEqual([]);
+    expect(await (await req("/spyshield/scans", "free2")).json()).toHaveLength(1);
+  });
+
+  it("only accepts a signed-in session, never an API key", async () => {
+    expect((await post("/spyshield/account/delete", "free", {})).status).toBe(401);
+  });
+});
