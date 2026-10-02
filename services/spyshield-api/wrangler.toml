@@ -6,11 +6,11 @@ compatibility_flags = ["nodejs_compat"]
 # Detection backend for SpyShield (spyshield.basyrix.com). See README.md.
 
 # Feeds (refreshed IOC sets), scans, fleet enrollments, retro-hunt alerts, rate limits.
-# Create once with: npx wrangler d1 create spyshield  -- then paste the id below.
+# Created 2026-10-02 (WEUR).
 [[d1_databases]]
 binding = "SPYSHIELD_DB"
 database_name = "spyshield"
-database_id = "00000000-0000-0000-0000-000000000000"
+database_id = "fd3b26b2-7e74-4ee8-878d-a1243b2bd50c"
 
 # Shared identity store (services/shared/auth) -- read-only from here, same as every other API.
 [[d1_databases]]

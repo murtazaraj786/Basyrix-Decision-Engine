@@ -26,7 +26,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        app: [auto, council, secops, deceng, atlas, mail]
+        app: [auto, council, secops, deceng, atlas, mail, spyshield]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -59,6 +59,7 @@ jobs:
             deceng) files='["https://deceng.basyrix.com/","https://deceng.basyrix.com/deceng","https://deceng.basyrix.com/fabric","https://deceng.basyrix.com/fabric.html"]' ;;
             atlas) files='["https://atlas.basyrix.com/","https://atlas.basyrix.com/atlas"]' ;;
             mail) files='["https://mail.basyrix.com/","https://mail.basyrix.com/mail.html"]' ;;
+            spyshield) files='["https://spyshield.basyrix.com/","https://spyshield.basyrix.com/spyshield.html","https://spyshield.basyrix.com/spyshield-godseye.html"]' ;;
           esac
           curl --fail-with-body --silent --show-error \
             --request POST \
