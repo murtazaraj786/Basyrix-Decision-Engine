@@ -1,0 +1,128 @@
+# spyshield-api: SpyShield detection backend
+
+SpyShield is Basyrix's public mobile-spyware scanner: **is my phone infected with Pegasus,
+Predator or other mercenary / state spyware?** Consumers sign up free at
+`spyshield.basyrix.com`; businesses enrol company phones and get detections in Basyrix SecOps.
+
+```
+ iPhone ── sysdiagnose ──┐                      ┌── spyshield-api (this) ──┐
+                         ├─ parsed in browser ──┤   detect (IOC+heuristic) ├─► consumer result / history / alerts
+ Android ─ bug report ───┘   (app/spyshield-web)│   plans, retro-hunt      ├─► SecOps situation queue (enterprise)
+ Android ─ SpyShield app ───────────────────────┘   God's Eye aggregates   └─► signed webhooks (enterprise)
+                                   ▲ daily cron: 19 STIX feeds from Amnesty / Citizen Lab / Kaspersky / ECHAP …
+```
+
+| Piece | Path |
+|---|---|
+| Detection API (Cloudflare Worker + D1) | `services/spyshield-api/` |
+| Consumer web app / PWA | `app/spyshield.html`, `app/spyshield-web/`, `app/spyshield-sw.js` |
+| Frontend Worker (`spyshield.basyrix.com`) | `frontends/spyshield/` |
+| Android app (Kotlin, no third-party deps) | `mobile/spyshield-android/` |
+| Consumer accounts | `services/auth-api` `POST /auth/signup/spyshield`; `spyshield` surface in `services/shared/auth/permissions.ts` |
+
+## Detection
+
+**Known spyware.** Every indicator published in the
+[MVT indicators index](https://github.com/mvt-project/mvt-indicators) (11,480 at snapshot time):
+Pegasus (NSO), Predator (Intellexa), Hermit (RCS Lab), KingsPawn (QuaDream), DevilsTongue
+(Candiru), Helios (Wintego), Operation Triangulation, WyrmSpy/DragonEgg (APT41), NoviSpy,
+EagleMsgSpy, Cellebrite traces, ResidentBat, DarkSword, Coruna, Morpheus, Spyrtacus, BTMOB, and
+ECHAP's stalkerware/watchware list. Matched against domains (including subdomains), URLs, IPs, process
+names, file paths (including directory indicators), APK hashes, app ids, signing certificates,
+Android system properties and configuration profiles. New feeds MVT adds are picked up
+automatically (`discoverFeeds`). A snapshot is bundled (`src/ioc-snapshot.json`, `npm run snapshot`)
+so a fresh deploy detects from the first request; the cron refreshes into D1.
+
+**Unknown spyware.** Behavioural heuristics that don't depend on names (`src/detect/`):
+- iOS: processes delaying shutdown from outside the sealed OS (Kaspersky's shutdown.log method),
+  binaries running from `/private/var/db|tmp|root`, Apple-daemon look-alikes, and crash clusters
+  in the zero-click attack surface (iMessage transcoder, BlastDoor, ImageIO, …).
+- Android: sideloaded apps with the spyware capability profile (accessibility + device admin +
+  notification listener + hidden icon + SMS/mic/camera/location), system-namespace impersonation,
+  binaries staged in `/data/local/tmp`.
+- Exposure: iOS versions still open to FORCEDENTRY, Triangulation, BLASTPASS or the 2023 Predator
+  chain (Apple-advisory fixed versions only); Android patch age; root / SELinux / bootloader / Play
+  Protect / ADB.
+
+**Retro-hunt.** Minimized artifacts are kept for 180 days. When feeds update, old scans are
+re-checked and any new match raises an alert (in-app, SecOps, webhook).
+
+## Plans (`src/entitlements.ts`)
+
+Every scan runs every detector. Plans gate **detail, never the verdict**: a free user whose phone
+matches Predator is told it's compromised and gets safety steps + the free Access Now helpline;
+Pro shows which family, the evidence and full remediation.
+
+| | Free (`spyshield`) | Pro (`spyshield_pro`) | Business (`customer`/`tenant_admin`) |
+|---|---|---|---|
+| Pegasus in full, iOS persistence checks, exposure, hygiene, link checks | ✓ | ✓ | ✓ |
+| Other 18 families + unknown-spyware heuristics in full | locked (still counted) | ✓ | ✓ |
+| History | last 3 | unlimited | fleet |
+| Fleet enrollment codes, SecOps forwarding, signed webhooks, God's Eye | | | ✓ |
+
+Upgrading = an admin adds `spyshield_pro` via `PATCH /auth/users/:id` (no payment provider is
+wired yet; the Upgrade button mails `spyshield@basyrix.com`).
+
+## Privacy, by construction
+
+- The sysdiagnose / bug report is parsed **on the device**; only indicator-relevant fields are
+  sent (`src/validate.ts` drops everything else and caps every list).
+- No IP stored (rate limits key on a salted hash); location is Cloudflare country only, used only
+  in aggregate.
+- God's Eye for the platform operator is aggregate-only: no subjects, no device names. A business
+  sees device names for its own enrolled fleet.
+- Users can delete any scan. Artifacts expire after 180 days.
+
+## Honest limits
+
+- **iPhone apps can't scan iPhones.** iOS sandboxing stops any App Store app from seeing other
+  processes or system logs, which is why SpyShield (like iVerify and MVT) analyses the sysdiagnose
+  instead. An iOS app would only be a wrapper around the same flow; the PWA already installs to
+  the home screen.
+- A sysdiagnose doesn't contain network history, so Pegasus *domain* indicators can only fire on
+  iOS via the link checker; MVT on an encrypted iTunes backup sees more (planned importer).
+- The Android app can't list other apps' processes (Android 7+) or read `/data/local/tmp`; the
+  bug-report path covers those.
+- No scanner can prove a phone is clean. The UI says so.
+
+## API
+
+```
+GET  /spyshield/health                       public
+GET  /spyshield/public/status                public: feeds + indicator counts
+POST /spyshield/public/check-link            public, rate-limited: {text|url}
+GET  /spyshield/me                           plan + entitlements
+POST /spyshield/scans                        session/API key, or X-SpyShield-Enrollment: <code>
+GET  /spyshield/scans[/:id]   DELETE /spyshield/scans/:id
+GET  /spyshield/alerts        POST /spyshield/alerts/:id/read
+GET|POST /spyshield/enrollments  DELETE /spyshield/enrollments/:id        business
+GET  /spyshield/godseye?days=30[&scope=tenant]                            business / admin
+GET  /spyshield/feeds  POST /spyshield/feeds/refresh[?feed=id]  POST /spyshield/retrohunt   admin
+```
+
+Webhooks: `X-SpyShield-Signature: sha256=HMAC_SHA256(secret, X-SpyShield-Timestamp + "." + body)`.
+
+## Deploy (first time)
+
+```bash
+cd services/spyshield-api
+npx wrangler d1 create spyshield            # paste the id into wrangler.toml
+npx wrangler secret put JWT_SIGNING_SECRET  # same value as auth-api
+npx wrangler secret put SECOPS_INGEST_KEY   # same as secops-portal's TORQ_INGEST_API_KEY
+npx wrangler deploy
+cd ../../frontends/spyshield && npx wrangler deploy
+```
+
+Then deploy `auth-api` (new signup route + roles) and add `spyshield-api` / `spyshield` to the
+deploy workflows and to `set-jwt-secret.yml`.
+
+Android release builds need a signing key; publish the APK at `app/downloads/spyshield.apk`
+(linked from the Android page) or on Google Play.
+
+## Tests
+
+```bash
+npm test     # 47: detection on real indicators, routes/plans/enrollment/SecOps/webhooks/God's Eye/retro-hunt, browser parsers
+cd ../../app && npx playwright test test/spyshield.spec.ts     # consumer flow end to end
+cd ../mobile/spyshield-android && ./gradlew testDebugUnitTest assembleDebug
+```

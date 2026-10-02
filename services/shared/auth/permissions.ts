@@ -7,8 +7,8 @@
  */
 import type { AuthContext, MinimalContext } from "./middleware";
 
-/** The six product surfaces. Each backend service maps to exactly one. */
-export type Surface = "secops" | "council" | "automation" | "deceng" | "atlas" | "mail";
+/** The seven product surfaces. Each backend service maps to exactly one. */
+export type Surface = "secops" | "council" | "automation" | "deceng" | "atlas" | "mail" | "spyshield";
 
 /**
  * The coarse level a MATRIX entry stores, and what almost every route asks for. `write` implies
@@ -40,6 +40,7 @@ const SURFACE_ACTIONS: Record<Surface, readonly Action[]> = {
   deceng: ["read", "write"],
   atlas: ["read", "write"],
   mail: ["read", "write"],
+  spyshield: ["read", "write"],
 };
 
 /**
@@ -64,13 +65,13 @@ const SURFACE_ACTIONS: Record<Surface, readonly Action[]> = {
  * the public ATT&CK/D3FEND reference site and is meant to be reachable without an account.
  */
 const MATRIX: Record<string, Partial<Record<Surface, Access>>> = {
-  admin: { secops: "write", council: "write", automation: "write", deceng: "write", atlas: "write", mail: "write" },
+  admin: { secops: "write", council: "write", automation: "write", deceng: "write", atlas: "write", mail: "write", spyshield: "write" },
   // Same product access as `customer`, plus the ability to manage users *inside its own tenant*
   // (see requireUserManager in auth-api). That extra authority is not expressible here -- this
   // matrix covers product surfaces, not the identity API -- which is exactly why tenant_admin is
   // absent from CROSS_TENANT_ROLES below: its reach has to stop at its own tenant. No `mail`
   // entry, deliberately: inbound @basyrix.com mail is platform-operator territory, not per-tenant.
-  tenant_admin: { secops: "write", council: "write", automation: "write", deceng: "write", atlas: "write" },
+  tenant_admin: { secops: "write", council: "write", automation: "write", deceng: "write", atlas: "write", spyshield: "write" },
   // Granted per person by an admin through PATCH /users/:id, never by self-service signup (it is
   // absent from ASSIGNABLE_ROLES below for exactly that reason). Roles are a list and
   // grantsForRoles() unions across them, so ["customer", "mail"] is a customer who has also been
@@ -78,8 +79,17 @@ const MATRIX: Record<string, Partial<Record<Surface, Access>>> = {
   // mechanism beside the role system. A user holding only ["mail"] reaches the mail surface and
   // nothing else, which is the right shape for a mailbox operator who is not a product user.
   mail: { mail: "write" },
-  customer: { secops: "write", council: "write", automation: "write", deceng: "write", atlas: "write" },
-  demo: { secops: "read", council: "read", automation: "read", deceng: "read", atlas: "read" },
+  customer: { secops: "write", council: "write", automation: "write", deceng: "write", atlas: "write", spyshield: "write" },
+  demo: { secops: "read", council: "read", automation: "read", deceng: "read", atlas: "read", spyshield: "read" },
+  // SpyShield consumer accounts (the public mobile-spyware scanner). Both roles reach the
+  // spyshield surface and nothing else -- a consumer who signs up to scan their phone must never
+  // land in SecOps, Council or anyone's tenant data. Which detections they see (free = Pegasus,
+  // pro = every family plus unknown-exploit heuristics) is a *plan* decision made inside
+  // spyshield-api from these role names, not a surface decision, so it stays out of this matrix.
+  // `spyshield` is the only role any self-service path grants without approval (auth-api's
+  // POST /signup/spyshield); `spyshield_pro` is granted by an admin or a billing hook.
+  spyshield: { spyshield: "write" },
+  spyshield_pro: { spyshield: "write" },
   atlas: { secops: "read", automation: "read", deceng: "read", atlas: "write" },
   soc: { atlas: "write" },
   guest: { atlas: "read" },
@@ -119,7 +129,7 @@ export function canAccess(roles: string[], surface: Surface, need: Action = "rea
   return grantAllows(grantsForRoles(roles), surface, need);
 }
 
-export const ALL_SURFACES: readonly Surface[] = ["secops", "council", "automation", "deceng", "atlas", "mail"];
+export const ALL_SURFACES: readonly Surface[] = ["secops", "council", "automation", "deceng", "atlas", "mail", "spyshield"];
 
 /**
  * A single permission serialised as `"<surface>:<action>"` -- e.g. `"secops:read"`.

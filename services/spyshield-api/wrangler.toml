@@ -1,0 +1,34 @@
+name = "spyshield-api"
+main = "src/index.ts"
+compatibility_date = "2025-04-01"
+compatibility_flags = ["nodejs_compat"]
+
+# Detection backend for SpyShield (spyshield.basyrix.com). See README.md.
+
+# Feeds (refreshed IOC sets), scans, fleet enrollments, retro-hunt alerts, rate limits.
+# Create once with: npx wrangler d1 create spyshield  -- then paste the id below.
+[[d1_databases]]
+binding = "SPYSHIELD_DB"
+database_name = "spyshield"
+database_id = "00000000-0000-0000-0000-000000000000"
+
+# Shared identity store (services/shared/auth) -- read-only from here, same as every other API.
+[[d1_databases]]
+binding = "AUTH_DB"
+database_name = "auth"
+database_id = "5c1204c5-999b-4f07-946c-b0ce2015d439"
+
+# Enterprise detections are forwarded into the SecOps situation queue through secops-portal's
+# /ingest/torq/dashboard-event endpoint.
+[[services]]
+binding = "SECOPS_PORTAL"
+service = "secops-portal"
+
+# Daily: refresh every threat-intel feed, retro-hunt stored scans against new indicators, and
+# drop artifacts past the retention window.
+[triggers]
+crons = ["17 3 * * *"]
+
+# Secrets (wrangler secret put <NAME>):
+#   JWT_SIGNING_SECRET  -- must match auth-api's
+#   SECOPS_INGEST_KEY   -- must match secops-portal's TORQ_INGEST_API_KEY

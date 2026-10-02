@@ -13,6 +13,7 @@ on:
       - 'app/**'
       - 'soc-response-atlas/**'
       - 'frontends/**'
+      - 'mobile/**'
       - '.github/workflows/ci.yml'
       - '.github/workflows/deploy-frontends.yml'
   pull_request:
@@ -23,6 +24,7 @@ on:
       - 'app/**'
       - 'soc-response-atlas/**'
       - 'frontends/**'
+      - 'mobile/**'
       - '.github/workflows/ci.yml'
       - '.github/workflows/deploy-frontends.yml'
 
@@ -51,6 +53,7 @@ jobs:
           - council-api
           - automations-api
           - threatops-api
+          - spyshield-api
     defaults:
       run:
         working-directory: services/${{ matrix.service }}
@@ -116,6 +119,26 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: npm test
 
+  spyshield-android:
+    name: SpyShield Android app
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile/spyshield-android
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      # ubuntu-latest ships the Android SDK at $ANDROID_HOME; Gradle installs any missing
+      # platform/build-tools itself.
+      - run: ./gradlew --no-daemon testDebugUnitTest assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: spyshield-debug-apk
+          path: mobile/spyshield-android/app/build/outputs/apk/debug/app-debug.apk
+
   soc-response-atlas:
     name: SOC Response Atlas
     runs-on: ubuntu-latest
@@ -140,7 +163,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        app: [auto, council, secops, deceng, atlas, mail]
+        app: [auto, council, secops, deceng, atlas, mail, spyshield]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

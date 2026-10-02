@@ -128,7 +128,7 @@ function genericPasswordResetResponse(c: Context<{ Bindings: Env }>, resetToken?
 // What a *manager* may hand out, which is strictly more than self-service signup (ASSIGNABLE_ROLES)
 // and still not everything: see MANAGER_ONLY_ROLES for the two that need a manager of the right
 // tier behind them.
-const ADMIN_ASSIGNABLE_ROLES = [...ASSIGNABLE_ROLES, "mail", "tenant_admin", "admin"] as const;
+const ADMIN_ASSIGNABLE_ROLES = [...ASSIGNABLE_ROLES, "mail", "spyshield", "spyshield_pro", "tenant_admin", "admin"] as const;
 
 /** Granting these confers authority over other people's accounts, so each has a floor:
  * `admin` (platform-wide reach) may only be granted by an existing platform admin, and
@@ -344,6 +344,61 @@ app.post("/signup", async (c) => {
 
   c.header("Set-Cookie", setSessionCookie(token, SESSION_TTL_SECONDS));
   return c.json({ user: publicUser(user), tenant });
+});
+
+// SpyShield (the public mobile-spyware scanner) needs consumer accounts that work the moment
+// they're created -- someone who thinks their phone is compromised can't wait for an admin to
+// approve them. This is therefore the one signup path that skips approval, and it is safe to do
+// so only because of what it grants: the `spyshield` role, which reaches the spyshield surface and
+// nothing else (see services/shared/auth/permissions.ts). It never takes a role from the request
+// body, never bootstraps the first admin, and always creates a fresh single-user tenant so a
+// consumer's scans are isolated from every other account's.
+//
+// Limited per client IP because it mints active accounts without a human in the loop. Same
+// login_attempts table as the other limiters, in its own `spyshield-signup:` namespace.
+const SPYSHIELD_SIGNUP_MAX_PER_WINDOW = 5;
+const SPYSHIELD_SIGNUP_WINDOW_SECONDS = 60 * 60;
+
+app.post("/signup/spyshield", async (c) => {
+  const body = await c.req.json().catch(() => ({}));
+  const { email, password } = body as { email?: unknown; password?: unknown };
+  if (!isValidEmail(email)) return c.json({ detail: "a valid email is required" }, 400);
+  if (!isValidPassword(password)) return c.json({ detail: `password must be between 8 and ${MAX_PASSWORD_LENGTH} characters` }, 400);
+  if (!c.env.JWT_SIGNING_SECRET) return c.json({ detail: "server is not configured for auth (missing JWT_SIGNING_SECRET)" }, 500);
+
+  const ip = c.req.header("cf-connecting-ip") ?? "unknown";
+  const limitKey = `spyshield-signup:${ip}`;
+  const prior = await getLoginAttempt(c.env.AUTH_DB, limitKey);
+  if (prior?.locked_until && Date.parse(prior.locked_until) > Date.now()) {
+    c.header("Retry-After", String(secondsUntil(prior.locked_until)));
+    return c.json({ detail: "too many accounts created from this network, try again later" }, 429);
+  }
+  await recordFailedLoginAttempt(c.env.AUTH_DB, {
+    email: limitKey,
+    maxAttempts: SPYSHIELD_SIGNUP_MAX_PER_WINDOW,
+    lockoutSeconds: SPYSHIELD_SIGNUP_WINDOW_SECONDS,
+  });
+
+  const tenant = await createTenant(c.env.AUTH_DB, `${email} (SpyShield)`);
+  let user;
+  try {
+    user = await createUser(c.env.AUTH_DB, {
+      tenant_id: tenant.id,
+      email,
+      password_hash: await hashPassword(password),
+      roles: ["spyshield"],
+      status: "active",
+      requested_role: null,
+      approved_by: "spyshield-self-service",
+    });
+  } catch (error) {
+    // Same two-write rollback as POST /signup -- never strand an empty tenant.
+    await deleteEmptyTenant(c.env.AUTH_DB, tenant.id).catch(() => {});
+    if (error instanceof AuthStoreError) return c.json({ detail: error.message }, 409);
+    throw error;
+  }
+
+  return issueSessionResponse(c, user);
 });
 
 /** Shared by POST /login (non-MFA accounts) and POST /login/mfa (after a correct code) -- the

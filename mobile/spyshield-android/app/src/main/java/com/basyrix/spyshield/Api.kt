@@ -1,0 +1,140 @@
+package com.basyrix.spyshield
+
+import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+
+/**
+ * Talks to spyshield-api through spyshield.basyrix.com. Two ways to be authorised:
+ *
+ * - A personal account: the Basyrix session cookie from /auth/login or /auth/signup/spyshield.
+ * - A business enrollment code (X-SpyShield-Enrollment): the phone reports into its company's
+ *   SecOps console without anyone signing in on it.
+ *
+ * Both live in app-private SharedPreferences, excluded from backup and device transfer
+ * (res/xml/data_extraction_rules.xml).
+ */
+class Api(context: Context, private val baseUrl: String = BuildConfig.BASE_URL) {
+    private val prefs = context.getSharedPreferences("spyshield", Context.MODE_PRIVATE)
+
+    class ApiError(val status: Int, message: String) : Exception(message)
+
+    var session: String?
+        get() = prefs.getString("session", null)
+        set(v) = prefs.edit().putString("session", v).apply()
+
+    var enrollment: String?
+        get() = prefs.getString("enrollment", null)
+        set(v) = prefs.edit().putString("enrollment", v).apply()
+
+    val signedIn get() = session != null || enrollment != null
+
+    fun signOut() = prefs.edit().remove("session").remove("enrollment").apply()
+
+    /** Returns null on success, or an MFA token if the account needs a second factor. */
+    fun login(email: String, password: String): String? {
+        val (res, cookie) = call("POST", "/auth/login", JSONObject().put("email", email).put("password", password), auth = false)
+        if (res.optBoolean("mfa_required")) return res.getString("mfa_token")
+        session = cookie ?: throw ApiError(500, "Signed in but no session was returned")
+        return null
+    }
+
+    fun loginMfa(token: String, code: String) {
+        val (_, cookie) = call("POST", "/auth/login/mfa", JSONObject().put("mfa_token", token).put("code", code), auth = false)
+        session = cookie ?: throw ApiError(500, "Signed in but no session was returned")
+    }
+
+    fun signup(email: String, password: String) {
+        val (_, cookie) = call("POST", "/auth/signup/spyshield", JSONObject().put("email", email).put("password", password), auth = false)
+        session = cookie ?: throw ApiError(500, "Account created but no session was returned")
+    }
+
+    fun me(): JSONObject = call("GET", "/spyshield/me").first
+
+    fun submit(scan: JSONObject): JSONObject = call("POST", "/spyshield/scans", scan).first
+
+    private fun call(method: String, path: String, body: JSONObject? = null, auth: Boolean = true): Pair<JSONObject, String?> {
+        val conn = URL(baseUrl + path).openConnection() as HttpURLConnection
+        try {
+            conn.requestMethod = method
+            conn.connectTimeout = 15_000
+            conn.readTimeout = 60_000
+            conn.instanceFollowRedirects = false
+            conn.setRequestProperty("content-type", "application/json")
+            conn.setRequestProperty("user-agent", "SpyShield-Android/${BuildConfig.VERSION_NAME}")
+            if (auth) {
+                enrollment?.let { conn.setRequestProperty("x-spyshield-enrollment", it) }
+                session?.let { conn.setRequestProperty("cookie", "session=$it") }
+            }
+            if (body != null) {
+                conn.doOutput = true
+                conn.outputStream.use { it.write(body.toString().toByteArray()) }
+            }
+            val status = conn.responseCode
+            val text = (if (status >= 400) conn.errorStream else conn.inputStream)?.bufferedReader()?.readText().orEmpty()
+            val json = runCatching { if (text.trimStart().startsWith("[")) JSONObject().put("items", JSONArray(text)) else JSONObject(text) }.getOrDefault(JSONObject())
+            if (status >= 400) {
+                if (status == 401 && auth && enrollment == null) session = null
+                throw ApiError(status, json.optString("detail", "Request failed ($status)"))
+            }
+            val cookie = conn.headerFields.entries.filter { it.key.equals("set-cookie", ignoreCase = true) }
+                .flatMap { it.value }.firstNotNullOfOrNull { sessionFromSetCookie(it) }
+            return json to cookie
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    companion object {
+        fun sessionFromSetCookie(header: String): String? =
+            header.split(';').firstOrNull()?.trim()?.takeIf { it.startsWith("session=") }?.removePrefix("session=")
+                ?.let { java.net.URLDecoder.decode(it, "UTF-8") }?.takeIf { it.isNotEmpty() }
+    }
+}
+
+/** Snapshot -> the JSON shape spyshield-api's validate.ts accepts. */
+object Payload {
+    fun build(s: Collector.Snapshot): JSONObject {
+        val pkgs = JSONArray()
+        for (p in s.packages) {
+            pkgs.put(JSONObject().apply {
+                put("id", p.id)
+                p.label?.let { put("label", it.take(128)) }
+                put("installer", p.installer ?: JSONObject.NULL)
+                put("system", p.system)
+                put("enabled", p.enabled)
+                put("launcher", p.launcher)
+                put("cert_sha1", JSONArray(p.certSha1))
+                put("cert_sha256", JSONArray(p.certSha256))
+                p.apkSha256?.let { put("apk_sha256", it) }
+                put("permissions", JSONArray(p.permissions))
+            })
+        }
+        val posture = JSONObject().apply {
+            s.posture.rooted?.let { put("rooted", it) }
+            s.posture.bootloaderUnlocked?.let { put("bootloader_unlocked", it) }
+            s.posture.selinux?.let { put("selinux", it) }
+            s.posture.adbEnabled?.let { put("adb_enabled", it) }
+            s.posture.developerOptions?.let { put("developer_options", it) }
+            s.posture.playProtect?.let { put("play_protect", it) }
+        }
+        return JSONObject()
+            .put("platform", "android")
+            .put("source", "android_app")
+            .put("device", JSONObject()
+                .put("model", s.model)
+                .put("manufacturer", s.manufacturer)
+                .put("os_version", s.osVersion)
+                .put("security_patch", s.securityPatch)
+                .put("build", s.build.take(64)))
+            .put("artifacts", JSONObject()
+                .put("packages", pkgs)
+                .put("accessibility_services", JSONArray(s.accessibility))
+                .put("device_admins", JSONArray(s.admins))
+                .put("notification_listeners", JSONArray(s.listeners))
+                .put("android_properties", JSONArray(s.propertyNames.take(2000)))
+                .put("posture", posture))
+    }
+}

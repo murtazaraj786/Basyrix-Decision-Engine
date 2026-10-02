@@ -1,0 +1,21 @@
+name = "spyshield"
+main = "src/index.js"
+compatibility_date = "2025-04-01"
+
+routes = [
+  { pattern = "spyshield.basyrix.com/*", zone_name = "basyrix.com" }
+]
+
+[assets]
+directory = "../../app"
+binding = "ASSETS"
+not_found_handling = "none"
+run_worker_first = true
+
+[[services]]
+binding = "SPYSHIELD_API"
+service = "spyshield-api"
+
+[[services]]
+binding = "AUTH_API"
+service = "auth-api"

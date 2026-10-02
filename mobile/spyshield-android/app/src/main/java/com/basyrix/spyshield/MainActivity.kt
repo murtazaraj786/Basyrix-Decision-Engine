@@ -1,0 +1,239 @@
+package com.basyrix.spyshield
+
+import android.app.Activity
+import android.content.Intent
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.net.Uri
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.text.InputType
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.View
+import android.widget.Button
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.ProgressBar
+import android.widget.ScrollView
+import android.widget.TextView
+import org.json.JSONObject
+import java.util.concurrent.Executors
+
+/**
+ * Three screens, built in code to keep the app dependency-free: sign in, scan, result.
+ * All network and collection work runs off the main thread on a single worker.
+ */
+class MainActivity : Activity() {
+    private lateinit var api: Api
+    private lateinit var root: LinearLayout
+    private val worker = Executors.newSingleThreadExecutor()
+    private val main = Handler(Looper.getMainLooper())
+
+    private val cBg = Color.parseColor("#0A0C10")
+    private val cSurface = Color.parseColor("#161B26")
+    private val cBorder = Color.parseColor("#1E2D40")
+    private val cCyan = Color.parseColor("#00D9FF")
+    private val cText = Color.parseColor("#E2E8F0")
+    private val cDim = Color.parseColor("#94A3B8")
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        api = Api(this)
+        root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(28), dp(20), dp(28))
+        }
+        setContentView(ScrollView(this).apply { setBackgroundColor(cBg); addView(root) })
+        if (api.signedIn) showHome() else showAuth()
+    }
+
+    override fun onDestroy() {
+        worker.shutdownNow()
+        super.onDestroy()
+    }
+
+    // ---- screens --------------------------------------------------------------------------------
+
+    private fun showAuth(mode: String = "signup", mfaToken: String? = null) {
+        root.removeAllViews()
+        header("Is someone watching your phone?", "SpyShield checks for Pegasus, Predator and other government-grade spyware. The Pegasus check is free.")
+        val email = input("Email", InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS)
+        val pass = input("Password (8+ characters)", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
+        val code = input("Authenticator code", InputType.TYPE_CLASS_NUMBER).apply { visibility = if (mfaToken != null) View.VISIBLE else View.GONE }
+        val msg = text("", 14f, cDim)
+        primary(if (mfaToken != null) "Verify" else if (mode == "signup") "Create free account" else "Sign in") {
+            msg.text = "Please wait…"
+            background(msg, {
+                when {
+                    mfaToken != null -> { api.loginMfa(mfaToken, code.text.toString().trim()); null }
+                    mode == "signup" -> { api.signup(email.text.toString().trim(), pass.text.toString()); null }
+                    else -> api.login(email.text.toString().trim(), pass.text.toString())
+                }
+            }) { token -> if (token != null) showAuth("login", token) else showHome() }
+        }
+        secondary(if (mode == "signup") "I already have an account" else "Create a free account instead") { showAuth(if (mode == "signup") "login" else "signup") }
+        spacer(18)
+        text("Company phone?", 15f, cText, bold = true)
+        val enr = input("Enrollment code from your IT/security team", InputType.TYPE_CLASS_TEXT)
+        secondary("Use enrollment code") {
+            val c = enr.text.toString().trim()
+            if (!c.startsWith("ss_enr_")) { msg.text = "That doesn't look like a SpyShield enrollment code."; return@secondary }
+            api.enrollment = c
+            showHome()
+        }
+        footer()
+    }
+
+    private fun showHome() {
+        root.removeAllViews()
+        header("Ready to scan", "SpyShield will check every app on this phone, its signing certificate and what it's allowed to do, plus your security settings. Takes under a minute.")
+        val status = text(if (api.enrollment != null) "Reporting to your company's security team." else "Signed in.", 14f, cDim)
+        val progress = ProgressBar(this).apply { visibility = View.GONE; isIndeterminate = true }
+        root.addView(progress)
+        primary("Scan this phone") { v ->
+            v.isEnabled = false
+            progress.visibility = View.VISIBLE
+            worker.execute {
+                try {
+                    val snapshot = Collector(this).collect { p -> main.post { status.text = p } }
+                    main.post { status.text = "Checking against every known spyware family…" }
+                    val result = api.submit(Payload.build(snapshot))
+                    main.post { showResult(result) }
+                } catch (e: Api.ApiError) {
+                    main.post {
+                        progress.visibility = View.GONE; v.isEnabled = true
+                        if (e.status == 401) { api.signOut(); showAuth("login") } else status.text = e.message
+                    }
+                } catch (e: Exception) {
+                    main.post { progress.visibility = View.GONE; v.isEnabled = true; status.text = "Scan failed: ${e.message}" }
+                }
+            }
+        }
+        secondary("Sign out") { api.signOut(); showAuth() }
+        footer()
+    }
+
+    private fun showResult(r: JSONObject) {
+        root.removeAllViews()
+        val verdict = r.optString("verdict")
+        val (title, colour) = when (verdict) {
+            "compromised" -> "Spyware found on this phone" to "#EF4444"
+            "suspicious" -> "Something needs a closer look" to "#F97316"
+            "at_risk" -> "No spyware, but your phone is exposed" to "#F59E0B"
+            else -> "No spyware found" to "#10B981"
+        }
+        card(Color.parseColor(colour)) {
+            text(title, 24f, Color.parseColor(colour), bold = true, into = it)
+            text(r.optString("summary"), 15f, cDim, into = it)
+        }
+        val locked = r.optInt("locked_count")
+        if (locked > 0) {
+            card(Color.parseColor("#8B7FFF")) {
+                text("$locked finding${if (locked == 1) "" else "s"} need Pro to see in full", 16f, cText, bold = true, into = it)
+                text("Your verdict already counts them. Pro shows which spyware it is, the evidence, and how to remove it.", 14f, cDim, into = it)
+            }
+        }
+        val findings = r.optJSONArray("findings")
+        for (i in 0 until (findings?.length() ?: 0)) {
+            val f = findings!!.getJSONObject(i)
+            val sev = f.optString("severity")
+            card(Color.parseColor(when (sev) { "critical" -> "#EF4444"; "high" -> "#F97316"; "medium" -> "#F59E0B"; else -> "#64748B" })) {
+                text("${sev.uppercase()} · ${if (f.optBoolean("locked")) "🔒 " else ""}${f.optString("title")}", 15f, cText, bold = true, into = it)
+                text(f.optString("detail"), 14f, cDim, into = it)
+                val steps = f.optJSONArray("remediation")
+                for (j in 0 until (steps?.length() ?: 0)) text("• ${steps!!.getString(j)}", 14f, cText, into = it)
+            }
+        }
+        val id = r.optString("id")
+        if (id.isNotEmpty() && api.enrollment == null) {
+            primary("Open full report") { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("${BuildConfig.BASE_URL}/#result/$id"))) }
+        }
+        secondary("Scan again") { showHome() }
+        footer()
+    }
+
+    // ---- view helpers ---------------------------------------------------------------------------
+
+    private fun dp(v: Int) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), resources.displayMetrics).toInt()
+
+    private fun header(title: String, sub: String) {
+        text("SpyShield", 13f, cCyan, bold = true)
+        spacer(10)
+        text(title, 28f, cText, bold = true)
+        spacer(6)
+        text(sub, 15f, cDim)
+        spacer(18)
+    }
+
+    private fun footer() {
+        spacer(24)
+        text("In danger? Free help: accessnow.org/help · stopstalkerware.org", 12f, Color.parseColor("#64748B"))
+    }
+
+    private fun spacer(h: Int) = root.addView(View(this), LinearLayout.LayoutParams(1, dp(h)))
+
+    private fun text(s: String, size: Float, colour: Int, bold: Boolean = false, into: LinearLayout = root): TextView =
+        TextView(this).apply {
+            text = s
+            setTextColor(colour)
+            textSize = size
+            if (bold) typeface = Typeface.DEFAULT_BOLD
+            setPadding(0, dp(2), 0, dp(2))
+            into.addView(this)
+        }
+
+    private fun input(hint: String, type: Int): EditText = EditText(this).apply {
+        this.hint = hint
+        inputType = type
+        setTextColor(cText)
+        setHintTextColor(Color.parseColor("#64748B"))
+        background = rounded(cSurface, cBorder)
+        setPadding(dp(14), dp(12), dp(14), dp(12))
+        root.addView(this, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) })
+    }
+
+    private fun button(label: String, fill: Int, fg: Int, onClick: (View) -> Unit) = Button(this).apply {
+        text = label
+        isAllCaps = false
+        setTextColor(fg)
+        textSize = 16f
+        typeface = Typeface.DEFAULT_BOLD
+        background = rounded(fill, if (fill == Color.TRANSPARENT) cBorder else fill)
+        setOnClickListener(onClick)
+        root.addView(this, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(52)).apply { topMargin = dp(12) })
+    }
+
+    private fun primary(label: String, onClick: (View) -> Unit) = button(label, cCyan, Color.BLACK, onClick)
+    private fun secondary(label: String, onClick: (View) -> Unit) = button(label, Color.TRANSPARENT, cText, onClick)
+
+    private fun card(accent: Int, body: (LinearLayout) -> Unit) {
+        val c = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = rounded(cSurface, accent)
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+            gravity = Gravity.START
+        }
+        body(c)
+        root.addView(c, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(12) })
+    }
+
+    private fun rounded(fill: Int, stroke: Int) = GradientDrawable().apply {
+        setColor(fill)
+        cornerRadius = dp(12).toFloat()
+        setStroke(dp(1), stroke)
+    }
+
+    private fun <T> background(msg: TextView, work: () -> T, done: (T) -> Unit) {
+        worker.execute {
+            try {
+                val r = work()
+                main.post { done(r) }
+            } catch (e: Exception) {
+                main.post { msg.text = e.message ?: "Something went wrong" }
+            }
+        }
+    }
+}

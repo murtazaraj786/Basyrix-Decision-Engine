@@ -1,0 +1,479 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>SpyShield by Basyrix</title>
+<meta name="description" content="Free Pegasus spyware check for iPhone and Android. Detects Pegasus, Predator and other mercenary spyware using published forensic indicators.">
+<meta name="theme-color" content="#0A0C10">
+<link rel="manifest" href="spyshield-web/manifest.webmanifest">
+<link rel="icon" type="image/png" href="basyrix-logo.png">
+<link rel="apple-touch-icon" href="basyrix-logo.png">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{--bg:#0A0C10;--surface:#0F1117;--surface2:#161B26;--surface3:#1E2433;--border:#1E2D40;--cyan:#00D9FF;--violet:#8B7FFF;--green:#10B981;--amber:#F59E0B;--red:#EF4444;--text:#E2E8F0;--muted:#64748B;--dim:#94A3B8}
+html,body{min-height:100%;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,sans-serif;font-size:15px;line-height:1.5}
+a{color:var(--cyan)}
+button{font:inherit}
+.wrap{max-width:980px;margin:0 auto;padding:0 18px}
+.hdr{position:sticky;top:0;z-index:10;background:rgba(10,12,16,.86);backdrop-filter:blur(10px);border-bottom:1px solid var(--border)}
+.hdr .wrap{display:flex;align-items:center;gap:12px;height:56px;padding-right:56px}
+.brand{display:flex;align-items:center;gap:9px;font-weight:800;letter-spacing:-.01em;text-decoration:none;color:var(--text)}
+.brand img{width:22px;height:22px}.brand small{color:var(--muted);font-weight:600;font-size:11px}
+.spacer{flex:1}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;border:1px solid var(--border);font-size:12px;color:var(--dim);background:var(--surface2)}
+.pill.pro{color:var(--violet);border-color:#8B7FFF55}.pill.enterprise{color:var(--cyan);border-color:#00D9FF55}
+.btn{white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;gap:8px;border:0;border-radius:10px;padding:11px 18px;font-weight:700;cursor:pointer;background:var(--cyan);color:#000;text-decoration:none;transition:transform .12s,background .12s}
+.btn:hover{background:#33E1FF}.btn:active{transform:scale(.98)}
+.btn.ghost{background:transparent;color:var(--text);border:1px solid var(--border)}.btn.ghost:hover{border-color:var(--cyan);color:var(--cyan)}
+.btn.sm{padding:7px 12px;font-size:13px;border-radius:8px}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.view{display:none;padding:28px 0 64px}.view.on{display:block}
+.hero{text-align:center;padding:34px 0 18px}
+.radar{width:150px;height:150px;margin:0 auto 22px;position:relative}
+.radar svg{width:100%;height:100%}
+.sweep{transform-origin:75px 75px;animation:spin 3.2s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.sweep{animation:none}}
+h1{font-size:clamp(28px,6vw,44px);line-height:1.1;letter-spacing:-.02em;font-weight:850}
+h1 em{font-style:normal;color:var(--cyan)}
+.lead{color:var(--dim);max-width:620px;margin:14px auto 0;font-size:17px}
+.cta{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:24px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:34px}
+.card{background:var(--surface2);border:1px solid var(--border);border-radius:14px;padding:18px}
+.card h3{font-size:16px;margin-bottom:6px}.card p{color:var(--dim);font-size:14px}
+.tile{cursor:pointer;transition:border-color .15s,transform .15s;text-align:left;color:var(--text);width:100%}
+.tile:hover{border-color:var(--cyan);transform:translateY(-2px)}
+.tile .ico{font-size:26px;margin-bottom:8px}
+.trust{display:flex;gap:18px;justify-content:center;flex-wrap:wrap;margin-top:30px;color:var(--muted);font-size:13px}
+.trust b{color:var(--text)}
+.section-title{font-size:22px;font-weight:800;margin-bottom:6px}
+.sub{color:var(--dim);margin-bottom:18px}
+ol.steps{list-style:none;counter-reset:s;display:grid;gap:10px;margin:16px 0}
+ol.steps li{counter-increment:s;position:relative;padding:12px 14px 12px 50px;background:var(--surface2);border:1px solid var(--border);border-radius:12px;color:var(--dim)}
+ol.steps li::before{content:counter(s);position:absolute;left:14px;top:12px;width:24px;height:24px;border-radius:50%;background:#00D9FF22;color:var(--cyan);font-weight:800;font-size:13px;display:flex;align-items:center;justify-content:center}
+ol.steps b{color:var(--text)}
+.drop{display:block;border:2px dashed var(--border);border-radius:14px;padding:28px;text-align:center;cursor:pointer;background:var(--surface);transition:border-color .15s}
+.drop:hover,.drop.over{border-color:var(--cyan)}
+.drop input{display:none}
+.progress{height:8px;background:var(--surface3);border-radius:99px;overflow:hidden;margin-top:14px;display:none}
+.progress.on{display:block}.progress i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--cyan),var(--violet));transition:width .2s}
+.note{font-size:13px;color:var(--muted);margin-top:10px}
+.msg{padding:12px 14px;border-radius:10px;margin:14px 0;font-size:14px;display:none}
+.msg.on{display:block}.msg.err{background:#EF444414;border:1px solid #EF444444;color:#FCA5A5}.msg.info{background:#00D9FF10;border:1px solid #00D9FF33;color:var(--cyan)}
+textarea,input[type=text],input[type=email],input[type=password],input[type=url]{width:100%;background:var(--surface);border:1px solid var(--border);color:var(--text);border-radius:10px;padding:12px 14px;font:inherit}
+textarea{min-height:110px;resize:vertical}
+label.f{display:block;font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin:14px 0 6px}
+.verdict{display:flex;gap:20px;align-items:center;padding:22px;border-radius:16px;border:1px solid var(--border);background:var(--surface2);margin-bottom:18px}
+.verdict .shield{width:84px;height:84px;flex-shrink:0}
+.verdict h2{font-size:24px;line-height:1.2}
+.verdict p{color:var(--dim);margin-top:6px}
+.v-clean{border-color:#10B98155;background:linear-gradient(135deg,#10B98114,transparent)}
+.v-at_risk{border-color:#F59E0B55;background:linear-gradient(135deg,#F59E0B12,transparent)}
+.v-suspicious{border-color:#F59E0B88;background:linear-gradient(135deg,#F59E0B1c,transparent)}
+.v-compromised{border-color:#EF444488;background:linear-gradient(135deg,#EF44441f,transparent)}
+.finding{background:var(--surface2);border:1px solid var(--border);border-left:4px solid var(--muted);border-radius:12px;padding:14px 16px;margin-bottom:10px}
+.finding.critical{border-left-color:var(--red)}.finding.high{border-left-color:#F97316}.finding.medium{border-left-color:var(--amber)}.finding.low{border-left-color:var(--dim)}
+.finding h4{font-size:15px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.finding .meta{font-size:12px;color:var(--muted);margin-top:2px}
+.finding p{color:var(--dim);font-size:14px;margin-top:6px}
+.finding ul{margin:8px 0 0 18px;color:var(--text);font-size:14px}
+.finding details{margin-top:8px;font-size:13px;color:var(--muted)}
+.finding code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;color:var(--dim);word-break:break-all}
+.sev{font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;padding:2px 7px;border-radius:6px;background:var(--surface3);color:var(--dim)}
+.sev.critical{background:#EF444422;color:#FCA5A5}.sev.high{background:#F9731622;color:#FDBA74}.sev.medium{background:#F59E0B22;color:#FCD34D}
+.lock{background:linear-gradient(135deg,#8B7FFF14,transparent);border-color:#8B7FFF44}
+.upsell{display:flex;gap:14px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:16px;border-radius:14px;border:1px solid #8B7FFF55;background:#8B7FFF10;margin:16px 0}
+.list{display:grid;gap:8px}
+.row{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:12px 14px;background:var(--surface2);border:1px solid var(--border);border-radius:12px;cursor:pointer}
+.row:hover{border-color:var(--cyan)}
+.dot{width:10px;height:10px;border-radius:50%;flex-shrink:0}
+.d-clean{background:var(--green)}.d-at_risk{background:var(--amber)}.d-suspicious{background:#F97316}.d-compromised{background:var(--red)}
+.plans{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.plans .card ul{list-style:none;margin-top:10px;display:grid;gap:6px;font-size:14px;color:var(--dim)}
+.plans .card li::before{content:"✓ ";color:var(--green)}
+.plans .card.featured{border-color:var(--violet)}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;align-items:center;justify-content:center;z-index:50;padding:18px}
+.modal.on{display:flex}
+.modal .card{width:100%;max-width:420px}
+.tabs{display:flex;gap:6px;margin-bottom:16px;border-bottom:1px solid var(--border)}
+.tabs button{background:none;border:0;color:var(--muted);padding:8px 2px;margin-right:14px;font-weight:700;cursor:pointer;border-bottom:2px solid transparent}
+.tabs button.on{color:var(--cyan);border-bottom-color:var(--cyan)}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:14px 0}
+.kpi{background:var(--surface2);border:1px solid var(--border);border-radius:12px;padding:12px}
+.kpi b{display:block;font-size:24px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}.kpi span{font-size:12px;color:var(--muted)}
+.code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:10px;word-break:break-all;font-size:13px}
+footer{border-top:1px solid var(--border);color:var(--muted);font-size:13px;padding:22px 0 40px}
+footer .wrap{display:flex;gap:16px;flex-wrap:wrap;justify-content:space-between}
+.hidden{display:none!important}
+@media(max-width:760px){.grid3,.plans{grid-template-columns:1fr}.kpis{grid-template-columns:repeat(2,1fr)}.verdict{flex-direction:column;text-align:center}.hdr .wrap{padding-right:46px;gap:8px}.brand small{display:none}.hdr .btn.sm{padding:6px 9px;font-size:12px}}
+</style>
+</head>
+<body>
+<header class="hdr"><div class="wrap">
+  <a class="brand" href="#home"><img src="basyrix-logo.png" alt="">SpyShield <small>by Basyrix</small></a>
+  <div class="spacer"></div>
+  <span id="planPill" class="pill hidden"></span>
+  <a id="navBusiness" class="btn ghost sm hidden" href="#business">Business</a>
+  <a id="navHistory" class="btn ghost sm hidden" href="#history">My scans</a>
+  <button id="navAuth" class="btn sm" type="button">Sign in</button>
+</div></header>
+
+<main class="wrap">
+  <!-- HOME -->
+  <section id="v-home" class="view on">
+    <div class="hero">
+      <div class="radar" aria-hidden="true"><svg viewBox="0 0 150 150">
+        <defs><radialGradient id="g" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#00D9FF" stop-opacity=".25"/><stop offset="1" stop-color="#00D9FF" stop-opacity="0"/></radialGradient>
+        <linearGradient id="sw" x1="0" x2="1"><stop offset="0" stop-color="#00D9FF" stop-opacity="0"/><stop offset="1" stop-color="#00D9FF" stop-opacity=".55"/></linearGradient></defs>
+        <circle cx="75" cy="75" r="72" fill="url(#g)" stroke="#1E2D40"/><circle cx="75" cy="75" r="50" fill="none" stroke="#1E2D40"/><circle cx="75" cy="75" r="28" fill="none" stroke="#1E2D40"/>
+        <path class="sweep" d="M75 75 L75 3 A72 72 0 0 1 137 39 Z" fill="url(#sw)"/>
+        <path d="M75 42 l24 9 v18 c0 16-10 28-24 34 c-14-6-24-18-24-34 v-18 z" fill="#0A0C10" stroke="#00D9FF" stroke-width="2.5"/>
+        <path d="M65 74 l7 7 l14-15" fill="none" stroke="#00D9FF" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg></div>
+      <h1>Is someone <em>watching</em> your phone?</h1>
+      <p class="lead">SpyShield checks your iPhone or Android for Pegasus, Predator and other government-grade spyware, using the same forensic evidence the world's leading investigators publish. The Pegasus check is free.</p>
+      <div class="cta"><a class="btn" href="#scan">Check my phone for free</a><a class="btn ghost" href="#link">Check a suspicious link</a></div>
+      <div class="trust"><span><b id="tIoc">11,000+</b> spyware indicators</span><span><b id="tFeeds">19</b> spyware families</span><span>Sources: Amnesty International, Citizen Lab, Kaspersky, Google, Lookout</span></div>
+    </div>
+    <div class="grid3">
+      <div class="card"><h3>🔒 Your files stay on your phone</h3><p>Your phone's diagnostic file is read right here in your browser. We only receive the handful of details needed to check for spyware, never your messages, photos or contacts.</p></div>
+      <div class="card"><h3>🛰️ Known and unknown threats</h3><p>We match against every published Pegasus, Predator and mercenary-spyware investigation, and look for the behaviour of spyware nobody has named yet.</p></div>
+      <div class="card"><h3>🔁 Keeps watching after you scan</h3><p>When researchers expose a new campaign, we re-check your past scans automatically and alert you if anything now matches.</p></div>
+    </div>
+  </section>
+
+  <!-- PICK DEVICE -->
+  <section id="v-scan" class="view">
+    <div class="section-title">What phone do you want to check?</div>
+    <p class="sub">Takes about 15 minutes, most of it waiting for your phone to prepare its diagnostic report.</p>
+    <div class="grid3">
+      <button class="card tile" type="button" data-go="scan-ios"><div class="ico">📱</div><h3>iPhone</h3><p>Uses the diagnostic report built into iOS. Nothing to install.</p></button>
+      <button class="card tile" type="button" data-go="scan-android"><div class="ico">🤖</div><h3>Android</h3><p>Install the SpyShield app, or upload a bug report.</p></button>
+      <button class="card tile" type="button" data-go="link"><div class="ico">🔗</div><h3>A link or message</h3><p>Got a strange text with a link? Check it before you tap.</p></button>
+    </div>
+  </section>
+
+  <!-- iOS -->
+  <section id="v-scan-ios" class="view">
+    <div class="section-title">Check your iPhone</div>
+    <p class="sub">iPhones don't let apps look inside the system, so we use the diagnostic report iOS creates for Apple engineers. It's the same method forensic labs use.</p>
+    <ol class="steps">
+      <li><b>Create the report.</b> Press and hold <b>both volume buttons and the side button</b> together for about 1 second, then let go. Your phone vibrates briefly. Nothing else appears, and that's normal.</li>
+      <li><b>Wait about 10 minutes.</b> Your iPhone is quietly preparing the report.</li>
+      <li><b>Find it.</b> Open <b>Settings → Privacy &amp; Security → Analytics &amp; Improvements → Analytics Data</b>, and scroll to the file starting with <b>sysdiagnose_</b> (it's big, 200–500 MB).</li>
+      <li><b>Save it.</b> Tap it, tap the share button, choose <b>Save to Files</b>.</li>
+      <li><b>Select it below.</b> On a computer? AirDrop it to your Mac, or save it to iCloud Drive.</li>
+    </ol>
+    <label class="drop" id="iosDrop"><input type="file" id="iosFile" accept=".tar.gz,.tgz,application/gzip,application/x-gzip"><b>Choose your sysdiagnose file</b><div class="note">Read on this device. The file is never uploaded.</div></label>
+    <div class="progress" id="iosProg"><i></i></div>
+    <div class="msg" id="iosMsg"></div>
+    <label class="f" for="iosVersion">iOS version (Settings → General → About) <span style="text-transform:none;font-weight:400">optional, filled in automatically if we can</span></label>
+    <input type="text" id="iosVersion" placeholder="e.g. 17.6.1" inputmode="decimal">
+  </section>
+
+  <!-- ANDROID -->
+  <section id="v-scan-android" class="view">
+    <div class="section-title">Check your Android phone</div>
+    <div class="grid3" style="grid-template-columns:1fr 1fr">
+      <div class="card"><h3>Option 1 · The SpyShield app <span class="pill">Recommended</span></h3>
+        <p>Checks every installed app, its signing certificate and what it's allowed to do, plus your phone's security settings. Then it sends the results to your SpyShield account.</p>
+        <div class="cta" style="justify-content:flex-start"><a class="btn sm" id="apkLink" href="/downloads/spyshield.apk">Get the Android app</a></div>
+        <p class="note">Sign in to the app with this account. Results show up under My scans.</p></div>
+      <div class="card"><h3>Option 2 · Upload a bug report</h3>
+        <ol class="steps" style="margin:10px 0">
+          <li>Settings → About phone → tap <b>Build number</b> 7 times to enable Developer options.</li>
+          <li>Settings → System → Developer options → <b>Take bug report</b> → <b>Full report</b>.</li>
+          <li>When it's ready (a few minutes), tap the notification and save the <b>.zip</b>.</li>
+        </ol>
+        <label class="drop" id="andDrop"><input type="file" id="andFile" accept=".zip,application/zip"><b>Choose your bug report (.zip)</b><div class="note">Read on this device. The file is never uploaded.</div></label>
+        <div class="progress" id="andProg"><i></i></div>
+        <div class="msg" id="andMsg"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- LINK -->
+  <section id="v-link" class="view">
+    <div class="section-title">Check a link or message</div>
+    <p class="sub">Paste the whole message. Pegasus and Predator infections have started with a single tap on a link exactly like this.</p>
+    <textarea id="linkText" placeholder="e.g. Your parcel is held at customs, confirm here: https://..."></textarea>
+    <div class="cta" style="justify-content:flex-start"><button class="btn" id="linkBtn" type="button">Check it</button></div>
+    <div class="msg" id="linkMsg"></div>
+    <div id="linkResult"></div>
+  </section>
+
+  <!-- RESULT -->
+  <section id="v-result" class="view"><div id="resultBody"></div></section>
+
+  <!-- HISTORY -->
+  <section id="v-history" class="view">
+    <div class="section-title">My scans</div>
+    <div id="alertsBox"></div>
+    <div class="list" id="historyList"></div>
+    <p class="note" id="historyNote"></p>
+  </section>
+
+  <!-- PLANS -->
+  <section id="v-plans" class="view">
+    <div class="section-title">Plans</div>
+    <p class="sub">Every plan runs every check. Paid plans show you exactly what was found and keep watching for new threats.</p>
+    <div class="plans">
+      <div class="card"><h3>Free</h3><p>For anyone worried about Pegasus.</p><ul><li>Full Pegasus check</li><li>Hidden-process check (iPhone)</li><li>Outdated-software warnings</li><li>Link checker</li><li>Alerts if anything else is found</li></ul></div>
+      <div class="card featured"><h3>Pro</h3><p>For journalists, activists, executives, anyone at risk.</p><ul><li>All 19 spyware families: Predator, KingsPawn, Candiru, Triangulation…</li><li>Detection of unknown spyware</li><li>Full evidence and recovery steps</li><li>Automatic re-checks when new spyware is exposed</li><li>Unlimited history</li></ul><div class="cta" style="justify-content:flex-start"><a class="btn sm" id="upgradeBtn" href="mailto:spyshield@basyrix.com?subject=SpyShield%20Pro">Upgrade to Pro</a></div></div>
+      <div class="card"><h3>Business</h3><p>Protect your team's phones from your SecOps console.</p><ul><li>Everything in Pro</li><li>Enroll company phones</li><li>Alerts into Basyrix SecOps</li><li>Webhooks to your own systems</li><li>God's Eye fleet view</li></ul><div class="cta" style="justify-content:flex-start"><a class="btn ghost sm" href="mailto:spyshield@basyrix.com?subject=SpyShield%20Business">Talk to us</a></div></div>
+    </div>
+  </section>
+
+  <!-- BUSINESS -->
+  <section id="v-business" class="view">
+    <div class="section-title">SpyShield for Business</div>
+    <div class="tabs"><button class="on" data-btab="overview" type="button">Overview</button><button data-btab="devices" type="button">Devices</button><button data-btab="enroll" type="button">Enroll a phone</button></div>
+    <div id="b-overview">
+      <div class="kpis" id="bKpis"></div>
+      <div class="card"><h3>Latest detections</h3><div class="list" id="bRecent" style="margin-top:10px"></div></div>
+    </div>
+    <div id="b-devices" class="hidden"><div class="list" id="bDevices"></div></div>
+    <div id="b-enroll" class="hidden">
+      <p class="sub">An enrollment code lets a company phone send scans straight to your SecOps console. No personal account needed on the device.</p>
+      <label class="f" for="enrLabel">Device or person</label><input type="text" id="enrLabel" placeholder="e.g. CFO iPhone">
+      <label class="f" for="enrHook">Webhook (optional, https)</label><input type="url" id="enrHook" placeholder="https://your-siem.example.com/spyshield">
+      <label style="display:flex;gap:8px;align-items:center;margin-top:12px;color:var(--dim)"><input type="checkbox" id="enrSecops" checked> Send detections to Basyrix SecOps</label>
+      <div class="cta" style="justify-content:flex-start"><button class="btn" id="enrBtn" type="button">Create code</button></div>
+      <div class="msg" id="enrMsg"></div>
+      <div id="enrOut"></div>
+      <h3 style="margin:22px 0 10px">Active codes</h3><div class="list" id="enrList"></div>
+    </div>
+  </section>
+</main>
+
+<footer><div class="wrap"><span>SpyShield by Basyrix · Indicators from <a href="https://github.com/mvt-project/mvt-indicators">MVT</a>, Amnesty Tech, Citizen Lab, ECHAP and others.</span><span>In danger? <a href="https://www.accessnow.org/help/">Access Now Helpline</a> · <a href="https://stopstalkerware.org/">Stop Stalkerware</a></span></div></footer>
+
+<!-- AUTH -->
+<div class="modal" id="authModal" role="dialog" aria-modal="true" aria-labelledby="authTitle"><div class="card">
+  <div class="tabs"><button class="on" data-atab="signup" type="button" id="authTitle">Create free account</button><button data-atab="login" type="button">Sign in</button></div>
+  <p class="sub" id="authSub">Free forever for the Pegasus check. No card needed.</p>
+  <label class="f" for="aEmail">Email</label><input type="email" id="aEmail" autocomplete="email">
+  <label class="f" for="aPass">Password</label><input type="password" id="aPass" autocomplete="new-password" minlength="8">
+  <div id="mfaRow" class="hidden"><label class="f" for="aMfa">Authenticator code</label><input type="text" id="aMfa" inputmode="numeric" autocomplete="one-time-code"></div>
+  <div class="msg" id="authMsg"></div>
+  <div class="cta" style="justify-content:space-between"><button class="btn ghost" id="authCancel" type="button">Cancel</button><button class="btn" id="authGo" type="button">Create account</button></div>
+</div></div>
+
+<script type="module">
+import { extractSysdiagnose, extractBugreport } from "./spyshield-web/parsers.js";
+
+const $ = (id) => document.getElementById(id);
+const state = { me: null, pending: null, mode: "signup", mfaToken: null };
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+
+async function api(path, opts = {}) {
+  const res = await fetch(path, { credentials: "include", ...opts, headers: { "content-type": "application/json", ...(opts.headers || {}) } });
+  let body = null;
+  try { body = await res.json(); } catch {}
+  if (!res.ok) { const e = new Error(body?.detail || `Request failed (${res.status})`); e.status = res.status; e.body = body; throw e; }
+  return body;
+}
+function show(el, text, kind = "info") { el.textContent = text; el.className = `msg on ${kind === "err" ? "err" : "info"}`; }
+function hide(el) { el.className = "msg"; }
+
+// ---------- routing ----------
+const VIEWS = ["home", "scan", "scan-ios", "scan-android", "link", "result", "history", "plans", "business"];
+function route() {
+  const [name, arg] = (location.hash.slice(1) || "home").split("/");
+  const view = VIEWS.includes(name) ? name : "home";
+  document.querySelectorAll(".view").forEach((v) => v.classList.toggle("on", v.id === `v-${view}`));
+  window.scrollTo(0, 0);
+  if (view === "history") loadHistory();
+  if (view === "result" && arg) loadResult(arg);
+  if (view === "business") loadBusiness();
+}
+addEventListener("hashchange", route);
+document.querySelectorAll("[data-go]").forEach((b) => b.addEventListener("click", () => (location.hash = b.dataset.go)));
+
+// ---------- session ----------
+async function refreshMe() {
+  try { state.me = await api("/spyshield/me"); } catch { state.me = null; }
+  const signedIn = Boolean(state.me);
+  $("navAuth").textContent = signedIn ? "Sign out" : "Sign in";
+  $("navHistory").classList.toggle("hidden", !signedIn);
+  $("navBusiness").classList.toggle("hidden", state.me?.plan !== "enterprise");
+  const pill = $("planPill");
+  pill.classList.toggle("hidden", !signedIn);
+  if (signedIn) { pill.className = `pill ${state.me.plan}`; pill.textContent = { free: "Free", pro: "Pro", enterprise: "Business" }[state.me.plan]; }
+}
+$("navAuth").addEventListener("click", async () => {
+  if (state.me) { await fetch("/auth/logout", { method: "POST", credentials: "include" }).catch(() => {}); await refreshMe(); location.hash = "home"; return; }
+  openAuth("login");
+});
+function openAuth(mode, pending = null) {
+  state.mode = mode; state.pending = pending; state.mfaToken = null;
+  document.querySelectorAll("[data-atab]").forEach((b) => b.classList.toggle("on", b.dataset.atab === mode));
+  $("authGo").textContent = mode === "signup" ? "Create account" : "Sign in";
+  $("authSub").textContent = mode === "signup" ? "Free forever for the Pegasus check. No card needed." : "Welcome back.";
+  $("aPass").autocomplete = mode === "signup" ? "new-password" : "current-password";
+  $("mfaRow").classList.add("hidden"); hide($("authMsg"));
+  $("authModal").classList.add("on"); $("aEmail").focus();
+}
+document.querySelectorAll("[data-atab]").forEach((b) => b.addEventListener("click", () => openAuth(b.dataset.atab, state.pending)));
+$("authCancel").addEventListener("click", () => $("authModal").classList.remove("on"));
+$("authGo").addEventListener("click", async () => {
+  const email = $("aEmail").value.trim(), password = $("aPass").value;
+  $("authGo").disabled = true;
+  try {
+    if (state.mfaToken) await api("/auth/login/mfa", { method: "POST", body: JSON.stringify({ mfa_token: state.mfaToken, code: $("aMfa").value.trim() }) });
+    else if (state.mode === "signup") await api("/auth/signup/spyshield", { method: "POST", body: JSON.stringify({ email, password }) });
+    else {
+      const r = await api("/auth/login", { method: "POST", body: JSON.stringify({ email, password }) });
+      if (r?.mfa_required) { state.mfaToken = r.mfa_token; $("mfaRow").classList.remove("hidden"); show($("authMsg"), "Enter the code from your authenticator app."); return; }
+    }
+    $("authModal").classList.remove("on");
+    await refreshMe();
+    if (!state.me) { location.hash = "home"; alert("Signed in, but this account doesn't include SpyShield."); return; }
+    const p = state.pending; state.pending = null;
+    if (p) submitScan(p.submission, p.statusEl);
+  } catch (e) { show($("authMsg"), e.message, "err"); }
+  finally { $("authGo").disabled = false; }
+});
+
+// ---------- scanning ----------
+function wireDrop(dropId, inputId, progId, msgId, extract) {
+  const drop = $(dropId), input = $(inputId), prog = $(progId), msg = $(msgId);
+  const run = async (file) => {
+    if (!file) return;
+    hide(msg); prog.classList.add("on"); prog.firstElementChild.style.width = "2%";
+    try {
+      const sub = await extract(file, (done, total) => { prog.firstElementChild.style.width = `${Math.min(99, Math.round((done / (total || file.size * 1.4)) * 100))}%`; });
+      prog.firstElementChild.style.width = "100%";
+      if (sub.platform === "ios") {
+        if (sub.device.os_version) $("iosVersion").value = sub.device.os_version;
+        else if ($("iosVersion").value.trim()) sub.device.os_version = $("iosVersion").value.trim();
+      }
+      const n = Object.values(sub.artifacts).reduce((s, v) => s + (Array.isArray(v) ? v.length : 0), 0);
+      show(msg, `Read ${n.toLocaleString()} details from your phone. Checking against every known spyware family…`);
+      submitScan(sub, msg);
+    } catch (e) {
+      show(msg, e?.message?.includes("gzip") || e?.message?.includes("incorrect header") ? "That doesn't look like a sysdiagnose file. It should be a .tar.gz starting with sysdiagnose_." : e.message, "err");
+    } finally { setTimeout(() => prog.classList.remove("on"), 600); }
+  };
+  input.addEventListener("change", () => run(input.files[0]));
+  drop.addEventListener("dragover", (e) => { e.preventDefault(); drop.classList.add("over"); });
+  drop.addEventListener("dragleave", () => drop.classList.remove("over"));
+  drop.addEventListener("drop", (e) => { e.preventDefault(); drop.classList.remove("over"); run(e.dataTransfer.files[0]); });
+}
+wireDrop("iosDrop", "iosFile", "iosProg", "iosMsg", extractSysdiagnose);
+wireDrop("andDrop", "andFile", "andProg", "andMsg", extractBugreport);
+
+async function submitScan(submission, statusEl) {
+  if (!state.me) { show(statusEl, "Create a free account to see your result. It keeps your scan history private to you."); openAuth("signup", { submission, statusEl }); return; }
+  try {
+    const result = await api("/spyshield/scans", { method: "POST", body: JSON.stringify(submission) });
+    sessionStorage.setItem(`ss:${result.id}`, JSON.stringify(result));
+    location.hash = `result/${result.id}`;
+  } catch (e) { show(statusEl, e.message, "err"); }
+}
+
+// ---------- results ----------
+const VERDICT = {
+  clean: { title: "No spyware found", color: "#10B981", icon: "M65 74 l7 7 l14-15" },
+  at_risk: { title: "No spyware, but your phone is exposed", color: "#F59E0B", icon: "M75 60 v18 M75 86 v1" },
+  suspicious: { title: "Something needs a closer look", color: "#F97316", icon: "M75 60 v18 M75 86 v1" },
+  compromised: { title: "Spyware found on this phone", color: "#EF4444", icon: "M66 64 l18 18 M84 64 l-18 18" },
+};
+function shieldSvg(v) {
+  const c = VERDICT[v].color;
+  return `<svg class="shield" viewBox="45 38 60 70" aria-hidden="true"><path d="M75 42 l24 9 v18 c0 16-10 28-24 34 c-14-6-24-18-24-34 v-18 z" fill="${c}22" stroke="${c}" stroke-width="2.5"/><path d="${VERDICT[v].icon}" fill="none" stroke="${c}" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+}
+function renderFindings(findings) {
+  return findings.map((f) => `
+    <div class="finding ${esc(f.severity)} ${f.locked ? "lock" : ""}">
+      <h4><span class="sev ${esc(f.severity)}">${esc(f.severity)}</span>${f.locked ? "🔒 " : ""}${esc(f.title)}</h4>
+      <div class="meta">${[f.operator && `Operator: ${esc(f.operator)}`, f.kind === "ioc" ? "Matched published evidence" : f.kind === "heuristic" ? "Behaviour-based detection" : f.kind === "exposure" ? "Exposure" : f.kind === "hygiene" ? "Security setting" : "", f.confidence && `${esc(f.confidence)} confidence`].filter(Boolean).join(" · ")}</div>
+      <p>${esc(f.detail)}</p>
+      ${f.remediation?.length ? `<ul>${f.remediation.map((r) => `<li>${linkify(esc(r))}</li>`).join("")}</ul>` : ""}
+      ${f.evidence?.length ? `<details><summary>Evidence (${f.evidence.length})</summary>${f.evidence.map((e) => `<div><code>${esc(e.type)}: ${esc(e.value)}</code></div>`).join("")}${(f.references || []).map((r) => `<div><a href="${esc(r)}" target="_blank" rel="noopener">${esc(r)}</a></div>`).join("")}</details>` : ""}
+    </div>`).join("");
+}
+const linkify = (s) => s.replace(/(https:\/\/[^\s)]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>');
+const LINK_TITLES = { clean: "No known spyware behind this link", at_risk: "Be careful with this link", suspicious: "This link has warning signs", compromised: "Spyware link. Do not open it" };
+function renderResult(r) {
+  const v = r.verdict;
+  const title = r.platform === "link" ? LINK_TITLES[v] : VERDICT[v].title;
+  return `
+    <div class="verdict v-${v}">${shieldSvg(v)}<div><h2>${title}</h2><p>${esc(r.summary)}</p>
+      <p class="note">${esc(r.device?.label || r.device?.model || (r.platform === "ios" ? "iPhone" : "Android"))}${r.device?.os_version ? ` · ${r.platform === "ios" ? "iOS" : "Android"} ${esc(r.device.os_version)}` : ""} · checked against ${Number(r.indicators_checked || 0).toLocaleString()} indicators${r.created_at ? ` · ${new Date(r.created_at).toLocaleString()}` : ""}</p></div></div>
+    ${r.locked_count ? `<div class="upsell"><div><b>${r.locked_count} finding${r.locked_count === 1 ? "" : "s"} need${r.locked_count === 1 ? "s" : ""} Pro to see in full.</b><div class="note">Your verdict above already counts them. Pro shows which spyware it is, the evidence, and how to remove it.</div></div><a class="btn sm" href="#plans">See Pro</a></div>` : ""}
+    ${r.findings?.length ? renderFindings(r.findings) : `<div class="card"><h3>What this means</h3><p>No sign of any of the spyware families we track, and nothing that behaves like spyware, in what this scan could see. No scan can prove a phone is 100% clean, so keep your phone updated and restart it regularly.</p></div>`}
+    <div class="cta" style="justify-content:flex-start"><a class="btn ghost" href="#scan">Scan another phone</a>${state.me ? '<a class="btn ghost" href="#history">My scans</a>' : ""}</div>`;
+}
+async function loadResult(id) {
+  const body = $("resultBody");
+  const cached = sessionStorage.getItem(`ss:${id}`);
+  if (cached) { body.innerHTML = renderResult(JSON.parse(cached)); return; }
+  body.innerHTML = '<p class="sub">Loading…</p>';
+  try { body.innerHTML = renderResult(await api(`/spyshield/scans/${encodeURIComponent(id)}`)); }
+  catch (e) { body.innerHTML = `<div class="msg on err">${esc(e.message)}</div>`; }
+}
+
+// ---------- link check ----------
+$("linkBtn").addEventListener("click", async () => {
+  hide($("linkMsg")); $("linkResult").innerHTML = "";
+  try {
+    const r = await api("/spyshield/public/check-link", { method: "POST", body: JSON.stringify({ text: $("linkText").value }) });
+    $("linkResult").innerHTML = renderResult({ ...r, platform: "link", device: { label: r.urls.join(", ") } });
+  } catch (e) { show($("linkMsg"), e.message, "err"); }
+});
+
+// ---------- history ----------
+async function loadHistory() {
+  if (!state.me) { openAuth("login"); return; }
+  const list = $("historyList");
+  list.innerHTML = '<p class="sub">Loading…</p>';
+  try {
+    const [scans, alerts] = await Promise.all([api("/spyshield/scans"), api("/spyshield/alerts")]);
+    const unread = alerts.filter((a) => !a.read_at);
+    $("alertsBox").innerHTML = unread.map((a) => `<div class="upsell" style="border-color:#EF444466;background:#EF444410"><div><b>⚠️ ${esc(a.title)}</b><div class="note">${new Date(a.created_at).toLocaleString()}</div></div><a class="btn sm" href="#result/${esc(a.scan_id)}" data-alert="${esc(a.id)}">View</a></div>`).join("");
+    $("alertsBox").querySelectorAll("[data-alert]").forEach((b) => b.addEventListener("click", () => api(`/spyshield/alerts/${b.dataset.alert}/read`, { method: "POST" }).catch(() => {})));
+    list.innerHTML = scans.length ? scans.map((s) => `<div class="row" data-id="${esc(s.id)}"><span style="display:flex;gap:10px;align-items:center"><span class="dot d-${esc(s.verdict)}"></span><span><b>${esc(VERDICT[s.verdict].title)}</b><div class="note" style="margin:0">${esc(s.device?.label || s.device?.model || s.platform)} · ${new Date(s.created_at).toLocaleString()}${s.families?.length ? ` · ${esc(s.families.join(", "))}` : ""}</div></span></span><span class="note">${s.retro_at ? "re-checked" : ""}</span></div>`).join("") : '<div class="card"><p>No scans yet. <a href="#scan">Check your phone</a>.</p></div>';
+    list.querySelectorAll("[data-id]").forEach((r) => r.addEventListener("click", () => { sessionStorage.removeItem(`ss:${r.dataset.id}`); location.hash = `result/${r.dataset.id}`; }));
+    $("historyNote").textContent = state.me.plan === "free" ? "Free accounts keep the 3 most recent scans. Pro keeps everything and re-checks it automatically." : "";
+  } catch (e) { list.innerHTML = `<div class="msg on err">${esc(e.message)}</div>`; }
+}
+
+// ---------- business ----------
+document.querySelectorAll("[data-btab]").forEach((b) => b.addEventListener("click", () => {
+  document.querySelectorAll("[data-btab]").forEach((x) => x.classList.toggle("on", x === b));
+  ["overview", "devices", "enroll"].forEach((t) => $(`b-${t}`).classList.toggle("hidden", t !== b.dataset.btab));
+}));
+async function loadBusiness() {
+  if (state.me?.plan !== "enterprise") { location.hash = "plans"; return; }
+  try {
+    const [g, scans, enr] = await Promise.all([api("/spyshield/godseye?scope=tenant"), api("/spyshield/scans"), api("/spyshield/enrollments")]);
+    const t = g.totals || {};
+    $("bKpis").innerHTML = [["Scans (30d)", t.scans], ["Compromised", t.compromised], ["Suspicious", t.suspicious], ["Indicators", g.intel.indicators]].map(([k, v]) => `<div class="kpi"><b>${Number(v || 0).toLocaleString()}</b><span>${k}</span></div>`).join("");
+    $("bRecent").innerHTML = g.recent.length ? g.recent.map((r) => `<div class="row"><span style="display:flex;gap:10px;align-items:center"><span class="dot d-${esc(r.verdict)}"></span><b>${esc(r.device || r.platform)}</b></span><span class="note">${esc((r.families || []).join(", ") || r.verdict)} · ${new Date(r.ts).toLocaleString()}</span></div>`).join("") : '<p class="note">No detections in the last 30 days.</p>';
+    $("bDevices").innerHTML = scans.map((s) => `<div class="row" data-id="${esc(s.id)}"><span style="display:flex;gap:10px;align-items:center"><span class="dot d-${esc(s.verdict)}"></span><b>${esc(s.device?.label || s.device?.model || s.platform)}</b></span><span class="note">${esc(s.families.join(", ") || s.verdict)} · ${new Date(s.created_at).toLocaleString()}</span></div>`).join("") || '<p class="note">No devices have scanned yet.</p>';
+    $("bDevices").querySelectorAll("[data-id]").forEach((r) => r.addEventListener("click", () => (location.hash = `result/${r.dataset.id}`)));
+    renderEnrollments(enr);
+  } catch (e) { $("bKpis").innerHTML = `<div class="msg on err">${esc(e.message)}</div>`; }
+}
+function renderEnrollments(list) {
+  $("enrList").innerHTML = list.filter((e) => !e.revoked_at).map((e) => `<div class="row"><span><b>${esc(e.label)}</b><div class="note" style="margin:0">${e.forward_secops ? "→ SecOps" : ""}${e.webhook_url ? ` · webhook ${esc(new URL(e.webhook_url).host)}` : ""} · created ${new Date(e.created_at).toLocaleDateString()}</div></span><button class="btn ghost sm" data-revoke="${esc(e.id)}" type="button">Revoke</button></div>`).join("") || '<p class="note">No active codes.</p>';
+  $("enrList").querySelectorAll("[data-revoke]").forEach((b) => b.addEventListener("click", async () => { await api(`/spyshield/enrollments/${b.dataset.revoke}`, { method: "DELETE" }); renderEnrollments(await api("/spyshield/enrollments")); }));
+}
+$("enrBtn").addEventListener("click", async () => {
+  hide($("enrMsg"));
+  try {
+    const r = await api("/spyshield/enrollments", { method: "POST", body: JSON.stringify({ label: $("enrLabel").value.trim(), webhook_url: $("enrHook").value.trim() || null, forward_secops: $("enrSecops").checked }) });
+    $("enrOut").innerHTML = `<div class="card" style="margin-top:12px"><h3>Copy these now. They won't be shown again.</h3><label class="f">Enrollment code (enter it in the SpyShield app)</label><div class="code">${esc(r.code)}</div>${r.webhook_secret ? `<label class="f">Webhook signing secret</label><div class="code">${esc(r.webhook_secret)}</div><p class="note">Verify X-SpyShield-Signature = sha256=HMAC_SHA256(secret, timestamp + "." + body).</p>` : ""}</div>`;
+    renderEnrollments(await api("/spyshield/enrollments"));
+  } catch (e) { show($("enrMsg"), e.message, "err"); }
+});
+
+// ---------- boot ----------
+api("/spyshield/public/status").then((s) => { $("tIoc").textContent = s.indicators.toLocaleString(); $("tFeeds").textContent = s.feeds.length; }).catch(() => {});
+refreshMe().then(route);
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("/spyshield-sw.js").catch(() => {});
+</script>
+</body>
+</html>

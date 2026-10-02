@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="bg">#0A0C10</color>
+    <color name="surface">#161B26</color>
+    <color name="border">#1E2D40</color>
+    <color name="cyan">#00D9FF</color>
+    <color name="text">#E2E8F0</color>
+    <color name="dim">#94A3B8</color>
+    <color name="green">#10B981</color>
+    <color name="amber">#F59E0B</color>
+    <color name="orange">#F97316</color>
+    <color name="red">#EF4444</color>
+    <style name="SpyShield" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/bg</item>
+        <item name="android:statusBarColor">@color/bg</item>
+        <item name="android:navigationBarColor">@color/bg</item>
+        <item name="android:colorAccent">@color/cyan</item>
+        <item name="android:textColorPrimary">@color/text</item>
+        <item name="android:textColor">@color/text</item>
+    </style>
+</resources>
