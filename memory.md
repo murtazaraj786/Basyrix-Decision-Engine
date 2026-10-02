@@ -1,6 +1,6 @@
 # memory.md — Basyrix-Decision-Engine
 
-Last updated: 2026-09-15. Persistent source of truth for any assistant or engineer continuing work on this repository.
+Last updated: 2026-10-02. Persistent source of truth for any assistant or engineer continuing work on this repository.
 
 ## Product direction
 
@@ -1613,3 +1613,25 @@ the portal shows it and offers "Mark active". A 365 user created without a licen
 `frontends/shared/frontend.js`. A backtick in a comment *inside* it terminates the literal and
 kills the whole page script while `node --check` still passes. `auth-api/test/settings-page.test.ts`
 evals the template specifically to catch this — it caught exactly that mistake during this work.
+
+## Munchkin (SecOps AI agent)
+
+Added 2026-10-02 under `munchkin/` as a self-contained Python package (`pip install -e munchkin`,
+entry point `munchkin`), with its own CI workflow `.github/workflows/munchkin.yml`. It is written so it
+can be lifted into its own repository unchanged.
+
+- Chat-first agent on the Claude API (`claude-opus-5-5`, adaptive thinking, `fallbacks: "default"`
+  server-side refusal fallback, prompt caching, streaming with eager tool input + local schema
+  validation). Persona is cute; findings are strict (verdict / findings table / do now-next-later / IOCs).
+- Tools in `munchkin/src/munchkin/tools/`: IOC extraction, layered payload decoding, offline ATT&CK,
+  static file triage (PE), log analysis, static code analysis, secret scanning, CVE (NVD+EPSS+KEV),
+  OSV dependency audit, DNS, and recon (HTTP headers, TLS, TCP connect) limited to in-scope targets.
+- Swarm: `dispatch_minions` runs role-scoped minions (sniffer/decoder/reviewer/intel/prober/scout) in
+  parallel. Minions inherit the same policy and audit log, can't spawn minions, are capped by
+  `[swarm].max_minions`, and approvals are serialised.
+- Governance mirrors `policy/policy-as-code.md`: tiers resolve to allow/ask/deny, missing = deny, recon
+  scope-checked before any human prompt, workspace path confinement, hash-chained JSONL audit
+  (`munchkin verify-audit`).
+- Tests (`cd munchkin && pytest -q`) run without an API key using a scripted fake client.
+- Not yet done: wiring Munchkin into the SecOps API / Council as a service (it is CLI-only today),
+  and a web chat front end.

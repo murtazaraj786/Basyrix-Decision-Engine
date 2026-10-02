@@ -72,6 +72,11 @@ soc-response-atlas/               ← SOC Response Atlas — free, static-first 
                                      recommendation packs validated with Zod, static JSON/Markdown
                                      API generated at build time, no D1/Workers/auth. Own Cloudflare
                                      Pages project. See soc-response-atlas/README.md.
+munchkin/                         ← Munchkin — chat-first SecOps AI agent (Python, Claude API). Payload
+                                     decoding, static file/code analysis, log hunting, CVE/dependency intel,
+                                     scoped exposure checks, and a parallel minion swarm. Every tool call
+                                     passes a fail-closed policy-as-code gate and lands in a hash-chained
+                                     audit log. Self-contained; see munchkin/README.md.
 ```
 
 Deploy the app with `npx wrangler pages deploy app --project-name=basyrix-decision-engine` from the repo root.

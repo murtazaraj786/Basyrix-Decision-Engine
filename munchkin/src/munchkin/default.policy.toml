@@ -1,0 +1,59 @@
+# Munchkin policy-as-code (v1)
+#
+# "AI can execute. Basyrix authorizes."
+#
+# Every tool Munchkin can call belongs to a tier. Each tier resolves to one of:
+#   allow - run without asking (still audited)
+#   ask   - a human must approve each call at the prompt
+#   deny  - never runs
+#
+# Fail-closed: a tool or tier missing from this file is denied, and a "recon" call
+# against a target that is not in [scope].allowed_targets is denied no matter what
+# the tier says. Copy this file, edit it, and pass it with --policy.
+
+[policy]
+id = "secops.munchkin.default"
+version = "1.0"
+
+[tiers]
+# Pure functions on text you give it: IOC extraction, decoding, ATT&CK lookup.
+passive = "allow"
+# Reads local files under [workspace].roots (logs, samples, configs, lockfiles).
+local_read = "allow"
+# Sends identifiers (CVE ids, package names, domains) to public intel/DNS services.
+intel = "allow"
+# Touches a target directly (HTTP headers, TLS handshake, TCP connect probe).
+recon = "ask"
+# Anthropic-hosted web search for threat intel and advisories. Server-side, so it
+# cannot be approved per call: anything other than "allow" disables it.
+web_search = "allow"
+# Munchkin handing work to parallel minions. Minions inherit this same policy, so a
+# minion can never do something Munchkin itself could not.
+swarm = "allow"
+
+[swarm]
+# Most minions alive at once in a single dispatch. Minions cannot spawn minions.
+max_minions = 6
+# Reasoning effort for minions: low | medium | high | xhigh | max
+minion_effort = "medium"
+
+[workspace]
+# Directories Munchkin may read. Relative paths resolve from the working directory.
+# Paths are resolved (symlinks followed) before the check, so ../ escapes are refused.
+roots = ["."]
+# Hard ceiling on bytes read from a single file.
+max_file_bytes = 25_000_000
+
+[scope]
+# Hosts / IPs / CIDRs that recon tools may touch. Empty = recon is fully disabled.
+# Wildcards: "*.example.com" matches subdomains (not the apex).
+# Only list systems you own or are explicitly authorized to test.
+allowed_targets = ["localhost", "127.0.0.1", "::1"]
+# Ports the TCP probe may connect to. Kept small on purpose: this is a
+# reachability check, not a scanner.
+allowed_ports = [21, 22, 23, 25, 53, 80, 110, 135, 139, 143, 389, 443, 445, 465, 587, 636, 993, 995, 1433, 1521, 2049, 3306, 3389, 5432, 5900, 5985, 5986, 6379, 8080, 8443, 9200, 27017]
+max_ports_per_call = 32
+
+[audit]
+# Hash-chained JSONL. Every gate decision and tool result digest is recorded.
+path = "~/.munchkin/audit.jsonl"

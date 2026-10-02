@@ -1,0 +1,47 @@
+name: Munchkin
+
+# Tests for the Munchkin SecOps agent (munchkin/). No API key needed: the agent loop
+# and swarm are exercised against a scripted fake Anthropic client.
+
+on:
+  workflow_dispatch: {}
+  push:
+    branches: [main]
+    paths:
+      - 'munchkin/**'
+      - '.github/workflows/munchkin.yml'
+  pull_request:
+    paths:
+      - 'munchkin/**'
+      - '.github/workflows/munchkin.yml'
+
+concurrency:
+  group: munchkin-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Munchkin / py${{ matrix.python }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.11', '3.12', '3.13']
+    defaults:
+      run:
+        working-directory: munchkin
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: pip install -e '.[dev]'
+      - run: pytest -q
+      - name: CLI smoke
+        run: |
+          munchkin --no-audit tools
+          munchkin --no-audit run decode_payload payload=- < tests/fixtures/dropper_cmdline.txt | grep -q DownloadString
+          munchkin --no-audit run analyze_code path=tests/fixtures | grep -q py-sqli

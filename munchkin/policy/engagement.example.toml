@@ -1,0 +1,33 @@
+# Example: a scoped exposure-validation engagement.
+# Copy, fill in the systems you are authorised to test, and run:
+#   munchkin --policy policy/engagement.toml
+# Anything not granted here is denied (fail-closed).
+
+[policy]
+id = "secops.munchkin.engagement.example"
+version = "1.0"
+
+[tiers]
+passive = "allow"
+local_read = "allow"
+intel = "allow"
+recon = "ask"        # set to "allow" only for unattended runs you have signed off
+web_search = "allow"
+swarm = "allow"
+
+[swarm]
+max_minions = 4
+minion_effort = "medium"
+
+[workspace]
+roots = ["./evidence", "./samples"]
+max_file_bytes = 50_000_000
+
+[scope]
+# Written authorisation reference: CHG-0000 (replace)
+allowed_targets = ["203.0.113.0/28", "*.staging.example.com", "app.example.com"]
+allowed_ports = [22, 80, 443, 3389, 8443]
+max_ports_per_call = 5
+
+[audit]
+path = "./evidence/munchkin-audit.jsonl"
