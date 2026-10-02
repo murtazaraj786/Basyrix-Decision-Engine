@@ -22,3 +22,9 @@ Thumbs.db
 
 # Cloudflare
 .wrangler/
+
+# Never commit credentials or connection files
+*.pem
+*.key
+*.ppk
+*.rdp

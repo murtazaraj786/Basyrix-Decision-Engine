@@ -36,7 +36,7 @@ VNet: 10.80.0.0/16
 #### CAPE Host (capepoc001-cape-host)
 - **Type**: Linux (Ubuntu 22.04 LTS)
 - **Size**: Standard_D2s_v3
-- **Public IP**: 20.16.112.196
+- **Public IP**: <cape-host-public-ip>
 - **Network Interfaces**:
   - API NIC: 10.80.20.4 (investigation subnet) - **Primary**
   - Guest/Resultserver NIC: 10.80.10.10 (detonation subnet)
@@ -52,14 +52,14 @@ VNet: 10.80.0.0/16
 #### CAPE Worker (capepoc001-cape-worker-01)
 - **Type**: Windows (Windows 10 Pro 22H2)
 - **Size**: Standard_D2s_v3
-- **Public IP**: 51.137.126.186
+- **Public IP**: <cape-worker-public-ip>
 - **Private IP**: 10.80.10.4 (detonation subnet)
 - **Agent**: 
   - `run-agent.ps1` wrapper (auto-restart)
   - Listens on :8000 for CAPE control/status
 - **Auto-logon**: `capeworker` / `CapeW0rker#2026`
 - **Credentials**:
-  - SSH key: `/infra/cape/ssh/worker_key.pem` (from local machine, jump via CAPE host)
+  - SSH key: kept outside the repo (e.g. `~/.ssh/cape_worker`), jump via CAPE host -- never commit private keys
   - SSH key on CAPE host: `~/.ssh/worker_key`
 
 ### Network Security
@@ -106,7 +106,7 @@ VNet: 10.80.0.0/16
 **Application Insights**: `soc-westeurope-001-appi`  
 - Performance monitoring & diagnostics
 
-**Key Vault**: `soc-westeurope-001-kv`  
+**Key Vault**: `<key-vault-name>`  
 - Stores CAPE credentials, webhook tokens
 
 **VNet**: `soc-westeurope-001-vnet` (separate from CAPE VNet)
@@ -192,12 +192,12 @@ Stop-AzWebApp -ResourceGroupName rg-cyber-sandbox-westeurope-001 -Name soc-weste
 
 ### SSH to CAPE Host
 ```powershell
-ssh -i infra/cape/ssh/sshcapeadminpair.pem capeadmin@20.16.112.196
+ssh -i infra/cape/ssh/sshcapeadminpair.pem capeadmin@<cape-host-public-ip>
 ```
 
 ### SSH to Worker (via CAPE Host)
 ```powershell
-ssh -J capeadmin@20.16.112.196 -i infra/cape/ssh/worker_key.pem capeworker@10.80.10.4
+ssh -J capeadmin@<cape-host-public-ip> -i ~/.ssh/cape_worker capeworker@10.80.10.4
 ```
 
 ### SSH to Worker (from CAPE Host)
@@ -208,7 +208,7 @@ ssh -i ~/.ssh/worker_key capeworker@10.80.10.4
 ### RDP to Worker
 ```powershell
 # Port forward from CAPE host: 
-ssh -i infra/cape/ssh/sshcapeadminpair.pem -L 3389:10.80.10.4:3389 capeadmin@20.16.112.196
+ssh -i infra/cape/ssh/sshcapeadminpair.pem -L 3389:10.80.10.4:3389 capeadmin@<cape-host-public-ip>
 # Then RDP to localhost:3389
 ```
 
@@ -222,7 +222,7 @@ ssh -i infra/cape/ssh/sshcapeadminpair.pem -L 3389:10.80.10.4:3389 capeadmin@20.
 ├─────────────┬───────────────────────────────────┬───────────────┤
 │             │                                   │               │
 │             ▼                                   ▼               ▼
-│  20.16.112.196                        51.137.126.186   Browser
+│  <cape-host-public-ip>                        <cape-worker-public-ip>   Browser
 │  (CAPE Host Public IP)                (Worker Public IP)
 │             │                                   │
 │  ┌──────────┴───────────────────────────────────┴──────────────┐
@@ -267,7 +267,7 @@ ssh -i infra/cape/ssh/sshcapeadminpair.pem -L 3389:10.80.10.4:3389 capeadmin@20.
 │  │    (connects to CAPE via private VNet peering or routing) │ │
 │  │                                                             │ │
 │  │ App Insights: soc-westeurope-001-appi                      │ │
-│  │ Key Vault: soc-westeurope-001-kv                           │ │
+│  │ Key Vault: <key-vault-name>                           │ │
 │  └────────────────────────────────────────────────────────────┘ │
 └──────────────────────────────────────────────────────────────────┘
 ```
@@ -289,7 +289,7 @@ ssh -i infra/cape/ssh/sshcapeadminpair.pem -L 3389:10.80.10.4:3389 capeadmin@20.
 ### Webapp can't reach CAPE
 1. Verify CAPE API is responding: `curl http://10.80.20.4:8000/status`
 2. Check webapp environment variables in Azure Portal (App Service → Configuration)
-3. Check Key Vault has required secrets: `az keyvault secret list --vault-name soc-westeurope-001-kv`
+3. Check Key Vault has required secrets: `az keyvault secret list --vault-name <key-vault-name>`
 
 ### IP Conflicts
 All private IPs are statically assigned in Azure. If issues occur, check:

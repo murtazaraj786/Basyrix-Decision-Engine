@@ -20,6 +20,9 @@ on:
         required: false
         default: 'auth-api'
 
+permissions:
+  contents: read
+
 jobs:
   setup:
     name: Enable Email Routing and create routing rule
