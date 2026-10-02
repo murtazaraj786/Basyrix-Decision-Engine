@@ -124,4 +124,23 @@ test.describe("spyshield.html — consumer scanner", () => {
     // Privacy: only extracted fields are sent, never file contents.
     expect(JSON.stringify(submitted[0])).not.toContain("remaining client pid");
   });
+
+  test("shows the published Android release with its checksums", async ({ page }) => {
+    await mockApi(page);
+    await page.route("**/downloads/spyshield-release.json", (r) =>
+      r.fulfill({ json: { version_name: "1.0.7", version_code: 107, sha256: "ab".repeat(32), cert_sha256: "1d06a935", size: 57344 } })
+    );
+    await page.goto("/spyshield.html#scan-android");
+    await expect(page.locator("#apkLink")).toHaveText("Download SpyShield 1.0.7 (56 KB)");
+    await expect(page.locator("#apkSha")).toHaveText("ab".repeat(32));
+    await expect(page.locator("#apkVerify")).toBeVisible();
+  });
+
+  test("says the Android app is coming soon before the first release", async ({ page }) => {
+    await mockApi(page);
+    await page.route("**/downloads/spyshield-release.json", (r) => r.fulfill({ status: 404, json: { detail: "no release published yet" } }));
+    await page.goto("/spyshield.html#scan-android");
+    await expect(page.locator("#apkLink")).toHaveText("Android app coming soon");
+    await expect(page.locator("#apkLink")).not.toHaveAttribute("href");
+  });
 });

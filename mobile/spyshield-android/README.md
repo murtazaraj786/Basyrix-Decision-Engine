@@ -12,5 +12,7 @@ SecOps console.
 ```bash
 echo "sdk.dir=$ANDROID_HOME" > local.properties
 ./gradlew testDebugUnitTest assembleDebug          # app/build/outputs/apk/debug/app-debug.apk
-./gradlew assembleRelease -PspyshieldBaseUrl=https://spyshield.basyrix.com   # needs a signing config
+# Release builds are signed in CI: .github/workflows/release-android.yml
+# Locally: export SPYSHIELD_KEYSTORE / SPYSHIELD_KEYSTORE_PASSWORD / SPYSHIELD_KEY_ALIAS / SPYSHIELD_KEY_PASSWORD
+./gradlew assembleRelease
 ```

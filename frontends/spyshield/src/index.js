@@ -4,7 +4,7 @@ import { createFrontendWorker } from "../../shared/frontend.js";
 // anyone can land on it, read how it works and check a link; scanning needs a (free) account,
 // which spyshield-api enforces per route. Business features (fleet, God's Eye) are gated by plan
 // inside the API, not by hiding this page.
-export default createFrontendWorker({
+const site = createFrontendWorker({
   page: "/spyshield.html",
   aliases: ["/spyshield.html", "/scan", "/check"],
   redirects: {
@@ -16,3 +16,36 @@ export default createFrontendWorker({
     { binding: "AUTH_API", prefixes: ["/auth"] },
   ],
 });
+
+// Release builds of the Android app live in R2 (uploaded by .github/workflows/release-android.yml),
+// not in app/, so a frontend redeploy can never drop the download. Only these exact keys are
+// served -- the bucket is not browsable.
+const DOWNLOADS = {
+  "/downloads/spyshield.apk": "application/vnd.android.package-archive",
+  "/downloads/spyshield.apk.sha256": "text/plain; charset=utf-8",
+  "/downloads/spyshield-release.json": "application/json",
+};
+
+export async function serveDownload(request, env) {
+  const url = new URL(request.url);
+  const type = DOWNLOADS[url.pathname];
+  if (!type) return null;
+  if (request.method !== "GET" && request.method !== "HEAD") return new Response("method not allowed", { status: 405 });
+  if (!env.DOWNLOADS) return Response.json({ detail: "downloads are not configured" }, { status: 503 });
+  const obj = await env.DOWNLOADS.get(url.pathname.slice(1));
+  if (!obj) return Response.json({ detail: "no release published yet" }, { status: 404 });
+  const headers = new Headers({
+    "content-type": type,
+    "cache-control": "public, max-age=300",
+    "x-content-type-options": "nosniff",
+    etag: obj.httpEtag,
+  });
+  if (url.pathname.endsWith(".apk")) headers.set("content-disposition", 'attachment; filename="SpyShield.apk"');
+  return new Response(request.method === "HEAD" ? null : obj.body, { headers });
+}
+
+export default {
+  async fetch(request, env, ctx) {
+    return (await serveDownload(request, env)) ?? site.fetch(request, env, ctx);
+  },
+};

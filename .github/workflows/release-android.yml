@@ -1,0 +1,170 @@
+name: Release Android app
+
+# Builds, signs, verifies and publishes the SpyShield Android app.
+#
+#   - Signed with the release key held in GitHub secrets (never in the repo). The key is decoded
+#     into the runner's temp dir for the build and deleted afterwards.
+#   - The signed APK's certificate must match EXPECTED_CERT_SHA256 below or nothing is published:
+#     a different key would ship an APK that can't update existing installs, and for a security
+#     app a surprise signer is exactly what users should be warned about.
+#   - Published to R2 (bucket spyshield-downloads), which spyshield.basyrix.com serves at
+#     /downloads/spyshield.apk with its SHA-256 and release metadata, and attached to a GitHub
+#     release for the record.
+#
+# Run it from Actions -> "Release Android app" -> Run workflow, or push a tag
+# spyshield-android-v1.2.3.
+#
+# Required secrets (one-time setup):
+#   SPYSHIELD_KEYSTORE_B64        base64 of the PKCS12 release keystore
+#   SPYSHIELD_KEYSTORE_PASSWORD   keystore password
+#   SPYSHIELD_KEY_ALIAS           key alias (spyshield)
+#   SPYSHIELD_KEY_PASSWORD        key password
+#   CLOUDFLARE_API_TOKEN          already present; needs R2 "Object Read & Write" on the bucket
+
+on:
+  workflow_dispatch:
+    inputs:
+      version_name:
+        description: 'Version name, e.g. 1.0.3 (blank = 1.0.<run number>)'
+        required: false
+        type: string
+  push:
+    tags: ['spyshield-android-v*']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-android
+  cancel-in-progress: false
+
+env:
+  # Public fingerprint of the release signing certificate (CN=SpyShield by Basyrix). Safe to
+  # commit -- it identifies the key, it doesn't grant use of it.
+  EXPECTED_CERT_SHA256: 1d06a9358e294996c27e9bd3578e6dd59011c4f60f35f09b0be893f8481b5d55
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile/spyshield-android
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Check signing secrets are configured
+        env:
+          KS: ${{ secrets.SPYSHIELD_KEYSTORE_B64 }}
+          KSP: ${{ secrets.SPYSHIELD_KEYSTORE_PASSWORD }}
+          KA: ${{ secrets.SPYSHIELD_KEY_ALIAS }}
+          KP: ${{ secrets.SPYSHIELD_KEY_PASSWORD }}
+        run: |
+          missing=""
+          [ -n "$KS" ]  || missing="$missing SPYSHIELD_KEYSTORE_B64"
+          [ -n "$KSP" ] || missing="$missing SPYSHIELD_KEYSTORE_PASSWORD"
+          [ -n "$KA" ]  || missing="$missing SPYSHIELD_KEY_ALIAS"
+          [ -n "$KP" ]  || missing="$missing SPYSHIELD_KEY_PASSWORD"
+          if [ -n "$missing" ]; then
+            echo "::error::Missing repository secrets:$missing (Settings -> Secrets and variables -> Actions)."
+            exit 1
+          fi
+
+      - name: Work out version
+        id: ver
+        env:
+          INPUT_VERSION: ${{ inputs.version_name }}
+          REF_NAME: ${{ github.ref_name }}
+          REF_TYPE: ${{ github.ref_type }}
+        run: |
+          if [ "$REF_TYPE" = "tag" ]; then name="${REF_NAME#spyshield-android-v}"
+          elif [ -n "$INPUT_VERSION" ]; then name="$INPUT_VERSION"
+          else name="1.0.${GITHUB_RUN_NUMBER}"; fi
+          if ! printf '%s' "$name" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "::error::version '$name' must look like 1.2.3"; exit 1
+          fi
+          # Monotonic across releases so every build installs over the last one.
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "code=$((GITHUB_RUN_NUMBER + 100))" >> "$GITHUB_OUTPUT"
+
+      - name: Decode keystore
+        env:
+          KS: ${{ secrets.SPYSHIELD_KEYSTORE_B64 }}
+        run: |
+          umask 077
+          printf '%s' "$KS" | base64 -d > "$RUNNER_TEMP/spyshield-release.p12"
+
+      - name: Test and build signed release
+        env:
+          SPYSHIELD_KEYSTORE: ${{ runner.temp }}/spyshield-release.p12
+          SPYSHIELD_KEYSTORE_PASSWORD: ${{ secrets.SPYSHIELD_KEYSTORE_PASSWORD }}
+          SPYSHIELD_KEY_ALIAS: ${{ secrets.SPYSHIELD_KEY_ALIAS }}
+          SPYSHIELD_KEY_PASSWORD: ${{ secrets.SPYSHIELD_KEY_PASSWORD }}
+        run: |
+          ./gradlew --no-daemon testDebugUnitTest assembleRelease \
+            -PspyshieldVersionCode=${{ steps.ver.outputs.code }} \
+            -PspyshieldVersionName=${{ steps.ver.outputs.name }}
+
+      - name: Remove keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/spyshield-release.p12"
+
+      - name: Verify signature and pinned certificate
+        id: verify
+        run: |
+          set -euo pipefail
+          apk=app/build/outputs/apk/release/app-release.apk
+          apksigner="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner"
+          out="$("$apksigner" verify --print-certs -v "$apk")"
+          echo "$out" | grep -E "Verified using v2 scheme \(APK Signature Scheme v2\): true" >/dev/null
+          cert="$(echo "$out" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')"
+          if [ "$cert" != "$EXPECTED_CERT_SHA256" ]; then
+            echo "::error::APK signed by $cert, expected $EXPECTED_CERT_SHA256 -- refusing to publish."
+            exit 1
+          fi
+          mkdir -p dist
+          cp "$apk" dist/spyshield.apk
+          (cd dist && sha256sum spyshield.apk > spyshield.apk.sha256)
+          sha="$(cut -d' ' -f1 dist/spyshield.apk.sha256)"
+          cat > dist/spyshield-release.json <<JSON
+          {"version_name":"${{ steps.ver.outputs.name }}","version_code":${{ steps.ver.outputs.code }},"sha256":"$sha","cert_sha256":"$cert","size":$(stat -c%s dist/spyshield.apk),"git_sha":"$GITHUB_SHA","published_at":"$(date -u +%FT%TZ)"}
+          JSON
+          cat dist/spyshield-release.json
+
+      - name: Publish to spyshield.basyrix.com/downloads (R2)
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: 4c06be3dd92e053ee2f9415862f8e6ee
+          wranglerVersion: '4'
+          workingDirectory: mobile/spyshield-android
+          # The metadata goes last so the page never advertises a checksum for an APK that
+          # hasn't finished uploading.
+          command: |
+            r2 object put spyshield-downloads/downloads/spyshield.apk --file=dist/spyshield.apk --content-type=application/vnd.android.package-archive --remote
+            r2 object put spyshield-downloads/downloads/spyshield.apk.sha256 --file=dist/spyshield.apk.sha256 --content-type=text/plain --remote
+            r2 object put spyshield-downloads/downloads/spyshield-release.json --file=dist/spyshield-release.json --content-type=application/json --remote
+
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NAME: ${{ steps.ver.outputs.name }}
+        run: |
+          tag="spyshield-android-v$NAME"
+          notes="SpyShield for Android $NAME. SHA-256: $(cut -d' ' -f1 dist/spyshield.apk.sha256). Signing cert SHA-256: $EXPECTED_CERT_SHA256. Download: https://spyshield.basyrix.com/downloads/spyshield.apk"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" dist/spyshield.apk dist/spyshield.apk.sha256 --clobber
+          else
+            gh release create "$tag" dist/spyshield.apk dist/spyshield.apk.sha256 --title "SpyShield Android $NAME" --notes "$notes" --target "$GITHUB_SHA"
+          fi
+
+      - name: Smoke-test the published download
+        run: |
+          sleep 5
+          want="$(cut -d' ' -f1 dist/spyshield.apk.sha256)"
+          got="$(curl -fsSL https://spyshield.basyrix.com/downloads/spyshield.apk | sha256sum | cut -d' ' -f1)"
+          echo "published: $got"
+          [ "$got" = "$want" ] || { echo "::error::downloaded APK hash $got != built $want"; exit 1; }

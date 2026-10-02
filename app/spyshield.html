@@ -179,7 +179,8 @@ footer .wrap{display:flex;gap:16px;flex-wrap:wrap;justify-content:space-between}
       <div class="card"><h3>Option 1 · The SpyShield app <span class="pill">Recommended</span></h3>
         <p>Checks every installed app, its signing certificate and what it's allowed to do, plus your phone's security settings. Then it sends the results to your SpyShield account.</p>
         <div class="cta" style="justify-content:flex-start"><a class="btn sm" id="apkLink" href="/downloads/spyshield.apk">Get the Android app</a></div>
-        <p class="note">Sign in to the app with this account. Results show up under My scans.</p></div>
+        <p class="note" id="apkInfo">Sign in to the app with this account. Results show up under My scans.</p>
+        <details class="note" id="apkVerify" hidden><summary>Verify the download</summary><div style="margin-top:6px">Android will ask you to allow installs from your browser. Before installing, you can check the file matches what we published:<br>SHA-256: <code id="apkSha"></code><br>Signed by certificate SHA-256: <code id="apkCert"></code></div></details></div>
       <div class="card"><h3>Option 2 · Upload a bug report</h3>
         <ol class="steps" style="margin:10px 0">
           <li>Settings → About phone → tap <b>Build number</b> 7 times to enable Developer options.</li>
@@ -470,6 +471,21 @@ $("enrBtn").addEventListener("click", async () => {
     renderEnrollments(await api("/spyshield/enrollments"));
   } catch (e) { show($("enrMsg"), e.message, "err"); }
 });
+
+// ---------- android release ----------
+fetch("/downloads/spyshield-release.json").then((r) => (r.ok ? r.json() : null)).then((rel) => {
+  if (!rel) {
+    $("apkLink").textContent = "Android app coming soon";
+    $("apkLink").removeAttribute("href");
+    $("apkLink").classList.add("ghost");
+    $("apkInfo").textContent = "Until then, use Option 2 (bug report) below.";
+    return;
+  }
+  $("apkLink").textContent = `Download SpyShield ${rel.version_name} (${Math.round(rel.size / 1024)} KB)`;
+  $("apkSha").textContent = rel.sha256;
+  $("apkCert").textContent = rel.cert_sha256;
+  $("apkVerify").hidden = false;
+}).catch(() => {});
 
 // ---------- boot ----------
 api("/spyshield/public/status").then((s) => { $("tIoc").textContent = s.indicators.toLocaleString(); $("tFeeds").textContent = s.feeds.length; }).catch(() => {});

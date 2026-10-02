@@ -19,3 +19,8 @@ service = "spyshield-api"
 [[services]]
 binding = "AUTH_API"
 service = "auth-api"
+
+# Signed Android release builds (see .github/workflows/release-android.yml).
+[[r2_buckets]]
+binding = "DOWNLOADS"
+bucket_name = "spyshield-downloads"

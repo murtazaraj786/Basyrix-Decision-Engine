@@ -129,8 +129,16 @@ cd ../../frontends/spyshield && npx wrangler deploy
 Then deploy `auth-api` (new signup route + roles) and add `spyshield-api` / `spyshield` to the
 deploy workflows and to `set-jwt-secret.yml`.
 
-Android release builds need a signing key; publish the APK at `app/downloads/spyshield.apk`
-(linked from the Android page) or on Google Play.
+Android releases: run **Actions → Release Android app** (or push a tag `spyshield-android-v1.2.3`).
+It tests, builds and signs the APK with the release key from GitHub secrets, refuses to publish
+unless the signing certificate matches the pinned fingerprint
+(`1d06a935…5d55`, CN=SpyShield by Basyrix), uploads it to the `spyshield-downloads` R2 bucket,
+creates a GitHub release, and checks the live download's hash. `spyshield.basyrix.com` serves it
+at `/downloads/spyshield.apk` with `/downloads/spyshield.apk.sha256` and
+`/downloads/spyshield-release.json`, and the Android page shows the version and checksums. Secrets
+needed: `SPYSHIELD_KEYSTORE_B64`, `SPYSHIELD_KEYSTORE_PASSWORD`, `SPYSHIELD_KEY_ALIAS`,
+`SPYSHIELD_KEY_PASSWORD`. Losing the keystore means existing installs can't be updated, so keep
+an offline backup.
 
 ## Tests
 
