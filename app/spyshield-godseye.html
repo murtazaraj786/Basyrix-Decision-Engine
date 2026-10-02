@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>God's Eye · SpyShield</title>
+<meta name="theme-color" content="#05070A">
+<link rel="icon" type="image/png" href="basyrix-logo.png">
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.6.0/dist/maplibre-gl.css">
+<!--
+  God's Eye: SpyShield's live, global view of where mercenary spyware is being found.
+  Visual language (tactical HUD, NVG/FLIR/CRT vision modes) inspired by the open-source GODSEYE
+  projects: github.com/awne8886/godseye (MIT) and github.com/VrushankPatel/godseye (Apache-2.0).
+  Written fresh for Basyrix on MapLibre; no code copied.
+
+  Shows aggregates only: counts per country, spyware families, verdicts. It has no way to show
+  who a device belongs to or where a person is. The platform operator's global view carries no
+  device names at all; a business sees device names for its own enrolled phones.
+-->
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{--bg:#05070A;--panel:rgba(8,12,18,.78);--line:rgba(0,217,255,.22);--cyan:#00D9FF;--red:#FF3B4E;--orange:#FF8A3D;--amber:#F5B83D;--green:#2BE38B;--text:#D7E3F0;--dim:#7F93A8;--mono:ui-monospace,"JetBrains Mono",SFMono-Regular,Menlo,monospace}
+html,body{height:100%;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,sans-serif;overflow:hidden}
+#map{position:fixed;inset:0;transition:filter .4s}
+.fx{position:fixed;inset:0;pointer-events:none;z-index:2;opacity:0;transition:opacity .4s}
+body.m-nvg #map{filter:grayscale(1) sepia(1) hue-rotate(62deg) saturate(5) brightness(.85) contrast(1.25)}
+body.m-nvg #fxNvg{opacity:1;background:radial-gradient(ellipse at center,transparent 45%,rgba(0,0,0,.85) 100%),repeating-radial-gradient(circle at 30% 40%,rgba(255,255,255,.035) 0 1px,transparent 1px 3px)}
+body.m-flir #map{filter:grayscale(1) brightness(1.5) contrast(1.7) sepia(1) hue-rotate(-28deg) saturate(4.5)}
+body.m-flir #fxFlir{opacity:1;background:radial-gradient(ellipse at center,transparent 50%,rgba(40,0,70,.75) 100%)}
+body.m-crt #map{filter:saturate(1.3) contrast(1.15) blur(.4px)}
+body.m-crt #fxCrt{opacity:1;background:repeating-linear-gradient(0deg,rgba(0,0,0,.28) 0 1px,transparent 1px 3px),radial-gradient(ellipse at center,transparent 55%,rgba(0,0,0,.75) 100%);animation:flicker 4s infinite steps(1)}
+@keyframes flicker{0%,100%{opacity:1}47%{opacity:.86}48%{opacity:1}73%{opacity:.93}}
+@media (prefers-reduced-motion:reduce){body.m-crt #fxCrt{animation:none}.live i{animation:none!important}}
+.hud{position:fixed;z-index:5;pointer-events:none}
+.hud *{pointer-events:auto}
+.panel{background:var(--panel);border:1px solid var(--line);backdrop-filter:blur(8px);border-radius:4px;position:relative}
+.panel::before,.panel::after{content:"";position:absolute;width:10px;height:10px;border:2px solid var(--cyan);pointer-events:none}
+.panel::before{top:-2px;left:-2px;border-right:0;border-bottom:0}.panel::after{bottom:-2px;right:-2px;border-left:0;border-top:0}
+.h{font:700 10px var(--mono);letter-spacing:.18em;color:var(--cyan);text-transform:uppercase;padding:10px 12px 6px;display:flex;justify-content:space-between;gap:8px}
+.h span{color:var(--dim)}
+#top{top:10px;left:10px;right:56px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+#top .panel{display:flex;align-items:center;gap:12px;padding:8px 12px}
+.brand{font:800 13px var(--mono);letter-spacing:.22em;color:var(--cyan);text-decoration:none;display:flex;gap:8px;align-items:center}
+.brand img{width:18px;height:18px}
+.live{display:flex;align-items:center;gap:6px;font:700 10px var(--mono);letter-spacing:.15em;color:var(--red)}
+.live i{width:8px;height:8px;border-radius:50%;background:var(--red);box-shadow:0 0 10px var(--red);animation:blink 1.4s infinite}
+@keyframes blink{50%{opacity:.25}}
+.clock{font:600 12px var(--mono);color:var(--text)}
+.seg{display:flex;border:1px solid var(--line);border-radius:3px;overflow:hidden}
+.seg button{background:transparent;border:0;color:var(--dim);font:700 10px var(--mono);letter-spacing:.12em;padding:6px 9px;cursor:pointer}
+.seg button.on{background:rgba(0,217,255,.16);color:var(--cyan)}
+.seg button:hover{color:var(--text)}
+.tag{font:700 10px var(--mono);letter-spacing:.14em;padding:3px 7px;border:1px solid var(--line);border-radius:3px;color:var(--dim)}
+.tag.demo{color:#000;background:var(--amber);border-color:var(--amber)}
+a.back{font:700 10px var(--mono);letter-spacing:.14em;color:var(--dim);text-decoration:none}
+a.back:hover{color:var(--cyan)}
+#left{top:66px;left:10px;width:270px;display:flex;flex-direction:column;gap:10px;max-height:calc(100vh - 190px)}
+#right{top:66px;right:10px;width:310px;display:flex;flex-direction:column;gap:10px;max-height:calc(100vh - 190px)}
+.kpis{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--line);margin:0 12px 12px}
+.kpi{background:rgba(5,7,10,.9);padding:9px 10px}
+.kpi b{display:block;font:700 22px var(--mono)}.kpi span{font:600 9px var(--mono);letter-spacing:.14em;color:var(--dim);text-transform:uppercase}
+.kpi.red b{color:var(--red)}.kpi.orange b{color:var(--orange)}.kpi.amber b{color:var(--amber)}
+.bars{padding:0 12px 12px;display:grid;gap:7px;overflow:auto}
+.bar{font:600 11px var(--mono)}
+.bar div{display:flex;justify-content:space-between;color:var(--text);margin-bottom:3px}
+.bar i{display:block;height:4px;background:linear-gradient(90deg,var(--red),var(--orange));border-radius:2px}
+.feed{padding:0 12px 12px;overflow:auto;display:grid;gap:6px;max-height:42vh}
+.ev{border-left:2px solid var(--orange);padding:5px 8px;background:rgba(255,255,255,.025);font:11px var(--mono);animation:slide .4s ease}
+.ev.compromised{border-left-color:var(--red)}
+.ev b{color:var(--text)}.ev small{display:block;color:var(--dim);margin-top:2px}
+@keyframes slide{from{opacity:0;transform:translateX(12px)}}
+.intel{padding:0 12px 12px;overflow:auto;max-height:26vh;font:11px var(--mono);color:var(--dim);display:grid;gap:4px}
+.intel div{display:flex;justify-content:space-between;gap:8px}.intel b{color:var(--text);font-weight:600}
+#bottom{position:fixed;left:290px;right:330px;bottom:12px}
+#bottom svg{display:block;width:100%;height:70px}
+#readout{position:fixed;z-index:5;bottom:12px;left:10px;font:600 10px var(--mono);color:var(--dim);letter-spacing:.1em;background:var(--panel);border:1px solid var(--line);padding:6px 9px;border-radius:3px}
+#gate{position:fixed;inset:0;z-index:20;display:none;align-items:center;justify-content:center;background:rgba(5,7,10,.88);padding:20px}
+#gate.on{display:flex}
+#gate .panel{max-width:440px;padding:22px;text-align:center}
+#gate h2{font:800 16px var(--mono);letter-spacing:.18em;color:var(--cyan);margin-bottom:10px}
+#gate p{color:var(--dim);line-height:1.5;margin-bottom:16px}
+.btn{display:inline-block;background:var(--cyan);color:#000;font:800 11px var(--mono);letter-spacing:.14em;padding:10px 14px;border-radius:3px;text-decoration:none;border:0;cursor:pointer;margin:4px}
+.btn.ghost{background:transparent;color:var(--cyan);border:1px solid var(--line)}
+.maplibregl-popup-content{background:rgba(5,7,10,.94);color:var(--text);border:1px solid var(--line);border-radius:3px;font:11px var(--mono);padding:9px 11px}
+.maplibregl-popup-tip{display:none}
+.maplibregl-ctrl-attrib{background:rgba(5,7,10,.6)!important;color:var(--dim)!important;font-size:9px}
+.maplibregl-ctrl-attrib a{color:var(--dim)!important}
+@media(max-width:1000px){#bottom{display:none}#right{top:auto;bottom:12px;width:calc(100vw - 20px);max-height:32vh}#left{width:220px}#readout{display:none}}
+@media(max-width:640px){#left{display:none}#top{right:46px}}
+</style>
+</head>
+<body>
+<div id="map" aria-label="Globe of spyware detections"></div>
+<div class="fx" id="fxNvg"></div><div class="fx" id="fxFlir"></div><div class="fx" id="fxCrt"></div>
+
+<div class="hud" id="top">
+  <div class="panel">
+    <a class="brand" href="/" title="Back to SpyShield"><img src="basyrix-logo.png" alt="">GOD'S EYE</a>
+    <span class="live"><i></i>LIVE</span>
+    <span class="clock" id="clock">--:--:-- UTC</span>
+    <span class="tag" id="scope">—</span>
+    <span class="tag demo" id="demoTag" hidden>DEMO DATA</span>
+  </div>
+  <div class="panel">
+    <div class="seg" id="modes" role="group" aria-label="Vision mode"><button class="on" data-m="std" type="button">STD</button><button data-m="nvg" type="button">NVG</button><button data-m="flir" type="button">FLIR</button><button data-m="crt" type="button">CRT</button></div>
+    <div class="seg" id="win" role="group" aria-label="Time window"><button data-d="1" type="button">24H</button><button data-d="7" type="button">7D</button><button class="on" data-d="30" type="button">30D</button><button data-d="90" type="button">90D</button></div>
+    <div class="seg"><button id="spin" class="on" type="button" title="Auto-rotate">ORBIT</button><button id="demoBtn" type="button" title="Synthetic data for demos">DEMO</button></div>
+    <a class="back" href="/#business">◂ CONSOLE</a>
+  </div>
+</div>
+
+<div class="hud" id="left">
+  <div class="panel"><div class="h">Situation <span id="winLabel">30D</span></div><div class="kpis" id="kpis"></div></div>
+  <div class="panel" style="min-height:0;display:flex;flex-direction:column"><div class="h">Spyware families <span id="famCount">0</span></div><div class="bars" id="families"></div></div>
+</div>
+
+<div class="hud" id="right">
+  <div class="panel"><div class="h">Detection feed <span id="feedCount">0</span></div><div class="feed" id="feed"></div></div>
+  <div class="panel"><div class="h">Threat intel <span id="iocCount">—</span></div><div class="intel" id="intel"></div></div>
+</div>
+
+<div class="hud panel" id="bottom"><div class="h">Timeline · scans <span style="color:var(--red)">■ compromised</span></div><svg id="timeline" preserveAspectRatio="none" viewBox="0 0 1000 70"></svg></div>
+<div id="readout">LAT --.---  LON ---.---</div>
+
+<div id="gate"><div class="panel"><h2 id="gateTitle">RESTRICTED</h2><p id="gateText"></p><div id="gateActions"></div></div></div>
+
+<script src="https://unpkg.com/maplibre-gl@5.6.0/dist/maplibre-gl.js"></script>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const state = { days: 30, demo: false, data: null, countries: null, spin: true, map: null, ready: false };
+
+// ---------- clock ----------
+setInterval(() => ($("clock").textContent = new Date().toISOString().slice(11, 19) + " UTC"), 1000);
+
+// ---------- map ----------
+// If the map library can't load (blocked CDN, no WebGL), the panels still work and say so.
+const map = window.maplibregl ? new maplibregl.Map({
+  container: "map",
+  style: "https://tiles.openfreemap.org/styles/dark",
+  center: [20, 25],
+  zoom: 1.6,
+  attributionControl: { compact: true },
+}) : null;
+if (!map) $("map").innerHTML = '<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font:700 11px ui-monospace,monospace;letter-spacing:.16em;color:#7F93A8">GLOBE UNAVAILABLE ON THIS DEVICE</div>';
+state.map = map;
+if (map) {
+map.on("style.load", () => {
+  try { map.setProjection({ type: "globe" }); } catch {}
+  try { map.setSky?.({ "atmosphere-blend": ["interpolate", ["linear"], ["zoom"], 0, 1, 5, 1, 7, 0] }); } catch {}
+});
+map.on("error", (e) => {
+  // Basemap unreachable? Fall back to a bare dark globe so the data still shows.
+  if (!state.fellBack && String(e?.error?.message || "").match(/style|Failed to fetch|NetworkError/i)) {
+    state.fellBack = true;
+    map.setStyle({ version: 8, sources: {}, layers: [{ id: "bg", type: "background", paint: { "background-color": "#05070A" } }] });
+  }
+});
+map.on("mousemove", (e) => ($("readout").textContent = `LAT ${e.lngLat.lat.toFixed(3).padStart(7)}  LON ${e.lngLat.lng.toFixed(3).padStart(8)}`));
+
+// slow orbit when idle
+let lastInteract = 0;
+["mousedown", "touchstart", "wheel", "dragstart"].forEach((ev) => map.on(ev, () => (lastInteract = Date.now())));
+function orbit() {
+  if (state.spin && Date.now() - lastInteract > 4000 && !map.isMoving()) {
+    const c = map.getCenter();
+    map.jumpTo({ center: [c.lng + 0.06, c.lat] });
+  }
+  requestAnimationFrame(orbit);
+}
+requestAnimationFrame(orbit);
+}
+$("spin").addEventListener("click", (e) => { state.spin = !state.spin; e.currentTarget.classList.toggle("on", state.spin); });
+
+// ---------- vision modes ----------
+$("modes").addEventListener("click", (e) => {
+  const m = e.target.dataset?.m;
+  if (!m) return;
+  document.body.classList.remove("m-nvg", "m-flir", "m-crt");
+  if (m !== "std") document.body.classList.add(`m-${m}`);
+  [...$("modes").children].forEach((b) => b.classList.toggle("on", b.dataset.m === m));
+});
+
+// ---------- data ----------
+$("win").addEventListener("click", (e) => {
+  const d = Number(e.target.dataset?.d);
+  if (!d) return;
+  state.days = d;
+  [...$("win").children].forEach((b) => b.classList.toggle("on", Number(b.dataset.d) === d));
+  $("winLabel").textContent = e.target.textContent;
+  load();
+});
+$("demoBtn").addEventListener("click", (e) => { state.demo = !state.demo; e.currentTarget.classList.toggle("on", state.demo); load(); });
+
+function gate(title, text, actions) {
+  $("gateTitle").textContent = title;
+  $("gateText").textContent = text;
+  $("gateActions").innerHTML = actions;
+  $("gate").classList.add("on");
+  $("gate").querySelector("[data-demo]")?.addEventListener("click", () => { $("gate").classList.remove("on"); state.demo = true; $("demoBtn").classList.add("on"); load(); });
+}
+
+async function load() {
+  if (state.demo) return render(demoData(state.days));
+  try {
+    const res = await fetch(`/spyshield/godseye?days=${state.days}`, { credentials: "include" });
+    if (res.status === 401) return gate("SIGN IN REQUIRED", "God's Eye is part of SpyShield for Business. Sign in with a business account.", '<a class="btn" href="/">SIGN IN</a><button class="btn ghost" data-demo type="button">VIEW DEMO</button>');
+    if (res.status === 403) return gate("BUSINESS ONLY", "God's Eye shows where spyware is being found across your fleet. It's included in SpyShield for Business.", '<a class="btn" href="/#plans">SEE PLANS</a><button class="btn ghost" data-demo type="button">VIEW DEMO</button>');
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    $("gate").classList.remove("on");
+    render(await res.json());
+  } catch (e) {
+    gate("LINK DOWN", `Couldn't reach SpyShield (${e.message}).`, '<button class="btn" onclick="location.reload()" type="button">RETRY</button><button class="btn ghost" data-demo type="button">VIEW DEMO</button>');
+  }
+}
+
+function render(d) {
+  state.data = d;
+  $("demoTag").hidden = !state.demo;
+  $("scope").textContent = state.demo ? "DEMO" : d.scope === "global" ? "GLOBAL" : "FLEET";
+  const t = d.totals || {};
+  const kpi = (label, v, cls = "") => `<div class="kpi ${cls}"><b>${Number(v || 0).toLocaleString()}</b><span>${label}</span></div>`;
+  $("kpis").innerHTML = kpi("Scans", t.scans) + kpi("Compromised", t.compromised, "red") + kpi("Suspicious", t.suspicious, "orange") + kpi("At risk", t.at_risk, "amber") + kpi("iPhone", t.ios) + kpi("Android", t.android);
+
+  const fams = d.families || [];
+  const max = Math.max(1, ...fams.map((f) => f.hits));
+  $("famCount").textContent = fams.length;
+  $("families").innerHTML = fams.length ? fams.map((f) => `<div class="bar"><div><span>${esc(f.family)}</span><span>${f.hits}</span></div><i style="width:${(f.hits / max) * 100}%"></i></div>`).join("") : '<div class="bar" style="color:var(--dim)">No spyware matched in this window.</div>';
+
+  $("feedCount").textContent = (d.recent || []).length;
+  $("feed").innerHTML = (d.recent || []).map((r) => `<div class="ev ${esc(r.verdict)}"><b>${r.verdict === "compromised" ? "▲ " : "△ "}${esc((r.families || []).join(", ") || "Unknown implant behaviour")}</b><small>${esc(countryName(r.country))} · ${esc(r.platform === "ios" ? "iPhone" : "Android")}${r.device ? " · " + esc(r.device) : ""} · ${new Date(r.ts).toISOString().slice(0, 16).replace("T", " ")}Z</small></div>`).join("") || '<div class="ev" style="border-color:var(--dim)"><small>Quiet. No detections in this window.</small></div>';
+
+  const intel = d.intel || { indicators: 0, feeds: [] };
+  $("iocCount").textContent = `${Number(intel.indicators).toLocaleString()} IOCs`;
+  $("intel").innerHTML = intel.feeds.map((f) => `<div><b>${esc(f.name)}</b><span>${Number(f.indicators).toLocaleString()} · ${esc(f.category)}</span></div>`).join("");
+
+  drawTimeline(d.timeline || []);
+  if (state.ready && state.countries) paintCountries();
+}
+
+function drawTimeline(rows) {
+  const svg = $("timeline");
+  if (!rows.length) { svg.innerHTML = '<text x="500" y="40" fill="#7F93A8" font-size="12" text-anchor="middle" font-family="monospace">NO DATA</text>'; return; }
+  const max = Math.max(1, ...rows.map((r) => r.scans));
+  const w = 1000 / rows.length;
+  svg.innerHTML = rows.map((r, i) => {
+    const h = (r.scans / max) * 60, hc = ((r.compromised || 0) / max) * 60;
+    return `<rect x="${i * w + 1}" y="${66 - h}" width="${Math.max(1, w - 2)}" height="${h}" fill="rgba(0,217,255,.35)"><title>${r.day}: ${r.scans} scans, ${r.compromised || 0} compromised</title></rect><rect x="${i * w + 1}" y="${66 - hc}" width="${Math.max(1, w - 2)}" height="${hc}" fill="#FF3B4E"/>`;
+  }).join("");
+}
+
+// ---------- countries on the globe ----------
+const nameByIso = {};
+function countryName(iso) { return nameByIso[iso] || (iso === "XX" ? "Unknown" : iso); }
+
+let countriesLoading = null;
+function loadCountries() {
+  countriesLoading ??= fetch("spyshield-web/countries.geojson").then((r) => r.json()).then((g) => {
+    state.countries = g;
+    for (const f of g.features) nameByIso[f.properties.iso] = f.properties.name;
+    if (state.data) render(state.data); // re-render the feed with country names
+    return g;
+  });
+  return countriesLoading;
+}
+
+async function initLayers() {
+  await loadCountries();
+  if (!map.getSource("countries")) {
+    map.addSource("countries", { type: "geojson", data: state.countries });
+    map.addSource("hot", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+    map.addLayer({ id: "c-fill", type: "fill", source: "countries", paint: {
+      "fill-color": ["case",
+        [">", ["coalesce", ["get", "compromised"], 0], 0], "#FF3B4E",
+        [">", ["coalesce", ["get", "suspicious"], 0], 0], "#FF8A3D",
+        [">", ["coalesce", ["get", "scans"], 0], 0], "#00D9FF",
+        "#000000"],
+      "fill-opacity": ["case", [">", ["coalesce", ["get", "scans"], 0], 0], ["min", 0.55, ["+", 0.15, ["*", 0.08, ["coalesce", ["get", "heat"], 0]]]], 0],
+    } });
+    map.addLayer({ id: "c-line", type: "line", source: "countries", paint: { "line-color": "rgba(0,217,255,.25)", "line-width": 0.6 } });
+    map.addLayer({ id: "pulse", type: "circle", source: "hot", paint: { "circle-radius": 10, "circle-color": "rgba(0,0,0,0)", "circle-stroke-width": 2, "circle-stroke-color": ["get", "color"], "circle-stroke-opacity": 0.8, "circle-pitch-alignment": "map" } });
+    map.addLayer({ id: "dots", type: "circle", source: "hot", paint: { "circle-radius": ["get", "r"], "circle-color": ["get", "color"], "circle-opacity": 0.9, "circle-blur": 0.2, "circle-pitch-alignment": "map" } });
+    map.addLayer({ id: "labels", type: "symbol", source: "hot", layout: { "text-field": ["get", "label"], "text-font": ["Noto Sans Regular"], "text-size": 10, "text-offset": [0, 1.4], "text-allow-overlap": false }, paint: { "text-color": "#D7E3F0", "text-halo-color": "#000", "text-halo-width": 1 } });
+
+    const popup = new maplibregl.Popup({ closeButton: false, closeOnClick: false });
+    map.on("mousemove", "c-fill", (e) => {
+      const s = e.features[0].properties;
+      if (!s.scans) return popup.remove();
+      popup.setLngLat(e.lngLat).setHTML(`<b>${esc(e.features[0].properties.name)}</b><br>SCANS ${s.scans}<br><span style="color:#FF3B4E">COMPROMISED ${s.compromised || 0}</span><br><span style="color:#FF8A3D">SUSPICIOUS ${s.suspicious || 0}</span>`).addTo(map);
+    });
+    map.on("mouseleave", "c-fill", () => popup.remove());
+    map.on("click", "dots", (e) => map.flyTo({ center: e.features[0].geometry.coordinates, zoom: Math.max(map.getZoom(), 3) }));
+  }
+  state.ready = true;
+  if (state.data) paintCountries();
+}
+map?.on("style.load", () => { state.ready = false; initLayers().catch(() => {}); });
+
+// Counts are merged into the GeoJSON and pushed with setData rather than feature-state: setData is
+// sequenced behind the source's own initial load, so the first paint can't be lost to a race.
+function paintCountries() {
+  const rows = state.data?.countries || [];
+  const byIso = Object.fromEntries(rows.map((r) => [r.country, r]));
+  map.getSource("countries").setData({
+    type: "FeatureCollection",
+    features: state.countries.features.map((f) => {
+      const r = byIso[f.properties.iso];
+      return r ? { ...f, properties: { ...f.properties, scans: r.scans, compromised: r.compromised || 0, suspicious: r.suspicious || 0, heat: (r.compromised || 0) * 3 + (r.suspicious || 0) } } : f;
+    }),
+  });
+  const centroid = Object.fromEntries(state.countries.features.map((f) => [f.properties.iso, [f.properties.lx, f.properties.ly]]));
+  const hot = [];
+  for (const r of rows) {
+    if (!centroid[r.country]) continue;
+    const heat = (r.compromised || 0) * 3 + (r.suspicious || 0);
+    if (heat > 0) {
+      hot.push({ type: "Feature", geometry: { type: "Point", coordinates: centroid[r.country] }, properties: {
+        r: Math.min(14, 4 + Math.sqrt(heat) * 2), color: r.compromised ? "#FF3B4E" : "#FF8A3D", label: r.compromised ? `${r.compromised} ▲` : "", base: Math.min(14, 4 + Math.sqrt(heat) * 2),
+      } });
+    }
+  }
+  map.getSource("hot").setData({ type: "FeatureCollection", features: hot });
+}
+
+// pulse animation on detection points
+(function pulse() {
+  if (state.ready && map.getLayer("pulse")) {
+    const t = (performance.now() % 1800) / 1800;
+    map.setPaintProperty("pulse", "circle-radius", ["+", ["get", "base"], 18 * t]);
+    map.setPaintProperty("pulse", "circle-stroke-opacity", 0.9 * (1 - t));
+  }
+  if (!matchMedia("(prefers-reduced-motion: reduce)").matches) setTimeout(() => requestAnimationFrame(pulse), 50);
+})();
+
+// ---------- demo ----------
+function demoData(days) {
+  // Clearly synthetic, for showing the console before real scans exist. Never mixed with live data.
+  const rnd = mulberry(days * 7919);
+  const fams = ["Pegasus", "Predator", "KingsPawn", "Candiru DevilsTongue", "NoviSpy", "Hermit (RCS Lab)", "Operation Triangulation", "Stalkerware: TheTruthSpy"];
+  const hotspots = ["MX", "SA", "AE", "IN", "HU", "PL", "ES", "GR", "RS", "EG", "MA", "RW", "TG", "AZ", "KZ", "TH", "SV", "GB", "US", "DE", "FR", "IT", "TR", "ID", "PK", "NG", "KE", "BR", "CO", "JO"];
+  const countries = hotspots.map((c) => { const scans = 20 + Math.floor(rnd() * 400 * (days / 30 + 0.2)); const comp = rnd() < 0.55 ? Math.floor(rnd() * 6) : 0; return { country: c, scans, compromised: comp, suspicious: Math.floor(rnd() * 9) }; });
+  const famCounts = fams.map((f, i) => ({ family: f, hits: Math.max(1, Math.floor((40 / (i + 1)) * (0.5 + rnd()) * (days / 30 + 0.3))) }));
+  const totals = countries.reduce((a, c) => ({ scans: a.scans + c.scans, compromised: a.compromised + c.compromised, suspicious: a.suspicious + c.suspicious }), { scans: 0, compromised: 0, suspicious: 0 });
+  totals.at_risk = Math.floor(totals.scans * 0.31); totals.clean = totals.scans - totals.at_risk - totals.compromised - totals.suspicious;
+  totals.ios = Math.floor(totals.scans * 0.58); totals.android = totals.scans - totals.ios;
+  const n = Math.min(days, 90);
+  const timeline = Array.from({ length: n }, (_, i) => { const day = new Date(Date.now() - (n - 1 - i) * 864e5).toISOString().slice(0, 10); const s = Math.floor(totals.scans / n * (0.6 + rnd() * 0.8)); return { day, scans: s, compromised: rnd() < 0.3 ? Math.ceil(rnd() * 3) : 0, suspicious: Math.floor(rnd() * 4) }; });
+  const recent = Array.from({ length: 24 }, (_, i) => ({ ts: new Date(Date.now() - i * 37 * 6e4 * (1 + rnd())).toISOString(), country: hotspots[Math.floor(rnd() * hotspots.length)], platform: rnd() < 0.6 ? "ios" : "android", verdict: rnd() < 0.45 ? "compromised" : "suspicious", families: rnd() < 0.8 ? [fams[Math.floor(rnd() * 5)]] : [] }));
+  const feeds = [["Pegasus", 1549, "mercenary"], ["Predator", 583, "mercenary"], ["KingsPawn", 167, "mercenary"], ["DevilsTongue", 125, "mercenary"], ["Operation Triangulation", 112, "apt"], ["NoviSpy", 18, "state"], ["Stalkerware & watchware", 5934, "stalkerware"]].map(([name, indicators, category]) => ({ name, indicators, category }));
+  return { scope: "demo", window_days: days, totals, countries, timeline, families: famCounts, recent, intel: { indicators: 11480, feeds } };
+}
+function mulberry(a) { return () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+
+loadCountries().catch(() => {});
+if (new URLSearchParams(location.search).has("demo")) { state.demo = true; $("demoBtn").classList.add("on"); }
+load();
+</script>
+</body>
+</html>

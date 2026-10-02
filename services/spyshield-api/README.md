@@ -18,6 +18,7 @@ Predator or other mercenary / state spyware?** Consumers sign up free at
 | Consumer web app / PWA | `app/spyshield.html`, `app/spyshield-web/`, `app/spyshield-sw.js` |
 | Frontend Worker (`spyshield.basyrix.com`) | `frontends/spyshield/` |
 | Android app (Kotlin, no third-party deps) | `mobile/spyshield-android/` |
+| God's Eye: live 3D globe for business/admin (MapLibre globe, HUD, STD/NVG/FLIR/CRT modes, demo mode) | `app/spyshield-godseye.html`, `app/spyshield-web/countries.geojson` |
 | Consumer accounts | `services/auth-api` `POST /auth/signup/spyshield`; `spyshield` surface in `services/shared/auth/permissions.ts` |
 
 ## Detection
@@ -46,6 +47,18 @@ so a fresh deploy detects from the first request; the cron refreshes into D1.
 
 **Retro-hunt.** Minimized artifacts are kept for 180 days. When feeds update, old scans are
 re-checked and any new match raises an alert (in-app, SecOps, webhook).
+
+## God's Eye
+
+`/spyshield-godseye.html` (linked from the Business console) is the operator view: a 3D globe of
+where spyware is being found, heat-filled by country, with pulsing hotspots, a live detection
+feed, spyware-family breakdown, timeline, and the threat-intel feeds behind it. Vision modes
+(STD / NVG / FLIR / CRT), orbit, 24h-90d windows, and a clearly labelled DEMO mode for sales demos
+before real scans exist. Built on MapLibre (same library as `monitor.html`) with an OpenFreeMap
+basemap (no API key); falls back to the HUD panels if WebGL or the CDN is unavailable. The look is
+inspired by [awne8886/godseye](https://github.com/awne8886/godseye) (MIT) and
+[VrushankPatel/godseye](https://github.com/VrushankPatel/godseye) (Apache-2.0). No code was copied.
+It plots SpyShield aggregates only; their CCTV and person-adjacent layers were deliberately left out.
 
 ## Plans (`src/entitlements.ts`)
 
