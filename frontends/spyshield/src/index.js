@@ -31,9 +31,10 @@ export async function serveDownload(request, env) {
   const type = DOWNLOADS[url.pathname];
   if (!type) return null;
   if (request.method !== "GET" && request.method !== "HEAD") return new Response("method not allowed", { status: 405 });
-  if (!env.DOWNLOADS) return Response.json({ detail: "downloads are not configured" }, { status: 503 });
-  const obj = await env.DOWNLOADS.get(url.pathname.slice(1));
-  if (!obj) return Response.json({ detail: "no release published yet" }, { status: 404 });
+  const obj = env.DOWNLOADS ? await env.DOWNLOADS.get(url.pathname.slice(1)) : null;
+  // No R2 copy yet: fall through to the build bundled in app/downloads/ (1.0.0 was published
+  // that way, before the release workflow had its signing secrets). R2 wins once it has one.
+  if (!obj) return null;
   const headers = new Headers({
     "content-type": type,
     "cache-control": "public, max-age=300",
