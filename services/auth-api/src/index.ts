@@ -269,9 +269,9 @@ function isPlainSettings(value: unknown): value is Record<string, unknown> {
 
 app.get("/health", (c) => c.json({ service: "auth-api", status: "ok" }));
 
-// Every signup creates a brand-new tenant with this user as its first admin -- there's no invite
-// flow yet (adding a second user to an existing tenant is future work), so "sign up" and "create
-// a workspace" are the same action for now, same as most SaaS onboarding.
+// Every self-service signup creates a brand-new tenant, so "sign up" and "create a workspace" are
+// the same action, same as most SaaS onboarding. Adding someone to an *existing* tenant is a
+// manager action instead -- see POST /users.
 app.post("/signup", async (c) => {
   const body = await c.req.json().catch(() => ({}));
   const { email, password, tenant_name, role } = body as {
@@ -827,6 +827,71 @@ app.get("/users", async (c) => {
   const users = await listUsers(c.env.AUTH_DB);
   const visible = scope === null ? users : users.filter((user) => user.tenant_id === scope);
   return c.json(visible.map(publicUser));
+});
+
+// A manager adding someone to a workspace directly, rather than that person self-signing-up into a
+// fresh tenant of their own and waiting for approval. The account is created `active` with the role
+// the manager chose, because the manager *is* the approval -- the same authority PATCH /users/:id
+// uses to activate a pending account.
+//
+// Scoping is the same as everywhere else in user management: a tenant_admin creates only inside its
+// own tenant and never `admin`; only a platform admin may name a different tenant_id.
+app.post("/users", async (c) => {
+  const auth = await requireUserManager(c);
+  if (auth instanceof Response) return auth;
+
+  const body = await c.req.json().catch(() => ({}));
+  const { email, password, role, roles, tenant_id } = body as {
+    email?: unknown;
+    password?: unknown;
+    role?: unknown;
+    roles?: unknown;
+    tenant_id?: unknown;
+  };
+
+  if (!isValidEmail(email)) return c.json({ detail: "a valid email is required" }, 400);
+  if (!isValidPassword(password)) return c.json({ detail: `password must be between 8 and ${MAX_PASSWORD_LENGTH} characters` }, 400);
+  if (tenant_id !== undefined && typeof tenant_id !== "string") return c.json({ detail: "tenant_id must be a string" }, 400);
+
+  // Least privilege by default: a manager who doesn't pick a role gets the read-only trial role,
+  // the same fallback PATCH /users/:id uses when activating an account with no requested role.
+  const requestedRoles = rolesFromBody(roles !== undefined ? roles : role);
+  if ((roles !== undefined || role !== undefined) && !requestedRoles) return c.json({ detail: "unknown role" }, 400);
+  const nextRoles = requestedRoles ?? ["demo"];
+
+  const isPlatformAdmin = isCrossTenant(auth.roles);
+  const targetTenantId = tenant_id ?? auth.tenant_id;
+  // Refused before looking the tenant up, so a tenant_admin can't use this to probe which tenant
+  // ids exist.
+  if (!isPlatformAdmin && targetTenantId !== auth.tenant_id) {
+    return c.json({ detail: "you can only create users in your own workspace" }, 403);
+  }
+
+  // Tenant scoping and the platform-admin ceiling, the same rules PATCH /users/:id applies -- a new
+  // user is just a target with no roles yet.
+  const forbidden = assertManageable(c, auth, { tenant_id: targetTenantId, roles: [] }, nextRoles);
+  if (forbidden) return forbidden;
+
+  if (targetTenantId !== auth.tenant_id && !(await getTenantById(c.env.AUTH_DB, targetTenantId))) {
+    return c.json({ detail: "no such tenant" }, 404);
+  }
+
+  let user;
+  try {
+    user = await createUser(c.env.AUTH_DB, {
+      tenant_id: targetTenantId,
+      email,
+      password_hash: await hashPassword(password),
+      roles: nextRoles,
+      status: "active",
+      requested_role: null,
+      approved_by: auth.subject,
+    });
+  } catch (error) {
+    if (error instanceof AuthStoreError) return c.json({ detail: error.message }, 409);
+    throw error;
+  }
+  return c.json({ user: publicUser(user) }, 201);
 });
 
 // Tenant management is platform-operator work, so these three are requireAdmin (cross-tenant) and
