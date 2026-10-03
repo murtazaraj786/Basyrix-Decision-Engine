@@ -274,16 +274,19 @@ export interface ExternalRoute extends UpstreamRoute {
  * `tenantAddresses` is the asking tenant's own mailboxes, used to flag a second rule for an address
  * that already has one here.
  *
- * Returns the unmanaged rules, plus the managed provider ids that no longer exist upstream -- a
- * mailbox whose rule was deleted in the dashboard receives nothing while still looking active.
+ * Returns the unmanaged rules, the managed provider ids that no longer exist upstream -- a
+ * mailbox whose rule was deleted in the dashboard receives nothing while still looking active --
+ * and the live upstream state of every managed rule that does exist, so a rule disabled or
+ * re-pointed in the dashboard is visible too.
  */
 export function reconcileUpstream(
   upstream: UpstreamRoute[],
   managedIds: Set<string>,
   tenantMailboxes: { address: string; provider_id: string | null }[],
   domain: string
-): { external: ExternalRoute[]; missing: Set<string> } {
+): { external: ExternalRoute[]; missing: Set<string>; live: Map<string, UpstreamRoute> } {
   const upstreamIds = new Set(upstream.map((route) => route.provider_id));
+  const live = new Map(upstream.filter((route) => managedIds.has(route.provider_id)).map((route) => [route.provider_id, route]));
   const missing = new Set(
     tenantMailboxes.map((row) => row.provider_id).filter((id): id is string => Boolean(id) && !upstreamIds.has(id as string))
   );
@@ -307,7 +310,7 @@ export function reconcileUpstream(
     })
     .sort((a, b) => Number(a.catch_all) - Number(b.catch_all) || (a.address ?? "").localeCompare(b.address ?? ""));
 
-  return { external, missing };
+  return { external, missing, live };
 }
 
 // ---------------------------------------------------------------------------------------------

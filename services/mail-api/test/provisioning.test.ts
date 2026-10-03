@@ -90,6 +90,17 @@ describe("reconcileUpstream", () => {
     );
     expect([...missing]).toEqual(["gone"]);
   });
+
+  it("returns the live state of managed rules, so a rule disabled in the dashboard is visible", () => {
+    const { live } = reconcileUpstream(
+      [route({ provider_id: "mine", enabled: false }), route({ provider_id: "theirs", address: "x@basyrix.com" })],
+      new Set(["mine"]),
+      [{ address: "support@basyrix.com", provider_id: "mine" }],
+      "basyrix.com"
+    );
+    expect([...live.keys()]).toEqual(["mine"]);
+    expect(live.get("mine")?.enabled).toBe(false);
+  });
 });
 
 describe("CloudflareProvisioner.listUpstream", () => {

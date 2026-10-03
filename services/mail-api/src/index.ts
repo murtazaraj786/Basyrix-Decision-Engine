@@ -33,7 +33,7 @@ import { SENSITIVITY_LABELS, findLabel, labelHeaders } from "./labels";
 import { buildMimeMessage, buildPgpMessage, buildSmimeMessage, type MimeMediaPart } from "./mime";
 import { htmlToPlainText, sanitizeComposedHtml, sanitizeInboundHtml } from "./sanitize";
 import * as store from "./store";
-import { ProvisioningError, reconcileUpstream, resolveProvisioner, validateAddress, type MailboxProvisioner } from "./provisioning";
+import { ProvisioningError, reconcileUpstream, resolveProvisioner, validateAddress, type MailboxProvisioner, type UpstreamRoute } from "./provisioning";
 
 /**
  * Mounted at `/mail`, matching auth-api's `/auth` convention: the frontend Worker
@@ -710,6 +710,7 @@ app.get("/admin/mailboxes", async (c) => {
   const provisioner = resolveProvisioner(c.env);
   const upstream: { external: unknown[]; error: string | null; supported: boolean } = { external: [], error: null, supported: false };
   let missing = new Set<string>();
+  let live = new Map<string, UpstreamRoute>();
   if (provisioner?.listUpstream) {
     upstream.supported = true;
     try {
@@ -719,6 +720,7 @@ app.get("/admin/mailboxes", async (c) => {
       const result = reconcileUpstream(routes, managed, ownRows, domain);
       upstream.external = result.external;
       missing = result.missing;
+      live = result.live;
     } catch (error) {
       upstream.error = error instanceof Error ? error.message : "could not list upstream routing rules";
     }
@@ -731,6 +733,10 @@ app.get("/admin/mailboxes", async (c) => {
       ...row,
       manual_steps: row.manual_steps ? JSON.parse(row.manual_steps) : [],
       upstream_missing: Boolean(row.provider_id && missing.has(row.provider_id)),
+      // Only reported when the rule was actually seen; absent means "not checked", not "fine".
+      upstream_state: row.provider_id && live.has(row.provider_id)
+        ? (({ enabled, reaches_portal, destinations }) => ({ enabled, reaches_portal, destinations }))(live.get(row.provider_id)!)
+        : null,
     })),
     upstream,
   });

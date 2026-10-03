@@ -287,6 +287,12 @@ function renderMailboxes() {
     else meta.appendChild(el("span", "badge bad", mailbox.status));
     // Deleted upstream (in the dashboard, say) while still listed here -- it receives nothing.
     if (mailbox.upstream_missing) meta.appendChild(el("span", "badge bad", "rule missing upstream"));
+    // Changed in the dashboard since it was created or adopted here.
+    var live = mailbox.upstream_state;
+    if (live && !live.enabled) meta.appendChild(el("span", "badge bad", "disabled upstream"));
+    if (live && live.enabled && !live.reaches_portal) {
+      meta.appendChild(el("span", "badge warn", "→ " + ((live.destinations || []).join(", ") || "nowhere") + " — not shown in portal"));
+    }
     left.appendChild(meta);
 
     if (mailbox.manual_steps && mailbox.manual_steps.length) {
@@ -403,7 +409,10 @@ async function setStatus(mailbox, status) {
 }
 
 async function removeMailbox(mailbox) {
-  if (!confirm("Delete " + mailbox.address + "?\n\nMail sent to it will stop being accepted.")) return;
+  var what = mailbox.backend === "cloudflare"
+    ? "This deletes its Email Routing rule in Cloudflare. Mail sent to it will stop being accepted.\n\nTo stop managing it here but keep the rule, use Release instead."
+    : "Mail sent to it will stop being accepted.";
+  if (!confirm("Delete " + mailbox.address + "?\n\n" + what)) return;
   try {
     var result = await api("/mail/admin/mailboxes/" + encodeURIComponent(mailbox.id), { method: "DELETE" });
     toast((result.notes && result.notes[0]) || "Mailbox deleted.", "ok");
