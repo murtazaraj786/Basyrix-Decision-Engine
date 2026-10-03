@@ -85,6 +85,30 @@ async function clientKey(c: { req: { header(n: string): string | undefined }; en
   return sha256Hex(`${c.env.JWT_SIGNING_SECRET ?? "spyshield"}:${c.req.header("cf-connecting-ip") ?? "unknown"}`);
 }
 
+// The basyrix.com home page runs a live link checker and shows live indicator counts. Only the
+// anonymous public routes are opened to it, only for these origins, and never with credentials --
+// so a cross-site page can't ride a SpyShield session.
+const PUBLIC_ORIGINS = new Set(["https://basyrix.com", "https://www.basyrix.com"]);
+app.use("/spyshield/public/*", async (c, next) => {
+  const origin = c.req.header("origin");
+  const allowed = origin && PUBLIC_ORIGINS.has(origin) ? origin : null;
+  if (c.req.method === "OPTIONS") {
+    if (!allowed) return c.body(null, 403);
+    return c.body(null, 204, {
+      "access-control-allow-origin": allowed,
+      "access-control-allow-methods": "GET, POST",
+      "access-control-allow-headers": "content-type",
+      "access-control-max-age": "86400",
+      vary: "Origin",
+    });
+  }
+  await next();
+  if (allowed) {
+    c.res.headers.set("access-control-allow-origin", allowed);
+    c.res.headers.append("vary", "Origin");
+  }
+});
+
 app.get("/spyshield/health", (c) => c.json({ service: "spyshield-api", status: "ok" }));
 
 app.get("/spyshield/public/status", async (c) => {

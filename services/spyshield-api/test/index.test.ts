@@ -266,3 +266,23 @@ describe("account deletion", () => {
     expect((await post("/spyshield/account/delete", "free", {})).status).toBe(401);
   });
 });
+
+describe("CORS for the basyrix.com home page", () => {
+  it("allows basyrix.com on public routes only, without credentials", async () => {
+    const pre = await app.request("/spyshield/public/check-link", { method: "OPTIONS", headers: { origin: "https://basyrix.com", "access-control-request-method": "POST" } }, env);
+    expect(pre.status).toBe(204);
+    expect(pre.headers.get("access-control-allow-origin")).toBe("https://basyrix.com");
+    expect(pre.headers.get("access-control-allow-credentials")).toBeNull();
+    const res = await app.request("/spyshield/public/status", { headers: { origin: "https://www.basyrix.com" } }, env);
+    expect(res.headers.get("access-control-allow-origin")).toBe("https://www.basyrix.com");
+  });
+
+  it("refuses other origins and never opens private routes", async () => {
+    const evil = await app.request("/spyshield/public/check-link", { method: "OPTIONS", headers: { origin: "https://evil.example" } }, env);
+    expect(evil.status).toBe(403);
+    const res = await app.request("/spyshield/public/status", { headers: { origin: "https://evil.example" } }, env);
+    expect(res.headers.get("access-control-allow-origin")).toBeNull();
+    const priv = await app.request("/spyshield/me", { headers: { origin: "https://basyrix.com", "x-api-key": "free-key" } }, env);
+    expect(priv.headers.get("access-control-allow-origin")).toBeNull();
+  });
+});

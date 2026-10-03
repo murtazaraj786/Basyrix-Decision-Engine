@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import SpyShieldSection from "./spyshield-section";
 
 const engines = [
   { name: "SecOps", mark: "S", status: "Live" },
@@ -593,6 +594,7 @@ export default function Home() {
         <nav className="desktop-nav" aria-label="Main navigation">
           <a href="#platform">Platform</a>
           <a href="#engines">Decision engines</a>
+          <a href="#spyshield">SpyShield <span className="nav-new">NEW</span></a>
           <a href="#security">Security</a>
           <a href="#company">Company</a>
         </nav>
@@ -603,9 +605,10 @@ export default function Home() {
           <nav aria-label="Mobile navigation">
             <a href="#platform"><span>01</span> Platform</a>
             <a href="#engines"><span>02</span> Decision engines</a>
-            <a href="#security"><span>03</span> Security</a>
-            <a href="#company"><span>04</span> Company</a>
-            <a href="#contact"><span>05</span> Request access</a>
+            <a href="#spyshield"><span>03</span> SpyShield <em className="nav-new">NEW</em></a>
+            <a href="#security"><span>04</span> Security</a>
+            <a href="#company"><span>05</span> Company</a>
+            <a href="#contact"><span>06</span> Request access</a>
           </nav>
         </details>
         <a className="nav-cta" href="#contact">Request access <span>↗</span></a>
@@ -617,6 +620,7 @@ export default function Home() {
         </div>
         <div className="hero-beam" aria-hidden="true" />
         <div className="hero-copy">
+          <a className="hero-announce" href="#spyshield"><b>NEW</b> SpyShield: free Pegasus check for your phone <span>→</span></a>
           <p className="eyebrow"><span /> AI-native decision infrastructure</p>
           <h1 id="hero-heading">
             <span className="hero-title-line"><i>Decide faster.</i></span>
@@ -665,6 +669,8 @@ export default function Home() {
         <span>Built around the controls you already operate</span>
         <div><b>MITRE ATT&amp;CK</b><b>DORA</b><b>NIS2</b><b>FCA</b><b>Multi-cloud</b></div>
       </section>
+
+      <SpyShieldSection />
 
       <CinematicSequence />
 
@@ -895,6 +901,7 @@ export default function Home() {
         </div>
         <div className="footer-links">
           <span><b>Platform</b><a href="#platform">How it works</a><a href="#engines">Decision engines</a><a href="#security">Trust &amp; security</a></span>
+          <span><b>SpyShield</b><a href="#spyshield">Scan your phone</a><a href="https://spyshield.basyrix.com">Open SpyShield</a><a href="https://spyshield.basyrix.com/spyshield-privacy">Privacy</a></span>
           <span><b>Engines</b><a href="#engines">SecOps</a><a href="#engines">FinOps</a><a href="#engines">DataOps</a><a href="#engines">GovernanceOps</a></span>
           <span><b>Company</b><a href="#company">Our thesis</a><a href="#contact">Design partners</a><a href="mailto:hello@basyrix.com">Contact</a></span>
         </div>
