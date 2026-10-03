@@ -325,17 +325,34 @@ mail actually reaches the portal.
 
 - **Adopt** records a single-address rule as a portal mailbox. Nothing changes upstream; from then on
   **Delete** removes the rule. The server re-reads the rule rather than trusting the page, and refuses
-  catch-alls, other domains, reserved names, an address that already has a mailbox here, and a rule
-  another tenant already manages — routing rules are zone-wide, so "already managed" is checked across
-  every tenant. A disabled rule is adopted as `pending_manual` with the step to enable it.
+  catch-alls, other domains, reserved names, an address that already has a mailbox, and a rule that
+  is already managed — routing rules and addresses are zone-wide, so both checks span every tenant
+  (create's duplicate check does too). A disabled rule is adopted as `pending_manual` with the step to enable it.
 - **Release** is the inverse: it forgets the mailbox and leaves the rule untouched.
 - **Create** now refuses an address already routed by an outside rule (409, "adopt it instead")
-  rather than adding a second, competing rule.
+  rather than adding a second, competing rule. If the rules cannot be listed it **fails closed**
+  (503, nothing created) — creating blind is how the competing rule appears.
+- **Duplicates are prevented in the schema, not just checked.** Unique indexes on
+  `(backend, address)` and `(backend, provider_id)` make an address and an upstream rule unique
+  across every tenant, so two concurrent creates or adopts cannot both succeed; the loser gets 409.
+  Create reserves the address (status `provisioning`) *before* calling the backend, so losing the
+  race never leaves an orphaned rule. A failed backend call does not prove nothing was created, so
+  the reservation is only released once the listing confirms nothing exists; if a rule turns up it is
+  recorded, and if the listing cannot be read the row becomes `failed` with what to check. A
+  reservation can't be deleted while its call may still be in flight (5 minutes); completion only
+  lands on a row still `provisioning`, and rolls back what it created if the row is gone. Deleting
+  a failed routing entry removes any rule for its address first. On Microsoft 365 a licence failure
+  after the account exists is recorded as `pending_manual` with the account id and one-time
+  password kept, not thrown away. If a deployment
+  already holds duplicates the indexes cannot be built; that is logged and the service keeps
+  running.
 - A portal mailbox whose rule was deleted upstream is flagged **rule missing upstream**; deleting
   it treats Cloudflare's 404 as done.
 
 A failure to list upstream (a token problem, say) is shown as a warning beside the mailboxes rather
-than failing the page. The scoped `MAIL_CF_API_TOKEN` (Email Routing Rules / Edit) already covers
+than failing the page. If the catch-all specifically cannot be read, the other rules are still
+shown, with a warning that the list may be incomplete — the catch-all is the rule most worth
+seeing, so skipping it is never presented as a clean listing. Only a 404 (no catch-all) is silent. The scoped `MAIL_CF_API_TOKEN` (Email Routing Rules / Edit) already covers
 reading rules; no new permission is needed.
 
 | Method | Route | Purpose |

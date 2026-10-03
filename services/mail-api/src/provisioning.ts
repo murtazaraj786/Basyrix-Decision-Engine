@@ -83,8 +83,12 @@ export interface MailboxProvisioner {
   remove(providerId: string, kind: MailboxKind, address: string): Promise<ProvisionResult>;
   /** Licence SKUs available to assign. Empty on backends where licensing is not a concept. */
   listLicenses(): Promise<{ id: string; name: string; available: number }[]>;
-  /** Every receiving rule that exists upstream. Absent on backends that cannot enumerate them. */
-  listUpstream?(): Promise<UpstreamRoute[]>;
+  /**
+   * Every receiving rule that exists upstream. Absent on backends that cannot enumerate them.
+   * `warnings` names anything that could not be inspected, so a partial listing is never mistaken
+   * for a complete one.
+   */
+  listUpstream?(): Promise<{ routes: UpstreamRoute[]; warnings: string[] }>;
   /** One upstream rule by id, or null when it does not exist. */
   getUpstream?(providerId: string): Promise<UpstreamRoute | null>;
 }
@@ -191,7 +195,8 @@ export class CloudflareProvisioner implements MailboxProvisioner {
     return []; // Licensing is not a concept in Email Routing.
   }
 
-  async listUpstream(): Promise<UpstreamRoute[]> {
+  async listUpstream(): Promise<{ routes: UpstreamRoute[]; warnings: string[] }> {
+    const warnings: string[] = [];
     const routes = new Map<string, UpstreamRoute>();
     // Paged, with a hard ceiling so a misbehaving result_info cannot spin the Worker until its CPU
     // limit. 50 pages of 50 is far beyond any zone this portal will manage.
@@ -208,14 +213,19 @@ export class CloudflareProvisioner implements MailboxProvisioner {
 
     // The catch-all lives at its own endpoint and may or may not also appear in the list. It is
     // the rule most worth seeing -- a catch-all forwarding off-domain quietly exports every
-    // misaddressed message -- but its absence must not cost the admin the rest of the listing.
+    // misaddressed message -- so failing to read it must not cost the rest of the listing, but
+    // must not pass silently either: a listing that skipped it is not a clean bill of health.
+    // Only a 404 (no catch-all configured) is genuinely nothing to report.
     try {
       const catchAll = toUpstreamRoute((await this.api("/email/routing/rules/catch_all")) as CloudflareRule, this.workerName);
       if (catchAll) routes.set(catchAll.provider_id, catchAll);
-    } catch {
-      // Not configured, or not readable with this token. The literal rules above still stand.
+    } catch (error) {
+      if (!(error instanceof ProvisioningError && error.status === 404)) {
+        const detail = error instanceof Error ? error.message : "unknown error";
+        warnings.push(`The catch-all rule could not be inspected (${detail}), so this list may be incomplete.`);
+      }
     }
-    return [...routes.values()];
+    return { routes: [...routes.values()], warnings };
   }
 
   async getUpstream(providerId: string): Promise<UpstreamRoute | null> {
@@ -271,8 +281,8 @@ export interface ExternalRoute extends UpstreamRoute {
  *
  * `managedIds` must span every tenant: a routing rule is zone-wide, so whether it is "managed"
  * cannot depend on which tenant's admin is looking -- otherwise two tenants could each adopt it.
- * `tenantAddresses` is the asking tenant's own mailboxes, used to flag a second rule for an address
- * that already has one here.
+ * `managedMailboxes` must likewise span every tenant -- an address is zone-wide too -- and is used
+ * to flag a second rule for an address that already has a mailbox.
  *
  * Returns the unmanaged rules, the managed provider ids that no longer exist upstream -- a
  * mailbox whose rule was deleted in the dashboard receives nothing while still looking active --
@@ -282,15 +292,15 @@ export interface ExternalRoute extends UpstreamRoute {
 export function reconcileUpstream(
   upstream: UpstreamRoute[],
   managedIds: Set<string>,
-  tenantMailboxes: { address: string; provider_id: string | null }[],
+  managedMailboxes: { address: string; provider_id: string | null }[],
   domain: string
 ): { external: ExternalRoute[]; missing: Set<string>; live: Map<string, UpstreamRoute> } {
   const upstreamIds = new Set(upstream.map((route) => route.provider_id));
   const live = new Map(upstream.filter((route) => managedIds.has(route.provider_id)).map((route) => [route.provider_id, route]));
   const missing = new Set(
-    tenantMailboxes.map((row) => row.provider_id).filter((id): id is string => Boolean(id) && !upstreamIds.has(id as string))
+    managedMailboxes.map((row) => row.provider_id).filter((id): id is string => Boolean(id) && !upstreamIds.has(id as string))
   );
-  const tenantAddresses = new Set(tenantMailboxes.map((row) => row.address));
+  const managedAddresses = new Set(managedMailboxes.map((row) => row.address));
 
   const external = upstream
     .filter((route) => !managedIds.has(route.provider_id))
@@ -298,7 +308,7 @@ export function reconcileUpstream(
       let blocker: string | null = null;
       if (route.catch_all) blocker = "A catch-all matches every address, so it cannot be one mailbox.";
       else if (!route.address) blocker = "This rule matches on something other than a single address.";
-      else if (tenantAddresses.has(route.address)) blocker = `${route.address} is already a mailbox here under a different rule — this one is a duplicate.`;
+      else if (managedAddresses.has(route.address)) blocker = `${route.address} is already a mailbox here under a different rule — this one is a duplicate.`;
       else {
         try {
           validateAddress(route.address, domain);
@@ -440,12 +450,22 @@ export class GraphProvisioner implements MailboxProvisioner {
     const manual: string[] = [];
 
     if (request.license_sku_id) {
-      await this.graph(`/users/${encodeURIComponent(user.id!)}/assignLicense`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ addLicenses: [{ skuId: request.license_sku_id, disabledPlans: [] }], removeLicenses: [] }),
-      });
-      notes.push("Licence assigned — Exchange Online provisions the mailbox within a few minutes.");
+      // The account already exists by this point, so a licence failure is a partial success, not
+      // a failure: throwing would lose the account's id and its one-time password, and leave an
+      // Entra user nothing in the portal knows about.
+      try {
+        await this.graph(`/users/${encodeURIComponent(user.id!)}/assignLicense`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ addLicenses: [{ skuId: request.license_sku_id, disabledPlans: [] }], removeLicenses: [] }),
+        });
+        notes.push("Licence assigned — Exchange Online provisions the mailbox within a few minutes.");
+      } catch (error) {
+        status = "pending_manual";
+        const detail = error instanceof Error ? error.message : "unknown error";
+        manual.push(`The account was created but assigning the licence failed (${detail}). Assign it in the Microsoft 365 admin centre, then mark this mailbox active.`);
+        notes.push("Account exists in Entra but the licence could not be assigned, so it has no mailbox yet.");
+      }
     } else {
       // Deliberately reported as pending rather than active: an account with no licence has no
       // mailbox, and calling that "created" is how a mailbox silently never appears.

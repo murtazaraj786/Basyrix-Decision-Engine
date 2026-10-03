@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { CloudflareProvisioner, reconcileUpstream, toUpstreamRoute, type UpstreamRoute } from "../src/provisioning";
+import { CloudflareProvisioner, GraphProvisioner, reconcileUpstream, toUpstreamRoute, type UpstreamRoute } from "../src/provisioning";
 
 const route = (overrides: Partial<UpstreamRoute>): UpstreamRoute => ({
   provider_id: "r1",
@@ -58,7 +58,7 @@ describe("reconcileUpstream", () => {
     expect(external[0].adoptable).toBe(true);
   });
 
-  it("refuses to adopt a catch-all, another domain, a reserved name, or a duplicate address", () => {
+  it("refuses to adopt a catch-all, another domain, a reserved name, or an address any tenant already has", () => {
     const { external } = reconcileUpstream(
       [
         route({ provider_id: "ca", catch_all: true, address: null }),
@@ -120,12 +120,13 @@ describe("CloudflareProvisioner.listUpstream", () => {
     });
     vi.stubGlobal("fetch", fetchMock);
 
-    const routes = await new CloudflareProvisioner("t", "zone", "auth-api").listUpstream();
+    const { routes, warnings } = await new CloudflareProvisioner("t", "zone", "auth-api").listUpstream();
     expect(routes.map((r) => r.provider_id).sort()).toEqual(["a", "b", "ca"]);
+    expect(warnings).toEqual([]);
     expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 
-  it("keeps the literal rules when the catch-all cannot be read", async () => {
+  it("keeps the literal rules when the catch-all cannot be read, and says the list is partial", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async (url: string) =>
@@ -134,8 +135,25 @@ describe("CloudflareProvisioner.listUpstream", () => {
           : ok([{ id: "a", matchers: [{ type: "literal", field: "to", value: "a@basyrix.com" }], actions: [] }], { total_pages: 1 })
       )
     );
-    const routes = await new CloudflareProvisioner("t", "zone", "auth-api").listUpstream();
+    const { routes, warnings } = await new CloudflareProvisioner("t", "zone", "auth-api").listUpstream();
     expect(routes.map((r) => r.provider_id)).toEqual(["a"]);
+    // A skipped catch-all must not read as a clean listing -- it is the security-relevant rule.
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toMatch(/catch-all.*Authentication error.*incomplete/);
+  });
+
+  it("treats a missing catch-all (404) as nothing to report", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        url.endsWith("/catch_all")
+          ? new Response(JSON.stringify({ success: false, errors: [{ message: "not found" }] }), { status: 404 })
+          : ok([], { total_pages: 1 })
+      )
+    );
+    const { routes, warnings } = await new CloudflareProvisioner("t", "zone", "auth-api").listUpstream();
+    expect(routes).toEqual([]);
+    expect(warnings).toEqual([]);
   });
 
   it("treats deleting a rule that is already gone as done, not as a failure", async () => {
@@ -144,3 +162,28 @@ describe("CloudflareProvisioner.listUpstream", () => {
     expect(result.notes[0]).toMatch(/already gone/);
   });
 });
+
+describe("GraphProvisioner.create", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("keeps the account, its id and its password when only the licence assignment fails", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        if (url.includes("login.microsoftonline.com")) return new Response(JSON.stringify({ access_token: "tok" }), { status: 200 });
+        if (url.endsWith("/users")) return new Response(JSON.stringify({ id: "entra-1" }), { status: 201 });
+        if (url.includes("/assignLicense")) {
+          return new Response(JSON.stringify({ error: { code: "Request_BadRequest", message: "License unavailable" } }), { status: 400 });
+        }
+        throw new Error(`unexpected ${url}`);
+      })
+    );
+    const provisioner = new GraphProvisioner({ tenant_id: "t", client_id: "c", client_secret: "s", mailbox: "soc@basyrix.com" });
+    const result = await provisioner.create({ address: "new@basyrix.com", display_name: "New", kind: "user", license_sku_id: "sku" });
+    expect(result.provider_id).toBe("entra-1");
+    expect(result.status).toBe("pending_manual");
+    expect(result.initial_password).toBeTruthy();
+    expect(result.manual_steps[0]).toMatch(/licence failed.*License unavailable/);
+  });
+});
+

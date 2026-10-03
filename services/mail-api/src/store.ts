@@ -534,12 +534,49 @@ const MAILBOX_SCHEMA = [
   `CREATE UNIQUE INDEX IF NOT EXISTS mail_mailbox_address ON mail_mailbox (tenant_id, address)`,
 ];
 
+/**
+ * Zone-wide uniqueness. An address, and the upstream rule behind it, belong to the whole domain,
+ * not to one tenant -- so these are what make two concurrent creates or adopts across tenants
+ * impossible, where a read-then-write check in the route would let both through.
+ *
+ * Applied separately and tolerated on failure: if a deployment already holds duplicates the index
+ * cannot be built, and refusing to serve every mailbox route over it would be worse than running
+ * without it. The failure is logged loudly so it is found and cleaned up.
+ */
+const MAILBOX_ZONE_INDEXES = [
+  `CREATE UNIQUE INDEX IF NOT EXISTS mail_mailbox_backend_address ON mail_mailbox (backend, address)`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS mail_mailbox_backend_provider ON mail_mailbox (backend, provider_id) WHERE provider_id IS NOT NULL`,
+];
+
+/** Thrown when an insert or update would duplicate an address or upstream rule. */
+export class DuplicateMailboxError extends Error {
+  constructor() {
+    super("that address or rule already has a mailbox");
+    this.name = "DuplicateMailboxError";
+  }
+}
+
+export function isUniqueViolation(error: unknown): boolean {
+  return error instanceof Error && /UNIQUE constraint failed/i.test(error.message);
+}
+
 let mailboxSchemaReady = false;
 
 async function ensureMailboxSchema(db: D1Database): Promise<void> {
   if (mailboxSchemaReady) return;
   await ensureSchema(db);
   for (const statement of MAILBOX_SCHEMA) await db.prepare(statement).run();
+  for (const statement of MAILBOX_ZONE_INDEXES) {
+    try {
+      await db.prepare(statement).run();
+    } catch (error) {
+      // Only existing duplicate rows are tolerated. Anything else -- a transient D1 error, bad
+      // SQL -- is re-thrown so the schema is retried on the next request instead of this isolate
+      // quietly serving for its whole life without the race protection.
+      if (!isUniqueViolation(error)) throw error;
+      console.error("mail_mailbox: zone-wide unique index not created -- duplicate rows exist and must be cleaned up:", error);
+    }
+  }
   mailboxSchemaReady = true;
 }
 
@@ -571,14 +608,51 @@ export async function createMailbox(
     address: input.address.toLowerCase(),
     manual_steps: input.manual_steps.length ? JSON.stringify(input.manual_steps) : null,
   };
-  await db
-    .prepare(
-      `INSERT INTO mail_mailbox (id, tenant_id, address, display_name, kind, backend, provider_id, status, manual_steps, created_by, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-    )
-    .bind(row.id, row.tenant_id, row.address, row.display_name, row.kind, row.backend, row.provider_id, row.status, row.manual_steps, row.created_by, row.created_at, row.updated_at)
-    .run();
+  try {
+    await db
+      .prepare(
+        `INSERT INTO mail_mailbox (id, tenant_id, address, display_name, kind, backend, provider_id, status, manual_steps, created_by, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .bind(row.id, row.tenant_id, row.address, row.display_name, row.kind, row.backend, row.provider_id, row.status, row.manual_steps, row.created_by, row.created_at, row.updated_at)
+      .run();
+  } catch (error) {
+    if (isUniqueViolation(error)) throw new DuplicateMailboxError();
+    throw error;
+  }
   return row;
+}
+
+/**
+ * Records the backend's outcome on a mailbox reserved before provisioning. Only lands on a row
+ * that is still `provisioning`: returns false when the reservation is gone (deleted while the
+ * backend call was in flight), so the caller can roll back what it just created upstream instead
+ * of leaving it orphaned.
+ */
+export async function completeMailbox(
+  db: D1Database,
+  id: string,
+  outcome: { provider_id: string | null; status: string; manual_steps: string[] }
+): Promise<boolean> {
+  await ensureMailboxSchema(db);
+  const manual = outcome.manual_steps.length ? JSON.stringify(outcome.manual_steps) : null;
+  try {
+    const result = await db
+      .prepare("UPDATE mail_mailbox SET provider_id = ?, status = ?, manual_steps = ?, updated_at = ? WHERE id = ? AND status = 'provisioning'")
+      .bind(outcome.provider_id, outcome.status, manual, new Date().toISOString(), id)
+      .run();
+    return Boolean(result.meta?.changes);
+  } catch (error) {
+    if (isUniqueViolation(error)) throw new DuplicateMailboxError();
+    throw error;
+  }
+}
+
+/** A reservation younger than this may still have its backend call in flight. */
+export const PROVISIONING_GRACE_MS = 5 * 60_000;
+
+export function isInFlight(row: Pick<MailboxRow, "status" | "updated_at">, now = Date.now()): boolean {
+  return row.status === "provisioning" && now - Date.parse(row.updated_at) < PROVISIONING_GRACE_MS;
 }
 
 export async function listMailboxes(db: D1Database, tenant: string | null): Promise<MailboxRow[]> {
@@ -594,6 +668,20 @@ export async function getMailbox(db: D1Database, id: string, tenant: string | nu
   return tenant
     ? db.prepare("SELECT * FROM mail_mailbox WHERE id = ? AND tenant_id = ?").bind(id, tenant).first<MailboxRow>()
     : db.prepare("SELECT * FROM mail_mailbox WHERE id = ?").bind(id).first<MailboxRow>();
+}
+
+/**
+ * Address and provider id of every mailbox on one backend, across all tenants. Deliberately
+ * unscoped, for the same reason as `managedProviderIds`: a routing address is zone-wide, so a
+ * duplicate check scoped to one tenant would let a second tenant claim an address already in use.
+ */
+export async function allMailboxAddresses(db: D1Database, backend: string): Promise<{ address: string; provider_id: string | null }[]> {
+  await ensureMailboxSchema(db);
+  const { results } = await db
+    .prepare("SELECT address, provider_id FROM mail_mailbox WHERE backend = ?")
+    .bind(backend)
+    .all<{ address: string; provider_id: string | null }>();
+  return results ?? [];
 }
 
 /**

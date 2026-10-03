@@ -708,16 +708,22 @@ app.get("/admin/mailboxes", async (c) => {
   // A listing failure is reported beside the mailboxes rather than failing the page: the portal's
   // own mailboxes are still accurate, and hiding them over a token problem helps nobody.
   const provisioner = resolveProvisioner(c.env);
-  const upstream: { external: unknown[]; error: string | null; supported: boolean } = { external: [], error: null, supported: false };
+  const upstream: { external: unknown[]; error: string | null; warnings: string[]; supported: boolean } = {
+    external: [],
+    error: null,
+    warnings: [],
+    supported: false,
+  };
   let missing = new Set<string>();
   let live = new Map<string, UpstreamRoute>();
   if (provisioner?.listUpstream) {
     upstream.supported = true;
     try {
-      const routes = await provisioner.listUpstream();
+      const { routes, warnings } = await provisioner.listUpstream();
       const managed = await store.managedProviderIds(c.env.AUTH_DB, provisioner.backend);
-      const ownRows = mailboxes.filter((row) => row.backend === provisioner.backend);
-      const result = reconcileUpstream(routes, managed, ownRows, domain);
+      const everyMailbox = await store.allMailboxAddresses(c.env.AUTH_DB, provisioner.backend);
+      const result = reconcileUpstream(routes, managed, everyMailbox, domain);
+      upstream.warnings = warnings;
       upstream.external = result.external;
       missing = result.missing;
       live = result.live;
@@ -766,8 +772,9 @@ app.post("/admin/mailboxes/adopt", async (c) => {
 
   const domain = c.env.MAIL_DOMAIN ?? "basyrix.com";
   const managed = await store.managedProviderIds(c.env.AUTH_DB, provisioner.backend);
-  const own = await store.listMailboxes(c.env.AUTH_DB, auth.tenant_id);
-  const [candidate] = reconcileUpstream([route], managed, own, domain).external;
+  // Both checks span every tenant: the rule and the address it matches are zone-wide.
+  const everyMailbox = await store.allMailboxAddresses(c.env.AUTH_DB, provisioner.backend);
+  const [candidate] = reconcileUpstream([route], managed, everyMailbox, domain).external;
   if (!candidate) return c.json({ detail: "that rule is already managed by the portal" }, 409);
   if (!candidate.adoptable || !candidate.address) return c.json({ detail: candidate.adopt_blocker ?? "that rule cannot be adopted" }, 400);
 
@@ -809,14 +816,31 @@ app.post("/admin/mailboxes/:id/release", async (c) => {
   return c.json({ released: true, notes: [`${mailbox.address} is no longer managed here. Its routing rule was left as it is.`] });
 });
 
-/** The upstream rule already routing `address`, if any. Best effort: a listing failure returns null
- * and creation proceeds as it did before this check existed. */
+/**
+ * The upstream rule already routing `address`, if any. Fails closed: if the rules cannot be listed,
+ * the check cannot be made, and creating anyway is exactly how a second competing rule appears.
+ * The caller turns the error into a 503 the admin can retry.
+ */
 async function upstreamRouteFor(provisioner: MailboxProvisioner, address: string) {
   if (!provisioner.listUpstream) return null;
+  const found = await findUpstreamByAddress(provisioner, address);
+  if (found === undefined) {
+    throw new ProvisioningError(`Could not confirm ${address} is not already routed. Nothing was created; try again.`, 503);
+  }
+  return found;
+}
+
+/**
+ * The upstream rule for `address`: the route, `null` when the listing confirms there is none, or
+ * `undefined` when it cannot be told -- no listing on this backend, or the listing failed. Callers
+ * must treat `undefined` as "unknown", never as "absent".
+ */
+async function findUpstreamByAddress(provisioner: MailboxProvisioner, address: string): Promise<UpstreamRoute | null | undefined> {
+  if (!provisioner.listUpstream) return undefined;
   try {
-    return (await provisioner.listUpstream()).find((route) => route.address === address) ?? null;
+    return (await provisioner.listUpstream()).routes.find((route) => route.address === address) ?? null;
   } catch {
-    return null;
+    return undefined;
   }
 }
 
@@ -848,11 +872,12 @@ app.post("/admin/mailboxes", async (c) => {
   const address = validateAddress(String(body.address ?? ""), c.env.MAIL_DOMAIN ?? "basyrix.com");
   const displayName = typeof body.display_name === "string" && body.display_name.trim() ? body.display_name.trim().slice(0, 200) : address;
 
-  // Checked before calling the backend purely to give a clean error. The unique index on
-  // (tenant_id, address) is what actually prevents a duplicate under concurrency.
-  const existing = await store.listMailboxes(c.env.AUTH_DB, auth.tenant_id);
+  // Checked across every tenant, because the address is zone-wide: a second tenant creating it
+  // would add a competing upstream rule. This read gives the clean error; the zone-wide unique
+  // index on the reservation below is what holds under concurrency.
+  const existing = await store.allMailboxAddresses(c.env.AUTH_DB, provisioner.backend);
   if (existing.some((row) => row.address === address)) {
-    return c.json({ detail: `${address} already exists in this workspace` }, 409);
+    return c.json({ detail: `${address} already has a mailbox` }, 409);
   }
 
   // An address already routed by a rule made outside the portal would otherwise get a second,
@@ -865,24 +890,71 @@ app.post("/admin/mailboxes", async (c) => {
     );
   }
 
-  const result = await provisioner.create({
-    address,
-    display_name: displayName,
-    kind,
-    license_sku_id: typeof body.license_sku_id === "string" ? body.license_sku_id : null,
-  });
-
-  const mailbox = await store.createMailbox(c.env.AUTH_DB, {
+  // Reserve the address before touching the backend. The zone-wide unique index makes this the
+  // point where two concurrent creates are serialised -- the loser stops here, before it has made
+  // an upstream rule it would then have to clean up.
+  const reserved = await store.createMailbox(c.env.AUTH_DB, {
     tenant_id: auth.tenant_id,
     address,
     display_name: displayName,
     kind,
     backend: provisioner.backend,
-    provider_id: result.provider_id,
-    status: result.status,
-    manual_steps: result.manual_steps,
+    provider_id: null,
+    status: "provisioning",
+    manual_steps: [],
     created_by: auth.subject,
   });
+
+  let result;
+  try {
+    result = await provisioner.create({
+      address,
+      display_name: displayName,
+      kind,
+      license_sku_id: typeof body.license_sku_id === "string" ? body.license_sku_id : null,
+    });
+  } catch (error) {
+    // A failed call does not prove nothing was created: the request may have reached the backend
+    // before the connection dropped. Look before releasing the address.
+    const detail = error instanceof Error ? error.message : "unknown error";
+    const found = await findUpstreamByAddress(provisioner, address);
+    if (found === null) {
+      // Confirmed absent upstream: releasing the reservation is safe, and the admin can retry.
+      await store.deleteMailbox(c.env.AUTH_DB, reserved.id, null);
+      throw error;
+    }
+    if (found) {
+      // It reached the backend after all. Record what exists rather than orphaning it.
+      const status = found.enabled ? "active" : "pending_manual";
+      if (await store.completeMailbox(c.env.AUTH_DB, reserved.id, { provider_id: found.provider_id, status, manual_steps: [] })) {
+        return c.json({
+          mailbox: { ...reserved, provider_id: found.provider_id, status, manual_steps: [] },
+          initial_password: null,
+          notes: [`The backend reported an error (${detail}), but the rule for ${address} exists, so it has been recorded.`],
+        });
+      }
+    }
+    // Cannot tell what exists. Keep the address reserved and say exactly what to check.
+    await store.completeMailbox(c.env.AUTH_DB, reserved.id, {
+      provider_id: null,
+      status: "failed",
+      manual_steps: [
+        `Creating ${address} failed partway (${detail}), so something may already exist upstream.`,
+        provisioner.backend === "graph"
+          ? `Check Entra ID for ${address}; delete the account there if it exists, then Delete this entry and try again.`
+          : `Delete this entry to clear it -- that also removes any routing rule for ${address} -- then try again.`,
+      ],
+    });
+    throw error;
+  }
+
+  if (!(await store.completeMailbox(c.env.AUTH_DB, reserved.id, result))) {
+    // The reservation was deleted while the backend call was in flight. What was just created
+    // upstream belongs to nothing now, so roll it back rather than orphan it.
+    if (result.provider_id) await provisioner.remove(result.provider_id, kind, address).catch(() => undefined);
+    return c.json({ detail: `${address} was removed while it was being created, so the new ${provisioner.display} entry was rolled back.` }, 409);
+  }
+  const mailbox = { ...reserved, provider_id: result.provider_id, status: result.status };
 
   // initial_password is returned here and never persisted -- same contract as the secure-link
   // passcodes and the plaintext API key: shown once, at the only moment it is useful.
@@ -914,6 +986,30 @@ app.delete("/admin/mailboxes/:id", async (c) => {
   const provisioner = resolveProvisioner(c.env);
   let notes: string[] = [];
   let manual: string[] = [];
+  // A reservation whose backend call may still be in flight cannot be deleted yet: the call could
+  // still create a rule after the row is gone. Completion would roll that back, but refusing here
+  // is simpler and the window is minutes.
+  if (store.isInFlight(mailbox)) {
+    return c.json({ detail: `${mailbox.address} is still being created. Try again in a few minutes.` }, 409);
+  }
+
+  // A routing mailbox with no rule id never recorded one -- a create that failed or was interrupted.
+  // That does not prove no rule exists, so look it up by address and remove what is there; if the
+  // listing cannot be read, keep the row rather than risk orphaning a live rule.
+  if (provisioner && mailbox.kind === "routing" && !mailbox.provider_id) {
+    const found = await findUpstreamByAddress(provisioner, mailbox.address);
+    if (found === undefined) {
+      return c.json({ detail: `Could not check ${provisioner.display} for a rule on ${mailbox.address}, so nothing was deleted. Try again.` }, 503);
+    }
+    if (found) await provisioner.remove(found.provider_id, mailbox.kind, mailbox.address);
+    await store.deleteMailbox(c.env.AUTH_DB, mailbox.id, tenant);
+    return c.json({
+      deleted: true,
+      notes: [found ? `Removed the routing rule ${mailbox.address} had been given, and the entry.` : "Entry removed. No routing rule had been created for it."],
+      manual_steps: [],
+    });
+  }
+
   if (provisioner) {
     const result = await provisioner.remove(mailbox.provider_id ?? "", mailbox.kind, mailbox.address);
     notes = result.notes;
@@ -928,6 +1024,7 @@ app.delete("/admin/mailboxes/:id", async (c) => {
 });
 
 app.onError((error, c) => {
+  if (error instanceof store.DuplicateMailboxError) return c.json({ detail: error.message }, 409);
   if (error instanceof ProviderError) return c.json({ detail: error.message }, error.status as 502);
   if (error instanceof ProvisioningError) return c.json({ detail: error.message }, error.status as 502);
   if (error instanceof EncryptionError) return c.json({ detail: error.message }, error.status as 400);
