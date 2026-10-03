@@ -20,7 +20,7 @@ function fakeDb(onInsert: () => void, failIndexes: false | string = false, updat
         bind: () => stmt,
         async run() {
           if (sql.trimStart().startsWith("INSERT INTO mail_mailbox")) onInsert();
-          if (failIndexes && sql.includes("mail_mailbox_backend_")) throw new Error(failIndexes);
+          if (failIndexes && /mail_mailbox_(backend_|address_global)/.test(sql)) throw new Error(failIndexes);
           if (sql.trimStart().startsWith("UPDATE mail_mailbox")) return { meta: { changes: updateChanges } };
           return { meta: { changes: 1 } };
         },
@@ -79,7 +79,7 @@ describe("mailbox uniqueness", () => {
     } finally {
       console.error = original;
     }
-    expect(errors.length).toBe(2);
+    expect(errors.length).toBe(3);
   });
 
   it("re-throws any other index failure, so the schema is retried rather than skipped for the isolate's life", async () => {

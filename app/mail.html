@@ -498,12 +498,11 @@ async function safeApi(path, options) {
   try {
     return await api(path, options);
   } catch (error) {
-    // Only a transport failure (or an auth bounce on first load) drops us into demo.
-    // A real 4xx from a live backend is a real error and must surface as one.
-    if (error.status && error.status !== 401 && error.status !== 403) throw error;
-    // A 403 that names a mailbox problem is the backend answering, not missing -- falling back to
-    // demo data there would show someone with no mailbox a convincing inbox of fixtures.
-    if (error.body && (error.body.code === "no_mailbox" || error.body.code === "cannot_send_as")) throw error;
+    // Demo data is for a backend that cannot be reached at all. Any HTTP answer -- a 401, a 403 from
+    // a mailbox the account cannot open, a Graph access-policy refusal -- means the backend was
+    // reached and said no, and must surface as that. Falling back there would show convincing
+    // fixture mail exactly where access has been denied.
+    if (error.status) throw error;
     if (!state.demo) {
       state.demo = true;
       renderProvider();
@@ -1492,7 +1491,10 @@ async function loadFolders() {
   try {
     state.folders = await safeApi(withMailbox("/folders"));
   } catch (error) {
-    state.folders = DEMO.folders;
+    // An empty rail and the backend's own reason, never stand-in folders: fixtures here would
+    // look like this mailbox's real contents.
+    state.folders = [];
+    toast(error.message, "err");
   }
   renderFolders();
 }
@@ -1501,6 +1503,16 @@ async function loadFolders() {
   try {
     state.caps = await safeApi("/capabilities");
   } catch (error) {
+    if (error.status) {
+      // Reached, and refused: say so rather than presenting demo mail as theirs.
+      $("detail").textContent = "";
+      var box = el("div", "nombx");
+      box.appendChild(el("b", null, error.status === 401 ? "Sign in to use Mail" : "Mail is not available"));
+      box.appendChild(el("span", null, error.message));
+      $("detail").appendChild(box);
+      $("btnCompose").disabled = true;
+      return;
+    }
     state.demo = true;
     state.caps = DEMO.caps;
   }

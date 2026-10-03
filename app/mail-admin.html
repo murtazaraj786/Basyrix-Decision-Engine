@@ -676,9 +676,9 @@ async function loadMailboxes() {
   state.provisioner = data.provisioner;
   state.domain = data.domain;
   state.mailboxes = data.mailboxes;
-  renderOversightState();
   state.upstream = data.upstream || null;
   state.oversight = Boolean(data.oversight);
+  renderOversightState();
   renderProvisioner();
   renderMailboxes();
   renderExternal();

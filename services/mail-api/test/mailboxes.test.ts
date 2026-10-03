@@ -160,3 +160,57 @@ describe("sending and local folders", () => {
     expect(viewForFromAddress(admin, "alice@basyrix.com", assigned)).toBeNull();
   });
 });
+
+describe("one address, one mailbox", () => {
+  it("refuses the same address on another tenant and another backend", async () => {
+    await mailbox("alice@basyrix.com");
+    await expect(
+      store.createMailbox(db, {
+        tenant_id: "t2", address: "alice@basyrix.com", display_name: "x", kind: "user", backend: "graph",
+        provider_id: null, status: "active", manual_steps: [], created_by: "admin",
+      })
+    ).rejects.toBeInstanceOf(store.DuplicateMailboxError);
+  });
+
+  it("grants nothing for an address two rows claim, even where duplicates predate the index", async () => {
+    const a = await mailbox("alice@basyrix.com");
+    // Simulate a deployment whose existing duplicates stopped the unique indexes being built.
+    db.raw.exec("DROP INDEX mail_mailbox_address_global; DROP INDEX mail_mailbox_backend_address; DROP INDEX mail_mailbox_address;");
+    db.raw
+      .prepare("INSERT INTO mail_mailbox (id, tenant_id, address, display_name, kind, backend, status, created_by, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)")
+      .run("mbx-dup", "t2", "alice@basyrix.com", "dup", "user", "graph", "active", "admin", "2026-01-01", "2026-01-01");
+    await store.setMember(db, { mailbox_id: a.id, user_id: "u-alice", can_send: true, added_by: "admin" });
+    expect(await accessibleMailboxes(env, auth("u-alice"))).toEqual([]);
+  });
+});
+
+describe("scoped queries use their indexes", () => {
+  const plan = (sql: string, ...params: unknown[]) =>
+    (db.raw.prepare(`EXPLAIN QUERY PLAN ${sql}`).all(...(params as never[])) as { detail: string }[]).map((r) => r.detail).join(" | ");
+
+  it("finds a mailbox's inbound mail by index, not by scanning all mail", async () => {
+    await mailbox("alice@basyrix.com");
+    const detail = plan("SELECT e.id FROM inbound_email e WHERE lower(e.to_address) = ? ORDER BY e.rowid DESC LIMIT 10", "alice@basyrix.com");
+    expect(detail).toMatch(/USING INDEX inbound_email_to_lower/);
+  });
+
+  it("finds a mailbox's drafts and sent mail by index", async () => {
+    await store.countMessagesInScope(db, { kind: "mailbox", address: "alice@basyrix.com" }); // creates the schema
+    const detail = plan("SELECT * FROM mail_message WHERE lower(from_address) = ? AND folder = ? ORDER BY rowid DESC LIMIT 10", "a@b.c", "draft");
+    expect(detail).toMatch(/USING INDEX mail_message_from_folder/);
+  });
+
+  it("counts a mailbox's local folders in one query", async () => {
+    await mailbox("alice@basyrix.com");
+    const base = {
+      tenant_id: "t1", user_id: "u", provider: "cloudflare", to: ["x@example.com"], cc: [], bcc: [],
+      subject: "s", body_html: null, body_text: "b", encryption_mode: "none" as const, sensitivity_label: null,
+      envelope: null, conversation_id: null, in_reply_to: null, from_address: "alice@basyrix.com",
+    };
+    await store.saveMessage(db, { ...base, folder: "draft" });
+    await store.saveMessage(db, { ...base, folder: "draft" });
+    await store.saveMessage(db, { ...base, folder: "sent" });
+    expect(await store.countMessagesInScope(db, { kind: "mailbox", address: "alice@basyrix.com" })).toEqual({ draft: 2, sent: 1 });
+  });
+});
+

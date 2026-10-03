@@ -423,6 +423,19 @@ or mailbox outside them is a 404, the same answer as one that does not exist.
 `test/mailboxes.test.ts` runs these queries against real SQLite and was checked to fail when the
 scope is removed.
 
+**One address, one mailbox.** Because mail is filed by address, an address is unique across every
+mailbox row — every tenant and every backend (`mail_mailbox_address_global`). Membership of a row
+whose address another row also claims grants nothing, so authorisation stays correct even on a
+deployment where pre-existing duplicates stopped that index being built.
+
+**Indexed.** Mailbox reads use `lower(to_address)` on `inbound_email` (index owned by auth-api,
+`inbound_email_to_lower`) and `(lower(from_address), folder)` on `mail_message`; tests assert the query
+plans use them, so a mailbox load costs that mailbox's mail, not every message ever received.
+
+**The portal never shows demo data for an answer it got.** Demo fixtures are for a backend that
+cannot be reached at all. Any HTTP response — a 403 for a mailbox you can't open, a Graph
+access-policy refusal — is shown as the error it is.
+
 **From is enforced.** Before this, the composer's From address was taken from the request unchecked —
 anyone with Mail access could send as any address on the domain. A draft's From must now be a
 mailbox the sender may send as, re-checked again at send time so a revoked membership takes effect

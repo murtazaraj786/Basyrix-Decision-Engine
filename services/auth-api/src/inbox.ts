@@ -88,6 +88,15 @@ async function ensureSchema(db: D1Database): Promise<void> {
       // Column already exists -- expected on every run after the first.
     }
   }
+  // mail-api files inbound mail into per-user mailboxes by envelope recipient, matched
+  // case-insensitively as `lower(to_address) = ?`. An expression index on exactly that keeps each
+  // mailbox's list and counts proportional to its own mail rather than every message ever received.
+  // Best effort: it is an optimisation, and a failure here must never cost an inbound message.
+  try {
+    await db.prepare("CREATE INDEX IF NOT EXISTS inbound_email_to_lower ON inbound_email (lower(to_address))").run();
+  } catch (error) {
+    console.warn("inbound_email_to_lower index not created:", error instanceof Error ? error.message : error);
+  }
   schemaReady = true;
 }
 
