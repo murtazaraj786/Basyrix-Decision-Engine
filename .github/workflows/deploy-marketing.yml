@@ -98,7 +98,7 @@ jobs:
               "https://api.cloudflare.com/client/v4/zones/${ZONE_ID}/dns_records" | jq -c '{success, errors}'
           done
 
-      - name: Purge home page cache
+      - name: Purge home page and icon cache
         env:
           CF_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: |
@@ -106,7 +106,7 @@ jobs:
             --request POST \
             --header "Authorization: Bearer ${CF_API_TOKEN}" \
             --header "content-type: application/json" \
-            --data '{"files":["https://basyrix.com/","https://www.basyrix.com/"]}' \
+            --data '{"files":["https://basyrix.com/","https://www.basyrix.com/","https://basyrix.com/favicon.ico","https://basyrix.com/favicon.svg","https://basyrix.com/apple-touch-icon.png","https://basyrix.com/site.webmanifest"]}' \
             "https://api.cloudflare.com/client/v4/zones/${ZONE_ID}/purge_cache"
 
       - name: Verify basyrix.com is served by the Worker
