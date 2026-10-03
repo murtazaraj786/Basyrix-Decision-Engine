@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 
 const SPYSHIELD = "https://spyshield.basyrix.com";
 
@@ -31,7 +31,7 @@ const FEATURES = [
   { icon: "↻", title: "Keeps watching", body: "When researchers expose a new campaign, past scans are re-checked automatically and you're alerted." },
   { icon: "⛨", title: "Private by design", body: "iPhone diagnostics are read in your browser. We never see messages, photos, contacts or location." },
   { icon: "⚑", title: "Link checker", body: "Paste a suspicious text before you tap. One-click spyware links are caught before they land." },
-  { icon: "◉", title: "God's Eye", body: "For business: a live globe of where spyware is found across your fleet, piped into Basyrix SecOps." },
+  { icon: "◉", title: "Update warnings", body: "Tells you if your phone is missing security updates that spyware is known to exploit, and what to install." },
 ];
 
 const SCAN_STEPS = {
@@ -241,7 +241,7 @@ function LinkChecker() {
   const tone = result?.verdict === "compromised" ? "bad" : result?.verdict === "suspicious" || result?.verdict === "at_risk" ? "warn" : "good";
 
   return (
-    <div className="ss-link" data-reveal>
+    <div className="ss-link" id="link-check" data-reveal>
       <div className="ss-link-head">
         <span className="ss-live"><i /> Live</span>
         <h3>Got a strange link? Check it now.</h3>
@@ -295,7 +295,14 @@ function FeatureCard({ icon, title, body, i }: { icon: string; title: string; bo
   );
 }
 
-export default function SpyShieldSection() {
+type SectionProps = {
+  /** On the home page the section is the page hero: h1 heading, tighter top spacing. */
+  hero?: boolean;
+  afterMarquee?: ReactNode;
+  afterFeatures?: ReactNode;
+};
+
+export default function SpyShieldSection({ hero = false, afterMarquee, afterFeatures }: SectionProps) {
   const [indicators, setIndicators] = useState(11480);
 
   useEffect(() => {
@@ -306,12 +313,16 @@ export default function SpyShieldSection() {
   }, []);
 
   return (
-    <section className="ss-section" id="spyshield" aria-labelledby="spyshield-heading">
+    <section className={`ss-section${hero ? " ss-is-hero" : ""}`} id="spyshield" aria-labelledby="spyshield-heading">
       <div className="ss-aurora" aria-hidden="true" />
       <div className="ss-hero">
         <div className="ss-copy" data-reveal>
-          <p className="section-kicker"><span>★</span> New · SpyShield</p>
-          <h2 id="spyshield-heading">Is someone watching<br /><em>your phone?</em></h2>
+          <p className="section-kicker"><span>★</span> {hero ? "SpyShield by Basyrix" : "New · SpyShield"}</p>
+          {hero ? (
+            <h1 id="spyshield-heading" className="ss-title">Is someone watching<br /><em>your phone?</em></h1>
+          ) : (
+            <h2 id="spyshield-heading" className="ss-title">Is someone watching<br /><em>your phone?</em></h2>
+          )}
           <p className="ss-lede">
             SpyShield checks iPhones and Android phones for Pegasus, Predator and
             every other publicly exposed mercenary spyware, plus the spyware nobody
@@ -339,13 +350,17 @@ export default function SpyShieldSection() {
         </div>
       </div>
 
-      <div className="ss-grid">
+      {afterMarquee}
+
+      <div className="ss-grid" id="features">
         {FEATURES.map((f, i) => <FeatureCard key={f.title} {...f} i={i} />)}
       </div>
 
+      {afterFeatures}
+
       <div className="ss-bottom">
         <LinkChecker />
-        <div className="ss-plans" data-reveal>
+        <div className="ss-plans" id="pricing" data-reveal>
           <div className="ss-plan">
             <small>Free</small>
             <b>Pegasus check</b>
@@ -358,9 +373,9 @@ export default function SpyShieldSection() {
           </div>
           <div className="ss-plan">
             <small>Business</small>
-            <b>Your whole fleet</b>
-            <p>Enrol company phones, alerts into Basyrix SecOps, signed webhooks, and the God&apos;s Eye globe.</p>
-            <a className="text-link" href={`${SPYSHIELD}/spyshield-godseye?demo`}>See God&apos;s Eye <span>→</span></a>
+            <b>Your whole team</b>
+            <p>Protect your team&apos;s phones: enrol them, get alerts, and see every detection on a live map.</p>
+            <a className="text-link" href={`${SPYSHIELD}/spyshield-godseye?demo`}>See the live map <span>→</span></a>
           </div>
         </div>
       </div>

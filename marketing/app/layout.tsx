@@ -13,9 +13,9 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Basyrix — AI-Native Decision Infrastructure",
+  title: "SpyShield by Basyrix",
   description:
-    "Basyrix turns fragmented signals across SecOps, FinOps, DataOps and GovernanceOps into explainable, policy-driven action.",
+    "SpyShield finds Pegasus, Predator, stalkerware and unknown spyware on iPhone and Android.",
   other: {
     "codex-preview": "development",
   },

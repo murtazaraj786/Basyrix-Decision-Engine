@@ -1,0 +1,225 @@
+"use client";
+
+import Link from "next/link";
+import SpyShieldSection from "./spyshield-section";
+import { Logo, MotionController } from "./site-chrome";
+
+const SPYSHIELD = "https://spyshield.basyrix.com";
+
+const STEPS = [
+  {
+    n: "01",
+    title: "Pick your phone",
+    body: "iPhone: create the built-in diagnostics file and drop it into SpyShield. It's read in your browser and never uploaded whole. Android: install the SpyShield app.",
+  },
+  {
+    n: "02",
+    title: "We check everything published",
+    body: "Your phone is matched against every spyware indicator released by Amnesty, Citizen Lab, Google, Kaspersky and others, plus behaviour checks for spyware nobody has named yet.",
+  },
+  {
+    n: "03",
+    title: "Get a clear answer",
+    body: "A plain-English verdict and what to do next. If we find something, we point you to free, confidential help from Access Now's Digital Security Helpline.",
+  },
+];
+
+const AUDIENCE = [
+  {
+    title: "Journalists and activists",
+    body: "Pegasus and Predator have been used against reporters, campaigners and their families on every continent. Check before you meet a source.",
+  },
+  {
+    title: "Lawyers, executives and officials",
+    body: "If you hold information someone powerful wants, you're a target. Re-check whenever investigators expose a new campaign. SpyShield does that automatically.",
+  },
+  {
+    title: "Anyone who feels watched",
+    body: "Stalkerware installed by a partner or ex is far more common than mercenary spyware. SpyShield looks for both, and never reads your messages or photos.",
+  },
+];
+
+const FAQ = [
+  {
+    q: "Is it really free?",
+    a: "Yes. The full Pegasus check, security-update warnings and link checking are free for everyone. Pro adds every other spyware family, unknown-spyware detection, detailed evidence and recovery steps.",
+  },
+  {
+    q: "What can SpyShield see on my phone?",
+    a: "Only what's needed to find spyware. On iPhone, the diagnostics file is read in your browser and only the technical traces spyware leaves are checked. On Android, the app lists your installed apps after you agree. We never read messages, photos, contacts, calls or location.",
+  },
+  {
+    q: "What if it finds something?",
+    a: "Don't reset the phone, because that destroys evidence. SpyShield tells you what was found and what to do next, and links you to Access Now's free, confidential Digital Security Helpline.",
+  },
+  {
+    q: "Do I need an app on iPhone?",
+    a: "No. iPhones can produce a diagnostics file from Settings. You open SpyShield in your browser and drop the file in. It takes about ten minutes, most of it waiting for the iPhone.",
+  },
+  {
+    q: "Is the Android app on Google Play?",
+    a: "It's on its way. Until then you can download the signed app directly from SpyShield; its SHA-256 fingerprint is published so you can verify it.",
+  },
+  {
+    q: "Can SpyShield guarantee my phone is clean?",
+    a: "No tool can. SpyShield finds every spyware that has been publicly exposed and flags behaviour that looks like spyware. When researchers expose something new, your past scans are re-checked and you're alerted.",
+  },
+];
+
+function HowItWorks() {
+  return (
+    <div className="sh-block" id="how">
+      <div className="sh-head" data-reveal>
+        <p className="section-kicker"><span>01</span> How it works</p>
+        <h2>Three steps. About ten minutes.</h2>
+      </div>
+      <ol className="sh-steps">
+        {STEPS.map((s, i) => (
+          <li key={s.n} data-reveal style={{ transitionDelay: `${i * 80}ms` }}>
+            <b>{s.n}</b>
+            <h3>{s.title}</h3>
+            <p>{s.body}</p>
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
+function Audience() {
+  return (
+    <div className="sh-block" id="who">
+      <div className="sh-head" data-reveal>
+        <p className="section-kicker"><span>02</span> Who it&apos;s for</p>
+        <h2>Spyware doesn&apos;t only target spies.</h2>
+      </div>
+      <div className="sh-audience">
+        {AUDIENCE.map((a, i) => (
+          <article key={a.title} data-reveal style={{ transitionDelay: `${i * 80}ms` }}>
+            <h3>{a.title}</h3>
+            <p>{a.body}</p>
+          </article>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function Faq() {
+  return (
+    <section className="sh-faq" id="faq" aria-labelledby="faq-heading">
+      <div className="sh-head" data-reveal>
+        <p className="section-kicker"><span>03</span> Questions</p>
+        <h2 id="faq-heading">The honest answers.</h2>
+      </div>
+      <div className="sh-faq-list" data-reveal>
+        {FAQ.map((f) => (
+          <details key={f.q}>
+            <summary>{f.q}</summary>
+            <p>{f.a}</p>
+          </details>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+const PRODUCTS = [
+  {
+    name: "SpyShield",
+    status: "Available now",
+    live: true,
+    tag: "Spyware check",
+    body: "Find Pegasus, Predator, stalkerware and spyware nobody has named yet, on iPhone and Android.",
+    points: ["Free Pegasus check", "Link checking", "Re-checks when new spyware is exposed"],
+  },
+  {
+    name: "SpyShield Family",
+    status: "Coming soon",
+    live: false,
+    tag: "Family safety",
+    body: "Keep the whole family safe, including children and adults with autism or special needs who are prone to wandering.",
+    points: ["Consent-based location sharing", "Small GPS tags for a coin pocket or sewn into clothing", "Instant alerts when someone leaves a safe place"],
+  },
+];
+
+function ComingSoon() {
+  return (
+    <section className="sh-products" id="coming-soon" aria-labelledby="products-heading">
+      <div className="sh-head" data-reveal>
+        <p className="section-kicker"><span>◆</span> The SpyShield family</p>
+        <h2 id="products-heading">Protection for the whole family is on the way.</h2>
+      </div>
+      <div className="sh-product-grid">
+        {PRODUCTS.map((p, i) => (
+          <article key={p.name} className={p.live ? "sh-product is-live" : "sh-product"} data-reveal style={{ transitionDelay: `${i * 80}ms` }}>
+            <span className={p.live ? "sh-status is-live" : "sh-status"}><i />{p.status}</span>
+            <small>{p.tag}</small>
+            <h3>{p.name}</h3>
+            <p>{p.body}</p>
+            <ul>{p.points.map((pt) => <li key={pt}>{pt}</li>)}</ul>
+            {p.live ? (
+              <a className="button button-primary" href={SPYSHIELD}>Check my phone free <span>→</span></a>
+            ) : (
+              <a className="button button-secondary" href={`mailto:spyshield@basyrix.com?subject=${encodeURIComponent(`Tell me when ${p.name} launches`)}`}>Tell me when it launches <span>→</span></a>
+            )}
+          </article>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+export default function SpyShieldHome() {
+  return (
+    <main id="top" className="sh-page">
+      <MotionController />
+      <header className="site-header">
+        <Logo />
+        <nav className="desktop-nav" aria-label="Main navigation">
+          <a href="#how">How it works</a>
+          <a href="#features">What it finds</a>
+          <a href="#link-check">Check a link</a>
+          <a href="#pricing">Pricing</a>
+          <a href="#coming-soon">Coming soon <span className="nav-new">NEW</span></a>
+        </nav>
+        <details className="mobile-menu">
+          <summary aria-label="Open navigation">
+            <span /><span /><span />
+          </summary>
+          <nav aria-label="Mobile navigation">
+            <a href="#how"><span>01</span> How it works</a>
+            <a href="#features"><span>02</span> What it finds</a>
+            <a href="#link-check"><span>03</span> Check a link</a>
+            <a href="#pricing"><span>04</span> Pricing</a>
+            <a href="#coming-soon"><span>05</span> Coming soon</a>
+            <a href="#faq"><span>06</span> Questions</a>
+          </nav>
+        </details>
+        <a className="nav-cta" href={SPYSHIELD}>Check my phone <span>↗</span></a>
+      </header>
+
+      <SpyShieldSection hero afterMarquee={<HowItWorks />} afterFeatures={<Audience />} />
+
+      <ComingSoon />
+      <Faq />
+
+      <footer className="site-footer">
+        <div>
+          <Logo />
+          <p>SpyShield finds Pegasus, Predator and other spyware on your phone. Made by Basyrix.</p>
+        </div>
+        <div className="footer-links">
+          <span><b>SpyShield</b><a href={SPYSHIELD}>Check my phone</a><a href={`${SPYSHIELD}/downloads/spyshield.apk`}>Android app</a><a href="#link-check">Check a link</a><a href="#pricing">Pricing</a></span>
+          <span><b>Help</b><a href="#faq">Questions</a><a href="https://www.accessnow.org/help/">Access Now helpline</a><a href={`${SPYSHIELD}/spyshield-delete-account`}>Delete my account</a></span>
+          <span><b>Trust</b><a href={`${SPYSHIELD}/spyshield-privacy`}>Privacy policy</a><a href="#how">How we check</a><a href="mailto:spyshield@basyrix.com">Contact</a></span>
+          <span><b>Basyrix</b><a href="#coming-soon">SpyShield Family</a><Link href="/enterprise">Enterprise security</Link></span>
+        </div>
+        <div className="footer-bottom">
+          <span>© 2026 Basyrix.</span>
+          <span>Built in the United Kingdom <i>◆</i> Designed for the world</span>
+        </div>
+      </footer>
+    </main>
+  );
+}

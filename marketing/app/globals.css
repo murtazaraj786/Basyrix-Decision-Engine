@@ -3256,8 +3256,8 @@ h1 {
 @keyframes ss-aurora { from { transform: translate3d(0,0,0) scale(1); } to { transform: translate3d(-3%, 2%, 0) scale(1.06); } }
 
 .ss-hero { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(360px, .95fr); gap: 72px; align-items: center; }
-.ss-copy h2 { font-family: "Arial Narrow", "Roboto Condensed", Arial, sans-serif; font-size: clamp(48px, 5.6vw, 84px); font-stretch: condensed; font-weight: 900; letter-spacing: -.055em; line-height: 1; margin: 0; }
-.ss-copy h2 em { font-style: normal; background: linear-gradient(90deg, #58e4ff, #2f86e6 60%, #58e4ff); background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: ss-shine 6s linear infinite; }
+.ss-title { font-family: "Arial Narrow", "Roboto Condensed", Arial, sans-serif; font-size: clamp(48px, 5.6vw, 84px); font-stretch: condensed; font-weight: 900; letter-spacing: -.055em; line-height: 1; margin: 0; }
+.ss-title em { font-style: normal; background: linear-gradient(90deg, #58e4ff, #2f86e6 60%, #58e4ff); background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: ss-shine 6s linear infinite; }
 @keyframes ss-shine { to { background-position: -200% 0; } }
 .ss-lede { color: #91a0ac; font-size: 18px; line-height: 1.7; margin: 28px 0 34px; max-width: 600px; }
 .ss-stats { display: flex; gap: 0; margin-top: 40px; border-top: 1px solid rgba(68,105,129,.26); }
@@ -3422,6 +3422,56 @@ h1 {
   .ss-link-form button { padding: 14px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .ss-aurora, .ss-phone, .ss-marquee-track, .ss-copy h2 em { animation: none !important; }
+  .ss-aurora, .ss-phone, .ss-marquee-track, .ss-title em { animation: none !important; }
   .ss-card { transform: none !important; }
+}
+
+/* ── SpyShield home page (basyrix.com) ───────────────────────────────── */
+.ss-section.ss-is-hero { padding-top: 84px; }
+#how, #features, #who, #link-check, #pricing, #faq, #coming-soon { scroll-margin-top: 104px; }
+.sh-block { margin-top: 120px; }
+.sh-head { max-width: 760px; margin-bottom: 40px; }
+.sh-head h2 { margin: 14px 0 0; font-family: "Arial Narrow", "Roboto Condensed", Arial, sans-serif; font-stretch: condensed; font-weight: 900; font-size: clamp(36px, 4vw, 58px); letter-spacing: -.045em; line-height: 1.02; }
+.sh-steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; counter-reset: none; }
+.sh-steps li { position: relative; padding: 30px 28px 32px; border-radius: 18px; border: 1px solid #1d2f3d; background: linear-gradient(170deg, rgba(30,111,217,.1), rgba(10,15,22,.85) 60%); overflow: hidden; }
+.sh-steps li::after { content: ""; position: absolute; left: 28px; right: 28px; top: 0; height: 2px; background: linear-gradient(90deg, var(--cyan), transparent); opacity: .7; }
+.sh-steps b { font: 700 12px var(--font-geist-mono), monospace; letter-spacing: .14em; color: var(--cyan); }
+.sh-steps h3 { margin: 18px 0 10px; font-size: 22px; letter-spacing: -.02em; }
+.sh-steps p, .sh-audience p { margin: 0; color: #8696a3; line-height: 1.65; font-size: 15px; }
+.sh-audience { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+.sh-audience article { padding: 28px; border-radius: 18px; border: 1px solid #1a2a36; background: rgba(9, 14, 20, .8); transition: border-color .25s, transform .25s; }
+.sh-audience article:hover { border-color: rgba(52,214,255,.45); transform: translateY(-3px); }
+.sh-audience h3 { margin: 0 0 10px; font-size: 19px; }
+.sh-products, .sh-faq { position: relative; z-index: 2; max-width: 1440px; margin: 0 auto; padding: 40px 56px 110px; }
+.sh-product-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 18px; max-width: 1080px; }
+.sh-product { display: flex; flex-direction: column; padding: 30px; border-radius: 20px; border: 1px dashed #24394a; background: rgba(8, 13, 19, .75); }
+.sh-product.is-live { border: 1px solid rgba(52,214,255,.4); background: linear-gradient(165deg, rgba(52,214,255,.1), rgba(8,13,19,.9) 55%); box-shadow: 0 30px 80px -40px rgba(52,214,255,.45); }
+.sh-status { align-self: flex-start; display: inline-flex; align-items: center; gap: 8px; padding: 5px 11px; border-radius: 999px; border: 1px solid #2b3f4e; color: #9fb0bc; font: 700 10px var(--font-geist-mono), monospace; letter-spacing: .12em; text-transform: uppercase; }
+.sh-status i { width: 7px; height: 7px; border-radius: 50%; background: #f5a524; box-shadow: 0 0 0 4px rgba(245,165,36,.15); }
+.sh-status.is-live { color: #b6efc2; border-color: rgba(52,208,88,.4); }
+.sh-status.is-live i { background: #34d058; box-shadow: 0 0 0 4px rgba(52,208,88,.18); animation: sh-pulse 2s ease-in-out infinite; }
+@keyframes sh-pulse { 50% { box-shadow: 0 0 0 7px rgba(52,208,88,0); } }
+.sh-product small { margin-top: 22px; color: var(--cyan); font: 700 11px var(--font-geist-mono), monospace; letter-spacing: .12em; text-transform: uppercase; }
+.sh-product h3 { margin: 8px 0 10px; font-size: 26px; letter-spacing: -.03em; }
+.sh-product p { margin: 0; color: #8696a3; line-height: 1.6; }
+.sh-product ul { list-style: none; margin: 18px 0 26px; padding: 0; display: grid; gap: 9px; }
+.sh-product li { position: relative; padding-left: 22px; color: #b9c7d1; font-size: 14px; line-height: 1.5; }
+.sh-product li::before { content: "✓"; position: absolute; left: 0; color: var(--cyan); font-weight: 700; }
+.sh-product .button { margin-top: auto; justify-content: space-between; }
+.sh-faq-list { display: grid; gap: 10px; max-width: 920px; }
+.sh-faq-list details { border: 1px solid #1a2a36; border-radius: 14px; background: rgba(9, 14, 20, .8); padding: 0 22px; transition: border-color .2s; }
+.sh-faq-list details[open] { border-color: rgba(52,214,255,.4); }
+.sh-faq-list summary { cursor: pointer; list-style: none; padding: 20px 30px 20px 0; position: relative; font-size: 17px; font-weight: 600; }
+.sh-faq-list summary::-webkit-details-marker { display: none; }
+.sh-faq-list summary::after { content: "+"; position: absolute; right: 0; top: 50%; transform: translateY(-50%); color: var(--cyan); font-size: 22px; transition: transform .2s; }
+.sh-faq-list details[open] summary::after { transform: translateY(-50%) rotate(45deg); }
+.sh-faq-list p { margin: 0 0 20px; color: #8696a3; line-height: 1.65; max-width: 760px; }
+@media (max-width: 1180px) {
+  .sh-steps, .sh-audience, .sh-product-grid { grid-template-columns: 1fr; }
+  .sh-products, .sh-faq { padding: 30px 32px 90px; }
+}
+@media (max-width: 680px) {
+  .ss-section.ss-is-hero { padding-top: 48px; }
+  .sh-block { margin-top: 80px; }
+  .sh-products, .sh-faq { padding: 20px 20px 70px; }
 }
