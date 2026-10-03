@@ -26,9 +26,10 @@ $0.35/1,000 after that — outbound to *any* recipient works once the sending do
 (step 1 below), not just verified addresses. Inbound (Email Routing) is free and unlimited on
 every plan regardless.
 
-## 1. Outbound: onboard the sending domain — onboarded per public DNS, live send unconfirmed
+## 1. Outbound: onboard the sending domain — done
 
-**Status: DNS shows it done (checked 2026-10-03); a live send has not been confirmed.** Public DNS
+**Status: done, confirmed end to end on 2026-10-03.** A live `POST /auth/password-reset/request`
+to the operator's address returned 202 and the "Reset your Basyrix password" email arrived. Public DNS
 has exactly the records this step creates, and a random subdomain returns NXDOMAIN, so they are not
 a wildcard:
 
@@ -38,8 +39,9 @@ a wildcard:
 
 `_dmarc.cf-bounce.basyrix.com` has no record. That is fine: DMARC is inherited from the
 organisational domain, `_dmarc.basyrix.com` (`p=reject`). DNS can't show whether the dashboard
-lists the domain as verified, or whether a send succeeds. To settle that, run the outbound
-"Try it" below and check the inbox (and Workers logs for `email not delivered:`).
+lists the domain as verified, or whether a send succeeds -- the live send above settled that. If
+delivery ever stops, rerun the outbound "Try it" below and check the Workers logs for
+`email not delivered:`.
 
 Original steps, kept for re-onboarding or another domain:
 
@@ -106,7 +108,7 @@ the personal address that should receive the safety-net copy, then set `FORWARD_
 ## Try it
 
 ```bash
-# Outbound -- only works once step 1 above is done:
+# Outbound -- works (step 1 is done):
 curl -X POST https://auth.basyrix.com/auth/password-reset/request \
   -H "Content-Type: application/json" \
   -d '{"email":"m.rajulawalla@gmail.com"}'
