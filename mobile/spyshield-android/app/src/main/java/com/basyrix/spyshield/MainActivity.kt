@@ -156,7 +156,7 @@ class MainActivity : Activity() {
         if (locked > 0) {
             card(Color.parseColor("#8B7FFF")) {
                 text("$locked finding${if (locked == 1) "" else "s"} need Pro to see in full", 16f, cText, bold = true, into = it)
-                text("Your verdict already counts them. Pro shows which spyware it is, the evidence, and how to remove it.", 14f, cDim, into = it)
+                text("Your verdict already counts them. Pro shows which spyware or malware it is, the evidence, and how to remove it.", 14f, cDim, into = it)
             }
         }
         val findings = r.optJSONArray("findings")

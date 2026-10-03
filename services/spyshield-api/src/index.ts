@@ -21,7 +21,8 @@ import { authenticate, requireSurfaceAccess, type AuthContext } from "../../shar
 import { detect } from "./detect";
 import { matchIocs } from "./detect/ioc";
 import { linkHeuristics } from "./detect/links";
-import { verdictOf } from "./detect";
+import { isMalwareOnly, verdictOf } from "./detect";
+import { malwareStats, matchMalware, refreshMalwareFeeds } from "./malware";
 import { applyPlan, ENTITLEMENTS, planFor } from "./entitlements";
 import type { Env } from "./env";
 import { loadIndex } from "./iocs";
@@ -113,7 +114,8 @@ app.get("/spyshield/health", (c) => c.json({ service: "spyshield-api", status: "
 
 app.get("/spyshield/public/status", async (c) => {
   const index = await loadIndex(c.env.SPYSHIELD_DB);
-  return c.json({ indicators: index.total, feeds: index.feedSummary(), plans: ENTITLEMENTS });
+  const malware = await malwareStats(c.env.SPYSHIELD_DB);
+  return c.json({ indicators: index.total, malware_indicators: malware.total, malware_sources: malware.sources, feeds: index.feedSummary(), plans: ENTITLEMENTS });
 });
 
 const URL_RE = /\b(?:https?:\/\/|www\.)[^\s<>"')]+|\b(?:[a-z0-9-]+\.)+[a-z]{2,24}(?:\/[^\s<>"')]*)?/gi;
@@ -134,7 +136,9 @@ app.post("/spyshield/public/check-link", async (c) => {
     if (!(auth instanceof Response) && auth.kind !== "guest") plan = planFor(auth.roles);
   }
   const index = await loadIndex(c.env.SPYSHIELD_DB);
-  const findings = [...matchIocs(index, { urls }, "ios"), ...linkHeuristics(urls)];
+  const known = [...matchIocs(index, { urls }, "ios"), ...(await matchMalware(c.env.SPYSHIELD_DB, { urls }, "ios"))];
+  const matched = new Set(known.flatMap((f) => f.evidence.map((e) => e.value)));
+  const findings = [...known, ...linkHeuristics(urls).filter((f) => !f.evidence.some((e) => matched.has(e.value)))];
   const verdict = verdictOf(findings);
   const result: DetectionResult = {
     verdict,
@@ -142,10 +146,12 @@ app.post("/spyshield/public/check-link", async (c) => {
     findings,
     summary:
       verdict === "compromised"
-        ? "This link belongs to known spyware infrastructure. Do not open it."
+        ? isMalwareOnly(findings)
+          ? "This link is known to spread or control malware. Do not open it."
+          : "This link belongs to known spyware infrastructure. Do not open it."
         : verdict === "suspicious"
           ? "This link has warning signs. Don't open it on your phone."
-          : "This link isn't on any known spyware list.",
+          : "This link isn't on any known spyware or malware list.",
     feeds_version: index.version,
     indicators_checked: index.total,
   };
@@ -164,7 +170,7 @@ app.post("/spyshield/scans", async (c, next) => {
   if (typeof submission === "string") return c.json({ detail: submission }, 400);
   if (!submission.device?.label) submission.device = { ...submission.device, label: enrollment.label };
 
-  const result = detect(submission, await loadIndex(c.env.SPYSHIELD_DB));
+  const result = detect(submission, await loadIndex(c.env.SPYSHIELD_DB), await matchMalware(c.env.SPYSHIELD_DB, submission.artifacts, submission.platform));
   const scan = await saveScan(c.env.SPYSHIELD_DB, {
     tenant_id: enrollment.tenant_id,
     subject: `enrollment:${enrollment.id}`,
@@ -214,7 +220,7 @@ app.post("/spyshield/scans", async (c) => {
   const submission = parseSubmission(await c.req.json().catch(() => null));
   if (typeof submission === "string") return c.json({ detail: submission }, 400);
 
-  const result = detect(submission, await loadIndex(c.env.SPYSHIELD_DB));
+  const result = detect(submission, await loadIndex(c.env.SPYSHIELD_DB), await matchMalware(c.env.SPYSHIELD_DB, submission.artifacts, submission.platform));
   const scan = await saveScan(c.env.SPYSHIELD_DB, { tenant_id: auth.tenant_id, subject: auth.subject, submission, result, country: country(c), enrollment_id: null });
   if (plan === "enterprise" && (scan.verdict === "compromised" || scan.verdict === "suspicious")) {
     try {
@@ -326,7 +332,9 @@ app.get("/spyshield/feeds", async (c) => {
 
 app.post("/spyshield/feeds/refresh", async (c) => {
   if (!isAdmin(c.get("auth"))) return c.json({ detail: "admin only" }, 403);
-  return c.json(await refreshFeeds(c.env, fetch, c.req.query("feed") || undefined));
+  const only = c.req.query("feed") || undefined;
+  if (only === "malware") return c.json(await refreshMalwareFeeds(c.env));
+  return c.json(await refreshFeeds(c.env, fetch, only));
 });
 
 app.post("/spyshield/retrohunt", async (c) => {

@@ -26,12 +26,12 @@ const FAMILIES = [
 ];
 
 const FEATURES = [
-  { icon: "◎", title: "Known indicators", body: "Apps, certificates and traces on the phone checked against 11,000+ indicators from 19 published investigations." },
+  { icon: "◎", title: "Known spyware", body: "Apps, certificates and traces on the phone checked against 11,000+ indicators from 19 published spyware investigations." },
+  { icon: "✚", title: "Anti-malware (Pro)", body: "Apps, links and network contacts checked against known-malware databases updated daily: MalwareBazaar, ThreatFox and URLhaus." },
   { icon: "⌁", title: "Suspicious behaviour", body: "Flags signs that look like spyware even when no published indicator matches: hidden processes, daemon impostors, zero-click crash residue." },
   { icon: "↻", title: "Keeps watching", body: "When researchers expose a new campaign, past scans are re-checked automatically and you're alerted." },
   { icon: "⛨", title: "Private by design", body: "iPhone diagnostics are read in your browser. We never see messages, photos, contacts or location." },
-  { icon: "⚑", title: "Link checker", body: "Paste a suspicious text before you tap. Links are checked against known spyware infrastructure and lure patterns." },
-  { icon: "◉", title: "Update warnings", body: "Tells you if your phone is missing security updates that spyware is known to exploit, and what to install." },
+  { icon: "⚑", title: "Link checker", body: "Paste a suspicious text before you tap. Links are checked against known spyware and malware infrastructure, free." },
 ];
 
 const SCAN_STEPS = {
@@ -245,7 +245,7 @@ function LinkChecker() {
       <div className="ss-link-head">
         <span className="ss-live"><i /> Live</span>
         <h3>Got a strange link? Check it now.</h3>
-        <p>Pegasus and Predator infections have started with a single tap. Paste the message, and it&rsquo;s checked against real spyware infrastructure.</p>
+        <p>Pegasus and Predator infections have started with a single tap. Paste the message, and it&rsquo;s checked against known spyware and malware infrastructure.</p>
       </div>
       <form className="ss-link-form" onSubmit={(e) => { e.preventDefault(); check(); }}>
         <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Paste a link or the whole message…" aria-label="Link or message to check" />
@@ -264,7 +264,7 @@ function LinkChecker() {
       )}
       <ul className="ss-link-foot">
         <li><b>01</b> Paste a link, or the whole message it came in</li>
-        <li><b>02</b> Checked against known spyware domains and lure patterns</li>
+        <li><b>02</b> Checked against known spyware and malware domains, links and lure patterns</li>
         <li><b>03</b> Verdict in about a second. What you paste isn&rsquo;t stored.</li>
       </ul>
     </div>
@@ -304,11 +304,15 @@ type SectionProps = {
 
 export default function SpyShieldSection({ hero = false, afterMarquee, afterFeatures }: SectionProps) {
   const [indicators, setIndicators] = useState(11480);
+  const [malware, setMalware] = useState(0);
 
   useEffect(() => {
     fetch(`${SPYSHIELD}/spyshield/public/status`)
       .then((r) => (r.ok ? r.json() : null))
-      .then((s) => { if (s?.indicators) setIndicators(s.indicators); })
+      .then((s) => {
+        if (s?.indicators) setIndicators(s.indicators);
+        if (s?.malware_indicators) setMalware(s.malware_indicators);
+      })
       .catch(() => {});
   }, []);
 
@@ -326,7 +330,7 @@ export default function SpyShieldSection({ hero = false, afterMarquee, afterFeat
           <p className="ss-lede">
             Basyrix Shield checks iPhones and Android phones for known indicators and
             suspicious behaviour linked to Pegasus, Predator, stalkerware and other
-            spyware. The Pegasus check is free, for everyone.
+            spyware, and Pro adds anti-malware. The Pegasus check is free, for everyone.
           </p>
           <div className="hero-actions">
             <a className="button button-primary" href={SPYSHIELD}>Check my phone free <span>→</span></a>
@@ -334,7 +338,11 @@ export default function SpyShieldSection({ hero = false, afterMarquee, afterFeat
           </div>
           <div className="ss-stats">
             <div><b>{indicators.toLocaleString()}</b><span>spyware indicators</span></div>
-            <div><b>19</b><span>spyware families</span></div>
+            {malware > 0 ? (
+              <div><b>{malware.toLocaleString()}</b><span>malware indicators</span></div>
+            ) : (
+              <div><b>19</b><span>spyware families</span></div>
+            )}
             <div><b>0</b><span>messages or photos read</span></div>
           </div>
           <p className="ss-sources">Evidence from Amnesty International, Citizen Lab, Kaspersky, Google and Lookout.</p>
@@ -363,19 +371,19 @@ export default function SpyShieldSection({ hero = false, afterMarquee, afterFeat
         <div className="ss-plans" id="pricing" data-reveal>
           <div className="ss-plan">
             <small>Free</small>
-            <b>Pegasus check</b>
-            <p>Pegasus check for known indicators and suspicious behaviour, exposure warnings, link checking, alerts if anything else turns up.</p>
+            <b>Spyware check</b>
+            <p>Pegasus check for known indicators and suspicious behaviour, security-update warnings, spyware and malware link checking, alerts if anything else turns up.</p>
           </div>
           <div className="ss-plan ss-plan-hot">
             <small>Pro</small>
-            <b>Every family</b>
-            <p>Checks for all 19 families we track, suspicious-behaviour checks, full evidence and recovery steps, automatic re-checks.</p>
+            <b>Anti-malware</b>
+            <p>Known-malware checks for apps, links and network contacts, all 19 spyware families, suspicious-behaviour checks, full evidence and removal steps, automatic re-checks.</p>
           </div>
           <div className="ss-plan">
-            <small>Business</small>
-            <b>Your whole team</b>
-            <p>Protect your team&apos;s phones: enrol them, get alerts, and see every detection on a live map.</p>
-            <a className="text-link" href={`${SPYSHIELD}/spyshield-godseye?demo`}>See the live map <span>→</span></a>
+            <small>Family · coming soon</small>
+            <b>Every device at home</b>
+            <p>Parental controls, detection and response on every family device, and the Basyrix Shield Tag: an LTE GPS coin for anyone who might wander.</p>
+            <a className="text-link" href="#coming-soon">What&apos;s coming <span>→</span></a>
           </div>
         </div>
       </div>

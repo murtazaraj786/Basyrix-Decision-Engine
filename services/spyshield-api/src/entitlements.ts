@@ -10,7 +10,8 @@
  *   free        Pegasus in full + iOS persistence checks (the Pegasus method) + device exposure &
  *               hygiene + link checks. Other families and unknown-exploit heuristics: detected,
  *               flagged, detail locked. Last 3 scans kept visible.
- *   pro         Every family, every heuristic, full history, retro-hunt detail.
+ *   pro         Every family, every heuristic, anti-malware detail (known malware apps, links and
+ *               infrastructure from abuse.ch -- see malware.ts), full history, retro-hunt detail.
  *   enterprise  Pro + enrolled fleet devices, SecOps forwarding, webhooks, God's Eye view.
  */
 import { FREE_FEED_IDS } from "./feed-catalog";
@@ -24,9 +25,9 @@ export function planFor(roles: string[]): Plan {
 }
 
 export const ENTITLEMENTS = {
-  free: { all_families: false, unknown_heuristics: false, history_limit: 3, retrohunt_detail: false, fleet: false, secops: false, godseye: false },
-  pro: { all_families: true, unknown_heuristics: true, history_limit: null, retrohunt_detail: true, fleet: false, secops: false, godseye: false },
-  enterprise: { all_families: true, unknown_heuristics: true, history_limit: null, retrohunt_detail: true, fleet: true, secops: true, godseye: true },
+  free: { all_families: false, unknown_heuristics: false, anti_malware: false, history_limit: 3, retrohunt_detail: false, fleet: false, secops: false, godseye: false },
+  pro: { all_families: true, unknown_heuristics: true, anti_malware: true, history_limit: null, retrohunt_detail: true, fleet: false, secops: false, godseye: false },
+  enterprise: { all_families: true, unknown_heuristics: true, anti_malware: true, history_limit: null, retrohunt_detail: true, fleet: true, secops: true, godseye: true },
 } as const satisfies Record<Plan, Record<string, unknown>>;
 
 const FREE_HEURISTIC_PREFIXES = ["ios.persistence.", "link.shape."];
@@ -59,6 +60,22 @@ function lockedTitle(f: Finding): string {
 
 function lock(f: Finding): Finding {
   const urgent = f.severity === "critical" || f.severity === "high";
+  if (f.category === "commodity") {
+    // Known malware: which app to remove and how is safety guidance, so it stays visible. Pro adds
+    // the malware family, the matched indicators and their sources.
+    return {
+      id: f.id,
+      kind: f.kind,
+      severity: f.severity,
+      confidence: f.confidence,
+      category: f.category,
+      locked: true,
+      title: lockedTitle(f),
+      detail: "Basyrix Shield found known malware. The steps below are what to do now; which malware family it is and the exact evidence are in Basyrix Shield Pro.",
+      evidence: f.evidence.filter((e) => e.type === "app_id"),
+      remediation: f.remediation,
+    };
+  }
   return {
     id: f.id,
     kind: f.kind,

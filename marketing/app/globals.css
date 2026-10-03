@@ -3443,7 +3443,7 @@ h1 {
 .sh-audience article:hover { border-color: rgba(52,214,255,.45); transform: translateY(-3px); }
 .sh-audience h3 { margin: 0 0 10px; font-size: 19px; }
 .sh-products, .sh-faq { position: relative; z-index: 2; max-width: 1440px; margin: 0 auto; padding: 40px 56px 110px; }
-.sh-product-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 18px; max-width: 1080px; }
+.sh-product-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
 .sh-product { display: flex; flex-direction: column; padding: 30px; border-radius: 20px; border: 1px dashed #24394a; background: rgba(8, 13, 19, .75); }
 .sh-product.is-live { border: 1px solid rgba(52,214,255,.4); background: linear-gradient(165deg, rgba(52,214,255,.1), rgba(8,13,19,.9) 55%); box-shadow: 0 30px 80px -40px rgba(52,214,255,.45); }
 .sh-status { align-self: flex-start; display: inline-flex; align-items: center; gap: 8px; padding: 5px 11px; border-radius: 999px; border: 1px solid #2b3f4e; color: #9fb0bc; font: 700 10px var(--font-geist-mono), monospace; letter-spacing: .12em; text-transform: uppercase; }

@@ -42,7 +42,11 @@ const AUDIENCE = [
 const FAQ = [
   {
     q: "Is it really free?",
-    a: "Yes. The Pegasus check, security-update warnings and link checking are free for everyone. Pro extends the checks to the other spyware families we track, adds suspicious-behaviour checks, and shows detailed evidence and recovery steps.",
+    a: "Yes. The Pegasus check, security-update warnings and link checking are free for everyone. Pro adds anti-malware, extends the checks to every spyware family we track, adds suspicious-behaviour checks, and shows detailed evidence and removal steps.",
+  },
+  {
+    q: "What does Pro's anti-malware check?",
+    a: "Apps, links and network contacts from your scans are checked against known-malware databases updated every day (MalwareBazaar, ThreatFox and URLhaus), on top of the spyware checks. Like every scan, it finds known threats and suspicious behaviour, not everything. It isn't always-on, real-time protection yet. That arrives with detection and response in the Family plan.",
   },
   {
     q: "What can Basyrix Shield see on my phone?",
@@ -129,17 +133,25 @@ const PRODUCTS = [
     name: "Basyrix Shield",
     status: "Available now",
     live: true,
-    tag: "Spyware check",
-    body: "Checks iPhone and Android for known indicators and suspicious behaviour linked to Pegasus, Predator and stalkerware.",
-    points: ["Free Pegasus check", "Link checking", "Re-checks when new indicators are published"],
+    tag: "Free and Pro",
+    body: "Checks iPhone and Android for known indicators and suspicious behaviour linked to Pegasus, Predator and stalkerware. Pro adds anti-malware.",
+    points: ["Free Pegasus check and link checking", "Pro: known-malware checks for apps, links and network contacts", "Re-checks when new indicators are published"],
   },
   {
     name: "Basyrix Shield Family",
     status: "Coming soon",
     live: false,
-    tag: "Family safety",
-    body: "Keep the whole family safe, including children and adults with autism or special needs who are prone to wandering.",
-    points: ["Consent-based location sharing", "Small GPS tags for a coin pocket or sewn into clothing", "Instant alerts when someone leaves a safe place"],
+    tag: "Family plan",
+    body: "Protection for every device at home: parental controls, plus detection and response that watches the family's phones, tablets and computers and acts when something's wrong.",
+    points: ["Parental controls: screen time, app approval and content filters", "Detection and response on every family device", "One dashboard for the whole household"],
+  },
+  {
+    name: "Basyrix Shield Tag",
+    status: "Coming soon",
+    live: false,
+    tag: "Family device",
+    body: "A coin-sized LTE GPS tracker for children and adults with autism or special needs who are prone to wandering. No phone needed.",
+    points: ["Fits a coin pocket, or sews into clothing", "Live location with safe-place alerts", "Long battery life, and location shared only with the family"],
   },
 ];
 
@@ -148,7 +160,7 @@ function ComingSoon() {
     <section className="sh-products" id="coming-soon" aria-labelledby="products-heading">
       <div className="sh-head" data-reveal>
         <p className="section-kicker"><span>◆</span> The Basyrix Shield family</p>
-        <h2 id="products-heading">Protection for the whole family is on the way.</h2>
+        <h2 id="products-heading">From one phone to the whole family.</h2>
       </div>
       <div className="sh-product-grid">
         {PRODUCTS.map((p, i) => (
@@ -213,7 +225,7 @@ export default function SpyShieldHome() {
           <span><b>Basyrix Shield</b><a href={SPYSHIELD}>Check my phone</a><a href={`${SPYSHIELD}/downloads/spyshield.apk`}>Android app</a><a href="#link-check">Check a link</a><a href="#pricing">Pricing</a></span>
           <span><b>Help</b><a href="#faq">Questions</a><a href="https://www.accessnow.org/help/">Access Now helpline</a><a href={`${SPYSHIELD}/spyshield-delete-account`}>Delete my account</a></span>
           <span><b>Trust</b><a href={`${SPYSHIELD}/spyshield-privacy`}>Privacy policy</a><a href="#how">How we check</a><a href="mailto:spyshield@basyrix.com">Contact</a></span>
-          <span><b>Basyrix</b><a href="#coming-soon">Basyrix Shield Family</a><Link href="/enterprise">Enterprise security</Link></span>
+          <span><b>Coming soon</b><a href="#coming-soon">Basyrix Shield Family</a><a href="#coming-soon">Basyrix Shield Tag</a><Link href="/enterprise">Enterprise security</Link></span>
         </div>
         <div className="footer-bottom">
           <span>© 2026 Basyrix.</span>

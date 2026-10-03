@@ -48,6 +48,25 @@ so a fresh deploy detects from the first request; the cron refreshes into D1.
 **Retro-hunt.** Minimized artifacts are kept for 180 days. When feeds update, old scans are
 re-checked and any new match raises an alert (in-app, SecOps, webhook).
 
+## Anti-malware (`src/malware.ts`)
+
+Beyond the spyware campaigns, scans are checked against known malware from three public abuse.ch
+feeds (CC0, no API key), pulled by the daily cron:
+
+| Feed | Kept | Matched against |
+|---|---|---|
+| MalwareBazaar recent CSV | Android APK sample SHA-256s | installed apps' APK hashes (sideloaded apps), file hashes |
+| ThreatFox recent JSON | domains, URLs, IPs at confidence >= 75; Android sample hashes | reported domains/IPs/links, APK hashes |
+| URLhaus online list | live malware URLs | pasted links (link checker), reported links |
+
+They're far larger than the spyware feeds and grow daily, so they live in the `malware_iocs`
+table (`PRIMARY KEY (type, value)`) and each scan looks up only its own values. Links, domains
+and IPs age out after 30 days unlisted; hashes after two years. An installed app matching a known
+sample makes the verdict `compromised`; contact with malware infrastructure alone is `suspicious`.
+Free accounts see the verdict, which app to remove and the removal steps; Pro adds the family,
+the matched indicators and their sources. Admins can force a pull with
+`POST /spyshield/feeds/refresh?feed=malware`.
+
 ## God's Eye
 
 `/spyshield-godseye.html` (linked from the Business console) is the operator view: a 3D globe of

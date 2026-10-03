@@ -6,6 +6,7 @@ import { detect } from "./detect";
 import type { Env } from "./env";
 import { discoverFeeds, FEEDS, MVT_INDEX_URL, type FeedDefinition } from "./feed-catalog";
 import { loadIndex, saveFeed } from "./iocs";
+import { matchMalware, refreshMalwareFeeds } from "./malware";
 import { deliverWebhook, forwardToSecops } from "./outbound";
 import { parseStixBundle } from "./stix";
 import {
@@ -86,7 +87,11 @@ export async function retrohunt(env: Env, batch = 200, fetcher: typeof fetch = f
   const report: RetrohuntReport = { checked: scans.length, new_hits: [] };
 
   for (const scan of scans) {
-    const fresh = detect({ platform: scan.platform, source: scan.source, device: scan.device, artifacts: scan.artifacts }, index);
+    const fresh = detect(
+      { platform: scan.platform, source: scan.source, device: scan.device, artifacts: scan.artifacts },
+      index,
+      await matchMalware(env.SPYSHIELD_DB, scan.artifacts, scan.platform),
+    );
     const before = new Set(scan.result.findings.filter((f) => f.kind === "ioc").map((f) => f.id));
     const added = fresh.findings.filter((f) => f.kind === "ioc" && !before.has(f.id));
     if (!added.length) {
@@ -101,7 +106,7 @@ export async function retrohunt(env: Env, batch = 200, fetcher: typeof fetch = f
       tenant_id: scan.tenant_id,
       subject: scan.subject,
       scan_id: scan.id,
-      title: RANK[fresh.verdict] >= RANK.compromised ? "A past scan now matches known spyware" : "A past scan matches newly published indicators",
+      title: RANK[fresh.verdict] >= RANK.compromised ? "A past scan now matches known spyware or malware" : "A past scan matches newly published indicators",
       verdict: fresh.verdict,
     });
     if (scan.enrollment_id) {
@@ -119,6 +124,7 @@ export async function retrohunt(env: Env, batch = 200, fetcher: typeof fetch = f
 
 export async function scheduled(env: Env): Promise<void> {
   await refreshFeeds(env);
+  await refreshMalwareFeeds(env);
   await retrohunt(env);
   await expireArtifacts(env.SPYSHIELD_DB);
 }

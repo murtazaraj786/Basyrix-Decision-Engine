@@ -10,10 +10,11 @@ const SEVERITY_ORDER: Severity[] = ["critical", "high", "medium", "low", "info"]
 const SEVERITY_SCORE: Record<Severity, number> = { critical: 100, high: 40, medium: 15, low: 5, info: 0 };
 
 /** Runs every detector. Always the full result -- plan gating happens afterwards, on output, in
- * entitlements.ts, so a free account and a paid one get the same verdict for the same phone. */
-export function detect(sub: ScanSubmission, index: IocIndex): DetectionResult {
+ * entitlements.ts, so a free account and a paid one get the same verdict for the same phone.
+ * `extra` carries findings from async detectors (the malware table, see malware.ts). */
+export function detect(sub: ScanSubmission, index: IocIndex, extra: Finding[] = []): DetectionResult {
   const a = sub.artifacts;
-  const findings: Finding[] = [...matchIocs(index, a, sub.platform)];
+  const findings: Finding[] = [...matchIocs(index, a, sub.platform), ...extra];
   if (sub.platform === "ios") findings.push(...iosHeuristics(a), ...iosExposure(sub.device));
   else findings.push(...androidHeuristics(a, sub.device));
   if (a.urls?.length) {
@@ -45,12 +46,20 @@ export function verdictOf(findings: Finding[]): Verdict {
 function summaryOf(verdict: Verdict, findings: Finding[]): string {
   switch (verdict) {
     case "compromised":
-      return "This device matches published indicators of a known spyware infection. Follow the steps below before doing anything else.";
+      return isMalwareOnly(findings)
+        ? "Something on this device matches known malware. Follow the steps below before doing anything else."
+        : "This device matches published indicators of a known spyware infection. Follow the steps below before doing anything else.";
     case "suspicious":
       return "Basyrix Shield found signs that need a closer look. They aren't proof of infection on their own.";
     case "at_risk":
-      return `No known spyware found, but ${findings.length} weakness${findings.length === 1 ? "" : "es"} could make an attack easier.`;
+      return `No known spyware or malware found, but ${findings.length} weakness${findings.length === 1 ? "" : "es"} could make an attack easier.`;
     default:
-      return "No known spyware or suspicious activity found in what this scan could see.";
+      return "No known spyware, malware or suspicious activity found in what this scan could see.";
   }
+}
+
+/** True when every serious known-threat hit is commodity malware rather than spyware. */
+export function isMalwareOnly(findings: Finding[]): boolean {
+  const serious = findings.filter((f) => f.kind === "ioc" && (f.severity === "critical" || f.severity === "high"));
+  return serious.length > 0 && serious.every((f) => f.category === "commodity");
 }

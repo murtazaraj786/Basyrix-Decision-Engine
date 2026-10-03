@@ -15,8 +15,8 @@ Everything Play Console asks for, written to match what the app actually does. C
 
 ## Store listing
 
-- **App name:** Basyrix Shield: Spyware Scanner
-- **Short description (≤80):** Check your phone for Pegasus, Predator, stalkerware and hidden spyware.
+- **App name (≤30):** Basyrix Shield: Spyware Check
+- **Short description (≤80):** Check your phone for Pegasus, stalkerware, spyware and known malware.
 - **Full description:**
 
   > Is someone watching your phone?
@@ -30,15 +30,18 @@ Everything Play Console asks for, written to match what the app actually does. C
   > • Flags suspicious behaviour even when no indicator matches: apps that hide their icon, read
   >   your screen, resist removal and read your messages
   > • Warns if your phone is missing security updates that spyware is known to exploit
-  > • Checks suspicious links before you tap them
+  > • Checks suspicious links against known spyware and malware lists before you tap them
+  > • Pro anti-malware: apps, links and network contacts checked against known-malware databases
+  >   (MalwareBazaar, ThreatFox, URLhaus) updated daily
   > • Keeps watching: when researchers publish new indicators, past scans are re-checked and
   >   you're alerted
   >
   > No scan can prove a phone is clean. A clean result means nothing Basyrix Shield knows about was
   > found in what the scan could see.
   >
-  > Free: the Pegasus check, security-update warnings and link checking. Pro extends the checks to
-  > every spyware family we track and adds detailed evidence and recovery steps.
+  > Free: the Pegasus check, security-update warnings and link checking. Pro adds anti-malware,
+  > extends the checks to every spyware family we track, and shows detailed evidence and removal
+  > steps.
   >
   > Your privacy: Basyrix Shield never reads your messages, photos, contacts, calls or location.
   >
