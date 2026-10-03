@@ -216,19 +216,14 @@ app.get("/folders", async (c) => {
   const { view } = resolved;
   logOversight(c.get("auth"), view, "list_folders");
   const provider = resolveProvider(c.env);
-  const [remote, drafts, sent, failed] = await Promise.all([
-    provider.listFolders(view.scope),
-    store.listMessagesInScope(c.env.AUTH_DB, view.scope, "draft", 500),
-    store.listMessagesInScope(c.env.AUTH_DB, view.scope, "sent", 500),
-    store.listMessagesInScope(c.env.AUTH_DB, view.scope, "failed", 500),
-  ]);
+  const [remote, counts] = await Promise.all([provider.listFolders(view.scope), store.countMessagesInScope(c.env.AUTH_DB, view.scope)]);
   // Local folders are appended to the provider's rather than merged into them: a draft that only
   // exists here must not look like something the mailbox holds.
   return c.json([
     ...remote,
-    { id: "local:draft", display: "Drafts", unread: 0, total: drafts.length },
-    { id: "local:sent", display: "Sent", unread: 0, total: sent.length },
-    { id: "local:failed", display: "Failed", unread: 0, total: failed.length },
+    { id: "local:draft", display: "Drafts", unread: 0, total: counts.draft ?? 0 },
+    { id: "local:sent", display: "Sent", unread: 0, total: counts.sent ?? 0 },
+    { id: "local:failed", display: "Failed", unread: 0, total: counts.failed ?? 0 },
   ]);
 });
 
@@ -750,6 +745,7 @@ app.post("/send", async (c) => {
 app.get("/messages/:id/secure-links", async (c) => {
   const found = await visibleLocalMessage(c, c.req.param("id"));
   if (!found) return c.json({ detail: "no such message" }, 404);
+  logOversight(c.get("auth"), found.view, "read_secure_links", found.message.id);
   const message = found.message;
   const links = await store.listSecureLinks(c.env.AUTH_DB, message.id);
   // token_hash is withheld: it is not secret enough to be useful to an attacker, but it is also of

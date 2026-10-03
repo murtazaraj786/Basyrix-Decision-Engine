@@ -125,7 +125,7 @@ class FakeStatement {
 
   async run(): Promise<{ success: true; meta?: { changes: number } }> {
     const sql = this.sql.trim();
-    if (/^CREATE TABLE/i.test(sql)) return { success: true };
+    if (/^CREATE (TABLE|(UNIQUE )?INDEX)/i.test(sql)) return { success: true };
     if (/^ALTER TABLE users ADD COLUMN/i.test(sql)) return { success: true };
     if (/^ALTER TABLE inbound_email ADD COLUMN/i.test(sql)) return { success: true };
     if (/^ALTER TABLE api_keys ADD COLUMN/i.test(sql)) return { success: true };

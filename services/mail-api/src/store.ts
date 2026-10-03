@@ -114,6 +114,9 @@ const SCHEMA = [
     updated_at TEXT NOT NULL,
     sent_at TEXT
   )`,
+  // Local folders are listed per mailbox as `lower(from_address) = ? AND folder = ?`; this is the
+  // index that query needs, or every mailbox load scans every message ever drafted or sent.
+  `CREATE INDEX IF NOT EXISTS mail_message_from_folder ON mail_message (lower(from_address), folder)`,
   `CREATE TABLE IF NOT EXISTS mail_media (
     id TEXT PRIMARY KEY,
     message_id TEXT NOT NULL,
@@ -384,6 +387,29 @@ export async function listMessagesInScope(
   return (results ?? []).map((row) => hydrate(row, []));
 }
 
+/** Drafts / Sent / Failed counts for one mailbox in a single indexed query, for the folder list. */
+export async function countMessagesInScope(
+  db: D1Database,
+  scope: { kind: "mailbox"; address: string } | { kind: "unassigned" }
+): Promise<Record<string, number>> {
+  await ensureSchema(db);
+  await ensureMailboxSchema(db);
+  const { results } =
+    scope.kind === "mailbox"
+      ? await db
+          .prepare("SELECT folder, COUNT(*) AS n FROM mail_message WHERE lower(from_address) = ? GROUP BY folder")
+          .bind(scope.address.trim().toLowerCase())
+          .all<{ folder: string; n: number }>()
+      : await db
+          .prepare(
+            `SELECT folder, COUNT(*) AS n FROM mail_message msg
+             WHERE NOT EXISTS (SELECT 1 FROM mail_mailbox m WHERE m.address = lower(msg.from_address))
+             GROUP BY folder`
+          )
+          .all<{ folder: string; n: number }>();
+  return Object.fromEntries((results ?? []).map((row) => [row.folder, Number(row.n)]));
+}
+
 /** Unscoped lookup. Callers must check the result against the caller's mailboxes before using it. */
 export async function getMessageUnscoped(db: D1Database, id: string): Promise<MailMessage | null> {
   return getMessage(db, id, null);
@@ -604,6 +630,11 @@ const MAILBOX_SCHEMA = [
  * without it. The failure is logged loudly so it is found and cleaned up.
  */
 const MAILBOX_ZONE_INDEXES = [
+  // An address is unique across *every* row -- not per tenant, not per backend. Mail is filed by
+  // address, so membership of one row would otherwise reach another row's mail for the same address
+  // (two backends during a cutover, say). `mailboxesForMember` also refuses any address held by more
+  // than one row, so authorisation stays correct even where existing duplicates stop this building.
+  `CREATE UNIQUE INDEX IF NOT EXISTS mail_mailbox_address_global ON mail_mailbox (address)`,
   `CREATE UNIQUE INDEX IF NOT EXISTS mail_mailbox_backend_address ON mail_mailbox (backend, address)`,
   `CREATE UNIQUE INDEX IF NOT EXISTS mail_mailbox_backend_provider ON mail_mailbox (backend, provider_id) WHERE provider_id IS NOT NULL`,
 ];
@@ -735,11 +766,12 @@ export async function getMailbox(db: D1Database, id: string, tenant: string | nu
  * unscoped, for the same reason as `managedProviderIds`: a routing address is zone-wide, so a
  * duplicate check scoped to one tenant would let a second tenant claim an address already in use.
  */
-export async function allMailboxAddresses(db: D1Database, backend: string): Promise<{ address: string; provider_id: string | null }[]> {
+export async function allMailboxAddresses(db: D1Database, _backend?: string): Promise<{ address: string; provider_id: string | null }[]> {
+  // Every backend, not just the active one: an address is unique across all rows (see
+  // mail_mailbox_address_global), so a duplicate check must see all of them.
   await ensureMailboxSchema(db);
   const { results } = await db
-    .prepare("SELECT address, provider_id FROM mail_mailbox WHERE backend = ?")
-    .bind(backend)
+    .prepare("SELECT address, provider_id FROM mail_mailbox")
     .all<{ address: string; provider_id: string | null }>();
   return results ?? [];
 }
@@ -848,6 +880,8 @@ export async function mailboxesForMember(db: D1Database, userId: string): Promis
       `SELECT m.*, mm.can_send AS member_can_send FROM mail_mailbox m
        JOIN mail_mailbox_member mm ON mm.mailbox_id = m.id
        WHERE mm.user_id = ? AND m.status IN (${READABLE_MAILBOX_STATUSES.map(() => "?").join(", ")})
+         -- Fail closed on an ambiguous address: if two rows claim it, neither grants access to it.
+         AND NOT EXISTS (SELECT 1 FROM mail_mailbox o WHERE o.address = m.address AND o.id <> m.id)
        ORDER BY m.address ASC`
     )
     .bind(userId, ...READABLE_MAILBOX_STATUSES)
