@@ -330,7 +330,15 @@ mail actually reaches the portal.
   (create's duplicate check does too). A disabled rule is adopted as `pending_manual` with the step to enable it.
 - **Release** is the inverse: it forgets the mailbox and leaves the rule untouched.
 - **Create** now refuses an address already routed by an outside rule (409, "adopt it instead")
-  rather than adding a second, competing rule.
+  rather than adding a second, competing rule. If the rules cannot be listed it **fails closed**
+  (503, nothing created) — creating blind is how the competing rule appears.
+- **Duplicates are prevented in the schema, not just checked.** Unique indexes on
+  `(backend, address)` and `(backend, provider_id)` make an address and an upstream rule unique
+  across every tenant, so two concurrent creates or adopts cannot both succeed; the loser gets 409.
+  Create reserves the address (status `provisioning`) *before* calling Cloudflare and deletes the
+  reservation if that call fails, so losing the race never leaves an orphaned rule. If a deployment
+  already holds duplicates the indexes cannot be built; that is logged and the service keeps
+  running.
 - A portal mailbox whose rule was deleted upstream is flagged **rule missing upstream**; deleting
   it treats Cloudflare's 404 as done.
 

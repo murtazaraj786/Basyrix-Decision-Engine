@@ -284,6 +284,7 @@ function renderMailboxes() {
     meta.appendChild(el("span", "badge", mailbox.backend));
     if (mailbox.status === "active") meta.appendChild(el("span", "badge ok", "active"));
     else if (mailbox.status === "pending_manual") meta.appendChild(el("span", "badge warn", "needs manual step"));
+    else if (mailbox.status === "provisioning") meta.appendChild(el("span", "badge warn", "provisioning…"));
     else meta.appendChild(el("span", "badge bad", mailbox.status));
     // Deleted upstream (in the dashboard, say) while still listed here -- it receives nothing.
     if (mailbox.upstream_missing) meta.appendChild(el("span", "badge bad", "rule missing upstream"));

@@ -816,14 +816,18 @@ app.post("/admin/mailboxes/:id/release", async (c) => {
   return c.json({ released: true, notes: [`${mailbox.address} is no longer managed here. Its routing rule was left as it is.`] });
 });
 
-/** The upstream rule already routing `address`, if any. Best effort: a listing failure returns null
- * and creation proceeds as it did before this check existed. */
+/**
+ * The upstream rule already routing `address`, if any. Fails closed: if the rules cannot be listed,
+ * the check cannot be made, and creating anyway is exactly how a second competing rule appears.
+ * The caller turns the error into a 503 the admin can retry.
+ */
 async function upstreamRouteFor(provisioner: MailboxProvisioner, address: string) {
   if (!provisioner.listUpstream) return null;
   try {
     return (await provisioner.listUpstream()).routes.find((route) => route.address === address) ?? null;
-  } catch {
-    return null;
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : "unknown error";
+    throw new ProvisioningError(`Could not confirm ${address} is not already routed (${detail}). Nothing was created; try again.`, 503);
   }
 }
 
@@ -856,8 +860,8 @@ app.post("/admin/mailboxes", async (c) => {
   const displayName = typeof body.display_name === "string" && body.display_name.trim() ? body.display_name.trim().slice(0, 200) : address;
 
   // Checked across every tenant, because the address is zone-wide: a second tenant creating it
-  // would add a competing upstream rule. The unique index on (tenant_id, address) still backs
-  // the same-tenant case under concurrency.
+  // would add a competing upstream rule. This read gives the clean error; the zone-wide unique
+  // index on the reservation below is what holds under concurrency.
   const existing = await store.allMailboxAddresses(c.env.AUTH_DB, provisioner.backend);
   if (existing.some((row) => row.address === address)) {
     return c.json({ detail: `${address} already has a mailbox` }, 409);
@@ -873,24 +877,37 @@ app.post("/admin/mailboxes", async (c) => {
     );
   }
 
-  const result = await provisioner.create({
-    address,
-    display_name: displayName,
-    kind,
-    license_sku_id: typeof body.license_sku_id === "string" ? body.license_sku_id : null,
-  });
-
-  const mailbox = await store.createMailbox(c.env.AUTH_DB, {
+  // Reserve the address before touching the backend. The zone-wide unique index makes this the
+  // point where two concurrent creates are serialised -- the loser stops here, before it has made
+  // an upstream rule it would then have to clean up.
+  const reserved = await store.createMailbox(c.env.AUTH_DB, {
     tenant_id: auth.tenant_id,
     address,
     display_name: displayName,
     kind,
     backend: provisioner.backend,
-    provider_id: result.provider_id,
-    status: result.status,
-    manual_steps: result.manual_steps,
+    provider_id: null,
+    status: "provisioning",
+    manual_steps: [],
     created_by: auth.subject,
   });
+
+  let result;
+  try {
+    result = await provisioner.create({
+      address,
+      display_name: displayName,
+      kind,
+      license_sku_id: typeof body.license_sku_id === "string" ? body.license_sku_id : null,
+    });
+  } catch (error) {
+    // Nothing exists upstream, so the reservation goes too -- otherwise the address stays blocked.
+    await store.deleteMailbox(c.env.AUTH_DB, reserved.id, null);
+    throw error;
+  }
+
+  await store.completeMailbox(c.env.AUTH_DB, reserved.id, result);
+  const mailbox = { ...reserved, provider_id: result.provider_id, status: result.status };
 
   // initial_password is returned here and never persisted -- same contract as the secure-link
   // passcodes and the plaintext API key: shown once, at the only moment it is useful.
@@ -922,7 +939,11 @@ app.delete("/admin/mailboxes/:id", async (c) => {
   const provisioner = resolveProvisioner(c.env);
   let notes: string[] = [];
   let manual: string[] = [];
-  if (provisioner) {
+  // A routing mailbox with no rule id never got as far as Cloudflare (a create interrupted between
+  // reservation and provisioning), so there is nothing upstream to remove -- and calling DELETE
+  // with an empty id would fail and strand the row.
+  const nothingUpstream = mailbox.kind === "routing" && !mailbox.provider_id;
+  if (provisioner && !nothingUpstream) {
     const result = await provisioner.remove(mailbox.provider_id ?? "", mailbox.kind, mailbox.address);
     notes = result.notes;
     manual = result.manual_steps;
@@ -936,6 +957,7 @@ app.delete("/admin/mailboxes/:id", async (c) => {
 });
 
 app.onError((error, c) => {
+  if (error instanceof store.DuplicateMailboxError) return c.json({ detail: error.message }, 409);
   if (error instanceof ProviderError) return c.json({ detail: error.message }, error.status as 502);
   if (error instanceof ProvisioningError) return c.json({ detail: error.message }, error.status as 502);
   if (error instanceof EncryptionError) return c.json({ detail: error.message }, error.status as 400);
