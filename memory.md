@@ -82,6 +82,8 @@ Phase 6 password reset and login attempt limiting is in progress on branch `code
 
 Managers invite users: `POST /auth/users` (`requireUserManager`) creates an `active` account with the chosen role (default `demo`) and **no usable password** (sentinel `invite-pending:no-password-set`), then emails a single-use 72h invite token (a password reset token, accepted via `/password-reset/confirm`, landing on `/login?invite_token=`). The link is only returned to the manager when email delivery failed. `POST /auth/users/:id/invite` re-sends while still pending. A `tenant_admin` may only invite into its own tenant (foreign `tenant_id` is 403 before lookup) and never grant `admin`. API keys: managers see/revoke all keys in their tenant, everyone else only their own (`created_by_user_id`). Signup, invite/reset and Shield signup forms have a browser-only CSPRNG password generator. Details in `docs/auth.md`.
 
+Email Sending (outbound) for `basyrix.com`: public DNS on 2026-10-03 shows the onboarding records (`cf-bounce.basyrix.com` MX + SPF, `cf-bounce._domainkey` DKIM, no wildcard), so the dashboard step looks done. A live send has not been confirmed yet -- see `docs/cloudflare-email-setup.md` step 1. The account is on Workers Paid, so any recipient is allowed.
+
 Remaining auth follow-ups: invite/email verification, MFA/passkeys, account recovery, production email delivery for password reset links, richer customer settings validation, secret masking/rotation UX for BYOK/provider keys, and broader live regression coverage for approved customer/admin settings changes.
 
 ## Operational situations (MVP 1 P0, 2026-09-15)
