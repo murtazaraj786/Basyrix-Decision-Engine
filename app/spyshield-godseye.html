@@ -207,8 +207,8 @@ async function load() {
   if (state.demo) return render(demoData(state.days));
   try {
     const res = await fetch(`/spyshield/godseye?days=${state.days}`, { credentials: "include" });
-    if (res.status === 401) return gate("SIGN IN REQUIRED", "God's Eye is part of Basyrix Shield for Business. Sign in with a business account.", '<a class="btn" href="/">SIGN IN</a><button class="btn ghost" data-demo type="button">VIEW DEMO</button>');
-    if (res.status === 403) return gate("BUSINESS ONLY", "God's Eye shows where spyware is being found across your fleet. It's included in Basyrix Shield for Business.", '<a class="btn" href="/#plans">SEE PLANS</a><button class="btn ghost" data-demo type="button">VIEW DEMO</button>');
+    if (res.status === 401) return gate("SIGN IN REQUIRED", "God's Eye is part of Basyrix Shield for Business. Sign in with a business account.", '<a class="btn" href="/">SIGN IN</a><button class="btn ghost" data-demo type="button">VIEW DEMO</button><a class="btn ghost" href="https://basyrix.com/enterprise#mobile-security">FOR BUSINESS</a>');
+    if (res.status === 403) return gate("BUSINESS ONLY", "God's Eye shows where spyware is being found across your fleet. It's included in Basyrix Shield for Business.", '<a class="btn" href="https://basyrix.com/enterprise#mobile-security">FOR BUSINESS</a><button class="btn ghost" data-demo type="button">VIEW DEMO</button>');
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     $("gate").classList.remove("on");
     render(await res.json());

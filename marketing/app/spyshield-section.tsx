@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 
 const SPYSHIELD = "https://spyshield.basyrix.com";
@@ -385,6 +386,9 @@ export default function SpyShieldSection({ hero = false, afterMarquee, afterFeat
             <p>Parental controls, detection and response on every family device, and the Basyrix Shield Tag: an LTE GPS coin for anyone who might wander.</p>
             <a className="text-link" href="#coming-soon">What&apos;s coming <span>→</span></a>
           </div>
+          <Link className="ss-biz-link" href="/enterprise#mobile-security">
+            <span>Protecting a company&apos;s phones?</span> <b>Basyrix Shield for Business</b> <i>→</i>
+          </Link>
         </div>
       </div>
     </section>

@@ -32,6 +32,7 @@ const AUDIENCE = [
   {
     title: "Lawyers, executives and officials",
     body: "If you hold information someone powerful wants, you're a target. Re-check whenever investigators expose a new campaign. Basyrix Shield does that automatically.",
+    link: { href: "/enterprise#mobile-security", label: "Protecting a whole team? Basyrix Shield for Business" },
   },
   {
     title: "Anyone who feels watched",
@@ -39,7 +40,7 @@ const AUDIENCE = [
   },
 ];
 
-const FAQ = [
+const FAQ: { q: string; a: string; link?: { href: string; label: string } }[] = [
   {
     q: "Is it really free?",
     a: "Yes. The Pegasus check, security-update warnings and link checking are free for everyone. Pro adds anti-malware, extends the checks to every spyware family we track, adds suspicious-behaviour checks, and shows detailed evidence and removal steps.",
@@ -63,6 +64,11 @@ const FAQ = [
   {
     q: "Is the Android app on Google Play?",
     a: "It's on its way. Until then you can download the signed app directly from Basyrix Shield; its SHA-256 fingerprint is published so you can verify it.",
+  },
+  {
+    q: "Can my company use Basyrix Shield?",
+    a: "Yes. Basyrix Shield for Business enrols company phones with one code, sends detections into your security tools through Basyrix SecOps or signed webhooks, and shows your whole fleet on the God's Eye map.",
+    link: { href: "/enterprise#mobile-security", label: "Basyrix Shield for Business" },
   },
   {
     q: "Can Basyrix Shield guarantee my phone is clean?",
@@ -102,6 +108,7 @@ function Audience() {
           <article key={a.title} data-reveal style={{ transitionDelay: `${i * 80}ms` }}>
             <h3>{a.title}</h3>
             <p>{a.body}</p>
+            {"link" in a && a.link ? <Link className="text-link sh-card-link" href={a.link.href}>{a.link.label} <span>→</span></Link> : null}
           </article>
         ))}
       </div>
@@ -120,7 +127,7 @@ function Faq() {
         {FAQ.map((f) => (
           <details key={f.q}>
             <summary>{f.q}</summary>
-            <p>{f.a}</p>
+            <p>{f.a}{f.link ? <> <Link className="text-link" href={f.link.href}>{f.link.label} <span>→</span></Link></> : null}</p>
           </details>
         ))}
       </div>
@@ -194,6 +201,7 @@ export default function SpyShieldHome() {
           <a href="#link-check">Check a link</a>
           <a href="#pricing">Pricing</a>
           <a href="#coming-soon">Coming soon <span className="nav-new">NEW</span></a>
+          <Link href="/enterprise">For business</Link>
         </nav>
         <details className="mobile-menu">
           <summary aria-label="Open navigation">
@@ -206,6 +214,7 @@ export default function SpyShieldHome() {
             <a href="#pricing"><span>04</span> Pricing</a>
             <a href="#coming-soon"><span>05</span> Coming soon</a>
             <a href="#faq"><span>06</span> Questions</a>
+            <Link href="/enterprise"><span>07</span> For business</Link>
           </nav>
         </details>
         <a className="nav-cta" href={SPYSHIELD}>Check my phone <span>↗</span></a>
@@ -225,7 +234,7 @@ export default function SpyShieldHome() {
           <span><b>Basyrix Shield</b><a href={SPYSHIELD}>Check my phone</a><a href={`${SPYSHIELD}/downloads/spyshield.apk`}>Android app</a><a href="#link-check">Check a link</a><a href="#pricing">Pricing</a></span>
           <span><b>Help</b><a href="#faq">Questions</a><a href="https://www.accessnow.org/help/">Access Now helpline</a><a href={`${SPYSHIELD}/spyshield-delete-account`}>Delete my account</a></span>
           <span><b>Trust</b><a href={`${SPYSHIELD}/spyshield-privacy`}>Privacy policy</a><a href="#how">How we check</a><a href="mailto:spyshield@basyrix.com">Contact</a></span>
-          <span><b>Coming soon</b><a href="#coming-soon">Basyrix Shield Family</a><a href="#coming-soon">Basyrix Shield Tag</a><Link href="/enterprise">Enterprise security</Link></span>
+          <span><b>Business</b><Link href="/enterprise#mobile-security">Basyrix Shield for Business</Link><Link href="/enterprise">Enterprise security platform</Link><a href={`${SPYSHIELD}/spyshield-godseye?demo`}>God&apos;s Eye demo</a></span>
         </div>
         <div className="footer-bottom">
           <span>© 2026 Basyrix.</span>

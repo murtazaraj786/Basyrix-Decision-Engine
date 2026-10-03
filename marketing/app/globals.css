@@ -3475,3 +3475,17 @@ h1 {
   .sh-block { margin-top: 80px; }
   .sh-products, .sh-faq { padding: 20px 20px 70px; }
 }
+
+/* ── Enterprise: Basyrix Shield for Business ─────────────────────────── */
+#mobile-security { scroll-margin-top: 96px; }
+.ent-shield-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; margin-top: 44px; }
+.ent-shield-grid .sh-product h3 { font-size: 22px; }
+.ent-shield-actions { margin-top: 34px; }
+@media (max-width: 1180px) { .ent-shield-grid { grid-template-columns: repeat(2, 1fr); } }
+@media (max-width: 680px) { .ent-shield-grid { grid-template-columns: 1fr; } }
+.ss-biz-link { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 16px 20px; border-radius: 14px; border: 1px dashed #24394a; color: #9fb0bc; font-size: 14px; transition: border-color .2s, color .2s; }
+.ss-biz-link b { color: var(--white); }
+.ss-biz-link i { font-style: normal; color: var(--cyan); margin-left: auto; transition: transform .2s; }
+.ss-biz-link:hover { border-color: var(--cyan); color: #c9e9f4; }
+.ss-biz-link:hover i { transform: translateX(4px); }
+.sh-card-link { display: inline-flex; margin-top: 16px; font-size: 13px; }

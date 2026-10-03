@@ -486,8 +486,8 @@ export default function EnterpriseHome() {
         <nav className="desktop-nav" aria-label="Main navigation">
           <a href="#platform">Platform</a>
           <a href="#engines">Decision engines</a>
-          <Link href="/">Basyrix Shield</Link>
-          <a href="#security">Security</a>
+          <a href="#mobile-security">Mobile security <span className="nav-new">NEW</span></a>
+          <a href="#security">Trust</a>
           <a href="#company">Company</a>
         </nav>
         <details className="mobile-menu">
@@ -497,10 +497,11 @@ export default function EnterpriseHome() {
           <nav aria-label="Mobile navigation">
             <a href="#platform"><span>01</span> Platform</a>
             <a href="#engines"><span>02</span> Decision engines</a>
-            <Link href="/"><span>03</span> Basyrix Shield</Link>
-            <a href="#security"><span>04</span> Security</a>
+            <a href="#mobile-security"><span>03</span> Mobile security</a>
+            <a href="#security"><span>04</span> Trust</a>
             <a href="#company"><span>05</span> Company</a>
             <a href="#contact"><span>06</span> Request access</a>
+            <Link href="/"><span>07</span> Basyrix Shield for you</Link>
           </nav>
         </details>
         <a className="nav-cta" href="#contact">Request access <span>↗</span></a>
@@ -512,7 +513,7 @@ export default function EnterpriseHome() {
         </div>
         <div className="hero-beam" aria-hidden="true" />
         <div className="hero-copy">
-          <Link className="hero-announce" href="/"><b>NEW</b> Basyrix Shield: free Pegasus check for your phone <span>→</span></Link>
+          <a className="hero-announce" href="#mobile-security"><b>NEW</b> Basyrix Shield for Business: mobile threat defense for your team <span>→</span></a>
           <p className="eyebrow"><span /> AI-native decision infrastructure</p>
           <h1 id="hero-heading">
             <span className="hero-title-line"><i>Decide faster.</i></span>
@@ -697,6 +698,40 @@ export default function EnterpriseHome() {
         <div data-reveal className="reveal-engines"><EngineCards /></div>
       </section>
 
+      <section className="section ent-shield" id="mobile-security" aria-labelledby="ent-shield-heading">
+        <div className="section-intro section-intro-split" data-reveal>
+          <div>
+            <p className="section-kicker"><span>◆</span> Basyrix Shield for Business</p>
+            <h2 id="ent-shield-heading">Mobile threat defense<br /><em>for the people you can&apos;t lose.</em></h2>
+          </div>
+          <p>
+            Executives, legal teams and staff in high-risk regions are prime targets for mercenary
+            spyware and mobile malware. Basyrix Shield for Business checks their phones for known
+            indicators and suspicious behaviour, and routes every detection into the same governed
+            decision flow as the rest of your security operations.
+          </p>
+        </div>
+        <div className="ent-shield-grid">
+          {[
+            { live: true, tag: "Fleet", title: "Enrol company phones", body: "One enrolment code per team. Phones scan with the Basyrix Shield app and report into your tenant, with spyware and anti-malware checks on every scan." },
+            { live: true, tag: "Integrations", title: "SecOps and webhooks", body: "Compromised and suspicious phones land in the Basyrix SecOps situation queue, and in your SIEM or SOAR through signed webhooks." },
+            { live: true, tag: "Visibility", title: "God's Eye", body: "A live map of where spyware and malware are being found across your fleet, with re-checks when new indicators are published." },
+            { live: false, tag: "Endpoint", title: "EDR", body: "Detection and response for phones and laptops: continuous monitoring and automated containment, governed by Basyrix decision policies." },
+          ].map((c, i) => (
+            <article key={c.title} className={c.live ? "sh-product is-live" : "sh-product"} data-reveal style={{ transitionDelay: `${i * 70}ms` }}>
+              <span className={c.live ? "sh-status is-live" : "sh-status"}><i />{c.live ? "Available now" : "Coming soon"}</span>
+              <small>{c.tag}</small>
+              <h3>{c.title}</h3>
+              <p>{c.body}</p>
+            </article>
+          ))}
+        </div>
+        <div className="hero-actions ent-shield-actions" data-reveal>
+          <a className="button button-primary" href="mailto:hello@basyrix.com?subject=Basyrix%20Shield%20for%20Business">Talk to us about your fleet <span>→</span></a>
+          <a className="button button-secondary" href="https://spyshield.basyrix.com/spyshield-godseye?demo">See the God&apos;s Eye demo <span>↗</span></a>
+        </div>
+      </section>
+
       <section className="proof-section" aria-label="Basyrix current build progress">
         <div className="proof-copy" data-reveal>
           <p className="section-kicker"><span>04</span> Built, not imagined</p>
@@ -791,7 +826,7 @@ export default function EnterpriseHome() {
         </div>
         <div className="footer-links">
           <span><b>Platform</b><a href="#platform">How it works</a><a href="#engines">Decision engines</a><a href="#security">Trust &amp; security</a></span>
-          <span><b>Basyrix Shield</b><Link href="/">Scan your phone</Link><a href="https://spyshield.basyrix.com">Open Basyrix Shield</a><a href="https://spyshield.basyrix.com/spyshield-privacy">Privacy</a></span>
+          <span><b>Mobile security</b><a href="#mobile-security">Basyrix Shield for Business</a><a href="https://spyshield.basyrix.com/spyshield-godseye?demo">God&apos;s Eye demo</a><Link href="/">Basyrix Shield for you</Link></span>
           <span><b>Engines</b><a href="#engines">SecOps</a><a href="#engines">FinOps</a><a href="#engines">DataOps</a><a href="#engines">GovernanceOps</a></span>
           <span><b>Company</b><a href="#company">Our thesis</a><a href="#contact">Design partners</a><a href="mailto:hello@basyrix.com">Contact</a></span>
         </div>
