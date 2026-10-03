@@ -59,7 +59,7 @@ class MainActivity : Activity() {
 
     private fun showAuth(mode: String = "signup", mfaToken: String? = null) {
         root.removeAllViews()
-        header("Is someone watching your phone?", "SpyShield checks for known indicators and suspicious behaviour linked to Pegasus, Predator and other spyware. The Pegasus check is free.")
+        header("Is someone watching your phone?", "Basyrix Shield checks for known indicators and suspicious behaviour linked to Pegasus, Predator and other spyware. The Pegasus check is free.")
         val email = input("Email", InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS)
         val pass = input("Password (8+ characters)", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
         val code = input("Authenticator code", InputType.TYPE_CLASS_NUMBER).apply { visibility = if (mfaToken != null) View.VISIBLE else View.GONE }
@@ -80,7 +80,7 @@ class MainActivity : Activity() {
         val enr = input("Enrollment code from your IT/security team", InputType.TYPE_CLASS_TEXT)
         secondary("Use enrollment code") {
             val c = enr.text.toString().trim()
-            if (!c.startsWith("ss_enr_")) { msg.text = "That doesn't look like a SpyShield enrollment code."; return@secondary }
+            if (!c.startsWith("ss_enr_")) { msg.text = "That doesn't look like a Basyrix Shield enrollment code."; return@secondary }
             api.enrollment = c
             showHome()
         }
@@ -90,14 +90,14 @@ class MainActivity : Activity() {
     /** Shown once, before the first scan reads anything (Google Play prominent disclosure). */
     private fun showDisclosure() {
         root.removeAllViews()
-        header("Before your first scan", "To look for spyware, SpyShield needs to check the apps installed on this phone.")
+        header("Before your first scan", "To look for spyware, Basyrix Shield needs to check the apps installed on this phone.")
         card(cBorder) {
-            text("What SpyShield reads", 15f, cText, bold = true, into = it)
+            text("What Basyrix Shield reads", 15f, cText, bold = true, into = it)
             text("• The name, installer and signing certificate of every installed app\n• Which permissions each app has, and whether it can read your screen, manage the device or read notifications\n• A fingerprint of apps that didn't come from an app store\n• Your Android version, security patch and security settings", 14f, cDim, into = it)
-            text("What SpyShield never reads", 15f, cText, bold = true, into = it)
+            text("What Basyrix Shield never reads", 15f, cText, bold = true, into = it)
             text("Your messages, photos, files, contacts, calls, browsing or location.", 14f, cDim, into = it)
             text("Why", 15f, cText, bold = true, into = it)
-            text("These details are sent to SpyShield and compared with published evidence of Pegasus, Predator, stalkerware and other spyware, then saved to your private scan history.", 14f, cDim, into = it)
+            text("These details are sent to Basyrix Shield and compared with published evidence of Pegasus, Predator, stalkerware and other spyware, then saved to your private scan history.", 14f, cDim, into = it)
         }
         primary("Agree and continue") { api.inventoryConsent = true; showHome() }
         secondary("Read the privacy policy") { open("/spyshield-privacy") }
@@ -110,7 +110,7 @@ class MainActivity : Activity() {
     private fun showHome() {
         if (!api.inventoryConsent) return showDisclosure()
         root.removeAllViews()
-        header("Ready to scan", "SpyShield will check every app on this phone, its signing certificate and what it's allowed to do, plus your security settings. Takes under a minute.")
+        header("Ready to scan", "Basyrix Shield will check every app on this phone, its signing certificate and what it's allowed to do, plus your security settings. Takes under a minute.")
         val status = text(if (api.enrollment != null) "Reporting to your company's security team." else "Signed in.", 14f, cDim)
         val progress = ProgressBar(this).apply { visibility = View.GONE; isIndeterminate = true }
         root.addView(progress)
@@ -183,7 +183,7 @@ class MainActivity : Activity() {
     private fun dp(v: Int) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), resources.displayMetrics).toInt()
 
     private fun header(title: String, sub: String) {
-        text("SpyShield", 13f, cCyan, bold = true)
+        text("Basyrix Shield", 13f, cCyan, bold = true)
         spacer(10)
         text(title, 28f, cText, bold = true)
         spacer(6)

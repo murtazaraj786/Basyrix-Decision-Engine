@@ -81,7 +81,7 @@ const MATRIX: Record<string, Partial<Record<Surface, Access>>> = {
   mail: { mail: "write" },
   customer: { secops: "write", council: "write", automation: "write", deceng: "write", atlas: "write", spyshield: "write" },
   demo: { secops: "read", council: "read", automation: "read", deceng: "read", atlas: "read", spyshield: "read" },
-  // SpyShield consumer accounts (the public mobile-spyware scanner). Both roles reach the
+  // Basyrix Shield consumer accounts (the public mobile-spyware scanner). Both roles reach the
   // spyshield surface and nothing else -- a consumer who signs up to scan their phone must never
   // land in SecOps, Council or anyone's tenant data. Which detections they see (free = Pegasus,
   // pro = every family plus unknown-exploit heuristics) is a *plan* decision made inside

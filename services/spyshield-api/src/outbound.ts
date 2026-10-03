@@ -30,8 +30,8 @@ export function secopsEvent(scan: ScanRecord, reason: "scan" | "retrohunt") {
     category: "threat",
     title:
       scan.verdict === "compromised"
-        ? `SpyShield: ${families} on ${device}`
-        : `SpyShield: suspicious activity on ${device}${reason === "retrohunt" ? " (retro-hunt)" : ""}`,
+        ? `Basyrix Shield: ${families} on ${device}`
+        : `Basyrix Shield: suspicious activity on ${device}${reason === "retrohunt" ? " (retro-hunt)" : ""}`,
     severity: topSeverity(scan) === "critical" ? "critical" : topSeverity(scan) === "high" ? "high" : "medium",
     confidence: SEVERITY_CONFIDENCE[scan.verdict] ?? 0.5,
     source_systems: ["spyshield"],

@@ -14,7 +14,7 @@ import java.security.MessageDigest
 
 /**
  * Reads what an ordinary app is allowed to see on Android and turns it into the scan the
- * SpyShield API matches against published spyware indicators and spyware behaviour.
+ * Basyrix Shield API matches against published spyware indicators and spyware behaviour.
  *
  * What it collects, and nothing more: installed package ids, who installed each one, its signing
  * certificate hashes, the APK hash for apps that didn't come from an app store, which permissions

@@ -1,5 +1,5 @@
 /**
- * spyshield-api -- detection backend for SpyShield, Basyrix's mobile spyware scanner.
+ * spyshield-api -- detection backend for Basyrix Shield, Basyrix's mobile spyware scanner.
  *
  * Every route lives under /spyshield so the spyshield.basyrix.com frontend can proxy one prefix.
  *
@@ -87,7 +87,7 @@ async function clientKey(c: { req: { header(n: string): string | undefined }; en
 
 // The basyrix.com home page runs a live link checker and shows live indicator counts. Only the
 // anonymous public routes are opened to it, only for these origins, and never with credentials --
-// so a cross-site page can't ride a SpyShield session.
+// so a cross-site page can't ride a Basyrix Shield session.
 const PUBLIC_ORIGINS = new Set(["https://basyrix.com", "https://www.basyrix.com"]);
 app.use("/spyshield/public/*", async (c, next) => {
   const origin = c.req.header("origin");
@@ -258,7 +258,7 @@ app.delete("/spyshield/scans/:id", async (c) => {
   return deleted ? c.json({ deleted: true }) : c.json({ detail: "scan not found" }, 404);
 });
 
-// Deletes all of the caller's SpyShield data. The web and Android apps call this, then auth-api's
+// Deletes all of the caller's Basyrix Shield data. The web and Android apps call this, then auth-api's
 // POST /auth/account/delete, so nothing is left behind when someone deletes their account.
 app.post("/spyshield/account/delete", async (c) => {
   const auth = c.get("auth");
@@ -278,12 +278,12 @@ app.post("/spyshield/alerts/:id/read", async (c) => {
 const requireEnterprise = (plan: Plan) => plan === "enterprise";
 
 app.get("/spyshield/enrollments", async (c) => {
-  if (!requireEnterprise(c.get("plan"))) return c.json({ detail: "fleet enrollment is part of SpyShield for business" }, 403);
+  if (!requireEnterprise(c.get("plan"))) return c.json({ detail: "fleet enrollment is part of Basyrix Shield for business" }, 403);
   return c.json(await listEnrollments(c.env.SPYSHIELD_DB, c.get("auth").tenant_id));
 });
 
 app.post("/spyshield/enrollments", async (c) => {
-  if (!requireEnterprise(c.get("plan"))) return c.json({ detail: "fleet enrollment is part of SpyShield for business" }, 403);
+  if (!requireEnterprise(c.get("plan"))) return c.json({ detail: "fleet enrollment is part of Basyrix Shield for business" }, 403);
   const body = (await c.req.json().catch(() => ({}))) as { label?: unknown; webhook_url?: unknown; forward_secops?: unknown };
   if (typeof body.label !== "string" || !body.label.trim() || body.label.length > 128) return c.json({ detail: "label is required (max 128 chars)" }, 400);
   let webhook: string | null = null;
@@ -303,14 +303,14 @@ app.post("/spyshield/enrollments", async (c) => {
 });
 
 app.delete("/spyshield/enrollments/:id", async (c) => {
-  if (!requireEnterprise(c.get("plan"))) return c.json({ detail: "fleet enrollment is part of SpyShield for business" }, 403);
+  if (!requireEnterprise(c.get("plan"))) return c.json({ detail: "fleet enrollment is part of Basyrix Shield for business" }, 403);
   const ok = await revokeEnrollment(c.env.SPYSHIELD_DB, c.req.param("id"), c.get("auth").tenant_id);
   return ok ? c.json({ revoked: true }) : c.json({ detail: "enrollment not found" }, 404);
 });
 
 app.get("/spyshield/godseye", async (c) => {
   const auth = c.get("auth");
-  if (!requireEnterprise(c.get("plan"))) return c.json({ detail: "God's Eye is part of SpyShield for business" }, 403);
+  if (!requireEnterprise(c.get("plan"))) return c.json({ detail: "God's Eye is part of Basyrix Shield for business" }, 403);
   const days = Math.min(365, Math.max(1, Number(c.req.query("days") ?? 30) || 30));
   // Platform admins see the global, aggregate-only picture; a business sees its own fleet.
   return c.json(await godseye(c.env, isAdmin(auth) && c.req.query("scope") !== "tenant" ? null : auth.tenant_id, days));

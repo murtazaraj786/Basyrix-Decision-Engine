@@ -67,7 +67,7 @@ function lock(f: Finding): Finding {
     category: f.category,
     locked: true,
     title: lockedTitle(f),
-    detail: "SpyShield found this on your device. Which spyware it is, the exact evidence and the full recovery steps are in SpyShield Pro.",
+    detail: "Basyrix Shield found this on your device. Which spyware it is, the exact evidence and the full recovery steps are in Basyrix Shield Pro.",
     evidence: [],
     // Safety guidance is never paywalled.
     remediation: urgent

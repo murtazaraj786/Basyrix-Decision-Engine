@@ -13,9 +13,9 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "SpyShield by Basyrix",
+  title: "Basyrix Shield",
   description:
-    "SpyShield checks iPhone and Android for known indicators and suspicious behaviour linked to Pegasus, Predator and stalkerware.",
+    "Basyrix Shield checks iPhone and Android for known indicators and suspicious behaviour linked to Pegasus, Predator and stalkerware.",
   other: {
     "codex-preview": "development",
   },

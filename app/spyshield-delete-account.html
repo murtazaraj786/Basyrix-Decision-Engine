@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Delete your account · SpyShield by Basyrix</title>
+<title>Delete your account · Basyrix Shield</title>
 <link rel="icon" href="favicon.ico" sizes="48x48">
 <link rel="icon" type="image/svg+xml" href="favicon.svg">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -25,8 +25,8 @@ button:disabled{opacity:.5;cursor:not-allowed}
 </style>
 </head>
 <body><main>
-<p><a href="/">← SpyShield</a></p>
-<h1>Delete your SpyShield account</h1>
+<p><a href="/">← Basyrix Shield</a></p>
+<h1>Delete your Basyrix Shield account</h1>
 <p>This permanently deletes:</p>
 <ul>
 <li>your account (email address and password)</li>
@@ -54,7 +54,7 @@ async function call(path, body) {
 document.getElementById("f").addEventListener("submit", async (e) => {
   e.preventDefault();
   const email = document.getElementById("email").value.trim(), password = document.getElementById("password").value;
-  if (!confirm("Permanently delete your SpyShield account and all your scans?")) return;
+  if (!confirm("Permanently delete your Basyrix Shield account and all your scans?")) return;
   const btn = document.getElementById("go"); btn.disabled = true;
   try {
     // Sign in first so deletion is tied to a fresh, password-proven session.
@@ -67,7 +67,7 @@ document.getElementById("f").addEventListener("submit", async (e) => {
     await call("/spyshield/account/delete");
     await call("/auth/account/delete", { password });
     document.getElementById("f").remove();
-    show("Your account and all your SpyShield data have been deleted.", true);
+    show("Your account and all your Basyrix Shield data have been deleted.", true);
   } catch (err) {
     show(err.message, false);
   } finally { btn.disabled = false; }

@@ -47,7 +47,7 @@ function summaryOf(verdict: Verdict, findings: Finding[]): string {
     case "compromised":
       return "This device matches published indicators of a known spyware infection. Follow the steps below before doing anything else.";
     case "suspicious":
-      return "SpyShield found signs that need a closer look. They aren't proof of infection on their own.";
+      return "Basyrix Shield found signs that need a closer look. They aren't proof of infection on their own.";
     case "at_risk":
       return `No known spyware found, but ${findings.length} weakness${findings.length === 1 ? "" : "es"} could make an attack easier.`;
     default:

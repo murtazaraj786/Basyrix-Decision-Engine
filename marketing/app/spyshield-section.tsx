@@ -148,7 +148,7 @@ function ScanDemo({ indicators }: { indicators: number }) {
         <div className="ss-phone-screen" aria-live="polite">
           <div className="ss-phone-top">
             <img src="/basyrix-logo.png" alt="" width={16} height={18} />
-            <b>SpyShield</b>
+            <b>Basyrix Shield</b>
             <span>{platform === "ios" ? "iPhone 15 · iOS 17.4" : "Pixel 8 · Android 14"}</span>
           </div>
 
@@ -317,14 +317,14 @@ export default function SpyShieldSection({ hero = false, afterMarquee, afterFeat
       <div className="ss-aurora" aria-hidden="true" />
       <div className="ss-hero">
         <div className="ss-copy" data-reveal>
-          <p className="section-kicker"><span>★</span> {hero ? "SpyShield by Basyrix" : "New · SpyShield"}</p>
+          <p className="section-kicker"><span>★</span> {hero ? "Basyrix Shield" : "New · Basyrix Shield"}</p>
           {hero ? (
             <h1 id="spyshield-heading" className="ss-title">Is someone watching<br /><em>your phone?</em></h1>
           ) : (
             <h2 id="spyshield-heading" className="ss-title">Is someone watching<br /><em>your phone?</em></h2>
           )}
           <p className="ss-lede">
-            SpyShield checks iPhones and Android phones for known indicators and
+            Basyrix Shield checks iPhones and Android phones for known indicators and
             suspicious behaviour linked to Pegasus, Predator, stalkerware and other
             spyware. The Pegasus check is free, for everyone.
           </p>
@@ -342,7 +342,7 @@ export default function SpyShieldSection({ hero = false, afterMarquee, afterFeat
         <ScanDemo indicators={indicators} />
       </div>
 
-      <div className="ss-marquee" aria-label="Spyware families SpyShield detects">
+      <div className="ss-marquee" aria-label="Spyware families Basyrix Shield detects">
         <div className="ss-marquee-track">
           {[...FAMILIES, ...FAMILIES].map((f, i) => (
             <span key={`${f.name}-${i}`} aria-hidden={i >= FAMILIES.length}><b>{f.name}</b><small>{f.who}</small></span>

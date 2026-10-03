@@ -1,4 +1,4 @@
-# SpyShield on Google Play: submission pack
+# Basyrix Shield on Google Play: submission pack
 
 Everything Play Console asks for, written to match what the app actually does. Copy-paste ready.
 
@@ -7,7 +7,7 @@ Everything Play Console asks for, written to match what the app actually does. C
 - **Developer account type:** Organisation (Basyrix). One-time US$25 fee. Needs a D-U-N-S number
   (free). Organisation accounts skip the "12 testers for 14 days" closed-test rule that new
   personal accounts must pass before production.
-- **Upload:** `SpyShield-<version>.aab` from the GitHub release created by
+- **Upload:** `Basyrix Shield-<version>.aab` from the GitHub release created by
   `.github/workflows/release-android.yml` (or the build attached in chat for 1.0.1).
 - **App signing:** choose *Play App Signing*. Our release key
   (cert SHA-256 `1d06a935…5d55`) becomes the **upload key**; Google holds the distribution key.
@@ -15,13 +15,13 @@ Everything Play Console asks for, written to match what the app actually does. C
 
 ## Store listing
 
-- **App name:** SpyShield: Spyware Scanner
+- **App name:** Basyrix Shield: Spyware Scanner
 - **Short description (≤80):** Check your phone for Pegasus, Predator, stalkerware and hidden spyware.
 - **Full description:**
 
   > Is someone watching your phone?
   >
-  > SpyShield checks your Android phone for known indicators and suspicious behaviour linked to
+  > Basyrix Shield checks your Android phone for known indicators and suspicious behaviour linked to
   > government-grade spyware like Pegasus and Predator, and to stalkerware, using forensic evidence
   > published by Amnesty International, Citizen Lab, Kaspersky, Google and other investigators.
   >
@@ -34,15 +34,15 @@ Everything Play Console asks for, written to match what the app actually does. C
   > • Keeps watching: when researchers publish new indicators, past scans are re-checked and
   >   you're alerted
   >
-  > No scan can prove a phone is clean. A clean result means nothing SpyShield knows about was
+  > No scan can prove a phone is clean. A clean result means nothing Basyrix Shield knows about was
   > found in what the scan could see.
   >
   > Free: the Pegasus check, security-update warnings and link checking. Pro extends the checks to
   > every spyware family we track and adds detailed evidence and recovery steps.
   >
-  > Your privacy: SpyShield never reads your messages, photos, contacts, calls or location.
+  > Your privacy: Basyrix Shield never reads your messages, photos, contacts, calls or location.
   >
-  > If SpyShield finds something, it tells you what to do next, including free, confidential help
+  > If Basyrix Shield finds something, it tells you what to do next, including free, confidential help
   > from Access Now's Digital Security Helpline.
 - **Category:** Tools. **Tags:** Security, Antivirus.
 - **Contact email:** spyshield@basyrix.com. **Website:** https://spyshield.basyrix.com
@@ -87,7 +87,7 @@ Processed ephemerally: no (scan details are stored for 180 days for re-checking,
 - **Core functionality:** *Antivirus / anti-malware / device security.*
 - **Declaration text:**
 
-  > SpyShield is a spyware and stalkerware scanner. Its core purpose is to inspect every app
+  > Basyrix Shield is a spyware and stalkerware scanner. Its core purpose is to inspect every app
   > installed on the device and compare each app's package name, installer and signing
   > certificate against published indicators of compromise for mercenary spyware (Pegasus,
   > Predator, etc.) and stalkerware, and to flag unknown apps that combine surveillance
@@ -107,5 +107,5 @@ Processed ephemerally: no (scan details are stored for 180 days for re-checking,
   `POST /spyshield/account/delete`, linked from the app and the site.
 - Target SDK 35 (meets Play's current target API requirement).
 - No accessibility service, no device-admin, no SMS/call-log permissions requested by
-  SpyShield itself; only `INTERNET` and `QUERY_ALL_PACKAGES`.
+  Basyrix Shield itself; only `INTERNET` and `QUERY_ALL_PACKAGES`.
 - Backups exclude credentials; network security config trusts system CAs only.

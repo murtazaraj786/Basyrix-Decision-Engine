@@ -3244,7 +3244,7 @@ h1 {
 }
 
 /* ============================================================================
-   SpyShield — public mobile-spyware scanner section
+   Basyrix Shield — public mobile-spyware scanner section
    ========================================================================== */
 .ss-section { position: relative; z-index: 2; max-width: 1440px; margin: 0 auto; padding: 150px 56px 140px; }
 .ss-aurora { position: absolute; inset: 40px 0 auto; height: 760px; pointer-events: none; z-index: -1;
@@ -3426,7 +3426,7 @@ h1 {
   .ss-card { transform: none !important; }
 }
 
-/* ── SpyShield home page (basyrix.com) ───────────────────────────────── */
+/* ── Basyrix Shield home page (basyrix.com) ───────────────────────────────── */
 .ss-section.ss-is-hero { padding-top: 84px; }
 #how, #features, #who, #link-check, #pricing, #faq, #coming-soon { scroll-margin-top: 104px; }
 .sh-block { margin-top: 120px; }

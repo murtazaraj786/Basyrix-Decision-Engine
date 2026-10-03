@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 
-// Shared by the SpyShield home page and the enterprise page.
+// Shared by the Basyrix Shield home page and the enterprise page.
 export function MotionController() {
   useEffect(() => {
     const revealItems = Array.from(

@@ -347,7 +347,7 @@ app.post("/signup", async (c) => {
   return c.json({ user: publicUser(user), tenant });
 });
 
-// SpyShield (the public mobile-spyware scanner) needs consumer accounts that work the moment
+// Basyrix Shield (the public mobile-spyware scanner) needs consumer accounts that work the moment
 // they're created -- someone who thinks their phone is compromised can't wait for an admin to
 // approve them. This is therefore the one signup path that skips approval, and it is safe to do
 // so only because of what it grants: the `spyshield` role, which reaches the spyshield surface and
@@ -380,7 +380,7 @@ app.post("/signup/spyshield", async (c) => {
     lockoutSeconds: SPYSHIELD_SIGNUP_WINDOW_SECONDS,
   });
 
-  const tenant = await createTenant(c.env.AUTH_DB, `${email} (SpyShield)`);
+  const tenant = await createTenant(c.env.AUTH_DB, `${email} (Basyrix Shield)`);
   let user;
   try {
     user = await createUser(c.env.AUTH_DB, {
@@ -669,8 +669,8 @@ async function currentSessionId(c: Context<{ Bindings: Env }>): Promise<string |
 
 // Self-service account deletion. Requires a real session *and* the password again, so a stolen
 // cookie (or an API key) can't destroy an account. Product data held by other services (e.g.
-// SpyShield scans) is deleted by those services first -- see spyshield-api POST
-// /spyshield/account/delete, which the SpyShield web and Android apps call before this.
+// Basyrix Shield scans) is deleted by those services first -- see spyshield-api POST
+// /spyshield/account/delete, which the Basyrix Shield web and Android apps call before this.
 app.post("/account/delete", async (c) => {
   const auth = await authenticate(c);
   if (auth instanceof Response) return auth;

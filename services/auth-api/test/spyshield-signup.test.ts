@@ -57,7 +57,7 @@ describe("POST /signup/spyshield", () => {
 });
 
 describe("spyshield roles reach only the spyshield surface", () => {
-  it("free and pro consumers can use SpyShield and nothing else", () => {
+  it("free and pro consumers can use Basyrix Shield and nothing else", () => {
     for (const role of ["spyshield", "spyshield_pro"]) {
       expect(canAccess([role], "spyshield", "write"), role).toBe(true);
       for (const surface of ["secops", "council", "automation", "deceng", "atlas", "mail"] as const) {
@@ -66,7 +66,7 @@ describe("spyshield roles reach only the spyshield surface", () => {
     }
   });
 
-  it("existing business roles get SpyShield too; guests do not", () => {
+  it("existing business roles get Basyrix Shield too; guests do not", () => {
     expect(canAccess(["customer"], "spyshield", "write")).toBe(true);
     expect(canAccess(["tenant_admin"], "spyshield", "write")).toBe(true);
     expect(canAccess(["demo"], "spyshield", "read")).toBe(true);

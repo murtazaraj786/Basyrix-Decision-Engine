@@ -3,7 +3,7 @@ main = "src/index.ts"
 compatibility_date = "2025-04-01"
 compatibility_flags = ["nodejs_compat"]
 
-# Detection backend for SpyShield (spyshield.basyrix.com). See README.md.
+# Detection backend for Basyrix Shield (spyshield.basyrix.com). See README.md.
 
 # Feeds (refreshed IOC sets), scans, fleet enrollments, retro-hunt alerts, rate limits.
 # Created 2026-10-02 (WEUR).

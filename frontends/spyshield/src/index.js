@@ -43,7 +43,7 @@ export async function serveDownload(request, env) {
     "x-content-type-options": "nosniff",
     etag: obj.httpEtag,
   });
-  if (url.pathname.endsWith(".apk")) headers.set("content-disposition", 'attachment; filename="SpyShield.apk"');
+  if (url.pathname.endsWith(".apk")) headers.set("content-disposition", 'attachment; filename="Basyrix-Shield.apk"');
   return new Response(request.method === "HEAD" ? null : obj.body, { headers });
 }
 

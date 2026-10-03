@@ -1,5 +1,5 @@
 /**
- * STIX 2.1 bundle -> SpyShield's compact feed format.
+ * STIX 2.1 bundle -> Basyrix Shield's compact feed format.
  *
  * MVT-style bundles are simple: every indicator is a single comparison like
  * `[domain-name:value='weather4free.com']`, and `indicates` relationships tie each indicator to a

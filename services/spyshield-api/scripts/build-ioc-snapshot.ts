@@ -2,7 +2,7 @@
  * Regenerates src/ioc-snapshot.json from the live feeds in src/feed-catalog.ts.
  *
  * The snapshot is what a fresh deployment matches against before its first scheduled refresh,
- * so SpyShield detects real campaigns from the first request instead of returning "clean" against
+ * so Basyrix Shield detects real campaigns from the first request instead of returning "clean" against
  * an empty database. Runtime refreshes (cron + POST /spyshield/feeds/refresh) supersede it.
  *
  *   npm run snapshot

@@ -10,7 +10,7 @@ const STEPS = [
   {
     n: "01",
     title: "Pick your phone",
-    body: "iPhone: create the built-in diagnostics file and drop it into SpyShield. It's read in your browser and never uploaded whole. Android: install the SpyShield app.",
+    body: "iPhone: create the built-in diagnostics file and drop it into Basyrix Shield. It's read in your browser and never uploaded whole. Android: install the Basyrix Shield app.",
   },
   {
     n: "02",
@@ -31,11 +31,11 @@ const AUDIENCE = [
   },
   {
     title: "Lawyers, executives and officials",
-    body: "If you hold information someone powerful wants, you're a target. Re-check whenever investigators expose a new campaign. SpyShield does that automatically.",
+    body: "If you hold information someone powerful wants, you're a target. Re-check whenever investigators expose a new campaign. Basyrix Shield does that automatically.",
   },
   {
     title: "Anyone who feels watched",
-    body: "Stalkerware installed by a partner or ex is far more common than mercenary spyware. SpyShield checks for signs of both, and never reads your messages or photos.",
+    body: "Stalkerware installed by a partner or ex is far more common than mercenary spyware. Basyrix Shield checks for signs of both, and never reads your messages or photos.",
   },
 ];
 
@@ -45,24 +45,24 @@ const FAQ = [
     a: "Yes. The Pegasus check, security-update warnings and link checking are free for everyone. Pro extends the checks to the other spyware families we track, adds suspicious-behaviour checks, and shows detailed evidence and recovery steps.",
   },
   {
-    q: "What can SpyShield see on my phone?",
+    q: "What can Basyrix Shield see on my phone?",
     a: "Only what's needed to check for spyware. On iPhone, the diagnostics file is read in your browser and only the technical traces spyware leaves are checked. On Android, the app lists your installed apps after you agree. We never read messages, photos, contacts, calls or location.",
   },
   {
     q: "What if it finds something?",
-    a: "Don't reset the phone, because that destroys evidence. SpyShield tells you what was found and what to do next, and links you to Access Now's free, confidential Digital Security Helpline.",
+    a: "Don't reset the phone, because that destroys evidence. Basyrix Shield tells you what was found and what to do next, and links you to Access Now's free, confidential Digital Security Helpline.",
   },
   {
     q: "Do I need an app on iPhone?",
-    a: "No. iPhones can produce a diagnostics file from Settings. You open SpyShield in your browser and drop the file in. It takes about ten minutes, most of it waiting for the iPhone.",
+    a: "No. iPhones can produce a diagnostics file from Settings. You open Basyrix Shield in your browser and drop the file in. It takes about ten minutes, most of it waiting for the iPhone.",
   },
   {
     q: "Is the Android app on Google Play?",
-    a: "It's on its way. Until then you can download the signed app directly from SpyShield; its SHA-256 fingerprint is published so you can verify it.",
+    a: "It's on its way. Until then you can download the signed app directly from Basyrix Shield; its SHA-256 fingerprint is published so you can verify it.",
   },
   {
-    q: "Can SpyShield guarantee my phone is clean?",
-    a: "No tool can. SpyShield checks for known indicators and suspicious behaviour, so a clean result means nothing it knows about was found in what the scan could see. When researchers publish new indicators, your past scans are re-checked and you're alerted.",
+    q: "Can Basyrix Shield guarantee my phone is clean?",
+    a: "No tool can. Basyrix Shield checks for known indicators and suspicious behaviour, so a clean result means nothing it knows about was found in what the scan could see. When researchers publish new indicators, your past scans are re-checked and you're alerted.",
   },
 ];
 
@@ -126,7 +126,7 @@ function Faq() {
 
 const PRODUCTS = [
   {
-    name: "SpyShield",
+    name: "Basyrix Shield",
     status: "Available now",
     live: true,
     tag: "Spyware check",
@@ -134,7 +134,7 @@ const PRODUCTS = [
     points: ["Free Pegasus check", "Link checking", "Re-checks when new indicators are published"],
   },
   {
-    name: "SpyShield Family",
+    name: "Basyrix Shield Family",
     status: "Coming soon",
     live: false,
     tag: "Family safety",
@@ -147,7 +147,7 @@ function ComingSoon() {
   return (
     <section className="sh-products" id="coming-soon" aria-labelledby="products-heading">
       <div className="sh-head" data-reveal>
-        <p className="section-kicker"><span>◆</span> The SpyShield family</p>
+        <p className="section-kicker"><span>◆</span> The Basyrix Shield family</p>
         <h2 id="products-heading">Protection for the whole family is on the way.</h2>
       </div>
       <div className="sh-product-grid">
@@ -207,13 +207,13 @@ export default function SpyShieldHome() {
       <footer className="site-footer">
         <div>
           <Logo />
-          <p>SpyShield checks your phone for known indicators and suspicious behaviour linked to spyware. Made by Basyrix.</p>
+          <p>Basyrix Shield checks your phone for known indicators and suspicious behaviour linked to spyware. Made by Basyrix.</p>
         </div>
         <div className="footer-links">
-          <span><b>SpyShield</b><a href={SPYSHIELD}>Check my phone</a><a href={`${SPYSHIELD}/downloads/spyshield.apk`}>Android app</a><a href="#link-check">Check a link</a><a href="#pricing">Pricing</a></span>
+          <span><b>Basyrix Shield</b><a href={SPYSHIELD}>Check my phone</a><a href={`${SPYSHIELD}/downloads/spyshield.apk`}>Android app</a><a href="#link-check">Check a link</a><a href="#pricing">Pricing</a></span>
           <span><b>Help</b><a href="#faq">Questions</a><a href="https://www.accessnow.org/help/">Access Now helpline</a><a href={`${SPYSHIELD}/spyshield-delete-account`}>Delete my account</a></span>
           <span><b>Trust</b><a href={`${SPYSHIELD}/spyshield-privacy`}>Privacy policy</a><a href="#how">How we check</a><a href="mailto:spyshield@basyrix.com">Contact</a></span>
-          <span><b>Basyrix</b><a href="#coming-soon">SpyShield Family</a><Link href="/enterprise">Enterprise security</Link></span>
+          <span><b>Basyrix</b><a href="#coming-soon">Basyrix Shield Family</a><Link href="/enterprise">Enterprise security</Link></span>
         </div>
         <div className="footer-bottom">
           <span>© 2026 Basyrix.</span>

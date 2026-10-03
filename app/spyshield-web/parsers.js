@@ -1,5 +1,5 @@
 /**
- * SpyShield on-device extraction. Runs in the browser (and in Node for tests): turns an iPhone
+ * Basyrix Shield on-device extraction. Runs in the browser (and in Node for tests): turns an iPhone
  * sysdiagnose (.tar.gz) or an Android bug report (.zip) into the minimized artifacts spyshield-api
  * scans. The archive itself never leaves the device -- only process names/paths, package ids,
  * certificate hashes, hostnames and similar indicator-relevant fields are sent.

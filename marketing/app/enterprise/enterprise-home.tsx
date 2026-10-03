@@ -486,7 +486,7 @@ export default function EnterpriseHome() {
         <nav className="desktop-nav" aria-label="Main navigation">
           <a href="#platform">Platform</a>
           <a href="#engines">Decision engines</a>
-          <Link href="/">SpyShield</Link>
+          <Link href="/">Basyrix Shield</Link>
           <a href="#security">Security</a>
           <a href="#company">Company</a>
         </nav>
@@ -497,7 +497,7 @@ export default function EnterpriseHome() {
           <nav aria-label="Mobile navigation">
             <a href="#platform"><span>01</span> Platform</a>
             <a href="#engines"><span>02</span> Decision engines</a>
-            <Link href="/"><span>03</span> SpyShield</Link>
+            <Link href="/"><span>03</span> Basyrix Shield</Link>
             <a href="#security"><span>04</span> Security</a>
             <a href="#company"><span>05</span> Company</a>
             <a href="#contact"><span>06</span> Request access</a>
@@ -512,7 +512,7 @@ export default function EnterpriseHome() {
         </div>
         <div className="hero-beam" aria-hidden="true" />
         <div className="hero-copy">
-          <Link className="hero-announce" href="/"><b>NEW</b> SpyShield: free Pegasus check for your phone <span>→</span></Link>
+          <Link className="hero-announce" href="/"><b>NEW</b> Basyrix Shield: free Pegasus check for your phone <span>→</span></Link>
           <p className="eyebrow"><span /> AI-native decision infrastructure</p>
           <h1 id="hero-heading">
             <span className="hero-title-line"><i>Decide faster.</i></span>
@@ -791,7 +791,7 @@ export default function EnterpriseHome() {
         </div>
         <div className="footer-links">
           <span><b>Platform</b><a href="#platform">How it works</a><a href="#engines">Decision engines</a><a href="#security">Trust &amp; security</a></span>
-          <span><b>SpyShield</b><Link href="/">Scan your phone</Link><a href="https://spyshield.basyrix.com">Open SpyShield</a><a href="https://spyshield.basyrix.com/spyshield-privacy">Privacy</a></span>
+          <span><b>Basyrix Shield</b><Link href="/">Scan your phone</Link><a href="https://spyshield.basyrix.com">Open Basyrix Shield</a><a href="https://spyshield.basyrix.com/spyshield-privacy">Privacy</a></span>
           <span><b>Engines</b><a href="#engines">SecOps</a><a href="#engines">FinOps</a><a href="#engines">DataOps</a><a href="#engines">GovernanceOps</a></span>
           <span><b>Company</b><a href="#company">Our thesis</a><a href="#contact">Design partners</a><a href="mailto:hello@basyrix.com">Contact</a></span>
         </div>

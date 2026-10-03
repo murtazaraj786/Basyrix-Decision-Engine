@@ -61,7 +61,7 @@ async function mockApi(page: Page, opts: { signedIn?: boolean } = {}) {
         platform: body.platform,
         device: body.device,
         verdict: "suspicious",
-        summary: "SpyShield found signs that need a closer look.",
+        summary: "Basyrix Shield found signs that need a closer look.",
         indicators_checked: 11480,
         locked_count: 1,
         findings: [
@@ -83,7 +83,7 @@ test.describe("spyshield.html — consumer scanner", () => {
     });
     await mockApi(page);
     await page.goto("/spyshield.html");
-    await expect(page).toHaveTitle(/SpyShield/);
+    await expect(page).toHaveTitle(/Basyrix Shield/);
     await expect(page.locator("#tIoc")).toHaveText("11,480");
     await page.waitForLoadState("networkidle");
     expect(errors, errors.join("; ")).toHaveLength(0);
@@ -131,7 +131,7 @@ test.describe("spyshield.html — consumer scanner", () => {
       r.fulfill({ json: { version_name: "1.0.7", version_code: 107, sha256: "ab".repeat(32), cert_sha256: "1d06a935", size: 57344 } })
     );
     await page.goto("/spyshield.html#scan-android");
-    await expect(page.locator("#apkLink")).toHaveText("Download SpyShield 1.0.7 (56 KB)");
+    await expect(page.locator("#apkLink")).toHaveText("Download Basyrix Shield 1.0.7 (56 KB)");
     await expect(page.locator("#apkSha")).toHaveText("ab".repeat(32));
     await expect(page.locator("#apkVerify")).toBeVisible();
   });

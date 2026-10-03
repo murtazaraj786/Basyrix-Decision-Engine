@@ -1,14 +1,14 @@
 /**
- * The threat-intel feeds SpyShield matches against. Every one is a public STIX2 bundle published
+ * The threat-intel feeds Basyrix Shield matches against. Every one is a public STIX2 bundle published
  * by the researchers who attributed the campaign (Amnesty Tech, Citizen Lab, Kaspersky, Lookout,
  * Google TAG, ECHAP, ...), indexed by the Mobile Verification Toolkit project at
- * https://github.com/mvt-project/mvt-indicators/blob/main/indicators.yaml. SpyShield never
+ * https://github.com/mvt-project/mvt-indicators/blob/main/indicators.yaml. Basyrix Shield never
  * invents indicators -- it only matches what those investigations published.
  *
  * Dependency-free on purpose: scripts/build-ioc-snapshot.ts imports this file directly with
  * `node --experimental-strip-types`, outside the Worker bundle.
  *
- * `category` is how SpyShield explains a hit to a non-expert, and it is deliberately conservative:
+ * `category` is how Basyrix Shield explains a hit to a non-expert, and it is deliberately conservative:
  * only feeds whose own source attributes the operator get "mercenary" / "state" / "apt". Anything
  * we haven't verified is "surveillanceware" -- naming the wrong government in a report sent to a
  * frightened person is worse than naming none.

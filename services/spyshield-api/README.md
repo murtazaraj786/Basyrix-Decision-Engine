@@ -1,6 +1,6 @@
-# spyshield-api: SpyShield detection backend
+# spyshield-api: Basyrix Shield detection backend
 
-SpyShield is Basyrix's public mobile-spyware scanner: **is my phone infected with Pegasus,
+Basyrix Shield is Basyrix's public mobile-spyware scanner: **is my phone infected with Pegasus,
 Predator or other mercenary / state spyware?** Consumers sign up free at
 `spyshield.basyrix.com`; businesses enrol company phones and get detections in Basyrix SecOps.
 
@@ -8,7 +8,7 @@ Predator or other mercenary / state spyware?** Consumers sign up free at
  iPhone ── sysdiagnose ──┐                      ┌── spyshield-api (this) ──┐
                          ├─ parsed in browser ──┤   detect (IOC+heuristic) ├─► consumer result / history / alerts
  Android ─ bug report ───┘   (app/spyshield-web)│   plans, retro-hunt      ├─► SecOps situation queue (enterprise)
- Android ─ SpyShield app ───────────────────────┘   God's Eye aggregates   └─► signed webhooks (enterprise)
+ Android ─ Basyrix Shield app ───────────────────────┘   God's Eye aggregates   └─► signed webhooks (enterprise)
                                    ▲ daily cron: 19 STIX feeds from Amnesty / Citizen Lab / Kaspersky / ECHAP …
 ```
 
@@ -58,7 +58,7 @@ before real scans exist. Built on MapLibre (same library as `monitor.html`) with
 basemap (no API key); falls back to the HUD panels if WebGL or the CDN is unavailable. The look is
 inspired by [awne8886/godseye](https://github.com/awne8886/godseye) (MIT) and
 [VrushankPatel/godseye](https://github.com/VrushankPatel/godseye) (Apache-2.0). No code was copied.
-It plots SpyShield aggregates only; their CCTV and person-adjacent layers were deliberately left out.
+It plots Basyrix Shield aggregates only; their CCTV and person-adjacent layers were deliberately left out.
 
 ## Plans (`src/entitlements.ts`)
 
@@ -89,7 +89,7 @@ wired yet; the Upgrade button mails `spyshield@basyrix.com`).
 ## Honest limits
 
 - **iPhone apps can't scan iPhones.** iOS sandboxing stops any App Store app from seeing other
-  processes or system logs, which is why SpyShield (like iVerify and MVT) analyses the sysdiagnose
+  processes or system logs, which is why Basyrix Shield (like iVerify and MVT) analyses the sysdiagnose
   instead. An iOS app would only be a wrapper around the same flow; the PWA already installs to
   the home screen.
 - A sysdiagnose doesn't contain network history, so Pegasus *domain* indicators can only fire on

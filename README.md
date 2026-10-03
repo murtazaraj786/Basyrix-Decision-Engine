@@ -34,7 +34,7 @@ app/
                                  (services/mail-api/). See docs/mail-portal.md
   secure.html                 ← external-recipient decryption page for portal-encrypted mail
                                  (unauthenticated by design — the server cannot read what it serves)
-  spyshield.html               ← SpyShield — public mobile-spyware scanner (iPhone sysdiagnose / Android
+  spyshield.html               ← Basyrix Shield — public mobile-spyware scanner (iPhone sysdiagnose / Android
                                  bug report parsed in-browser, link checker, plans, business console);
                                  wired to spyshield-api (services/spyshield-api/), served at spyshield.basyrix.com
   council.html                 ← Basyrix Council — shared workspace + deliberated decisions,

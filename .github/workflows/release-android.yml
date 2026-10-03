@@ -1,6 +1,6 @@
 name: Release Android app
 
-# Builds, signs, verifies and publishes the SpyShield Android app.
+# Builds, signs, verifies and publishes the Basyrix Shield Android app.
 #
 #   - Signed with the release key held in GitHub secrets (never in the repo). The key is decoded
 #     into the runner's temp dir for the build and deleted afterwards.
@@ -158,11 +158,11 @@ jobs:
           NAME: ${{ steps.ver.outputs.name }}
         run: |
           tag="spyshield-android-v$NAME"
-          notes="SpyShield for Android $NAME. SHA-256: $(cut -d' ' -f1 dist/spyshield.apk.sha256). Signing cert SHA-256: $EXPECTED_CERT_SHA256. Download: https://spyshield.basyrix.com/downloads/spyshield.apk"
+          notes="Basyrix Shield for Android $NAME. SHA-256: $(cut -d' ' -f1 dist/spyshield.apk.sha256). Signing cert SHA-256: $EXPECTED_CERT_SHA256. Download: https://spyshield.basyrix.com/downloads/spyshield.apk"
           if gh release view "$tag" >/dev/null 2>&1; then
             gh release upload "$tag" dist/spyshield.apk dist/spyshield.apk.sha256 dist/spyshield.aab dist/spyshield.aab.sha256 --clobber
           else
-            gh release create "$tag" dist/spyshield.apk dist/spyshield.apk.sha256 dist/spyshield.aab dist/spyshield.aab.sha256 --title "SpyShield Android $NAME" --notes "$notes" --target "$GITHUB_SHA"
+            gh release create "$tag" dist/spyshield.apk dist/spyshield.apk.sha256 dist/spyshield.aab dist/spyshield.aab.sha256 --title "Basyrix Shield Android $NAME" --notes "$notes" --target "$GITHUB_SHA"
           fi
 
       - name: Smoke-test the published download

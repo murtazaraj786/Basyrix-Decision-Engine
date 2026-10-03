@@ -1,6 +1,6 @@
 {
-  "name": "SpyShield by Basyrix",
-  "short_name": "SpyShield",
+  "name": "Basyrix Shield",
+  "short_name": "Basyrix Shield",
   "description": "Check your phone for Pegasus, Predator and other mercenary spyware.",
   "start_url": "/",
   "scope": "/",
