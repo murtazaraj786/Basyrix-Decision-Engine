@@ -77,7 +77,7 @@ class TerminalUI:
             elif not ok:
                 self._out(f"{self._tag(who)} {p.amber('!')} {tool} {p.amber('errored')} {p.dim(f'{seconds:.1f}s')}\n")
 
-    def approve(self, who: str, tool: str, summary: str, reason: str) -> bool:
+    def approve(self, who: str, tool: str, summary: str, reason: str, context: dict | None = None) -> bool:
         with self._lock:
             self._newline_if_needed()
             face = "" if self.serious else f"{p.FACES['alert']} "

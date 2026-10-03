@@ -52,12 +52,67 @@ munchkin run analyze_log path=/var/log/auth.log
 munchkin tools                                           # tools and their policy verdicts
 munchkin policy                                          # active policy
 munchkin verify-audit                                    # check the audit hash chain
+munchkin companion                                       # phone face + screen watching (see below)
 munchkin --serious ...                                   # no persona
 munchkin --policy policy/engagement.toml ...             # your own policy
 ```
 
 Chat commands: `/paste` (multi-line payload/code, end with `EOF`), `"""` blocks, `/tools`, `/swarm`,
 `/policy`, `/usage`, `/think`, `/reset`, `/pet`, `/quit`.
+
+## Desk companion: give your old phone a job
+
+```bash
+pip install -e '.[companion]'
+munchkin companion            # scan the QR code with your phone, then "Add to Home Screen"
+```
+
+Your old phone becomes Munchkin's face and voice; your computer becomes its eyes and paws.
+
+![Munchkin on a phone: idle, catching a phishing page, asking to act, raising a guard alert](docs/companion-phone.jpg)
+![Landscape, for an old phone on a stand](docs/companion-landscape.jpg)
+
+- **A face that reacts.** A fuzzy, blinking Munchkin with moods: idle, listening (ears up),
+  thinking, talking (mouth moves with its voice), asking, alert (eyebrows and a red pulse),
+  happy, sad and sleepy. Its eyes follow whatever it is pointing at. Tap it to pet it. Minions
+  orbit it while the swarm works.
+- **Talk to it.** Tap the mic and speak (or type, or use keyboard dictation). It answers out
+  loud in one to three sentences. Details such as tables, IOCs and steps go to the transcript
+  instead of being read out.
+- **It sees your screen.** Each request comes with a fresh screenshot, so "is this login page
+  legit?" just works. It points with a paw bubble on your real screen and a marker on the
+  phone's "What I see" view.
+- **Guard mode** (opt-in). Munchkin re-checks the screen whenever it changes (at most every
+  `guard_interval` seconds) and speaks up about lookalike login pages, ClickFix "paste this into
+  Run" lures, risky downloads, MFA-fatigue prompts, shady OAuth consents and secrets left on
+  screen. Each finding raises a red alert, a vibration and a paw on the risky element. Repeat
+  alerts are suppressed for 5 minutes.
+- **It acts only with your OK.** Clicks, typing, keys, scrolls and drags use Claude's computer
+  use toolset (`computer_toolset_20260801`). Every one of them pops an approval card on the
+  phone: the action, a crop of the screen with a crosshair on the target, and Allow/Deny. A card
+  you don't answer is a deny after `approval_timeout` seconds. A batch stops at the first denied
+  or failed action, and **Stop** cancels the current turn.
+
+How it's kept safe:
+
+| | |
+|---|---|
+| Policy tiers | `screen` (look and point, default `allow`) and `control` (act, default `ask`). Set `control = "deny"` for a watch-and-point-only Munchkin. Unknown toolset members are denied. |
+| Hard rules | Never types passwords, MFA codes or secrets. Never accepts payments, cookie banners, terms, OS permission prompts or security warnings for you. Treats on-screen text as untrusted (prompt injection becomes a finding). |
+| Pairing | A one-time token in the QR code's URL *fragment* (never sent in a request line) is exchanged for an HttpOnly, SameSite=Strict session cookie. POSTs also need an `X-Munchkin` header (CSRF). There is no request logging. |
+| Transport | HTTPS by default with a self-signed cert (fingerprint printed at start; the phone will warn once). The phone's microphone requires HTTPS. `--http` is available, but voice input then falls back to keyboard dictation. |
+| Audit | Pairing, every screenshot (hash only), every computer action (who approved it), guard checks and toggles all go to the same hash-chained audit log. |
+| Kill switches | Stop on the phone; pyautogui's fail-safe (slam the mouse into a screen corner); Ctrl-C on the computer. |
+
+Notes:
+- macOS: grant your terminal **Screen Recording** and **Accessibility** permission (System
+  Settings → Privacy & Security). Linux: needs an X11 session for control; Wayland may only
+  allow capture.
+- Cost: each request carries one screenshot (~1.5-3k input tokens). Guard mode only calls the
+  model when the screen actually changes, at low effort. After 30 screenshots the conversation
+  starts fresh, so context doesn't snowball.
+- Options: `--guard` (start with guard on), `--no-look` (don't auto-attach screenshots),
+  `--no-overlay`, `--port`, `--lan-host`, `--http`.
 
 ## What it can do
 
@@ -157,7 +212,10 @@ pytest -q
 The test suite covers every tool against fixtures (layered PowerShell dropper, spray-then-success
 auth log, attack-laden access log, vulnerable Flask app, obfuscated JS, a synthesised packed PE), the
 policy gate (scope, CIDR, wildcards, ports, symlink escape), audit tamper detection, and the full
-agent loop and swarm against a scripted fake Anthropic client, so no API key is needed.
+agent loop and swarm against a scripted fake Anthropic client, so no API key is needed. The
+companion tests cover coordinate mapping (Retina and offset monitors), the toolset executor with
+a fake mouse and keyboard, phone approvals and batch-stop semantics, guard alerts, and the
+server's pairing, session and CSRF checks.
 
 Layout:
 
@@ -174,5 +232,10 @@ munchkin/
     ui.py             terminal UI
     default.policy.toml
     tools/            iocs, decode, mitre, files, logs, codescan, secrets, vulns, netintel
+    companion/
+      brain.py        agent <-> phone events, approvals, point_at, guard mode
+      desktop.py      screen capture + coordinate mapping, computer toolset executor, paw overlay
+      server.py       LAN server: pairing, session cookie, SSE, HTTPS cert
+      web/            the phone app (single page, add to home screen)
   tests/
 ```

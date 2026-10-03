@@ -225,6 +225,65 @@ def cmd_run(args, policy) -> int:
     return 0
 
 
+def cmd_companion(args, policy) -> int:
+    """Desk companion: serve the phone face, watch/point/act on this computer."""
+    import threading
+
+    import anthropic
+
+    from .agent import Settings
+    from .companion.brain import Brain
+    from .companion.desktop import Screen, make_overlay
+    from .companion.server import CompanionServer, ensure_cert, lan_ip, print_pairing
+
+    try:
+        import mss  # noqa: F401
+        import PIL  # noqa: F401
+    except ImportError:
+        print("companion needs extras: pip install -e '.[companion]'", file=sys.stderr)
+        return 2
+
+    ip = args.lan_host or lan_ip()
+    tls, fingerprint = None, None
+    if not args.http:
+        try:
+            cert, key, fingerprint = ensure_cert(policy.audit_path.parent, sorted({ip, "127.0.0.1", "localhost"}))
+            tls = (cert, key)
+        except ImportError:
+            print("HTTPS needs 'cryptography' (pip install -e '.[companion]'); falling back to --http. "
+                  "Voice input on the phone needs HTTPS.", file=sys.stderr)
+
+    audit = AuditLog(policy.audit_path, enabled=not args.no_audit)
+    settings = Settings(model=args.model, effort=args.effort, serious=args.serious, auto_approve=False)
+    overlay = make_overlay(not args.no_overlay)
+    brain = Brain(anthropic.Anthropic(), policy, audit, settings, Screen(), overlay, auto_look=not args.no_look)
+    server = CompanionServer(brain, host=args.bind, port=args.port, tls=tls)
+    audit.record("companion_start", model=args.model, policy=f"{policy.id}@{policy.version}", tls=bool(tls),
+                 control=policy.tier_verdict("control").verdict, version=__version__)
+
+    print(p.banner("happy", args.serious))
+    print(p.dim(f"  companion · model {args.model} · screen={policy.tier_verdict('screen').verdict} · "
+                f"control={policy.tier_verdict('control').verdict} · overlay={'on' if overlay.available else 'off'}"))
+    print_pairing(server.pair_url(ip), fingerprint)
+    if args.guard:
+        brain.set_guard(True)
+
+    stop = threading.Event()
+    brain.start()
+    threading.Thread(target=server.serve_forever, name="munchkin-http", daemon=True).start()
+    try:
+        overlay.run(stop)  # tkinter needs the main thread; NullOverlay just waits
+    except KeyboardInterrupt:
+        pass
+    finally:
+        stop.set()
+        brain.shutdown()
+        server.shutdown()
+        audit.record("companion_stop")
+        print(p.pink(f"\n{p.FACES['sleepy']} {p.goodbye()}"))
+    return 0
+
+
 def cmd_tools(args, policy) -> int:
     print(_tool_table(policy))
     return 0
@@ -262,6 +321,14 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("kv", nargs="*", help="key=value (JSON values allowed; '-' reads stdin)")
     sub.add_parser("tools", help="list tools and their policy verdicts")
     sub.add_parser("policy", help="show the active policy")
+    c = sub.add_parser("companion", help="desk companion: phone face + screen watching/pointing/approved control")
+    c.add_argument("--port", type=int, default=8765)
+    c.add_argument("--bind", default="0.0.0.0", help="interface to listen on (default: all)")
+    c.add_argument("--lan-host", help="host/IP the phone should use (default: auto-detected LAN IP)")
+    c.add_argument("--http", action="store_true", help="plain HTTP (phone voice input will not work)")
+    c.add_argument("--guard", action="store_true", help="start with guard mode on")
+    c.add_argument("--no-look", action="store_true", help="don't attach a screenshot to each request")
+    c.add_argument("--no-overlay", action="store_true", help="no paw overlay on the desktop")
     v = sub.add_parser("verify-audit", help="verify the hash chain of the audit log")
     v.add_argument("path", nargs="?")
 
@@ -274,7 +341,7 @@ def main(argv: list[str] | None = None) -> int:
 
     handlers = {
         None: cmd_chat, "chat": cmd_chat, "ask": cmd_ask, "run": cmd_run,
-        "tools": cmd_tools, "policy": cmd_policy, "verify-audit": cmd_verify,
+        "tools": cmd_tools, "policy": cmd_policy, "verify-audit": cmd_verify, "companion": cmd_companion,
     }
     try:
         return handlers[args.cmd](args, policy)

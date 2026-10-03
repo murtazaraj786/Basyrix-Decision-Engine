@@ -1633,5 +1633,11 @@ can be lifted into its own repository unchanged.
   scope-checked before any human prompt, workspace path confinement, hash-chained JSONL audit
   (`munchkin verify-audit`).
 - Tests (`cd munchkin && pytest -q`) run without an API key using a scripted fake client.
-- Not yet done: wiring Munchkin into the SecOps API / Council as a service (it is CLI-only today),
-  and a web chat front end.
+- Desk companion (`munchkin companion`, added 2026-10-03, `munchkin/src/munchkin/companion/`): an
+  old phone becomes Munchkin's face/voice (single-page PWA served over LAN HTTPS with a self-signed
+  cert, QR pairing token -> HttpOnly session cookie, CSRF header), the computer its eyes/paws
+  (mss capture, tkinter paw overlay, pyautogui input via Claude's `computer_toolset_20260801`).
+  Policy tiers `screen` (allow) and `control` (ask: every click/type/key needs Allow on the phone).
+  Opt-in guard mode re-checks the screen on change with a structured-output verdict. Tested
+  end-to-end on Xvfb + mobile Chromium with a scripted model; not yet run against the live API.
+- Not yet done: wiring Munchkin into the SecOps API / Council as a service.

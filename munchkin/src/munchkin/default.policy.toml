@@ -30,6 +30,20 @@ web_search = "allow"
 # Munchkin handing work to parallel minions. Minions inherit this same policy, so a
 # minion can never do something Munchkin itself could not.
 swarm = "allow"
+# Companion only: look at the screen (screenshot, zoom, cursor position) and point at
+# things with the paw overlay. Screenshots are sent to the model.
+screen = "allow"
+# Companion only: click, type, press keys, scroll, drag. "ask" = you approve every
+# action on the phone. Never set this to "allow" on a machine you care about.
+control = "ask"
+
+[companion]
+# Guard mode: re-check the screen when it changes, at most this often (seconds).
+guard_interval = 20
+# Reasoning effort for guard checks (they run often, so keep it low).
+guard_effort = "low"
+# Seconds an approval card waits on the phone before it is treated as "deny".
+approval_timeout = 90
 
 [swarm]
 # Most minions alive at once in a single dispatch. Minions cannot spawn minions.

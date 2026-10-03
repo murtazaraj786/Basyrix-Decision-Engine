@@ -38,7 +38,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
-      - run: pip install -e '.[dev]'
+      # Companion tests need Pillow/mss/cryptography but no display (input and screen are faked).
+      - run: pip install -e '.[dev]' mss pillow cryptography
       - run: pytest -q
       - name: CLI smoke
         run: |

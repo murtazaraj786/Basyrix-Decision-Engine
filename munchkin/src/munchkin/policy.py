@@ -44,6 +44,9 @@ class Policy:
     audit_path: Path
     max_minions: int = 6
     minion_effort: str = "medium"
+    guard_interval: int = 20
+    guard_effort: str = "low"
+    approval_timeout: int = 90
     source: str = "<default>"
     _networks: list = field(default_factory=list, repr=False)
 
@@ -137,6 +140,7 @@ def load_policy(path: str | None = None) -> Policy:
     scope = raw.get("scope", {})
     audit = raw.get("audit", {})
     swarm = raw.get("swarm", {})
+    comp = raw.get("companion", {})
     return Policy(
         id=str(meta.get("id", "unnamed")),
         version=str(meta.get("version", "0")),
@@ -149,5 +153,8 @@ def load_policy(path: str | None = None) -> Policy:
         audit_path=Path(os.path.expanduser(str(audit.get("path", "~/.munchkin/audit.jsonl")))),
         max_minions=max(1, min(int(swarm.get("max_minions", 6)), 16)),
         minion_effort=str(swarm.get("minion_effort", "medium")),
+        guard_interval=max(5, int(comp.get("guard_interval", 20))),
+        guard_effort=str(comp.get("guard_effort", "low")),
+        approval_timeout=max(10, min(int(comp.get("approval_timeout", 90)), 600)),
         source=source,
     )

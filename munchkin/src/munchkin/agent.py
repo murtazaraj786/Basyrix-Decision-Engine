@@ -34,9 +34,19 @@ class UI(Protocol):
     def thinking(self, who: str, delta: str) -> None: ...
     def tool_start(self, who: str, tool: str, summary: str) -> None: ...
     def tool_end(self, who: str, tool: str, verdict: str, ok: bool, seconds: float) -> None: ...
-    def approve(self, who: str, tool: str, summary: str, reason: str) -> bool: ...
+    def approve(self, who: str, tool: str, summary: str, reason: str, context: dict | None = None) -> bool: ...
     def notice(self, who: str, message: str, level: str = "info") -> None: ...
     def turn_end(self, who: str) -> None: ...
+
+
+class ComputerHandler(Protocol):
+    """Executes members of the computer use toolset on a real (or fake) desktop."""
+
+    def api_tool(self) -> dict: ...
+    def tier_for(self, member: str) -> str: ...
+    def describe(self, member: str, args: dict) -> str: ...
+    def preview(self, member: str, args: dict) -> dict | None: ...
+    def run(self, member: str, args: dict) -> tuple[list | str, str | None]: ...
 
 
 class QuietUI:
@@ -46,7 +56,7 @@ class QuietUI:
     def thinking(self, who, delta): pass
     def tool_start(self, who, tool, summary): pass
     def tool_end(self, who, tool, verdict, ok, seconds): pass
-    def approve(self, who, tool, summary, reason): return False
+    def approve(self, who, tool, summary, reason, context=None): return False
     def notice(self, who, message, level="info"): pass
     def turn_end(self, who): pass
 
@@ -92,6 +102,9 @@ class Agent:
         name: str = "Munchkin",
         role: str | None = None,
         usage: Usage | None = None,
+        extra_tools: list[Tool] | None = None,
+        computer: "ComputerHandler | None" = None,
+        system: str | None = None,
     ):
         self.client = client
         self.policy = policy
@@ -103,6 +116,8 @@ class Agent:
         self.usage = usage or Usage()
         self.messages: list[dict] = []
         self._approval_lock = threading.Lock()
+        self.cancel = threading.Event()  # set to stop the current turn at the next safe point
+        self.computer = computer
 
         catalog = {t.name: t for t in all_tools()}
         if role is None:
@@ -118,6 +133,11 @@ class Agent:
             self.system = persona.minion_prompt(name, role)
             wants_search = spec.get("web_search", False)
 
+        for t in extra_tools or []:
+            self.tools[t.name] = t
+        if system is not None:
+            self.system = system
+
         # Server-side tools cannot be approved per call, so only a plain "allow" enables them.
         self.web_search = wants_search and policy.tier_verdict("web_search").verdict == ALLOW
 
@@ -126,6 +146,8 @@ class Agent:
         defs = [t.to_api() for t in self.tools.values()]
         if self.web_search:
             defs.append({"type": "web_search_20260209", "name": "web_search", "max_uses": 5})
+        if self.computer is not None:
+            defs.append(self.computer.api_tool())
         return defs
 
     def _call(self):
@@ -167,9 +189,13 @@ class Agent:
             raise
 
     def _ask(self, content) -> str:
+        self.cancel.clear()
         self.messages.append({"role": "user", "content": content})
         final_text = ""
         for _ in range(MAX_STEPS):
+            if self.cancel.is_set():
+                self.ui.notice(self.name, "stopped.", "warn")
+                break
             msg = self._call()
             blocks = list(msg.content)
             text = "".join(b.text for b in blocks if b.type == "text")
@@ -219,10 +245,71 @@ class Agent:
         return {"type": "tool_result", "tool_use_id": tool_use_id, "content": message, "is_error": True}
 
     def _run_tools(self, tool_uses) -> list[dict]:
+        if any(getattr(b, "toolset_name", None) == "computer" for b in tool_uses):
+            return self._run_sequential(tool_uses)
+        if self.cancel.is_set():
+            return [self._error(b.id, "Not executed: stopped by the user.") for b in tool_uses]
         if len(tool_uses) == 1:
             return [self._run_one(tool_uses[0])]
         with ThreadPoolExecutor(max_workers=min(8, len(tool_uses))) as pool:
             return list(pool.map(self._run_one, tool_uses))  # map keeps order
+
+    def _run_sequential(self, tool_uses) -> list[dict]:
+        """Computer actions are a batch: run in order, stop at the first failure."""
+        results: list[dict] = []
+        failed: str | None = None
+        for b in tool_uses:
+            is_computer = getattr(b, "toolset_name", None) == "computer"
+            if failed is None and self.cancel.is_set():
+                failed = "Not executed: stopped by the user."
+            if failed is not None:
+                r = self._error(b.id, failed)
+            elif is_computer:
+                r = self._run_computer(b)
+                if r.get("is_error"):
+                    failed = "Not executed: an earlier computer action in this turn failed."
+            else:
+                r = self._run_one(b)
+            if is_computer:
+                r["toolset_name"] = "computer"
+            results.append(r)
+        return results
+
+    def _run_computer(self, block) -> dict:
+        member, args = block.name, block.input if isinstance(block.input, dict) else {}
+        if self.computer is None:
+            return self._error(block.id, "Computer use is not available.")
+        tier = self.computer.tier_for(member)
+        summary = self.computer.describe(member, args)
+        decision = self.policy.tier_verdict(tier)
+        approver = "policy"
+        if decision.verdict == ASK:
+            if self.settings.auto_approve:
+                approver, decision = "auto-approve flag", Decision(ALLOW, decision.reason)
+            else:
+                with self._approval_lock:
+                    ok = self.ui.approve(self.name, member, summary, decision.reason, self.computer.preview(member, args))
+                approver = "human"
+                decision = Decision(ALLOW if ok else DENY, decision.reason if ok else "declined by the human operator")
+        self.ui.tool_start(self.name, member, summary)
+        if decision.verdict != ALLOW:
+            self.audit.record("computer_denied", agent=self.name, action=member, args=_redact_args(args), reason=decision.reason, approver=approver)
+            self.ui.tool_end(self.name, member, "denied", False, 0.0)
+            return self._error(block.id, f"Blocked by Basyrix policy: {decision.reason}. Do not retry this action another way.")
+        t0 = time.monotonic()
+        try:
+            content, digest = self.computer.run(member, args)
+            ok = True
+        except Exception as e:
+            content, digest, ok = f"{type(e).__name__}: {e}", None, False
+        dt = time.monotonic() - t0
+        self.audit.record("computer_action", agent=self.name, action=member, tier=tier, args=_redact_args(args),
+                          approver=approver, ok=ok, seconds=round(dt, 3), image_sha256=digest)
+        self.ui.tool_end(self.name, member, "allow", ok, dt)
+        out = {"type": "tool_result", "tool_use_id": block.id, "content": content}
+        if not ok:
+            out["is_error"] = True
+        return out
 
     def _run_one(self, block) -> dict:
         tool = self.tools.get(block.name)
@@ -245,7 +332,7 @@ class Agent:
                 approver, decision = "auto-approve flag", Decision(ALLOW, decision.reason)
             else:
                 with self._approval_lock:
-                    ok = self.ui.approve(self.name, tool.name, summary, decision.reason)
+                    ok = self.ui.approve(self.name, tool.name, summary, decision.reason, None)
                 approver = "human"
                 decision = Decision(ALLOW if ok else DENY, decision.reason if ok else "declined by the human operator")
 

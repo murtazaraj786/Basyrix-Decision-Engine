@@ -1,0 +1,13 @@
+{
+  "name": "Munchkin",
+  "short_name": "Munchkin",
+  "description": "Basyrix SecOps desk companion",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0d0a1c",
+  "theme_color": "#0d0a1c",
+  "icons": [
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}
