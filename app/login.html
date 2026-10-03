@@ -36,6 +36,12 @@ input:focus{border-color:var(--cyan)}
 .btn.secondary{background:var(--surface3);color:var(--text);border:1px solid var(--border)}
 .btn.secondary:hover{background:var(--surface2)}
 .tabs.hidden{display:none}
+.pw-row{display:flex;gap:6px}
+.pw-row input{flex:1;min-width:0}
+.pw-btn{flex-shrink:0;background:var(--surface3);color:var(--text);border:1px solid var(--border);border-radius:6px;font-size:11.5px;font-weight:600;padding:0 10px;cursor:pointer;font-family:inherit}
+.pw-btn:hover{border-color:var(--cyan);color:var(--cyan)}
+.pw-btn.hidden,.pw-note.hidden,.hidden-block{display:none}
+.pw-note{font-size:10.5px;color:var(--muted);margin-top:5px;line-height:1.45}
 .banner{padding:9px 12px;border-radius:6px;font-size:11.5px;margin-bottom:14px;display:none}
 .banner.show{display:block}
 .banner.error{background:#EF444414;color:#FCA5A5;border:1px solid #EF444433}
@@ -87,18 +93,25 @@ input:focus{border-color:var(--cyan)}
   </form>
 
   <form id="form-reset" class="hidden">
-    <div>
-      <label for="reset-email">Email</label>
-      <input type="email" id="reset-email" autocomplete="email">
+    <div id="reset-request-part">
+      <div>
+        <label for="reset-email">Email</label>
+        <input type="email" id="reset-email" autocomplete="email">
+      </div>
+      <button class="btn" id="reset-request-submit" type="button">Send reset instructions</button>
     </div>
-    <button class="btn" id="reset-request-submit" type="button">Send reset instructions</button>
-    <div>
+    <div id="reset-token-part">
       <label for="reset-token">Reset token</label>
       <input type="text" id="reset-token" autocomplete="one-time-code" placeholder="bxr_...">
     </div>
     <div>
       <label for="reset-password">New password</label>
-      <input type="password" id="reset-password" autocomplete="new-password" minlength="8">
+      <div class="pw-row">
+        <input type="password" id="reset-password" autocomplete="new-password" minlength="8">
+        <button class="pw-btn" type="button" data-generate="reset-password">Generate</button>
+        <button class="pw-btn hidden" type="button" data-copy="reset-password">Copy</button>
+      </div>
+      <div class="pw-note hidden" data-note="reset-password">Generated in this browser. Save it in your password manager now &mdash; Basyrix only keeps a hash and can't show it to you again.</div>
     </div>
     <button class="btn" id="reset-confirm-submit" type="button">Set new password</button>
   </form>
@@ -110,7 +123,12 @@ input:focus{border-color:var(--cyan)}
     </div>
     <div>
       <label for="signup-password">Password</label>
-      <input type="password" id="signup-password" autocomplete="new-password" minlength="8" required>
+      <div class="pw-row">
+        <input type="password" id="signup-password" autocomplete="new-password" minlength="8" required>
+        <button class="pw-btn" type="button" data-generate="signup-password">Generate</button>
+        <button class="pw-btn hidden" type="button" data-copy="signup-password">Copy</button>
+      </div>
+      <div class="pw-note hidden" data-note="signup-password">Generated in this browser. Save it in your password manager now &mdash; Basyrix only keeps a hash and can't show it to you again.</div>
     </div>
     <div>
       <label for="signup-tenant">Workspace name (optional)</label>
@@ -150,6 +168,10 @@ function switchTab(mode) {
   document.getElementById("form-login").classList.toggle("hidden", !isLogin);
   document.getElementById("form-signup").classList.toggle("hidden", !isSignup);
   document.getElementById("form-reset").classList.toggle("hidden", !isReset);
+  document.getElementById("reset-request-part").classList.remove("hidden-block");
+  document.getElementById("reset-token-part").classList.remove("hidden-block");
+  document.getElementById("reset-confirm-submit").textContent = "Set new password";
+  inviteMode = false;
   document.getElementById("tab-login").classList.toggle("on", isLogin);
   document.getElementById("tab-signup").classList.toggle("on", isSignup);
   document.getElementById("tab-reset").classList.toggle("on", isReset);
@@ -159,6 +181,72 @@ function switchTab(mode) {
     : isSignup
       ? "New accounts are queued for admin approval before access is granted."
       : "Request a reset, then use the token from your reset message to set a new password.";
+}
+
+// An invite is a password reset token for an account that has never had a password, so it reuses the
+// reset form -- minus the "request a reset" half and the raw token field, which an invitee has no
+// reason to see.
+let inviteMode = false;
+function enterInviteMode(email) {
+  switchTab("reset");
+  inviteMode = true;
+  document.getElementById("tabs").classList.add("hidden");
+  document.getElementById("reset-request-part").classList.add("hidden-block");
+  document.getElementById("reset-token-part").classList.add("hidden-block");
+  document.getElementById("heading").textContent = "Set up your account";
+  document.getElementById("subheading").textContent = email
+    ? "You've been invited to Basyrix as " + email + ". Choose a password to finish."
+    : "You've been invited to Basyrix. Choose a password to finish.";
+  document.getElementById("reset-confirm-submit").textContent = "Set password";
+}
+
+// Generated with the Web Crypto CSPRNG, entirely in this page. Never written to localStorage,
+// sessionStorage or a cookie: it exists in the input field until the form is submitted, and the
+// server only ever stores its hash. Rejection sampling (rather than byte % length) keeps every
+// character equally likely. 20 characters from this 70-symbol set is ~122 bits of entropy.
+const PASSWORD_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%^&*-_=+?";
+function generatePassword(length = 20) {
+  const limit = Math.floor(256 / PASSWORD_CHARS.length) * PASSWORD_CHARS.length;
+  const bytes = new Uint8Array(1);
+  let out = "";
+  while (out.length < length) {
+    crypto.getRandomValues(bytes);
+    if (bytes[0] < limit) out += PASSWORD_CHARS[bytes[0] % PASSWORD_CHARS.length];
+  }
+  return out;
+}
+
+document.querySelectorAll("[data-generate]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const id = btn.dataset.generate;
+    const input = document.getElementById(id);
+    input.value = generatePassword();
+    // Shown in clear so it can be read and saved; the user just chose to generate it.
+    input.type = "text";
+    input.select();
+    document.querySelector('[data-copy="' + id + '"]').classList.remove("hidden");
+    document.querySelector('[data-note="' + id + '"]').classList.remove("hidden");
+  });
+});
+document.querySelectorAll("[data-copy]").forEach((btn) => {
+  btn.addEventListener("click", async () => {
+    const input = document.getElementById(btn.dataset.copy);
+    try {
+      await navigator.clipboard.writeText(input.value);
+      btn.textContent = "Copied";
+      setTimeout(() => { btn.textContent = "Copy"; }, 1500);
+    } catch {
+      input.select();
+    }
+  });
+});
+/** Drops a password from the page once it has been used, and puts the field back to masked. */
+function clearPasswordField(id) {
+  const input = document.getElementById(id);
+  input.value = "";
+  input.type = "password";
+  document.querySelector('[data-copy="' + id + '"]').classList.add("hidden");
+  document.querySelector('[data-note="' + id + '"]').classList.add("hidden");
 }
 
 function afterAuth() {
@@ -286,9 +374,14 @@ document.getElementById("reset-confirm-submit").addEventListener("click", async 
       }),
     });
     const body = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(body.detail || "password reset failed");
+    if (!res.ok) throw new Error(body.detail || (inviteMode ? "this invite link is invalid or has expired -- ask your admin to re-send it" : "password reset failed"));
+    const wasInvite = inviteMode;
+    clearPasswordField("reset-password");
+    document.getElementById("reset-token").value = "";
+    document.getElementById("tabs").classList.remove("hidden");
     switchTab("login");
-    banner("Password reset. You can log in with the new password.", "info");
+    if (inviteEmail) document.getElementById("login-email").value = inviteEmail;
+    banner(wasInvite ? "Your account is ready. Log in with your new password." : "Password reset. You can log in with the new password.", "info");
   } catch (err) {
     banner(err.message, "error");
   } finally {
@@ -317,6 +410,7 @@ document.getElementById("form-signup").addEventListener("submit", async (e) => {
     const body = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(body.detail || "sign up failed");
     if (body.approval_required) {
+      clearPasswordField("signup-password");
       banner(body.detail || "Account created and pending admin approval.", "info");
       document.getElementById("signup-submit").disabled = false;
       return;
@@ -329,8 +423,20 @@ document.getElementById("form-signup").addEventListener("submit", async (e) => {
 });
 
 const params = new URLSearchParams(location.search);
+const inviteEmail = params.get("email");
+// The invite/reset token is a bearer credential: take it out of the address bar (and so out of
+// browser history and any later Referer) as soon as it has been read into the form.
+if (params.get("invite_token") || params.get("reset_token")) {
+  const clean = new URLSearchParams(params);
+  clean.delete("invite_token");
+  clean.delete("reset_token");
+  history.replaceState(null, "", location.pathname + (clean.toString() ? "?" + clean : ""));
+}
 if (params.get("mode") === "signup") switchTab("signup");
-if (params.get("mode") === "reset" || params.get("reset_token")) {
+if (params.get("invite_token")) {
+  enterInviteMode(inviteEmail);
+  document.getElementById("reset-token").value = params.get("invite_token");
+} else if (params.get("mode") === "reset" || params.get("reset_token")) {
   switchTab("reset");
   if (params.get("email")) document.getElementById("reset-email").value = params.get("email");
   if (params.get("reset_token")) document.getElementById("reset-token").value = params.get("reset_token");

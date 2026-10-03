@@ -192,7 +192,8 @@ levels stored in the matrix, `read` and `write`. The matrix in
 - **`tenant_admin` manages users inside its own tenant only.** Product access matches `customer`;
   the difference is the identity API, not the matrix — see below.
 - **Neither is self-service.** `isAssignableRole()` rejects both by construction, so they can only
-  come from the first-user bootstrap or from an existing manager via `PATCH /users/:id`.
+  come from the first-user bootstrap or from an existing manager via `PATCH /users/:id` or
+  `POST /users`.
 
 ### Who may manage users
 
@@ -217,6 +218,37 @@ Every rule sits in `assertManageable()` so there is one definition rather than a
 stripping your own is a one-way door — on 2026-08-11 one click on "demo" demoted the platform's
 only admin and restoring it took a manual D1 edit. Only the self case needs guarding: the caller is
 always an active manager, so demoting *someone else* can never leave a tenant unmanaged.
+
+### Inviting users
+
+`POST /users` (`{ email, role | roles, tenant_id? }`) is how a manager adds someone to an existing
+tenant; self-service signup always creates a fresh one. The same `assertManageable()` rules apply,
+plus: a tenant admin sending any `tenant_id` other than its own gets **403 before the tenant is
+looked up**, so real and made-up ids answer identically. A platform admin may target any existing
+tenant. The role defaults to `demo`.
+
+**There is no manager-set password.** The account is created `active` (the manager is the
+approval) with the sentinel hash `invite-pending:no-password-set`, which `verifyPassword()` can
+never match, and a single-use invite token is emailed to the invitee. An invite token *is* a
+password reset token with a 72-hour life, accepted through the same `POST /password-reset/confirm`;
+the email links to `/login?invite_token=…`, which shows a "set up your account" form and strips the
+token from the address bar on load. Until the invitee follows it, nothing — including any password
+the manager might send in the body, which is ignored — opens the account.
+
+The link is a bearer credential, so it is returned to the manager (`invite_url`) **only when the
+email could not be sent**, for them to pass on over a trusted channel. `POST /users/:id/invite`
+re-issues it (voiding the previous link) for an account whose invite is still pending, and refuses
+(409) once a password has been set — otherwise it would be a manager-initiated password reset.
+`GET /users` reports `invite_pending` (derived from the hash, never the hash itself).
+
+### Browser-generated passwords
+
+Every form where a person chooses a password (signup, invite/reset on `app/login.html`, and Shield
+signup on `app/spyshield.html`) has a **Generate** button: 20 characters from a 70-symbol set via
+`crypto.getRandomValues` with rejection sampling (~122 bits). It is generated in the page, never
+written to localStorage, sessionStorage or a cookie, shown in clear with a Copy button so it can be
+saved to a password manager, and cleared from the field once the form succeeds. The server only
+ever receives it as the password and stores its PBKDF2 hash.
 
 Tenant management (`GET/PATCH/DELETE /tenants`) is platform-operator work and stays `requireAdmin`
 — a tenant admin manages the people in its workspace, not the set of workspaces. `DELETE` carries
@@ -291,8 +323,14 @@ omitted.
 
 ## API keys
 
-Managing keys (create/list/revoke) requires `admin` or `customer`, so a read-only trial account
-cannot mint a credential.
+Managing keys (create/list/revoke) requires `admin`, `tenant_admin` or `customer`, so a read-only
+trial account cannot mint a credential.
+
+**Who sees and revokes which key.** User managers (`admin`, `tenant_admin`) see and can revoke
+every key in their tenant — that is how a workspace cleans up after someone. Everyone else sees and
+revokes **only keys they minted** (`created_by_user_id`). The ownership condition is part of the
+revoke lookup itself, so a colleague's key answers 404 exactly like one that doesn't exist. Legacy
+keys with a null owner are therefore manager-only.
 
 **Scopes.** A key carries a set of concrete `"<surface>:<action>"` grants (see `Grant` in
 `permissions.ts`). `POST /auth/api-keys` accepts `scopes: ["secops:read", "council:*"]`; `*` is

@@ -125,6 +125,29 @@ test.describe("spyshield.html — consumer scanner", () => {
     expect(JSON.stringify(submitted[0])).not.toContain("remaining client pid");
   });
 
+  test("generates a signup password in the browser, offers it only for signup, and keeps it out of storage", async ({ page }) => {
+    await mockApi(page);
+    await page.goto("/spyshield.html");
+    await page.click("#navAuth");
+    // Sign-in is for a password you already have, so no generator there.
+    await expect(page.locator("#aPassGen")).toBeHidden();
+
+    await page.click('[data-atab="signup"]');
+    await page.click("#aPassGen");
+    const generated = await page.inputValue("#aPass");
+    expect(generated).toHaveLength(20);
+    await expect(page.locator("#aPass")).toHaveAttribute("type", "text");
+    await expect(page.locator("#aPassCopy")).toBeVisible();
+    await page.click("#aPassGen");
+    expect(await page.inputValue("#aPass")).not.toBe(generated);
+    expect(await page.evaluate(() => localStorage.length + sessionStorage.length)).toBe(0);
+
+    // Switching away drops it rather than carrying it into the sign-in field.
+    await page.click('[data-atab="login"]');
+    expect(await page.inputValue("#aPass")).toBe("");
+    await expect(page.locator("#aPass")).toHaveAttribute("type", "password");
+  });
+
   test("shows the published Android release with its checksums", async ({ page }) => {
     await mockApi(page);
     await page.route("**/downloads/spyshield-release.json", (r) =>

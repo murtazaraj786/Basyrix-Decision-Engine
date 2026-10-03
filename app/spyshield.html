@@ -259,7 +259,9 @@ footer .wrap{display:flex;gap:16px;flex-wrap:wrap;justify-content:space-between}
   <div class="tabs"><button class="on" data-atab="signup" type="button" id="authTitle">Create free account</button><button data-atab="login" type="button">Sign in</button></div>
   <p class="sub" id="authSub">Free forever for the Pegasus check. No card needed.</p>
   <label class="f" for="aEmail">Email</label><input type="email" id="aEmail" autocomplete="email">
-  <label class="f" for="aPass">Password</label><input type="password" id="aPass" autocomplete="new-password" minlength="8">
+  <label class="f" for="aPass">Password</label>
+  <div style="display:flex;gap:6px"><input type="password" id="aPass" autocomplete="new-password" minlength="8" style="flex:1;min-width:0"><button class="btn ghost sm" id="aPassGen" type="button">Generate</button><button class="btn ghost sm hidden" id="aPassCopy" type="button">Copy</button></div>
+  <p class="sub hidden" id="aPassNote" style="margin-top:6px;font-size:12px">Generated in this browser and never stored by it. Save it in your password manager now &mdash; we only keep a hash and can't show it to you again.</p>
   <div id="mfaRow" class="hidden"><label class="f" for="aMfa">Authenticator code</label><input type="text" id="aMfa" inputmode="numeric" autocomplete="one-time-code"></div>
   <div class="msg" id="authMsg"></div>
   <div class="cta" style="justify-content:space-between"><button class="btn ghost" id="authCancel" type="button">Cancel</button><button class="btn" id="authGo" type="button">Create account</button></div>
@@ -317,10 +319,48 @@ function openAuth(mode, pending = null) {
   $("authGo").textContent = mode === "signup" ? "Create account" : "Sign in";
   $("authSub").textContent = mode === "signup" ? "Free forever for the Pegasus check. No card needed." : "Welcome back.";
   $("aPass").autocomplete = mode === "signup" ? "new-password" : "current-password";
+  // A generator only makes sense when choosing a password, not when typing an existing one.
+  $("aPassGen").classList.toggle("hidden", mode !== "signup");
+  resetPasswordField();
   $("mfaRow").classList.add("hidden"); hide($("authMsg"));
   $("authModal").classList.add("on"); $("aEmail").focus();
 }
 document.querySelectorAll("[data-atab]").forEach((b) => b.addEventListener("click", () => openAuth(b.dataset.atab, state.pending)));
+
+// Web Crypto CSPRNG, in this page only -- never written to storage or a cookie, and gone from the
+// field once the form is used. Rejection sampling keeps every character equally likely; 20 from
+// this 70-symbol set is ~122 bits.
+const PASSWORD_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%^&*-_=+?";
+function generatePassword(length = 20) {
+  const limit = Math.floor(256 / PASSWORD_CHARS.length) * PASSWORD_CHARS.length;
+  const bytes = new Uint8Array(1);
+  let out = "";
+  while (out.length < length) {
+    crypto.getRandomValues(bytes);
+    if (bytes[0] < limit) out += PASSWORD_CHARS[bytes[0] % PASSWORD_CHARS.length];
+  }
+  return out;
+}
+function resetPasswordField() {
+  $("aPass").value = "";
+  $("aPass").type = "password";
+  $("aPassCopy").classList.add("hidden");
+  $("aPassNote").classList.add("hidden");
+}
+$("aPassGen").addEventListener("click", () => {
+  $("aPass").value = generatePassword();
+  $("aPass").type = "text";
+  $("aPass").select();
+  $("aPassCopy").classList.remove("hidden");
+  $("aPassNote").classList.remove("hidden");
+});
+$("aPassCopy").addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText($("aPass").value);
+    $("aPassCopy").textContent = "Copied";
+    setTimeout(() => { $("aPassCopy").textContent = "Copy"; }, 1500);
+  } catch { $("aPass").select(); }
+});
 $("authCancel").addEventListener("click", () => $("authModal").classList.remove("on"));
 $("authGo").addEventListener("click", async () => {
   const email = $("aEmail").value.trim(), password = $("aPass").value;
@@ -333,6 +373,7 @@ $("authGo").addEventListener("click", async () => {
       if (r?.mfa_required) { state.mfaToken = r.mfa_token; $("mfaRow").classList.remove("hidden"); show($("authMsg"), "Enter the code from your authenticator app."); return; }
     }
     $("authModal").classList.remove("on");
+    resetPasswordField();
     await refreshMe();
     if (!state.me) { location.hash = "home"; alert("Signed in, but this account doesn't include Basyrix Shield."); return; }
     const p = state.pending; state.pending = null;
