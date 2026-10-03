@@ -110,19 +110,35 @@ jobs:
             "https://api.cloudflare.com/client/v4/zones/${ZONE_ID}/purge_cache"
 
       - name: Verify basyrix.com is served by the Worker
-        # Resolve via Cloudflare DNS so a stale runner resolver cache can't
-        # report the previous origin right after a DNS change.
+        # The zone's bot protection challenges scripted requests from runner
+        # IPs (403, cf-mitigated: challenge), so the binding is checked through
+        # the API; the HTTP probe only fails on a response that is neither the
+        # Worker nor a challenge (e.g. the old origin answering).
+        env:
+          CF_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: |
-          get() { curl --silent --doh-url https://cloudflare-dns.com/dns-query "$@"; }
-          for i in $(seq 1 30); do
-            served=$(get --head "https://basyrix.com/?v=${GITHUB_SHA}" | tr -d '\r' | awk -F': ' 'tolower($1)=="x-served-by"{print $2}')
-            if [ "$served" = "basyrix-marketing" ] && get "https://basyrix.com/?v=${GITHUB_SHA}" | grep -q 'id="spyshield"'; then
-              echo "basyrix.com is served by basyrix-marketing"
-              exit 0
+          for host in basyrix.com www.basyrix.com; do
+            service=$(curl --fail-with-body --silent --show-error \
+                --header "Authorization: Bearer ${CF_API_TOKEN}" \
+                "https://api.cloudflare.com/client/v4/accounts/${ACCOUNT_ID}/workers/domains?hostname=${host}" \
+              | jq -r '.result[0].service // empty')
+            if [ "$service" != "basyrix-marketing" ]; then
+              echo "::error::${host} is bound to '${service}', expected basyrix-marketing"; exit 1
             fi
-            sleep 10
+            echo "${host} -> ${service}"
           done
-          echo "Last response headers seen from the runner:"
-          get --head "https://basyrix.com/?v=${GITHUB_SHA}" | tr -d '\r' | grep -iE '^(HTTP|server|cf-mitigated|x-served-by|location|content-type)' || true
-          echo "::error::basyrix.com is not served by the basyrix-marketing Worker yet (x-served-by='${served}')"
-          exit 1
+          others=$(curl --fail-with-body --silent --show-error \
+              --header "Authorization: Bearer ${CF_API_TOKEN}" \
+              "https://api.cloudflare.com/client/v4/zones/${ZONE_ID}/dns_records?name=basyrix.com" \
+            | jq -r '[.result[] | select(.type == "A" or .type == "AAAA" or .type == "CNAME") | select(.content != "100::")] | length')
+          if [ "$others" != "0" ]; then echo "::error::basyrix.com still has other address records"; exit 1; fi
+
+          headers=$(curl --silent --head --doh-url https://cloudflare-dns.com/dns-query "https://basyrix.com/?v=${GITHUB_SHA}" | tr -d '\r')
+          if grep -qi '^x-served-by: basyrix-marketing' <<<"$headers"; then
+            echo "HTTP: served by basyrix-marketing"
+          elif grep -qi '^cf-mitigated: challenge' <<<"$headers"; then
+            echo "HTTP: bot challenge for runner IPs (expected); binding verified via API"
+          else
+            echo "$headers" | grep -iE '^(HTTP|server|location)'
+            echo "::error::basyrix.com answered with neither the Worker nor a challenge"; exit 1
+          fi
