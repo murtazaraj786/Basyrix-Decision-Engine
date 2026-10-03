@@ -353,6 +353,49 @@ export async function addMedia(db: D1Database, input: Omit<MailMediaRow, "id" | 
   return row;
 }
 
+/**
+ * Local messages (drafts, sent, failed) belonging to one mailbox -- the ones sent *from* it. Not
+ * tenant-filtered: membership is the authority, and a member from another tenant of a shared
+ * mailbox is entitled to its Sent folder. `unassigned` is local mail from an address no mailbox
+ * claims, which is where drafts saved before mailboxes existed end up.
+ */
+export async function listMessagesInScope(
+  db: D1Database,
+  scope: { kind: "mailbox"; address: string } | { kind: "unassigned" },
+  folder: MailFolder,
+  limit = 100
+): Promise<MailMessage[]> {
+  await ensureSchema(db);
+  await ensureMailboxSchema(db);
+  const { results } =
+    scope.kind === "mailbox"
+      ? await db
+          .prepare("SELECT * FROM mail_message WHERE lower(from_address) = ? AND folder = ? ORDER BY rowid DESC LIMIT ?")
+          .bind(scope.address.trim().toLowerCase(), folder, limit)
+          .all<MailMessageRow>()
+      : await db
+          .prepare(
+            `SELECT * FROM mail_message msg WHERE folder = ?
+             AND NOT EXISTS (SELECT 1 FROM mail_mailbox m WHERE m.address = lower(msg.from_address))
+             ORDER BY rowid DESC LIMIT ?`
+          )
+          .bind(folder, limit)
+          .all<MailMessageRow>();
+  return (results ?? []).map((row) => hydrate(row, []));
+}
+
+/** Unscoped lookup. Callers must check the result against the caller's mailboxes before using it. */
+export async function getMessageUnscoped(db: D1Database, id: string): Promise<MailMessage | null> {
+  return getMessage(db, id, null);
+}
+
+/** Every address a mailbox claims, on any backend. */
+export async function assignedAddresses(db: D1Database): Promise<Set<string>> {
+  await ensureMailboxSchema(db);
+  const { results } = await db.prepare("SELECT address FROM mail_mailbox").all<{ address: string }>();
+  return new Set((results ?? []).map((row) => row.address.toLowerCase()));
+}
+
 export async function listMedia(db: D1Database, message_id: string): Promise<MailMediaRow[]> {
   await ensureSchema(db);
   const { results } = await db.prepare("SELECT * FROM mail_media WHERE message_id = ? ORDER BY rowid ASC").bind(message_id).all<MailMediaRow>();
@@ -485,6 +528,11 @@ export async function recordSecureLinkOpen(db: D1Database, id: string): Promise<
   return Boolean(result.meta?.changes);
 }
 
+export async function getSecureLink(db: D1Database, id: string): Promise<SecureLinkRow | null> {
+  await ensureSchema(db);
+  return db.prepare("SELECT * FROM mail_secure_link WHERE id = ?").bind(id).first<SecureLinkRow>();
+}
+
 export async function revokeSecureLink(db: D1Database, id: string, tenant: string | null): Promise<boolean> {
   await ensureSchema(db);
   const now = new Date().toISOString();
@@ -532,6 +580,18 @@ const MAILBOX_SCHEMA = [
   // inserting after: two admins creating the same address concurrently would both pass a
   // read-then-write check, and the second would silently shadow the first.
   `CREATE UNIQUE INDEX IF NOT EXISTS mail_mailbox_address ON mail_mailbox (tenant_id, address)`,
+  // Who may open a mailbox, and who may send as it. One member is a personal mailbox; several is a
+  // shared one. There is no separate "kind" for that, because the difference is only ever who is
+  // on this list -- and a personal mailbox that gains a delegate should not have to change type.
+  `CREATE TABLE IF NOT EXISTS mail_mailbox_member (
+    mailbox_id TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    can_send INTEGER NOT NULL DEFAULT 1,
+    added_by TEXT NOT NULL,
+    added_at TEXT NOT NULL,
+    PRIMARY KEY (mailbox_id, user_id)
+  )`,
+  `CREATE INDEX IF NOT EXISTS mail_mailbox_member_user ON mail_mailbox_member (user_id)`,
 ];
 
 /**
@@ -713,5 +773,84 @@ export async function deleteMailbox(db: D1Database, id: string, tenant: string |
   const result = tenant
     ? await db.prepare("DELETE FROM mail_mailbox WHERE id = ? AND tenant_id = ?").bind(id, tenant).run()
     : await db.prepare("DELETE FROM mail_mailbox WHERE id = ?").bind(id).run();
+  const deleted = Boolean(result.meta?.changes);
+  // Memberships go with the mailbox. Left behind, they would silently re-grant access to whatever
+  // mailbox is next created on the same id -- ids are UUIDs, so not in practice, but a dangling
+  // grant is the wrong thing to leave lying around on principle.
+  if (deleted) await db.prepare("DELETE FROM mail_mailbox_member WHERE mailbox_id = ?").bind(id).run();
+  return deleted;
+}
+
+// ---- mailbox membership ----------------------------------------------------------------------
+
+export interface MailboxMember {
+  mailbox_id: string;
+  user_id: string;
+  can_send: boolean;
+  added_by: string;
+  added_at: string;
+}
+
+/** A mailbox as one member sees it: the mailbox plus what this member may do with it. */
+export interface MemberMailbox extends MailboxRow {
+  can_send: boolean;
+}
+
+/** Statuses whose mailbox exists enough to read. `provisioning` and `failed` do not. */
+export const READABLE_MAILBOX_STATUSES = ["active", "pending_manual"] as const;
+
+export async function listMembers(db: D1Database, mailboxId: string): Promise<MailboxMember[]> {
+  await ensureMailboxSchema(db);
+  const { results } = await db
+    .prepare("SELECT * FROM mail_mailbox_member WHERE mailbox_id = ? ORDER BY added_at ASC")
+    .bind(mailboxId)
+    .all<Omit<MailboxMember, "can_send"> & { can_send: number }>();
+  return (results ?? []).map((row) => ({ ...row, can_send: Boolean(row.can_send) }));
+}
+
+/** Every member of every mailbox, for the admin page's one round trip. */
+export async function listAllMembers(db: D1Database): Promise<MailboxMember[]> {
+  await ensureMailboxSchema(db);
+  const { results } = await db
+    .prepare("SELECT * FROM mail_mailbox_member ORDER BY added_at ASC")
+    .all<Omit<MailboxMember, "can_send"> & { can_send: number }>();
+  return (results ?? []).map((row) => ({ ...row, can_send: Boolean(row.can_send) }));
+}
+
+/** Adds a member, or updates their send right if they already are one. */
+export async function setMember(
+  db: D1Database,
+  input: { mailbox_id: string; user_id: string; can_send: boolean; added_by: string }
+): Promise<MailboxMember> {
+  await ensureMailboxSchema(db);
+  const added_at = new Date().toISOString();
+  await db
+    .prepare(
+      `INSERT INTO mail_mailbox_member (mailbox_id, user_id, can_send, added_by, added_at) VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT (mailbox_id, user_id) DO UPDATE SET can_send = excluded.can_send`
+    )
+    .bind(input.mailbox_id, input.user_id, input.can_send ? 1 : 0, input.added_by, added_at)
+    .run();
+  return { ...input, added_at };
+}
+
+export async function removeMember(db: D1Database, mailboxId: string, userId: string): Promise<boolean> {
+  await ensureMailboxSchema(db);
+  const result = await db.prepare("DELETE FROM mail_mailbox_member WHERE mailbox_id = ? AND user_id = ?").bind(mailboxId, userId).run();
   return Boolean(result.meta?.changes);
+}
+
+/** The readable mailboxes one user is a member of, with their send right on each. */
+export async function mailboxesForMember(db: D1Database, userId: string): Promise<MemberMailbox[]> {
+  await ensureMailboxSchema(db);
+  const { results } = await db
+    .prepare(
+      `SELECT m.*, mm.can_send AS member_can_send FROM mail_mailbox m
+       JOIN mail_mailbox_member mm ON mm.mailbox_id = m.id
+       WHERE mm.user_id = ? AND m.status IN (${READABLE_MAILBOX_STATUSES.map(() => "?").join(", ")})
+       ORDER BY m.address ASC`
+    )
+    .bind(userId, ...READABLE_MAILBOX_STATUSES)
+    .all<MailboxRow & { member_can_send: number }>();
+  return (results ?? []).map(({ member_can_send, ...row }) => ({ ...row, can_send: Boolean(member_can_send) }));
 }

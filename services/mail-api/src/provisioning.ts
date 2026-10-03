@@ -132,7 +132,7 @@ export class CloudflareProvisioner implements MailboxProvisioner {
   readonly notes = [
     "A mailbox here is an Email Routing rule delivering that address into the inbound Worker.",
     "Free and unlimited on every Cloudflare plan.",
-    "There is no per-mailbox login — everyone approved for the mail surface reads the same inbound stream.",
+    "Each mailbox is readable only by its members — add people to it below. Mail to an address no mailbox claims goes to the unassigned stream, which only admins see.",
   ];
 
   constructor(private readonly token: string, private readonly zoneId: string, private readonly workerName: string) {}

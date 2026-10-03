@@ -108,13 +108,31 @@ export interface SendResult {
   provider_message_id: string | null;
 }
 
+/**
+ * Whose mail a read is for. Every read takes one, so no code path can list or fetch mail without
+ * naming the mailbox -- which is what makes "can this person see this message" a property of the
+ * call rather than a check each route has to remember.
+ *
+ * - `mailbox`: mail delivered to one address. On Cloudflare that is the *envelope* recipient, so a
+ *   forged `To:` header cannot place a message in someone else's mailbox.
+ * - `unassigned`: mail delivered to an address no portal mailbox claims. Operator territory -- it
+ *   is where `support@` lands before anyone adopts it.
+ */
+export type MailboxScope = { kind: "mailbox"; address: string } | { kind: "unassigned" };
+
 export interface MailProvider {
   capabilities: ProviderCapabilities;
-  listFolders(): Promise<ProviderFolder[]>;
-  listMessages(folderId: string, limit: number): Promise<ProviderMessageSummary[]>;
-  getMessage(id: string): Promise<ProviderMessageDetail | null>;
-  /** Streams one attachment's bytes. Returns null when the provider no longer holds it. */
-  getAttachment(messageId: string, attachmentId: string): Promise<{ body: ReadableStream | ArrayBuffer; content_type: string; filename: string } | null>;
+  listFolders(scope: MailboxScope): Promise<ProviderFolder[]>;
+  listMessages(scope: MailboxScope, folderId: string, limit: number): Promise<ProviderMessageSummary[]>;
+  /** Null when the message does not exist *in this scope* -- indistinguishable from not existing. */
+  getMessage(scope: MailboxScope, id: string): Promise<ProviderMessageDetail | null>;
+  /** Streams one attachment's bytes. Null when it is gone, or belongs to a message outside the scope. */
+  getAttachment(
+    scope: MailboxScope,
+    messageId: string,
+    attachmentId: string
+  ): Promise<{ body: ReadableStream | ArrayBuffer; content_type: string; filename: string } | null>;
+  /** Sends as `request.from`, which the caller has already checked the sender may use. */
   send(request: SendRequest): Promise<SendResult>;
 }
 

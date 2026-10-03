@@ -1626,3 +1626,17 @@ outside the portal. "Already managed" is checked across all tenants because rule
 Deleting a rule that is already gone upstream is treated as success. Also hid the empty status pill
 next to "Create mailbox".
 
+### Per-user mailboxes (2026-10-03)
+
+Mail was one shared inbound stream: everyone with the mail role read everything, and the composer's
+From was taken from the request **unchecked** (anyone could send as any @basyrix.com address). Now:
+`mail_mailbox_member (mailbox_id, user_id, can_send)` decides who opens which mailbox; every
+`MailProvider` read takes a `MailboxScope` (envelope recipient on Cloudflare, `/users/{address}` on
+Graph); local drafts/sent/failed belong to their From mailbox; From must be a mailbox the sender can
+send as, re-checked at send. `src/access.ts` resolves a caller's mailboxes. Admins get the
+unassigned stream but NOT other people's mailboxes unless `MAIL_ADMIN_OVERSIGHT=true` (read-only,
+logged as `mail.oversight_access`). Membership requires the account already reach the mail surface.
+Tests in `test/mailboxes.test.ts` run real SQL via `node:sqlite` (`test/sqlite-d1.ts`) and were
+mutation-checked. Trap: the portal's `safeApi` falls back to demo data on any 403, so mailbox 403s
+carry a `code` (`no_mailbox`, `cannot_send_as`) that it now refuses to swallow.
+
