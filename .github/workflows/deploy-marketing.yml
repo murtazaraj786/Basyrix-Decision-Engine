@@ -110,10 +110,13 @@ jobs:
             "https://api.cloudflare.com/client/v4/zones/${ZONE_ID}/purge_cache"
 
       - name: Verify basyrix.com is served by the Worker
+        # Resolve via Cloudflare DNS so a stale runner resolver cache can't
+        # report the previous origin right after a DNS change.
         run: |
+          get() { curl --silent --doh-url https://cloudflare-dns.com/dns-query "$@"; }
           for i in $(seq 1 30); do
-            served=$(curl --silent --head "https://basyrix.com/?v=${GITHUB_SHA}" | tr -d '\r' | awk -F': ' 'tolower($1)=="x-served-by"{print $2}')
-            if [ "$served" = "basyrix-marketing" ] && curl --silent "https://basyrix.com/?v=${GITHUB_SHA}" | grep -q 'id="spyshield"'; then
+            served=$(get --head "https://basyrix.com/?v=${GITHUB_SHA}" | tr -d '\r' | awk -F': ' 'tolower($1)=="x-served-by"{print $2}')
+            if [ "$served" = "basyrix-marketing" ] && get "https://basyrix.com/?v=${GITHUB_SHA}" | grep -q 'id="spyshield"'; then
               echo "basyrix.com is served by basyrix-marketing"
               exit 0
             fi
