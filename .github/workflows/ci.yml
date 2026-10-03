@@ -7,6 +7,7 @@ on:
   push:
     branches: [main]
     paths:
+      - 'marketing/**'
       - 'services/**'
       - 'secops/soc-monitor/worker/**'
       - 'secops/soc-monitor/frontend/**'
@@ -18,6 +19,7 @@ on:
       - '.github/workflows/deploy-frontends.yml'
   pull_request:
     paths:
+      - 'marketing/**'
       - 'services/**'
       - 'secops/soc-monitor/worker/**'
       - 'secops/soc-monitor/frontend/**'
@@ -138,6 +140,24 @@ jobs:
         with:
           name: spyshield-debug-apk
           path: mobile/spyshield-android/app/build/outputs/apk/debug/app-debug.apk
+
+  marketing:
+    name: Marketing site (basyrix.com)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: marketing
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: marketing/package-lock.json
+      - run: npm ci
+      - run: npx eslint app
+      - name: Build and render test
+        run: npm test
 
   soc-response-atlas:
     name: SOC Response Atlas

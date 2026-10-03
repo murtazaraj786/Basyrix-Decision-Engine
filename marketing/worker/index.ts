@@ -29,6 +29,12 @@ const worker = {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
 
+    // basyrix.com is canonical; www (a Worker custom domain) redirects to it.
+    if (url.hostname === "www.basyrix.com") {
+      url.hostname = "basyrix.com";
+      return Response.redirect(url.toString(), 301);
+    }
+
     if (url.pathname === "/_vinext/image") {
       const allowedWidths = [...DEFAULT_DEVICE_SIZES, ...DEFAULT_IMAGE_SIZES];
       return handleImageOptimization(request, {
@@ -40,7 +46,11 @@ const worker = {
       }, allowedWidths);
     }
 
-    return handler.fetch(request, env, ctx);
+    const response = await handler.fetch(request, env, ctx);
+    // Lets the deploy workflow confirm basyrix.com is served by this Worker.
+    const tagged = new Response(response.body, response);
+    tagged.headers.set("x-served-by", "basyrix-marketing");
+    return tagged;
   },
 };
 

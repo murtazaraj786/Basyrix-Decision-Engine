@@ -1,0 +1,88 @@
+name: Deploy marketing site
+
+# basyrix.com: the Next.js (vinext) site in marketing/, deployed as the
+# basyrix-marketing Worker. The apex is attached by a zone route; www is a
+# Worker custom domain that 301s to the apex (see marketing/worker/index.ts).
+# Rollback: delete the basyrix.com/* route from the basyrix-marketing Worker.
+
+on:
+  workflow_dispatch: {}
+  push:
+    branches: [main]
+    paths:
+      - 'marketing/**'
+      - '.github/workflows/deploy-marketing.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-marketing
+  cancel-in-progress: false
+
+env:
+  ACCOUNT_ID: 4c06be3dd92e053ee2f9415862f8e6ee
+  ZONE_ID: 12fdd5e9a8d0fbd2871e47570ce2c705
+
+jobs:
+  deploy:
+    name: Build, test and deploy basyrix.com
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: marketing
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: marketing/package-lock.json
+      - run: npm ci
+      - name: Build and render test
+        run: npm test
+
+      - name: Record current DNS for basyrix.com and www (rollback reference)
+        env:
+          CF_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          for name in basyrix.com www.basyrix.com; do
+            curl --silent --show-error \
+              --header "Authorization: Bearer ${CF_API_TOKEN}" \
+              "https://api.cloudflare.com/client/v4/zones/${ZONE_ID}/dns_records?name=${name}" \
+              | jq -c '{name: "'"$name"'", success, errors, records: [.result[]? | {type, content, proxied}]}'
+          done
+
+      - name: Deploy Worker
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ env.ACCOUNT_ID }}
+          workingDirectory: marketing
+          wranglerVersion: '4.92.0'
+          # Config comes from the build (.wrangler/deploy/config.json -> dist/server/wrangler.json).
+          command: deploy --route "basyrix.com/*" --domain www.basyrix.com
+
+      - name: Purge home page cache
+        env:
+          CF_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          curl --fail-with-body --silent --show-error \
+            --request POST \
+            --header "Authorization: Bearer ${CF_API_TOKEN}" \
+            --header "content-type: application/json" \
+            --data '{"files":["https://basyrix.com/","https://www.basyrix.com/"]}' \
+            "https://api.cloudflare.com/client/v4/zones/${ZONE_ID}/purge_cache"
+
+      - name: Verify basyrix.com is served by the Worker
+        run: |
+          for i in $(seq 1 12); do
+            served=$(curl --silent --head "https://basyrix.com/?v=${GITHUB_SHA}" | tr -d '\r' | awk -F': ' 'tolower($1)=="x-served-by"{print $2}')
+            if [ "$served" = "basyrix-marketing" ] && curl --silent "https://basyrix.com/?v=${GITHUB_SHA}" | grep -q 'id="spyshield"'; then
+              echo "basyrix.com is served by basyrix-marketing"
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::basyrix.com is not served by the basyrix-marketing Worker yet (x-served-by='${served}')"
+          exit 1

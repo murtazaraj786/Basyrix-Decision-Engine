@@ -40,3 +40,6 @@ next-env.d.ts
 /.sites-runtime/
 /outputs/
 /work/
+
+# vinext font cache: holds absolute build-machine paths, regenerated on build
+/.vinext/
