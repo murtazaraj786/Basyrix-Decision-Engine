@@ -44,7 +44,7 @@ Everything Play Console asks for, written to match what the app actually does. C
 - **Category:** Tools. **Tags:** Security, Antivirus.
 - **Contact email:** spyshield@basyrix.com. **Website:** https://spyshield.basyrix.com
 - **Privacy policy URL:** https://spyshield.basyrix.com/spyshield-privacy
-- **Graphics:** icon 512×512 (shield, from `app/src/main/res/drawable/ic_shield.xml`),
+- **Graphics:** icon 512×512 (Basyrix emblem: `app/spyshield-web/icon-512.png`),
   feature graphic 1024×500, at least 2 phone screenshots (sign-in, scan, result).
 
 ## App content

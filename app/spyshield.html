@@ -7,8 +7,9 @@
 <meta name="description" content="Free Pegasus spyware check for iPhone and Android. Detects Pegasus, Predator and other mercenary spyware using published forensic indicators.">
 <meta name="theme-color" content="#0A0C10">
 <link rel="manifest" href="spyshield-web/manifest.webmanifest">
+<link rel="icon" type="image/svg+xml" href="spyshield-web/basyrix-emblem.svg">
 <link rel="icon" type="image/png" href="basyrix-logo.png">
-<link rel="apple-touch-icon" href="basyrix-logo.png">
+<link rel="apple-touch-icon" href="spyshield-web/icon-192.png">
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 :root{--bg:#0A0C10;--surface:#0F1117;--surface2:#161B26;--surface3:#1E2433;--border:#1E2D40;--cyan:#00D9FF;--violet:#8B7FFF;--green:#10B981;--amber:#F59E0B;--red:#EF4444;--text:#E2E8F0;--muted:#64748B;--dim:#94A3B8}
@@ -19,7 +20,7 @@ button{font:inherit}
 .hdr{position:sticky;top:0;z-index:10;background:rgba(10,12,16,.86);backdrop-filter:blur(10px);border-bottom:1px solid var(--border)}
 .hdr .wrap{display:flex;align-items:center;gap:12px;height:56px;padding-right:56px}
 .brand{display:flex;align-items:center;gap:9px;font-weight:800;letter-spacing:-.01em;text-decoration:none;color:var(--text)}
-.brand img{width:22px;height:22px}.brand small{color:var(--muted);font-weight:600;font-size:11px}
+.brand img{width:auto;height:24px}.brand small{color:var(--muted);font-weight:600;font-size:11px}
 .spacer{flex:1}
 .pill{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;border:1px solid var(--border);font-size:12px;color:var(--dim);background:var(--surface2)}
 .pill.pro{color:var(--violet);border-color:#8B7FFF55}.pill.enterprise{color:var(--cyan);border-color:#00D9FF55}
@@ -111,7 +112,7 @@ footer .wrap{display:flex;gap:16px;flex-wrap:wrap;justify-content:space-between}
 </head>
 <body>
 <header class="hdr"><div class="wrap">
-  <a class="brand" href="#home"><img src="basyrix-logo.png" alt="">SpyShield <small>by Basyrix</small></a>
+  <a class="brand" href="#home"><img src="spyshield-web/basyrix-emblem.svg" alt="">SpyShield <small>by Basyrix</small></a>
   <div class="spacer"></div>
   <span id="planPill" class="pill hidden"></span>
   <a id="navBusiness" class="btn ghost sm hidden" href="#business">Business</a>
@@ -128,8 +129,8 @@ footer .wrap{display:flex;gap:16px;flex-wrap:wrap;justify-content:space-between}
         <linearGradient id="sw" x1="0" x2="1"><stop offset="0" stop-color="#00D9FF" stop-opacity="0"/><stop offset="1" stop-color="#00D9FF" stop-opacity=".55"/></linearGradient></defs>
         <circle cx="75" cy="75" r="72" fill="url(#g)" stroke="#1E2D40"/><circle cx="75" cy="75" r="50" fill="none" stroke="#1E2D40"/><circle cx="75" cy="75" r="28" fill="none" stroke="#1E2D40"/>
         <path class="sweep" d="M75 75 L75 3 A72 72 0 0 1 137 39 Z" fill="url(#sw)"/>
-        <path d="M75 42 l24 9 v18 c0 16-10 28-24 34 c-14-6-24-18-24-34 v-18 z" fill="#0A0C10" stroke="#00D9FF" stroke-width="2.5"/>
-        <path d="M65 74 l7 7 l14-15" fill="none" stroke="#00D9FF" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle cx="75" cy="75" r="46" fill="#0A0C10"/>
+        <image href="spyshield-web/basyrix-emblem.svg" x="42" y="37" width="66" height="76"/>
       </svg></div>
       <h1>Is someone <em>watching</em> your phone?</h1>
       <p class="lead">SpyShield checks your iPhone or Android for Pegasus, Predator and other government-grade spyware, using the same forensic evidence the world's leading investigators publish. The Pegasus check is free.</p>

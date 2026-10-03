@@ -1,7 +1,7 @@
 // Minimal offline shell so SpyShield installs to the home screen and opens without a network.
 // API calls (/spyshield/*, /auth/*) always go to the network -- a cached verdict is never served.
-const CACHE = "spyshield-shell-v1";
-const SHELL = ["/", "/spyshield-web/parsers.js", "/spyshield-web/manifest.webmanifest", "/basyrix-logo.png"];
+const CACHE = "spyshield-shell-v2";
+const SHELL = ["/", "/spyshield-web/parsers.js", "/spyshield-web/manifest.webmanifest", "/spyshield-web/basyrix-emblem.svg", "/spyshield-web/icon-192.png"];
 
 self.addEventListener("install", (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())));
 self.addEventListener("activate", (e) =>
