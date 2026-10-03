@@ -15,7 +15,7 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "SpyShield by Basyrix",
   description:
-    "SpyShield finds Pegasus, Predator, stalkerware and unknown spyware on iPhone and Android.",
+    "SpyShield checks iPhone and Android for known indicators and suspicious behaviour linked to Pegasus, Predator and stalkerware.",
   other: {
     "codex-preview": "development",
   },

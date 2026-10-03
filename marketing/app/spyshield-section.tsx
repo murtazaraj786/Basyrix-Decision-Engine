@@ -26,11 +26,11 @@ const FAMILIES = [
 ];
 
 const FEATURES = [
-  { icon: "◎", title: "Known spyware", body: "Every app, certificate and trace on the phone matched against 11,000+ indicators from 19 published investigations." },
-  { icon: "⌁", title: "Unknown spyware", body: "Behavioural detection for implants nobody has named yet: hidden processes, daemon impostors, zero-click crash residue." },
+  { icon: "◎", title: "Known indicators", body: "Apps, certificates and traces on the phone checked against 11,000+ indicators from 19 published investigations." },
+  { icon: "⌁", title: "Suspicious behaviour", body: "Flags signs that look like spyware even when no published indicator matches: hidden processes, daemon impostors, zero-click crash residue." },
   { icon: "↻", title: "Keeps watching", body: "When researchers expose a new campaign, past scans are re-checked automatically and you're alerted." },
   { icon: "⛨", title: "Private by design", body: "iPhone diagnostics are read in your browser. We never see messages, photos, contacts or location." },
-  { icon: "⚑", title: "Link checker", body: "Paste a suspicious text before you tap. One-click spyware links are caught before they land." },
+  { icon: "⚑", title: "Link checker", body: "Paste a suspicious text before you tap. Links are checked against known spyware infrastructure and lure patterns." },
   { icon: "◉", title: "Update warnings", body: "Tells you if your phone is missing security updates that spyware is known to exploit, and what to install." },
 ];
 
@@ -183,7 +183,7 @@ function ScanDemo({ indicators }: { indicators: number }) {
                 <span className="ss-verdict-icon" aria-hidden="true">{infected ? "!" : "✓"}</span>
                 <div>
                   <small>{infected ? "VERDICT · COMPROMISED" : "VERDICT · CLEAN"}</small>
-                  <strong>{infected ? "Pegasus indicators found" : "No spyware found"}</strong>
+                  <strong>{infected ? "Pegasus indicators found" : "No known spyware found"}</strong>
                 </div>
               </div>
               {infected ? (
@@ -194,7 +194,7 @@ function ScanDemo({ indicators }: { indicators: number }) {
                 </ul>
               ) : (
                 <ul className="ss-findings">
-                  <li><em className="ss-ok">OK</em> 19 spyware families <span>no match</span></li>
+                  <li><em className="ss-ok">OK</em> Known indicators <span>no match</span></li>
                   <li><em className="ss-ok">OK</em> Behaviour checks <span>nothing suspicious</span></li>
                   <li><em className="ss-ok">OK</em> Exploit exposure <span>patched</span></li>
                 </ul>
@@ -264,7 +264,7 @@ function LinkChecker() {
       )}
       <ul className="ss-link-foot">
         <li><b>01</b> Paste a link, or the whole message it came in</li>
-        <li><b>02</b> Matched against every published spyware domain and lure pattern</li>
+        <li><b>02</b> Checked against known spyware domains and lure patterns</li>
         <li><b>03</b> Verdict in about a second. What you paste isn&rsquo;t stored.</li>
       </ul>
     </div>
@@ -324,9 +324,9 @@ export default function SpyShieldSection({ hero = false, afterMarquee, afterFeat
             <h2 id="spyshield-heading" className="ss-title">Is someone watching<br /><em>your phone?</em></h2>
           )}
           <p className="ss-lede">
-            SpyShield checks iPhones and Android phones for Pegasus, Predator and
-            every other publicly exposed mercenary spyware, plus the spyware nobody
-            has named yet. The Pegasus check is free, for everyone.
+            SpyShield checks iPhones and Android phones for known indicators and
+            suspicious behaviour linked to Pegasus, Predator, stalkerware and other
+            spyware. The Pegasus check is free, for everyone.
           </p>
           <div className="hero-actions">
             <a className="button button-primary" href={SPYSHIELD}>Check my phone free <span>→</span></a>
@@ -364,12 +364,12 @@ export default function SpyShieldSection({ hero = false, afterMarquee, afterFeat
           <div className="ss-plan">
             <small>Free</small>
             <b>Pegasus check</b>
-            <p>Full Pegasus detection, exposure warnings, link checking, alerts if anything else is found.</p>
+            <p>Pegasus check for known indicators and suspicious behaviour, exposure warnings, link checking, alerts if anything else turns up.</p>
           </div>
           <div className="ss-plan ss-plan-hot">
             <small>Pro</small>
             <b>Every family</b>
-            <p>All 19 families, unknown-spyware detection, full evidence and recovery steps, automatic re-checks.</p>
+            <p>Checks for all 19 families we track, suspicious-behaviour checks, full evidence and recovery steps, automatic re-checks.</p>
           </div>
           <div className="ss-plan">
             <small>Business</small>

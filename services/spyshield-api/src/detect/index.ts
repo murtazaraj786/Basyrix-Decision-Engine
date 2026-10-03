@@ -49,7 +49,7 @@ function summaryOf(verdict: Verdict, findings: Finding[]): string {
     case "suspicious":
       return "SpyShield found signs that need a closer look. They aren't proof of infection on their own.";
     case "at_risk":
-      return `No spyware found, but ${findings.length} weakness${findings.length === 1 ? "" : "es"} could make an attack easier.`;
+      return `No known spyware found, but ${findings.length} weakness${findings.length === 1 ? "" : "es"} could make an attack easier.`;
     default:
       return "No known spyware or suspicious activity found in what this scan could see.";
   }

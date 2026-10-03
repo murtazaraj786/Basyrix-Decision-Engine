@@ -14,8 +14,8 @@ const STEPS = [
   },
   {
     n: "02",
-    title: "We check everything published",
-    body: "Your phone is matched against every spyware indicator released by Amnesty, Citizen Lab, Google, Kaspersky and others, plus behaviour checks for spyware nobody has named yet.",
+    title: "We check for known indicators and suspicious behaviour",
+    body: "Your phone is checked against spyware indicators published by Amnesty, Citizen Lab, Google, Kaspersky and others, and for behaviour that looks like spyware when no indicator matches.",
   },
   {
     n: "03",
@@ -35,18 +35,18 @@ const AUDIENCE = [
   },
   {
     title: "Anyone who feels watched",
-    body: "Stalkerware installed by a partner or ex is far more common than mercenary spyware. SpyShield looks for both, and never reads your messages or photos.",
+    body: "Stalkerware installed by a partner or ex is far more common than mercenary spyware. SpyShield checks for signs of both, and never reads your messages or photos.",
   },
 ];
 
 const FAQ = [
   {
     q: "Is it really free?",
-    a: "Yes. The full Pegasus check, security-update warnings and link checking are free for everyone. Pro adds every other spyware family, unknown-spyware detection, detailed evidence and recovery steps.",
+    a: "Yes. The Pegasus check, security-update warnings and link checking are free for everyone. Pro extends the checks to the other spyware families we track, adds suspicious-behaviour checks, and shows detailed evidence and recovery steps.",
   },
   {
     q: "What can SpyShield see on my phone?",
-    a: "Only what's needed to find spyware. On iPhone, the diagnostics file is read in your browser and only the technical traces spyware leaves are checked. On Android, the app lists your installed apps after you agree. We never read messages, photos, contacts, calls or location.",
+    a: "Only what's needed to check for spyware. On iPhone, the diagnostics file is read in your browser and only the technical traces spyware leaves are checked. On Android, the app lists your installed apps after you agree. We never read messages, photos, contacts, calls or location.",
   },
   {
     q: "What if it finds something?",
@@ -62,7 +62,7 @@ const FAQ = [
   },
   {
     q: "Can SpyShield guarantee my phone is clean?",
-    a: "No tool can. SpyShield finds every spyware that has been publicly exposed and flags behaviour that looks like spyware. When researchers expose something new, your past scans are re-checked and you're alerted.",
+    a: "No tool can. SpyShield checks for known indicators and suspicious behaviour, so a clean result means nothing it knows about was found in what the scan could see. When researchers publish new indicators, your past scans are re-checked and you're alerted.",
   },
 ];
 
@@ -130,8 +130,8 @@ const PRODUCTS = [
     status: "Available now",
     live: true,
     tag: "Spyware check",
-    body: "Find Pegasus, Predator, stalkerware and spyware nobody has named yet, on iPhone and Android.",
-    points: ["Free Pegasus check", "Link checking", "Re-checks when new spyware is exposed"],
+    body: "Checks iPhone and Android for known indicators and suspicious behaviour linked to Pegasus, Predator and stalkerware.",
+    points: ["Free Pegasus check", "Link checking", "Re-checks when new indicators are published"],
   },
   {
     name: "SpyShield Family",
@@ -207,7 +207,7 @@ export default function SpyShieldHome() {
       <footer className="site-footer">
         <div>
           <Logo />
-          <p>SpyShield finds Pegasus, Predator and other spyware on your phone. Made by Basyrix.</p>
+          <p>SpyShield checks your phone for known indicators and suspicious behaviour linked to spyware. Made by Basyrix.</p>
         </div>
         <div className="footer-links">
           <span><b>SpyShield</b><a href={SPYSHIELD}>Check my phone</a><a href={`${SPYSHIELD}/downloads/spyshield.apk`}>Android app</a><a href="#link-check">Check a link</a><a href="#pricing">Pricing</a></span>

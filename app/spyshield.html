@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>SpyShield by Basyrix</title>
-<meta name="description" content="Free Pegasus spyware check for iPhone and Android. Detects Pegasus, Predator and other mercenary spyware using published forensic indicators.">
+<meta name="description" content="Free Pegasus spyware check for iPhone and Android. Checks for known indicators and suspicious behaviour linked to Pegasus, Predator and other mercenary spyware.">
 <meta name="theme-color" content="#0A0C10">
 <link rel="manifest" href="spyshield-web/manifest.webmanifest">
 <link rel="icon" href="favicon.ico" sizes="48x48">
@@ -139,7 +139,7 @@ footer .wrap{display:flex;gap:16px;flex-wrap:wrap;justify-content:space-between}
     </div>
     <div class="grid3">
       <div class="card"><h3>🔒 Your files stay on your phone</h3><p>Your phone's diagnostic file is read right here in your browser. We only receive the handful of details needed to check for spyware, never your messages, photos or contacts.</p></div>
-      <div class="card"><h3>🛰️ Known and unknown threats</h3><p>We match against every published Pegasus, Predator and mercenary-spyware investigation, and look for the behaviour of spyware nobody has named yet.</p></div>
+      <div class="card"><h3>🛰️ Known indicators and suspicious behaviour</h3><p>We check for indicators published by Pegasus, Predator and mercenary-spyware investigations, and for behaviour that looks like spyware when no indicator matches.</p></div>
       <div class="card"><h3>🔁 Keeps watching after you scan</h3><p>When researchers expose a new campaign, we re-check your past scans automatically and alert you if anything now matches.</p></div>
     </div>
   </section>
@@ -222,8 +222,8 @@ footer .wrap{display:flex;gap:16px;flex-wrap:wrap;justify-content:space-between}
     <div class="section-title">Plans</div>
     <p class="sub">Every plan runs every check. Paid plans show you exactly what was found and keep watching for new threats.</p>
     <div class="plans">
-      <div class="card"><h3>Free</h3><p>For anyone worried about Pegasus.</p><ul><li>Full Pegasus check</li><li>Hidden-process check (iPhone)</li><li>Outdated-software warnings</li><li>Link checker</li><li>Alerts if anything else is found</li></ul></div>
-      <div class="card featured"><h3>Pro</h3><p>For journalists, activists, executives, anyone at risk.</p><ul><li>All 19 spyware families: Predator, KingsPawn, Candiru, Triangulation…</li><li>Detection of unknown spyware</li><li>Full evidence and recovery steps</li><li>Automatic re-checks when new spyware is exposed</li><li>Unlimited history</li></ul><div class="cta" style="justify-content:flex-start"><a class="btn sm" id="upgradeBtn" href="mailto:spyshield@basyrix.com?subject=SpyShield%20Pro">Upgrade to Pro</a></div></div>
+      <div class="card"><h3>Free</h3><p>For anyone worried about Pegasus.</p><ul><li>Pegasus check (known indicators)</li><li>Hidden-process check (iPhone)</li><li>Outdated-software warnings</li><li>Link checker</li><li>Alerts if anything else is found</li></ul></div>
+      <div class="card featured"><h3>Pro</h3><p>For journalists, activists, executives, anyone at risk.</p><ul><li>All 19 spyware families: Predator, KingsPawn, Candiru, Triangulation…</li><li>Suspicious-behaviour checks</li><li>Full evidence and recovery steps</li><li>Automatic re-checks when new indicators are published</li><li>Unlimited history</li></ul><div class="cta" style="justify-content:flex-start"><a class="btn sm" id="upgradeBtn" href="mailto:spyshield@basyrix.com?subject=SpyShield%20Pro">Upgrade to Pro</a></div></div>
       <div class="card"><h3>Business</h3><p>Protect your team's phones from your SecOps console.</p><ul><li>Everything in Pro</li><li>Enroll company phones</li><li>Alerts into Basyrix SecOps</li><li>Webhooks to your own systems</li><li>God's Eye fleet view</li></ul><div class="cta" style="justify-content:flex-start"><a class="btn ghost sm" href="mailto:spyshield@basyrix.com?subject=SpyShield%20Business">Talk to us</a></div></div>
     </div>
   </section>
@@ -379,8 +379,8 @@ async function submitScan(submission, statusEl) {
 
 // ---------- results ----------
 const VERDICT = {
-  clean: { title: "No spyware found", color: "#10B981", icon: "M65 74 l7 7 l14-15" },
-  at_risk: { title: "No spyware, but your phone is exposed", color: "#F59E0B", icon: "M75 60 v18 M75 86 v1" },
+  clean: { title: "No known spyware found", color: "#10B981", icon: "M65 74 l7 7 l14-15" },
+  at_risk: { title: "No known spyware, but your phone is exposed", color: "#F59E0B", icon: "M75 60 v18 M75 86 v1" },
   suspicious: { title: "Something needs a closer look", color: "#F97316", icon: "M75 60 v18 M75 86 v1" },
   compromised: { title: "Spyware found on this phone", color: "#EF4444", icon: "M66 64 l18 18 M84 64 l-18 18" },
 };

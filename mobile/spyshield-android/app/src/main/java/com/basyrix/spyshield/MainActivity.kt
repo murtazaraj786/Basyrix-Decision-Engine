@@ -59,7 +59,7 @@ class MainActivity : Activity() {
 
     private fun showAuth(mode: String = "signup", mfaToken: String? = null) {
         root.removeAllViews()
-        header("Is someone watching your phone?", "SpyShield checks for Pegasus, Predator and other government-grade spyware. The Pegasus check is free.")
+        header("Is someone watching your phone?", "SpyShield checks for known indicators and suspicious behaviour linked to Pegasus, Predator and other spyware. The Pegasus check is free.")
         val email = input("Email", InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS)
         val pass = input("Password (8+ characters)", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
         val code = input("Authenticator code", InputType.TYPE_CLASS_NUMBER).apply { visibility = if (mfaToken != null) View.VISIBLE else View.GONE }
@@ -145,8 +145,8 @@ class MainActivity : Activity() {
         val (title, colour) = when (verdict) {
             "compromised" -> "Spyware found on this phone" to "#EF4444"
             "suspicious" -> "Something needs a closer look" to "#F97316"
-            "at_risk" -> "No spyware, but your phone is exposed" to "#F59E0B"
-            else -> "No spyware found" to "#10B981"
+            "at_risk" -> "No known spyware, but your phone is exposed" to "#F59E0B"
+            else -> "No known spyware found" to "#10B981"
         }
         card(Color.parseColor(colour)) {
             text(title, 24f, Color.parseColor(colour), bold = true, into = it)

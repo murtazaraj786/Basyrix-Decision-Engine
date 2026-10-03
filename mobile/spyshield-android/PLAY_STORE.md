@@ -21,21 +21,24 @@ Everything Play Console asks for, written to match what the app actually does. C
 
   > Is someone watching your phone?
   >
-  > SpyShield checks your Android phone for government-grade spyware like Pegasus and Predator, and
-  > for stalkerware, using the same forensic evidence published by Amnesty International, Citizen
-  > Lab, Kaspersky, Google and other leading investigators.
+  > SpyShield checks your Android phone for known indicators and suspicious behaviour linked to
+  > government-grade spyware like Pegasus and Predator, and to stalkerware, using forensic evidence
+  > published by Amnesty International, Citizen Lab, Kaspersky, Google and other investigators.
   >
-  > • Matches every installed app, its signing certificate and fingerprint against more than
+  > • Checks installed apps, their signing certificates and fingerprints against more than
   >   11,000 published spyware indicators from 19 investigations
-  > • Spots unknown spyware by how it behaves: apps that hide their icon, read your screen, resist
-  >   removal and read your messages
+  > • Flags suspicious behaviour even when no indicator matches: apps that hide their icon, read
+  >   your screen, resist removal and read your messages
   > • Warns if your phone is missing security updates that spyware is known to exploit
   > • Checks suspicious links before you tap them
-  > • Keeps watching: when researchers expose a new spyware campaign, past scans are re-checked
-  >   and you're alerted
+  > • Keeps watching: when researchers publish new indicators, past scans are re-checked and
+  >   you're alerted
   >
-  > Free: the full Pegasus check, security-update warnings and link checking. Pro adds every
-  > spyware family, detailed evidence and recovery steps.
+  > No scan can prove a phone is clean. A clean result means nothing SpyShield knows about was
+  > found in what the scan could see.
+  >
+  > Free: the Pegasus check, security-update warnings and link checking. Pro extends the checks to
+  > every spyware family we track and adds detailed evidence and recovery steps.
   >
   > Your privacy: SpyShield never reads your messages, photos, contacts, calls or location.
   >
