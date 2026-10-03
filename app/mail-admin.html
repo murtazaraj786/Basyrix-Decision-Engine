@@ -44,6 +44,7 @@ input:focus,select:focus{border-color:var(--cyan)}
 .badge.ok{color:var(--green);border-color:#10B98155}
 .badge.warn{color:var(--amber);border-color:#F59E0B55}
 .badge.bad{color:var(--red);border-color:#EF444455}
+.badge:empty{display:none}
 .badge.on{color:var(--cyan);border-color:#00D9FF55;background:#00D9FF0F}
 .note{display:flex;gap:9px;align-items:flex-start;padding:11px 13px;border-radius:7px;font-size:11.5px;line-height:1.6;border:1px solid var(--border);background:var(--surface3);color:var(--dim);margin-bottom:13px}
 .note.warn{border-color:#F59E0B44;background:#F59E0B0F;color:#FCD34D}
@@ -86,6 +87,14 @@ pre{background:#0A0C10;border:1px solid var(--border);border-radius:7px;padding:
       <div class="hint" id="provHint"></div>
       <div id="provNotes"></div>
       <div id="mailboxList"><div class="empty">Loading…</div></div>
+      <div id="externalWrap" hidden>
+        <h2 style="margin-top:20px">Routing rules outside the portal</h2>
+        <div class="hint">
+          These exist on the zone but were not created here — by the setup workflow or the Cloudflare dashboard.
+          Adopting one changes nothing upstream; the portal just starts tracking it, so Delete here will then remove the rule.
+        </div>
+        <div id="externalList"></div>
+      </div>
     </div>
 
     <div class="panel" id="createPanel">
@@ -150,7 +159,7 @@ pre{background:#0A0C10;border:1px solid var(--border);border-radius:7px;padding:
    control is presentation; /mail/admin/* requires the admin role on its own.
    ══════════════════════════════════════════════════════════════════════════════ */
 
-var state = { provisioner: null, domain: "basyrix.com", mailboxes: [], users: [], licenses: [] };
+var state = { provisioner: null, domain: "basyrix.com", mailboxes: [], upstream: null, users: [], licenses: [] };
 
 function $(id) { return document.getElementById(id); }
 function el(tag, cls, text) {
@@ -259,7 +268,10 @@ function renderMailboxes() {
   var host = $("mailboxList");
   host.textContent = "";
   if (!state.mailboxes.length) {
-    host.appendChild(el("div", "empty", "No mailboxes yet. Create the first one below."));
+    var external = (state.upstream && state.upstream.external) || [];
+    host.appendChild(el("div", "empty", external.length
+      ? "No mailboxes managed here yet. Adopt an existing rule below, or create one."
+      : "No mailboxes yet. Create the first one below."));
     return;
   }
   state.mailboxes.forEach(function (mailbox) {
@@ -273,6 +285,14 @@ function renderMailboxes() {
     if (mailbox.status === "active") meta.appendChild(el("span", "badge ok", "active"));
     else if (mailbox.status === "pending_manual") meta.appendChild(el("span", "badge warn", "needs manual step"));
     else meta.appendChild(el("span", "badge bad", mailbox.status));
+    // Deleted upstream (in the dashboard, say) while still listed here -- it receives nothing.
+    if (mailbox.upstream_missing) meta.appendChild(el("span", "badge bad", "rule missing upstream"));
+    // Changed in the dashboard since it was created or adopted here.
+    var live = mailbox.upstream_state;
+    if (live && !live.enabled) meta.appendChild(el("span", "badge bad", "disabled upstream"));
+    if (live && live.enabled && !live.reaches_portal) {
+      meta.appendChild(el("span", "badge warn", "→ " + ((live.destinations || []).join(", ") || "nowhere") + " — not shown in portal"));
+    }
     left.appendChild(meta);
 
     if (mailbox.manual_steps && mailbox.manual_steps.length) {
@@ -289,12 +309,95 @@ function renderMailboxes() {
       confirm.addEventListener("click", function () { setStatus(mailbox, "active"); });
       right.appendChild(confirm);
     }
+    if (mailbox.backend === "cloudflare") {
+      var release = el("button", "btn secondary", "Release");
+      release.title = "Stop managing this address here. The routing rule is left as it is.";
+      release.addEventListener("click", function () { releaseMailbox(mailbox); });
+      right.appendChild(release);
+    }
     var remove = el("button", "btn danger", "Delete");
     remove.addEventListener("click", function () { removeMailbox(mailbox); });
     right.appendChild(remove);
     row.appendChild(right);
     host.appendChild(row);
   });
+}
+
+function renderExternal() {
+  var wrap = $("externalWrap");
+  var host = $("externalList");
+  var upstream = state.upstream;
+  host.textContent = "";
+  wrap.hidden = !(upstream && upstream.supported);
+  if (wrap.hidden) return;
+
+  if (upstream.error) {
+    var bad = el("div", "note warn");
+    bad.appendChild(el("span", null, "⚠"));
+    bad.appendChild(el("span", null, "Could not list the zone's routing rules: " + upstream.error));
+    host.appendChild(bad);
+    return;
+  }
+  if (!upstream.external.length) {
+    host.appendChild(el("div", "empty", "Every routing rule on the zone is managed here."));
+    return;
+  }
+
+  upstream.external.forEach(function (route) {
+    var row = el("div", "row");
+    var left = el("div");
+    left.appendChild(el("div", "addr", route.catch_all ? "Catch-all (*@" + state.domain + ")" : (route.address || route.name || route.provider_id)));
+    var meta = el("div", "meta");
+    if (route.name) meta.appendChild(el("span", null, route.name));
+    meta.appendChild(el("span", "badge" + (route.enabled ? " ok" : " bad"), route.enabled ? "enabled" : "disabled"));
+    (route.destinations || []).forEach(function (dest) {
+      // A forward is mail leaving the platform -- worth more emphasis than a Worker or a drop.
+      meta.appendChild(el("span", "badge" + (dest.indexOf("forward:") === 0 ? " warn" : ""), "→ " + dest));
+    });
+    if (!route.reaches_portal && !route.catch_all) meta.appendChild(el("span", "badge warn", "not shown in portal"));
+    left.appendChild(meta);
+    if (route.adopt_blocker) {
+      var why = el("div", "meta", route.adopt_blocker);
+      why.style.marginTop = "6px";
+      left.appendChild(why);
+    }
+    row.appendChild(left);
+
+    if (route.adoptable) {
+      var adopt = el("button", "btn secondary", "Adopt");
+      adopt.addEventListener("click", function () { adoptRoute(route, adopt); });
+      row.appendChild(adopt);
+    }
+    host.appendChild(row);
+  });
+}
+
+async function adoptRoute(route, button) {
+  button.disabled = true;
+  $("createResult").textContent = "";
+  try {
+    var result = await api("/mail/admin/mailboxes/adopt", { method: "POST", json: { provider_id: route.provider_id } });
+    toast(route.address + " is now managed here.", "ok");
+    (result.notes || []).slice(1).forEach(function (line) {
+      var note = el("div", "note warn");
+      note.appendChild(el("span", null, "⚠"));
+      note.appendChild(el("span", null, line));
+      $("createResult").appendChild(note);
+    });
+    await loadMailboxes();
+  } catch (error) {
+    button.disabled = false;
+    toast(error.message, "err");
+  }
+}
+
+async function releaseMailbox(mailbox) {
+  if (!confirm("Stop managing " + mailbox.address + " here?\n\nThe routing rule is left untouched and keeps delivering mail.")) return;
+  try {
+    var result = await api("/mail/admin/mailboxes/" + encodeURIComponent(mailbox.id) + "/release", { method: "POST" });
+    toast((result.notes && result.notes[0]) || "Released.", "ok");
+    await loadMailboxes();
+  } catch (error) { toast(error.message, "err"); }
 }
 
 async function setStatus(mailbox, status) {
@@ -306,7 +409,10 @@ async function setStatus(mailbox, status) {
 }
 
 async function removeMailbox(mailbox) {
-  if (!confirm("Delete " + mailbox.address + "?\n\nMail sent to it will stop being accepted.")) return;
+  var what = mailbox.backend === "cloudflare"
+    ? "This deletes its Email Routing rule in Cloudflare. Mail sent to it will stop being accepted.\n\nTo stop managing it here but keep the rule, use Release instead."
+    : "Mail sent to it will stop being accepted.";
+  if (!confirm("Delete " + mailbox.address + "?\n\n" + what)) return;
   try {
     var result = await api("/mail/admin/mailboxes/" + encodeURIComponent(mailbox.id), { method: "DELETE" });
     toast((result.notes && result.notes[0]) || "Mailbox deleted.", "ok");
@@ -430,8 +536,10 @@ async function loadMailboxes() {
   state.provisioner = data.provisioner;
   state.domain = data.domain;
   state.mailboxes = data.mailboxes;
+  state.upstream = data.upstream || null;
   renderProvisioner();
   renderMailboxes();
+  renderExternal();
 }
 
 async function loadUsers() {

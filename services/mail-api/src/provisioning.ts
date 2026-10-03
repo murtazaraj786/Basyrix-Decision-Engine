@@ -53,6 +53,24 @@ export interface ProvisionResult {
   notes: string[];
 }
 
+/**
+ * A routing rule as it exists upstream, whether or not this portal created it. The portal's own
+ * table only knows what was made through it; this is how rules made anywhere else -- the
+ * `setup-email-routing.yml` workflow, the Cloudflare dashboard -- become visible.
+ */
+export interface UpstreamRoute {
+  provider_id: string;
+  name: string;
+  enabled: boolean;
+  /** The single address the rule matches, or null when it matches anything else (catch-all). */
+  address: string | null;
+  catch_all: boolean;
+  /** Where matching mail goes, e.g. `worker:auth-api`, `forward:someone@example.com`, `drop`. */
+  destinations: string[];
+  /** True when the rule delivers into the inbound Worker -- i.e. its mail appears in the portal. */
+  reaches_portal: boolean;
+}
+
 export interface MailboxProvisioner {
   readonly backend: string;
   readonly display: string;
@@ -65,6 +83,10 @@ export interface MailboxProvisioner {
   remove(providerId: string, kind: MailboxKind, address: string): Promise<ProvisionResult>;
   /** Licence SKUs available to assign. Empty on backends where licensing is not a concept. */
   listLicenses(): Promise<{ id: string; name: string; available: number }[]>;
+  /** Every receiving rule that exists upstream. Absent on backends that cannot enumerate them. */
+  listUpstream?(): Promise<UpstreamRoute[]>;
+  /** One upstream rule by id, or null when it does not exist. */
+  getUpstream?(providerId: string): Promise<UpstreamRoute | null>;
 }
 
 export class ProvisioningError extends Error {
@@ -112,18 +134,25 @@ export class CloudflareProvisioner implements MailboxProvisioner {
   constructor(private readonly token: string, private readonly zoneId: string, private readonly workerName: string) {}
 
   private async api(path: string, init: RequestInit = {}): Promise<any> {
+    return (await this.raw(path, init)).result;
+  }
+
+  /** `api()` without unwrapping, for the list endpoint whose paging lives beside `result`. */
+  private async raw(path: string, init: RequestInit = {}): Promise<{ result?: unknown; result_info?: unknown }> {
     const response = await fetch(`https://api.cloudflare.com/client/v4/zones/${this.zoneId}${path}`, {
       ...init,
       headers: { authorization: `Bearer ${this.token}`, "content-type": "application/json", ...(init.headers ?? {}) },
     });
-    const body = (await response.json().catch(() => null)) as { success?: boolean; errors?: { message?: string }[]; result?: unknown } | null;
+    const body = (await response.json().catch(() => null)) as
+      | { success?: boolean; errors?: { message?: string }[]; result?: unknown; result_info?: unknown }
+      | null;
     if (!response.ok || !body?.success) {
       // Cloudflare's own error messages are specific and actionable ("Email Routing is not enabled
       // for this zone"), so they are surfaced rather than replaced with a generic failure.
       const detail = body?.errors?.map((error) => error.message).filter(Boolean).join("; ") || `HTTP ${response.status}`;
-      throw new ProvisioningError(`Cloudflare Email Routing: ${detail}`, response.status === 403 ? 403 : 502);
+      throw new ProvisioningError(`Cloudflare Email Routing: ${detail}`, response.status === 403 ? 403 : response.status === 404 ? 404 : 502);
     }
-    return body.result;
+    return body;
   }
 
   async create(request: ProvisionRequest): Promise<ProvisionResult> {
@@ -145,13 +174,143 @@ export class CloudflareProvisioner implements MailboxProvisioner {
   }
 
   async remove(providerId: string): Promise<ProvisionResult> {
-    await this.api(`/email/routing/rules/${encodeURIComponent(providerId)}`, { method: "DELETE" });
+    try {
+      await this.api(`/email/routing/rules/${encodeURIComponent(providerId)}`, { method: "DELETE" });
+    } catch (error) {
+      // Already deleted upstream (in the dashboard, say) is the outcome being asked for, not a
+      // failure -- treating it as one would strand a local row the admin could never remove.
+      if (error instanceof ProvisioningError && error.status === 404) {
+        return { status: "active", provider_id: null, manual_steps: [], notes: ["The routing rule was already gone upstream; the mailbox entry has been removed."] };
+      }
+      throw error;
+    }
     return { status: "active", provider_id: null, manual_steps: [], notes: ["Routing rule deleted. Mail to that address will now be rejected."] };
   }
 
   async listLicenses() {
     return []; // Licensing is not a concept in Email Routing.
   }
+
+  async listUpstream(): Promise<UpstreamRoute[]> {
+    const routes = new Map<string, UpstreamRoute>();
+    // Paged, with a hard ceiling so a misbehaving result_info cannot spin the Worker until its CPU
+    // limit. 50 pages of 50 is far beyond any zone this portal will manage.
+    for (let page = 1; page <= 50; page += 1) {
+      const response = await this.raw(`/email/routing/rules?page=${page}&per_page=50`);
+      const batch = Array.isArray(response.result) ? (response.result as CloudflareRule[]) : [];
+      for (const rule of batch) {
+        const route = toUpstreamRoute(rule, this.workerName);
+        if (route) routes.set(route.provider_id, route);
+      }
+      const info = response.result_info as { total_pages?: number } | undefined;
+      if (!batch.length || !info?.total_pages || page >= info.total_pages) break;
+    }
+
+    // The catch-all lives at its own endpoint and may or may not also appear in the list. It is
+    // the rule most worth seeing -- a catch-all forwarding off-domain quietly exports every
+    // misaddressed message -- but its absence must not cost the admin the rest of the listing.
+    try {
+      const catchAll = toUpstreamRoute((await this.api("/email/routing/rules/catch_all")) as CloudflareRule, this.workerName);
+      if (catchAll) routes.set(catchAll.provider_id, catchAll);
+    } catch {
+      // Not configured, or not readable with this token. The literal rules above still stand.
+    }
+    return [...routes.values()];
+  }
+
+  async getUpstream(providerId: string): Promise<UpstreamRoute | null> {
+    try {
+      return toUpstreamRoute((await this.api(`/email/routing/rules/${encodeURIComponent(providerId)}`)) as CloudflareRule, this.workerName);
+    } catch (error) {
+      if (error instanceof ProvisioningError && error.status === 404) return null;
+      throw error;
+    }
+  }
+}
+
+interface CloudflareRule {
+  id?: string;
+  /** Deprecated alias of `id` that older rules still carry. */
+  tag?: string;
+  name?: string;
+  enabled?: boolean;
+  matchers?: { type?: string; field?: string; value?: string }[];
+  actions?: { type?: string; value?: string[] }[];
+}
+
+/** Normalises a Cloudflare rule. Exported for tests; returns null for a rule with no id. */
+export function toUpstreamRoute(rule: CloudflareRule | null | undefined, workerName: string): UpstreamRoute | null {
+  const id = rule?.id ?? rule?.tag;
+  if (!rule || !id) return null;
+  const matchers = rule.matchers ?? [];
+  const catchAll = matchers.some((matcher) => matcher.type === "all");
+  const literal = matchers.length === 1 && matchers[0].type === "literal" && matchers[0].field === "to" ? matchers[0].value : null;
+  const actions = rule.actions ?? [];
+  const destinations = actions.flatMap((action) =>
+    action.value?.length ? action.value.map((value) => `${action.type}:${value}`) : [String(action.type ?? "unknown")]
+  );
+  return {
+    provider_id: id,
+    name: rule.name ?? "",
+    enabled: rule.enabled !== false,
+    address: literal ? literal.trim().toLowerCase() : null,
+    catch_all: catchAll,
+    destinations,
+    reaches_portal: actions.some((action) => action.type === "worker" && (action.value ?? []).includes(workerName)),
+  };
+}
+
+export interface ExternalRoute extends UpstreamRoute {
+  adoptable: boolean;
+  /** Why it cannot be adopted, when it cannot. Shown to the admin verbatim. */
+  adopt_blocker: string | null;
+}
+
+/**
+ * Splits what exists upstream into what the portal already manages and what it does not.
+ *
+ * `managedIds` must span every tenant: a routing rule is zone-wide, so whether it is "managed"
+ * cannot depend on which tenant's admin is looking -- otherwise two tenants could each adopt it.
+ * `tenantAddresses` is the asking tenant's own mailboxes, used to flag a second rule for an address
+ * that already has one here.
+ *
+ * Returns the unmanaged rules, the managed provider ids that no longer exist upstream -- a
+ * mailbox whose rule was deleted in the dashboard receives nothing while still looking active --
+ * and the live upstream state of every managed rule that does exist, so a rule disabled or
+ * re-pointed in the dashboard is visible too.
+ */
+export function reconcileUpstream(
+  upstream: UpstreamRoute[],
+  managedIds: Set<string>,
+  tenantMailboxes: { address: string; provider_id: string | null }[],
+  domain: string
+): { external: ExternalRoute[]; missing: Set<string>; live: Map<string, UpstreamRoute> } {
+  const upstreamIds = new Set(upstream.map((route) => route.provider_id));
+  const live = new Map(upstream.filter((route) => managedIds.has(route.provider_id)).map((route) => [route.provider_id, route]));
+  const missing = new Set(
+    tenantMailboxes.map((row) => row.provider_id).filter((id): id is string => Boolean(id) && !upstreamIds.has(id as string))
+  );
+  const tenantAddresses = new Set(tenantMailboxes.map((row) => row.address));
+
+  const external = upstream
+    .filter((route) => !managedIds.has(route.provider_id))
+    .map((route): ExternalRoute => {
+      let blocker: string | null = null;
+      if (route.catch_all) blocker = "A catch-all matches every address, so it cannot be one mailbox.";
+      else if (!route.address) blocker = "This rule matches on something other than a single address.";
+      else if (tenantAddresses.has(route.address)) blocker = `${route.address} is already a mailbox here under a different rule — this one is a duplicate.`;
+      else {
+        try {
+          validateAddress(route.address, domain);
+        } catch (error) {
+          blocker = error instanceof Error ? `${error.message.charAt(0).toUpperCase()}${error.message.slice(1)}.` : "Not adoptable.";
+        }
+      }
+      return { ...route, adoptable: blocker === null, adopt_blocker: blocker };
+    })
+    .sort((a, b) => Number(a.catch_all) - Number(b.catch_all) || (a.address ?? "").localeCompare(b.address ?? ""));
+
+  return { external, missing, live };
 }
 
 // ---------------------------------------------------------------------------------------------
