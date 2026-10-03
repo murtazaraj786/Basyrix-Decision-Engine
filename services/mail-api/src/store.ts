@@ -570,6 +570,10 @@ async function ensureMailboxSchema(db: D1Database): Promise<void> {
     try {
       await db.prepare(statement).run();
     } catch (error) {
+      // Only existing duplicate rows are tolerated. Anything else -- a transient D1 error, bad
+      // SQL -- is re-thrown so the schema is retried on the next request instead of this isolate
+      // quietly serving for its whole life without the race protection.
+      if (!isUniqueViolation(error)) throw error;
       console.error("mail_mailbox: zone-wide unique index not created -- duplicate rows exist and must be cleaned up:", error);
     }
   }
@@ -619,23 +623,36 @@ export async function createMailbox(
   return row;
 }
 
-/** Records the backend's outcome on a mailbox reserved before provisioning. */
+/**
+ * Records the backend's outcome on a mailbox reserved before provisioning. Only lands on a row
+ * that is still `provisioning`: returns false when the reservation is gone (deleted while the
+ * backend call was in flight), so the caller can roll back what it just created upstream instead
+ * of leaving it orphaned.
+ */
 export async function completeMailbox(
   db: D1Database,
   id: string,
   outcome: { provider_id: string | null; status: string; manual_steps: string[] }
-): Promise<void> {
+): Promise<boolean> {
   await ensureMailboxSchema(db);
   const manual = outcome.manual_steps.length ? JSON.stringify(outcome.manual_steps) : null;
   try {
-    await db
-      .prepare("UPDATE mail_mailbox SET provider_id = ?, status = ?, manual_steps = ?, updated_at = ? WHERE id = ?")
+    const result = await db
+      .prepare("UPDATE mail_mailbox SET provider_id = ?, status = ?, manual_steps = ?, updated_at = ? WHERE id = ? AND status = 'provisioning'")
       .bind(outcome.provider_id, outcome.status, manual, new Date().toISOString(), id)
       .run();
+    return Boolean(result.meta?.changes);
   } catch (error) {
     if (isUniqueViolation(error)) throw new DuplicateMailboxError();
     throw error;
   }
+}
+
+/** A reservation younger than this may still have its backend call in flight. */
+export const PROVISIONING_GRACE_MS = 5 * 60_000;
+
+export function isInFlight(row: Pick<MailboxRow, "status" | "updated_at">, now = Date.now()): boolean {
+  return row.status === "provisioning" && now - Date.parse(row.updated_at) < PROVISIONING_GRACE_MS;
 }
 
 export async function listMailboxes(db: D1Database, tenant: string | null): Promise<MailboxRow[]> {

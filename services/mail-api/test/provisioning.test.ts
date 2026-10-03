@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { CloudflareProvisioner, reconcileUpstream, toUpstreamRoute, type UpstreamRoute } from "../src/provisioning";
+import { CloudflareProvisioner, GraphProvisioner, reconcileUpstream, toUpstreamRoute, type UpstreamRoute } from "../src/provisioning";
 
 const route = (overrides: Partial<UpstreamRoute>): UpstreamRoute => ({
   provider_id: "r1",
@@ -162,3 +162,28 @@ describe("CloudflareProvisioner.listUpstream", () => {
     expect(result.notes[0]).toMatch(/already gone/);
   });
 });
+
+describe("GraphProvisioner.create", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("keeps the account, its id and its password when only the licence assignment fails", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        if (url.includes("login.microsoftonline.com")) return new Response(JSON.stringify({ access_token: "tok" }), { status: 200 });
+        if (url.endsWith("/users")) return new Response(JSON.stringify({ id: "entra-1" }), { status: 201 });
+        if (url.includes("/assignLicense")) {
+          return new Response(JSON.stringify({ error: { code: "Request_BadRequest", message: "License unavailable" } }), { status: 400 });
+        }
+        throw new Error(`unexpected ${url}`);
+      })
+    );
+    const provisioner = new GraphProvisioner({ tenant_id: "t", client_id: "c", client_secret: "s", mailbox: "soc@basyrix.com" });
+    const result = await provisioner.create({ address: "new@basyrix.com", display_name: "New", kind: "user", license_sku_id: "sku" });
+    expect(result.provider_id).toBe("entra-1");
+    expect(result.status).toBe("pending_manual");
+    expect(result.initial_password).toBeTruthy();
+    expect(result.manual_steps[0]).toMatch(/licence failed.*License unavailable/);
+  });
+});
+

@@ -823,11 +823,24 @@ app.post("/admin/mailboxes/:id/release", async (c) => {
  */
 async function upstreamRouteFor(provisioner: MailboxProvisioner, address: string) {
   if (!provisioner.listUpstream) return null;
+  const found = await findUpstreamByAddress(provisioner, address);
+  if (found === undefined) {
+    throw new ProvisioningError(`Could not confirm ${address} is not already routed. Nothing was created; try again.`, 503);
+  }
+  return found;
+}
+
+/**
+ * The upstream rule for `address`: the route, `null` when the listing confirms there is none, or
+ * `undefined` when it cannot be told -- no listing on this backend, or the listing failed. Callers
+ * must treat `undefined` as "unknown", never as "absent".
+ */
+async function findUpstreamByAddress(provisioner: MailboxProvisioner, address: string): Promise<UpstreamRoute | null | undefined> {
+  if (!provisioner.listUpstream) return undefined;
   try {
     return (await provisioner.listUpstream()).routes.find((route) => route.address === address) ?? null;
-  } catch (error) {
-    const detail = error instanceof Error ? error.message : "unknown error";
-    throw new ProvisioningError(`Could not confirm ${address} is not already routed (${detail}). Nothing was created; try again.`, 503);
+  } catch {
+    return undefined;
   }
 }
 
@@ -901,12 +914,46 @@ app.post("/admin/mailboxes", async (c) => {
       license_sku_id: typeof body.license_sku_id === "string" ? body.license_sku_id : null,
     });
   } catch (error) {
-    // Nothing exists upstream, so the reservation goes too -- otherwise the address stays blocked.
-    await store.deleteMailbox(c.env.AUTH_DB, reserved.id, null);
+    // A failed call does not prove nothing was created: the request may have reached the backend
+    // before the connection dropped. Look before releasing the address.
+    const detail = error instanceof Error ? error.message : "unknown error";
+    const found = await findUpstreamByAddress(provisioner, address);
+    if (found === null) {
+      // Confirmed absent upstream: releasing the reservation is safe, and the admin can retry.
+      await store.deleteMailbox(c.env.AUTH_DB, reserved.id, null);
+      throw error;
+    }
+    if (found) {
+      // It reached the backend after all. Record what exists rather than orphaning it.
+      const status = found.enabled ? "active" : "pending_manual";
+      if (await store.completeMailbox(c.env.AUTH_DB, reserved.id, { provider_id: found.provider_id, status, manual_steps: [] })) {
+        return c.json({
+          mailbox: { ...reserved, provider_id: found.provider_id, status, manual_steps: [] },
+          initial_password: null,
+          notes: [`The backend reported an error (${detail}), but the rule for ${address} exists, so it has been recorded.`],
+        });
+      }
+    }
+    // Cannot tell what exists. Keep the address reserved and say exactly what to check.
+    await store.completeMailbox(c.env.AUTH_DB, reserved.id, {
+      provider_id: null,
+      status: "failed",
+      manual_steps: [
+        `Creating ${address} failed partway (${detail}), so something may already exist upstream.`,
+        provisioner.backend === "graph"
+          ? `Check Entra ID for ${address}; delete the account there if it exists, then Delete this entry and try again.`
+          : `Delete this entry to clear it -- that also removes any routing rule for ${address} -- then try again.`,
+      ],
+    });
     throw error;
   }
 
-  await store.completeMailbox(c.env.AUTH_DB, reserved.id, result);
+  if (!(await store.completeMailbox(c.env.AUTH_DB, reserved.id, result))) {
+    // The reservation was deleted while the backend call was in flight. What was just created
+    // upstream belongs to nothing now, so roll it back rather than orphan it.
+    if (result.provider_id) await provisioner.remove(result.provider_id, kind, address).catch(() => undefined);
+    return c.json({ detail: `${address} was removed while it was being created, so the new ${provisioner.display} entry was rolled back.` }, 409);
+  }
   const mailbox = { ...reserved, provider_id: result.provider_id, status: result.status };
 
   // initial_password is returned here and never persisted -- same contract as the secure-link
@@ -939,11 +986,31 @@ app.delete("/admin/mailboxes/:id", async (c) => {
   const provisioner = resolveProvisioner(c.env);
   let notes: string[] = [];
   let manual: string[] = [];
-  // A routing mailbox with no rule id never got as far as Cloudflare (a create interrupted between
-  // reservation and provisioning), so there is nothing upstream to remove -- and calling DELETE
-  // with an empty id would fail and strand the row.
-  const nothingUpstream = mailbox.kind === "routing" && !mailbox.provider_id;
-  if (provisioner && !nothingUpstream) {
+  // A reservation whose backend call may still be in flight cannot be deleted yet: the call could
+  // still create a rule after the row is gone. Completion would roll that back, but refusing here
+  // is simpler and the window is minutes.
+  if (store.isInFlight(mailbox)) {
+    return c.json({ detail: `${mailbox.address} is still being created. Try again in a few minutes.` }, 409);
+  }
+
+  // A routing mailbox with no rule id never recorded one -- a create that failed or was interrupted.
+  // That does not prove no rule exists, so look it up by address and remove what is there; if the
+  // listing cannot be read, keep the row rather than risk orphaning a live rule.
+  if (provisioner && mailbox.kind === "routing" && !mailbox.provider_id) {
+    const found = await findUpstreamByAddress(provisioner, mailbox.address);
+    if (found === undefined) {
+      return c.json({ detail: `Could not check ${provisioner.display} for a rule on ${mailbox.address}, so nothing was deleted. Try again.` }, 503);
+    }
+    if (found) await provisioner.remove(found.provider_id, mailbox.kind, mailbox.address);
+    await store.deleteMailbox(c.env.AUTH_DB, mailbox.id, tenant);
+    return c.json({
+      deleted: true,
+      notes: [found ? `Removed the routing rule ${mailbox.address} had been given, and the entry.` : "Entry removed. No routing rule had been created for it."],
+      manual_steps: [],
+    });
+  }
+
+  if (provisioner) {
     const result = await provisioner.remove(mailbox.provider_id ?? "", mailbox.kind, mailbox.address);
     notes = result.notes;
     manual = result.manual_steps;

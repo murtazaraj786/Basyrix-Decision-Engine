@@ -1,8 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { DuplicateMailboxError, createMailbox, isUniqueViolation, resetMailboxSchemaCacheForTests } from "../src/store";
+import {
+  DuplicateMailboxError,
+  PROVISIONING_GRACE_MS,
+  completeMailbox,
+  createMailbox,
+  isInFlight,
+  isUniqueViolation,
+  resetMailboxSchemaCacheForTests,
+} from "../src/store";
 
 /** Just enough D1 for createMailbox: schema statements succeed, the INSERT runs `onInsert`. */
-function fakeDb(onInsert: () => void, failIndexes = false) {
+function fakeDb(onInsert: () => void, failIndexes: false | string = false, updateChanges = 1) {
   const statements: string[] = [];
   const db = {
     statements,
@@ -12,7 +20,8 @@ function fakeDb(onInsert: () => void, failIndexes = false) {
         bind: () => stmt,
         async run() {
           if (sql.trimStart().startsWith("INSERT INTO mail_mailbox")) onInsert();
-          if (failIndexes && sql.includes("mail_mailbox_backend_")) throw new Error("UNIQUE constraint failed: index build");
+          if (failIndexes && sql.includes("mail_mailbox_backend_")) throw new Error(failIndexes);
+          if (sql.trimStart().startsWith("UPDATE mail_mailbox")) return { meta: { changes: updateChanges } };
           return { meta: { changes: 1 } };
         },
         async all() { return { results: [] }; },
@@ -61,7 +70,7 @@ describe("mailbox uniqueness", () => {
 
   it("keeps serving if existing duplicates stop the index being built", async () => {
     resetMailboxSchemaCacheForTests();
-    const db = fakeDb(() => {}, true);
+    const db = fakeDb(() => {}, "D1_ERROR: UNIQUE constraint failed: mail_mailbox.backend, mail_mailbox.address");
     const errors: unknown[] = [];
     const original = console.error;
     console.error = (...args: unknown[]) => errors.push(args);
@@ -71,5 +80,29 @@ describe("mailbox uniqueness", () => {
       console.error = original;
     }
     expect(errors.length).toBe(2);
+  });
+
+  it("re-throws any other index failure, so the schema is retried rather than skipped for the isolate's life", async () => {
+    resetMailboxSchemaCacheForTests();
+    const db = fakeDb(() => {}, "D1_ERROR: network connection lost");
+    await expect(createMailbox(db, input)).rejects.toThrow(/network connection lost/);
+  });
+});
+
+describe("reservations", () => {
+  it("reports when completion found no reservation left to complete", async () => {
+    resetMailboxSchemaCacheForTests();
+    const outcome = { provider_id: "rule-1", status: "active", manual_steps: [] };
+    expect(await completeMailbox(fakeDb(() => {}, false, 1), "mbx-1", outcome)).toBe(true);
+    resetMailboxSchemaCacheForTests();
+    expect(await completeMailbox(fakeDb(() => {}, false, 0), "mbx-1", outcome)).toBe(false);
+  });
+
+  it("treats only a recent provisioning row as in flight", () => {
+    const now = Date.parse("2026-10-03T12:00:00Z");
+    const at = (msAgo: number) => new Date(now - msAgo).toISOString();
+    expect(isInFlight({ status: "provisioning", updated_at: at(1000) }, now)).toBe(true);
+    expect(isInFlight({ status: "provisioning", updated_at: at(PROVISIONING_GRACE_MS + 1) }, now)).toBe(false);
+    expect(isInFlight({ status: "failed", updated_at: at(1000) }, now)).toBe(false);
   });
 });

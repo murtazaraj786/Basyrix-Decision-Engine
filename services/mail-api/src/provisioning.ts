@@ -450,12 +450,22 @@ export class GraphProvisioner implements MailboxProvisioner {
     const manual: string[] = [];
 
     if (request.license_sku_id) {
-      await this.graph(`/users/${encodeURIComponent(user.id!)}/assignLicense`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ addLicenses: [{ skuId: request.license_sku_id, disabledPlans: [] }], removeLicenses: [] }),
-      });
-      notes.push("Licence assigned — Exchange Online provisions the mailbox within a few minutes.");
+      // The account already exists by this point, so a licence failure is a partial success, not
+      // a failure: throwing would lose the account's id and its one-time password, and leave an
+      // Entra user nothing in the portal knows about.
+      try {
+        await this.graph(`/users/${encodeURIComponent(user.id!)}/assignLicense`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ addLicenses: [{ skuId: request.license_sku_id, disabledPlans: [] }], removeLicenses: [] }),
+        });
+        notes.push("Licence assigned — Exchange Online provisions the mailbox within a few minutes.");
+      } catch (error) {
+        status = "pending_manual";
+        const detail = error instanceof Error ? error.message : "unknown error";
+        manual.push(`The account was created but assigning the licence failed (${detail}). Assign it in the Microsoft 365 admin centre, then mark this mailbox active.`);
+        notes.push("Account exists in Entra but the licence could not be assigned, so it has no mailbox yet.");
+      }
     } else {
       // Deliberately reported as pending rather than active: an account with no licence has no
       // mailbox, and calling that "created" is how a mailbox silently never appears.
