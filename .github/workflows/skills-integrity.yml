@@ -1,0 +1,34 @@
+name: Skills integrity
+
+# Vendored third-party Claude Code skills must match their reviewed checksums.
+# Changing a skill means re-reviewing it and regenerating .claude/skills/third_party.sha256
+# (see .claude/skills/THIRD_PARTY.md).
+
+on:
+  workflow_dispatch: {}
+  push:
+    branches: [main]
+    paths: ['.claude/skills/**', '.github/workflows/skills-integrity.yml']
+  pull_request:
+    paths: ['.claude/skills/**', '.github/workflows/skills-integrity.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Verify skill checksums
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Checksums match
+        run: sha256sum -c --quiet .claude/skills/third_party.sha256
+      - name: No unlisted files
+        run: |
+          listed=$(awk '{print $2}' .claude/skills/third_party.sha256 | sort)
+          actual=$(find .claude/skills -type f ! -name third_party.sha256 ! -name THIRD_PARTY.md | sort)
+          if [ "$listed" != "$actual" ]; then
+            echo "Files under .claude/skills differ from the reviewed manifest:"
+            diff <(echo "$listed") <(echo "$actual") || true
+            exit 1
+          fi

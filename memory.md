@@ -1641,3 +1641,13 @@ can be lifted into its own repository unchanged.
   Opt-in guard mode re-checks the screen on change with a structured-output verdict. Tested
   end-to-end on Xvfb + mobile Chromium with a scripted model; not yet run against the live API.
 - Not yet done: wiring Munchkin into the SecOps API / Council as a service.
+
+## Vendored design skills (.claude/skills/)
+
+Added 2026-10-03: three third-party Claude Code design skills so front-end work across Basyrix
+looks less generic — `design-taste-frontend` (Leonxlnx/taste-skill), `ui-ux-pro-max`
+(nextlevelbuilder/ui-ux-pro-max-skill, core skill only) and `design-motion-principles`
+(kylezantos/design-motion-principles). All MIT, pinned to reviewed commits, provenance and review
+notes in `.claude/skills/THIRD_PARTY.md`, checksums in `.claude/skills/third_party.sha256`,
+enforced by `.github/workflows/skills-integrity.yml`. Only local change: ui-ux-pro-max script
+paths made repo-relative. awesome-claude-design and design-md-chrome are referenced, not vendored.
