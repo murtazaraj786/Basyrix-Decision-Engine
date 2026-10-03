@@ -34,6 +34,7 @@
 
 import type { Env } from "../env";
 import type {
+  MailboxScope,
   MailProvider,
   ProviderAttachment,
   ProviderCapabilities,
@@ -212,12 +213,20 @@ export class GraphMailProvider implements MailProvider {
     return response;
   }
 
-  private get mailbox(): string {
-    return encodeURIComponent(this.config.mailbox);
+  /**
+   * The Graph path segment for a scope. Each portal mailbox is its own Exchange mailbox, so reads
+   * go to `/users/{address}` -- the application access policy (docs/mail-portal.md §3.2) must
+   * include every mailbox the portal serves, or Graph answers 403 and nothing is exposed.
+   * Unassigned has no meaning on Exchange: undeliverable mail bounces rather than pooling.
+   */
+  private mailboxPath(scope: MailboxScope): string | null {
+    return scope.kind === "mailbox" ? encodeURIComponent(scope.address) : null;
   }
 
-  async listFolders(): Promise<ProviderFolder[]> {
-    const response = await this.request(`/users/${this.mailbox}/mailFolders?$top=50`);
+  async listFolders(scope: MailboxScope): Promise<ProviderFolder[]> {
+    const mailbox = this.mailboxPath(scope);
+    if (!mailbox) return [];
+    const response = await this.request(`/users/${mailbox}/mailFolders?$top=50`);
     const body = (await response.json()) as {
       value?: { id: string; displayName?: string; unreadItemCount?: number; totalItemCount?: number }[];
     };
@@ -229,22 +238,27 @@ export class GraphMailProvider implements MailProvider {
     }));
   }
 
-  async listMessages(folderId: string, limit: number): Promise<ProviderMessageSummary[]> {
+  async listMessages(mailboxScope: MailboxScope, folderId: string, limit: number): Promise<ProviderMessageSummary[]> {
+    const mailbox = this.mailboxPath(mailboxScope);
+    if (!mailbox) return [];
     // $select keeps the response small -- without it Graph returns the full body of every message
     // in the list, which for a 100-message page is megabytes for something the list never renders.
     const select = "id,conversationId,subject,bodyPreview,receivedDateTime,isRead,hasAttachments,from,sender,toRecipients";
     const scope = folderId && folderId !== "inbox" ? `/mailFolders/${encodeURIComponent(folderId)}` : "/mailFolders/inbox";
     const response = await this.request(
-      `/users/${this.mailbox}${scope}/messages?$top=${Math.min(limit, 200)}&$select=${select}&$orderby=receivedDateTime desc`
+      `/users/${mailbox}${scope}/messages?$top=${Math.min(limit, 200)}&$select=${select}&$orderby=receivedDateTime desc`
     );
     const body = (await response.json()) as { value?: GraphMessage[] };
     return (body.value ?? []).map(toSummary);
   }
 
-  async getMessage(id: string): Promise<ProviderMessageDetail | null> {
+  async getMessage(scope: MailboxScope, id: string): Promise<ProviderMessageDetail | null> {
+    const mailbox = this.mailboxPath(scope);
+    if (!mailbox) return null;
     let response: Response;
     try {
-      response = await this.request(`/users/${this.mailbox}/messages/${encodeURIComponent(id)}`);
+      // Addressed through the mailbox, so a message id from another mailbox is a 404 here.
+      response = await this.request(`/users/${mailbox}/messages/${encodeURIComponent(id)}`);
     } catch (error) {
       if (error instanceof ProviderError && error.status === 404) return null;
       throw error;
@@ -254,7 +268,7 @@ export class GraphMailProvider implements MailProvider {
     let attachments: ProviderAttachment[] = [];
     if (message.hasAttachments) {
       const list = await this.request(
-        `/users/${this.mailbox}/messages/${encodeURIComponent(id)}/attachments?$select=id,name,contentType,size,isInline,contentId`
+        `/users/${mailbox}/messages/${encodeURIComponent(id)}/attachments?$select=id,name,contentType,size,isInline,contentId`
       );
       const body = (await list.json()) as {
         value?: { id: string; name?: string; contentType?: string; size?: number; isInline?: boolean; contentId?: string }[];
@@ -280,9 +294,11 @@ export class GraphMailProvider implements MailProvider {
     };
   }
 
-  async getAttachment(messageId: string, attachmentId: string) {
+  async getAttachment(scope: MailboxScope, messageId: string, attachmentId: string) {
+    const mailbox = this.mailboxPath(scope);
+    if (!mailbox) return null;
     const metaResponse = await this.request(
-      `/users/${this.mailbox}/messages/${encodeURIComponent(messageId)}/attachments/${encodeURIComponent(attachmentId)}?$select=name,contentType`
+      `/users/${mailbox}/messages/${encodeURIComponent(messageId)}/attachments/${encodeURIComponent(attachmentId)}?$select=name,contentType`
     ).catch((error) => {
       if (error instanceof ProviderError && error.status === 404) return null;
       throw error;
@@ -293,7 +309,7 @@ export class GraphMailProvider implements MailProvider {
     // `/$value` streams the raw bytes. The alternative -- reading `contentBytes` off the JSON
     // representation -- would buffer a base64 string of the whole file in the isolate's memory.
     const contentResponse = await this.request(
-      `/users/${this.mailbox}/messages/${encodeURIComponent(messageId)}/attachments/${encodeURIComponent(attachmentId)}/$value`
+      `/users/${mailbox}/messages/${encodeURIComponent(messageId)}/attachments/${encodeURIComponent(attachmentId)}/$value`
     );
     return {
       body: contentResponse.body as ReadableStream,
@@ -303,6 +319,9 @@ export class GraphMailProvider implements MailProvider {
   }
 
   async send(request: SendRequest): Promise<SendResult> {
+    // Sent from the mailbox it is from, so it lands in that mailbox's Sent Items. The route has
+    // already checked the sender may send as it.
+    const mailbox = encodeURIComponent(request.from || this.config.mailbox);
     if (request.raw_mime) {
       const encoded = base64Encode(request.raw_mime);
       if (encoded.length > MAX_SMIME_BYTES) {
@@ -313,7 +332,7 @@ export class GraphMailProvider implements MailProvider {
       }
       // 202 Accepted, with no body. Graph has accepted the message for delivery; it has not
       // delivered it, and there is no id to return -- Exchange assigns one asynchronously.
-      await this.request(`/users/${this.mailbox}/sendMail`, {
+      await this.request(`/users/${mailbox}/sendMail`, {
         method: "POST",
         headers: { "content-type": "text/plain" },
         body: encoded,
@@ -340,7 +359,7 @@ export class GraphMailProvider implements MailProvider {
         : {}),
     };
 
-    await this.request(`/users/${this.mailbox}/sendMail`, {
+    await this.request(`/users/${mailbox}/sendMail`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ message, saveToSentItems: true }),

@@ -100,7 +100,11 @@ knows nothing about either transport.
    - `Mail.ReadWrite` (or `Mail.Read` if drafts stay on our side, which they currently do)
 4. **Grant admin consent.** Application permissions do nothing until consented.
 
-### 3.2 Scope the app to one mailbox
+### 3.2 Scope the app to the portal's mailboxes
+
+Every portal mailbox is its own Exchange mailbox (reads go to `/users/{address}`), so the scope group
+below must contain **every address the portal serves**, not only `soc@`. Add each mailbox to the group
+when you create it; a mailbox missing from the group fails closed with a 403 from Graph.
 
 This step is not optional. Graph application permissions are **tenant-wide by default** — the app
 registration above can read and send as *every mailbox in the tenant*. An application access policy
@@ -394,3 +398,60 @@ work and only creation is unavailable — the admin page says so rather than off
   admin-consented. Scope the app with the application access policy in §3.2.
 - `MAIL_DOMAIN` restricts which domain mailboxes may be created on. `no-reply`, `postmaster`,
   `abuse` and `mailer-daemon` are reserved and cannot be reassigned.
+
+## 11. Per-user mailboxes
+
+Mail is no longer one shared stream. Each mailbox has **members**, and a person sees only the
+mailboxes they are a member of.
+
+| Concept | How it works |
+|---|---|
+| Personal mailbox | A mailbox with one member. Set an **Owner** when creating it, or add a member later. |
+| Shared mailbox | The same thing with several members — there is no separate type, because the only difference is who is on the list. |
+| Read vs send | Each membership is *read + send* or *read only*. Sending, editing drafts and revoking secure links need the send right. |
+| Unassigned mail | Mail delivered to an address no mailbox claims (e.g. `support@` before it is adopted). Visible to platform admins only. |
+
+**What decides which mailbox a message is in.** Inbound mail is filed by its *envelope* recipient —
+the address Email Routing actually delivered to (`inbound_email.to_address`) — not the `To:` header,
+so a forged header cannot place a message in someone else's mailbox. Drafts, Sent and Failed belong
+to the mailbox they are *from*.
+
+**Enforcement is in the reads, not the UI.** Every provider read takes a `MailboxScope`
+(`src/providers/types.ts`), so listing, opening a message, downloading an attachment, and fetching
+composer media are all filtered to the caller's mailboxes in the query itself. Asking for a message
+or mailbox outside them is a 404, the same answer as one that does not exist.
+`test/mailboxes.test.ts` runs these queries against real SQLite and was checked to fail when the
+scope is removed.
+
+**From is enforced.** Before this, the composer's From address was taken from the request unchecked —
+anyone with Mail access could send as any address on the domain. A draft's From must now be a
+mailbox the sender may send as, re-checked again at send time so a revoked membership takes effect
+immediately.
+
+**Admins.** Platform admins manage mailboxes and membership and read unassigned mail. They do **not**
+read other people's mailboxes by default. `MAIL_ADMIN_OVERSIGHT=true` (in `wrangler.toml` `[vars]`)
+turns on oversight: admins can then open every mailbox, **read-only**, flagged in the UI, and every
+read is logged as a `mail.oversight_access` line — a reasonable thing to alert on. An admin who needs
+to *send* as a mailbox adds themselves as a member, which is visible on the admin page.
+
+**Membership needs Mail access.** Only active accounts already approved for Mail (the `mail` role, or
+admin) can be added to a mailbox. Membership chooses *which* mailboxes; the role still decides whether
+someone may use Mail at all, so adding someone to a mailbox can never quietly stand in for approving
+them.
+
+### API
+
+| Method | Route | Purpose |
+|---|---|---|
+| GET | `/mailboxes` | The mailboxes the caller can open, with `can_send` and `access` (`member`/`oversight`) |
+| GET | `/folders?mailbox=` · `/messages?mailbox=&folder=` · `/messages/:id?mailbox=` | Scoped reads; `mailbox` defaults to the caller's first |
+| PUT | `/admin/mailboxes/:id/members/:userId` | Add a member or change `can_send` |
+| DELETE | `/admin/mailboxes/:id/members/:userId` | Remove a member — effective on their next request |
+| POST | `/admin/mailboxes` | Now also takes optional `owner_user_id` |
+
+### Microsoft 365
+
+The same model carries over unchanged: Graph reads use the mailbox's address as `/users/{address}`
+and sends go out as the From mailbox, so each portal mailbox maps to a real Exchange mailbox. Add
+every mailbox to the application access policy's scope group (§3.2).
+

@@ -32,11 +32,19 @@ input,textarea,select{font:inherit;color:inherit}
 .pill:hover{border-color:var(--cyan);color:var(--cyan)}
 .pill.primary{background:var(--cyan);color:#000;border-color:var(--cyan)}
 .pill.primary:hover{background:#00B8D9;color:#000}
+.pill:disabled,.pill:disabled:hover{opacity:.4;cursor:not-allowed;background:var(--surface2);color:var(--muted);border-color:var(--border)}
 
 /* ── layout ────────────────────────────────────────────────────────────────── */
 .shell{flex:1;display:flex;min-height:0}
 .rail{width:190px;flex-shrink:0;border-right:1px solid var(--border);background:var(--surface);display:flex;flex-direction:column;padding:12px 10px;gap:2px;overflow-y:auto}
 .rail .compose{margin-bottom:12px;justify-content:center;width:100%}
+.mbx{width:100%;margin-bottom:10px;background:var(--surface2);border:1px solid var(--border);border-radius:6px;padding:7px 8px;font-size:12px;outline:0}
+.mbx:focus{border-color:var(--cyan)}
+.oversight{display:none;margin:0 14px;padding:7px 10px;border:1px solid #F59E0B55;background:#F59E0B0F;color:#FCD34D;border-radius:6px;font-size:11.5px}
+.oversight.on{display:block;margin-top:8px}
+.nombx{max-width:440px;margin:60px auto;text-align:center;color:var(--dim);line-height:1.6;font-size:13px}
+.nombx b{display:block;color:var(--text);font-size:15px;margin-bottom:6px}
+.field select{flex:1;background:transparent;border:0;outline:0;padding:0;font-size:13px}
 .rail .grouphdr{font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);padding:12px 8px 5px;font-weight:700}
 .folder{display:flex;align-items:center;gap:9px;padding:7px 9px;border-radius:6px;font-size:12.5px;color:var(--dim);text-align:left;width:100%}
 .folder:hover{background:var(--surface2);color:var(--text)}
@@ -186,7 +194,7 @@ input,textarea,select{font:inherit;color:inherit}
 .toast.ok{border-color:#10B98166;color:#6EE7B7}
 
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
-@media(max-width:1000px){.rail{width:56px;padding:12px 6px}.rail .grouphdr,.folder span.nm,.folder .n,.rail .compose span{display:none}.rail .compose{padding:9px 0}.folder{justify-content:center}}
+@media(max-width:1000px){.mbx{font-size:0;padding:7px 2px}.rail{width:56px;padding:12px 6px}.rail .grouphdr,.folder span.nm,.folder .n,.rail .compose span{display:none}.rail .compose{padding:9px 0}.folder{justify-content:center}}
 @media(max-width:760px){.shell{flex-direction:column}.list-pane{width:100%;max-height:38vh;border-right:0;border-bottom:1px solid var(--border)}.composer{width:100vw}}
 </style>
 </head>
@@ -204,12 +212,14 @@ input,textarea,select{font:inherit;color:inherit}
 
 <div class="shell">
   <nav class="rail">
+    <select class="mbx" id="selMailbox" aria-label="Mailbox" title="Mailbox"></select>
     <button class="pill primary compose" id="btnCompose">✎ <span>Compose</span></button>
     <div id="folders"></div>
   </nav>
 
   <div class="list-pane">
     <div class="list-head"><b id="folderName">Inbox</b><span class="count" id="count"></span></div>
+    <div class="oversight" id="oversightNote">Oversight access — read-only, and every read is logged.</div>
     <div class="list" id="list"></div>
   </div>
 
@@ -229,6 +239,10 @@ input,textarea,select{font:inherit;color:inherit}
   </div>
 
   <div class="fields">
+    <div class="field">
+      <label for="fFrom">From</label>
+      <select id="fFrom" aria-label="Send as"></select>
+    </div>
     <div class="field">
       <label for="fTo">To</label>
       <input id="fTo" type="text" placeholder="name@example.com, another@example.com" autocomplete="off">
@@ -343,8 +357,22 @@ var state = {
   label: null,
   keyLookup: {},      // address -> { found, algorithm, public_key, fingerprint }
   dirty: false,
-  savingPromise: null
+  savingPromise: null,
+  mailboxes: [],      // what /mail/mailboxes says this account can open
+  mailbox: null       // the open mailbox's id
 };
+
+function currentMailbox() {
+  return state.mailboxes.find(function (m) { return m.id === state.mailbox; }) || null;
+}
+/** Every read names the mailbox it is for; the server refuses one this account cannot open. */
+function withMailbox(path) {
+  if (!state.mailbox) return path;
+  return path + (path.indexOf("?") === -1 ? "?" : "&") + "mailbox=" + encodeURIComponent(state.mailbox);
+}
+function sendableMailboxes() {
+  return state.mailboxes.filter(function (m) { return m.can_send && m.access === "member" && m.address; });
+}
 
 /* ── tiny helpers ───────────────────────────────────────────────────────────── */
 var $ = function (id) { return document.getElementById(id); };
@@ -473,6 +501,9 @@ async function safeApi(path, options) {
     // Only a transport failure (or an auth bounce on first load) drops us into demo.
     // A real 4xx from a live backend is a real error and must surface as one.
     if (error.status && error.status !== 401 && error.status !== 403) throw error;
+    // A 403 that names a mailbox problem is the backend answering, not missing -- falling back to
+    // demo data there would show someone with no mailbox a convincing inbox of fixtures.
+    if (error.body && (error.body.code === "no_mailbox" || error.body.code === "cannot_send_as")) throw error;
     if (!state.demo) {
       state.demo = true;
       renderProvider();
@@ -485,6 +516,10 @@ async function safeApi(path, options) {
 function demoApi(path, options) {
   options = options || {};
   if (path === "/capabilities") return Promise.resolve(DEMO.caps);
+  if (path === "/mailboxes") return Promise.resolve([
+    { id: "demo-soc", address: "soc@basyrix.com", display_name: "SOC Team", can_send: true, access: "member" }
+  ]);
+  path = path.replace(/[?&]mailbox=[^&]*/, "").replace(/^([^?]*)&/, "$1?");
   if (path === "/folders") return Promise.resolve(DEMO.folders);
   if (path.indexOf("/messages?") === 0) {
     var folder = decodeURIComponent((path.match(/folder=([^&]*)/) || [, "inbox"])[1]);
@@ -642,7 +677,7 @@ async function selectFolder(id, display) {
 async function loadMessages() {
   $("list").innerHTML = '<div style="padding:22px;text-align:center;color:var(--muted);font-size:12px">Loading…</div>';
   try {
-    state.messages = await safeApi("/messages?folder=" + encodeURIComponent(state.folder) + "&limit=100");
+    state.messages = await safeApi(withMailbox("/messages?folder=" + encodeURIComponent(state.folder) + "&limit=100"));
     renderList();
   } catch (error) {
     $("list").innerHTML = "";
@@ -685,7 +720,7 @@ async function openMessage(id, loadRemote) {
   var pane = $("detail");
   pane.innerHTML = '<div class="detail-empty">Loading…</div>';
   try {
-    var detail = await safeApi("/messages/" + encodeURIComponent(id) + (loadRemote ? "?remote=1" : ""));
+    var detail = await safeApi(withMailbox("/messages/" + encodeURIComponent(id) + (loadRemote ? "?remote=1" : "")));
     renderDetail(detail, loadRemote);
   } catch (error) {
     pane.innerHTML = "";
@@ -744,7 +779,7 @@ function renderDetail(detail, loadRemote) {
   var attachments = el("div", "attachments");
   (detail.attachments || []).forEach(function (attachment) {
     var link = el("a", "attachment");
-    link.href = attachment.download_url || "#";
+    link.href = attachment.download_url && attachment.download_url !== "#" ? withMailbox(attachment.download_url) : "#";
     link.target = "_blank";
     link.rel = "noopener";
     link.appendChild(el("span", null, "📎 " + attachment.filename));
@@ -787,6 +822,7 @@ function openComposer(options) {
   $("draftState").textContent = "unsaved";
   $("composerStatus").textContent = "";
   $("rowKeys").hidden = true;
+  fillFrom();
 
   if (options.replyTo) {
     $("composerTitle").textContent = "Reply";
@@ -806,6 +842,20 @@ function openComposer(options) {
   $("overlay").classList.add("open");
   $("composer").classList.add("open");
   setTimeout(function () { ($("fTo").value ? $("editor") : $("fTo")).focus(); }, 40);
+}
+
+/** From offers only mailboxes this account may send as, defaulting to the open one. */
+function fillFrom() {
+  var select = $("fFrom");
+  select.textContent = "";
+  var open = currentMailbox();
+  sendableMailboxes().forEach(function (m) {
+    var option = document.createElement("option");
+    option.value = m.address;
+    option.textContent = m.display_name && m.display_name !== m.address ? m.display_name + " <" + m.address + ">" : m.address;
+    if (open && open.address === m.address) option.selected = true;
+    select.appendChild(option);
+  });
 }
 
 function quoteOf(message) {
@@ -1155,6 +1205,7 @@ async function removeMedia(media, node, tile) {
 function draftPayload(extra) {
   return Object.assign({
     id: state.draft && state.draft.id,
+    from: $("fFrom").value,
     to: parseAddrs($("fTo").value),
     cc: parseAddrs($("fCc").value),
     bcc: parseAddrs($("fBcc").value),
@@ -1379,9 +1430,67 @@ window.addEventListener("beforeunload", function (event) {
   if (state.dirty) { event.preventDefault(); event.returnValue = ""; }
 });
 
+/* ── mailboxes ──────────────────────────────────────────────────────────────── */
+var MAILBOX_KEY = "basyrix.mail.mailbox";
+
+async function loadMailboxes() {
+  try {
+    state.mailboxes = await safeApi("/mailboxes");
+  } catch (error) {
+    state.mailboxes = [];
+  }
+  var remembered = null;
+  try { remembered = localStorage.getItem(MAILBOX_KEY); } catch (e) { /* storage unavailable */ }
+  var pick = state.mailboxes.find(function (m) { return m.id === remembered; }) || state.mailboxes[0] || null;
+  state.mailbox = pick ? pick.id : null;
+  renderMailboxes();
+  if (!state.mailbox) showNoMailbox();
+}
+
+function renderMailboxes() {
+  var select = $("selMailbox");
+  select.textContent = "";
+  select.hidden = state.mailboxes.length < 2;
+  state.mailboxes.forEach(function (m) {
+    var option = document.createElement("option");
+    option.value = m.id;
+    option.textContent = (m.access === "oversight" ? "👁 " : "") + (m.address || m.display_name);
+    if (m.id === state.mailbox) option.selected = true;
+    select.appendChild(option);
+  });
+  var open = currentMailbox();
+  $("oversightNote").classList.toggle("on", Boolean(open && open.access === "oversight"));
+  $("btnCompose").disabled = sendableMailboxes().length === 0;
+  $("btnCompose").title = sendableMailboxes().length ? "" : "You have no mailbox you can send from.";
+}
+
+function showNoMailbox() {
+  $("folders").textContent = "";
+  $("list").textContent = "";
+  $("count").textContent = "";
+  $("folderName").textContent = "";
+  var box = el("div", "nombx");
+  box.appendChild(el("b", null, "No mailbox yet"));
+  box.appendChild(el("span", null, "Your account can use Mail, but hasn't been given a mailbox. Ask a mail administrator to add you to one."));
+  $("detail").textContent = "";
+  $("detail").appendChild(box);
+}
+
+$("selMailbox").addEventListener("change", async function () {
+  state.mailbox = this.value;
+  try { localStorage.setItem(MAILBOX_KEY, state.mailbox); } catch (e) { /* storage unavailable */ }
+  state.folder = "inbox";
+  state.selected = null;
+  renderMailboxes();
+  $("folderName").textContent = "Inbox";
+  $("detail").innerHTML = '<div class="detail-empty"><div class="big">✉</div><div>Select a message to read it.</div></div>';
+  await loadFolders();
+  await loadMessages();
+});
+
 async function loadFolders() {
   try {
-    state.folders = await safeApi("/folders");
+    state.folders = await safeApi(withMailbox("/folders"));
   } catch (error) {
     state.folders = DEMO.folders;
   }
@@ -1396,6 +1505,8 @@ async function loadFolders() {
     state.caps = DEMO.caps;
   }
   renderProvider();
+  await loadMailboxes();
+  if (!state.mailbox) return;
   await loadFolders();
   await loadMessages();
 })();

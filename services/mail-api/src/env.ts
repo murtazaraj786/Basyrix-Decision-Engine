@@ -68,4 +68,7 @@ export interface Env extends AuthEnv {
   /** The only domain mailboxes may be created on. Guards against an operator pointing a routing
    * rule at a domain this deployment does not own. */
   MAIL_DOMAIN?: string;
+  /** "true" lets platform admins read every mailbox, read-only and logged. Off by default: admins
+   * manage mailboxes and read the unassigned stream, but not other people's mail. See src/access.ts. */
+  MAIL_ADMIN_OVERSIGHT?: string;
 }

@@ -15,7 +15,7 @@
 
 import { Hono, type Context } from "hono";
 import type { Env } from "./env";
-import { authenticate, requireSurfaceAccess, tenantFilter, type AuthContext } from "../../shared/auth";
+import { authenticate, canAccess, getUserById, requireSurfaceAccess, tenantFilter, type AuthContext } from "../../shared/auth";
 import { resolveProvider, ProviderError } from "./providers";
 import {
   ENCRYPTION_MODES,
@@ -33,6 +33,16 @@ import { SENSITIVITY_LABELS, findLabel, labelHeaders } from "./labels";
 import { buildMimeMessage, buildPgpMessage, buildSmimeMessage, type MimeMediaPart } from "./mime";
 import { htmlToPlainText, sanitizeComposedHtml, sanitizeInboundHtml } from "./sanitize";
 import * as store from "./store";
+import {
+  UNASSIGNED_ID,
+  accessibleMailboxes,
+  logOversight,
+  oversightEnabled,
+  pickMailbox,
+  sendableView,
+  viewForFromAddress,
+  type MailboxView,
+} from "./access";
 import { ProvisioningError, reconcileUpstream, resolveProvisioner, validateAddress, type MailboxProvisioner, type UpstreamRoute } from "./provisioning";
 
 /**
@@ -155,14 +165,62 @@ app.get("/capabilities", (c) => {
   });
 });
 
+// ---- mailboxes -------------------------------------------------------------------------------
+
+type MailContext = Context<{ Bindings: Env; Variables: { auth: AuthContext } }>;
+
+/**
+ * The mailbox this request is for, from `?mailbox=`, among those the caller can open. Asking for one
+ * they cannot open is a 404, the same answer as one that does not exist -- the difference would tell
+ * a member which other mailbox ids are real.
+ */
+async function requestMailbox(c: MailContext): Promise<{ views: MailboxView[]; view: MailboxView } | Response> {
+  const views = await accessibleMailboxes(c.env, c.get("auth"));
+  const view = pickMailbox(views, c.req.query("mailbox"));
+  if (view) return { views, view };
+  if (!views.length) {
+    return c.json({ detail: "You have not been given a mailbox yet. Ask a mail administrator to add you to one.", code: "no_mailbox" }, 403);
+  }
+  return c.json({ detail: "no such mailbox" }, 404);
+}
+
+/**
+ * A local message (draft, sent, failed) and the mailbox it belongs to, only if the caller can open
+ * that mailbox. Local messages belong to the mailbox they are *from*. Null is a 404 to the caller:
+ * a message in a mailbox you cannot open does not exist as far as you are concerned.
+ */
+async function visibleLocalMessage(c: MailContext, id: string, views?: MailboxView[]) {
+  const message = await store.getMessageUnscoped(c.env.AUTH_DB, id);
+  if (!message) return null;
+  const mine = views ?? (await accessibleMailboxes(c.env, c.get("auth")));
+  const view = viewForFromAddress(mine, message.from_address, await store.assignedAddresses(c.env.AUTH_DB));
+  return view ? { message, view, views: mine } : null;
+}
+
+/** Whether the caller may change a local message in this mailbox. Oversight is read-only; members
+ * need the send right, since editing a draft is preparing to send as the mailbox. Admins may tidy
+ * unassigned drafts left from before mailboxes existed, but never send them. */
+function canModify(view: MailboxView): boolean {
+  return view.access === "member" && (view.can_send || view.id === UNASSIGNED_ID);
+}
+
+/** The mailboxes the caller can open, for the portal's mailbox switcher and From field. */
+app.get("/mailboxes", async (c) => {
+  const views = await accessibleMailboxes(c.env, c.get("auth"));
+  return c.json(views.map(({ scope: _scope, ...view }) => view));
+});
+
 app.get("/folders", async (c) => {
+  const resolved = await requestMailbox(c);
+  if (resolved instanceof Response) return resolved;
+  const { view } = resolved;
+  logOversight(c.get("auth"), view, "list_folders");
   const provider = resolveProvider(c.env);
-  const tenant = tenantFilter(c.get("auth"));
   const [remote, drafts, sent, failed] = await Promise.all([
-    provider.listFolders(),
-    store.listMessages(c.env.AUTH_DB, tenant, "draft", 500),
-    store.listMessages(c.env.AUTH_DB, tenant, "sent", 500),
-    store.listMessages(c.env.AUTH_DB, tenant, "failed", 500),
+    provider.listFolders(view.scope),
+    store.listMessagesInScope(c.env.AUTH_DB, view.scope, "draft", 500),
+    store.listMessagesInScope(c.env.AUTH_DB, view.scope, "sent", 500),
+    store.listMessagesInScope(c.env.AUTH_DB, view.scope, "failed", 500),
   ]);
   // Local folders are appended to the provider's rather than merged into them: a draft that only
   // exists here must not look like something the mailbox holds.
@@ -175,12 +233,17 @@ app.get("/folders", async (c) => {
 });
 
 app.get("/messages", async (c) => {
+  const resolved = await requestMailbox(c);
+  if (resolved instanceof Response) return resolved;
+  const { view } = resolved;
   const folder = c.req.query("folder") ?? "inbox";
   const limit = Math.min(Math.max(Number(c.req.query("limit")) || 100, 1), 200);
+  logOversight(c.get("auth"), view, "list_messages", folder);
 
   if (folder.startsWith("local:")) {
     const local = folder.slice("local:".length) as store.MailFolder;
-    const messages = await store.listMessages(c.env.AUTH_DB, tenantFilter(c.get("auth")), local, limit);
+    if (!["draft", "sent", "failed"].includes(local)) return c.json({ detail: "no such folder" }, 404);
+    const messages = await store.listMessagesInScope(c.env.AUTH_DB, view.scope, local, limit);
     return c.json(
       messages.map((message) => ({
         id: message.id,
@@ -201,7 +264,7 @@ app.get("/messages", async (c) => {
   }
 
   const provider = resolveProvider(c.env);
-  return c.json((await provider.listMessages(folder, limit)).map((message) => ({ ...message, local: false })));
+  return c.json((await provider.listMessages(view.scope, folder, limit)).map((message) => ({ ...message, local: false })));
 });
 
 app.get("/messages/:id", async (c) => {
@@ -209,14 +272,20 @@ app.get("/messages/:id", async (c) => {
   const loadRemote = c.req.query("remote") === "1";
 
   if (id.startsWith("msg-")) {
-    const message = await store.getMessage(c.env.AUTH_DB, id, tenantFilter(c.get("auth")));
-    if (!message) return c.json({ detail: "no such message" }, 404);
-    return c.json({ ...message, local: true });
+    const found = await visibleLocalMessage(c, id);
+    if (!found) return c.json({ detail: "no such message" }, 404);
+    logOversight(c.get("auth"), found.view, "read_message", id);
+    return c.json({ ...found.message, mailbox_id: found.view.id, local: true });
   }
 
+  const resolved = await requestMailbox(c);
+  if (resolved instanceof Response) return resolved;
+  const { view } = resolved;
   const provider = resolveProvider(c.env);
-  const message = await provider.getMessage(id);
+  // Fetched through the mailbox scope: an id from a mailbox the caller cannot open is a 404 here.
+  const message = await provider.getMessage(view.scope, id);
   if (!message) return c.json({ detail: "no such message" }, 404);
+  logOversight(c.get("auth"), view, "read_message", id);
 
   // Second of the two layers guarding the reading pane -- the first is the sandboxed iframe in
   // app/mail.html. Remote references stay stripped unless the reader explicitly asked for them.
@@ -231,8 +300,12 @@ app.get("/messages/:id", async (c) => {
 });
 
 app.get("/messages/:id/attachments/:attachmentId", async (c) => {
+  const resolved = await requestMailbox(c);
+  if (resolved instanceof Response) return resolved;
+  const { view } = resolved;
   const provider = resolveProvider(c.env);
-  const attachment = await provider.getAttachment(c.req.param("id"), c.req.param("attachmentId"));
+  const attachment = await provider.getAttachment(view.scope, c.req.param("id"), c.req.param("attachmentId"));
+  logOversight(c.get("auth"), view, "read_attachment", c.req.param("id"));
   if (!attachment) return c.json({ detail: "attachment is no longer available" }, 404);
   return new Response(attachment.body as BodyInit, {
     headers: {
@@ -263,6 +336,32 @@ app.post("/drafts", async (c) => {
   const body = await c.req.json().catch(() => ({}));
   const provider = resolveProvider(c.env);
 
+  // The From address must be a mailbox the caller may send as. Before mailboxes, this was taken
+  // from the request unchecked -- anyone with mail access could draft (and send) as any address on
+  // the domain. Defaults to the caller's first sendable mailbox.
+  const views = await accessibleMailboxes(c.env, auth);
+  const requestedFrom =
+    typeof body.from === "string" && body.from.trim()
+      ? body.from
+      : views.find((view) => view.can_send && view.access === "member")?.address ?? "";
+  const sender = requestedFrom ? sendableView(views, requestedFrom) : null;
+  if (!sender || !sender.address) {
+    return c.json(
+      { detail: requestedFrom ? `You cannot send as ${requestedFrom}.` : "You have no mailbox you can send from.", code: "cannot_send_as" },
+      403
+    );
+  }
+
+  // Saving onto an existing id is an overwrite, so that draft must be one the caller may change.
+  // Without this, knowing another mailbox's draft id would be enough to replace it.
+  const draftId = typeof body.id === "string" && body.id.startsWith("msg-") ? body.id : undefined;
+  if (draftId) {
+    const existing = await visibleLocalMessage(c, draftId, views);
+    const stored = existing ? null : await store.getMessageUnscoped(c.env.AUTH_DB, draftId);
+    if (stored || (existing && !canModify(existing.view))) return c.json({ detail: "no such draft" }, 404);
+    if (existing && existing.message.folder !== "draft") return c.json({ detail: "only drafts can be edited" }, 409);
+  }
+
   const mode: EncryptionMode = isEncryptionMode(body.encryption_mode) ? body.encryption_mode : "none";
   if (!ENCRYPTION_MODES.includes(mode)) return c.json({ detail: "unknown encryption mode" }, 400);
 
@@ -284,12 +383,12 @@ app.post("/drafts", async (c) => {
   }
 
   const message = await store.saveMessage(c.env.AUTH_DB, {
-    id: typeof body.id === "string" && body.id.startsWith("msg-") ? body.id : undefined,
+    id: draftId,
     tenant_id: auth.tenant_id,
     user_id: auth.subject,
     folder: "draft",
     provider: provider.capabilities.name,
-    from_address: typeof body.from === "string" && body.from ? body.from : c.env.MAIL_FROM ?? "no-reply@basyrix.com",
+    from_address: sender.address,
     to: parseAddresses(body.to),
     cc: parseAddresses(body.cc),
     bcc: parseAddresses(body.bcc),
@@ -309,7 +408,9 @@ app.post("/drafts", async (c) => {
 });
 
 app.delete("/drafts/:id", async (c) => {
-  const deleted = await store.deleteMessage(c.env.AUTH_DB, c.req.param("id"), tenantFilter(c.get("auth")));
+  const found = await visibleLocalMessage(c, c.req.param("id"));
+  if (!found || !canModify(found.view)) return c.json({ detail: "no such message" }, 404);
+  const deleted = await store.deleteMessage(c.env.AUTH_DB, found.message.id, null);
   return deleted ? c.json({ deleted: true }) : c.json({ detail: "no such message" }, 404);
 });
 
@@ -328,8 +429,8 @@ function mediaKind(contentType: string): store.MailMediaRow["kind"] {
 app.post("/drafts/:id/media", async (c) => {
   const auth = c.get("auth");
   const messageId = c.req.param("id");
-  const draft = await store.getMessage(c.env.AUTH_DB, messageId, tenantFilter(auth));
-  if (!draft) return c.json({ detail: "no such draft" }, 404);
+  const found = await visibleLocalMessage(c, messageId);
+  if (!found || !canModify(found.view) || found.message.folder !== "draft") return c.json({ detail: "no such draft" }, 404);
 
   const contentType = c.req.header("content-type") ?? "application/octet-stream";
   const filename = (c.req.header("x-filename") ?? "attachment").replace(/[/\\]+/g, "_").replace(/[\x00-\x1f]/g, "").slice(0, 200) || "attachment";
@@ -363,8 +464,11 @@ app.post("/drafts/:id/media", async (c) => {
 });
 
 app.get("/media/:id", async (c) => {
-  const media = await store.getMedia(c.env.AUTH_DB, c.req.param("id"), tenantFilter(c.get("auth")));
-  if (!media) return c.json({ detail: "no such media" }, 404);
+  const media = await store.getMedia(c.env.AUTH_DB, c.req.param("id"), null);
+  // Media belongs to a message, and is visible exactly when that message is.
+  const found = media ? await visibleLocalMessage(c, media.message_id) : null;
+  if (!media || !found) return c.json({ detail: "no such media" }, 404);
+  logOversight(c.get("auth"), found.view, "read_media", media.message_id);
   const object = await c.env.MAIL_ATTACHMENTS.get(media.r2_key);
   if (!object) return c.json({ detail: "media content is no longer available" }, 404);
   return new Response(object.body, {
@@ -377,7 +481,10 @@ app.get("/media/:id", async (c) => {
 });
 
 app.delete("/media/:id", async (c) => {
-  const media = await store.deleteMedia(c.env.AUTH_DB, c.req.param("id"), tenantFilter(c.get("auth")));
+  const existing = await store.getMedia(c.env.AUTH_DB, c.req.param("id"), null);
+  const found = existing ? await visibleLocalMessage(c, existing.message_id) : null;
+  if (!existing || !found || !canModify(found.view)) return c.json({ detail: "no such media" }, 404);
+  const media = await store.deleteMedia(c.env.AUTH_DB, existing.id, null);
   if (!media) return c.json({ detail: "no such media" }, 404);
   // R2 delete after the D1 row is gone. The other order can leave a row pointing at nothing, which
   // renders as a broken attachment; this order can at worst orphan bytes, which a lifecycle rule
@@ -457,8 +564,14 @@ app.post("/send", async (c) => {
   const messageId = typeof body.id === "string" ? body.id : null;
   if (!messageId) return c.json({ detail: "save the draft before sending it" }, 400);
 
-  const draft = await store.getMessage(c.env.AUTH_DB, messageId, tenantFilter(auth));
-  if (!draft) return c.json({ detail: "no such draft" }, 404);
+  const found = await visibleLocalMessage(c, messageId);
+  if (!found || found.message.folder !== "draft") return c.json({ detail: "no such draft" }, 404);
+  const draft = found.message;
+  // Re-checked at send time, not only when the draft was saved: membership or the send right may
+  // have been revoked since, and sending is the moment that matters.
+  if (!sendableView(found.views, draft.from_address)) {
+    return c.json({ detail: `You can no longer send as ${draft.from_address}.`, code: "cannot_send_as" }, 403);
+  }
   if (draft.to.length === 0 && draft.cc.length === 0 && draft.bcc.length === 0) {
     return c.json({ detail: "a message needs at least one recipient" }, 400);
   }
@@ -613,7 +726,7 @@ app.post("/send", async (c) => {
       });
     }
 
-    await store.markSent(c.env.AUTH_DB, draft.id, auth.tenant_id, result);
+    await store.markSent(c.env.AUTH_DB, draft.id, draft.tenant_id, result);
     return c.json({
       sent: true,
       id: draft.id,
@@ -626,7 +739,7 @@ app.post("/send", async (c) => {
     const detail = error instanceof Error ? error.message : String(error);
     // The draft is preserved in `failed` with its body and media -- for an encrypted message we
     // cannot reconstruct the plaintext, so losing it here would be losing it permanently.
-    await store.markFailed(c.env.AUTH_DB, draft.id, auth.tenant_id, detail);
+    await store.markFailed(c.env.AUTH_DB, draft.id, draft.tenant_id, detail);
     const status = error instanceof ProviderError ? error.status : 502;
     return c.json({ detail, id: draft.id }, status as 502);
   }
@@ -635,8 +748,9 @@ app.post("/send", async (c) => {
 /** Who can still open a sent secure message, and the ability to cut that off. The audit view an
  * incident responder needs when a message went to the wrong address. */
 app.get("/messages/:id/secure-links", async (c) => {
-  const message = await store.getMessage(c.env.AUTH_DB, c.req.param("id"), tenantFilter(c.get("auth")));
-  if (!message) return c.json({ detail: "no such message" }, 404);
+  const found = await visibleLocalMessage(c, c.req.param("id"));
+  if (!found) return c.json({ detail: "no such message" }, 404);
+  const message = found.message;
   const links = await store.listSecureLinks(c.env.AUTH_DB, message.id);
   // token_hash is withheld: it is not secret enough to be useful to an attacker, but it is also of
   // no use to a caller, and a hash in an API response invites someone to treat it as an identifier.
@@ -644,7 +758,11 @@ app.get("/messages/:id/secure-links", async (c) => {
 });
 
 app.delete("/secure-links/:id", async (c) => {
-  const revoked = await store.revokeSecureLink(c.env.AUTH_DB, c.req.param("id"), tenantFilter(c.get("auth")));
+  // Revoking is an action on the sent message, so it needs the same right as sending it did.
+  const link = await store.getSecureLink(c.env.AUTH_DB, c.req.param("id"));
+  const found = link ? await visibleLocalMessage(c, link.message_id) : null;
+  if (!link || !found || !canModify(found.view)) return c.json({ detail: "no such link, or it is already revoked" }, 404);
+  const revoked = await store.revokeSecureLink(c.env.AUTH_DB, link.id, null);
   return revoked ? c.json({ revoked: true }) : c.json({ detail: "no such link, or it is already revoked" }, 404);
 });
 
@@ -732,10 +850,13 @@ app.get("/admin/mailboxes", async (c) => {
     }
   }
 
+  const members = await store.listAllMembers(c.env.AUTH_DB);
   return c.json({
     provisioner: provisionerState(c.env),
     domain,
+    oversight: oversightEnabled(c.env),
     mailboxes: mailboxes.map((row) => ({
+      members: members.filter((member) => member.mailbox_id === row.id),
       ...row,
       manual_steps: row.manual_steps ? JSON.parse(row.manual_steps) : [],
       upstream_missing: Boolean(row.provider_id && missing.has(row.provider_id)),
@@ -764,6 +885,8 @@ app.post("/admin/mailboxes/adopt", async (c) => {
   const body = await c.req.json().catch(() => ({}));
   const providerId = String(body.provider_id ?? "").trim();
   if (!providerId) return c.json({ detail: "provider_id is required" }, 400);
+  const ownership = await ownerFromBody(c, body);
+  if (ownership instanceof Response) return ownership;
 
   // Re-read upstream rather than trusting what the page sent: the rule may have changed or gone
   // since the list was rendered, and the address recorded must be the one it actually matches.
@@ -798,12 +921,71 @@ app.post("/admin/mailboxes/adopt", async (c) => {
     created_by: auth.subject,
   });
 
+  if (ownership.owner) {
+    await store.setMember(c.env.AUTH_DB, { mailbox_id: mailbox.id, user_id: ownership.owner, can_send: true, added_by: auth.subject });
+  }
+
   const notes = [`${candidate.address} is now managed here. Deleting it from the portal will delete the routing rule.`];
   if (!route.reaches_portal) {
     notes.push(`The rule delivers to ${route.destinations.join(", ") || "nothing"}, not the inbound Worker, so its mail will not appear in the portal.`);
   }
   return c.json({ mailbox: { ...mailbox, manual_steps: enableSteps }, notes });
 });
+
+/**
+ * The account a membership is for, if it can hold one: it must exist and be active, and its roles
+ * must already reach the mail surface. Membership decides *which* mailboxes; the `mail` role (or
+ * admin) decides whether the person may use Mail at all, and granting a mailbox must not quietly
+ * stand in for that approval.
+ */
+async function memberCandidate(c: MailContext, userId: string): Promise<{ ok: true } | { ok: false; detail: string }> {
+  const user = await getUserById(c.env.AUTH_DB, userId).catch(() => null);
+  if (!user) return { ok: false, detail: "no such account" };
+  if (user.status !== "active") return { ok: false, detail: `${user.email} is not an active account` };
+  const reachesMail = canAccess(user.roles, "mail");
+  if (!reachesMail) return { ok: false, detail: `${user.email} has not been approved for Mail. Grant them the mail role first.` };
+  return { ok: true };
+}
+
+/** Adds a member to a mailbox, or changes whether they may send as it. */
+app.put("/admin/mailboxes/:id/members/:userId", async (c) => {
+  const forbidden = requireAdmin(c);
+  if (forbidden) return forbidden;
+  const auth = c.get("auth");
+  const mailbox = await store.getMailbox(c.env.AUTH_DB, c.req.param("id"), tenantFilter(auth));
+  if (!mailbox) return c.json({ detail: "no such mailbox" }, 404);
+
+  const userId = c.req.param("userId");
+  const candidate = await memberCandidate(c, userId);
+  if (!candidate.ok) return c.json({ detail: candidate.detail }, 400);
+
+  const body = await c.req.json().catch(() => ({}));
+  const member = await store.setMember(c.env.AUTH_DB, {
+    mailbox_id: mailbox.id,
+    user_id: userId,
+    can_send: body.can_send !== false,
+    added_by: auth.subject,
+  });
+  return c.json(member);
+});
+
+/** Removes a member. Takes effect on their next request -- access is resolved per request. */
+app.delete("/admin/mailboxes/:id/members/:userId", async (c) => {
+  const forbidden = requireAdmin(c);
+  if (forbidden) return forbidden;
+  const mailbox = await store.getMailbox(c.env.AUTH_DB, c.req.param("id"), tenantFilter(c.get("auth")));
+  if (!mailbox) return c.json({ detail: "no such mailbox" }, 404);
+  const removed = await store.removeMember(c.env.AUTH_DB, mailbox.id, c.req.param("userId"));
+  return removed ? c.json({ removed: true }) : c.json({ detail: "not a member" }, 404);
+});
+
+/** An optional owner on create/adopt, so a personal mailbox is usable the moment it exists. */
+async function ownerFromBody(c: MailContext, body: Record<string, unknown>): Promise<{ owner: string | null } | Response> {
+  const owner = typeof body.owner_user_id === "string" && body.owner_user_id.trim() ? body.owner_user_id.trim() : null;
+  if (!owner) return { owner: null };
+  const candidate = await memberCandidate(c, owner);
+  return candidate.ok ? { owner } : c.json({ detail: candidate.detail }, 400);
+}
 
 /** Stops managing a mailbox without touching the upstream rule -- the inverse of adopt. */
 app.post("/admin/mailboxes/:id/release", async (c) => {
@@ -871,6 +1053,8 @@ app.post("/admin/mailboxes", async (c) => {
 
   const address = validateAddress(String(body.address ?? ""), c.env.MAIL_DOMAIN ?? "basyrix.com");
   const displayName = typeof body.display_name === "string" && body.display_name.trim() ? body.display_name.trim().slice(0, 200) : address;
+  const ownership = await ownerFromBody(c, body);
+  if (ownership instanceof Response) return ownership;
 
   // Checked across every tenant, because the address is zone-wide: a second tenant creating it
   // would add a competing upstream rule. This read gives the clean error; the zone-wide unique
@@ -904,6 +1088,11 @@ app.post("/admin/mailboxes", async (c) => {
     manual_steps: [],
     created_by: auth.subject,
   });
+  // Granted on the reservation itself: it is not readable until provisioning completes, and if the
+  // reservation is released the membership goes with it (deleteMailbox removes members).
+  if (ownership.owner) {
+    await store.setMember(c.env.AUTH_DB, { mailbox_id: reserved.id, user_id: ownership.owner, can_send: true, added_by: auth.subject });
+  }
 
   let result;
   try {

@@ -61,6 +61,15 @@ pre{background:#0A0C10;border:1px solid var(--border);border-radius:7px;padding:
 .rolebtn{border:1px solid var(--border);border-radius:999px;padding:4px 11px;font-size:11px;font-weight:700;color:var(--muted)}
 .rolebtn.on{background:var(--cyan);color:#000;border-color:var(--cyan)}
 .rolebtn:hover:not(.on){border-color:var(--cyan);color:var(--cyan)}
+.members{margin-top:10px;display:flex;flex-direction:column;gap:6px}
+.member{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px}
+.member .who{color:var(--text)}
+.member button{font-size:11px;color:var(--muted);border:1px solid var(--border);border-radius:999px;padding:2px 9px}
+.member button:hover{color:var(--cyan);border-color:var(--cyan)}
+.member button.rm:hover{color:#FCA5A5;border-color:#EF444455}
+.addmember{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap}
+.addmember select{flex:1;min-width:180px;padding:6px 8px;font-size:12px}
+.addmember .btn{padding:6px 10px}
 @media(max-width:700px){.grid2{grid-template-columns:1fr}.row{grid-template-columns:1fr}}
 </style>
 </head>
@@ -86,6 +95,7 @@ pre{background:#0A0C10;border:1px solid var(--border);border-radius:7px;padding:
       <h2>Mailboxes</h2>
       <div class="hint" id="provHint"></div>
       <div id="provNotes"></div>
+      <div id="oversightState"></div>
       <div id="mailboxList"><div class="empty">Loading…</div></div>
       <div id="externalWrap" hidden>
         <h2 style="margin-top:20px">Routing rules outside the portal</h2>
@@ -114,6 +124,10 @@ pre{background:#0A0C10;border:1px solid var(--border);border-radius:7px;padding:
         <div>
           <label for="fKind">Type</label>
           <select id="fKind"></select>
+        </div>
+        <div>
+          <label for="fOwner">Owner (optional)</label>
+          <select id="fOwner"></select>
         </div>
         <div id="licenseWrap" hidden>
           <label for="fLicense">Licence</label>
@@ -159,7 +173,7 @@ pre{background:#0A0C10;border:1px solid var(--border);border-radius:7px;padding:
    control is presentation; /mail/admin/* requires the admin role on its own.
    ══════════════════════════════════════════════════════════════════════════════ */
 
-var state = { provisioner: null, domain: "basyrix.com", mailboxes: [], upstream: null, users: [], licenses: [] };
+var state = { provisioner: null, domain: "basyrix.com", mailboxes: [], upstream: null, oversight: false, users: [], licenses: [] };
 
 function $(id) { return document.getElementById(id); }
 function el(tag, cls, text) {
@@ -296,6 +310,8 @@ function renderMailboxes() {
     }
     left.appendChild(meta);
 
+    left.appendChild(renderMembers(mailbox));
+
     if (mailbox.manual_steps && mailbox.manual_steps.length) {
       var steps = el("pre", null, mailbox.manual_steps.join("\n"));
       steps.style.marginTop = "9px";
@@ -410,6 +426,119 @@ async function releaseMailbox(mailbox) {
   } catch (error) { toast(error.message, "err"); }
 }
 
+/* ── membership ─────────────────────────────────────────────────────────────── */
+function userById(id) {
+  return state.users.find(function (u) { return u.id === id; }) || null;
+}
+/** Accounts that can hold a mailbox: active, and already approved for Mail. Membership picks
+ *  *which* mailboxes; the mail role is still what lets someone use Mail at all. */
+function mailUsers() {
+  return state.users.filter(function (u) {
+    var roles = u.roles || [];
+    return u.status === "active" && (roles.indexOf("mail") !== -1 || roles.indexOf("admin") !== -1);
+  });
+}
+
+function renderMembers(mailbox) {
+  var wrap = el("div", "members");
+  var members = mailbox.members || [];
+  if (!members.length) {
+    var none = el("div", "member");
+    none.appendChild(el("span", "badge warn", "no members"));
+    none.appendChild(el("span", null, "Nobody can open this mailbox yet."));
+    wrap.appendChild(none);
+  }
+  members.forEach(function (member) {
+    var user = userById(member.user_id);
+    var row = el("div", "member");
+    row.appendChild(el("span", "who", user ? user.email : member.user_id));
+    row.appendChild(el("span", "badge" + (member.can_send ? " on" : ""), member.can_send ? "read + send" : "read only"));
+    var toggle = el("button", null, member.can_send ? "Make read-only" : "Allow sending");
+    toggle.addEventListener("click", function () { setMember(mailbox, member.user_id, !member.can_send); });
+    row.appendChild(toggle);
+    var remove = el("button", "rm", "Remove");
+    remove.addEventListener("click", function () { removeMember(mailbox, member.user_id, user ? user.email : member.user_id); });
+    row.appendChild(remove);
+    wrap.appendChild(row);
+  });
+
+  var existing = members.map(function (m) { return m.user_id; });
+  var candidates = mailUsers().filter(function (u) { return existing.indexOf(u.id) === -1; });
+  if (candidates.length) {
+    var add = el("div", "addmember");
+    var select = document.createElement("select");
+    var placeholder = document.createElement("option");
+    placeholder.value = "";
+    placeholder.textContent = "Add a member…";
+    select.appendChild(placeholder);
+    candidates.forEach(function (u) {
+      var option = document.createElement("option");
+      option.value = u.id;
+      option.textContent = u.email;
+      select.appendChild(option);
+    });
+    var button = el("button", "btn secondary", "Add");
+    button.addEventListener("click", function () {
+      if (!select.value) { toast("Choose someone to add.", "err"); return; }
+      setMember(mailbox, select.value, true);
+    });
+    add.appendChild(select);
+    add.appendChild(button);
+    wrap.appendChild(add);
+  } else if (!state.users.length) {
+    wrap.appendChild(el("div", "meta", "Loading accounts…"));
+  }
+  return wrap;
+}
+
+async function setMember(mailbox, userId, canSend) {
+  try {
+    await api("/mail/admin/mailboxes/" + encodeURIComponent(mailbox.id) + "/members/" + encodeURIComponent(userId), {
+      method: "PUT", json: { can_send: canSend }
+    });
+    var user = userById(userId);
+    toast((user ? user.email : "Member") + (canSend ? " can read and send as " : " can read ") + mailbox.address + ".", "ok");
+    await loadMailboxes();
+  } catch (error) { toast(error.message, "err"); }
+}
+
+async function removeMember(mailbox, userId, label) {
+  if (!confirm("Remove " + label + " from " + mailbox.address + "?\n\nThey lose access on their next request.")) return;
+  try {
+    await api("/mail/admin/mailboxes/" + encodeURIComponent(mailbox.id) + "/members/" + encodeURIComponent(userId), { method: "DELETE" });
+    toast(label + " removed from " + mailbox.address + ".", "ok");
+    await loadMailboxes();
+  } catch (error) { toast(error.message, "err"); }
+}
+
+function renderOwnerSelect() {
+  var select = $("fOwner");
+  var current = select.value;
+  select.textContent = "";
+  var none = document.createElement("option");
+  none.value = "";
+  none.textContent = "— nobody yet —";
+  select.appendChild(none);
+  mailUsers().forEach(function (u) {
+    var option = document.createElement("option");
+    option.value = u.id;
+    option.textContent = u.email;
+    if (u.id === current) option.selected = true;
+    select.appendChild(option);
+  });
+}
+
+function renderOversightState() {
+  var host = $("oversightState");
+  host.textContent = "";
+  var note = el("div", "note");
+  note.appendChild(el("span", null, state.oversight ? "👁" : "🔒"));
+  note.appendChild(el("span", null, state.oversight
+    ? "Admin oversight is ON: platform admins can read every mailbox (read-only, every read logged). Turn it off by removing MAIL_ADMIN_OVERSIGHT."
+    : "Each mailbox is readable only by its members. Admins manage membership and can read unassigned mail, but not other people's mailboxes."));
+  host.appendChild(note);
+}
+
 async function setStatus(mailbox, status) {
   try {
     await api("/mail/admin/mailboxes/" + encodeURIComponent(mailbox.id), { method: "PATCH", json: { status: status } });
@@ -457,6 +586,7 @@ $("btnCreate").addEventListener("click", async function () {
       kind: $("fKind").value
     };
     if (!$("licenseWrap").hidden && $("fLicense").value) payload.license_sku_id = $("fLicense").value;
+    if ($("fOwner").value) payload.owner_user_id = $("fOwner").value;
 
     var result = await api("/mail/admin/mailboxes", { method: "POST", json: payload });
 
@@ -535,7 +665,7 @@ async function toggleMail(user, hasMail) {
   if (!roles.length) { toast("An account needs at least one role — give them a product role first.", "err"); return; }
   try {
     await api("/auth/users/" + encodeURIComponent(user.id), { method: "PATCH", json: { roles: roles } });
-    toast(user.email + (hasMail ? " no longer has mail." : " can now use Mail."), "ok");
+    toast(user.email + (hasMail ? " no longer has mail." : " can now use Mail. Add them to a mailbox above."), "ok");
     await loadUsers();
   } catch (error) { toast(error.message, "err"); }
 }
@@ -546,7 +676,9 @@ async function loadMailboxes() {
   state.provisioner = data.provisioner;
   state.domain = data.domain;
   state.mailboxes = data.mailboxes;
+  renderOversightState();
   state.upstream = data.upstream || null;
+  state.oversight = Boolean(data.oversight);
   renderProvisioner();
   renderMailboxes();
   renderExternal();
@@ -556,6 +688,9 @@ async function loadUsers() {
   try {
     state.users = await api("/auth/users");
     renderUsers();
+    // Member lists and the owner picker show emails, which come from here.
+    renderMailboxes();
+    renderOwnerSelect();
   } catch (error) {
     $("userList").textContent = "";
     $("userList").appendChild(el("div", "empty", error.message));

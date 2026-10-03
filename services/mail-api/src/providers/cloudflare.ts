@@ -24,6 +24,7 @@
 
 import type { Env } from "../env";
 import type {
+  MailboxScope,
   MailProvider,
   ProviderAttachment,
   ProviderCapabilities,
@@ -73,6 +74,16 @@ function preview(row: Pick<InboundRow, "body_text">): string | null {
   return row.body_text.replace(/\s+/g, " ").trim().slice(0, 200) || null;
 }
 
+/**
+ * The WHERE fragment restricting `inbound_email` (aliased `e`) to one scope. `to_address` is the
+ * envelope recipient Email Routing delivered to, not the `To:` header. Unassigned is everything no
+ * portal mailbox claims, read live from `mail_mailbox` so it never drifts from the admin page.
+ */
+export function scopeClause(scope: MailboxScope): { sql: string; binds: string[] } {
+  if (scope.kind === "mailbox") return { sql: "lower(e.to_address) = ?", binds: [scope.address.trim().toLowerCase()] };
+  return { sql: "NOT EXISTS (SELECT 1 FROM mail_mailbox m WHERE m.address = lower(e.to_address))", binds: [] };
+}
+
 export class CloudflareMailProvider implements MailProvider {
   readonly capabilities = CAPABILITIES;
 
@@ -80,24 +91,27 @@ export class CloudflareMailProvider implements MailProvider {
 
   /**
    * Synthetic. Email Routing has no folder concept -- everything delivered to the Worker lands in
-   * one stream -- so "Inbox" is the whole of it, and the counts come from the table. The portal
+   * one stream -- so "Inbox" is the whole of the scope, and the counts come from the table. The portal
    * renders this identically to Graph's real folder list, which is the point of returning it at all
    * rather than special-casing the UI.
    */
-  async listFolders(): Promise<ProviderFolder[]> {
-    const row = await this.env.AUTH_DB.prepare("SELECT COUNT(*) AS total FROM inbound_email")
+  async listFolders(scope: MailboxScope): Promise<ProviderFolder[]> {
+    const where = scopeClause(scope);
+    const row = await this.env.AUTH_DB.prepare(`SELECT COUNT(*) AS total FROM inbound_email e WHERE ${where.sql}`)
+      .bind(...where.binds)
       .first<{ total: number }>()
       .catch(() => null); // table does not exist until the first message arrives
     const total = row?.total ?? 0;
     return [{ id: "inbox", display: "Inbox", unread: 0, total }];
   }
 
-  async listMessages(_folderId: string, limit: number): Promise<ProviderMessageSummary[]> {
+  async listMessages(scope: MailboxScope, _folderId: string, limit: number): Promise<ProviderMessageSummary[]> {
+    const where = scopeClause(scope);
     const { results } = await this.env.AUTH_DB.prepare(
-      `SELECT id, message_id, from_address, to_address, subject, raw_size, received_at, forwarded_at, body_text
-       FROM inbound_email ORDER BY rowid DESC LIMIT ?`
+      `SELECT e.id, e.message_id, e.from_address, e.to_address, e.subject, e.raw_size, e.received_at, e.forwarded_at, e.body_text
+       FROM inbound_email e WHERE ${where.sql} ORDER BY e.rowid DESC LIMIT ?`
     )
-      .bind(limit)
+      .bind(...where.binds, limit)
       .all<InboundRow>()
       .catch(() => ({ results: [] as InboundRow[] }));
 
@@ -129,8 +143,12 @@ export class CloudflareMailProvider implements MailProvider {
     }));
   }
 
-  async getMessage(id: string): Promise<ProviderMessageDetail | null> {
-    const row = await this.env.AUTH_DB.prepare("SELECT * FROM inbound_email WHERE id = ?").bind(id).first<InboundRow>().catch(() => null);
+  async getMessage(scope: MailboxScope, id: string): Promise<ProviderMessageDetail | null> {
+    const where = scopeClause(scope);
+    const row = await this.env.AUTH_DB.prepare(`SELECT e.* FROM inbound_email e WHERE e.id = ? AND ${where.sql}`)
+      .bind(id, ...where.binds)
+      .first<InboundRow>()
+      .catch(() => null);
     if (!row) return null;
 
     const { results } = await this.env.AUTH_DB.prepare(
@@ -172,11 +190,16 @@ export class CloudflareMailProvider implements MailProvider {
     };
   }
 
-  async getAttachment(messageId: string, attachmentId: string) {
+  async getAttachment(scope: MailboxScope, messageId: string, attachmentId: string) {
+    // Joined to the message so the scope applies to attachments too: knowing an attachment id is
+    // not enough to fetch it from a mailbox you cannot read.
+    const where = scopeClause(scope);
     const attachment = await this.env.AUTH_DB.prepare(
-      "SELECT filename, content_type, r2_key FROM inbound_email_attachments WHERE id = ? AND email_id = ?"
+      `SELECT a.filename, a.content_type, a.r2_key FROM inbound_email_attachments a
+       JOIN inbound_email e ON e.id = a.email_id
+       WHERE a.id = ? AND a.email_id = ? AND ${where.sql}`
     )
-      .bind(attachmentId, messageId)
+      .bind(attachmentId, messageId, ...where.binds)
       .first<{ filename: string; content_type: string; r2_key: string }>()
       .catch(() => null);
     if (!attachment) return null;
