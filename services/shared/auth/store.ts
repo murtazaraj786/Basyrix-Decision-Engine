@@ -634,9 +634,19 @@ export async function listApiKeys(db: D1Database, tenant_id: string): Promise<Ap
   return (results ?? []).map(parseApiKey);
 }
 
-export async function revokeApiKey(db: D1Database, id: string, tenant_id: string): Promise<boolean> {
+/**
+ * Revokes one key inside `tenant_id`. When `created_by_user_id` is given the key must also belong to
+ * that user -- the ownership check lives in the lookup itself, so a key someone else minted reads
+ * exactly like one that doesn't exist (the caller answers 404 either way).
+ */
+export async function revokeApiKey(db: D1Database, id: string, tenant_id: string, created_by_user_id: string | null = null): Promise<boolean> {
   await ensureSchema(db);
-  const existing = await db.prepare("SELECT id FROM api_keys WHERE id = ? AND tenant_id = ?").bind(id, tenant_id).first<{ id: string }>();
+  const existing = created_by_user_id
+    ? await db
+        .prepare("SELECT id FROM api_keys WHERE id = ? AND tenant_id = ? AND created_by_user_id = ?")
+        .bind(id, tenant_id, created_by_user_id)
+        .first<{ id: string }>()
+    : await db.prepare("SELECT id FROM api_keys WHERE id = ? AND tenant_id = ?").bind(id, tenant_id).first<{ id: string }>();
   if (!existing) return false;
   await db.prepare("UPDATE api_keys SET revoked_at = ? WHERE id = ?").bind(new Date().toISOString(), id).run();
   return true;

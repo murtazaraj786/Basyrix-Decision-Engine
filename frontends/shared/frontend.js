@@ -148,7 +148,7 @@ textarea{min-height:136px;resize:vertical}.btn{border:0;background:var(--cyan);c
 <div class="actions"><button class="btn warn" type="button" id="mfaDisableBtn">Disable MFA</button><button class="btn secondary" type="button" id="mfaDisableCancelBtn">Cancel</button></div>
 </div>
 </section>
-<section id="approvals" class="panel hidden"><h2>User management</h2><p class="muted" id="approvalScope">All new accounts stay pending until an admin activates them. Set someone's role to change what they can reach.</p><div id="addUser" class="hidden" style="margin:12px 0 16px;padding-bottom:12px;border-bottom:1px solid var(--border)"><h2>Add a user</h2><p class="muted">Creates an active account straight away -- you are the approval. Share the initial password with them out of band; they can change it with a password reset.</p><label for="newUserEmail">Email</label><input id="newUserEmail" type="email" autocomplete="off"><label for="newUserPassword">Initial password (8+ characters)</label><input id="newUserPassword" type="password" autocomplete="new-password"><label for="newUserRole">Role</label><select id="newUserRole"></select><div id="newUserTenantWrap" class="hidden"><label for="newUserTenant">Workspace</label><select id="newUserTenant"></select></div><div class="actions"><button class="btn" type="button" id="createUserBtn">Create user</button></div></div><div id="approvalList" class="empty">Loading users...</div></section>
+<section id="approvals" class="panel hidden"><h2>User management</h2><p class="muted" id="approvalScope">All new accounts stay pending until an admin activates them. Set someone's role to change what they can reach.</p><div id="addUser" class="hidden" style="margin:12px 0 16px;padding-bottom:12px;border-bottom:1px solid var(--border)"><h2>Invite a user</h2><p class="muted">Emails them a one-time link to choose their own password. Their account is approved with the role you pick, but nothing can sign into it until they follow the link -- no password ever passes through you.</p><label for="newUserEmail">Email</label><input id="newUserEmail" type="email" autocomplete="off"><label for="newUserRole">Role</label><select id="newUserRole"></select><div id="newUserTenantWrap" class="hidden"><label for="newUserTenant">Workspace</label><select id="newUserTenant"></select></div><div class="actions"><button class="btn" type="button" id="createUserBtn">Send invite</button></div><div id="inviteLinkBox" class="hidden"><p class="msg notice">The invite email could not be sent. Give this one-time link to <b id="inviteLinkEmail"></b> yourself, over a channel you trust -- anyone holding it can set this account's password. It expires in <span id="inviteLinkTtl"></span> hours.</p><div class="actions" style="margin-top:0"><input id="inviteLinkValue" type="text" readonly><button class="btn secondary" type="button" id="inviteLinkCopy">Copy link</button><button class="btn secondary" type="button" id="inviteLinkDismiss">Done</button></div></div></div><div id="approvalList" class="empty">Loading users...</div></section>
 <section id="tenants" class="panel hidden"><h2>Workspaces</h2><p class="muted">Every tenant on the platform, with how many accounts belong to it. A workspace with no users can be removed; one with users cannot.</p><div id="tenantList" class="empty">Loading workspaces...</div></section>
 <section id="customers" class="panel hidden"><h2>Customer profile</h2><p class="muted">Tenant/customer-level metadata shared by all app surfaces.</p><label for="customerJson">Customer profile JSON</label><textarea id="customerJson"></textarea><div class="actions"><button class="btn" type="button" data-save="customer_profile">Save customer profile</button></div></section>
 <section id="environments" class="panel hidden"><h2>Environments</h2><p class="muted">Store environment names, URLs, tenant IDs, and deployment labels in one place.</p><label for="environmentsJson">Environments JSON</label><textarea id="environmentsJson"></textarea><div class="actions"><button class="btn" type="button" data-save="environments">Save environments</button></div></section>
@@ -359,6 +359,14 @@ textarea{min-height:136px;resize:vertical}.btn{border:0;background:var(--cyan);c
       textarea.disabled = !state.canManageSettings;
     });
     document.getElementById("createUserBtn").addEventListener("click", function(event) { createUser(event.currentTarget); });
+  document.getElementById("inviteLinkCopy").addEventListener("click", async function() {
+    var input = document.getElementById("inviteLinkValue");
+    try { await navigator.clipboard.writeText(input.value); show("Invite link copied."); } catch (error) { input.select(); }
+  });
+  document.getElementById("inviteLinkDismiss").addEventListener("click", function() {
+    document.getElementById("inviteLinkValue").value = "";
+    document.getElementById("inviteLinkBox").classList.add("hidden");
+  });
   document.querySelectorAll("[data-save]").forEach(function(button) {
       button.disabled = !state.canManageSettings;
       button.title = state.canManageSettings ? "" : "Admin or customer access required";
@@ -499,6 +507,7 @@ textarea{min-height:136px;resize:vertical}.btn{border:0;background:var(--cyan);c
       left.appendChild(el("br"));
       left.appendChild(el("span", { class: "badge " + (user.status || "") }, user.status || "unknown"));
       left.appendChild(el("span", { class: "badge" }, "requested: " + (user.requested_role || (user.roles || []).join(", ") || "none")));
+      if (user.invite_pending) left.appendChild(el("span", { class: "badge pending" }, "invite not yet accepted"));
       // Your own row gets no action buttons. "Demo" and "Disable" here are a one-way door -- this
       // whole panel is admin-only, so an admin who demotes or disables themselves locks themselves
       // out of the very screen that could undo it. The API refuses it too (PATCH /users/:id), but
@@ -510,6 +519,9 @@ textarea{min-height:136px;resize:vertical}.btn{border:0;background:var(--cyan);c
       } else {
         if (user.status === "pending") {
           actions.appendChild(el("button", { class: "btn", type: "button", dataset: { action: "approve", id: user.id } }, "Approve"));
+        }
+        if (user.invite_pending && user.status === "active") {
+          actions.appendChild(el("button", { class: "btn secondary", type: "button", dataset: { action: "resend-invite", id: user.id } }, "Resend invite"));
         }
         // Only a platform admin may grant or remove platform admin, so that option simply isn't
         // offered to a workspace admin. The API refuses it either way (assertManageable); this
@@ -591,20 +603,46 @@ textarea{min-height:136px;resize:vertical}.btn{border:0;background:var(--cyan);c
       tenantSelect.appendChild(option);
     });
   }
+  // Only reached when the invite email couldn't be delivered. The link is a bearer credential for
+  // the account, so it is shown once, in this page only, and dropped as soon as it is dismissed.
+  function showInviteResult(email, res) {
+    var box = document.getElementById("inviteLinkBox");
+    if (res.invite_sent || !res.invite_url) {
+      box.classList.add("hidden");
+      document.getElementById("inviteLinkValue").value = "";
+      show("Invite emailed to " + email + ".");
+      return;
+    }
+    hideMessage();
+    document.getElementById("inviteLinkEmail").textContent = email;
+    document.getElementById("inviteLinkTtl").textContent = String(Math.round((res.invite_expires_in_seconds || 0) / 3600));
+    document.getElementById("inviteLinkValue").value = res.invite_url;
+    box.classList.remove("hidden");
+  }
   async function createUser(button) {
     hideMessage();
     var email = document.getElementById("newUserEmail");
-    var password = document.getElementById("newUserPassword");
-    var body = { email: email.value.trim(), password: password.value, role: document.getElementById("newUserRole").value };
+    var body = { email: email.value.trim(), role: document.getElementById("newUserRole").value };
     if (state.isAdmin && state.tenants.length > 0) body.tenant_id = document.getElementById("newUserTenant").value;
     button.disabled = true;
     try {
-      await api("/users", { method: "POST", body: JSON.stringify(body) });
+      var res = await api("/users", { method: "POST", body: JSON.stringify(body) });
       email.value = "";
-      password.value = "";
-      show("User " + body.email + " created.");
+      showInviteResult(body.email, res);
       await loadUsers();
       if (state.isAdmin) await loadTenants();
+    } catch (error) {
+      show(error.message, "error");
+    } finally {
+      button.disabled = false;
+    }
+  }
+  async function resendInvite(id, button) {
+    hideMessage();
+    button.disabled = true;
+    try {
+      var res = await api("/users/" + encodeURIComponent(id) + "/invite", { method: "POST" });
+      showInviteResult(res.user.email, res);
     } catch (error) {
       show(error.message, "error");
     } finally {
@@ -703,6 +741,7 @@ textarea{min-height:136px;resize:vertical}.btn{border:0;background:var(--cyan);c
     var id = button.dataset.id;
     if (action === "approve") patchUser(id, { status: "active" }, button);
     if (action === "disable") patchUser(id, { status: "disabled" }, button);
+    if (action === "resend-invite") resendInvite(id, button);
     if (action === "role") {
       var select = document.querySelector('[data-role="' + id + '"]');
       // Sent with status:"active" because a role is meaningless on a pending account -- the API

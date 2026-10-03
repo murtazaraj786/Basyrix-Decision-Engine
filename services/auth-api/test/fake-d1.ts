@@ -486,6 +486,10 @@ class FakeStatement {
       const row = this.db.passwordResetTokens.find((t) => t.token_hash === this.binds[0]);
       return (row as unknown as T) ?? null;
     }
+    if (/^SELECT id FROM api_keys WHERE id = \? AND tenant_id = \? AND created_by_user_id = \?/i.test(sql)) {
+      const row = this.db.apiKeys.find((k) => k.id === this.binds[0] && k.tenant_id === this.binds[1] && k.created_by_user_id === this.binds[2]);
+      return (row ? { id: row.id } : null) as T | null;
+    }
     if (/^SELECT id FROM api_keys WHERE id = \? AND tenant_id = \?/i.test(sql)) {
       const row = this.db.apiKeys.find((k) => k.id === this.binds[0] && k.tenant_id === this.binds[1]);
       return (row ? { id: row.id } : null) as T | null;

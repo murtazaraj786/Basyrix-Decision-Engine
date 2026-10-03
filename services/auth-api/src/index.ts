@@ -64,7 +64,7 @@ import {
   consumeMfaRecoveryCode,
 } from "../../shared/auth";
 import type { Env } from "./env";
-import { sendPasswordResetEmail } from "./mailer";
+import { sendPasswordResetEmail, sendInviteEmail, inviteLink } from "./mailer";
 import {
   recordInboundEmail,
   recordInboundEmailAttachment,
@@ -81,6 +81,8 @@ const app = new Hono<{ Bindings: Env }>().basePath("/auth");
 
 const SESSION_TTL_SECONDS = 60 * 60 * 24 * 7; // 7 days
 const PASSWORD_RESET_TTL_SECONDS = 60 * 30; // 30 minutes
+// Longer than a reset: an invite is sent by someone else and may sit in an inbox over a weekend.
+const INVITE_TTL_SECONDS = 60 * 60 * 72; // 72 hours
 const LOGIN_MAX_FAILED_ATTEMPTS = 5;
 const LOGIN_LOCKOUT_SECONDS = 60 * 15; // 15 minutes
 /** Reset mail is the abusable side of this route -- a handful per window is ample for a real user
@@ -155,6 +157,7 @@ function publicUser(user: {
   approved_by?: string | null;
   created_at?: string;
   mfa_enabled_at?: string | null;
+  password_hash?: string;
 }) {
   return {
     id: user.id,
@@ -169,7 +172,30 @@ function publicUser(user: {
     // Never the secret itself -- just whether it's on, same "derive a boolean, never leak the
     // underlying credential material" rule password_hash already follows here.
     mfa_enabled: Boolean(user.mfa_enabled_at),
+    // Same rule: whether they've accepted their invite yet, never the hash it is derived from.
+    invite_pending: user.password_hash === INVITE_PENDING_PASSWORD_HASH,
   };
+}
+
+// Sentinel password_hash for an invited account that hasn't chosen a password yet. Like
+// ACCESS_ONLY_PASSWORD_HASH it isn't in verifyPassword()'s "pbkdf2:..." format, so it can never
+// verify: until the invitee follows their link, no password -- not even one the inviting manager
+// picked -- opens the account. Following the link replaces it through resetPasswordWithToken().
+const INVITE_PENDING_PASSWORD_HASH = "invite-pending:no-password-set";
+
+/**
+ * Mints a single-use invite token (a password reset token with INVITE_TTL_SECONDS of life; minting
+ * one voids any earlier invite) and emails the link. The link is a bearer credential for an account
+ * with no password yet, so it is only ever handed back to the manager when the email could not be
+ * sent -- otherwise the invitee's inbox is the one place it exists.
+ */
+async function issueInvite(c: Context<{ Bindings: Env }>, user: { id: string; email: string }) {
+  const token = generatePasswordResetToken();
+  await createPasswordResetToken(c.env.AUTH_DB, { user_id: user.id, token_hash: await hashSecret(token), ttlSeconds: INVITE_TTL_SECONDS });
+  const mail = await sendInviteEmail(c.env, { to: user.email, token, ttlSeconds: INVITE_TTL_SECONDS });
+  if (mail.sent) return { invite_sent: true as const };
+  console.warn("invite email not delivered:", mail.reason);
+  return { invite_sent: false as const, invite_url: inviteLink(c.env, token, user.email), invite_expires_in_seconds: INVITE_TTL_SECONDS };
 }
 
 async function requireAdmin(c: Context<{ Bindings: Env }>) {
@@ -231,22 +257,21 @@ async function requireSettingsManager(c: Context<{ Bindings: Env }>) {
 }
 
 /**
- * API keys are long-lived, non-expiring credentials that inherit the creator's roles, so minting
- * and revoking them is a privileged action rather than something any signed-in account should do.
- * Previously all three /api-keys routes required only `kind === "session"`, which meant a
- * read-only `demo` (trial) account could mint a permanent demo-scoped credential, and any user in
- * a tenant could revoke any other key in that tenant. Neither is currently exploitable -- every
- * tenant has exactly one user today, since signup always creates a fresh tenant and there is no
- * invite flow -- but both become real the moment a second user joins a tenant.
+ * API keys are long-lived credentials that inherit the creator's roles, so minting and revoking them
+ * is a privileged action rather than something any signed-in account should do: a read-only `demo`
+ * (trial) account must not be able to mint itself a permanent credential.
  *
- * Proper per-key ownership (a created_by_user_id column, so a key can be tied to and revoked with
- * its creator) is Phase 3 of the auth roadmap; this is the coarse role gate that holds until then.
+ * Ownership: every key records `created_by_user_id`. A user manager (`admin`, `tenant_admin`) sees
+ * and can revoke every key in its tenant -- that is how a workspace cleans up after someone -- but
+ * anyone else sees and revokes only the keys they minted themselves. Before tenants could hold more
+ * than one user this didn't matter; once managers could add people (POST /users) it meant any
+ * `customer` could list and revoke a colleague's keys.
  */
 async function requireKeyManager(c: Context<{ Bindings: Env }>) {
   const auth = await authenticate(c);
   if (auth instanceof Response) return auth;
   if (auth.kind !== "session") return c.json({ detail: "sign in to manage API keys" }, 403);
-  if (!auth.roles.some((role) => role === "admin" || role === "customer")) {
+  if (!auth.roles.some((role) => role === "admin" || role === "tenant_admin" || role === "customer")) {
     return c.json({ detail: "customer or admin access required to manage API keys" }, 403);
   }
   return auth;
@@ -829,10 +854,11 @@ app.get("/users", async (c) => {
   return c.json(visible.map(publicUser));
 });
 
-// A manager adding someone to a workspace directly, rather than that person self-signing-up into a
-// fresh tenant of their own and waiting for approval. The account is created `active` with the role
-// the manager chose, because the manager *is* the approval -- the same authority PATCH /users/:id
-// uses to activate a pending account.
+// A manager adding someone to a workspace, rather than that person self-signing-up into a fresh
+// tenant of their own and waiting for approval. The account is `active` with the role the manager
+// chose, because the manager *is* the approval -- the same authority PATCH /users/:id uses to
+// activate a pending account. But it has no password: the invitee chooses one by following the
+// emailed link, so no credential ever passes through the manager.
 //
 // Scoping is the same as everywhere else in user management: a tenant_admin creates only inside its
 // own tenant and never `admin`; only a platform admin may name a different tenant_id.
@@ -841,16 +867,14 @@ app.post("/users", async (c) => {
   if (auth instanceof Response) return auth;
 
   const body = await c.req.json().catch(() => ({}));
-  const { email, password, role, roles, tenant_id } = body as {
+  const { email, role, roles, tenant_id } = body as {
     email?: unknown;
-    password?: unknown;
     role?: unknown;
     roles?: unknown;
     tenant_id?: unknown;
   };
 
   if (!isValidEmail(email)) return c.json({ detail: "a valid email is required" }, 400);
-  if (!isValidPassword(password)) return c.json({ detail: `password must be between 8 and ${MAX_PASSWORD_LENGTH} characters` }, 400);
   if (tenant_id !== undefined && typeof tenant_id !== "string") return c.json({ detail: "tenant_id must be a string" }, 400);
 
   // Least privilege by default: a manager who doesn't pick a role gets the read-only trial role,
@@ -881,7 +905,7 @@ app.post("/users", async (c) => {
     user = await createUser(c.env.AUTH_DB, {
       tenant_id: targetTenantId,
       email,
-      password_hash: await hashPassword(password),
+      password_hash: INVITE_PENDING_PASSWORD_HASH,
       roles: nextRoles,
       status: "active",
       requested_role: null,
@@ -891,7 +915,24 @@ app.post("/users", async (c) => {
     if (error instanceof AuthStoreError) return c.json({ detail: error.message }, 409);
     throw error;
   }
-  return c.json({ user: publicUser(user) }, 201);
+  return c.json({ user: publicUser(user), ...(await issueInvite(c, user)) }, 201);
+});
+
+// Re-sends an invite that was lost or expired. Only for accounts that still haven't chosen a
+// password -- for anyone else this would be a manager-initiated password reset, which is a
+// different (and more dangerous) capability than inviting someone.
+app.post("/users/:id/invite", async (c) => {
+  const auth = await requireUserManager(c);
+  if (auth instanceof Response) return auth;
+
+  const existing = await getUserById(c.env.AUTH_DB, c.req.param("id"));
+  if (!existing) return c.json({ detail: "no such user" }, 404);
+  const forbidden = assertManageable(c, auth, existing, existing.roles);
+  if (forbidden) return forbidden;
+  if (existing.password_hash !== INVITE_PENDING_PASSWORD_HASH) return c.json({ detail: "this user has already accepted their invite" }, 409);
+  if (existing.status !== "active") return c.json({ detail: "re-enable this user before re-sending their invite" }, 409);
+
+  return c.json({ user: publicUser(existing), ...(await issueInvite(c, existing)) });
 });
 
 // Tenant management is platform-operator work, so these three are requireAdmin (cross-tenant) and
@@ -1159,13 +1200,16 @@ app.get("/api-keys", async (c) => {
   const auth = await requireKeyManager(c);
   if (auth instanceof Response) return auth;
   const keys = await listApiKeys(c.env.AUTH_DB, auth.tenant_id);
-  return c.json(keys.map(({ key_hash: _drop, ...rest }) => rest));
+  const visible = canManageUsers(auth.roles) ? keys : keys.filter((key) => key.created_by_user_id === auth.subject);
+  return c.json(visible.map(({ key_hash: _drop, ...rest }) => rest));
 });
 
 app.delete("/api-keys/:id", async (c) => {
   const auth = await requireKeyManager(c);
   if (auth instanceof Response) return auth;
-  const revoked = await revokeApiKey(c.env.AUTH_DB, c.req.param("id"), auth.tenant_id);
+  // Someone else's key answers 404, not 403, so this can't be used to probe which key ids exist.
+  const owner = canManageUsers(auth.roles) ? null : auth.subject;
+  const revoked = await revokeApiKey(c.env.AUTH_DB, c.req.param("id"), auth.tenant_id, owner);
   return revoked ? c.json({ revoked: true }) : c.json({ detail: "no such API key" }, 404);
 });
 

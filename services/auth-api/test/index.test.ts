@@ -569,30 +569,110 @@ describe("tenant_admin manages its own tenant and nothing beyond it", () => {
     expect(res.status).toBe(409);
   });
 
-  function createUserRequest(db: FakeD1, cookie: string, body: Record<string, unknown>) {
+  function createUserRequest(db: FakeD1, cookie: string, body: Record<string, unknown>, env: Partial<Env> = {}) {
     return app.request(
       "/auth/users",
-      { method: "POST", headers: { cookie, "Content-Type": "application/json" }, body: JSON.stringify({ password: "correct horse battery", ...body }) },
+      { method: "POST", headers: { cookie, "Content-Type": "application/json" }, body: JSON.stringify(body) },
+      TEST_ENV(db, env)
+    );
+  }
+
+  function inviteTokenFrom(inviteUrl: string): string {
+    return new URL(inviteUrl).searchParams.get("invite_token")!;
+  }
+
+  async function acceptInvite(db: FakeD1, token: string, password = "invitee chose this one") {
+    return app.request(
+      "/auth/password-reset/confirm",
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token, password }) },
       TEST_ENV(db)
     );
   }
 
-  it("creates an active user inside its own tenant who can sign in straight away", async () => {
+  function loginStatus(db: FakeD1, email: string, password: string) {
+    return app
+      .request("/auth/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, password }) }, TEST_ENV(db))
+      .then((res) => res.status);
+  }
+
+  it("invites a user into its own tenant who has no usable password until they accept", async () => {
     const db = new FakeD1();
     const { boss, acme } = await twoTenants(db);
 
     const res = await createUserRequest(db, boss.cookie, { email: "joiner@acme.example", role: "soc" });
     expect(res.status).toBe(201);
-    const { user } = await res.json();
-    expect(user).toMatchObject({ email: "joiner@acme.example", tenant_id: acme, roles: ["soc"], status: "active", approved_by: boss.body.user.id });
-    expect(user.password_hash).toBeUndefined();
+    const body = await res.json();
+    expect(body.user).toMatchObject({
+      email: "joiner@acme.example",
+      tenant_id: acme,
+      roles: ["soc"],
+      status: "active",
+      approved_by: boss.body.user.id,
+      invite_pending: true,
+    });
+    expect(body.user.password_hash).toBeUndefined();
+    // No EMAIL binding in tests, so the link comes back for the manager to pass on.
+    expect(body.invite_sent).toBe(false);
+    expect(body.invite_url).toContain("/login?invite_token=bxr_");
 
-    const login = await app.request(
-      "/auth/login",
-      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "joiner@acme.example", password: "correct horse battery" }) },
-      TEST_ENV(db)
-    );
-    expect(login.status).toBe(200);
+    // Nothing opens the account yet -- not even an empty or guessed password.
+    expect(await loginStatus(db, "joiner@acme.example", "correct horse battery")).toBe(401);
+
+    expect((await acceptInvite(db, inviteTokenFrom(body.invite_url))).status).toBe(200);
+    expect(await loginStatus(db, "joiner@acme.example", "invitee chose this one")).toBe(200);
+
+    // The link is single-use.
+    expect((await acceptInvite(db, inviteTokenFrom(body.invite_url), "a second attempt here")).status).toBe(400);
+
+    const listed = await (await app.request("/auth/users", { headers: { cookie: boss.cookie } }, TEST_ENV(db))).json();
+    expect(listed.find((u: { email: string }) => u.email === "joiner@acme.example").invite_pending).toBe(false);
+  });
+
+  it("ignores a password supplied by the manager -- only the invitee ever sets one", async () => {
+    const db = new FakeD1();
+    const { boss } = await twoTenants(db);
+    const res = await createUserRequest(db, boss.cookie, { email: "joiner@acme.example", password: "manager picked this" });
+    expect(res.status).toBe(201);
+    expect(await loginStatus(db, "joiner@acme.example", "manager picked this")).toBe(401);
+  });
+
+  it("emails the invite, and then never hands the link back to the manager", async () => {
+    const db = new FakeD1();
+    const { boss } = await twoTenants(db);
+    const sent: { to: string; text?: string }[] = [];
+    const EMAIL = { send: async (message: { to: string; text?: string }) => void sent.push(message) };
+
+    const res = await createUserRequest(db, boss.cookie, { email: "joiner@acme.example" }, { EMAIL } as Partial<Env>);
+    const body = await res.json();
+    expect(body.invite_sent).toBe(true);
+    expect(body.invite_url).toBeUndefined();
+    expect(sent).toHaveLength(1);
+    expect(sent[0].to).toBe("joiner@acme.example");
+
+    const token = sent[0].text!.match(/invite_token=([^&\s]+)/)![1];
+    expect((await acceptInvite(db, decodeURIComponent(token))).status).toBe(200);
+  });
+
+  it("re-sends an invite, voiding the old link, but only while it is still pending", async () => {
+    const db = new FakeD1();
+    const { boss, staff, platform } = await twoTenants(db);
+    const first = await (await createUserRequest(db, boss.cookie, { email: "joiner@acme.example" })).json();
+
+    const resend = await app.request(`/auth/users/${first.user.id}/invite`, { method: "POST", headers: { cookie: boss.cookie } }, TEST_ENV(db));
+    expect(resend.status).toBe(200);
+    const second = await resend.json();
+    expect((await acceptInvite(db, inviteTokenFrom(first.invite_url))).status).toBe(400);
+    expect((await acceptInvite(db, inviteTokenFrom(second.invite_url))).status).toBe(200);
+
+    // Accepted now, so a "re-invite" would just be a manager-driven password reset. Refused.
+    const again = await app.request(`/auth/users/${first.user.id}/invite`, { method: "POST", headers: { cookie: boss.cookie } }, TEST_ENV(db));
+    expect(again.status).toBe(409);
+    // Same for someone who set their own password at signup.
+    const existing = await app.request(`/auth/users/${staff.body.user.id}/invite`, { method: "POST", headers: { cookie: boss.cookie } }, TEST_ENV(db));
+    expect(existing.status).toBe(409);
+    // And another tenant's user doesn't exist as far as a tenant_admin can tell.
+    const foreign = await app.request(`/auth/users/${platform.body.user.id}/invite`, { method: "POST", headers: { cookie: boss.cookie } }, TEST_ENV(db));
+    expect(foreign.status).toBe(404);
   });
 
   it("defaults a new user to the read-only demo role", async () => {
@@ -638,13 +718,72 @@ describe("tenant_admin manages its own tenant and nothing beyond it", () => {
     const { boss } = await twoTenants(db);
     expect((await createUserRequest(db, boss.cookie, { email: "staff@acme.example" })).status).toBe(409);
     expect((await createUserRequest(db, boss.cookie, { email: "not-an-email" })).status).toBe(400);
-    expect((await createUserRequest(db, boss.cookie, { email: "short@acme.example", password: "short" })).status).toBe(400);
     expect((await createUserRequest(db, boss.cookie, { email: "x@acme.example", role: "pending" })).status).toBe(400);
 
     // An ordinary member of the workspace can't add people to it.
     expect((await createUserRequest(db, await loginCookie(db, "staff@acme.example"), { email: "friend@acme.example" })).status).toBe(403);
     // Nor can an anonymous caller, which resolves to the guest identity rather than a session.
     expect((await createUserRequest(db, "", { email: "anon@acme.example" })).status).toBe(403);
+  });
+
+  /** Two `customer`s invited into Acme alongside its tenant_admin, each signed in. */
+  async function teamWithCustomers(db: FakeD1) {
+    const team = await twoTenants(db);
+    const cookies: Record<string, string> = {};
+    for (const name of ["alice", "bob"]) {
+      const email = `${name}@acme.example`;
+      const { invite_url } = await (await createUserRequest(db, team.boss.cookie, { email, role: "customer" })).json();
+      await acceptInvite(db, inviteTokenFrom(invite_url), `${name} password here`);
+      cookies[name] = sessionCookieFrom(
+        await app.request(
+          "/auth/login",
+          { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, password: `${name} password here` }) },
+          TEST_ENV(db)
+        )
+      );
+    }
+    return { ...team, alice: cookies.alice, bob: cookies.bob };
+  }
+
+  async function mintKey(db: FakeD1, cookie: string, label: string) {
+    const res = await app.request(
+      "/auth/api-keys",
+      { method: "POST", headers: { cookie, "Content-Type": "application/json" }, body: JSON.stringify({ label }) },
+      TEST_ENV(db)
+    );
+    expect(res.status).toBe(200);
+    return res.json() as Promise<{ id: string; key: string }>;
+  }
+
+  it("lets a customer see and revoke only the API keys they minted themselves", async () => {
+    const db = new FakeD1();
+    const { alice, bob } = await teamWithCustomers(db);
+    const aliceKey = await mintKey(db, alice, "alice bot");
+    const bobKey = await mintKey(db, bob, "bob bot");
+
+    const bobSees = await (await app.request("/auth/api-keys", { headers: { cookie: bob } }, TEST_ENV(db))).json();
+    expect(bobSees.map((k: { id: string }) => k.id)).toEqual([bobKey.id]);
+
+    // Same 404 as a key that doesn't exist -- and Alice's key keeps working.
+    const steal = await app.request(`/auth/api-keys/${aliceKey.id}`, { method: "DELETE", headers: { cookie: bob } }, TEST_ENV(db));
+    expect(steal.status).toBe(404);
+    expect((await app.request("/auth/me", { headers: { "x-api-key": aliceKey.key } }, TEST_ENV(db))).status).toBe(200);
+
+    expect((await app.request(`/auth/api-keys/${bobKey.id}`, { method: "DELETE", headers: { cookie: bob } }, TEST_ENV(db))).status).toBe(200);
+  });
+
+  it("lets the tenant_admin see and revoke every key in its tenant, and none outside it", async () => {
+    const db = new FakeD1();
+    const { boss, alice, platform } = await teamWithCustomers(db);
+    const aliceKey = await mintKey(db, alice, "alice bot");
+    const platformKey = await mintKey(db, platform.cookie, "platform bot");
+
+    const bossSees = await (await app.request("/auth/api-keys", { headers: { cookie: boss.cookie } }, TEST_ENV(db))).json();
+    expect(bossSees.map((k: { id: string }) => k.id)).toEqual([aliceKey.id]);
+
+    expect((await app.request(`/auth/api-keys/${platformKey.id}`, { method: "DELETE", headers: { cookie: boss.cookie } }, TEST_ENV(db))).status).toBe(404);
+    expect((await app.request(`/auth/api-keys/${aliceKey.id}`, { method: "DELETE", headers: { cookie: boss.cookie } }, TEST_ENV(db))).status).toBe(200);
+    expect((await app.request("/auth/me", { headers: { "x-api-key": aliceKey.key } }, TEST_ENV(db))).status).toBe(401);
   });
 
   it("is refused tenant management, which stays platform-operator work", async () => {
