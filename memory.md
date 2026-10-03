@@ -80,6 +80,8 @@ Phase 6 password reset and login attempt limiting is in progress on branch `code
 - Adds reset UI in `app/login.html`.
 - Pending/disabled accounts are not resettable, preserving the Phase 5 admin-approval gate.
 
+Managers can create users directly: `POST /auth/users` (`requireUserManager`) creates an `active` account with the chosen role (default `demo`), `approved_by` set to the creating manager. A `tenant_admin` may only create inside its own tenant (a foreign `tenant_id` is a 403 before any lookup, so it can't enumerate tenants) and can never grant `admin` (`assertManageable`); a platform `admin` may target any existing tenant via `tenant_id`. The shared `/settings` Users panel has an "Add a user" form; the workspace picker and the `admin` role only render for platform admins. Note: tenants can now hold more than one user, which makes the coarse `requireKeyManager` gate on `/auth/api-keys` (any `customer` in a tenant can revoke any key in it) reachable -- per-key ownership is the fix.
+
 Remaining auth follow-ups: invite/email verification, MFA/passkeys, account recovery, production email delivery for password reset links, richer customer settings validation, secret masking/rotation UX for BYOK/provider keys, and broader live regression coverage for approved customer/admin settings changes.
 
 ## Operational situations (MVP 1 P0, 2026-09-15)

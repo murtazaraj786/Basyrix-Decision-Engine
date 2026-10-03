@@ -148,7 +148,7 @@ textarea{min-height:136px;resize:vertical}.btn{border:0;background:var(--cyan);c
 <div class="actions"><button class="btn warn" type="button" id="mfaDisableBtn">Disable MFA</button><button class="btn secondary" type="button" id="mfaDisableCancelBtn">Cancel</button></div>
 </div>
 </section>
-<section id="approvals" class="panel hidden"><h2>User management</h2><p class="muted" id="approvalScope">All new accounts stay pending until an admin activates them. Set someone's role to change what they can reach.</p><div id="approvalList" class="empty">Loading users...</div></section>
+<section id="approvals" class="panel hidden"><h2>User management</h2><p class="muted" id="approvalScope">All new accounts stay pending until an admin activates them. Set someone's role to change what they can reach.</p><div id="addUser" class="hidden" style="margin:12px 0 16px;padding-bottom:12px;border-bottom:1px solid var(--border)"><h2>Add a user</h2><p class="muted">Creates an active account straight away -- you are the approval. Share the initial password with them out of band; they can change it with a password reset.</p><label for="newUserEmail">Email</label><input id="newUserEmail" type="email" autocomplete="off"><label for="newUserPassword">Initial password (8+ characters)</label><input id="newUserPassword" type="password" autocomplete="new-password"><label for="newUserRole">Role</label><select id="newUserRole"></select><div id="newUserTenantWrap" class="hidden"><label for="newUserTenant">Workspace</label><select id="newUserTenant"></select></div><div class="actions"><button class="btn" type="button" id="createUserBtn">Create user</button></div></div><div id="approvalList" class="empty">Loading users...</div></section>
 <section id="tenants" class="panel hidden"><h2>Workspaces</h2><p class="muted">Every tenant on the platform, with how many accounts belong to it. A workspace with no users can be removed; one with users cannot.</p><div id="tenantList" class="empty">Loading workspaces...</div></section>
 <section id="customers" class="panel hidden"><h2>Customer profile</h2><p class="muted">Tenant/customer-level metadata shared by all app surfaces.</p><label for="customerJson">Customer profile JSON</label><textarea id="customerJson"></textarea><div class="actions"><button class="btn" type="button" data-save="customer_profile">Save customer profile</button></div></section>
 <section id="environments" class="panel hidden"><h2>Environments</h2><p class="muted">Store environment names, URLs, tenant IDs, and deployment labels in one place.</p><label for="environmentsJson">Environments JSON</label><textarea id="environmentsJson"></textarea><div class="actions"><button class="btn" type="button" data-save="environments">Save environments</button></div></section>
@@ -358,7 +358,8 @@ textarea{min-height:136px;resize:vertical}.btn{border:0;background:var(--cyan);c
       textarea.value = pretty(state.settings[key]);
       textarea.disabled = !state.canManageSettings;
     });
-    document.querySelectorAll("[data-save]").forEach(function(button) {
+    document.getElementById("createUserBtn").addEventListener("click", function(event) { createUser(event.currentTarget); });
+  document.querySelectorAll("[data-save]").forEach(function(button) {
       button.disabled = !state.canManageSettings;
       button.title = state.canManageSettings ? "" : "Admin or customer access required";
     });
@@ -566,6 +567,50 @@ textarea{min-height:136px;resize:vertical}.btn{border:0;background:var(--cyan);c
       list.appendChild(row);
     });
   }
+  // Only shown to managers; the platform-admin role and the workspace picker only to platform
+  // admins, since the API refuses both to a workspace admin (POST /users).
+  function renderAddUser() {
+    document.getElementById("addUser").classList.toggle("hidden", !state.canManageUsers);
+    if (!state.canManageUsers) return;
+    var roleSelect = document.getElementById("newUserRole");
+    roleSelect.textContent = "";
+    MANAGED_ROLES.forEach(function(role) {
+      if (role === "admin" && !state.isAdmin) return;
+      var option = el("option", { value: role }, role);
+      if (role === "demo") option.selected = true;
+      roleSelect.appendChild(option);
+    });
+    var tenantWrap = document.getElementById("newUserTenantWrap");
+    var tenantSelect = document.getElementById("newUserTenant");
+    var ownTenant = state.profile && state.profile.user && state.profile.user.tenant_id;
+    tenantWrap.classList.toggle("hidden", !(state.isAdmin && state.tenants.length > 0));
+    tenantSelect.textContent = "";
+    state.tenants.forEach(function(tenant) {
+      var option = el("option", { value: tenant.id }, tenant.name);
+      if (tenant.id === ownTenant) option.selected = true;
+      tenantSelect.appendChild(option);
+    });
+  }
+  async function createUser(button) {
+    hideMessage();
+    var email = document.getElementById("newUserEmail");
+    var password = document.getElementById("newUserPassword");
+    var body = { email: email.value.trim(), password: password.value, role: document.getElementById("newUserRole").value };
+    if (state.isAdmin && state.tenants.length > 0) body.tenant_id = document.getElementById("newUserTenant").value;
+    button.disabled = true;
+    try {
+      await api("/users", { method: "POST", body: JSON.stringify(body) });
+      email.value = "";
+      password.value = "";
+      show("User " + body.email + " created.");
+      await loadUsers();
+      if (state.isAdmin) await loadTenants();
+    } catch (error) {
+      show(error.message, "error");
+    } finally {
+      button.disabled = false;
+    }
+  }
   async function loadUsers() {
     try {
       state.users = await api("/users");
@@ -575,6 +620,7 @@ textarea{min-height:136px;resize:vertical}.btn{border:0;background:var(--cyan);c
       state.canManageUsers = false;
       renderApprovals(null);
     }
+    renderAddUser();
   }
   async function loadTenants() {
     if (!state.isAdmin) {
@@ -584,6 +630,7 @@ textarea{min-height:136px;resize:vertical}.btn{border:0;background:var(--cyan);c
     try {
       state.tenants = await api("/tenants");
       renderTenants(state.tenants);
+      renderAddUser();
     } catch (error) {
       state.isAdmin = false;
       renderTenants(null);
@@ -668,6 +715,7 @@ textarea{min-height:136px;resize:vertical}.btn{border:0;background:var(--cyan);c
     }
     if (action === "delete-tenant") deleteTenant(id, button);
   });
+  document.getElementById("createUserBtn").addEventListener("click", function(event) { createUser(event.currentTarget); });
   document.querySelectorAll("[data-save]").forEach(function(button) {
     button.addEventListener("click", function() { saveSettings(button.dataset.save, button); });
   });

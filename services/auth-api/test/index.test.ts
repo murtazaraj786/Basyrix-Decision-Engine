@@ -569,6 +569,84 @@ describe("tenant_admin manages its own tenant and nothing beyond it", () => {
     expect(res.status).toBe(409);
   });
 
+  function createUserRequest(db: FakeD1, cookie: string, body: Record<string, unknown>) {
+    return app.request(
+      "/auth/users",
+      { method: "POST", headers: { cookie, "Content-Type": "application/json" }, body: JSON.stringify({ password: "correct horse battery", ...body }) },
+      TEST_ENV(db)
+    );
+  }
+
+  it("creates an active user inside its own tenant who can sign in straight away", async () => {
+    const db = new FakeD1();
+    const { boss, acme } = await twoTenants(db);
+
+    const res = await createUserRequest(db, boss.cookie, { email: "joiner@acme.example", role: "soc" });
+    expect(res.status).toBe(201);
+    const { user } = await res.json();
+    expect(user).toMatchObject({ email: "joiner@acme.example", tenant_id: acme, roles: ["soc"], status: "active", approved_by: boss.body.user.id });
+    expect(user.password_hash).toBeUndefined();
+
+    const login = await app.request(
+      "/auth/login",
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "joiner@acme.example", password: "correct horse battery" }) },
+      TEST_ENV(db)
+    );
+    expect(login.status).toBe(200);
+  });
+
+  it("defaults a new user to the read-only demo role", async () => {
+    const db = new FakeD1();
+    const { boss } = await twoTenants(db);
+    const res = await createUserRequest(db, boss.cookie, { email: "joiner@acme.example" });
+    expect(res.status).toBe(201);
+    expect((await res.json()).user.roles).toEqual(["demo"]);
+  });
+
+  it("can create another tenant_admin, but never a platform admin", async () => {
+    const db = new FakeD1();
+    const { boss } = await twoTenants(db);
+    expect((await createUserRequest(db, boss.cookie, { email: "deputy@acme.example", role: "tenant_admin" })).status).toBe(201);
+
+    const res = await createUserRequest(db, boss.cookie, { email: "sneaky@acme.example", roles: ["demo", "admin"] });
+    expect(res.status).toBe(403);
+    expect(db.users.find((u) => u.email === "sneaky@acme.example")).toBeUndefined();
+  });
+
+  it("cannot create a user in another tenant, whether or not that tenant exists", async () => {
+    const db = new FakeD1();
+    const { boss, platform } = await twoTenants(db);
+    for (const tenant_id of [platform.body.tenant.id, "no-such-tenant"]) {
+      const res = await createUserRequest(db, boss.cookie, { email: `x-${tenant_id}@acme.example`, tenant_id });
+      // Same answer for real and made-up tenants, so this can't be used to enumerate them.
+      expect(res.status, tenant_id).toBe(403);
+    }
+  });
+
+  it("lets a platform admin create a user in any existing tenant", async () => {
+    const db = new FakeD1();
+    const { platform, acme } = await twoTenants(db);
+    const res = await createUserRequest(db, platform.cookie, { email: "joiner@acme.example", tenant_id: acme, role: "tenant_admin" });
+    expect(res.status).toBe(201);
+    expect((await res.json()).user).toMatchObject({ tenant_id: acme, roles: ["tenant_admin"] });
+
+    expect((await createUserRequest(db, platform.cookie, { email: "ghost@example.com", tenant_id: "no-such-tenant" })).status).toBe(404);
+  });
+
+  it("rejects duplicate emails, bad input, and non-managers", async () => {
+    const db = new FakeD1();
+    const { boss } = await twoTenants(db);
+    expect((await createUserRequest(db, boss.cookie, { email: "staff@acme.example" })).status).toBe(409);
+    expect((await createUserRequest(db, boss.cookie, { email: "not-an-email" })).status).toBe(400);
+    expect((await createUserRequest(db, boss.cookie, { email: "short@acme.example", password: "short" })).status).toBe(400);
+    expect((await createUserRequest(db, boss.cookie, { email: "x@acme.example", role: "pending" })).status).toBe(400);
+
+    // An ordinary member of the workspace can't add people to it.
+    expect((await createUserRequest(db, await loginCookie(db, "staff@acme.example"), { email: "friend@acme.example" })).status).toBe(403);
+    // Nor can an anonymous caller, which resolves to the guest identity rather than a session.
+    expect((await createUserRequest(db, "", { email: "anon@acme.example" })).status).toBe(403);
+  });
+
   it("is refused tenant management, which stays platform-operator work", async () => {
     const db = new FakeD1();
     const { boss } = await twoTenants(db);
