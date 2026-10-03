@@ -584,8 +584,8 @@ app.post("/password-reset/request", async (c) => {
   });
 
   // Delivery failure is logged but never surfaced: this route returns the same generic body whether
-  // or not the account exists, so propagating a send error would leak exactly that. On Workers Free
-  // this fails for any recipient that isn't a verified destination address -- see src/mailer.ts.
+  // or not the account exists, so propagating a send error would leak exactly that. See
+  // src/mailer.ts for when sends can fail.
   const mail = await sendPasswordResetEmail(c.env, {
     to: user.email,
     token: resetToken,

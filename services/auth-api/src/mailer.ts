@@ -7,11 +7,10 @@
  * shared anycast IPs with no controllable reverse-DNS record, so Gmail/Outlook would reject or
  * spam-folder everything. Email Service handles the MTA, DKIM signing and IP reputation.
  *
- * Plan note: sending to *verified destination addresses on this account* is free on every plan
- * including Workers Free, and doesn't count against any quota. Sending to arbitrary recipients
- * needs Workers Paid (3,000/month included). So on Free this silently works for the operator's own
- * verified address and fails for everyone else -- which is why every failure here is non-fatal (see
- * sendPasswordResetEmail).
+ * The account is on Workers Paid (since 2026-07-26), so sending to arbitrary recipients is allowed
+ * (3,000/month included). Delivery still depends on basyrix.com being onboarded to Email Sending
+ * in the dashboard (docs/cloudflare-email-setup.md, step 1); until then, and on any transient send
+ * error, sends fail -- which is why every failure here is non-fatal (see sendPasswordResetEmail).
  */
 
 /** Shape of the Cloudflare `send_email` binding. Structurally typed rather than importing Workers
@@ -99,7 +98,7 @@ export async function sendPasswordResetEmail(
     });
     return { sent: true };
   } catch (error) {
-    // Expected on Workers Free for any recipient that isn't a verified destination address.
+    // E.g. the sending domain isn't onboarded to Email Sending yet, or a transient send error.
     return { sent: false, reason: error instanceof Error ? error.message : String(error) };
   }
 }
