@@ -1613,3 +1613,16 @@ the portal shows it and offers "Mark active". A 365 user created without a licen
 `frontends/shared/frontend.js`. A backtick in a comment *inside* it terminates the literal and
 kills the whole page script while `node --check` still passes. `auth-api/test/settings-page.test.ts`
 evals the template specifically to catch this — it caught exactly that mistake during this work.
+
+### Mail admin sees rules created outside the portal (2026-10-03)
+
+`mail-admin.html` only listed `mail_mailbox` rows, so `support@basyrix.com` (made by
+`setup-email-routing.yml`) and any dashboard rule were invisible, and creating one of those
+addresses would have added a second competing rule. `CloudflareProvisioner.listUpstream()` now reads
+the zone's rules + catch-all; `reconcileUpstream()` (pure, tested) splits them into unmanaged
+"external" rules with an adopt blocker, and managed rows whose rule is gone upstream. New
+`POST /admin/mailboxes/adopt` and `/:id/release`; create returns 409 for an address already routed
+outside the portal. "Already managed" is checked across all tenants because rules are zone-wide.
+Deleting a rule that is already gone upstream is treated as success. Also hid the empty status pill
+next to "Create mailbox".
+

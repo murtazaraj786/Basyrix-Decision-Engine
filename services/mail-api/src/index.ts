@@ -33,7 +33,7 @@ import { SENSITIVITY_LABELS, findLabel, labelHeaders } from "./labels";
 import { buildMimeMessage, buildPgpMessage, buildSmimeMessage, type MimeMediaPart } from "./mime";
 import { htmlToPlainText, sanitizeComposedHtml, sanitizeInboundHtml } from "./sanitize";
 import * as store from "./store";
-import { ProvisioningError, resolveProvisioner, validateAddress } from "./provisioning";
+import { ProvisioningError, reconcileUpstream, resolveProvisioner, validateAddress, type MailboxProvisioner } from "./provisioning";
 
 /**
  * Mounted at `/mail`, matching auth-api's `/auth` convention: the frontend Worker
@@ -701,13 +701,118 @@ function provisionerState(env: Env) {
 app.get("/admin/mailboxes", async (c) => {
   const forbidden = requireAdmin(c);
   if (forbidden) return forbidden;
+  const domain = c.env.MAIL_DOMAIN ?? "basyrix.com";
   const mailboxes = await store.listMailboxes(c.env.AUTH_DB, tenantFilter(c.get("auth")));
+
+  // What exists upstream but was not made here -- rules from the setup workflow or the dashboard.
+  // A listing failure is reported beside the mailboxes rather than failing the page: the portal's
+  // own mailboxes are still accurate, and hiding them over a token problem helps nobody.
+  const provisioner = resolveProvisioner(c.env);
+  const upstream: { external: unknown[]; error: string | null; supported: boolean } = { external: [], error: null, supported: false };
+  let missing = new Set<string>();
+  if (provisioner?.listUpstream) {
+    upstream.supported = true;
+    try {
+      const routes = await provisioner.listUpstream();
+      const managed = await store.managedProviderIds(c.env.AUTH_DB, provisioner.backend);
+      const ownRows = mailboxes.filter((row) => row.backend === provisioner.backend);
+      const result = reconcileUpstream(routes, managed, ownRows, domain);
+      upstream.external = result.external;
+      missing = result.missing;
+    } catch (error) {
+      upstream.error = error instanceof Error ? error.message : "could not list upstream routing rules";
+    }
+  }
+
   return c.json({
     provisioner: provisionerState(c.env),
-    domain: c.env.MAIL_DOMAIN ?? "basyrix.com",
-    mailboxes: mailboxes.map((row) => ({ ...row, manual_steps: row.manual_steps ? JSON.parse(row.manual_steps) : [] })),
+    domain,
+    mailboxes: mailboxes.map((row) => ({
+      ...row,
+      manual_steps: row.manual_steps ? JSON.parse(row.manual_steps) : [],
+      upstream_missing: Boolean(row.provider_id && missing.has(row.provider_id)),
+    })),
+    upstream,
   });
 });
+
+/**
+ * Brings an upstream rule the portal did not create under management. Nothing changes upstream:
+ * the rule keeps delivering exactly as before, and the portal simply starts tracking it -- which
+ * means Delete here will from now on remove the rule itself. Release undoes this without touching it.
+ */
+app.post("/admin/mailboxes/adopt", async (c) => {
+  const forbidden = requireAdmin(c);
+  if (forbidden) return forbidden;
+  const auth = c.get("auth");
+  const provisioner = resolveProvisioner(c.env);
+  if (!provisioner) return c.json({ detail: provisionerState(c.env).detail }, 503);
+  if (!provisioner.getUpstream) return c.json({ detail: `${provisioner.display} cannot adopt existing mailboxes.` }, 400);
+
+  const body = await c.req.json().catch(() => ({}));
+  const providerId = String(body.provider_id ?? "").trim();
+  if (!providerId) return c.json({ detail: "provider_id is required" }, 400);
+
+  // Re-read upstream rather than trusting what the page sent: the rule may have changed or gone
+  // since the list was rendered, and the address recorded must be the one it actually matches.
+  const route = await provisioner.getUpstream(providerId);
+  if (!route) return c.json({ detail: "that routing rule no longer exists" }, 404);
+
+  const domain = c.env.MAIL_DOMAIN ?? "basyrix.com";
+  const managed = await store.managedProviderIds(c.env.AUTH_DB, provisioner.backend);
+  const own = await store.listMailboxes(c.env.AUTH_DB, auth.tenant_id);
+  const [candidate] = reconcileUpstream([route], managed, own, domain).external;
+  if (!candidate) return c.json({ detail: "that rule is already managed by the portal" }, 409);
+  if (!candidate.adoptable || !candidate.address) return c.json({ detail: candidate.adopt_blocker ?? "that rule cannot be adopted" }, 400);
+
+  const rawName = typeof body.display_name === "string" && body.display_name.trim() ? body.display_name : route.name.replace(/^Basyrix:\s*/, "");
+  const displayName = rawName.trim().slice(0, 200) || candidate.address;
+
+  const enableSteps = route.enabled
+    ? []
+    : ["Enable this rule in Cloudflare → Email → Email Routing → Routing rules, then mark the mailbox active."];
+  const mailbox = await store.createMailbox(c.env.AUTH_DB, {
+    tenant_id: auth.tenant_id,
+    address: candidate.address,
+    display_name: displayName,
+    kind: "routing",
+    backend: provisioner.backend,
+    provider_id: route.provider_id,
+    // A disabled rule receives nothing, so it is recorded as needing a manual step rather than as
+    // active -- the existing "Mark active" flow then covers enabling it.
+    status: route.enabled ? "active" : "pending_manual",
+    manual_steps: enableSteps,
+    created_by: auth.subject,
+  });
+
+  const notes = [`${candidate.address} is now managed here. Deleting it from the portal will delete the routing rule.`];
+  if (!route.reaches_portal) {
+    notes.push(`The rule delivers to ${route.destinations.join(", ") || "nothing"}, not the inbound Worker, so its mail will not appear in the portal.`);
+  }
+  return c.json({ mailbox: { ...mailbox, manual_steps: enableSteps }, notes });
+});
+
+/** Stops managing a mailbox without touching the upstream rule -- the inverse of adopt. */
+app.post("/admin/mailboxes/:id/release", async (c) => {
+  const forbidden = requireAdmin(c);
+  if (forbidden) return forbidden;
+  const tenant = tenantFilter(c.get("auth"));
+  const mailbox = await store.getMailbox(c.env.AUTH_DB, c.req.param("id"), tenant);
+  if (!mailbox) return c.json({ detail: "no such mailbox" }, 404);
+  await store.deleteMailbox(c.env.AUTH_DB, mailbox.id, tenant);
+  return c.json({ released: true, notes: [`${mailbox.address} is no longer managed here. Its routing rule was left as it is.`] });
+});
+
+/** The upstream rule already routing `address`, if any. Best effort: a listing failure returns null
+ * and creation proceeds as it did before this check existed. */
+async function upstreamRouteFor(provisioner: MailboxProvisioner, address: string) {
+  if (!provisioner.listUpstream) return null;
+  try {
+    return (await provisioner.listUpstream()).find((route) => route.address === address) ?? null;
+  } catch {
+    return null;
+  }
+}
 
 app.get("/admin/licenses", async (c) => {
   const forbidden = requireAdmin(c);
@@ -742,6 +847,16 @@ app.post("/admin/mailboxes", async (c) => {
   const existing = await store.listMailboxes(c.env.AUTH_DB, auth.tenant_id);
   if (existing.some((row) => row.address === address)) {
     return c.json({ detail: `${address} already exists in this workspace` }, 409);
+  }
+
+  // An address already routed by a rule made outside the portal would otherwise get a second,
+  // competing rule. Point the admin at adopting the existing one instead.
+  const routed = await upstreamRouteFor(provisioner, address);
+  if (routed) {
+    return c.json(
+      { detail: `${address} is already routed by a rule created outside the portal ("${routed.name || routed.provider_id}"). Adopt it from the list above instead.` },
+      409
+    );
   }
 
   const result = await provisioner.create({

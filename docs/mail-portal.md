@@ -314,6 +314,36 @@ never appears.
 One-time passwords for new 365 accounts are shown once and never stored, same contract as the
 secure-link passcodes. Accounts are created with `forceChangePasswordNextSignIn`.
 
+### Rules created outside the portal
+
+The portal's own table only knows mailboxes made through it, so on Cloudflare the page also lists
+the zone's live Email Routing rules (`GET /email/routing/rules`, plus the catch-all) and shows any
+that no portal mailbox points at under **Routing rules outside the portal** — for example
+`support@basyrix.com` from `setup-email-routing.yml`, or anything added in the dashboard. Each shows
+whether it is enabled, where it delivers (a `forward:` off-platform is highlighted), and whether its
+mail actually reaches the portal.
+
+- **Adopt** records a single-address rule as a portal mailbox. Nothing changes upstream; from then on
+  **Delete** removes the rule. The server re-reads the rule rather than trusting the page, and refuses
+  catch-alls, other domains, reserved names, an address that already has a mailbox here, and a rule
+  another tenant already manages — routing rules are zone-wide, so "already managed" is checked across
+  every tenant. A disabled rule is adopted as `pending_manual` with the step to enable it.
+- **Release** is the inverse: it forgets the mailbox and leaves the rule untouched.
+- **Create** now refuses an address already routed by an outside rule (409, "adopt it instead")
+  rather than adding a second, competing rule.
+- A portal mailbox whose rule was deleted upstream is flagged **rule missing upstream**; deleting
+  it treats Cloudflare's 404 as done.
+
+A failure to list upstream (a token problem, say) is shown as a warning beside the mailboxes rather
+than failing the page. The scoped `MAIL_CF_API_TOKEN` (Email Routing Rules / Edit) already covers
+reading rules; no new permission is needed.
+
+| Method | Route | Purpose |
+|---|---|---|
+| GET | `/admin/mailboxes` | Portal mailboxes, plus `upstream.external` and `upstream_missing` flags |
+| POST | `/admin/mailboxes/adopt` | `{provider_id, display_name?}` — adopt an outside rule |
+| POST | `/admin/mailboxes/:id/release` | Stop managing; leave the rule in place |
+
 ### Configuration
 
 Mailbox creation needs credentials plain delivery does not. Without them, reading and sending still

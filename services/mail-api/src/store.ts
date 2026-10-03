@@ -596,6 +596,20 @@ export async function getMailbox(db: D1Database, id: string, tenant: string | nu
     : db.prepare("SELECT * FROM mail_mailbox WHERE id = ?").bind(id).first<MailboxRow>();
 }
 
+/**
+ * Every provider id a mailbox points at on one backend, across all tenants. Deliberately unscoped:
+ * an upstream routing rule is zone-wide, so whether it is already managed cannot depend on which
+ * tenant is asking. Only ids leave this function, never another tenant's rows.
+ */
+export async function managedProviderIds(db: D1Database, backend: string): Promise<Set<string>> {
+  await ensureMailboxSchema(db);
+  const { results } = await db
+    .prepare("SELECT provider_id FROM mail_mailbox WHERE backend = ? AND provider_id IS NOT NULL")
+    .bind(backend)
+    .all<{ provider_id: string }>();
+  return new Set((results ?? []).map((row) => row.provider_id));
+}
+
 /** Used to confirm a `pending_manual` mailbox once the admin has run the PowerShell it was given. */
 export async function setMailboxStatus(db: D1Database, id: string, tenant: string | null, status: string): Promise<boolean> {
   await ensureMailboxSchema(db);
