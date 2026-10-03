@@ -597,6 +597,20 @@ export async function getMailbox(db: D1Database, id: string, tenant: string | nu
 }
 
 /**
+ * Address and provider id of every mailbox on one backend, across all tenants. Deliberately
+ * unscoped, for the same reason as `managedProviderIds`: a routing address is zone-wide, so a
+ * duplicate check scoped to one tenant would let a second tenant claim an address already in use.
+ */
+export async function allMailboxAddresses(db: D1Database, backend: string): Promise<{ address: string; provider_id: string | null }[]> {
+  await ensureMailboxSchema(db);
+  const { results } = await db
+    .prepare("SELECT address, provider_id FROM mail_mailbox WHERE backend = ?")
+    .bind(backend)
+    .all<{ address: string; provider_id: string | null }>();
+  return results ?? [];
+}
+
+/**
  * Every provider id a mailbox points at on one backend, across all tenants. Deliberately unscoped:
  * an upstream routing rule is zone-wide, so whether it is already managed cannot depend on which
  * tenant is asking. Only ids leave this function, never another tenant's rows.

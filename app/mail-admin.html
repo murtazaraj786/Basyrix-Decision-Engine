@@ -338,8 +338,17 @@ function renderExternal() {
     host.appendChild(bad);
     return;
   }
+  (upstream.warnings || []).forEach(function (line) {
+    var warn = el("div", "note warn");
+    warn.appendChild(el("span", null, "⚠"));
+    warn.appendChild(el("span", null, line));
+    host.appendChild(warn);
+  });
   if (!upstream.external.length) {
-    host.appendChild(el("div", "empty", "Every routing rule on the zone is managed here."));
+    // Only claim completeness when nothing was skipped.
+    host.appendChild(el("div", "empty", (upstream.warnings || []).length
+      ? "No other rules found among those that could be read."
+      : "Every routing rule on the zone is managed here."));
     return;
   }
 

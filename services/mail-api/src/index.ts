@@ -708,16 +708,22 @@ app.get("/admin/mailboxes", async (c) => {
   // A listing failure is reported beside the mailboxes rather than failing the page: the portal's
   // own mailboxes are still accurate, and hiding them over a token problem helps nobody.
   const provisioner = resolveProvisioner(c.env);
-  const upstream: { external: unknown[]; error: string | null; supported: boolean } = { external: [], error: null, supported: false };
+  const upstream: { external: unknown[]; error: string | null; warnings: string[]; supported: boolean } = {
+    external: [],
+    error: null,
+    warnings: [],
+    supported: false,
+  };
   let missing = new Set<string>();
   let live = new Map<string, UpstreamRoute>();
   if (provisioner?.listUpstream) {
     upstream.supported = true;
     try {
-      const routes = await provisioner.listUpstream();
+      const { routes, warnings } = await provisioner.listUpstream();
       const managed = await store.managedProviderIds(c.env.AUTH_DB, provisioner.backend);
-      const ownRows = mailboxes.filter((row) => row.backend === provisioner.backend);
-      const result = reconcileUpstream(routes, managed, ownRows, domain);
+      const everyMailbox = await store.allMailboxAddresses(c.env.AUTH_DB, provisioner.backend);
+      const result = reconcileUpstream(routes, managed, everyMailbox, domain);
+      upstream.warnings = warnings;
       upstream.external = result.external;
       missing = result.missing;
       live = result.live;
@@ -766,8 +772,9 @@ app.post("/admin/mailboxes/adopt", async (c) => {
 
   const domain = c.env.MAIL_DOMAIN ?? "basyrix.com";
   const managed = await store.managedProviderIds(c.env.AUTH_DB, provisioner.backend);
-  const own = await store.listMailboxes(c.env.AUTH_DB, auth.tenant_id);
-  const [candidate] = reconcileUpstream([route], managed, own, domain).external;
+  // Both checks span every tenant: the rule and the address it matches are zone-wide.
+  const everyMailbox = await store.allMailboxAddresses(c.env.AUTH_DB, provisioner.backend);
+  const [candidate] = reconcileUpstream([route], managed, everyMailbox, domain).external;
   if (!candidate) return c.json({ detail: "that rule is already managed by the portal" }, 409);
   if (!candidate.adoptable || !candidate.address) return c.json({ detail: candidate.adopt_blocker ?? "that rule cannot be adopted" }, 400);
 
@@ -814,7 +821,7 @@ app.post("/admin/mailboxes/:id/release", async (c) => {
 async function upstreamRouteFor(provisioner: MailboxProvisioner, address: string) {
   if (!provisioner.listUpstream) return null;
   try {
-    return (await provisioner.listUpstream()).find((route) => route.address === address) ?? null;
+    return (await provisioner.listUpstream()).routes.find((route) => route.address === address) ?? null;
   } catch {
     return null;
   }
@@ -848,11 +855,12 @@ app.post("/admin/mailboxes", async (c) => {
   const address = validateAddress(String(body.address ?? ""), c.env.MAIL_DOMAIN ?? "basyrix.com");
   const displayName = typeof body.display_name === "string" && body.display_name.trim() ? body.display_name.trim().slice(0, 200) : address;
 
-  // Checked before calling the backend purely to give a clean error. The unique index on
-  // (tenant_id, address) is what actually prevents a duplicate under concurrency.
-  const existing = await store.listMailboxes(c.env.AUTH_DB, auth.tenant_id);
+  // Checked across every tenant, because the address is zone-wide: a second tenant creating it
+  // would add a competing upstream rule. The unique index on (tenant_id, address) still backs
+  // the same-tenant case under concurrency.
+  const existing = await store.allMailboxAddresses(c.env.AUTH_DB, provisioner.backend);
   if (existing.some((row) => row.address === address)) {
-    return c.json({ detail: `${address} already exists in this workspace` }, 409);
+    return c.json({ detail: `${address} already has a mailbox` }, 409);
   }
 
   // An address already routed by a rule made outside the portal would otherwise get a second,
