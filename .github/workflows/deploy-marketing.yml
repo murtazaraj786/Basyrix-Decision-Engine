@@ -1,9 +1,14 @@
 name: Deploy marketing site
 
 # basyrix.com: the Next.js (vinext) site in marketing/, deployed as the
-# basyrix-marketing Worker. The apex is attached by a zone route; www is a
-# Worker custom domain that 301s to the apex (see marketing/worker/index.ts).
-# Rollback: delete the basyrix.com/* route from the basyrix-marketing Worker.
+# basyrix-marketing Worker. basyrix.com and www.basyrix.com are Worker custom
+# domains; www 301s to the apex (see marketing/worker/index.ts).
+#
+# The apex used to be two DNS-only A records pointing at the external Sites
+# host (162.159.143.30, 172.66.3.26). The release step below removes exactly
+# those so the custom domain can take the name; MX/TXT (email) are untouched.
+# Rollback: remove the basyrix.com custom domain from the Worker and re-add
+# those two A records (DNS only).
 
 on:
   workflow_dispatch: {}
@@ -53,7 +58,25 @@ jobs:
               | jq -c '{name: "'"$name"'", success, errors, records: [.result[]? | {type, content, proxied}]}'
           done
 
+      - name: Release the apex from the old Sites host
+        id: release
+        env:
+          CF_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          OLD_HOST_IPS: '["162.159.143.30","172.66.3.26"]'
+        run: |
+          api="https://api.cloudflare.com/client/v4/zones/${ZONE_ID}/dns_records"
+          ids=$(curl --fail-with-body --silent --show-error \
+              --header "Authorization: Bearer ${CF_API_TOKEN}" "${api}?name=basyrix.com&type=A" \
+            | jq -r --argjson old "$OLD_HOST_IPS" '.result[] | select(.proxied == false and (.content as $c | $old | index($c))) | .id')
+          if [ -z "$ids" ]; then echo "No old-host A records left on basyrix.com"; exit 0; fi
+          for id in $ids; do
+            curl --fail-with-body --silent --show-error --request DELETE \
+              --header "Authorization: Bearer ${CF_API_TOKEN}" "${api}/${id}" | jq -c '{success, errors, id: .result.id}'
+          done
+          echo "released=true" >> "$GITHUB_OUTPUT"
+
       - name: Deploy Worker
+        id: deploy
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -61,7 +84,19 @@ jobs:
           workingDirectory: marketing
           wranglerVersion: '4.92.0'
           # Config comes from the build (.wrangler/deploy/config.json -> dist/server/wrangler.json).
-          command: deploy --route "basyrix.com/*" --domain www.basyrix.com
+          command: deploy --domain basyrix.com --domain www.basyrix.com
+
+      - name: Restore the old apex records if the deploy failed
+        if: failure() && steps.deploy.outcome == 'failure' && steps.release.outputs.released == 'true'
+        env:
+          CF_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          for ip in 162.159.143.30 172.66.3.26; do
+            curl --silent --show-error --request POST \
+              --header "Authorization: Bearer ${CF_API_TOKEN}" --header "content-type: application/json" \
+              --data "{\"type\":\"A\",\"name\":\"basyrix.com\",\"content\":\"${ip}\",\"proxied\":false,\"ttl\":1}" \
+              "https://api.cloudflare.com/client/v4/zones/${ZONE_ID}/dns_records" | jq -c '{success, errors}'
+          done
 
       - name: Purge home page cache
         env:
@@ -76,7 +111,7 @@ jobs:
 
       - name: Verify basyrix.com is served by the Worker
         run: |
-          for i in $(seq 1 12); do
+          for i in $(seq 1 30); do
             served=$(curl --silent --head "https://basyrix.com/?v=${GITHUB_SHA}" | tr -d '\r' | awk -F': ' 'tolower($1)=="x-served-by"{print $2}')
             if [ "$served" = "basyrix-marketing" ] && curl --silent "https://basyrix.com/?v=${GITHUB_SHA}" | grep -q 'id="spyshield"'; then
               echo "basyrix.com is served by basyrix-marketing"
