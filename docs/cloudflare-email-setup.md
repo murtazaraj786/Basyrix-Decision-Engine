@@ -26,10 +26,22 @@ $0.35/1,000 after that — outbound to *any* recipient works once the sending do
 (step 1 below), not just verified addresses. Inbound (Email Routing) is free and unlimited on
 every plan regardless.
 
-## 1. Outbound: onboard the sending domain — still manual, not yet done
+## 1. Outbound: onboard the sending domain — onboarded per public DNS, live send unconfirmed
 
-**Status: not done.** Password reset (`POST /auth/password-reset/request`) will keep silently
-no-op'ing delivery (logged, not surfaced — see `mailer.ts`) until this step happens.
+**Status: DNS shows it done (checked 2026-10-03); a live send has not been confirmed.** Public DNS
+has exactly the records this step creates, and a random subdomain returns NXDOMAIN, so they are not
+a wildcard:
+
+- `cf-bounce.basyrix.com` MX → `route{1,2,3}.mx.cloudflare.net`
+- `cf-bounce.basyrix.com` TXT → `v=spf1 include:_spf.mx.cloudflare.net ~all`
+- `cf-bounce._domainkey.basyrix.com` → DKIM key (separate from Email Routing's `cf2024-1` selector)
+
+`_dmarc.cf-bounce.basyrix.com` has no record. That is fine: DMARC is inherited from the
+organisational domain, `_dmarc.basyrix.com` (`p=reject`). DNS can't show whether the dashboard
+lists the domain as verified, or whether a send succeeds. To settle that, run the outbound
+"Try it" below and check the inbox (and Workers logs for `email not delivered:`).
+
+Original steps, kept for re-onboarding or another domain:
 
 1. Cloudflare dashboard → **Compute & AI → Email Service → Email Sending**.
 2. **Onboard Domain** → select `basyrix.com`. Cloudflare adds its own MX/SPF/DKIM/DMARC records to
