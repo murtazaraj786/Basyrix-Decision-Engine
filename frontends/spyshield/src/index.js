@@ -16,6 +16,11 @@ const site = createFrontendWorker({
   apiRoutes: [
     { binding: "SPYSHIELD_API", prefixes: ["/spyshield"] },
     { binding: "AUTH_API", prefixes: ["/auth"] },
+    // The ChatGPT plugin (services/shield-mcp) and its OAuth discovery. This site is the OAuth
+    // issuer (auth-api) and the protected resource (shield-mcp) at once, so ChatGPT, the consent
+    // screen and the Shield sign-in all share one origin and one session cookie.
+    { binding: "AUTH_API", exact: ["/.well-known/oauth-authorization-server"] },
+    { binding: "SHIELD_MCP", exact: ["/mcp", "/.well-known/oauth-protected-resource", "/.well-known/oauth-protected-resource/mcp"] },
   ],
 });
 

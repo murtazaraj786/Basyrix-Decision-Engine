@@ -1,3 +1,5 @@
+import { revokeOAuthTokensForUser } from "./oauth";
+
 export class AuthStoreError extends Error {}
 
 export type UserStatus = "active" | "pending" | "disabled";
@@ -281,6 +283,8 @@ export async function deleteUserAccount(
     "DELETE FROM api_keys WHERE created_by_user_id = ?",
     "DELETE FROM password_reset_tokens WHERE user_id = ?",
     "DELETE FROM mfa_recovery_codes WHERE user_id = ?",
+    "DELETE FROM oauth_tokens WHERE user_id = ?",
+    "DELETE FROM oauth_codes WHERE user_id = ?",
     "DELETE FROM users WHERE id = ?",
   ]) {
     await db.prepare(stmt).bind(userId).run();
@@ -540,6 +544,9 @@ export async function resetPasswordWithToken(
     db.prepare("UPDATE users SET password_hash = ? WHERE id = ?").bind(password_hash, user.id),
     db.prepare("UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL").bind(now, user.id),
   ]);
+  // A password reset is often a response to compromise, so third-party grants (e.g. the ChatGPT
+  // plugin) go with the sessions. The user re-approves them once they're back in.
+  await revokeOAuthTokensForUser(db, user.id);
   return { ...user, password_hash };
 }
 

@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Basyrix Shield scanner</title>
+<style>
+:root{--bg:#FFFFFF;--surface:#F6F8FA;--border:#D9DEE5;--text:#0F172A;--muted:#5B6576;--accent:#0089A8;--accent-text:#FFFFFF;--red:#C62828;--amber:#B45309;--green:#047857;color-scheme:light}
+:root[data-theme="dark"]{--bg:#0F1117;--surface:#161B26;--border:#273449;--text:#E2E8F0;--muted:#94A3B8;--accent:#00D9FF;--accent-text:#000000;--red:#F87171;--amber:#FBBF24;--green:#34D399;color-scheme:dark}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#0F1117;--surface:#161B26;--border:#273449;--text:#E2E8F0;--muted:#94A3B8;--accent:#00D9FF;--accent-text:#000000;--red:#F87171;--amber:#FBBF24;--green:#34D399;color-scheme:dark}}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;padding:16px}
+.brand{font-size:11px;font-weight:800;letter-spacing:.08em;color:var(--accent);margin-bottom:4px}
+h1{font-size:16px;margin-bottom:6px}
+p{color:var(--muted);margin-bottom:10px}
+.tabs{display:flex;gap:6px;margin:10px 0}
+.tabs button{flex:1;padding:8px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text);font:600 13px inherit;cursor:pointer}
+.tabs button[aria-pressed="true"]{border-color:var(--accent);color:var(--accent)}
+ol{margin:0 0 12px 20px;color:var(--text)}li{margin-bottom:4px}
+.pick{display:block;border:1.5px dashed var(--border);border-radius:10px;padding:18px;text-align:center;cursor:pointer;background:var(--surface)}
+.pick:hover,.pick:focus-within{border-color:var(--accent)}
+.pick input{position:absolute;opacity:0;width:1px;height:1px}
+.pick strong{display:block;margin-bottom:2px}
+.bar{height:6px;border-radius:3px;background:var(--surface);border:1px solid var(--border);overflow:hidden;margin:12px 0 4px;display:none}
+.bar.on{display:block}.bar div{height:100%;width:0;background:var(--accent);transition:width .2s}
+.status{font-size:12.5px;color:var(--muted);min-height:18px}
+.verdict{border-radius:10px;padding:12px;margin:12px 0;border:1px solid var(--border);background:var(--surface)}
+.verdict h2{font-size:15px;margin-bottom:4px}
+.v-compromised h2{color:var(--red)}.v-suspicious h2{color:var(--amber)}.v-at_risk h2{color:var(--amber)}.v-clean h2{color:var(--green)}
+.finding{border-top:1px solid var(--border);padding:8px 0}
+.finding:first-child{border-top:0}
+.sev{display:inline-block;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;margin-right:6px}
+.sev-critical,.sev-high{color:var(--red)}.sev-medium{color:var(--amber)}.sev-low,.sev-info{color:var(--muted)}
+.finding ul{margin:4px 0 0 18px;color:var(--muted);font-size:13px}
+.btn{display:inline-block;margin-top:8px;padding:9px 14px;border-radius:8px;border:0;background:var(--accent);color:var(--accent-text);font:700 13px inherit;cursor:pointer}
+.btn.secondary{background:var(--surface);color:var(--text);border:1px solid var(--border)}
+.note{font-size:12px;color:var(--muted);margin-top:12px}
+.err{color:var(--red)}
+.hidden{display:none}
+</style>
+</head>
+<body>
+<div class="brand">BASYRIX SHIELD</div>
+<h1>Scan a diagnostic file</h1>
+<p>Your phone already keeps the records spyware leaves behind. Make a diagnostic file, then pick it below. It's read <strong>here, on this device</strong>; only the indicators found in it (process names, app ids, domains) are sent to be checked.</p>
+
+<div class="tabs" role="group" aria-label="Phone type">
+  <button type="button" data-platform="ios" aria-pressed="true">iPhone</button>
+  <button type="button" data-platform="android" aria-pressed="false">Android</button>
+</div>
+<ol id="howto"></ol>
+
+<label class="pick" id="pick">
+  <input type="file" id="file" accept=".gz,.tgz,.tar.gz,.zip,application/gzip,application/zip">
+  <strong id="pickTitle">Choose your sysdiagnose (.tar.gz)</strong>
+  <span class="status">It never leaves this device.</span>
+</label>
+<div class="bar" id="bar"><div></div></div>
+<div class="status" id="status" role="status" aria-live="polite"></div>
+<div id="result"></div>
+<p class="note">Can't pick a file here? Use the same scanner at spyshield.basyrix.com -- the result lands in the same account.</p>
+
+<script type="module">
+/*__SHIELD_PARSERS__*/
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+
+// ---------- MCP Apps bridge (JSON-RPC over postMessage to the host) ----------
+let nextId = 1;
+const pending = new Map();
+function request(method, params) {
+  const id = nextId++;
+  window.parent.postMessage({ jsonrpc: "2.0", id, method, params }, "*");
+  return new Promise((resolve, reject) => pending.set(id, { resolve, reject }));
+}
+function notify(method, params) {
+  window.parent.postMessage({ jsonrpc: "2.0", method, params }, "*");
+}
+window.addEventListener("message", (event) => {
+  // Only the host frame speaks to us.
+  if (event.source !== window.parent) return;
+  const msg = event.data;
+  if (!msg || msg.jsonrpc !== "2.0") return;
+  if (msg.id !== undefined && pending.has(msg.id) && !msg.method) {
+    const { resolve, reject } = pending.get(msg.id);
+    pending.delete(msg.id);
+    msg.error ? reject(new Error(msg.error.message || "request failed")) : resolve(msg.result);
+    return;
+  }
+  if (msg.method === "ui/notifications/tool-input") applyPlatform(msg.params?.arguments?.platform);
+  if (msg.method === "ui/notifications/tool-result") applyPlatform(msg.params?.structuredContent?.platform);
+  if (msg.method === "ui/notifications/host-context-changed") applyTheme(msg.params?.theme);
+});
+
+function applyTheme(theme) {
+  if (theme === "light" || theme === "dark") document.documentElement.dataset.theme = theme;
+}
+
+async function connect() {
+  try {
+    const init = await request("ui/initialize", {
+      appInfo: { name: "basyrix-shield-scanner", version: "1.0.0" },
+      appCapabilities: {},
+      protocolVersion: "2026-01-26",
+    });
+    applyTheme(init?.hostContext?.theme);
+    notify("ui/notifications/initialized", {});
+  } catch {
+    // Standalone (opened outside a host): the picker still works for reading, but submitting needs
+    // the host, which the status line will say if it's tried.
+  }
+  new ResizeObserver(() => notify("ui/notifications/size-changed", { height: Math.ceil(document.documentElement.scrollHeight) })).observe(document.body);
+}
+
+// ---------- instructions ----------
+const HOWTO = {
+  ios: [
+    "Press and hold <strong>both volume buttons and the side button</strong> for about a second, until the phone vibrates.",
+    "Wait about 10 minutes.",
+    "Open <strong>Settings &gt; Privacy &amp; Security &gt; Analytics &amp; Improvements &gt; Analytics Data</strong>, find <strong>sysdiagnose_...</strong>, and share it to Files.",
+    "Pick it below.",
+  ],
+  android: [
+    "Turn on Developer options: <strong>Settings &gt; About phone</strong>, tap <strong>Build number</strong> seven times.",
+    "<strong>Settings &gt; System &gt; Developer options &gt; Take bug report &gt; Full report.</strong>",
+    "When the notification says it's ready, share the .zip to Files.",
+    "Pick it below. (You can turn Developer options off again afterwards.)",
+  ],
+};
+let platform = "ios";
+function applyPlatform(p) {
+  if (p !== "ios" && p !== "android") return;
+  platform = p;
+  for (const b of document.querySelectorAll("[data-platform]")) b.setAttribute("aria-pressed", String(b.dataset.platform === p));
+  $("howto").innerHTML = HOWTO[p].map((s) => `<li>${s}</li>`).join("");
+  $("pickTitle").textContent = p === "ios" ? "Choose your sysdiagnose (.tar.gz)" : "Choose your bug report (.zip)";
+}
+for (const b of document.querySelectorAll("[data-platform]")) b.addEventListener("click", () => applyPlatform(b.dataset.platform));
+applyPlatform("ios");
+
+// ---------- scanning ----------
+function progress(fraction, label) {
+  $("bar").classList.add("on");
+  $("bar").firstElementChild.style.width = `${Math.max(2, Math.min(100, Math.round(fraction * 100)))}%`;
+  $("status").textContent = label;
+}
+
+$("file").addEventListener("change", async () => {
+  const file = $("file").files?.[0];
+  $("file").value = "";
+  if (!file) return;
+  $("result").innerHTML = "";
+  $("status").classList.remove("err");
+  const kind = detectKind(file);
+  if (!kind) {
+    $("status").textContent = "That doesn't look like a sysdiagnose (.tar.gz) or bug report (.zip).";
+    $("status").classList.add("err");
+    return;
+  }
+  try {
+    progress(0.02, "Reading the file on this device...");
+    const extracted =
+      kind === "sysdiagnose"
+        ? await extractSysdiagnose(file, (bytes) => progress(Math.min(0.9, bytes / Math.max(file.size * 4, 1)), "Reading the file on this device..."))
+        : await extractBugreport(file, (read, total) => progress(Math.min(0.9, read / Math.max(total || 1, 1)), "Reading the file on this device..."));
+    progress(0.95, "Checking the extracted indicators...");
+    const { platform: p, source, device, artifacts } = extracted;
+    const result = await request("tools/call", { name: "submit_device_scan", arguments: { platform: p, source, device, artifacts } });
+    if (result?.isError) throw new Error(result?.content?.[0]?.text || "The scan couldn't be checked.");
+    progress(1, "Done.");
+    render(result.structuredContent, result.content?.[0]?.text ?? "");
+  } catch (e) {
+    $("status").textContent = e?.message || "Something went wrong reading that file.";
+    $("status").classList.add("err");
+    $("bar").classList.remove("on");
+  }
+});
+
+const TITLES = {
+  compromised: "Spyware indicators found",
+  suspicious: "Something needs a closer look",
+  at_risk: "No spyware found, but the phone is exposed",
+  clean: "No known spyware indicators found",
+};
+
+function render(scan, modelText) {
+  if (!scan) return;
+  const findings = (scan.findings || [])
+    .map((f) =>
+      f.locked
+        ? `<div class="finding"><span class="sev sev-${esc(f.severity)}">${esc(f.severity)}</span>${esc(f.title)} <em>(details in Pro)</em></div>`
+        : `<div class="finding"><span class="sev sev-${esc(f.severity)}">${esc(f.severity)}</span><strong>${esc(f.title)}</strong>${f.family ? ` -- ${esc(f.family)}` : ""}${f.detail ? `<div>${esc(f.detail)}</div>` : ""}${(f.remediation || []).length ? `<ul>${f.remediation.slice(0, 4).map((r) => `<li>${esc(r)}</li>`).join("")}</ul>` : ""}</div>`
+    )
+    .join("");
+  const locked = scan.locked_count ? `<p class="note">${scan.locked_count} finding(s) need Basyrix Shield Pro for details. The verdict above already counts them.</p>` : "";
+  $("result").innerHTML = `<div class="verdict v-${esc(scan.verdict)}"><h2>${esc(TITLES[scan.verdict] || scan.verdict)}</h2><p>${esc(scan.summary)}</p>${findings}</div>${locked}<button class="btn" type="button" id="ask">Ask ChatGPT what to do next</button>`;
+  // Let the assistant see the result it's about to be asked about.
+  request("ui/update-model-context", { content: [{ type: "text", text: `Basyrix Shield diagnostic-file scan result:\n${modelText}` }], structuredContent: scan }).catch(() => {});
+  $("ask").addEventListener("click", () => {
+    request("ui/message", { role: "user", content: [{ type: "text", text: "I've finished the Basyrix Shield file scan. What does the result mean, and what should I do next?" }] }).catch(() => {});
+  });
+}
+
+connect();
+</script>
+</body>
+</html>

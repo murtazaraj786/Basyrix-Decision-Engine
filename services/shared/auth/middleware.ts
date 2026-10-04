@@ -14,6 +14,7 @@
  */
 import { verifySession, hashApiKey } from "./crypto";
 import { getSession, getApiKeyByHash, getUserById, touchApiKey } from "./store";
+import { getOAuthTokenByAccessHash, grantsForScope } from "./oauth";
 import { grantsForRoles, intersectGrants, type Grant } from "./permissions";
 
 export interface AuthContext {
@@ -21,11 +22,15 @@ export interface AuthContext {
   roles: string[];
   subject: string;
   correlation_id: string;
-  kind: "session" | "api_key" | "guest";
-  /** Set only for a scoped API key, and already clamped to the owner's current roles. When
-   * present it narrows `roles` further -- see requireSurfaceAccess in permissions.ts. Absent for
-   * sessions and guests, which are bounded by their roles alone. */
+  kind: "session" | "api_key" | "oauth" | "guest";
+  /** Set for a scoped API key or an OAuth token, and already clamped to the owner's current roles.
+   * When present it narrows `roles` further -- see requireSurfaceAccess in permissions.ts. Absent
+   * for sessions and guests, which are bounded by their roles alone. */
   grants?: Grant[];
+  /** OAuth tokens only: the resource (audience) the token was issued for, and the client it was
+   * issued to. A resource server must check `audience` is itself before trusting the token. */
+  audience?: string;
+  client_id?: string;
 }
 
 export interface AuthEnv {
@@ -102,6 +107,32 @@ export async function authenticate<E extends AuthEnv = AuthEnv>(c: MinimalContex
   }
 
   const apiKey = bearerOrApiKey(c);
+
+  // OAuth access tokens (services/shared/auth/oauth.ts) share the Bearer header with API keys and
+  // are told apart by prefix. Bounded three ways: the token's own expiry and revocation, the user's
+  // *current* status and roles (re-read every request, like sessions), and the token's scope --
+  // a Shield plugin token reaches the spyshield surface and nothing else.
+  if (apiKey?.startsWith("bxo_")) {
+    const token = await getOAuthTokenByAccessHash(c.env.AUTH_DB, await hashApiKey(apiKey));
+    if (!token || token.revoked_at || Date.parse(token.access_expires_at) <= Date.now()) {
+      return c.json({ detail: "access token invalid or expired" }, 401);
+    }
+    const user = await getUserById(c.env.AUTH_DB, token.user_id);
+    if (!user || user.status !== "active") return c.json({ detail: "access token invalid or expired" }, 401);
+    const grants = intersectGrants(grantsForScope(token.scope), grantsForRoles(user.roles));
+    if (grants.length === 0) return c.json({ detail: "access token invalid or expired" }, 401);
+    return {
+      tenant_id: user.tenant_id,
+      roles: user.roles,
+      grants,
+      subject: user.id,
+      correlation_id,
+      kind: "oauth",
+      audience: token.resource,
+      client_id: token.client_id,
+    };
+  }
+
   if (apiKey) {
     const hash = await hashApiKey(apiKey);
     const record = await getApiKeyByHash(c.env.AUTH_DB, hash);

@@ -144,13 +144,54 @@ class FakeStatement {
       return { success: true, meta: { changes: tenant ? 1 : 0 } };
     }
 
+    // OAuth (services/shared/auth/oauth.ts).
+    if (/^INSERT INTO oauth_clients/i.test(sql)) {
+      const [client_id, client_name, redirect_uris, created_at] = this.binds as string[];
+      this.db.oauthClients.push({ client_id, client_name, redirect_uris, created_at });
+      return { success: true };
+    }
+    if (/^INSERT INTO oauth_codes/i.test(sql)) {
+      const [code_hash, client_id, user_id, redirect_uri, code_challenge, scope, resource, expires_at] = this.binds as string[];
+      this.db.oauthCodes.push({ code_hash, client_id, user_id, redirect_uri, code_challenge, scope, resource, expires_at, used_at: null });
+      return { success: true };
+    }
+    if (/^UPDATE oauth_codes SET used_at = \? WHERE code_hash = \? AND used_at IS NULL AND expires_at > \?/i.test(sql)) {
+      const [used_at, code_hash, now] = this.binds as string[];
+      const row = this.db.oauthCodes.find((r) => r.code_hash === code_hash && !r.used_at && r.expires_at > now);
+      if (row) row.used_at = used_at;
+      return { success: true, meta: { changes: row ? 1 : 0 } };
+    }
+    if (/^INSERT INTO oauth_tokens/i.test(sql)) {
+      const [id, access_hash, refresh_hash, client_id, user_id, scope, resource, access_expires_at, refresh_expires_at, family_id, created_at] = this.binds as string[];
+      this.db.oauthTokens.push({ id, access_hash, refresh_hash, client_id, user_id, scope, resource, access_expires_at, refresh_expires_at, family_id, created_at, revoked_at: null });
+      return { success: true };
+    }
+    {
+      const revoke = sql.match(/^UPDATE oauth_tokens SET revoked_at = \? WHERE (id|family_id|user_id) = \? AND revoked_at IS NULL$/i);
+      if (revoke) {
+        const [revoked_at, value] = this.binds as string[];
+        const key = revoke[1] as "id" | "family_id" | "user_id";
+        const rows = this.db.oauthTokens.filter((r) => r[key] === value && !r.revoked_at);
+        for (const row of rows) row.revoked_at = revoked_at;
+        return { success: true, meta: { changes: rows.length } };
+      }
+    }
+
     // deleteUserAccount(): one statement per table, all keyed by the user id.
     {
-      const del = sql.match(/^DELETE FROM (sessions|api_keys|password_reset_tokens|mfa_recovery_codes|users) WHERE (user_id|created_by_user_id|id) = \?$/i);
+      const del = sql.match(/^DELETE FROM (sessions|api_keys|password_reset_tokens|mfa_recovery_codes|oauth_tokens|oauth_codes|users) WHERE (user_id|created_by_user_id|id) = \?$/i);
       if (del) {
         const [userId] = this.binds as [string];
         const key = del[2] as "user_id" | "created_by_user_id" | "id";
-        const table = { sessions: "sessions", api_keys: "apiKeys", password_reset_tokens: "passwordResetTokens", mfa_recovery_codes: "mfaRecoveryCodes", users: "users" }[del[1].toLowerCase()] as "sessions" | "apiKeys" | "passwordResetTokens" | "mfaRecoveryCodes" | "users";
+        const table = {
+          sessions: "sessions",
+          api_keys: "apiKeys",
+          password_reset_tokens: "passwordResetTokens",
+          mfa_recovery_codes: "mfaRecoveryCodes",
+          oauth_tokens: "oauthTokens",
+          oauth_codes: "oauthCodes",
+          users: "users",
+        }[del[1].toLowerCase()] as "sessions" | "apiKeys" | "passwordResetTokens" | "mfaRecoveryCodes" | "oauthTokens" | "oauthCodes" | "users";
         const rows = this.db[table] as unknown as Record<string, unknown>[];
         const kept = rows.filter((r) => r[key] !== userId);
         (this.db as unknown as Record<string, unknown>)[table] = kept;
@@ -446,6 +487,19 @@ class FakeStatement {
 
   async first<T = Record<string, unknown>>(): Promise<T | null> {
     const sql = this.sql.trim();
+    if (/^SELECT \* FROM oauth_clients WHERE client_id = \?/i.test(sql)) {
+      return (this.db.oauthClients.find((r) => r.client_id === this.binds[0]) as unknown as T) ?? null;
+    }
+    if (/^SELECT \* FROM oauth_codes WHERE code_hash = \?/i.test(sql)) {
+      return (this.db.oauthCodes.find((r) => r.code_hash === this.binds[0]) as unknown as T) ?? null;
+    }
+    {
+      const byHash = sql.match(/^SELECT \* FROM oauth_tokens WHERE (access_hash|refresh_hash) = \?/i);
+      if (byHash) {
+        const key = byHash[1] as "access_hash" | "refresh_hash";
+        return (this.db.oauthTokens.find((r) => r[key] === this.binds[0]) as unknown as T) ?? null;
+      }
+    }
 
     if (/^SELECT COUNT\(\*\) AS count FROM users/i.test(sql)) {
       return { count: this.db.users.length } as unknown as T;
@@ -641,6 +695,32 @@ export class FakeD1 {
   inboundEmailAttachments: InboundEmailAttachmentRow[] = [];
   mfaRecoveryCodes: MfaRecoveryCodeRow[] = [];
   settingsAudit: SettingsAuditRow[] = [];
+  oauthClients: { client_id: string; client_name: string; redirect_uris: string; created_at: string }[] = [];
+  oauthCodes: {
+    code_hash: string;
+    client_id: string;
+    user_id: string;
+    redirect_uri: string;
+    code_challenge: string;
+    scope: string;
+    resource: string;
+    expires_at: string;
+    used_at: string | null;
+  }[] = [];
+  oauthTokens: {
+    id: string;
+    access_hash: string;
+    refresh_hash: string;
+    client_id: string;
+    user_id: string;
+    scope: string;
+    resource: string;
+    access_expires_at: string;
+    refresh_expires_at: string;
+    family_id: string;
+    created_at: string;
+    revoked_at: string | null;
+  }[] = [];
 
   prepare(sql: string): FakeStatement {
     return new FakeStatement(this, sql);

@@ -16,6 +16,7 @@ no shared runtime or shared audit database between them:
 | `council-api/` | Basyrix Council (multi-model deliberation + shared workspace, added 2026-07-22) | `basyrix-council` | `governance.council.auto_publish_v1` policy — see `llmcouncil.md` at repo root |
 | `automations-api/` | Saved-workflow persistence for `app/automation.html` (added 2026-07-22) | `basyrix-automations` | no seeded content — a pure CRUD store, see its own README |
 | `threatops-api/` | ThreatOps (dark-web/breach threat intel → gated response, added 2026-07-24) | `basyrix-threatops` | 4 policies / 4 workflows, plus a customer asset inventory + findings/risk-scoring store not present on the other engines — see its own README and `spec/03-threatops-engine.md` |
+| `shield-mcp/` | The Basyrix Shield plugin for ChatGPT: an MCP server (guided device hunt, link checks, on-device diagnostic-file scanner widget, scan history) that calls spyshield-api as the signed-in user (added 2026-10-04) | `spyshield` (OAuth) | spyshield-api via service binding; see its README |
 | `spyshield-api/` | Basyrix Shield: public mobile-spyware scanner (Pegasus, Predator & 17 more families + unknown-implant heuristics), consumer free/pro plans, fleet enrollment into SecOps (added 2026-10-02) | `spyshield` | 19 published STIX feeds (11,480 indicators) bundled as a snapshot and refreshed daily — see its own README |
 
 Database names dropped the `-audit` suffix on 2026-07-22 (all were still

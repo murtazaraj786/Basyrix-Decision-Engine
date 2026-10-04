@@ -15,6 +15,7 @@ on:
       - 'soc-response-atlas/**'
       - 'frontends/**'
       - 'mobile/**'
+      - 'plugins/**'
       - '.github/workflows/ci.yml'
       - '.github/workflows/deploy-frontends.yml'
   pull_request:
@@ -27,6 +28,7 @@ on:
       - 'soc-response-atlas/**'
       - 'frontends/**'
       - 'mobile/**'
+      - 'plugins/**'
       - '.github/workflows/ci.yml'
       - '.github/workflows/deploy-frontends.yml'
 
@@ -56,6 +58,7 @@ jobs:
           - automations-api
           - threatops-api
           - spyshield-api
+          - shield-mcp
     defaults:
       run:
         working-directory: services/${{ matrix.service }}

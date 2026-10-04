@@ -1,0 +1,9 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "basyrix-shield",
+  "version": "1.0.0",
+  "description": "Check your phone for mercenary spyware and stalkerware. Basyrix Shield walks you through what to look for on your iPhone or Android phone, checks what you find against known spyware indicators, scans a diagnostic file without it leaving your device, and checks suspicious messages and links.",
+  "author": { "name": "Basyrix", "url": "https://basyrix.com" },
+  "homepage": "https://spyshield.basyrix.com",
+  "keywords": ["spyware", "stalkerware", "pegasus", "mobile security", "privacy", "iphone", "android"]
+}

@@ -20,6 +20,11 @@ service = "spyshield-api"
 binding = "AUTH_API"
 service = "auth-api"
 
+# The Basyrix Shield ChatGPT plugin's MCP server (services/shield-mcp), served at /mcp.
+[[services]]
+binding = "SHIELD_MCP"
+service = "shield-mcp"
+
 # Signed Android release builds (see .github/workflows/release-android.yml).
 [[r2_buckets]]
 binding = "DOWNLOADS"

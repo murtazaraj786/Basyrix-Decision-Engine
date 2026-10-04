@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { app } from "../src/index";
-import { createApiKey, hashApiKey } from "../../shared/auth";
+import { createApiKey, createUser, hashApiKey } from "../../shared/auth";
 import { resetIndexCache } from "../src/iocs";
 import { retrohunt } from "../src/ops";
 import { signWebhook } from "../src/outbound";
@@ -284,5 +284,76 @@ describe("CORS for the basyrix.com home page", () => {
     expect(res.headers.get("access-control-allow-origin")).toBeNull();
     const priv = await app.request("/spyshield/me", { headers: { origin: "https://basyrix.com", "x-api-key": "free-key" } }, env);
     expect(priv.headers.get("access-control-allow-origin")).toBeNull();
+  });
+});
+
+describe("OAuth tokens from the ChatGPT plugin", () => {
+  const MCP = "https://spyshield.basyrix.com/mcp";
+
+  /** A real user plus an OAuth access token row for them, as auth-api would mint. */
+  async function oauthToken(roles: string[], audience = MCP) {
+    const auth = env.AUTH_DB as unknown as FakeAuthD1;
+    const user = await createUser(env.AUTH_DB, { tenant_id: `t-${roles[0]}`, email: `${roles[0]}-${Math.random()}@example.com`, password_hash: "x", roles });
+    const token = `bxo_${crypto.randomUUID()}`;
+    auth.oauthTokens.push({
+      id: crypto.randomUUID(),
+      access_hash: await hashApiKey(token),
+      refresh_hash: crypto.randomUUID(),
+      client_id: "bxc_chatgpt",
+      user_id: user.id,
+      scope: "spyshield",
+      resource: audience,
+      access_expires_at: new Date(Date.now() + 3600_000).toISOString(),
+      refresh_expires_at: new Date(Date.now() + 86400_000).toISOString(),
+      family_id: "fam",
+      created_at: new Date().toISOString(),
+      revoked_at: null,
+    });
+    return token;
+  }
+  const bearer = (token: string, path: string, init: RequestInit = {}) =>
+    app.request(path, { ...init, headers: { "content-type": "application/json", authorization: `Bearer ${token}` } }, env);
+
+  it("can run a scan and read history with the user's own plan", async () => {
+    const token = await oauthToken(["spyshield_pro"]);
+    expect((await (await bearer(token, "/spyshield/me")).json()).plan).toBe("pro");
+    const scan = await (await bearer(token, "/spyshield/scans", { method: "POST", body: JSON.stringify(PREDATOR_SCAN) })).json();
+    expect(scan.verdict).toBe("compromised");
+    expect(scan.findings[0].family).toBe("Predator");
+    expect((await bearer(token, "/spyshield/scans")).status).toBe(200);
+    expect((await bearer(token, `/spyshield/scans/${scan.id}`)).status).toBe(200);
+  });
+
+  it("keeps a free user's plan gating", async () => {
+    const token = await oauthToken(["spyshield"]);
+    const scan = await (await bearer(token, "/spyshield/scans", { method: "POST", body: JSON.stringify(PREDATOR_SCAN) })).json();
+    expect(scan.verdict).toBe("compromised");
+    expect(scan.findings[0].locked).toBe(true);
+  });
+
+  it("can't reach fleet, God's Eye or admin routes, even for an admin or business account", async () => {
+    for (const roles of [["customer"], ["admin"]]) {
+      const token = await oauthToken(roles);
+      for (const [method, path] of [
+        ["GET", "/spyshield/enrollments"],
+        ["POST", "/spyshield/enrollments"],
+        ["GET", "/spyshield/godseye"],
+        ["GET", "/spyshield/feeds"],
+        ["POST", "/spyshield/feeds/refresh"],
+        ["DELETE", "/spyshield/scans/x"],
+        ["POST", "/spyshield/account/delete"],
+      ]) {
+        const res = await bearer(token, path, { method, ...(method === "POST" ? { body: "{}" } : {}) });
+        expect(res.status, `${roles[0]} ${method} ${path}`).toBe(403);
+      }
+    }
+  });
+
+  it("refuses a token minted for some other resource", async () => {
+    const token = await oauthToken(["spyshield_pro"], "https://elsewhere.example/mcp");
+    expect((await bearer(token, "/spyshield/me")).status).toBe(401);
+    // ...and doesn't let it buy Pro detail on the public link check either.
+    const body = await (await bearer(token, "/spyshield/public/check-link", { method: "POST", body: JSON.stringify({ url: "https://02s.co/x" }) })).json();
+    expect(body.findings[0].locked).toBe(true);
   });
 });

@@ -1,0 +1,21 @@
+{
+  "name": "basyrix-shield-mcp",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "npm run build:widget && wrangler deploy",
+    "build:widget": "node scripts/build-widget.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "node scripts/build-widget.mjs --check && vitest run",
+    "test:watch": "vitest"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20250101.0",
+    "hono": "^4.13.12",
+    "typescript": "^5.9.0",
+    "vitest": "^4.1.0",
+    "wrangler": "^4.114.0"
+  }
+}

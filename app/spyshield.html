@@ -378,6 +378,7 @@ $("authGo").addEventListener("click", async () => {
     resetPasswordField();
     await refreshMe();
     if (!state.me) { location.hash = "home"; alert("Signed in, but this account doesn't include Basyrix Shield."); return; }
+    if (OAUTH_NEXT) { location.href = OAUTH_NEXT; return; }
     const p = state.pending; state.pending = null;
     if (p) submitScan(p.submission, p.statusEl);
   } catch (e) { show($("authMsg"), e.message, "err"); }
@@ -535,7 +536,23 @@ fetch("/downloads/spyshield-release.json").then((r) => (r.ok ? r.json() : null))
 
 // ---------- boot ----------
 api("/spyshield/public/status").then((s) => { $("tIoc").textContent = s.indicators.toLocaleString(); $("tFeeds").textContent = s.feeds.length; }).catch(() => {});
-refreshMe().then(route);
+// Connecting an app (the Basyrix Shield ChatGPT plugin): auth-api's consent screen sends a signed-out
+// user here with ?oauth_next=<the authorize request>. Sign in or create the free account, then go
+// straight back to it. Only an /auth/oauth/authorize path on this site is ever followed, so this
+// can't be turned into an open redirect.
+const OAUTH_NEXT = (() => {
+  const next = new URLSearchParams(location.search).get("oauth_next");
+  return next && next.startsWith("/auth/oauth/authorize?") && !next.includes("//") ? next : null;
+})();
+
+refreshMe().then(() => {
+  if (OAUTH_NEXT) {
+    if (state.me) { location.href = OAUTH_NEXT; return; }
+    openAuth("signup");
+    $("authSub").textContent = "Sign in, or create a free account, to connect Basyrix Shield to ChatGPT.";
+  }
+  route();
+});
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/spyshield-sw.js").catch(() => {});
 </script>
 </body>

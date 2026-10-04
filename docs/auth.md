@@ -17,13 +17,14 @@ Do not reason about backend permissions as "defence in depth behind the frontend
 proxy wouldn't help regardless: `frontends/shared/frontend.js` matches `apiRoutes` and returns
 `service.fetch(request)` *before* `requirePageAccess` runs.)
 
-## Three ways to authenticate
+## Four ways to authenticate
 
 | Path | Who | Mechanism |
 |---|---|---|
 | Password login | Anyone with an account | `POST /auth/login` → PBKDF2 verify → session JWT in an `HttpOnly; Secure; SameSite=Lax` cookie on `.basyrix.com`. TOTP MFA if enabled (below). |
 | Cloudflare Access | The platform admin | `GET /auth/access-login` behind an Access app with a One-Time-PIN policy (see `cloudflare-access-setup.md`). Issues the *same* session cookie, so nothing downstream cares which path was used. No password is ever set for these accounts. |
 | API key | Service-to-service | `X-Api-Key` or `Authorization: Bearer`. Hashed at rest; only the plaintext prefix `bxk_` is ever shown, once, at creation. |
+| OAuth access token | Third-party apps acting for a user (the Basyrix Shield ChatGPT plugin) | `Authorization: Bearer bxo_…`, issued by auth-api's OAuth server. Scope-limited, audience-bound, revocable — see "OAuth for connected apps" below. |
 
 Presenting **no** credential resolves to the anonymous `guest` identity with `tenant_id: "guest"`.
 An **invalid** credential is always rejected outright — the guest fallback applies only to the
@@ -187,6 +188,41 @@ accounts** (`/signup/spyshield` — a single-surface consumer account whose hold
 urgent situation), and **Access-only accounts** (Access supplies the second factor). Shield's web
 pages and Android app tell a workspace account that hasn't enrolled to set up MFA at the main
 sign-in page first, rather than failing obscurely.
+
+## OAuth for connected apps
+
+auth-api is an OAuth 2.1 authorization server for exactly one kind of client today: the Basyrix
+Shield ChatGPT plugin (`services/shield-mcp`, served at `https://spyshield.basyrix.com/mcp`). Code:
+`services/auth-api/src/oauth.ts` (endpoints), `services/shared/auth/oauth.ts` (storage, scopes),
+`services/shared/auth/middleware.ts` (token checking).
+
+| Endpoint | |
+|---|---|
+| `GET /.well-known/oauth-authorization-server` | RFC 8414 metadata, at the issuer root `https://spyshield.basyrix.com` |
+| `POST /auth/oauth/register` | RFC 7591 dynamic registration. Public clients only; redirect URIs must be https on `OAUTH_REDIRECT_HOSTS` (ChatGPT by default); 20/hour per network |
+| `GET /auth/oauth/authorize` | Consent screen. Needs a session; signed-out users go to the Shield page's sign-in/free sign-up (`/?oauth_next=…`) and come straight back |
+| `POST /auth/oauth/authorize` | Allow/Deny, CSRF-bound to the session and the exact request parameters |
+| `POST /auth/oauth/token` | `authorization_code` (PKCE S256 required) and `refresh_token` |
+| `POST /auth/oauth/revoke` | RFC 7009 |
+
+Rules that must hold:
+
+- **Unknown client or unregistered redirect URI → an error page, never a redirect**, so the
+  authorize endpoint can't become an open redirector. Other errors go back to the registered URI
+  with `state` and `iss`.
+- **Codes are single-use, claimed by a conditional `UPDATE`**, and burnt if presented with the wrong
+  PKCE verifier, so an intercepted code can't be retried.
+- **Opaque, hashed tokens**: `bxo_` access tokens (1 hour), `bxt_` refresh tokens (30 days). Refresh
+  rotates every time, and presenting a rotated refresh token revokes the whole family.
+- **Each token is bound to a resource and a scope.** `spyshield` grants `spyshield:read` and
+  `spyshield:write` only, intersected with the user's current roles on every request — even a platform
+  admin's token reaches nothing but Shield. Every account-level auth-api route is session-only, so a
+  token can't manage users, keys, settings or MFA.
+- **spyshield-api narrows further**: OAuth tokens must carry its own audience (`OAUTH_AUDIENCES`) and
+  reach only `GET /spyshield/me` and `GET`/`POST /spyshield/scans*`. Fleet enrollments, webhooks,
+  God's Eye and admin routes stay with sessions and API keys.
+- **Revocation**: disabling the account kills tokens on the next request; a password reset or account
+  deletion revokes them outright.
 
 ## Roles and surfaces
 

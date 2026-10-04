@@ -11,6 +11,7 @@ on:
       - 'services/auth-api/**'
       - 'services/mail-api/**'
       - 'services/spyshield-api/**'
+      - 'services/shield-mcp/**'
       - 'services/shared/**'
       - 'secops/soc-monitor/worker/**'
       - '.github/workflows/deploy-workers.yml'
@@ -29,7 +30,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [secops-api, council-api, automations-api, auth-api, mail-api, spyshield-api]
+        api: [secops-api, council-api, automations-api, auth-api, mail-api, spyshield-api, shield-mcp]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

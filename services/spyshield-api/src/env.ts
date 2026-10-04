@@ -7,4 +7,7 @@ export interface Env extends AuthEnv {
   SECOPS_PORTAL?: Fetcher;
   /** Must match secops-portal's TORQ_INGEST_API_KEY -- its /ingest/* routes check it. */
   SECOPS_INGEST_KEY?: string;
+  /** Comma-separated OAuth resources whose tokens this API accepts (the Shield ChatGPT plugin's MCP
+   * endpoint). Defaults to https://spyshield.basyrix.com/mcp. */
+  OAUTH_AUDIENCES?: string;
 }

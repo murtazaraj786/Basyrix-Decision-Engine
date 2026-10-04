@@ -60,7 +60,12 @@ class FakeStatement {
 
   async run(): Promise<{ success: true }> {
     const sql = this.sql.trim();
-    if (/^CREATE TABLE/i.test(sql)) return { success: true };
+    if (/^INSERT INTO oauth_tokens/i.test(sql)) {
+      const [id, access_hash, refresh_hash, client_id, user_id, scope, resource, access_expires_at, refresh_expires_at, family_id, created_at] = this.binds as string[];
+      this.db.oauthTokens.push({ id, access_hash, refresh_hash, client_id, user_id, scope, resource, access_expires_at, refresh_expires_at, family_id, created_at, revoked_at: null });
+      return { success: true };
+    }
+    if (/^CREATE (TABLE|(UNIQUE )?INDEX)/i.test(sql)) return { success: true };
     if (/^ALTER TABLE users ADD COLUMN/i.test(sql)) return { success: true };
     if (/^ALTER TABLE api_keys ADD COLUMN/i.test(sql)) return { success: true };
 
@@ -158,6 +163,9 @@ class FakeStatement {
 
   async first<T = Record<string, unknown>>(): Promise<T | null> {
     const sql = this.sql.trim();
+    if (/^SELECT \* FROM oauth_tokens WHERE access_hash = \?/i.test(sql)) {
+      return (this.db.oauthTokens.find((t) => t.access_hash === this.binds[0]) as T) ?? null;
+    }
     if (/^SELECT id FROM users WHERE email = \?/i.test(sql)) {
       const row = this.db.users.find((u) => u.email === this.binds[0]);
       return (row ? { id: row.id } : null) as T | null;
@@ -235,6 +243,8 @@ export class FakeAuthD1 {
   users: UserRow[] = [];
   sessions: SessionRow[] = [];
   apiKeys: ApiKeyRow[] = [];
+  /** OAuth access tokens (services/shared/auth/oauth.ts) -- tests insert rows directly. */
+  oauthTokens: Record<string, unknown>[] = [];
 
   prepare(sql: string): FakeStatement {
     return new FakeStatement(this, sql);

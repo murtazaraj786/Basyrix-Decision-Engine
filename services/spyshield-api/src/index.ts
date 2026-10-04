@@ -55,7 +55,26 @@ const MAX_BODY_BYTES = 4 * 1024 * 1024;
 const SCANS_PER_HOUR = 30;
 const LINK_CHECKS_PER_HOUR = 60;
 
-const isAdmin = (auth: AuthContext) => auth.roles.includes("admin");
+const isAdmin = (auth: AuthContext) => auth.kind !== "oauth" && auth.roles.includes("admin");
+
+/**
+ * What an OAuth token (the Basyrix Shield ChatGPT plugin, services/shield-mcp) may do here: the
+ * calls the plugin makes, and nothing else. Fleet enrollments, webhooks, God's Eye and the admin
+ * routes stay with a signed-in user or an API key even when the account itself could use them --
+ * a third-party grant gets the least it needs, not everything the user has.
+ */
+const OAUTH_ROUTES: { method: string; path: RegExp }[] = [
+  { method: "GET", path: /^\/spyshield\/me$/ },
+  { method: "POST", path: /^\/spyshield\/scans$/ },
+  { method: "GET", path: /^\/spyshield\/scans$/ },
+  { method: "GET", path: /^\/spyshield\/scans\/[^/]+$/ },
+];
+
+/** OAuth tokens are minted for one resource. Only the ones issued for our own plugin count here. */
+function oauthAudienceAllowed(env: Env, auth: AuthContext): boolean {
+  const allowed = (env.OAUTH_AUDIENCES ?? "https://spyshield.basyrix.com/mcp").split(",").map((a) => a.trim());
+  return Boolean(auth.audience && allowed.includes(auth.audience));
+}
 
 /** Consumers see their own scans; an enterprise sees its fleet. Platform admins are scoped to
  * their own tenant here too -- the operator's cross-tenant window is God's Eye, which is
@@ -133,7 +152,7 @@ app.post("/spyshield/public/check-link", async (c) => {
   let plan: Plan = "free";
   if (c.req.header("cookie") || c.req.header("authorization") || c.req.header("x-api-key")) {
     const auth = await authenticate(c);
-    if (!(auth instanceof Response) && auth.kind !== "guest") plan = planFor(auth.roles);
+    if (!(auth instanceof Response) && auth.kind !== "guest" && (auth.kind !== "oauth" || oauthAudienceAllowed(c.env, auth))) plan = planFor(auth.roles);
   }
   const index = await loadIndex(c.env.SPYSHIELD_DB);
   const known = [...matchIocs(index, { urls }, "ios"), ...(await matchMalware(c.env.SPYSHIELD_DB, { urls }, "ios"))];
@@ -199,6 +218,12 @@ app.use("/spyshield/*", async (c, next) => {
   if (c.req.method === "OPTIONS") return next();
   const auth = await authenticate(c);
   if (auth instanceof Response) return auth;
+  if (auth.kind === "oauth") {
+    if (!oauthAudienceAllowed(c.env, auth)) return c.json({ detail: "token was not issued for Basyrix Shield" }, 401);
+    if (!OAUTH_ROUTES.some((r) => r.method === c.req.method && r.path.test(c.req.path))) {
+      return c.json({ detail: "not available to connected apps -- sign in to Basyrix Shield directly" }, 403);
+    }
+  }
   const denied = requireSurfaceAccess(c, auth, "spyshield", c.req.method === "GET" ? "read" : "write");
   if (denied) return denied;
   c.set("auth", auth);

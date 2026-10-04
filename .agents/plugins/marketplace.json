@@ -1,0 +1,12 @@
+{
+  "name": "basyrix-local",
+  "interface": { "displayName": "Basyrix (local)" },
+  "plugins": [
+    {
+      "name": "basyrix-shield",
+      "source": { "source": "local", "path": "./plugins/basyrix-shield" },
+      "policy": { "installation": "AVAILABLE", "authentication": "ON_INSTALL" },
+      "category": "Productivity"
+    }
+  ]
+}

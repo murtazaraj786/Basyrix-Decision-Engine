@@ -19,4 +19,11 @@ export interface Env extends AuthEnv, MailerEnv {
    * destination address (a separate verification step from Email Sending domain onboarding --
    * see docs/cloudflare-email-setup.md) or every forward attempt fails (logged, non-fatal). */
   FORWARD_TO_ADDRESS?: string;
+  /** OAuth (src/oauth.ts). All optional; the defaults are the production Basyrix Shield values.
+   * OAUTH_ISSUER: issuer base URL. OAUTH_RESOURCES: comma-separated resource identifiers tokens may
+   * be issued for (the plugin's MCP endpoint). OAUTH_REDIRECT_HOSTS: comma-separated hostnames a
+   * registered client may redirect to. */
+  OAUTH_ISSUER?: string;
+  OAUTH_RESOURCES?: string;
+  OAUTH_REDIRECT_HOSTS?: string;
 }

@@ -67,6 +67,7 @@ import {
   consumeMfaRecoveryCode,
 } from "../../shared/auth";
 import type { Env } from "./env";
+import { authorizationServerMetadata, registerOAuthRoutes } from "./oauth";
 import { sendPasswordResetEmail, sendInviteEmail, inviteLink } from "./mailer";
 import {
   recordInboundEmail,
@@ -1427,7 +1428,17 @@ async function handleInboundEmail(message: ForwardableEmailMessage, env: Env): P
 // on the router instance itself, not the plain { fetch, email } object the Workers runtime wants.
 export { app };
 
+registerOAuthRoutes(app);
+
 export default {
-  fetch: app.fetch,
+  // RFC 8414 discovery lives at the issuer's root, outside this app's /auth base path. The Shield
+  // frontend forwards exactly this path here (frontends/spyshield), so the issuer is
+  // https://spyshield.basyrix.com and ChatGPT finds the metadata where it looks first.
+  fetch(request: Request, env: Env, ctx: ExecutionContext) {
+    if (new URL(request.url).pathname === "/.well-known/oauth-authorization-server") {
+      return Response.json(authorizationServerMetadata(env), { headers: { "cache-control": "public, max-age=3600" } });
+    }
+    return app.fetch(request, env, ctx);
+  },
   email: handleInboundEmail,
 };
