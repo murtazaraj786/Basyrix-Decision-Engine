@@ -22,6 +22,7 @@ export interface UserRow {
   created_at: string;
   mfa_secret: string | null;
   mfa_enabled_at: string | null;
+  mfa_required?: number;
 }
 
 export interface SettingsAuditRow {
@@ -168,7 +169,7 @@ class FakeStatement {
     }
 
     if (/^INSERT INTO users/i.test(sql)) {
-      const [id, tenant_id, email, password_hash, roles, status, requested_role, approved_at, approved_by, created_at] = this.binds as [
+      const [id, tenant_id, email, password_hash, roles, status, requested_role, approved_at, approved_by, created_at, mfa_required] = this.binds as [
         string,
         string,
         string,
@@ -179,6 +180,7 @@ class FakeStatement {
         string | null,
         string | null,
         string,
+        number | undefined,
       ];
       // mfa_secret/mfa_enabled_at aren't part of this INSERT's column list (SQLite defaults
       // omitted columns to NULL) -- set explicitly here since this fake has no real column
@@ -196,6 +198,7 @@ class FakeStatement {
         created_at,
         mfa_secret: null,
         mfa_enabled_at: null,
+        mfa_required: mfa_required ?? 0,
       });
       return { success: true };
     }
@@ -548,6 +551,7 @@ class FakeStatement {
           "created_at",
           "mfa_secret",
           "mfa_enabled_at",
+          "mfa_required",
         ].map((name) => ({ name })) as unknown as T[],
       };
     }

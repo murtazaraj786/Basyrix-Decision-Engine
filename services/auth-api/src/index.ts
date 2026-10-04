@@ -51,6 +51,8 @@ import {
   needsRehash,
   signMfaChallenge,
   verifyMfaChallenge,
+  signMfaEnrollment,
+  verifyMfaEnrollment,
   generateTotpSecret,
   totpAuthUrl,
   qrRows,
@@ -157,6 +159,7 @@ function publicUser(user: {
   approved_by?: string | null;
   created_at?: string;
   mfa_enabled_at?: string | null;
+  mfa_required?: boolean;
   password_hash?: string;
 }) {
   return {
@@ -172,6 +175,7 @@ function publicUser(user: {
     // Never the secret itself -- just whether it's on, same "derive a boolean, never leak the
     // underlying credential material" rule password_hash already follows here.
     mfa_enabled: Boolean(user.mfa_enabled_at),
+    mfa_required: Boolean(user.mfa_required),
     // Same rule: whether they've accepted their invite yet, never the hash it is derived from.
     invite_pending: user.password_hash === INVITE_PENDING_PASSWORD_HASH,
   };
@@ -335,6 +339,9 @@ app.post("/signup", async (c) => {
       status,
       requested_role: isFirstUser ? null : requestedRole,
       approved_by: isFirstUser ? "bootstrap" : null,
+      // Every workspace account enrolls MFA at its first password login (see POST /login). The
+      // bootstrap admin included: its signup session is the only one it gets without a second factor.
+      mfa_required: true,
     });
   } catch (error) {
     // Signup is two writes -- the tenant, then its first user -- and D1 gives us no transaction we
@@ -430,14 +437,19 @@ app.post("/signup/spyshield", async (c) => {
 /** Shared by POST /login (non-MFA accounts) and POST /login/mfa (after a correct code) -- the
  * only two places that actually mint a session, so the cookie/claims shape can't drift between
  * them. */
-async function issueSessionResponse(c: Context<{ Bindings: Env }>, user: { id: string; email: string; tenant_id: string; roles: string[] }) {
+async function issueSessionResponse(
+  c: Context<{ Bindings: Env }>,
+  user: { id: string; email: string; tenant_id: string; roles: string[] },
+  options: { extra?: Record<string, unknown>; revokeOtherSessions?: boolean } = {}
+) {
   const session = await createSession(c.env.AUTH_DB, { user_id: user.id, tenant_id: user.tenant_id, roles: user.roles, ttlSeconds: SESSION_TTL_SECONDS });
+  if (options.revokeOtherSessions) await revokeOtherSessions(c.env.AUTH_DB, user.id, session.id);
   const token = await signSession(
     { sub: user.id, tenant_id: user.tenant_id, roles: user.roles, sid: session.id, exp: Math.floor(Date.now() / 1000) + SESSION_TTL_SECONDS },
     c.env.JWT_SIGNING_SECRET!
   );
   c.header("Set-Cookie", setSessionCookie(token, SESSION_TTL_SECONDS));
-  return c.json({ user: { id: user.id, email: user.email, tenant_id: user.tenant_id, roles: user.roles } });
+  return c.json({ user: { id: user.id, email: user.email, tenant_id: user.tenant_id, roles: user.roles }, ...options.extra });
 }
 
 app.post("/login", async (c) => {
@@ -496,7 +508,79 @@ app.post("/login", async (c) => {
     return c.json({ mfa_required: true, mfa_token: await signMfaChallenge(user.id, c.env.JWT_SIGNING_SECRET) });
   }
 
+  if (user.mfa_required) {
+    // Mandatory MFA that hasn't been set up yet. Still no session: the enrollment token is good
+    // only for the two /login/mfa-enroll routes below, and the session is minted only once a
+    // working authenticator has produced a correct code. Enforced here, at the one place that turns
+    // a password into a session, so no other service has to know MFA is mandatory.
+    return c.json({ mfa_enrollment_required: true, enrollment_token: await signMfaEnrollment(user.id, c.env.JWT_SIGNING_SECRET) });
+  }
+
   return issueSessionResponse(c, user);
+});
+
+/** Shared by both enrollment steps: the token must be valid, and the account must still be one
+ * that needs enrolling -- active, MFA mandatory, not yet on. */
+async function userForEnrollment(c: Context<{ Bindings: Env }>, token: unknown) {
+  if (typeof token !== "string") return c.json({ detail: "enrollment_token is required" }, 400);
+  if (!c.env.JWT_SIGNING_SECRET) return c.json({ detail: "server is not configured for auth (missing JWT_SIGNING_SECRET)" }, 500);
+  const claims = await verifyMfaEnrollment(token, c.env.JWT_SIGNING_SECRET);
+  const user = claims ? await getUserById(c.env.AUTH_DB, claims.sub) : null;
+  if (!user || user.status !== "active" || !user.mfa_required || user.mfa_enabled_at) {
+    return c.json({ detail: "MFA setup link is invalid or expired -- log in again" }, 401);
+  }
+  return user;
+}
+
+app.post("/login/mfa-enroll", async (c) => {
+  const body = await c.req.json().catch(() => ({}));
+  const user = await userForEnrollment(c, (body as { enrollment_token?: unknown }).enrollment_token);
+  if (user instanceof Response) return user;
+  const ineligible = requireMfaEligible(c, user);
+  if (ineligible) return ineligible;
+
+  // Same pending-secret model as POST /mfa/enroll: calling again just replaces the secret.
+  const secret = generateTotpSecret();
+  await setMfaSecret(c.env.AUTH_DB, user.id, secret);
+  const otpauthUrl = totpAuthUrl(secret, user.email);
+  return c.json({ secret, otpauth_url: otpauthUrl, otpauth_qr: otpauthQr(otpauthUrl) });
+});
+
+app.post("/login/mfa-enroll/confirm", async (c) => {
+  const body = await c.req.json().catch(() => ({}));
+  const { enrollment_token, code } = body as { enrollment_token?: unknown; code?: unknown };
+  const user = await userForEnrollment(c, enrollment_token);
+  if (user instanceof Response) return user;
+  if (typeof code !== "string" || !/^\d{6}$/.test(code)) return c.json({ detail: "a 6-digit code is required" }, 400);
+  if (!user.mfa_secret) return c.json({ detail: "start MFA setup first" }, 400);
+
+  // Same failed-attempt budget as the password and /login/mfa steps, keyed by email.
+  const attemptEmail = rateLimitKey(user.email);
+  const existingAttempt = await getLoginAttempt(c.env.AUTH_DB, attemptEmail);
+  if (existingAttempt?.locked_until && Date.parse(existingAttempt.locked_until) > Date.now()) {
+    c.header("Retry-After", String(secondsUntil(existingAttempt.locked_until)));
+    return c.json({ detail: "too many failed attempts; try again later" }, 429);
+  }
+  if (!(await verifyTotpCode(user.mfa_secret, code))) {
+    const attempt = await recordFailedLoginAttempt(c.env.AUTH_DB, {
+      email: attemptEmail,
+      maxAttempts: LOGIN_MAX_FAILED_ATTEMPTS,
+      lockoutSeconds: LOGIN_LOCKOUT_SECONDS,
+    });
+    if (attempt.locked_until && Date.parse(attempt.locked_until) > Date.now()) {
+      c.header("Retry-After", String(secondsUntil(attempt.locked_until)));
+      return c.json({ detail: "too many failed attempts; try again later" }, 429);
+    }
+    return c.json({ detail: "invalid code" }, 401);
+  }
+  await clearLoginAttempts(c.env.AUTH_DB, attemptEmail);
+
+  await confirmMfaEnabled(c.env.AUTH_DB, user.id);
+  const recoveryCodes = generateRecoveryCodes();
+  await replaceMfaRecoveryCodes(c.env.AUTH_DB, user.id, await Promise.all(recoveryCodes.map((rc) => hashSecret(rc))));
+  // Same rule as POST /mfa/confirm: turning MFA on evicts every other live session -- here, e.g.,
+  // the bootstrap admin's signup session that predates its second factor.
+  return issueSessionResponse(c, user, { extra: { recovery_codes: recoveryCodes }, revokeOtherSessions: true });
 });
 
 app.post("/login/mfa", async (c) => {
@@ -837,6 +921,10 @@ app.post("/mfa/disable", async (c) => {
   // Re-proving the password (rather than trusting the session alone) keeps a hijacked/left-open
   // session from silently turning off the user's own second factor.
   if (!(await verifyPassword(password, user.password_hash))) return c.json({ detail: "incorrect password" }, 401);
+  // Checked after the password so this can't be used to learn the account's MFA policy cheaply.
+  // Mandatory means mandatory: switching it off would only send the user back through enrollment
+  // at their next login, and leave a session without a second factor until then.
+  if (user.mfa_required) return c.json({ detail: "MFA is required for this account and can't be turned off" }, 409);
 
   await disableMfa(c.env.AUTH_DB, user.id);
   return c.json({ disabled: true });
@@ -910,6 +998,7 @@ app.post("/users", async (c) => {
       status: "active",
       requested_role: null,
       approved_by: auth.subject,
+      mfa_required: true,
     });
   } catch (error) {
     if (error instanceof AuthStoreError) return c.json({ detail: error.message }, 409);
