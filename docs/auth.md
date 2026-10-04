@@ -173,7 +173,9 @@ password at `POST /auth/login` returns `{mfa_enrollment_required: true, enrollme
   and revokes any other live session (e.g. the bootstrap admin's signup session).
 
 The enrollment token is the same HMAC token shape as the MFA challenge but with
-`purpose: "mfa_enrollment"` and a 15-minute life. Neither can stand in for the other or for a
+`purpose: "mfa_enrollment"`, a 15-minute life, and a `crd` claim binding it to a fingerprint of
+the current password hash. A password reset therefore voids any outstanding enrollment token, so
+one minted with a since-compromised password can't be used to choose the MFA secret afterwards. Neither can stand in for the other or for a
 session. It is enforced at the one route that turns a password into a session, so no other
 service needs to know. `POST /mfa/disable` answers **409** for a required account (checked after
 the password). `app/login.html` walks the user through setup, with QR, manual key and recovery
@@ -266,6 +268,15 @@ email could not be sent**, for them to pass on over a trusted channel. `POST /us
 re-issues it (voiding the previous link) for an account whose invite is still pending, and refuses
 (409) once a password has been set — otherwise it would be a manager-initiated password reset.
 `GET /users` reports `invite_pending` (derived from the hash, never the hash itself).
+
+Invite and reset tokens are race-safe. Issuing one voids the previous one and inserts the new one
+in a single D1 batch, so concurrent resends leave exactly one live link. Using one claims it with a
+conditional `UPDATE … WHERE used_at IS NULL AND expires_at > now`, and only the request that changed
+the row may set the password. Invite sends are rate-limited before anything is minted or sent:
+**5 per recipient per 24h** (invite plus resends) and **50 per manager per hour**, in the
+`invite:` / `invite-by:` namespaces of `login_attempts`. `app/login.html` sets
+`<meta name="referrer" content="no-referrer">` (and `/login.html` the header), because its own
+favicon/logo requests start before the script can strip the token from the URL.
 
 ### Browser-generated passwords
 

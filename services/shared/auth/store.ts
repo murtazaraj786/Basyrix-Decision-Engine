@@ -494,8 +494,6 @@ export async function createPasswordResetToken(
   await ensureSchema(db);
   const now = new Date();
   const used_at = now.toISOString();
-  await db.prepare("UPDATE password_reset_tokens SET used_at = ? WHERE user_id = ? AND used_at IS NULL").bind(used_at, input.user_id).run();
-
   const token: PasswordResetToken = {
     id: crypto.randomUUID(),
     user_id: input.user_id,
@@ -504,10 +502,14 @@ export async function createPasswordResetToken(
     expires_at: new Date(now.getTime() + input.ttlSeconds * 1000).toISOString(),
     used_at: null,
   };
-  await db
-    .prepare("INSERT INTO password_reset_tokens (id, user_id, token_hash, created_at, expires_at, used_at) VALUES (?, ?, ?, ?, ?, NULL)")
-    .bind(token.id, token.user_id, token.token_hash, token.created_at, token.expires_at)
-    .run();
+  // Void-then-insert as one D1 batch (a single transaction), so two concurrent issues -- a double-
+  // clicked "Resend invite", say -- serialize and leave exactly one live token, never two.
+  await db.batch([
+    db.prepare("UPDATE password_reset_tokens SET used_at = ? WHERE user_id = ? AND used_at IS NULL").bind(used_at, input.user_id),
+    db
+      .prepare("INSERT INTO password_reset_tokens (id, user_id, token_hash, created_at, expires_at, used_at) VALUES (?, ?, ?, ?, ?, NULL)")
+      .bind(token.id, token.user_id, token.token_hash, token.created_at, token.expires_at),
+  ]);
   return token;
 }
 
@@ -522,11 +524,22 @@ export async function resetPasswordWithToken(
 
   const user = await getUserById(db, token.user_id);
   if (!user || user.status !== "active") return null;
-
   const password_hash = await input.passwordHash();
-  await db.prepare("UPDATE users SET password_hash = ? WHERE id = ?").bind(password_hash, user.id).run();
-  await db.prepare("UPDATE password_reset_tokens SET used_at = ? WHERE id = ?").bind(now, token.id).run();
-  await db.prepare("UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL").bind(now, user.id).run();
+
+  // Claim the token with a conditional UPDATE and go on only if this request is the one that
+  // changed the row. The SELECT above is a fast path, not the guard: two concurrent confirms can
+  // both pass it, but only one can flip used_at from NULL, so a link can never set a password twice.
+  // Also re-checks expiry and that it wasn't voided by a newer token in the meantime.
+  const claim = await db
+    .prepare("UPDATE password_reset_tokens SET used_at = ? WHERE id = ? AND used_at IS NULL AND expires_at > ?")
+    .bind(now, token.id, now)
+    .run();
+  if ((claim.meta?.changes ?? 0) !== 1) return null;
+
+  await db.batch([
+    db.prepare("UPDATE users SET password_hash = ? WHERE id = ?").bind(password_hash, user.id),
+    db.prepare("UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL").bind(now, user.id),
+  ]);
   return { ...user, password_hash };
 }
 

@@ -370,11 +370,11 @@ class FakeStatement {
       return { success: true };
     }
 
-    if (/^UPDATE password_reset_tokens SET used_at = \? WHERE id = \?/i.test(sql)) {
-      const [used_at, id] = this.binds as [string, string];
-      const row = this.db.passwordResetTokens.find((t) => t.id === id);
+    if (/^UPDATE password_reset_tokens SET used_at = \? WHERE id = \? AND used_at IS NULL AND expires_at > \?/i.test(sql)) {
+      const [used_at, id, now] = this.binds as [string, string, string];
+      const row = this.db.passwordResetTokens.find((t) => t.id === id && !t.used_at && t.expires_at > now);
       if (row) row.used_at = used_at;
-      return { success: true };
+      return { success: true, meta: { changes: row ? 1 : 0 } };
     }
 
     if (/^INSERT INTO settings_audit/i.test(sql)) {
@@ -644,6 +644,13 @@ export class FakeD1 {
 
   prepare(sql: string): FakeStatement {
     return new FakeStatement(this, sql);
+  }
+
+  /** D1 runs a batch as one transaction. Here: every run() is started before any is awaited, and
+   * run()'s body never awaits, so all of a batch's statements apply in one synchronous stretch that
+   * no other request can interleave with -- the same guarantee, which concurrency tests rely on. */
+  async batch(statements: FakeStatement[]) {
+    return Promise.all(statements.map((statement) => statement.run()));
   }
 }
 

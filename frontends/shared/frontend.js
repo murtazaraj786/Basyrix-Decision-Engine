@@ -361,16 +361,7 @@ textarea{min-height:136px;resize:vertical}.btn{border:0;background:var(--cyan);c
       textarea.value = pretty(state.settings[key]);
       textarea.disabled = !state.canManageSettings;
     });
-    document.getElementById("createUserBtn").addEventListener("click", function(event) { createUser(event.currentTarget); });
-  document.getElementById("inviteLinkCopy").addEventListener("click", async function() {
-    var input = document.getElementById("inviteLinkValue");
-    try { await navigator.clipboard.writeText(input.value); show("Invite link copied."); } catch (error) { input.select(); }
-  });
-  document.getElementById("inviteLinkDismiss").addEventListener("click", function() {
-    document.getElementById("inviteLinkValue").value = "";
-    document.getElementById("inviteLinkBox").classList.add("hidden");
-  });
-  document.querySelectorAll("[data-save]").forEach(function(button) {
+    document.querySelectorAll("[data-save]").forEach(function(button) {
       button.disabled = !state.canManageSettings;
       button.title = state.canManageSettings ? "" : "Admin or customer access required";
     });
@@ -759,7 +750,17 @@ textarea{min-height:136px;resize:vertical}.btn{border:0;background:var(--cyan);c
     }
     if (action === "delete-tenant") deleteTenant(id, button);
   });
+  // Registered once, here with the other page-level handlers -- never inside a render function,
+  // which runs again on every settings save and would stack a duplicate listener each time.
   document.getElementById("createUserBtn").addEventListener("click", function(event) { createUser(event.currentTarget); });
+  document.getElementById("inviteLinkCopy").addEventListener("click", async function() {
+    var input = document.getElementById("inviteLinkValue");
+    try { await navigator.clipboard.writeText(input.value); show("Invite link copied."); } catch (error) { input.select(); }
+  });
+  document.getElementById("inviteLinkDismiss").addEventListener("click", function() {
+    document.getElementById("inviteLinkValue").value = "";
+    document.getElementById("inviteLinkBox").classList.add("hidden");
+  });
   document.querySelectorAll("[data-save]").forEach(function(button) {
     button.addEventListener("click", function() { saveSettings(button.dataset.save, button); });
   });
