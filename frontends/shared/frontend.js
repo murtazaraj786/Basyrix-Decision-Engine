@@ -174,7 +174,11 @@ textarea{min-height:136px;resize:vertical}.btn{border:0;background:var(--cyan);c
   // who manages people inside their own workspace only -- the API enforces that scoping; these
   // flags just decide what's worth rendering.
   var state = { profile: null, settings: {}, isAdmin: false, hasMail: false, canManageUsers: false, canManageSettings: false, mfaEnabled: false, mfaRequired: false, mfaStep: "idle", users: [], tenants: [] };
-  var MANAGED_ROLES = ["customer", "demo", "atlas", "soc", "mail", "tenant_admin", "admin"];
+  var MANAGED_ROLES = ["customer", "demo", "atlas", "soc", "mail", "spyshield", "spyshield_pro", "tenant_admin", "admin"];
+  // Offered to platform admins only. admin because only they may grant it (the API refuses anyone
+  // else); the Shield roles because Shield consumers each sit in their own single-user workspace, so
+  // the only person who ever manages one -- e.g. upgrading it to Pro -- is a platform admin.
+  var PLATFORM_ADMIN_ROLES = ["admin", "spyshield", "spyshield_pro"];
 
   /**
    * Built-in Cloudflare Workers AI models a council can be composed from.
@@ -524,7 +528,7 @@ textarea{min-height:136px;resize:vertical}.btn{border:0;background:var(--cyan);c
         // just avoids presenting a choice that would always fail.
         var select = el("select", { dataset: { role: user.id }, "aria-label": "Role for " + user.email });
         MANAGED_ROLES.forEach(function(role) {
-          if (role === "admin" && !state.isAdmin) return;
+          if (PLATFORM_ADMIN_ROLES.indexOf(role) !== -1 && !state.isAdmin) return;
           var option = el("option", { value: role }, role);
           if ((user.roles || []).indexOf(role) !== -1) option.selected = true;
           select.appendChild(option);
@@ -583,7 +587,7 @@ textarea{min-height:136px;resize:vertical}.btn{border:0;background:var(--cyan);c
     var roleSelect = document.getElementById("newUserRole");
     roleSelect.textContent = "";
     MANAGED_ROLES.forEach(function(role) {
-      if (role === "admin" && !state.isAdmin) return;
+      if (PLATFORM_ADMIN_ROLES.indexOf(role) !== -1 && !state.isAdmin) return;
       var option = el("option", { value: role }, role);
       if (role === "demo") option.selected = true;
       roleSelect.appendChild(option);
