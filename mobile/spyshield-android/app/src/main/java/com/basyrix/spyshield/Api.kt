@@ -43,6 +43,10 @@ class Api(context: Context, private val baseUrl: String = BuildConfig.BASE_URL) 
     fun login(email: String, password: String): String? {
         val (res, cookie) = call("POST", "/auth/login", JSONObject().put("email", email).put("password", password), auth = false)
         if (res.optBoolean("mfa_required")) return res.getString("mfa_token")
+        // Workspace accounts must set up MFA on the web sign-in page first; the app doesn't enroll.
+        if (res.optBoolean("mfa_enrollment_required")) {
+            throw ApiError(403, "Your account needs multi-factor authentication set up first. Sign in at secops.basyrix.com/login to set it up, then try again.")
+        }
         session = cookie ?: throw ApiError(500, "Signed in but no session was returned")
         return null
     }

@@ -84,6 +84,8 @@ Managers invite users: `POST /auth/users` (`requireUserManager`) creates an `act
 
 Email Sending (outbound) for `basyrix.com`: public DNS on 2026-10-03 shows the onboarding records (`cf-bounce.basyrix.com` MX + SPF, `cf-bounce._domainkey` DKIM, no wildcard), and a live password-reset email to the operator's address was received the same day, so outbound delivery is confirmed working end to end. Invite and reset emails reach any recipient (the account is on Workers Paid). See `docs/cloudflare-email-setup.md` step 1.
 
+MFA is mandatory for new workspace accounts (2026-10-04): `users.mfa_required` is set by `/signup` and manager invites. Until enrolled, `/auth/login` returns an enrollment token (purpose `mfa_enrollment`, 15 min) instead of a session; `/auth/login/mfa-enroll` + `/confirm` set it up and mint the session. Required accounts can't disable MFA (409). Existing, Shield consumer and Access-only accounts are exempt. See `docs/auth.md` "Mandatory for new workspace accounts".
+
 Remaining auth follow-ups: invite/email verification, MFA/passkeys, account recovery, production email delivery for password reset links, richer customer settings validation, secret masking/rotation UX for BYOK/provider keys, and broader live regression coverage for approved customer/admin settings changes.
 
 ## Operational situations (MVP 1 P0, 2026-09-15)

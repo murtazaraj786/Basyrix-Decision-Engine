@@ -173,7 +173,7 @@ textarea{min-height:136px;resize:vertical}.btn{border:0;background:var(--cyan);c
   // isAdmin is the *platform* operator (cross-tenant). canManageUsers also covers tenant_admin,
   // who manages people inside their own workspace only -- the API enforces that scoping; these
   // flags just decide what's worth rendering.
-  var state = { profile: null, settings: {}, isAdmin: false, hasMail: false, canManageUsers: false, canManageSettings: false, mfaEnabled: false, mfaStep: "idle", users: [], tenants: [] };
+  var state = { profile: null, settings: {}, isAdmin: false, hasMail: false, canManageUsers: false, canManageSettings: false, mfaEnabled: false, mfaRequired: false, mfaStep: "idle", users: [], tenants: [] };
   var MANAGED_ROLES = ["customer", "demo", "atlas", "soc", "mail", "tenant_admin", "admin"];
 
   /**
@@ -343,6 +343,9 @@ textarea{min-height:136px;resize:vertical}.btn{border:0;background:var(--cyan);c
     } else if (state.mfaStep === "disabling") {
       status.textContent = "MFA is on for your account.";
       disableStep.classList.remove("hidden");
+    } else if (state.mfaEnabled && state.mfaRequired) {
+      // The API refuses to disable it (POST /mfa/disable answers 409), so don't offer the button.
+      status.textContent = "MFA is on, and required for your account.";
     } else if (state.mfaEnabled) {
       status.textContent = "MFA is on for your account.";
       disableToggle.classList.remove("hidden");
@@ -508,6 +511,8 @@ textarea{min-height:136px;resize:vertical}.btn{border:0;background:var(--cyan);c
       left.appendChild(el("span", { class: "badge " + (user.status || "") }, user.status || "unknown"));
       left.appendChild(el("span", { class: "badge" }, "requested: " + (user.requested_role || (user.roles || []).join(", ") || "none")));
       if (user.invite_pending) left.appendChild(el("span", { class: "badge pending" }, "invite not yet accepted"));
+      else if (user.mfa_required && !user.mfa_enabled && user.status === "active") left.appendChild(el("span", { class: "badge pending" }, "MFA not set up yet"));
+      if (user.mfa_enabled) left.appendChild(el("span", { class: "badge active" }, "MFA on"));
       // Your own row gets no action buttons. "Demo" and "Disable" here are a one-way door -- this
       // whole panel is admin-only, so an admin who demotes or disables themselves locks themselves
       // out of the very screen that could undo it. The API refuses it too (PATCH /users/:id), but
@@ -884,6 +889,7 @@ textarea{min-height:136px;resize:vertical}.btn{border:0;background:var(--cyan);c
         document.getElementById("approvalScope").textContent = "The people in your workspace. New accounts stay pending until you activate them; set a role to change what someone can reach.";
       }
       state.mfaEnabled = !!(state.profile.user && state.profile.user.mfa_enabled);
+      state.mfaRequired = !!(state.profile.user && state.profile.user.mfa_required);
       renderProfile();
       renderMfa();
     } catch (error) {

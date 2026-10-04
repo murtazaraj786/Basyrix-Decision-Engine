@@ -55,12 +55,41 @@ async function signupNonFirst(db: FakeD1, email: string, role?: string, password
 /** Signing in an already-approved account -- signup only returns a cookie for the bootstrap admin,
  * so any test needing a session for an approved non-first user has to log in for it. */
 async function login(db: FakeD1, email: string, password = "correct horse battery") {
-  const res = await app.request(
-    "/auth/login",
-    { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, password }) },
-    TEST_ENV(db)
+  const res = await completeMfaEnrollment(
+    db,
+    await app.request(
+      "/auth/login",
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, password }) },
+      TEST_ENV(db)
+    )
   );
   return { res, cookie: sessionCookieFrom(res) };
+}
+
+/**
+ * New accounts must enroll MFA at their first password login, so a login response may be an
+ * enrollment demand rather than a session. Tests about something else just want the session: this
+ * walks enrollment with a real TOTP code and returns the response that carries the cookie. Any
+ * other response is returned untouched.
+ */
+async function completeMfaEnrollment(db: FakeD1, res: Response): Promise<Response> {
+  const body = await res.clone().json().catch(() => ({}));
+  if (!body.mfa_enrollment_required) return res;
+  const enroll = await app.request(
+    "/auth/login/mfa-enroll",
+    { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ enrollment_token: body.enrollment_token }) },
+    TEST_ENV(db)
+  );
+  const { secret } = await enroll.json();
+  return app.request(
+    "/auth/login/mfa-enroll/confirm",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ enrollment_token: body.enrollment_token, code: await totpCode(secret) }),
+    },
+    TEST_ENV(db)
+  );
 }
 
 describe("GET /health", () => {
@@ -211,6 +240,8 @@ describe("POST /login", () => {
   it("logs in with the right password and returns a session cookie", async () => {
     const db = new FakeD1();
     await signup(db, "login@example.com", "correct horse battery");
+    // An account that predates mandatory MFA: password alone still yields a session.
+    db.users.find((u) => u.email === "login@example.com")!.mfa_required = 0;
     const res = await app.request(
       "/auth/login",
       { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "login@example.com", password: "correct horse battery" }) },
@@ -248,10 +279,13 @@ describe("POST /login", () => {
     expect(approve.status).toBe(200);
     expect((await approve.json()).user.roles).toEqual(["soc"]);
 
-    const login = await app.request(
-      "/auth/login",
-      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "soc@example.com", password: "correct horse battery" }) },
-      TEST_ENV(db)
+    const login = await completeMfaEnrollment(
+      db,
+      await app.request(
+        "/auth/login",
+        { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "soc@example.com", password: "correct horse battery" }) },
+        TEST_ENV(db)
+      )
     );
     expect(login.status).toBe(200);
     expect(sessionCookieFrom(login)).toMatch(/^session=/);
@@ -494,12 +528,7 @@ describe("tenant_admin manages its own tenant and nothing beyond it", () => {
   }
 
   async function loginCookie(db: FakeD1, email: string) {
-    const res = await app.request(
-      "/auth/login",
-      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, password: "correct horse battery" }) },
-      TEST_ENV(db)
-    );
-    return sessionCookieFrom(res);
+    return (await login(db, email)).cookie;
   }
 
   it("sees only its own tenant's users, never the whole platform", async () => {
@@ -734,13 +763,7 @@ describe("tenant_admin manages its own tenant and nothing beyond it", () => {
       const email = `${name}@acme.example`;
       const { invite_url } = await (await createUserRequest(db, team.boss.cookie, { email, role: "customer" })).json();
       await acceptInvite(db, inviteTokenFrom(invite_url), `${name} password here`);
-      cookies[name] = sessionCookieFrom(
-        await app.request(
-          "/auth/login",
-          { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, password: `${name} password here` }) },
-          TEST_ENV(db)
-        )
-      );
+      cookies[name] = (await login(db, email, `${name} password here`)).cookie;
     }
     return { ...team, alice: cookies.alice, bob: cookies.bob };
   }
@@ -1062,6 +1085,8 @@ describe("MFA enrollment and login", () => {
   it("disable requires the current password, not just a valid session", async () => {
     const db = new FakeD1();
     const { cookie } = await signup(db, "disable@example.com", "correct horse battery");
+    // MFA is optional only for accounts that predate it being mandatory.
+    db.users.find((u) => u.email === "disable@example.com")!.mfa_required = 0;
     const env = TEST_ENV(db);
     await enrollAndConfirm(env, cookie);
 
@@ -1165,10 +1190,13 @@ describe("Password reset", () => {
     );
     expect(oldPassword.status).toBe(401);
 
-    const newPassword = await app.request(
-      "/auth/login",
-      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "change-password@example.com", password: "new correct password" }) },
-      TEST_ENV(db)
+    const newPassword = await completeMfaEnrollment(
+      db,
+      await app.request(
+        "/auth/login",
+        { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "change-password@example.com", password: "new correct password" }) },
+        TEST_ENV(db)
+      )
     );
     expect(newPassword.status).toBe(200);
     expect(sessionCookieFrom(newPassword)).toMatch(/^session=/);
@@ -1207,12 +1235,7 @@ describe("GET /me", () => {
       TEST_ENV(db)
     );
 
-    const login = await app.request(
-      "/auth/login",
-      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "customer-settings@example.com", password: "correct horse battery" }) },
-      TEST_ENV(db)
-    );
-    const cookie = sessionCookieFrom(login);
+    const { cookie } = await login(db, "customer-settings@example.com");
 
     const update = await app.request(
       "/auth/settings",
@@ -1349,6 +1372,8 @@ describe("Abuse limiting and session hardening (Phase 2b)", () => {
   it("revokes other sessions when MFA is enabled, keeping the one doing the enabling", async () => {
     const db = new FakeD1();
     const { cookie: firstCookie } = await signup(db, "mfa-sessions@example.com", "correct horse battery");
+    // A pre-mandatory account, so the second login below is a plain session rather than enrollment.
+    db.users.find((u) => u.email === "mfa-sessions@example.com")!.mfa_required = 0;
     // A second, independent login -- this is the session that must be evicted.
     const { cookie: secondCookie } = await login(db, "mfa-sessions@example.com", "correct horse battery");
     expect(db.sessions.filter((s) => !s.revoked_at)).toHaveLength(2);
@@ -2051,5 +2076,105 @@ describe("GET /inbound-email/:id/attachments/:attachmentId", () => {
 
     const res = await app.request(`/auth/inbound-email/${summary.id}/attachments/does-not-exist`, { headers: { cookie } }, env);
     expect(res.status).toBe(404);
+  });
+});
+
+describe("mandatory MFA for new accounts", () => {
+  const post = (db: FakeD1, path: string, body: unknown, headers: Record<string, string> = {}) =>
+    app.request(path, { method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify(body) }, TEST_ENV(db));
+
+  /** An approved, non-bootstrap workspace account that has never logged in. */
+  async function newAccount(db: FakeD1, email = "new@example.com") {
+    await signup(db, "first-user@example.com");
+    const { body } = await signup(db, email, "correct horse battery", "customer");
+    const admin = await login(db, "first-user@example.com");
+    await app.request(
+      `/auth/users/${body.user.id}`,
+      { method: "PATCH", headers: { cookie: admin.cookie, "Content-Type": "application/json" }, body: JSON.stringify({ status: "active" }) },
+      TEST_ENV(db)
+    );
+    return body.user.id as string;
+  }
+
+  it("gives a new account an enrollment token instead of a session at first login", async () => {
+    const db = new FakeD1();
+    await newAccount(db);
+    const sessionsBefore = db.sessions.length;
+    const res = await post(db, "/auth/login", { email: "new@example.com", password: "correct horse battery" });
+    expect(res.status).toBe(200);
+    expect(res.headers.get("set-cookie")).toBeNull();
+    const body = await res.json();
+    expect(body.mfa_enrollment_required).toBe(true);
+    expect(typeof body.enrollment_token).toBe("string");
+    expect(db.sessions).toHaveLength(sessionsBefore);
+  });
+
+  it("issues the session and recovery codes only after a correct authenticator code", async () => {
+    const db = new FakeD1();
+    await newAccount(db);
+    const { enrollment_token } = await (await post(db, "/auth/login", { email: "new@example.com", password: "correct horse battery" })).json();
+
+    const enroll = await post(db, "/auth/login/mfa-enroll", { enrollment_token });
+    expect(enroll.status).toBe(200);
+    const { secret, otpauth_qr } = await enroll.json();
+    expect(otpauth_qr.rows.length).toBeGreaterThan(0);
+
+    const wrong = await post(db, "/auth/login/mfa-enroll/confirm", { enrollment_token, code: "000000" });
+    expect(wrong.status).toBe(401);
+    expect(wrong.headers.get("set-cookie")).toBeNull();
+
+    const ok = await post(db, "/auth/login/mfa-enroll/confirm", { enrollment_token, code: await totpCode(secret) });
+    expect(ok.status).toBe(200);
+    expect(sessionCookieFrom(ok)).toMatch(/^session=/);
+    expect((await ok.json()).recovery_codes).toHaveLength(10);
+
+    // From now on it's the ordinary second-factor challenge, and the setup token is spent.
+    const next = await (await post(db, "/auth/login", { email: "new@example.com", password: "correct horse battery" })).json();
+    expect(next.mfa_required).toBe(true);
+    expect((await post(db, "/auth/login/mfa-enroll", { enrollment_token })).status).toBe(401);
+  });
+
+  it("keeps the enrollment token and the MFA challenge token from standing in for each other or a session", async () => {
+    const db = new FakeD1();
+    await newAccount(db);
+    const { enrollment_token } = await (await post(db, "/auth/login", { email: "new@example.com", password: "correct horse battery" })).json();
+
+    expect((await post(db, "/auth/login/mfa", { mfa_token: enrollment_token, code: "123456" })).status).toBe(401);
+    expect((await app.request("/auth/me", { headers: { cookie: `session=${enrollment_token}` } }, TEST_ENV(db))).status).not.toBe(200);
+    expect((await app.request("/auth/me", { headers: { authorization: `Bearer ${enrollment_token}` } }, TEST_ENV(db))).status).not.toBe(200);
+
+    // And the other way round: a legacy account's challenge token can't open enrollment.
+    await signup(db, "legacy@example.com", "correct horse battery", "customer");
+    const legacy = db.users.find((u) => u.email === "legacy@example.com")!;
+    Object.assign(legacy, { status: "active", roles: JSON.stringify(["customer"]), mfa_required: 0, mfa_secret: "JBSWY3DPEHPK3PXP", mfa_enabled_at: new Date().toISOString() });
+    const { mfa_token } = await (await post(db, "/auth/login", { email: "legacy@example.com", password: "correct horse battery" })).json();
+    expect((await post(db, "/auth/login/mfa-enroll", { enrollment_token: mfa_token })).status).toBe(401);
+  });
+
+  it("refuses to turn MFA off for an account that requires it", async () => {
+    const db = new FakeD1();
+    await newAccount(db);
+    const { cookie } = await login(db, "new@example.com");
+    const res = await post(db, "/auth/mfa/disable", { password: "correct horse battery" }, { cookie });
+    expect(res.status).toBe(409);
+    expect((await (await app.request("/auth/profile", { headers: { cookie } }, TEST_ENV(db))).json()).user).toMatchObject({ mfa_enabled: true, mfa_required: true });
+  });
+
+  it("applies to invited users too, after they set their password", async () => {
+    const db = new FakeD1();
+    const { cookie: admin } = await signup(db, "first-user@example.com");
+    const { invite_url } = await (await post(db, "/auth/users", { email: "invitee@example.com", role: "soc" }, { cookie: admin })).json();
+    await post(db, "/auth/password-reset/confirm", { token: new URL(invite_url).searchParams.get("invite_token"), password: "invitee chose this one" });
+
+    const first = await (await post(db, "/auth/login", { email: "invitee@example.com", password: "invitee chose this one" })).json();
+    expect(first.mfa_enrollment_required).toBe(true);
+  });
+
+  it("leaves Basyrix Shield consumer accounts and pre-existing accounts alone", async () => {
+    const db = new FakeD1();
+    const shield = await post(db, "/auth/signup/spyshield", { email: "worried@example.com", password: "correct horse battery" });
+    expect(sessionCookieFrom(shield)).toMatch(/^session=/);
+    const again = await post(db, "/auth/login", { email: "worried@example.com", password: "correct horse battery" });
+    expect(sessionCookieFrom(again)).toMatch(/^session=/);
   });
 });

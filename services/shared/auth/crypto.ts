@@ -339,17 +339,40 @@ export async function verifySession(token: string, secret: string): Promise<Sess
 const MFA_CHALLENGE_PURPOSE = "mfa_challenge";
 const MFA_CHALLENGE_TTL_SECONDS = 5 * 60;
 
+/**
+ * The second kind of password-proven-but-not-yet-a-session token: issued by POST /login to an
+ * account that must enroll MFA before it may have a session (User.mfa_required), and accepted only
+ * by the /login/mfa-enroll routes. A distinct `purpose`, so neither token can stand in for the
+ * other. Longer than a challenge because the user has to install an app and scan a code.
+ */
+const MFA_ENROLLMENT_PURPOSE = "mfa_enrollment";
+const MFA_ENROLLMENT_TTL_SECONDS = 15 * 60;
+
 export async function signMfaChallenge(userId: string, secret: string): Promise<string> {
+  return signMfaToken(userId, secret, MFA_CHALLENGE_PURPOSE, MFA_CHALLENGE_TTL_SECONDS);
+}
+
+export async function verifyMfaChallenge(token: string, secret: string): Promise<{ sub: string } | null> {
+  return verifyMfaToken(token, secret, MFA_CHALLENGE_PURPOSE);
+}
+
+export async function signMfaEnrollment(userId: string, secret: string): Promise<string> {
+  return signMfaToken(userId, secret, MFA_ENROLLMENT_PURPOSE, MFA_ENROLLMENT_TTL_SECONDS);
+}
+
+export async function verifyMfaEnrollment(token: string, secret: string): Promise<{ sub: string } | null> {
+  return verifyMfaToken(token, secret, MFA_ENROLLMENT_PURPOSE);
+}
+
+async function signMfaToken(userId: string, secret: string, purpose: string, ttlSeconds: number): Promise<string> {
   const header = base64url(JSON.stringify({ alg: "HS256", typ: "MFA" }));
-  const payload = base64url(
-    JSON.stringify({ sub: userId, purpose: MFA_CHALLENGE_PURPOSE, exp: Math.floor(Date.now() / 1000) + MFA_CHALLENGE_TTL_SECONDS })
-  );
+  const payload = base64url(JSON.stringify({ sub: userId, purpose, exp: Math.floor(Date.now() / 1000) + ttlSeconds }));
   const key = await hmacKey(secret);
   const signature = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(`${header}.${payload}`));
   return `${header}.${payload}.${base64url(signature)}`;
 }
 
-export async function verifyMfaChallenge(token: string, secret: string): Promise<{ sub: string } | null> {
+async function verifyMfaToken(token: string, secret: string, purpose: string): Promise<{ sub: string } | null> {
   const parts = token.split(".");
   if (parts.length !== 3) return null;
   const [header, payload, signature] = parts;
@@ -369,7 +392,7 @@ export async function verifyMfaChallenge(token: string, secret: string): Promise
     return null;
   }
   if (
-    claims.purpose !== MFA_CHALLENGE_PURPOSE ||
+    claims.purpose !== purpose ||
     typeof claims.sub !== "string" ||
     typeof claims.exp !== "number" ||
     claims.exp < Math.floor(Date.now() / 1000)

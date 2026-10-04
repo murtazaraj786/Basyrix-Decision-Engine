@@ -27,6 +27,10 @@ export interface User {
   /** Null until POST /mfa/confirm succeeds. Presence (not mfa_secret's) is what POST /login
    * checks to decide whether a password alone is enough. */
   mfa_enabled_at: string | null;
+  /** Set on accounts created after MFA became mandatory for new users (self-service signup and
+   * manager invites). Until mfa_enabled_at is also set, POST /login issues only an enrollment
+   * token, never a session, and MFA can't be turned off again. Existing accounts are unaffected. */
+  mfa_required: boolean;
 }
 
 export interface MfaRecoveryCode {
@@ -138,6 +142,7 @@ async function ensureSchema(db: D1Database): Promise<void> {
   await ensureColumn(db, "users", "approved_by", "ALTER TABLE users ADD COLUMN approved_by TEXT");
   await ensureColumn(db, "users", "mfa_secret", "ALTER TABLE users ADD COLUMN mfa_secret TEXT");
   await ensureColumn(db, "users", "mfa_enabled_at", "ALTER TABLE users ADD COLUMN mfa_enabled_at TEXT");
+  await ensureColumn(db, "users", "mfa_required", "ALTER TABLE users ADD COLUMN mfa_required INTEGER NOT NULL DEFAULT 0");
   await ensureColumn(db, "api_keys", "created_by_user_id", "ALTER TABLE api_keys ADD COLUMN created_by_user_id TEXT");
   await ensureColumn(db, "api_keys", "scopes", "ALTER TABLE api_keys ADD COLUMN scopes TEXT");
   await ensureColumn(db, "api_keys", "expires_at", "ALTER TABLE api_keys ADD COLUMN expires_at TEXT");
@@ -159,6 +164,7 @@ type UserRow = {
   created_at: string;
   mfa_secret?: string | null;
   mfa_enabled_at?: string | null;
+  mfa_required?: number | null;
 };
 type MfaRecoveryCodeRow = { id: string; user_id: string; code_hash: string; used_at: string | null; created_at: string };
 type SessionRow = { id: string; user_id: string; tenant_id: string; roles: string; created_at: string; expires_at: string; revoked_at: string | null };
@@ -204,6 +210,7 @@ function parseUser(row: UserRow): User {
     approved_by: row.approved_by ?? null,
     mfa_secret: row.mfa_secret ?? null,
     mfa_enabled_at: row.mfa_enabled_at ?? null,
+    mfa_required: Boolean(row.mfa_required),
   };
 }
 
@@ -299,6 +306,7 @@ export async function createUser(
     requested_role?: string | null;
     approved_by?: string | null;
     approved_at?: string | null;
+    mfa_required?: boolean;
   }
 ): Promise<User> {
   await ensureSchema(db);
@@ -318,10 +326,13 @@ export async function createUser(
     created_at: new Date().toISOString(),
     mfa_secret: null,
     mfa_enabled_at: null,
+    mfa_required: input.mfa_required ?? false,
   };
+  // mfa_required is deliberately the last column, so positional test fakes that predate it keep
+  // reading the earlier binds unchanged.
   await db
     .prepare(
-      "INSERT INTO users (id, tenant_id, email, password_hash, roles, status, requested_role, approved_at, approved_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+      "INSERT INTO users (id, tenant_id, email, password_hash, roles, status, requested_role, approved_at, approved_by, created_at, mfa_required) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
     )
     .bind(
       user.id,
@@ -333,7 +344,8 @@ export async function createUser(
       user.requested_role,
       user.approved_at,
       user.approved_by,
-      user.created_at
+      user.created_at,
+      user.mfa_required ? 1 : 0
     )
     .run();
   return user;

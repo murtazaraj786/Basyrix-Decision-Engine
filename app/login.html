@@ -42,6 +42,10 @@ input:focus{border-color:var(--cyan)}
 .pw-btn:hover{border-color:var(--cyan);color:var(--cyan)}
 .pw-btn.hidden,.pw-note.hidden,.hidden-block{display:none}
 .pw-note{font-size:10.5px;color:var(--muted);margin-top:5px;line-height:1.45}
+.enroll-qr{display:flex;justify-content:center;padding:12px;background:#FFFFFF;border-radius:8px;line-height:0;align-self:center}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;word-break:break-all;background:var(--surface3);border:1px solid var(--border);border-radius:6px;padding:8px 10px}
+.codes{white-space:pre-line;line-height:1.7}
+.muted-note{font-size:11.5px;color:var(--dim);line-height:1.5}
 .banner{padding:9px 12px;border-radius:6px;font-size:11.5px;margin-bottom:14px;display:none}
 .banner.show{display:block}
 .banner.error{background:#EF444414;color:#FCA5A5;border:1px solid #EF444433}
@@ -90,6 +94,28 @@ input:focus{border-color:var(--cyan)}
     </div>
     <button class="btn" id="mfa-submit" type="submit">Verify</button>
     <button class="btn secondary" id="mfa-cancel" type="button">Back to login</button>
+  </form>
+
+  <form id="form-mfa-enroll" class="hidden">
+    <p class="muted-note">Scan this with Google Authenticator, Microsoft Authenticator, 1Password, Authy or any TOTP app.</p>
+    <div class="enroll-qr" id="enroll-qr"></div>
+    <div>
+      <label>Or enter this key manually</label>
+      <div class="mono" id="enroll-secret"></div>
+    </div>
+    <div>
+      <label for="enroll-code">6-digit code from your app</label>
+      <input type="text" id="enroll-code" inputmode="numeric" autocomplete="one-time-code" placeholder="123456" maxlength="6" required>
+    </div>
+    <button class="btn" id="enroll-submit" type="submit">Turn on MFA and sign in</button>
+    <button class="btn secondary" id="enroll-cancel" type="button">Back to login</button>
+  </form>
+
+  <form id="form-mfa-recovery" class="hidden">
+    <p class="muted-note"><strong>Save these recovery codes now.</strong> Each works once, if you lose your authenticator. They won't be shown again.</p>
+    <div class="mono codes" id="recovery-codes"></div>
+    <button class="btn secondary" id="recovery-copy" type="button">Copy codes</button>
+    <button class="btn" id="recovery-done" type="submit">I've saved these &mdash; continue</button>
   </form>
 
   <form id="form-reset" class="hidden">
@@ -302,6 +328,12 @@ document.getElementById("form-login").addEventListener("submit", async (e) => {
       showMfaStep();
       return;
     }
+    if (body.mfa_enrollment_required) {
+      btn.disabled = false;
+      document.getElementById("login-password").value = "";
+      await showMfaEnrollStep(body.enrollment_token);
+      return;
+    }
     afterAuth();
   } catch (err) {
     banner(err.message, "error");
@@ -336,6 +368,127 @@ document.getElementById("form-mfa").addEventListener("submit", async (e) => {
 });
 
 document.getElementById("mfa-cancel").addEventListener("click", exitMfaStep);
+
+// Mandatory MFA setup for a new account (POST /login's mfa_enrollment_required). The enrollment
+// token is in memory only, like pendingMfaToken, and is good for nothing but these two calls.
+let pendingEnrollmentToken = null;
+
+/** The server sends the QR as rows of "0"/"1" rather than markup; drawn as one SVG path. */
+function renderQrCode(container, qr) {
+  container.textContent = "";
+  if (!qr || !qr.size || !qr.rows || qr.rows.length !== qr.size) return false;
+  const ns = "http://www.w3.org/2000/svg";
+  const quiet = 4;
+  const span = qr.size + quiet * 2;
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("viewBox", "0 0 " + span + " " + span);
+  svg.setAttribute("width", "180");
+  svg.setAttribute("height", "180");
+  svg.setAttribute("role", "img");
+  svg.setAttribute("aria-label", "QR code for adding this account to an authenticator app");
+  let d = "";
+  for (let y = 0; y < qr.size; y++) {
+    for (let x = 0; x < qr.size; x++) {
+      if (qr.rows[y].charAt(x) !== "1") continue;
+      let run = 1;
+      while (x + run < qr.size && qr.rows[y].charAt(x + run) === "1") run++;
+      d += "M" + (x + quiet) + " " + (y + quiet) + "h" + run + "v1h-" + run + "z";
+      x += run - 1;
+    }
+  }
+  const path = document.createElementNS(ns, "path");
+  path.setAttribute("d", d);
+  path.setAttribute("fill", "#000000");
+  svg.appendChild(path);
+  container.appendChild(svg);
+  return true;
+}
+
+function hideAllForms() {
+  ["tabs", "form-login", "form-signup", "form-reset", "form-mfa", "form-mfa-enroll", "form-mfa-recovery"].forEach((id) =>
+    document.getElementById(id).classList.add("hidden")
+  );
+}
+
+async function showMfaEnrollStep(token) {
+  pendingEnrollmentToken = token;
+  hideAllForms();
+  document.getElementById("heading").textContent = "Set up multi-factor authentication";
+  document.getElementById("subheading").textContent = "Your account requires an authenticator app. This takes about a minute and only happens once.";
+  const res = await fetch("/auth/login/mfa-enroll", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify({ enrollment_token: token }),
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    exitMfaEnrollStep();
+    banner(body.detail || "couldn't start MFA setup -- log in again", "error");
+    return;
+  }
+  const qrWrap = document.getElementById("enroll-qr");
+  qrWrap.classList.toggle("hidden", !renderQrCode(qrWrap, body.otpauth_qr));
+  document.getElementById("enroll-secret").textContent = body.secret;
+  document.getElementById("enroll-code").value = "";
+  document.getElementById("form-mfa-enroll").classList.remove("hidden");
+  document.getElementById("enroll-code").focus();
+}
+
+function exitMfaEnrollStep() {
+  pendingEnrollmentToken = null;
+  document.getElementById("enroll-secret").textContent = "";
+  document.getElementById("enroll-qr").textContent = "";
+  hideAllForms();
+  document.getElementById("tabs").classList.remove("hidden");
+  switchTab("login");
+}
+
+document.getElementById("form-mfa-enroll").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  clearBanner();
+  const btn = document.getElementById("enroll-submit");
+  btn.disabled = true;
+  try {
+    const res = await fetch("/auth/login/mfa-enroll/confirm", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      body: JSON.stringify({ enrollment_token: pendingEnrollmentToken, code: document.getElementById("enroll-code").value.trim() }),
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(body.detail || "invalid code");
+    // Signed in now. Drop the setup material before showing the one-time recovery codes.
+    pendingEnrollmentToken = null;
+    document.getElementById("enroll-secret").textContent = "";
+    document.getElementById("enroll-qr").textContent = "";
+    hideAllForms();
+    document.getElementById("heading").textContent = "MFA is on";
+    document.getElementById("subheading").textContent = "One last thing before you continue.";
+    document.getElementById("recovery-codes").textContent = (body.recovery_codes || []).join("\n");
+    document.getElementById("form-mfa-recovery").classList.remove("hidden");
+  } catch (err) {
+    banner(err.message, "error");
+    document.getElementById("enroll-code").value = "";
+    document.getElementById("enroll-code").focus();
+  } finally {
+    btn.disabled = false;
+  }
+});
+document.getElementById("enroll-cancel").addEventListener("click", exitMfaEnrollStep);
+document.getElementById("recovery-copy").addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText(document.getElementById("recovery-codes").textContent);
+    banner("Recovery codes copied.", "info");
+  } catch {
+    banner("Copy failed -- select the codes and copy them manually.", "error");
+  }
+});
+document.getElementById("form-mfa-recovery").addEventListener("submit", (e) => {
+  e.preventDefault();
+  document.getElementById("recovery-codes").textContent = "";
+  afterAuth();
+});
 
 document.getElementById("reset-request-submit").addEventListener("click", async () => {
   clearBanner();

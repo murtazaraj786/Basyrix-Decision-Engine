@@ -160,6 +160,32 @@ screen alongside it — the QR is a convenience, and if a URI ever can't be enco
 so enabling it would set a flag with no effect — and with no password, `POST /mfa/disable` could
 never turn it back off. Access already provides its own second factor via One-Time PIN.
 
+#### Mandatory for new workspace accounts
+
+Accounts created by `POST /signup` (bootstrap admin included) or by a manager's invite
+(`POST /users`) carry `users.mfa_required = 1`. Until such an account has MFA on, a correct
+password at `POST /auth/login` returns `{mfa_enrollment_required: true, enrollment_token}` and
+**no session**:
+
+- `POST /auth/login/mfa-enroll {enrollment_token}` → secret, `otpauth_url`, `otpauth_qr`.
+- `POST /auth/login/mfa-enroll/confirm {enrollment_token, code}` → verifies a live code (same
+  failed-attempt budget as login), enables MFA, issues the session, returns the 10 recovery codes,
+  and revokes any other live session (e.g. the bootstrap admin's signup session).
+
+The enrollment token is the same HMAC token shape as the MFA challenge but with
+`purpose: "mfa_enrollment"` and a 15-minute life. Neither can stand in for the other or for a
+session. It is enforced at the one route that turns a password into a session, so no other
+service needs to know. `POST /mfa/disable` answers **409** for a required account (checked after
+the password). `app/login.html` walks the user through setup, with QR, manual key and recovery
+codes. The settings page hides "Disable MFA" for these accounts, and the Users list shows
+"MFA not set up yet" / "MFA on".
+
+Not affected: **existing accounts** (the column defaults to 0), **Basyrix Shield consumer
+accounts** (`/signup/spyshield` — a single-surface consumer account whose holder may be in an
+urgent situation), and **Access-only accounts** (Access supplies the second factor). Shield's web
+pages and Android app tell a workspace account that hasn't enrolled to set up MFA at the main
+sign-in page first, rather than failing obscurely.
+
 ## Roles and surfaces
 
 Six surfaces — `secops`, `council`, `automation`, `deceng`, `atlas`, `mail` — and two access
