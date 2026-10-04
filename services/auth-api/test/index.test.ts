@@ -3,7 +3,7 @@ import handler, { app } from "../src/index";
 import { FakeD1, FakeR2 } from "./fake-d1";
 import type { Env } from "../src/env";
 import { TEST_AUD, TEST_JWKS, TEST_TEAM_DOMAIN, VALID_ACCESS_JWT } from "./access-fixtures";
-import { verifyPassword, totpCode, qrRows } from "../../shared/auth";
+import { verifyPassword, totpCode, qrRows, hashSecret as hashSecretForTest } from "../../shared/auth";
 
 /** Hand-rolled at an arbitrary iteration count, same "pbkdf2:<iterations>:<salt>:<hash>" format
  * hashPassword() produces -- used to simulate a legacy hash from before PBKDF2_ITERATIONS was
@@ -702,6 +702,45 @@ describe("tenant_admin manages its own tenant and nothing beyond it", () => {
     // And another tenant's user doesn't exist as far as a tenant_admin can tell.
     const foreign = await app.request(`/auth/users/${platform.body.user.id}/invite`, { method: "POST", headers: { cookie: boss.cookie } }, TEST_ENV(db));
     expect(foreign.status).toBe(404);
+  });
+
+  it("lets an invite link set a password only once, even when confirmed twice at the same moment", async () => {
+    const db = new FakeD1();
+    const { boss } = await twoTenants(db);
+    const { invite_url } = await (await createUserRequest(db, boss.cookie, { email: "joiner@acme.example" })).json();
+    const token = inviteTokenFrom(invite_url);
+
+    const results = await Promise.all([acceptInvite(db, token, "first racer password"), acceptInvite(db, token, "second racer password")]);
+    expect(results.map((r) => r.status).sort()).toEqual([200, 400]);
+  });
+
+  it("leaves exactly one live invite link when resends race", async () => {
+    const db = new FakeD1();
+    const { boss } = await twoTenants(db);
+    const { user } = await (await createUserRequest(db, boss.cookie, { email: "joiner@acme.example" })).json();
+    const resend = () => app.request(`/auth/users/${user.id}/invite`, { method: "POST", headers: { cookie: boss.cookie } }, TEST_ENV(db));
+
+    const responses = await Promise.all([resend(), resend(), resend()]);
+    const urls = await Promise.all(responses.map(async (r) => (await r.json()).invite_url as string));
+    expect(db.passwordResetTokens.filter((t) => t.user_id === user.id && !t.used_at)).toHaveLength(1);
+    const accepted = [];
+    for (const url of urls) accepted.push((await acceptInvite(db, inviteTokenFrom(url))).status);
+    expect(accepted.filter((s) => s === 200)).toHaveLength(1);
+  });
+
+  it("caps invite emails per recipient, so a resend loop can't inbox-bomb anyone", async () => {
+    const db = new FakeD1();
+    const { boss } = await twoTenants(db);
+    const { user } = await (await createUserRequest(db, boss.cookie, { email: "joiner@acme.example" })).json();
+    const statuses = [];
+    for (let i = 0; i < 5; i++) {
+      statuses.push((await app.request(`/auth/users/${user.id}/invite`, { method: "POST", headers: { cookie: boss.cookie } }, TEST_ENV(db))).status);
+    }
+    // 1 invite + 4 resends is the cap of 5; the 5th resend is refused before any token is minted.
+    expect(statuses).toEqual([200, 200, 200, 200, 429]);
+    const tokensBefore = db.passwordResetTokens.length;
+    expect((await app.request(`/auth/users/${user.id}/invite`, { method: "POST", headers: { cookie: boss.cookie } }, TEST_ENV(db))).status).toBe(429);
+    expect(db.passwordResetTokens.length).toBe(tokensBefore);
   });
 
   it("defaults a new user to the read-only demo role", async () => {
@@ -2149,6 +2188,28 @@ describe("mandatory MFA for new accounts", () => {
     Object.assign(legacy, { status: "active", roles: JSON.stringify(["customer"]), mfa_required: 0, mfa_secret: "JBSWY3DPEHPK3PXP", mfa_enabled_at: new Date().toISOString() });
     const { mfa_token } = await (await post(db, "/auth/login", { email: "legacy@example.com", password: "correct horse battery" })).json();
     expect((await post(db, "/auth/login/mfa-enroll", { enrollment_token: mfa_token })).status).toBe(401);
+  });
+
+  it("voids an outstanding enrollment token when the password is reset", async () => {
+    const db = new FakeD1();
+    await newAccount(db);
+    // An attacker with the old password gets an enrollment token...
+    const { enrollment_token } = await (await post(db, "/auth/login", { email: "new@example.com", password: "correct horse battery" })).json();
+
+    // ...the real owner resets their password...
+    await post(db, "/auth/password-reset/request", { email: "new@example.com" });
+    const userId = db.users.find((u) => u.email === "new@example.com")!.id;
+    const resetToken = db.passwordResetTokens.find((t) => t.user_id === userId && !t.used_at)!;
+    // The plaintext token isn't recoverable from its hash, so mint a known one the same way.
+    const known = "bxr_known-reset-token-for-this-test";
+    resetToken.token_hash = await hashSecretForTest(known);
+    expect((await post(db, "/auth/password-reset/confirm", { token: known, password: "owner's new password" })).status).toBe(200);
+
+    // ...and the attacker's token no longer opens enrollment.
+    expect((await post(db, "/auth/login/mfa-enroll", { enrollment_token })).status).toBe(401);
+    // The owner's own fresh login still works.
+    const fresh = await (await post(db, "/auth/login", { email: "new@example.com", password: "owner's new password" })).json();
+    expect((await post(db, "/auth/login/mfa-enroll", { enrollment_token: fresh.enrollment_token })).status).toBe(200);
   });
 
   it("refuses to turn MFA off for an account that requires it", async () => {

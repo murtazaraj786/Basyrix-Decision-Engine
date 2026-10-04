@@ -356,23 +356,36 @@ export async function verifyMfaChallenge(token: string, secret: string): Promise
   return verifyMfaToken(token, secret, MFA_CHALLENGE_PURPOSE);
 }
 
-export async function signMfaEnrollment(userId: string, secret: string): Promise<string> {
-  return signMfaToken(userId, secret, MFA_ENROLLMENT_PURPOSE, MFA_ENROLLMENT_TTL_SECONDS);
+/**
+ * `credential` binds the token to the password it was issued for (callers pass a fingerprint of the
+ * stored hash, never the hash). Stateless tokens can't be revoked, so without this a token minted
+ * with a since-compromised password would stay usable for its whole life after the victim resets
+ * that password -- long enough for an attacker to choose the MFA secret and mint a session.
+ */
+export async function signMfaEnrollment(userId: string, secret: string, credential: string): Promise<string> {
+  return signMfaToken(userId, secret, MFA_ENROLLMENT_PURPOSE, MFA_ENROLLMENT_TTL_SECONDS, { crd: credential });
 }
 
-export async function verifyMfaEnrollment(token: string, secret: string): Promise<{ sub: string } | null> {
-  return verifyMfaToken(token, secret, MFA_ENROLLMENT_PURPOSE);
+export async function verifyMfaEnrollment(token: string, secret: string): Promise<{ sub: string; credential: string | null } | null> {
+  const claims = await verifyMfaToken(token, secret, MFA_ENROLLMENT_PURPOSE);
+  return claims && { sub: claims.sub, credential: typeof claims.crd === "string" ? claims.crd : null };
 }
 
-async function signMfaToken(userId: string, secret: string, purpose: string, ttlSeconds: number): Promise<string> {
+/** A stable, non-reversible stand-in for a password hash, for binding tokens to the current
+ * password. Changes whenever the password does (new salt, new hash). */
+export async function credentialFingerprint(passwordHash: string): Promise<string> {
+  return (await hashSecret(`mfa-enrollment:${passwordHash}`)).slice(0, 32);
+}
+
+async function signMfaToken(userId: string, secret: string, purpose: string, ttlSeconds: number, extra: Record<string, string> = {}): Promise<string> {
   const header = base64url(JSON.stringify({ alg: "HS256", typ: "MFA" }));
-  const payload = base64url(JSON.stringify({ sub: userId, purpose, exp: Math.floor(Date.now() / 1000) + ttlSeconds }));
+  const payload = base64url(JSON.stringify({ ...extra, sub: userId, purpose, exp: Math.floor(Date.now() / 1000) + ttlSeconds }));
   const key = await hmacKey(secret);
   const signature = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(`${header}.${payload}`));
   return `${header}.${payload}.${base64url(signature)}`;
 }
 
-async function verifyMfaToken(token: string, secret: string, purpose: string): Promise<{ sub: string } | null> {
+async function verifyMfaToken(token: string, secret: string, purpose: string): Promise<{ sub: string; crd?: unknown } | null> {
   const parts = token.split(".");
   if (parts.length !== 3) return null;
   const [header, payload, signature] = parts;
@@ -385,7 +398,7 @@ async function verifyMfaToken(token: string, secret: string, purpose: string): P
   }
   const valid = await crypto.subtle.verify("HMAC", key, signatureBytes, new TextEncoder().encode(`${header}.${payload}`));
   if (!valid) return null;
-  let claims: { sub?: unknown; purpose?: unknown; exp?: unknown };
+  let claims: { sub?: unknown; purpose?: unknown; exp?: unknown; crd?: unknown };
   try {
     claims = JSON.parse(new TextDecoder().decode(base64urlDecode(payload)));
   } catch {
@@ -399,7 +412,7 @@ async function verifyMfaToken(token: string, secret: string, purpose: string): P
   ) {
     return null;
   }
-  return { sub: claims.sub };
+  return { sub: claims.sub, crd: claims.crd };
 }
 
 /** "bxk_" prefix (Basyrix Key) makes a leaked key greppable/identifiable in logs, same idea as

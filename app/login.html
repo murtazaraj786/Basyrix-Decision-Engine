@@ -3,6 +3,11 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<!-- Invite and reset links carry a bearer token in the query string. The favicon and logo requests
+     below start before any script can strip it from the URL, and the site-wide
+     strict-origin-when-cross-origin policy sends the full URL as Referer on same-origin requests.
+     no-referrer here means no request from this page ever carries it. -->
+<meta name="referrer" content="no-referrer">
 <title>Basyrix — Sign in</title>
 <link rel="icon" href="favicon.ico" sizes="48x48">
 <link rel="icon" type="image/svg+xml" href="favicon.svg">
@@ -415,13 +420,22 @@ async function showMfaEnrollStep(token) {
   hideAllForms();
   document.getElementById("heading").textContent = "Set up multi-factor authentication";
   document.getElementById("subheading").textContent = "Your account requires an authenticator app. This takes about a minute and only happens once.";
-  const res = await fetch("/auth/login/mfa-enroll", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    credentials: "include",
-    body: JSON.stringify({ enrollment_token: token }),
-  });
-  const body = await res.json().catch(() => ({}));
+  let res, body;
+  try {
+    res = await fetch("/auth/login/mfa-enroll", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      body: JSON.stringify({ enrollment_token: token }),
+    });
+    body = await res.json().catch(() => ({}));
+  } catch {
+    // Network failure: every form is hidden at this point, so put the login form back rather than
+    // leaving an empty card with nothing to click.
+    exitMfaEnrollStep();
+    banner("couldn't reach the server to start MFA setup -- check your connection and log in again", "error");
+    return;
+  }
   if (!res.ok) {
     exitMfaEnrollStep();
     banner(body.detail || "couldn't start MFA setup -- log in again", "error");

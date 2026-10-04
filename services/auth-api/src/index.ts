@@ -53,6 +53,7 @@ import {
   verifyMfaChallenge,
   signMfaEnrollment,
   verifyMfaEnrollment,
+  credentialFingerprint,
   generateTotpSecret,
   totpAuthUrl,
   qrRows,
@@ -193,6 +194,33 @@ const INVITE_PENDING_PASSWORD_HASH = "invite-pending:no-password-set";
  * with no password yet, so it is only ever handed back to the manager when the email could not be
  * sent -- otherwise the invitee's inbox is the one place it exists.
  */
+// Every invite and resend sends real mail from the shared Email Sending quota, so it's capped twice:
+// per recipient (nobody gets inbox-bombed by a resend loop) and per manager (no single tenant admin
+// can burn the platform-wide monthly quota). Same login_attempts table as the other limiters, in
+// their own namespaces, and checked before anything is created or sent.
+const INVITE_MAX_PER_RECIPIENT = 5;
+const INVITE_RECIPIENT_WINDOW_SECONDS = 60 * 60 * 24;
+const INVITE_MAX_PER_MANAGER = 50;
+const INVITE_MANAGER_WINDOW_SECONDS = 60 * 60;
+
+async function inviteRateLimited(c: Context<{ Bindings: Env }>, managerId: string, recipient: string): Promise<Response | null> {
+  const limits = [
+    { key: `invite:${rateLimitKey(recipient)}`, max: INVITE_MAX_PER_RECIPIENT, window: INVITE_RECIPIENT_WINDOW_SECONDS, detail: "too many invites sent to this address; try again later" },
+    { key: `invite-by:${managerId}`, max: INVITE_MAX_PER_MANAGER, window: INVITE_MANAGER_WINDOW_SECONDS, detail: "you've sent too many invites; try again later" },
+  ];
+  for (const limit of limits) {
+    const prior = await getLoginAttempt(c.env.AUTH_DB, limit.key);
+    if (prior?.locked_until && Date.parse(prior.locked_until) > Date.now()) {
+      c.header("Retry-After", String(secondsUntil(prior.locked_until)));
+      return c.json({ detail: limit.detail }, 429);
+    }
+  }
+  for (const limit of limits) {
+    await recordFailedLoginAttempt(c.env.AUTH_DB, { email: limit.key, maxAttempts: limit.max, lockoutSeconds: limit.window });
+  }
+  return null;
+}
+
 async function issueInvite(c: Context<{ Bindings: Env }>, user: { id: string; email: string }) {
   const token = generatePasswordResetToken();
   await createPasswordResetToken(c.env.AUTH_DB, { user_id: user.id, token_hash: await hashSecret(token), ttlSeconds: INVITE_TTL_SECONDS });
@@ -492,7 +520,10 @@ app.post("/login", async (c) => {
   // so the plaintext is in hand for exactly as long as this request lives.
   if (needsRehash(user.password_hash)) {
     try {
-      await updatePasswordHash(c.env.AUTH_DB, user.id, await hashPassword(password));
+      const upgraded = await hashPassword(password);
+      await updatePasswordHash(c.env.AUTH_DB, user.id, upgraded);
+      // Keep the in-hand row current: an MFA enrollment token minted below is bound to this hash.
+      user.password_hash = upgraded;
     } catch (error) {
       console.error("opportunistic password rehash failed:", error instanceof Error ? error.message : error);
     }
@@ -513,7 +544,8 @@ app.post("/login", async (c) => {
     // only for the two /login/mfa-enroll routes below, and the session is minted only once a
     // working authenticator has produced a correct code. Enforced here, at the one place that turns
     // a password into a session, so no other service has to know MFA is mandatory.
-    return c.json({ mfa_enrollment_required: true, enrollment_token: await signMfaEnrollment(user.id, c.env.JWT_SIGNING_SECRET) });
+    const enrollment_token = await signMfaEnrollment(user.id, c.env.JWT_SIGNING_SECRET, await credentialFingerprint(user.password_hash));
+    return c.json({ mfa_enrollment_required: true, enrollment_token });
   }
 
   return issueSessionResponse(c, user);
@@ -526,7 +558,9 @@ async function userForEnrollment(c: Context<{ Bindings: Env }>, token: unknown) 
   if (!c.env.JWT_SIGNING_SECRET) return c.json({ detail: "server is not configured for auth (missing JWT_SIGNING_SECRET)" }, 500);
   const claims = await verifyMfaEnrollment(token, c.env.JWT_SIGNING_SECRET);
   const user = claims ? await getUserById(c.env.AUTH_DB, claims.sub) : null;
-  if (!user || user.status !== "active" || !user.mfa_required || user.mfa_enabled_at) {
+  // The password must still be the one the token was issued for: a reset since then voids it.
+  const samePassword = Boolean(user && claims?.credential && claims.credential === (await credentialFingerprint(user.password_hash)));
+  if (!user || !samePassword || user.status !== "active" || !user.mfa_required || user.mfa_enabled_at) {
     return c.json({ detail: "MFA setup link is invalid or expired -- log in again" }, 401);
   }
   return user;
@@ -987,6 +1021,8 @@ app.post("/users", async (c) => {
   if (targetTenantId !== auth.tenant_id && !(await getTenantById(c.env.AUTH_DB, targetTenantId))) {
     return c.json({ detail: "no such tenant" }, 404);
   }
+  const limited = await inviteRateLimited(c, auth.subject, email);
+  if (limited) return limited;
 
   let user;
   try {
@@ -1020,6 +1056,8 @@ app.post("/users/:id/invite", async (c) => {
   if (forbidden) return forbidden;
   if (existing.password_hash !== INVITE_PENDING_PASSWORD_HASH) return c.json({ detail: "this user has already accepted their invite" }, 409);
   if (existing.status !== "active") return c.json({ detail: "re-enable this user before re-sending their invite" }, 409);
+  const limited = await inviteRateLimited(c, auth.subject, existing.email);
+  if (limited) return limited;
 
   return c.json({ user: publicUser(existing), ...(await issueInvite(c, existing)) });
 });
