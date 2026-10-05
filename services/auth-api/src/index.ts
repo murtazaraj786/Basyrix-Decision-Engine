@@ -92,6 +92,9 @@ const PASSWORD_RESET_TTL_SECONDS = 60 * 30; // 30 minutes
 const INVITE_TTL_SECONDS = 60 * 60 * 72; // 72 hours
 const LOGIN_MAX_FAILED_ATTEMPTS = 5;
 const LOGIN_LOCKOUT_SECONDS = 60 * 15; // 15 minutes
+/** Password re-checks before deleting users or workspaces -- same budget as login, own key. */
+const REAUTH_MAX_FAILED_ATTEMPTS = 5;
+const REAUTH_LOCKOUT_SECONDS = 60 * 15;
 /** Reset mail is the abusable side of this route -- a handful per window is ample for a real user
  * who mistyped or lost the first message, and far below what an inbox-bombing attempt needs. */
 const PASSWORD_RESET_MAX_REQUESTS = 3;
@@ -183,6 +186,9 @@ function publicUser(user: {
     mfa_required: Boolean(user.mfa_required),
     // Same rule: whether they've accepted their invite yet, never the hash it is derived from.
     invite_pending: user.password_hash === INVITE_PENDING_PASSWORD_HASH,
+    // Signs in through Cloudflare Access and has no password, so it can't pass the password
+    // re-check the destructive routes require; the settings page hides those controls for it.
+    access_only: user.password_hash === ACCESS_ONLY_PASSWORD_HASH,
   };
 }
 
@@ -823,12 +829,9 @@ app.post("/account/delete", async (c) => {
   if (auth instanceof Response) return auth;
   if (auth.kind !== "session") return c.json({ detail: "sign in to delete your account" }, 401);
   const body = (await c.req.json().catch(() => ({}))) as { password?: unknown };
-  const user = await getUserById(c.env.AUTH_DB, auth.subject);
-  if (!user) return c.json({ detail: "account not found" }, 404);
-  if (typeof body.password !== "string" || !(await verifyPassword(body.password, user.password_hash))) {
-    return c.json({ detail: "password is incorrect" }, 403);
-  }
-  const outcome = await deleteUserAccount(c.env.AUTH_DB, user.id);
+  const reauth = await reauthenticate(c, auth.subject, body.password);
+  if (reauth) return reauth;
+  const outcome = await deleteUserAccount(c.env.AUTH_DB, auth.subject);
   if (outcome === "tenant_has_members") {
     return c.json({ detail: "you manage a workspace other people use; hand it over to another admin before deleting your account" }, 409);
   }
@@ -1133,13 +1136,15 @@ app.post("/tenants/:id/delete", async (c) => {
     return c.json({ detail: "type the workspace name exactly to confirm" }, 400);
   }
 
-  const members = (await listUsers(c.env.AUTH_DB)).filter((user) => user.tenant_id === id);
-  if (members.some((user) => user.roles.includes("admin"))) {
-    return c.json({ detail: "this workspace contains a platform admin -- remove their admin role first" }, 409);
+  // The "no platform admin inside" rule is enforced by the batch itself (see deleteTenantCascade),
+  // not by a read here that a concurrent promotion could slip past.
+  const result = await deleteTenantCascade(c.env.AUTH_DB, id, { user_id: auth.subject, tenant_id: auth.tenant_id });
+  if (result.outcome !== "deleted") {
+    return result.outcome === "not_found"
+      ? c.json({ detail: "no such tenant" }, 404)
+      : c.json({ detail: "this workspace contains a platform admin -- remove their admin role first" }, 409);
   }
-
-  const deletion = await deleteTenantCascade(c.env.AUTH_DB, id, { user_id: auth.subject, tenant_id: auth.tenant_id });
-  if (!deletion) return c.json({ detail: "no such tenant" }, 404);
+  const deletion = result.deletion;
   // The caller's own session row went with the batch; drop the cookie too so the browser stops
   // presenting a token that can no longer authenticate.
   if (id === auth.tenant_id) c.header("Set-Cookie", setSessionCookie("", 0));
@@ -1147,11 +1152,12 @@ app.post("/tenants/:id/delete", async (c) => {
 });
 
 // The downstream purge queue: workspaces whose auth side is gone but whose product data in other
-// services' databases may not be yet. Platform-operator only.
+// services' databases may not be yet. Pending only (oldest first, uncapped) unless
+// ?include_purged=true. Platform-operator only.
 app.get("/tenant-deletions", async (c) => {
   const auth = await requireAdmin(c);
   if (auth instanceof Response) return auth;
-  return c.json(await listTenantDeletions(c.env.AUTH_DB));
+  return c.json(await listTenantDeletions(c.env.AUTH_DB, { includePurged: c.req.query("include_purged") === "true" }));
 });
 
 app.post("/tenant-deletions/:id/purged", async (c) => {
@@ -1271,12 +1277,31 @@ app.patch("/users/:id", async (c) => {
  * otherwise be sufficient to destroy a customer's tenant. Same rule as /account/delete and
  * /mfa/disable.
  */
+//
+// Wrong passwords are budgeted per user under their own `reauth:<user id>` key, separate from the
+// login lockout: otherwise a stolen session would be an unlimited password oracle (with PBKDF2
+// work per guess), and sharing the login key would let that same session lock the owner out of
+// signing in.
+//
+// Access-only accounts have no password to re-enter. Rather than a check that can only ever fail,
+// they get a 409 saying so; the way through is to set a password with a reset first.
 async function reauthenticate(c: Context<{ Bindings: Env }>, userId: string, password: unknown): Promise<Response | null> {
   const caller = await getUserById(c.env.AUTH_DB, userId);
   if (!caller) return c.json({ detail: "account not found" }, 404);
+  if (caller.password_hash === ACCESS_ONLY_PASSWORD_HASH) {
+    return c.json({ detail: "this account signs in with Cloudflare Access and has no password to confirm with -- set one with a password reset first" }, 409);
+  }
+  const key = `reauth:${caller.id}`;
+  const attempt = await getLoginAttempt(c.env.AUTH_DB, key);
+  if (attempt?.locked_until && Date.parse(attempt.locked_until) > Date.now()) {
+    c.header("Retry-After", String(secondsUntil(attempt.locked_until)));
+    return c.json({ detail: "too many incorrect passwords; try again later" }, 429);
+  }
   if (typeof password !== "string" || !password || password.length > MAX_PASSWORD_LENGTH || !(await verifyPassword(password, caller.password_hash))) {
+    await recordFailedLoginAttempt(c.env.AUTH_DB, { email: key, maxAttempts: REAUTH_MAX_FAILED_ATTEMPTS, lockoutSeconds: REAUTH_LOCKOUT_SECONDS });
     return c.json({ detail: "password is incorrect" }, 403);
   }
+  await clearLoginAttempts(c.env.AUTH_DB, key);
   return null;
 }
 
@@ -1298,7 +1323,13 @@ app.delete("/users/:id", async (c) => {
   const reauth = await reauthenticate(c, auth.subject, body.password);
   if (reauth) return reauth;
 
-  await deleteManagedUser(c.env.AUTH_DB, existing.id);
+  // The authorisation above ran against a snapshot taken before the password check's await; the
+  // guard re-asserts tenant and platform-admin ceiling inside the delete itself.
+  const deleted = await deleteManagedUser(c.env.AUTH_DB, existing.id, {
+    tenant_id: existing.tenant_id,
+    allowPlatformAdmin: isCrossTenant(auth.roles),
+  });
+  if (!deleted) return c.json({ detail: "this user changed while you were deleting them -- reload and try again" }, 409);
   return c.json({ deleted: true, id: existing.id });
 });
 

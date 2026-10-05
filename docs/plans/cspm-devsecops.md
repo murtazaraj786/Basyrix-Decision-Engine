@@ -72,9 +72,11 @@ flowchart LR
 Placement:
 
 - **`services/posture-api`** (new Worker with its own D1 `basyrix-posture`). Follows the
-  "independent engines" pattern: its own DSL compile, gate and audit through the shared engine
-  code, and the shared `services/shared/auth` guards on a new `posture` surface. Owns cloud
-  connectors, posture findings and the cloud asset graph.
+  "independent engines" pattern. There is no shared engine runtime, so it gets its own copy of
+  `src/engine.ts` (DSL compile, gate, audit), taken from `secops-api`. It inherits the same
+  obligation every engine has to keep that copy in step by hand. Auth uses the shared
+  `services/shared/auth` guards on a new `posture` surface. Owns cloud connectors, posture
+  findings and the cloud asset graph.
 - **`services/threatops-api`** (extended). Keeps everything about *leaked secrets* and
   *threat intel*, because the connectors, redaction and scoring are already there. Adds database
   credential detectors and the dependency TI scorer.
@@ -111,7 +113,7 @@ alert-fatigue relief rather than another findings firehose.
 | Cloud | Identity | Minimum permissions | Primary sources |
 |---|---|---|---|
 | Azure | Entra app + federated credential (Workers OIDC → workload identity federation) | `Reader`, `Security Reader` at management-group scope | Resource Graph (KQL inventory), Defender for Cloud assessments/alerts, Azure Policy compliance |
-| AWS | IAM role trust on an OIDC provider, `sts:AssumeRoleWithWebIdentity`, ExternalId per tenant | `SecurityAudit`, `ViewOnlyAccess` | Security Hub (ASFF), Config, IAM Access Analyzer, CloudTrail lookups for context |
+| AWS | IAM role trusting an OIDC provider, `sts:AssumeRoleWithWebIdentity`. Tenants are isolated by trust-policy conditions on the token's `aud` and `sub` claims, one subject per tenant. (`ExternalId` belongs to `AssumeRole` and doesn't apply to web-identity federation.) | `SecurityAudit`, `ViewOnlyAccess` | Security Hub (ASFF), Config, IAM Access Analyzer, CloudTrail lookups for context |
 | GCP | Workload Identity Federation | `roles/securitycenter.findingsViewer`, `roles/cloudasset.viewer` | SCC findings, Cloud Asset Inventory |
 
 Native findings (Defender, Security Hub, SCC) come in first, because customers already pay for

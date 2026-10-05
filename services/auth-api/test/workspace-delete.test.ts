@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { app } from "../src/index";
 import { FakeD1, FakeR2 } from "./fake-d1";
 import type { Env } from "../src/env";
-import { totpCode } from "../../shared/auth";
+import { totpCode, deleteManagedUser, deleteTenantCascade } from "../../shared/auth";
 
 const SECRET = "test-signing-secret-at-least-32-chars-long";
 const PASSWORD = "correct horse battery";
@@ -189,5 +189,113 @@ describe("tenant deletion purge queue", () => {
     expect(marked.status).toBe(200);
     expect((await marked.json()).downstream_purged_at).toEqual(expect.any(String));
     expect((await call(db, "POST", "/tenant-deletions/nope/purged", p.adminCookie)).status).toBe(404);
+
+    // Purged rows leave the default (pending) view, so pending work can't be buried under them.
+    expect(await (await call(db, "GET", "/tenant-deletions", p.adminCookie)).json()).toEqual([]);
+    expect(await (await call(db, "GET", "/tenant-deletions?include_purged=true", p.adminCookie)).json()).toHaveLength(1);
+  });
+});
+
+describe("deletion is atomic with its authorisation", () => {
+  it("a managed-user delete is a no-op if the target became a platform admin or moved tenant", async () => {
+    const db = new FakeD1();
+    const p = await platform(db);
+    const D = db as unknown as D1Database;
+    // Authorised against the old snapshot (a customer in Acme), then promoted before the delete.
+    db.users.find((u) => u.id === p.staff.user.id)!.roles = JSON.stringify(["admin"]);
+    expect(await deleteManagedUser(D, p.staff.user.id, { tenant_id: p.acme, allowPlatformAdmin: false })).toBe(false);
+    expect(db.users.some((u) => u.id === p.staff.user.id)).toBe(true);
+    expect(db.sessions.some((s) => s.user_id === p.staff.user.id)).toBe(true);
+
+    db.users.find((u) => u.id === p.staff.user.id)!.roles = JSON.stringify(["customer"]);
+    expect(await deleteManagedUser(D, p.staff.user.id, { tenant_id: p.globex.tenant.id, allowPlatformAdmin: false })).toBe(false);
+    expect(db.users.some((u) => u.id === p.staff.user.id)).toBe(true);
+
+    expect(await deleteManagedUser(D, p.staff.user.id, { tenant_id: p.acme, allowPlatformAdmin: false })).toBe(true);
+  });
+
+  it("a workspace delete touches nothing if a member is a platform admin when the batch runs", async () => {
+    const db = new FakeD1();
+    const p = await platform(db);
+    db.users.find((u) => u.id === p.staff.user.id)!.roles = JSON.stringify(["admin"]);
+    const before = { users: db.users.length, sessions: db.sessions.length, keys: db.apiKeys.length, settings: db.tenantSettings.length };
+    const result = await deleteTenantCascade(db as unknown as D1Database, p.acme, { user_id: p.boss.user.id, tenant_id: p.acme });
+    expect(result.outcome).toBe("has_platform_admin");
+    expect({ users: db.users.length, sessions: db.sessions.length, keys: db.apiKeys.length, settings: db.tenantSettings.length }).toEqual(before);
+    expect(db.tenantDeletions).toHaveLength(0);
+  });
+});
+
+describe("rate-limit rows don't outlive the account", () => {
+  it("deleting a user removes their login, reset and invite rows and their per-user keys", async () => {
+    const db = new FakeD1();
+    const p = await platform(db);
+    const invited = await call(db, "POST", "/users", p.bossCookie, { email: "Joiner@Acme.example", role: "demo" });
+    expect(invited.status).toBe(201);
+    const joiner = (await invited.json()).user.id as string;
+    for (const email of ["joiner@acme.example", "reset:joiner@acme.example"]) db.loginAttempts.push({ email, failed_count: 1, locked_until: null, updated_at: "now" });
+    expect(db.loginAttempts.some((a) => a.email === "invite:joiner@acme.example")).toBe(true);
+
+    expect((await call(db, "DELETE", `/users/${joiner}`, p.bossCookie, { password: PASSWORD })).status).toBe(200);
+    expect(db.loginAttempts.filter((a) => a.email.includes("joiner@acme.example"))).toEqual([]);
+  });
+
+  it("deleting a workspace removes every email- and id-keyed row of its members", async () => {
+    const db = new FakeD1();
+    const p = await platform(db);
+    for (const email of ["staff@acme.example", "reset:boss@acme.example", "invite:staff@acme.example", `invite-by:${p.boss.user.id}`, `reauth:${p.staff.user.id}`, "owner@globex.example"]) {
+      db.loginAttempts.push({ email, failed_count: 1, locked_until: null, updated_at: "now" });
+    }
+    expect((await call(db, "POST", `/tenants/${p.acme}/delete`, p.bossCookie, { password: PASSWORD, confirm_name: "Acme" })).status).toBe(200);
+    expect(db.loginAttempts.map((a) => a.email)).toEqual(["owner@globex.example"]);
+  });
+});
+
+describe("large workspaces", () => {
+  it("deletes 60 members' rate-limit rows in a handful of statements", async () => {
+    const db = new FakeD1();
+    const p = await platform(db);
+    for (let i = 0; i < 60; i++) {
+      db.users.push({ ...db.users.find((u) => u.id === p.staff.user.id)!, id: `bulk-${i}`, email: `bulk${i}@acme.example` });
+      db.loginAttempts.push({ email: `reset:bulk${i}@acme.example`, failed_count: 1, locked_until: null, updated_at: "now" });
+    }
+    const batchSizes: number[] = [];
+    const batch = db.batch.bind(db);
+    db.batch = async (statements) => (batchSizes.push(statements.length), batch(statements));
+    expect((await call(db, "POST", `/tenants/${p.acme}/delete`, p.bossCookie, { password: PASSWORD, confirm_name: "Acme" })).status).toBe(200);
+    expect(db.users.filter((u) => u.tenant_id === p.acme)).toEqual([]);
+    expect(db.loginAttempts.filter((a) => a.email.includes("@acme.example"))).toEqual([]);
+    // 62 members x 5 keys = 310 keys -> 4 chunked statements, plus 8 fixed ones.
+    expect(Math.max(...batchSizes)).toBe(12);
+  });
+});
+
+describe("password re-check", () => {
+  it("locks destructive actions after five wrong passwords without locking sign-in", async () => {
+    const db = new FakeD1();
+    const p = await platform(db);
+    for (let i = 0; i < 5; i++) {
+      expect((await call(db, "DELETE", `/users/${p.staff.user.id}`, p.bossCookie, { password: "wrong password" })).status).toBe(403);
+    }
+    const locked = await call(db, "DELETE", `/users/${p.staff.user.id}`, p.bossCookie, { password: PASSWORD });
+    expect(locked.status).toBe(429);
+    expect(locked.headers.get("retry-after")).toMatch(/^\d+$/);
+    expect(db.users.some((u) => u.id === p.staff.user.id)).toBe(true);
+    // The login lockout is a different key: the owner can still sign in.
+    // (Already enrolled in MFA, so a correct password gets the second-factor challenge, not a 429.)
+    const signIn = await app.request("/auth/login", { method: "POST", headers: json, body: JSON.stringify({ email: "boss@acme.example", password: PASSWORD }) }, ENV(db));
+    expect(signIn.status).toBe(200);
+    expect((await signIn.json()).mfa_required).toBe(true);
+  });
+
+  it("tells a Cloudflare Access account it has no password to confirm with", async () => {
+    const db = new FakeD1();
+    const p = await platform(db);
+    db.users.find((u) => u.id === p.admin.user.id)!.password_hash = "access-only:no-password-set";
+    const res = await call(db, "DELETE", `/users/${p.staff.user.id}`, p.adminCookie, { password: "anything at all" });
+    expect(res.status).toBe(409);
+    expect((await res.json()).detail).toMatch(/Cloudflare Access/);
+    const me = await (await call(db, "GET", "/profile", p.adminCookie)).json();
+    expect(me.user.access_only).toBe(true);
   });
 });

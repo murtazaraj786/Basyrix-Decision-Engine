@@ -311,12 +311,33 @@ nobody can be invited in between the member delete and the tenant delete. `setti
 (opaque ids only). When the caller deleted their own workspace, the response also clears their
 cookie.
 
+**The authorisation rules are part of the delete itself, not a read before it.** The route checks
+against a snapshot, then awaits the password check, so a promotion could land in between. Every
+statement in a workspace delete carries `AND NOT EXISTS (… a member with "admin" …)`. Every
+statement in a managed-user delete carries a guard that the target is still in the expected
+tenant and, for a tenant admin, still not a platform admin. A change that slips in makes the batch
+a no-op (409), not a bypass.
+
+**Rate-limit rows go too.** `login_attempts` keys derived from the account (`<email>`,
+`reset:<email>`, `invite:<email>`, `invite-by:<user id>`, `reauth:<user id>`, see
+`loginAttemptKeysFor`) are deleted with it, in every deletion path.
+
+**Password re-checks are budgeted**: 5 wrong passwords per user per 15 minutes under
+`reauth:<user id>`, then 429 with `Retry-After`. This key is separate from the login lockout, so a
+stolen session can't use these routes as a password oracle, and can't lock the owner out of
+signing in either. `/account/delete` goes through the same check.
+
+**Cloudflare Access-only accounts** have no password, so these routes return 409 for them, telling
+them to set one with a password reset first. `/profile` reports `access_only`, and the settings
+page hides the delete controls for such accounts.
+
 The same batch writes a **`tenant_deletions` tombstone** (tenant id and name, member count, actor,
 time -- no member emails). Product data in other services' D1 databases (secops-api, council-api,
 automations-api, the SecOps portal) is keyed by `tenant_id` and stops being reachable as soon as the
 batch commits: no session or key can resolve to that tenant again, and tenant ids are random and
 never reused. **It is not yet physically purged there.** `GET /tenant-deletions` (platform admin)
-lists the queue, and `POST /tenant-deletions/:id/purged` stamps `downstream_purged_at` once an
+lists the pending queue (oldest first, uncapped; `?include_purged=true` for everything), and
+`POST /tenant-deletions/:id/purged` stamps `downstream_purged_at` once an
 operator has purged the downstream rows. Automating that fan-out is in
 `docs/plans/cspm-devsecops.md` §6. Mail mailboxes in mail-api (`owner_user_id`) are likewise not
 yet cleaned up automatically.

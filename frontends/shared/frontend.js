@@ -167,7 +167,7 @@ textarea{min-height:136px;resize:vertical}.btn{border:0;background:var(--cyan);c
 <label for="councilJson">Advanced: raw Council config JSON</label>
 <p class="muted">The stored object, including any BYOK members the checkboxes above can't express. Editing here overwrites what's set above.</p>
 <textarea id="councilJson"></textarea><div class="actions"><button class="btn" type="button" data-save="council">Save raw JSON</button></div></section>
-<dialog id="dangerDialog" aria-labelledby="dangerTitle"><h2 id="dangerTitle"></h2><p class="muted" id="dangerBody"></p><div id="dangerNameWrap" class="hidden"><label for="dangerName">Type <b id="dangerNameValue"></b> to confirm</label><input id="dangerName" type="text" autocomplete="off"></div><label for="dangerPassword">Your password</label><input id="dangerPassword" type="password" autocomplete="current-password"><p id="dangerError" class="msg error hidden"></p><div class="actions"><button class="btn danger" type="button" id="dangerConfirm"></button><button class="btn secondary" type="button" id="dangerCancel">Cancel</button></div></dialog>
+<dialog id="dangerDialog" aria-labelledby="dangerTitle"><h2 id="dangerTitle"></h2><p class="muted" id="dangerBody"></p><div id="dangerNameWrap" class="hidden"><label for="dangerName">Type <b id="dangerNameValue"></b> to confirm</label><input id="dangerName" type="text" autocomplete="off"></div><label for="dangerPassword">Your password</label><input id="dangerPassword" type="password" autocomplete="current-password"><p id="dangerError" class="msg error hidden" role="alert" aria-live="assertive"></p><div class="actions"><button class="btn danger" type="button" id="dangerConfirm"></button><button class="btn secondary" type="button" id="dangerCancel">Cancel</button></div></dialog>
 </main></div></div>
 <script>
 (function(){
@@ -285,6 +285,13 @@ textarea{min-height:136px;resize:vertical}.btn{border:0;background:var(--cyan);c
     // one they operate the platform through, so it is never offered here (the API refuses it too).
     var zone = el("div", { class: "danger-zone" });
     zone.appendChild(el("h2", {}, "Danger zone"));
+    // These all re-check a password, which an account that signs in through Cloudflare Access
+    // doesn't have -- so say how to get one rather than offer buttons that can only fail.
+    if (user.access_only) {
+      zone.appendChild(el("p", { class: "muted" }, "This account signs in with Cloudflare Access and has no password. Deleting accounts or workspaces asks for your password, so set one first from the Reset tab on the sign-in page."));
+      target.appendChild(zone);
+      return;
+    }
     var actions = el("div", { class: "actions" });
     if (state.canManageUsers && !state.isAdmin && tenant && tenant.id) {
       actions.appendChild(el("button", { class: "btn danger", type: "button", id: "deleteWorkspaceBtn" }, "Delete this workspace"));
@@ -489,6 +496,9 @@ textarea{min-height:136px;resize:vertical}.btn{border:0;background:var(--cyan);c
     loadProviderKeys();
     show("Provider keys cleared from this browser.");
   }
+  function isAccessOnlyMe() {
+    return !!(state.profile && state.profile.user && state.profile.user.access_only);
+  }
   function renderApprovals(users) {
     var list = document.getElementById("approvalList");
     list.textContent = "";
@@ -549,7 +559,7 @@ textarea{min-height:136px;resize:vertical}.btn{border:0;background:var(--cyan);c
         } else {
           actions.appendChild(el("button", { class: "btn warn", type: "button", dataset: { action: "disable", id: user.id } }, "Disable"));
         }
-        actions.appendChild(el("button", { class: "btn danger", type: "button", dataset: { action: "delete-user", id: user.id, email: user.email } }, "Delete"));
+        if (!isAccessOnlyMe()) actions.appendChild(el("button", { class: "btn danger", type: "button", dataset: { action: "delete-user", id: user.id, email: user.email } }, "Delete"));
       }
       row.appendChild(left);
       row.appendChild(actions);
@@ -583,7 +593,7 @@ textarea{min-height:136px;resize:vertical}.btn{border:0;background:var(--cyan);c
       var ownTenant = state.profile && state.profile.user && state.profile.user.tenant_id;
       if (tenant.user_count === 0) {
         actions.appendChild(el("button", { class: "btn warn", type: "button", dataset: { action: "delete-tenant", id: tenant.id } }, "Delete"));
-      } else if (tenant.id !== ownTenant) {
+      } else if (tenant.id !== ownTenant && !isAccessOnlyMe()) {
         // The workspace you sign in through is never offered: the API refuses it.
         actions.appendChild(el("button", { class: "btn danger", type: "button", dataset: { action: "purge-tenant", id: tenant.id, name: tenant.name } }, "Delete workspace"));
       }
