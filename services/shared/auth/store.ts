@@ -123,6 +123,15 @@ const SCHEMA = [
     id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, actor_user_id TEXT NOT NULL,
     actor_tenant_id TEXT NOT NULL, cross_tenant INTEGER NOT NULL,
     changed_keys TEXT NOT NULL, ts TEXT NOT NULL)`,
+  // One row per deleted workspace, written in the same batch that removes it. It is the record of
+  // the deletion itself (who, when, how many accounts) and the work queue for the services that
+  // hold tenant-scoped product data in their own D1 databases (secops-api, council-api,
+  // automations-api, the SecOps portal Worker): each purges its rows for tenant_id and the
+  // operator stamps downstream_purged_at. No email or name of any deleted user is kept here.
+  `CREATE TABLE IF NOT EXISTS tenant_deletions (
+    id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, tenant_name TEXT NOT NULL, user_count INTEGER NOT NULL,
+    actor_user_id TEXT NOT NULL, actor_tenant_id TEXT NOT NULL, deleted_at TEXT NOT NULL,
+    downstream_purged_at TEXT)`,
 ];
 
 let schemaReady = false;
@@ -276,6 +285,15 @@ export async function deleteUserAccount(
   const roles: string[] = JSON.parse(user.roles);
   if ((others?.n ?? 0) > 0 && roles.some((r) => r === "admin" || r === "tenant_admin")) return "tenant_has_members";
 
+  await purgeUser(db, userId);
+  await deleteEmptyTenant(db, user.tenant_id);
+  return "deleted";
+}
+
+/** Everything that authenticates as one user, then the user row itself. Shared by self-service
+ * deletion above and a manager removing someone (deleteManagedUser), so the two can't drift on
+ * which credential tables count. */
+async function purgeUser(db: D1Database, userId: string): Promise<void> {
   for (const stmt of [
     "DELETE FROM sessions WHERE user_id = ?",
     "DELETE FROM api_keys WHERE created_by_user_id = ?",
@@ -285,8 +303,99 @@ export async function deleteUserAccount(
   ]) {
     await db.prepare(stmt).bind(userId).run();
   }
+}
+
+/**
+ * A user manager permanently removing someone from a workspace. Unlike self-service deletion there
+ * is no "you still manage people" refusal: the caller is itself an active manager of that tenant
+ * (or a platform admin), so the workspace is never left without anyone to run it. Authorisation --
+ * tenant scope, the platform-admin ceiling, not deleting yourself -- is the route's job. The
+ * tenant is removed too if this was its last member (an unapproved self-signup's own workspace).
+ */
+export async function deleteManagedUser(db: D1Database, userId: string): Promise<boolean> {
+  await ensureSchema(db);
+  const user = await db.prepare("SELECT id, tenant_id FROM users WHERE id = ?").bind(userId).first<{ id: string; tenant_id: string }>();
+  if (!user) return false;
+  await purgeUser(db, userId);
   await deleteEmptyTenant(db, user.tenant_id);
-  return "deleted";
+  return true;
+}
+
+export interface TenantDeletion {
+  id: string;
+  tenant_id: string;
+  tenant_name: string;
+  user_count: number;
+  actor_user_id: string;
+  actor_tenant_id: string;
+  deleted_at: string;
+  downstream_purged_at: string | null;
+}
+
+/**
+ * Deletes a whole workspace: every member, every credential that authenticates into it (sessions,
+ * API keys, reset/invite tokens, MFA recovery codes), its settings (which hold BYOK and Torq
+ * secrets), and the tenant row -- all in one D1 batch, so a failure part-way leaves nothing
+ * half-deleted and nobody can be invited in between the member delete and the tenant delete.
+ * settings_audit is kept: it is the change history, and holds only opaque ids.
+ *
+ * Writes a tenant_deletions tombstone in the same batch. Product data in other services' databases
+ * is keyed by this tenant_id and becomes unreachable the moment the batch commits (no session or
+ * key can resolve to it again, and tenant ids are random and never reused); the tombstone is what
+ * drives purging it.
+ */
+export async function deleteTenantCascade(
+  db: D1Database,
+  tenantId: string,
+  actor: { user_id: string; tenant_id: string }
+): Promise<TenantDeletion | null> {
+  await ensureSchema(db);
+  const tenant = await getTenantById(db, tenantId);
+  if (!tenant) return null;
+  const { results } = await db.prepare("SELECT email FROM users WHERE tenant_id = ?").bind(tenantId).all<{ email: string }>();
+  const emails = (results ?? []).map((row) => row.email);
+  const deletion: TenantDeletion = {
+    id: crypto.randomUUID(),
+    tenant_id: tenant.id,
+    tenant_name: tenant.name,
+    user_count: emails.length,
+    actor_user_id: actor.user_id,
+    actor_tenant_id: actor.tenant_id,
+    deleted_at: new Date().toISOString(),
+    downstream_purged_at: null,
+  };
+  const members = "(SELECT id FROM users WHERE tenant_id = ?)";
+  await db.batch([
+    db.prepare(`DELETE FROM password_reset_tokens WHERE user_id IN ${members}`).bind(tenantId),
+    db.prepare(`DELETE FROM mfa_recovery_codes WHERE user_id IN ${members}`).bind(tenantId),
+    db.prepare("DELETE FROM sessions WHERE tenant_id = ?").bind(tenantId),
+    db.prepare("DELETE FROM api_keys WHERE tenant_id = ?").bind(tenantId),
+    db.prepare("DELETE FROM tenant_settings WHERE tenant_id = ?").bind(tenantId),
+    // Lockout buckets are keyed by email, which is personal data that has no reason to outlive
+    // the account.
+    ...emails.map((email) => db.prepare("DELETE FROM login_attempts WHERE email = ?").bind(email.trim().toLowerCase())),
+    db.prepare("DELETE FROM users WHERE tenant_id = ?").bind(tenantId),
+    db.prepare("DELETE FROM tenants WHERE id = ?").bind(tenantId),
+    db
+      .prepare(
+        "INSERT INTO tenant_deletions (id, tenant_id, tenant_name, user_count, actor_user_id, actor_tenant_id, deleted_at, downstream_purged_at) VALUES (?, ?, ?, ?, ?, ?, ?, NULL)"
+      )
+      .bind(deletion.id, deletion.tenant_id, deletion.tenant_name, deletion.user_count, deletion.actor_user_id, deletion.actor_tenant_id, deletion.deleted_at),
+  ]);
+  return deletion;
+}
+
+export async function listTenantDeletions(db: D1Database, limit = 100): Promise<TenantDeletion[]> {
+  await ensureSchema(db);
+  const { results } = await db.prepare("SELECT * FROM tenant_deletions ORDER BY deleted_at DESC LIMIT ?").bind(limit).all<TenantDeletion>();
+  return results ?? [];
+}
+
+/** Stamped by the operator once every downstream service has purged its rows for this tenant. */
+export async function markTenantDeletionPurged(db: D1Database, id: string): Promise<TenantDeletion | null> {
+  await ensureSchema(db);
+  await db.prepare("UPDATE tenant_deletions SET downstream_purged_at = ? WHERE id = ? AND downstream_purged_at IS NULL").bind(new Date().toISOString(), id).run();
+  return (await db.prepare("SELECT * FROM tenant_deletions WHERE id = ?").bind(id).first<TenantDeletion>()) ?? null;
 }
 
 export async function getTenantById(db: D1Database, id: string): Promise<Tenant | null> {

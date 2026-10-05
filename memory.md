@@ -1,6 +1,6 @@
 # memory.md — Basyrix-Decision-Engine
 
-Last updated: 2026-09-15. Persistent source of truth for any assistant or engineer continuing work on this repository.
+Last updated: 2026-10-05. Persistent source of truth for any assistant or engineer continuing work on this repository.
 
 ## Product direction
 
@@ -86,7 +86,11 @@ Email Sending (outbound) for `basyrix.com`: public DNS on 2026-10-03 shows the o
 
 MFA is mandatory for new workspace accounts (2026-10-04): `users.mfa_required` is set by `/signup` and manager invites. Until enrolled, `/auth/login` returns an enrollment token (purpose `mfa_enrollment`, 15 min) instead of a session; `/auth/login/mfa-enroll` + `/confirm` set it up and mint the session. Required accounts can't disable MFA (409). Existing, Shield consumer and Access-only accounts are exempt. See `docs/auth.md` "Mandatory for new workspace accounts".
 
-Remaining auth follow-ups: invite/email verification, MFA/passkeys, account recovery, production email delivery for password reset links, richer customer settings validation, secret masking/rotation UX for BYOK/provider keys, and broader live regression coverage for approved customer/admin settings changes.
+Account and workspace deletion (2026-10-05): managers can permanently delete a user (`DELETE /auth/users/:id`, password re-check, `assertManageable` scoping, never yourself). A tenant_admin can delete their own workspace, and a platform admin any workspace except their own (`POST /auth/tenants/:id/delete` with password + exact name), in one D1 batch. Refused if the workspace holds a platform admin. Each workspace deletion writes a `tenant_deletions` tombstone. Downstream services' tenant rows are unreachable from then on but **not yet purged**; `GET /auth/tenant-deletions` is the manual queue. Settings UI: Profile danger zone, per-user Delete, per-workspace Delete (this also fixed the Workspaces Rename/Delete buttons, which never had a click handler). See `docs/auth.md` "Deleting users and workspaces".
+
+Cloud CSPM and DevSecOps (leaked API + database credentials, TI-powered dependency security for CI/CD) has a phased plan in `docs/plans/cspm-devsecops.md`. Nothing in it is built yet. It extends threatops-api (secret patterns, KEV/NVD) and adds a `services/posture-api` Worker. Every finding feeds SecOps situations; there is no standalone CloudOps UI.
+
+Remaining auth follow-ups: automated downstream purge for deleted workspaces, invite/email verification, MFA/passkeys, account recovery, production email delivery for password reset links, richer customer settings validation, secret masking/rotation UX for BYOK/provider keys, and broader live regression coverage for approved customer/admin settings changes.
 
 ## Operational situations (MVP 1 P0, 2026-09-15)
 

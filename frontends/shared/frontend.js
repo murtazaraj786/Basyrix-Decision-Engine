@@ -101,7 +101,7 @@ body{padding:28px}.shell{max-width:1180px;margin:0 auto}.top{display:flex;justif
 h2{font-size:15px;margin-bottom:10px}.muted{color:var(--muted);line-height:1.5}.row{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--border)}
 .row:first-child{border-top:0}.badge{display:inline-flex;border:1px solid var(--border);border-radius:999px;padding:3px 8px;color:var(--dim);font-size:11px;margin:3px 6px 3px 0}.pending{color:var(--amber);border-color:#F59E0B55}.active{color:var(--green);border-color:#10B98155}.disabled{color:var(--red);border-color:#EF444455}
 label{display:block;color:var(--muted);font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;margin:12px 0 6px}textarea,input,select{width:100%;border:1px solid var(--border);background:var(--surface3);color:var(--text);border-radius:6px;padding:9px 10px;font:12px ui-monospace,SFMono-Regular,Menlo,monospace}
-textarea{min-height:136px;resize:vertical}.btn{border:0;background:var(--cyan);color:#000;border-radius:6px;padding:9px 12px;font-weight:800;cursor:pointer}.btn.secondary{background:var(--surface3);color:var(--text);border:1px solid var(--border)}.btn.warn{background:var(--amber)}.btn:disabled,textarea:disabled{opacity:.55;cursor:not-allowed}
+textarea{min-height:136px;resize:vertical}.btn{border:0;background:var(--cyan);color:#000;border-radius:6px;padding:9px 12px;font-weight:800;cursor:pointer}.btn.secondary{background:var(--surface3);color:var(--text);border:1px solid var(--border)}.btn.warn{background:var(--amber)}.btn.danger{background:var(--red);color:#fff}.danger-zone{margin-top:18px;padding:12px;border:1px solid #EF444455;border-radius:8px}.danger-zone h2{color:#FCA5A5}dialog{background:var(--surface2);color:var(--text);border:1px solid #EF444455;border-radius:8px;padding:18px;max-width:440px;width:calc(100% - 32px)}dialog::backdrop{background:#000a}.btn:disabled,textarea:disabled{opacity:.55;cursor:not-allowed}
 .actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.hidden{display:none}.msg{margin:12px 0;padding:10px 12px;border:1px solid #00D9FF44;background:#00D9FF10;color:var(--cyan);border-radius:6px}.error{border-color:#EF444455;background:#EF444410;color:#FCA5A5}.notice{border-color:#F59E0B55;background:#F59E0B12;color:#FCD34D}
 .kv{display:grid;grid-template-columns:160px 1fr;gap:8px;padding:8px 0;border-top:1px solid var(--border)}.kv:first-child{border-top:0}.empty{padding:12px;color:var(--muted);border:1px dashed var(--border);border-radius:8px}
 .model-row{display:grid;grid-template-columns:18px 1fr;gap:9px;align-items:start;padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:var(--surface3);margin-bottom:6px;cursor:pointer}
@@ -149,7 +149,7 @@ textarea{min-height:136px;resize:vertical}.btn{border:0;background:var(--cyan);c
 </div>
 </section>
 <section id="approvals" class="panel hidden"><h2>User management</h2><p class="muted" id="approvalScope">All new accounts stay pending until an admin activates them. Set someone's role to change what they can reach.</p><div id="addUser" class="hidden" style="margin:12px 0 16px;padding-bottom:12px;border-bottom:1px solid var(--border)"><h2>Invite a user</h2><p class="muted">Emails them a one-time link to choose their own password. Their account is approved with the role you pick, but nothing can sign into it until they follow the link -- no password ever passes through you.</p><label for="newUserEmail">Email</label><input id="newUserEmail" type="email" autocomplete="off"><label for="newUserRole">Role</label><select id="newUserRole"></select><div id="newUserTenantWrap" class="hidden"><label for="newUserTenant">Workspace</label><select id="newUserTenant"></select></div><div class="actions"><button class="btn" type="button" id="createUserBtn">Send invite</button></div><div id="inviteLinkBox" class="hidden"><p class="msg notice">The invite email could not be sent. Give this one-time link to <b id="inviteLinkEmail"></b> yourself, over a channel you trust -- anyone holding it can set this account's password. It expires in <span id="inviteLinkTtl"></span> hours.</p><div class="actions" style="margin-top:0"><input id="inviteLinkValue" type="text" readonly><button class="btn secondary" type="button" id="inviteLinkCopy">Copy link</button><button class="btn secondary" type="button" id="inviteLinkDismiss">Done</button></div></div></div><div id="approvalList" class="empty">Loading users...</div></section>
-<section id="tenants" class="panel hidden"><h2>Workspaces</h2><p class="muted">Every tenant on the platform, with how many accounts belong to it. A workspace with no users can be removed; one with users cannot.</p><div id="tenantList" class="empty">Loading workspaces...</div></section>
+<section id="tenants" class="panel hidden"><h2>Workspaces</h2><p class="muted">Every tenant on the platform, with how many accounts belong to it. An empty workspace can be removed in one click. Deleting one that still has users removes every account, credential and setting in it, and needs your password and its exact name.</p><div id="tenantList" class="empty">Loading workspaces...</div></section>
 <section id="customers" class="panel hidden"><h2>Customer profile</h2><p class="muted">Tenant/customer-level metadata shared by all app surfaces.</p><label for="customerJson">Customer profile JSON</label><textarea id="customerJson"></textarea><div class="actions"><button class="btn" type="button" data-save="customer_profile">Save customer profile</button></div></section>
 <section id="environments" class="panel hidden"><h2>Environments</h2><p class="muted">Store environment names, URLs, tenant IDs, and deployment labels in one place.</p><label for="environmentsJson">Environments JSON</label><textarea id="environmentsJson"></textarea><div class="actions"><button class="btn" type="button" data-save="environments">Save environments</button></div></section>
 <section id="automation" class="panel hidden"><h2>Automation tools</h2><p class="muted">Torq and other automation integration config belongs here, not inside individual apps.</p><label for="automationJson">Automation tools JSON</label><textarea id="automationJson"></textarea><div class="actions"><button class="btn" type="button" data-save="automation_tools">Save automation tools</button></div></section>
@@ -167,6 +167,7 @@ textarea{min-height:136px;resize:vertical}.btn{border:0;background:var(--cyan);c
 <label for="councilJson">Advanced: raw Council config JSON</label>
 <p class="muted">The stored object, including any BYOK members the checkboxes above can't express. Editing here overwrites what's set above.</p>
 <textarea id="councilJson"></textarea><div class="actions"><button class="btn" type="button" data-save="council">Save raw JSON</button></div></section>
+<dialog id="dangerDialog" aria-labelledby="dangerTitle"><h2 id="dangerTitle"></h2><p class="muted" id="dangerBody"></p><div id="dangerNameWrap" class="hidden"><label for="dangerName">Type <b id="dangerNameValue"></b> to confirm</label><input id="dangerName" type="text" autocomplete="off"></div><label for="dangerPassword">Your password</label><input id="dangerPassword" type="password" autocomplete="current-password"><p id="dangerError" class="msg error hidden"></p><div class="actions"><button class="btn danger" type="button" id="dangerConfirm"></button><button class="btn secondary" type="button" id="dangerCancel">Cancel</button></div></dialog>
 </main></div></div>
 <script>
 (function(){
@@ -280,6 +281,18 @@ textarea{min-height:136px;resize:vertical}.btn{border:0;background:var(--cyan);c
       wrap.appendChild(el("div", {}, row[1]));
       target.appendChild(wrap);
     });
+    // Irreversible actions on your own account and workspace. A platform admin's workspace is the
+    // one they operate the platform through, so it is never offered here (the API refuses it too).
+    var zone = el("div", { class: "danger-zone" });
+    zone.appendChild(el("h2", {}, "Danger zone"));
+    var actions = el("div", { class: "actions" });
+    if (state.canManageUsers && !state.isAdmin && tenant && tenant.id) {
+      actions.appendChild(el("button", { class: "btn danger", type: "button", id: "deleteWorkspaceBtn" }, "Delete this workspace"));
+    }
+    actions.appendChild(el("button", { class: "btn danger", type: "button", id: "deleteAccountBtn" }, "Delete my account"));
+    zone.appendChild(el("p", { class: "muted" }, "Deleting your account removes your sign-in, sessions, API keys and MFA. Deleting the workspace removes every account in it as well. Neither can be undone."));
+    zone.appendChild(actions);
+    target.appendChild(zone);
   }
   // Draws the module grid POST /auth/mfa/enroll returns as an inline SVG, built node by node --
   // the server sends a bitmap, not markup, so nothing here parses server-supplied HTML. Returns
@@ -536,6 +549,7 @@ textarea{min-height:136px;resize:vertical}.btn{border:0;background:var(--cyan);c
         } else {
           actions.appendChild(el("button", { class: "btn warn", type: "button", dataset: { action: "disable", id: user.id } }, "Disable"));
         }
+        actions.appendChild(el("button", { class: "btn danger", type: "button", dataset: { action: "delete-user", id: user.id, email: user.email } }, "Delete"));
       }
       row.appendChild(left);
       row.appendChild(actions);
@@ -566,9 +580,12 @@ textarea{min-height:136px;resize:vertical}.btn{border:0;background:var(--cyan);c
       var actions = el("div", { class: "actions" });
       actions.appendChild(el("input", { type: "text", value: tenant.name, dataset: { name: tenant.id }, "aria-label": "Name for " + tenant.name }));
       actions.appendChild(el("button", { class: "btn secondary", type: "button", dataset: { action: "rename-tenant", id: tenant.id } }, "Rename"));
-      // Only offered when it can actually succeed -- the API refuses a workspace with members.
+      var ownTenant = state.profile && state.profile.user && state.profile.user.tenant_id;
       if (tenant.user_count === 0) {
         actions.appendChild(el("button", { class: "btn warn", type: "button", dataset: { action: "delete-tenant", id: tenant.id } }, "Delete"));
+      } else if (tenant.id !== ownTenant) {
+        // The workspace you sign in through is never offered: the API refuses it.
+        actions.appendChild(el("button", { class: "btn danger", type: "button", dataset: { action: "purge-tenant", id: tenant.id, name: tenant.name } }, "Delete workspace"));
       }
       row.appendChild(left);
       row.appendChild(actions);
@@ -694,6 +711,118 @@ textarea{min-height:136px;resize:vertical}.btn{border:0;background:var(--cyan);c
       if (button) button.disabled = false;
     }
   }
+  // One confirmation dialog for every irreversible action on this page: it collects the password
+  // the API re-checks and, for a workspace, its exact name. Resolves null when cancelled. The
+  // password is cleared from the field as soon as it has been read.
+  var dangerPending = null;
+  function confirmDanger(opts) {
+    var dialog = document.getElementById("dangerDialog");
+    document.getElementById("dangerTitle").textContent = opts.title;
+    document.getElementById("dangerBody").textContent = opts.body;
+    document.getElementById("dangerConfirm").textContent = opts.action;
+    document.getElementById("dangerNameWrap").classList.toggle("hidden", !opts.confirmName);
+    document.getElementById("dangerNameValue").textContent = opts.confirmName || "";
+    document.getElementById("dangerName").value = "";
+    document.getElementById("dangerPassword").value = "";
+    document.getElementById("dangerError").classList.add("hidden");
+    return new Promise(function(resolve) {
+      dangerPending = { resolve: resolve, confirmName: opts.confirmName || null };
+      dialog.showModal();
+      document.getElementById(opts.confirmName ? "dangerName" : "dangerPassword").focus();
+    });
+  }
+  function settleDanger(value) {
+    var pending = dangerPending;
+    dangerPending = null;
+    document.getElementById("dangerPassword").value = "";
+    var dialog = document.getElementById("dangerDialog");
+    if (dialog.open) dialog.close();
+    if (pending) pending.resolve(value);
+  }
+  function dangerError(text) {
+    var box = document.getElementById("dangerError");
+    box.textContent = text;
+    box.classList.remove("hidden");
+  }
+  document.getElementById("dangerConfirm").addEventListener("click", function() {
+    if (!dangerPending) return;
+    var name = document.getElementById("dangerName").value;
+    var password = document.getElementById("dangerPassword").value;
+    if (dangerPending.confirmName && name !== dangerPending.confirmName) return dangerError("The name doesn't match.");
+    if (!password) return dangerError("Enter your password.");
+    settleDanger({ password: password, confirm_name: name });
+  });
+  document.getElementById("dangerCancel").addEventListener("click", function() { settleDanger(null); });
+  document.getElementById("dangerDialog").addEventListener("cancel", function(event) { event.preventDefault(); settleDanger(null); });
+
+  function clearBrowserCredentials() {
+    ["basyrix_key_anthropic", "basyrix_key_openai", "basyrix_key_openrouter"].forEach(function(key) { localStorage.removeItem(key); });
+  }
+  async function deleteUser(id, email, button) {
+    hideMessage();
+    var creds = await confirmDanger({ title: "Delete " + email + "?", body: "Their account, sessions, API keys and MFA are removed permanently. To keep the account but block access, use Disable instead.", action: "Delete user" });
+    if (!creds) return;
+    button.disabled = true;
+    try {
+      await api("/users/" + encodeURIComponent(id), { method: "DELETE", body: JSON.stringify({ password: creds.password }) });
+      show(email + " was deleted.");
+      await loadUsers();
+      if (state.isAdmin) await loadTenants();
+    } catch (error) {
+      show(error.message, "error");
+    } finally {
+      button.disabled = false;
+    }
+  }
+  async function deleteWorkspace(id, name, button) {
+    hideMessage();
+    var own = state.profile && state.profile.user && state.profile.user.tenant_id === id;
+    var creds = await confirmDanger({
+      title: "Delete the " + name + " workspace?",
+      body: "Every account in it, with their sessions, API keys and MFA, and the workspace's settings and stored integration keys are deleted permanently." + (own ? " This includes your own account; you will be signed out." : ""),
+      action: "Delete workspace",
+      confirmName: name,
+    });
+    if (!creds) return;
+    if (button) button.disabled = true;
+    try {
+      var res = await api("/tenants/" + encodeURIComponent(id) + "/delete", { method: "POST", body: JSON.stringify(creds) });
+      if (own) {
+        clearBrowserCredentials();
+        location.href = "/login.html";
+        return;
+      }
+      show(name + " was deleted (" + res.user_count + (res.user_count === 1 ? " account)." : " accounts)."));
+      await loadTenants();
+      await loadUsers();
+    } catch (error) {
+      show(error.message, "error");
+    } finally {
+      if (button) button.disabled = false;
+    }
+  }
+  async function deleteMyAccount(button) {
+    hideMessage();
+    var creds = await confirmDanger({ title: "Delete your account?", body: "Your sign-in, sessions, API keys and MFA are removed permanently. If you manage a workspace other people use, hand it to another admin first.", action: "Delete my account" });
+    if (!creds) return;
+    button.disabled = true;
+    try {
+      await api("/account/delete", { method: "POST", body: JSON.stringify({ password: creds.password }) });
+      clearBrowserCredentials();
+      location.href = "/login.html";
+    } catch (error) {
+      show(error.message, "error");
+      button.disabled = false;
+    }
+  }
+  document.getElementById("profileBody").addEventListener("click", function(event) {
+    var button = event.target.closest("button");
+    if (!button) return;
+    var tenant = state.profile && state.profile.tenant;
+    if (button.id === "deleteAccountBtn") deleteMyAccount(button);
+    if (button.id === "deleteWorkspaceBtn" && tenant) deleteWorkspace(tenant.id, tenant.name, button);
+  });
+
   async function patchUser(id, body, button) {
     if (button) button.disabled = true;
     try {
@@ -730,7 +859,9 @@ textarea{min-height:136px;resize:vertical}.btn{border:0;background:var(--cyan);c
     var name = location.hash.slice(1);
     if (document.getElementById(name)) setTab(name, false);
   });
-  document.getElementById("approvalList").addEventListener("click", function(event) {
+  // Bound to both lists: the workspace buttons live in tenantList, and were never reachable when
+  // this was registered on approvalList alone.
+  function onListAction(event) {
     var button = event.target.closest("button[data-action]");
     if (!button) return;
     var action = button.dataset.action;
@@ -749,7 +880,11 @@ textarea{min-height:136px;resize:vertical}.btn{border:0;background:var(--cyan);c
       if (input) patchTenant(id, { name: input.value }, button);
     }
     if (action === "delete-tenant") deleteTenant(id, button);
-  });
+    if (action === "purge-tenant") deleteWorkspace(id, button.dataset.name, button);
+    if (action === "delete-user") deleteUser(id, button.dataset.email, button);
+  }
+  document.getElementById("approvalList").addEventListener("click", onListAction);
+  document.getElementById("tenantList").addEventListener("click", onListAction);
   // Registered once, here with the other page-level handlers -- never inside a render function,
   // which runs again on every settings save and would stack a duplicate listener each time.
   document.getElementById("createUserBtn").addEventListener("click", function(event) { createUser(event.currentTarget); });
