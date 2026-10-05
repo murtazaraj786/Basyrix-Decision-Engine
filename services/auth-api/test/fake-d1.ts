@@ -35,6 +35,17 @@ export interface SettingsAuditRow {
   ts: string;
 }
 
+export interface TenantDeletionRow {
+  id: string;
+  tenant_id: string;
+  tenant_name: string;
+  user_count: number;
+  actor_user_id: string;
+  actor_tenant_id: string;
+  deleted_at: string;
+  downstream_purged_at: string | null;
+}
+
 export interface MfaRecoveryCodeRow {
   id: string;
   user_id: string;
@@ -126,6 +137,27 @@ class FakeStatement {
 
   async run(): Promise<{ success: true; meta?: { changes: number } }> {
     const sql = this.sql.trim();
+
+    // Guard clauses the deletion code appends to whole statements (see MANAGED_USER_GUARD and
+    // NO_PLATFORM_ADMIN_GUARD in store.ts). Evaluated against current state, which is what makes
+    // them meaningful: a guard that fails turns the statement into a no-op, and the rest of the
+    // statement is then handled by the ordinary matchers below with the guard's binds removed.
+    {
+      const managed = sql.match(/^(.*) AND EXISTS \(SELECT 1 FROM users WHERE id = \? AND tenant_id = \? AND \(\? = 1 OR roles NOT LIKE '%"admin"%'\)\)$/is);
+      if (managed && !/^INSERT INTO tenant_deletions/i.test(sql)) {
+        const [userId, tenantId, allowAdmin] = this.binds.slice(-3) as [string, string, number];
+        const target = this.db.users.find((u) => u.id === userId);
+        const ok = !!target && target.tenant_id === tenantId && (allowAdmin === 1 || !(JSON.parse(target.roles) as string[]).includes("admin"));
+        if (!ok) return { success: true, meta: { changes: 0 } };
+        return new FakeStatement(this.db, managed[1], this.binds.slice(0, -3)).run();
+      }
+      const noAdmin = sql.match(/^(.*) AND NOT EXISTS \(SELECT 1 FROM users WHERE tenant_id = \? AND roles LIKE '%"admin"%'\)$/is);
+      if (noAdmin && !/^INSERT INTO tenant_deletions/i.test(sql)) {
+        const tenantId = this.binds[this.binds.length - 1] as string;
+        if (this.db.tenantHasPlatformAdmin(tenantId)) return { success: true, meta: { changes: 0 } };
+        return new FakeStatement(this.db, noAdmin[1], this.binds.slice(0, -1)).run();
+      }
+    }
     if (/^CREATE (TABLE|(UNIQUE )?INDEX)/i.test(sql)) return { success: true };
     if (/^ALTER TABLE users ADD COLUMN/i.test(sql)) return { success: true };
     if (/^ALTER TABLE inbound_email ADD COLUMN/i.test(sql)) return { success: true };
@@ -156,6 +188,50 @@ class FakeStatement {
         (this.db as unknown as Record<string, unknown>)[table] = kept;
         return { success: true, meta: { changes: rows.length - kept.length } };
       }
+    }
+
+    // deleteTenantCascade(): one batch of tenant-keyed deletes, the per-user tables reached through
+    // a members subquery that has to be evaluated before the users themselves are removed -- the
+    // real batch orders it that way, and so does this fake by applying statements in sequence.
+    {
+      const viaMembers = sql.match(/^DELETE FROM (password_reset_tokens|mfa_recovery_codes) WHERE user_id IN \(SELECT id FROM users WHERE tenant_id = \?\)$/i);
+      if (viaMembers) {
+        const ids = new Set(this.db.users.filter((u) => u.tenant_id === this.binds[0]).map((u) => u.id));
+        const table = viaMembers[1].toLowerCase() === "password_reset_tokens" ? "passwordResetTokens" : "mfaRecoveryCodes";
+        const rows = this.db[table] as Array<{ user_id: string }>;
+        const kept = rows.filter((r) => !ids.has(r.user_id));
+        (this.db as unknown as Record<string, unknown>)[table] = kept;
+        return { success: true, meta: { changes: rows.length - kept.length } };
+      }
+      const byTenant = sql.match(/^DELETE FROM (sessions|api_keys|tenant_settings|users) WHERE tenant_id = \?$/i);
+      if (byTenant) {
+        const table = { sessions: "sessions", api_keys: "apiKeys", tenant_settings: "tenantSettings", users: "users" }[byTenant[1].toLowerCase()]!;
+        const rows = (this.db as unknown as Record<string, Array<{ tenant_id: string }>>)[table];
+        const kept = rows.filter((r) => r.tenant_id !== this.binds[0]);
+        (this.db as unknown as Record<string, unknown>)[table] = kept;
+        return { success: true, meta: { changes: rows.length - kept.length } };
+      }
+    }
+    if (/^DELETE FROM tenants WHERE id = \?$/i.test(sql)) {
+      const before = this.db.tenants.length;
+      this.db.tenants = this.db.tenants.filter((t) => t.id !== this.binds[0]);
+      return { success: true, meta: { changes: before - this.db.tenants.length } };
+    }
+    // deleteTenantCascade()'s tombstone: INSERT ... SELECT from tenants, written only while the
+    // tenant exists and holds no platform admin.
+    if (/^INSERT INTO tenant_deletions .* SELECT \?, id, name, \(SELECT COUNT\(\*\) FROM users WHERE tenant_id = \?\), \?, \?, \?, NULL FROM tenants WHERE id = \? AND NOT EXISTS/is.test(sql)) {
+      const [id, countTenant, actor_user_id, actor_tenant_id, deleted_at, tenantId, guardTenant] = this.binds as string[];
+      const tenant = this.db.tenants.find((t) => t.id === tenantId);
+      if (!tenant || this.db.tenantHasPlatformAdmin(guardTenant)) return { success: true, meta: { changes: 0 } };
+      const user_count = this.db.users.filter((u) => u.tenant_id === countTenant).length;
+      this.db.tenantDeletions.push({ id, tenant_id: tenant.id, tenant_name: tenant.name, user_count, actor_user_id, actor_tenant_id, deleted_at, downstream_purged_at: null });
+      return { success: true, meta: { changes: 1 } };
+    }
+    if (/^UPDATE tenant_deletions SET downstream_purged_at = \? WHERE id = \? AND downstream_purged_at IS NULL/i.test(sql)) {
+      const [at, id] = this.binds as [string, string];
+      const row = this.db.tenantDeletions.find((d) => d.id === id && !d.downstream_purged_at);
+      if (row) row.downstream_purged_at = at;
+      return { success: true, meta: { changes: row ? 1 : 0 } };
     }
 
     // Mirrors deleteEmptyTenant()'s guard: the NOT EXISTS clause is the whole point of the
@@ -352,10 +428,18 @@ class FakeStatement {
       return { success: true };
     }
 
+    if (/^DELETE FROM login_attempts WHERE email IN \((\?(, )?)+\)$/i.test(sql)) {
+      const keys = new Set(this.binds as string[]);
+      const before = this.db.loginAttempts.length;
+      this.db.loginAttempts = this.db.loginAttempts.filter((a) => !keys.has(a.email));
+      return { success: true, meta: { changes: before - this.db.loginAttempts.length } };
+    }
+
     if (/^DELETE FROM login_attempts WHERE email = \?/i.test(sql)) {
       const [email] = this.binds as [string];
+      const before = this.db.loginAttempts.length;
       this.db.loginAttempts = this.db.loginAttempts.filter((a) => a.email !== email);
-      return { success: true };
+      return { success: true, meta: { changes: before - this.db.loginAttempts.length } };
     }
 
     if (/^UPDATE password_reset_tokens SET used_at = \? WHERE user_id = \? AND used_at IS NULL/i.test(sql)) {
@@ -454,6 +538,13 @@ class FakeStatement {
       const row = this.db.users.find((u) => u.id === this.binds[0]);
       return (row ? { id: row.id, tenant_id: row.tenant_id, roles: row.roles } : null) as T | null;
     }
+    if (/^SELECT id, email FROM users WHERE id = \?/i.test(sql)) {
+      const row = this.db.users.find((u) => u.id === this.binds[0]);
+      return (row ? { id: row.id, email: row.email } : null) as T | null;
+    }
+    if (/^SELECT \* FROM tenant_deletions WHERE id = \?/i.test(sql)) {
+      return (this.db.tenantDeletions.find((d) => d.id === this.binds[0]) ?? null) as T | null;
+    }
     if (/^SELECT COUNT\(\*\) AS n FROM users WHERE tenant_id = \? AND id != \?/i.test(sql)) {
       return { n: this.db.users.filter((u) => u.tenant_id === this.binds[0] && u.id !== this.binds[1]).length } as unknown as T;
     }
@@ -523,6 +614,17 @@ class FakeStatement {
 
   async all<T = Record<string, unknown>>(): Promise<{ results: T[] }> {
     const sql = this.sql.trim();
+
+    if (/^SELECT id, email FROM users WHERE tenant_id = \?/i.test(sql)) {
+      return { results: this.db.users.filter((u) => u.tenant_id === this.binds[0]).map((u) => ({ id: u.id, email: u.email })) as unknown as T[] };
+    }
+    {
+      const deletions = sql.match(/^SELECT \* FROM tenant_deletions (WHERE downstream_purged_at IS NULL )?ORDER BY deleted_at ASC$/i);
+      if (deletions) {
+        const rows = this.db.tenantDeletions.filter((d) => !deletions[1] || !d.downstream_purged_at).sort((a, b) => a.deleted_at.localeCompare(b.deleted_at));
+        return { results: rows as unknown as T[] };
+      }
+    }
 
     // The real query is a LEFT JOIN + GROUP BY; what matters to callers is that an empty tenant
     // reports user_count 0 rather than being dropped, so the fake models that shape directly.
@@ -641,9 +743,14 @@ export class FakeD1 {
   inboundEmailAttachments: InboundEmailAttachmentRow[] = [];
   mfaRecoveryCodes: MfaRecoveryCodeRow[] = [];
   settingsAudit: SettingsAuditRow[] = [];
+  tenantDeletions: TenantDeletionRow[] = [];
 
   prepare(sql: string): FakeStatement {
     return new FakeStatement(this, sql);
+  }
+
+  tenantHasPlatformAdmin(tenantId: string): boolean {
+    return this.users.some((u) => u.tenant_id === tenantId && (JSON.parse(u.roles) as string[]).includes("admin"));
   }
 
   /** D1 runs a batch as one transaction. Here: every run() is started before any is awaited, and

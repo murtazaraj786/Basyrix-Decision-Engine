@@ -288,9 +288,64 @@ saved to a password manager, and cleared from the field once the form succeeds. 
 ever receives it as the password and stores its PBKDF2 hash.
 
 Tenant management (`GET/PATCH/DELETE /tenants`) is platform-operator work and stays `requireAdmin`
-— a tenant admin manages the people in its workspace, not the set of workspaces. `DELETE` carries
+— a tenant admin manages the people in its workspace, not the set of workspaces. The one exception
+is deleting its *own* workspace, below. `DELETE` carries
 its "has no members" condition inside the SQL (`deleteEmptyTenant`), so a workspace can't be
 removed by a signup racing between the check and the delete.
+
+### Deleting users and workspaces
+
+Four routes, from cheapest to most destructive. Every one that removes a person or a workspace that
+still has people in it **re-checks the caller's password** (a session alone is not enough: a cookie
+left open on a shared machine would otherwise suffice to destroy a tenant).
+
+| Route | Who | What goes |
+|---|---|---|
+| `POST /account/delete` `{password}` | the signed-in user | their own account; refused (409) while they manage a workspace others use; their tenant too if they were its last member |
+| `DELETE /users/:id` `{password}` | `admin`, `tenant_admin` (own tenant, never a platform admin -- `assertManageable`) | that user's row, sessions, the API keys they minted, reset/invite tokens, MFA recovery codes; the tenant too if it is left empty. Yourself is refused (409) -- use `/account/delete` |
+| `DELETE /tenants/:id` | `admin` | an **empty** workspace only (cleanup) |
+| `POST /tenants/:id/delete` `{password, confirm_name}` | `admin` for any workspace but the one they sign in through; `tenant_admin` for its own (others are 404, not 403) | the whole workspace: every member and their credentials, all sessions and API keys in it, `tenant_settings` (BYOK/Torq secrets), lockout rows for member emails, the tenant row. `confirm_name` must equal the workspace name exactly. Refused (409) if any member holds `admin` |
+
+The workspace delete runs as **one D1 batch** (`deleteTenantCascade`), so it can't half-finish and
+nobody can be invited in between the member delete and the tenant delete. `settings_audit` is kept
+(opaque ids only). When the caller deleted their own workspace, the response also clears their
+cookie.
+
+**The authorisation rules are part of the delete itself, not a read before it.** The route checks
+against a snapshot, then awaits the password check, so a promotion could land in between. Every
+statement in a workspace delete carries `AND NOT EXISTS (… a member with "admin" …)`. Every
+statement in a managed-user delete carries a guard that the target is still in the expected
+tenant and, for a tenant admin, still not a platform admin. A change that slips in makes the batch
+a no-op (409), not a bypass.
+
+**Rate-limit rows go too.** `login_attempts` keys derived from the account (`<email>`,
+`reset:<email>`, `invite:<email>`, `invite-by:<user id>`, `reauth:<user id>`, see
+`loginAttemptKeysFor`) are deleted with it, in every deletion path.
+
+**Password re-checks are budgeted**: 5 wrong passwords per user per 15 minutes under
+`reauth:<user id>`, then 429 with `Retry-After`. This key is separate from the login lockout, so a
+stolen session can't use these routes as a password oracle, and can't lock the owner out of
+signing in either. `/account/delete` goes through the same check.
+
+**Cloudflare Access-only accounts** have no password, so these routes return 409 for them, telling
+them to set one with a password reset first. `/profile` reports `access_only`, and the settings
+page hides the delete controls for such accounts.
+
+The same batch writes a **`tenant_deletions` tombstone** (tenant id and name, member count, actor,
+time -- no member emails). Product data in other services' D1 databases (secops-api, council-api,
+automations-api, the SecOps portal) is keyed by `tenant_id` and stops being reachable as soon as the
+batch commits: no session or key can resolve to that tenant again, and tenant ids are random and
+never reused. **It is not yet physically purged there.** `GET /tenant-deletions` (platform admin)
+lists the pending queue (oldest first, uncapped; `?include_purged=true` for everything), and
+`POST /tenant-deletions/:id/purged` stamps `downstream_purged_at` once an
+operator has purged the downstream rows. Automating that fan-out is in
+`docs/plans/cspm-devsecops.md` §6. Mail mailboxes in mail-api (`owner_user_id`) are likewise not
+yet cleaned up automatically.
+
+UI: the settings page has a **Danger zone** under Profile (Delete my account; Delete this workspace
+for a tenant admin), a **Delete** button per user in Users, and **Delete workspace** per non-empty
+workspace in Workspaces (platform admin). All of them go through one dialog that collects the
+password and, for a workspace, the typed name.
 
 ### Finer actions
 
