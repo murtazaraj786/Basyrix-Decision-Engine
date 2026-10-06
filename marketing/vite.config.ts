@@ -14,6 +14,9 @@ const isCodexSeatbeltSandbox = process.env.CODEX_SANDBOX === "seatbelt";
 const localBindingConfig = {
   main: "./worker/index.ts",
   compatibility_flags: ["nodejs_compat"],
+  // /product/* (the marketing clips) goes to the Worker before the asset layer
+  // so it can answer Range requests with 206; Safari needs that to play video.
+  assets: { binding: "ASSETS", run_worker_first: ["/product/*"] },
   d1_databases: d1
     ? [
         {

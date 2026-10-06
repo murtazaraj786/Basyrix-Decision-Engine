@@ -1,6 +1,7 @@
 /** Cloudflare Worker entry point for the vinext-starter template. */
 import { handleImageOptimization, DEFAULT_DEVICE_SIZES, DEFAULT_IMAGE_SIZES } from "vinext/server/image-optimization";
 import handler from "vinext/server/app-router-entry";
+import { serveMedia } from "./media";
 
 interface Env {
   ASSETS: Fetcher;
@@ -33,6 +34,14 @@ const worker = {
     if (url.hostname === "www.basyrix.com") {
       url.hostname = "basyrix.com";
       return Response.redirect(url.toString(), 301);
+    }
+
+    // Product clips need byte ranges for Safari; wrangler routes /product/* here first.
+    if (url.pathname.startsWith("/product/")) {
+      const media = await serveMedia(request, env.ASSETS);
+      const tagged = new Response(media.body, media);
+      tagged.headers.set("x-served-by", "basyrix-marketing");
+      return tagged;
     }
 
     if (url.pathname === "/_vinext/image") {
