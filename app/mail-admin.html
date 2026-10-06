@@ -3,15 +3,14 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Basyrix — Mail administration</title>
+<title>Basyrix | Mail administration</title>
 <link rel="icon" href="favicon.ico" sizes="48x48">
 <link rel="icon" type="image/svg+xml" href="favicon.svg">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
-:root{--bg:#0A0C10;--surface:#0F1117;--surface2:#161B26;--surface3:#1E2433;--border:#1E2D40;
-      --cyan:#00D9FF;--green:#10B981;--amber:#F59E0B;--red:#EF4444;--text:#E2E8F0;--muted:#64748B;--dim:#94A3B8}
-html,body{min-height:100%;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:13px}
+/* basyrix-tokens:start (design/tokens.css, do not edit here) */:root{--bg:#0A0C10;--surface:#0F1117;--surface2:#161B26;--surface3:#1E2433;--border:#1E2D40;--cyan:#00D9FF;--green:#10B981;--amber:#F59E0B;--red:#EF4444;--text:#E2E8F0;--muted:#8391A7;--dim:#94A3B8;--font-sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;--font-mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;--radius:8px}/* basyrix-tokens:end */
+html,body{min-height:100%;background:var(--bg);color:var(--text);font-family:var(--font-sans);font-size:13px}
 body{padding:26px 18px 60px}
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .shell{max-width:1120px;margin:0 auto}
@@ -100,7 +99,7 @@ pre{background:#0A0C10;border:1px solid var(--border);border-radius:7px;padding:
       <div id="externalWrap" hidden>
         <h2 style="margin-top:20px">Routing rules outside the portal</h2>
         <div class="hint">
-          These exist on the zone but were not created here — by the setup workflow or the Cloudflare dashboard.
+          These exist on the zone but were not created here, by the setup workflow or the Cloudflare dashboard.
           Adopting one changes nothing upstream; the portal just starts tracking it, so Delete here will then remove the rule.
         </div>
         <div id="externalList"></div>
@@ -268,7 +267,7 @@ function renderProvisioner() {
     kindSelect.appendChild(option);
   });
   $("createHint").textContent = p.backend === "graph"
-    ? "A user mailbox creates an Entra account and assigns a licence — the licence is what actually provisions the mailbox. Shared mailboxes are Exchange PowerShell only."
+    ? "A user mailbox creates an Entra account and assigns a licence, the licence is what actually provisions the mailbox. Shared mailboxes are Exchange PowerShell only."
     : "Creates an Email Routing rule delivering that address into the inbound Worker. Free and unlimited.";
   syncLicenceVisibility();
 }
@@ -306,7 +305,7 @@ function renderMailboxes() {
     var live = mailbox.upstream_state;
     if (live && !live.enabled) meta.appendChild(el("span", "badge bad", "disabled upstream"));
     if (live && live.enabled && !live.reaches_portal) {
-      meta.appendChild(el("span", "badge warn", "→ " + ((live.destinations || []).join(", ") || "nowhere") + " — not shown in portal"));
+      meta.appendChild(el("span", "badge warn", "→ " + ((live.destinations || []).join(", ") || "nowhere") + ", not shown in portal"));
     }
     left.appendChild(meta);
 
@@ -517,7 +516,7 @@ function renderOwnerSelect() {
   select.textContent = "";
   var none = document.createElement("option");
   none.value = "";
-  none.textContent = "— nobody yet —";
+  none.textContent = "nobody yet";
   select.appendChild(none);
   mailUsers().forEach(function (u) {
     var option = document.createElement("option");
@@ -564,7 +563,7 @@ function showManual(title, steps) {
   var host = $("createResult");
   var note = el("div", "note warn");
   note.appendChild(el("span", null, "⚠"));
-  note.appendChild(el("span", null, title + " — run this, then mark the mailbox active:"));
+  note.appendChild(el("span", null, title + ", run this, then mark the mailbox active:"));
   host.appendChild(note);
   host.appendChild(el("pre", null, steps.join("\n")));
 }
@@ -601,7 +600,7 @@ $("btnCreate").addEventListener("click", async function () {
     if (result.initial_password) {
       var warn = el("div", "note warn");
       warn.appendChild(el("span", null, "⚠"));
-      warn.appendChild(el("span", null, "One-time password, shown once and not stored anywhere. Copy it now — the account must change it at first sign-in."));
+      warn.appendChild(el("span", null, "One-time password, shown once and not stored anywhere. Copy it now, the account must change it at first sign-in."));
       $("createResult").appendChild(warn);
       $("createResult").appendChild(el("div", "secret", result.initial_password));
     }
@@ -662,7 +661,7 @@ function renderUsers() {
 async function toggleMail(user, hasMail) {
   var roles = (user.roles || []).filter(function (role) { return role !== "mail"; });
   if (!hasMail) roles.push("mail");
-  if (!roles.length) { toast("An account needs at least one role — give them a product role first.", "err"); return; }
+  if (!roles.length) { toast("An account needs at least one role, give them a product role first.", "err"); return; }
   try {
     await api("/auth/users/" + encodeURIComponent(user.id), { method: "PATCH", json: { roles: roles } });
     toast(user.email + (hasMail ? " no longer has mail." : " can now use Mail. Add them to a mailbox above."), "ok");
@@ -707,7 +706,7 @@ async function loadLicenses() {
   select.textContent = "";
   var none = document.createElement("option");
   none.value = "";
-  none.textContent = state.licenses.length ? "— choose a licence —" : "none available";
+  none.textContent = state.licenses.length ? "Choose a licence" : "none available";
   select.appendChild(none);
   state.licenses.forEach(function (license) {
     var option = document.createElement("option");

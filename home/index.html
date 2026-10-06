@@ -9,16 +9,13 @@
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
-:root{
-  --bg:#0A0C10;--surface:#0F1117;--surface2:#161B26;--border:#1E2D40;
-  --cyan:#00D9FF;--green:#22C55E;--violet:#8B7FFF;--text:#E2E8F0;--muted:#64748B
-}
-html,body{height:100%;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif}
+/* basyrix-tokens:start (design/tokens.css, do not edit here) */:root{--bg:#0A0C10;--surface:#0F1117;--surface2:#161B26;--surface3:#1E2433;--border:#1E2D40;--cyan:#00D9FF;--green:#10B981;--amber:#F59E0B;--red:#EF4444;--text:#E2E8F0;--muted:#8391A7;--dim:#94A3B8;--font-sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;--font-mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;--radius:8px}/* basyrix-tokens:end */
+html,body{height:100%;background:var(--bg);color:var(--text);font-family:var(--font-sans)}
 body{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;gap:18px}
 .logo-mark{width:56px;height:64px;object-fit:contain;filter:drop-shadow(0 0 22px rgba(0,217,255,.16))}
 .title{font-size:15px;font-weight:700;letter-spacing:.14em;color:var(--cyan);text-transform:uppercase}
-.dev-token{display:inline-flex;align-items:center;gap:8px;padding:6px 12px;border:1px solid rgba(34,197,94,.42);border-radius:999px;background:rgba(34,197,94,.09);box-shadow:0 0 28px rgba(34,197,94,.14);color:var(--green);font-size:12px;font-weight:800;letter-spacing:.16em;text-transform:uppercase}
-.dev-token::before{content:"";width:7px;height:7px;border-radius:999px;background:var(--green);box-shadow:0 0 12px var(--green)}
+.dev-token{display:inline-flex;align-items:center;gap:8px;padding:6px 12px;border:1px solid rgba(16,185,129,.42);border-radius:999px;background:rgba(16,185,129,.09);color:var(--green);font-size:12px;font-weight:800;letter-spacing:.16em;text-transform:uppercase}
+.dev-token::before{content:"";width:7px;height:7px;border-radius:999px;background:var(--green)}
 h1{font-size:clamp(28px,5vw,44px);font-weight:700;letter-spacing:-.02em}
 p.sub{color:var(--muted);font-size:14px;max-width:440px;line-height:1.6}
 .links{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:8px}

@@ -1,18 +1,20 @@
 :root {
+  /* Values mirror design/tokens.css at the repo root (CLAUDE.md, Design system and UI rules). */
   --bg-main: #0A0C10;
-  --bg-header: #14171D;
-  --bg-panel: #14171D;
-  --bg-soft: #0D0F13;
-  --ink-main: #E8EAED;
-  --ink-muted: #8890A0;
-  --line: #232830;
+  --bg-header: #161B26;
+  --bg-panel: #161B26;
+  --bg-soft: #0F1117;
+  --ink-main: #E2E8F0;
+  --ink-muted: #8391A7;
+  --line: #1E2D40;
   --accent: #00D9FF;
-  --accent-2: #FFB020;
-  --critical: #FF5C5C;
-  --high: #FFB020;
+  --accent-2: #F59E0B;
+  --critical: #EF4444;
+  --high: #F59E0B;
   --medium: #F2C94C;
-  --low: #34D399;
-  --violet: #8B7FFF;
+  --low: #10B981;
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 
 * {
@@ -27,7 +29,7 @@ body,
 }
 
 body {
-  font-family: "Inter", "IBM Plex Sans", "Segoe UI", sans-serif;
+  font-family: var(--font-sans);
   color: var(--ink-main);
   background: var(--bg-main);
 }
@@ -408,7 +410,7 @@ select {
 .map-canvas {
   height: 260px;
   position: relative;
-  background: linear-gradient(180deg, #0A0C10 0%, #08090C 100%);
+  background: var(--bg-main);
 }
 
 .map-canvas .soc-map {
@@ -426,7 +428,7 @@ select {
   height: 100%;
   border-radius: 0 0 12px 12px;
   overflow: hidden;
-  background: radial-gradient(circle at 50% 45%, #141830 0%, #07080E 65%);
+  background: var(--bg-main);
 }
 
 .map-canvas .soc-globe canvas {
@@ -442,7 +444,7 @@ select {
   color: var(--ink-muted);
   font-size: 14px;
   letter-spacing: 0.4px;
-  background: linear-gradient(180deg, #0A0C10 0%, #08090C 100%);
+  background: var(--bg-main);
 }
 
 .soc-map .maplibregl-control-container .maplibregl-ctrl {
@@ -461,7 +463,7 @@ select {
   color: var(--ink-main);
   border: 1px solid var(--line);
   border-radius: 8px;
-  font-family: "Inter", "IBM Plex Sans", "Segoe UI", sans-serif;
+  font-family: var(--font-sans);
 }
 
 .soc-map .maplibregl-popup-tip {
@@ -704,7 +706,7 @@ button.sandbox-job-item {
 .bar span {
   display: block;
   height: 100%;
-  background: linear-gradient(90deg, var(--accent) 0%, var(--violet) 100%);
+  background: var(--accent);
 }
 
 .feed-list {

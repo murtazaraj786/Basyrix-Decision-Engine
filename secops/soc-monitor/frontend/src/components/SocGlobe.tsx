@@ -14,10 +14,10 @@ type SocGlobeProps = {
 };
 
 function colorForSeverity(severity: GlobePoint["severity"]): string {
-  if (severity === "critical") return "#ff5f68";
-  if (severity === "high") return "#ff9a4f";
+  if (severity === "critical") return "#EF4444";
+  if (severity === "high") return "#F59E0B";
   if (severity === "medium") return "#f2d675";
-  return "#57cc99";
+  return "#10B981";
 }
 
 export function SocGlobe({ points }: SocGlobeProps) {
@@ -48,7 +48,7 @@ export function SocGlobe({ points }: SocGlobeProps) {
         .backgroundColor("rgba(0,0,0,0)")
         .globeImageUrl("https://unpkg.com/three-globe/example/img/earth-dark.jpg")
         .bumpImageUrl("https://unpkg.com/three-globe/example/img/earth-topology.png")
-        .atmosphereColor("#5db9ff")
+        .atmosphereColor("#00D9FF")
         .atmosphereAltitude(0.18)
         .pointAltitude("size")
         .pointColor("color")

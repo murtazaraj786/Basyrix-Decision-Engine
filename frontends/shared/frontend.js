@@ -91,8 +91,8 @@ function settingsPageResponse() {
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
-:root{--bg:#0A0C10;--surface:#0F1117;--surface2:#161B26;--surface3:#1E2433;--border:#1E2D40;--cyan:#00D9FF;--green:#10B981;--amber:#F59E0B;--red:#EF4444;--text:#E2E8F0;--muted:#64748B;--dim:#94A3B8}
-html,body{min-height:100%;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-size:13px}
+/* basyrix-tokens:start (design/tokens.css, do not edit here) */:root{--bg:#0A0C10;--surface:#0F1117;--surface2:#161B26;--surface3:#1E2433;--border:#1E2D40;--cyan:#00D9FF;--green:#10B981;--amber:#F59E0B;--red:#EF4444;--text:#E2E8F0;--muted:#8391A7;--dim:#94A3B8;--font-sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;--font-mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;--radius:8px}/* basyrix-tokens:end */
+html,body{min-height:100%;background:var(--bg);color:var(--text);font-family:var(--font-sans);font-size:13px}
 body{padding:28px}.shell{max-width:1180px;margin:0 auto}.top{display:flex;justify-content:space-between;gap:16px;align-items:flex-start;margin-bottom:22px}
 .brand{color:var(--cyan);font-weight:800;letter-spacing:.08em;font-size:12px}.title{font-size:24px;font-weight:800;margin-top:8px}.sub{color:var(--muted);margin-top:6px;line-height:1.5;max-width:760px}
 .top-actions{display:flex;gap:8px;align-items:center;flex-shrink:0}#logoutBtn:hover{border-color:var(--red);color:var(--red)}
@@ -100,14 +100,14 @@ body{padding:28px}.shell{max-width:1180px;margin:0 auto}.top{display:flex;justif
 .nav button.on{border-color:var(--cyan);color:var(--cyan);background:#00D9FF10}.panel{background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:16px;margin-bottom:14px}
 h2{font-size:15px;margin-bottom:10px}.muted{color:var(--muted);line-height:1.5}.row{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--border)}
 .row:first-child{border-top:0}.badge{display:inline-flex;border:1px solid var(--border);border-radius:999px;padding:3px 8px;color:var(--dim);font-size:11px;margin:3px 6px 3px 0}.pending{color:var(--amber);border-color:#F59E0B55}.active{color:var(--green);border-color:#10B98155}.disabled{color:var(--red);border-color:#EF444455}
-label{display:block;color:var(--muted);font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;margin:12px 0 6px}textarea,input,select{width:100%;border:1px solid var(--border);background:var(--surface3);color:var(--text);border-radius:6px;padding:9px 10px;font:12px ui-monospace,SFMono-Regular,Menlo,monospace}
+label{display:block;color:var(--muted);font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;margin:12px 0 6px}textarea,input,select{width:100%;border:1px solid var(--border);background:var(--surface3);color:var(--text);border-radius:6px;padding:9px 10px;font:12px var(--font-mono)}
 textarea{min-height:136px;resize:vertical}.btn{border:0;background:var(--cyan);color:#000;border-radius:6px;padding:9px 12px;font-weight:800;cursor:pointer}.btn.secondary{background:var(--surface3);color:var(--text);border:1px solid var(--border)}.btn.warn{background:var(--amber)}.btn.danger{background:var(--red);color:#fff}.danger-zone{margin-top:18px;padding:12px;border:1px solid #EF444455;border-radius:8px}.danger-zone h2{color:#FCA5A5}dialog{background:var(--surface2);color:var(--text);border:1px solid #EF444455;border-radius:8px;padding:18px;max-width:440px;width:calc(100% - 32px)}dialog::backdrop{background:#000a}.btn:disabled,textarea:disabled{opacity:.55;cursor:not-allowed}
 .actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.hidden{display:none}.msg{margin:12px 0;padding:10px 12px;border:1px solid #00D9FF44;background:#00D9FF10;color:var(--cyan);border-radius:6px}.error{border-color:#EF444455;background:#EF444410;color:#FCA5A5}.notice{border-color:#F59E0B55;background:#F59E0B12;color:#FCD34D}
 .kv{display:grid;grid-template-columns:160px 1fr;gap:8px;padding:8px 0;border-top:1px solid var(--border)}.kv:first-child{border-top:0}.empty{padding:12px;color:var(--muted);border:1px dashed var(--border);border-radius:8px}
 .model-row{display:grid;grid-template-columns:18px 1fr;gap:9px;align-items:start;padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:var(--surface3);margin-bottom:6px;cursor:pointer}
 .model-row:hover{border-color:var(--cyan)}.model-row input{width:auto;margin-top:2px}
 .model-row b{display:block;font-size:12.5px}
-.model-id{display:block;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:10.5px;color:var(--cyan);margin:2px 0 3px;word-break:break-all}
+.model-id{display:block;font-family:var(--font-mono);font-size:10.5px;color:var(--cyan);margin:2px 0 3px;word-break:break-all}
 .model-note{display:block;color:var(--muted);font-size:11px;line-height:1.45}
 @media(max-width:760px){body{padding:16px}.grid{grid-template-columns:1fr}.top{flex-direction:column}.row{grid-template-columns:1fr}.kv{grid-template-columns:1fr}}
 </style></head><body><div class="shell">
@@ -131,14 +131,14 @@ textarea{min-height:136px;resize:vertical}.btn{border:0;background:var(--cyan);c
 <p class="muted">Scan this with Google Authenticator, Authy, 1Password, or any TOTP app -- or enter the secret key manually if you can't scan.</p>
 <div id="mfaQrWrap" class="hidden"><div id="mfaQrCode" style="display:inline-block;padding:12px;background:#FFFFFF;border-radius:8px;line-height:0"></div></div>
 <p id="mfaQrNote" class="muted hidden">A QR code couldn't be generated for this account -- add it to your authenticator app using the secret key below.</p>
-<div class="kv"><div class="muted">Secret key</div><div id="mfaSecretValue" style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace;word-break:break-all"></div></div>
+<div class="kv"><div class="muted">Secret key</div><div id="mfaSecretValue" style="font-family:var(--font-mono);word-break:break-all"></div></div>
 <label for="mfaConfirmCode">6-digit code from your app</label>
 <input id="mfaConfirmCode" type="text" inputmode="numeric" placeholder="123456" maxlength="6" autocomplete="one-time-code">
 <div class="actions"><button class="btn" type="button" id="mfaConfirmBtn">Confirm and enable</button><button class="btn secondary" type="button" id="mfaEnrollCancelBtn">Cancel</button></div>
 </div>
 <div id="mfaRecoveryStep" class="hidden">
 <p class="muted"><strong>Save these recovery codes now.</strong> Each one works once, only if you lose access to your authenticator app. They will not be shown again.</p>
-<div id="mfaRecoveryCodes" style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-line;padding:10px;background:var(--surface3);border:1px solid var(--border);border-radius:6px"></div>
+<div id="mfaRecoveryCodes" style="font-family:var(--font-mono);white-space:pre-line;padding:10px;background:var(--surface3);border:1px solid var(--border);border-radius:6px"></div>
 <div class="actions"><button class="btn" type="button" id="mfaRecoveryDoneBtn">I've saved these codes</button></div>
 </div>
 <div id="mfaDisableToggle" class="actions hidden"><button class="btn warn" type="button" id="mfaShowDisableBtn">Disable MFA</button></div>
@@ -154,11 +154,11 @@ textarea{min-height:136px;resize:vertical}.btn{border:0;background:var(--cyan);c
 <section id="environments" class="panel hidden"><h2>Environments</h2><p class="muted">Store environment names, URLs, tenant IDs, and deployment labels in one place.</p><label for="environmentsJson">Environments JSON</label><textarea id="environmentsJson"></textarea><div class="actions"><button class="btn" type="button" data-save="environments">Save environments</button></div></section>
 <section id="automation" class="panel hidden"><h2>Automation tools</h2><p class="muted">Torq and other automation integration config belongs here, not inside individual apps.</p><label for="automationJson">Automation tools JSON</label><textarea id="automationJson"></textarea><div class="actions"><button class="btn" type="button" data-save="automation_tools">Save automation tools</button></div></section>
 <section id="council" class="panel hidden"><h2>Council models</h2>
-<p class="muted">The models that make up your Council. This is the single place they're chosen — the Council designer uses whatever is set here rather than offering its own picker, so a deliberation from the app and one triggered from SecOps use the same panel.</p>
+<p class="muted">The models that make up your Council. This is the single place they're chosen, the Council designer uses whatever is set here rather than offering its own picker, so a deliberation from the app and one triggered from SecOps use the same panel.</p>
 <label>Built-in Cloudflare models</label>
-<p class="muted">No API key needed — these run on Workers AI. Pick at least two: a council of differing models disagrees usefully, while copies of one model mostly agree with themselves and inflate the consensus score without adding scrutiny.</p>
+<p class="muted">No API key needed, these run on Workers AI. Pick at least two: a council of differing models disagrees usefully, while copies of one model mostly agree with themselves and inflate the consensus score without adding scrutiny.</p>
 <div id="cfModelList"></div>
-<label for="chairmanModel">Chairman <span style="text-transform:none;font-weight:400">— synthesizes the final answer from the members' responses</span></label>
+<label for="chairmanModel">Chairman <span style="text-transform:none;font-weight:400">: synthesizes the final answer from the members' responses</span></label>
 <select id="chairmanModel"></select>
 <div class="actions"><button class="btn" type="button" id="saveCouncilModels">Save Council models</button><button class="btn secondary" type="button" id="resetCouncilModels">Reset to defaults</button></div>
 <h2 style="margin-top:22px">Bring your own key</h2>
@@ -451,7 +451,7 @@ textarea{min-height:136px;resize:vertical}.btn{border:0;background:var(--cyan);c
 
   async function saveCouncilModels(models, chairmanModel) {
     if (models.length < MIN_COUNCIL_MEMBERS) {
-      show("Pick at least " + MIN_COUNCIL_MEMBERS + " models — a council needs more than one voice to rank and verify.", "error");
+      show("Pick at least " + MIN_COUNCIL_MEMBERS + " models, a council needs more than one voice to rank and verify.", "error");
       return;
     }
     // Non-Cloudflare members are preserved: they're configured through the raw JSON and the

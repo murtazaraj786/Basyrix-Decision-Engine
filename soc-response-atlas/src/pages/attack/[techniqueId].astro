@@ -20,10 +20,10 @@ const apiFiles = [
 const recommendationJson = JSON.stringify(pack, null, 2);
 ---
 
-<Base title={`${pack.technique_id} — ${pack.name}`} description={pack.summary}>
+<Base title={`${pack.technique_id}, ${pack.name}`} description={pack.summary}>
   <div class="mb-8">
     <p class="text-sm text-slate-400">{pack.tactics.join(" · ")}</p>
-    <h1 class="font-display text-3xl font-semibold text-slate-50">{pack.technique_id} — {pack.name}</h1>
+    <h1 class="font-display text-3xl font-semibold text-slate-50">{pack.technique_id}: {pack.name}</h1>
     <p class="mt-3 max-w-3xl text-slate-300">{pack.summary}</p>
   </div>
 
@@ -97,13 +97,13 @@ const recommendationJson = JSON.stringify(pack, null, 2);
 
   <section id="tab-recommendations" class="tab-pane hidden space-y-6">
     <div>
-      <h3 class="text-sm font-semibold text-slate-200">Investigation steps — Microsoft</h3>
+      <h3 class="text-sm font-semibold text-slate-200">Investigation steps, Microsoft</h3>
       <ol class="mt-1 list-inside list-decimal text-sm text-slate-400">
         {pack.investigation_steps.microsoft.map((s) => <li>{s}</li>)}
       </ol>
     </div>
     <div>
-      <h3 class="text-sm font-semibold text-slate-200">Investigation steps — generic</h3>
+      <h3 class="text-sm font-semibold text-slate-200">Investigation steps, generic</h3>
       <ol class="mt-1 list-inside list-decimal text-sm text-slate-400">
         {pack.investigation_steps.generic.map((s) => <li>{s}</li>)}
       </ol>

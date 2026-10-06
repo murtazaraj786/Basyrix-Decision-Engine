@@ -9,14 +9,10 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
-:root{
-  --bg:#0A0C10;--surface:#0F1117;--surface2:#161B26;--surface3:#1E2433;
-  --border:#1E2D40;--cyan:#00D9FF;--violet:#8B7FFF;--green:#10B981;
-  --amber:#F59E0B;--red:#EF4444;--text:#E2E8F0;--muted:#64748B;--dim:#94A3B8
-}
-html,body{height:100%;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:13px}
+/* basyrix-tokens:start (design/tokens.css, do not edit here) */:root{--bg:#0A0C10;--surface:#0F1117;--surface2:#161B26;--surface3:#1E2433;--border:#1E2D40;--cyan:#00D9FF;--green:#10B981;--amber:#F59E0B;--red:#EF4444;--text:#E2E8F0;--muted:#8391A7;--dim:#94A3B8;--font-sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;--font-mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;--radius:8px}/* basyrix-tokens:end */
+html,body{height:100%;background:var(--bg);color:var(--text);font-family:var(--font-sans);font-size:13px}
 #app{display:grid;grid-template-rows:48px 1fr;height:100vh;overflow:hidden}
-.mono{font-family:'SF Mono','Fira Code',monospace}
+.mono{font-family:var(--font-mono)}
 
 /* header */
 .hdr{display:flex;align-items:center;gap:12px;padding:0 16px;background:var(--surface);border-bottom:1px solid var(--border)}
@@ -29,8 +25,8 @@ html,body{height:100%;background:var(--bg);color:var(--text);font-family:-apple-
 .btn{display:inline-flex;align-items:center;gap:5px;padding:6px 12px;border-radius:6px;border:none;font-size:12px;font-weight:600;cursor:pointer;transition:all .15s;white-space:nowrap;font-family:inherit}
 .btn-primary{background:var(--cyan);color:#000}
 .btn-primary:hover{background:#00B8D9}
-.btn-violet{background:var(--violet);color:#fff}
-.btn-violet:hover{background:#7A6FEE}
+.btn-run{background:var(--cyan);color:#000}
+.btn-run:hover{background:#00B8D9}
 .btn-ghost{background:transparent;color:var(--dim);border:1px solid var(--border)}
 .btn-ghost:hover{background:var(--surface2);color:var(--text)}
 .btn-sm{padding:4px 9px;font-size:11px}
@@ -119,7 +115,7 @@ label.fl{display:block;font-size:10px;font-weight:700;color:var(--muted);text-tr
 .member-err{font-size:11px;color:var(--red)}
 .rank-row{display:flex;align-items:baseline;gap:8px;font-size:11.5px;padding:5px 0;border-bottom:1px solid var(--border)}
 .rank-row:last-child{border-bottom:none}
-.rank-order{font-family:'SF Mono','Fira Code',monospace;color:var(--violet);flex-shrink:0}
+.rank-order{font-family:var(--font-mono);color:var(--cyan);flex-shrink:0}
 .synthesis-text{font-size:13.5px;line-height:1.6;margin-bottom:8px}
 .synthesis-rationale{font-size:11.5px;color:var(--dim);font-style:italic;padding-top:8px;border-top:1px solid var(--border)}
 
@@ -127,7 +123,7 @@ label.fl{display:block;font-size:10px;font-weight:700;color:var(--muted);text-tr
 .scores{display:flex;gap:10px;flex-wrap:wrap}
 .score-tile{flex:1;min-width:140px;background:var(--surface3);border-radius:8px;padding:10px 12px}
 .score-label{font-size:9.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin-bottom:4px}
-.score-value{font-size:20px;font-weight:700;font-family:'SF Mono','Fira Code',monospace}
+.score-value{font-size:20px;font-weight:700;font-family:var(--font-mono)}
 .score-bar{height:4px;border-radius:2px;background:var(--border);margin-top:6px;overflow:hidden}
 .score-bar-fill{height:100%;border-radius:2px;transition:width .3s}
 .gate-badge{display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border-radius:6px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.05em}
@@ -141,7 +137,7 @@ label.fl{display:block;font-size:10px;font-weight:700;color:var(--muted);text-tr
 
 /* council composition */
 .member-row-static{display:flex;gap:8px;align-items:center;padding:6px 9px;border:1px solid var(--border);border-radius:6px;background:var(--surface2);margin-bottom:5px}
-.member-row-static.chair{border-color:#8B7FFF44;background:#8B7FFF0d}
+.member-row-static.chair{border-color:#00D9FF44;background:#00D9FF0d}
 .m-provider-tag{font-size:9px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);background:var(--surface3);border-radius:4px;padding:2px 6px;flex-shrink:0}
 .m-model-name{font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .chairman-pick select{width:100%}
@@ -212,7 +208,7 @@ label.fl{display:block;font-size:10px;font-weight:700;color:var(--muted);text-tr
 
   <div class="hdr">
     <div class="logo"><img src="basyrix-logo.png" alt="Basyrix"> BASYRIX</div>
-    <div class="hdr-title">Council — shared workspace &amp; deliberated decisions</div>
+    <div class="hdr-title">Council, shared workspace &amp; deliberated decisions</div>
     <a class="nav-link" href="https://auto.basyrix.com/">Hyper-Automation</a>
     <a class="nav-link" href="https://secops.basyrix.com/">SecOps</a>
     <a class="nav-link" href="https://atlas.basyrix.com/">Atlas</a>
@@ -275,7 +271,7 @@ label.fl{display:block;font-size:10px;font-weight:700;color:var(--muted);text-tr
 
       <div id="pane-chat" style="display:none">
         <div class="chat-header">
-          <div class="hint">Shared group chat — every model sees the whole conversation, including what the others just said, and can build on it. No ranking, no synthesis, no gate: just a fast, cross-model conversation.</div>
+          <div class="hint">Shared group chat, every model sees the whole conversation, including what the others just said, and can build on it. No ranking, no synthesis, no gate: just a fast, cross-model conversation.</div>
           <button class="btn" id="chat-clear-btn" title="Delete every message in this thread and start over">Clear chat</button>
         </div>
         <div id="chat-thread"></div>
@@ -297,7 +293,7 @@ label.fl{display:block;font-size:10px;font-weight:700;color:var(--muted);text-tr
 
       <div class="section-label" style="margin-top:18px">Governance gate</div>
       <div class="card" style="font-size:11px;color:var(--dim);line-height:1.5">
-        <span class="mono" style="color:var(--cyan)">governance.council.auto_publish_v1</span> —
+        <span class="mono" style="color:var(--cyan)">governance.council.auto_publish_v1</span>:
         auto-publish requires peer-ranking consensus <b>and</b> independent verification to both
         clear 0.7. Below either bar the synthesis is still produced and audited, just not
         auto-authorized.
@@ -491,7 +487,7 @@ function renderMembers() {
   note.style.marginTop = "6px";
   note.textContent = councilSource === "settings"
     ? members.length + " members from Profile Settings."
-    : members.length + " default members — nothing configured in Profile Settings yet.";
+    : members.length + " default members, nothing configured in Profile Settings yet.";
   list.appendChild(note);
 }
 
@@ -513,7 +509,7 @@ function renderResult(record) {
   const gateHtml = record.gate_decision
     ? '<div class="stage"><div class="stage-hdr">Governance gate</div><div class="stage-body">' +
         '<span class="gate-badge ' + (record.gate_decision.result === "allow" ? "gate-allow" : "gate-deny") + '">' +
-          (record.gate_decision.result === "allow" ? "✓ Authorized to auto-publish" : "✕ Not authorized — human review required") +
+          (record.gate_decision.result === "allow" ? "✓ Authorized to auto-publish" : "✕ Not authorized, human review required") +
         '</span>' +
         '<div class="gate-reason">' + escapeHtml(record.gate_decision.reason) + (record.gate_decision.fail_closed ? " (fail-closed)" : "") + '</div>' +
       '</div></div>'
@@ -542,7 +538,7 @@ function renderResult(record) {
         record.rankings.map((r) =>
           r.error
             ? '<div class="rank-row"><span class="member-err">⚠ ' + escapeHtml(r.ranker_id) + ': ' + escapeHtml(r.error) + '</span></div>'
-            : '<div class="rank-row"><span class="rank-order">' + r.ranked_labels.join(" › ") + '</span><span style="color:var(--muted)">— ' + escapeHtml(r.ranker_id) + '</span></div>'
+            : '<div class="rank-row"><span class="rank-order">' + r.ranked_labels.join(" › ") + '</span><span style="color:var(--muted)">by ' + escapeHtml(r.ranker_id) + '</span></div>'
         ).join("") +
       '</div></div>' +
 
@@ -652,7 +648,7 @@ async function loadChatThread() {
 function renderChatThread(thread) {
   const el = document.getElementById("chat-thread");
   if (thread.messages.length === 0) {
-    el.innerHTML = '<div class="chat-empty">No messages yet — say something to the group below.</div>';
+    el.innerHTML = '<div class="chat-empty">No messages yet, say something to the group below.</div>';
     return;
   }
   const html = [];

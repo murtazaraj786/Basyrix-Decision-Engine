@@ -10,14 +10,10 @@
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
-:root{
-  --bg:#0A0C10;--surface:#0F1117;--surface2:#161B26;--surface3:#1E2433;
-  --border:#1E2D40;--cyan:#00D9FF;--violet:#8B7FFF;--green:#10B981;
-  --amber:#F59E0B;--red:#EF4444;--text:#E2E8F0;--muted:#64748B;--dim:#94A3B8
-}
-html,body{height:100%;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:13px}
+/* basyrix-tokens:start (design/tokens.css, do not edit here) */:root{--bg:#0A0C10;--surface:#0F1117;--surface2:#161B26;--surface3:#1E2433;--border:#1E2D40;--cyan:#00D9FF;--green:#10B981;--amber:#F59E0B;--red:#EF4444;--text:#E2E8F0;--muted:#8391A7;--dim:#94A3B8;--font-sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;--font-mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;--radius:8px}/* basyrix-tokens:end */
+html,body{height:100%;background:var(--bg);color:var(--text);font-family:var(--font-sans);font-size:13px}
 #app{display:grid;grid-template-rows:48px 1fr;height:100vh;overflow:hidden}
-.mono{font-family:'SF Mono','Fira Code',monospace}
+.mono{font-family:var(--font-mono)}
 
 /* header */
 .hdr{display:flex;align-items:center;gap:12px;padding:0 16px;background:var(--surface);border-bottom:1px solid var(--border)}
@@ -58,7 +54,7 @@ html,body{height:100%;background:var(--bg);color:var(--text);font-family:-apple-
 .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:18px}
 .tile{background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:12px 14px}
 .tile-label{font-size:9.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin-bottom:6px}
-.tile-value{font-size:22px;font-weight:700;font-family:'SF Mono','Fira Code',monospace}
+.tile-value{font-size:22px;font-weight:700;font-family:var(--font-mono)}
 .tile-value.warn{color:var(--amber)}
 .tile-value.bad{color:var(--red)}
 .tile-value.ok{color:var(--green)}
@@ -100,7 +96,7 @@ tr:hover td{background:var(--surface3)}
 
 .review-cell{max-width:340px;font-size:11.5px;line-height:1.5;color:var(--dim)}
 .review-scores{display:flex;gap:6px;margin-top:4px}
-.score-pill{font-size:9.5px;padding:1px 6px;border-radius:8px;background:var(--surface3);font-family:'SF Mono','Fira Code',monospace}
+.score-pill{font-size:9.5px;padding:1px 6px;border-radius:8px;background:var(--surface3);font-family:var(--font-mono)}
 
 .spin{display:inline-block;width:12px;height:12px;border:2px solid #ffffff44;border-top-color:#fff;border-radius:50%;animation:spin .6s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
@@ -120,7 +116,7 @@ tr:hover td{background:var(--surface3)}
 .geo-results:empty{display:none}
 .geo-chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
 .geo-chips:empty{display:none}
-.geo-chip{display:inline-flex;align-items:center;gap:6px;background:var(--surface3);border:1px solid var(--border);border-radius:14px;padding:3px 6px 3px 9px;font-size:11.5px;font-family:'SF Mono','Fira Code',monospace;max-width:280px}
+.geo-chip{display:inline-flex;align-items:center;gap:6px;background:var(--surface3);border:1px solid var(--border);border-radius:14px;padding:3px 6px 3px 9px;font-size:11.5px;font-family:var(--font-mono);max-width:280px}
 .geo-chip-bad{border-color:#EF444455;color:#FCA5A5}
 .geo-chip-x{background:transparent;border:none;color:var(--muted);cursor:pointer;font-size:14px;line-height:1;padding:0 3px;font-family:inherit}
 .geo-chip-x:hover{color:var(--red)}
@@ -146,14 +142,14 @@ tr:hover td{background:var(--surface3)}
 .geo-result:hover{border-color:var(--cyan)}
 .geo-result.on{border-color:var(--cyan);background:#00D9FF12}
 .geo-result.on::after{content:"✓";margin-left:8px;color:var(--cyan);font-size:11px}
-.geo-result-value{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.geo-result-value{font-family:var(--font-mono);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .geo-result-meta{margin-left:auto;color:var(--muted);font-size:11px;white-space:nowrap}
 .geo-result-empty{color:var(--muted);font-size:12px;padding:8px 2px}
 .geo-detail{margin-bottom:12px}
 .geo-detail-empty{color:var(--muted);font-size:12px;padding:10px;border:1px dashed var(--border);border-radius:8px}
 .geo-detail-grid{display:grid;grid-template-columns:132px 1fr;gap:6px 12px;background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:12px}
 .geo-detail-k{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04em}
-.geo-detail-v{font-size:12px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;word-break:break-all}
+.geo-detail-v{font-size:12px;font-family:var(--font-mono);word-break:break-all}
 .geo-note.bad{color:#ff9a9a}
 @media(max-width:640px){.geo-detail-grid{grid-template-columns:1fr}.geo-search{max-width:none}}
 .geo-legend{display:flex;gap:14px;margin-left:auto;font-size:11px;color:var(--muted)}
@@ -220,7 +216,7 @@ tr:hover td{background:var(--surface3)}
 
   <div class="hdr">
     <div class="logo"><img src="basyrix-logo.png" alt="Basyrix"> BASYRIX</div>
-    <div class="hdr-title">SecOps Monitor — live threat intel &amp; workflow telemetry</div>
+    <div class="hdr-title">SecOps Monitor, live threat intel &amp; workflow telemetry</div>
     <a class="nav-link" href="https://auto.basyrix.com/">Hyper-Automation</a>
     <a class="nav-link" href="https://council.basyrix.com/">Council</a>
     <a class="nav-link" href="https://deceng.basyrix.com/">Decision Engine</a>
@@ -390,9 +386,9 @@ tr:hover td{background:var(--surface3)}
     <!-- Baselines -->
     <div class="pane" id="pane-baselines">
       <div class="tiles" id="baseline-tiles"></div>
-      <div class="section-label">Posture — one row per baseline policy, evaluated against this workspace's audit trail</div>
+      <div class="section-label">Posture, one row per baseline policy, evaluated against this workspace's audit trail</div>
       <div class="tbl-wrap"><table id="tbl-baseline-posture"><thead><tr><th>Policy</th><th>Product</th><th>Severity</th><th>Status</th><th>Last evaluated</th><th>Window</th><th>Backed by</th><th>Controls</th></tr></thead><tbody><tr><td colspan="8" class="loading-note">Loading…</td></tr></tbody></table></div>
-      <div class="section-label" style="margin-top:18px">Catalog — the baseline files themselves, from the SecurityBaselines repo</div>
+      <div class="section-label" style="margin-top:18px">Catalog, the baseline files themselves, from the SecurityBaselines repo</div>
       <div class="geo-toolbar">
         <input type="search" id="baseline-search" class="geo-search" placeholder="Search baselines by name, area or description…" autocomplete="off">
         <select id="baseline-product" class="geo-search" style="max-width:220px"><option value="">All products</option></select>
@@ -433,7 +429,7 @@ async function api(path, opts) {
 }
 
 function fmtTime(iso) {
-  if (!iso) return "—";
+  if (!iso) return "-";
   try { return new Date(iso).toLocaleString(); } catch { return iso; }
 }
 
@@ -444,7 +440,7 @@ function severityBadge(level) {
 }
 
 function statusBadge(status) {
-  return '<span class="badge badge-status">' + escapeHtml(status || "—") + '</span>';
+  return '<span class="badge badge-status">' + escapeHtml(status || "-") + '</span>';
 }
 
 /* ---------- tabs ---------- */
@@ -626,9 +622,9 @@ function renderGeoDetail(prefix) {
     const loc = s.location;
     const rows = [
       ["Indicator", i.value],
-      ["Type", i.indicator_type || "—"],
-      ["Threat level", i.threat_level || "—"],
-      ["Source", i.feed_source || i.source || "—"],
+      ["Type", i.indicator_type || "-"],
+      ["Threat level", i.threat_level || "-"],
+      ["Source", i.feed_source || i.source || "-"],
     ];
     if (loc) {
       rows.push(["Resolved IP", loc.ip]);
@@ -646,7 +642,7 @@ function renderGeoDetail(prefix) {
       + '</div>';
   }).join("");
   // One footer note rather than one per card -- the caveat is about IP geolocation in general.
-  el.innerHTML = cards + '<p class="geo-note">IP geolocation locates the hosting network, not a person — treat it as approximate.</p>';
+  el.innerHTML = cards + '<p class="geo-note">IP geolocation locates the hosting network, not a person, treat it as approximate.</p>';
 }
 
 function renderGeoAll(prefix) {
@@ -1198,11 +1194,11 @@ function renderFeedStatus(status) {
   const el = document.getElementById("feed-status");
   el.innerHTML =
     '<div class="feed-row"><div class="feed-name">Scheduler</div><div class="feed-meta">' +
-      (status.scheduler_enabled ? "enabled — every " + Math.round((status.interval_seconds || 0) / 3600) + "h" : "disabled") +
+      (status.scheduler_enabled ? "enabled, every " + Math.round((status.interval_seconds || 0) / 3600) + "h" : "disabled") +
     '</div></div>' +
     '<div class="feed-row"><div class="feed-name">Last sync</div><div class="feed-meta">' + fmtTime(status.last_sync_completed_at) + '</div></div>' +
     '<div class="feed-row"><div class="feed-name">Next run</div><div class="feed-meta">' + fmtTime(status.next_scheduled_run_at) + '</div></div>' +
-    '<div class="feed-row"><div class="feed-name">Upserts</div><div class="feed-meta">' + (status.last_sync_upserts ?? "—") + '</div></div>' +
+    '<div class="feed-row"><div class="feed-name">Upserts</div><div class="feed-meta">' + (status.last_sync_upserts ?? "-") + '</div></div>' +
     (status.last_error ? '<div class="feed-row"><div class="feed-name">Last error</div><div class="feed-err">' + escapeHtml(status.last_error) + '</div></div>' : "");
 }
 
@@ -1267,7 +1263,7 @@ async function refreshIndicators() {
 function renderIndicators() {
   const tbody = document.querySelector("#tbl-indicators tbody");
   if (indicatorsCache.length === 0) {
-    tbody.innerHTML = '<tr><td colspan="9" class="empty-note">No indicators ingested yet — try "Sync feeds now" or add one manually.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="9" class="empty-note">No indicators ingested yet, try "Sync feeds now" or add one manually.</td></tr>';
     return;
   }
   tbody.innerHTML = indicatorsCache.map((i) =>
@@ -1278,7 +1274,7 @@ function renderIndicators() {
       '<td>' + severityBadge(i.threat_level) + '</td>' +
       '<td class="mono">' + Math.round((i.confidence ?? 0) * 100) + '%</td>' +
       '<td>' + escapeHtml(i.feed_source || i.source) + '</td>' +
-      '<td>' + escapeHtml(i.region || "—") + '</td>' +
+      '<td>' + escapeHtml(i.region || "-") + '</td>' +
       '<td style="white-space:nowrap;color:var(--muted)">' + fmtTime(i.last_seen) + '</td>' +
       '<td style="white-space:nowrap"><button class="btn btn-ghost btn-sm plot-btn">Plot</button> ' +
         '<button class="btn btn-ghost btn-sm review-btn">Ask Council</button></td>' +
@@ -1450,10 +1446,10 @@ function renderBaselineCatalog() {
     "<tr>" +
       "<td><b>" + escapeHtml(item.name) + "</b><div style=\"color:var(--muted);font-size:10.5px\">" + escapeHtml(item.description) + "</div></td>" +
       '<td class="mono">' + escapeHtml(item.product) + "</td>" +
-      '<td class="mono">' + escapeHtml(item.platform || "—") + "</td>" +
+      '<td class="mono">' + escapeHtml(item.platform || "-") + "</td>" +
       "<td>" + escapeHtml(item.category) + "</td>" +
       "<td>" + (item.severity ? severityBadge(item.severity) : '<span class="badge badge-default">unmapped</span>') + "</td>" +
-      '<td class="mono" style="font-size:10.5px">' + (item.policy_refs.length > 0 ? item.policy_refs.map(escapeHtml).join("<br>") : "—") + "</td>" +
+      '<td class="mono" style="font-size:10.5px">' + (item.policy_refs.length > 0 ? item.policy_refs.map(escapeHtml).join("<br>") : "-") + "</td>" +
       '<td class="mono" style="font-size:10.5px;color:var(--muted)">' + escapeHtml(item.source.path) + "</td>" +
     "</tr>"
   ).join("");
@@ -1461,7 +1457,7 @@ function renderBaselineCatalog() {
   const note = rows.length > 400 ? " Showing the first 400 of " + rows.length + " matches." : "";
   document.getElementById("baseline-source-note").textContent =
     "Source: " + (baselineState.source ? baselineState.source.repo + " @ " + String(baselineState.source.commit).slice(0, 12) : "unknown") +
-    ". Extracted at build time — the catalog is a snapshot, not a live read of that repo." + note;
+    ". Extracted at build time, the catalog is a snapshot, not a live read of that repo." + note;
 }
 
 async function loadBaselines() {
@@ -1523,17 +1519,17 @@ async function loadReviews() {
   clearBanner();
   const tbody = document.querySelector("#tbl-reviews tbody");
   if (rows.length === 0) {
-    tbody.innerHTML = '<tr><td colspan="5" class="empty-note">No council reviews requested yet — ask the Council on an indicator.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="5" class="empty-note">No council reviews requested yet, ask the Council on an indicator.</td></tr>';
     return;
   }
   tbody.innerHTML = rows.map((r) =>
     '<tr>' +
       '<td class="mono" style="font-size:11px">' + escapeHtml(r.indicator_id) + '</td>' +
       '<td class="review-cell">' + escapeHtml(r.query) + '</td>' +
-      '<td class="review-cell">' + escapeHtml(r.synthesis || "—") + '</td>' +
+      '<td class="review-cell">' + escapeHtml(r.synthesis || "-") + '</td>' +
       '<td><div class="review-scores">' +
-        '<span class="score-pill">consensus ' + (r.consensus_score != null ? Math.round(r.consensus_score * 100) + '%' : '—') + '</span>' +
-        '<span class="score-pill">verify ' + (r.verification_score != null ? Math.round(r.verification_score * 100) + '%' : '—') + '</span>' +
+        '<span class="score-pill">consensus ' + (r.consensus_score != null ? Math.round(r.consensus_score * 100) + '%' : '-') + '</span>' +
+        '<span class="score-pill">verify ' + (r.verification_score != null ? Math.round(r.verification_score * 100) + '%' : '-') + '</span>' +
       '</div></td>' +
       '<td style="white-space:nowrap;color:var(--muted)">' + fmtTime(r.created_at) + '</td>' +
     '</tr>'
@@ -1558,8 +1554,8 @@ async function refreshRelief() {
 
 function renderReliefTiles(el, m) {
   if (!el) return;
-  const v = (k) => (m && typeof m[k] === "number") ? m[k] : "—";
-  const reduction = (m && typeof m.queue_reduction === "number") ? Math.round(m.queue_reduction * 100) + "%" : "—";
+  const v = (k) => (m && typeof m[k] === "number") ? m[k] : "-";
+  const reduction = (m && typeof m.queue_reduction === "number") ? Math.round(m.queue_reduction * 100) + "%" : "-";
   const tiles = [
     ["Raw alerts", v("raw_alerts"), ""],
     ["Situations", v("situations"), ""],
@@ -1594,7 +1590,7 @@ function situationActions(s) {
 function renderSituations() {
   const tbody = document.querySelector("#tbl-situations tbody");
   if (situationsCache.length === 0) {
-    tbody.innerHTML = '<tr><td colspan="9" class="empty-note">No situations yet — ingest an alert and it will be grouped here.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="9" class="empty-note">No situations yet, ingest an alert and it will be grouped here.</td></tr>';
     return;
   }
   tbody.innerHTML = situationsCache.map((s) => {
@@ -1603,7 +1599,7 @@ function renderSituations() {
       (s.council_review_ids || []).length ? (s.council_review_ids.length + " council") : null,
       (s.decision_audit_ids || []).length ? (s.decision_audit_ids.length + " decision") : null,
       (s.workflow_result_ids || []).length ? (s.workflow_result_ids.length + " run") : null,
-    ].filter(Boolean).join(", ") || "—";
+    ].filter(Boolean).join(", ") || "-";
     return '<tr data-id="' + escapeHtml(s.id) + '">' +
       '<td><b>' + escapeHtml(s.title) + '</b><div style="color:var(--muted);font-size:10.5px" class="mono">' + escapeHtml(s.id) + ' · ' + escapeHtml(s.category) + ' · ' + (s.source_systems || []).map(escapeHtml).join(", ") + '</div></td>' +
       '<td>' + severityBadge(s.severity) + '</td>' +
@@ -1633,9 +1629,9 @@ async function showSituationDetail(id) {
   try {
     const d = await api("/situations/" + encodeURIComponent(id));
     const ev = d.evidence || {};
-    const alerts = (ev.alerts || []).map((a) => '<li>' + fmtTime(a.timestamp) + ' — ' + severityBadge(a.severity) + ' ' + escapeHtml(a.title) + ((d.duplicate_alert_ids || []).includes(a.event_id) ? ' <span class="score-pill">duplicate</span>' : '') + '<div style="color:var(--muted)">' + escapeHtml(a.summary || "") + '</div></li>').join("");
-    const reviews = (ev.council_reviews || []).map((r) => '<li>' + fmtTime(r.created_at) + ' — ' + escapeHtml(r.synthesis || "(no synthesis)") + ' <span class="score-pill">consensus ' + (r.consensus_score != null ? Math.round(r.consensus_score * 100) + '%' : '—') + '</span></li>').join("");
-    const runs = (ev.workflow_results || []).map((w) => '<li>' + escapeHtml(w.workflow_name) + ' — ' + statusBadge(w.status) + ' ' + (w.decisions || []).length + ' decisions, ' + (w.actions_taken || []).length + ' actions' + ((w.errors || []).length ? ', <span style="color:var(--red)">' + w.errors.length + ' errors</span>' : '') + '</li>').join("");
+    const alerts = (ev.alerts || []).map((a) => '<li>' + fmtTime(a.timestamp) + ', ' + severityBadge(a.severity) + ' ' + escapeHtml(a.title) + ((d.duplicate_alert_ids || []).includes(a.event_id) ? ' <span class="score-pill">duplicate</span>' : '') + '<div style="color:var(--muted)">' + escapeHtml(a.summary || "") + '</div></li>').join("");
+    const reviews = (ev.council_reviews || []).map((r) => '<li>' + fmtTime(r.created_at) + ', ' + escapeHtml(r.synthesis || "(no synthesis)") + ' <span class="score-pill">consensus ' + (r.consensus_score != null ? Math.round(r.consensus_score * 100) + '%' : '-') + '</span></li>').join("");
+    const runs = (ev.workflow_results || []).map((w) => '<li>' + escapeHtml(w.workflow_name) + ', ' + statusBadge(w.status) + ' ' + (w.decisions || []).length + ' decisions, ' + (w.actions_taken || []).length + ' actions' + ((w.errors || []).length ? ', <span style="color:var(--red)">' + w.errors.length + ' errors</span>' : '') + '</li>').join("");
     el.innerHTML =
       '<div class="section-label">Alerts (' + (ev.alerts || []).length + ')</div><ul style="margin:0 0 8px 18px">' + (alerts || '<li>none visible</li>') + '</ul>' +
       '<div class="section-label">Council reviews</div><ul style="margin:0 0 8px 18px">' + (reviews || '<li>none yet</li>') + '</ul>' +
@@ -1663,7 +1659,7 @@ document.querySelector("#tbl-situations tbody").addEventListener("click", async 
       const policy_ref = document.getElementById("sit-policy").value;
       const out = await api("/situations/" + encodeURIComponent(id) + "/decide", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ policy_ref }) });
       const d = out.decision || {};
-      banner("Policy " + escapeHtml(d.policy_id || policy_ref) + " → " + String(d.result || "?").toUpperCase() + (d.reason ? " — " + d.reason : "") + (d.audit_id ? " (audit " + d.audit_id + ")" : ""), d.result === "allow" ? "info" : "error");
+      banner("Policy " + escapeHtml(d.policy_id || policy_ref) + " → " + String(d.result || "?").toUpperCase() + (d.reason ? ", " + d.reason : "") + (d.audit_id ? " (audit " + d.audit_id + ")" : ""), d.result === "allow" ? "info" : "error");
     } else {
       await api("/situations/" + encodeURIComponent(id) + "/status", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status: action }) });
     }

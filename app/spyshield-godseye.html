@@ -21,8 +21,8 @@
 -->
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
-:root{--bg:#05070A;--panel:rgba(8,12,18,.78);--line:rgba(0,217,255,.22);--cyan:#00D9FF;--red:#FF3B4E;--orange:#FF8A3D;--amber:#F5B83D;--green:#2BE38B;--text:#D7E3F0;--dim:#7F93A8;--mono:ui-monospace,"JetBrains Mono",SFMono-Regular,Menlo,monospace}
-html,body{height:100%;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,sans-serif;overflow:hidden}
+/* basyrix-tokens:start (design/tokens.css, do not edit here) */:root{--bg:#0A0C10;--surface:#0F1117;--surface2:#161B26;--surface3:#1E2433;--border:#1E2D40;--cyan:#00D9FF;--green:#10B981;--amber:#F59E0B;--red:#EF4444;--text:#E2E8F0;--muted:#8391A7;--dim:#94A3B8;--font-sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;--font-mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;--radius:8px}/* basyrix-tokens:end */:root{--panel:var(--surface);--line:#00D9FF38;--orange:#FF8A3D;--mono:var(--font-mono)}
+html,body{height:100%;background:var(--bg);color:var(--text);font-family:var(--font-sans);overflow:hidden}
 #map{position:fixed;inset:0;transition:filter .4s}
 .fx{position:fixed;inset:0;pointer-events:none;z-index:2;opacity:0;transition:opacity .4s}
 body.m-nvg #map{filter:grayscale(1) sepia(1) hue-rotate(62deg) saturate(5) brightness(.85) contrast(1.25)}
@@ -35,7 +35,7 @@ body.m-crt #fxCrt{opacity:1;background:repeating-linear-gradient(0deg,rgba(0,0,0
 @media (prefers-reduced-motion:reduce){body.m-crt #fxCrt{animation:none}.live i{animation:none!important}}
 .hud{position:fixed;z-index:5;pointer-events:none}
 .hud *{pointer-events:auto}
-.panel{background:var(--panel);border:1px solid var(--line);backdrop-filter:blur(8px);border-radius:4px;position:relative}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:4px;position:relative}
 .panel::before,.panel::after{content:"";position:absolute;width:10px;height:10px;border:2px solid var(--cyan);pointer-events:none}
 .panel::before{top:-2px;left:-2px;border-right:0;border-bottom:0}.panel::after{bottom:-2px;right:-2px;border-left:0;border-top:0}
 .h{font:700 10px var(--mono);letter-spacing:.18em;color:var(--cyan);text-transform:uppercase;padding:10px 12px 6px;display:flex;justify-content:space-between;gap:8px}
@@ -100,7 +100,7 @@ a.back:hover{color:var(--cyan)}
     <a class="brand" href="/" title="Back to Basyrix Shield"><img src="basyrix-logo.png" alt="">GOD'S EYE</a>
     <span class="live"><i></i>LIVE</span>
     <span class="clock" id="clock">--:--:-- UTC</span>
-    <span class="tag" id="scope">—</span>
+    <span class="tag" id="scope">-</span>
     <span class="tag demo" id="demoTag" hidden>DEMO DATA</span>
   </div>
   <div class="panel">
@@ -118,7 +118,7 @@ a.back:hover{color:var(--cyan)}
 
 <div class="hud" id="right">
   <div class="panel"><div class="h">Detection feed <span id="feedCount">0</span></div><div class="feed" id="feed"></div></div>
-  <div class="panel"><div class="h">Threat intel <span id="iocCount">—</span></div><div class="intel" id="intel"></div></div>
+  <div class="panel"><div class="h">Threat intel <span id="iocCount">-</span></div><div class="intel" id="intel"></div></div>
 </div>
 
 <div class="hud panel" id="bottom"><div class="h">Timeline · scans <span style="color:var(--red)">■ compromised</span></div><svg id="timeline" preserveAspectRatio="none" viewBox="0 0 1000 70"></svg></div>

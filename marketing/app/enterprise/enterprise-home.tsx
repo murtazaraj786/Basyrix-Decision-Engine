@@ -247,7 +247,7 @@ function ProcessMap() {
     {
       number: "03",
       title: "Decide",
-      body: "Return an explainable allow, review or block decision—with confidence and reason codes.",
+      body: "Return an explainable allow, review or block decision, with confidence and reason codes.",
       meta: "Policy",
     },
     {
@@ -513,8 +513,7 @@ export default function EnterpriseHome() {
         </div>
         <div className="hero-beam" aria-hidden="true" />
         <div className="hero-copy">
-          <a className="hero-announce" href="#mobile-security"><b>NEW</b> Basyrix Shield for Business: mobile threat defense for your team <span>→</span></a>
-          <p className="eyebrow"><span /> AI-native decision infrastructure</p>
+          <a className="hero-announce" href="#mobile-security">Basyrix Shield for Business: mobile threat defense for your team <span>→</span></a>
           <h1 id="hero-heading">
             <span className="hero-title-line"><i>Decide faster.</i></span>
             <span className="hero-title-line hero-title-line-muted"><i>Govern everything.</i></span>
@@ -584,7 +583,7 @@ export default function EnterpriseHome() {
           <p data-reveal>
             Every automated action should answer five questions: what triggered
             it, what policy permitted it, who held authority, what happened
-            next—and what evidence remains.
+            next, and what evidence remains.
           </p>
         </div>
         <div className="category-principles" data-reveal>
@@ -597,7 +596,7 @@ export default function EnterpriseHome() {
       <section className="section platform-section" id="platform">
         <div className="section-intro" data-reveal>
           <p className="section-kicker"><span>01</span> The platform</p>
-          <h2>From signal to decision—<br /><em>without losing control.</em></h2>
+          <h2>From signal to decision,<br /><em>without losing control.</em></h2>
           <p>
             Most operations platforms stop at visibility. Basyrix goes further:
             it turns context into a governed decision, then makes the reason,
@@ -738,7 +737,7 @@ export default function EnterpriseHome() {
           <h2>The SecOps golden path<br />is already taking shape.</h2>
           <p>
             Basyrix is in active product development. The first engine already
-            covers the security decisions teams face every day—from suspicious
+            covers the security decisions teams face every day, from suspicious
             authentication to data exfiltration and command-and-control.
           </p>
           <a className="text-link" href="#contact">Join the design partner programme <span>→</span></a>
@@ -747,7 +746,7 @@ export default function EnterpriseHome() {
           <article><strong>9</strong><span>Policies</span><small>Each mapped to a specific high-value SecOps decision.</small></article>
           <article><strong>9</strong><span>Workflows</span><small>From MFA push bombing to IOC-matched C2 containment.</small></article>
           <article><strong>4</strong><span>Frameworks</span><small>MITRE ATT&amp;CK, DORA, NIS2 and FCA control context.</small></article>
-          <article><strong>1</strong><span>Decision model</span><small>Allow, review or block—with evidence and authority attached.</small></article>
+          <article><strong>1</strong><span>Decision model</span><small>Allow, review or block, with evidence and authority attached.</small></article>
         </div>
       </section>
 
@@ -775,7 +774,7 @@ export default function EnterpriseHome() {
           </div>
         </div>
         <div className="trust-pillars" data-reveal>
-          <article><span>01</span><h3>Explainable by default</h3><p>Reason codes and matched controls travel with the decision—not in a separate report.</p></article>
+          <article><span>01</span><h3>Explainable by default</h3><p>Reason codes and matched controls travel with the decision, not in a separate report.</p></article>
           <article><span>02</span><h3>Authority-aware</h3><p>Define exactly what can run automatically and what requires accountable approval.</p></article>
           <article><span>03</span><h3>Tenant-conscious</h3><p>Designed around isolated identities, sessions, policies and evidence for service delivery.</p></article>
           <article><span>04</span><h3>API-first</h3><p>Use Basyrix as the decision layer behind your existing portals, tooling and workflows.</p></article>
@@ -797,7 +796,7 @@ export default function EnterpriseHome() {
             <p>
               Basyrix is being built for operators, service providers and
               platform teams that need to act across organisational and cloud
-              boundaries—without giving up control.
+              boundaries, without giving up control.
             </p>
           </div>
         </div>
