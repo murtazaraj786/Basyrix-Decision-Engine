@@ -73,7 +73,12 @@ const PATHS: Record<string, string> = {
   "variable": "<path d=\"M8 4c-2 0-3 1-3 3v2.5L3.5 12 5 14.5V17c0 2 1 3 3 3M16 4c2 0 3 1 3 3v2.5l1.5 2.5-1.5 2.5V17c0 2-1 3-3 3\"/><path d=\"M9.5 9l5 6M14.5 9l-5 6\"/>",
   "siren": "<path d=\"M6 19v-6a6 6 0 0 1 12 0v6\"/><path d=\"M4 19h16v2H4zM12 3v2M4.2 6.2l1.4 1.4M19.8 6.2l-1.4 1.4\"/><path d=\"M12 11v4\"/>",
 };
-interface Props { name: string; size?: number | string; class?: string }
-const { name, size = "1em", class: className } = Astro.props;
+interface Props { name: string; size?: number | string; class?: string; tone?: "current" | "brand" }
+const { name, size = "1em", class: className, tone = "current" } = Astro.props;
+// tone="brand" paints the logo's cyan-to-blue gradient; the default follows the text colour.
+const paint = "bxg" + Math.random().toString(36).slice(2, 8);
+const defs = tone === "brand"
+  ? `<defs><linearGradient id="${paint}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3CCFF2"/><stop offset="1" stop-color="#2A7BE0"/></linearGradient></defs>`
+  : "";
 ---
-<svg class:list={["bx-icon", className]} viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true" set:html={PATHS[name]} />
+<svg class:list={["bx-icon", className]} viewBox="0 0 24 24" width={size} height={size} fill="none" stroke={tone === "brand" ? `url(#${paint})` : "currentColor"} stroke-width="1.75" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true" set:html={defs + PATHS[name]} />

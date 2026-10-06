@@ -27,7 +27,9 @@ These rules apply to **every Basyrix surface**. Nothing ships that breaks them, 
 `design/tokens.css` is the single source of truth for colour, type and radius:
 
 - Background `#0A0C10`, surfaces `#0F1117` / `#161B26` / `#1E2433`, border `#1E2D40`.
-- One accent: cyan `#00D9FF`. Status: green `#10B981`, amber `#F59E0B`, red `#EF4444`.
+- Colours come from the Basyrix logo: ice `#C9F7FF`, cyan `#3CCFF2`, blue `#2A7BE0`, navy `#0F45A6` (`--brand-*`).
+- One accent: the logo cyan `#37C3EC` (`--cyan`). Status: green `#10B981`, amber `#F59E0B`, red `#EF4444`.
+- `--icon-paint` is the logo's own top-to-bottom gradient, cyan `#3CCFF2` to blue `#2A7BE0`. It is the one gradient used for fills, and only on icons.
 - Text `#E2E8F0`, secondary `#94A3B8`, muted `#8391A7`. Muted is the darkest text colour allowed, and it clears 4.5:1 on every surface.
 - Type: the system sans stack (`--font-sans`) and system mono stack (`--font-mono`). No web fonts. The marketing site alone keeps its condensed display face for headlines.
 - Radius 8px for cards and panels, 6px for inputs and buttons.
@@ -36,7 +38,7 @@ The `app/` CSP allows inline styles only, so each page inlines the block verbati
 
 ### 20 things that make an app look vibecoded: never ship these
 
-1. **Purple-to-blue gradients.** No purple accent and no violet. The accent is cyan. The only purple is the Atlas "purple" coverage-status dot, which is data.
+1. **Purple-to-blue gradients.** No purple accent and no violet. The accent is the logo cyan; the only fill gradient is the logo's cyan-to-blue on icons. The only purple is the Atlas "purple" coverage-status dot, which is data.
 2. **Gradient hero text.** Headline emphasis is solid `--cyan`. No `background-clip: text`.
 3. **Emojis in headings.** Headings are words. Status glyphs (✓ ✕ ⚠) belong in data cells, not titles.
 4. **Inter everywhere.** Use the token font stacks. Inter is not in any stack.
@@ -88,7 +90,7 @@ The `app/` CSP allows inline styles only, so each page inlines the block verbati
 - App pages (static HTML, CSP inline-only): `<i class="bxi bxi-warning"></i>` in markup or `innerHTML`. Where the page builds DOM with `textContent`, use the page's `ico(name)` / `elI(tag, cls, icon, text)` helpers. Never put icon markup into a `textContent` path.
 - CSS-drawn icons (list ticks, `::after` marks) use `mask: var(--bxi)` with a `bxi-<name>` class on the element or an ancestor.
 - Marketing: `<Icon name="arrow-right" />`. Atlas: `<Icon name="arrow-right" />` from `components/Icon.astro`.
-- Status colour comes from the surrounding text colour (`currentColor`), never from the icon itself.
+- Icons are painted with the logo gradient (`--icon-paint`), so icons and logo read as one family. Status icons (`warning`, `ok`, `check`, `close`, `block`, `empty`, `siren`), icons inside an element with an inline `color`, and icons under `.bxi-plain` (put it on filled buttons) use the surrounding text colour instead, so red, amber and green keep their meaning. In the Decision Engine, `icon(name, 'style="color:…"')` does the same. Marketing and Atlas `<Icon>` default to the text colour; pass `tone="brand"` for standalone marks.
 - The mail composer's emoji picker inserts user content and is the one allowed emoji list.
 
 ### Motion

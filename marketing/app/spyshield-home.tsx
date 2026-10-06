@@ -167,7 +167,7 @@ function ComingSoon() {
   return (
     <section className="sh-products" id="coming-soon" aria-labelledby="products-heading">
       <div className="sh-head" data-reveal>
-        <p className="section-kicker"><span><Icon name="mark" /></span> The Basyrix Shield family</p>
+        <p className="section-kicker"><span><Icon name="mark" tone="brand" /></span> The Basyrix Shield family</p>
         <h2 id="products-heading">From one phone to the whole family.</h2>
       </div>
       <div className="sh-product-grid">
@@ -239,7 +239,7 @@ export default function SpyShieldHome() {
         </div>
         <div className="footer-bottom">
           <span>© 2026 Basyrix.</span>
-          <span>Built in the United Kingdom <i><Icon name="mark" /></i> Designed for the world</span>
+          <span>Built in the United Kingdom <i><Icon name="mark" tone="brand" /></i> Designed for the world</span>
         </div>
       </footer>
     </main>

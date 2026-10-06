@@ -48,7 +48,7 @@ export function SocGlobe({ points }: SocGlobeProps) {
         .backgroundColor("rgba(0,0,0,0)")
         .globeImageUrl("https://unpkg.com/three-globe/example/img/earth-dark.jpg")
         .bumpImageUrl("https://unpkg.com/three-globe/example/img/earth-topology.png")
-        .atmosphereColor("#00D9FF")
+        .atmosphereColor("#37C3EC")
         .atmosphereAltitude(0.18)
         .pointAltitude("size")
         .pointColor("color")
