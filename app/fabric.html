@@ -12,147 +12,156 @@
 <style>
   /* basyrix-tokens:start (design/tokens.css, do not edit here) */:root{--bg:#0A0C10;--surface:#0F1117;--surface2:#161B26;--surface3:#1E2433;--border:#1E2D40;--cyan:#00D9FF;--green:#10B981;--amber:#F59E0B;--red:#EF4444;--text:#E2E8F0;--muted:#8391A7;--dim:#94A3B8;--font-sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;--font-mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;--radius:8px}/* basyrix-tokens:end *//* basyrix-icons:start (design/icons/icons.json via scripts/build-icons.mjs) */.bxi{display:inline-block;width:1em;height:1em;flex-shrink:0;vertical-align:-.14em;background-color:currentColor;-webkit-mask:var(--bxi) center/contain no-repeat;mask:var(--bxi) center/contain no-repeat}.bxi-trigger{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M13 2.5 5.5 13H11l-1 8.5L18.5 11H13z'/%3E%3C/svg%3E")}.bxi-reason{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M3 12h6.5M9.5 12l4-6.5H21M9.5 12l4 6.5H21'/%3E%3Cpath d='M3 10.5h3v3H3z'/%3E%3C/svg%3E")}.bxi-gate{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M12 2.5l8.5 5v9l-8.5 5-8.5-5v-9z'/%3E%3Cpath d='M8 12h8'/%3E%3C/svg%3E")}.bxi-action{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M4 4h16v16H4z'/%3E%3Cpath d='M10 8.5v7l5.5-3.5z'/%3E%3C/svg%3E")}.bxi-audit{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M6 3h9l4 4v14H6z'/%3E%3Cpath d='M15 3v4h4M9 12h7M9 16h7'/%3E%3C/svg%3E")}.bxi-canvas{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M3 4h18v16H3z'/%3E%3Cpath d='M9 4v16M15 4v16'/%3E%3C/svg%3E")}.bxi-dsl{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M8 6l-5 6 5 6M16 6l5 6-5 6M13.5 5l-3 14'/%3E%3C/svg%3E")}.bxi-policy{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M5 3h11l3 3v15H5z'/%3E%3Cpath d='M9 13h6v4.5H9z'/%3E%3Cpath d='M10.5 13v-2a1.5 1.5 0 0 1 3 0v2'/%3E%3C/svg%3E")}.bxi-compliance{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M6 3h9l4 4v14H6z'/%3E%3Cpath d='M15 3v4h4'/%3E%3Cpath d='M9 14l2.5 2.5L16 12'/%3E%3C/svg%3E")}.bxi-baselines{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M12 2.5l8.5 5v9l-8.5 5-8.5-5v-9z'/%3E%3Cpath d='M8.5 12l2.5 2.5 4.5-5'/%3E%3C/svg%3E")}.bxi-automation{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M3 3h6v6H3zM15 15h6v6h-6z'/%3E%3Cpath d='M9 6h4v12h2'/%3E%3C/svg%3E")}.bxi-council{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M12 3a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5zM5 16a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5zM19 16a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5z'/%3E%3Cpath d='M10.7 7.8 6.3 16.2M13.3 7.8l4.4 8.4M7.5 18.5h9'/%3E%3C/svg%3E")}.bxi-secops{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M12 2.5l8.5 5v9l-8.5 5-8.5-5v-9z'/%3E%3Cpath d='M12 9a3 3 0 1 1 0 6 3 3 0 0 1 0-6z'/%3E%3C/svg%3E")}.bxi-atlas{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3z'/%3E%3Cpath d='M9 3v15M15 6v15'/%3E%3C/svg%3E")}.bxi-login{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M14 4h6v16h-6M3 12h11M10 8l4 4-4 4'/%3E%3C/svg%3E")}.bxi-lock{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M5 11h14v10H5z'/%3E%3Cpath d='M8 11V7a4 4 0 0 1 8 0v4'/%3E%3C/svg%3E")}.bxi-cross-engine{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M4 8h15M15 4l4 4-4 4M20 16H5M9 12l-4 4 4 4'/%3E%3C/svg%3E")}.bxi-delete{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7M14 10v7'/%3E%3C/svg%3E")}.bxi-add{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M12 4v16M4 12h16'/%3E%3C/svg%3E")}.bxi-close{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M5 5l14 14M19 5 5 19'/%3E%3C/svg%3E")}.bxi-warning{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M12 3 22 20H2z'/%3E%3Cpath d='M12 9v5M12 16.5v1.5'/%3E%3C/svg%3E")}.bxi-ok{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18z'/%3E%3Cpath d='M8 12.5l2.7 2.7L16 10'/%3E%3C/svg%3E")}.bxi-arrow-right{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M4 12h15M13 6l6 6-6 6'/%3E%3C/svg%3E")}.bxi-arrow-left{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M20 12H5M11 6l-6 6 6 6'/%3E%3C/svg%3E")}.bxi-arrow-up{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M12 20V5M6 11l6-6 6 6'/%3E%3C/svg%3E")}.bxi-arrow-down{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M12 4v15M6 13l6 6 6-6'/%3E%3C/svg%3E")}.bxi-external{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M7 17 17 7M9 7h8v8'/%3E%3C/svg%3E")}.bxi-back{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M15 5l-7 7 7 7'/%3E%3C/svg%3E")}.bxi-check{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M4.5 12.5l5 5L19.5 7'/%3E%3C/svg%3E")}.bxi-settings{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1'/%3E%3Cpath d='M13 4h4v4h-4zM7 10h4v4H7zM15 16h4v4h-4z'/%3E%3C/svg%3E")}.bxi-play{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M7 4.5v15L19 12z'/%3E%3C/svg%3E")}.bxi-pause{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M7 5h3v14H7zM14 5h3v14h-3z'/%3E%3C/svg%3E")}.bxi-refresh{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M20 12a8 8 0 1 1-2.34-5.66L20 8.5'/%3E%3Cpath d='M20 3.5v5h-5'/%3E%3C/svg%3E")}.bxi-ai{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M12 3l2 7 7 2-7 2-2 7-2-7-7-2 7-2z'/%3E%3C/svg%3E")}.bxi-engine{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M6 6h12v12H6z'/%3E%3Cpath d='M9.5 9.5h5v5h-5z'/%3E%3Cpath d='M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3'/%3E%3C/svg%3E")}.bxi-clock{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18z'/%3E%3Cpath d='M12 7v5l3.5 2'/%3E%3C/svg%3E")}.bxi-empty{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18z'/%3E%3Cpath d='M6 18 18 6'/%3E%3C/svg%3E")}.bxi-more{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M4.5 12h1M11.5 12h1M18.5 12h1'/%3E%3C/svg%3E")}.bxi-mail{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M3 5h18v14H3z'/%3E%3Cpath d='M3 5l9 7 9-7'/%3E%3C/svg%3E")}.bxi-attach{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M20 11.5l-8 8a5 5 0 0 1-7-7l8.5-8.5a3.5 3.5 0 0 1 5 5L10 17.5a2 2 0 0 1-3-3l7.5-7.5'/%3E%3C/svg%3E")}.bxi-key{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M7 8a4 4 0 1 1 0 8 4 4 0 0 1 0-8z'/%3E%3Cpath d='M11 12h10M18 12v4M21 12v3'/%3E%3C/svg%3E")}.bxi-unlock{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M5 11h14v10H5z'/%3E%3Cpath d='M8 11V7a4 4 0 0 1 7.7-1.5'/%3E%3C/svg%3E")}.bxi-image{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M3 4h18v16H3z'/%3E%3Cpath d='M3 16l5-5 4 4 3-3 6 6'/%3E%3Cpath d='M15.5 8h1v1h-1z'/%3E%3C/svg%3E")}.bxi-video{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M3 6h13v12H3z'/%3E%3Cpath d='M16 10l5-3v10l-5-3'/%3E%3C/svg%3E")}.bxi-audio{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M9 18V5l11-2v13'/%3E%3Cpath d='M6 15a3 3 0 1 1 0 6 3 3 0 0 1 0-6zM17 13a3 3 0 1 1 0 6 3 3 0 0 1 0-6z'/%3E%3C/svg%3E")}.bxi-send{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M3 11 21 3l-8 18-2-8z'/%3E%3Cpath d='M11 13 21 3'/%3E%3C/svg%3E")}.bxi-inbox{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M3 13l3-9h12l3 9v7H3z'/%3E%3Cpath d='M3 13h5l1.5 3h5L16 13h5'/%3E%3C/svg%3E")}.bxi-edit{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M4 20h4L19 9l-4-4L4 16z'/%3E%3Cpath d='M13 7l4 4'/%3E%3C/svg%3E")}.bxi-block{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18z'/%3E%3Cpath d='M5.6 5.6l12.8 12.8'/%3E%3C/svg%3E")}.bxi-archive{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M3 4h18v5H3z'/%3E%3Cpath d='M5 9v11h14V9M10 13h4'/%3E%3C/svg%3E")}.bxi-folder{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M3 5h7l2 3h9v12H3z'/%3E%3C/svg%3E")}.bxi-reply{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M10 5 4 11l6 6'/%3E%3Cpath d='M4 11h10a6 6 0 0 1 6 6v2'/%3E%3C/svg%3E")}.bxi-forward{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M14 5l6 6-6 6'/%3E%3Cpath d='M20 11H10a6 6 0 0 0-6 6v2'/%3E%3C/svg%3E")}.bxi-eye{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z'/%3E%3Cpath d='M12 9a3 3 0 1 1 0 6 3 3 0 0 1 0-6z'/%3E%3C/svg%3E")}.bxi-phone{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M7 2.5h10v19H7z'/%3E%3Cpath d='M11 18.5h2'/%3E%3C/svg%3E")}.bxi-android{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M5 11h14v9H5z'/%3E%3Cpath d='M7 11a5 5 0 0 1 10 0M8 4.5l1.5 2.5M16 4.5 14.5 7M9 15h.5M14.5 15h.5'/%3E%3C/svg%3E")}.bxi-signal{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M11.5 11.5h1v1h-1z'/%3E%3Cpath d='M8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7M5.5 5.5a9 9 0 0 0 0 13M18.5 5.5a9 9 0 0 1 0 13'/%3E%3C/svg%3E")}.bxi-link{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1'/%3E%3Cpath d='M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1'/%3E%3C/svg%3E")}.bxi-highlight{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M15 3l6 6-9 9H6v-6z'/%3E%3Cpath d='M3 21h18'/%3E%3C/svg%3E")}.bxi-align-left{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M4 6h16M4 10h10M4 14h16M4 18h10'/%3E%3C/svg%3E")}.bxi-align-center{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M4 6h16M7 10h10M4 14h16M7 18h10'/%3E%3C/svg%3E")}.bxi-outdent{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M4 6h16M11 10h9M11 14h9M4 18h16M8 9l-3 3 3 3'/%3E%3C/svg%3E")}.bxi-indent{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M4 6h16M11 10h9M11 14h9M4 18h16M5 9l3 3-3 3'/%3E%3C/svg%3E")}.bxi-table{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M3 4h18v16H3z'/%3E%3Cpath d='M3 10h18M3 15h18M9 4v16'/%3E%3C/svg%3E")}.bxi-emoji{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18z'/%3E%3Cpath d='M8.5 14.5a4.5 4.5 0 0 0 7 0M9 9.5h.5M14.5 9.5h.5'/%3E%3C/svg%3E")}.bxi-clear-format{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M5 5h12M11 5 7 19'/%3E%3Cpath d='M14 14l6 6M20 14l-6 6'/%3E%3C/svg%3E")}.bxi-mark{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M12 6l5 3v6l-5 3-5-3V9z'/%3E%3C/svg%3E")}.bxi-globe{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18z'/%3E%3Cpath d='M3 12h18M12 3c2.5 2.5 3.8 5.5 3.8 9s-1.3 6.5-3.8 9c-2.5-2.5-3.8-5.5-3.8-9S9.5 5.5 12 3z'/%3E%3C/svg%3E")}.bxi-bell{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M6 16V11a6 6 0 0 1 12 0v5l2 2H4z'/%3E%3Cpath d='M10 21h4'/%3E%3C/svg%3E")}.bxi-variable{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M8 4c-2 0-3 1-3 3v2.5L3.5 12 5 14.5V17c0 2 1 3 3 3M16 4c2 0 3 1 3 3v2.5l1.5 2.5-1.5 2.5V17c0 2-1 3-3 3'/%3E%3Cpath d='M9.5 9l5 6M14.5 9l-5 6'/%3E%3C/svg%3E")}.bxi-siren{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M6 19v-6a6 6 0 0 1 12 0v6'/%3E%3Cpath d='M4 19h16v2H4zM12 3v2M4.2 6.2l1.4 1.4M19.8 6.2l-1.4 1.4'/%3E%3Cpath d='M12 11v4'/%3E%3C/svg%3E")}/* basyrix-icons:end */:root{--panel:var(--surface2);--panel-2:var(--surface);--slate:#6B7280}
   *{box-sizing:border-box;margin:0;padding:0;}
-  html,body{background:var(--bg);color:var(--text);font-family:var(--font-sans);height:100%;}
+  html,body{background:var(--bg);color:var(--text);font-family:var(--font-sans);font-size:13px;height:100%;}
   .mono{font-family:var(--font-mono);}
-  button,select{cursor:pointer;font-family:inherit;}
+  button,select,input,textarea{font-family:inherit;color:inherit;}
+  button,select{cursor:pointer;}
   #app{min-height:100vh;display:flex;flex-direction:column;}
+  :focus-visible{outline:2px solid var(--cyan);outline-offset:2px;}
 
-  header{border-bottom:1px solid var(--border);padding:16px 24px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;}
-  .brand{display:flex;align-items:center;gap:12px;}
-  .brand-mark{width:28px;height:28px;object-fit:contain;flex-shrink:0;}
-  .brand-title{font-size:14px;font-weight:600;letter-spacing:0.2px;}
-  .brand-sub{margin-top:2px;font-size:11px;color:var(--muted);background:transparent;border:none;padding:0;}
-  .header-right{display:flex;align-items:center;gap:12px;flex-wrap:wrap;}
-  .origin-pill{display:flex;align-items:center;gap:6px;padding:5px 10px;border-radius:6px;background:var(--panel);border:1px solid var(--border);}
-  .origin-pill .k{font-size:10.5px;color:var(--dim);}
-  .origin-pill .v{font-size:11.5px;font-weight:500;}
-  .nav-link{display:flex;align-items:center;gap:6px;font-size:11.5px;color:var(--muted);text-decoration:none;padding:6px 10px;border-radius:6px;border:1px solid var(--border);background:var(--panel);transition:all 120ms ease;}
-  .nav-link:hover{color:var(--cyan);border-color:#00D9FF44;}
-  .nav-link svg{width:13px;height:13px;}
-  .tabbar{display:flex;gap:4px;background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:3px;}
-  .tab{display:flex;align-items:center;gap:6px;padding:6px 12px;border-radius:6px;border:none;font-size:12.5px;font-weight:500;background:transparent;color:var(--muted);}
-  .tab.active{background:#232830;color:var(--text);}
-  .tab svg{width:14px;height:14px;}
+  /* Header: one row. Brand + workflow, view tabs, product links. */
+  header{display:flex;align-items:center;gap:24px;padding:0 24px;height:56px;border-bottom:1px solid var(--border);background:var(--bg);}
+  .brand{display:flex;align-items:center;gap:12px;min-width:0;}
+  .brand-mark{width:24px;height:24px;object-fit:contain;flex-shrink:0;}
+  .brand-title{font-size:13px;font-weight:600;white-space:nowrap;}
+  .context-bar{display:flex;align-items:center;gap:12px;padding:12px 24px;border-bottom:1px solid var(--border);background:var(--surface);}
+  .context-bar .field-k{margin:0;}
+  .brand-sub{height:32px;max-width:420px;padding:0 28px 0 12px;border:1px solid var(--border);border-radius:6px;background:var(--surface);font-size:12px;appearance:none;
+    background-image:linear-gradient(45deg,transparent 50%,var(--dim) 50%),linear-gradient(135deg,var(--dim) 50%,transparent 50%);
+    background-position:calc(100% - 15px) 14px,calc(100% - 10px) 14px;background-size:5px 5px;background-repeat:no-repeat;text-overflow:ellipsis;}
+  .brand-meta{font-size:12px;color:var(--muted);white-space:nowrap;}
+  .tabbar{display:flex;align-self:stretch;gap:4px;}
+  .tab{display:flex;align-items:center;padding:0 12px;border:none;border-bottom:2px solid transparent;background:transparent;color:var(--muted);font-size:13px;font-weight:500;}
+  .tab:hover{color:var(--text);}
+  .tab.active{color:var(--text);border-bottom-color:var(--cyan);}
+  .tab svg{display:none;}
+  .header-right{display:flex;align-items:center;gap:16px;margin-left:auto;}
+  .nav-link{font-size:12px;color:var(--muted);text-decoration:none;white-space:nowrap;}
+  .nav-link:hover{color:var(--text);}
+  .nav-link svg{display:none;}
 
   main{flex:1;display:flex;overflow:hidden;}
-  .view{flex:1;padding:24px;overflow:auto;}
+  .view{flex:1;padding:32px;overflow:auto;max-width:1120px;}
+  .view-title{font-size:20px;font-weight:600;margin-bottom:4px;}
+  .view-sub{font-size:13px;color:var(--muted);margin-bottom:24px;max-width:720px;line-height:1.5;}
 
-  /* Canvas */
+  /* Canvas: five connected steps. */
   .canvas-wrap{flex:1;display:flex;overflow:hidden;}
-  .lanes{flex:1;padding:28px 24px;overflow-x:auto;}
-  .lanes-row{display:flex;gap:18px;min-width:980px;}
-  .lane{flex:1;min-width:175px;}
-  .lane-head{display:flex;align-items:center;gap:6px;margin-bottom:14px;padding-bottom:8px;}
-  .lane-head span{font-size:11px;font-weight:500;text-transform:uppercase;letter-spacing:0.8px;}
+  .lanes{flex:1;padding:32px;overflow:auto;}
+  .lanes-row{display:flex;gap:16px;min-width:960px;}
+  .lane{flex:1;min-width:168px;}
+  .lane-head{display:flex;align-items:center;gap:8px;margin-bottom:16px;color:var(--muted);}
+  .lane-head .step{font:600 11px var(--font-mono);color:var(--dim);}
+  .lane-head .name{font-size:12px;font-weight:600;color:var(--text);}
   .lane-head svg{width:14px;height:14px;}
+  .lane-head .rail{flex:1;height:1px;background:var(--border);margin-left:4px;}
+  .lane:last-child .lane-head .rail{display:none;}
+  .lane.is-gate .lane-head svg{color:var(--amber);}
   .lane-nodes{display:flex;flex-direction:column;gap:12px;}
-  .node-card{border-radius:10px;padding:12px 13px;cursor:pointer;transition:transform 120ms ease,border-color 120ms ease;background:var(--panel);border:1px solid var(--border);}
-  .node-card:hover{transform:translateY(-2px);}
-  .node-card .flag{display:flex;align-items:center;gap:4px;margin-bottom:6px;}
-  .node-card .flag svg{width:11px;height:11px;}
-  .node-card .flag span{font-size:9.5px;letter-spacing:0.5px;}
-  .node-title{font-size:13px;font-weight:600;margin-bottom:3px;}
-  .node-sub{font-size:11px;color:var(--muted);margin-bottom:6px;}
-  .node-engine{font-size:9.5px;color:var(--dim);}
-  .add-node{display:flex;align-items:center;gap:6px;padding:10px 12px;border-radius:10px;border:1px dashed #333944;background:transparent;color:var(--muted);font-size:12px;}
-  .banner{margin-top:28px;padding:12px 16px;background:var(--panel);border:1px solid var(--border);border-radius:10px;display:flex;align-items:center;gap:8px;}
-  .banner svg{width:14px;height:14px;flex-shrink:0;}
-  .banner span{font-size:12.5px;color:var(--muted);}
+  .node-card{position:relative;padding:12px;border-radius:8px;background:var(--surface);border:1px solid var(--border);cursor:pointer;transition:border-color 120ms ease;}
+  .node-card:hover{border-color:#2E4460;}
+  .node-card.selected{border-color:var(--cyan);box-shadow:0 0 0 1px var(--cyan);}
+  .node-card .flag{display:flex;align-items:center;gap:4px;margin-bottom:8px;font-size:11px;font-weight:500;color:var(--dim);}
+  .node-card .flag svg{color:var(--amber);}
+  .node-card .flag svg{width:12px;height:12px;}
+  .node-title{font-size:13px;font-weight:600;line-height:1.35;}
+  .node-sub{margin-top:4px;font-size:12px;color:var(--dim);overflow-wrap:anywhere;}
+  .node-engine{margin-top:8px;font-size:11px;color:var(--muted);}
+  .add-node{display:flex;align-items:center;justify-content:center;gap:8px;height:32px;padding:0 12px;border-radius:8px;border:1px dashed var(--border);background:transparent;color:var(--muted);font-size:12px;}
+  .add-node:hover{color:var(--text);border-color:var(--muted);}
+  .add-node svg{width:12px;height:12px;}
+  .banner{display:flex;align-items:flex-start;gap:8px;margin-top:32px;padding-top:16px;border-top:1px solid var(--border);color:var(--muted);font-size:12px;line-height:1.5;max-width:760px;}
+  .banner svg{width:14px;height:14px;flex-shrink:0;margin-top:1px;}
 
-  .inspector{width:320px;border-left:1px solid var(--border);padding:20px;background:var(--panel-2);overflow-y:auto;}
-  .inspector-label{font-size:11px;text-transform:uppercase;letter-spacing:0.8px;color:var(--muted);margin-bottom:14px;}
-  .inspector-title{display:flex;align-items:center;gap:8px;margin-bottom:4px;}
-  .inspector-title svg{width:16px;height:16px;}
-  .inspector-title span{font-size:15px;font-weight:600;}
-  .inspector-id{font-size:11.5px;color:var(--muted);margin-bottom:4px;}
-  .inspector-badge{display:inline-block;margin-bottom:16px;padding:3px 8px;border-radius:5px;background:#232830;font-size:10.5px;color:#C5CAD3;}
+  /* Inspector */
+  .inspector{width:320px;flex-shrink:0;border-left:1px solid var(--border);padding:24px;background:var(--surface);overflow-y:auto;}
+  .inspector-label{font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-bottom:12px;}
+  .inspector-kicker{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted);margin-bottom:4px;}
+  .inspector-kicker svg{width:14px;height:14px;}
+  .inspector-heading{font-size:15px;font-weight:600;margin-bottom:4px;}
+  .inspector-id{font-size:11px;color:var(--muted);margin-bottom:24px;}
+  .section-label{font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:24px 0 12px;}
   .field{margin-bottom:12px;}
-  .field-k{font-size:10.5px;color:var(--dim);margin-bottom:3px;text-transform:uppercase;letter-spacing:0.5px;}
-  .field-v{font-size:12px;color:#C5CAD3;line-height:1.5;}
-  .resolve-btn{margin-top:6px;width:100%;display:flex;align-items:center;justify-content:center;gap:6px;padding:9px 12px;border-radius:8px;border:1px solid #F59E0B44;background:#F59E0B12;color:var(--amber);font-size:12px;font-weight:500;}
-  .resolve-btn svg{width:13px;height:13px;}
-  .delete-btn{border-color:#FF5C5C44;background:#FF5C5C12;color:var(--red);}
-
-  .node-toolbar{display:flex;gap:4px;margin-top:8px;}
-  .icon-btn{width:20px;height:20px;display:flex;align-items:center;justify-content:center;border-radius:5px;background:transparent;border:1px solid var(--border);color:var(--muted);flex-shrink:0;}
-  .icon-btn:hover{background:#232830;color:var(--text);}
-  .icon-btn svg{width:11px;height:11px;}
-  .field-input{width:100%;background:var(--panel-2);border:1px solid var(--border);border-radius:6px;padding:6px 8px;font-size:12px;color:var(--text);font-family:inherit;}
+  .field-k{display:block;font-size:12px;color:var(--dim);margin-bottom:4px;}
+  .field-input{width:100%;height:32px;padding:0 8px;background:var(--bg);border:1px solid var(--border);border-radius:6px;font-size:12px;color:var(--text);}
+  .field-input:hover{border-color:#2E4460;}
   .field-input.mono{font-family:var(--font-mono);}
-  textarea.field-input{resize:vertical;line-height:1.5;}
-  .field-row{display:flex;gap:6px;align-items:center;margin-bottom:6px;}
-  .field-row .field-input{flex:1;}
+  textarea.field-input{height:auto;padding:8px;resize:vertical;line-height:1.5;}
+  .field-row{display:flex;gap:8px;align-items:center;margin-bottom:4px;}
+  .field-row .field-input{flex:1;color:var(--dim);}
+  .icon-btn{width:32px;height:32px;display:flex;align-items:center;justify-content:center;border-radius:6px;background:transparent;border:1px solid transparent;color:var(--muted);flex-shrink:0;}
+  .icon-btn:hover{border-color:var(--border);color:var(--text);}
+  .icon-btn svg{width:12px;height:12px;}
+  .inspector-actions{display:flex;flex-direction:column;gap:8px;margin-top:24px;padding-top:16px;border-top:1px solid var(--border);}
+  .resolve-btn{display:flex;align-items:center;justify-content:center;gap:8px;height:36px;border-radius:6px;border:1px solid var(--border);background:var(--surface2);color:var(--text);font-size:12px;font-weight:600;}
+  .resolve-btn:hover{border-color:var(--cyan);}
+  .resolve-btn svg{width:13px;height:13px;}
+  .delete-btn{height:32px;justify-content:flex-start;padding:0;border:none;background:transparent;color:var(--red);font-weight:500;}
+  .delete-btn:hover{text-decoration:underline;}
   .empty-inspector{font-size:12px;color:var(--muted);line-height:1.6;}
   .node-card[draggable="true"]{cursor:grab;}
-  .node-card.drag-over{outline:2px dashed var(--cyan);outline-offset:3px;}
+  .node-card.drag-over{outline:2px dashed var(--cyan);outline-offset:4px;}
 
   /* DSL */
-  pre.dsl{font-size:12.5px;line-height:1.7;color:#C5CAD3;background:var(--panel-2);border:1px solid var(--border);border-radius:10px;padding:20px;white-space:pre-wrap;}
+  pre.dsl{font-size:12px;line-height:1.7;color:var(--text);background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:24px;white-space:pre-wrap;}
 
-  /* Policy */
-  .policy-card{border:1px solid var(--border);border-radius:10px;padding:18px;background:var(--panel);margin-bottom:16px;}
-  .policy-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;}
-  .policy-id{font-size:13px;font-weight:600;color:var(--amber);}
-  .sev{font-size:10.5px;padding:2px 8px;border-radius:5px;}
-  .policy-desc{font-size:12.5px;color:#C5CAD3;margin-bottom:12px;}
-  .policy-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
-  .policy-grid .k{font-size:10px;color:var(--dim);}
-  .policy-grid .v{font-size:11.5px;color:var(--muted);}
-  .history{margin-top:14px;padding-top:12px;border-top:1px solid var(--border);}
-  .history-row{display:flex;gap:10px;margin-bottom:8px;align-items:flex-start;}
-  .history-v{font-size:10.5px;min-width:32px;}
-  .history-change{font-size:11.5px;color:var(--muted);}
-  .history-date{font-size:10px;color:var(--dim);}
+  /* Policy, baselines */
+  .policy-card{border:1px solid var(--border);border-radius:8px;padding:24px;background:var(--surface);margin-bottom:16px;}
+  .policy-top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:8px;}
+  .policy-id{font-size:13px;font-weight:600;color:var(--text);}
+  .sev{font:600 11px var(--font-mono);padding:4px 8px;border-radius:6px;}
+  .policy-desc{font-size:13px;color:var(--dim);line-height:1.5;margin-bottom:16px;}
+  .policy-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;}
+  .policy-grid .k,.history .k{font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-bottom:4px;}
+  .policy-grid .v{font-size:12px;color:var(--text);line-height:1.6;}
+  .history{margin-top:16px;padding-top:16px;border-top:1px solid var(--border);}
+  .history-row{display:flex;gap:12px;margin-bottom:8px;align-items:baseline;}
+  .history-v{font-size:11px;min-width:32px;}
+  .history-change{font-size:12px;color:var(--text);}
+  .history-date{font-size:11px;color:var(--muted);}
 
   /* Compliance */
-  .comp-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;flex-wrap:wrap;gap:8px;}
-  .control{cursor:pointer;display:flex;align-items:center;gap:14px;border:1px solid var(--border);border-radius:10px;padding:14px 16px;background:var(--panel);margin-bottom:10px;}
-  .control.drift{border-color:#FF5C5C55;background:#FF5C5C0C;}
-  .control-bar{width:6px;height:36px;border-radius:3px;flex-shrink:0;}
-  .control-fw{font-size:12px;font-weight:600;}
-  .control-id{font-size:11px;color:var(--dim);}
-  .control-title{font-size:12.5px;color:#C5CAD3;}
-  .control-meta{font-size:10.5px;color:var(--dim);margin-top:3px;}
-  .status-pill{display:flex;align-items:center;gap:5px;padding:4px 10px;border-radius:6px;flex-shrink:0;}
+  .comp-head{display:flex;align-items:flex-end;justify-content:space-between;margin-bottom:16px;flex-wrap:wrap;gap:12px;}
+  .control{cursor:pointer;display:flex;align-items:center;gap:16px;border:1px solid var(--border);border-radius:8px;padding:16px;background:var(--surface);margin-bottom:8px;transition:border-color 120ms ease;}
+  .control:hover{border-color:#2E4460;}
+  .control.drift{border-color:#EF444488;}
+  .control-bar{display:none;}
+  .control-fw{font:600 11px var(--font-mono);color:var(--muted);}
+  .control-id{font-size:11px;color:var(--muted);}
+  .control-title{font-size:13px;color:var(--text);}
+  .control-meta{font-size:11px;color:var(--muted);margin-top:4px;}
+  .status-pill{display:flex;align-items:center;gap:4px;padding:4px 8px;border-radius:6px;flex-shrink:0;font:600 11px var(--font-mono);}
   .status-pill svg{width:12px;height:12px;}
-  .status-pill span{font-size:10.5px;}
-  .drift-banner{margin-top:16px;padding:12px 16px;background:#FF5C5C12;border:1px solid #FF5C5C33;border-radius:10px;display:flex;align-items:center;gap:8px;}
-  .drift-banner svg{width:14px;height:14px;flex-shrink:0;}
-  .drift-banner span{font-size:12.5px;color:#FF9E9E;}
+  .drift-banner{display:flex;align-items:flex-start;gap:8px;margin-top:16px;padding:12px 16px;background:#EF444414;border:1px solid #EF444455;border-radius:8px;font-size:12px;color:#FCA5A5;line-height:1.5;}
+  .drift-banner svg{width:14px;height:14px;flex-shrink:0;margin-top:1px;}
 
-  /* Mobile responsive shell */
+  /* Mobile */
+  @media (max-width: 1100px){
+    header{height:auto;flex-wrap:wrap;gap:12px;padding:12px 16px;}
+    .header-right{width:100%;margin-left:0;overflow-x:auto;}
+    .tabbar{order:3;width:100%;overflow-x:auto;height:40px;scrollbar-width:none;}
+    .tab{flex-shrink:0;}
+  }
   @media (max-width: 900px){
     html,body{height:auto;min-height:100%;overflow:auto;}
-    #app{min-height:100vh;}
-    header{padding:12px;}
-    .header-right{width:100%;overflow-x:auto;padding-bottom:2px;justify-content:flex-start;}
-    .origin-pill,.nav-link,.tabbar{flex:0 0 auto;}
+    .brand{flex-wrap:wrap;}
+    .brand-sub{max-width:100%;min-width:0;flex:1;}
+    .context-bar{flex-wrap:wrap;padding:12px 16px;}
     main{display:block;overflow:visible;}
-    .view{padding:16px 12px;}
-    .canvas-wrap{display:flex;flex-direction:column;overflow:visible;}
-    .lanes{padding:16px 12px;overflow:visible;}
-    .lanes-row{min-width:0;display:flex;flex-direction:column;gap:16px;}
-    .lane{min-width:0;width:100%;}
-    .lane-head{margin-bottom:8px;}
-    .lane-nodes{gap:10px;}
-    .node-card:hover{transform:none;}
-    .inspector{width:100%;border-left:0;border-top:1px solid var(--border);padding:16px 12px;max-height:none;}
+    .view{padding:24px 16px;}
+    .canvas-wrap{flex-direction:column;overflow:visible;}
+    .lanes{padding:24px 16px;overflow:visible;}
+    .lanes-row{min-width:0;flex-direction:column;gap:24px;}
+    .lane{min-width:0;}
+    .lane-head .rail{display:none;}
+    .inspector{width:100%;border-left:0;border-top:1px solid var(--border);padding:24px 16px;}
     .policy-grid{grid-template-columns:1fr;}
     .policy-top,.comp-head{align-items:flex-start;flex-direction:column;gap:8px;}
-    .control{align-items:flex-start;}
-    pre.dsl{font-size:11.5px;padding:14px;overflow-x:auto;white-space:pre;}
+    .control{align-items:flex-start;flex-wrap:wrap;}
+    pre.dsl{padding:16px;overflow-x:auto;white-space:pre;}
   }
-  @media (max-width: 560px){
-    header{gap:10px;}
-    .brand{width:100%;}
-    .brand-title{font-size:13px;}
-    .brand-sub{font-size:10.5px;}
-    .tabbar{max-width:100%;overflow-x:auto;}
-    .tab{padding:6px 9px;white-space:nowrap;}
-    .banner{align-items:flex-start;margin-top:18px;}
-    .node-card{padding:11px;}
-    .control{gap:10px;padding:12px;}
-    .status-pill{align-self:flex-start;}
+  @media (pointer: coarse){
+    .tab,.add-node,.icon-btn,.resolve-btn,.field-input{min-height:44px;}
   }
 
 </style>
@@ -284,7 +293,6 @@ const CONTROLS = [
   { id: "pra.outsourcing.3.4", framework: "PRA_OUTSOURCING", title: "Data location and sub-outsourcing oversight", policy: "governance.data.residency_enforce_v1", windowHours: 24, lastEvidenceHoursAgo: 3 },
 ];
 
-const FRAMEWORK_COLOR = { DORA: "#00D9FF", FCA_SYSC: "#00D9FF", GDPR: "#34D399", PRA_OUTSOURCING: "#F59E0B" };
 
 // ---- state ----
 let state = {
@@ -435,7 +443,7 @@ function render() {
     ["compliance", "compliance", "Compliance"],
     ["baselines", "baselines", "Baselines"],
   ].map(([key, ic, label]) =>
-    `<button class="tab ${state.view === key ? "active" : ""}" onclick="setView('${key}')">${icon(ic)}${label}</button>`
+    `<button class="tab ${state.view === key ? "active" : ""}" onclick="setView('${key}')" aria-current="${state.view === key ? "page" : "false"}">${label}</button>`
   ).join("");
 
   const wfOptions = Object.entries(WORKFLOWS).map(([id, w]) =>
@@ -445,23 +453,23 @@ function render() {
   app.innerHTML = `
     <header>
       <div class="brand">
-        <img class="brand-mark" src="basyrix-logo.png" alt="Basyrix" width="28" height="28">
-        <div>
-          <div class="brand-title">Basyrix Decision Engine</div>
-          <select class="brand-sub mono" onchange="setWorkflow(this.value)">${wfOptions}</select>
-        </div>
+        <img class="brand-mark" src="basyrix-logo.png" alt="Basyrix" width="24" height="24">
+        <span class="brand-title">Decision Engine</span>
       </div>
-      <div class="header-right">
-        <div class="origin-pill"><span class="k mono">origin</span><span class="v mono">${ENGINE_LABEL[wf.engine_origin]}</span></div>
-        <div class="origin-pill" title="Independent Cloudflare Worker, own DSL compiler, own gate, own D1 audit trail"><span class="k mono">engine</span><span class="v mono">${ENGINE_BACKEND[wf.engine_origin]}</span></div>
-        <a class="nav-link" href="https://auto.basyrix.com/">${icon("automation")}Hyper-Automation</a>
-        <a class="nav-link" href="https://council.basyrix.com/">${icon("council")}Council</a>
-        <a class="nav-link" href="https://secops.basyrix.com/">${icon("secops")}SecOps</a>
-        <a class="nav-link" href="https://atlas.basyrix.com/">${icon("atlas")}Atlas</a>
-        <a class="nav-link" href="/login.html">${icon("login")}Log in</a>
-        <div class="tabbar">${tabs}</div>
-      </div>
+      <nav class="tabbar" aria-label="Views">${tabs}</nav>
+      <nav class="header-right" aria-label="Basyrix apps">
+        <a class="nav-link" href="https://secops.basyrix.com/">SecOps</a>
+        <a class="nav-link" href="https://auto.basyrix.com/">Hyper-Automation</a>
+        <a class="nav-link" href="https://council.basyrix.com/">Council</a>
+        <a class="nav-link" href="https://atlas.basyrix.com/">Atlas</a>
+        <a class="nav-link" href="/login.html">Log in</a>
+      </nav>
     </header>
+    <div class="context-bar">
+      <label class="field-k" for="wf-select">Workflow</label>
+      <select id="wf-select" class="brand-sub" onchange="setWorkflow(this.value)">${wfOptions}</select>
+      <span class="brand-meta" title="Independent Cloudflare Worker: own DSL compiler, own gate, own D1 audit trail">Origin ${ENGINE_LABEL[wf.engine_origin]} · runs on <span class="mono">${ENGINE_BACKEND[wf.engine_origin]}</span></span>
+    </div>
     <main id="main"></main>
   `;
 
@@ -482,27 +490,25 @@ function renderCanvas(wf) {
   const byLane = {}; LANES.forEach(l => byLane[l.key] = []);
   wf.nodes.forEach(n => byLane[n.lane].push(n));
 
-  const lanesHtml = LANES.map(lane => {
+  const lanesHtml = LANES.map((lane, laneIndex) => {
     const laneNodes = byLane[lane.key];
-    const nodes = laneNodes.map((n, idx) => {
+    const nodes = laneNodes.map(n => {
       const isSel = state.selected === n.id;
       let flags = "";
-      if (lane.key === "gate") flags += `<div class="flag" style="color:${lane.accent}">${icon("lock")}<span class="mono">HARD STOP</span></div>`;
-      if (n.crossEngine) flags += `<div class="flag" style="color:#F59E0B">${icon("cross-engine")}<span class="mono">CROSS-ENGINE</span></div>`;
-      const delBtn = `<button class="icon-btn" title="Delete node" onclick="event.stopPropagation();removeNode('${attrJs(n.id)}')">${icon("delete")}</button>`;
-      return `<div class="node-card" draggable="true" data-id="${escapeAttr(n.id)}" data-lane="${escapeAttr(n.lane)}" style="border-color:${isSel ? lane.accent : (n.crossEngine ? "#F59E0B66" : "var(--border)")};${isSel ? `background:${lane.accent}14;` : ""}" onclick="selectNode('${attrJs(n.id)}')">
+      if (lane.key === "gate") flags += `<div class="flag">${icon("lock")}<span>Hard stop</span></div>`;
+      if (n.crossEngine) flags += `<div class="flag">${icon("cross-engine")}<span>Cross-engine</span></div>`;
+      return `<div class="node-card${isSel ? " selected" : ""}" draggable="true" data-id="${escapeAttr(n.id)}" data-lane="${escapeAttr(n.lane)}" onclick="selectNode('${attrJs(n.id)}')" tabindex="0" role="button" aria-pressed="${isSel}">
         ${flags}
         <div class="node-title">${escapeHtml(n.title)}</div>
         <div class="node-sub mono">${escapeHtml(n.subtitle)}</div>
-        <div class="node-engine mono">${ENGINE_LABEL[n.engine]}</div>
-        <div class="node-toolbar">${delBtn}</div>
+        <div class="node-engine">${ENGINE_LABEL[n.engine]}</div>
       </div>`;
     }).join("");
-    const addBtn = `<button class="add-node" onclick="addNode('${lane.key}')">${icon("add")}Add node</button>`;
-    return `<div class="lane">
-      <div class="lane-head" style="border-bottom:2px solid ${lane.accent}33"><span style="color:${lane.accent}">${icon(lane.icon)}</span><span style="color:${lane.accent}">${lane.label}</span></div>
+    const addBtn = `<button class="add-node" onclick="addNode('${lane.key}')">${icon("add")}Add ${lane.label.toLowerCase()}</button>`;
+    return `<section class="lane${lane.key === "gate" ? " is-gate" : ""}" aria-label="${lane.label}">
+      <div class="lane-head"><span class="step">${String(laneIndex + 1).padStart(2, "0")}</span>${icon(lane.icon)}<span class="name">${lane.label}</span><span class="rail" aria-hidden="true"></span></div>
       <div class="lane-nodes">${nodes}${addBtn}</div>
-    </div>`;
+    </section>`;
   }).join("");
 
   const bannerText = state.wfId === "wf-002"
@@ -513,7 +519,7 @@ function renderCanvas(wf) {
 
   const canvasHtml = `<div class="lanes">
       <div class="lanes-row">${lanesHtml}</div>
-      <div class="banner">${icon("gate", `style="color:var(--amber)"`)}<span>${bannerText}</span></div>
+      <p class="banner">${icon("gate", `style="color:var(--amber)"`)}<span>${bannerText}</span></p>
     </div>`;
 
   const selectedNode = wf.nodes.find(n => n.id === state.selected);
@@ -539,43 +545,45 @@ function renderCanvas(wf) {
     return `<div class="field">
       <div class="field-row">
         <input class="field-input mono" value="${escapeAttr(k)}" title="Field name" onchange="renameDetailKey('${attrJs(selectedNode.id)}','${attrJs(k)}', this.value)"/>
-        <button class="icon-btn" title="Remove field" onclick="removeDetailField('${attrJs(selectedNode.id)}','${attrJs(k)}')">${icon("close")}</button>
+        <button class="icon-btn" title="Remove field" aria-label="Remove field ${escapeAttr(k)}" onclick="removeDetailField('${attrJs(selectedNode.id)}','${attrJs(k)}')">${icon("close")}</button>
       </div>
       ${valueInput}
     </div>`;
   }).join("");
 
   const resolveBtn = (selectedNode.lane === "gate" && POLICIES[selectedNode.detail.policy_ref])
-    ? `<button class="resolve-btn" onclick="setView('policy')">${icon("policy")}Resolve full policy</button>` : "";
+    ? `<button class="resolve-btn" title="${escapeAttr(selectedNode.detail.policy_ref)}" onclick="setView('policy')">${icon("policy")}Open policy</button>` : "";
 
   return `<div class="canvas-wrap">
     ${canvasHtml}
-    <div class="inspector">
-      <div class="inspector-label">Inspector</div>
-      <div class="inspector-title" style="color:${laneOf.accent}">${icon(laneOf.icon)}</div>
-      <div class="field">
-        <div class="field-k mono">TITLE</div>
-        <input class="field-input" value="${escapeAttr(selectedNode.title)}" onchange="updateNodeField('${attrJs(selectedNode.id)}','title', this.value)"/>
-      </div>
-      <div class="field">
-        <div class="field-k mono">SUBTITLE</div>
-        <input class="field-input mono" value="${escapeAttr(selectedNode.subtitle)}" onchange="updateNodeField('${attrJs(selectedNode.id)}','subtitle', this.value)"/>
-      </div>
-      <div class="field">
-        <div class="field-k mono">LANE</div>
-        <select class="field-input mono" onchange="updateNodeField('${attrJs(selectedNode.id)}','lane', this.value)">${laneOptions}</select>
-      </div>
-      <div class="field">
-        <div class="field-k mono">ENGINE</div>
-        <select class="field-input mono" onchange="updateNodeField('${attrJs(selectedNode.id)}','engine', this.value)">${engineOptions}</select>
-      </div>
+    <aside class="inspector" aria-label="Inspector">
+      <div class="inspector-kicker">${icon(laneOf.icon)}<span>${laneOf.label} · step ${LANES.indexOf(laneOf) + 1} of ${LANES.length}</span></div>
+      <div class="inspector-heading">${escapeHtml(selectedNode.title)}</div>
       <div class="inspector-id mono">${escapeHtml(selectedNode.id)}</div>
-      <div class="field-k mono" style="margin-top:8px;margin-bottom:8px">DETAIL FIELDS</div>
+      <div class="field">
+        <label class="field-k" for="f-title">Title</label>
+        <input id="f-title" class="field-input" value="${escapeAttr(selectedNode.title)}" onchange="updateNodeField('${attrJs(selectedNode.id)}','title', this.value)"/>
+      </div>
+      <div class="field">
+        <label class="field-k" for="f-sub">Subtitle</label>
+        <input id="f-sub" class="field-input mono" value="${escapeAttr(selectedNode.subtitle)}" onchange="updateNodeField('${attrJs(selectedNode.id)}','subtitle', this.value)"/>
+      </div>
+      <div class="field">
+        <label class="field-k" for="f-lane">Lane</label>
+        <select id="f-lane" class="field-input" onchange="updateNodeField('${attrJs(selectedNode.id)}','lane', this.value)">${laneOptions}</select>
+      </div>
+      <div class="field">
+        <label class="field-k" for="f-engine">Engine</label>
+        <select id="f-engine" class="field-input" onchange="updateNodeField('${attrJs(selectedNode.id)}','engine', this.value)">${engineOptions}</select>
+      </div>
+      <div class="section-label">Detail fields</div>
       ${detailRows}
-      <button class="add-node" style="width:100%;justify-content:center;margin-bottom:14px" onclick="addDetailField('${attrJs(selectedNode.id)}')">${icon("add")}Add field</button>
-      ${resolveBtn}
-      <button class="resolve-btn delete-btn" style="margin-top:8px" onclick="removeNode('${attrJs(selectedNode.id)}')">${icon("delete")}Delete node</button>
-    </div>
+      <button class="add-node" style="width:100%" onclick="addDetailField('${attrJs(selectedNode.id)}')">${icon("add")}Add field</button>
+      <div class="inspector-actions">
+        ${resolveBtn}
+        <button class="resolve-btn delete-btn" onclick="removeNode('${attrJs(selectedNode.id)}')">Delete node</button>
+      </div>
+    </aside>
   </div>`;
 }
 
@@ -587,31 +595,32 @@ function renderDsl(wf) {
 
 function renderPolicy() {
   const cards = Object.entries(POLICIES).map(([id, p]) => {
-    const sevColor = p.severity === "critical" ? "#FF5C5C" : "#F59E0B";
-    const sevBg = p.severity === "critical" ? "#FF5C5C22" : "#F59E0B22";
+    const sevColor = p.severity === "critical" ? "var(--red)" : "var(--amber)";
+    const sevBg = p.severity === "critical" ? "#EF44441F" : "#F59E0B1F";
     const conditions = p.conditions.map(c => `<div class="v mono">· ${c}</div>`).join("");
     const history = p.history.map(h => `<div class="history-row">
-        <span class="history-v mono" style="color:${h.version === p.version ? "var(--amber)" : "var(--dim)"}">v${h.version}</span>
+        <span class="history-v mono" style="color:${h.version === p.version ? "var(--cyan)" : "var(--muted)"}">v${h.version}</span>
         <div><div class="history-change">${h.change}</div><div class="history-date mono">${h.date}</div></div>
       </div>`).join("");
     return `<div class="policy-card">
       <div class="policy-top"><span class="policy-id mono">${id}</span><span class="sev mono" style="background:${sevBg};color:${sevColor}">${p.severity}</span></div>
       <div class="policy-desc">${p.description}</div>
       <div class="policy-grid">
-        <div><div class="k mono">CONDITIONS</div>${conditions}</div>
-        <div><div class="k mono">ESCALATION</div><div class="v mono">${p.escalation}</div></div>
-        <div><div class="k mono">OWNER</div><div class="v mono">${p.owner}</div></div>
-        <div><div class="k mono">REVIEW</div><div class="v mono">${p.review_cycle} · v${p.version}</div></div>
+        <div><div class="k">Conditions</div>${conditions}</div>
+        <div><div class="k">Escalation</div><div class="v mono">${p.escalation}</div></div>
+        <div><div class="k">Owner</div><div class="v mono">${p.owner}</div></div>
+        <div><div class="k">Review</div><div class="v mono">${p.review_cycle} · v${p.version}</div></div>
       </div>
       <div class="history">
-        <div class="k mono" style="margin-bottom:8px">VERSION HISTORY</div>
+        <div class="k" style="margin-bottom:8px">Version history</div>
         ${history}
-        <div class="k mono" style="margin-top:4px">rollback requires: governance.policy_change_approval</div>
+        <div class="history-date" style="margin-top:8px">Rollback requires <span class="mono">governance.policy_change_approval</span></div>
       </div>
     </div>`;
   }).join("");
   return `<div class="view">
-    <div class="inspector-label">Policy library, fail-closed on unresolved conditions, evaluated by each policy's own engine (see "engine" pill above)</div>
+    <h1 class="view-title">Policy library</h1>
+    <p class="view-sub">Every gate resolves to one of these policies. Unresolved conditions fail closed, and each policy is evaluated by its own engine.</p>
     ${cards}
   </div>`;
 }
@@ -626,18 +635,17 @@ function renderCompliance() {
     const status = controlStatus(c);
     const hoursAgo = state.staleness[c.id] ?? c.lastEvidenceHoursAgo;
     const isDrift = status === "drift";
-    const statusIcon = isDrift ? icon("warning", `style="color:var(--red)"`) : icon("ok", `style="color:var(--green)"`);
+    const statusIcon = isDrift ? icon("warning") : icon("ok");
     return `<div class="control ${isDrift ? "drift" : ""}" onclick="toggleDrift('${c.id}')">
-      <div class="control-bar" style="background:${FRAMEWORK_COLOR[c.framework]}"></div>
-      <div style="flex:1">
-        <div style="display:flex;align-items:center;gap:8px;margin-bottom:3px">
-          <span class="control-fw mono" style="color:${FRAMEWORK_COLOR[c.framework]}">${c.framework}</span>
+      <div style="flex:1;min-width:0">
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px">
+          <span class="control-fw">${c.framework}</span>
           <span class="control-id mono">${c.id}</span>
         </div>
         <div class="control-title">${c.title}</div>
         <div class="control-meta mono">via ${c.policy} · last evidence ${hoursAgo}h ago (window ${c.windowHours}h)</div>
       </div>
-      <div class="status-pill" style="background:${isDrift ? "#FF5C5C1E" : "#34D39918"}">${statusIcon}<span class="mono" style="color:${isDrift ? "var(--red)" : "var(--green)"}">${status}</span></div>
+      <div class="status-pill" style="background:${isDrift ? "#EF44441F" : "#10B9811A"};color:${isDrift ? "var(--red)" : "var(--green)"}">${statusIcon}<span>${status}</span></div>
     </div>`;
   }).join("");
 
@@ -646,13 +654,16 @@ function renderCompliance() {
 
   return `<div class="view">
     <div class="comp-head">
-      <div class="inspector-label" style="margin-bottom:0">Compliance posture, derived from each engine's own audit trail, not hand-set. GovOps has no controls mapped yet.</div>
-      <span class="mono" style="font-size:10.5px;color:var(--dim)">click a control to simulate evidence going stale</span>
+      <div>
+        <h1 class="view-title">Compliance posture</h1>
+        <p class="view-sub" style="margin-bottom:0">Derived from each engine's own audit trail, not hand-set. GovOps has no controls mapped yet.</p>
+      </div>
+      <span class="control-meta">Select a control to simulate its evidence going stale</span>
     </div>
     ${rows}
     ${driftBanner}
-    <div class="banner" style="margin-top:12px">
-      <span>One policy, multiple controls: <span class="mono" style="color:#C5CAD3">governance.identity.auto_isolate_v2</span> alone services both a DORA and an FCA SYSC control from the same engine's audit trail (secops-api).</span>
+    <div class="banner">
+      <span>One policy, multiple controls: <span class="mono" style="color:var(--text)">governance.identity.auto_isolate_v2</span> alone services both a DORA and an FCA SYSC control from the same engine's audit trail (secops-api).</span>
     </div>
   </div>`;
 }
@@ -664,10 +675,10 @@ function renderCompliance() {
  * served in contexts (local file server, smoke tests) where no engine is behind it.
  */
 const BASELINE_STATUS_COLOR = {
-  compliant: { fg: "var(--green)", bg: "#34D39918" },
-  violation: { fg: "var(--red)", bg: "#FF5C5C1E" },
-  drift: { fg: "var(--amber)", bg: "#F59E0B1E" },
-  unproven: { fg: "var(--dim)", bg: "#6B728022" },
+  compliant: { fg: "var(--green)", bg: "#10B9811A" },
+  violation: { fg: "var(--red)", bg: "#EF44441F" },
+  drift: { fg: "var(--amber)", bg: "#F59E0B1F" },
+  unproven: { fg: "var(--dim)", bg: "#94A3B81A" },
 };
 
 async function loadBaselines() {
@@ -692,11 +703,11 @@ function renderBaselines() {
   const { status, summary, posture, error } = state.baselines;
 
   if (status === "loading") {
-    return `<div class="view"><div class="inspector-label">Loading baselines from secops-api…</div></div>`;
+    return `<div class="view"><h1 class="view-title">Security baselines</h1><p class="view-sub">Loading from secops-api…</p></div>`;
   }
   if (status === "error") {
     return `<div class="view">
-      <div class="inspector-label">Security baselines, served by secops-api</div>
+      <h1 class="view-title">Security baselines</h1>
       <div class="banner">${icon("warning", `style="color:var(--red)"`)}<span>Couldn't reach the baselines engine (${escapeHtml(error)}). This view is the one part of the canvas backed by a real service; the rest of the page is in-memory and unaffected.</span></div>
     </div>`;
   }
@@ -707,11 +718,11 @@ function renderBaselines() {
   const products = summary.by_product.map(p => {
     const postureRows = posture.by_product.find(entry => entry.product === p.product) || { compliant: 0, violation: 0, drift: 0, unproven: 0 };
     return `<div class="policy-card">
-      <div class="policy-top"><span class="policy-id mono">${escapeHtml(p.label)}</span><span class="sev mono" style="background:#00D9FF18;color:var(--cyan)">${p.items} baselines</span></div>
+      <div class="policy-top"><span class="policy-id mono">${escapeHtml(p.label)}</span><span class="sev" style="background:var(--surface2);color:var(--dim)">${p.items} baselines</span></div>
       <div class="policy-grid">
-        <div><div class="k mono">GATED BY A POLICY</div><div class="v mono">${p.mapped} of ${p.items} · ${p.policies} policies</div></div>
-        <div><div class="k mono">PLATFORMS</div><div class="v mono">${p.platforms.length ? p.platforms.map(escapeHtml).join(", ") : "tenant-wide"}</div></div>
-        <div><div class="k mono">POSTURE</div><div class="v mono">${postureRows.compliant} compliant · ${postureRows.violation} violation · ${postureRows.drift} drift · ${postureRows.unproven} unproven</div></div>
+        <div><div class="k">Gated by a policy</div><div class="v mono">${p.mapped} of ${p.items} · ${p.policies} policies</div></div>
+        <div><div class="k">Platforms</div><div class="v mono">${p.platforms.length ? p.platforms.map(escapeHtml).join(", ") : "tenant-wide"}</div></div>
+        <div><div class="k">Posture</div><div class="v mono">${postureRows.compliant} compliant · ${postureRows.violation} violation · ${postureRows.drift} drift · ${postureRows.unproven} unproven</div></div>
       </div>
     </div>`;
   }).join("");
@@ -719,30 +730,32 @@ function renderBaselines() {
   const rows = posture.policies.map(entry => {
     const color = BASELINE_STATUS_COLOR[entry.status] || BASELINE_STATUS_COLOR.unproven;
     return `<div class="control">
-      <div class="control-bar" style="background:${color.fg}"></div>
-      <div style="flex:1">
-        <div style="display:flex;align-items:center;gap:8px;margin-bottom:3px">
-          <span class="control-fw mono" style="color:var(--cyan)">${escapeHtml(entry.product)}</span>
+      <div style="flex:1;min-width:0">
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px">
+          <span class="control-fw">${escapeHtml(entry.product)}</span>
           <span class="control-id mono">${escapeHtml(entry.policy_ref)}</span>
         </div>
         <div class="control-title">${escapeHtml(entry.requirement)}</div>
         <div class="control-meta mono">${entry.backed_by_count} baseline file(s) · window ${entry.evaluation_window_hours}h · ${entry.compliance_controls.map(c => escapeHtml(c.framework + " " + c.control)).join(" · ") || "no control mapped"}${entry.remediation.workflow_ref ? " · remediates via " + escapeHtml(entry.remediation.workflow_ref) : ""}</div>
       </div>
-      <div class="status-pill" style="background:${color.bg}"><span class="mono" style="color:${color.fg}">${escapeHtml(entry.status)}</span></div>
+      <div class="status-pill" style="background:${color.bg};color:${color.fg}"><span>${escapeHtml(entry.status)}</span></div>
     </div>`;
   }).join("");
 
   const commit = String(summary.source.commit || "unknown").slice(0, 12);
   return `<div class="view">
     <div class="comp-head">
-      <div class="inspector-label" style="margin-bottom:0">Security baselines, ${summary.total} Microsoft baseline files from ${escapeHtml(summary.source.repo)}, ${summary.mapped} of them gated by ${summary.policies} Basyrix posture policies</div>
-      <span class="mono" style="font-size:10.5px;color:var(--dim)">snapshot @ ${escapeHtml(commit)}</span>
+      <div>
+        <h1 class="view-title">Security baselines</h1>
+        <p class="view-sub" style="margin-bottom:0">${summary.total} Microsoft baseline files from ${escapeHtml(summary.source.repo)}, ${summary.mapped} of them gated by ${summary.policies} Basyrix posture policies.</p>
+      </div>
+      <span class="control-meta mono">snapshot @ ${escapeHtml(commit)}</span>
     </div>
     ${products}
-    <div class="inspector-label" style="margin-top:14px">Posture, proven against this workspace's audit trail</div>
+    <div class="section-label" style="margin-top:32px">Posture, proven against this workspace's audit trail</div>
     ${rows}
-    <div class="banner" style="margin-top:12px">
-      <span>A posture policy nobody has evaluated reads <span class="mono" style="color:#C5CAD3">unproven</span>, never compliant, the same stance the Compliance tab takes on a control with no fresh evidence. ${summary.unmapped} catalog item(s) have no posture policy yet and are reported as unmapped rather than counted as covered.</span>
+    <div class="banner">
+      <span>A posture policy nobody has evaluated reads <span class="mono" style="color:var(--text)">unproven</span>, never compliant, the same stance the Compliance tab takes on a control with no fresh evidence. ${summary.unmapped} catalog item(s) have no posture policy yet and are reported as unmapped rather than counted as covered.</span>
     </div>
   </div>`;
 }
