@@ -45,10 +45,10 @@ The `app/` CSP allows inline styles only, so each page inlines the block verbati
 7. **Low-contrast dark mode.** Body text at least 4.5:1, large text and UI at least 3:1. Never go darker than `--muted` on a dark surface.
 8. **Three icon boxes in a row.** Feature grids carry a number or real content, not a decorative icon tile over each title.
 9. **Badge above the headline.** No "NEW" pill or eyebrow chip stacked over the H1. An announcement is a plain text link.
-10. **Lucide icons everywhere.** Icons only where they aid scanning. The Decision Engine canvas is the one place Lucide is used, pinned and CSP-scoped. Don't spread it.
+10. **Lucide icons everywhere.** No Lucide or any other stock icon kit, and no emoji or dingbats standing in for icons. Use the Basyrix set (see Icons below). Icons go only where they help scanning.
 11. **Untouched shadcn UI.** No stock component kit. Build from the tokens.
-12. **Fade-in on scroll.** Content is visible on first paint. `[data-reveal]` is a no-op and the reveal observer is gone. Don't bring it back.
-13. **Cursor-following beams, glows or tilt.** No `pointermove`-driven 3D tilt or spotlight. Pointer handlers are for functionality only, like the map coordinate readout.
+12. **Fade-in on scroll.** Content is visible on first paint. `[data-reveal]` is a no-op and the reveal observer is gone. Don't bring it back. Scroll-linked storytelling that swaps content (the enterprise cinematic sequence) is fine; hiding content until it scrolls in is not.
+13. **Cursor-following beams, glows or tilt.** No `pointermove`-driven 3D tilt, spotlight or glare sweep. Pointer handlers are for functionality only, like the map coordinate readout.
 14. **Buttons that fade on hover.** Hover changes border or background colour, never opacity.
 15. **Inconsistent spacing.** Use a 4px base scale (4, 8, 12, 16, 24, 32, 48...). Equal elements get equal gaps.
 16. **Em dashes everywhere.** No em dashes in user-facing copy, titles or meta. Use a comma, colon, full stop or parentheses. Page titles are `Basyrix | Page`. Empty table cells show `-`. Code comments are exempt.
@@ -80,8 +80,33 @@ The `app/` CSP allows inline styles only, so each page inlines the block verbati
 19. **Law of common region.** Group related items in one container (a panel or card) with a heading.
 20. **Law of uniform connectedness.** Connect related steps visually, like the Trigger → Reason → Gate → Action → Audit lanes.
 
+### Icons
+
+`design/icons/icons.json` is the only icon source: 71 icons on a 24px grid, 1.75 stroke, square ends, mitred corners, built around the Basyrix hex mark. The editable reference sheet lives in Adobe Express ("Basyrix Icon Set").
+
+- To add or change an icon, edit `icons.json` and run `node scripts/build-icons.mjs`. It regenerates every copy: `design/icons/*.svg`, `design/icons.css`, the CSS inlined into each `app/` page between `basyrix-icons` markers, the Decision Engine's `ICONS` map, `marketing/app/icons.tsx` and `soc-response-atlas/src/components/Icon.astro`. CI runs it with `--check`.
+- App pages (static HTML, CSP inline-only): `<i class="bxi bxi-warning"></i>` in markup or `innerHTML`. Where the page builds DOM with `textContent`, use the page's `ico(name)` / `elI(tag, cls, icon, text)` helpers. Never put icon markup into a `textContent` path.
+- CSS-drawn icons (list ticks, `::after` marks) use `mask: var(--bxi)` with a `bxi-<name>` class on the element or an ancestor.
+- Marketing: `<Icon name="arrow-right" />`. Atlas: `<Icon name="arrow-right" />` from `components/Icon.astro`.
+- Status colour comes from the surrounding text colour (`currentColor`), never from the icon itself.
+- The mail composer's emoji picker inserts user content and is the one allowed emoji list.
+
+### Motion
+
+Decorative animation is not banned. The ban covers the specific patterns in the list above (#12, #13, #14, #20), because they are what makes a site read as templated. What we use instead:
+
+- **Product motion first.** Show the product working: decisions moving through gates, scans running, logs streaming. The enterprise page plays looping clips recorded from the real apps (see Product media).
+- **Purposeful UI motion.** State changes, progress (Zeigarnik, goal-gradient), confirmations, the live-status pulse. Keep it under 400ms for direct feedback (Doherty).
+- **Ambient brand motion** is allowed when it is slow, subtle and never hides content: the hero float cards, the cinematic scan line, the marquee.
+- **Always** honour `prefers-reduced-motion`: stop loops and show the final state or the poster still.
+
+### Product media
+
+`marketing/public/product/*.{webm,mp4,jpg}` are recorded, not hand-made. `node scripts/capture-product-media.mjs [scene ...]` serves `app/`, stubs each backend with demo data, drives the product with a visible cursor and encodes VP9 WebM (first) plus H.264 MP4 (Safari) with a JPG poster. It needs `app/` dependencies (`cd app && npm ci`) and ffmpeg with libx264 and libvpx-vp9. Re-record whenever a product's UI changes, and keep the demo data realistic and free of real customer data. `marketing/app/product-video.tsx` plays a clip only while it is on screen.
+
 ### Before you merge UI work
 
-- `node scripts/check-design-rules.mjs` passes.
+- `node scripts/build-icons.mjs --check` and `node scripts/check-design-rules.mjs` pass.
 - `app`: `npm test` (Playwright). `marketing`: `npm run lint && npm test`. `soc-response-atlas`: `npm run build`. `secops/soc-monitor/frontend`: `npm run build`.
 - Check the changed pages at 1440px and 390px. Nothing should be invisible on first paint, and nothing should scroll horizontally on mobile.
+- If you changed a product UI that appears on the marketing site, re-record its clip.

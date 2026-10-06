@@ -30,7 +30,7 @@ Detailed MVP scope, launch gates, and TODO:
 
 ## Design system (all surfaces)
 
-Every Basyrix surface (basyrix.com Shield home, /enterprise, Shield scanner, God's Eye, SecOps, Decision Engine, Hyper-Automation, Council/chat, settings, mail, Atlas) follows the rules in `CLAUDE.md` -> "Design system and UI rules": the 20 vibecoded anti-patterns to avoid and the 20 UX laws. `design/tokens.css` is the one palette and type stack, inlined into each `app/` page between `basyrix-tokens` markers (the CSP blocks external stylesheets). CI job "Design rules" runs `node scripts/check-design-rules.mjs`.
+Every Basyrix surface (basyrix.com Shield home, /enterprise, Shield scanner, God's Eye, SecOps, Decision Engine, Hyper-Automation, Council/chat, settings, mail, Atlas) follows the rules in `CLAUDE.md` -> "Design system and UI rules": the 20 vibecoded anti-patterns to avoid and the 20 UX laws. `design/tokens.css` is the one palette and type stack, inlined into each `app/` page between `basyrix-tokens` markers (the CSP blocks external stylesheets). CI job "Design rules" runs `node scripts/check-design-rules.mjs`. Icons are the custom Basyrix set in `design/icons/icons.json` (generated into every surface by `scripts/build-icons.mjs`; Lucide and emoji icons are gone). The enterprise page's product visuals are looping clips recorded from the real apps by `scripts/capture-product-media.mjs`.
 
 ## Auth and authorization status
 

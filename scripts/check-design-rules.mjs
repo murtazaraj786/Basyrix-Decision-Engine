@@ -38,6 +38,8 @@ const BANNED = [
   { rule: "13 cursor-following tilt", re: /rotate[XY]\(var\(--(panel-rotate|rx|ry)/ },
   { rule: "20 grain over gradient", re: /feTurbulence|grain\.(png|svg)|noise\.(png|svg)/ },
   { rule: "3rd-party fonts (system stack only)", re: /fonts\.googleapis\.com|next\/font/ },
+  { rule: "10 Lucide or third-party icon kit (use design/icons)", re: /lucide|data-lucide|heroicons|fontawesome|material-icons/i },
+  { rule: "3 emoji used as an icon (use design/icons)", re: /[\u{1F300}-\u{1FAFF}]|&#1[0-9]{5};/u, copyOnly: true, skipLine: /var EMOJI = /, except: ["app/test"] },
   { rule: "16 em dash in UI copy", re: /—|&mdash;|&#8212;/, copyOnly: true },
 ];
 
@@ -73,10 +75,11 @@ for (const page of TOKEN_PAGES) {
 
 for (const file of SCAN_ROOTS.flatMap((r) => walk(r))) {
   const lines = readFileSync(join(root, file), "utf8").split("\n");
-  for (const { rule, re, except = [], copyOnly } of BANNED) {
+  for (const { rule, re, except = [], copyOnly, skipLine } of BANNED) {
     if (except.includes(file)) continue;
     lines.forEach((line, i) => {
       if (copyOnly && isComment(line)) return;
+      if (skipLine && skipLine.test(line)) return;
       if (re.test(line)) failures.push(`${relative(root, join(root, file))}:${i + 1}: rule ${rule}`);
     });
   }
