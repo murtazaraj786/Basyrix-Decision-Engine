@@ -1,4 +1,5 @@
 ---
+import Icon from "../../components/Icon.astro";
 import Base from "../../layouts/Base.astro";
 import { listTechniqueIds, loadRecommendationPack, loadConfluenceMarkdown } from "../../lib/loadPack";
 
@@ -91,7 +92,7 @@ const recommendationJson = JSON.stringify(pack, null, 2);
       </table>
     </div>
     <p class="mt-4 font-mono text-sm text-cyan/90">
-      {pack.technique_id} {pack.name} &rarr; D3FEND &rarr; SOC action
+      {pack.technique_id} {pack.name} <Icon name="arrow-right" class="inline-block align-[-0.12em]" /> D3FEND <Icon name="arrow-right" class="inline-block align-[-0.12em]" /> SOC action
     </p>
   </section>
 

@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 import { Logo, MotionController } from "../site-chrome";
+import { Icon } from "../icons";
+import { ProductVideo, type ProductClip } from "../product-video";
 
 const engines = [
   { name: "SecOps", mark: "S", status: "Live" },
@@ -24,7 +26,7 @@ const cinematicScenes = [
     verb: "Signal",
     title: "Ingested.",
     body: "Identity, cloud, threat, financial and data signals enter one operational context.",
-    src: "/basyrix-real-secops-map.jpg",
+    clip: "secops-monitor" as ProductClip,
     alt: "Live Basyrix SecOps map displaying active security signals",
     meta: "Live telemetry",
   },
@@ -33,7 +35,7 @@ const cinematicScenes = [
     verb: "Policy",
     title: "Evaluated.",
     body: "Controls, risk tolerance and delegated authority shape the next permitted action.",
-    src: "/basyrix-real-council.jpg",
+    clip: "policy-council" as ProductClip,
     alt: "Live Basyrix Policy Council displaying an explainable decision",
     meta: "Explainable policy",
   },
@@ -42,7 +44,7 @@ const cinematicScenes = [
     verb: "Action",
     title: "Governed.",
     body: "Automation moves at machine speed while material decisions stay inside accountable limits.",
-    src: "/basyrix-real-automation.jpg",
+    clip: "hyper-automation" as ProductClip,
     alt: "Live Basyrix Hyper-Automation governed workflow",
     meta: "Controlled execution",
   },
@@ -51,7 +53,7 @@ const cinematicScenes = [
     verb: "Evidence",
     title: "Preserved.",
     body: "Every input, reason, authority and outcome remains legible after the decision is complete.",
-    src: "/basyrix-real-decision-engine.jpg",
+    clip: "decision-fabric" as ProductClip,
     alt: "Live Basyrix Decision Fabric displaying the evaluation pipeline",
     meta: "Verifiable audit",
   },
@@ -98,13 +100,11 @@ function CinematicSequence() {
           <div className="cinematic-product" aria-live="polite">
             <div className="cinematic-screen">
               {cinematicScenes.map((scene, sceneIndex) => (
-                <img
+                <ProductVideo
                   data-cinematic-image={sceneIndex}
-                  key={scene.src}
-                  src={scene.src}
+                  key={scene.clip}
+                  name={scene.clip}
                   alt={scene.alt}
-                  width={1363}
-                  height={936}
                 />
               ))}
               <div className="cinematic-scan" aria-hidden="true" />
@@ -116,7 +116,7 @@ function CinematicSequence() {
                   <i /> {scene.meta}
                 </span>
               ))}
-              <b>AUTHENTIC PRODUCT / LIVE CAPTURE</b>
+              <b>RECORDED FROM THE LIVE PRODUCT</b>
             </div>
           </div>
         </div>
@@ -165,7 +165,7 @@ function DecisionPanel() {
       <div className="metric-grid">
         <article className="metric-card policy-card">
           <span>Policy decision</span>
-          <strong><i>✓</i> Enforced</strong>
+          <strong><i><Icon name="check" /></i> Enforced</strong>
           <small>All conditions satisfied</small>
         </article>
         <article className="metric-card risk-card">
@@ -213,7 +213,7 @@ function DecisionPanel() {
             <i />
           </div>
           <div className="outcome-stack">
-            <span className="allow"><i>✓</i><b>Allow</b><small>Low risk</small></span>
+            <span className="allow"><i><Icon name="check" /></i><b>Allow</b><small>Low risk</small></span>
             <span className="review"><i>!</i><b>Review</b><small>High risk</small></span>
             <span className="block"><i>×</i><b>Block</b><small>Policy violation</small></span>
           </div>
@@ -267,7 +267,7 @@ function ProcessMap() {
           <h3>{stage.title}</h3>
           <p>{stage.body}</p>
           <small>{stage.meta}</small>
-          {index < stages.length - 1 && <i className="stage-arrow" aria-hidden="true">→</i>}
+          {index < stages.length - 1 && <i className="stage-arrow" aria-hidden="true"><Icon name="arrow-right" /></i>}
         </article>
       ))}
     </div>
@@ -280,7 +280,7 @@ function SecOpsScreen() {
       <div className="screen-rail">
         <Logo href="/enterprise#top" />
         <div className="rail-nav">
-          <i className="active">◇</i><i>⌁</i><i>≋</i><i>⌘</i>
+          <i className="active"><Icon name="canvas" /></i><i><Icon name="signal" /></i><i><Icon name="audit" /></i><i><Icon name="settings" /></i>
         </div>
         <span className="rail-avatar">MR</span>
       </div>
@@ -339,7 +339,7 @@ function CouncilScreen() {
         </aside>
         <div className="decision-detail">
           <div className="detail-top">
-            <div><small>DECISION OUTCOME</small><strong><i>✓</i> Containment approved</strong></div>
+            <div><small>DECISION OUTCOME</small><strong><i><Icon name="check" /></i> Containment approved</strong></div>
             <span>Confidence <b>94%</b></span>
           </div>
           <div className="reason-grid">
@@ -426,7 +426,7 @@ function EngineCards() {
           <h3>{card.title}</h3>
           <p>{card.body}</p>
           <ul>{card.bullets.map((bullet) => <li key={bullet}>{bullet}</li>)}</ul>
-          <a href="#contact">Explore {card.title} <span>↗</span></a>
+          <a href="#contact">Explore {card.title} <span><Icon name="external" /></span></a>
         </article>
       ))}
     </div>
@@ -434,7 +434,7 @@ function EngineCards() {
 }
 
 type ProductCaptureProps = {
-  src: string;
+  clip: ProductClip;
   title: string;
   href: string;
   alt: string;
@@ -442,7 +442,7 @@ type ProductCaptureProps = {
 };
 
 function ProductCapture({
-  src,
+  clip,
   title,
   href,
   alt,
@@ -459,19 +459,10 @@ function ProductCapture({
       <div className="real-screen-chrome">
         <span><i /> Live product</span>
         <b>{title}</b>
-        <small>Open live ↗</small>
+        <small>Open live <Icon name="external" /></small>
       </div>
       <div className="real-screen-viewport">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src={src}
-          alt={alt}
-          width={1363}
-          height={936}
-          loading={featured ? "eager" : "lazy"}
-          decoding="async"
-        />
-        <span className="real-screen-sheen" aria-hidden="true" />
+        <ProductVideo name={clip} alt={alt} eager={featured} />
       </div>
     </a>
   );
@@ -486,7 +477,7 @@ export default function EnterpriseHome() {
         <nav className="desktop-nav" aria-label="Main navigation">
           <a href="#platform">Platform</a>
           <a href="#engines">Decision engines</a>
-          <a href="#mobile-security">Mobile security <span className="nav-new">NEW</span></a>
+          <a href="#mobile-security">Mobile security</a>
           <a href="#security">Trust</a>
           <a href="#company">Company</a>
         </nav>
@@ -504,7 +495,7 @@ export default function EnterpriseHome() {
             <Link href="/"><span>07</span> Basyrix Shield for you</Link>
           </nav>
         </details>
-        <a className="nav-cta" href="#contact">Request access <span>↗</span></a>
+        <a className="nav-cta" href="#contact">Request access <span><Icon name="external" /></span></a>
       </header>
 
       <section className="hero" aria-labelledby="hero-heading">
@@ -513,7 +504,7 @@ export default function EnterpriseHome() {
         </div>
         <div className="hero-beam" aria-hidden="true" />
         <div className="hero-copy">
-          <a className="hero-announce" href="#mobile-security">Basyrix Shield for Business: mobile threat defense for your team <span>→</span></a>
+          <a className="hero-announce" href="#mobile-security">Basyrix Shield for Business: mobile threat defense for your team <span><Icon name="arrow-right" /></span></a>
           <h1 id="hero-heading">
             <span className="hero-title-line"><i>Decide faster.</i></span>
             <span className="hero-title-line hero-title-line-muted"><i>Govern everything.</i></span>
@@ -523,8 +514,8 @@ export default function EnterpriseHome() {
             GovernanceOps into explainable, policy-driven action.
           </p>
           <div className="hero-actions">
-            <a className="button button-primary" href="#platform">Explore the platform <span>→</span></a>
-            <a className="button button-secondary" href="#engines">View decision engines <span>↓</span></a>
+            <a className="button button-primary" href="#platform">Explore the platform <span><Icon name="arrow-right" /></span></a>
+            <a className="button button-secondary" href="#engines">View decision engines <span><Icon name="arrow-down" /></span></a>
           </div>
           <div className="hero-proof">
             <span><b>09</b> SecOps workflows</span>
@@ -540,14 +531,14 @@ export default function EnterpriseHome() {
           </div>
           <ProductCapture
             featured
-            src="/basyrix-real-decision-engine.jpg"
+            clip="decision-fabric"
             title="Decision Fabric"
             href="https://deceng.basyrix.com/fabric"
             alt="The live Basyrix Decision Fabric showing trigger, reason, gate, action and audit stages"
           />
           <div className="hero-float-card hero-float-card-top" aria-hidden="true">
             <span>GOVERNED FLOW</span>
-            <b>Trigger → Audit</b>
+            <b>Trigger <Icon name="arrow-right" /> Audit</b>
           </div>
           <div className="hero-float-card hero-float-card-bottom" aria-hidden="true">
             <span>OPERATIONAL STATE</span>
@@ -555,7 +546,7 @@ export default function EnterpriseHome() {
           </div>
         </div>
       </section>
-      <div className="scroll-cue" aria-hidden="true"><span>Scroll to explore</span><i>↓</i></div>
+      <div className="scroll-cue" aria-hidden="true"><span>Scroll to explore</span><i><Icon name="arrow-down" /></i></div>
 
       <section className="standards-strip" data-reveal aria-label="Standards and control frameworks">
         <span>Built around the controls you already operate</span>
@@ -567,11 +558,11 @@ export default function EnterpriseHome() {
       <section className="category-thesis" aria-labelledby="category-heading">
         <div className="kinetic-rail" aria-hidden="true">
           <div>
-            <span>Context</span><i>◆</i><span>Policy</span><i>◆</i>
-            <span>Authority</span><i>◆</i><span>Action</span><i>◆</i>
-            <span>Evidence</span><i>◆</i><span>Context</span><i>◆</i>
-            <span>Policy</span><i>◆</i><span>Authority</span><i>◆</i>
-            <span>Action</span><i>◆</i><span>Evidence</span><i>◆</i>
+            <span>Context</span><i><Icon name="mark" /></i><span>Policy</span><i><Icon name="mark" /></i>
+            <span>Authority</span><i><Icon name="mark" /></i><span>Action</span><i><Icon name="mark" /></i>
+            <span>Evidence</span><i><Icon name="mark" /></i><span>Context</span><i><Icon name="mark" /></i>
+            <span>Policy</span><i><Icon name="mark" /></i><span>Authority</span><i><Icon name="mark" /></i>
+            <span>Action</span><i><Icon name="mark" /></i><span>Evidence</span><i><Icon name="mark" /></i>
           </div>
         </div>
         <div className="category-thesis-grid">
@@ -625,7 +616,7 @@ export default function EnterpriseHome() {
 
         <div className="capture-note" data-reveal>
           <span><i /> Authentic product captures</span>
-          <p>Captured from the live Basyrix products on 25 July 2026. Select any screen to open the product itself.</p>
+          <p>Recorded from the Basyrix products with demo data on 6 October 2026. Select any screen to open the product itself.</p>
         </div>
         <div className="real-product-gallery">
           <div className="real-product-item real-product-item-wide" data-reveal>
@@ -636,7 +627,7 @@ export default function EnterpriseHome() {
             </div>
             <ProductCapture
               featured
-              src="/basyrix-real-automation.jpg"
+              clip="hyper-automation"
               title="Hyper-Automation"
               href="https://auto.basyrix.com/automation"
               alt="The live Basyrix Hyper-Automation product showing a governed multi-stage response workflow"
@@ -649,7 +640,7 @@ export default function EnterpriseHome() {
                 <b>SecOps Map</b>
               </div>
               <ProductCapture
-                src="/basyrix-real-secops-map.jpg"
+                clip="secops-monitor"
                 title="SecOps Map"
                 href="https://secops.basyrix.com/monitor"
                 alt="The live Basyrix SecOps monitoring map showing plotted indicators and critical events"
@@ -661,7 +652,7 @@ export default function EnterpriseHome() {
                 <b>Policy Council</b>
               </div>
               <ProductCapture
-                src="/basyrix-real-council.jpg"
+                clip="policy-council"
                 title="Policy Council"
                 href="https://council.basyrix.com/council"
                 alt="The live Basyrix Policy Council product showing a governed decision review"
@@ -673,7 +664,7 @@ export default function EnterpriseHome() {
                 <b>Decision Fabric</b>
               </div>
               <ProductCapture
-                src="/basyrix-real-decision-engine.jpg"
+                clip="decision-fabric"
                 title="Decision Fabric"
                 href="https://deceng.basyrix.com/fabric"
                 alt="The live Basyrix Decision Fabric product showing its five-stage evaluation pipeline"
@@ -700,7 +691,7 @@ export default function EnterpriseHome() {
       <section className="section ent-shield" id="mobile-security" aria-labelledby="ent-shield-heading">
         <div className="section-intro section-intro-split" data-reveal>
           <div>
-            <p className="section-kicker"><span>◆</span> Basyrix Shield for Business</p>
+            <p className="section-kicker"><span><Icon name="mark" /></span> Basyrix Shield for Business</p>
             <h2 id="ent-shield-heading">Mobile threat defense<br /><em>for the people you can&apos;t lose.</em></h2>
           </div>
           <p>
@@ -710,14 +701,22 @@ export default function EnterpriseHome() {
             decision flow as the rest of your security operations.
           </p>
         </div>
+        <div className="ent-shield-capture" data-reveal>
+          <ProductCapture
+            clip="godseye"
+            title="God's Eye"
+            href="https://spyshield.basyrix.com/spyshield-godseye?demo"
+            alt="Basyrix Shield God's Eye: a live globe of spyware detections across a phone fleet, with family breakdown and detection feed"
+          />
+        </div>
         <div className="ent-shield-grid">
           {[
             { live: true, tag: "Fleet", title: "Enrol company phones", body: "One enrolment code per team. Phones scan with the Basyrix Shield app and report into your tenant, with spyware and anti-malware checks on every scan." },
             { live: true, tag: "Integrations", title: "SecOps and webhooks", body: "Compromised and suspicious phones land in the Basyrix SecOps situation queue, and in your SIEM or SOAR through signed webhooks." },
             { live: true, tag: "Visibility", title: "God's Eye", body: "A live map of where spyware and malware are being found across your fleet, with re-checks when new indicators are published." },
             { live: false, tag: "Endpoint", title: "EDR", body: "Detection and response for phones and laptops: continuous monitoring and automated containment, governed by Basyrix decision policies." },
-          ].map((c, i) => (
-            <article key={c.title} className={c.live ? "sh-product is-live" : "sh-product"} data-reveal style={{ transitionDelay: `${i * 70}ms` }}>
+          ].map((c) => (
+            <article key={c.title} className={c.live ? "sh-product is-live" : "sh-product"} data-reveal>
               <span className={c.live ? "sh-status is-live" : "sh-status"}><i />{c.live ? "Available now" : "Coming soon"}</span>
               <small>{c.tag}</small>
               <h3>{c.title}</h3>
@@ -726,8 +725,8 @@ export default function EnterpriseHome() {
           ))}
         </div>
         <div className="hero-actions ent-shield-actions" data-reveal>
-          <a className="button button-primary" href="mailto:hello@basyrix.com?subject=Basyrix%20Shield%20for%20Business">Talk to us about your fleet <span>→</span></a>
-          <a className="button button-secondary" href="https://spyshield.basyrix.com/spyshield-godseye?demo">See the God&apos;s Eye demo <span>↗</span></a>
+          <a className="button button-primary" href="mailto:hello@basyrix.com?subject=Basyrix%20Shield%20for%20Business">Talk to us about your fleet <span><Icon name="arrow-right" /></span></a>
+          <a className="button button-secondary" href="https://spyshield.basyrix.com/spyshield-godseye?demo">See the God&apos;s Eye demo <span><Icon name="external" /></span></a>
         </div>
       </section>
 
@@ -740,7 +739,7 @@ export default function EnterpriseHome() {
             covers the security decisions teams face every day, from suspicious
             authentication to data exfiltration and command-and-control.
           </p>
-          <a className="text-link" href="#contact">Join the design partner programme <span>→</span></a>
+          <a className="text-link" href="#contact">Join the design partner programme <span><Icon name="arrow-right" /></span></a>
         </div>
         <div className="proof-stats" data-reveal>
           <article><strong>9</strong><span>Policies</span><small>Each mapped to a specific high-value SecOps decision.</small></article>
@@ -763,14 +762,14 @@ export default function EnterpriseHome() {
           </div>
           <div className="evidence-card" data-reveal>
             <div className="evidence-top"><span>DECISION EVIDENCE</span><b>BX-2026-000941</b></div>
-            <div className="evidence-verdict"><i>✓</i><div><small>FINAL OUTCOME</small><strong>Contain &amp; escalate</strong></div><em>94% confidence</em></div>
+            <div className="evidence-verdict"><i><Icon name="check" /></i><div><small>FINAL OUTCOME</small><strong>Contain &amp; escalate</strong></div><em>94% confidence</em></div>
             <dl>
               <div><dt>Signal</dt><dd>IOC-matched C2 beacon</dd></div>
               <div><dt>Policy</dt><dd>mitre.t1071 / nis2.art21</dd></div>
               <div><dt>Authority</dt><dd>SecOps delegated response</dd></div>
               <div><dt>Action</dt><dd>Endpoint contained · Case opened</dd></div>
             </dl>
-            <div className="evidence-signature"><span>Evidence chain verified</span><code>sha256: 2f6a…91bc</code></div>
+            <div className="evidence-signature"><span><Icon name="check" /> Evidence chain verified</span><code>sha256: 2f6a…91bc</code></div>
           </div>
         </div>
         <div className="trust-pillars" data-reveal>
@@ -812,8 +811,8 @@ export default function EnterpriseHome() {
             explainable, governed decision infrastructure from the ground up.
           </p>
           <div className="hero-actions">
-            <a className="button button-primary" href="mailto:hello@basyrix.com?subject=Basyrix%20design%20partner">Become a design partner <span>→</span></a>
-            <a className="button button-secondary" href="mailto:hello@basyrix.com?subject=Basyrix%20product%20demo">Request a product walkthrough <span>↗</span></a>
+            <a className="button button-primary" href="mailto:hello@basyrix.com?subject=Basyrix%20design%20partner">Become a design partner <span><Icon name="arrow-right" /></span></a>
+            <a className="button button-secondary" href="mailto:hello@basyrix.com?subject=Basyrix%20product%20demo">Request a product walkthrough <span><Icon name="external" /></span></a>
           </div>
         </div>
       </section>
@@ -831,7 +830,7 @@ export default function EnterpriseHome() {
         </div>
         <div className="footer-bottom">
           <span>© 2026 Basyrix. Private build.</span>
-          <span>Built in the United Kingdom <i>◆</i> Designed for the world</span>
+          <span>Built in the United Kingdom <i><Icon name="mark" /></i> Designed for the world</span>
         </div>
       </footer>
     </main>

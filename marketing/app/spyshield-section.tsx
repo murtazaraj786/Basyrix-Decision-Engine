@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { Icon } from "./icons";
 
 const SPYSHIELD = "https://spyshield.basyrix.com";
 
@@ -181,7 +182,7 @@ function ScanDemo({ indicators }: { indicators: number }) {
           ) : (
             <div className="ss-result">
               <div className="ss-verdict">
-                <span className="ss-verdict-icon" aria-hidden="true">{infected ? "!" : "✓"}</span>
+                <span className="ss-verdict-icon" aria-hidden="true"><Icon name={infected ? "warning" : "check"} /></span>
                 <div>
                   <small>{infected ? "VERDICT · COMPROMISED" : "VERDICT · CLEAN"}</small>
                   <strong>{infected ? "Pegasus indicators found" : "No known spyware found"}</strong>
@@ -200,7 +201,7 @@ function ScanDemo({ indicators }: { indicators: number }) {
                   <li><em className="ss-ok">OK</em> Exploit exposure <span>patched</span></li>
                 </ul>
               )}
-              <button type="button" className="ss-run ss-run-ghost" onClick={() => run()}>Scan again ↻</button>
+              <button type="button" className="ss-run ss-run-ghost" onClick={() => run()}>Scan again <Icon name="refresh" /></button>
             </div>
           )}
         </div>
@@ -318,8 +319,8 @@ export default function SpyShieldSection({ hero = false, afterMarquee, afterFeat
             spyware, and Pro adds anti-malware. The Pegasus check is free, for everyone.
           </p>
           <div className="hero-actions">
-            <a className="button button-primary" href={SPYSHIELD}>Check my phone free <span>→</span></a>
-            <a className="button button-secondary" href={`${SPYSHIELD}/downloads/spyshield.apk`}>Get the Android app <span>↓</span></a>
+            <a className="button button-primary" href={SPYSHIELD}>Check my phone free <span><Icon name="arrow-right" /></span></a>
+            <a className="button button-secondary" href={`${SPYSHIELD}/downloads/spyshield.apk`}>Get the Android app <span><Icon name="arrow-down" /></span></a>
           </div>
           <div className="ss-stats">
             <div><b>{indicators.toLocaleString()}</b><span>spyware indicators</span></div>
@@ -368,10 +369,10 @@ export default function SpyShieldSection({ hero = false, afterMarquee, afterFeat
             <small>Family · coming soon</small>
             <b>Every device at home</b>
             <p>Parental controls, detection and response on every family device, and the Basyrix Shield Tag: an LTE GPS coin for anyone who might wander.</p>
-            <a className="text-link" href="#coming-soon">What&apos;s coming <span>→</span></a>
+            <a className="text-link" href="#coming-soon">What&apos;s coming <span><Icon name="arrow-right" /></span></a>
           </div>
           <Link className="ss-biz-link" href="/enterprise#mobile-security">
-            <span>Protecting a company&apos;s phones?</span> <b>Basyrix Shield for Business</b> <i>→</i>
+            <span>Protecting a company&apos;s phones?</span> <b>Basyrix Shield for Business</b> <i><Icon name="arrow-right" /></i>
           </Link>
         </div>
       </div>

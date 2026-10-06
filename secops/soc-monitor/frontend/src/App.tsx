@@ -134,7 +134,7 @@ const viewProfiles: Record<ViewTab, {
     pipeline: ["URLhaus", "ThreatFox", "Custom Entries", "SecOps IOC Feed"]
   },
   "Workflow Health": {
-    headline: "Workflow Health reports on Basyrix Decision Engine runs (secops-api → SecOps) and Torq workflow reliability.",
+    headline: "Workflow Health reports on Basyrix Decision Engine runs (secops-api to SecOps) and Torq workflow reliability.",
     rightRailTitle: "Torq Workflow Failures",
     focus: "This pane highlights workflow failures, failure rates, and automation reliability from Torq.",
     pipeline: ["Torq Executions", "Failure Analysis", "SecOps"]
