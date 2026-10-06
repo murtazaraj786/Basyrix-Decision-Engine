@@ -60,12 +60,12 @@ function resetHtml(link: string, ttlMinutes: number): string {
   return `<!doctype html>
 <html><body style="margin:0;padding:24px;background:#0A0C10;color:#E2E8F0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif">
   <div style="max-width:480px;margin:0 auto;background:#161B26;border:1px solid #1E2D40;border-radius:12px;padding:28px">
-    <div style="font-weight:700;font-size:15px;color:#00D9FF;letter-spacing:-.02em;margin-bottom:18px">BASYRIX</div>
+    <div style="font-weight:700;font-size:15px;color:#37C3EC;letter-spacing:-.02em;margin-bottom:18px">BASYRIX</div>
     <h1 style="font-size:17px;margin:0 0 10px">Reset your password</h1>
     <p style="color:#94A3B8;font-size:13px;line-height:1.6;margin:0 0 20px">
       Someone requested a password reset for your Basyrix account.
     </p>
-    <a href="${link}" style="display:inline-block;padding:11px 18px;border-radius:6px;background:#00D9FF;color:#000;font-weight:700;font-size:13px;text-decoration:none">Set a new password</a>
+    <a href="${link}" style="display:inline-block;padding:11px 18px;border-radius:6px;background:#37C3EC;color:#000;font-weight:700;font-size:13px;text-decoration:none">Set a new password</a>
     <p style="color:#64748B;font-size:11.5px;line-height:1.6;margin:20px 0 0">
       This link expires in ${ttlMinutes} minutes and can only be used once.<br>
       If you didn't request this, you can ignore this email &mdash; your password won't change.
@@ -127,12 +127,12 @@ function inviteHtml(link: string, ttlHours: number): string {
   return `<!doctype html>
 <html><body style="margin:0;padding:24px;background:#0A0C10;color:#E2E8F0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif">
   <div style="max-width:480px;margin:0 auto;background:#161B26;border:1px solid #1E2D40;border-radius:12px;padding:28px">
-    <div style="font-weight:700;font-size:15px;color:#00D9FF;letter-spacing:-.02em;margin-bottom:18px">BASYRIX</div>
+    <div style="font-weight:700;font-size:15px;color:#37C3EC;letter-spacing:-.02em;margin-bottom:18px">BASYRIX</div>
     <h1 style="font-size:17px;margin:0 0 10px">You've been invited</h1>
     <p style="color:#94A3B8;font-size:13px;line-height:1.6;margin:0 0 20px">
       An administrator added you to a Basyrix workspace. Choose a password to finish setting up your account.
     </p>
-    <a href="${link}" style="display:inline-block;padding:11px 18px;border-radius:6px;background:#00D9FF;color:#000;font-weight:700;font-size:13px;text-decoration:none">Set up your account</a>
+    <a href="${link}" style="display:inline-block;padding:11px 18px;border-radius:6px;background:#37C3EC;color:#000;font-weight:700;font-size:13px;text-decoration:none">Set up your account</a>
     <p style="color:#64748B;font-size:11.5px;line-height:1.6;margin:20px 0 0">
       This link expires in ${ttlHours} hours and can only be used once.<br>
       If you weren't expecting this, you can ignore this email.

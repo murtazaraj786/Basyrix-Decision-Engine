@@ -7,7 +7,7 @@
   --ink-main: #E2E8F0;
   --ink-muted: #8391A7;
   --line: #1E2D40;
-  --accent: #00D9FF;
+  --accent: #37C3EC;
   --accent-2: #F59E0B;
   --critical: #EF4444;
   --high: #F59E0B;
@@ -183,7 +183,7 @@ select {
   padding: 3px 8px;
   font-size: 11px;
   color: var(--ink-muted);
-  background: rgba(0, 217, 255, 0.1);
+  background: rgba(55, 195, 236, 0.1);
 }
 
 .source-empty {
@@ -249,7 +249,7 @@ select {
 .rail-btn:hover,
 .rail-btn.active {
   border-color: var(--line);
-  background: rgba(0, 217, 255, 0.1);
+  background: rgba(55, 195, 236, 0.1);
 }
 
 .rail-card {
@@ -290,7 +290,7 @@ select {
   padding: 2px 8px;
   font-size: 11px;
   color: var(--ink-muted);
-  background: rgba(0, 217, 255, 0.1);
+  background: rgba(55, 195, 236, 0.1);
 }
 
 .center-stage {
@@ -562,7 +562,7 @@ select {
 
 .sandbox-submit-btn {
   border: 1px solid var(--line);
-  background: rgba(0, 217, 255, 0.1);
+  background: rgba(55, 195, 236, 0.1);
   color: var(--ink-main);
   border-radius: 8px;
   padding: 10px;
@@ -591,7 +591,7 @@ select {
 .sandbox-form button,
 .sandbox-cancel-btn {
   border: 1px solid var(--line);
-  background: rgba(0, 217, 255, 0.1);
+  background: rgba(55, 195, 236, 0.1);
   color: var(--ink-main);
   border-radius: 8px;
   padding: 8px 10px;
@@ -636,7 +636,7 @@ button.sandbox-job-item {
 
 .sandbox-job-item-active {
   border-color: var(--accent);
-  background: rgba(0, 217, 255, 0.1);
+  background: rgba(55, 195, 236, 0.1);
 }
 
 .sandbox-job-item p {

@@ -7,7 +7,7 @@ export default {
         ink: "#0A0C10",
         panel: "#0F1117",
         line: "#1E2D40",
-        cyan: "#00D9FF",
+        cyan: "#37C3EC",
         amber: "#F59E0B",
         // Coverage-status colour only (the Atlas "purple" tier), never an accent or gradient.
         violet: "#8b7cf6",

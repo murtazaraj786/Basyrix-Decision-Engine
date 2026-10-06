@@ -280,7 +280,7 @@ function SecOpsScreen() {
       <div className="screen-rail">
         <Logo href="/enterprise#top" />
         <div className="rail-nav">
-          <i className="active"><Icon name="canvas" /></i><i><Icon name="signal" /></i><i><Icon name="audit" /></i><i><Icon name="settings" /></i>
+          <i className="active"><Icon name="canvas" tone="brand" /></i><i><Icon name="signal" tone="brand" /></i><i><Icon name="audit" tone="brand" /></i><i><Icon name="settings" tone="brand" /></i>
         </div>
         <span className="rail-avatar">MR</span>
       </div>
@@ -558,11 +558,11 @@ export default function EnterpriseHome() {
       <section className="category-thesis" aria-labelledby="category-heading">
         <div className="kinetic-rail" aria-hidden="true">
           <div>
-            <span>Context</span><i><Icon name="mark" /></i><span>Policy</span><i><Icon name="mark" /></i>
-            <span>Authority</span><i><Icon name="mark" /></i><span>Action</span><i><Icon name="mark" /></i>
-            <span>Evidence</span><i><Icon name="mark" /></i><span>Context</span><i><Icon name="mark" /></i>
-            <span>Policy</span><i><Icon name="mark" /></i><span>Authority</span><i><Icon name="mark" /></i>
-            <span>Action</span><i><Icon name="mark" /></i><span>Evidence</span><i><Icon name="mark" /></i>
+            <span>Context</span><i><Icon name="mark" tone="brand" /></i><span>Policy</span><i><Icon name="mark" tone="brand" /></i>
+            <span>Authority</span><i><Icon name="mark" tone="brand" /></i><span>Action</span><i><Icon name="mark" tone="brand" /></i>
+            <span>Evidence</span><i><Icon name="mark" tone="brand" /></i><span>Context</span><i><Icon name="mark" tone="brand" /></i>
+            <span>Policy</span><i><Icon name="mark" tone="brand" /></i><span>Authority</span><i><Icon name="mark" tone="brand" /></i>
+            <span>Action</span><i><Icon name="mark" tone="brand" /></i><span>Evidence</span><i><Icon name="mark" tone="brand" /></i>
           </div>
         </div>
         <div className="category-thesis-grid">
@@ -691,7 +691,7 @@ export default function EnterpriseHome() {
       <section className="section ent-shield" id="mobile-security" aria-labelledby="ent-shield-heading">
         <div className="section-intro section-intro-split" data-reveal>
           <div>
-            <p className="section-kicker"><span><Icon name="mark" /></span> Basyrix Shield for Business</p>
+            <p className="section-kicker"><span><Icon name="mark" tone="brand" /></span> Basyrix Shield for Business</p>
             <h2 id="ent-shield-heading">Mobile threat defense<br /><em>for the people you can&apos;t lose.</em></h2>
           </div>
           <p>
@@ -830,7 +830,7 @@ export default function EnterpriseHome() {
         </div>
         <div className="footer-bottom">
           <span>© 2026 Basyrix. Private build.</span>
-          <span>Built in the United Kingdom <i><Icon name="mark" /></i> Designed for the world</span>
+          <span>Built in the United Kingdom <i><Icon name="mark" tone="brand" /></i> Designed for the world</span>
         </div>
       </footer>
     </main>
