@@ -1,23 +1,22 @@
 import { expect, test } from "@playwright/test";
 
 // fabric.html (formerly index.html) is the parked Decision Engine Canvas --
-// disconnected from the app's front door but kept in git for later. Loads
-// Google Fonts + a CDN icon script (lucide); both stubbed locally so smoke
-// tests don't depend on live third-party reachability.
-test.beforeEach(async ({ page }) => {
-  await page.route("https://fonts.googleapis.com/**", (route) =>
-    route.fulfill({ status: 200, contentType: "text/css", body: "" })
-  );
-  await page.route("https://unpkg.com/lucide*/**", (route) =>
-    route.fulfill({
-      status: 200,
-      contentType: "text/javascript",
-      body: "window.lucide = { createIcons: () => {} };",
-    })
-  );
-});
-
+// disconnected from the app's front door but kept in git for later. It is
+// self-contained: inline Basyrix icons (design/icons) and system fonts.
 test.describe("fabric.html — parked Decision Engine canvas", () => {
+  test("renders the inline Basyrix icon set and requests nothing third-party", async ({ page }) => {
+    const external: string[] = [];
+    page.on("request", (req) => {
+      const url = new URL(req.url());
+      if (url.protocol.startsWith("http") && url.hostname !== "localhost" && url.hostname !== "127.0.0.1") external.push(req.url());
+    });
+    await page.goto("/fabric.html");
+    await expect(page.locator(".lane-head svg.bx-icon")).toHaveCount(5);
+    await expect(page.locator("svg.bx-icon path").first()).toBeAttached();
+    expect(await page.locator("[data-lucide]").count()).toBe(0);
+    expect(external).toEqual([]);
+  });
+
   test("loads with no console errors or failed requests", async ({ page }) => {
     const errors: string[] = [];
     page.on("pageerror", (err) => errors.push(err.message));

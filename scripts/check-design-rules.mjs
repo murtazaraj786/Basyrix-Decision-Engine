@@ -38,7 +38,7 @@ const BANNED = [
   { rule: "13 cursor-following tilt", re: /rotate[XY]\(var\(--(panel-rotate|rx|ry)/ },
   { rule: "20 grain over gradient", re: /feTurbulence|grain\.(png|svg)|noise\.(png|svg)/ },
   { rule: "3rd-party fonts (system stack only)", re: /fonts\.googleapis\.com|next\/font/ },
-  { rule: "16 em dash in UI copy", re: /—/, copyOnly: true },
+  { rule: "16 em dash in UI copy", re: /—|&mdash;|&#8212;/, copyOnly: true },
 ];
 
 function walk(path, out = []) {
