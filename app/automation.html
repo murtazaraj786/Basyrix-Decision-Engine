@@ -9,12 +9,8 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
-:root{
-  --bg:#0A0C10;--surface:#0F1117;--surface2:#161B26;--surface3:#1E2433;
-  --border:#1E2D40;--cyan:#00D9FF;--violet:#8B7FFF;--green:#10B981;
-  --amber:#F59E0B;--red:#EF4444;--text:#E2E8F0;--muted:#64748B;--dim:#94A3B8
-}
-html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:13px}
+/* basyrix-tokens:start (design/tokens.css, do not edit here) */:root{--bg:#0A0C10;--surface:#0F1117;--surface2:#161B26;--surface3:#1E2433;--border:#1E2D40;--cyan:#00D9FF;--green:#10B981;--amber:#F59E0B;--red:#EF4444;--text:#E2E8F0;--muted:#8391A7;--dim:#94A3B8;--font-sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;--font-mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;--radius:8px}/* basyrix-tokens:end */
+html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--text);font-family:var(--font-sans);font-size:13px}
 #app{display:grid;grid-template-rows:48px 1fr 190px;height:100vh}
 
 /* ── Header ── */
@@ -35,12 +31,12 @@ html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--text);fon
 .btn-primary:hover{background:#00B8D9}
 .btn-ghost{background:transparent;color:var(--dim);border:1px solid var(--border)}
 .btn-ghost:hover{background:var(--surface2);color:var(--text)}
-.btn-violet{background:var(--violet);color:#fff}
-.btn-violet:hover{background:#7A6FEE}
+.btn-run{background:var(--cyan);color:#000}
+.btn-run:hover{background:#00B8D9}
 .btn:disabled{opacity:.5;cursor:not-allowed}
 .sdot{width:7px;height:7px;border-radius:50%;flex-shrink:0}
 .sdot-idle{background:var(--muted)}
-.sdot-run{background:var(--violet);animation:blink 1s ease-in-out infinite}
+.sdot-run{background:var(--cyan);animation:blink 1s ease-in-out infinite}
 .sdot-ok{background:var(--green)}
 .sdot-err{background:var(--red)}
 @keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
@@ -68,7 +64,7 @@ html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--text);fon
 .add-btn:hover{background:var(--surface2);border-color:var(--cyan);color:var(--cyan)}
 
 /* ── Trigger node ── */
-.trig-node{width:380px;background:linear-gradient(135deg,#0F1A2E 0%,var(--surface) 100%);border:1.5px solid #00D9FF33;border-radius:10px;overflow:hidden;cursor:pointer;transition:border-color .15s}
+.trig-node{width:380px;background:var(--surface);border:1.5px solid #00D9FF33;border-radius:10px;overflow:hidden;cursor:pointer;transition:border-color .15s}
 .trig-node:hover{border-color:var(--cyan)}
 .trig-node.sel{border-color:var(--cyan);box-shadow:0 0 0 1px #00D9FF22}
 .trig-hdr{display:flex;align-items:center;gap:10px;padding:10px 12px}
@@ -78,10 +74,10 @@ html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--text);fon
 .step-node{width:380px;background:var(--surface);border:1.5px solid var(--border);border-radius:10px;overflow:hidden;cursor:pointer;transition:border-color .15s,box-shadow .15s;position:relative}
 .step-node:hover{border-color:var(--surface3)}
 .step-node.sel{border-color:var(--cyan);box-shadow:0 0 0 1px #00D9FF1A}
-.step-node.s-run{border-color:var(--violet);box-shadow:0 0 14px #8B7FFF33;animation:pulse-ring 1.5s ease-out infinite}
+.step-node.s-run{border-color:var(--cyan);box-shadow:0 0 14px #00D9FF33;animation:pulse-ring 1.5s ease-out infinite}
 .step-node.s-ok{border-color:var(--green)}
 .step-node.s-err{border-color:var(--red)}
-@keyframes pulse-ring{0%{box-shadow:0 0 0 0 #8B7FFF44}70%{box-shadow:0 0 0 10px transparent}100%{box-shadow:0 0 0 0 transparent}}
+@keyframes pulse-ring{0%{box-shadow:0 0 0 0 #00D9FF44}70%{box-shadow:0 0 0 10px transparent}100%{box-shadow:0 0 0 0 transparent}}
 .step-hdr{display:flex;align-items:center;gap:10px;padding:10px 12px}
 .step-ico{width:32px;height:32px;border-radius:7px;display:flex;align-items:center;justify-content:center;font-size:15px;flex-shrink:0}
 .step-info{flex:1;min-width:0}
@@ -95,7 +91,7 @@ html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--text);fon
 .act-btn:hover{background:var(--surface3);color:var(--text)}
 .act-btn.del:hover{background:#EF444420;color:var(--red)}
 .step-summary{padding:5px 12px 9px;font-size:11px;color:var(--muted);border-top:1px solid var(--border);display:flex;gap:8px;flex-wrap:wrap}
-.tag{display:inline-flex;align-items:center;background:var(--surface2);color:var(--dim);padding:2px 7px;border-radius:4px;font-size:10px;font-family:'SF Mono','Fira Code',monospace}
+.tag{display:inline-flex;align-items:center;background:var(--surface2);color:var(--dim);padding:2px 7px;border-radius:4px;font-size:10px;font-family:var(--font-mono)}
 
 /* ── Condition branches ── */
 .cond-wrap{width:100%;display:flex;flex-direction:column;align-items:center}
@@ -117,7 +113,7 @@ html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--text);fon
 .fl{display:block;font-size:10px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;margin-bottom:4px}
 .fi,.fsel,.fta{width:100%;padding:7px 10px;background:var(--surface2);border:1px solid var(--border);border-radius:6px;color:var(--text);font-size:12px;outline:none;transition:border-color .15s;font-family:inherit}
 .fi:focus,.fsel:focus,.fta:focus{border-color:var(--cyan)}
-.fta{resize:vertical;min-height:68px;font-family:'SF Mono','Fira Code',monospace;font-size:11px}
+.fta{resize:vertical;min-height:68px;font-family:var(--font-mono);font-size:11px}
 .fsel{cursor:pointer;appearance:none}
 
 /* ── Bottom panel ── */
@@ -127,19 +123,19 @@ html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--text);fon
 .ptab.on{color:var(--cyan);border-bottom-color:var(--cyan)}
 .ptab:hover:not(.on){color:var(--text)}
 .pbody{flex:1;overflow:auto}
-.dsl-out{margin:0;padding:10px 16px;background:transparent;color:#A8C7FA;font-family:'SF Mono','Fira Code',monospace;font-size:11px;line-height:1.6;white-space:pre;overflow-x:auto}
+.dsl-out{margin:0;padding:10px 16px;background:transparent;color:#A8C7FA;font-family:var(--font-mono);font-size:11px;line-height:1.6;white-space:pre;overflow-x:auto}
 .run-log{padding:6px;display:flex;flex-direction:column;gap:3px}
 .log-e{display:flex;align-items:flex-start;gap:10px;padding:5px 8px;border-radius:4px;font-size:11px}
 .log-e.info{color:var(--dim)}
 .log-e.ok{color:var(--green);background:#10B98108}
-.log-e.run{color:var(--violet);background:#8B7FFF08}
+.log-e.run{color:var(--cyan);background:#00D9FF08}
 .log-e.err{color:var(--red);background:#EF444408}
-.lt{font-family:'SF Mono',monospace;font-size:10px;color:var(--muted);flex-shrink:0;padding-top:1px}
+.lt{font-family:var(--font-mono);font-size:10px;color:var(--muted);flex-shrink:0;padding-top:1px}
 .lm{flex:1}
 .eng-panel{padding:12px 14px}
 .eng-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin-top:8px}
 .eng-card{background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:9px;text-align:center;cursor:pointer;transition:all .15s}
-.eng-card:hover{border-color:var(--violet);background:var(--surface3)}
+.eng-card:hover{border-color:var(--cyan);background:var(--surface3)}
 .eng-card.connected{border-color:#10B98130}
 .eng-logo{font-size:18px;margin-bottom:3px}
 .eng-name{font-size:11px;font-weight:600}
@@ -242,7 +238,7 @@ html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--text);fon
     <button class="btn btn-ghost" onclick="saveCurrent()" id="save-btn">Save</button>
     <button class="btn btn-ghost" onclick="doExport()">Export JSON</button>
     <button class="btn btn-ghost" onclick="doImport()">Import</button>
-    <button class="btn btn-violet" id="sim-btn" onclick="simulate()">&#9654; Simulate</button>
+    <button class="btn btn-run" id="sim-btn" onclick="simulate()">&#9654; Simulate</button>
   </div>
 </header>
 
@@ -258,7 +254,7 @@ html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--text);fon
         <div class="pal-info"><div class="pal-name">Webhook</div><div class="pal-desc">HTTP endpoint</div></div>
       </div>
       <div class="pal-item" onclick="setTrigger('schedule')">
-        <div class="pal-ico" style="background:#8B7FFF14;color:#8B7FFF">&#128336;</div>
+        <div class="pal-ico" style="background:#00D9FF14;color:#00D9FF">&#128336;</div>
         <div class="pal-info"><div class="pal-name">Schedule</div><div class="pal-desc">Cron / interval</div></div>
       </div>
       <div class="pal-item" onclick="setTrigger('event')">
@@ -285,7 +281,7 @@ html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--text);fon
         <div class="pal-info"><div class="pal-name">Condition</div><div class="pal-desc">Branch on expression</div></div>
       </div>
       <div class="pal-item" onclick="quickAdd('ai_analyze')">
-        <div class="pal-ico" style="background:#8B7FFF14;color:#8B7FFF">&#10022;</div>
+        <div class="pal-ico" style="background:#00D9FF14;color:#00D9FF">&#10022;</div>
         <div class="pal-info"><div class="pal-name">AI Analyze</div><div class="pal-desc">LLM reasoning step</div></div>
       </div>
       <div class="pal-item" onclick="quickAdd('engine_call')">
@@ -297,7 +293,7 @@ html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--text);fon
         <div class="pal-info"><div class="pal-name">Transform</div><div class="pal-desc">Map / reshape data</div></div>
       </div>
       <div class="pal-item" onclick="quickAdd('notify')">
-        <div class="pal-ico" style="background:#8B7FFF14;color:#8B7FFF">&#128232;</div>
+        <div class="pal-ico" style="background:#00D9FF14;color:#00D9FF">&#128232;</div>
         <div class="pal-info"><div class="pal-name">Notify</div><div class="pal-desc">Slack / Teams / email</div></div>
       </div>
       <div class="pal-item" onclick="quickAdd('set_variable')">
@@ -342,14 +338,14 @@ html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--text);fon
     <div id="pane-dsl"><pre class="dsl-out" id="dsl-out">Add a trigger to begin.</pre></div>
     <div id="pane-log" style="display:none">
       <div style="padding:10px 16px;border-bottom:1px solid var(--border)">
-        <div class="fl" style="margin-bottom:4px">Trigger payload (JSON) — sent as trigger_event to the live engine</div>
+        <div class="fl" style="margin-bottom:4px">Trigger payload (JSON), sent as trigger_event to the live engine</div>
         <textarea class="fta" id="trigger-payload" style="min-height:52px;width:100%" oninput="S.triggerPayload=this.value">{}</textarea>
       </div>
-      <div class="run-log" id="run-log"><div class="log-e info"><span class="lt">--:--:--</span><span class="lm">No run yet — click Simulate to compile and run this workflow against the live Decision Engine.</span></div></div>
+      <div class="run-log" id="run-log"><div class="log-e info"><span class="lt">--:--:--</span><span class="lm">No run yet, click Simulate to compile and run this workflow against the live Decision Engine.</span></div></div>
     </div>
     <div id="pane-eng" style="display:none">
       <div class="eng-panel">
-        <div style="font-size:11px;color:var(--muted)">Engine adapters — Engine Call steps dispatch through these connectors.</div>
+        <div style="font-size:11px;color:var(--muted)">Engine adapters, Engine Call steps dispatch through these connectors.</div>
         <div class="eng-grid" id="eng-grid"></div>
       </div>
     </div>
@@ -377,16 +373,16 @@ const TYPES = {
   http:        {label:'HTTP Request',  ico:'&#127758;', color:'#00D9FF', bg:'#00D9FF14'},
   gate:        {label:'Gate Check',    ico:'&#128737;', color:'#EF4444', bg:'#EF444414'},
   condition:   {label:'Condition',     ico:'&#8918;',   color:'#F59E0B', bg:'#F59E0B14'},
-  ai_analyze:  {label:'AI Analyze',    ico:'&#10022;',  color:'#8B7FFF', bg:'#8B7FFF14'},
+  ai_analyze:  {label:'AI Analyze',    ico:'&#10022;',  color:'#00D9FF', bg:'#00D9FF14'},
   engine_call: {label:'Engine Call',   ico:'&#9881;',   color:'#00D9FF', bg:'#00D9FF0D'},
   transform:   {label:'Transform',     ico:'&#8635;',   color:'#10B981', bg:'#10B98114'},
-  notify:      {label:'Notify',        ico:'&#128232;', color:'#8B7FFF', bg:'#8B7FFF14'},
+  notify:      {label:'Notify',        ico:'&#128232;', color:'#00D9FF', bg:'#00D9FF14'},
   set_variable:{label:'Set Variable',  ico:'$',         color:'#94A3B8', bg:'#64748B14'},
   delay:       {label:'Delay',         ico:'&#9202;',   color:'#94A3B8', bg:'#64748B14'},
 };
 const TRIGS = {
   webhook:  {label:'Webhook Trigger',  ico:'&#9889;',   color:'#00D9FF'},
-  schedule: {label:'Schedule',         ico:'&#128336;', color:'#8B7FFF'},
+  schedule: {label:'Schedule',         ico:'&#128336;', color:'#00D9FF'},
   event:    {label:'Platform Event',   ico:'&#128276;', color:'#F59E0B'},
   manual:   {label:'Manual Trigger',   ico:'&#9654;',   color:'#10B981'},
 };
@@ -793,7 +789,7 @@ function fabricTrigger(t) {
 function compileActionNode(id, depends_on, s, gate, warnings) {
   const c = s.config || {};
   const base = { id, type: 'action', depends_on, ...(gate ? { requires_gate: gate } : {}) };
-  if (!gate) warnings.push(`action '${s.name}': no Gate Check upstream — Fabric requires policy authorization before every action, this will fail to compile`);
+  if (!gate) warnings.push(`action '${s.name}': no Gate Check upstream, Fabric requires policy authorization before every action, this will fail to compile`);
   if (s.type === 'http') {
     return { ...base, connector: { mode: 'adapter', target: 'http', operation: c.method || 'GET', params: { url: c.url || '', headers: safeJSON(c.headers, {}), body: c.body || '' } } };
   }
@@ -821,7 +817,7 @@ function compileSteps(steps, prevId, activeGate, nodes, warnings) {
     if (s.type === 'gate') {
       let on_deny = s.config.fail_action === 'escalate' ? 'escalate' : 'halt';
       if (s.config.fail_action === 'allow') {
-        warnings.push(`gate '${s.name}': Fabric does not support fail-open gates — 'allow' was substituted with 'escalate'`);
+        warnings.push(`gate '${s.name}': Fabric does not support fail-open gates, 'allow' was substituted with 'escalate'`);
         on_deny = 'escalate';
       }
       nodes.push({ id, type: 'gate', depends_on, policy_ref: s.config.policy_ref || 'governance.security.default', on_deny });
@@ -889,7 +885,7 @@ function updateDSL() {
   if (!wf.trigger && !wf.steps.length) { el.textContent='Add a trigger to begin.'; return; }
   const { document: doc, warnings } = compileToFabric(wf);
   const warnLines = warnings.length ? warnings.map(w=>'# ⚠ '+w).join('\n')+'\n\n' : '';
-  el.textContent = warnLines + '# Compiled Fabric DSL — this exact document is what POSTs to /workflows/compile and /runs\n' + JSON.stringify(doc, null, 2);
+  el.textContent = warnLines + '# Compiled Fabric DSL, this exact document is what POSTs to /workflows/compile and /runs\n' + JSON.stringify(doc, null, 2);
 }
 
 // ── Tabs ───────────────────────────────────────────────────────────────────
@@ -1023,7 +1019,7 @@ async function simulate() {
   walkForResult(S.wf.steps, run.nodes || {});
   appendLog(run.halted ? '&#10007; Workflow halted (gate denied)' : '&#10003; Workflow completed', run.halted ? 'err' : 'ok');
   const nodeCount = Object.keys(run.nodes || {}).length;
-  logRunHistory(run.halted, run.halted ? `Halted — gate denied (${nodeCount} node(s) reached)` : `Completed — ${nodeCount} node(s) executed`);
+  logRunHistory(run.halted, run.halted ? `Halted, gate denied (${nodeCount} node(s) reached)` : `Completed, ${nodeCount} node(s) executed`);
   finishRun(!run.halted);
 }
 
@@ -1159,7 +1155,7 @@ function loadExample(){
       {id:id3,type:'condition',name:'Severity Check',config:{field:'triage.decision',operator:'equals',value:'critical',true_label:'Critical',false_label:'Medium / Low'},branches:{
         true:[
           {id:id4,type:'engine_call',name:'Isolate via Torq',config:{engine:'torq',workflow_id:'isolate-endpoint-v2',inputs:'{"device_id":"{{trigger.payload.device_id}}"}'},_s:null},
-          {id:id5,type:'notify',name:'Alert SOC (PagerDuty)',config:{channel:'pagerduty',message:'CRITICAL: {{trigger.payload.title}} — endpoint isolated.\nTriage: {{steps.triage.summary}}',webhook_url:''},_s:null}
+          {id:id5,type:'notify',name:'Alert SOC (PagerDuty)',config:{channel:'pagerduty',message:'CRITICAL: {{trigger.payload.title}}, endpoint isolated.\nTriage: {{steps.triage.summary}}',webhook_url:''},_s:null}
         ],
         false:[
           {id:id6,type:'notify',name:'Notify Slack',config:{channel:'slack',message:'Security alert: {{trigger.payload.title}}\nSeverity: {{steps.triage.severity}}',webhook_url:''},_s:null}

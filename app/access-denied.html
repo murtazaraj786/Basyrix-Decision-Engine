@@ -3,18 +3,14 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Basyrix — Access denied</title>
+<title>Basyrix | Access denied</title>
 <link rel="icon" href="favicon.ico" sizes="48x48">
 <link rel="icon" type="image/svg+xml" href="favicon.svg">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
-:root{
-  --bg:#0A0C10;--surface:#0F1117;--surface2:#161B26;--surface3:#1E2433;
-  --border:#1E2D40;--cyan:#00D9FF;--violet:#8B7FFF;--green:#10B981;
-  --amber:#F59E0B;--red:#EF4444;--text:#E2E8F0;--muted:#64748B;--dim:#94A3B8
-}
-html,body{height:100%;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:13px}
+/* basyrix-tokens:start (design/tokens.css, do not edit here) */:root{--bg:#0A0C10;--surface:#0F1117;--surface2:#161B26;--surface3:#1E2433;--border:#1E2D40;--cyan:#00D9FF;--green:#10B981;--amber:#F59E0B;--red:#EF4444;--text:#E2E8F0;--muted:#8391A7;--dim:#94A3B8;--font-sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;--font-mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;--radius:8px}/* basyrix-tokens:end */
+html,body{height:100%;background:var(--bg);color:var(--text);font-family:var(--font-sans);font-size:13px}
 body{display:flex;align-items:center;justify-content:center;padding:24px}
 .card{width:100%;max-width:420px;background:var(--surface2);border:1px solid var(--border);border-radius:12px;padding:28px;text-align:center}
 .logo{display:inline-flex;align-items:center;gap:8px;font-weight:700;font-size:15px;color:var(--cyan);letter-spacing:-.02em;margin-bottom:20px}
@@ -65,7 +61,7 @@ document.getElementById("code").textContent = code;
 document.getElementById("code").style.color = copy.accent;
 document.getElementById("heading").textContent = copy.heading;
 document.getElementById("message").textContent = copy.message;
-document.title = "Basyrix — " + copy.heading;
+document.title = "Basyrix | " + copy.heading;
 
 if (surface) {
   var el = document.getElementById("detail");

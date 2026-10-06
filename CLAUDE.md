@@ -1,0 +1,87 @@
+# CLAUDE.md: Basyrix-Decision-Engine
+
+Standing instructions for Claude (and any engineer) working in this repo. Product context, auth phases and launch status live in `memory.md`; read it first. This file holds the rules every change must follow.
+
+## Design system and UI rules
+
+These rules apply to **every Basyrix surface**. Nothing ships that breaks them, and `node scripts/check-design-rules.mjs` (CI job "Design rules") enforces the mechanical parts.
+
+| Surface | Source | Served at |
+| --- | --- | --- |
+| Basyrix Shield marketing home | `marketing/app/page.tsx`, `spyshield-home.tsx`, `spyshield-section.tsx` | basyrix.com |
+| Enterprise security marketing | `marketing/app/enterprise/` | basyrix.com/enterprise |
+| Basyrix Shield scanner, privacy, delete-account | `app/spyshield*.html` | spyshield.basyrix.com |
+| God's Eye (Shield for Business) | `app/spyshield-godseye.html` | spyshield.basyrix.com/godseye |
+| SecOps monitor | `app/monitor.html` (+ `secops/soc-monitor/frontend` React build) | secops.basyrix.com |
+| Decision Engine | `app/fabric.html` | deceng.basyrix.com |
+| Hyper-Automation | `app/automation.html` | auto.basyrix.com |
+| Council and Council chat | `app/council.html` | council.basyrix.com |
+| Profile settings (all apps) | `settingsPageResponse()` in `frontends/shared/frontend.js` | `/settings` on every app |
+| Mail, mail admin, secure message | `app/mail.html`, `app/mail-admin.html`, `app/secure.html` | mail.basyrix.com |
+| Login, access denied | `app/login.html`, `app/access-denied.html` | every app |
+| SOC Response Atlas | `soc-response-atlas/` (wrapped by `frontends/atlas`) | atlas.basyrix.com |
+| Root holding page | `home/index.html` | |
+
+### Shared tokens
+
+`design/tokens.css` is the single source of truth for colour, type and radius:
+
+- Background `#0A0C10`, surfaces `#0F1117` / `#161B26` / `#1E2433`, border `#1E2D40`.
+- One accent: cyan `#00D9FF`. Status: green `#10B981`, amber `#F59E0B`, red `#EF4444`.
+- Text `#E2E8F0`, secondary `#94A3B8`, muted `#8391A7`. Muted is the darkest text colour allowed, and it clears 4.5:1 on every surface.
+- Type: the system sans stack (`--font-sans`) and system mono stack (`--font-mono`). No web fonts. The marketing site alone keeps its condensed display face for headlines.
+- Radius 8px for cards and panels, 6px for inputs and buttons.
+
+The `app/` CSP allows inline styles only, so each page inlines the block verbatim between the `basyrix-tokens:start` / `basyrix-tokens:end` markers. To change a token, edit `design/tokens.css`, paste the new line into every marked block, then run the check. Page-specific aliases (for example `--panel` in fabric and God's Eye) go in a second `:root` after the marker and must point at shared tokens. The marketing site (`marketing/app/globals.css` `:root`), Atlas (`soc-response-atlas/tailwind.config.mjs`) and the soc-monitor React build (`secops/soc-monitor/frontend/src/styles.css`) mirror the same values.
+
+### 20 things that make an app look vibecoded: never ship these
+
+1. **Purple-to-blue gradients.** No purple accent and no violet. The accent is cyan. The only purple is the Atlas "purple" coverage-status dot, which is data.
+2. **Gradient hero text.** Headline emphasis is solid `--cyan`. No `background-clip: text`.
+3. **Emojis in headings.** Headings are words. Status glyphs (✓ ✕ ⚠) belong in data cells, not titles.
+4. **Inter everywhere.** Use the token font stacks. Inter is not in any stack.
+5. **Coloured-border cards.** No thick left-border accent stripes on cards. Show state with a status pill or the border colour of the whole card, and only when state is real (selected, failed, gated).
+6. **Glassmorphism cards.** No `backdrop-filter`. Overlays, sticky headers and HUD panels use opaque token surfaces.
+7. **Low-contrast dark mode.** Body text at least 4.5:1, large text and UI at least 3:1. Never go darker than `--muted` on a dark surface.
+8. **Three icon boxes in a row.** Feature grids carry a number or real content, not a decorative icon tile over each title.
+9. **Badge above the headline.** No "NEW" pill or eyebrow chip stacked over the H1. An announcement is a plain text link.
+10. **Lucide icons everywhere.** Icons only where they aid scanning. The Decision Engine canvas is the one place Lucide is used, pinned and CSP-scoped. Don't spread it.
+11. **Untouched shadcn UI.** No stock component kit. Build from the tokens.
+12. **Fade-in on scroll.** Content is visible on first paint. `[data-reveal]` is a no-op and the reveal observer is gone. Don't bring it back.
+13. **Cursor-following beams, glows or tilt.** No `pointermove`-driven 3D tilt or spotlight. Pointer handlers are for functionality only, like the map coordinate readout.
+14. **Buttons that fade on hover.** Hover changes border or background colour, never opacity.
+15. **Inconsistent spacing.** Use a 4px base scale (4, 8, 12, 16, 24, 32, 48...). Equal elements get equal gaps.
+16. **Em dashes everywhere.** No em dashes in user-facing copy, titles or meta. Use a comma, colon, full stop or parentheses. Page titles are `Basyrix | Page`. Empty table cells show `-`. Code comments are exempt.
+17. **Generic buzzword copy.** Say what the product does ("groups duplicate alerts into one situation"), not "AI-native", "seamless", "next-gen" or "unlock".
+18. **Serif italic accents.** No serif fonts and no italic serif emphasis words.
+19. **Space Grotesk plus Instrument Serif.** Neither font is used.
+20. **Grain over a gradient.** No noise or grain overlays, and no decorative gradient washes or animated aurora blobs. A 1px hairline that fades out is the only gradient allowed.
+
+### 20 UX laws: apply them to every screen
+
+1. **Hick's law.** Fewer choices mean faster decisions. One primary action per view, and secondary actions grouped.
+2. **Fitts's law.** Make key actions large and close to where the eye already is. Minimum 32px target on desktop, 44px on touch.
+3. **Jakob's law.** Users expect familiar patterns. Same header, nav, settings wheel, login and toast behaviour on every Basyrix app.
+4. **Miller's law.** People hold about 7±2 items. Chunk long lists into groups and paginate or tab beyond that.
+5. **Aesthetic-usability effect.** Polish earns trust. Consistent tokens and alignment are part of security UX.
+6. **Pareto principle.** Put the 20% of features that do 80% of the work (triage, decide, approve) first.
+7. **Occam's razor.** Prefer the simplest design that works. Remove anything that doesn't help a decision.
+8. **Parkinson's law.** Work expands to fill time. Give flows clear limits, defaults and timeouts.
+9. **Postel's law.** Accept loose input (pasted messages, any URL form, either case) and send precise, validated output.
+10. **Peak-end rule.** Make the verdict and the final confirmation the clearest moments: the scan result, run complete, message sent.
+11. **Von Restorff effect.** One thing stands out per view. Only the primary CTA or the critical item gets the accent or red.
+12. **Zeigarnik effect.** Show progress on unfinished work: scan progress, setup steps, pending approvals.
+13. **Tesler's law.** Complexity can't go to zero. The system absorbs it (policy gates, enrichment), not the analyst.
+14. **Doherty threshold.** Respond within 400ms. Show immediate feedback (pressed state, skeleton, spinner) for anything slower.
+15. **Goal-gradient effect.** People speed up near a goal. Show steps remaining and how close they are.
+16. **Law of proximity.** Related controls sit together. Separate groups with space, not boxes.
+17. **Law of similarity.** Same function, same look. One button style per role across all apps.
+18. **Law of closure.** Clear, complete shapes. Panels have consistent borders and radius.
+19. **Law of common region.** Group related items in one container (a panel or card) with a heading.
+20. **Law of uniform connectedness.** Connect related steps visually, like the Trigger → Reason → Gate → Action → Audit lanes.
+
+### Before you merge UI work
+
+- `node scripts/check-design-rules.mjs` passes.
+- `app`: `npm test` (Playwright). `marketing`: `npm run lint && npm test`. `soc-response-atlas`: `npm run build`. `secops/soc-monitor/frontend`: `npm run build`.
+- Check the changed pages at 1440px and 390px. Nothing should be invisible on first paint, and nothing should scroll horizontally on mobile.

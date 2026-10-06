@@ -28,6 +28,10 @@ Detailed MVP scope, launch gates, and TODO:
 - `prompts/claude-code-mvp1.md`
 - `prompts/codex-mvp1.md`
 
+## Design system (all surfaces)
+
+Every Basyrix surface (basyrix.com Shield home, /enterprise, Shield scanner, God's Eye, SecOps, Decision Engine, Hyper-Automation, Council/chat, settings, mail, Atlas) follows the rules in `CLAUDE.md` -> "Design system and UI rules": the 20 vibecoded anti-patterns to avoid and the 20 UX laws. `design/tokens.css` is the one palette and type stack, inlined into each `app/` page between `basyrix-tokens` markers (the CSP blocks external stylesheets). CI job "Design rules" runs `node scripts/check-design-rules.mjs`.
+
 ## Auth and authorization status
 
 Phase 1 of the custom auth hardening is complete on `main`: anonymous callers now resolve to `kind: "guest"` with `roles: ["guest"]` instead of the old fail-open admin/dev identity, `AUTH_REQUIRED` has been retired, `services/shared/auth/permissions.ts` is the single role/surface matrix, signup supports only `customer`, `demo`, `atlas`, and `soc` self-service roles, and the first-user bootstrap remains the only normal-signup path to `admin`.

@@ -3,24 +3,18 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Basyrix — Decision Engine</title>
-<meta name="description" content="Basyrix Decision Engine — five independent engines (GovernanceOps, AI Ops, SecOps, DataOps, FinOps), each with its own DSL compiler, policy gate, and audit trail.">
+<title>Basyrix | Decision Engine</title>
+<meta name="description" content="Basyrix Decision Engine, five independent engines (GovernanceOps, AI Ops, SecOps, DataOps, FinOps), each with its own DSL compiler, policy gate, and audit trail.">
 <meta name="theme-color" content="#0A0C10">
 <link rel="icon" href="favicon.ico" sizes="48x48">
 <link rel="icon" type="image/svg+xml" href="favicon.svg">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <script src="https://unpkg.com/lucide@1.24.0/dist/umd/lucide.js"></script>
 <style>
-  :root{
-    --bg:#0A0C10; --panel:#14171D; --panel-2:#0D0F13; --border:#232830;
-    --text:#E8EAED; --muted:#8890A0; --dim:#565D6B;
-    --cyan:#00D9FF; --violet:#8B7FFF; --amber:#FFB020; --green:#34D399; --slate:#6B7280; --red:#FF5C5C;
-  }
+  /* basyrix-tokens:start (design/tokens.css, do not edit here) */:root{--bg:#0A0C10;--surface:#0F1117;--surface2:#161B26;--surface3:#1E2433;--border:#1E2D40;--cyan:#00D9FF;--green:#10B981;--amber:#F59E0B;--red:#EF4444;--text:#E2E8F0;--muted:#8391A7;--dim:#94A3B8;--font-sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;--font-mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;--radius:8px}/* basyrix-tokens:end */:root{--panel:var(--surface2);--panel-2:var(--surface);--slate:#6B7280}
   *{box-sizing:border-box;margin:0;padding:0;}
-  html,body{background:var(--bg);color:var(--text);font-family:'Inter',sans-serif;height:100%;}
-  .mono{font-family:'IBM Plex Mono',monospace;}
+  html,body{background:var(--bg);color:var(--text);font-family:var(--font-sans);height:100%;}
+  .mono{font-family:var(--font-mono);}
   button,select{cursor:pointer;font-family:inherit;}
   #app{min-height:100vh;display:flex;flex-direction:column;}
 
@@ -85,7 +79,7 @@
   .icon-btn:hover{background:#232830;color:var(--text);}
   .icon-btn svg{width:11px;height:11px;}
   .field-input{width:100%;background:var(--panel-2);border:1px solid var(--border);border-radius:6px;padding:6px 8px;font-size:12px;color:var(--text);font-family:inherit;}
-  .field-input.mono{font-family:'IBM Plex Mono',monospace;}
+  .field-input.mono{font-family:var(--font-mono);}
   textarea.field-input{resize:vertical;line-height:1.5;}
   .field-row{display:flex;gap:6px;align-items:center;margin-bottom:6px;}
   .field-row .field-input{flex:1;}
@@ -170,7 +164,7 @@
 <script>
 const LANES = [
   { key: "trigger", label: "Trigger", accent: "#00D9FF", icon: "zap" },
-  { key: "reason", label: "Reason", accent: "#8B7FFF", icon: "brain" },
+  { key: "reason", label: "Reason", accent: "#00D9FF", icon: "brain" },
   { key: "gate", label: "Gate", accent: "#FFB020", icon: "shield-check" },
   { key: "action", label: "Action", accent: "#34D399", icon: "play-circle" },
   { key: "audit", label: "Audit", accent: "#6B7280", icon: "scroll-text" },
@@ -272,7 +266,7 @@ const POLICIES = {
   },
   "governance.policy_change_approval": {
     version: "1.0",
-    description: "Gates changes to policies themselves — policy edits are not exempt from the fabric they govern. The meta-gate, running on GovOps's own independent engine.",
+    description: "Gates changes to policies themselves, policy edits are not exempt from the fabric they govern. The meta-gate, running on GovOps's own independent engine.",
     severity: "critical",
     conditions: ["change_review.decision equals approved", "change_review.approver_role in [Head of GovernanceOps, CISO]"],
     escalation: "governance-oncall · 60 min SLA",
@@ -286,12 +280,12 @@ const POLICIES = {
 
 const CONTROLS = [
   { id: "dora.ict.art9", framework: "DORA", title: "ICT-related incident detection and response", policy: "governance.identity.auto_isolate_v2", windowHours: 24, lastEvidenceHoursAgo: 2 },
-  { id: "fca.sysc.13.7", framework: "FCA_SYSC", title: "Operational risk — system security", policy: "governance.identity.auto_isolate_v2", windowHours: 24, lastEvidenceHoursAgo: 5 },
+  { id: "fca.sysc.13.7", framework: "FCA_SYSC", title: "Operational risk, system security", policy: "governance.identity.auto_isolate_v2", windowHours: 24, lastEvidenceHoursAgo: 5 },
   { id: "gdpr.art44", framework: "GDPR", title: "General principle for data transfers", policy: "governance.data.residency_enforce_v1", windowHours: 24, lastEvidenceHoursAgo: 8 },
   { id: "pra.outsourcing.3.4", framework: "PRA_OUTSOURCING", title: "Data location and sub-outsourcing oversight", policy: "governance.data.residency_enforce_v1", windowHours: 24, lastEvidenceHoursAgo: 3 },
 ];
 
-const FRAMEWORK_COLOR = { DORA: "#00D9FF", FCA_SYSC: "#8B7FFF", GDPR: "#34D399", PRA_OUTSOURCING: "#FFB020" };
+const FRAMEWORK_COLOR = { DORA: "#00D9FF", FCA_SYSC: "#00D9FF", GDPR: "#34D399", PRA_OUTSOURCING: "#FFB020" };
 
 // ---- state ----
 let state = {
@@ -384,7 +378,7 @@ function render() {
       </div>
       <div class="header-right">
         <div class="origin-pill"><span class="k mono">origin</span><span class="v mono">${ENGINE_LABEL[wf.engine_origin]}</span></div>
-        <div class="origin-pill" title="Independent Cloudflare Worker — own DSL compiler, own gate, own D1 audit trail"><span class="k mono">engine</span><span class="v mono">${ENGINE_BACKEND[wf.engine_origin]}</span></div>
+        <div class="origin-pill" title="Independent Cloudflare Worker, own DSL compiler, own gate, own D1 audit trail"><span class="k mono">engine</span><span class="v mono">${ENGINE_BACKEND[wf.engine_origin]}</span></div>
         <a class="nav-link" href="https://auto.basyrix.com/">${icon("workflow")}Hyper-Automation</a>
         <a class="nav-link" href="https://council.basyrix.com/">${icon("users")}Council</a>
         <a class="nav-link" href="https://secops.basyrix.com/">${icon("shield")}SecOps</a>
@@ -438,10 +432,10 @@ function renderCanvas(wf) {
   }).join("");
 
   const bannerText = state.wfId === "wf-002"
-    ? "This run originates in DataOps and dispatches into a SecOps connector — each engine runs its own independent compiler, gate, and D1 audit trail (no shared runtime), so the same invariant is enforced separately in both, not via one shared engine in the middle."
+    ? "This run originates in DataOps and dispatches into a SecOps connector, each engine runs its own independent compiler, gate, and D1 audit trail (no shared runtime), so the same invariant is enforced separately in both, not via one shared engine in the middle."
     : state.wfId === "wf-003"
-    ? "This is the meta-gate: governance.policy_change_approval governs edits to policies themselves, running on GovOps's own independent engine — policy changes are not exempt from the fabric they govern."
-    : `Every path from a Reason lane into an Action lane must cross a Gate — enforced at parse time by ${ENGINE_BACKEND[wf.engine_origin]}'s own compiler, not left to the author.`;
+    ? "This is the meta-gate: governance.policy_change_approval governs edits to policies themselves, running on GovOps's own independent engine, policy changes are not exempt from the fabric they govern."
+    : `Every path from a Reason lane into an Action lane must cross a Gate, enforced at parse time by ${ENGINE_BACKEND[wf.engine_origin]}'s own compiler, not left to the author.`;
 
   const canvasHtml = `<div class="lanes">
       <div class="lanes-row">${lanesHtml}</div>
@@ -543,7 +537,7 @@ function renderPolicy() {
     </div>`;
   }).join("");
   return `<div class="view">
-    <div class="inspector-label">Policy library — fail-closed on unresolved conditions, evaluated by each policy's own engine (see "engine" pill above)</div>
+    <div class="inspector-label">Policy library, fail-closed on unresolved conditions, evaluated by each policy's own engine (see "engine" pill above)</div>
     ${cards}
   </div>`;
 }
@@ -574,11 +568,11 @@ function renderCompliance() {
   }).join("");
 
   const anyDrift = Object.values(state.staleness).some(h => h > 24);
-  const driftBanner = anyDrift ? `<div class="drift-banner">${icon("alert-triangle")}<span>Drift detected — paged to the control's <span class="mono">on_drift.channel</span>. No violation occurred; the control simply stopped producing evidence, which is treated as unproven, not passing.</span></div>` : "";
+  const driftBanner = anyDrift ? `<div class="drift-banner">${icon("alert-triangle")}<span>Drift detected, paged to the control's <span class="mono">on_drift.channel</span>. No violation occurred; the control simply stopped producing evidence, which is treated as unproven, not passing.</span></div>` : "";
 
   return `<div class="view">
     <div class="comp-head">
-      <div class="inspector-label" style="margin-bottom:0">Compliance posture — derived from each engine's own audit trail, not hand-set. GovOps has no controls mapped yet.</div>
+      <div class="inspector-label" style="margin-bottom:0">Compliance posture, derived from each engine's own audit trail, not hand-set. GovOps has no controls mapped yet.</div>
       <span class="mono" style="font-size:10.5px;color:var(--dim)">click a control to simulate evidence going stale</span>
     </div>
     ${rows}
@@ -628,7 +622,7 @@ function renderBaselines() {
   }
   if (status === "error") {
     return `<div class="view">
-      <div class="inspector-label">Security baselines — served by secops-api</div>
+      <div class="inspector-label">Security baselines, served by secops-api</div>
       <div class="banner">${icon("alert-triangle", `style="color:var(--red)"`)}<span>Couldn't reach the baselines engine (${escapeHtml(error)}). This view is the one part of the canvas backed by a real service; the rest of the page is in-memory and unaffected.</span></div>
     </div>`;
   }
@@ -667,14 +661,14 @@ function renderBaselines() {
   const commit = String(summary.source.commit || "unknown").slice(0, 12);
   return `<div class="view">
     <div class="comp-head">
-      <div class="inspector-label" style="margin-bottom:0">Security baselines — ${summary.total} Microsoft baseline files from ${escapeHtml(summary.source.repo)}, ${summary.mapped} of them gated by ${summary.policies} Basyrix posture policies</div>
+      <div class="inspector-label" style="margin-bottom:0">Security baselines, ${summary.total} Microsoft baseline files from ${escapeHtml(summary.source.repo)}, ${summary.mapped} of them gated by ${summary.policies} Basyrix posture policies</div>
       <span class="mono" style="font-size:10.5px;color:var(--dim)">snapshot @ ${escapeHtml(commit)}</span>
     </div>
     ${products}
-    <div class="inspector-label" style="margin-top:14px">Posture — proven against this workspace's audit trail</div>
+    <div class="inspector-label" style="margin-top:14px">Posture, proven against this workspace's audit trail</div>
     ${rows}
     <div class="banner" style="margin-top:12px">
-      <span>A posture policy nobody has evaluated reads <span class="mono" style="color:#C5CAD3">unproven</span>, never compliant — the same stance the Compliance tab takes on a control with no fresh evidence. ${summary.unmapped} catalog item(s) have no posture policy yet and are reported as unmapped rather than counted as covered.</span>
+      <span>A posture policy nobody has evaluated reads <span class="mono" style="color:#C5CAD3">unproven</span>, never compliant, the same stance the Compliance tab takes on a control with no fresh evidence. ${summary.unmapped} catalog item(s) have no posture policy yet and are reported as unmapped rather than counted as covered.</span>
     </div>
   </div>`;
 }

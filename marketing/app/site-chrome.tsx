@@ -5,47 +5,10 @@ import { useEffect } from "react";
 // Shared by the Basyrix Shield home page and the enterprise page.
 export function MotionController() {
   useEffect(() => {
-    const revealItems = Array.from(
-      document.querySelectorAll<HTMLElement>("[data-reveal]"),
-    );
-    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    // No scroll fade-ins and no cursor-following tilt/glow (CLAUDE.md design
+    // rules 12 and 13); only the scroll-progress bar and the cinematic scene
+    // index are driven from here.
     document.documentElement.classList.add("motion-ready");
-
-    if (reducedMotion.matches) {
-      revealItems.forEach((item) => item.classList.add("is-visible"));
-      return () => document.documentElement.classList.remove("motion-ready");
-    }
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => {
-          if (entry.isIntersecting) {
-            entry.target.classList.add("is-visible");
-            observer.unobserve(entry.target);
-          }
-        });
-      },
-      { threshold: 0.12, rootMargin: "0px 0px -8% 0px" },
-    );
-    revealItems.forEach((item) => observer.observe(item));
-
-    const product = document.querySelector<HTMLElement>(".hero-product");
-    const onPointerMove = (event: PointerEvent) => {
-      if (!product) return;
-      const bounds = product.getBoundingClientRect();
-      const x = (event.clientX - bounds.left) / bounds.width - 0.5;
-      const y = (event.clientY - bounds.top) / bounds.height - 0.5;
-      product.style.setProperty("--panel-rotate-x", `${y * -3.5}deg`);
-      product.style.setProperty("--panel-rotate-y", `${x * 4.5}deg`);
-      product.style.setProperty("--glow-x", `${(x + 0.5) * 100}%`);
-      product.style.setProperty("--glow-y", `${(y + 0.5) * 100}%`);
-    };
-    const onPointerLeave = () => {
-      product?.style.setProperty("--panel-rotate-x", "0deg");
-      product?.style.setProperty("--panel-rotate-y", "0deg");
-      product?.style.setProperty("--glow-x", "78%");
-      product?.style.setProperty("--glow-y", "28%");
-    };
 
     const cinematic = document.querySelector<HTMLElement>(".cinematic-sequence");
     let scrollFrame = 0;
@@ -76,15 +39,10 @@ export function MotionController() {
       });
     };
 
-    product?.addEventListener("pointermove", onPointerMove);
-    product?.addEventListener("pointerleave", onPointerLeave);
     window.addEventListener("scroll", updateScroll, { passive: true });
     updateScroll();
 
     return () => {
-      observer.disconnect();
-      product?.removeEventListener("pointermove", onPointerMove);
-      product?.removeEventListener("pointerleave", onPointerLeave);
       window.removeEventListener("scroll", updateScroll);
       cancelAnimationFrame(scrollFrame);
       document.documentElement.classList.remove("motion-ready");

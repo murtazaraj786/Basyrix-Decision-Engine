@@ -5,16 +5,15 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex, nofollow">
-<title>Basyrix — Secure message</title>
+<title>Basyrix | Secure message</title>
 <link rel="icon" href="favicon.ico" sizes="48x48">
 <link rel="icon" type="image/svg+xml" href="favicon.svg">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
-:root{--bg:#0A0C10;--surface:#0F1117;--surface2:#161B26;--border:#1E2D40;--cyan:#00D9FF;
-      --green:#10B981;--amber:#F59E0B;--red:#EF4444;--text:#E2E8F0;--muted:#64748B;--dim:#94A3B8}
+/* basyrix-tokens:start (design/tokens.css, do not edit here) */:root{--bg:#0A0C10;--surface:#0F1117;--surface2:#161B26;--surface3:#1E2433;--border:#1E2D40;--cyan:#00D9FF;--green:#10B981;--amber:#F59E0B;--red:#EF4444;--text:#E2E8F0;--muted:#8391A7;--dim:#94A3B8;--font-sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;--font-mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;--radius:8px}/* basyrix-tokens:end */
 html,body{min-height:100%;background:var(--bg);color:var(--text);
-          font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:13px}
+          font-family:var(--font-sans);font-size:13px}
 body{display:flex;flex-direction:column;align-items:center;padding:28px 16px 48px}
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .logo{display:flex;align-items:center;gap:8px;font-weight:700;font-size:14px;color:var(--cyan);letter-spacing:-.02em;margin-bottom:22px}
@@ -120,7 +119,7 @@ function fail(message, detail) {
 
 async function load() {
   if (!token) {
-    fail("Link incomplete", "This link is missing its token. Open the full link exactly as it was sent to you — some mail clients truncate long URLs.");
+    fail("Link incomplete", "This link is missing its token. Open the full link exactly as it was sent to you, some mail clients truncate long URLs.");
     return;
   }
   var res, body;
@@ -163,7 +162,7 @@ function renderPrompt() {
     note.appendChild(el("span", null,
       "This message is wrapped to the private key registered for your address (" +
       (slot.key_fingerprint || "registered key") +
-      "). Open it in the mail client that holds that key — it cannot be unwrapped here."));
+      "). Open it in the mail client that holds that key, it cannot be unwrapped here."));
     body.appendChild(note);
     return;
   }
@@ -204,7 +203,7 @@ function renderPrompt() {
       // A GCM tag failure is indistinguishable from any other decrypt error, and it
       // is overwhelmingly the wrong passcode — so say that rather than surfacing a
       // WebCrypto exception the recipient can do nothing with.
-      setStatus("bad", "That passcode did not open the message. Check it with the sender — it is case-insensitive but the dash matters.");
+      setStatus("bad", "That passcode did not open the message. Check it with the sender, it is case-insensitive but the dash matters.");
       open.disabled = false;
     }
   }
@@ -286,7 +285,7 @@ function renderMessage(payload) {
   var warn = el("div", "note warn");
   warn.appendChild(el("span", null, "⚠"));
   warn.appendChild(el("span", null,
-    "This message is not saved anywhere in your browser. Closing this tab discards it — save anything you need now."));
+    "This message is not saved anywhere in your browser. Closing this tab discards it, save anything you need now."));
   body.appendChild(warn);
 }
 

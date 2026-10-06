@@ -717,7 +717,7 @@ export default function App() {
           <img className="brand-mark" src="/basyrix-logo.png" alt="Basyrix" width="36" height="36" />
           <div>
             <h1>Basyrix / SecOps</h1>
-            <p>SecOps layer — Basyrix Decision Engine</p>
+            <p>SecOps layer of the Basyrix Decision Engine</p>
           </div>
         </div>
 

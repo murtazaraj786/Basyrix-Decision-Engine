@@ -3,18 +3,14 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Basyrix — Mail</title>
+<title>Basyrix | Mail</title>
 <link rel="icon" href="favicon.ico" sizes="48x48">
 <link rel="icon" type="image/svg+xml" href="favicon.svg">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
-:root{
-  --bg:#0A0C10;--surface:#0F1117;--surface2:#161B26;--surface3:#1E2433;
-  --border:#1E2D40;--cyan:#00D9FF;--green:#10B981;--amber:#F59E0B;
-  --red:#EF4444;--violet:#A78BFA;--text:#E2E8F0;--muted:#64748B;--dim:#94A3B8
-}
-html,body{height:100%;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:13px}
+/* basyrix-tokens:start (design/tokens.css, do not edit here) */:root{--bg:#0A0C10;--surface:#0F1117;--surface2:#161B26;--surface3:#1E2433;--border:#1E2D40;--cyan:#00D9FF;--green:#10B981;--amber:#F59E0B;--red:#EF4444;--text:#E2E8F0;--muted:#8391A7;--dim:#94A3B8;--font-sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;--font-mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;--radius:8px}/* basyrix-tokens:end */
+html,body{height:100%;background:var(--bg);color:var(--text);font-family:var(--font-sans);font-size:13px}
 body{display:flex;flex-direction:column;overflow:hidden}
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 input,textarea,select{font:inherit;color:inherit}
@@ -91,10 +87,10 @@ input,textarea,select{font:inherit;color:inherit}
 .attachment:hover{border-color:var(--cyan);color:var(--cyan)}
 .attachment .size{color:var(--muted)}
 .body-frame{flex:1;min-height:0;border:0;width:100%;background:#fff}
-.body-text{flex:1;min-height:0;overflow:auto;padding:22px;white-space:pre-wrap;word-break:break-word;font:12.5px/1.65 ui-monospace,SFMono-Regular,Menlo,monospace}
+.body-text{flex:1;min-height:0;overflow:auto;padding:22px;white-space:pre-wrap;word-break:break-word;font:12.5px/1.65 var(--font-mono)}
 
 /* ── composer ──────────────────────────────────────────────────────────────── */
-.overlay{position:fixed;inset:0;background:rgba(5,7,10,.72);backdrop-filter:blur(3px);z-index:900;display:none}
+.overlay{position:fixed;inset:0;background:rgba(5,7,10,.78);z-index:900;display:none}
 .overlay.open{display:block}
 .composer{position:fixed;right:0;top:0;bottom:0;width:min(940px,100vw);background:var(--surface);border-left:1px solid var(--border);z-index:901;display:none;flex-direction:column;box-shadow:-24px 0 60px rgba(0,0,0,.5)}
 .composer.open{display:flex}
@@ -219,7 +215,7 @@ input,textarea,select{font:inherit;color:inherit}
 
   <div class="list-pane">
     <div class="list-head"><b id="folderName">Inbox</b><span class="count" id="count"></span></div>
-    <div class="oversight" id="oversightNote">Oversight access — read-only, and every read is logged.</div>
+    <div class="oversight" id="oversightNote">Oversight access, read-only, and every read is logged.</div>
     <div class="list" id="list"></div>
   </div>
 
@@ -441,7 +437,7 @@ var DEMO = {
       name: "demo", display: "Demo data (no backend)", serverFolders: false, canReceive: true,
       canSendExternal: false, acceptsRawMime: false, inlineMedia: "hosted", enforcesLabels: false,
       supportedEncryption: ["none", "portal", "label"],
-      notes: ["No backend reachable — this is a working preview against in-memory fixtures.",
+      notes: ["No backend reachable, this is a working preview against in-memory fixtures.",
               "The composer, WYSIWYG editing and portal encryption are all real; nothing is delivered."]
     },
     encryption: null, labels: null,
@@ -456,8 +452,8 @@ var DEMO = {
   messages: {
     inbox: [
       { id: "d1", from_address: "j.okafor@northwind-legal.com", from_name: "Joy Okafor", to_addresses: ["soc@basyrix.com"],
-        subject: "Suspicious invoice — please check before we pay", received_at: new Date(Date.now() - 2.4e6).toISOString(),
-        preview: "Hi — finance forwarded this to me this morning. The bank details don't match what we have on file…",
+        subject: "Suspicious invoice, please check before we pay", received_at: new Date(Date.now() - 2.4e6).toISOString(),
+        preview: "Hi, finance forwarded this to me this morning. The bank details don't match what we have on file…",
         has_attachments: true, is_read: false, encryption_hint: null },
       { id: "d2", from_address: "security-noreply@defender.microsoft.com", from_name: "Microsoft Defender",
         to_addresses: ["soc@basyrix.com"], subject: "Medium severity alert: Suspicious sign-in from unfamiliar location",
@@ -465,7 +461,7 @@ var DEMO = {
         preview: "A sign-in to the account m.rajulawalla@… was flagged as atypical travel. Review in the portal.",
         has_attachments: false, is_read: false, encryption_hint: null },
       { id: "d3", from_address: "cert@partner-csirt.eu", from_name: "Partner CSIRT", to_addresses: ["soc@basyrix.com"],
-        subject: "[ENCRYPTED] Indicator package — TLP:AMBER+STRICT", received_at: new Date(Date.now() - 8.2e7).toISOString(),
+        subject: "[ENCRYPTED] Indicator package, TLP:AMBER+STRICT", received_at: new Date(Date.now() - 8.2e7).toISOString(),
         preview: "This message is encrypted. Open it with the private key registered for your address.",
         has_attachments: false, is_read: true, encryption_hint: "pgp" },
       { id: "d4", from_address: "accounts@cloudflare.com", from_name: "Cloudflare", to_addresses: ["billing@basyrix.com"],
@@ -474,8 +470,8 @@ var DEMO = {
     ],
     "local:sent": [
       { id: "msg-demo-sent", from_address: "soc@basyrix.com", to_addresses: ["j.okafor@northwind-legal.com"],
-        subject: "Re: Suspicious invoice — confirmed BEC attempt", received_at: new Date(Date.now() - 1.2e6).toISOString(),
-        preview: "Joy — we've confirmed this is a business email compromise attempt. Do not pay.",
+        subject: "Re: Suspicious invoice, confirmed BEC attempt", received_at: new Date(Date.now() - 1.2e6).toISOString(),
+        preview: "Joy, we've confirmed this is a business email compromise attempt. Do not pay.",
         has_attachments: false, is_read: true, encryption_hint: "portal", local: true }
     ],
     "local:draft": [], "local:failed": []
@@ -488,8 +484,8 @@ var DEMO = {
           attachments: [], cc_addresses: [], blocked_remote_refs: 1 },
     d3: { body_html: null, body_text: "-----BEGIN PGP MESSAGE-----\n\nhQIMA7pCVx8kR2m9AQ//e3JvbSBhIGRlbW8gZml4dHVyZSAtLSB0aGlzIGlzIG5v\ndCByZWFsIGNpcGhlcnRleHQsIGl0IGlzIGhlcmUgdG8gc2hvdyBob3cgYW4gYWxy\nZWFkeS1lbmNyeXB0ZWQgaW5ib3VuZCBtZXNzYWdlIHJlbmRlcnMgaW4gdGhlIHJl\nYWRpbmcgcGFuZS4=\n=8Kv2\n-----END PGP MESSAGE-----",
           attachments: [], cc_addresses: [], blocked_remote_refs: 0 },
-    d4: { body_html: "<p>Your invoice for September 2026 is ready.</p><p><b>$5.00</b> — Workers Paid</p>", attachments: [], cc_addresses: [], blocked_remote_refs: 0 },
-    "msg-demo-sent": { body_html: "<p>Joy — we've confirmed this is a business email compromise attempt. <b>Do not pay.</b></p><p>Details are in the secure message.</p>", attachments: [], cc_addresses: [], blocked_remote_refs: 0 }
+    d4: { body_html: "<p>Your invoice for September 2026 is ready.</p><p><b>$5.00</b>, Workers Paid</p>", attachments: [], cc_addresses: [], blocked_remote_refs: 0 },
+    "msg-demo-sent": { body_html: "<p>Joy, we've confirmed this is a business email compromise attempt. <b>Do not pay.</b></p><p>Details are in the secure message.</p>", attachments: [], cc_addresses: [], blocked_remote_refs: 0 }
   }
 };
 
@@ -506,7 +502,7 @@ async function safeApi(path, options) {
     if (!state.demo) {
       state.demo = true;
       renderProvider();
-      toast("No mail backend reachable — showing demo data. The composer still works.", "");
+      toast("No mail backend reachable, showing demo data. The composer still works.", "");
     }
     return demoApi(path, options);
   }
@@ -760,7 +756,7 @@ function renderDetail(detail, loadRemote) {
     var lock = el("div", "notice");
     lock.appendChild(el("span", null, "🔒"));
     lock.appendChild(el("span", null, "This message arrived encrypted (" + detail.encryption_hint +
-      "). It is shown as received — decryption happens in your mail client or with your registered private key."));
+      "). It is shown as received, decryption happens in your mail client or with your registered private key."));
     pane.appendChild(lock);
   }
 
@@ -937,7 +933,7 @@ function renderEncBar() {
   var text, key;
   if (state.encMode === "portal") {
     key = "End-to-end.";
-    text = "Sealed with AES-256-GCM in this browser. Recipients get a link, not the content — the server stores ciphertext it cannot read.";
+    text = "Sealed with AES-256-GCM in this browser. Recipients get a link, not the content, the server stores ciphertext it cannot read.";
   } else if (state.encMode === "smime" || state.encMode === "pgp") {
     key = "End-to-end.";
     text = "Opens natively in the recipient's mail client. Needs their certificate or key in the key ring.";
@@ -975,7 +971,7 @@ async function refreshKeyChips() {
         (result.found ? " · " + result.algorithm : " · passcode"));
       chip.title = result.found
         ? "Wrapped to the registered key " + result.fingerprint
-        : "No key on file — this recipient gets a one-time passcode you deliver separately.";
+        : "No key on file, this recipient gets a one-time passcode you deliver separately.";
       host.appendChild(chip);
     });
   } catch (error) {
@@ -1132,7 +1128,7 @@ editor.addEventListener("paste", function (event) {
 async function addMedia(file, disposition) {
   var limit = (state.caps && state.caps.limits && state.caps.limits.max_media_bytes) || 26214400;
   if (file.size > limit) {
-    toast(file.name + " is " + fmtSize(file.size) + " — the limit is " + fmtSize(limit) + ".", "err");
+    toast(file.name + " is " + fmtSize(file.size) + ", the limit is " + fmtSize(limit) + ".", "err");
     return;
   }
 
@@ -1304,7 +1300,7 @@ function showSecureLinks(links, passcodes) {
     title: "Secure message sent",
     html: function (body) {
       body.appendChild(el("div", null,
-        "Each recipient received a link, not the content. Deliver any passcode below over a different channel — a call or a text, not this mailbox."));
+        "Each recipient received a link, not the content. Deliver any passcode below over a different channel, a call or a text, not this mailbox."));
       links.forEach(function (link) {
         var row = el("div", "linkrow");
         row.appendChild(el("div", "addr", link.address));
@@ -1313,7 +1309,7 @@ function showSecureLinks(links, passcodes) {
           row.appendChild(el("div", null, "Passcode:"));
           row.appendChild(el("div", "pass", byAddress[link.address]));
         } else {
-          row.appendChild(el("div", "badge ok", "🔑 wrapped to their registered key — no passcode needed"));
+          row.appendChild(el("div", "badge ok", "🔑 wrapped to their registered key, no passcode needed"));
         }
         row.appendChild(el("div", "size", "Expires " + new Date(link.expires_at).toLocaleDateString()));
         body.appendChild(row);

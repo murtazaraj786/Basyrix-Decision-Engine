@@ -8,18 +8,14 @@
      strict-origin-when-cross-origin policy sends the full URL as Referer on same-origin requests.
      no-referrer here means no request from this page ever carries it. -->
 <meta name="referrer" content="no-referrer">
-<title>Basyrix — Sign in</title>
+<title>Basyrix | Sign in</title>
 <link rel="icon" href="favicon.ico" sizes="48x48">
 <link rel="icon" type="image/svg+xml" href="favicon.svg">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
-:root{
-  --bg:#0A0C10;--surface:#0F1117;--surface2:#161B26;--surface3:#1E2433;
-  --border:#1E2D40;--cyan:#00D9FF;--violet:#8B7FFF;--green:#10B981;
-  --red:#EF4444;--text:#E2E8F0;--muted:#64748B;--dim:#94A3B8
-}
-html,body{height:100%;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:13px}
+/* basyrix-tokens:start (design/tokens.css, do not edit here) */:root{--bg:#0A0C10;--surface:#0F1117;--surface2:#161B26;--surface3:#1E2433;--border:#1E2D40;--cyan:#00D9FF;--green:#10B981;--amber:#F59E0B;--red:#EF4444;--text:#E2E8F0;--muted:#8391A7;--dim:#94A3B8;--font-sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;--font-mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;--radius:8px}/* basyrix-tokens:end */
+html,body{height:100%;background:var(--bg);color:var(--text);font-family:var(--font-sans);font-size:13px}
 body{display:flex;align-items:center;justify-content:center;padding:24px}
 .card{width:100%;max-width:380px;background:var(--surface2);border:1px solid var(--border);border-radius:12px;padding:28px}
 .logo{display:flex;align-items:center;gap:8px;font-weight:700;font-size:15px;color:var(--cyan);letter-spacing:-.02em;margin-bottom:4px}
@@ -48,7 +44,7 @@ input:focus{border-color:var(--cyan)}
 .pw-btn.hidden,.pw-note.hidden,.hidden-block{display:none}
 .pw-note{font-size:10.5px;color:var(--muted);margin-top:5px;line-height:1.45}
 .enroll-qr{display:flex;justify-content:center;padding:12px;background:#FFFFFF;border-radius:8px;line-height:0;align-self:center}
-.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;word-break:break-all;background:var(--surface3);border:1px solid var(--border);border-radius:6px;padding:8px 10px}
+.mono{font-family:var(--font-mono);font-size:12px;word-break:break-all;background:var(--surface3);border:1px solid var(--border);border-radius:6px;padding:8px 10px}
 .codes{white-space:pre-line;line-height:1.7}
 .muted-note{font-size:11.5px;color:var(--dim);line-height:1.5}
 .banner{padding:9px 12px;border-radius:6px;font-size:11.5px;margin-bottom:14px;display:none}
@@ -177,7 +173,7 @@ input:focus{border-color:var(--cyan)}
     <button class="btn" id="signup-submit" type="submit">Request access</button>
   </form>
 
-  <div class="hint">Sessions work across auto/council/secops/deceng.basyrix.com — one login, every dashboard.</div>
+  <div class="hint">Sessions work across auto/council/secops/deceng.basyrix.com, one login, every dashboard.</div>
   <div class="hint"><a href="https://secops.basyrix.com/auth/access-login">Admin sign-in via Cloudflare Access</a></div>
 </div>
 

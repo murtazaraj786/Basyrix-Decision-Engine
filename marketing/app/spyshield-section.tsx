@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 
 const SPYSHIELD = "https://spyshield.basyrix.com";
 
@@ -27,12 +27,12 @@ const FAMILIES = [
 ];
 
 const FEATURES = [
-  { icon: "◎", title: "Known spyware", body: "Apps, certificates and traces on the phone checked against 11,000+ indicators from 19 published spyware investigations." },
-  { icon: "✚", title: "Anti-malware (Pro)", body: "Apps, links and network contacts checked against known-malware databases updated daily: MalwareBazaar, ThreatFox and URLhaus." },
-  { icon: "⌁", title: "Suspicious behaviour", body: "Flags signs that look like spyware even when no published indicator matches: hidden processes, daemon impostors, zero-click crash residue." },
-  { icon: "↻", title: "Keeps watching", body: "When researchers expose a new campaign, past scans are re-checked automatically and you're alerted." },
-  { icon: "⛨", title: "Private by design", body: "iPhone diagnostics are read in your browser. We never see messages, photos, contacts or location." },
-  { icon: "⚑", title: "Link checker", body: "Paste a suspicious text before you tap. Links are checked against known spyware and malware infrastructure, free." },
+  { title: "Known spyware", body: "Apps, certificates and traces on the phone checked against 11,000+ indicators from 19 published spyware investigations." },
+  { title: "Anti-malware (Pro)", body: "Apps, links and network contacts checked against known-malware databases updated daily: MalwareBazaar, ThreatFox and URLhaus." },
+  { title: "Suspicious behaviour", body: "Flags signs that look like spyware even when no published indicator matches: hidden processes, daemon impostors, zero-click crash residue." },
+  { title: "Keeps watching", body: "When researchers expose a new campaign, past scans are re-checked automatically and you're alerted." },
+  { title: "Private by design", body: "iPhone diagnostics are read in your browser. We never see messages, photos, contacts or location." },
+  { title: "Link checker", body: "Paste a suspicious text before you tap. Links are checked against known spyware and malware infrastructure, free." },
 ];
 
 const SCAN_STEPS = {
@@ -272,24 +272,10 @@ function LinkChecker() {
   );
 }
 
-function FeatureCard({ icon, title, body, i }: { icon: string; title: string; body: string; i: number }) {
-  const onMove = (e: ReactPointerEvent<HTMLElement>) => {
-    const el = e.currentTarget;
-    const r = el.getBoundingClientRect();
-    const x = (e.clientX - r.left) / r.width;
-    const y = (e.clientY - r.top) / r.height;
-    el.style.setProperty("--mx", `${x * 100}%`);
-    el.style.setProperty("--my", `${y * 100}%`);
-    el.style.setProperty("--rx", `${(0.5 - y) * 6}deg`);
-    el.style.setProperty("--ry", `${(x - 0.5) * 8}deg`);
-  };
-  const onLeave = (e: ReactPointerEvent<HTMLElement>) => {
-    e.currentTarget.style.setProperty("--rx", "0deg");
-    e.currentTarget.style.setProperty("--ry", "0deg");
-  };
+function FeatureCard({ title, body, i }: { title: string; body: string; i: number }) {
   return (
-    <article className="ss-card" data-reveal style={{ transitionDelay: `${i * 60}ms` }} onPointerMove={onMove} onPointerLeave={onLeave}>
-      <span className="ss-card-icon" aria-hidden="true">{icon}</span>
+    <article className="ss-card" data-reveal>
+      <span className="ss-card-index" aria-hidden="true">{String(i + 1).padStart(2, "0")}</span>
       <h3>{title}</h3>
       <p>{body}</p>
     </article>
@@ -319,10 +305,8 @@ export default function SpyShieldSection({ hero = false, afterMarquee, afterFeat
 
   return (
     <section className={`ss-section${hero ? " ss-is-hero" : ""}`} id="spyshield" aria-labelledby="spyshield-heading">
-      <div className="ss-aurora" aria-hidden="true" />
       <div className="ss-hero">
         <div className="ss-copy" data-reveal>
-          <p className="section-kicker"><span>★</span> {hero ? "Basyrix Shield" : "New · Basyrix Shield"}</p>
           {hero ? (
             <h1 id="spyshield-heading" className="ss-title">Is someone watching<br /><em>your phone?</em></h1>
           ) : (

@@ -84,8 +84,8 @@ function HowItWorks() {
         <h2>Three steps. About ten minutes.</h2>
       </div>
       <ol className="sh-steps">
-        {STEPS.map((s, i) => (
-          <li key={s.n} data-reveal style={{ transitionDelay: `${i * 80}ms` }}>
+        {STEPS.map((s) => (
+          <li key={s.n} data-reveal>
             <b>{s.n}</b>
             <h3>{s.title}</h3>
             <p>{s.body}</p>
@@ -104,8 +104,8 @@ function Audience() {
         <h2>Spyware doesn&apos;t only target spies.</h2>
       </div>
       <div className="sh-audience">
-        {AUDIENCE.map((a, i) => (
-          <article key={a.title} data-reveal style={{ transitionDelay: `${i * 80}ms` }}>
+        {AUDIENCE.map((a) => (
+          <article key={a.title} data-reveal>
             <h3>{a.title}</h3>
             <p>{a.body}</p>
             {"link" in a && a.link ? <Link className="text-link sh-card-link" href={a.link.href}>{a.link.label} <span>→</span></Link> : null}
@@ -170,8 +170,8 @@ function ComingSoon() {
         <h2 id="products-heading">From one phone to the whole family.</h2>
       </div>
       <div className="sh-product-grid">
-        {PRODUCTS.map((p, i) => (
-          <article key={p.name} className={p.live ? "sh-product is-live" : "sh-product"} data-reveal style={{ transitionDelay: `${i * 80}ms` }}>
+        {PRODUCTS.map((p) => (
+          <article key={p.name} className={p.live ? "sh-product is-live" : "sh-product"} data-reveal>
             <span className={p.live ? "sh-status is-live" : "sh-status"}><i />{p.status}</span>
             <small>{p.tag}</small>
             <h3>{p.name}</h3>

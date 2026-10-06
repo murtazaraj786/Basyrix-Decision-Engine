@@ -83,7 +83,7 @@ export function SocMap({ points }: SocMapProps) {
         source: "soc-events",
         paint: {
           "circle-radius": ["match", ["get", "severity"], "critical", 10, "high", 8, "medium", 7, 6],
-          "circle-color": ["match", ["get", "severity"], "critical", "#ff5f68", "high", "#ff9a4f", "medium", "#f2d675", "#57cc99"],
+          "circle-color": ["match", ["get", "severity"], "critical", "#EF4444", "high", "#F59E0B", "medium", "#f2d675", "#10B981"],
           "circle-opacity": 0.92,
           "circle-stroke-color": "#0b1d27",
           "circle-stroke-width": 2
@@ -96,7 +96,7 @@ export function SocMap({ points }: SocMapProps) {
         source: "soc-events",
         paint: {
           "circle-radius": ["match", ["get", "severity"], "critical", 18, "high", 15, "medium", 13, 11],
-          "circle-color": ["match", ["get", "severity"], "critical", "#ff5f68", "high", "#ff9a4f", "medium", "#f2d675", "#57cc99"],
+          "circle-color": ["match", ["get", "severity"], "critical", "#EF4444", "high", "#F59E0B", "medium", "#f2d675", "#10B981"],
           "circle-opacity": 0.22
         }
       },

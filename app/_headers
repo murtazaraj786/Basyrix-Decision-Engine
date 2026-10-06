@@ -24,21 +24,19 @@
   Content-Security-Policy: default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'
 
 # Decision Engine canvas. Unlike the other pages here this one is NOT self-contained: it pulls
-# lucide icons from unpkg (version-pinned) and Inter/IBM Plex Mono from Google Fonts, so its policy
-# has to name those hosts explicitly. font-src covers fonts.gstatic.com because that's where
-# fonts.googleapis.com's stylesheet points for the actual font files -- allowing only the
-# stylesheet host renders the CSS but blocks every glyph.
+# lucide icons from unpkg (version-pinned), so its policy names that host. Fonts are the shared
+# system stack from design/tokens.css, so no font host is allowed.
 /fabric.html
   X-Content-Type-Options: nosniff
   X-Frame-Options: DENY
   Referrer-Policy: strict-origin-when-cross-origin
-  Content-Security-Policy: default-src 'self'; script-src 'unsafe-inline' https://unpkg.com; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'
+  Content-Security-Policy: default-src 'self'; script-src 'unsafe-inline' https://unpkg.com; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'
 
 /fabric
   X-Content-Type-Options: nosniff
   X-Frame-Options: DENY
   Referrer-Policy: strict-origin-when-cross-origin
-  Content-Security-Policy: default-src 'self'; script-src 'unsafe-inline' https://unpkg.com; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'
+  Content-Security-Policy: default-src 'self'; script-src 'unsafe-inline' https://unpkg.com; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'
 
 # Login / access-denied: no third-party anything, so the tightest policy of the lot.
 # no-referrer because invite/reset links put a bearer token in this page's query string (the page

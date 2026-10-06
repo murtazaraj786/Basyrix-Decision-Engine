@@ -15,6 +15,9 @@ on:
       - 'soc-response-atlas/**'
       - 'frontends/**'
       - 'mobile/**'
+      - 'home/**'
+      - 'design/**'
+      - 'scripts/check-design-rules.mjs'
       - '.github/workflows/ci.yml'
       - '.github/workflows/deploy-frontends.yml'
   pull_request:
@@ -27,6 +30,9 @@ on:
       - 'soc-response-atlas/**'
       - 'frontends/**'
       - 'mobile/**'
+      - 'home/**'
+      - 'design/**'
+      - 'scripts/check-design-rules.mjs'
       - '.github/workflows/ci.yml'
       - '.github/workflows/deploy-frontends.yml'
 
@@ -38,6 +44,16 @@ permissions:
   contents: read
 
 jobs:
+  design-rules:
+    name: Design rules (CLAUDE.md)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node scripts/check-design-rules.mjs
+
   worker-services:
     name: Worker service / ${{ matrix.service }}
     runs-on: ubuntu-latest
