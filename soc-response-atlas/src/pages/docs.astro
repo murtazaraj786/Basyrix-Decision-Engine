@@ -1,4 +1,5 @@
 ---
+import Icon from "../components/Icon.astro";
 import Base from "../layouts/Base.astro";
 ---
 
@@ -19,7 +20,7 @@ import Base from "../layouts/Base.astro";
       <li>/api/techniques/&lcub;id&rcub;.json: technique metadata (name, tactics, platforms, summary)</li>
       <li>/api/recommendations/&lcub;id&rcub;.json: the full SOC response pack</li>
       <li>/api/d3fend/&lcub;id&rcub;.json: D3FEND defensive mappings only</li>
-      <li>/api/mappings/&lcub;id&rcub;.json: ATT&CK → D3FEND → SOC action mapping table</li>
+      <li>/api/mappings/&lcub;id&rcub;.json: ATT&CK <Icon name="arrow-right" class="inline-block align-[-0.12em]" /> D3FEND <Icon name="arrow-right" class="inline-block align-[-0.12em]" /> SOC action mapping table</li>
       <li>/api/confluence/&lcub;id&rcub;.md: Confluence-ready runbook Markdown</li>
     </ul>
   </section>

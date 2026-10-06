@@ -3,6 +3,7 @@
 import Link from "next/link";
 import SpyShieldSection from "./spyshield-section";
 import { Logo, MotionController } from "./site-chrome";
+import { Icon } from "./icons";
 
 const SPYSHIELD = "https://spyshield.basyrix.com";
 
@@ -108,7 +109,7 @@ function Audience() {
           <article key={a.title} data-reveal>
             <h3>{a.title}</h3>
             <p>{a.body}</p>
-            {"link" in a && a.link ? <Link className="text-link sh-card-link" href={a.link.href}>{a.link.label} <span>→</span></Link> : null}
+            {"link" in a && a.link ? <Link className="text-link sh-card-link" href={a.link.href}>{a.link.label} <span><Icon name="arrow-right" /></span></Link> : null}
           </article>
         ))}
       </div>
@@ -127,7 +128,7 @@ function Faq() {
         {FAQ.map((f) => (
           <details key={f.q}>
             <summary>{f.q}</summary>
-            <p>{f.a}{f.link ? <> <Link className="text-link" href={f.link.href}>{f.link.label} <span>→</span></Link></> : null}</p>
+            <p>{f.a}{f.link ? <> <Link className="text-link" href={f.link.href}>{f.link.label} <span><Icon name="arrow-right" /></span></Link></> : null}</p>
           </details>
         ))}
       </div>
@@ -166,7 +167,7 @@ function ComingSoon() {
   return (
     <section className="sh-products" id="coming-soon" aria-labelledby="products-heading">
       <div className="sh-head" data-reveal>
-        <p className="section-kicker"><span>◆</span> The Basyrix Shield family</p>
+        <p className="section-kicker"><span><Icon name="mark" /></span> The Basyrix Shield family</p>
         <h2 id="products-heading">From one phone to the whole family.</h2>
       </div>
       <div className="sh-product-grid">
@@ -176,11 +177,11 @@ function ComingSoon() {
             <small>{p.tag}</small>
             <h3>{p.name}</h3>
             <p>{p.body}</p>
-            <ul>{p.points.map((pt) => <li key={pt}>{pt}</li>)}</ul>
+            <ul>{p.points.map((pt) => <li key={pt}><Icon name="check" className="sh-check" />{pt}</li>)}</ul>
             {p.live ? (
-              <a className="button button-primary" href={SPYSHIELD}>Check my phone free <span>→</span></a>
+              <a className="button button-primary" href={SPYSHIELD}>Check my phone free <span><Icon name="arrow-right" /></span></a>
             ) : (
-              <a className="button button-secondary" href={`mailto:spyshield@basyrix.com?subject=${encodeURIComponent(`Tell me when ${p.name} launches`)}`}>Tell me when it launches <span>→</span></a>
+              <a className="button button-secondary" href={`mailto:spyshield@basyrix.com?subject=${encodeURIComponent(`Tell me when ${p.name} launches`)}`}>Tell me when it launches <span><Icon name="arrow-right" /></span></a>
             )}
           </article>
         ))}
@@ -200,7 +201,7 @@ export default function SpyShieldHome() {
           <a href="#features">What it finds</a>
           <a href="#link-check">Check a link</a>
           <a href="#pricing">Pricing</a>
-          <a href="#coming-soon">Coming soon <span className="nav-new">NEW</span></a>
+          <a href="#coming-soon">Coming soon</a>
           <Link href="/enterprise">For business</Link>
         </nav>
         <details className="mobile-menu">
@@ -217,7 +218,7 @@ export default function SpyShieldHome() {
             <Link href="/enterprise"><span>07</span> For business</Link>
           </nav>
         </details>
-        <a className="nav-cta" href={SPYSHIELD}>Check my phone <span>↗</span></a>
+        <a className="nav-cta" href={SPYSHIELD}>Check my phone <span><Icon name="external" /></span></a>
       </header>
 
       <SpyShieldSection hero afterMarquee={<HowItWorks />} afterFeatures={<Audience />} />
@@ -238,7 +239,7 @@ export default function SpyShieldHome() {
         </div>
         <div className="footer-bottom">
           <span>© 2026 Basyrix.</span>
-          <span>Built in the United Kingdom <i>◆</i> Designed for the world</span>
+          <span>Built in the United Kingdom <i><Icon name="mark" /></i> Designed for the world</span>
         </div>
       </footer>
     </main>
