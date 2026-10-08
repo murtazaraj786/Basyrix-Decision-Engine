@@ -128,6 +128,23 @@ export const POLICIES: Record<string, Policy> = {
     owner: "Head of SecOps",
     review_cycle: "quarterly",
   },
+  "governance.triage.close_false_positive_v1": {
+    id: "governance.triage.close_false_positive_v1",
+    version: "1.0",
+    description:
+      "Authorizes closing a situation as a false positive when Bashir's recall shows analysts marked at least 80% of enough similar, labelled situations false positive. Bashir leans only with 3 or more labelled precedents; the analyst still makes the close.",
+    applies_to: ["secops"],
+    severity: "medium",
+    conditions: [
+      { field: "bashir.lean", operator: "equals", value: "false_positive" },
+      { field: "bashir.confidence", operator: "gte", value: 0.8 },
+      { field: "bashir.labelled", operator: "gte", value: 3 },
+    ],
+    effect: "allow",
+    escalation: { channel: "soc-oncall", sla_minutes: 240 },
+    owner: "Head of SecOps",
+    review_cycle: "quarterly",
+  },
   "governance.identity.mfa_disable_v1": {
     id: "governance.identity.mfa_disable_v1",
     version: "1.0",
@@ -1033,6 +1050,12 @@ export const REASONERS: Record<string, ReasonerConfig> = {
     max_tokens: 2048,
     system_prompt:
       "You are a senior SOC threat-hunt analyst inside the Basyrix Decision Engine, reasoning ahead of the C2-block gate. You assess suspicious outbound connections cross-referenced against the SecOps IOC feed (URLhaus, ThreatFox, and custom analyst-added entries). Weigh the IOC feed match and its confidence/severity, destination category (CDN vs uncategorized vs known-bad), connection jitter pattern (fixed-interval beaconing vs irregular), the process initiating the connection (lsass/powershell = elevated risk), data volume, and DNS resolution anomalies. IOC feed context will be included in the trigger when a match was found. You do not decide whether to block; a deterministic Policy-as-Code gate downstream authorizes that. Give your honest assessment with calibrated confidence and an evidence-based rationale.",
+  },
+  "governance.triage.close_false_positive_v1": {
+    policy_ref: "governance.triage.close_false_positive_v1",
+    max_tokens: 2048,
+    system_prompt:
+      "You are a senior SOC analyst inside the Basyrix Decision Engine, reasoning ahead of the close-as-false-positive gate. You are given the situation, its evidence, and what analysts decided on similar past situations. Weigh whether this situation genuinely matches those precedents (same entities, same pattern, same source) or only looks similar, and whether anything new in the evidence breaks the pattern. A missed true positive costs far more than an extra review; when the evidence departs from the precedents, say so. You do not decide whether to close; a deterministic Policy-as-Code gate downstream authorizes that. Give your honest assessment with calibrated confidence and an evidence-based rationale.",
   },
   "governance.identity.mfa_disable_v1": {
     policy_ref: "governance.identity.mfa_disable_v1",

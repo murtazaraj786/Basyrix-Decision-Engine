@@ -313,3 +313,67 @@ export function overview(situations: OperationalSituation[], verdicts: Map<strin
     ignored_common_entities: [...common].slice(0, 10),
   };
 }
+
+// ---- hand-offs: Council, the policy gate, and the proposed action ----
+
+/** The flat slice of a report the policy gate sees as `bashir.*`. Policies such as
+ * governance.triage.close_false_positive_v1 read `bashir.lean`, `bashir.confidence` and
+ * `bashir.labelled`; with no report the fields are absent and those policies fail closed. */
+export function gateContext(report: BashirReport): Record<string, unknown> {
+  return {
+    lean: report.outlook.lean,
+    confidence: report.outlook.confidence,
+    labelled: report.outlook.labelled,
+    verdicts: report.outlook.verdicts,
+    precedent_ids: report.precedents.map((p) => p.id),
+  };
+}
+
+/** Plain prose for Council: what this team already decided on similar situations. No output-format
+ * instruction, for the reason documented on VERDICT_NOT_REQUESTED in council-client.ts. */
+export function councilBrief(report: BashirReport): string[] {
+  const lines: string[] = [];
+  if (report.precedents.length === 0 && report.memory.every((m) => m.seen_in === 0)) return lines;
+  lines.push(`What this team already decided on similar situations (Bashir recall, from the tenant's own history):`);
+  for (const p of report.precedents) {
+    lines.push(`- ${p.id} "${p.title}" (${p.severity}, ${p.status}${p.verdict ? `, analyst verdict ${VERDICT_LABEL[p.verdict]}` : ", no verdict"}): ${p.why.join("; ")}.`);
+  }
+  for (const m of report.memory.filter((x) => x.seen_in > 0)) {
+    const v = (Object.entries(m.verdicts) as [Verdict, number][]).filter(([, n]) => n > 0).map(([k, n]) => `${n} ${VERDICT_LABEL[k]}`).join(", ");
+    lines.push(`- ${m.kind} ${m.value} appeared in ${m.seen_in} earlier situation${m.seen_in === 1 ? "" : "s"}${v ? ` (${v})` : ""}.`);
+  }
+  lines.push(`Precedent summary: ${report.outlook.summary} Treat these as context, not proof: say where this situation departs from them.`);
+  return lines;
+}
+
+export interface Proposal {
+  policy_ref: string;
+  action: string;
+  why: string;
+}
+
+/** Category to the response policy that governs it. Deterministic on purpose: the model's prose is
+ * never parsed into an action. Situations with no matching policy get no proposal. */
+const CATEGORY_POLICY: Array<[RegExp, string, string]> = [
+  [/ransom|encrypt/i, "governance.endpoint.isolate_v1", "Isolate the endpoint"],
+  [/beacon|c2|cobalt|command.and.control/i, "governance.network.c2_block_v1", "Block the C2 destination"],
+  [/brute|password spray|stuffing|failed sign/i, "governance.identity.account_lockout_v1", "Lock the account"],
+  [/mailbox|phish|email|invoice/i, "governance.email.quarantine_v1", "Quarantine the message"],
+  [/token|impossible travel|oidc|session|identity/i, "governance.identity.auto_isolate_v2", "Revoke the session token"],
+];
+
+export function proposeAction(situation: Pick<OperationalSituation, "title" | "category">, report: BashirReport): Proposal | null {
+  if (report.outlook.lean === "false_positive") {
+    return { policy_ref: "governance.triage.close_false_positive_v1", action: "Close as false positive", why: report.outlook.summary };
+  }
+  const text = `${situation.category} ${situation.title}`;
+  for (const [re, policy_ref, action] of CATEGORY_POLICY) {
+    if (re.test(text)) {
+      return {
+        policy_ref, action,
+        why: report.outlook.lean === "true_positive" ? `${report.outlook.summary} The gate checks the triage before anything runs.` : "Matches this situation's type. The gate checks the triage before anything runs.",
+      };
+    }
+  }
+  return null;
+}

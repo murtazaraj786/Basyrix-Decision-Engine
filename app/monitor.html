@@ -26,6 +26,8 @@ html,body{height:100%;background:var(--bg);color:var(--text);font-family:var(--f
 .hdr-search .bxi{position:absolute;left:12px;top:9px;font-size:14px}
 .hdr-search kbd{position:absolute;right:8px;top:6px}
 .hdr-nav{display:flex;align-items:center;gap:16px;margin-left:auto}
+.nav-settings{display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;width:32px;height:32px;border:1px solid var(--border);border-radius:6px;color:var(--text);text-decoration:none;font-size:16px}
+.nav-settings:hover{background:var(--surface2);border-color:#2E4460}
 .nav-link{font-size:12px;color:var(--muted);text-decoration:none;white-space:nowrap}
 .nav-link:hover{color:var(--text)}
 kbd{display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 4px;border:1px solid var(--border);border-radius:4px;background:var(--surface2);color:var(--dim);font:11px var(--font-mono)}
@@ -210,6 +212,17 @@ kbd{display:inline-flex;align-items:center;justify-content:center;min-width:20px
 .bx-mem .mono{color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .bx-mem span:last-child{color:var(--muted);white-space:nowrap}
 .verdict-btns{display:flex;gap:8px;flex-wrap:wrap}
+.bx-ask{display:flex;gap:8px;margin-bottom:8px}
+.bx-ask input{flex:1;min-width:0;height:32px;background:var(--bg);border:1px solid var(--border);border-radius:6px;color:var(--text);font:13px var(--font-sans);padding:0 12px;outline:none}
+.bx-ask input:focus{border-color:var(--cyan)}
+.bx-suggest{display:flex;flex-wrap:wrap;margin-bottom:8px}
+.bx-suggest .chip{cursor:pointer;font-family:var(--font-sans);font-size:12px;height:28px}
+.bx-suggest .chip:hover{border-color:var(--cyan);color:var(--text)}
+.bx-answer{padding:12px;margin:4px 0 12px;background:var(--bg);border:1px solid var(--border);border-radius:6px}
+.bx-q-echo{font-size:12px;color:var(--muted);margin-bottom:4px}
+.bx-a-text{font-size:13px;line-height:1.55;color:var(--text);white-space:pre-wrap}
+.bx-proposal{display:flex;gap:12px;align-items:center;justify-content:space-between;margin-top:12px;padding:12px;border:1px solid var(--border);border-radius:6px}
+.bx-prop-t{font-size:13px;font-weight:600}
 .verdict-btns .btn.on{border-color:var(--cyan);color:var(--cyan)}
 .bx-guard{font-size:11px;color:var(--muted);margin-top:8px;line-height:1.5}
 .camp{border-top:1px solid var(--border);padding:16px}
@@ -351,11 +364,11 @@ tr:hover td{background:var(--surface2)}
 @media (max-width: 860px){
   html,body{height:auto;min-height:100%;overflow:auto}
   #app{min-height:100vh;height:auto;display:flex;flex-direction:column;overflow:visible}
-  .hdr{height:56px;padding:0 56px 0 16px;gap:12px}
+  .hdr{height:56px;padding:0 16px;gap:12px}
   .product-name{display:none}
   .hdr-search{max-width:none}
   .hdr-search kbd{display:none}
-  .hdr-nav{display:none}
+  .hdr-nav .nav-link{display:none}
   .shell{display:flex;flex-direction:column}
   .rail{flex-direction:row;gap:4px;padding:8px 16px;border-right:none;border-bottom:1px solid var(--border);overflow-x:auto;position:sticky;top:0;z-index:5}
   .rail-group{flex-direction:row;gap:4px}
@@ -416,6 +429,7 @@ tr:hover td{background:var(--surface2)}
       <a class="nav-link" href="https://council.basyrix.com/">Council</a>
       <a class="nav-link" href="https://atlas.basyrix.com/">Atlas</a>
       <a class="nav-link" href="/login.html">Log in</a>
+      <a class="nav-settings" href="/settings" data-basyrix-settings title="Profile and settings" aria-label="Profile and settings"><i class="bxi bxi-settings"></i></a>
     </nav>
   </header>
 
@@ -1982,6 +1996,7 @@ const POLICIES = [
   "governance.email.quarantine_v1",
   "governance.endpoint.isolate_v1",
   "governance.network.c2_block_v1",
+  "governance.triage.close_false_positive_v1",
 ];
 
 async function loadSituations() {
@@ -2074,7 +2089,7 @@ async function openSituation(id) {
 
 function situationActions(s) {
   const b = (action, label, cls) => '<button class="btn ' + (cls || "btn-ghost") + ' btn-sm sit-btn" data-action="' + action + '" data-id="' + escapeHtml(s.id) + '">' + label + '</button>';
-  const secondary = [b("council", '<i class="bxi bxi-council"></i> Ask Council')];
+  const secondary = [];
   if (s.status === "open") secondary.push(b("acknowledged", "Acknowledge"));
   if (s.status !== "closed") secondary.push(b("closed", "Close"));
   if (s.status === "closed") secondary.push(b("open", "Reopen"));
@@ -2110,7 +2125,9 @@ function renderVerdict(s) {
   const d = lastDecision.get(s.id);
   if (!d) return "";
   const allow = d.result === "allow";
-  return '<div class="verdict ' + (allow ? "allow" : "deny") + '"><span class="v-res">' + escapeHtml(String(d.result || "?")) + '</span><span><b>' + escapeHtml(d.policy_id || "") + '</b><br><span style="color:var(--dim)">' + escapeHtml(d.reason || "") + '</span>' + (d.audit_id ? '<br><span class="mono" style="color:var(--muted)">audit ' + escapeHtml(d.audit_id) + '</span>' : '') + '</span></div>';
+  const closeFp = allow && d.policy_id === "governance.triage.close_false_positive_v1" && s.status !== "closed"
+    ? '<div style="margin-top:8px"><button class="btn btn-primary btn-sm sit-btn" data-action="close-fp" data-id="' + escapeHtml(s.id) + '">Close as false positive</button></div>' : '';
+  return '<div class="verdict ' + (allow ? "allow" : "deny") + '"><span class="v-res">' + escapeHtml(String(d.result || "?")) + '</span><span><b>' + escapeHtml(d.policy_id || "") + '</b><br><span style="color:var(--dim)">' + escapeHtml(d.reason || "") + '</span>' + (d.audit_id ? '<br><span class="mono" style="color:var(--muted)">audit ' + escapeHtml(d.audit_id) + '</span>' : '') + closeFp + '</span></div>';
 }
 
 let panelToken = 0;
@@ -2126,14 +2143,14 @@ async function renderSituationPanel() {
         '<div class="sp-facts"><span class="mono">' + escapeHtml(s.id) + '</span><span><b>' + Math.round((s.confidence ?? 0) * 100) + '%</b> confidence</span><span>' + escapeHtml(s.category || "-") + '</span><span>first seen <b title="' + escapeHtml(fmtTime(s.first_seen)) + '">' + ago(s.first_seen) + '</b></span></div>' +
       '</div>' +
       '<div class="sp-sec" id="sp-lane">' + renderLane(s, null) + renderVerdict(s) + '</div>' +
-      '<div class="sp-sec">' + situationActions(s) + '</div>' +
       '<div class="sp-sec" id="sp-bashir"><div class="section-label">Bashir</div><div class="status-txt">Recalling similar situations…</div></div>' +
+      '<div class="sp-sec">' + situationActions(s) + '</div>' +
       '<div class="sp-sec"><div class="section-label">Entities</div>' + ((s.entities || []).map(entityChip).join("") || '<span class="status-txt">None extracted</span>') +
         '<div class="section-label" style="margin-top:12px">Sources</div><div style="font-size:12px;color:var(--dim)">' + escapeHtml((s.source_systems || []).join(", ") || "-") + '</div></div>' +
       '<div class="sp-sec"><div class="section-label">Why these alerts are together</div>' +
         ((s.grouping_reasons || []).length ? '<ol class="reasons">' + s.grouping_reasons.map((r) => '<li>' + escapeHtml(r) + '</li>').join("") + '</ol>' : '<div class="status-txt">Single alert, nothing grouped.</div>') + '</div>' +
       '<div class="sp-sec"><div class="section-label">Evidence timeline</div><div id="sit-evidence-' + escapeHtml(s.id) + '" style="color:var(--dim);font-size:12px">Loading evidence…</div></div>' +
-      '<div class="sp-sec"><div class="kbd-hints"><span><kbd>j</kbd><kbd>k</kbd> move</span><span><kbd>e</kbd> evaluate</span><span><kbd>c</kbd> Council</span><span><kbd>a</kbd> acknowledge</span><span><kbd>/</kbd> search</span></div></div>' +
+      '<div class="sp-sec"><div class="kbd-hints"><span><kbd>j</kbd><kbd>k</kbd> move</span><span><kbd>e</kbd> evaluate</span><span><kbd>c</kbd> ask Bashir</span><span><kbd>a</kbd> acknowledge</span><span><kbd>/</kbd> search</span></div></div>' +
     '</div>';
   loadBashirFor(s.id, token);
   try {
@@ -2185,6 +2202,12 @@ async function runSituationAction(id, action, btn) {
     if (action === "council") {
       const review = await api("/situations/" + encodeURIComponent(id) + "/council-review", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
       banner("Council: " + (review.synthesis ? review.synthesis.slice(0, 240) : "enriched, no synthesis") + (review.cached ? " (cached)" : ""), "info");
+    } else if (action === "close-fp") {
+      // The gate allowed it; the analyst makes the call. Record the verdict, then close.
+      await api("/situations/" + encodeURIComponent(id) + "/verdict", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ verdict: "false_positive", note: "closed after governance.triage.close_false_positive_v1 allowed" }) });
+      await api("/situations/" + encodeURIComponent(id) + "/status", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status: "closed" }) });
+      loaded.delete("bashir");
+      banner("Closed as a false positive. Bashir will use this on similar situations.", "info");
     } else if (action === "decide") {
       const policy_ref = selectedPolicy;
       const out = await api("/situations/" + encodeURIComponent(id) + "/decide", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ policy_ref }) });
@@ -2215,7 +2238,7 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "j" || e.key === "ArrowDown") { e.preventDefault(); const n = list[Math.min(list.length - 1, i + 1)]; if (n) selectSituation(n.id, true); }
   else if (e.key === "k" || e.key === "ArrowUp") { e.preventDefault(); const n = list[Math.max(0, i - 1)]; if (n) selectSituation(n.id, true); }
   else if (selectedSituation && e.key === "e") runSituationAction(selectedSituation, "decide", document.querySelector('.sit-btn[data-action="decide"]'));
-  else if (selectedSituation && e.key === "c") runSituationAction(selectedSituation, "council", document.querySelector('.sit-btn[data-action="council"]'));
+  else if (selectedSituation && e.key === "c") { e.preventDefault(); document.getElementById("bx-q")?.focus(); }
   else if (selectedSituation && e.key === "a") { const s = list[i]; if (s && s.status === "open") runSituationAction(selectedSituation, "acknowledged", document.querySelector('.sit-btn[data-action="acknowledged"]')); }
 });
 
@@ -2244,6 +2267,10 @@ function verdictTag(v) {
   return v ? '<span class="tag">' + escapeHtml(VERDICT_LABELS[v] || v) + '</span>' : '';
 }
 
+const bashirAnswers = new Map();   // situation id -> last Ask Bashir answer this session
+const bashirReports = new Map();   // situation id -> last recall report
+const ASK_SUGGESTIONS = ["Have we seen this before?", "Is this a false positive?", "What should I do next?"];
+
 async function loadBashirFor(id, token) {
   const el = document.getElementById("sp-bashir");
   if (!el) return;
@@ -2255,6 +2282,14 @@ async function loadBashirFor(id, token) {
     return;
   }
   if (token !== panelToken) return;
+  bashirReports.set(id, r);
+  renderBashir(id);
+}
+
+function renderBashir(id) {
+  const el = document.getElementById("sp-bashir");
+  const r = bashirReports.get(id);
+  if (!el || !r) return;
   const o = r.outlook || {};
   const current = r.verdict ? r.verdict.verdict : null;
   const lean = o.lean ? '<span class="bx-lean">leans ' + escapeHtml((VERDICT_LABELS[o.lean] || o.lean).toLowerCase()) + ' · ' + Math.round((o.confidence || 0) * 100) + '%</span>' : '';
@@ -2269,9 +2304,23 @@ async function loadBashirFor(id, token) {
     if (v.benign) parts.push(v.benign + " benign");
     return '<div class="bx-mem"><span class="mono" title="' + escapeHtml(m.kind + " " + m.value) + '">' + escapeHtml(m.value) + '</span><span>' + parts.join(", ") + '</span></div>';
   }).join("");
+  const a = bashirAnswers.get(id);
+  const proposal = (a && a.proposal) || r.proposal;
+  const answer = a
+    ? '<div class="bx-answer"><div class="bx-q-echo">' + escapeHtml(a.question) + '</div><div class="bx-a-text">' + escapeHtml(a.answer || "Council returned no answer.") + '</div>' +
+      '<div class="bx-why">Council ' + (a.consensus_score != null ? Math.round(a.consensus_score * 100) + '% agreement' : 'agreement n/a') + (a.verification_score != null ? ' · ' + Math.round(a.verification_score * 100) + '% verified' : '') + ' · used ' + (a.used && a.used.precedents ? a.used.precedents.length : 0) + ' similar situations and this case\'s evidence</div></div>'
+    : '';
+  const prop = proposal
+    ? '<div class="bx-proposal"><div><div class="bx-prop-t">' + escapeHtml(proposal.action) + '</div><div class="bx-why"><span class="mono">' + escapeHtml(proposal.policy_ref) + '</span> · ' + escapeHtml(proposal.why) + '</div></div>' +
+      '<button type="button" class="btn btn-ghost btn-sm bx-propose" data-policy="' + escapeHtml(proposal.policy_ref) + '" data-id="' + escapeHtml(id) + '"><i class="bxi bxi-gate"></i> Run through gate</button></div>'
+    : '';
   el.innerHTML =
     '<div class="section-label">Bashir</div>' +
+    '<form class="bx-ask" data-id="' + escapeHtml(id) + '"><input id="bx-q" type="text" maxlength="1000" autocomplete="off" placeholder="Ask Bashir about this situation" aria-label="Ask Bashir"><button class="btn btn-primary btn-sm" type="submit"><i class="bxi bxi-ai bxi-plain"></i> Ask</button></form>' +
+    (a ? '' : '<div class="bx-suggest">' + ASK_SUGGESTIONS.map((q) => '<button type="button" class="chip bx-sq">' + escapeHtml(q) + '</button>').join("") + '</div>') +
+    answer +
     '<div class="bx-outlook"><i class="bxi bxi-ai"></i><span>' + escapeHtml(o.summary || "") + lean + '</span></div>' +
+    prop +
     (precedents ? '<div class="section-label" style="margin-top:12px">Similar situations</div>' + precedents : '') +
     (memory ? '<div class="section-label" style="margin-top:12px">Seen before</div>' + memory : '') +
     '<div class="section-label" style="margin-top:12px">Your verdict</div>' +
@@ -2281,9 +2330,50 @@ async function loadBashirFor(id, token) {
     '<div class="bx-guard">' + escapeHtml(r.guardrail || "") + '</div>';
 }
 
+async function askBashir(id, question, form) {
+  const btn = form.querySelector("button[type=submit]"), input = form.querySelector("input");
+  btn.disabled = true; input.disabled = true;
+  btn.innerHTML = '<span class="spin"></span> Council is reasoning';
+  try {
+    const out = await api("/situations/" + encodeURIComponent(id) + "/ask", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ question, api_keys: councilApiKeys() }) });
+    bashirAnswers.set(id, out);
+    if (selectedSituation === id) { renderBashir(id); refreshLaneOnly(id); }
+  } catch (e) {
+    banner("Bashir couldn't get an answer (" + e.message + "). Council models are set in Settings.", "error");
+    btn.disabled = false; input.disabled = false; btn.innerHTML = '<i class="bxi bxi-ai bxi-plain"></i> Ask';
+  }
+}
+
+// The ask adds a Council review, so the lane's Reason step and the timeline change too.
+async function refreshLaneOnly(id) {
+  try {
+    const d = await api("/situations/" + encodeURIComponent(id));
+    const lane = document.getElementById("sp-lane");
+    if (lane && selectedSituation === id) lane.innerHTML = renderLane(d, d.evidence || {}) + renderVerdict(d);
+  } catch { /* the panel keeps what it had */ }
+}
+
+document.getElementById("sit-panel").addEventListener("submit", (ev) => {
+  const form = ev.target.closest(".bx-ask");
+  if (!form) return;
+  ev.preventDefault();
+  const q = form.querySelector("input").value.trim();
+  if (q) askBashir(form.dataset.id, q, form);
+});
+
 document.getElementById("sit-panel").addEventListener("click", async (ev) => {
   const prec = ev.target.closest(".bx-prec[data-open]");
   if (prec) { openSituation(prec.dataset.open); return; }
+  const sq = ev.target.closest(".bx-sq");
+  if (sq) { const form = document.querySelector("#sit-panel .bx-ask"); form.querySelector("input").value = sq.textContent; askBashir(form.dataset.id, sq.textContent, form); return; }
+  const pr = ev.target.closest(".bx-propose");
+  if (pr) {
+    selectedPolicy = pr.dataset.policy;
+    const sel = document.getElementById("sit-policy");
+    if (sel) sel.value = selectedPolicy;
+    runSituationAction(pr.dataset.id, "decide", pr);
+    return;
+  }
   const b = ev.target.closest(".bx-verdict");
   if (!b) return;
   b.disabled = true;

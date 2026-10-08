@@ -19,6 +19,8 @@ html,body{height:100%;background:var(--bg);color:var(--text);font-family:var(--f
 .logo{display:flex;align-items:center;gap:8px;font-weight:700;font-size:14px;color:var(--cyan);letter-spacing:-.02em;flex-shrink:0}
 .logo img{width:20px;height:20px;object-fit:contain}
 .hdr-title{flex:1;font-size:13px;font-weight:600;color:var(--text)}
+.nav-settings{display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;width:32px;height:32px;border:1px solid var(--border);border-radius:6px;color:var(--text);text-decoration:none;font-size:16px}
+.nav-settings:hover{background:var(--surface2);border-color:#2E4460}
 .nav-link{display:flex;align-items:center;gap:6px;font-size:11.5px;color:var(--muted);text-decoration:none;padding:6px 10px;border-radius:6px;border:1px solid var(--border);background:var(--surface2);transition:all 120ms ease;white-space:nowrap}
 .nav-link:hover{color:var(--cyan);border-color:#37C3EC44;background:var(--surface3)}
 .hdr-actions{display:flex;gap:6px;align-items:center}
@@ -213,6 +215,7 @@ label.fl{display:block;font-size:10px;font-weight:700;color:var(--muted);text-tr
     <a class="nav-link" href="https://secops.basyrix.com/">SecOps</a>
     <a class="nav-link" href="https://atlas.basyrix.com/">Atlas</a>
     <a class="nav-link" href="/login.html">Log in</a>
+    <a class="nav-settings" href="/settings" data-basyrix-settings title="Profile and settings" aria-label="Profile and settings"><i class="bxi bxi-settings"></i></a>
     <div class="hdr-actions">
       <a class="btn btn-ghost btn-sm" id="settings-btn" href="/settings#council"><i class="bxi bxi-settings"></i> Providers</a>
     </div>
