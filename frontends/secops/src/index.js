@@ -23,6 +23,7 @@ export default createFrontendWorker({
         "/dashboard",
         "/situations",
         "/metrics",
+        "/bashir",
         "/indicators",
         "/council-reviews",
         "/ingest",

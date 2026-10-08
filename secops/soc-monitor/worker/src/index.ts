@@ -16,6 +16,8 @@ import {
   listIndicatorsByIds,
   listLatestCouncilReviews,
   listSituations,
+  listVerdicts,
+  recordVerdict,
   listWorkflowResultsByIds,
   countCouncilSpend,
   recordCouncilSpend,
@@ -42,6 +44,7 @@ import {
   callSecOpsApi,
   type SituationEvidence,
 } from "./situation-bridge";
+import { analyzeSituation, overview as bashirOverview, VERDICTS, type Verdict } from "./bashir";
 import type { Env } from "./env";
 import { authenticate, requireSurfaceAccess, tenantFilter } from "../../../../services/shared/auth";
 import type { AuthContext } from "../../../../services/shared/auth";
@@ -750,6 +753,43 @@ app.post("/situations/:id/run", async (c) => {
   // run was dispatched, in the situation's own timeline.
   const updated = await linkToSituation(c.env.SOC_MONITOR_DB, situation.id, tenantId, "decision_audit_ids", [`run:${body.workflow_id}:${new Date().toISOString()}`]);
   return c.json({ situation: updated ?? situation, run: result.body, trigger_event: triggerEvent });
+});
+
+// Bashir: recall, entity memory and the analyst-verdict outlook for one situation. Read-only and
+// deterministic (see bashir.ts); it never acts, so it needs nothing beyond secops:read.
+app.get("/situations/:id/bashir", async (c) => {
+  const tenantId = tenantFilter(c.get("auth"));
+  const situation = await getSituation(c.env.SOC_MONITOR_DB, c.req.param("id"), tenantId);
+  if (!situation) return c.json({ detail: "Situation not found" }, 404);
+  const scope = tenantId ?? situation.tenant_id;
+  const [history, verdicts] = await Promise.all([listSituations(c.env.SOC_MONITOR_DB, scope, { limit: 1000 }), listVerdicts(c.env.SOC_MONITOR_DB, scope)]);
+  return c.json({ ...analyzeSituation(situation, history, verdicts), verdict: verdicts.get(situation.id) ?? null });
+});
+
+// The analyst's call on a situation: Bashir's learning signal. Latest verdict wins.
+app.post("/situations/:id/verdict", async (c) => {
+  const auth = c.get("auth");
+  const tenantId = tenantFilter(auth);
+  const situation = await getSituation(c.env.SOC_MONITOR_DB, c.req.param("id"), tenantId);
+  if (!situation) return c.json({ detail: "Situation not found" }, 404);
+  let body: { verdict?: unknown; note?: unknown } = {};
+  try {
+    body = await c.req.json();
+  } catch {
+    // handled below as a missing verdict
+  }
+  if (!(VERDICTS as readonly unknown[]).includes(body.verdict)) return c.json({ detail: `verdict must be one of ${VERDICTS.join(", ")}` }, 400);
+  const note = typeof body.note === "string" && body.note.trim() ? body.note.trim().slice(0, 500) : null;
+  const verdict = await recordVerdict(c.env.SOC_MONITOR_DB, { tenant_id: situation.tenant_id, situation_id: situation.id, verdict: body.verdict as Verdict, note, decided_by: auth.subject || null });
+  return c.json(verdict);
+});
+
+// Bashir across the tenant: campaigns (situations linked by shared entities), recurring entities,
+// and how much of the queue analysts have labelled.
+app.get("/bashir", async (c) => {
+  const tenantId = tenantFilter(c.get("auth"));
+  const [situations, verdicts] = await Promise.all([listSituations(c.env.SOC_MONITOR_DB, tenantId, { limit: 1000 }), listVerdicts(c.env.SOC_MONITOR_DB, tenantId)]);
+  return c.json(bashirOverview(situations, verdicts));
 });
 
 // The operational-relief numbers, straight from what is stored. See getReliefMetrics().

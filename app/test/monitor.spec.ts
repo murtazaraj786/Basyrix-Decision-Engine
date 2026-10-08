@@ -375,6 +375,53 @@ test.describe("monitor.html — SecOps Monitor dashboard", () => {
       expect(posted[0].body).toEqual({ status: "acknowledged" });
     });
 
+    test("Bashir recalls similar situations and records the analyst's verdict", async ({ page }) => {
+      const posted: Array<{ url: string; body: unknown }> = [];
+      await stubBackend(page, posted);
+      await page.route(/\/situations\/sit-1\/bashir$/, (route) => route.fulfill({ json: {
+        situation_id: "sit-1",
+        precedents: [{ id: "sit-9", title: "Token replay from Tor exit node", severity: "critical", status: "closed", category: "identity", last_seen: "2026-09-01T00:00:00.000Z", verdict: "true_positive", score: 0.7, why: ["shares ip 185.220.101.42"] }],
+        memory: [{ kind: "ip", value: "185.220.101.42", seen_in: 1, open: 0, verdicts: { true_positive: 1, false_positive: 0, benign: 0 }, last_seen: null, situation_ids: ["sit-9"] }],
+        outlook: { labelled: 1, verdicts: { true_positive: 1, false_positive: 0, benign: 0 }, lean: null, confidence: 0, summary: "1 of 3 labelled precedents needed before Bashir leans either way." },
+        guardrail: "Bashir suggests, it never acts.", verdict: null,
+      } }));
+      await page.route(/\/situations\/sit-1\/verdict$/, async (route) => {
+        posted.push({ url: route.request().url(), body: route.request().postDataJSON() });
+        return route.fulfill({ json: { verdict: "false_positive" } });
+      });
+      await page.goto("/monitor.html");
+      await page.locator('.mode-tab[data-tab="situations"]').click();
+      await page.locator('#tbl-situations tbody tr[data-id="sit-1"]').click();
+      const bx = page.locator("#sp-bashir");
+      await expect(bx).toContainText("Token replay from Tor exit node");
+      await expect(bx).toContainText("shares ip 185.220.101.42");
+      await expect(bx).toContainText("never acts");
+      await bx.locator('.bx-verdict[data-verdict="false_positive"]').click();
+      await expect.poll(() => posted.length).toBe(1);
+      expect(posted[0].body).toEqual({ verdict: "false_positive" });
+      await expect(bx.locator('.bx-verdict[data-verdict="false_positive"]')).toHaveClass(/on/);
+    });
+
+    test("Bashir view shows campaigns that link situations", async ({ page }) => {
+      await stubBackend(page, []);
+      await page.route(/\/\/[^/]+\/bashir$/, (route) => route.fulfill({ json: {
+        learning: { situations: 2, labelled: 1, verdicts: { true_positive: 1, false_positive: 0, benign: 0 }, closed_unlabelled: 0 },
+        campaigns: [{ id: "sit-1", severity: "critical", open: 1, first_seen: "2026-09-01T00:00:00.000Z", last_seen: "2026-09-15T00:00:00.000Z",
+          situations: [{ id: "sit-1", title: "Impossible travel for user", severity: "critical", status: "open", verdict: null, last_seen: "2026-09-15T00:00:00.000Z" }, { id: "sit-9", title: "Token replay", severity: "high", status: "closed", verdict: "true_positive", last_seen: "2026-09-01T00:00:00.000Z" }],
+          shared_entities: [{ kind: "user", value: "alice@example.com", situations: 2 }] }],
+        recurring_entities: [{ kind: "user", value: "alice@example.com", situations: 2, open: 1, verdicts: { true_positive: 1, false_positive: 0, benign: 0 } }],
+        ignored_common_entities: [],
+      } }));
+      await page.goto("/monitor.html");
+      await page.locator('.mode-tab[data-tab="bashir"]').click();
+      const body = page.locator("#bx-body");
+      await expect(body).toContainText("2 situations");
+      await expect(body.locator(".camp-graph")).toBeVisible();
+      await expect(body).toContainText("alice@example.com");
+      await body.locator('.sn[data-open="sit-1"]').click();
+      await expect(page.locator('.sit-detail[data-for="sit-1"]')).toBeVisible();
+    });
+
     test("overview lists open situations by risk and opens one in the workspace", async ({ page }) => {
       const posted: Array<{ url: string; body: unknown }> = [];
       await stubBackend(page, posted);
