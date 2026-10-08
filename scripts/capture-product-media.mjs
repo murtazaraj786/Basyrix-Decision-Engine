@@ -74,7 +74,49 @@ async function stubMonitor(page) {
   });
   await page.route(/\/baselines.*/, (r) => r.fulfill({ json: [] }));
   await page.route(/\/spyshield\/godseye/, (r) => r.fulfill({ json: GODSEYE }));
+  await page.route(/\/situations\/sit-\d\/bashir$/, (r) => r.fulfill({ json: BASHIR_SIT }));
+  await page.route(/\/situations\/sit-\d\/verdict$/, (r) => r.fulfill({ json: { verdict: r.request().postDataJSON().verdict } }));
+  await page.route(/\/\/[^/]+\/bashir$/, (r) => r.fulfill({ json: BASHIR }));
 }
+
+// Bashir: what this tenant's analysts have already seen and decided.
+const BASHIR_SIT = {
+  situation_id: "sit-1",
+  precedents: [
+    { id: "sit-81", title: "Token replay from Tor exit node", severity: "critical", status: "closed", category: "identity", last_seen: iso(2900), verdict: "true_positive", score: 0.72, why: ["shares ip 185.220.101.42", "same category (identity)"] },
+    { id: "sit-77", title: "Impossible travel: sign-in from two countries", severity: "high", status: "closed", category: "identity", last_seen: iso(8600), verdict: "true_positive", score: 0.51, why: ["title 67% similar", "same category (identity)"] },
+    { id: "sit-64", title: "Impossible travel after VPN reconnect", severity: "medium", status: "closed", category: "identity", last_seen: iso(19000), verdict: "benign", score: 0.34, why: ["title 50% similar", "same category (identity)"] },
+    { id: "sit-59", title: "Session token reuse from new ASN", severity: "high", status: "closed", category: "identity", last_seen: iso(26000), verdict: "true_positive", score: 0.31, why: ["shares user j.okafor@northwind.co"] },
+  ],
+  memory: [
+    { kind: "ip", value: "185.220.101.42", seen_in: 2, open: 0, verdicts: { true_positive: 2, false_positive: 0, benign: 0 }, last_seen: iso(2900), situation_ids: ["sit-81", "sit-70"] },
+    { kind: "user", value: "j.okafor@northwind.co", seen_in: 1, open: 0, verdicts: { true_positive: 1, false_positive: 0, benign: 0 }, last_seen: iso(26000), situation_ids: ["sit-59"] },
+  ],
+  outlook: { labelled: 4, verdicts: { true_positive: 3, false_positive: 0, benign: 1 }, lean: "true_positive", confidence: 0.6, summary: "Analysts marked 3 of 4 similar situations true positive." },
+  guardrail: "Bashir suggests, it never acts. Closing or containing still needs an analyst, and every action crosses a policy gate that writes an audit row.",
+  verdict: null,
+};
+const BASHIR = {
+  learning: { situations: 96, labelled: 58, verdicts: { true_positive: 21, false_positive: 29, benign: 8 }, closed_unlabelled: 4 },
+  campaigns: [
+    { id: "sit-1", severity: "critical", open: 2, first_seen: iso(1500), last_seen: iso(2), situations: [
+      { id: "sit-1", title: "Impossible travel: token reuse from two countries", severity: "critical", status: "open", verdict: null, last_seen: iso(2) },
+      { id: "sit-2", title: "Beaconing to known Cobalt Strike infrastructure", severity: "high", status: "open", verdict: null, last_seen: iso(6) },
+      { id: "sit-81", title: "Token replay from Tor exit node", severity: "critical", status: "closed", verdict: "true_positive", last_seen: iso(1500) },
+    ], shared_entities: [{ kind: "ip", value: "185.220.101.42", situations: 2 }, { kind: "user", value: "j.okafor@northwind.co", situations: 2 }, { kind: "host", value: "fin-ws-114", situations: 2 }] },
+    { id: "sit-3", severity: "high", open: 1, first_seen: iso(4000), last_seen: iso(31), situations: [
+      { id: "sit-3", title: "Mailbox rule forwarding invoices externally", severity: "high", status: "acknowledged", verdict: null, last_seen: iso(31) },
+      { id: "sit-48", title: "OAuth consent to unverified mail app", severity: "medium", status: "closed", verdict: "true_positive", last_seen: iso(4000) },
+    ], shared_entities: [{ kind: "user", value: "ap-team@northwind.co", situations: 2 }] },
+  ],
+  recurring_entities: [
+    { kind: "ip", value: "185.220.101.42", situations: 3, open: 1, verdicts: { true_positive: 2, false_positive: 0, benign: 0 } },
+    { kind: "user", value: "j.okafor@northwind.co", situations: 3, open: 1, verdicts: { true_positive: 1, false_positive: 0, benign: 0 } },
+    { kind: "host", value: "fin-ws-114", situations: 2, open: 1, verdicts: { true_positive: 0, false_positive: 1, benign: 0 } },
+    { kind: "user", value: "ap-team@northwind.co", situations: 2, open: 1, verdicts: { true_positive: 1, false_positive: 0, benign: 0 } },
+  ],
+  ignored_common_entities: ["domain:northwind.co"],
+};
 
 // God's Eye inside SecOps: a 1,200-phone fleet, a handful of real spyware families.
 const GODSEYE = {
@@ -225,9 +267,13 @@ const SCENES = {
       await glide(page, page.locator('#sit-panel .sit-btn[data-action="decide"]'));
       await page.locator("#sit-panel .verdict").waitFor();
       await sleep(2200);
-      // The 2D map's basemap needs a production API key, so the clip shows God's Eye instead.
-      await glide(page, page.locator('.mode-tab[data-tab="godseye"]'));
+      await page.locator("#sit-panel").evaluate((el) => el.scrollTo({ top: 420, behavior: "smooth" }));
+      await sleep(2000);
+      await glide(page, page.locator('.mode-tab[data-tab="bashir"]'));
+      await page.locator("#bx-body .camp-graph").first().waitFor();
       await sleep(2600);
+      await glide(page, page.locator('.mode-tab[data-tab="godseye"]'));
+      await sleep(2400);
       await glide(page, page.locator('.mode-tab[data-tab="overview"]'));
       await sleep(4200);
     },

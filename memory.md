@@ -1654,3 +1654,40 @@ Tests in `test/mailboxes.test.ts` run real SQL via `node:sqlite` (`test/sqlite-d
 mutation-checked. Trap: the portal's `safeApi` falls back to demo data on any 403, so mailbox 403s
 carry a `code` (`no_mailbox`, `cannot_send_as`) that it now refuses to swallow.
 
+
+## SecOps redesign, Bashir, God's Eye in SecOps (2026-10-08)
+
+**SecOps UI (`app/monitor.html`).** Same header as Decision Engine / Hyper-Automation, plus a grouped
+left rail (Triage, Investigate, Detections, Response, Posture) replacing 11 flat tabs. Overview leads
+with the alert-load funnel (raw alerts -> situations -> open), the governance ledger (share of
+situations that crossed a policy gate / ran a governed workflow / got a Council review) and open
+situations ranked by risk. Situations is a split view: queue + case workspace with the
+Trigger -> Reason -> Gate -> Action -> Audit lane, one primary action (Evaluate policy), grouping
+reasons, merged evidence timeline, Bashir, and j/k/e/c/a keyboard triage. Only critical is red.
+Title `Basyrix | SecOps`. `.mode-tab[data-tab]` buttons are the test/capture hooks; row actions moved
+from the table into `#sit-panel`.
+
+**Bashir** (user-chosen name; not "Brain"). `secops/soc-monitor/worker/src/bashir.ts`, pure and
+deterministic, no LLM and no Council models. Recall (precedents by rarity-weighted shared entities,
+title overlap, category, each with a `why`), entity memory, and an outlook over analyst verdicts
+that stays silent below 3 labelled precedents and needs a 75% majority to lean. It only suggests;
+the guardrail line says so on every report. Learning signal is `situation_verdicts` (latest verdict
+per situation: true_positive / false_positive / benign). Routes: `GET /situations/:id/bashir`,
+`POST /situations/:id/verdict`, `GET /bashir` (campaigns = union-find over shared non-common
+entities; an entity in >25% and >3 situations is ignored for linking). `frontends/secops` proxies
+`/bashir`. Tests: `test/bashir.test.ts`.
+
+**God's Eye in SecOps.** Native "God's Eye" view reads `GET /spyshield/godseye?scope=tenant` via a new
+`SPYSHIELD_API` service binding on `frontends/secops` (exact route only; spyshield-api enforces the
+business plan, 401/403 render the Shield for Business explainer). The full globe stays at
+spyshield.basyrix.com/godseye.
+
+**Decisions from the user this session.** Mobile EDR first (grow Shield into iOS/Android fleet EDR;
+no desktop agent yet). Family product scope: family phone scans, scam and link checks, breach and
+identity alerts, parental guardrails, and wandering protection for neurodivergent kids. Marketing
+sites for every product need work. Never disparage competitors in copy; position on our own merits.
+These change the "EDR is a non-goal" line above for post-SecOps-launch planning.
+
+**Maps.** No Protomaps and no keyed tiles today: SecOps 2D map uses CARTO dark_all raster (free tier
+licence is limited for commercial use), God's Eye uses OpenFreeMap. Proposed: self-host Protomaps
+PMTiles on R2 for both.

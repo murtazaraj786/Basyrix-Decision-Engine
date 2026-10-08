@@ -7,6 +7,7 @@
  * table and its ingest endpoint remain generic -- they accept an indicator from any source, they
  * just no longer have an automatic MISP sync feeding them.
  */
+import type { SituationVerdict } from "./bashir";
 import {
   canTransition,
   DEFAULT_CORRELATION_WINDOW_HOURS,
@@ -122,6 +123,10 @@ const SCHEMA = [
   // Correlation runs on every ingested alert and asks for "this tenant's open situations, most
   // recent first" -- the one query that must stay fast as the table grows.
   `CREATE INDEX IF NOT EXISTS idx_situations_tenant_activity ON situations(tenant_id, customer_id, status, last_seen DESC)`,
+  // Analyst verdicts, one (the latest) per situation. Bashir's only learning signal: see bashir.ts.
+  `CREATE TABLE IF NOT EXISTS situation_verdicts (
+    tenant_id TEXT NOT NULL, situation_id TEXT NOT NULL, verdict TEXT NOT NULL, note TEXT,
+    decided_by TEXT, decided_at TEXT NOT NULL, PRIMARY KEY (tenant_id, situation_id))`,
 ];
 
 let schemaReady = false;
@@ -940,4 +945,29 @@ export async function getSummary(db: D1Database, tenantId: string | null = "syst
     workflow_runs: workflows.length,
     workflow_failures: workflows.filter((w) => ["failed", "error"].includes(w.status.toLowerCase())).length,
   };
+}
+
+// ---- analyst verdicts (Bashir) ----
+
+/** Record (or replace) the analyst's verdict on a situation. Latest wins: changing your mind is
+ * normal, and Bashir should learn from the current call, not the first one. */
+export async function recordVerdict(db: D1Database, input: Omit<SituationVerdict, "decided_at"> & { decided_at?: string }): Promise<SituationVerdict> {
+  await ensureSchema(db);
+  const row: SituationVerdict = { ...input, note: input.note ?? null, decided_by: input.decided_by ?? null, decided_at: input.decided_at ?? new Date().toISOString() };
+  await db
+    .prepare(
+      "INSERT INTO situation_verdicts (tenant_id, situation_id, verdict, note, decided_by, decided_at) VALUES (?, ?, ?, ?, ?, ?) " +
+        "ON CONFLICT(tenant_id, situation_id) DO UPDATE SET verdict = excluded.verdict, note = excluded.note, decided_by = excluded.decided_by, decided_at = excluded.decided_at"
+    )
+    .bind(row.tenant_id, row.situation_id, row.verdict, row.note, row.decided_by, row.decided_at)
+    .run();
+  return row;
+}
+
+export async function listVerdicts(db: D1Database, tenantId: string | null): Promise<Map<string, SituationVerdict>> {
+  await ensureSchema(db);
+  const { results } = tenantId === null
+    ? await db.prepare("SELECT * FROM situation_verdicts").all<SituationVerdict>()
+    : await db.prepare("SELECT * FROM situation_verdicts WHERE tenant_id = ?").bind(tenantId).all<SituationVerdict>();
+  return new Map((results ?? []).map((r) => [r.situation_id, r]));
 }

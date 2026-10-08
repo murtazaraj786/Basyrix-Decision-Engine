@@ -199,6 +199,15 @@ class FakeStatement {
       return { success: true };
     }
 
+    if (/^INSERT INTO situation_verdicts/i.test(sql)) {
+      const [tenant_id, situation_id, verdict, note, decided_by, decided_at] = this.binds as [string, string, string, string | null, string | null, string];
+      const row = { tenant_id, situation_id, verdict, note, decided_by, decided_at };
+      const idx = this.db.verdicts.findIndex((r) => r.tenant_id === tenant_id && r.situation_id === situation_id);
+      if (idx < 0) this.db.verdicts.push(row);
+      else this.db.verdicts[idx] = row;
+      return { success: true };
+    }
+
     // Positional like council_reviews above: must track store.ts's column order exactly.
     if (/^INSERT INTO situations/i.test(sql)) {
       const [
@@ -385,6 +394,11 @@ class FakeStatement {
       return { results: results as unknown as T[] };
     }
 
+    if (/^SELECT \* FROM situation_verdicts/i.test(sql)) {
+      const tenantId = sql.includes("tenant_id = ?") ? this.binds[0] : null;
+      return { results: this.db.verdicts.filter((r) => tenantId === null || r.tenant_id === tenantId) as unknown as T[] };
+    }
+
     throw new Error(`FakeD1: unsupported statement for .all(): ${sql}`);
   }
 }
@@ -398,6 +412,7 @@ export class FakeD1 {
   councilReviews: CouncilReviewRow[] = [];
   councilSpend: Array<{ tenant_id: string; day: string; deliberations: number }> = [];
   situations: SituationRow[] = [];
+  verdicts: Array<{ tenant_id: string; situation_id: string; verdict: string; note: string | null; decided_by: string | null; decided_at: string }> = [];
 
   prepare(sql: string): FakeStatement {
     return new FakeStatement(this, sql);
