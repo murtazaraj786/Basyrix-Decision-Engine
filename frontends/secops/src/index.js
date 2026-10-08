@@ -37,6 +37,9 @@ export default createFrontendWorker({
       ],
     },
     { binding: "SECOPS_API", prefixes: ["/baselines"] },
+    // God's Eye inside SecOps: the same fleet aggregate spyshield-api serves Shield for Business.
+    // Only the read route is proxied; scans, enrollment and admin stay on spyshield.basyrix.com.
+    { binding: "SPYSHIELD_API", exact: ["/spyshield/godseye"] },
     { binding: "AUTH_API", prefixes: ["/auth"] },
   ],
 });

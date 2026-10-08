@@ -73,7 +73,26 @@ async function stubMonitor(page) {
     return r.fulfill({ json: { requested: ids.length, results: ids.map((id) => { const n = Number(id.split("-")[1]) - 1; const [lat, lng, country, city] = PLACES[n % PLACES.length]; return { located: true, indicator_id: id, value: INDICATORS[n].value, severity: INDICATORS[n].threat_level, ip: "203.0.113." + (n + 10), lat, lng, country, city, provider: "freeipapi.com", cached: true }; }) } });
   });
   await page.route(/\/baselines.*/, (r) => r.fulfill({ json: [] }));
+  await page.route(/\/spyshield\/godseye/, (r) => r.fulfill({ json: GODSEYE }));
 }
+
+// God's Eye inside SecOps: a 1,200-phone fleet, a handful of real spyware families.
+const GODSEYE = {
+  scope: "tenant", window_days: 30,
+  totals: { scans: 1214, compromised: 3, suspicious: 11, at_risk: 96, clean: 1104, ios: 742, android: 472 },
+  countries: [["GB", 512, 1, 4], ["AE", 88, 1, 3], ["US", 301, 0, 2], ["DE", 140, 0, 1], ["SG", 97, 1, 1], ["IN", 76, 0, 0]].map(([country, scans, compromised, suspicious]) => ({ country, scans, compromised, suspicious })),
+  families: [["Predator", 3], ["Pegasus", 2], ["Stalkerware: TheTruthSpy", 6], ["Hermit (RCS Lab)", 1]].map(([family, hits]) => ({ family, hits })),
+  timeline: [],
+  recent: [
+    { ts: iso(4), country: "GB", platform: "ios", verdict: "compromised", families: ["Predator"] },
+    { ts: iso(52), country: "AE", platform: "ios", verdict: "compromised", families: ["Pegasus"] },
+    { ts: iso(190), country: "GB", platform: "android", verdict: "suspicious", families: ["Stalkerware: TheTruthSpy"] },
+    { ts: iso(420), country: "SG", platform: "ios", verdict: "compromised", families: ["Predator"] },
+    { ts: iso(980), country: "US", platform: "android", verdict: "suspicious", families: [] },
+    { ts: iso(1650), country: "DE", platform: "android", verdict: "suspicious", families: ["Hermit (RCS Lab)"] },
+  ],
+  intel: { indicators: 11480, feeds: [] },
+};
 
 async function stubAutomation(page) {
   await page.route(/\/automations(\/.*)?$/, (r) => r.fulfill({ json: [] }));
@@ -199,14 +218,16 @@ const SCENES = {
       await page.locator("#relief-tiles").waitFor();
       await sleep(1300);
       const row = page.locator('#tbl-situations tbody tr[data-id="sit-1"]');
-      await glide(page, row.locator('.sit-btn[data-action="detail"]'));
-      await sleep(1600);
+      await glide(page, row);
+      await page.locator('.sit-detail[data-for="sit-1"]').waitFor();
+      await sleep(1800);
       await poster(page);
-      await glide(page, row.locator('.sit-btn[data-action="decide"]'));
+      await glide(page, page.locator('#sit-panel .sit-btn[data-action="decide"]'));
+      await page.locator("#sit-panel .verdict").waitFor();
       await sleep(2200);
-      // The 2D map's basemap needs a production API key, so the clip ends on triage instead.
-      await glide(page, page.locator('#tbl-situations tbody tr[data-id="sit-2"] .sit-btn[data-action="acknowledged"]'));
-      await sleep(1400);
+      // The 2D map's basemap needs a production API key, so the clip shows God's Eye instead.
+      await glide(page, page.locator('.mode-tab[data-tab="godseye"]'));
+      await sleep(2600);
       await glide(page, page.locator('.mode-tab[data-tab="overview"]'));
       await sleep(4200);
     },
