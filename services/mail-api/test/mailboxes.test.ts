@@ -57,6 +57,16 @@ describe("mailbox-scoped reads (real SQL)", () => {
 
   const alice = { kind: "mailbox", address: "alice@basyrix.com" } as const;
 
+  it("lists a preview from the start of a long body without loading the whole body", async () => {
+    db.raw
+      .prepare("INSERT INTO inbound_email (id, from_address, to_address, subject, raw_size, received_at, body_text) VALUES (?, ?, ?, ?, ?, ?, ?)")
+      .run("m-long", "sender@example.com", "alice@basyrix.com", "long", 10, new Date().toISOString(), "Start of the message. " + "x".repeat(20000));
+    const list = await new CloudflareMailProvider(env).listMessages(alice, "inbox", 10);
+    const long = list.find((m) => m.id === "m-long")!;
+    expect(long.preview!.startsWith("Start of the message.")).toBe(true);
+    expect(long.preview!.length).toBe(200);
+  });
+
   it("lists only mail delivered to the mailbox, matching the envelope case-insensitively", async () => {
     const provider = new CloudflareMailProvider(env);
     expect((await provider.listMessages(alice, "inbox", 50)).map((m) => m.id)).toEqual(["m-alice"]);

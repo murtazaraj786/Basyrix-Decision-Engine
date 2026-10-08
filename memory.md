@@ -1712,4 +1712,4 @@ PMTiles on R2 for both.
   injects the floating button when a page has no slot, and that fallback is now neutral. The
   /settings page has the shared header, grouped sections (Account / Organisation / AI and
   automation) and "AI models" (was "Council BYOK models") covers Council and Ask Bashir.
-- Reported by the user, not yet investigated: mail and mail settings feel laggy.
+- Mail lag (fixed same day): mail.html, mail-admin.html and /settings all loaded in serial request chains. Now independent requests run together; mail caches folder lists (shown instantly, revalidated) and opened inbound messages; the inbox list reads only the first 600 chars of each body (substr in SQL) instead of 100 full bodies; mail-admin draws mailboxes from `GET /admin/mailboxes?upstream=0` first and fills in the Cloudflare routing view after; the catch-all is fetched alongside the rule pages. `app/test/mail.spec.ts` pins the overlap and no-refetch behaviour (verified failing on the old page).

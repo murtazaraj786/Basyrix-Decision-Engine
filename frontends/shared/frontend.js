@@ -1055,19 +1055,21 @@ textarea{min-height:136px;resize:vertical}.btn{border:0;background:var(--cyan);c
       renderProfile();
       return;
     }
-    try {
-      var settings = await api("/settings");
-      state.settings = settings.settings || {};
-    } catch (error) {
-      state.canManageSettings = false;
-      state.settings = {};
-    }
-    renderSettings();
-    loadProviderKeys();
-    await loadUsers();
-    await loadTenants();
+    // Open the requested section straight away; its data fills in as it arrives.
     var initialTab = location.hash.slice(1);
     if (document.getElementById(initialTab)) setTab(initialTab, false);
+    // Settings, users and workspaces don't depend on each other, so they load together rather than
+    // one after another (three round trips became one).
+    var settingsLoad = api("/settings").then(function (settings) {
+      state.settings = settings.settings || {};
+    }, function () {
+      state.canManageSettings = false;
+      state.settings = {};
+    }).then(function () {
+      renderSettings();
+      loadProviderKeys();
+    });
+    await Promise.all([settingsLoad, loadUsers(), loadTenants()]);
   }
   init();
 })();

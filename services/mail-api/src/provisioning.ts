@@ -198,6 +198,12 @@ export class CloudflareProvisioner implements MailboxProvisioner {
   async listUpstream(): Promise<{ routes: UpstreamRoute[]; warnings: string[] }> {
     const warnings: string[] = [];
     const routes = new Map<string, UpstreamRoute>();
+    // The catch-all is a separate endpoint; ask for it now so it runs alongside the paging instead
+    // of after it. Its result is still applied last, as before.
+    const catchAllRequest = this.api("/email/routing/rules/catch_all").then(
+      (rule) => ({ ok: true as const, rule: rule as CloudflareRule }),
+      (error: unknown) => ({ ok: false as const, error })
+    );
     // Paged, with a hard ceiling so a misbehaving result_info cannot spin the Worker until its CPU
     // limit. 50 pages of 50 is far beyond any zone this portal will manage.
     for (let page = 1; page <= 50; page += 1) {
@@ -216,10 +222,12 @@ export class CloudflareProvisioner implements MailboxProvisioner {
     // misaddressed message -- so failing to read it must not cost the rest of the listing, but
     // must not pass silently either: a listing that skipped it is not a clean bill of health.
     // Only a 404 (no catch-all configured) is genuinely nothing to report.
-    try {
-      const catchAll = toUpstreamRoute((await this.api("/email/routing/rules/catch_all")) as CloudflareRule, this.workerName);
+    const catchAllResult = await catchAllRequest;
+    if (catchAllResult.ok) {
+      const catchAll = toUpstreamRoute(catchAllResult.rule, this.workerName);
       if (catchAll) routes.set(catchAll.provider_id, catchAll);
-    } catch (error) {
+    } else {
+      const error = catchAllResult.error;
       if (!(error instanceof ProvisioningError && error.status === 404)) {
         const detail = error instanceof Error ? error.message : "unknown error";
         warnings.push(`The catch-all rule could not be inspected (${detail}), so this list may be incomplete.`);

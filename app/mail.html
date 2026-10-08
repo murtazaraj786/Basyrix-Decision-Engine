@@ -681,12 +681,31 @@ async function selectFolder(id, display) {
 }
 
 /* ── message list ───────────────────────────────────────────────────────────── */
+// Folder lists and opened messages are kept for the session. A folder you've seen draws instantly
+// from the last copy and is refreshed underneath; an opened inbound message never changes, so it is
+// not fetched twice. Local drafts are never cached because the composer edits them.
+var listCache = {};
+var detailCache = {};
+function listKey() { return (state.mailbox || "") + "|" + state.folder; }
+
 async function loadMessages() {
-  $("list").innerHTML = '<div style="padding:22px;text-align:center;color:var(--muted);font-size:12px">Loading…</div>';
-  try {
-    state.messages = await safeApi(withMailbox("/messages?folder=" + encodeURIComponent(state.folder) + "&limit=100"));
+  var key = listKey();
+  if (listCache[key]) {
+    state.messages = listCache[key];
     renderList();
+  } else {
+    $("list").innerHTML = '<div style="padding:22px;text-align:center;color:var(--muted);font-size:12px">Loading…</div>';
+  }
+  try {
+    var fresh = await safeApi(withMailbox("/messages?folder=" + encodeURIComponent(state.folder) + "&limit=100"));
+    if (key !== listKey()) return; // the analyst moved on while this was in flight
+    var changed = JSON.stringify(fresh) !== JSON.stringify(listCache[key]);
+    listCache[key] = fresh;
+    state.messages = fresh;
+    if (changed) renderList();
   } catch (error) {
+    if (key !== listKey()) return;
+    if (listCache[key]) { toast(error.message, "err"); return; }
     $("list").innerHTML = "";
     $("list").appendChild(el("div", "detail-empty", error.message));
   }
@@ -715,6 +734,7 @@ function renderList() {
     if (message.error) meta.appendChild(el("span", "badge err", "failed"));
     if (meta.childNodes.length) row.appendChild(meta);
 
+    row.dataset.id = message.id;
     row.addEventListener("click", function () { openMessage(message.id); });
     host.appendChild(row);
   });
@@ -723,13 +743,20 @@ function renderList() {
 /* ── reading pane ───────────────────────────────────────────────────────────── */
 async function openMessage(id, loadRemote) {
   state.selected = id;
-  renderList();
+  // Move the highlight rather than redrawing a 100-row list on every click.
+  $("list").querySelectorAll(".row").forEach(function (row) { row.classList.toggle("active", row.dataset.id === id); });
   var pane = $("detail");
+  var cacheKey = (state.mailbox || "") + "|" + id + (loadRemote ? "|remote" : "");
+  var cacheable = id.indexOf("msg-") !== 0;
+  if (cacheable && detailCache[cacheKey]) { renderDetail(detailCache[cacheKey], loadRemote); return; }
   pane.innerHTML = '<div class="detail-empty">Loading…</div>';
   try {
     var detail = await safeApi(withMailbox("/messages/" + encodeURIComponent(id) + (loadRemote ? "?remote=1" : "")));
+    if (cacheable) detailCache[cacheKey] = detail;
+    if (state.selected !== id) return;
     renderDetail(detail, loadRemote);
   } catch (error) {
+    if (state.selected !== id) return;
     pane.innerHTML = "";
     pane.appendChild(el("div", "detail-empty", error.message));
   }
@@ -1293,8 +1320,7 @@ $("btnSend").addEventListener("click", async function () {
     closeComposer(true);
     if (result.secure_links && result.secure_links.length) showSecureLinks(result.secure_links, passcodes);
     else toast("Message sent.", "ok");
-    await loadFolders();
-    await loadMessages();
+    await Promise.all([loadFolders(), loadMessages()]);
   } catch (error) {
     toast(error.message, "err");
     $("composerStatus").textContent = "";
@@ -1406,7 +1432,7 @@ $("modal").addEventListener("click", function (event) { if (event.target === $("
 $("btnCompose").addEventListener("click", function () { openComposer(); });
 $("btnCloseComposer").addEventListener("click", function () { closeComposer(); });
 $("overlay").addEventListener("click", function () { closeComposer(); });
-$("btnRefresh").addEventListener("click", async function () { await loadFolders(); await loadMessages(); });
+$("btnRefresh").addEventListener("click", async function () { await Promise.all([loadFolders(), loadMessages()]); });
 $("btnCc").addEventListener("click", function () {
   var hidden = $("rowCc").hidden;
   $("rowCc").hidden = !hidden;
@@ -1440,9 +1466,9 @@ window.addEventListener("beforeunload", function (event) {
 /* ── mailboxes ──────────────────────────────────────────────────────────────── */
 var MAILBOX_KEY = "basyrix.mail.mailbox";
 
-async function loadMailboxes() {
+async function loadMailboxes(prefetched) {
   try {
-    state.mailboxes = await safeApi("/mailboxes");
+    state.mailboxes = await (prefetched || safeApi("/mailboxes"));
   } catch (error) {
     state.mailboxes = [];
   }
@@ -1491,8 +1517,7 @@ $("selMailbox").addEventListener("change", async function () {
   renderMailboxes();
   $("folderName").textContent = "Inbox";
   $("detail").innerHTML = '<div class="detail-empty"><div class="big"><i class="bxi bxi-mail"></i></div><div>Select a message to read it.</div></div>';
-  await loadFolders();
-  await loadMessages();
+  await Promise.all([loadFolders(), loadMessages()]);
 });
 
 async function loadFolders() {
@@ -1508,6 +1533,9 @@ async function loadFolders() {
 }
 
 (async function init() {
+  // The mailbox list doesn't depend on capabilities, so both requests go out together.
+  var mailboxes = api("/mailboxes");
+  mailboxes.catch(function () { /* read below, after capabilities decide demo vs refused */ });
   try {
     state.caps = await safeApi("/capabilities");
   } catch (error) {
@@ -1525,10 +1553,10 @@ async function loadFolders() {
     state.caps = DEMO.caps;
   }
   renderProvider();
-  await loadMailboxes();
+  // In demo mode the early request already failed, so ask the demo layer instead.
+  await loadMailboxes(state.demo ? null : mailboxes);
   if (!state.mailbox) return;
-  await loadFolders();
-  await loadMessages();
+  await Promise.all([loadFolders(), loadMessages()]);
 })();
 
 })();
