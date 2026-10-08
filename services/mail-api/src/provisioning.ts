@@ -132,7 +132,6 @@ export class CloudflareProvisioner implements MailboxProvisioner {
   readonly notes = [
     "A mailbox here is an Email Routing rule delivering that address into the inbound Worker.",
     "Free and unlimited on every Cloudflare plan.",
-    "Each mailbox is readable only by its members — add people to it below. Mail to an address no mailbox claims goes to the unassigned stream, which only admins see.",
   ];
 
   constructor(private readonly token: string, private readonly zoneId: string, private readonly workerName: string) {}
@@ -316,7 +315,7 @@ export function reconcileUpstream(
       let blocker: string | null = null;
       if (route.catch_all) blocker = "A catch-all matches every address, so it cannot be one mailbox.";
       else if (!route.address) blocker = "This rule matches on something other than a single address.";
-      else if (managedAddresses.has(route.address)) blocker = `${route.address} is already a mailbox here under a different rule — this one is a duplicate.`;
+      else if (managedAddresses.has(route.address)) blocker = `${route.address} is already a mailbox here under a different rule, so this one is a duplicate.`;
       else {
         try {
           validateAddress(route.address, domain);
@@ -371,9 +370,9 @@ export class GraphProvisioner implements MailboxProvisioner {
   readonly fullyAutomated = false;
   readonly notes = [
     "User mailboxes are created end to end: an Entra account plus a licence, which is what provisions the mailbox.",
-    "Shared mailboxes cannot be created through Graph at all — Exchange Online PowerShell only. The portal hands you the exact command.",
+    "Shared mailboxes cannot be created through Graph at all, only through Exchange Online PowerShell. The portal hands you the exact command.",
     "Mailbox permissions (FullAccess, SendAs) are likewise Exchange PowerShell, not Graph.",
-    "Creating a user without assigning a licence leaves an account with no mailbox — the usual way this ends up half-done.",
+    "Creating a user without assigning a licence leaves an account with no mailbox, which is the usual way this ends up half-done.",
   ];
 
   constructor(private readonly config: GraphConfig) {}
@@ -409,9 +408,9 @@ export class GraphProvisioner implements MailboxProvisioner {
       // User.ReadWrite.All" -- naming that directly saves an hour of looking in the wrong place.
       const hint =
         code === "Authorization_RequestDenied"
-          ? " — the app registration is missing admin consent for User.ReadWrite.All (see docs/mail-portal.md)"
+          ? " (the app registration is missing admin consent for User.ReadWrite.All, see docs/mail-portal.md)"
           : "";
-      throw new ProvisioningError(`Microsoft Graph ${response.status} — ${code ?? ""}: ${body?.error?.message ?? "unknown error"}${hint}`.slice(0, 400), 502);
+      throw new ProvisioningError(`Microsoft Graph ${response.status}: ${code ?? ""}: ${body?.error?.message ?? "unknown error"}${hint}`.slice(0, 400), 502);
     }
     return response;
   }
@@ -467,7 +466,7 @@ export class GraphProvisioner implements MailboxProvisioner {
           headers: { "content-type": "application/json" },
           body: JSON.stringify({ addLicenses: [{ skuId: request.license_sku_id, disabledPlans: [] }], removeLicenses: [] }),
         });
-        notes.push("Licence assigned — Exchange Online provisions the mailbox within a few minutes.");
+        notes.push("Licence assigned. Exchange Online provisions the mailbox within a few minutes.");
       } catch (error) {
         status = "pending_manual";
         const detail = error instanceof Error ? error.message : "unknown error";

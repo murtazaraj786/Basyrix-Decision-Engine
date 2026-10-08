@@ -83,7 +83,9 @@ export async function authenticate<E extends AuthEnv = AuthEnv>(c: MinimalContex
   if (cookie && secret) {
     const claims = await verifySession(cookie, secret);
     if (!claims) return c.json({ detail: "session expired or invalid" }, 401);
-    const session = await getSession(c.env.AUTH_DB, claims.sid);
+    // The session row and the user row are independent reads, so they go to D1 together: one round
+    // trip on every authenticated request instead of two. Both are still checked, in the same order.
+    const [session, user] = await Promise.all([getSession(c.env.AUTH_DB, claims.sid), getUserById(c.env.AUTH_DB, claims.sub)]);
     if (!session || session.revoked_at) return c.json({ detail: "session revoked" }, 401);
     // The JWT's own `exp` is checked in verifySession, and both are set from the same TTL, so in
     // practice they agree. Checking the stored row too means the database is authoritative: if a
@@ -92,7 +94,6 @@ export async function authenticate<E extends AuthEnv = AuthEnv>(c: MinimalContex
 
     // Sessions are revocable, but user access can also change after login. Re-check the user row
     // every time so pending/disabled accounts and role changes take effect immediately.
-    const user = await getUserById(c.env.AUTH_DB, claims.sub);
     if (!user) return c.json({ detail: "session user no longer exists" }, 401);
     if (user.status !== "active") {
       return c.json({ detail: user.status === "pending" ? "account pending admin approval" : "account disabled" }, 403);
