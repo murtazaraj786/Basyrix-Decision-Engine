@@ -1691,3 +1691,25 @@ These change the "EDR is a non-goal" line above for post-SecOps-launch planning.
 **Maps.** No Protomaps and no keyed tiles today: SecOps 2D map uses CARTO dark_all raster (free tier
 licence is limited for commercial use), God's Eye uses OpenFreeMap. Proposed: self-host Protomaps
 PMTiles on R2 for both.
+
+### Ask Bashir, Bashir in Council and the gates, settings placement (2026-10-08)
+
+- Munchkin (branch `ccr-82cd8acd-nanvir`, not merged) is the local desk/field agent; Bashir is its
+  "big brother", the platform analyst inside SecOps. Same principle: AI can execute, Basyrix authorizes.
+- Council: every situation deliberation (`deliberateOnSituation` in the portal's index.ts) now adds
+  Bashir's team memory as plain prose (`councilBrief`), never a format instruction (see
+  VERDICT_NOT_REQUESTED). Provenance stores Bashir's precedent ids and the question.
+- `POST /situations/:id/ask {question, api_keys?}`: Ask Bashir. Council answers in prose; the proposed
+  action comes from `proposeAction` (deterministic: Bashir FP lean -> close_false_positive policy,
+  else situation type -> response policy), never from parsing model text. Shares the Council spend cap.
+- Gates: `/situations/:id/decide` puts `bashir.{lean,confidence,labelled,verdicts,precedent_ids}` in
+  the policy context. New secops-api policy `governance.triage.close_false_positive_v1` allows only
+  with lean false_positive, confidence >= 0.8, labelled >= 3; fails closed without Bashir.
+- UI: Bashir section leads the case panel (ask box, suggested questions, answer with Council scores,
+  proposal with "Run through gate"; a gate allow on the FP policy offers "Close as false positive",
+  which records the verdict and closes). `c` focuses the ask box.
+- Settings: every app header has a real settings button (`data-basyrix-settings`); frontend.js only
+  injects the floating button when a page has no slot, and that fallback is now neutral. The
+  /settings page has the shared header, grouped sections (Account / Organisation / AI and
+  automation) and "AI models" (was "Council BYOK models") covers Council and Ask Bashir.
+- Reported by the user, not yet investigated: mail and mail settings feel laggy.

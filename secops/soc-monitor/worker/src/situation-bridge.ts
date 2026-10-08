@@ -168,7 +168,7 @@ export function buildContextPacket(
  * models see is exactly what the packet records. No verdict-format instruction, for the reason
  * documented on VERDICT_NOT_REQUESTED in council-client.ts.
  */
-export function buildSituationTriageQuery(packet: ContextPacket): string {
+export function buildSituationTriageQuery(packet: ContextPacket, memory: string[] = [], question?: string): string {
   const s = packet.situation;
   const lines: string[] = [
     `Triage this operational security situation for a SecOps analyst.`,
@@ -193,9 +193,16 @@ export function buildSituationTriageQuery(packet: ContextPacket): string {
     lines.push(`Earlier Council reviews:`);
     for (const r of packet.council_reviews) lines.push(`- ${r.created_at}: ${r.synthesis ?? "(no synthesis)"}`);
   }
-  lines.push(
-    `Assess likely severity and what is most probably happening, recommend the analyst's next action, and say whether this warrants an automated response workflow. Ground every claim in the evidence above.`
-  );
+  // Team memory from Bashir (bashir.ts councilBrief), when there is any.
+  lines.push(...memory);
+  if (question && question.trim()) {
+    lines.push(`The analyst asks: ${question.trim()}`);
+    lines.push(`Answer that question directly, grounded in the evidence and the team's earlier decisions above, then give the analyst's next step.`);
+  } else {
+    lines.push(
+      `Assess likely severity and what is most probably happening, recommend the analyst's next action, and say whether this warrants an automated response workflow. Ground every claim in the evidence above.`
+    );
+  }
   return lines.join("\n");
 }
 
@@ -209,7 +216,8 @@ export function buildSituationTriageQuery(packet: ContextPacket): string {
 export function buildDecisionContext(
   situation: OperationalSituation,
   triage: { decision?: unknown; confidence?: unknown; rationale?: unknown } | null,
-  latestReview: CouncilReview | null
+  latestReview: CouncilReview | null,
+  bashir: Record<string, unknown> | null = null
 ): Record<string, unknown> {
   const context: Record<string, unknown> = {
     situation: {
@@ -227,6 +235,9 @@ export function buildDecisionContext(
     situation_id: situation.id,
     correlation_id: situation.correlation_id,
   };
+  // Bashir's lean over the team's labelled precedents (bashir.ts gateContext). Absent when Bashir
+  // wasn't consulted, so a policy that reads bashir.* fails closed rather than guessing.
+  if (bashir) context.bashir = bashir;
   if (triage && (triage.decision !== undefined || triage.confidence !== undefined)) {
     context.triage = {
       decision: triage.decision ?? null,

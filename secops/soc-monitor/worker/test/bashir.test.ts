@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { analyzeSituation, MIN_LABELLED_PRECEDENTS, outlookFor, overview, type Precedent, type SituationVerdict, type Verdict } from "../src/bashir";
+import { analyzeSituation, councilBrief, gateContext, MIN_LABELLED_PRECEDENTS, outlookFor, overview, proposeAction, type Precedent, type SituationVerdict, type Verdict } from "../src/bashir";
 import type { OperationalSituation, SituationEntity } from "../src/situations";
 import { app } from "../src/index";
 import { upsertSituation } from "../src/store";
@@ -120,6 +120,38 @@ describe("campaigns", () => {
     const b = sit("sit-b", "b", [], { status: "closed" });
     const o = overview([a, b], verdicts([["sit-a", "benign"]]));
     expect(o.learning).toMatchObject({ situations: 2, labelled: 1, closed_unlabelled: 1, verdicts: { benign: 1 } });
+  });
+});
+
+describe("hand-offs", () => {
+  const fp = (id: string) => sit(id, "Impossible travel after VPN reconnect", [alice], { status: "closed" });
+  const labelled = verdicts([["sit-1", "false_positive"], ["sit-2", "false_positive"], ["sit-3", "false_positive"], ["sit-4", "false_positive"], ["sit-5", "false_positive"]]);
+
+  it("proposes closing as a false positive only when Bashir leans that way", () => {
+    const target = sit("sit-t", "Impossible travel after VPN reconnect", [alice]);
+    const history = ["sit-1", "sit-2", "sit-3", "sit-4", "sit-5"].map(fp);
+    const r = analyzeSituation(target, history, labelled);
+    expect(r.outlook.lean).toBe("false_positive");
+    expect(proposeAction(target, r)).toMatchObject({ policy_ref: "governance.triage.close_false_positive_v1", action: "Close as false positive" });
+    expect(gateContext(r)).toMatchObject({ lean: "false_positive", labelled: 5 });
+  });
+
+  it("otherwise proposes the response policy for the situation's type, or nothing", () => {
+    const empty = analyzeSituation(sit("sit-t", "x", []), [], new Map());
+    expect(proposeAction({ title: "Beaconing to known Cobalt Strike infrastructure", category: "threat" }, empty)?.policy_ref).toBe("governance.network.c2_block_v1");
+    expect(proposeAction({ title: "Mailbox rule forwarding invoices externally", category: "email" }, empty)?.policy_ref).toBe("governance.email.quarantine_v1");
+    expect(proposeAction({ title: "Printer offline", category: "ops" }, empty)).toBeNull();
+  });
+
+  it("briefs Council in plain prose, with verdicts and no format instruction", () => {
+    const target = sit("sit-t", "Impossible travel", [torIp]);
+    const past = sit("sit-p", "Tor sign-in", [torIp], { status: "closed" });
+    const lines = councilBrief(analyzeSituation(target, [past], verdicts([["sit-p", "true_positive"]])));
+    const text = lines.join("\n");
+    expect(text).toContain("analyst verdict true positive");
+    expect(text).toContain("ip 185.220.101.42 appeared in 1 earlier situation");
+    expect(text).not.toMatch(/VERDICT:|JSON/);
+    expect(councilBrief(analyzeSituation(target, [], new Map()))).toEqual([]);
   });
 });
 

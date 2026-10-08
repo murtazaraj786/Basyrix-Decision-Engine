@@ -46,3 +46,20 @@ describe("seeded content in data.ts", () => {
     }
   });
 });
+
+describe("governance.triage.close_false_positive_v1 (Bashir-backed)", () => {
+  const ref = "governance.triage.close_false_positive_v1";
+  it("allows only when Bashir leans false positive with enough labelled precedents", () => {
+    expect(evaluatePolicy(POLICIES, ref, { bashir: { lean: "false_positive", confidence: 0.9, labelled: 5 } }).result).toBe("allow");
+  });
+  it("denies a weak or different lean", () => {
+    expect(evaluatePolicy(POLICIES, ref, { bashir: { lean: "false_positive", confidence: 0.6, labelled: 5 } }).result).toBe("deny");
+    expect(evaluatePolicy(POLICIES, ref, { bashir: { lean: "true_positive", confidence: 0.95, labelled: 5 } }).result).toBe("deny");
+    expect(evaluatePolicy(POLICIES, ref, { bashir: { lean: "false_positive", confidence: 0.9, labelled: 2 } }).result).toBe("deny");
+  });
+  it("fails closed when Bashir hasn't been consulted", () => {
+    const d = evaluatePolicy(POLICIES, ref, { situation: { id: "sit-1" } });
+    expect(d.result).toBe("deny");
+    expect(d.fail_closed).toBe(true);
+  });
+});

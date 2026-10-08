@@ -1,4 +1,4 @@
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { cors } from "hono/cors";
 import { fetchThreatFoxRecent, fetchUrlhausRecent } from "./feeds";
 import { locateIndicator } from "./geo";
@@ -31,6 +31,7 @@ import {
   upsertDashboardEvent,
   upsertIndicator,
   upsertWorkflowResult,
+  type CouncilReview,
   type DashboardEvent,
   type Indicator,
   type WorkflowResult,
@@ -44,7 +45,7 @@ import {
   callSecOpsApi,
   type SituationEvidence,
 } from "./situation-bridge";
-import { analyzeSituation, overview as bashirOverview, VERDICTS, type Verdict } from "./bashir";
+import { analyzeSituation, councilBrief, gateContext, overview as bashirOverview, proposeAction, VERDICTS, type BashirReport, type Verdict } from "./bashir";
 import type { Env } from "./env";
 import { authenticate, requireSurfaceAccess, tenantFilter } from "../../../../services/shared/auth";
 import type { AuthContext } from "../../../../services/shared/auth";
@@ -631,30 +632,56 @@ app.post("/situations/:id/council-review", async (c) => {
     }
   }
 
+  const out = await deliberateOnSituation(c, situation, tenantId, body, null);
+  if (!out.ok) return c.json(out.body, out.status);
+  return c.json({ ...out.review, cached: false });
+});
+
+type CouncilCallResult =
+  | { ok: true; review: CouncilReview; report: BashirReport; rationale: string | null }
+  | { ok: false; status: 429 | 501 | 502; body: Record<string, unknown> };
+
+/** Bashir's report for a situation, scoped to the situation's tenant. */
+async function bashirFor(env: Env, situation: OperationalSituation, tenantId: string | null): Promise<BashirReport> {
+  const scope = tenantId ?? situation.tenant_id;
+  const [history, verdicts] = await Promise.all([listSituations(env.SOC_MONITOR_DB, scope, { limit: 1000 }), listVerdicts(env.SOC_MONITOR_DB, scope)]);
+  return analyzeSituation(situation, history, verdicts);
+}
+
+/**
+ * One Council deliberation on a situation: the bounded context packet, plus Bashir's team memory,
+ * plus the analyst's question when there is one. Shares the daily spend cap with every other
+ * Council call, and records the review on the situation with the packet's and Bashir's source ids
+ * as provenance. Used by both the triage review and Ask Bashir.
+ */
+async function deliberateOnSituation(
+  c: Context<{ Bindings: Env; Variables: { auth: AuthContext } }>,
+  situation: OperationalSituation,
+  tenantId: string | null,
+  body: Record<string, unknown>,
+  question: string | null
+): Promise<CouncilCallResult> {
+  const auth = c.get("auth");
   const cap = numericEnv(c.env.COUNCIL_DAILY_DELIBERATION_CAP, COUNCIL_DAILY_CAP_DEFAULT);
   const day = new Date().toISOString().slice(0, 10);
   if (cap > 0 && (await countCouncilSpend(c.env.SOC_MONITOR_DB, auth.tenant_id, day)) >= cap) {
-    return c.json({ detail: `Daily Council limit reached (${cap} deliberations). Resets at 00:00 UTC.`, cap, day }, 429);
+    return { ok: false, status: 429, body: { detail: `Daily Council limit reached (${cap} deliberations). Resets at 00:00 UTC.`, cap, day } };
   }
 
-  const headers: Record<string, string> = {};
-  for (const name of FORWARDED_AUTH_HEADERS) {
-    const value = c.req.header(name);
-    if (value) headers[name] = value;
-  }
+  const headers = forwardedAuthHeaders(c);
   await recordCouncilSpend(c.env.SOC_MONITOR_DB, auth.tenant_id, day);
   const council = await configuredCouncil(c.env.AUTH_DB, auth.tenant_id);
 
-  const evidence = await loadSituationEvidence(c.env.SOC_MONITOR_DB, situation, tenantId);
+  const [evidence, report] = await Promise.all([loadSituationEvidence(c.env.SOC_MONITOR_DB, situation, tenantId), bashirFor(c.env, situation, tenantId)]);
   const packet = buildContextPacket(situation, evidence);
-  const query = buildSituationTriageQuery(packet);
+  const query = buildSituationTriageQuery(packet, councilBrief(report), question ?? undefined);
   const result = await dispatchDeliberation(c.env, headers, query, {
     gate_policy_ref: body.gate_policy_ref,
     api_keys: body.api_keys,
     members: council?.members,
     chairman: council?.chairman,
   });
-  if (!result.ok) return c.json({ detail: result.detail }, result.status);
+  if (!result.ok) return { ok: false, status: result.status, body: { detail: result.detail } };
 
   const review = await recordCouncilReview(
     c.env.SOC_MONITOR_DB,
@@ -668,15 +695,53 @@ app.post("/situations/:id/council-review", async (c) => {
       consensus_score: result.parsed.consensus_score,
       verification_score: result.parsed.verification_score,
       session_id: result.parsed.session_id,
-      // The packet's source ids ride along with the raw deliberation: this is the AI-provenance
-      // record -- which stored rows the models were shown, under which bounds.
-      raw: { ...result.raw, context_packet: { packet_version: packet.packet_version, built_at: packet.built_at, source_ids: packet.source_ids, bounds: packet.bounds, truncated: packet.truncated } },
+      // The AI-provenance record: which stored rows the models were shown, under which bounds, and
+      // which of the team's earlier situations Bashir put in front of them.
+      raw: {
+        ...result.raw,
+        context_packet: { packet_version: packet.packet_version, built_at: packet.built_at, source_ids: packet.source_ids, bounds: packet.bounds, truncated: packet.truncated },
+        bashir: { precedent_ids: report.precedents.map((p) => p.id), outlook: report.outlook },
+        question,
+      },
     },
     situation.tenant_id
   );
   await linkToSituation(c.env.SOC_MONITOR_DB, situation.id, tenantId, "council_review_ids", [review.id]);
-  return c.json({ ...review, cached: false });
+  return { ok: true, review, report, rationale: result.parsed.rationale };
+}
+
+// Ask Bashir: the analyst's question about one situation, answered by the tenant's Council with
+// Bashir's team memory in context, plus a deterministic proposed action for the policy gate. The
+// answer is prose; nothing in it is parsed into an action.
+app.post("/situations/:id/ask", async (c) => {
+  const tenantId = tenantFilter(c.get("auth"));
+  const situation = await getSituation(c.env.SOC_MONITOR_DB, c.req.param("id"), tenantId);
+  if (!situation) return c.json({ detail: "Situation not found" }, 404);
+  let body: Record<string, unknown> = {};
+  try {
+    body = await c.req.json();
+  } catch {
+    // handled below as a missing question
+  }
+  const question = typeof body.question === "string" ? body.question.trim() : "";
+  if (!question) return c.json({ detail: "question is required" }, 400);
+  if (question.length > 1000) return c.json({ detail: "question is limited to 1000 characters" }, 400);
+
+  const out = await deliberateOnSituation(c, situation, tenantId, body, question);
+  if (!out.ok) return c.json(out.body, out.status);
+  return c.json({
+    question,
+    answer: out.review.synthesis,
+    rationale: out.rationale,
+    consensus_score: out.review.consensus_score,
+    verification_score: out.review.verification_score,
+    review_id: out.review.id,
+    used: { precedents: out.report.precedents.map((p) => p.id), outlook: out.report.outlook },
+    proposal: proposeAction(situation, out.report),
+    guardrail: out.report.guardrail,
+  });
 });
+
 
 /** The caller's credential headers, forwarded so secops-api sees the same identity. */
 function forwardedAuthHeaders(c: { req: { header(name: string): string | undefined } }): Record<string, string> {
@@ -706,7 +771,9 @@ app.post("/situations/:id/decide", async (c) => {
 
   const latestReview = (await listLatestCouncilReviews(c.env.SOC_MONITOR_DB, [situation.id], tenantId, "situation"))[situation.id] ?? null;
   const triage = typeof body.triage === "object" && body.triage !== null ? (body.triage as Record<string, unknown>) : null;
-  const context = buildDecisionContext(situation, triage, latestReview);
+  // Bashir's lean rides along as bashir.*, so policies can require the team's precedents.
+  const report = await bashirFor(c.env, situation, tenantId);
+  const context = buildDecisionContext(situation, triage, latestReview, gateContext(report));
   const result = await callSecOpsApi(
     c.env,
     forwardedAuthHeaders(c),
@@ -763,7 +830,8 @@ app.get("/situations/:id/bashir", async (c) => {
   if (!situation) return c.json({ detail: "Situation not found" }, 404);
   const scope = tenantId ?? situation.tenant_id;
   const [history, verdicts] = await Promise.all([listSituations(c.env.SOC_MONITOR_DB, scope, { limit: 1000 }), listVerdicts(c.env.SOC_MONITOR_DB, scope)]);
-  return c.json({ ...analyzeSituation(situation, history, verdicts), verdict: verdicts.get(situation.id) ?? null });
+  const report = analyzeSituation(situation, history, verdicts);
+  return c.json({ ...report, verdict: verdicts.get(situation.id) ?? null, proposal: proposeAction(situation, report) });
 });
 
 // The analyst's call on a situation: Bashir's learning signal. Latest verdict wins.

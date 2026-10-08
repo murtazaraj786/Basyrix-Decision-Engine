@@ -75,6 +75,17 @@ async function stubMonitor(page) {
   await page.route(/\/baselines.*/, (r) => r.fulfill({ json: [] }));
   await page.route(/\/spyshield\/godseye/, (r) => r.fulfill({ json: GODSEYE }));
   await page.route(/\/situations\/sit-\d\/bashir$/, (r) => r.fulfill({ json: BASHIR_SIT }));
+  await page.route(/\/situations\/sit-\d\/ask$/, async (r) => {
+    await sleep(1400);
+    return r.fulfill({ json: {
+      question: r.request().postDataJSON().question,
+      answer: "Yes. This matches sit-81 from last week, which your team confirmed as token theft: same Tor exit 185.220.101.42, same OIDC token reused within minutes. Revoke j.okafor's sessions now, then reset credentials and review Graph API access from that token.",
+      rationale: "Two of three members cited the shared exit node and token id.", consensus_score: 0.88, verification_score: 0.93, review_id: "rev-41",
+      used: { precedents: ["sit-81", "sit-77", "sit-64", "sit-59"], outlook: BASHIR_SIT.outlook },
+      proposal: { policy_ref: "governance.identity.auto_isolate_v2", action: "Revoke the session token", why: "Analysts marked 3 of 4 similar situations true positive. The gate checks the triage before anything runs." },
+      guardrail: BASHIR_SIT.guardrail,
+    } });
+  });
   await page.route(/\/situations\/sit-\d\/verdict$/, (r) => r.fulfill({ json: { verdict: r.request().postDataJSON().verdict } }));
   await page.route(/\/\/[^/]+\/bashir$/, (r) => r.fulfill({ json: BASHIR }));
 }
@@ -95,6 +106,7 @@ const BASHIR_SIT = {
   outlook: { labelled: 4, verdicts: { true_positive: 3, false_positive: 0, benign: 1 }, lean: "true_positive", confidence: 0.6, summary: "Analysts marked 3 of 4 similar situations true positive." },
   guardrail: "Bashir suggests, it never acts. Closing or containing still needs an analyst, and every action crosses a policy gate that writes an audit row.",
   verdict: null,
+  proposal: { policy_ref: "governance.identity.auto_isolate_v2", action: "Revoke the session token", why: "Analysts marked 3 of 4 similar situations true positive. The gate checks the triage before anything runs." },
 };
 const BASHIR = {
   learning: { situations: 96, labelled: 58, verdicts: { true_positive: 21, false_positive: 29, benign: 8 }, closed_unlabelled: 4 },
@@ -263,12 +275,14 @@ const SCENES = {
       await glide(page, row);
       await page.locator('.sit-detail[data-for="sit-1"]').waitFor();
       await sleep(1800);
+      await page.locator("#sit-panel .bx-sq").first().waitFor();
+      await glide(page, page.locator("#sit-panel .bx-sq").first());
+      await page.locator("#sit-panel .bx-answer").waitFor({ timeout: 10000 });
+      await sleep(2400);
       await poster(page);
-      await glide(page, page.locator('#sit-panel .sit-btn[data-action="decide"]'));
+      await glide(page, page.locator("#sit-panel .bx-propose"));
       await page.locator("#sit-panel .verdict").waitFor();
       await sleep(2200);
-      await page.locator("#sit-panel").evaluate((el) => el.scrollTo({ top: 420, behavior: "smooth" }));
-      await sleep(2000);
       await glide(page, page.locator('.mode-tab[data-tab="bashir"]'));
       await page.locator("#bx-body .camp-graph").first().waitFor();
       await sleep(2600);
