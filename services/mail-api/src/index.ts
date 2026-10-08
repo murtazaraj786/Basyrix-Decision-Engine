@@ -816,7 +816,10 @@ app.get("/admin/mailboxes", async (c) => {
   const forbidden = requireAdmin(c);
   if (forbidden) return forbidden;
   const domain = c.env.MAIL_DOMAIN ?? "basyrix.com";
-  const mailboxes = await store.listMailboxes(c.env.AUTH_DB, tenantFilter(c.get("auth")));
+  // ?upstream=0 skips the Cloudflare listing, so the admin page can draw the portal's own mailboxes
+  // immediately and fill in the upstream view (external rules, missing rules) with a second call.
+  const withUpstream = c.req.query("upstream") !== "0";
+  const [mailboxes, members] = await Promise.all([store.listMailboxes(c.env.AUTH_DB, tenantFilter(c.get("auth"))), store.listAllMembers(c.env.AUTH_DB)]);
 
   // What exists upstream but was not made here -- rules from the setup workflow or the dashboard.
   // A listing failure is reported beside the mailboxes rather than failing the page: the portal's
@@ -830,7 +833,7 @@ app.get("/admin/mailboxes", async (c) => {
   };
   let missing = new Set<string>();
   let live = new Map<string, UpstreamRoute>();
-  if (provisioner?.listUpstream) {
+  if (provisioner?.listUpstream && withUpstream) {
     upstream.supported = true;
     try {
       const { routes, warnings } = await provisioner.listUpstream();
@@ -846,8 +849,9 @@ app.get("/admin/mailboxes", async (c) => {
     }
   }
 
-  const members = await store.listAllMembers(c.env.AUTH_DB);
+  if (provisioner?.listUpstream && !withUpstream) upstream.supported = true;
   return c.json({
+    upstream_checked: withUpstream,
     provisioner: provisionerState(c.env),
     domain,
     oversight: oversightEnabled(c.env),

@@ -1,0 +1,56 @@
+import { expect, test, type Page } from "@playwright/test";
+
+// mail.html felt laggy because it loaded in a strict chain (capabilities, then mailboxes, then
+// folders, then messages) and refetched every folder and message on each click. These pin the
+// fixes: independent requests overlap, and an opened message is not fetched twice.
+
+const MAILBOX = { id: "mb-1", address: "soc@basyrix.com", display_name: "SOC", can_send: true, access: "member" };
+const MESSAGES = [
+  { id: "m-1", from_address: "a@example.com", from_name: "A", to_addresses: ["soc@basyrix.com"], subject: "First", preview: "one", received_at: new Date().toISOString(), has_attachments: false, is_read: true, encryption_hint: null, local: false },
+  { id: "m-2", from_address: "b@example.com", from_name: "B", to_addresses: ["soc@basyrix.com"], subject: "Second", preview: "two", received_at: new Date().toISOString(), has_attachments: false, is_read: true, encryption_hint: null, local: false },
+];
+
+async function stub(page: Page, log: Array<{ path: string; start: number; end: number }>) {
+  const delayed = (path: string, json: unknown, ms = 300) => async (route: import("@playwright/test").Route) => {
+    const start = Date.now();
+    await new Promise((r) => setTimeout(r, ms));
+    log.push({ path, start, end: Date.now() });
+    await route.fulfill({ json });
+  };
+  await page.route(/\/mail\/capabilities$/, delayed("capabilities", { provider: { name: "cloudflare", display: "Cloudflare", supportedEncryption: ["none"], notes: [] }, encryption: [], labels: [], limits: {} }));
+  await page.route(/\/mail\/mailboxes$/, delayed("mailboxes", [MAILBOX]));
+  await page.route(/\/mail\/folders\?/, delayed("folders", [{ id: "inbox", display: "Inbox", unread: 0, total: 2 }]));
+  await page.route(/\/mail\/messages\?/, delayed("messages", MESSAGES));
+  await page.route(/\/mail\/messages\/m-\d(\?.*)?$/, async (route) => {
+    const id = new URL(route.request().url()).pathname.split("/").pop();
+    log.push({ path: "detail:" + id, start: Date.now(), end: Date.now() });
+    await route.fulfill({ json: { ...MESSAGES.find((m) => m.id === id), body_html: "<p>body " + id + "</p>", attachments: [], cc_addresses: [], blocked_remote_refs: 0 } });
+  });
+}
+
+test.describe("mail.html responsiveness", () => {
+  test("starts independent requests together instead of one after another", async ({ page }) => {
+    const log: Array<{ path: string; start: number; end: number }> = [];
+    await stub(page, log);
+    await page.goto("/mail.html");
+    await expect(page.locator("#list")).toContainText("Second");
+    const at = (p: string) => log.find((l) => l.path === p)!;
+    // Mailboxes started before capabilities finished.
+    expect(at("mailboxes").start).toBeLessThan(at("capabilities").end);
+    // Folders and messages started before either finished.
+    expect(at("messages").start).toBeLessThan(at("folders").end);
+  });
+
+  test("does not refetch a message that was already opened", async ({ page }) => {
+    const log: Array<{ path: string; start: number; end: number }> = [];
+    await stub(page, log);
+    await page.goto("/mail.html");
+    await page.locator('#list .row[data-id="m-1"]').click();
+    await expect(page.locator("#detail")).toContainText("First");
+    await page.locator('#list .row[data-id="m-2"]').click();
+    await expect(page.locator("#detail")).toContainText("Second");
+    await page.locator('#list .row[data-id="m-1"]').click();
+    await expect(page.locator('#list .row[data-id="m-1"]')).toHaveClass(/active/);
+    expect(log.filter((l) => l.path === "detail:m-1")).toHaveLength(1);
+  });
+});

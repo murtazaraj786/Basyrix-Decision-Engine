@@ -359,6 +359,11 @@ function renderExternal() {
   wrap.hidden = !(upstream && upstream.supported);
   if (wrap.hidden) return;
 
+  if (upstream.loading) {
+    host.appendChild(el("div", "empty", "Checking the zone's Cloudflare routing rules…"));
+    return;
+  }
+
   if (upstream.error) {
     var bad = el("div", "note warn");
     bad.appendChild(ico("warning"));
@@ -682,17 +687,45 @@ async function toggleMail(user, hasMail) {
 }
 
 /* ── load ───────────────────────────────────────────────────────────────────── */
-async function loadMailboxes() {
-  var data = await api("/mail/admin/mailboxes");
+// Two passes. The portal's own mailboxes come back in one fast D1 read and are drawn at once; the
+// Cloudflare routing view (external rules, rules gone missing upstream) needs the Email Routing API
+// and fills in when it answers, without holding the page.
+var upstreamSeq = 0;
+
+function applyMailboxes(data, checked) {
+  var previous = {};
+  (state.mailboxes || []).forEach(function (m) { previous[m.id] = m; });
   state.provisioner = data.provisioner;
   state.domain = data.domain;
-  state.mailboxes = data.mailboxes;
-  state.upstream = data.upstream || null;
   state.oversight = Boolean(data.oversight);
+  state.mailboxes = (data.mailboxes || []).map(function (m) {
+    if (checked || !previous[m.id]) return m;
+    // Keep the last upstream reading for this mailbox until the fresh one arrives.
+    return Object.assign({}, m, { upstream_missing: previous[m.id].upstream_missing, upstream_state: previous[m.id].upstream_state });
+  });
+  if (checked) state.upstream = data.upstream || null;
+  else if (!state.upstream || state.upstream.loading) state.upstream = Object.assign({}, data.upstream || {}, { loading: true });
   renderOversightState();
   renderProvisioner();
   renderMailboxes();
   renderExternal();
+}
+
+async function loadMailboxes() {
+  applyMailboxes(await api("/mail/admin/mailboxes?upstream=0"), false);
+  refreshUpstream();
+}
+
+async function refreshUpstream() {
+  var seq = ++upstreamSeq;
+  try {
+    var full = await api("/mail/admin/mailboxes");
+    if (seq === upstreamSeq) applyMailboxes(full, true);
+  } catch (error) {
+    if (seq !== upstreamSeq) return;
+    state.upstream = { supported: true, external: [], warnings: [], error: error.message };
+    renderExternal();
+  }
 }
 
 async function loadUsers() {
@@ -730,6 +763,9 @@ async function loadLicenses() {
 }
 
 (async function init() {
+  // Users and licences don't depend on the mailbox list, so all three start together.
+  var users = loadUsers();
+  var licenses = loadLicenses();
   try {
     await loadMailboxes();
   } catch (error) {
@@ -744,7 +780,7 @@ async function loadLicenses() {
     return;
   }
   $("main").hidden = false;
-  await Promise.all([loadUsers(), loadLicenses()]);
+  await Promise.all([users, licenses]);
 })();
 
 })();

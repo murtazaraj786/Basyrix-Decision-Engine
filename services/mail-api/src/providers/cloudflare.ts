@@ -108,7 +108,9 @@ export class CloudflareMailProvider implements MailProvider {
   async listMessages(scope: MailboxScope, _folderId: string, limit: number): Promise<ProviderMessageSummary[]> {
     const where = scopeClause(scope);
     const { results } = await this.env.AUTH_DB.prepare(
-      `SELECT e.id, e.message_id, e.from_address, e.to_address, e.subject, e.raw_size, e.received_at, e.forwarded_at, e.body_text
+      // Only the start of each body: the list shows a 200-character preview, and pulling 100 full
+      // bodies out of D1 and through JSON was most of what made the inbox slow to open.
+      `SELECT e.id, e.message_id, e.from_address, e.to_address, e.subject, e.raw_size, e.received_at, e.forwarded_at, substr(e.body_text, 1, 600) AS body_text
        FROM inbound_email e WHERE ${where.sql} ORDER BY e.rowid DESC LIMIT ?`
     )
       .bind(...where.binds, limit)
