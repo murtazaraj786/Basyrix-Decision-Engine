@@ -9,7 +9,7 @@ test.describe("monitor.html — SecOps Monitor dashboard", () => {
     });
 
     await page.goto("/monitor.html");
-    await expect(page).toHaveTitle(/Basyrix SecOps Monitor/);
+    await expect(page).toHaveTitle(/Basyrix \| SecOps/);
     await page.waitForLoadState("networkidle");
 
     expect(errors, `console/page errors: ${errors.join("; ")}`).toHaveLength(0);
@@ -330,7 +330,7 @@ test.describe("monitor.html — SecOps Monitor dashboard", () => {
       await expect(page.locator("#relief-tiles")).toContainText("Queue reduction");
       await expect(page.locator("#relief-tiles")).toContainText("67%");
 
-      await row.locator('.sit-btn[data-action="detail"]').click();
+      await row.click();
       const detail = page.locator('.sit-detail[data-for="sit-1"]');
       await expect(detail).toBeVisible();
       await expect(detail).toContainText("suppressed evt-2: duplicate of evt-1");
@@ -344,17 +344,73 @@ test.describe("monitor.html — SecOps Monitor dashboard", () => {
       await page.locator('.mode-tab[data-tab="situations"]').click();
       const row = page.locator('#tbl-situations tbody tr[data-id="sit-1"]');
 
-      await row.locator('.sit-btn[data-action="acknowledged"]').click();
+      await row.click();
+      const panel = page.locator("#sit-panel");
+      await panel.locator('.sit-btn[data-action="acknowledged"]').click();
       await expect.poll(() => posted.length).toBe(1);
       expect(posted[0].url).toMatch(/\/situations\/sit-1\/status$/);
       expect(posted[0].body).toEqual({ status: "acknowledged" });
 
-      await row.locator('.sit-btn[data-action="decide"]').click();
+      await panel.locator('.sit-btn[data-action="decide"]').click();
       await expect.poll(() => posted.length).toBe(2);
       expect(posted[1].url).toMatch(/\/situations\/sit-1\/decide$/);
       expect(posted[1].body).toEqual({ policy_ref: "governance.identity.auto_isolate_v2" });
       await expect(page.locator("#banner")).toContainText(/DENY/);
       await expect(page.locator("#banner")).toContainText(/aud-1/);
+      // The verdict also lands in the case workspace, on the Gate step of the lane.
+      await expect(panel.locator(".verdict.deny")).toContainText("triage.decision missing");
+      await expect(panel.locator(".lane-step.blocked")).toContainText("DENY");
+    });
+
+    test("keyboard triage: j selects, a acknowledges", async ({ page }) => {
+      const posted: Array<{ url: string; body: unknown }> = [];
+      await stubBackend(page, posted);
+      await page.goto("/monitor.html");
+      await page.locator('.mode-tab[data-tab="situations"]').click();
+      await expect(page.locator('#tbl-situations tbody tr[data-id="sit-1"]')).toBeVisible();
+      await page.keyboard.press("j");
+      await expect(page.locator('.sit-detail[data-for="sit-1"]')).toBeVisible();
+      await page.keyboard.press("a");
+      await expect.poll(() => posted.length).toBe(1);
+      expect(posted[0].body).toEqual({ status: "acknowledged" });
+    });
+
+    test("overview lists open situations by risk and opens one in the workspace", async ({ page }) => {
+      const posted: Array<{ url: string; body: unknown }> = [];
+      await stubBackend(page, posted);
+      await page.goto("/monitor.html");
+      const item = page.locator('#ov-queue [data-open="sit-1"]');
+      await expect(item).toContainText("Impossible travel for user");
+      await expect(page.locator("#relief-overview")).toContainText("67%");
+      await item.click();
+      await expect(page.locator("#pane-situations")).toBeVisible();
+      await expect(page.locator('.sit-detail[data-for="sit-1"]')).toBeVisible();
+    });
+  });
+  // God's Eye inside SecOps reads the Shield for Business fleet aggregate through this app's proxy.
+  test.describe("God's Eye", () => {
+    test("renders the fleet aggregate", async ({ page }) => {
+      await page.route(/\/spyshield\/godseye/, (route) => route.fulfill({ json: {
+        scope: "tenant", window_days: 30,
+        totals: { scans: 40, compromised: 1, suspicious: 2, clean: 37, ios: 25, android: 15 },
+        countries: [{ country: "GB", scans: 40, compromised: 1, suspicious: 2 }],
+        families: [{ family: "Predator", hits: 1 }],
+        recent: [{ ts: new Date().toISOString(), country: "GB", platform: "ios", verdict: "compromised", families: ["Predator"] }],
+      } }));
+      await page.goto("/monitor.html");
+      await page.locator('.mode-tab[data-tab="godseye"]').click();
+      const body = page.locator("#ge-body");
+      await expect(body).toContainText("Devices scanned");
+      await expect(body).toContainText("Predator");
+      await expect(body).toContainText("compromised");
+      await expect(page.locator("#page-title")).toHaveText("God's Eye");
+    });
+
+    test("explains the business plan when the workspace doesn't have it", async ({ page }) => {
+      await page.route(/\/spyshield\/godseye/, (route) => route.fulfill({ status: 403, json: { detail: "God's Eye is part of Basyrix Shield for business" } }));
+      await page.goto("/monitor.html");
+      await page.locator('.mode-tab[data-tab="godseye"]').click();
+      await expect(page.locator("#ge-body")).toContainText("Shield for Business");
     });
   });
 });
