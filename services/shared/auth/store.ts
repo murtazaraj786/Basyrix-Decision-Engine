@@ -135,6 +135,17 @@ const SCHEMA = [
 ];
 
 let schemaReady = false;
+// The in-flight migration, shared by every caller that arrives before it finishes. Callers can run
+// concurrently (the auth middleware reads the session and the user together), and two migrations
+// racing on a cold isolate could both see a missing column and both ALTER it, failing one with a
+// duplicate-column error. One shared promise means the migration runs once per isolate.
+let schemaInit: Promise<void> | null = null;
+
+/** Test seam: suites that swap in a fresh fake D1 need the next call to run the migration again. */
+export function resetAuthSchemaForTests(): void {
+  schemaReady = false;
+  schemaInit = null;
+}
 
 async function ensureColumn(db: D1Database, table: string, column: string, ddl: string): Promise<void> {
   const { results } = await db.prepare(`PRAGMA table_info(${table})`).all<{ name: string }>();
@@ -144,6 +155,21 @@ async function ensureColumn(db: D1Database, table: string, column: string, ddl: 
 
 async function ensureSchema(db: D1Database): Promise<void> {
   if (schemaReady) return;
+  if (!schemaInit) {
+    schemaInit = migrate(db).then(
+      () => {
+        schemaReady = true;
+      },
+      (error: unknown) => {
+        schemaInit = null; // let the next request retry rather than caching the failure
+        throw error;
+      }
+    );
+  }
+  return schemaInit;
+}
+
+async function migrate(db: D1Database): Promise<void> {
   for (const stmt of SCHEMA) await db.prepare(stmt).run();
   await ensureColumn(db, "users", "status", "ALTER TABLE users ADD COLUMN status TEXT NOT NULL DEFAULT 'active'");
   await ensureColumn(db, "users", "requested_role", "ALTER TABLE users ADD COLUMN requested_role TEXT");
@@ -156,7 +182,6 @@ async function ensureSchema(db: D1Database): Promise<void> {
   await ensureColumn(db, "api_keys", "scopes", "ALTER TABLE api_keys ADD COLUMN scopes TEXT");
   await ensureColumn(db, "api_keys", "expires_at", "ALTER TABLE api_keys ADD COLUMN expires_at TEXT");
   await ensureColumn(db, "api_keys", "last_used_at", "ALTER TABLE api_keys ADD COLUMN last_used_at TEXT");
-  schemaReady = true;
 }
 
 type TenantRow = { id: string; name: string; created_at: string };

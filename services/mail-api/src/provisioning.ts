@@ -410,7 +410,7 @@ export class GraphProvisioner implements MailboxProvisioner {
         code === "Authorization_RequestDenied"
           ? " (the app registration is missing admin consent for User.ReadWrite.All, see docs/mail-portal.md)"
           : "";
-      throw new ProvisioningError(`Microsoft Graph ${response.status}: ${code ?? ""}: ${body?.error?.message ?? "unknown error"}${hint}`.slice(0, 400), 502);
+      throw new ProvisioningError(`Microsoft Graph ${response.status}: ${code ? `${code}: ` : ""}${body?.error?.message ?? "unknown error"}${hint}`.slice(0, 400), 502);
     }
     return response;
   }
@@ -424,7 +424,7 @@ export class GraphProvisioner implements MailboxProvisioner {
         status: "pending_manual",
         provider_id: null,
         manual_steps: [
-          "# Exchange Online PowerShell — Graph cannot create shared mailboxes",
+          "# Exchange Online PowerShell: Graph cannot create shared mailboxes",
           "Connect-ExchangeOnline",
           `New-Mailbox -Shared -Name "${request.display_name}" -DisplayName "${request.display_name}" -PrimarySmtpAddress ${request.address}`,
           "",
