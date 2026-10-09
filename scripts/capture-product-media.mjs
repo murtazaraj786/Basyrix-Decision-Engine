@@ -103,6 +103,10 @@ const BASHIR_SIT = {
     { kind: "ip", value: "185.220.101.42", seen_in: 2, open: 0, verdicts: { true_positive: 2, false_positive: 0, benign: 0 }, last_seen: iso(2900), situation_ids: ["sit-81", "sit-70"] },
     { kind: "user", value: "j.okafor@northwind.co", seen_in: 1, open: 0, verdicts: { true_positive: 1, false_positive: 0, benign: 0 }, last_seen: iso(26000), situation_ids: ["sit-59"] },
   ],
+  intel: [
+    { kind: "ip", value: "185.220.101.42", source: "Tor Project", family: "Tor exit node", indicator_type: "ip", indicator_value: "185.220.101.42", threat_level: "low", confidence: 1, last_seen: iso(300), actionable: false },
+    { kind: "ip", value: "185.220.101.42", source: "IPsum", family: "On 3+ blocklists", indicator_type: "ip", indicator_value: "185.220.101.42", threat_level: "medium", confidence: 0.75, last_seen: iso(300), actionable: false },
+  ],
   outlook: { labelled: 4, verdicts: { true_positive: 3, false_positive: 0, benign: 1 }, lean: "true_positive", confidence: 0.6, summary: "Analysts marked 3 of 4 similar situations true positive." },
   guardrail: "Bashir suggests, it never acts. Closing or containing still needs an analyst, and every action crosses a policy gate that writes an audit row.",
   verdict: null,

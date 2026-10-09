@@ -1,6 +1,6 @@
 import { Hono, type Context } from "hono";
 import { cors } from "hono/cors";
-import { fetchThreatFoxRecent, fetchUrlhausRecent } from "./feeds";
+import { fetchEtCompromised, fetchFeodoTracker, fetchIpsum, fetchMalwareBazaar, fetchOpenPhish, fetchSpamhausDrop, fetchThreatFoxRecent, fetchTorExits, fetchUrlhausRecent } from "./feeds";
 import { locateIndicator } from "./geo";
 import { buildIndicatorTriageQuery, configuredCouncil, dispatchDeliberation, FORWARDED_AUTH_HEADERS } from "./council-client";
 import {
@@ -16,6 +16,15 @@ import {
   listIndicatorsByIds,
   listLatestCouncilReviews,
   listSituations,
+  pickSampleIntel,
+  deleteSamples,
+  bulkUpsertIndicators,
+  saveIntelList,
+  feedWritesToday,
+  addFeedWrites,
+  pruneFeedIndicators,
+  countIndicators,
+  findIndicatorsForEntities,
   listVerdicts,
   recordVerdict,
   listWorkflowResultsByIds,
@@ -45,7 +54,8 @@ import {
   callSecOpsApi,
   type SituationEvidence,
 } from "./situation-bridge";
-import { analyzeSituation, councilBrief, gateContext, overview as bashirOverview, proposeAction, VERDICTS, type BashirReport, type Verdict } from "./bashir";
+import { analyzeSituation, councilBrief, gateContext, intelFindings, overview as bashirOverview, proposeAction, VERDICTS, type BashirReport, type Verdict } from "./bashir";
+import { buildSampleAlerts, SAMPLE_SOURCE } from "./samples";
 import type { Env } from "./env";
 import { authenticate, requireSurfaceAccess, tenantFilter } from "../../../../services/shared/auth";
 import type { AuthContext } from "../../../../services/shared/auth";
@@ -60,25 +70,66 @@ interface FeedSyncOutcome {
 // not a fabricated one.
 const SYNC_INTERVAL_SECONDS = 6 * 60 * 60;
 
-/** Each feed fails independently -- URLhaus being down (or rate-limiting us) shouldn't block
- * ThreatFox from syncing, and vice versa. Every outcome (success or failure) is persisted via
- * recordFeedSync so /integrations/misp/status reflects what actually happened, not a guess. */
-async function syncFeeds(db: D1Database): Promise<FeedSyncOutcome[]> {
-  const feeds: [string, () => Promise<Indicator[]>][] = [
-    ["URLhaus", fetchUrlhausRecent],
-    ["ThreatFox", fetchThreatFoxRecent],
-  ];
+/** The shared threat-intel feeds. Each fails independently, so one feed being down never blocks
+ * the others, and every outcome is persisted via recordFeedSync so the feed-health panel shows
+ * what actually happened.
+ *
+ * Two storage shapes, chosen to stay inside D1's daily write limits:
+ *   rows  Rich, dated IOCs (URL, C2, hash, with family and timestamps): one indicator row each,
+ *         written only when something changed, within FEED_DAILY_WRITE_BUDGET. `retainDays`
+ *         prunes rows the feed stopped listing.
+ *   list  Plain reputation lists (tens of thousands of bare IPs or netblocks): one intel_lists row
+ *         per list, replaced each sync and matched in memory.
+ * `source` must match what the fetcher writes, because pruning is by source. */
+type FeedDef =
+  | { name: string; source: string; store: "rows"; fetch: () => Promise<Indicator[]>; retainDays: number }
+  | { name: string; source: string; store: "list"; fetch: () => Promise<Indicator[]>; kind: "ip" | "cidr"; family: string; threat_level: string; confidence: number };
+
+export const FEEDS: FeedDef[] = [
+  { name: "ThreatFox", source: "ThreatFox", store: "rows", fetch: fetchThreatFoxRecent, retainDays: 90 },
+  { name: "Feodo Tracker", source: "Feodo Tracker", store: "rows", fetch: fetchFeodoTracker, retainDays: 90 },
+  { name: "MalwareBazaar", source: "MalwareBazaar", store: "rows", fetch: fetchMalwareBazaar, retainDays: 90 },
+  { name: "OpenPhish", source: "OpenPhish", store: "rows", fetch: fetchOpenPhish, retainDays: 3 },
+  { name: "URLhaus", source: "URLhaus", store: "rows", fetch: fetchUrlhausRecent, retainDays: 90 },
+  { name: "IPsum", source: "IPsum", store: "list", fetch: fetchIpsum, kind: "ip", family: "On 3+ blocklists", threat_level: "medium", confidence: 0.75 },
+  { name: "Emerging Threats", source: "Emerging Threats", store: "list", fetch: fetchEtCompromised, kind: "ip", family: "Compromised host", threat_level: "medium", confidence: 0.8 },
+  { name: "Tor Project", source: "Tor Project", store: "list", fetch: fetchTorExits, kind: "ip", family: "Tor exit node", threat_level: "low", confidence: 1 },
+  { name: "Spamhaus DROP", source: "Spamhaus DROP", store: "list", fetch: fetchSpamhausDrop, kind: "cidr", family: "Hijacked netblock", threat_level: "high", confidence: 0.95 },
+];
+
+const DEFAULT_FEED_WRITE_BUDGET = 20_000;
+
+async function syncFeeds(db: D1Database, env: Pick<Env, "FEED_DAILY_WRITE_BUDGET"> = {}): Promise<FeedSyncOutcome[]> {
+  const configured = Number(env.FEED_DAILY_WRITE_BUDGET);
+  const budget = { remaining: (Number.isFinite(configured) && configured > 0 ? configured : DEFAULT_FEED_WRITE_BUDGET) - (await feedWritesToday(db)) };
   const outcomes: FeedSyncOutcome[] = [];
-  for (const [name, fetcher] of feeds) {
+  for (const feed of FEEDS) {
     try {
-      const indicators = await fetcher();
-      for (const indicator of indicators) await upsertIndicator(db, indicator);
-      await recordFeedSync(db, name, indicators.length, null);
-      outcomes.push({ feed: name, fetched: indicators.length, error: null });
+      const indicators = await feed.fetch();
+      if (feed.store === "list") {
+        await saveIntelList(db, { name: feed.name, source: feed.source, family: feed.family, kind: feed.kind, threat_level: feed.threat_level, confidence: feed.confidence, items: indicators.map((i) => i.value) });
+        await addFeedWrites(db, 1);
+        budget.remaining -= 1;
+        await recordFeedSync(db, feed.name, indicators.length, null);
+        outcomes.push({ feed: feed.name, fetched: indicators.length, error: null });
+        continue;
+      }
+      const result = await bulkUpsertIndicators(db, indicators, { budget });
+      await addFeedWrites(db, result.written);
+      // Only prune after a complete, successful fetch: a feed that failed or was cut short by the
+      // budget hasn't shown that it dropped anything.
+      if (indicators.length && !result.stopped) {
+        const pruned = await pruneFeedIndicators(db, feed.source, new Date(Date.now() - feed.retainDays * 86_400_000).toISOString());
+        await addFeedWrites(db, pruned * 3);
+        budget.remaining -= pruned * 3;
+      }
+      const note = result.stopped ? "daily write budget reached; the rest syncs tomorrow" : null;
+      await recordFeedSync(db, feed.name, result.rows, note);
+      outcomes.push({ feed: feed.name, fetched: result.rows, error: note });
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      await recordFeedSync(db, name, 0, message);
-      outcomes.push({ feed: name, fetched: 0, error: message });
+      await recordFeedSync(db, feed.name, 0, message);
+      outcomes.push({ feed: feed.name, fetched: 0, error: message });
     }
   }
   return outcomes;
@@ -459,7 +510,7 @@ app.get("/council-reviews", async (c) => c.json(await listCouncilReviews(c.env.S
 // assumed (neither was ever wired up -- Cyble specifically needs a paid subscription nobody
 // here has). URLhaus + ThreatFox are free, well-known, no-API-key-required feeds -- see feeds.ts.
 // Runs on the cron trigger (see scheduled() below) and can also be triggered on demand.
-app.post("/ingest/feeds/sync", async (c) => c.json({ synced_at: new Date().toISOString(), results: await syncFeeds(c.env.SOC_MONITOR_DB) }));
+app.post("/ingest/feeds/sync", async (c) => c.json({ synced_at: new Date().toISOString(), results: await syncFeeds(c.env.SOC_MONITOR_DB, c.env) }));
 
 // Open (no API key) -- for a human adding one indicator from the dashboard UI, not a feed
 // integration. Consistent with the rest of this app having no authentication yet at all.
@@ -644,8 +695,12 @@ type CouncilCallResult =
 /** Bashir's report for a situation, scoped to the situation's tenant. */
 async function bashirFor(env: Env, situation: OperationalSituation, tenantId: string | null): Promise<BashirReport> {
   const scope = tenantId ?? situation.tenant_id;
-  const [history, verdicts] = await Promise.all([listSituations(env.SOC_MONITOR_DB, scope, { limit: 1000 }), listVerdicts(env.SOC_MONITOR_DB, scope)]);
-  return analyzeSituation(situation, history, verdicts);
+  const [history, verdicts, hits] = await Promise.all([
+    listSituations(env.SOC_MONITOR_DB, scope, { limit: 1000 }),
+    listVerdicts(env.SOC_MONITOR_DB, scope),
+    findIndicatorsForEntities(env.SOC_MONITOR_DB, scope, situation.entities),
+  ]);
+  return analyzeSituation(situation, history, verdicts, intelFindings(hits));
 }
 
 /**
@@ -829,8 +884,7 @@ app.get("/situations/:id/bashir", async (c) => {
   const situation = await getSituation(c.env.SOC_MONITOR_DB, c.req.param("id"), tenantId);
   if (!situation) return c.json({ detail: "Situation not found" }, 404);
   const scope = tenantId ?? situation.tenant_id;
-  const [history, verdicts] = await Promise.all([listSituations(c.env.SOC_MONITOR_DB, scope, { limit: 1000 }), listVerdicts(c.env.SOC_MONITOR_DB, scope)]);
-  const report = analyzeSituation(situation, history, verdicts);
+  const [report, verdicts] = await Promise.all([bashirFor(c.env, situation, tenantId), listVerdicts(c.env.SOC_MONITOR_DB, scope)]);
   return c.json({ ...report, verdict: verdicts.get(situation.id) ?? null, proposal: proposeAction(situation, report) });
 });
 
@@ -856,8 +910,39 @@ app.post("/situations/:id/verdict", async (c) => {
 // and how much of the queue analysts have labelled.
 app.get("/bashir", async (c) => {
   const tenantId = tenantFilter(c.get("auth"));
-  const [situations, verdicts] = await Promise.all([listSituations(c.env.SOC_MONITOR_DB, tenantId, { limit: 1000 }), listVerdicts(c.env.SOC_MONITOR_DB, tenantId)]);
-  return c.json(bashirOverview(situations, verdicts));
+  const [situations, verdicts, indicators] = await Promise.all([
+    listSituations(c.env.SOC_MONITOR_DB, tenantId, { limit: 1000 }),
+    listVerdicts(c.env.SOC_MONITOR_DB, tenantId),
+    countIndicators(c.env.SOC_MONITOR_DB, tenantId),
+  ]);
+  return c.json({ ...bashirOverview(situations, verdicts), indicators });
+});
+
+// Sample situations for a workspace with no alerts yet: a working demo of the queue, Bashir and the
+// gate. Loading replaces any earlier samples; removing deletes only rows the samples marked.
+app.post("/samples", async (c) => {
+  const auth = c.get("auth");
+  const tenantId = tenantFilter(auth) ?? auth.tenant_id;
+  const db = c.env.SOC_MONITOR_DB;
+  await deleteSamples(db, tenantId, SAMPLE_SOURCE);
+  const alerts = buildSampleAlerts(tenantId, new Date(), await pickSampleIntel(db));
+  const situations = new Set<string>();
+  for (const a of alerts) {
+    await upsertDashboardEvent(db, a.event, tenantId);
+    const out = await correlateDashboardEvent(db, a.event, tenantId, { windowHours: situationWindowHours(c.env), now: a.at });
+    situations.add(out.situation.id);
+    if (a.closeWith) {
+      await setSituationStatus(db, out.situation.id, tenantId, "closed", a.at);
+      await recordVerdict(db, { tenant_id: tenantId, situation_id: out.situation.id, verdict: a.closeWith, note: "sample", decided_by: "sample", decided_at: a.at.toISOString() });
+    }
+  }
+  return c.json({ loaded: alerts.length, situations: situations.size });
+});
+
+app.delete("/samples", async (c) => {
+  const auth = c.get("auth");
+  const tenantId = tenantFilter(auth) ?? auth.tenant_id;
+  return c.json({ removed: await deleteSamples(c.env.SOC_MONITOR_DB, tenantId, SAMPLE_SOURCE) });
 });
 
 // The operational-relief numbers, straight from what is stored. See getReliefMetrics().
@@ -881,6 +966,6 @@ export default {
   /** Cron trigger (see wrangler.toml's [triggers]) -- keeps the indicators table refreshed from
    * URLhaus + ThreatFox without anyone needing to hit /ingest/feeds/sync manually. */
   async scheduled(_event: ScheduledEvent, env: Env, ctx: ExecutionContext): Promise<void> {
-    ctx.waitUntil(syncFeeds(env.SOC_MONITOR_DB));
+    ctx.waitUntil(syncFeeds(env.SOC_MONITOR_DB, env));
   },
 };

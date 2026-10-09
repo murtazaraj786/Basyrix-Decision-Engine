@@ -199,6 +199,16 @@ class FakeStatement {
       return { success: true };
     }
 
+    if (/^INSERT INTO feed_write_budget/i.test(sql)) {
+      const [day, n] = this.binds as [string, number];
+      this.db.feedWrites.set(day, (this.db.feedWrites.get(day) ?? 0) + n);
+      return { success: true };
+    }
+    if (/^INSERT INTO intel_lists/i.test(sql)) {
+      const [name, source, family, kind, threat_level, confidence, items, item_count, updated_at] = this.binds as [string, string, string | null, string, string, number, string, number, string];
+      this.db.intelLists.set(name, { name, source, family, kind, threat_level, confidence, items, item_count, updated_at });
+      return { success: true };
+    }
     if (/^INSERT INTO situation_verdicts/i.test(sql)) {
       const [tenant_id, situation_id, verdict, note, decided_by, decided_at] = this.binds as [string, string, string, string | null, string | null, string];
       const row = { tenant_id, situation_id, verdict, note, decided_by, decided_at };
@@ -252,6 +262,14 @@ class FakeStatement {
           (r) => r.canonical_key === this.binds[0] && (wantedTenant === undefined || r.tenant_id === wantedTenant)
         ) as unknown as T) ?? null
       );
+    }
+    if (/^SELECT rows_written FROM feed_write_budget/i.test(sql)) {
+      const n = this.db.feedWrites.get(this.binds[0] as string);
+      return (n === undefined ? null : { rows_written: n }) as unknown as T;
+    }
+    if (/^SELECT COUNT\(\*\) AS n FROM indicators/i.test(sql)) {
+      const tenantId = sql.includes("tenant_id = ?") ? this.binds[0] : null;
+      return { n: this.db.indicators.filter((r) => tenantId === null || r.tenant_id === tenantId || r.tenant_id === "system").length } as unknown as T;
     }
     if (/^SELECT id FROM indicators WHERE id = \?/i.test(sql)) {
       const row = this.db.indicators.find((r) => r.id === this.binds[0]);
@@ -394,6 +412,9 @@ class FakeStatement {
       return { results: results as unknown as T[] };
     }
 
+    if (/^SELECT \* FROM intel_lists/i.test(sql)) {
+      return { results: [...this.db.intelLists.values()] as unknown as T[] };
+    }
     if (/^SELECT \* FROM situation_verdicts/i.test(sql)) {
       const tenantId = sql.includes("tenant_id = ?") ? this.binds[0] : null;
       return { results: this.db.verdicts.filter((r) => tenantId === null || r.tenant_id === tenantId) as unknown as T[] };
@@ -412,6 +433,8 @@ export class FakeD1 {
   councilReviews: CouncilReviewRow[] = [];
   councilSpend: Array<{ tenant_id: string; day: string; deliberations: number }> = [];
   situations: SituationRow[] = [];
+  feedWrites = new Map<string, number>();
+  intelLists = new Map<string, Record<string, unknown>>();
   verdicts: Array<{ tenant_id: string; situation_id: string; verdict: string; note: string | null; decided_by: string | null; decided_at: string }> = [];
 
   prepare(sql: string): FakeStatement {

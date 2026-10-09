@@ -460,4 +460,50 @@ test.describe("monitor.html — SecOps Monitor dashboard", () => {
       await expect(page.locator("#ge-body")).toContainText("Shield for Business");
     });
   });
+  // Production had no alerts at all, which made the queue and Bashir look broken. An empty
+  // workspace now says why and offers marked sample situations.
+  test.describe("empty workspace", () => {
+    async function stubEmpty(page: import("@playwright/test").Page, posted: string[]) {
+      const RELIEF0 = { raw_alerts: 0, situations: 0, situations_open: 0, situations_acknowledged: 0, situations_closed: 0, alerts_grouped: 0, duplicates_suppressed: 0, queue_reduction: 0, situations_with_council_review: 0, situations_with_policy_decision: 0, situations_with_workflow_run: 0 };
+      await page.route(/\/metrics\/relief$/, (route) => route.fulfill({ json: RELIEF0 }));
+      await page.route(/\/situations(\?.*)?$/, (route) => route.fulfill({ json: [] }));
+      await page.route(/\/samples$/, (route) => { posted.push(route.request().method()); return route.fulfill({ json: { loaded: 15, situations: 13 } }); });
+      await page.route(/\/\/[^/]+\/bashir$/, (route) => route.fulfill({ json: { learning: { situations: 0, labelled: 0, verdicts: { true_positive: 0, false_positive: 0, benign: 0 }, closed_unlabelled: 0 }, campaigns: [], recurring_entities: [], ignored_common_entities: [], indicators: 61234 } }));
+    }
+
+    test("overview and Bashir explain the empty workspace and offer samples", async ({ page }) => {
+      const posted: string[] = [];
+      await stubEmpty(page, posted);
+      await page.goto("/monitor.html");
+      await expect(page.locator("#ov-queue")).toContainText("No alerts have reached SecOps yet");
+      await page.locator('.mode-tab[data-tab="bashir"]').click();
+      await expect(page.locator("#bx-body")).toContainText("Bashir has nothing to learn from yet");
+      await expect(page.locator("#bx-body")).toContainText("61,234 indicators");
+      await page.locator("#bx-body .load-samples").click();
+      await expect.poll(() => posted).toEqual(["POST"]);
+      await expect(page.locator("#banner")).toContainText("Loaded 13 sample situations");
+    });
+  });
+
+  test("the case panel lists threat-feed matches", async ({ page }) => {
+    const SIT = { id: "sit-9", tenant_id: "t", correlation_id: "sit-9", customer_id: "c", title: "Beaconing to known C2 infrastructure", category: "threat", severity: "high", confidence: 0.88, status: "open", entities: [{ kind: "ip", value: "45.61.136.7" }], source_systems: ["defender", "basyrix-sample"], alert_ids: ["e1"], duplicate_alert_ids: [], indicator_ids: [], workflow_result_ids: [], council_review_ids: [], decision_audit_ids: [], case_id: null, grouping_reasons: [], first_seen: new Date().toISOString(), last_seen: new Date().toISOString(), created_at: new Date().toISOString(), updated_at: new Date().toISOString() };
+    await page.route(/\/metrics\/relief$/, (route) => route.fulfill({ json: { raw_alerts: 1, situations: 1, situations_open: 1 } }));
+    await page.route(/\/situations(\?.*)?$/, (route) => route.fulfill({ json: [SIT] }));
+    await page.route(/\/situations\/sit-9$/, (route) => route.fulfill({ json: { ...SIT, evidence: { alerts: [], indicators: [], workflow_results: [], council_reviews: [] } } }));
+    await page.route(/\/situations\/sit-9\/bashir$/, (route) => route.fulfill({ json: {
+      situation_id: "sit-9", precedents: [], memory: [],
+      intel: [{ kind: "ip", value: "45.61.136.7", source: "Feodo Tracker", family: "QakBot", indicator_type: "ip:port", indicator_value: "45.61.136.7:443", threat_level: "critical", confidence: 0.95, last_seen: null, actionable: true }],
+      outlook: { labelled: 0, verdicts: { true_positive: 0, false_positive: 0, benign: 0 }, lean: null, confidence: 0, summary: "ip 45.61.136.7 is listed by Feodo Tracker as QakBot." },
+      proposal: { policy_ref: "governance.network.c2_block_v1", action: "Block 45.61.136.7", why: "Feodo Tracker lists 45.61.136.7 as QakBot." },
+      guardrail: "Bashir suggests, it never acts.", verdict: null,
+    } }));
+    await page.goto("/monitor.html");
+    await page.locator('.mode-tab[data-tab="situations"]').click();
+    await expect(page.locator("#sample-note")).toBeVisible();
+    await page.locator('#tbl-situations tbody tr[data-id="sit-9"]').click();
+    const bx = page.locator("#sp-bashir");
+    await expect(bx).toContainText("In the threat feeds");
+    await expect(bx).toContainText("Feodo Tracker · QakBot");
+    await expect(bx).toContainText("Block 45.61.136.7");
+  });
 });

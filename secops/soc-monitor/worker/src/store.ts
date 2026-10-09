@@ -7,6 +7,7 @@
  * table and its ingest endpoint remain generic -- they accept an indicator from any source, they
  * just no longer have an automatic MISP sync feeding them.
  */
+import { entityQuery, INTEL_KINDS, ipInCidr, matchesEntity } from "./intel";
 import type { SituationVerdict } from "./bashir";
 import {
   canTransition,
@@ -17,6 +18,7 @@ import {
   validateSituation,
   type CorrelationOptions,
   type OperationalSituation,
+  type SituationEntity,
 } from "./situations";
 
 export class StoreError extends Error {}
@@ -123,6 +125,14 @@ const SCHEMA = [
   // Correlation runs on every ingested alert and asks for "this tenant's open situations, most
   // recent first" -- the one query that must stay fast as the table grows.
   `CREATE INDEX IF NOT EXISTS idx_situations_tenant_activity ON situations(tenant_id, customer_id, status, last_seen DESC)`,
+  // Plain reputation lists (Tor exits, IPsum, Spamhaus DROP ...), one row per list holding every
+  // entry as JSON. Matching happens in memory. One write per sync instead of one per entry, which
+  // is what keeps tens of thousands of list entries inside D1's daily write limits.
+  `CREATE TABLE IF NOT EXISTS intel_lists (
+    name TEXT PRIMARY KEY, source TEXT NOT NULL, family TEXT, kind TEXT NOT NULL, threat_level TEXT NOT NULL,
+    confidence REAL NOT NULL, items TEXT NOT NULL, item_count INTEGER NOT NULL, updated_at TEXT NOT NULL)`,
+  // Rows the feed sync wrote per UTC day, so it can stop at FEED_DAILY_WRITE_BUDGET.
+  `CREATE TABLE IF NOT EXISTS feed_write_budget (day TEXT PRIMARY KEY, rows_written INTEGER NOT NULL)`,
   // Analyst verdicts, one (the latest) per situation. Bashir's only learning signal: see bashir.ts.
   `CREATE TABLE IF NOT EXISTS situation_verdicts (
     tenant_id TEXT NOT NULL, situation_id TEXT NOT NULL, verdict TEXT NOT NULL, note TEXT,
@@ -149,6 +159,11 @@ async function ensureSchema(db: D1Database): Promise<void> {
     // mid-flight buys nothing and breaks every FakeD1 statement matcher -- but it means "subject
     // id", so incidents can share this table rather than getting a parallel one.
     "ALTER TABLE council_reviews ADD COLUMN subject_kind TEXT NOT NULL DEFAULT 'indicator'",
+    // Bulk feed writes upsert on (tenant_id, canonical_key), and intel recall looks indicators up
+    // by value. Guarded like the ALTERs: if an old database ever held duplicate keys, the unique
+    // index fails to build and bulkUpsertIndicators falls back to row-by-row merges.
+    "CREATE UNIQUE INDEX IF NOT EXISTS idx_indicators_tenant_key ON indicators(tenant_id, canonical_key)",
+    "CREATE INDEX IF NOT EXISTS idx_indicators_value ON indicators(value)",
   ]) {
     try {
       await db.prepare(stmt).run();
@@ -970,4 +985,270 @@ export async function listVerdicts(db: D1Database, tenantId: string | null): Pro
     ? await db.prepare("SELECT * FROM situation_verdicts").all<SituationVerdict>()
     : await db.prepare("SELECT * FROM situation_verdicts WHERE tenant_id = ?").bind(tenantId).all<SituationVerdict>();
   return new Map((results ?? []).map((r) => [r.situation_id, r]));
+}
+
+// ---- bulk feed writes ----
+
+const BULK_CHUNK = 100;
+const RANK_SQL = (col: string) => `(CASE lower(${col}) WHEN 'critical' THEN 4 WHEN 'high' THEN 3 WHEN 'medium' THEN 2 WHEN 'low' THEN 1 ELSE 0 END)`;
+
+/** The same merge rule as upsertIndicator (highest severity, max confidence, earliest first_seen,
+ * latest last_seen), as one INSERT ... ON CONFLICT per row, sent to D1 in batches. Thousands of
+ * rows per sync instead of a hundred, with no read before each write. */
+const BULK_UPSERT_SQL = `INSERT INTO indicators
+    (id, tenant_id, canonical_key, value, indicator_type, threat_level, confidence, source, feed_source, region, first_seen, last_seen, ingested_at)
+   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+   ON CONFLICT(tenant_id, canonical_key) DO UPDATE SET
+     threat_level = CASE WHEN ${RANK_SQL("indicators.threat_level")} > ${RANK_SQL("excluded.threat_level")} THEN indicators.threat_level ELSE excluded.threat_level END,
+     confidence = MAX(indicators.confidence, excluded.confidence),
+     feed_source = COALESCE(excluded.feed_source, indicators.feed_source),
+     region = COALESCE(excluded.region, indicators.region),
+     first_seen = CASE WHEN indicators.first_seen IS NULL THEN excluded.first_seen WHEN excluded.first_seen IS NULL THEN indicators.first_seen ELSE MIN(indicators.first_seen, excluded.first_seen) END,
+     last_seen = CASE WHEN indicators.last_seen IS NULL THEN excluded.last_seen WHEN excluded.last_seen IS NULL THEN indicators.last_seen ELSE MAX(indicators.last_seen, excluded.last_seen) END,
+     ingested_at = excluded.ingested_at
+   -- Only write when something an analyst would see changed. last_seen counts at day granularity,
+   -- so a feed that re-lists the same entry every six hours writes it at most once a day.
+   WHERE ${RANK_SQL("excluded.threat_level")} > ${RANK_SQL("indicators.threat_level")}
+      OR excluded.confidence > indicators.confidence
+      OR (excluded.feed_source IS NOT NULL AND excluded.feed_source IS NOT indicators.feed_source)
+      OR (excluded.region IS NOT NULL AND excluded.region IS NOT indicators.region)
+      OR (excluded.first_seen IS NOT NULL AND (indicators.first_seen IS NULL OR excluded.first_seen < indicators.first_seen))
+      OR (excluded.last_seen IS NOT NULL AND (indicators.last_seen IS NULL OR substr(excluded.last_seen, 1, 10) > substr(indicators.last_seen, 1, 10)))`;
+
+export interface BulkUpsertResult {
+  /** Distinct rows offered. */
+  rows: number;
+  /** Rows D1 reports as written (inserts, real updates and their index entries). */
+  written: number;
+  /** True when the write budget ran out before every row was offered. */
+  stopped: boolean;
+}
+
+export async function bulkUpsertIndicators(
+  db: D1Database,
+  indicators: Indicator[],
+  opts: { tenantId?: string; budget?: { remaining: number } } = {}
+): Promise<BulkUpsertResult> {
+  await ensureSchema(db);
+  const tenantId = opts.tenantId ?? "system";
+  // One row per canonical key per call: a feed listing the same value twice must not make one
+  // batch conflict with itself.
+  const unique = new Map<string, Indicator>();
+  for (const i of indicators) unique.set(canonicalKey(i), i);
+  const rows = [...unique.entries()];
+  const now = new Date().toISOString();
+  let written = 0;
+  for (let start = 0; start < rows.length; start += BULK_CHUNK) {
+    // A chunk can write up to 3 rows per indicator (the row and its two index entries).
+    if (opts.budget && opts.budget.remaining < BULK_CHUNK * 3) return { rows: rows.length, written, stopped: true };
+    const slice = rows.slice(start, start + BULK_CHUNK);
+    const chunk = slice.map(([key, i]) =>
+      db
+        .prepare(BULK_UPSERT_SQL)
+        .bind(i.id, tenantId, key, i.value, i.indicator_type, i.threat_level, i.confidence, i.source, i.feed_source, i.region, i.first_seen, i.last_seen, i.ingested_at ?? now)
+    );
+    let chunkWritten = 0;
+    try {
+      const results = (await db.batch(chunk)) as Array<{ meta?: { rows_written?: number; changes?: number } }>;
+      for (const r of results ?? []) chunkWritten += Number(r?.meta?.rows_written ?? r?.meta?.changes ?? 0);
+    } catch {
+      // Without the unique index (or on an id collision) the batch fails as a whole; fall back to
+      // the row-by-row merge so one bad row costs speed, not the sync.
+      for (const [, i] of slice) {
+        try {
+          await upsertIndicator(db, i, tenantId);
+          chunkWritten += 3;
+        } catch {
+          // skip the row; the feed's sync state still records the run
+        }
+      }
+    }
+    written += chunkWritten;
+    if (opts.budget) opts.budget.remaining -= chunkWritten;
+  }
+  return { rows: rows.length, written, stopped: false };
+}
+
+// ---- feed write budget ----
+
+export async function feedWritesToday(db: D1Database, day = new Date().toISOString().slice(0, 10)): Promise<number> {
+  await ensureSchema(db);
+  const row = await db.prepare("SELECT rows_written FROM feed_write_budget WHERE day = ?").bind(day).first<{ rows_written: number }>();
+  return Number(row?.rows_written ?? 0);
+}
+
+export async function addFeedWrites(db: D1Database, rows: number, day = new Date().toISOString().slice(0, 10)): Promise<void> {
+  if (rows <= 0) return;
+  await db
+    .prepare("INSERT INTO feed_write_budget (day, rows_written) VALUES (?, ?) ON CONFLICT(day) DO UPDATE SET rows_written = rows_written + excluded.rows_written")
+    .bind(day, rows)
+    .run();
+}
+
+// ---- reputation lists ----
+
+export interface IntelList {
+  name: string;
+  source: string;
+  family: string | null;
+  kind: "ip" | "cidr";
+  threat_level: string;
+  confidence: number;
+  items: string[];
+  updated_at: string;
+}
+
+export async function saveIntelList(db: D1Database, list: Omit<IntelList, "updated_at">): Promise<void> {
+  await ensureSchema(db);
+  const items = [...new Set(list.items)].sort();
+  await db
+    .prepare(
+      "INSERT INTO intel_lists (name, source, family, kind, threat_level, confidence, items, item_count, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) " +
+        "ON CONFLICT(name) DO UPDATE SET source = excluded.source, family = excluded.family, kind = excluded.kind, threat_level = excluded.threat_level, confidence = excluded.confidence, items = excluded.items, item_count = excluded.item_count, updated_at = excluded.updated_at"
+    )
+    .bind(list.name, list.source, list.family, list.kind, list.threat_level, list.confidence, JSON.stringify(items), items.length, new Date().toISOString())
+    .run();
+  listCache = null;
+}
+
+let listCache: { at: number; lists: Array<IntelList & { set: Set<string> }> } | null = null;
+
+/** Every reputation list, parsed, cached per isolate for 15 minutes (a handful of row reads). */
+export async function loadIntelLists(db: D1Database): Promise<Array<IntelList & { set: Set<string> }>> {
+  if (listCache && Date.now() - listCache.at < 15 * 60_000) return listCache.lists;
+  await ensureSchema(db);
+  const { results } = await db.prepare("SELECT * FROM intel_lists").all<Omit<IntelList, "items"> & { items: string }>();
+  const lists = (results ?? []).map((r) => {
+    let items: string[] = [];
+    try {
+      items = JSON.parse(r.items) as string[];
+    } catch {
+      items = [];
+    }
+    return { ...r, items, set: new Set(items) } as IntelList & { set: Set<string> };
+  });
+  listCache = { at: Date.now(), lists };
+  return lists;
+}
+
+/** Drop shared rows a feed no longer lists. List feeds stamp every row with the sync time, so a
+ * row older than the retention window has fallen off the list. */
+export async function pruneFeedIndicators(db: D1Database, source: string, olderThanIso: string): Promise<number> {
+  await ensureSchema(db);
+  const result = await db
+    .prepare("DELETE FROM indicators WHERE tenant_id = 'system' AND source = ? AND COALESCE(last_seen, ingested_at) < ?")
+    .bind(source, olderThanIso)
+    .run();
+  return Number((result as { meta?: { changes?: number } }).meta?.changes ?? 0);
+}
+
+export async function countIndicators(db: D1Database, tenantId: string | null): Promise<number> {
+  await ensureSchema(db);
+  const row = tenantId === null
+    ? await db.prepare("SELECT COUNT(*) AS n FROM indicators").first<{ n: number }>()
+    : await db.prepare("SELECT COUNT(*) AS n FROM indicators WHERE tenant_id = ? OR tenant_id = 'system'").bind(tenantId).first<{ n: number }>();
+  let listed = 0;
+  try {
+    listed = (await loadIntelLists(db)).reduce((n, l) => n + l.items.length, 0);
+  } catch {
+    // lists are optional; the row count still stands
+  }
+  return Number(row?.n ?? 0) + listed;
+}
+
+// ---- intel recall ----
+
+export interface IntelHit {
+  kind: string;
+  value: string;
+  indicator: Indicator;
+}
+
+/** Indicators matching a situation's IP, domain, URL and hash entities, visible to the tenant
+ * (its own plus the shared feeds). One indexed query per entity, at most 5 hits each. */
+export async function findIndicatorsForEntities(db: D1Database, tenantId: string, entities: SituationEntity[]): Promise<IntelHit[]> {
+  await ensureSchema(db);
+  const wanted = entities.filter((e) => INTEL_KINDS.has(e.kind)).slice(0, 12);
+  const perEntity = await Promise.all(
+    wanted.map(async (entity) => {
+      const q = entityQuery(entity);
+      if (!q) return [] as IntelHit[];
+      const { results } = await db
+        .prepare(`SELECT * FROM indicators /* intel */ WHERE (tenant_id = ? OR tenant_id = 'system') AND ${q.sql} ORDER BY confidence DESC LIMIT 5`)
+        .bind(tenantId, ...q.binds)
+        .all<IndicatorRow>();
+      return (results ?? []).filter((r) => matchesEntity(entity, r.value)).map((r) => ({ kind: entity.kind, value: entity.value, indicator: toIndicator(r) }));
+    })
+  );
+  const hits = perEntity.flat();
+  // Reputation lists: exact IPs from the IP lists, and netblock membership from the CIDR lists.
+  const ips = wanted.filter((e) => e.kind === "ip");
+  if (ips.length) {
+    let lists: Array<IntelList & { set: Set<string> }> = [];
+    try {
+      lists = await loadIntelLists(db);
+    } catch {
+      lists = [];
+    }
+    for (const e of ips) {
+      for (const l of lists) {
+        const hit = l.kind === "ip" ? (l.set.has(e.value) ? e.value : null) : (l.items.find((c) => ipInCidr(e.value, c)) ?? null);
+        if (!hit) continue;
+        hits.push({
+          kind: e.kind,
+          value: e.value,
+          indicator: {
+            id: `${l.name}:${hit}`, value: hit, indicator_type: l.kind, threat_level: l.threat_level, confidence: l.confidence,
+            source: l.source, feed_source: l.family, region: null, first_seen: null, last_seen: l.updated_at, ingested_at: l.updated_at,
+          },
+        });
+      }
+    }
+  }
+  return hits;
+}
+
+/** Test seam: suites that use a fresh database need the next call to create the schema again. */
+export function resetSchemaCacheForTests(): void {
+  schemaReady = false;
+  listCache = null;
+}
+
+// ---- sample situations ----
+
+/** Live feed values for the sample alerts, so intel recall finds real matches. Newest first. */
+export async function pickSampleIntel(db: D1Database): Promise<{ c2Ip: string | null; c2Domain: string | null; phishUrl: string | null }> {
+  await ensureSchema(db);
+  const one = async (type: string, sources: string[]) => {
+    const row = await db
+      .prepare(`SELECT value FROM indicators /* sample-pick */ WHERE tenant_id = 'system' AND indicator_type = ? AND source IN (${sources.map(() => "?").join(",")}) ORDER BY COALESCE(last_seen, ingested_at) DESC LIMIT 1`)
+      .bind(type, ...sources)
+      .first<{ value: string }>();
+    return row?.value ?? null;
+  };
+  const [ipPort, domain, url] = await Promise.all([
+    one("ip:port", ["Feodo Tracker", "ThreatFox"]),
+    one("domain", ["ThreatFox"]),
+    one("url", ["OpenPhish", "URLhaus"]),
+  ]);
+  return { c2Ip: ipPort ? ipPort.split(":")[0] : null, c2Domain: domain, phishUrl: url };
+}
+
+/** Remove a tenant's sample situations, their alerts and verdicts. Only rows the samples marked
+ * as theirs: event ids starting "sample-" and situations listing the sample source. */
+export async function deleteSamples(db: D1Database, tenantId: string, sampleSource: string): Promise<number> {
+  await ensureSchema(db);
+  const { results } = await db
+    .prepare("SELECT id FROM situations WHERE tenant_id = ? AND source_systems LIKE ?")
+    .bind(tenantId, `%"${sampleSource}"%`)
+    .all<{ id: string }>();
+  const ids = (results ?? []).map((r) => r.id);
+  for (let i = 0; i < ids.length; i += 50) {
+    const chunk = ids.slice(i, i + 50);
+    const marks = chunk.map(() => "?").join(",");
+    await db.prepare(`DELETE FROM situation_verdicts WHERE tenant_id = ? AND situation_id IN (${marks})`).bind(tenantId, ...chunk).run();
+    await db.prepare(`DELETE FROM situations WHERE tenant_id = ? AND id IN (${marks})`).bind(tenantId, ...chunk).run();
+  }
+  await db.prepare("DELETE FROM dashboard_events WHERE tenant_id = ? AND event_id LIKE ?").bind(tenantId, `sample-${tenantId}-%`).run();
+  return ids.length;
 }

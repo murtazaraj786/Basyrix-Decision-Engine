@@ -24,6 +24,7 @@ export default createFrontendWorker({
         "/situations",
         "/metrics",
         "/bashir",
+        "/samples",
         "/indicators",
         "/council-reviews",
         "/ingest",

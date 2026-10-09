@@ -199,6 +199,19 @@ kbd{display:inline-flex;align-items:center;justify-content:center;min-width:20px
 .kbd-hints{display:flex;flex-wrap:wrap;gap:8px 16px;font-size:11px;color:var(--muted)}
 .kbd-hints span{display:inline-flex;align-items:center;gap:4px}
 
+/* empty workspace and samples */
+.empty-ws{padding:32px 24px;text-align:center;color:var(--dim);font-size:13px;line-height:1.6}
+.empty-ws b{display:block;color:var(--text);font-size:14px;margin-bottom:4px}
+.empty-ws .row{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:16px}
+.sample-note{display:flex;align-items:center;gap:12px;justify-content:space-between;flex-wrap:wrap;padding:8px 12px;margin-bottom:16px;border:1px solid var(--border);border-radius:6px;background:var(--surface);font-size:12px;color:var(--dim)}
+.sample-note[hidden]{display:none}
+.sample-note b{color:var(--text);font-weight:600}
+.bx-intel{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;padding:8px 0;border-top:1px solid var(--border);font-size:12px}
+.bx-intel:first-of-type{border-top:none}
+.bx-intel .v{font-family:var(--font-mono);color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bx-intel .s{color:var(--dim)}
+.bx-intel .m{grid-column:1/-1;color:var(--muted);font-size:11px;font-family:var(--font-mono);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
 /* Bashir */
 .bx-outlook{display:flex;gap:12px;align-items:flex-start;font-size:12px;line-height:1.5;color:var(--dim)}
 .bx-outlook .bxi{font-size:16px;margin-top:1px}
@@ -475,6 +488,7 @@ tr:hover td{background:var(--surface2)}
       <div class="page-actions" id="page-actions"></div>
     </div>
     <div class="banner" id="banner"></div>
+    <div class="sample-note" id="sample-note" hidden><span><b>Sample situations are loaded.</b> They are marked as samples and use fictional people; the C2 and phishing values come from your live feeds.</span><button type="button" class="btn btn-ghost btn-sm" id="remove-samples">Remove samples</button></div>
 
     <!-- Overview: the shift view. Leads with what the queue costs a human, then what needs a decision. -->
     <div class="pane on" id="pane-overview">
@@ -1468,9 +1482,9 @@ async function loadOverview() {
   const relief = api("/metrics/relief").catch(() => null);
   const open = api("/situations?status=open").catch(() => undefined);
   relief.then((m) => { renderFunnel(document.getElementById("relief-overview"), m); renderLedger(m); setRailCount(m); });
-  open.then((list) => list === undefined
+  Promise.all([relief, open]).then(([, list]) => list === undefined
     ? (document.getElementById("ov-queue").innerHTML = '<div class="empty-note">Situations aren\'t reachable from this deployment yet.</div>')
-    : renderDecisionQueue(list));
+    : (renderDecisionQueue(list), updateSampleNote(list)));
   const feed = api("/integrations/feeds/status").then(renderFeedStatus, () => {
     document.getElementById("feed-status").innerHTML = '<div class="empty-note">Feed status unavailable.</div>';
     setLive(null);
@@ -1528,7 +1542,57 @@ function setLive(status) {
   txt.textContent = last ? (stale ? "Feeds stale, synced " : "Live, feeds synced ") + ago(status.last_sync_completed_at) : "Feeds not synced yet";
 }
 
+var lastRelief = null;
+// No alert has ever reached this workspace: the views say so and offer samples instead of
+// looking broken.
+function workspaceEmpty() { return !!lastRelief && typeof lastRelief.raw_alerts === "number" && lastRelief.raw_alerts === 0; }
+function emptyWorkspaceHtml() {
+  return '<div class="empty-ws"><b>No alerts have reached SecOps yet</b>Connect a source (SIEM, EDR, Basyrix Shield) to start the queue, or load sample situations to see the queue, Bashir and the policy gate working. Samples are marked and remove in one click.' +
+    '<div class="row"><button type="button" class="btn btn-primary btn-sm load-samples">Load sample situations</button><a class="btn btn-ghost btn-sm" href="/settings#automation">Connect a source</a></div></div>';
+}
+function updateSampleNote(list) {
+  const has = (list || []).some((s) => (s.source_systems || []).includes("basyrix-sample"));
+  document.getElementById("sample-note").hidden = !has;
+}
+async function loadSamples(btn) {
+  if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spin"></span> Loading samples'; }
+  try {
+    const out = await api("/samples", { method: "POST" });
+    banner("Loaded " + out.situations + " sample situations. Open one to see Bashir.", "info");
+    loaded.clear();
+    switchTab("situations");
+    loadOverview().catch(() => {});
+  } catch (e) {
+    banner("Couldn't load samples (" + e.message + ").", "error");
+    if (btn) { btn.disabled = false; btn.textContent = "Load sample situations"; }
+  }
+}
+document.addEventListener("click", (e) => {
+  const b = e.target.closest(".load-samples");
+  if (b) loadSamples(b);
+});
+document.getElementById("remove-samples").addEventListener("click", async (e) => {
+  const b = e.currentTarget;
+  b.disabled = true;
+  try {
+    const out = await api("/samples", { method: "DELETE" });
+    banner("Removed " + out.removed + " sample situations.", "info");
+    document.getElementById("sample-note").hidden = true;
+    selectedSituation = null;
+    document.getElementById("sit-panel").innerHTML = '<div class="sp-empty"><i class="bxi bxi-inbox"></i>Samples removed.</div>';
+    loaded.clear();
+    const active = document.querySelector(".mode-tab.on").dataset.tab;
+    switchTab(active);
+    if (active !== "overview") loadOverview().catch(() => {});
+  } catch (err) {
+    banner("Couldn't remove samples (" + err.message + ").", "error");
+  } finally {
+    b.disabled = false;
+  }
+});
+
 function setRailCount(m) {
+  lastRelief = m;
   const el = document.getElementById("count-situations");
   const n = m && typeof m.situations_open === "number" ? m.situations_open : null;
   el.textContent = n == null ? "" : fmtNum(n);
@@ -1540,6 +1604,7 @@ function setRailCount(m) {
 function renderFunnel(el, m) {
   if (!el) return;
   if (!m || typeof m.raw_alerts !== "number") { el.innerHTML = '<div class="empty-note">Relief metrics aren\'t available from this deployment yet.</div>'; return; }
+  if (m.raw_alerts === 0) { el.innerHTML = '<div class="empty-note">No alerts yet. Once a source sends alerts, this shows how many reached a person after grouping.</div>'; return; }
   const raw = Math.max(m.raw_alerts, 1);
   const pct = (n) => Math.max(1, Math.round((n / raw) * 100));
   const reduction = typeof m.queue_reduction === "number" ? Math.round(m.queue_reduction * 100) : null;
@@ -1561,6 +1626,7 @@ function renderFunnel(el, m) {
 function renderLedger(m) {
   const el = document.getElementById("ov-ledger");
   if (!m || typeof m.situations !== "number") { el.innerHTML = '<div class="empty-note">Ledger needs the relief metrics route.</div>'; return; }
+  if (m.situations === 0) { el.innerHTML = '<div class="empty-note">No situations yet. Each one will show here once it has crossed a policy gate, run a workflow or had a Council review.</div>'; return; }
   const total = Math.max(m.situations, 1);
   const rows = [
     ["Policy gate evaluated", m.situations_with_policy_decision],
@@ -1584,7 +1650,7 @@ function renderDecisionQueue(list) {
   const el = document.getElementById("ov-queue");
   const open = (Array.isArray(list) ? list : []).filter((s) => s.status === "open").sort(bySeverity);
   document.getElementById("ov-queue-sub").textContent = open.length ? "highest risk first" : "";
-  if (!open.length) { el.innerHTML = '<div class="empty-note">Nothing open. New alerts are grouped here as they arrive.</div>'; return; }
+  if (!open.length) { el.innerHTML = workspaceEmpty() ? emptyWorkspaceHtml() : '<div class="empty-note">Nothing open. New alerts are grouped here as they arrive.</div>'; return; }
   el.innerHTML = open.slice(0, 6).map((s) => {
     const ent = (s.entities || [])[0];
     return '<button type="button" class="q-row" data-open="' + escapeHtml(s.id) + '">' +
@@ -2000,7 +2066,8 @@ const POLICIES = [
 ];
 
 async function loadSituations() {
-  await Promise.all([refreshSituations(), refreshRelief()]);
+  await refreshRelief();
+  await refreshSituations();
   clearBanner();
 }
 
@@ -2031,6 +2098,7 @@ function renderReliefTiles(el, m) {
 async function refreshSituations() {
   situationsCache = await api("/situations" + (situationStatus ? "?status=" + encodeURIComponent(situationStatus) : ""));
   renderSituations();
+  updateSampleNote(situationsCache);
 }
 
 function visibleSituations() {
@@ -2044,7 +2112,7 @@ function renderSituations() {
   const tbody = document.querySelector("#tbl-situations tbody");
   const list = visibleSituations();
   if (list.length === 0) {
-    tbody.innerHTML = '<tr><td colspan="4" class="empty-note">' + (situationsCache.length ? "Nothing matches that filter." : "No situations here. Ingested alerts are grouped into this queue.") + '</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="4">' + (situationsCache.length ? '<div class="empty-note">Nothing matches that filter.</div>' : workspaceEmpty() ? emptyWorkspaceHtml() : '<div class="empty-note">No situations with this status.</div>') + '</td></tr>';
     return;
   }
   tbody.innerHTML = list.map((s) => {
@@ -2321,6 +2389,10 @@ function renderBashir(id) {
     answer +
     '<div class="bx-outlook"><i class="bxi bxi-ai"></i><span>' + escapeHtml(o.summary || "") + lean + '</span></div>' +
     prop +
+    ((r.intel || []).length ? '<div class="section-label" style="margin-top:12px">In the threat feeds</div>' + r.intel.slice(0, 6).map((f) =>
+      '<div class="bx-intel"><span class="v" title="' + escapeHtml(f.kind + " " + f.value) + '">' + escapeHtml(f.value) + '</span><span class="s">' + escapeHtml(f.source) + (f.family ? ' · ' + escapeHtml(f.family) : '') + '</span>' +
+      '<span class="m">' + escapeHtml(f.indicator_type + " " + f.indicator_value) + ' · ' + escapeHtml(f.threat_level) + ' · ' + Math.round((f.confidence || 0) * 100) + '%' + (f.last_seen ? ' · seen ' + ago(f.last_seen) : '') + '</span></div>'
+    ).join("") : '') +
     (precedents ? '<div class="section-label" style="margin-top:12px">Similar situations</div>' + precedents : '') +
     (memory ? '<div class="section-label" style="margin-top:12px">Seen before</div>' + memory : '') +
     '<div class="section-label" style="margin-top:12px">Your verdict</div>' +
@@ -2396,8 +2468,13 @@ async function loadBashir() {
   const l = o.learning || {}, v = l.verdicts || {};
   const tiles = [["Situations", l.situations], ["With a verdict", l.labelled], ["True positive", v.true_positive], ["False positive", v.false_positive], ["Benign", v.benign], ["Closed without a verdict", l.closed_unlabelled]];
   const camps = o.campaigns || [];
+  if (!l.situations) {
+    el.innerHTML = '<div class="panel">' + emptyWorkspaceHtml().replace("No alerts have reached SecOps yet", "Bashir has nothing to learn from yet") + '</div>' +
+      (o.indicators ? '<p class="bx-guard" style="margin-top:12px">When situations arrive, Bashir checks each one against ' + fmtNum(o.indicators) + ' indicators from 9 threat feeds, recalls similar past situations and learns from your verdicts.</p>' : '');
+    return;
+  }
   el.innerHTML =
-    '<div class="tiles">' + tiles.map(([k, n]) => '<div class="tile"><div class="tile-label">' + k + '</div><div class="tile-value">' + fmtNum(n ?? 0) + '</div></div>').join("") + '</div>' +
+    '<div class="tiles">' + tiles.map(([k, n]) => '<div class="tile"><div class="tile-label">' + k + '</div><div class="tile-value">' + fmtNum(n ?? 0) + '</div></div>').join("") + (o.indicators ? '<div class="tile"><div class="tile-label">Indicators checked</div><div class="tile-value">' + fmtNum(o.indicators) + '</div></div>' : '') + '</div>' +
     '<div class="ov-grid">' +
       '<section class="panel"><div class="panel-h">Campaigns<span class="sub">situations linked by the entities they share</span></div>' +
         (camps.length ? camps.slice(0, 8).map(renderCampaign).join("") : '<div class="empty-note">No linked situations yet. Two situations that share a user, host, IP or domain show up here as one campaign.</div>') +
