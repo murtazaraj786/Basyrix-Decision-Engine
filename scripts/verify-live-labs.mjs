@@ -59,6 +59,10 @@ try {
   assert.deepEqual(signedIn.user.roles, ['customer']);
   assert.equal((await api('/auth/me')).kind, 'session');
   console.log('PASS signup, scoped approval, mandatory MFA enrollment, and session authentication');
+  const portal = await client.get(base);
+  assert.equal(portal.status(), 200); assert.match(await portal.text(), /id="cloudConsole"/);
+  assert.match(portal.headers()['content-security-policy'] ?? '', /frame-src https:\/\/sandbox\.basyrix\.com/);
+  console.log('PASS signed-in portal HTML and embedded-console frame policy');
   const catalog = await api('/api/labs');
   console.log('PASS authenticated live curriculum API');
   let page = null; const errors = [];
