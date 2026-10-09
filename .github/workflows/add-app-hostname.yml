@@ -121,6 +121,7 @@ jobs:
       - name: Verify live learner journey and clean up
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLEANUP_RUN_ID: '37983574457'
         run: node --experimental-strip-types scripts/verify-live-labs.mjs
       - uses: actions/upload-artifact@v4
         if: always()

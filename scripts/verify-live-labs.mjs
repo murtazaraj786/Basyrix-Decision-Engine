@@ -24,8 +24,24 @@ async function api(path, data) {
 async function sql(db, query, params) {
   const res = await fetch(`https://api.cloudflare.com/client/v4/accounts/${account}/d1/database/${db}/query`, { method: 'POST', headers: { authorization: `Bearer ${process.env.CLOUDFLARE_API_TOKEN}`, 'content-type': 'application/json' }, body: JSON.stringify({ sql: query, params }) });
   const out = await res.json();
-  if (!res.ok() || !out.success) throw new Error(`Test identity SQL failed: ${JSON.stringify(out.errors)}`);
+  if (!res.ok || !out.success) throw new Error(`Test identity SQL failed: ${JSON.stringify(out.errors)}`);
   return out.result;
+}
+async function removeIdentity(userId, tenantId, testEmail) {
+  for (const query of ['DELETE FROM training_lab_sessions WHERE tenant_id=? AND user_id=?','DELETE FROM training_lab_daily_usage WHERE tenant_id=? AND user_id=?']) {
+    try { await sql(labsDb, query, [tenantId,userId]); } catch (error) { if (!error.message.includes('no such table')) throw error; }
+  }
+  await sql(authDb, 'DELETE FROM sessions WHERE user_id=? AND tenant_id=?', [userId,tenantId]);
+  await sql(authDb, 'DELETE FROM mfa_recovery_codes WHERE user_id=?', [userId]);
+  await sql(authDb, 'DELETE FROM users WHERE id=? AND tenant_id=? AND email=?', [userId,tenantId,testEmail]);
+  await sql(authDb, 'DELETE FROM tenants WHERE id=? AND NOT EXISTS(SELECT 1 FROM users WHERE tenant_id=?)', [tenantId,tenantId]);
+}
+if (process.env.CLEANUP_RUN_ID) {
+  assert.match(process.env.CLEANUP_RUN_ID, /^\d+$/);
+  const oldEmail = `labs-check-${process.env.CLEANUP_RUN_ID}@example.invalid`;
+  const found = await sql(authDb, "SELECT u.id,u.tenant_id FROM users u JOIN tenants t ON t.id=u.tenant_id WHERE u.email=? AND t.name=?", [oldEmail,`Authorized labs check ${process.env.CLEANUP_RUN_ID}`]);
+  for (const row of found[0]?.results ?? []) await removeIdentity(row.id,row.tenant_id,oldEmail);
+  console.log('PASS previous interrupted test identity cleaned up');
 }
 await mkdir('live-labs-results', { recursive: true });
 try {
@@ -88,12 +104,7 @@ try {
   }
   if (cleanupFailures.length) throw new Error(`Container cleanup requires retry before identity removal: ${cleanupFailures.join('; ')}`);
   if (learner && tenant) {
-    await sql(labsDb, 'DELETE FROM training_lab_sessions WHERE tenant_id=? AND user_id=?', [tenant, learner]);
-    await sql(labsDb, 'DELETE FROM training_lab_daily_usage WHERE tenant_id=? AND user_id=?', [tenant, learner]);
-    await sql(authDb, 'DELETE FROM sessions WHERE user_id=? AND tenant_id=?', [learner, tenant]);
-    await sql(authDb, 'DELETE FROM mfa_recovery_codes WHERE user_id=?', [learner]);
-    await sql(authDb, 'DELETE FROM users WHERE id=? AND tenant_id=? AND email=?', [learner, tenant, email]);
-    await sql(authDb, 'DELETE FROM tenants WHERE id=? AND NOT EXISTS(SELECT 1 FROM users WHERE tenant_id=?)', [tenant, tenant]);
+    await removeIdentity(learner,tenant,email);
     console.log('PASS temporary learner, tenant, sessions, MFA recovery codes, and training data removed');
   }
   await client.dispose();
