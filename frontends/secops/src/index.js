@@ -26,6 +26,7 @@ export default createFrontendWorker({
         "/bashir",
         "/samples",
         "/lab",
+        "/cspm",
         "/indicators",
         "/council-reviews",
         "/ingest",

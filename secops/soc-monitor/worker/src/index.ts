@@ -65,6 +65,7 @@ import { buildSampleAlerts, SAMPLE_SOURCE } from "./samples";
 import { agentRoster, buildTimeline, dueItems, findScenario, LAB_CUSTOMER, LAB_SCENARIOS, LAB_SOURCE, LAB_SPEEDS, MAX_ACTIVE_RUNS, reportRun, type LabRun } from "./lab";
 import { detectCloudTrail, recordsFrom } from "./cloudtrail";
 import { alertFlows, type FlowEnd } from "./flows";
+import cspm from "./cspm/routes";
 import type { Env } from "./env";
 import { authenticate, requireSurfaceAccess, tenantFilter } from "../../../../services/shared/auth";
 import type { AuthContext } from "../../../../services/shared/auth";
@@ -202,6 +203,7 @@ app.use("*", async (c, next) => {
 });
 
 app.get("/version", (c) => c.json({ version: "0.1.0" }));
+app.route("/cspm", cspm);
 
 app.get("/dashboard/summary", async (c) => c.json(await getSummary(c.env.SOC_MONITOR_DB, tenantFilter(c.get("auth")))));
 

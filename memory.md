@@ -1753,6 +1753,19 @@ PMTiles on R2 for both.
   services (RDS, ECS, EC2) need a Docker socket and are not expected to work there.
 - User decision 2026-10-09: build the CSPM first, then multi-cloud labs.
 
+## Cloud posture and multi-cloud lab work (2026-10-09, in progress)
+
+- AWS CSPM phase on `ccr-18194c16-duhpyu`: 21 resource-level AWS Foundations checks in
+  `checks-aws.ts`, tenant-scoped encrypted connections and latest results in D1, stable posture
+  events through dashboard/situation correlation, `/cspm/*` API routes, and a Cloud posture view
+  in the SecOps monitor. The view explains the read-only SecurityAudit IAM setup. AWS protocol,
+  route, and 1440px/390px browser tests pass. A Floci CI job seeds public S3 policy, console user
+  without MFA, open SSH group, stopped trail, unrotated KMS key, and clean S3 controls. Local Floci
+  seed/scan passed. See `docs/cloud-posture.md` for configuration and API details.
+- User expanded the lab scope on 2026-10-09: use `lab.basyrix.com` (singular) and support the full
+  Floci emulator family, including OCI alongside AWS, GCP, and Azure. Keep exercises on emulator
+  services that run without a Docker socket in Cloudflare Containers.
+
 ## Maps, alert flows and God's Eye in SecOps (2026-10-09)
 
 - **Basemap:** CARTO (SecOps) and OpenFreeMap (God's Eye) are gone. `scripts/build-basemap.mjs`

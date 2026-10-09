@@ -87,7 +87,8 @@ export class AwsApi {
     for (let page = 0; page < 20; page++) {
       const r = await this.query(service, region, action, marker ? { ...params, Marker: marker } : params);
       out.push(...pick(r));
-      if (String(r?.IsTruncated) !== "true" || !r?.Marker) break;
+      if (String(r?.IsTruncated) !== "true") break;
+      if (!r?.Marker || page === 19) throw new AwsError("IncompletePagination", 0, `${action} returned an incomplete page sequence`);
       marker = String(r.Marker);
     }
     return out;

@@ -1,6 +1,10 @@
 import type { AuthEnv } from "../../../../services/shared/auth";
 
 export interface Env extends AuthEnv {
+  /** Dedicated AES-GCM key for CSPM credentials; JWT_SIGNING_SECRET is HKDF fallback. */
+  CSPM_ENCRYPTION_KEY?: string;
+  /** Local Floci integration only. Production connection forms cannot choose an arbitrary URL. */
+  CSPM_ALLOW_FLOCI_ENDPOINT?: string;
   /** D1-backed store of dashboard events, ingested workflow results, and indicators. */
   SOC_MONITOR_DB: D1Database;
   /** Shared bridge key -- must match services/secops-api's SOC_MONITOR_INGEST_API_KEY exactly. */
