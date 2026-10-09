@@ -1852,3 +1852,11 @@ PMTiles on R2 for both.
   passed 202 tests. Desktop/mobile workbench and pricing browser tests passed.
 - Full app regression passed 75 browser tests. Local signed-in UI fixtures were checked at
   1440px and 390px without horizontal overflow. The Labs UI is not in current marketing clips.
+
+- PR #39 merged after all 30 checks passed; production frontend deployment succeeded.
+  Price dates distinguish catalog publication/update dates from actual rate effective dates.
+- Production engineering verification found a Workers fetch incompatibility: `redirect: error`
+  is unsupported there. Catalog fetches use `manual`, and HTTP redirects remain unavailable
+  without following their destination. The test learner and data were removed after the failed
+  price check. Browser captures are optional on the verification workflow, so API/Container
+  tests do not depend on installing a browser that Cloudflare currently challenges.

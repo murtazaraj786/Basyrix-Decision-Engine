@@ -65,7 +65,7 @@ for (const width of [1440, 390]) test(`engineering playground and live cost esti
       if (route.request().method() === 'GET') return route.fulfill({ json: { options: ['aws', 'gcp'].map((provider) => ({ provider, regions: [provider === 'aws' ? 'us-east-1' : 'us-central1'], compute: 'Small compute preset', storage: 'Standard capacity' })) } });
       const body = route.request().postDataJSON();
       if (body.provider === 'gcp') return route.fulfill({ json: { status: 'unavailable', total_usd: null, setup_required: 'Configure GCP_PRICING_API_KEY on the labs Worker.' } });
-      return route.fulfill({ json: { status: 'available', total_usd: 7.592, retrieved_at: '2026-10-09T00:00:00Z', cache_minutes: 15, billing: 'Public list prices; cloud charges are estimated.', lines: [{ label: 'EC2 t3.micro', unit: 'instance-hour', quantity: 730, usd: .0104, cost_usd: 7.592, source: 'https://pricing.us-east-1.amazonaws.com/', effective_at: '2026-10-01' }] } });
+      return route.fulfill({ json: { status: 'available', total_usd: 7.592, retrieved_at: '2026-10-09T00:00:00Z', cache_minutes: 15, billing: 'Public list prices; cloud charges are estimated.', lines: [{ label: 'EC2 t3.micro', unit: 'instance-hour', quantity: 730, usd: .0104, cost_usd: 7.592, source: 'https://pricing.us-east-1.amazonaws.com/', provider_date: '2026-10-01', date_kind: 'catalog published' }] } });
     }
     if (path === '/api/labs' && route.request().method() === 'GET') return route.fulfill({ json: { exercises: labs, playgrounds: [playground], playground_recipes: { aws: plan }, sessions: [] } });
     if (path.endsWith('/deploy')) return route.fulfill({ json: { passed: true, completed: 1, total: 1, results: [{ response: { status: 200 } }] } });
@@ -76,6 +76,7 @@ for (const width of [1440, 390]) test(`engineering playground and live cost esti
   await page.getByRole('button', { name: 'Get live estimate' }).click();
   await expect(page.locator('#costResult')).toContainText('$7.592');
   await expect(page.locator('#costResult')).toContainText('instance-hour');
+  await expect(page.locator('#costResult')).toContainText('catalog published 2026-10-01');
   await page.locator('#costCloud').selectOption('gcp');
   await page.getByRole('button', { name: 'Get live estimate' }).click();
   await expect(page.locator('#costResult')).toContainText('GCP_PRICING_API_KEY');
