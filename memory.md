@@ -1738,5 +1738,17 @@ PMTiles on R2 for both.
 - **D1 write safety**: since 2026-09-01 the Workers Free plan fails *all* D1 queries on the account
   after 100k row writes/day, which would take auth down everywhere. Feed writes stop at
   `FEED_DAILY_WRITE_BUDGET` (default 20,000/day, tracked in `feed_write_budget`) and resume next day.
-  Index build on the existing ~27.7k rows costs ~55k writes once. The account's plan was not
-  confirmed; raise the budget on Workers Paid.
+  Index build on the existing ~27.7k rows costs ~55k writes once. The account is on Workers Paid
+  (since 2026-07-26, reconfirmed 2026-10-09), so the budget is cost control, not a hard Free-plan
+  cap; it can be raised.
+
+## SecOps lab and CloudTrail detections (PR #33, 2026-10-09)
+
+- `secops/soc-monitor/worker/src/lab.ts` + Lab view in `app/monitor.html`: simulated agents and three
+  ATT&CK-mapped scenarios replayed through the real ingest and correlation path, with a scorecard per
+  run. Lab data is marked `basyrix-lab`, uses its own customer id, and "Clear lab" removes it.
+- `cloudtrail.ts` detections; `POST /ingest/cloudtrail` (tenant auth, `?lab=1` for lab data).
+- Floci (MIT, local AWS emulator; sibling emulators exist for Azure, GCP and OCI) is the planned lab
+  backend. The account is on Workers Paid, so Cloudflare Containers can host it; Floci's Docker-backed
+  services (RDS, ECS, EC2) need a Docker socket and are not expected to work there.
+- User decision 2026-10-09: build the CSPM first, then multi-cloud labs.

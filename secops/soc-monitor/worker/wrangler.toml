@@ -4,9 +4,10 @@ compatibility_date = "2025-04-01"
 compatibility_flags = ["nodejs_compat"]
 
 # Standalone serverless Worker port of the SecOps dashboard backend's real (DB-backed) endpoints --
-# no Docker, no Containers, works on the Free plan. See ../backend/README (or the repo root
-# memory.md's 2026-07-23 entries) for why: MISP itself can't reasonably run serverless (full
-# PHP+MySQL+Redis platform), and Containers needs the Workers Paid plan this account isn't on.
+# no Docker, no Containers. See ../backend/README (or the repo root memory.md's 2026-07-23
+# entries) for why: MISP itself can't reasonably run serverless (full PHP+MySQL+Redis platform).
+# It was written when the account was on Workers Free; the account has been on Workers Paid since
+# 2026-07-26, so Containers are available if a containerised piece is ever needed.
 # The full FastAPI backend stays in git for local dev/testing (docker-compose, MISP integration,
 # sandbox integration when those parked modules are picked up) -- this Worker is the thing actually deployed.
 [[d1_databases]]
