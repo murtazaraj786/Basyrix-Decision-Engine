@@ -82,6 +82,25 @@ kbd{display:inline-flex;align-items:center;justify-content:center;min-width:20px
 
 .pane{display:none}
 .pane.on{display:block}
+.cspm-grid{display:grid;grid-template-columns:minmax(270px,1fr) minmax(0,2fr);gap:16px;margin-bottom:16px}
+.cspm-form{display:grid;gap:12px}
+.cspm-form label{display:grid;gap:4px;color:var(--dim);font-size:12px}
+.cspm-form input{width:100%;min-height:40px;padding:8px 10px;background:var(--bg);border:1px solid var(--border);border-radius:6px;color:var(--text);font:13px var(--font-sans)}
+.cspm-form input:focus{outline:2px solid var(--cyan);outline-offset:2px}
+.cspm-help{font-size:12px;color:var(--dim);line-height:1.5;margin-bottom:16px}
+.cspm-connection{display:flex;align-items:center;gap:12px;padding:12px 0;border-top:1px solid var(--border)}
+.cspm-connection:first-child{border-top:0}
+.cspm-connection-info{min-width:0;flex:1;font-size:12px;color:var(--dim);overflow-wrap:anywhere}
+.cspm-connection-info strong{display:block;color:var(--text);font-size:13px;margin-bottom:4px}
+.cspm-progress{min-height:24px;color:var(--dim);font-size:12px;margin:8px 0}
+.cspm-filters{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:16px 0}
+.cspm-filters select{min-height:40px;min-width:160px;background:var(--surface);border:1px solid var(--border);border-radius:6px;color:var(--text);padding:0 8px}
+.cspm-finding{padding:16px;border-top:1px solid var(--border);font-size:12px;line-height:1.5;overflow-wrap:anywhere}
+.cspm-finding:first-child{border-top:0}
+.cspm-finding h3{font-size:13px;margin:0 0 8px}
+.cspm-finding p{margin:4px 0;color:var(--dim)}
+.cspm-finding p strong{color:var(--text)}
+@media(max-width:860px){.cspm-grid{grid-template-columns:minmax(0,1fr)}.cspm-form input,.cspm-filters select{min-height:44px}.cspm-connection{flex-wrap:wrap}.cspm-connection .btn{min-height:44px}}
 
 /* metric strip: one bordered container, hairline dividers */
 .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));background:var(--surface);border:1px solid var(--border);border-radius:8px;margin-bottom:24px;overflow:hidden}
@@ -523,6 +542,7 @@ tr:hover td{background:var(--surface2)}
       <div class="rail-group">
         <div class="rail-label">Posture</div>
         <button class="mode-tab" data-tab="baselines"><i class="bxi bxi-baselines"></i>Baselines</button>
+        <button class="mode-tab" data-tab="cspm"><i class="bxi bxi-compliance"></i>Cloud posture</button>
       </div>
       <div class="rail-group">
         <div class="rail-label">Training</div>
@@ -722,6 +742,33 @@ tr:hover td{background:var(--surface2)}
       <div class="tbl-wrap"><table id="tbl-workflows"><thead><tr><th>Workflow</th><th>Status</th><th>Started</th><th>Completed</th><th>Decisions</th><th>Actions</th><th>Errors</th></tr></thead><tbody><tr><td colspan="7" class="loading-note">Loading…</td></tr></tbody></table></div>
     </div>
 
+    <!-- Cloud posture -->
+    <div class="pane" id="pane-cspm">
+      <div class="cspm-grid">
+        <section class="panel" aria-label="Connect AWS">
+          <div class="panel-h">Connect AWS</div>
+          <div class="panel-b">
+            <p class="cspm-help">Create a read-only IAM user with the AWS-managed SecurityAudit policy. Enter its access keys here. Basyrix uses them only to read configuration and stores them encrypted.</p>
+            <form id="cspm-form" class="cspm-form">
+              <label>Connection name<input name="name" autocomplete="off" required maxlength="100" placeholder="Production AWS"></label>
+              <label>Access key ID<input name="access_key_id" autocomplete="off" required></label>
+              <label>Secret access key<input name="secret_access_key" type="password" autocomplete="off" required></label>
+              <label>Regions, comma separated<input name="regions" value="us-east-1" required></label>
+              <button class="btn" type="submit">Connect AWS</button>
+            </form>
+          </div>
+        </section>
+        <section class="panel" aria-label="Cloud connections">
+          <div class="panel-h">Connections</div>
+          <div class="panel-b" id="cspm-connections"><p class="loading-note">Loading…</p></div>
+        </section>
+      </div>
+      <div class="tiles" id="cspm-score"></div>
+      <div class="cspm-progress" id="cspm-progress" role="status" aria-live="polite"></div>
+      <div class="cspm-filters"><label for="cspm-service">Service</label><select id="cspm-service"><option value="">All services</option></select></div>
+      <div id="cspm-findings"></div>
+    </div>
+
     <!-- Baselines -->
     <div class="pane" id="pane-baselines">
       <div class="tiles" id="baseline-tiles"></div>
@@ -812,7 +859,7 @@ function sevLabel(level, dotOnly) {
 }
 
 /* ---------- views ---------- */
-const TABS = ["overview", "situations", "bashir", "indicators", "godseye", "map", "globe", "threats", "vulnerabilities", "incidents", "workflows", "reviews", "baselines", "lab"];
+const TABS = ["overview", "situations", "bashir", "indicators", "godseye", "map", "globe", "threats", "vulnerabilities", "incidents", "workflows", "reviews", "baselines", "cspm", "lab"];
 const PANE_META = {
   overview: ["Overview", "How much of the alert load reaches a person, and what needs a decision now."],
   situations: ["Situations", "Related alerts grouped into one record per real event. Pick one to see the evidence, run the policy gate and act."],
@@ -827,9 +874,11 @@ const PANE_META = {
   workflows: ["Workflow runs", "Results pushed back by governed workflows: decisions made, actions taken, errors."],
   reviews: ["Council reviews", "Multi-model reviews requested on indicators and situations."],
   baselines: ["Baselines", "Security baseline policies and how this workspace measures against them."],
+  cspm: ["Cloud posture", "Read-only AWS configuration checks and the situations they raise."],
   lab: ["Lab", "Simulated agents and attack scenarios that play out through the real queue, for training analysts and testing detections."],
 };
 const LOADERS = {
+  cspm: loadCspm,
   baselines: loadBaselines,
   lab: loadLab,
   overview: loadOverview,
@@ -2353,6 +2402,86 @@ function renderBaselineCatalog() {
     "Source: " + (baselineState.source ? baselineState.source.repo + " @ " + String(baselineState.source.commit).slice(0, 12) : "unknown") +
     ". Extracted at build time, the catalog is a snapshot, not a live read of that repo." + note;
 }
+
+const cspmState = { connections: [], results: [], summary: null };
+function renderCspm() {
+  const list = document.getElementById("cspm-connections");
+  list.innerHTML = cspmState.connections.length ? cspmState.connections.map((connection) =>
+    '<div class="cspm-connection"><div class="cspm-connection-info"><strong>' + escapeHtml(connection.name) + '</strong>' +
+    escapeHtml(connection.account_id) + ' · ' + escapeHtml(connection.regions.join(", ")) + '</div>' +
+    '<button type="button" class="btn btn-sm" data-cspm-scan="' + escapeHtml(connection.id) + '">Scan now</button>' +
+    '<button type="button" class="link-btn" data-cspm-delete="' + escapeHtml(connection.id) + '">Remove</button></div>'
+  ).join("") : '<p class="loading-note">No cloud connections yet.</p>';
+  const s = cspmState.summary || { passed: 0, failed: 0, errors: 0, evaluated: 0, score: null };
+  document.getElementById("cspm-score").innerHTML = [
+    ["Score", s.score === null ? "-" : s.score + "%"], ["Passed / evaluated", s.passed + " / " + s.evaluated],
+    ["Failures", s.failed], ["Errors", s.errors],
+  ].map(([label, value]) => '<div class="tile"><div class="tile-label">' + label + '</div><div class="tile-value">' + value + '</div></div>').join("");
+  const select = document.getElementById("cspm-service"), current = select.value;
+  const services = [...new Set(cspmState.results.map((r) => r.service))].sort();
+  select.innerHTML = '<option value="">All services</option>' + services.map((service) => '<option value="' + escapeHtml(service) + '">' + escapeHtml(service) + '</option>').join("");
+  select.value = services.includes(current) ? current : "";
+  const active = cspmState.results.filter((r) => !r.resolved && r.status !== "pass" && (!select.value || r.service === select.value));
+  const findings = document.getElementById("cspm-findings");
+  if (!active.length) { findings.innerHTML = '<div class="panel panel-b">No active findings for this filter.</div>'; return; }
+  findings.innerHTML = ["critical", "high", "medium", "low"].map((severity) => {
+    const rows = active.filter((r) => r.severity === severity);
+    if (!rows.length) return "";
+    return '<section class="panel" style="margin-bottom:16px"><div class="panel-h">' + escapeHtml(severity[0].toUpperCase() + severity.slice(1)) + ' · ' + rows.length + '</div>' + rows.map((r) =>
+      '<article class="cspm-finding"><h3>' + escapeHtml(r.title) + ' ' + severityBadge(r.severity) + ' ' + statusBadge(r.status) + '</h3>' +
+      '<p><strong>Resource:</strong> ' + escapeHtml(r.resource) + ' · ' + escapeHtml(r.service) + '</p>' +
+      '<p><strong>Detail:</strong> ' + escapeHtml(r.detail) + '</p>' +
+      '<p><strong>Remediation:</strong> ' + escapeHtml(r.remediation) + '</p>' +
+      '<p><strong>CIS AWS Foundations v3.0:</strong> ' + escapeHtml(r.cis) + '</p>' +
+      (r.situation_id ? '<button type="button" class="link-btn" data-cspm-situation="' + escapeHtml(r.situation_id) + '">Open situation</button>' : '') + '</article>'
+    ).join("") + '</section>';
+  }).join("");
+}
+async function loadCspm() {
+  const [connections, results, summary] = await Promise.all([api("/cspm/connections"), api("/cspm/results"), api("/cspm/summary")]);
+  cspmState.connections = connections;
+  cspmState.results = results;
+  cspmState.summary = summary;
+  renderCspm();
+}
+document.getElementById("cspm-service").addEventListener("change", renderCspm);
+document.getElementById("cspm-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget, fields = new FormData(form), button = form.querySelector('button[type="submit"]');
+  button.disabled = true;
+  document.getElementById("cspm-progress").textContent = "Checking AWS identity…";
+  try {
+    await api("/cspm/connections", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({
+      provider: "aws", name: fields.get("name"), access_key_id: fields.get("access_key_id"), secret_access_key: fields.get("secret_access_key"),
+      regions: String(fields.get("regions") || "").split(",").map((x) => x.trim()).filter(Boolean),
+    }) });
+    form.reset();
+    document.getElementById("cspm-progress").textContent = "Connection added. Run a scan to evaluate controls.";
+    await loadCspm();
+  } catch (error) { document.getElementById("cspm-progress").textContent = "Connection failed: " + error.message; }
+  finally { button.disabled = false; }
+});
+document.getElementById("pane-cspm").addEventListener("click", async (event) => {
+  const scan = event.target.closest("[data-cspm-scan]");
+  const remove = event.target.closest("[data-cspm-delete]");
+  const situation = event.target.closest("[data-cspm-situation]");
+  if (situation) { switchTab("situations"); await openSituation(situation.dataset.cspmSituation); return; }
+  if (remove) {
+    if (!confirm("Remove this cloud connection and its scan results?")) return;
+    try { await api("/cspm/connections/" + encodeURIComponent(remove.dataset.cspmDelete), { method: "DELETE" }); await loadCspm(); }
+    catch (error) { document.getElementById("cspm-progress").textContent = "Remove failed: " + error.message; }
+    return;
+  }
+  if (!scan) return;
+  scan.disabled = true;
+  document.getElementById("cspm-progress").textContent = "Scanning AWS configuration. Results will appear when the scan completes…";
+  try {
+    const outcome = await api("/cspm/connections/" + encodeURIComponent(scan.dataset.cspmScan) + "/scan", { method: "POST" });
+    await loadCspm();
+    document.getElementById("cspm-progress").textContent = "Scan complete: " + outcome.evaluated + " evaluated, " + outcome.errors + " errors, " + outcome.new_situations + " new posture situations.";
+  } catch (error) { document.getElementById("cspm-progress").textContent = "Scan failed: " + error.message; }
+  finally { scan.disabled = false; }
+});
 
 async function loadBaselines() {
   const [catalog, posture] = await Promise.all([api("/baselines"), api("/baselines/posture")]);

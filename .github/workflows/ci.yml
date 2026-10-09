@@ -104,6 +104,37 @@ jobs:
       - run: npm run typecheck
       - run: npm test
 
+  cspm-floci-aws:
+    name: AWS CSPM against Floci
+    runs-on: ubuntu-latest
+    services:
+      floci:
+        image: floci/floci:latest
+        ports:
+          - 4566:4566
+    env:
+      FLOCI_URL: http://localhost:4566
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+      AWS_DEFAULT_REGION: us-east-1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: secops/soc-monitor/worker/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python3 -m pip install awscli
+      - run: bash test/seed-floci.sh
+        working-directory: secops/soc-monitor/worker
+      - run: npm ci
+        working-directory: secops/soc-monitor/worker
+      - run: npx vitest run test/cspm-floci.integration.test.ts
+        working-directory: secops/soc-monitor/worker
+
   secops-dashboard-frontend:
     name: SecOps dashboard frontend
     runs-on: ubuntu-latest
