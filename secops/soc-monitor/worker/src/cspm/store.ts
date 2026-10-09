@@ -1,9 +1,8 @@
 /** Tenant-scoped CSPM connections and the latest result for each check/resource. */
-import type { AwsCredentials } from "./aws";
 import type { CheckResult, Severity } from "./checks-aws";
 
 export interface Connection {
-  id: string; tenant_id: string; name: string; provider: "aws"; account_id: string;
+  id: string; tenant_id: string; name: string; provider: "aws" | "gcp" | "azure" | "oci"; account_id: string;
   regions: string[]; endpoint: string | null; created_at: string; updated_at: string;
 }
 export interface StoredResult extends CheckResult {
@@ -103,12 +102,12 @@ async function key(secret: string, fallback: boolean): Promise<CryptoKey> {
 }
 const b64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes));
 const unb64 = (value: string) => Uint8Array.from(atob(value), (x) => x.charCodeAt(0));
-export async function encryptCredentials(credentials: AwsCredentials, secret: string, fallback: boolean): Promise<string> {
+export async function encryptCredentials(credentials: object, secret: string, fallback: boolean): Promise<string> {
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const cipher = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await key(secret, fallback), new TextEncoder().encode(JSON.stringify(credentials)));
   return `v1.${b64(iv)}.${b64(new Uint8Array(cipher))}`;
 }
-export async function decryptCredentials(value: string, secret: string, fallback: boolean): Promise<AwsCredentials> {
+export async function decryptCredentials<T extends object>(value: string, secret: string, fallback: boolean): Promise<T> {
   const [version, iv, cipher] = value.split(".");
   if (version !== "v1" || !iv || !cipher) throw new Error("Unsupported credential encoding");
   const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64(iv) }, await key(secret, fallback), unb64(cipher));

@@ -34,3 +34,44 @@ for (const width of [1440, 390]) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   });
 }
+
+test("onboards Google Cloud, Azure and Oracle Cloud with provider-specific fields", async ({ page }) => {
+  const bodies: any[] = [];
+  await page.route(/\/cspm\//, async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === "/cspm/connections" && route.request().method() === "POST") {
+      bodies.push(route.request().postDataJSON());
+      return route.fulfill({ json: { id: `c${bodies.length}`, name: bodies.at(-1).name, provider: bodies.at(-1).provider, account_id: "test", regions: bodies.at(-1).regions }, status: 201 });
+    }
+    if (path === "/cspm/connections") return route.fulfill({ json: bodies.map((b, i) => ({ id: `c${i + 1}`, name: b.name, provider: b.provider, account_id: "test", regions: b.regions })) });
+    if (path === "/cspm/results") return route.fulfill({ json: [] });
+    return route.fulfill({ json: { passed: 0, failed: 0, errors: 0, evaluated: 0, score: null } });
+  });
+  await page.goto("/monitor.html");
+  await page.locator('.mode-tab[data-tab="cspm"]').click();
+
+  await page.locator("#cspm-provider").selectOption("gcp");
+  await expect(page.locator("#cspm-help")).toContainText("Security Reviewer");
+  await expect(page.locator('#cspm-form [name="regions"]')).toHaveValue("us-central1");
+  await page.locator('#cspm-form [name="name"]').fill("GCP lab");
+  await page.locator('#cspm-form [name="service_account_json"]').fill('{"project_id":"lab"}');
+  await page.locator('#cspm-form button[type="submit"]').click();
+  await expect(page.locator("#cspm-connections")).toContainText("GCP lab");
+  expect(bodies[0]).toMatchObject({ provider: "gcp", service_account_json: '{"project_id":"lab"}' });
+
+  await page.locator("#cspm-provider").selectOption("azure");
+  await expect(page.locator("#cspm-help")).toContainText("Reader");
+  await page.locator('#cspm-form [name="name"]').fill("Azure lab");
+  for (const field of ["tenant_id", "client_id", "client_secret", "subscription_id"]) await page.locator(`#cspm-form [name="${field}"]`).fill(field);
+  await page.locator('#cspm-form button[type="submit"]').click();
+  await expect(page.locator("#cspm-connections")).toContainText("Azure lab");
+  expect(bodies[1]).toMatchObject({ provider: "azure", regions: ["eastus"] });
+
+  await page.locator("#cspm-provider").selectOption("oci");
+  await expect(page.locator("#cspm-help")).toContainText("inspect/read");
+  await page.locator('#cspm-form [name="name"]').fill("OCI lab");
+  for (const field of ["tenancy_ocid", "user_ocid", "fingerprint", "private_key"]) await page.locator(`#cspm-form [name="${field}"]`).fill(field);
+  await page.locator('#cspm-form button[type="submit"]').click();
+  await expect(page.locator("#cspm-connections")).toContainText("OCI lab");
+  expect(bodies[2]).toMatchObject({ provider: "oci", regions: ["us-ashburn-1"] });
+});
