@@ -103,3 +103,28 @@ jobs:
             echo "Done. DNS can take a minute to propagate; verify with:"
             echo "  curl -s -o /dev/null -w '%{http_code}' https://${HOSTNAME}/"
           fi
+
+  verify-labs:
+    name: Verify live labs with owner-authorized disposable learner
+    if: github.ref == 'refs/heads/codex/labs-live-verification' && inputs.hostname == 'labs.basyrix.com' && inputs.apply == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+        working-directory: app
+      - run: npx playwright install --with-deps chromium
+        working-directory: app
+      - name: Verify live learner journey and clean up
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: node --experimental-strip-types scripts/verify-live-labs.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: live-labs-screenshots
+          path: live-labs-results/*.png
+          retention-days: 2

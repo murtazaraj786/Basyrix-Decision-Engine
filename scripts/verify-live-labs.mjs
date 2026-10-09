@@ -1,0 +1,100 @@
+/** Explicitly authorized production verification using one disposable learner and real Containers. */
+import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
+import { createRequire } from 'node:module';
+import { mkdir } from 'node:fs/promises';
+import { totpCode } from '../services/shared/auth/crypto.ts';
+const { chromium, request } = createRequire(new URL('../app/package.json', import.meta.url))('playwright');
+const base = 'https://labs.basyrix.com';
+const email = `labs-check-${process.env.GITHUB_RUN_ID}@example.invalid`;
+const password = randomBytes(32).toString('hex');
+console.log(`::add-mask::${password}`);
+const account = '4c06be3dd92e053ee2f9415862f8e6ee';
+const authDb = '5c1204c5-999b-4f07-946c-b0ce2015d439';
+const labsDb = '0f79e7d8-421c-4ee3-b6f0-8ac08930b22b';
+let learner, tenant, browser;
+const sessions = [];
+const client = await request.newContext({ baseURL: base, timeout: 180000 });
+async function api(path, data) {
+  const res = data === undefined ? await client.get(path) : await client.post(path, { data });
+  const body = await res.json();
+  if (!res.ok()) throw new Error(`${path}: HTTP ${res.status()} ${body.detail || 'request failed'}`);
+  return body;
+}
+async function sql(db, query, params) {
+  const res = await fetch(`https://api.cloudflare.com/client/v4/accounts/${account}/d1/database/${db}/query`, { method: 'POST', headers: { authorization: `Bearer ${process.env.CLOUDFLARE_API_TOKEN}`, 'content-type': 'application/json' }, body: JSON.stringify({ sql: query, params }) });
+  const out = await res.json();
+  if (!res.ok() || !out.success) throw new Error(`Test identity SQL failed: ${JSON.stringify(out.errors)}`);
+  return out.result;
+}
+await mkdir('live-labs-results', { recursive: true });
+try {
+  const signup = await api('/auth/signup', { email, password, tenant_name: `Authorized labs check ${process.env.GITHUB_RUN_ID}`, role: 'customer' });
+  learner = signup.user.id; tenant = signup.tenant.id;
+  assert.equal(signup.approval_required, true);
+  assert.match(learner, /^[0-9a-f-]{36}$/i); assert.match(tenant, /^[0-9a-f-]{36}$/i);
+  await sql(authDb, "UPDATE users SET status='active',roles='[\"customer\"]',approved_at=?,approved_by='owner-authorized-live-check' WHERE id=? AND tenant_id=? AND email=? AND status='pending'", [new Date().toISOString(), learner, tenant, email]);
+  const login = await api('/auth/login', { email, password });
+  assert.equal(login.mfa_enrollment_required, true);
+  const enrollment = await api('/auth/login/mfa-enroll', { enrollment_token: login.enrollment_token });
+  const signedIn = await api('/auth/login/mfa-enroll/confirm', { enrollment_token: login.enrollment_token, code: await totpCode(enrollment.secret) });
+  assert.deepEqual(signedIn.user.roles, ['customer']);
+  assert.equal((await api('/auth/me')).kind, 'session');
+  console.log('PASS signup, scoped approval, mandatory MFA enrollment, and session authentication');
+  browser = await chromium.launch();
+  const context = await browser.newContext({ storageState: await client.storageState(), viewport: { width: 1440, height: 1000 } });
+  const page = await context.newPage(); const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  await page.goto(base, { waitUntil: 'networkidle' });
+  assert.equal(await page.title(), 'Basyrix | Labs');
+  await page.locator('#labCards .card').first().waitFor();
+  assert.equal(await page.locator('#labCards .card').count(), 4);
+  await page.screenshot({ path: 'live-labs-results/catalog-desktop.png', fullPage: true });
+  const catalog = await api('/api/labs');
+  for (const lab of catalog.exercises) {
+    const session = await api('/api/labs', { exercise_id: lab.id }); sessions.push(session.id);
+    console.log(`START ${lab.provider} private Container`);
+    let assessed = await api(`/api/labs/${session.id}/scan`, {});
+    assert.equal(assessed.results.score, 0);
+    assert.ok(assessed.results.objectives.every(o => o.status === 'fail'));
+    for (const objective of lab.objectives) {
+      assert.equal((await api(`/api/labs/${session.id}/inspect`, { path: objective.inspect })).status, 200);
+      await api(`/api/labs/${session.id}/fix`, { objective_id: objective.id });
+    }
+    assessed = await api(`/api/labs/${session.id}/scan`, {});
+    assert.equal(assessed.results.score, 100); assert.equal(assessed.results.complete, true);
+    const report = await api(`/api/labs/${session.id}/report`);
+    assert.ok(report.assessment || report.results || report.score !== undefined, 'report contains an assessment');
+    await page.goto(base, { waitUntil: 'networkidle' });
+    await page.locator(`[data-start="${lab.id}"]`).click();
+    await page.locator('#sessionScore').filter({ hasText: '100%' }).waitFor();
+    await page.screenshot({ path: `live-labs-results/${lab.provider}-desktop.png`, fullPage: true });
+    await page.setViewportSize({ width: 390, height: 900 });
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+    await page.screenshot({ path: `live-labs-results/${lab.provider}-mobile.png`, fullPage: true });
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await api(`/api/labs/${session.id}/end`, {});
+    assert.equal((await api(`/api/labs/${session.id}`)).status, 'ended');
+    await api(`/api/labs/${session.id}/report`);
+    console.log(`PASS ${lab.provider} startup, initial failures, live inspection, all repairs, 100% scan, desktop/mobile UI, retained report, termination`);
+  }
+  assert.deepEqual(errors, []);
+  console.log('PASS no browser JavaScript errors');
+} finally {
+  if (browser) await browser.close();
+  const cleanupFailures = [];
+  for (const id of sessions) {
+    try { await api(`/api/labs/${id}/end`, {}); } catch (e) { cleanupFailures.push(`${id}: ${e.message}`); }
+  }
+  if (cleanupFailures.length) throw new Error(`Container cleanup requires retry before identity removal: ${cleanupFailures.join('; ')}`);
+  if (learner && tenant) {
+    await sql(labsDb, 'DELETE FROM training_lab_sessions WHERE tenant_id=? AND user_id=?', [tenant, learner]);
+    await sql(labsDb, 'DELETE FROM training_lab_daily_usage WHERE tenant_id=? AND user_id=?', [tenant, learner]);
+    await sql(authDb, 'DELETE FROM sessions WHERE user_id=? AND tenant_id=?', [learner, tenant]);
+    await sql(authDb, 'DELETE FROM mfa_recovery_codes WHERE user_id=?', [learner]);
+    await sql(authDb, 'DELETE FROM users WHERE id=? AND tenant_id=? AND email=?', [learner, tenant, email]);
+    await sql(authDb, 'DELETE FROM tenants WHERE id=? AND NOT EXISTS(SELECT 1 FROM users WHERE tenant_id=?)', [tenant, tenant]);
+    console.log('PASS temporary learner, tenant, sessions, MFA recovery codes, and training data removed');
+  }
+  await client.dispose();
+}
