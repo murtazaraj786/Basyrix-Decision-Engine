@@ -1788,7 +1788,7 @@ PMTiles on R2 for both.
   containers. The Worker dry run recognizes all four bindings. See `docs/cloud-labs.md`.
 - Phase 1 PR #35 and phase 2 PR #36 are green in CI. They remain unmerged; the phase branches are
   stacked, with PRs targeting main and later branches carrying their prerequisites until the earlier
-  PRs are approved and merged. No production deployment has been authorized.
+  PRs are approved and merged. The user authorized merging and production deployment on 2026-10-09.
 
 ## Maps, alert flows and God's Eye in SecOps (2026-10-09)
 
@@ -1813,9 +1813,17 @@ PMTiles on R2 for both.
   Raised the configurable daily guardrail to 1,000,000 D1 writes for the scheduled rich IOC feeds.
   Budget pauses now have a neutral sync status separate from actual feed errors; processed counts
   exclude deferred entries. Threat indicators are intelligence, not customer alerts or incidents, so
-  customer telemetry remains zero until a source supplies events. Changes await PR approval/deployment.
+  customer telemetry remains zero until a source supplies events. The user authorized deployment; the SecOps backend with this fix is deployed.
 - Phase 3 local validation: 202 worker tests, six lab route tests, four live emulator exercises,
   and 73 browser tests passed; Worker type checks, Container dry run, and both design checks passed.
 - First phase 3 CI run exposed intermittent empty bodies in Floci Azure when forwarding streamed
   requests. Lab writes now carry their known byte length through forwarding; all four fresh local
   emulator exercises passed after the fix, along with type checks, route tests, and Container dry run.
+
+## Cloud labs release (2026-10-09)
+
+- User explicitly approved merge and deployment. PRs #35, #36, and #37 were merged in order
+  with merge commits. Production APIs and existing frontend apps deployed successfully.
+- First production labs deployment uploaded its Worker but Cloudflare rejected Container images
+  using `latest`. Pin all four tested Docker Hub image digests in production configuration; keep
+  CI testing latest. The new hostname requires a proxied DNS record as well as a Worker route.
