@@ -5,7 +5,7 @@ export interface EstimateInput { provider: Provider; region: string; service: 'c
 const regions = { aws: { 'us-east-1': 'US East (N. Virginia)', 'us-west-2': 'US West (Oregon)', 'eu-west-1': 'EU (Ireland)' }, azure: { eastus: '', westus2: '', uksouth: '' }, gcp: { 'us-central1': '', 'europe-west2': '', 'asia-southeast1': '' }, oci: { 'us-ashburn-1': '', 'uk-london-1': '', 'eu-frankfurt-1': '' } };
 const shapes: Record<string, string> = { aws: 'EC2 t3.micro, 2 vCPU and 1 GiB, Linux on demand', azure: 'Standard_B1s, 1 vCPU and 1 GiB, Linux pay as you go', gcp: 'N2 Standard, 2 vCPU and 8 GiB', oci: 'VM.Standard.E4.Flex, 1 OCPU and 8 GB' };
 export const PRICING_OPTIONS = Object.entries(regions).map(([provider, values]) => ({ provider, regions: Object.keys(values), compute: shapes[provider], storage: 'Standard object storage capacity' }));
-const cache = new Map<string, { expires: number; body: any; retrieved: string }>();
+const cache = new Map<string, { expires: number; body: any; retrieved: string; bytes: number }>();
 export function resetPricingCache() { cache.clear(); }
 function quantity(value: unknown, fallback: number, max: number) {
   if (value === undefined) return fallback;
@@ -21,7 +21,7 @@ export async function estimateCost(input: EstimateInput, env: PricingEnv, fetche
   async function catalog(url: string, key?: string): Promise<any> {
     // Keys travel only in headers, never in source links, cache keys, or returned errors.
     const cacheKey = url + (key ? ':authenticated' : '');
-    const cached = cache.get(cacheKey);
+    const cached = key ? undefined : cache.get(cacheKey);
     if (cached && cached.expires > Date.now()) { retrieved.push(cached.retrieved); return cached.body; }
     const response = await fetcher(url, { headers: key ? { 'X-Goog-Api-Key': key } : {}, signal: AbortSignal.timeout(15000), redirect: 'error' });
     if (!response.ok) throw new Error(`Pricing provider returned HTTP ${response.status}`);
@@ -31,8 +31,16 @@ export async function estimateCost(input: EstimateInput, env: PricingEnv, fetche
     let body;
     try { body = JSON.parse(text + decoder.decode()); } catch { throw new Error('Pricing provider returned an invalid JSON catalog'); }
     const time = new Date().toISOString();
-    if (cache.size > 60) cache.clear();
-    cache.set(cacheKey, { body, retrieved: time, expires: Date.now() + 900000 }); retrieved.push(time); return body;
+    // Bound isolate memory. Google catalogs can have tens of thousands of SKUs;
+    // do not retain their raw pages, and retain only matching SKUs below.
+    if (!key && size < 4000000) {
+      let used = [...cache.values()].reduce((sum, item) => sum + item.bytes, 0);
+      while (cache.size && used + size > 8000000) {
+        const oldest = cache.keys().next().value!; used -= cache.get(oldest)!.bytes; cache.delete(oldest);
+      }
+      cache.set(cacheKey, { body, retrieved: time, expires: Date.now() + 900000, bytes: size });
+    }
+    retrieved.push(time); return body;
   }
   function rate(label: string, unit: string, quantity: number, usd: unknown, source: string, effective_at: string | null) {
     const value = typeof usd === 'number' ? usd : typeof usd === 'string' && usd.trim() ? Number(usd) : NaN;
@@ -100,13 +108,13 @@ export async function estimateCost(input: EstimateInput, env: PricingEnv, fetche
       });
     } else {
       const service = input.service === 'compute' ? '6F81-5844-456A' : '95FF-2EF5-5EA1', source = `https://cloudbilling.googleapis.com/v1/services/${service}/skus`;
+      const patterns = input.service === 'compute' ? [/^N2 Instance Core running /, /^N2 Instance Ram running /] : [/^Standard Storage /];
       let token = ''; const skus: any[] = [];
       for (let page = 0; page < 30; page++) {
         const data = await catalog(source + '?' + new URLSearchParams({ currencyCode: 'USD', pageSize: '5000', ...(token ? { pageToken: token } : {}) }), env.GCP_PRICING_API_KEY);
-        skus.push(...(data.skus ?? [])); token = data.nextPageToken || ''; if (!token) break;
+        skus.push(...(data.skus ?? []).filter((sku: any) => sku.serviceRegions?.includes(input.region) && patterns.some((pattern) => pattern.test(sku.description)) && sku.category?.usageType === "OnDemand")); token = data.nextPageToken || ''; if (!token) break;
       }
       if (token) throw new Error('Google pricing catalog was incomplete');
-      const patterns = input.service === 'compute' ? [/^N2 Instance Core running /, /^N2 Instance Ram running /] : [/^Standard Storage /];
       rates = patterns.map((pattern, index) => {
         const matches = skus.filter((s) => s.serviceRegions?.includes(input.region) && pattern.test(s.description) && s.category?.usageType === 'OnDemand');
         if (matches.length !== 1) throw new Error('No unique Google regional list-price SKU found');
