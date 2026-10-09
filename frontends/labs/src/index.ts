@@ -1,8 +1,10 @@
 /** Authenticated training labs. A session owns one sleeping Container and durable D1 progress. */
+import { PLAYGROUND_RECIPES, invalidateReadiness, seedPlayground, runCloudRequest, validatePlan, type CloudRequest } from "./playground";
+import { estimateCost, PRICING_OPTIONS, validateEstimate, type PricingEnv } from "./pricing";
 import { Container } from "@cloudflare/containers";
 import { createFrontendWorker } from "../../shared/frontend.js";
 import { canAccess } from "../../../services/shared/auth/permissions";
-import { EXERCISES, exercise, type Provider } from "./catalog";
+import { EXERCISES, PLAYGROUNDS, exercise, type Provider } from "./catalog";
 import { PORTS, assessLab, inspectLab, labExists, repairLab, seedLab, type LabFetch } from "./engine";
 
 class LabContainer extends Container { sleepAfter = "15m"; enableInternet = false; }
@@ -23,7 +25,7 @@ export class OciLab extends LabContainer {
   envVars = { FLOCI_OCI_SERVICES_FUNCTIONS_MOCK: "true", FLOCI_OCI_SERVICES_OKE_MOCK: "true" };
 }
 
-interface Env {
+interface Env extends PricingEnv {
   AUTH_API: Fetcher; ASSETS: Fetcher; LAB_DB: D1Database;
   AWS_LAB: DurableObjectNamespace<AwsLab>; GCP_LAB: DurableObjectNamespace<GcpLab>;
   AZURE_LAB: DurableObjectNamespace<AzureLab>; OCI_LAB: DurableObjectNamespace<OciLab>;
@@ -61,6 +63,11 @@ async function ensureSchema(db: D1Database) {
     result_json TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
     operation_token TEXT, operation_until INTEGER
   )`).run();
+  await db.prepare(`CREATE TABLE IF NOT EXISTS training_lab_operations (
+    seq INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT NOT NULL, operation_json TEXT NOT NULL,
+    created_at TEXT NOT NULL
+  )`).run();
+  await db.prepare("CREATE INDEX IF NOT EXISTS idx_training_lab_operations ON training_lab_operations(session_id,seq)").run();
   await db.prepare("CREATE INDEX IF NOT EXISTS idx_training_lab_owner ON training_lab_sessions(tenant_id,user_id,created_at)").run();
   await db.prepare("CREATE UNIQUE INDEX IF NOT EXISTS idx_training_lab_active ON training_lab_sessions(tenant_id,user_id,exercise_id) WHERE status IN ('starting','active','complete')").run();
   await db.prepare(`CREATE TABLE IF NOT EXISTS training_lab_daily_usage (
@@ -106,10 +113,34 @@ async function ready(env: Env, row: Session) {
   const lab = exercise(row.exercise_id)!;
   const fetcher = labFetcher(env, lab.provider, row.id);
   if (!await labExists(lab.provider, fetcher)) {
-    await seedLab(lab.provider, fetcher);
+    if (lab.track === "Cloud engineering") await seedPlayground(lab.provider, fetcher);
+    else await seedLab(lab.provider, fetcher);
+    const journal = await env.LAB_DB.prepare("SELECT operation_json FROM training_lab_operations WHERE session_id=? ORDER BY seq").bind(row.id).all<{ operation_json: string }>();
+    try {
+      for (const action of JSON.parse(row.actions_json) as string[]) await repairLab(lab.provider, action, fetcher);
+      if (journal.results.length) {
+        for (const entry of journal.results) {
+          const operation = JSON.parse(entry.operation_json);
+          if (operation.repair) await repairLab(lab.provider, operation.repair, fetcher);
+          else {
+            const result = await runCloudRequest(lab.provider, operation.request, fetcher);
+            // Repeatable creates can return Conflict when replaying an ordered journal.
+            if (result.status >= 400 && result.status !== 409 && !(result.status === 404 && operation.request.method === "DELETE")) throw new LabError("Could not restore the playground deployment", 502);
+          }
+        }
+      }
+    } catch (error) {
+      await invalidateReadiness(lab.provider, fetcher);
+      throw error;
+    }
   }
-  for (const action of JSON.parse(row.actions_json) as string[]) await repairLab(lab.provider, action, fetcher);
   return fetcher;
+}
+/** Persist only while the current lease still owns the session. */
+async function journalOperation(db: D1Database, row: Session, operation: { request?: CloudRequest; repair?: string }) {
+  const saved = await db.prepare(`INSERT INTO training_lab_operations(session_id,operation_json,created_at)
+    SELECT ?,?,? WHERE EXISTS(SELECT 1 FROM training_lab_sessions WHERE id=? AND operation_token=?)`).bind(row.id, JSON.stringify(operation), new Date().toISOString(), row.id, row.operation_token).run();
+  if (!saved.meta.changes) throw new LabError("Lab operation expired. Check the resources before trying again.", 409);
 }
 async function saveAssessment(db: D1Database, row: Session, result: Awaited<ReturnType<typeof assessLab>>) {
   const status = result.complete ? "complete" : "active";
@@ -124,6 +155,13 @@ async function api(request: Request, env: Env): Promise<Response> {
   if (Number(request.headers.get("content-length") ?? 0) > 16384) return fail("Lab request is too large", 413);
   const auth = await identity(request, env);
   if (auth instanceof Response) return auth;
+  const pricingPath = new URL(request.url).pathname;
+  if (pricingPath === "/api/labs/pricing" && request.method === "GET") return json({ options: PRICING_OPTIONS, gcp_configured: Boolean(env.GCP_PRICING_API_KEY) });
+  if (pricingPath === "/api/labs/pricing" && request.method === "POST") {
+    let input;
+    try { input = validateEstimate(await readBody(request)); } catch (error) { return fail(error instanceof Error ? error.message : "Invalid estimate"); }
+    return json(await estimateCost(input, env));
+  }
   await ensureSchema(env.LAB_DB);
   const route = new URL(request.url).pathname.split("/").filter(Boolean).slice(2);
   const [id, action] = route;
@@ -131,7 +169,7 @@ async function api(request: Request, env: Env): Promise<Response> {
   const method = request.method;
   if (!id && method === "GET") {
     const rows = await env.LAB_DB.prepare("SELECT * FROM training_lab_sessions WHERE tenant_id=? AND user_id=? ORDER BY created_at DESC LIMIT 50").bind(auth.tenant_id, auth.subject).all<Session>();
-    return json({ exercises: EXERCISES, sessions: rows.results.map(publicSession) });
+    return json({ exercises: EXERCISES, playgrounds: PLAYGROUNDS, playground_recipes: PLAYGROUND_RECIPES, sessions: rows.results.map(publicSession) });
   }
   if (!id && method === "POST") {
     const body = await readBody(request) as { exercise_id?: string } | null;
@@ -159,13 +197,17 @@ async function api(request: Request, env: Env): Promise<Response> {
   if (!id) return fail("Route not found", 404);
   const existing = await owned(env.LAB_DB, auth, id);
   if (!existing) return fail("Lab session not found", 404);
+  if (method === "GET" && action === "playground") {
+    const operations = await env.LAB_DB.prepare("SELECT operation_json,created_at FROM training_lab_operations WHERE session_id=? ORDER BY seq").bind(id).all();
+    return json({ provider: exercise(existing.exercise_id)!.provider, recipe: PLAYGROUND_RECIPES[exercise(existing.exercise_id)!.provider], operations: operations.results.map((entry: any) => ({ ...JSON.parse(entry.operation_json), created_at: entry.created_at })) });
+  }
   if (method === "GET" && !action) return json({ ...publicSession(existing), exercise: exercise(existing.exercise_id) });
   if (method === "GET" && action === "report") {
     if (!existing.result_json) return fail("Run a scan before downloading an assessment", 409);
     const assessment = JSON.parse(existing.result_json);
     return Response.json({ session_id: existing.id, learner: auth.subject, exercise: exercise(existing.exercise_id), assessed_at: assessment.assessed_at, assessment }, { headers: { "cache-control": "no-store", "content-disposition": `attachment; filename="basyrix-lab-${existing.id}.json"` } });
   }
-  if (method !== "POST" || !["scan", "fix", "inspect", "end"].includes(action)) return fail("Route not found", 404);
+  if (method !== "POST" || !["scan", "fix", "inspect", "end", "deploy"].includes(action)) return fail("Route not found", 404);
   // Serialize changes across Worker instances. A lease also recovers from an interrupted request.
   const token = crypto.randomUUID();
   const row = await env.LAB_DB.prepare("UPDATE training_lab_sessions SET operation_token=?,operation_until=? WHERE id=? AND (operation_until IS NULL OR operation_until<?) RETURNING *").bind(token, Date.now() + 300000, id, Date.now()).first<Session>();
@@ -179,7 +221,25 @@ async function api(request: Request, env: Env): Promise<Response> {
       return json({ ok: true });
     }
     if (!["active", "starting", "complete"].includes(row.status)) return fail("This lab has ended", 409);
+    if (action === "deploy") {
+      let plan;
+      try { plan = validatePlan(lab.provider, await readBody(request)); } catch (error) { return fail(error instanceof Error ? error.message : "Invalid deployment plan"); }
+      const used = await env.LAB_DB.prepare("SELECT COUNT(*) AS count FROM training_lab_operations WHERE session_id=?").bind(id).first<{ count: number }>();
+      if ((used?.count ?? 0) + plan.requests.length > 100) return fail("This session has reached its 100 operation limit. Start another session.", 429);
+      const fetcher = await ready(env, row), results = [];
+      for (const operation of plan.requests) {
+        const response = await runCloudRequest(lab.provider, operation, fetcher);
+        results.push({ request: operation, response });
+        if (!["GET", "HEAD"].includes(operation.method) && response.status < 400) await journalOperation(env.LAB_DB, row, { request: operation });
+        if (!response.passed) break;
+      }
+      // A playground edit invalidates a previous posture score until rescanned.
+      const updated = await env.LAB_DB.prepare("UPDATE training_lab_sessions SET status='active',score=NULL,result_json=NULL,updated_at=? WHERE id=? AND operation_token=?").bind(new Date().toISOString(), id, token).run();
+      if (!updated.meta.changes) return fail("Lab operation expired. Check the resources before trying again.", 409);
+      return json({ name: plan.name, passed: results.length === plan.requests.length && results.every((result) => result.response.passed), completed: results.length, total: plan.requests.length, results });
+    }
     if (method === "POST" && action === "scan") {
+      if (lab.track === "Cloud engineering") return fail("Use Deploy and test to verify an engineering plan");
       const fetcher = await ready(env, row);
       return json(await saveAssessment(env.LAB_DB, row, await assessLab(lab, fetcher)));
     }
@@ -187,9 +247,12 @@ async function api(request: Request, env: Env): Promise<Response> {
       const body = await readBody(request) as { objective_id?: string } | null;
       const objective = lab.objectives.find((o) => o.id === body?.objective_id);
       if (!objective) return fail("Choose a listed objective");
+      const count = await env.LAB_DB.prepare("SELECT COUNT(*) AS count FROM training_lab_operations WHERE session_id=?").bind(id).first<{ count: number }>();
+      if ((count?.count ?? 0) >= 100) return fail("This session has reached its 100 operation limit", 429);
       const fetcher = await ready(env, row);
       const actions = JSON.parse(row.actions_json) as string[];
       await repairLab(lab.provider, objective.id, fetcher);
+      await journalOperation(env.LAB_DB, row, { repair: objective.id });
       if (!actions.includes(objective.id)) actions.push(objective.id);
       const changed = await env.LAB_DB.prepare("UPDATE training_lab_sessions SET actions_json=?,updated_at=? WHERE id=? AND operation_token=?").bind(JSON.stringify(actions), new Date().toISOString(), id, token).run();
       if (!changed.meta.changes) return fail("Lab operation expired. Try again.", 409);

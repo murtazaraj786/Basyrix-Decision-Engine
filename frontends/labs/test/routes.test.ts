@@ -2,9 +2,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { EXERCISES } from "../src/catalog";
 import { sqliteD1 } from "../../../secops/soc-monitor/worker/test/sqlite-d1";
 
-const mocks = vi.hoisted(() => ({ exists: vi.fn(), seed: vi.fn(), repair: vi.fn(), assess: vi.fn(), inspect: vi.fn(), destroy: vi.fn() }));
+const mocks = vi.hoisted(() => ({ exists: vi.fn(), seed: vi.fn(), repair: vi.fn(), assess: vi.fn(), inspect: vi.fn(), destroy: vi.fn(), cloud: vi.fn(), playgroundSeed: vi.fn() }));
 vi.mock("@cloudflare/containers", () => ({ Container: class {} }));
 vi.mock("../src/engine", () => ({ PORTS: { aws: 4566, gcp: 4588, azure: 4577, oci: 4599 }, labExists: mocks.exists, seedLab: mocks.seed, repairLab: mocks.repair, assessLab: mocks.assess, inspectLab: mocks.inspect }));
+vi.mock("../src/playground", async (original) => ({ ...await original() as any, runCloudRequest: mocks.cloud, seedPlayground: mocks.playgroundSeed }));
 import worker from "../src/index";
 
 let ready = false;
@@ -21,6 +22,8 @@ beforeEach(() => {
   mocks.repair.mockImplementation(async (_provider, action) => { applied.add(action); });
   mocks.assess.mockImplementation(async () => assessment());
   mocks.destroy.mockResolvedValue(undefined);
+  mocks.playgroundSeed.mockImplementation(async () => { ready = true; });
+  mocks.cloud.mockResolvedValue({ status: 200, body: "test response", passed: true });
   mocks.inspect.mockResolvedValue({ status: 200, body: "{}" });
 });
 function fixture() {
@@ -124,4 +127,33 @@ describe("lab sessions", () => {
     expect((await scanning).status).toBe(409);
     expect((await (await send(`/${created.id}`)).json() as any).status).toBe("ended");
   });
+});
+
+it("provides isolated engineering accounts, journals writes, stops on a failed test, and restores ordered requests", async () => {
+  const { send } = fixture();
+  const created = await (await send("", "POST", { exercise_id: "aws-playground" })).json() as any;
+  expect((await send(`/${created.id}/deploy`, "POST", { name: "test", requests: [{ method: "PUT", path: "/engineering-storage", service: "s3" }] }, { "x-tenant": "tenant-b" })).status).toBe(404);
+  const plan = { name: "Object round trip", requests: [
+    { method: "PUT", path: "/engineering-storage", service: "s3" },
+    { method: "GET", path: "/engineering-storage/object", service: "s3", expected_status: 200 },
+    { method: "DELETE", path: "/engineering-storage", service: "s3" },
+  ] };
+  mocks.cloud.mockResolvedValueOnce({ status: 200, passed: true }).mockResolvedValueOnce({ status: 404, passed: false });
+  const result = await (await send(`/${created.id}/deploy`, "POST", plan)).json() as any;
+  expect(result).toMatchObject({ passed: false, completed: 2, total: 3 });
+  expect(mocks.playgroundSeed).toHaveBeenCalledOnce(); expect(mocks.seed).not.toHaveBeenCalled(); expect(mocks.cloud).toHaveBeenCalledTimes(2);
+  const journal = await (await send(`/${created.id}/playground`)).json() as any;
+  expect(journal.operations).toHaveLength(1); expect(journal.operations[0].request.path).toBe("/engineering-storage");
+  ready = false;
+  await send(`/${created.id}/deploy`, "POST", { name: "Inspect", requests: [plan.requests[1]] });
+  expect(mocks.playgroundSeed).toHaveBeenCalledTimes(2); expect(mocks.cloud.mock.calls[2][1].path).toBe("/engineering-storage");
+  expect((await send(`/${created.id}/scan`, "POST")).status).toBe(400);
+  await send(`/${created.id}/end`, "POST"); expect((await send(`/${created.id}/deploy`, "POST", plan)).status).toBe(409);
+});
+it("requires a session for pricing and rejects unsupported selections before fetching", async () => {
+  const { send } = fixture();
+  expect((await send('/pricing', 'GET', undefined, { 'x-guest': '1' })).status).toBe(403);
+  expect((await send('/pricing', 'POST', { provider: 'aws', region: 'invalid', service: 'compute' })).status).toBe(400);
+  const result = await (await send('/pricing', 'POST', { provider: 'gcp', region: 'us-central1', service: 'compute' })).json() as any;
+  expect(result.status).toBe('unavailable'); expect(result.setup_required).toContain('GCP_PRICING_API_KEY');
 });

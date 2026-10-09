@@ -98,3 +98,58 @@ and a LAB_DB binding to the existing `secops-portal` D1 database. The training t
 own names and are created through `ensureSchema`. The Deploy Apps workflow installs both scanner
 and labs dependencies before publishing the Worker. A merge to main triggers production deployment;
 merge or manual production deployment requires the user's explicit approval.
+
+## Cloud engineering playgrounds and live pricing
+
+Engineering playgrounds start private AWS, GCP, Azure, and OCI accounts with a readiness
+marker only. The workbench executes editable native HTTP API deployment plans. A plan
+contains a name and 1 to 12 requests, each with a method, relative path, optional text
+body, content type, AWS service/JSON target, expected HTTP status, and expected response
+text. The starter recipes deploy S3 with an object round-trip, a GCP custom VPC, an Azure
+NSG, and a private OCI bucket. A failed expectation stops the plan; earlier writes remain.
+
+All calls use the session's Container binding. Users cannot select another host or another
+learner's Container. Authentication, ownership, origin checks, the daily start limit and
+operation lease apply to guided labs and playgrounds alike. There is a 100-operation
+journal limit per session. Successful writes are retained and replayed after idle restart;
+plans should use stable resource names and repeatable operations. Provider-generated
+resource IDs may change after restart. Exports are native API plans with a write journal,
+not Terraform state. Review API compatibility before adapting a plan to a real cloud.
+
+Hosted operations cover in-process storage, identity, and network configuration APIs.
+VM execution, nested Docker, Kubernetes clusters and database runtimes are not provided.
+A configuration API response does not prove an application's runtime behavior in a real cloud.
+
+`GET /api/labs/pricing` lists supported regions and presets. `POST /api/labs/pricing`
+accepts provider, region, service (`compute` or `storage`), hours (default 730), instances
+(default 1), and average monthly storage_gb (decimal GB, default 100). Pricing is fetched
+by the Worker, not by the internet-disabled emulator. Current coverage is EC2 t3.micro
+Linux, Azure Standard_B1s Linux, GCP N2 Standard 2 vCPU/8 GiB, OCI E4 Flex 1 OCPU/8 GB, and
+standard object storage capacity. These compute sizes are not equivalent benchmarks.
+Request charges, disks, transfer, support, tax, discounts and free allowances are excluded.
+Storage uses graduated tiers where present; GCP storage quantities convert decimal GB to GiB.
+
+Prices come from the AWS public EC2/S3 catalogs, Azure Retail Prices API, Oracle's public
+price-list API, and Google Cloud Billing Catalog API. Quotes show source URLs, effective
+and retrieval dates, USD unit rates, explicit quantities, and totals. Catalogs are cached
+for up to 15 minutes. Missing, ambiguous, incomplete or failed prices return unavailable
+with a null total, never a fabricated zero estimate. Emulator activity does not incur
+these estimated real-cloud charges.
+
+### Google pricing setup
+
+1. Enable the Cloud Billing API in a Google Cloud project.
+2. Create an API key restricted to the Cloud Billing API.
+3. Set the `GCP_PRICING_API_KEY` Worker secret in `frontends/labs` using Wrangler or the
+   Cloudflare dashboard. Never add the value to source control.
+
+Google pricing remains explicitly unavailable until configured. The key is sent only in
+an `X-Goog-Api-Key` header and is never included in source links or API responses.
+
+### Production verification
+
+The owner-authorized temporary learner test verified real Cloudflare Container startup,
+inspection, repairs, 100% rescans, reports, and termination for all four clouds on 2026-10-09.
+The temporary identity, MFA recovery codes, and training data were removed. Cloudflare
+challenged browser automation from the GitHub runner, so signed-in production screenshots
+were not verified there. Local Playwright covers desktop 1440px and mobile 390px.

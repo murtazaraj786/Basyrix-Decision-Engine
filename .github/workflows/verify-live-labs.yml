@@ -1,0 +1,42 @@
+name: Verify Live Labs
+
+# Manual only: the owner approved an isolated disposable learner for production checks.
+# The script approves only that freshly created identity and removes it in finally.
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Production journey to verify with a disposable learner
+        type: choice
+        options: [engineering, guided]
+        default: engineering
+permissions:
+  contents: read
+concurrency:
+  group: verify-live-labs
+  cancel-in-progress: false
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+        working-directory: app
+      - run: npx playwright install --with-deps chromium
+        working-directory: app
+      - name: Verify live learner journey and clean up
+        run: node --experimental-strip-types scripts/verify-live-labs.mjs
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          LIVE_LABS_MODE: ${{ inputs.mode }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: live-labs-screenshots
+          path: live-labs-results/*.png
+          retention-days: 2
+          if-no-files-found: ignore
