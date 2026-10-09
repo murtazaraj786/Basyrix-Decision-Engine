@@ -9,6 +9,8 @@ on:
     paths:
       - 'frontends/**'
       - 'app/**'
+      - 'secops/soc-monitor/worker/src/cspm/**'
+      - 'secops/soc-monitor/worker/package*.json'
       - 'soc-response-atlas/**'
       - '.github/workflows/deploy-frontends.yml'
 
@@ -26,7 +28,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        app: [auto, council, secops, deceng, atlas, mail, spyshield]
+        app: [auto, council, secops, deceng, atlas, mail, spyshield, labs]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -38,6 +40,14 @@ jobs:
         run: |
           npm ci
           npm run build
+      - name: Install shared CSPM scanner dependencies
+        if: matrix.app == 'labs'
+        working-directory: secops/soc-monitor/worker
+        run: npm ci
+      - name: Install labs Worker dependencies
+        if: matrix.app == 'labs'
+        working-directory: frontends/labs
+        run: npm ci
       - name: Deploy
         uses: cloudflare/wrangler-action@v3
         with:
@@ -60,6 +70,7 @@ jobs:
             atlas) files='["https://atlas.basyrix.com/","https://atlas.basyrix.com/atlas"]' ;;
             mail) files='["https://mail.basyrix.com/","https://mail.basyrix.com/mail.html"]' ;;
             spyshield) files='["https://spyshield.basyrix.com/","https://spyshield.basyrix.com/spyshield.html","https://spyshield.basyrix.com/spyshield-godseye.html"]' ;;
+            labs) files='["https://labs.basyrix.com/","https://labs.basyrix.com/labs","https://labs.basyrix.com/labs.html"]' ;;
           esac
           curl --fail-with-body --silent --show-error \
             --request POST \

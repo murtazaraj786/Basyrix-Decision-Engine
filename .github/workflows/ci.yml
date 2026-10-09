@@ -295,3 +295,66 @@ jobs:
       - name: Wrangler dry-run
         working-directory: frontends/${{ matrix.app }}
         run: npx wrangler@4 deploy --dry-run
+
+  cloud-labs:
+    name: Cloud labs Worker and four Floci emulators
+    runs-on: ubuntu-latest
+    services:
+      aws:
+        image: floci/floci:latest
+        ports: ['4566:4566']
+        env:
+          FLOCI_SERVICES_EC2_MOCK: 'true'
+          FLOCI_SERVICES_EC2_VPC_NETWORKS_ENABLED: 'false'
+          FLOCI_SERVICES_EC2_PUBLISH_SECURITY_GROUP_PORTS: 'false'
+          FLOCI_SERVICES_EC2_VOLUME_BLOCK_DEVICES: 'false'
+          FLOCI_SERVICES_EC2_RECONCILE_CONTAINERS_ON_STARTUP: 'false'
+      gcp:
+        image: floci/floci-gcp:latest
+        ports: ['4588:4588']
+        env:
+          FLOCI_GCP_SERVICES_CLOUDRUN_MOCK: 'true'
+          FLOCI_GCP_SERVICES_CLOUDSQL_MOCK: 'true'
+          FLOCI_GCP_SERVICES_GKE_MOCK: 'true'
+          FLOCI_GCP_SERVICES_KAFKA_MOCK: 'true'
+      azure:
+        image: floci/floci-az:latest
+        ports: ['4577:4577']
+        env:
+          FLOCI_AZ_SERVICES_POSTGRES_MOCKED: 'true'
+          FLOCI_AZ_SERVICES_MYSQL_MOCKED: 'true'
+      oci:
+        image: floci/floci-oci:latest
+        ports: ['4599:4599']
+        env:
+          FLOCI_OCI_SERVICES_FUNCTIONS_MOCK: 'true'
+          FLOCI_OCI_SERVICES_OKE_MOCK: 'true'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            secops/soc-monitor/worker/package-lock.json
+            frontends/labs/package-lock.json
+      - run: npm ci
+        working-directory: secops/soc-monitor/worker
+      - run: npm ci
+        working-directory: frontends/labs
+      - run: npm run typecheck
+        working-directory: frontends/labs
+      - run: npm test
+        working-directory: frontends/labs
+      - name: Wait for emulators
+        run: |
+          for port in 4566 4588 4577 4599; do
+            for attempt in $(seq 1 60); do
+              if curl --silent --output /dev/null "http://127.0.0.1:${port}/health"; then break; fi
+              sleep 1
+            done
+          done
+      - run: FLOCI_LABS=1 npx vitest run test/engine.integration.test.ts
+        working-directory: frontends/labs
+      - run: npm run dry-run
+        working-directory: frontends/labs

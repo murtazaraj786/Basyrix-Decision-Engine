@@ -1024,7 +1024,7 @@ const BULK_UPSERT_SQL = `INSERT INTO indicators
       OR (excluded.last_seen IS NOT NULL AND (indicators.last_seen IS NULL OR substr(excluded.last_seen, 1, 10) > substr(indicators.last_seen, 1, 10)))`;
 
 export interface BulkUpsertResult {
-  /** Distinct rows offered. */
+  /** Distinct rows processed, excluding entries deferred by the budget. */
   rows: number;
   /** Rows D1 reports as written (inserts, real updates and their index entries). */
   written: number;
@@ -1048,7 +1048,7 @@ export async function bulkUpsertIndicators(
   let written = 0;
   for (let start = 0; start < rows.length; start += BULK_CHUNK) {
     // A chunk can write up to 3 rows per indicator (the row and its two index entries).
-    if (opts.budget && opts.budget.remaining < BULK_CHUNK * 3) return { rows: rows.length, written, stopped: true };
+    if (opts.budget && opts.budget.remaining < BULK_CHUNK * 3) return { rows: start, written, stopped: true };
     const slice = rows.slice(start, start + BULK_CHUNK);
     const chunk = slice.map(([key, i]) =>
       db

@@ -29,6 +29,8 @@ database_id = "5c1204c5-999b-4f07-946c-b0ce2015d439"
 crons = ["0 */6 * * *"]
 
 [vars]
+# Application spending guardrail for Paid D1, independent of Cloudflare plan limits.
+FEED_DAILY_WRITE_BUDGET = "1000000"
 # Powers POST /indicators/:id/council-review -- ties SecOps to services/council-api's
 # multi-model deliberation for indicator triage. See that service's README.
 COUNCIL_API_URL = "https://council-api.basyrix.workers.dev"

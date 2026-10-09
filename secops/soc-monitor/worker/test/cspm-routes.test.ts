@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { recordFeedSync } from "../src/store";
 import { app } from "../src/index";
 import { sqliteD1 } from "./sqlite-d1";
 import { FakeAuthD1 } from "./fake-auth-d1";
@@ -70,5 +71,19 @@ describe("CSPM routes with real SQLite", () => {
     const own = await (await app.request("/cspm/connections", { headers: auth("key-a") }, env)).json() as any[];
     expect(own.map((c) => c.provider).sort()).toEqual(["azure", "gcp", "oci"]);
     expect(await (await app.request("/cspm/connections", { headers: auth("key-b") }, env)).json()).toEqual([]);
+  });
+});
+
+// Budget pauses preserve a separate operational status, even alongside a real feed failure.
+describe("feed status with real SQLite", () => {
+  it("distinguishes a spending pause from a feed error", async () => {
+    const { db, env } = await setup();
+    await recordFeedSync(db, "URLhaus", 100, "daily write budget reached; the rest syncs tomorrow");
+    const read = async () => (await app.request("/integrations/feeds/status", { headers: auth("key-a") }, env)).json() as Promise<any>;
+    expect(await read()).toMatchObject({ last_error: null, last_sync_upserts: 100, sync_note: expect.stringContaining("midnight UTC") });
+    await recordFeedSync(db, "ThreatFox", 0, "upstream HTTP 503");
+    expect(await read()).toMatchObject({ last_error: "upstream HTTP 503", sync_note: expect.any(String) });
+    await recordFeedSync(db, "URLhaus", 250, null);
+    expect(await read()).toMatchObject({ sync_note: null, last_sync_upserts: 250 });
   });
 });

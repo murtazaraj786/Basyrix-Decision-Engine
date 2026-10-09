@@ -107,7 +107,9 @@ export const FEEDS: FeedDef[] = [
   { name: "Spamhaus DROP", source: "Spamhaus DROP", store: "list", fetch: fetchSpamhausDrop, kind: "cidr", family: "Hijacked netblock", threat_level: "high", confidence: 0.95 },
 ];
 
-const DEFAULT_FEED_WRITE_BUDGET = 20_000;
+// Paid D1 has usage-based writes. Keep a configurable application spending guardrail,
+// sized for all five 10,000-entry feeds refreshed four times a day, including indexes.
+const DEFAULT_FEED_WRITE_BUDGET = 1_000_000;
 
 async function syncFeeds(db: D1Database, env: Pick<Env, "FEED_DAILY_WRITE_BUDGET"> = {}): Promise<FeedSyncOutcome[]> {
   const configured = Number(env.FEED_DAILY_WRITE_BUDGET);
@@ -558,7 +560,9 @@ async function buildFeedStatus(db: D1Database) {
     ? completedRuns.map((s) => s.last_synced_at as string).sort().at(-1)!
     : null;
   const totalFetched = states.reduce((sum, s) => sum + s.fetched, 0);
-  const firstError = states.find((s) => s.last_error)?.last_error ?? null;
+  const budgetNote = "daily write budget reached; the rest syncs tomorrow";
+  const firstError = states.find((s) => s.last_error && s.last_error !== budgetNote)?.last_error ?? null;
+  const paused = states.some((s) => s.last_error === budgetNote);
 
   return {
     provider: "URLhaus + ThreatFox",
@@ -571,6 +575,7 @@ async function buildFeedStatus(db: D1Database) {
       ? new Date(Date.parse(lastSyncCompletedAt) + SYNC_INTERVAL_SECONDS * 1000).toISOString()
       : null,
     last_error: firstError,
+    sync_note: paused ? "Daily sync budget reached. Remaining indicators resume after midnight UTC." : null,
   };
 }
 

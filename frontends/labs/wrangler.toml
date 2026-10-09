@@ -1,0 +1,63 @@
+name = "labs"
+main = "src/index.ts"
+compatibility_date = "2025-06-01"
+compatibility_flags = ["nodejs_compat"]
+
+routes = [
+  { pattern = "labs.basyrix.com/*", zone_name = "basyrix.com" }
+]
+
+[assets]
+directory = "../../app"
+binding = "ASSETS"
+not_found_handling = "none"
+run_worker_first = true
+
+[[services]]
+binding = "AUTH_API"
+service = "auth-api"
+
+[[d1_databases]]
+binding = "LAB_DB"
+database_name = "secops-portal"
+database_id = "0f79e7d8-421c-4ee3-b6f0-8ac08930b22b"
+
+[[containers]]
+class_name = "AwsLab"
+image = "docker.io/floci/floci:latest"
+max_instances = 25
+
+[[containers]]
+class_name = "GcpLab"
+image = "docker.io/floci/floci-gcp:latest"
+max_instances = 25
+
+[[containers]]
+class_name = "AzureLab"
+image = "docker.io/floci/floci-az:latest"
+max_instances = 25
+
+[[containers]]
+class_name = "OciLab"
+image = "docker.io/floci/floci-oci:latest"
+max_instances = 25
+
+[[durable_objects.bindings]]
+name = "AWS_LAB"
+class_name = "AwsLab"
+
+[[durable_objects.bindings]]
+name = "GCP_LAB"
+class_name = "GcpLab"
+
+[[durable_objects.bindings]]
+name = "AZURE_LAB"
+class_name = "AzureLab"
+
+[[durable_objects.bindings]]
+name = "OCI_LAB"
+class_name = "OciLab"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["AwsLab", "GcpLab", "AzureLab", "OciLab"]

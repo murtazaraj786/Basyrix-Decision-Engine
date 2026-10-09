@@ -747,6 +747,7 @@ tr:hover td{background:var(--surface2)}
 
     <!-- Cloud posture -->
     <div class="pane" id="pane-cspm">
+      <p class="cspm-help">Practice cloud controls in an isolated environment: <a href="https://labs.basyrix.com/">Open Basyrix Labs</a>.</p>
       <div class="cspm-grid">
         <section class="panel" aria-label="Connect cloud account">
           <div class="panel-h">Connect cloud account</div>
@@ -895,7 +896,7 @@ const PANE_META = {
   workflows: ["Workflow runs", "Results pushed back by governed workflows: decisions made, actions taken, errors."],
   reviews: ["Council reviews", "Multi-model reviews requested on indicators and situations."],
   baselines: ["Baselines", "Security baseline policies and how this workspace measures against them."],
-  cspm: ["Cloud posture", "Read-only AWS configuration checks and the situations they raise."],
+  cspm: ["Cloud posture", "Read-only cloud configuration checks and the situations they raise."],
   lab: ["Lab", "Simulated agents and attack scenarios that play out through the real queue, for training analysts and testing detections."],
 };
 const LOADERS = {
@@ -1852,7 +1853,8 @@ function renderFeedStatus(status) {
     row("Scheduler", status.scheduler_enabled ? "On, every " + Math.round((status.interval_seconds || 0) / 3600) + "h" : "Off") +
     row("Last sync", '<span title="' + escapeHtml(fmtTime(status.last_sync_completed_at)) + '">' + ago(status.last_sync_completed_at) + '</span>') +
     row("Next run", '<span title="' + escapeHtml(fmtTime(status.next_scheduled_run_at)) + '">' + until(status.next_scheduled_run_at) + '</span>') +
-    row("Indicators updated", fmtNum(status.last_sync_upserts ?? "-")) +
+    row("Indicators processed", fmtNum(status.last_sync_upserts ?? "-")) +
+    (status.sync_note ? row("Sync status", escapeHtml(status.sync_note)) : "") +
     (status.last_error ? row("Last error", escapeHtml(status.last_error), "feed-err") : "");
   setLive(status);
 }
@@ -1862,9 +1864,9 @@ function setLive(status) {
   const dot = document.getElementById("live-dot"), txt = document.getElementById("live-text");
   const last = status && status.last_sync_completed_at ? new Date(status.last_sync_completed_at).getTime() : 0;
   const interval = (status && status.interval_seconds ? status.interval_seconds : 3600) * 1000;
-  const stale = !last || Date.now() - last > interval * 2 || (status && status.last_error);
+  const stale = !last || Date.now() - last > interval * 2 || (status && (status.last_error || status.sync_note));
   dot.classList.toggle("stale", !!stale);
-  txt.textContent = last ? (stale ? "Feeds stale, synced " : "Live, feeds synced ") + ago(status.last_sync_completed_at) : "Feeds not synced yet";
+  txt.textContent = status && status.sync_note && !status.last_error ? "Feed sync paused by daily budget" : last ? (stale ? "Feeds stale, synced " : "Live, feeds synced ") + ago(status.last_sync_completed_at) : "Feeds not synced yet";
 }
 
 var lastRelief = null;
@@ -2453,7 +2455,7 @@ function renderCspm() {
       '<p><strong>Resource:</strong> ' + escapeHtml(r.resource) + ' · ' + escapeHtml(r.service) + '</p>' +
       '<p><strong>Detail:</strong> ' + escapeHtml(r.detail) + '</p>' +
       '<p><strong>Remediation:</strong> ' + escapeHtml(r.remediation) + '</p>' +
-      '<p><strong>CIS AWS Foundations v3.0:</strong> ' + escapeHtml(r.cis) + '</p>' +
+      '<p><strong>CIS reference:</strong> ' + escapeHtml(r.cis) + '</p>' +
       (r.situation_id ? '<button type="button" class="link-btn" data-cspm-situation="' + escapeHtml(r.situation_id) + '">Open situation</button>' : '') + '</article>'
     ).join("") + '</section>';
   }).join("");
@@ -2466,7 +2468,7 @@ async function loadCspm() {
   renderCspm();
 }
 document.getElementById("cspm-service").addEventListener("change", renderCspm);
-const cspmDefaults = { aws: ["us-east-1", "Create a read-only IAM user with the AWS-managed SecurityAudit policy. Basyrix stores its access keys encrypted."], gcp: ["us-central1", "Create a service account with Security Reviewer and provide its JSON key. Basyrix stores the key encrypted."], azure: ["eastus", "Create a service principal with Reader on the subscription. Add Storage Blob Data Reader if you want container-level checks. Basyrix stores its secret encrypted."], oci: ["us-ashburn-1", "Create an OCI API signing key for a read-only user with inspect/read policies. Basyrix stores the private key encrypted."] };
+const cspmDefaults = { aws: ["us-east-1", "Create a read-only IAM user with the AWS-managed SecurityAudit policy. Basyrix stores its access keys encrypted."], gcp: ["us-central1", "Create a service account with Security Reviewer and provide its JSON key. Basyrix stores the key encrypted."], azure: ["eastus", "Create a service principal with Reader on the subscription. Basyrix stores its secret encrypted."], oci: ["us-ashburn-1", "Create an OCI API signing key for a read-only user with inspect/read policies. Basyrix stores the private key encrypted."] };
 document.getElementById("cspm-provider").addEventListener("change", (event) => {
   const provider = event.target.value;
   document.querySelectorAll(".cspm-fields").forEach((group) => {
@@ -2480,7 +2482,7 @@ document.getElementById("cspm-form").addEventListener("submit", async (event) =>
   event.preventDefault();
   const form = event.currentTarget, fields = new FormData(form), button = form.querySelector('button[type="submit"]');
   button.disabled = true;
-  document.getElementById("cspm-progress").textContent = "Checking AWS identity…";
+  document.getElementById("cspm-progress").textContent = "Checking cloud credentials and read access…";
   try {
     const provider = String(fields.get("provider"));
     const common = { provider, name: fields.get("name"), regions: String(fields.get("regions") || "").split(",").map((x) => x.trim()).filter(Boolean) };
@@ -2507,7 +2509,7 @@ document.getElementById("pane-cspm").addEventListener("click", async (event) => 
   }
   if (!scan) return;
   scan.disabled = true;
-  document.getElementById("cspm-progress").textContent = "Scanning AWS configuration. Results will appear when the scan completes…";
+  document.getElementById("cspm-progress").textContent = "Scanning cloud configuration. Results will appear when the scan completes…";
   try {
     const outcome = await api("/cspm/connections/" + encodeURIComponent(scan.dataset.cspmScan) + "/scan", { method: "POST" });
     await loadCspm();

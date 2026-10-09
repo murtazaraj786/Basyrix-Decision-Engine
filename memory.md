@@ -1770,7 +1770,25 @@ PMTiles on R2 for both.
   OCI RSA-signed read-only clients; 6 GCP, 7 Azure, and 2 OCI checks; provider-specific SecOps
   onboarding and the same encrypted connection/result/situation path. Local Floci integration scans
   passed for all three. Floci AZ does not implement ARM blob container inventory/public-access state;
-  that check reports an error in emulator scans, and labs use storage HTTPS enforcement instead.
+  that check reports an error in emulator scans. Azure labs use NSG and SQL/PostgreSQL/MySQL
+  firewall controls, because the emulator also does not reliably update vault recovery and storage HTTPS settings.
+
+
+- Phase 3 on `codex/basyrix-cloud-labs`: `frontends/labs` serves `labs.basyrix.com` with four
+  private Durable-Object-backed Floci Container classes. `app/labs.html` has a four-cloud curriculum,
+  live resource inspection, guided repairs, per-objective assessments, saved practice history, and
+  downloadable reports. It reuses the same Basyrix login and the same CSPM checks through `fetchImpl`.
+- Lab state is learner- and tenant-scoped in D1. Atomic daily limits allow four starts, a unique
+  partial index permits one open session per exercise, and a five-minute lease serializes operations.
+  Readiness is marked after seeding finishes; durable repair actions replay after an idle restart.
+  Containers have no outbound Internet, sleep after 15 idle minutes, and are destroyed when ended.
+  Saved assessments survive termination. Only in-process management APIs are in the curriculum.
+- Live Floci tests cover AWS, GCP, Azure, and OCI seed/scan/repair/rescan flows. Repairs preserve other
+  controls and can be repeated in any order. CI runs the same exercises against four fresh service
+  containers. The Worker dry run recognizes all four bindings. See `docs/cloud-labs.md`.
+- Phase 1 PR #35 and phase 2 PR #36 are green in CI. They remain unmerged; the phase branches are
+  stacked, with PRs targeting main and later branches carrying their prerequisites until the earlier
+  PRs are approved and merged. No production deployment has been authorized.
 
 ## Maps, alert flows and God's Eye in SecOps (2026-10-09)
 
@@ -1788,3 +1806,16 @@ PMTiles on R2 for both.
   all-users scope, and phone enrollment proxied through secops (`/spyshield/enrollments`). Fixed
   spyshield.basyrix.com/godseye, which had no route and served the scanner homepage
   (`pages` option in `createFrontendWorker`).
+
+## Feed sync budget correction (2026-10-09)
+
+- Portal screenshot exposed a stale 20,000-write application budget, not a Cloudflare Paid plan limit.
+  Raised the configurable daily guardrail to 1,000,000 D1 writes for the scheduled rich IOC feeds.
+  Budget pauses now have a neutral sync status separate from actual feed errors; processed counts
+  exclude deferred entries. Threat indicators are intelligence, not customer alerts or incidents, so
+  customer telemetry remains zero until a source supplies events. Changes await PR approval/deployment.
+- Phase 3 local validation: 202 worker tests, six lab route tests, four live emulator exercises,
+  and 73 browser tests passed; Worker type checks, Container dry run, and both design checks passed.
+- First phase 3 CI run exposed intermittent empty bodies in Floci Azure when forwarding streamed
+  requests. Lab writes now carry their known byte length through forwarding; all four fresh local
+  emulator exercises passed after the fix, along with type checks, route tests, and Container dry run.
