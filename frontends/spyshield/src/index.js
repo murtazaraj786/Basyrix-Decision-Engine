@@ -7,6 +7,8 @@ import { createFrontendWorker } from "../../shared/frontend.js";
 const site = createFrontendWorker({
   page: "/spyshield.html",
   aliases: ["/spyshield.html", "/scan", "/check"],
+  // God's Eye had no route of its own, so /godseye fell through to the scanner homepage.
+  pages: { "/godseye": "/spyshield-godseye.html" },
   redirects: {
     "/secops": "https://secops.basyrix.com/",
     "/council": "https://council.basyrix.com/",

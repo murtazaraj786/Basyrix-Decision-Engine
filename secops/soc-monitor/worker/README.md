@@ -10,8 +10,8 @@ deployed to Cloudflare; the FastAPI backend stays in git for local dev/testing v
 
 The FastAPI backend needs a real container (MISP client dependencies, a background sync
 scheduler, pyodbc/SQLAlchemy) -- it was first ported to Cloudflare as a
-[Container](https://developers.cloudflare.com/containers/), but that requires the Workers Paid
-plan, which this account isn't on. Rather than pay for that, this Worker reimplements the parts
+[Container](https://developers.cloudflare.com/containers/), but at the time that required the
+Workers Paid plan, which the account wasn't on yet (it has been since 2026-07-26). This Worker reimplements the parts
 that are actually load-bearing for the rest of this repo (secops-api's workflow-result bridge)
 without carrying along MISP or the sandbox integration -- neither of which this Worker needs to
 run at all.

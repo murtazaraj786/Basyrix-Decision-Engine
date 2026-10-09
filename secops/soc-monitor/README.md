@@ -168,9 +168,9 @@ to push to. See `worker/README.md` for the full setup, what's deliberately
 not ported (MISP client/scheduler, sandbox integration), and CI wiring.
 
 A [Container](https://developers.cloudflare.com/containers/) deployment of
-the full FastAPI backend was tried first but requires the Workers Paid plan;
-this account isn't on it, so that approach was replaced with `worker/`
-instead of paying for Containers. The FastAPI backend itself (`backend/`)
+the full FastAPI backend was tried first but required the Workers Paid plan,
+which the account wasn't on at the time (it has been since 2026-07-26), so that
+approach was replaced with `worker/`. The FastAPI backend itself (`backend/`)
 stays in git for local dev/testing via Docker Compose — it is not what's
 deployed to Cloudflare. MISP itself can't reasonably run serverless at all
 (see `worker/README.md`) and stays parked — it can come back later as a

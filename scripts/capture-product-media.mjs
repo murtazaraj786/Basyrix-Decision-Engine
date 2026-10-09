@@ -74,6 +74,7 @@ async function stubMonitor(page) {
   });
   await page.route(/\/baselines.*/, (r) => r.fulfill({ json: [] }));
   await page.route(/\/spyshield\/godseye/, (r) => r.fulfill({ json: GODSEYE }));
+  await page.route(/\/spyshield\/enrollments$/, (r) => r.fulfill({ json: [{ id: "enr-1", label: "CFO iPhone", created_at: "2026-09-02T09:00:00Z", revoked_at: null }, { id: "enr-2", label: "Treasury Pixel 9", created_at: "2026-09-14T09:00:00Z", revoked_at: null }] }));
   await page.route(/\/situations\/sit-\d\/bashir$/, (r) => r.fulfill({ json: BASHIR_SIT }));
   await page.route(/\/situations\/sit-\d\/ask$/, async (r) => {
     await sleep(1400);
@@ -291,7 +292,8 @@ const SCENES = {
       await page.locator("#bx-body .camp-graph").first().waitFor();
       await sleep(2600);
       await glide(page, page.locator('.mode-tab[data-tab="godseye"]'));
-      await sleep(2400);
+      await page.locator("#ge-map canvas").waitFor({ timeout: 10000 }).catch(() => {});
+      await sleep(6000);
       await glide(page, page.locator('.mode-tab[data-tab="overview"]'));
       await sleep(4200);
     },

@@ -6,6 +6,8 @@
     "test": "playwright test"
   },
   "devDependencies": {
-    "@playwright/test": "^1.61.0"
+    "@playwright/test": "^1.61.0",
+    "@protomaps/basemaps": "^5.7.2",
+    "pmtiles": "^4.5.0"
   }
 }

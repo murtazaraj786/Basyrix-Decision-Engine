@@ -28,8 +28,8 @@ export interface Env extends AuthEnv {
    * the cap. council-api has no quota of its own, so this is the only bound on the SecOps path. */
   COUNCIL_DAILY_DELIBERATION_CAP?: string;
   /** Rows the threat-feed sync may write to D1 per UTC day (rows plus their index entries).
-   * Default 20000, which keeps the feeds well inside the Workers Free plan's 100,000-row daily
-   * write limit alongside everything else on the account. Raise it on Workers Paid. */
+   * Default 20000. The account is on Workers Paid, so this is cost control rather than the Free
+   * plan's 100,000-row daily cap (which fails every D1 query on the account once hit). */
   FEED_DAILY_WRITE_BUDGET?: string;
   /** Service binding to services/secops-api -- powers the situation -> Decision Engine bridge
    * (POST /situations/:id/decide, /situations/:id/run). Preferred over SECOPS_API_URL. */

@@ -1738,5 +1738,34 @@ PMTiles on R2 for both.
 - **D1 write safety**: since 2026-09-01 the Workers Free plan fails *all* D1 queries on the account
   after 100k row writes/day, which would take auth down everywhere. Feed writes stop at
   `FEED_DAILY_WRITE_BUDGET` (default 20,000/day, tracked in `feed_write_budget`) and resume next day.
-  Index build on the existing ~27.7k rows costs ~55k writes once. The account's plan was not
-  confirmed; raise the budget on Workers Paid.
+  Index build on the existing ~27.7k rows costs ~55k writes once. The account is on Workers Paid
+  (since 2026-07-26, reconfirmed 2026-10-09), so the budget is cost control, not a hard Free-plan
+  cap; it can be raised.
+
+## SecOps lab and CloudTrail detections (PR #33, 2026-10-09)
+
+- `secops/soc-monitor/worker/src/lab.ts` + Lab view in `app/monitor.html`: simulated agents and three
+  ATT&CK-mapped scenarios replayed through the real ingest and correlation path, with a scorecard per
+  run. Lab data is marked `basyrix-lab`, uses its own customer id, and "Clear lab" removes it.
+- `cloudtrail.ts` detections; `POST /ingest/cloudtrail` (tenant auth, `?lab=1` for lab data).
+- Floci (MIT, local AWS emulator; sibling emulators exist for Azure, GCP and OCI) is the planned lab
+  backend. The account is on Workers Paid, so Cloudflare Containers can host it; Floci's Docker-backed
+  services (RDS, ECS, EC2) need a Docker socket and are not expected to work there.
+- User decision 2026-10-09: build the CSPM first, then multi-cloud labs.
+
+## Maps, alert flows and God's Eye in SecOps (2026-10-09)
+
+- **Basemap:** CARTO (SecOps) and OpenFreeMap (God's Eye) are gone. `scripts/build-basemap.mjs`
+  turns a Protomaps daily build (`pmtiles extract https://build.protomaps.com/<date>.pmtiles
+  world.pmtiles --maxzoom=5`) into `app/basemap/tiles/{z}/{x}/{y}.mvt` (1,365 files, ~20 MB),
+  Noto glyphs (Latin and Cyrillic ranges) and `style.json` in Basyrix tokens. Served same-origin by
+  every frontend Worker; CSP needs no tile host. Maps over-zoom past z5. Rebuild rarely.
+- **Threat map:** opens on situations as source -> destination arcs (`GET /situations/flows`,
+  `secops/soc-monitor/worker/src/flows.ts`). Recorded src/dst keys win; otherwise direction is
+  inferred from the alert text and marked "inferred". Private IPs are internal; documentation/CGNAT
+  ranges and reserved TLDs are never placed. Internal ends sit at "your network", placed from the
+  viewer's connection (`request.cf`). Indicators are the second mode.
+- **God's Eye in SecOps:** in-app map (country fill + dots, click to filter), 7/30/90 days, fleet vs
+  all-users scope, and phone enrollment proxied through secops (`/spyshield/enrollments`). Fixed
+  spyshield.basyrix.com/godseye, which had no route and served the scanner homepage
+  (`pages` option in `createFrontendWorker`).

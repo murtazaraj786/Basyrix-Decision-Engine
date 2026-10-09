@@ -62,18 +62,18 @@
 
 # SecOps Monitor — same-origin calls to the SecOps Monitor API (proxied by functions/[[path]].ts
 # to the secops-portal Worker), plus the 3D globe (globe.gl -> three.js) and 2D map (maplibre-gl)
-# libraries, globe textures, and OSM tiles, all loaded from unpkg.com / tile.openstreetmap.org.
+# libraries and globe textures from unpkg.com. The 2D basemap is self-hosted under /basemap/.
 /monitor.html
   X-Content-Type-Options: nosniff
   X-Frame-Options: DENY
   Referrer-Policy: strict-origin-when-cross-origin
-  Content-Security-Policy: default-src 'self'; script-src 'unsafe-inline' https://unpkg.com; style-src 'unsafe-inline' https://unpkg.com; img-src 'self' data: https://unpkg.com https://tile.openstreetmap.org https://a.basemaps.cartocdn.com https://b.basemaps.cartocdn.com https://c.basemaps.cartocdn.com https://d.basemaps.cartocdn.com; connect-src 'self' https://unpkg.com https://tile.openstreetmap.org https://a.basemaps.cartocdn.com https://b.basemaps.cartocdn.com https://c.basemaps.cartocdn.com https://d.basemaps.cartocdn.com; worker-src blob:; frame-ancestors 'none'; base-uri 'self'
+  Content-Security-Policy: default-src 'self'; script-src 'unsafe-inline' https://unpkg.com; style-src 'unsafe-inline' https://unpkg.com; img-src 'self' data: https://unpkg.com; connect-src 'self' https://unpkg.com; worker-src blob:; frame-ancestors 'none'; base-uri 'self'
 
 /monitor
   X-Content-Type-Options: nosniff
   X-Frame-Options: DENY
   Referrer-Policy: strict-origin-when-cross-origin
-  Content-Security-Policy: default-src 'self'; script-src 'unsafe-inline' https://unpkg.com; style-src 'unsafe-inline' https://unpkg.com; img-src 'self' data: https://unpkg.com https://tile.openstreetmap.org https://a.basemaps.cartocdn.com https://b.basemaps.cartocdn.com https://c.basemaps.cartocdn.com https://d.basemaps.cartocdn.com; connect-src 'self' https://unpkg.com https://tile.openstreetmap.org https://a.basemaps.cartocdn.com https://b.basemaps.cartocdn.com https://c.basemaps.cartocdn.com https://d.basemaps.cartocdn.com; worker-src blob:; frame-ancestors 'none'; base-uri 'self'
+  Content-Security-Policy: default-src 'self'; script-src 'unsafe-inline' https://unpkg.com; style-src 'unsafe-inline' https://unpkg.com; img-src 'self' data: https://unpkg.com; connect-src 'self' https://unpkg.com; worker-src blob:; frame-ancestors 'none'; base-uri 'self'
 
 # Admin webmail (mail.basyrix.com) -- renders inbound mail bodies inside a sandboxed srcdoc
 # iframe (see app/mail.html), which has no URL of its own and so inherits this document's CSP.
@@ -86,6 +86,10 @@
   X-Frame-Options: DENY
   Referrer-Policy: strict-origin-when-cross-origin
   Content-Security-Policy: default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; media-src 'self'; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'
+
+# Self-hosted basemap tiles, glyphs and style (scripts/build-basemap.mjs). Rebuilt rarely.
+/basemap/*
+  Cache-Control: public, max-age=604800
 
 # All pages
 /*

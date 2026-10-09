@@ -2,6 +2,11 @@
 
 Standing instructions for Claude (and any engineer) working in this repo. Product context, auth phases and launch status live in `memory.md`; read it first. This file holds the rules every change must follow.
 
+## Platform facts
+
+- The Cloudflare account is on **Workers Paid** (since 2026-07-26, reconfirmed by the owner 2026-10-09). Cloudflare Containers, 30s CPU per request and Paid D1 limits are all available. Older comments that say "Free plan" or "not on Workers Paid" are stale: fix them when you touch the file, and never design around Free-plan limits.
+- Maps use the self-hosted Protomaps basemap in `app/basemap/` (built by `node scripts/build-basemap.mjs`, Basyrix tokens, same-origin). Never point a map at a third-party tile host or a keyed tile API.
+
 ## Design system and UI rules
 
 These rules apply to **every Basyrix surface**. Nothing ships that breaks them, and `node scripts/check-design-rules.mjs` (CI job "Design rules") enforces the mechanical parts.

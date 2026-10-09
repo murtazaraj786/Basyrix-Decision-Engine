@@ -371,8 +371,33 @@ tr:hover td{background:var(--surface2)}
 .geo-legend{display:flex;gap:14px;margin-left:auto;font-size:11px;color:var(--muted)}
 .geo-legend span{display:inline-flex;align-items:center;gap:5px}
 .geo-dot{width:8px;height:8px;border-radius:50%;display:inline-block}
-#globe-container,#map-container{width:100%;height:min(62vh,560px);border:1px solid var(--border);border-radius:10px;overflow:hidden;background:radial-gradient(circle at 50% 40%,#0d1826,var(--bg))}
+#globe-container,#map-container{width:100%;height:min(62vh,560px);border:1px solid var(--border);border-radius:8px;overflow:hidden;background:var(--bg)}
+.flow-head{display:flex;flex-wrap:wrap;align-items:center;gap:16px;margin-bottom:12px}
+.flow-note{font-size:12px;color:var(--dim);display:flex;flex-wrap:wrap;gap:16px;align-items:center}
+.flow-note .k{display:inline-flex;align-items:center;gap:8px}
+.flow-key{display:inline-block;width:24px;height:2px;border-radius:1px}
+.flow-home{display:inline-block;width:10px;height:10px;border-radius:50%;border:2px solid var(--cyan)}
+.flow-list{margin-top:16px}
+.ge-map{width:100%;height:min(48vh,440px);border:1px solid var(--border);border-radius:8px;overflow:hidden;background:var(--bg)}
+.ge-form{display:flex;gap:8px;margin-bottom:12px}
+.ge-form input{flex:1;min-width:0;height:32px;background:var(--bg);border:1px solid var(--border);border-radius:6px;color:var(--text);font:13px var(--font-sans);padding:0 12px}
+.ge-form input:focus{outline:none;border-color:var(--cyan)}
+.ge-code{border:1px solid var(--border);border-radius:6px;background:var(--surface2);padding:12px;margin-bottom:12px;font-size:12px;color:var(--dim);line-height:1.6}
+.ge-code b{color:var(--text);display:block}
+.ge-code .mono{color:var(--text);font-size:13px;margin:4px 0;word-break:break-all}
+.flow-row{display:grid;grid-template-columns:auto minmax(0,1fr) minmax(0,1.4fr) auto;gap:12px;align-items:center;width:100%;padding:12px 16px;background:transparent;border:none;border-top:1px solid var(--border);color:var(--text);font:inherit;font-size:12px;text-align:left;cursor:pointer}
+.flow-row:hover{background:var(--surface2)}
+.flow-row .path{font-family:var(--font-mono);color:var(--dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.flow-row .t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media (max-width: 860px){.flow-row{grid-template-columns:auto minmax(0,1fr)}.flow-row .path,.flow-row .n{grid-column:2}}
 .maplibregl-popup-content{background:var(--surface2);color:var(--text);border:1px solid var(--border);font-family:inherit;font-size:12px}
+.maplibregl-ctrl-group{background:var(--surface2)!important;border:1px solid var(--border);box-shadow:none!important}
+.maplibregl-ctrl-group button+button{border-top:1px solid var(--border)!important}
+.maplibregl-ctrl-group button .maplibregl-ctrl-icon{filter:invert(.85)}
+.maplibregl-ctrl-group button:hover{background:var(--surface3)!important}
+.maplibregl-ctrl-attrib,.maplibregl-ctrl-attrib.maplibregl-compact{background:var(--surface2)!important;color:var(--muted)}
+.maplibregl-ctrl-attrib a{color:var(--dim)!important}
+.maplibregl-ctrl-attrib-button{filter:invert(.85)}
 .maplibregl-popup-tip{border-top-color:var(--surface2) !important;border-bottom-color:var(--surface2) !important}
 .geo-note{margin:0 0 10px;color:var(--muted);font-size:11px;line-height:1.45}
 .geo-fallback{position:relative;width:100%;height:100%;min-height:300px;overflow:hidden;background:
@@ -609,6 +634,14 @@ tr:hover td{background:var(--surface2)}
 
     <!-- 2D Map -->
     <div class="pane" id="pane-map">
+      <div class="flow-head">
+        <div class="seg" id="map-mode" role="group" aria-label="What to plot">
+          <button type="button" data-mode="flows" class="on">Situations</button>
+          <button type="button" data-mode="indicators">Indicators</button>
+        </div>
+        <div class="flow-note" id="flow-note"></div>
+      </div>
+      <div id="map-ind" hidden>
       <div class="geo-stats" id="map-stats"></div>
       <div class="geo-toolbar">
         <input type="search" id="map-search" class="geo-search" placeholder="Search indicators to locate and plot…" autocomplete="off">
@@ -631,7 +664,9 @@ tr:hover td{background:var(--surface2)}
       <div id="map-enrich-bar" class="geo-enrich-bar"></div>
       <div id="map-notice" class="geo-notice" style="display:none"></div>
       <div id="map-detail" class="geo-detail"></div>
+      </div>
       <div id="map-container" aria-label="SecOps world map"></div>
+      <section class="panel flow-list" id="flow-list"></section>
     </div>
 
     <!-- Threats -->
@@ -784,7 +819,7 @@ const PANE_META = {
   bashir: ["Bashir", "What your team has already seen: campaigns that link situations, entities that keep coming back, and the verdicts Bashir learns from."],
   indicators: ["Indicators", "Threat-intel indicators from feeds and analysts. Select several to plot them or ask Council."],
   godseye: ["God's Eye", "Spyware found across your enrolled phones by Basyrix Shield for Business."],
-  map: ["Threat map", "Where selected indicators resolve, geolocated server-side."],
+  map: ["Threat map", "Where open situations come from and where they go. External addresses are geolocated server-side; your network is placed from your connection."],
   globe: ["3D globe", "The same indicators on a globe, for briefings."],
   threats: ["Threats", "Threat detections reported by connected tools."],
   vulnerabilities: ["Vulnerabilities", "Vulnerability findings reported by connected tools."],
@@ -1345,6 +1380,20 @@ function geoFeatureCollection(points) {
 let mapInstance = null;
 let mapFallbackActive = false;
 
+// The basemap style ships with same-origin paths; MapLibre needs absolute URLs for tiles and
+// glyphs. If the style can't load, the data layers still draw on a plain background.
+async function basyrixMapStyle() {
+  try {
+    const s = await (await fetch("/basemap/style.json")).json();
+    const abs = (u) => (u.startsWith("/") ? location.origin + u : u);
+    s.glyphs = abs(s.glyphs);
+    for (const src of Object.values(s.sources)) if (src.tiles) src.tiles = src.tiles.map(abs);
+    return s;
+  } catch {
+    return { version: 8, sources: {}, layers: [{ id: "bg", type: "background", paint: { "background-color": "#161B26" } }] };
+  }
+}
+
 function canUseInteractiveMap() {
   try {
     return typeof maplibregl !== "undefined"
@@ -1379,8 +1428,14 @@ function renderMapFallback(points, reason) {
 }
 
 async function loadMapTab() {
-  await fetchGeoIndicators();
+  // Indicators feed the second mode only; a failure there must not stop the situation flows.
+  const [, flows] = await Promise.all([
+    fetchGeoIndicators().catch(() => { geoIndicatorsCache = []; }),
+    api("/situations/flows").catch((e) => ({ error: e.message })),
+  ]);
+  flowData = flows;
   clearBanner();
+  renderFlowList();
   renderGeoStats("map-stats");
   renderGeoDetail("map");
   const points = geoPoints();
@@ -1394,28 +1449,12 @@ async function loadMapTab() {
   if (!mapInstance) {
     try {
       mapFallbackActive = false;
+      // Self-hosted Protomaps vector basemap in Basyrix tokens (scripts/build-basemap.mjs),
+      // served from this origin: no tile host in the CSP, no key, no third-party rate limit.
       mapInstance = new maplibregl.Map({
         container: "map-container",
-        style: {
-          version: 8,
-          sources: {
-            // CARTO's free dark-matter basemap -- matches the app's dark theme instead of
-            // stock OSM's bright white/cream tiles, which read as a jarring flash of light
-            // against the rest of the (dark) SecOps UI.
-            dark: {
-              type: "raster",
-              tiles: [
-                "https://a.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png",
-                "https://b.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png",
-                "https://c.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png",
-                "https://d.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png",
-              ],
-              tileSize: 256,
-              attribution: "© OpenStreetMap contributors © CARTO",
-            },
-          },
-          layers: [{ id: "dark", type: "raster", source: "dark" }],
-        },
+        style: await basyrixMapStyle(),
+        attributionControl: { compact: true },
         center: [20, 20],
         zoom: 1.35,
         maxZoom: 7,
@@ -1487,13 +1526,16 @@ async function loadMapTab() {
       });
       mapInstance.on("mouseenter", "secops-events-circles", () => { mapInstance.getCanvas().style.cursor = "pointer"; });
       mapInstance.on("mouseleave", "secops-events-circles", () => { mapInstance.getCanvas().style.cursor = ""; });
+      addFlowLayers();
+      applyMapMode();
     });
   } else {
     const source = mapInstance.getSource("secops-events");
     if (source) source.setData(featureCollection);
+    paintFlows();
   }
 
-  if (points.length > 0) {
+  if (mapMode === "indicators" && points.length > 0) {
     mapInstance.once("idle", () => mapInstance.flyTo({ center: [points[0].lng, points[0].lat], zoom: 5, duration: 900 }));
   }
 }
@@ -1510,6 +1552,183 @@ function updateMapPoints(points) {
   // here as well would fight fitBounds whenever more than one point is selected.
 }
 bindGeoControls("map");
+
+/* ---------- situation flows on the threat map ---------- */
+// GET /situations/flows: each open situation as source -> destination arcs, derived from its
+// alerts (secops/soc-monitor/worker/src/flows.ts). The line brightens toward the destination, so
+// direction reads without arrowheads. Indicators stay available as the second mode.
+let flowData = null;
+let mapMode = "flows";
+let flowsFramed = false;
+// Same colours as the severity squares in the queue; low is the faintest on purpose.
+const FLOW_SEV = { critical: "#EF4444", high: "#F59E0B", medium: "#94A3B8", low: "#56657A" };
+const FLOW_RANK = { critical: 4, high: 3, medium: 2, low: 1 };
+const fade = (hex, a) => "rgba(" + [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(",") + "," + a + ")";
+
+// A gentle curve between two points, so arcs that share an end stay apart. Longitudes are
+// unwrapped across the antimeridian so a Pacific crossing takes the short way.
+function flowArc(a, b) {
+  let bl = b.lng;
+  if (bl - a.lng > 180) bl -= 360;
+  if (a.lng - bl > 180) bl += 360;
+  const mx = (a.lng + bl) / 2, my = (a.lat + b.lat) / 2;
+  const dx = bl - a.lng, dy = b.lat - a.lat;
+  const bend = 0.18;
+  const cx = mx - dy * bend, cy = my + dx * bend;
+  const pts = [];
+  for (let i = 0; i <= 48; i++) {
+    const t = i / 48, u = 1 - t;
+    pts.push([u * u * a.lng + 2 * u * t * cx + t * t * bl, Math.max(-85, Math.min(85, u * u * a.lat + 2 * u * t * cy + t * t * b.lat))]);
+  }
+  return pts;
+}
+
+function flowFeatures() {
+  const flows = (flowData && flowData.flows) || [];
+  const lines = flows.map((f, i) => ({ type: "Feature", geometry: { type: "LineString", coordinates: flowArc(f.src, f.dst) }, properties: { i, severity: f.severity, alerts: f.alerts } }));
+  const ends = new Map();
+  for (const f of flows) {
+    for (const [end, role] of [[f.src, "source"], [f.dst, "destination"]]) {
+      const home = end.internal;
+      const k = home ? "home" : end.kind + "|" + end.value;
+      const cur = ends.get(k);
+      if (cur) { if (FLOW_RANK[f.severity] > FLOW_RANK[cur.severity]) cur.severity = f.severity; cur.count += f.alerts; continue; }
+      ends.set(k, { lng: end.lng, lat: end.lat, home, label: home ? "Your network" : end.value, place: end.label, severity: f.severity, count: f.alerts, role });
+    }
+  }
+  const points = [...ends.values()].map((e) => ({ type: "Feature", geometry: { type: "Point", coordinates: [e.lng, e.lat] }, properties: e }));
+  return { lines: { type: "FeatureCollection", features: lines }, points: { type: "FeatureCollection", features: points } };
+}
+
+function addFlowLayers() {
+  const fc = flowFeatures();
+  mapInstance.addSource("flow-lines", { type: "geojson", data: fc.lines, lineMetrics: true });
+  mapInstance.addSource("flow-ends", { type: "geojson", data: fc.points });
+  // line-gradient can't read feature properties, so one layer per severity.
+  for (const [sev, color] of Object.entries(FLOW_SEV)) {
+    mapInstance.addLayer({
+      id: "flow-" + sev, type: "line", source: "flow-lines", filter: ["==", ["get", "severity"], sev],
+      layout: { "line-cap": "round" },
+      paint: {
+        "line-width": ["interpolate", ["linear"], ["get", "alerts"], 1, 1.5, 10, 4],
+        "line-gradient": ["interpolate", ["linear"], ["line-progress"], 0, fade(color, 0.15), 1, color],
+      },
+    });
+  }
+  mapInstance.addLayer({
+    id: "flow-ends", type: "circle", source: "flow-ends",
+    paint: {
+      "circle-radius": ["case", ["get", "home"], 7, ["interpolate", ["linear"], ["get", "count"], 1, 4, 20, 9]],
+      "circle-color": ["case", ["get", "home"], "#0A0C10", ["match", ["get", "severity"], "critical", FLOW_SEV.critical, "high", FLOW_SEV.high, "medium", FLOW_SEV.medium, FLOW_SEV.low]],
+      "circle-stroke-color": ["case", ["get", "home"], "#37C3EC", "#0A0C10"],
+      "circle-stroke-width": ["case", ["get", "home"], 2.5, 1.5],
+    },
+  });
+  const layers = Object.keys(FLOW_SEV).map((s) => "flow-" + s).concat("flow-ends");
+  for (const id of layers) {
+    mapInstance.on("mouseenter", id, () => { mapInstance.getCanvas().style.cursor = "pointer"; });
+    mapInstance.on("mouseleave", id, () => { mapInstance.getCanvas().style.cursor = ""; });
+  }
+  mapInstance.on("click", (e) => {
+    if (mapMode !== "flows") return;
+    const hits = mapInstance.queryRenderedFeatures([[e.point.x - 4, e.point.y - 4], [e.point.x + 4, e.point.y + 4]], { layers });
+    if (!hits.length) return;
+    const flows = (flowData && flowData.flows) || [];
+    let picked;
+    const line = hits.find((h) => h.layer.id !== "flow-ends");
+    if (line) picked = [flows[line.properties.i]];
+    else {
+      const p = hits[0].properties;
+      picked = flows.filter((f) => [f.src, f.dst].some((end) => (p.home ? end.internal : !end.internal && end.value === p.label)));
+    }
+    const html = picked.slice(0, 5).map(flowPopupItem).join("") + (picked.length > 5 ? '<div class="geo-popup-item"><small>+' + (picked.length - 5) + ' more in the list below</small></div>' : "");
+    new maplibregl.Popup({ closeButton: false, offset: 10, maxWidth: "340px" }).setLngLat(e.lngLat).setHTML(html).addTo(mapInstance);
+  });
+}
+
+function endLabel(end) {
+  return end.internal ? (end.value === "your environment" ? "your network" : end.value) : end.value + (end.label ? " (" + end.label + ")" : "");
+}
+
+function flowPopupItem(f) {
+  return '<div class="geo-popup-item"><strong>' + escapeHtml(f.severity.toUpperCase()) + '</strong> ' + escapeHtml(f.title) +
+    '<br/><small>' + escapeHtml(endLabel(f.src)) + ' → ' + escapeHtml(endLabel(f.dst)) + '</small>' +
+    '<br/><small>' + f.alerts + ' alert' + (f.alerts === 1 ? '' : 's') + ' · ' + (f.basis === "recorded" ? "direction recorded by the source" : "direction inferred from the alert") + '</small>' +
+    '<br/><button type="button" class="link-btn" data-open="' + escapeHtml(f.situation_id) + '">Open situation <i class="bxi bxi-arrow-right"></i></button></div>';
+}
+
+function paintFlows() {
+  if (!mapInstance || !mapInstance.getSource("flow-lines")) return;
+  const fc = flowFeatures();
+  mapInstance.getSource("flow-lines").setData(fc.lines);
+  mapInstance.getSource("flow-ends").setData(fc.points);
+  frameFlows();
+}
+
+function frameFlows() {
+  const flows = (flowData && flowData.flows) || [];
+  if (flowsFramed || !flows.length || mapMode !== "flows") return;
+  flowsFramed = true;
+  const b = new maplibregl.LngLatBounds();
+  for (const f of flows) { b.extend([f.src.lng, f.src.lat]); b.extend([f.dst.lng, f.dst.lat]); }
+  mapInstance.fitBounds(b, { padding: 64, maxZoom: 4, duration: 0 });
+}
+
+function renderFlowList() {
+  const note = document.getElementById("flow-note");
+  const list = document.getElementById("flow-list");
+  if (!flowData || flowData.error) {
+    note.textContent = flowData && flowData.error ? "Situation flows aren't reachable from this deployment yet (" + flowData.error + ")." : "";
+    list.innerHTML = "";
+    return;
+  }
+  const flows = flowData.flows.slice().sort((a, b) => FLOW_RANK[b.severity] - FLOW_RANK[a.severity] || b.alerts - a.alerts);
+  const off = flowData.unplaced + flowData.internal_only;
+  note.innerHTML = Object.entries(FLOW_SEV).map(([k, c]) => '<span class="k"><span class="flow-key" style="background:linear-gradient(90deg,' + fade(c, 0.15) + ',' + c + ')"></span>' + k[0].toUpperCase() + k.slice(1) + '</span>').join("") +
+    '<span class="k"><span class="flow-home"></span>' + (flowData.home ? 'Your network (' + escapeHtml(flowData.home.label) + ', approximate)' : 'Your network') + '</span>';
+  if (!flows.length) {
+    list.innerHTML = '<div class="empty-note">' + (flowData.situations
+      ? 'None of the ' + flowData.situations + ' open situations name an external address that can be placed on a map' + (off ? ' (' + off + ' flows stay inside your network or use reserved addresses)' : '') + '.'
+      : 'No open situations. Flows appear here as alerts arrive' + (workspaceEmpty() ? ', or <button type="button" class="link-btn goto-lab">run a lab scenario</button>' : '') + '.') + '</div>';
+    return;
+  }
+  list.innerHTML = '<div class="panel-h">Flows<span class="sub">' + flows.length + ' on the map' + (off ? ', ' + off + ' not mappable (internal or reserved addresses)' : '') + (flowData.lookups_capped ? ', busiest addresses located first' : '') + '</span></div>' +
+    flows.slice(0, 12).map((f) =>
+      '<button type="button" class="flow-row" data-open="' + escapeHtml(f.situation_id) + '">' + sevLabel(f.severity, true) +
+      '<span class="t">' + escapeHtml(f.title) + '</span>' +
+      '<span class="path" title="' + escapeHtml(endLabel(f.src) + " → " + endLabel(f.dst)) + '">' + escapeHtml(endLabel(f.src)) + ' → ' + escapeHtml(endLabel(f.dst)) + '</span>' +
+      '<span class="n q-num">' + f.alerts + ' alert' + (f.alerts === 1 ? '' : 's') + '</span></button>'
+    ).join("") +
+    (flows.length > 12 ? '<div class="empty-note">' + (flows.length - 12) + ' more flows on the map.</div>' : '');
+}
+
+function applyMapMode() {
+  document.querySelectorAll("#map-mode button").forEach((b) => b.classList.toggle("on", b.dataset.mode === mapMode));
+  document.getElementById("map-ind").hidden = mapMode !== "indicators";
+  document.getElementById("flow-list").hidden = mapMode !== "flows";
+  document.getElementById("flow-note").hidden = mapMode !== "flows";
+  if (!mapInstance || !mapInstance.getLayer("flow-ends")) return;
+  const show = (ids, on) => ids.forEach((id) => mapInstance.getLayer(id) && mapInstance.setLayoutProperty(id, "visibility", on ? "visible" : "none"));
+  show(Object.keys(FLOW_SEV).map((k) => "flow-" + k).concat("flow-ends"), mapMode === "flows");
+  show(["secops-events-glow", "secops-events-circles"], mapMode === "indicators");
+  frameFlows();
+}
+
+document.getElementById("map-mode").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-mode]");
+  if (!b) return;
+  mapMode = b.dataset.mode;
+  applyMapMode();
+});
+document.getElementById("flow-list").addEventListener("click", (e) => {
+  const row = e.target.closest("[data-open]");
+  if (row) openSituation(row.dataset.open);
+});
+document.getElementById("map-container").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-open]");
+  if (b) openSituation(b.dataset.open);
+});
+
 
 /* ---------- overview ---------- */
 async function loadOverview() {
@@ -1731,13 +1950,18 @@ document.getElementById("refresh-btn").addEventListener("click", () => {
 // The same aggregate the God's Eye console reads, from spyshield-api through this app's own proxy.
 // Shield scans that find spyware are also forwarded into the situation queue, so a compromised
 // phone shows up here as fleet context and in Situations as work.
+// God's Eye inside SecOps: the fleet aggregate from spyshield-api (proxied by this app), on the
+// same self-hosted basemap as the threat map, with phone enrollment in place so nothing here
+// sends you to another site to get started.
+const ge = { days: 30, scope: "tenant", country: null, data: null, map: null, countries: null, names: {} };
+
 async function loadGodseye() {
   const el = document.getElementById("ge-body");
   let d;
   try {
-    const res = await fetch("/spyshield/godseye?days=30&scope=tenant", { credentials: "include" });
+    const res = await fetch("/spyshield/godseye?days=" + ge.days + (ge.scope === "tenant" ? "&scope=tenant" : ""), { credentials: "include" });
     if (res.status === 401 || res.status === 403) {
-      el.innerHTML = '<div class="panel"><div class="sp-empty"><i class="bxi bxi-phone"></i>God\'s Eye shows where spyware is being found across your mobile fleet. It needs Basyrix Shield for Business on this workspace.<div style="display:flex;gap:8px;justify-content:center;margin-top:16px"><a class="btn btn-primary" href="https://basyrix.com/enterprise#mobile-security">Shield for Business</a><a class="btn btn-ghost" href="https://spyshield.basyrix.com/godseye?demo">View the demo</a></div></div></div>';
+      el.innerHTML = '<div class="panel"><div class="sp-empty"><i class="bxi bxi-phone"></i>God\'s Eye shows where spyware is being found across your company phones. It needs Basyrix Shield for Business on this workspace.<div style="display:flex;gap:8px;justify-content:center;margin-top:16px"><a class="btn btn-primary" href="https://basyrix.com/enterprise#mobile-security">Shield for Business</a><a class="btn btn-ghost" href="https://spyshield.basyrix.com/godseye?demo">View the demo</a></div></div></div>';
       return;
     }
     if (!res.ok) throw new Error("HTTP " + res.status);
@@ -1747,28 +1971,152 @@ async function loadGodseye() {
     return;
   }
   clearBanner();
-  const t = d.totals || {};
-  const tiles = [["Devices scanned", t.scans], ["Compromised", t.compromised], ["Suspicious", t.suspicious], ["Clean", t.clean], ["iOS", t.ios], ["Android", t.android]];
-  const countries = (d.countries || []).filter((c) => c.compromised || c.suspicious).sort((a, b) => b.compromised - a.compromised || b.suspicious - a.suspicious).slice(0, 8);
-  const fams = (d.families || []).slice().sort((a, b) => b.hits - a.hits).slice(0, 6);
-  const maxFam = Math.max(1, ...fams.map((f) => f.hits));
-  el.innerHTML =
-    '<div class="tiles">' + tiles.map(([k, v], i) => '<div class="tile"><div class="tile-label">' + k + '</div><div class="tile-value' + (i === 1 && v ? " bad" : "") + '">' + fmtNum(v ?? 0) + '</div></div>').join("") + '</div>' +
-    '<div class="ov-grid">' +
-      '<section class="panel"><div class="panel-h">Latest detections<span class="sub">last ' + (d.window_days || 30) + ' days</span><span class="end"><a class="btn btn-ghost btn-sm" href="https://spyshield.basyrix.com/godseye">Open the globe <i class="bxi bxi-external"></i></a></span></div>' +
-        '<ul class="tl" style="padding:0 16px">' + ((d.recent || []).slice(0, 10).map((r) =>
-          '<li><span class="t" title="' + escapeHtml(fmtTime(r.ts)) + '">' + ago(r.ts) + '</span><span><span class="what"><span class="sev ' + (r.verdict === "compromised" ? "sev-critical" : "sev-high") + '">' + escapeHtml(r.verdict || "suspicious") + '</span> ' + escapeHtml((r.families || [])[0] || "Unattributed indicator") + '</span><div class="why">' + escapeHtml(r.platform === "ios" ? "iOS" : "Android") + ' device · ' + escapeHtml(r.country || "-") + '</div></span></li>'
-        ).join("") || '<li><span class="t">-</span><span class="why">No detections in this window.</span></li>') + '</ul></section>' +
-      '<div style="display:flex;flex-direction:column;gap:16px">' +
-        '<section class="panel"><div class="panel-h">Spyware families</div><div class="panel-b">' + (fams.map((f) =>
-          '<div class="ledger-row"><span>' + escapeHtml(f.family) + '</span><div class="fn-track"><div class="fn-fill" style="width:' + Math.round((f.hits / maxFam) * 100) + '%"></div></div><span class="fn-num">' + fmtNum(f.hits) + '</span></div>'
-        ).join("") || '<div class="empty-note">None seen.</div>') + '</div></section>' +
-        '<section class="panel"><div class="panel-h">Where it\'s found</div><table><thead><tr><th>Country</th><th>Compromised</th><th>Suspicious</th><th>Scans</th></tr></thead><tbody>' + (countries.map((c) =>
-          '<tr><td>' + escapeHtml(c.country) + '</td><td class="mono">' + c.compromised + '</td><td class="mono">' + c.suspicious + '</td><td class="mono">' + fmtNum(c.scans) + '</td></tr>'
-        ).join("") || '<tr><td colspan="4" class="empty-note">No findings.</td></tr>') + '</tbody></table></section>' +
+  ge.data = d;
+  if (!el.querySelector("#ge-map")) {
+    el.innerHTML =
+      '<div class="flow-head">' +
+        '<div class="seg" id="ge-days" role="group" aria-label="Time window">' + [7, 30, 90].map((n) => '<button type="button" data-days="' + n + '">' + n + ' days</button>').join("") + '</div>' +
+        '<div class="seg" id="ge-scope" role="group" aria-label="Whose phones"><button type="button" data-scope="tenant">Your fleet</button><button type="button" data-scope="global">All Shield users</button></div>' +
+        '<span class="flow-note" id="ge-scope-note"></span>' +
+        '<a class="link-btn" style="margin-left:auto" href="https://spyshield.basyrix.com/godseye" target="_blank" rel="noopener">Full-screen globe <i class="bxi bxi-external"></i></a>' +
       '</div>' +
-    '</div>';
+      '<div class="tiles" id="ge-tiles"></div>' +
+      '<div id="ge-map" class="ge-map" aria-label="Where spyware is found"></div>' +
+      '<div class="ov-grid" style="margin-top:16px">' +
+        '<section class="panel"><div class="panel-h">Latest detections<span class="sub" id="ge-det-sub"></span><span class="end" id="ge-filter"></span></div><ul class="tl" style="padding:0 16px" id="ge-recent"></ul></section>' +
+        '<div style="display:flex;flex-direction:column;gap:16px">' +
+          '<section class="panel"><div class="panel-h">Spyware families</div><div class="panel-b" id="ge-fams"></div></section>' +
+          '<section class="panel" id="ge-enroll"><div class="panel-h">Enroll a phone<span class="sub">scans go straight to this workspace</span></div><div class="panel-b" id="ge-enroll-b"></div></section>' +
+        '</div>' +
+      '</div>';
+    initGodseyeMap();
+    loadEnrollments();
+  }
+  renderGodseye();
 }
+
+// The outline file is simplified and skips small states; the browser knows every region name.
+function geCountry(iso) {
+  if (!iso || iso === "XX") return "Unknown country";
+  if (ge.names[iso]) return ge.names[iso];
+  try { return new Intl.DisplayNames(["en"], { type: "region" }).of(iso) || iso; } catch { return iso; }
+}
+
+function renderGodseye() {
+  const d = ge.data;
+  const t = d.totals || {};
+  document.querySelectorAll("#ge-days button").forEach((b) => b.classList.toggle("on", Number(b.dataset.days) === ge.days));
+  document.querySelectorAll("#ge-scope button").forEach((b) => b.classList.toggle("on", b.dataset.scope === ge.scope));
+  document.getElementById("ge-scope-note").textContent = ge.scope === "global" && d.scope !== "global" ? "The platform-wide view needs an admin account; showing your fleet." : d.scope === "global" ? "Country-level counts only. No device or person is identifiable." : "";
+  const tiles = [["Phones scanned", t.scans], ["Compromised", t.compromised], ["Suspicious", t.suspicious], ["Clean", t.clean], ["iPhone", t.ios], ["Android", t.android]];
+  document.getElementById("ge-tiles").innerHTML = tiles.map(([k, v], i) => '<div class="tile"><div class="tile-label">' + k + '</div><div class="tile-value' + (i === 1 && v ? " bad" : i === 2 && v ? " warn" : "") + '">' + fmtNum(v ?? 0) + '</div></div>').join("");
+  const recent = (d.recent || []).filter((r) => !ge.country || r.country === ge.country);
+  document.getElementById("ge-det-sub").textContent = "last " + (d.window_days || ge.days) + " days" + (ge.country ? " in " + geCountry(ge.country) : "");
+  document.getElementById("ge-filter").innerHTML = ge.country ? '<button type="button" class="link-btn" id="ge-clear">Show all countries</button>' : "";
+  document.getElementById("ge-recent").innerHTML = recent.slice(0, 12).map((r) =>
+    '<li><span class="t" title="' + escapeHtml(fmtTime(r.ts)) + '">' + ago(r.ts) + '</span><span><span class="what"><span class="sev ' + (r.verdict === "compromised" ? "sev-critical" : "sev-high") + '">' + escapeHtml(r.verdict || "suspicious") + '</span> ' + escapeHtml((r.families || [])[0] || "Unattributed indicator") + '</span><div class="why">' + escapeHtml(r.device || (r.platform === "ios" ? "iPhone" : "Android phone")) + ' · ' + escapeHtml(geCountry(r.country)) + '</div></span></li>'
+  ).join("") || '<li><span class="t">-</span><span class="why">' + (t.scans ? "No detections in this window." : "No phone in this fleet has sent a scan in the last " + ge.days + " days. Enroll a phone on the right; its scans appear here, and anything it finds opens a situation in the queue.") + '</span></li>';
+  const fams = (d.families || []).slice(0, 6);
+  const maxFam = Math.max(1, ...fams.map((f) => f.hits));
+  document.getElementById("ge-fams").innerHTML = fams.map((f) =>
+    '<div class="ledger-row"><span>' + escapeHtml(f.family) + '</span><div class="fn-track"><div class="fn-fill" style="width:' + Math.round((f.hits / maxFam) * 100) + '%"></div></div><span class="fn-num">' + fmtNum(f.hits) + '</span></div>'
+  ).join("") || '<div class="empty-note">None seen in this window.</div>';
+  paintGodseyeMap();
+}
+
+async function initGodseyeMap() {
+  const box = document.getElementById("ge-map");
+  try { ge.countries = await (await fetch("/spyshield-web/countries.geojson")).json(); } catch { ge.countries = { type: "FeatureCollection", features: [] }; }
+  ge.names = Object.fromEntries(ge.countries.features.map((f) => [f.properties.iso, f.properties.name]));
+
+  if (!canUseInteractiveMap()) { box.innerHTML = '<div class="empty-note">The map needs WebGL, which this browser has turned off. The lists below show the same data.</div>'; renderGodseye(); return; }
+  ge.map = new maplibregl.Map({ container: box, style: await basyrixMapStyle(), center: [15, 25], zoom: 1.2, maxZoom: 6, attributionControl: { compact: true } });
+  ge.map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
+  window.addEventListener("resize", () => ge.map && ge.map.resize());
+  ge.map.on("load", () => {
+    ge.map.addSource("ge-countries", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+    ge.map.addSource("ge-hot", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+    ge.map.addLayer({ id: "ge-fill", type: "fill", source: "ge-countries", paint: {
+      "fill-color": ["case", [">", ["get", "compromised"], 0], "#EF4444", [">", ["get", "suspicious"], 0], "#F59E0B", "#37C3EC"],
+      "fill-opacity": ["case", ["==", ["get", "iso"], ge.country || ""], 0.4, [">", ["+", ["get", "compromised"], ["get", "suspicious"]], 0], 0.18, [">", ["get", "scans"], 0], 0.06, 0],
+    } });
+    ge.map.addLayer({ id: "ge-dots", type: "circle", source: "ge-hot", paint: {
+      "circle-radius": ["interpolate", ["linear"], ["get", "hits"], 1, 5, 50, 14],
+      "circle-color": ["case", [">", ["get", "compromised"], 0], "#EF4444", "#F59E0B"],
+      "circle-stroke-color": "#0A0C10", "circle-stroke-width": 1.5,
+    } });
+    const pick = (e) => {
+      const f = e.features && e.features[0];
+      if (!f) return;
+      ge.country = ge.country === f.properties.iso ? null : f.properties.iso;
+      renderGodseye();
+    };
+    ge.map.on("click", "ge-fill", pick);
+    ge.map.on("click", "ge-dots", pick);
+    for (const id of ["ge-fill", "ge-dots"]) {
+      ge.map.on("mouseenter", id, () => { ge.map.getCanvas().style.cursor = "pointer"; });
+      ge.map.on("mouseleave", id, () => { ge.map.getCanvas().style.cursor = ""; });
+    }
+    paintGodseyeMap();
+  });
+}
+
+function paintGodseyeMap() {
+  if (!ge.map || !ge.map.getSource("ge-countries") || !ge.countries) return;
+  const rows = Object.fromEntries((ge.data.countries || []).map((r) => [r.country, r]));
+  ge.map.getSource("ge-countries").setData({ type: "FeatureCollection", features: ge.countries.features.map((f) => {
+    const r = rows[f.properties.iso] || {};
+    return { ...f, properties: { ...f.properties, scans: r.scans || 0, compromised: r.compromised || 0, suspicious: r.suspicious || 0 } };
+  }) });
+  ge.map.getSource("ge-hot").setData({ type: "FeatureCollection", features: ge.countries.features.filter((f) => { const r = rows[f.properties.iso]; return r && (r.compromised || r.suspicious); }).map((f) => {
+    const r = rows[f.properties.iso];
+    return { type: "Feature", geometry: { type: "Point", coordinates: [f.properties.lx, f.properties.ly] }, properties: { iso: f.properties.iso, compromised: r.compromised, hits: r.compromised + r.suspicious } };
+  }) });
+  ge.map.setPaintProperty("ge-fill", "fill-opacity", ["case", ["==", ["get", "iso"], ge.country || ""], 0.4, [">", ["+", ["get", "compromised"], ["get", "suspicious"]], 0], 0.18, [">", ["get", "scans"], 0], 0.06, 0]);
+}
+
+async function loadEnrollments(created) {
+  const el = document.getElementById("ge-enroll-b");
+  let list = [];
+  try { list = (await api("/spyshield/enrollments")).filter((e) => !e.revoked_at); }
+  catch (e) { el.innerHTML = '<div class="empty-note">Enrollment isn\'t reachable from this deployment yet (' + escapeHtml(e.message) + ').</div>'; return; }
+  el.innerHTML =
+    (created ? '<div class="ge-code"><b>Copy this code now. It is shown once.</b><div class="mono">' + escapeHtml(created.code) + '</div>Enter it in the Basyrix Shield app on the phone.</div>' : '') +
+    '<form id="ge-enroll-form" class="ge-form"><input type="text" id="ge-enroll-label" placeholder="Phone or person, e.g. CFO iPhone" maxlength="80" required aria-label="Phone or person"><button type="submit" class="btn btn-primary btn-sm">Create code</button></form>' +
+    (list.length ? '<table><thead><tr><th>Phone</th><th>Created</th><th></th></tr></thead><tbody>' + list.map((e) =>
+      '<tr><td>' + escapeHtml(e.label) + '</td><td style="color:var(--muted)">' + escapeHtml(new Date(e.created_at).toLocaleDateString()) + '</td><td style="text-align:right"><button type="button" class="btn btn-ghost btn-sm" data-revoke="' + escapeHtml(e.id) + '">Revoke</button></td></tr>'
+    ).join("") + '</tbody></table>' : '<div class="empty-note" style="padding:12px 0 0;text-align:left">No phones enrolled yet.</div>');
+}
+
+document.getElementById("ge-body").addEventListener("click", async (e) => {
+  const day = e.target.closest("#ge-days [data-days]");
+  if (day) { ge.days = Number(day.dataset.days); ge.country = null; loadGodseye(); return; }
+  const sc = e.target.closest("#ge-scope [data-scope]");
+  if (sc) { ge.scope = sc.dataset.scope; ge.country = null; loadGodseye(); return; }
+  if (e.target.closest("#ge-clear")) { ge.country = null; renderGodseye(); return; }
+  const rv = e.target.closest("[data-revoke]");
+  if (rv) {
+    if (!confirm("Revoke this code? The phone stops sending scans to this workspace.")) return;
+    rv.disabled = true;
+    try { await api("/spyshield/enrollments/" + encodeURIComponent(rv.dataset.revoke), { method: "DELETE" }); loadEnrollments(); }
+    catch (err) { banner("Couldn't revoke the code (" + err.message + ").", "error"); rv.disabled = false; }
+  }
+});
+document.getElementById("ge-body").addEventListener("submit", async (e) => {
+  if (e.target.id !== "ge-enroll-form") return;
+  e.preventDefault();
+  const label = document.getElementById("ge-enroll-label").value.trim();
+  if (!label) return;
+  const btn = e.target.querySelector("button");
+  btn.disabled = true; btn.innerHTML = '<span class="spin"></span> Creating';
+  try {
+    const out = await api("/spyshield/enrollments", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ label, forward_secops: true }) });
+    loadEnrollments(out);
+  } catch (err) {
+    banner("Couldn't create the code (" + err.message + ").", "error");
+    btn.disabled = false; btn.textContent = "Create code";
+  }
+});
 
 /* ---------- threats / vulnerabilities / incidents ---------- */
 async function loadEventTable(tab, path) {
