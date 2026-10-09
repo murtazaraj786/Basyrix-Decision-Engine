@@ -130,7 +130,7 @@ Request charges, disks, transfer, support, tax, discounts and free allowances ar
 Storage uses graduated tiers where present; GCP storage quantities convert decimal GB to GiB.
 
 Prices come from the AWS public EC2/S3 catalogs, Azure Retail Prices API, Oracle's public
-price-list API, and Google Cloud Billing Catalog API. Quotes show source URLs, effective
+price-list API, and Google Cloud Billing Catalog API. Quotes show source URLs, provider
 and retrieval dates, USD unit rates, explicit quantities, and totals. Catalogs are cached
 for up to 15 minutes. Missing, ambiguous, incomplete or failed prices return unavailable
 with a null total, never a fabricated zero estimate. Emulator activity does not incur
@@ -153,3 +153,8 @@ inspection, repairs, 100% rescans, reports, and termination for all four clouds 
 The temporary identity, MFA recovery codes, and training data were removed. Cloudflare
 challenged browser automation from the GitHub runner, so signed-in production screenshots
 were not verified there. Local Playwright covers desktop 1440px and mobile 390px.
+
+Pricing date provenance: each line includes `provider_date` and `date_kind`. AWS EC2
+uses catalog publication time and Oracle uses catalog update time. S3, Azure and GCP use
+the rate effective date supplied by their catalogs. Publication dates do not claim a
+price began taking effect on that date.

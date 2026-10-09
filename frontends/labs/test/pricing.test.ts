@@ -11,7 +11,7 @@ it('validates quantities and never treats an absent GCP key as a zero estimate',
 it('uses the exact AWS Linux shape, quantities and publication date, with bounded caching', async () => {
   const fetcher = stub({ manifest: { hawkFilePublicationDate: '2026-10-01T00:00:00Z' }, regions: { 'US East (N. Virginia)': { item: { 'Instance Type': 't3.micro', 'Operating System': 'Linux', 'Pre Installed S/W': 'NA', price: '0.0104' }, other: { 'Instance Type': 'm5.large', price: '1' } } } });
   const result = await estimateCost(input('aws', 'compute', { hours: 10, instances: 2 }), {}, fetcher);
-  expect(result.total_usd).toBeCloseTo(.208); expect(result.lines[0].effective_at).toContain('2026-10-01');
+  expect(result.total_usd).toBeCloseTo(.208); expect(result.lines[0].provider_date).toContain('2026-10-01'); expect(result.lines[0].date_kind).toBe('catalog published');
   await estimateCost(input('aws'), {}, fetcher); expect(fetcher).toHaveBeenCalledOnce();
 });
 it('calculates graduated S3 storage tiers rather than multiplying the first price', async () => {
@@ -32,7 +32,7 @@ it('calculates Azure storage tiers and rejects unsafe pagination', async () => {
 it('prices OCI flex CPU and RAM in their own units without Cloud@Customer confusion', async () => {
   const items = ['B93113', 'B93114', 'B96479'].map((id, index) => ({ partNumber: id, displayName: id, currencyCodeLocalizations: [{ currencyCode: 'USD', prices: [{ model: 'PAY_AS_YOU_GO', value: [.025, .0015, 99][index] }] }] }));
   const result = await estimateCost(input('oci', 'compute', { hours: 10 }), {}, stub({ lastUpdated: '2026-10-01', items }));
-  expect(result.total_usd).toBeCloseTo(.37); expect(result.lines.map((p) => p.unit)).toEqual(['OCPU-hour', 'GB-hour']);
+  expect(result.total_usd).toBeCloseTo(.37); expect(result.lines[0].date_kind).toBe('catalog updated'); expect(result.lines.map((p) => p.unit)).toEqual(['OCPU-hour', 'GB-hour']);
 });
 it('reads authenticated Google pages, converts USD nanos and GB to GiB, and never exposes the key', async () => {
   const sku = { description: 'Standard Storage US Central', category: { usageType: 'OnDemand' }, serviceRegions: ['us-central1'], pricingInfo: [{ effectiveTime: '2026-01-01T00:00:00Z', pricingExpression: { usageUnit: 'GiBy.mo', tieredRates: [{ startUsageAmount: 0, unitPrice: { currencyCode: 'USD', units: '0', nanos: 20000000 } }] } }] };
@@ -49,4 +49,14 @@ describe.skipIf(!process.env.LIVE_PRICING)('public pricing contracts', () => {
     const result = await estimateCost(input(provider, service), {});
     expect(result, JSON.stringify(result)).toMatchObject({ status: 'available', currency: 'USD' }); expect(result.total_usd).toBeGreaterThan(0); expect(result.lines.every((line) => line.source.startsWith('https://'))).toBe(true);
   }, 45000);
+});
+
+it('refuses provider redirects without forwarding a Google API key to another host', async () => {
+  const fetcher = vi.fn(async (_url, options) => {
+    expect(options.redirect).toBe('manual');
+    return new Response('', { status: 302, headers: { location: 'https://untrusted.invalid/' } });
+  });
+  const result = await estimateCost(input('gcp'), { GCP_PRICING_API_KEY: 'private-key' }, fetcher as any);
+  expect(result).toMatchObject({ status: 'unavailable', total_usd: null });
+  expect(fetcher).toHaveBeenCalledOnce(); expect(JSON.stringify(result)).not.toContain('private-key');
 });

@@ -61,22 +61,25 @@ try {
   console.log('PASS signup, scoped approval, mandatory MFA enrollment, and session authentication');
   const catalog = await api('/api/labs');
   console.log('PASS authenticated live curriculum API');
-  browser = await chromium.launch();
-  const context = await browser.newContext({ storageState: await client.storageState(), viewport: { width: 1440, height: 1000 } });
-  let page = await context.newPage(); const errors = [];
-  page.on('pageerror', e => errors.push(e.message));
-  page.on('response', res => console.log(`HTTP ${res.status()} ${new URL(res.url()).pathname}`));
-  page.on('requestfailed', req => console.log(`FAILED ${new URL(req.url()).pathname}: ${req.failure()?.errorText}`));
-  await page.goto(base, { waitUntil: 'domcontentloaded', timeout: 60000 });
-  if ((await page.title()) === 'Just a moment...') {
-    console.log('LIMITATION Cloudflare challenges browser automation from this runner; browser captures skipped');
-    await context.close(); page = null;
-  } else {
-    assert.equal(await page.title(), 'Basyrix | Labs');
-    await page.locator('#labCards .card').first().waitFor();
-    assert.equal(await page.locator('#labCards .card').count(), 4);
-    await page.screenshot({ path: 'live-labs-results/catalog-desktop.png', fullPage: true });
-  }
+  let page = null; const errors = [];
+  if (process.env.LIVE_LABS_BROWSER === '1') {
+    browser = await chromium.launch();
+    const context = await browser.newContext({ storageState: await client.storageState(), viewport: { width: 1440, height: 1000 } });
+    page = await context.newPage();
+    page.on('pageerror', e => errors.push(e.message));
+    page.on('response', res => console.log(`HTTP ${res.status()} ${new URL(res.url()).pathname}`));
+    page.on('requestfailed', req => console.log(`FAILED ${new URL(req.url()).pathname}: ${req.failure()?.errorText}`));
+    await page.goto(base, { waitUntil: 'domcontentloaded', timeout: 60000 });
+    if ((await page.title()) === 'Just a moment...') {
+      console.log('LIMITATION Cloudflare challenges browser automation from this runner; browser captures skipped');
+      await context.close(); page = null;
+    } else {
+      assert.equal(await page.title(), 'Basyrix | Labs');
+      await page.locator('#labCards .card').first().waitFor();
+      assert.equal(await page.locator('#labCards .card').count(), 4);
+      await page.screenshot({ path: 'live-labs-results/catalog-desktop.png', fullPage: true });
+    }
+  } else console.log('LIMITATION browser captures not requested; production verification covers authenticated APIs and Containers');
   for (const lab of engineering ? catalog.playgrounds : catalog.exercises) {
     const session = await api('/api/labs', { exercise_id: lab.id }); sessions.push(session.id);
     console.log(`START ${lab.provider} private Container`);

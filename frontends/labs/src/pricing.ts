@@ -23,7 +23,7 @@ export async function estimateCost(input: EstimateInput, env: PricingEnv, fetche
     const cacheKey = url + (key ? ':authenticated' : '');
     const cached = key ? undefined : cache.get(cacheKey);
     if (cached && cached.expires > Date.now()) { retrieved.push(cached.retrieved); return cached.body; }
-    const response = await fetcher(url, { headers: key ? { 'X-Goog-Api-Key': key } : {}, signal: AbortSignal.timeout(15000), redirect: 'error' });
+    const response = await fetcher(url, { headers: key ? { 'X-Goog-Api-Key': key } : {}, signal: AbortSignal.timeout(15000), redirect: 'manual' });
     if (!response.ok) throw new Error(`Pricing provider returned HTTP ${response.status}`);
     const reader = response.body?.getReader(); if (!reader) throw new Error('Empty pricing catalog');
     let size = 0, text = ''; const decoder = new TextDecoder();
@@ -42,10 +42,10 @@ export async function estimateCost(input: EstimateInput, env: PricingEnv, fetche
     }
     retrieved.push(time); return body;
   }
-  function rate(label: string, unit: string, quantity: number, usd: unknown, source: string, effective_at: string | null) {
+  function rate(label: string, unit: string, quantity: number, usd: unknown, source: string, provider_date: string | null, date_kind = 'rate effective') {
     const value = typeof usd === 'number' ? usd : typeof usd === 'string' && usd.trim() ? Number(usd) : NaN;
     if (!Number.isFinite(value) || value < 0) throw new Error('Provider did not supply a valid USD rate');
-    return { label, unit, quantity, usd: value, source, effective_at };
+    return { label, unit, quantity, usd: value, source, provider_date, date_kind };
   }
   const baseline = { ...input, currency: 'USD', billing: 'Public list prices before discounts, free allowances, taxes, support, CPU burst credits, request charges, disks, and data transfer. Emulator usage does not incur these cloud charges.', cache_minutes: 15 };
   if (input.provider === 'gcp' && !env.GCP_PRICING_API_KEY) return { ...baseline, status: 'unavailable', total_usd: null, lines: [], setup_required: 'Enable the Cloud Billing API in a Google Cloud project. Configure GCP_PRICING_API_KEY as a secret on the labs Worker. Restrict the key to the Cloud Billing API.', detail: 'Google pricing requires a configured API key.' };
@@ -58,7 +58,7 @@ export async function estimateCost(input: EstimateInput, env: PricingEnv, fetche
       const data = await catalog(url);
       const matches = Object.values(data.regions?.[region] ?? {}).filter((p: any) => p['Instance Type'] === 't3.micro' && p['Operating System'] === 'Linux' && p['Pre Installed S/W'] === 'NA') as any[];
       if (matches.length !== 1) throw new Error('No unique EC2 Linux on-demand rate found');
-      rates = [rate('EC2 t3.micro', 'instance-hour', hours * count, matches[0].price, url, data.manifest?.hawkFilePublicationDate ?? null)];
+      rates = [rate('EC2 t3.micro', 'instance-hour', hours * count, matches[0].price, url, data.manifest?.hawkFilePublicationDate ?? null, 'catalog published')];
     } else if (input.provider === 'aws') {
       const url = `https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonS3/current/${input.region}/index.json`;
       const data = await catalog(url);
@@ -104,7 +104,7 @@ export async function estimateCost(input: EstimateInput, env: PricingEnv, fetche
         const product = (data.items ?? []).find((p: any) => p.partNumber === id);
         const prices = product?.currencyCodeLocalizations?.find((p: any) => p.currencyCode === 'USD')?.prices?.filter((p: any) => p.model === 'PAY_AS_YOU_GO' && Number(p.value) > 0);
         if (!product || prices?.length !== 1) throw new Error('No unique Oracle pay-as-you-go rate found');
-        return rate(product.displayName, id === 'B93113' ? 'OCPU-hour' : id === 'B93114' ? 'GB-hour' : 'GB-month', id === 'B93113' ? hours * count : id === 'B93114' ? 8 * hours * count : gb, prices[0].value, url, data.lastUpdated ?? null);
+        return rate(product.displayName, id === 'B93113' ? 'OCPU-hour' : id === 'B93114' ? 'GB-hour' : 'GB-month', id === 'B93113' ? hours * count : id === 'B93114' ? 8 * hours * count : gb, prices[0].value, url, data.lastUpdated ?? null, 'catalog updated');
       });
     } else {
       const service = input.service === 'compute' ? '6F81-5844-456A' : '95FF-2EF5-5EA1', source = `https://cloudbilling.googleapis.com/v1/services/${service}/skus`;
