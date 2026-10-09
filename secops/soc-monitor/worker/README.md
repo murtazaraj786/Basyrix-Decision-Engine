@@ -40,18 +40,19 @@ well (`{"status": "queued"}`, no real logic) and stay that way here.
 
 ## Real threat intel feeds
 
-`src/feeds.ts` fetches abuse.ch's **URLhaus** (recent malicious URLs, CSV) and **ThreatFox**
-(recent IOCs, JSON) -- both free, well-known, no API key required. This replaces the original
-design's Cyble/MISP-only narrative: neither was ever actually wired up (Cyble specifically needs a
-paid subscription nobody here has). Each feed is capped to its 100 most recent indicators per sync
-(`MAX_INDICATORS_PER_FEED` in `feeds.ts`) since the raw feeds run into the thousands of rows --
-far more than is sane to upsert in one Worker invocation's D1 write budget. `POST
-/ingest/feeds/sync` triggers a sync on demand; the `[triggers]` cron in `wrangler.toml` runs it
-automatically every 6 hours. Every sync attempt (success or failure, per feed) is recorded in the
-`feed_sync_state` table, so `GET /integrations/misp/status` reports real `last_sync_completed_at` /
-`last_error` / `next_scheduled_run_at` values instead of a static stub. `POST /indicators/custom`
-(no API key -- same posture as the rest of this app, which has no auth on reads) lets an analyst
-add one-off indicators from the dashboard's "Add Custom Indicator" form.
+`src/feeds.ts` refreshes ThreatFox, Feodo Tracker, MalwareBazaar, OpenPhish, URLhaus,
+IPsum, Emerging Threats, Tor exits, and Spamhaus DROP every six hours. Rich feeds are capped
+at 10,000 indicators each; plain IP and CIDR lists use compact list storage.
+`POST /ingest/feeds/sync` triggers a sync on demand with authenticated ingest access.
+
+Workers Paid D1 uses usage-based writes. `FEED_DAILY_WRITE_BUDGET` is an application spending
+guardrail, defaulting to 1,000,000 writes per UTC day, including index writes. Budget exhaustion
+defers remaining rich indicators until the next UTC day; compact lists continue refreshing.
+`GET /integrations/feeds/status` reports this as `sync_note`, separately from actual upstream
+`last_error` failures. `last_sync_upserts` is the legacy field for indicators processed, including
+unchanged entries, excluding deferred entries. These indicators provide enrichment; they do not
+create customer alert events. Authenticated analysts can add tenant-scoped indicators with
+`POST /indicators/custom`.
 
 ## Data model
 

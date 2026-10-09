@@ -606,3 +606,14 @@ test.describe("monitor.html — SecOps Monitor dashboard", () => {
     await expect(bx).toContainText("Block 45.61.136.7");
   });
 });
+
+test("feed budget pauses are distinct from upstream errors", async ({ page }) => {
+  await page.goto("/monitor.html");
+  await page.evaluate(() => {
+    (window as any).renderFeedStatus({ scheduler_enabled: true, interval_seconds: 21600, last_sync_completed_at: new Date().toISOString(), last_sync_upserts: 100, last_error: null, sync_note: "Daily sync budget reached. Remaining indicators resume after midnight UTC." });
+  });
+  await expect(page.locator("#feed-status")).toContainText("Indicators processed");
+  await expect(page.locator("#feed-status")).toContainText("midnight UTC");
+  await expect(page.locator("#feed-status .feed-err")).toHaveCount(0);
+  await expect(page.locator("#live-text")).toHaveText("Feed sync paused by daily budget");
+});

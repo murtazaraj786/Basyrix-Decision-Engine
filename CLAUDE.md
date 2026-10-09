@@ -18,6 +18,7 @@ These rules apply to **every Basyrix surface**. Nothing ships that breaks them, 
 | Basyrix Shield scanner, privacy, delete-account | `app/spyshield*.html` | spyshield.basyrix.com |
 | God's Eye (Shield for Business) | `app/spyshield-godseye.html` | spyshield.basyrix.com/godseye |
 | SecOps monitor | `app/monitor.html` (+ `secops/soc-monitor/frontend` React build) | secops.basyrix.com |
+| Cloud and security engineering labs | `app/labs.html` + `frontends/labs/` | labs.basyrix.com |
 | Decision Engine | `app/fabric.html` | deceng.basyrix.com |
 | Hyper-Automation | `app/automation.html` | auto.basyrix.com |
 | Council and Council chat | `app/council.html` | council.basyrix.com |

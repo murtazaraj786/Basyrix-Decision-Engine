@@ -27,9 +27,9 @@ function allPublic(s: any): boolean { return s.Principal === "*" || s.Principal?
 const check = (id: string, title: string, severity: Severity, service: string, cis: string, remediation: string, run: AwsCheck["run"]): AwsCheck => ({ id, title, severity, service, cis, remediation, run });
 
 /** Runs checks independently. A regional outage or missing permission cannot hide other results. */
-export async function runAwsChecks(ctx: AwsCheckContext): Promise<Array<CheckResult & { check: AwsCheck }>> {
+export async function runAwsChecks(ctx: AwsCheckContext, checkIds?: string[]): Promise<Array<CheckResult & { check: AwsCheck }>> {
   const out: Array<CheckResult & { check: AwsCheck }> = [];
-  for (const check of AWS_CHECKS) {
+  for (const check of AWS_CHECKS.filter((check) => !checkIds || checkIds.includes(check.id))) {
     try { for (const r of await check.run(ctx)) out.push({ ...r, check }); }
     catch (e) { out.push({ ...error(ctx.accountId, e), check }); }
   }

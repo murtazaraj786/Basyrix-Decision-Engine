@@ -95,6 +95,9 @@ describe("bulk feed writes and intel recall (real SQL)", () => {
     // SQLite reports one change per row; D1 also counts index entries, hence the 3x headroom check.
     const r = await bulkUpsertIndicators(db, many, { budget: { remaining: 350 } });
     expect(r.stopped).toBe(true);
+    expect(r.rows).toBe(100);
+    const deferred = await bulkUpsertIndicators(db, many, { budget: { remaining: 0 } });
+    expect(deferred).toMatchObject({ rows: 0, written: 0, stopped: true });
     expect((db.raw.prepare("SELECT COUNT(*) AS n FROM indicators").get() as { n: number }).n).toBe(100);
     await addFeedWrites(db, 7, "2026-10-09");
     await addFeedWrites(db, 5, "2026-10-09");
