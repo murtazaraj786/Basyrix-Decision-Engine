@@ -1860,3 +1860,26 @@ PMTiles on R2 for both.
   without following their destination. The test learner and data were removed after the failed
   price check. Browser captures are optional on the verification workflow, so API/Container
   tests do not depend on installing a browser that Cloudflare currently challenges.
+
+### 2026-10-09: Official cloud consoles inside Labs
+
+- User requested the full Floci interfaces embedded when launching sandboxes and labs.
+  Verified the separate official floci-ui supports AWS, GCP, Azure and OCI. It is a real
+  SDK-backed console, rather than a Floci endpoint health page or the production cloud console.
+- Bundled pinned Floci UI with each pinned emulator in the existing private Containers.
+  A musl loader runs its Bun executable alongside the native emulator, without nested Docker.
+- Added an authenticated, per-learner console gateway at sandbox.basyrix.com, explicit lab
+  scoping on browser requests/navigation, provider restrictions, isolated frame CSP, shared
+  write leases and durable payload-preserving journals. Console changes invalidate old scores.
+- All sessions offer an embedded console and a separate-tab link. Native upstream styling
+  remains within the Basyrix wrapper, as requested. Runtime services needing Docker remain
+  unavailable; APIs absent from the console remain accessible in the native workbench/inspector.
+- Found upstream UI coverage limits: Azure networking lists VNets, not NSGs; OCI storage lists
+  tenancy buckets, not child-compartment buckets. Do not claim every emulator API has a GUI.
+- Added production wrapper integration and native desktop/mobile browser contracts, ownership
+  and binary write/restart route tests, and production console verification with the existing
+  authorized disposable learner workflow. GCP pricing still needs GCP_PRICING_API_KEY.
+- Local validation passed: 24 Labs unit/route tests, four fresh wrapper integration contracts,
+  eight actual embedded-console browser contracts across four clouds at 1440px/390px,
+  76 app regression tests, 202 SecOps tests, TypeScript, design/icons, and Container dry-run.
+  Narrow console navigation uses the upstream sidebar expand/collapse controls.

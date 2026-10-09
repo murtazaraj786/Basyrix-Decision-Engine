@@ -356,5 +356,12 @@ jobs:
           done
       - run: FLOCI_LABS=1 npx vitest run test/engine.integration.test.ts
         working-directory: frontends/labs
+      - run: npm ci
+        working-directory: app
+      - run: npx playwright install --with-deps chromium
+        working-directory: app
+      - name: Test official consoles with production wrapper images
+        run: bash test/run-console.sh
+        working-directory: frontends/labs
       - run: npm run dry-run
         working-directory: frontends/labs

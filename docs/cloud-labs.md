@@ -158,3 +158,39 @@ Pricing date provenance: each line includes `provider_date` and `date_kind`. AWS
 uses catalog publication time and Oracle uses catalog update time. S3, Azure and GCP use
 the rate effective date supplied by their catalogs. Publication dates do not claim a
 price began taking effect on that date.
+
+## Embedded official Floci console
+
+Every active lab and engineering playground offers **Open cloud console**, an embedded
+browser plus a separate-tab option. The official `floci/floci-ui` image runs on port 4500
+beside each emulator. Images are pinned by digest in `frontends/labs/container/`; the
+launcher runs both processes and stops the Container if either exits. This requires no
+nested Docker socket. Browser access uses `sandbox.basyrix.com`, routed to the Labs Worker.
+Create its proxied DNS record with the additive Add app hostname workflow (`worker=labs`).
+
+The gateway requires shared Basyrix authentication and session ownership on every request,
+including assets. The `lab` query parameter identifies the private session; it is not an
+access token. API calls and navigation retain that parameter, so separate learner tabs
+cannot change each other's active emulator. Portal cookies and authorization headers are
+never forwarded into the Container. The console uses a separate origin and can be framed
+only by `labs.basyrix.com`; the Basyrix frame is sandboxed. Provider API routes are limited
+to that session's cloud. Guests, other learners, other tenants and ended sessions are denied.
+
+Console writes use the same operation lease and durable journal as the workbench. Request
+bodies are preserved as base64, including binary uploads, with a 64 KB request limit and
+100 successful writes per session. Successful changes clear the saved score; learners scan
+again to assess the current state. Writes replay in order when an idle Container restarts.
+Closing the lab view removes its iframe; an ended session rejects further console access.
+
+This is the upstream Floci interface requested by the owner, with its own visual styling
+inside the Basyrix design-system wrapper. It exposes Floci UI's available service views,
+not a replica of the production AWS/Azure/GCP/OCI consoles and not every emulator API.
+For example, Azure's networking view lists VNets rather than NSGs, and OCI's storage list
+covers tenancy buckets rather than all child compartments. The guided inspector and native
+API workbench cover those resources. Docker-backed runtime services remain unavailable,
+even where their configuration APIs appear in the official UI.
+
+`bash frontends/labs/test/run-console.sh` builds the production wrappers, tests SDK-backed
+resource creation/listing/deletion for all four clouds, and runs native console browser
+contracts at 1440px and 390px. The production verification workflow also checks authenticated
+console HTML, provider isolation, resource mutations, journals and denial after termination.

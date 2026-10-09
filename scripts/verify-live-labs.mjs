@@ -59,6 +59,10 @@ try {
   assert.deepEqual(signedIn.user.roles, ['customer']);
   assert.equal((await api('/auth/me')).kind, 'session');
   console.log('PASS signup, scoped approval, mandatory MFA enrollment, and session authentication');
+  const portal = await client.get(base);
+  assert.equal(portal.status(), 200); assert.match(await portal.text(), /id="cloudConsole"/);
+  assert.match(portal.headers()['content-security-policy'] ?? '', /frame-src https:\/\/sandbox\.basyrix\.com/);
+  console.log('PASS signed-in portal HTML and embedded-console frame policy');
   const catalog = await api('/api/labs');
   console.log('PASS authenticated live curriculum API');
   let page = null; const errors = [];
@@ -87,6 +91,23 @@ try {
       const result = await api(`/api/labs/${session.id}/deploy`, catalog.playground_recipes[lab.provider]);
       assert.equal(result.passed, true, `${lab.provider} native deployment checks`);
       const journal = await api(`/api/labs/${session.id}/playground`); assert.ok(journal.operations.length > 0);
+      const consoleBase = `https://sandbox.basyrix.com`;
+      const scoped = path => `${consoleBase}${path}${path.includes('?') ? '&' : '?'}lab=${session.id}`;
+      const html = await client.get(scoped('/'));
+      assert.equal(html.status(), 200); assert.match(await html.text(), /url.searchParams.set\('lab',lab\)/);
+      assert.ok(html.headers()['content-security-policy'].includes('frame-ancestors https://labs.basyrix.com'));
+      const clouds = await (await client.get(scoped('/api/clouds'))).json();
+      assert.deepEqual(clouds.map(cloud => cloud.id), [lab.provider]);
+      const storagePath = `/api/clouds/${lab.provider}/services/storage/resources`;
+      const values = lab.provider === 'azure' ? {containerName: 'console-verification'} : {bucketName: 'console-verification'};
+      const created = await client.post(scoped(storagePath), {data: values, headers: {origin: consoleBase}});
+      assert.equal(created.status(), 201, `${lab.provider} console creation: ${await created.text()}`);
+      const resource = await created.json();
+      assert.match(await (await client.get(scoped(storagePath))).text(), /console-verification/);
+      const deleted = await client.delete(scoped(storagePath+'/'+encodeURIComponent(resource.id)), {headers: {origin: consoleBase}});
+      assert.ok(deleted.ok(), `${lab.provider} console deletion`);
+      assert.ok((await api(`/api/labs/${session.id}/playground`)).operations.some(operation => operation.console));
+      console.log(`PASS ${lab.provider} official console HTML, provider isolation, live resource creation/deletion, durable journal`);
       const options = await api('/api/labs/pricing');
       const region = options.options.find((option) => option.provider === lab.provider).regions[0];
       for (const service of ['compute', 'storage']) {
@@ -96,6 +117,7 @@ try {
       }
       await api(`/api/labs/${session.id}/end`, {});
       assert.equal((await api(`/api/labs/${session.id}`)).status, 'ended');
+      assert.equal((await client.get(scoped('/api/clouds'))).status(), 410);
       assert.ok((await api(`/api/labs/${session.id}/playground`)).operations.length > 0);
       console.log(`PASS ${lab.provider} engineering Container, native deployment checks, journal, live compute/storage pricing, termination`);
       continue;
