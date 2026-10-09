@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<title>God's Eye · Basyrix Shield</title>
+<title>Basyrix | God's Eye</title>
 <meta name="theme-color" content="#05070A">
 <link rel="icon" href="favicon.ico" sizes="48x48">
 <link rel="icon" type="image/svg+xml" href="favicon.svg">
@@ -140,13 +140,23 @@ setInterval(() => ($("clock").textContent = new Date().toISOString().slice(11, 1
 // If the map library can't load (blocked CDN, no WebGL), the panels still work and say so.
 const map = window.maplibregl ? new maplibregl.Map({
   container: "map",
-  style: "https://tiles.openfreemap.org/styles/dark",
+  // Plain background first; the self-hosted Protomaps basemap (scripts/build-basemap.mjs) swaps in
+  // below, and style.load re-adds the data layers.
+  style: { version: 8, sources: {}, layers: [{ id: "bg", type: "background", paint: { "background-color": "#05070A" } }] },
   center: [20, 25],
   zoom: 1.6,
   attributionControl: { compact: true },
 }) : null;
 if (!map) $("map").innerHTML = '<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font:700 11px ui-monospace,monospace;letter-spacing:.16em;color:#7F93A8">GLOBE UNAVAILABLE ON THIS DEVICE</div>';
 state.map = map;
+if (map) {
+  fetch("/basemap/style.json").then((r) => r.json()).then((st) => {
+    const abs = (u) => (u.startsWith("/") ? location.origin + u : u);
+    st.glyphs = abs(st.glyphs);
+    for (const src of Object.values(st.sources)) if (src.tiles) src.tiles = src.tiles.map(abs);
+    map.setStyle(st);
+  }).catch(() => {});
+}
 if (map) {
 map.on("style.load", () => {
   try { map.setProjection({ type: "globe" }); } catch {}

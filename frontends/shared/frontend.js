@@ -1142,6 +1142,9 @@ async function requirePageAccess(request, env, config) {
 export function createFrontendWorker(config) {
   const aliases = new Set(["/", config.page, ...(config.aliases || [])]);
   const redirects = config.redirects || {};
+  // Extra pretty paths that serve a different page than config.page, query string intact
+  // (e.g. spyshield.basyrix.com/godseye?demo). Each page enforces its own access via its API.
+  const pages = config.pages || {};
   const apiRoutes = config.apiRoutes || [];
 
   return {
@@ -1169,6 +1172,8 @@ export function createFrontendWorker(config) {
         }
         return service.fetch(request);
       }
+
+      if (pages[pathname]) return servePage(request, env, pages[pathname]);
 
       if (aliases.has(pathname)) {
         const denied = await requirePageAccess(request, env, config);

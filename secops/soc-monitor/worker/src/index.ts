@@ -64,6 +64,7 @@ import { analyzeSituation, councilBrief, gateContext, intelFindings, overview as
 import { buildSampleAlerts, SAMPLE_SOURCE } from "./samples";
 import { agentRoster, buildTimeline, dueItems, findScenario, LAB_CUSTOMER, LAB_SCENARIOS, LAB_SOURCE, LAB_SPEEDS, MAX_ACTIVE_RUNS, reportRun, type LabRun } from "./lab";
 import { detectCloudTrail, recordsFrom } from "./cloudtrail";
+import { alertFlows, type FlowEnd } from "./flows";
 import type { Env } from "./env";
 import { authenticate, requireSurfaceAccess, tenantFilter } from "../../../../services/shared/auth";
 import type { AuthContext } from "../../../../services/shared/auth";
@@ -622,6 +623,88 @@ app.get("/situations", async (c) => {
   const auth = c.get("auth");
   await tickLab(c.env, tenantFilter(auth) ?? auth.tenant_id, new Date());
   return c.json(await listSituations(c.env.SOC_MONITOR_DB, tenantFilter(c.get("auth")), { status }));
+});
+
+/** Most external endpoints one /situations/flows call geolocates; repeats come from the cache. */
+const MAX_FLOW_LOOKUPS = 40;
+
+// Situations as source -> destination flows for the threat map. Direction comes from each alert's
+// linked records (see flows.ts); external IPs and domains are geolocated server-side and cached;
+// internal assets sit at "your network", placed approximately from the viewer's connection.
+// Registered before /situations/:id, whose pattern would otherwise swallow "flows".
+app.get("/situations/flows", async (c) => {
+  const db = c.env.SOC_MONITOR_DB;
+  const tenantId = tenantFilter(c.get("auth"));
+  const status = c.req.query("status") === "all" ? undefined : "open";
+  await tickLab(c.env, tenantId ?? c.get("auth").tenant_id, new Date());
+  const situations = await listSituations(db, tenantId, { status, limit: 60 });
+  const alertIds = [...new Set(situations.flatMap((s) => s.alert_ids))].slice(0, 600);
+  const events = new Map<string, DashboardEvent>();
+  for (let i = 0; i < alertIds.length; i += 90) {
+    for (const e of await listDashboardEventsByIds(db, alertIds.slice(i, i + 90), tenantId)) events.set(e.event_id, e);
+  }
+
+  type Agg = { src: FlowEnd; dst: FlowEnd; basis: "recorded" | "inferred"; alerts: number; last_seen: string };
+  const bySituation = situations.map((s) => {
+    const flows = new Map<string, Agg>();
+    for (const id of s.alert_ids) {
+      const e = events.get(id);
+      if (!e) continue;
+      for (const f of alertFlows(e)) {
+        const k = `${f.src.kind}|${f.src.value}>${f.dst.kind}|${f.dst.value}`;
+        const cur = flows.get(k);
+        if (cur) {
+          cur.alerts += 1;
+          if (e.timestamp > cur.last_seen) cur.last_seen = e.timestamp;
+          if (f.basis === "recorded") cur.basis = "recorded";
+        } else flows.set(k, { src: f.src, dst: f.dst, basis: f.basis, alerts: 1, last_seen: e.timestamp });
+      }
+    }
+    return { s, flows: [...flows.values()] };
+  });
+
+  // Locate the external ends, most-alerted first, up to the cap.
+  const weight = new Map<string, { end: FlowEnd; n: number }>();
+  for (const { flows } of bySituation) for (const f of flows) for (const end of [f.src, f.dst]) {
+    if (end.internal || !end.locatable) continue;
+    const k = `${end.kind}|${end.value}`;
+    weight.set(k, { end, n: (weight.get(k)?.n ?? 0) + f.alerts });
+  }
+  const targets = [...weight.values()].sort((a, b) => b.n - a.n).slice(0, MAX_FLOW_LOOKUPS);
+  const located = new Map<string, Awaited<ReturnType<typeof locateIndicator>>>();
+  for (let i = 0; i < targets.length; i += 8) {
+    await Promise.all(targets.slice(i, i + 8).map(async ({ end }) => {
+      located.set(`${end.kind}|${end.value}`, await locateIndicator(db, { value: end.value, indicator_type: end.kind }, { geoipUrl: c.env.GEOIP_API_URL }).catch(() => null));
+    }));
+  }
+
+  const cf = (c.req.raw as Request & { cf?: { latitude?: string; longitude?: string; city?: string; country?: string } }).cf;
+  const lat = Number(cf?.latitude), lng = Number(cf?.longitude);
+  const home = Number.isFinite(lat) && Number.isFinite(lng) && cf?.latitude
+    ? { lat, lng, label: [cf.city, cf.country].filter(Boolean).join(", ") || "Your network", basis: "approximate, from your connection" }
+    : null;
+
+  const place = (end: FlowEnd) => {
+    if (end.internal) return home ? { lat: home.lat, lng: home.lng, label: "Your network" } : null;
+    const g = located.get(`${end.kind}|${end.value}`);
+    return g ? { lat: g.lat, lng: g.lng, label: [g.city, g.country].filter(Boolean).join(", ") || g.ip, ip: g.ip } : null;
+  };
+  let unplaced = 0;
+  let internalOnly = 0;
+  const flows = bySituation.flatMap(({ s, flows }) =>
+    flows.flatMap((f) => {
+      if (f.src.internal && f.dst.internal) { internalOnly += 1; return []; }
+      const src = place(f.src), dst = place(f.dst);
+      if (!src || !dst) { unplaced += 1; return []; }
+      return [{
+        situation_id: s.id, title: s.title, severity: s.severity, status: s.status,
+        direction: f.src.internal ? "outbound" : f.dst.internal ? "inbound" : "external",
+        src: { ...f.src, ...src }, dst: { ...f.dst, ...dst },
+        basis: f.basis, alerts: f.alerts, last_seen: f.last_seen,
+      }];
+    })
+  );
+  return c.json({ home, situations: situations.length, flows, unplaced, internal_only: internalOnly, lookups_capped: weight.size > targets.length });
 });
 
 app.get("/situations/:id", async (c) => {

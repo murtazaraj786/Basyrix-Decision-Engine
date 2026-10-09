@@ -57,6 +57,7 @@ test.describe("monitor.html — SecOps Monitor dashboard", () => {
       await stubBackend(page);
       await page.goto("/monitor.html");
       await page.click('.mode-tab[data-tab="map"]');
+      await page.click('#map-mode [data-mode="indicators"]');
       // loadMapTab fetches /indicators asynchronously and the search only re-renders on input, so
       // filling before the cache lands would search an empty list and never retry.
       await expect(page.locator("#map-stats")).toContainText("3");
@@ -85,6 +86,7 @@ test.describe("monitor.html — SecOps Monitor dashboard", () => {
       await stubBackend(page);
       await page.goto("/monitor.html");
       await page.click('.mode-tab[data-tab="map"]');
+      await page.click('#map-mode [data-mode="indicators"]');
       // loadMapTab fetches /indicators asynchronously and the search only re-renders on input, so
       // filling before the cache lands would search an empty list and never retry.
       await expect(page.locator("#map-stats")).toContainText("3");
@@ -108,6 +110,7 @@ test.describe("monitor.html — SecOps Monitor dashboard", () => {
 
       await page.goto("/monitor.html");
       await page.click('.mode-tab[data-tab="map"]');
+      await page.click('#map-mode [data-mode="indicators"]');
       await expect(page.locator("#map-stats")).toContainText("3");
       await page.fill("#map-search", "alpha.example");
       await page.locator('#map-results .geo-result[data-id="i-1"]').click();
@@ -136,6 +139,7 @@ test.describe("monitor.html — SecOps Monitor dashboard", () => {
 
       await page.goto("/monitor.html");
       await page.click('.mode-tab[data-tab="map"]');
+      await page.click('#map-mode [data-mode="indicators"]');
       await expect(page.locator("#map-stats")).toContainText("3");
       await page.fill("#map-search", "alpha.example");
       await page.locator('#map-results .geo-result[data-id="i-1"]').click();
@@ -434,6 +438,28 @@ test.describe("monitor.html — SecOps Monitor dashboard", () => {
       await expect(page.locator('.sit-detail[data-for="sit-1"]')).toBeVisible();
     });
   });
+  // The threat map opens on situations as source -> destination flows.
+  test("lists situation flows and opens the situation", async ({ page }) => {
+    const SIT = { id: "sit-f", tenant_id: "t", correlation_id: "sit-f", customer_id: "c", title: "Beaconing to known C2 infrastructure", category: "threat", severity: "critical", confidence: 0.9, status: "open", entities: [], source_systems: ["defender"], alert_ids: ["e1"], duplicate_alert_ids: [], indicator_ids: [], workflow_result_ids: [], council_review_ids: [], decision_audit_ids: [], case_id: null, grouping_reasons: [], first_seen: new Date().toISOString(), last_seen: new Date().toISOString(), created_at: new Date().toISOString(), updated_at: new Date().toISOString() };
+    await page.route(/\/indicators(\?.*)?$/, (route) => route.fulfill({ json: [] }));
+    await page.route(/\/situations\/flows/, (route) => route.fulfill({ json: {
+      home: { lat: 51.5, lng: -0.12, label: "London, GB", basis: "approximate" }, situations: 2, unplaced: 1, internal_only: 0, lookups_capped: false,
+      flows: [{ situation_id: "sit-f", title: SIT.title, severity: "critical", status: "open", direction: "outbound", basis: "inferred", alerts: 4, last_seen: SIT.last_seen,
+        src: { kind: "host", value: "fin-ws-114", internal: true, lat: 51.5, lng: -0.12, label: "Your network" },
+        dst: { kind: "ip", value: "45.61.136.7", internal: false, lat: 40.7, lng: -74, label: "New York, United States" } }],
+    } }));
+    await page.route(/\/situations(\?.*)?$/, (route) => route.fulfill({ json: [SIT] }));
+    await page.route(/\/situations\/sit-f$/, (route) => route.fulfill({ json: { ...SIT, evidence: { alerts: [], indicators: [], workflow_results: [], council_reviews: [] } } }));
+    await page.goto("/monitor.html");
+    await page.locator('.mode-tab[data-tab="map"]').click();
+    await expect(page.locator("#flow-note")).toContainText("London, GB");
+    const row = page.locator('#flow-list .flow-row[data-open="sit-f"]');
+    await expect(row).toContainText("fin-ws-114 → 45.61.136.7 (New York, United States)");
+    await expect(page.locator("#flow-list")).toContainText("1 not mappable");
+    await row.click();
+    await expect(page.locator("#page-title")).toHaveText("Situations");
+  });
+
   // God's Eye inside SecOps reads the Shield for Business fleet aggregate through this app's proxy.
   test.describe("God's Eye", () => {
     test("renders the fleet aggregate", async ({ page }) => {
@@ -447,10 +473,29 @@ test.describe("monitor.html — SecOps Monitor dashboard", () => {
       await page.goto("/monitor.html");
       await page.locator('.mode-tab[data-tab="godseye"]').click();
       const body = page.locator("#ge-body");
-      await expect(body).toContainText("Devices scanned");
+      await expect(body).toContainText("Phones scanned");
       await expect(body).toContainText("Predator");
       await expect(body).toContainText("compromised");
       await expect(page.locator("#page-title")).toHaveText("God's Eye");
+    });
+
+    test("enrolls a phone without leaving SecOps", async ({ page }) => {
+      const posted: unknown[] = [];
+      await page.route(/\/spyshield\/godseye/, (route) => route.fulfill({ json: { scope: "tenant", window_days: 30, totals: { scans: 0 }, countries: [], families: [], recent: [] } }));
+      await page.route(/\/spyshield\/enrollments$/, async (route) => {
+        if (route.request().method() === "POST") { posted.push(route.request().postDataJSON()); return route.fulfill({ status: 201, json: { id: "e1", label: "CFO iPhone", code: "ss_enr_test", created_at: new Date().toISOString() } }); }
+        return route.fulfill({ json: posted.length ? [{ id: "e1", label: "CFO iPhone", created_at: new Date().toISOString(), revoked_at: null }] : [] });
+      });
+      await page.goto("/monitor.html");
+      await page.locator('.mode-tab[data-tab="godseye"]').click();
+      const body = page.locator("#ge-body");
+      await expect(body).toContainText("No phone in this fleet has sent a scan");
+      await expect(body).toContainText("No phones enrolled yet");
+      await page.fill("#ge-enroll-label", "CFO iPhone");
+      await page.locator("#ge-enroll-form button").click();
+      await expect(body.locator(".ge-code")).toContainText("ss_enr_test");
+      expect(posted).toEqual([{ label: "CFO iPhone", forward_secops: true }]);
+      await expect(body.locator('[data-revoke="e1"]')).toBeVisible();
     });
 
     test("explains the business plan when the workspace doesn't have it", async ({ page }) => {
