@@ -292,6 +292,8 @@ class FakeStatement {
     const sql = this.sql.trim();
 
     // The by-id lookups come before the generic table scans below, whose prefixes they share.
+    // No lab runs in the fake: the lab is tested on real SQLite (test/lab.test.ts).
+    if (/^SELECT \* FROM lab_runs/i.test(sql)) return { results: [] };
     if (/^SELECT \* FROM dashboard_events WHERE event_id IN \(/i.test(sql)) {
       const n = inListSize(sql, "event_id");
       const ids = this.binds.slice(0, n);

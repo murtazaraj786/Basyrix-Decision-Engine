@@ -13,6 +13,12 @@ import {
   linkToSituation,
   listCouncilReviews,
   listDashboardEventsByIds,
+  createLabRun,
+  listLabRuns,
+  claimLabItems,
+  stopLabRun,
+  deleteLab,
+  labSituationIndex,
   listIndicatorsByIds,
   listLatestCouncilReviews,
   listSituations,
@@ -56,6 +62,8 @@ import {
 } from "./situation-bridge";
 import { analyzeSituation, councilBrief, gateContext, intelFindings, overview as bashirOverview, proposeAction, VERDICTS, type BashirReport, type Verdict } from "./bashir";
 import { buildSampleAlerts, SAMPLE_SOURCE } from "./samples";
+import { agentRoster, buildTimeline, dueItems, findScenario, LAB_CUSTOMER, LAB_SCENARIOS, LAB_SOURCE, LAB_SPEEDS, MAX_ACTIVE_RUNS, reportRun, type LabRun } from "./lab";
+import { detectCloudTrail, recordsFrom } from "./cloudtrail";
 import type { Env } from "./env";
 import { authenticate, requireSurfaceAccess, tenantFilter } from "../../../../services/shared/auth";
 import type { AuthContext } from "../../../../services/shared/auth";
@@ -610,6 +618,9 @@ app.get("/situations", async (c) => {
   if (status && !(SITUATION_STATUSES as readonly string[]).includes(status)) {
     return c.json({ detail: `status must be one of ${SITUATION_STATUSES.join(", ")}` }, 400);
   }
+  // A running lab scenario keeps feeding the queue while the analyst works it.
+  const auth = c.get("auth");
+  await tickLab(c.env, tenantFilter(auth) ?? auth.tenant_id, new Date());
   return c.json(await listSituations(c.env.SOC_MONITOR_DB, tenantFilter(c.get("auth")), { status }));
 });
 
@@ -943,6 +954,159 @@ app.delete("/samples", async (c) => {
   const auth = c.get("auth");
   const tenantId = tenantFilter(auth) ?? auth.tenant_id;
   return c.json({ removed: await deleteSamples(c.env.SOC_MONITOR_DB, tenantId, SAMPLE_SOURCE) });
+});
+
+/* ---------- SecOps lab (lab.ts) ---------- */
+
+/** Ingests every lab timeline item that has come due. Runs on GET /lab and GET /situations, so a
+ * scenario plays while someone is looking and costs nothing while nobody is. */
+async function tickLab(env: Env, tenantId: string, now: Date): Promise<void> {
+  const db = env.SOC_MONITOR_DB;
+  const runs = await listLabRuns(db, tenantId, { status: "running" });
+  for (const run of runs) {
+    const timeline = buildTimeline(run);
+    const due = dueItems(run, now, timeline);
+    if (!due.length) continue;
+    const to = run.emitted + due.length;
+    const won = await claimLabItems(db, run.id, tenantId, run.emitted, to, to >= timeline.length ? "completed" : "running", now);
+    if (!won) continue;
+    for (const item of due) {
+      for (const event of item.events) {
+        await upsertDashboardEvent(db, event, tenantId);
+        await correlateDashboardEvent(db, event, tenantId, { windowHours: situationWindowHours(env), now: new Date(event.timestamp) });
+      }
+    }
+  }
+}
+
+function labTenant(c: Context<{ Bindings: Env; Variables: { auth: AuthContext } }>): string {
+  const auth = c.get("auth");
+  return tenantFilter(auth) ?? auth.tenant_id;
+}
+
+function scenarioOutline(intelFallback = { c2Ip: null, c2Domain: null, phishUrl: null }) {
+  return LAB_SCENARIOS.map((s) => ({
+    id: s.id,
+    name: s.name,
+    brief: s.brief,
+    objectives: s.objectives,
+    stages: s.stages(intelFallback, new Date(0)).map((st) => ({ at: st.at, agent: st.agent, step: st.step, technique: st.technique })),
+  }));
+}
+
+// Everything the Lab view shows: scenarios, the simulated agents, and each run with its stages and
+// scorecard. Advances running scenarios first.
+app.get("/lab", async (c) => {
+  const db = c.env.SOC_MONITOR_DB;
+  const tenantId = labTenant(c);
+  const now = new Date();
+  await tickLab(c.env, tenantId, now);
+  const [runs, index] = await Promise.all([listLabRuns(db, tenantId), labSituationIndex(db, tenantId, LAB_SOURCE)]);
+  return c.json({
+    scenarios: scenarioOutline(),
+    speeds: LAB_SPEEDS,
+    max_active_runs: MAX_ACTIVE_RUNS,
+    agents: agentRoster(runs, now),
+    runs: runs.map((run) => {
+      const timeline = buildTimeline(run);
+      const next = timeline[run.emitted];
+      const { stages, score } = reportRun(run, now, index.byAlert, index.verdicts);
+      return {
+        ...run,
+        scenario_name: findScenario(run.scenario)?.name ?? run.scenario,
+        next_at: run.status === "running" && next ? next.at.toISOString() : null,
+        ends_at: timeline.length ? timeline[timeline.length - 1].at.toISOString() : run.started_at,
+        stages,
+        score,
+      };
+    }),
+  });
+});
+
+app.post("/lab/runs", async (c) => {
+  const db = c.env.SOC_MONITOR_DB;
+  const tenantId = labTenant(c);
+  let body: { scenario?: unknown; speed?: unknown; noise?: unknown } = {};
+  try {
+    body = await c.req.json();
+  } catch {
+    // handled below
+  }
+  const scenario = findScenario(String(body.scenario ?? ""));
+  if (!scenario) return c.json({ detail: `scenario must be one of ${LAB_SCENARIOS.map((s) => s.id).join(", ")}` }, 400);
+  const speed = (LAB_SPEEDS as readonly number[]).includes(Number(body.speed)) ? Number(body.speed) : 1;
+  const running = await listLabRuns(db, tenantId, { status: "running" });
+  if (running.some((r) => r.scenario === scenario.id)) return c.json({ detail: "This scenario is already running. Stop it or wait for it to finish." }, 409);
+  if (running.length >= MAX_ACTIVE_RUNS) return c.json({ detail: `At most ${MAX_ACTIVE_RUNS} scenarios can run at once.` }, 409);
+  const now = new Date();
+  const run: LabRun = {
+    id: crypto.randomUUID().slice(0, 8),
+    tenant_id: tenantId,
+    scenario: scenario.id,
+    speed,
+    noise: body.noise !== false,
+    started_at: now.toISOString(),
+    emitted: 0,
+    total: 0,
+    status: "running",
+    intel: await pickSampleIntel(db),
+  };
+  run.total = buildTimeline(run).length;
+  await createLabRun(db, run);
+  await tickLab(c.env, tenantId, now);
+  return c.json({ id: run.id, scenario: run.scenario, speed: run.speed, total: run.total }, 201);
+});
+
+app.post("/lab/runs/:id/stop", async (c) => {
+  const stopped = await stopLabRun(c.env.SOC_MONITOR_DB, c.req.param("id"), labTenant(c), new Date());
+  return stopped ? c.json({ stopped: true }) : c.json({ detail: "No running scenario with that id." }, 404);
+});
+
+// Removes every lab run and everything they put in the queue. Real alerts are never touched: lab
+// alerts carry their own customer id, so they never group with real ones.
+app.delete("/lab", async (c) => c.json(await deleteLab(c.env.SOC_MONITOR_DB, labTenant(c), LAB_SOURCE)));
+
+// CloudTrail in, situations out: accepts a CloudTrail log file ({"Records": [...]}), an array of
+// records or one record, runs the detections in cloudtrail.ts and ingests what they raise. Tenant
+// API key or session, like the rest of the app. `?lab=1` marks the alerts as lab alerts (the Floci
+// kit in secops/lab/floci uses it) so "Clear lab" removes them.
+app.post("/ingest/cloudtrail", async (c) => {
+  const db = c.env.SOC_MONITOR_DB;
+  const tenantId = labTenant(c);
+  let body: unknown;
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json({ detail: "Body must be JSON: a CloudTrail log file, an array of records or one record." }, 400);
+  }
+  const records = recordsFrom(body);
+  if (!records.length) return c.json({ detail: "No CloudTrail records found. Send {\"Records\": [...]}." }, 400);
+  if (records.length > 5000) return c.json({ detail: "At most 5000 records per request." }, 413);
+  const lab = c.req.query("lab") === "1";
+  const customer = lab ? LAB_CUSTOMER : (c.req.query("customer") || "aws").slice(0, 64);
+  const detections = detectCloudTrail(records);
+  const out: Array<{ id: string; title: string; technique: string; situation_id: string }> = [];
+  for (const d of detections) {
+    const key = d.event_ids[0] ?? `${d.rule}-${d.at}`;
+    const event: DashboardEvent = {
+      event_id: lab ? `lab-${tenantId}-ct-${key}` : `ct-${tenantId}-${key}`,
+      tenant_id: tenantId,
+      timestamp: d.at,
+      customer_id: customer,
+      category: "cloud",
+      title: d.title,
+      severity: d.severity,
+      confidence: d.confidence,
+      source_systems: lab ? ["aws", LAB_SOURCE] : ["cloudtrail"],
+      status: "active",
+      summary: lab ? `Lab: ${d.summary}` : d.summary,
+      linked_records: { ...d.records, technique: `${d.technique.id} ${d.technique.name}`, rule: d.rule, cloudtrail_event_ids: d.event_ids.slice(0, 5) },
+    };
+    await upsertDashboardEvent(db, event, tenantId);
+    const corr = await correlateDashboardEvent(db, event, tenantId, { windowHours: situationWindowHours(c.env), now: new Date(d.at) });
+    out.push({ id: event.event_id, title: d.title, technique: d.technique.id, situation_id: corr.situation.id });
+  }
+  return c.json({ records: records.length, detections: out.length, alerts: out });
 });
 
 // The operational-relief numbers, straight from what is stored. See getReliefMetrics().

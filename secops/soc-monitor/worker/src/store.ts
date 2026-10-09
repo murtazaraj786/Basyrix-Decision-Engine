@@ -9,6 +9,7 @@
  */
 import { entityQuery, INTEL_KINDS, ipInCidr, matchesEntity } from "./intel";
 import type { SituationVerdict } from "./bashir";
+import type { LabRun } from "./lab";
 import {
   canTransition,
   DEFAULT_CORRELATION_WINDOW_HOURS,
@@ -137,6 +138,13 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS situation_verdicts (
     tenant_id TEXT NOT NULL, situation_id TEXT NOT NULL, verdict TEXT NOT NULL, note TEXT,
     decided_by TEXT, decided_at TEXT NOT NULL, PRIMARY KEY (tenant_id, situation_id))`,
+  // SecOps lab runs (see lab.ts). A run's timeline is recomputed from these columns, so the only
+  // thing that changes as it plays is `emitted`.
+  `CREATE TABLE IF NOT EXISTS lab_runs (
+    id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, scenario TEXT NOT NULL, speed REAL NOT NULL,
+    noise INTEGER NOT NULL, started_at TEXT NOT NULL, emitted INTEGER NOT NULL, total INTEGER NOT NULL,
+    status TEXT NOT NULL, intel TEXT NOT NULL, updated_at TEXT NOT NULL)`,
+  `CREATE INDEX IF NOT EXISTS idx_lab_runs_tenant ON lab_runs(tenant_id, status)`,
 ];
 
 let schemaReady = false;
@@ -1236,7 +1244,7 @@ export async function pickSampleIntel(db: D1Database): Promise<{ c2Ip: string | 
 
 /** Remove a tenant's sample situations, their alerts and verdicts. Only rows the samples marked
  * as theirs: event ids starting "sample-" and situations listing the sample source. */
-export async function deleteSamples(db: D1Database, tenantId: string, sampleSource: string): Promise<number> {
+export async function deleteSamples(db: D1Database, tenantId: string, sampleSource: string, eventPrefix = `sample-${tenantId}-`): Promise<number> {
   await ensureSchema(db);
   const { results } = await db
     .prepare("SELECT id FROM situations WHERE tenant_id = ? AND source_systems LIKE ?")
@@ -1249,6 +1257,100 @@ export async function deleteSamples(db: D1Database, tenantId: string, sampleSour
     await db.prepare(`DELETE FROM situation_verdicts WHERE tenant_id = ? AND situation_id IN (${marks})`).bind(tenantId, ...chunk).run();
     await db.prepare(`DELETE FROM situations WHERE tenant_id = ? AND id IN (${marks})`).bind(tenantId, ...chunk).run();
   }
-  await db.prepare("DELETE FROM dashboard_events WHERE tenant_id = ? AND event_id LIKE ?").bind(tenantId, `sample-${tenantId}-%`).run();
+  await db.prepare("DELETE FROM dashboard_events WHERE tenant_id = ? AND event_id LIKE ?").bind(tenantId, `${eventPrefix}%`).run();
   return ids.length;
+}
+
+/* ---------- SecOps lab runs (lab.ts) ---------- */
+
+interface LabRunRow {
+  id: string;
+  tenant_id: string;
+  scenario: string;
+  speed: number;
+  noise: number;
+  started_at: string;
+  emitted: number;
+  total: number;
+  status: LabRun["status"];
+  intel: string;
+}
+
+function toLabRun(r: LabRunRow): LabRun {
+  let intel: LabRun["intel"] = { c2Ip: null, c2Domain: null, phishUrl: null };
+  try {
+    intel = { ...intel, ...JSON.parse(r.intel) };
+  } catch {
+    // keep the fallbacks
+  }
+  return { id: r.id, tenant_id: r.tenant_id, scenario: r.scenario, speed: Number(r.speed), noise: !!r.noise, started_at: r.started_at, emitted: Number(r.emitted), total: Number(r.total), status: r.status, intel };
+}
+
+export async function createLabRun(db: D1Database, run: LabRun): Promise<LabRun> {
+  await ensureSchema(db);
+  await db
+    .prepare("INSERT INTO lab_runs (id, tenant_id, scenario, speed, noise, started_at, emitted, total, status, intel, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+    .bind(run.id, run.tenant_id, run.scenario, run.speed, run.noise ? 1 : 0, run.started_at, run.emitted, run.total, run.status, JSON.stringify(run.intel), run.started_at)
+    .run();
+  return run;
+}
+
+export async function listLabRuns(db: D1Database, tenantId: string, opts: { status?: LabRun["status"] } = {}): Promise<LabRun[]> {
+  await ensureSchema(db);
+  const { results } = opts.status
+    ? await db.prepare("SELECT * FROM lab_runs WHERE tenant_id = ? AND status = ? ORDER BY started_at DESC").bind(tenantId, opts.status).all<LabRunRow>()
+    : await db.prepare("SELECT * FROM lab_runs WHERE tenant_id = ? ORDER BY started_at DESC LIMIT 20").bind(tenantId).all<LabRunRow>();
+  return (results ?? []).map(toLabRun);
+}
+
+/**
+ * Moves a run's `emitted` from `from` to `to`, only if nobody else has. Two tabs polling the lab
+ * at once both see the same due items; the one whose update lands owns them and ingests them, the
+ * other ingests nothing. Returns whether this caller won.
+ */
+export async function claimLabItems(db: D1Database, runId: string, tenantId: string, from: number, to: number, status: LabRun["status"], now: Date): Promise<boolean> {
+  await ensureSchema(db);
+  const res = await db
+    .prepare("UPDATE lab_runs SET emitted = ?, status = ?, updated_at = ? WHERE id = ? AND tenant_id = ? AND emitted = ? AND status = 'running'")
+    .bind(to, status, now.toISOString(), runId, tenantId, from)
+    .run();
+  return Number(res.meta?.changes ?? 0) > 0;
+}
+
+export async function stopLabRun(db: D1Database, runId: string, tenantId: string, now: Date): Promise<boolean> {
+  await ensureSchema(db);
+  const res = await db.prepare("UPDATE lab_runs SET status = 'stopped', updated_at = ? WHERE id = ? AND tenant_id = ? AND status = 'running'").bind(now.toISOString(), runId, tenantId).run();
+  return Number(res.meta?.changes ?? 0) > 0;
+}
+
+/** Removes every lab run, lab situation, verdict and alert in the tenant. */
+export async function deleteLab(db: D1Database, tenantId: string, labSource: string): Promise<{ runs: number; situations: number }> {
+  await ensureSchema(db);
+  const situations = await deleteSamples(db, tenantId, labSource, `lab-${tenantId}-`);
+  const res = await db.prepare("DELETE FROM lab_runs WHERE tenant_id = ?").bind(tenantId).run();
+  return { runs: Number(res.meta?.changes ?? 0), situations };
+}
+
+/** Which situation each lab alert landed in, and the verdicts on those situations. */
+export async function labSituationIndex(db: D1Database, tenantId: string, labSource: string): Promise<{ byAlert: Map<string, string>; verdicts: Map<string, { verdict: string; decided_at: string }> }> {
+  await ensureSchema(db);
+  const { results } = await db
+    .prepare("SELECT id, alert_ids FROM situations WHERE tenant_id = ? AND source_systems LIKE ?")
+    .bind(tenantId, `%"${labSource}"%`)
+    .all<{ id: string; alert_ids: string }>();
+  const byAlert = new Map<string, string>();
+  for (const r of results ?? []) {
+    try {
+      for (const a of JSON.parse(r.alert_ids) as string[]) byAlert.set(a, r.id);
+    } catch {
+      // a malformed row maps nothing
+    }
+  }
+  const all = await listVerdicts(db, tenantId);
+  const verdicts = new Map<string, { verdict: string; decided_at: string }>();
+  for (const id of new Set(byAlert.values())) {
+    const v = all.get(id);
+    if (v) verdicts.set(id, { verdict: v.verdict, decided_at: v.decided_at });
+  }
+  return { byAlert, verdicts };
 }

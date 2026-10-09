@@ -485,6 +485,60 @@ test.describe("monitor.html — SecOps Monitor dashboard", () => {
     });
   });
 
+  // The lab: scenarios, simulated agents and a scorecard per run.
+  test.describe("lab", () => {
+    const now = Date.now();
+    const iso = (ms: number) => new Date(now + ms).toISOString();
+    const LAB = {
+      speeds: [1, 5, 20], max_active_runs: 3,
+      scenarios: [
+        { id: "cloud-key-leak", name: "Leaked CI key to S3 data theft", brief: "A leaked key.", objectives: ["Link the alerts by IP"], stages: [{ at: 0, agent: "aws", step: "Validate the key", technique: { id: "T1078.004", name: "Valid Accounts" } }, { at: 250, agent: "aws", step: "Stop CloudTrail", technique: { id: "T1562.008", name: "Disable Cloud Logs" } }] },
+        { id: "mfa-fatigue-bec", name: "MFA fatigue to invoice fraud", brief: "Prompt bombing.", objectives: ["Spot the fatigue"], stages: [{ at: 0, agent: "idp", step: "Flood prompts", technique: { id: "T1621", name: "MFA Request Generation" } }] },
+      ],
+      agents: [
+        { id: "aws", kind: "cloud", name: "AWS account 000000000000", platform: "CloudTrail, us-east-1", watches: "IAM", alerts: 1, last_alert_at: iso(-60_000), active: true },
+        { id: "idp", kind: "identity", name: "Identity provider", platform: "SSO and MFA sign-in logs", watches: "Sign-ins", alerts: 0, last_alert_at: null, active: false },
+      ],
+      runs: [{
+        id: "r1", tenant_id: "t", scenario: "cloud-key-leak", scenario_name: "Leaked CI key to S3 data theft", speed: 5, noise: true, started_at: iso(-120_000), emitted: 2, total: 4, status: "completed", intel: {}, next_at: null, ends_at: iso(-10_000),
+        stages: [
+          { index: 0, at: iso(-120_000), agent: "aws", step: "Validate the key", technique: { id: "T1078.004", name: "Valid Accounts" }, state: "missed", gap: "the detection rules did not match this activity", alert_ids: [], situation_ids: [] },
+          { index: 1, at: iso(-70_000), agent: "aws", step: "Stop CloudTrail", technique: { id: "T1562.008", name: "Disable Cloud Logs" }, state: "detected", gap: null, alert_ids: ["lab-t-r1-1"], situation_ids: ["sit-lab"] },
+        ],
+        score: { stages_total: 2, stages_happened: 2, detected: 1, missed: 1, situations: 1, noise_alerts: 2, verdicts: [{ situation_id: "sit-lab", verdict: "true_positive", correct: true, decided_at: iso(-5000) }], time_to_verdict_seconds: 65 },
+      }],
+    };
+
+    test("shows the scorecard, the coverage gap and starts a scenario at the chosen speed", async ({ page }) => {
+      const posted: unknown[] = [];
+      await page.route(/\/lab$/, (route) => route.fulfill({ json: LAB }));
+      await page.route(/\/lab\/runs$/, async (route) => { posted.push(route.request().postDataJSON()); await route.fulfill({ status: 201, json: { id: "r2" } }); });
+      await page.goto("/monitor.html");
+      await page.locator('.mode-tab[data-tab="lab"]').click();
+      const body = page.locator("#lab-body");
+      await expect(body).toContainText("Simulated agents");
+      await expect(body).toContainText("AWS account 000000000000");
+      await expect(body.locator(".stage.missed")).toContainText("Why: the detection rules did not match this activity");
+      await expect(body.locator(".stage.detected button[data-open='sit-lab']")).toBeVisible();
+      await expect(body.locator(".tile").filter({ hasText: "Your verdict" })).toContainText("Correct");
+      await expect(body.locator(".tile").filter({ hasText: "Time to verdict" })).toContainText("1:05");
+      await body.locator('#lab-speed [data-speed="20"]').click();
+      await body.locator('.lab-start[data-scenario="mfa-fatigue-bec"]').click();
+      await expect.poll(() => posted).toEqual([{ scenario: "mfa-fatigue-bec", speed: 20, noise: true }]);
+      await expect(page.locator("#banner")).toContainText("Scenario started");
+    });
+
+    test("fits a phone screen", async ({ page }) => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.route(/\/lab$/, (route) => route.fulfill({ json: LAB }));
+      await page.goto("/monitor.html");
+      await page.locator('.mode-tab[data-tab="lab"]').click();
+      await expect(page.locator("#lab-body .stage").first()).toBeVisible();
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      expect(overflow).toBeLessThanOrEqual(0);
+    });
+  });
+
   test("the case panel lists threat-feed matches", async ({ page }) => {
     const SIT = { id: "sit-9", tenant_id: "t", correlation_id: "sit-9", customer_id: "c", title: "Beaconing to known C2 infrastructure", category: "threat", severity: "high", confidence: 0.88, status: "open", entities: [{ kind: "ip", value: "45.61.136.7" }], source_systems: ["defender", "basyrix-sample"], alert_ids: ["e1"], duplicate_alert_ids: [], indicator_ids: [], workflow_result_ids: [], council_review_ids: [], decision_audit_ids: [], case_id: null, grouping_reasons: [], first_seen: new Date().toISOString(), last_seen: new Date().toISOString(), created_at: new Date().toISOString(), updated_at: new Date().toISOString() };
     await page.route(/\/metrics\/relief$/, (route) => route.fulfill({ json: { raw_alerts: 1, situations: 1, situations_open: 1 } }));
