@@ -1816,3 +1816,6 @@ PMTiles on R2 for both.
   customer telemetry remains zero until a source supplies events. Changes await PR approval/deployment.
 - Phase 3 local validation: 202 worker tests, six lab route tests, four live emulator exercises,
   and 73 browser tests passed; Worker type checks, Container dry run, and both design checks passed.
+- First phase 3 CI run exposed intermittent empty bodies in Floci Azure when forwarding streamed
+  requests. Lab writes now carry their known byte length through forwarding; all four fresh local
+  emulator exercises passed after the fix, along with type checks, route tests, and Container dry run.

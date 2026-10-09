@@ -27,7 +27,9 @@ const endpoint = (provider: Provider) => `http://floci.internal:${PORTS[provider
 async function call(fetcher: LabFetch, provider: Provider, method: string, tail: string, body?: object | string, allowedStatuses: number[] = []): Promise<any> {
   const payload = body === undefined ? undefined : typeof body === "string" ? body : JSON.stringify(body);
   const contentType = provider === "aws" && tail === "/" ? "application/x-www-form-urlencoded" : provider === "aws" && tail.includes("versioning") ? "application/xml" : "application/json";
-  const response = await fetcher(new Request(endpoint(provider) + tail, { method, headers: payload === undefined ? {} : { "content-type": contentType }, body: payload }));
+  // Floci Azure reads the input stream immediately. Preserve the known payload length
+  // across Request forwarding so transports do not switch these small bodies to chunked encoding.
+  const response = await fetcher(new Request(endpoint(provider) + tail, { method, headers: payload === undefined ? {} : { "content-type": contentType, "content-length": String(new TextEncoder().encode(payload).byteLength) }, body: payload }));
   const raw = await response.text();
   if (allowedStatuses.includes(response.status)) return null;
   if (!response.ok) throw new Error(`${provider} ${method} ${tail}: ${response.status} ${raw.slice(0, 180)}`);
@@ -144,6 +146,8 @@ export async function inspectLab(provider: Provider, target: string, fetcher: La
     const body = await awsApi(fetcher).query("ec2", "us-east-1", "DescribeSecurityGroups");
     return { status: 200, body: JSON.stringify(body, null, 2) };
   }
+  // Floci Azure reads the input stream immediately. Preserve the known payload length
+  // across Request forwarding so transports do not switch these small bodies to chunked encoding.
   const response = await fetcher(new Request(endpoint(provider) + target));
   const raw = await response.text();
   let formatted = raw;
