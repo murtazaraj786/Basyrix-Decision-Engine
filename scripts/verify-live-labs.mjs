@@ -81,10 +81,8 @@ try {
     let assessed = await api(`/api/labs/${session.id}/scan`, {});
     assert.equal(assessed.results.score, 0);
     assert.ok(assessed.results.objectives.every(o => o.status === 'fail'));
-    for (const objective of lab.objectives) {
-      assert.equal((await api(`/api/labs/${session.id}/inspect`, { path: objective.inspect })).status, 200);
-      await api(`/api/labs/${session.id}/fix`, { objective_id: objective.id });
-    }
+    for (const objective of lab.objectives) assert.equal((await api(`/api/labs/${session.id}/inspect`, { path: objective.inspect })).status, 200);
+    for (const objective of lab.objectives) await api(`/api/labs/${session.id}/fix`, { objective_id: objective.id });
     assessed = await api(`/api/labs/${session.id}/scan`, {});
     assert.equal(assessed.results.score, 100); assert.equal(assessed.results.complete, true);
     const report = await api(`/api/labs/${session.id}/report`);
