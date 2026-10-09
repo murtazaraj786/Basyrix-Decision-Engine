@@ -24,22 +24,22 @@ database_id = "0f79e7d8-421c-4ee3-b6f0-8ac08930b22b"
 
 [[containers]]
 class_name = "AwsLab"
-image = "docker.io/floci/floci:latest"
+image = "docker.io/floci/floci@sha256:e97cd0c1dc2aa14e7697fb5ef5018404c4d6345169dbd276315f0bed2c7b0520"
 max_instances = 25
 
 [[containers]]
 class_name = "GcpLab"
-image = "docker.io/floci/floci-gcp:latest"
+image = "docker.io/floci/floci-gcp@sha256:405c128b685afbc461276820f2286defcc3a6fa478755067d3e3f740c5503c07"
 max_instances = 25
 
 [[containers]]
 class_name = "AzureLab"
-image = "docker.io/floci/floci-az:latest"
+image = "docker.io/floci/floci-az@sha256:a35e74dfca9a5e811090d8ae98876044fc8990a8874ee525231f524ca56679db"
 max_instances = 25
 
 [[containers]]
 class_name = "OciLab"
-image = "docker.io/floci/floci-oci:latest"
+image = "docker.io/floci/floci-oci@sha256:98ba24585a582ed0b1f482aa4ac11fcd65f39effec51c3ada8a3182b30bcad3b"
 max_instances = 25
 
 [[durable_objects.bindings]]

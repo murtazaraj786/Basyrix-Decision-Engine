@@ -61,8 +61,9 @@ are rejected. A busy session returns 409; the daily start limit returns 429.
 
 ## Emulator boundaries
 
-The four images are `docker.io/floci/floci:latest`, `docker.io/floci/floci-gcp:latest`,
-`docker.io/floci/floci-az:latest`, and `docker.io/floci/floci-oci:latest`. The Worker uses ports
+The four images are Floci AWS, GCP, Azure, and OCI from `docker.io/floci/`. Production
+references are pinned by digest in `wrangler.toml`: Cloudflare rejects `latest` tags. Update
+those digests after verifying fresh emulator contracts. CI continues testing `latest`. The Worker uses ports
 4566, 4588, 4577, and 4599 respectively. Every session has its own Container name.
 
 Exercises use in-process management APIs. Docker-backed RDS, ECS, VM instances, AKS, GKE, and data
