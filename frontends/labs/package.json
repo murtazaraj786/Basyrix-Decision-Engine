@@ -9,7 +9,8 @@
     "dry-run": "wrangler deploy --dry-run"
   },
   "dependencies": {
-    "@cloudflare/containers": "^0.3.7"
+    "@cloudflare/containers": "^0.3.7",
+    "aws4fetch": "^1.0.20"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20250101.0",

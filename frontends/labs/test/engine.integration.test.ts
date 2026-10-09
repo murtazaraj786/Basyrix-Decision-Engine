@@ -1,5 +1,6 @@
 /** Live emulator contract. Set FLOCI_LABS=1 with four fresh Floci instances. */
 import { describe, expect, it } from "vitest";
+import { PLAYGROUND_RECIPES, runCloudRequest, seedPlayground, validatePlan } from "../src/playground";
 import { EXERCISES } from "../src/catalog";
 import { assessLab, inspectLab, labExists, repairLab, seedLab } from "../src/engine";
 
@@ -31,5 +32,11 @@ describe.skipIf(!process.env.FLOCI_LABS)("live Floci training labs", () => {
     for (const objective of lab.objectives) await repairLab(lab.provider, objective.id, fetcher);
     expect((await assessLab(lab, fetcher)).complete).toBe(true);
     for (const objective of lab.objectives) expect((await inspectLab(lab.provider, objective.inspect, fetcher)).status).toBe(200);
+    await seedPlayground(lab.provider, fetcher);
+    const plan = validatePlan(lab.provider, PLAYGROUND_RECIPES[lab.provider]);
+    for (const request of plan.requests) {
+      const result = await runCloudRequest(lab.provider, request, fetcher);
+      expect(result, JSON.stringify({ request, result })).toMatchObject({ passed: true });
+    }
   }, 120_000);
 });

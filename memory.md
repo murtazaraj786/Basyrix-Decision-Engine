@@ -1827,3 +1827,28 @@ PMTiles on R2 for both.
 - First production labs deployment uploaded its Worker but Cloudflare rejected Container images
   using `latest`. Pin all four tested Docker Hub image digests in production configuration; keep
   CI testing latest. The new hostname requires a proxied DNS record as well as a Worker route.
+
+## Live labs verification and engineering scope (2026-10-09)
+
+- All four production Cloudflare Containers passed the owner-authorized temporary learner
+  test: signup/scoped approval/MFA, startup, native resource inspection, all guided repairs,
+  100% rescans, retained assessments and termination. Test accounts and their data were removed.
+  GitHub browser automation was challenged by Cloudflare; authenticated API verification
+  passed, but signed-in production browser captures remain unverified from that runner.
+- User clarified that Labs must teach cloud engineering as well as cloud security. Added
+  private engineering accounts, an editable native cloud API deployment workbench, functional
+  HTTP assertions, ordered write journals for idle restart recovery, and plan/journal exports.
+  Hosted operations stay on in-process storage, identity and networking; VM/Kubernetes/database
+  runtimes are not claimed. Engineering and guided sessions share learner isolation and quotas.
+- User requested live provider pricing for AWS, GCP, Azure and OCI. Added public catalog-backed
+  compute/storage estimates with explicit usage, units, sources, effective/retrieval times and
+  unavailable states. Excluded charges and emulator-vs-real-cloud costs are explained.
+- User chose a clear GCP setup requirement: implement Google Cloud Billing Catalog access, leave
+  GCP pricing unavailable until the platform configures `GCP_PRICING_API_KEY`. Never use invented
+  rates or a borrowed public API key. See docs/cloud-labs.md for secret setup and coverage.
+- Validation for this extension: 19 lab unit/route tests and four fresh emulator deployment
+  contracts passed; live public AWS/Azure/OCI compute and storage catalogs passed six checks.
+  Worker type checks, Container dry-run and design/icon checks passed. Full worker regression
+  passed 202 tests. Desktop/mobile workbench and pricing browser tests passed.
+- Full app regression passed 75 browser tests. Local signed-in UI fixtures were checked at
+  1440px and 390px without horizontal overflow. The Labs UI is not in current marketing clips.

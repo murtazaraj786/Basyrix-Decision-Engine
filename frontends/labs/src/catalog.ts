@@ -46,4 +46,10 @@ export const EXERCISES: Exercise[] = [
     ],
   },
 ];
-export function exercise(id: string): Exercise | undefined { return EXERCISES.find((x) => x.id === id); }
+/** Empty engineering accounts share isolation and quotas with guided exercises. */
+export const PLAYGROUNDS: Exercise[] = (["aws", "gcp", "azure", "oci"] as Provider[]).map((provider) => ({
+  id: `${provider}-playground`, provider, title: `${provider.toUpperCase()} engineering sandbox`,
+  track: "Cloud engineering", level: "Open practice", minutes: 30,
+  brief: "Create resources, inspect native API responses, run deployment checks, and export your plan for further testing.", objectives: [],
+}));
+export function exercise(id: string): Exercise | undefined { return [...EXERCISES, ...PLAYGROUNDS].find((x) => x.id === id); }
