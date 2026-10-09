@@ -19,6 +19,7 @@
  * mail gateway doesn't merge the whole queue into a single blob.
  */
 import type { OperationalSituation, Severity, SituationEntity } from "./situations";
+import { isActionableFamily } from "./intel";
 
 export type Verdict = "true_positive" | "false_positive" | "benign";
 export const VERDICTS: readonly Verdict[] = ["true_positive", "false_positive", "benign"];
@@ -68,12 +69,47 @@ export interface Outlook {
   summary: string;
 }
 
+/** One entity of the situation found in the threat-intel feeds. */
+export interface IntelFinding {
+  kind: string;
+  value: string;
+  source: string;
+  family: string | null;
+  indicator_type: string;
+  indicator_value: string;
+  threat_level: string;
+  confidence: number;
+  last_seen: string | null;
+  /** C2, malware delivery or phishing: the kind of match a blocking response is for. */
+  actionable: boolean;
+}
+
 export interface BashirReport {
   situation_id: string;
   precedents: Precedent[];
   memory: EntityMemory[];
+  intel: IntelFinding[];
   outlook: Outlook;
   guardrail: string;
+}
+
+/** Shape store.ts findIndicatorsForEntities hits into findings: one per (entity, source, family),
+ * strongest first, so the same IP listed by three feeds reads as three corroborating sources. */
+export function intelFindings(hits: Array<{ kind: string; value: string; indicator: { source: string; feed_source: string | null; indicator_type: string; value: string; threat_level: string; confidence: number; last_seen: string | null } }>): IntelFinding[] {
+  const out = new Map<string, IntelFinding>();
+  for (const h of hits) {
+    const key = `${h.kind}|${h.value}|${h.indicator.source}|${h.indicator.feed_source ?? ""}`;
+    const prev = out.get(key);
+    if (prev && prev.confidence >= h.indicator.confidence) continue;
+    out.set(key, {
+      kind: h.kind, value: h.value, source: h.indicator.source, family: h.indicator.feed_source,
+      indicator_type: h.indicator.indicator_type, indicator_value: h.indicator.value,
+      threat_level: h.indicator.threat_level, confidence: h.indicator.confidence, last_seen: h.indicator.last_seen,
+      actionable: isActionableFamily(h.indicator.feed_source, h.indicator.indicator_type) || /openphish|feodo/i.test(h.indicator.source),
+    });
+  }
+  const rank: Record<string, number> = { critical: 4, high: 3, medium: 2, low: 1 };
+  return [...out.values()].sort((a, b) => Number(b.actionable) - Number(a.actionable) || (rank[b.threat_level] ?? 0) - (rank[a.threat_level] ?? 0) || b.confidence - a.confidence);
 }
 
 export const MIN_LABELLED_PRECEDENTS = 3;
@@ -125,7 +161,7 @@ function idf(df: Map<string, number>, key: string, total: number): number {
  * Everything Bashir knows about one situation. `history` is the tenant's situations (the target
  * may be in it; it is skipped). `verdicts` maps situation id -> latest analyst verdict.
  */
-export function analyzeSituation(target: OperationalSituation, history: OperationalSituation[], verdicts: Map<string, SituationVerdict>): BashirReport {
+export function analyzeSituation(target: OperationalSituation, history: OperationalSituation[], verdicts: Map<string, SituationVerdict>, intel: IntelFinding[] = []): BashirReport {
   const others = history.filter((s) => s.id !== target.id);
   const all = [target, ...others];
   const df = documentFrequency(all);
@@ -176,20 +212,26 @@ export function analyzeSituation(target: OperationalSituation, history: Operatio
     };
   }).sort((a, b) => b.seen_in - a.seen_in);
 
-  return { situation_id: target.id, precedents: top, memory, outlook: outlookFor(top), guardrail: GUARDRAIL };
+  return { situation_id: target.id, precedents: top, memory, intel, outlook: outlookFor(top, intel), guardrail: GUARDRAIL };
 }
 
 /** What the labelled precedents say. Silent until there are enough of them to mean something. */
-export function outlookFor(precedents: Precedent[]): Outlook {
+export function outlookFor(precedents: Precedent[], intel: IntelFinding[] = []): Outlook {
   const tally = emptyTally();
   for (const p of precedents) if (p.verdict) tally[p.verdict]++;
   const labelled = tally.true_positive + tally.false_positive + tally.benign;
   if (labelled < MIN_LABELLED_PRECEDENTS) {
+    const strong = intel.filter((f) => f.actionable);
+    const intelLine = strong.length
+      ? `${strong[0].kind} ${strong[0].value} is listed by ${strong[0].source}${strong[0].family ? ` as ${strong[0].family}` : ""}${strong.length > 1 ? `, with ${strong.length - 1} more feed match${strong.length > 2 ? "es" : ""}` : ""}. `
+      : intel.length
+        ? `${intel[0].kind} ${intel[0].value} appears in ${intel[0].source}${intel[0].family ? ` (${intel[0].family})` : ""}. `
+        : "";
     return {
       labelled, verdicts: tally, lean: null, confidence: 0,
-      summary: precedents.length === 0
-        ? "No similar situations yet. Bashir learns from the verdicts analysts record."
-        : `${labelled} of ${MIN_LABELLED_PRECEDENTS} labelled precedents needed before Bashir leans either way.`,
+      summary: intelLine + (precedents.length === 0
+        ? "No similar situations in this workspace yet; Bashir learns from the verdicts analysts record."
+        : `${labelled} of ${MIN_LABELLED_PRECEDENTS} labelled precedents needed before Bashir leans either way.`),
     };
   }
   const [lean, count] = (Object.entries(tally) as [Verdict, number][]).sort((a, b) => b[1] - a[1])[0];
@@ -326,6 +368,8 @@ export function gateContext(report: BashirReport): Record<string, unknown> {
     labelled: report.outlook.labelled,
     verdicts: report.outlook.verdicts,
     precedent_ids: report.precedents.map((p) => p.id),
+    intel_matches: report.intel.length,
+    intel_actionable: report.intel.filter((f) => f.actionable).length,
   };
 }
 
@@ -333,6 +377,12 @@ export function gateContext(report: BashirReport): Record<string, unknown> {
  * instruction, for the reason documented on VERDICT_NOT_REQUESTED in council-client.ts. */
 export function councilBrief(report: BashirReport): string[] {
   const lines: string[] = [];
+  if (report.intel.length) {
+    lines.push(`Threat-intel feed matches for this situation's entities:`);
+    for (const f of report.intel.slice(0, 8)) {
+      lines.push(`- ${f.kind} ${f.value}: ${f.source}${f.family ? ` lists it as ${f.family}` : " lists it"} (${f.indicator_type} ${f.indicator_value}, ${f.threat_level}, confidence ${Math.round(f.confidence * 100)}%${f.last_seen ? `, last seen ${f.last_seen.slice(0, 10)}` : ""}).`);
+    }
+  }
   if (report.precedents.length === 0 && report.memory.every((m) => m.seen_in === 0)) return lines;
   lines.push(`What this team already decided on similar situations (Bashir recall, from the tenant's own history):`);
   for (const p of report.precedents) {
@@ -365,6 +415,12 @@ const CATEGORY_POLICY: Array<[RegExp, string, string]> = [
 export function proposeAction(situation: Pick<OperationalSituation, "title" | "category">, report: BashirReport): Proposal | null {
   if (report.outlook.lean === "false_positive") {
     return { policy_ref: "governance.triage.close_false_positive_v1", action: "Close as false positive", why: report.outlook.summary };
+  }
+  // A C2 server or malware host the feeds name is the clearest case for blocking, whatever the
+  // situation's title says.
+  const c2 = report.intel.find((f) => f.actionable && (f.kind === "ip" || f.kind === "domain") && !/phish/i.test(f.family ?? ""));
+  if (c2) {
+    return { policy_ref: "governance.network.c2_block_v1", action: `Block ${c2.value}`, why: `${c2.source} lists ${c2.value} as ${c2.family ?? "malicious"}. The gate checks the triage before anything runs.` };
   }
   const text = `${situation.category} ${situation.title}`;
   for (const [re, policy_ref, action] of CATEGORY_POLICY) {

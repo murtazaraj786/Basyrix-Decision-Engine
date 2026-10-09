@@ -199,6 +199,19 @@ kbd{display:inline-flex;align-items:center;justify-content:center;min-width:20px
 .kbd-hints{display:flex;flex-wrap:wrap;gap:8px 16px;font-size:11px;color:var(--muted)}
 .kbd-hints span{display:inline-flex;align-items:center;gap:4px}
 
+/* empty workspace and samples */
+.empty-ws{padding:32px 24px;text-align:center;color:var(--dim);font-size:13px;line-height:1.6}
+.empty-ws b{display:block;color:var(--text);font-size:14px;margin-bottom:4px}
+.empty-ws .row{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:16px}
+.sample-note{display:flex;align-items:center;gap:12px;justify-content:space-between;flex-wrap:wrap;padding:8px 12px;margin-bottom:16px;border:1px solid var(--border);border-radius:6px;background:var(--surface);font-size:12px;color:var(--dim)}
+.sample-note[hidden]{display:none}
+.sample-note b{color:var(--text);font-weight:600}
+.bx-intel{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;padding:8px 0;border-top:1px solid var(--border);font-size:12px}
+.bx-intel:first-of-type{border-top:none}
+.bx-intel .v{font-family:var(--font-mono);color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bx-intel .s{color:var(--dim)}
+.bx-intel .m{grid-column:1/-1;color:var(--muted);font-size:11px;font-family:var(--font-mono);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
 /* Bashir */
 .bx-outlook{display:flex;gap:12px;align-items:flex-start;font-size:12px;line-height:1.5;color:var(--dim)}
 .bx-outlook .bxi{font-size:16px;margin-top:1px}
@@ -238,7 +251,30 @@ kbd{display:inline-flex;align-items:center;justify-content:center;min-width:20px
 /* God's Eye, embedded from Shield for Business */
 .ge-frame{width:100%;height:calc(100vh - 56px - 160px);min-height:480px;border:1px solid var(--border);border-radius:8px;background:var(--bg);display:block}
 
-@media (prefers-reduced-motion: reduce){.live-dot{animation:none}.fn-fill{transition:none}}
+.lab-ctl{display:flex;flex-wrap:wrap;align-items:center;gap:16px;padding:12px 16px;border-bottom:1px solid var(--border);font-size:12px;color:var(--dim)}
+.lab-ctl label{display:inline-flex;align-items:center;gap:8px;cursor:pointer}
+.lab-sc{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 16px;align-items:start;padding:16px;border-top:1px solid var(--border)}
+.lab-sc:first-of-type{border-top:none}
+.lab-sc h3{margin:0 0 4px;font-size:13px;font-weight:600}
+.lab-sc p{margin:0;font-size:12px;line-height:1.5;color:var(--dim)}
+.lab-sc .q-meta{white-space:normal}
+.ag-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--muted);margin-right:8px;vertical-align:1px}
+.ag-dot.on{background:var(--green)}
+.run{margin-bottom:16px}
+.run-prog{height:4px;background:var(--surface3)}
+.run-prog span{display:block;height:100%;background:var(--cyan);transition:width .3s}
+.run .tiles{margin:16px;border-radius:6px}
+.stage{display:grid;grid-template-columns:56px minmax(0,1fr) 160px 120px;gap:12px;align-items:center;padding:8px 16px;border-top:1px solid var(--border);font-size:12px}
+.stage .t{font:12px var(--font-mono);color:var(--muted)}
+.stage .gap{font-size:11.5px;color:var(--muted);margin-top:2px}
+.stage .st{display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
+.stage.pending{color:var(--muted)}
+.stage.missed .st{color:var(--amber)}
+.stage.detected .st{color:var(--green)}
+.stage button.st:hover{text-decoration:underline}
+.obj{margin:0;padding:0 16px 16px 32px;font-size:12px;line-height:1.6;color:var(--dim)}
+@media (max-width: 860px){.stage{grid-template-columns:48px minmax(0,1fr)}.stage .ag,.stage .st-wrap{grid-column:2}.lab-sc{grid-template-columns:1fr}}
+@media (prefers-reduced-motion: reduce){.live-dot{animation:none}.fn-fill{transition:none}.run-prog span{transition:none}}
 /* feed sync */
 .feed-row{display:flex;align-items:center;gap:12px;min-height:36px;padding:8px 0;border-bottom:1px solid var(--border);font-size:12px}
 .feed-row:last-child{border-bottom:none}
@@ -463,6 +499,10 @@ tr:hover td{background:var(--surface2)}
         <div class="rail-label">Posture</div>
         <button class="mode-tab" data-tab="baselines"><i class="bxi bxi-baselines"></i>Baselines</button>
       </div>
+      <div class="rail-group">
+        <div class="rail-label">Training</div>
+        <button class="mode-tab" data-tab="lab"><i class="bxi bxi-play"></i>Lab<span class="count" id="count-lab"></span></button>
+      </div>
       <div class="rail-foot">
         <span class="live"><span class="live-dot" id="live-dot"></span><span id="live-text">Connecting</span></span>
         <button class="link-btn" id="refresh-btn" type="button"><i class="bxi bxi-refresh"></i> Refresh view</button>
@@ -475,6 +515,7 @@ tr:hover td{background:var(--surface2)}
       <div class="page-actions" id="page-actions"></div>
     </div>
     <div class="banner" id="banner"></div>
+    <div class="sample-note" id="sample-note" hidden><span><b>Sample situations are loaded.</b> They are marked as samples and use fictional people; the C2 and phishing values come from your live feeds.</span><button type="button" class="btn btn-ghost btn-sm" id="remove-samples">Remove samples</button></div>
 
     <!-- Overview: the shift view. Leads with what the queue costs a human, then what needs a decision. -->
     <div class="pane on" id="pane-overview">
@@ -527,6 +568,11 @@ tr:hover td{background:var(--surface2)}
     <!-- Bashir: campaigns, recurring entities and what analysts have taught it. -->
     <div class="pane" id="pane-bashir">
       <div id="bx-body"><div class="loading-note">Loading…</div></div>
+    </div>
+
+    <!-- Lab: simulated agents and attack scenarios that play through the real queue. -->
+    <div class="pane" id="pane-lab">
+      <div id="lab-body"><div class="loading-note">Loading…</div></div>
     </div>
 
     <!-- God's Eye: Shield for Business mobile fleet, read from spyshield-api through this app. -->
@@ -731,7 +777,7 @@ function sevLabel(level, dotOnly) {
 }
 
 /* ---------- views ---------- */
-const TABS = ["overview", "situations", "bashir", "indicators", "godseye", "map", "globe", "threats", "vulnerabilities", "incidents", "workflows", "reviews", "baselines"];
+const TABS = ["overview", "situations", "bashir", "indicators", "godseye", "map", "globe", "threats", "vulnerabilities", "incidents", "workflows", "reviews", "baselines", "lab"];
 const PANE_META = {
   overview: ["Overview", "How much of the alert load reaches a person, and what needs a decision now."],
   situations: ["Situations", "Related alerts grouped into one record per real event. Pick one to see the evidence, run the policy gate and act."],
@@ -746,9 +792,11 @@ const PANE_META = {
   workflows: ["Workflow runs", "Results pushed back by governed workflows: decisions made, actions taken, errors."],
   reviews: ["Council reviews", "Multi-model reviews requested on indicators and situations."],
   baselines: ["Baselines", "Security baseline policies and how this workspace measures against them."],
+  lab: ["Lab", "Simulated agents and attack scenarios that play out through the real queue, for training analysts and testing detections."],
 };
 const LOADERS = {
   baselines: loadBaselines,
+  lab: loadLab,
   overview: loadOverview,
   situations: loadSituations,
   godseye: loadGodseye,
@@ -775,6 +823,8 @@ function switchTab(tab) {
   const [title, sub] = PANE_META[tab] || [tab, ""];
   document.getElementById("page-title").textContent = title;
   document.getElementById("page-sub").textContent = sub;
+  // The lab is live while a scenario plays, so it reloads (and resumes polling) every time it opens.
+  if (tab === "lab") loaded.delete("lab");
   if (!loaded.has(tab)) {
     loaded.add(tab);
     loadPromises[tab] = LOADERS[tab]().catch((e) => banner("Couldn't load " + title.toLowerCase() + " (" + e.message + ").", "error"));
@@ -1468,9 +1518,9 @@ async function loadOverview() {
   const relief = api("/metrics/relief").catch(() => null);
   const open = api("/situations?status=open").catch(() => undefined);
   relief.then((m) => { renderFunnel(document.getElementById("relief-overview"), m); renderLedger(m); setRailCount(m); });
-  open.then((list) => list === undefined
+  Promise.all([relief, open]).then(([, list]) => list === undefined
     ? (document.getElementById("ov-queue").innerHTML = '<div class="empty-note">Situations aren\'t reachable from this deployment yet.</div>')
-    : renderDecisionQueue(list));
+    : (renderDecisionQueue(list), updateSampleNote(list)));
   const feed = api("/integrations/feeds/status").then(renderFeedStatus, () => {
     document.getElementById("feed-status").innerHTML = '<div class="empty-note">Feed status unavailable.</div>';
     setLive(null);
@@ -1528,7 +1578,58 @@ function setLive(status) {
   txt.textContent = last ? (stale ? "Feeds stale, synced " : "Live, feeds synced ") + ago(status.last_sync_completed_at) : "Feeds not synced yet";
 }
 
+var lastRelief = null;
+// No alert has ever reached this workspace: the views say so and offer samples instead of
+// looking broken.
+function workspaceEmpty() { return !!lastRelief && typeof lastRelief.raw_alerts === "number" && lastRelief.raw_alerts === 0; }
+function emptyWorkspaceHtml() {
+  return '<div class="empty-ws"><b>No alerts have reached SecOps yet</b>Connect a source (SIEM, EDR, Basyrix Shield) to start the queue, or load sample situations to see the queue, Bashir and the policy gate working. Samples are marked and remove in one click.' +
+    '<div class="row"><button type="button" class="btn btn-primary btn-sm load-samples">Load sample situations</button><button type="button" class="btn btn-ghost btn-sm goto-lab">Run a lab scenario</button><a class="btn btn-ghost btn-sm" href="/settings#automation">Connect a source</a></div></div>';
+}
+function updateSampleNote(list) {
+  const has = (list || []).some((s) => (s.source_systems || []).includes("basyrix-sample"));
+  document.getElementById("sample-note").hidden = !has;
+}
+async function loadSamples(btn) {
+  if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spin"></span> Loading samples'; }
+  try {
+    const out = await api("/samples", { method: "POST" });
+    banner("Loaded " + out.situations + " sample situations. Open one to see Bashir.", "info");
+    loaded.clear();
+    switchTab("situations");
+    loadOverview().catch(() => {});
+  } catch (e) {
+    banner("Couldn't load samples (" + e.message + ").", "error");
+    if (btn) { btn.disabled = false; btn.textContent = "Load sample situations"; }
+  }
+}
+document.addEventListener("click", (e) => {
+  const b = e.target.closest(".load-samples");
+  if (b) loadSamples(b);
+  if (e.target.closest(".goto-lab")) switchTab("lab");
+});
+document.getElementById("remove-samples").addEventListener("click", async (e) => {
+  const b = e.currentTarget;
+  b.disabled = true;
+  try {
+    const out = await api("/samples", { method: "DELETE" });
+    banner("Removed " + out.removed + " sample situations.", "info");
+    document.getElementById("sample-note").hidden = true;
+    selectedSituation = null;
+    document.getElementById("sit-panel").innerHTML = '<div class="sp-empty"><i class="bxi bxi-inbox"></i>Samples removed.</div>';
+    loaded.clear();
+    const active = document.querySelector(".mode-tab.on").dataset.tab;
+    switchTab(active);
+    if (active !== "overview") loadOverview().catch(() => {});
+  } catch (err) {
+    banner("Couldn't remove samples (" + err.message + ").", "error");
+  } finally {
+    b.disabled = false;
+  }
+});
+
 function setRailCount(m) {
+  lastRelief = m;
   const el = document.getElementById("count-situations");
   const n = m && typeof m.situations_open === "number" ? m.situations_open : null;
   el.textContent = n == null ? "" : fmtNum(n);
@@ -1540,6 +1641,7 @@ function setRailCount(m) {
 function renderFunnel(el, m) {
   if (!el) return;
   if (!m || typeof m.raw_alerts !== "number") { el.innerHTML = '<div class="empty-note">Relief metrics aren\'t available from this deployment yet.</div>'; return; }
+  if (m.raw_alerts === 0) { el.innerHTML = '<div class="empty-note">No alerts yet. Once a source sends alerts, this shows how many reached a person after grouping.</div>'; return; }
   const raw = Math.max(m.raw_alerts, 1);
   const pct = (n) => Math.max(1, Math.round((n / raw) * 100));
   const reduction = typeof m.queue_reduction === "number" ? Math.round(m.queue_reduction * 100) : null;
@@ -1561,6 +1663,7 @@ function renderFunnel(el, m) {
 function renderLedger(m) {
   const el = document.getElementById("ov-ledger");
   if (!m || typeof m.situations !== "number") { el.innerHTML = '<div class="empty-note">Ledger needs the relief metrics route.</div>'; return; }
+  if (m.situations === 0) { el.innerHTML = '<div class="empty-note">No situations yet. Each one will show here once it has crossed a policy gate, run a workflow or had a Council review.</div>'; return; }
   const total = Math.max(m.situations, 1);
   const rows = [
     ["Policy gate evaluated", m.situations_with_policy_decision],
@@ -1584,7 +1687,7 @@ function renderDecisionQueue(list) {
   const el = document.getElementById("ov-queue");
   const open = (Array.isArray(list) ? list : []).filter((s) => s.status === "open").sort(bySeverity);
   document.getElementById("ov-queue-sub").textContent = open.length ? "highest risk first" : "";
-  if (!open.length) { el.innerHTML = '<div class="empty-note">Nothing open. New alerts are grouped here as they arrive.</div>'; return; }
+  if (!open.length) { el.innerHTML = workspaceEmpty() ? emptyWorkspaceHtml() : '<div class="empty-note">Nothing open. New alerts are grouped here as they arrive.</div>'; return; }
   el.innerHTML = open.slice(0, 6).map((s) => {
     const ent = (s.entities || [])[0];
     return '<button type="button" class="q-row" data-open="' + escapeHtml(s.id) + '">' +
@@ -2000,7 +2103,8 @@ const POLICIES = [
 ];
 
 async function loadSituations() {
-  await Promise.all([refreshSituations(), refreshRelief()]);
+  await refreshRelief();
+  await refreshSituations();
   clearBanner();
 }
 
@@ -2031,6 +2135,7 @@ function renderReliefTiles(el, m) {
 async function refreshSituations() {
   situationsCache = await api("/situations" + (situationStatus ? "?status=" + encodeURIComponent(situationStatus) : ""));
   renderSituations();
+  updateSampleNote(situationsCache);
 }
 
 function visibleSituations() {
@@ -2044,14 +2149,14 @@ function renderSituations() {
   const tbody = document.querySelector("#tbl-situations tbody");
   const list = visibleSituations();
   if (list.length === 0) {
-    tbody.innerHTML = '<tr><td colspan="4" class="empty-note">' + (situationsCache.length ? "Nothing matches that filter." : "No situations here. Ingested alerts are grouped into this queue.") + '</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="4">' + (situationsCache.length ? '<div class="empty-note">Nothing matches that filter.</div>' : workspaceEmpty() ? emptyWorkspaceHtml() : '<div class="empty-note">No situations with this status.</div>') + '</td></tr>';
     return;
   }
   tbody.innerHTML = list.map((s) => {
     const dupes = (s.duplicate_alert_ids || []).length;
     const ents = s.entities || [];
     return '<tr data-id="' + escapeHtml(s.id) + '" tabindex="0" class="' + (s.id === selectedSituation ? "sel" : "") + '">' +
-      '<td><div class="s-title">' + escapeHtml(s.title) + '</div><div class="s-meta">' + sevLabel(s.severity) + ' · ' + Math.round((s.confidence ?? 0) * 100) + '% · ' + escapeHtml((s.source_systems || []).join(", ")) + (s.status !== "open" ? ' · <span class="status-txt">' + escapeHtml(s.status) + '</span>' : '') + '</div></td>' +
+      '<td><div class="s-title">' + escapeHtml(s.title) + ((s.source_systems || []).includes("basyrix-lab") ? '<span class="tag">Lab</span>' : '') + '</div><div class="s-meta">' + sevLabel(s.severity) + ' · ' + Math.round((s.confidence ?? 0) * 100) + '% · ' + escapeHtml((s.source_systems || []).join(", ")) + (s.status !== "open" ? ' · <span class="status-txt">' + escapeHtml(s.status) + '</span>' : '') + '</div></td>' +
       '<td>' + ents.slice(0, 2).map(entityChip).join("") + (ents.length > 2 ? '<span class="chip">+' + (ents.length - 2) + '</span>' : '') + '</td>' +
       '<td class="mono" style="white-space:nowrap">' + (s.alert_ids || []).length + (dupes ? ' <span style="color:var(--muted)">· ' + dupes + ' dup</span>' : '') + '</td>' +
       '<td style="white-space:nowrap;color:var(--muted)" title="' + escapeHtml(fmtTime(s.last_seen)) + '">' + ago(s.last_seen) + '</td>' +
@@ -2321,6 +2426,10 @@ function renderBashir(id) {
     answer +
     '<div class="bx-outlook"><i class="bxi bxi-ai"></i><span>' + escapeHtml(o.summary || "") + lean + '</span></div>' +
     prop +
+    ((r.intel || []).length ? '<div class="section-label" style="margin-top:12px">In the threat feeds</div>' + r.intel.slice(0, 6).map((f) =>
+      '<div class="bx-intel"><span class="v" title="' + escapeHtml(f.kind + " " + f.value) + '">' + escapeHtml(f.value) + '</span><span class="s">' + escapeHtml(f.source) + (f.family ? ' · ' + escapeHtml(f.family) : '') + '</span>' +
+      '<span class="m">' + escapeHtml(f.indicator_type + " " + f.indicator_value) + ' · ' + escapeHtml(f.threat_level) + ' · ' + Math.round((f.confidence || 0) * 100) + '%' + (f.last_seen ? ' · seen ' + ago(f.last_seen) : '') + '</span></div>'
+    ).join("") : '') +
     (precedents ? '<div class="section-label" style="margin-top:12px">Similar situations</div>' + precedents : '') +
     (memory ? '<div class="section-label" style="margin-top:12px">Seen before</div>' + memory : '') +
     '<div class="section-label" style="margin-top:12px">Your verdict</div>' +
@@ -2396,8 +2505,13 @@ async function loadBashir() {
   const l = o.learning || {}, v = l.verdicts || {};
   const tiles = [["Situations", l.situations], ["With a verdict", l.labelled], ["True positive", v.true_positive], ["False positive", v.false_positive], ["Benign", v.benign], ["Closed without a verdict", l.closed_unlabelled]];
   const camps = o.campaigns || [];
+  if (!l.situations) {
+    el.innerHTML = '<div class="panel">' + emptyWorkspaceHtml().replace("No alerts have reached SecOps yet", "Bashir has nothing to learn from yet") + '</div>' +
+      (o.indicators ? '<p class="bx-guard" style="margin-top:12px">When situations arrive, Bashir checks each one against ' + fmtNum(o.indicators) + ' indicators from 9 threat feeds, recalls similar past situations and learns from your verdicts.</p>' : '');
+    return;
+  }
   el.innerHTML =
-    '<div class="tiles">' + tiles.map(([k, n]) => '<div class="tile"><div class="tile-label">' + k + '</div><div class="tile-value">' + fmtNum(n ?? 0) + '</div></div>').join("") + '</div>' +
+    '<div class="tiles">' + tiles.map(([k, n]) => '<div class="tile"><div class="tile-label">' + k + '</div><div class="tile-value">' + fmtNum(n ?? 0) + '</div></div>').join("") + (o.indicators ? '<div class="tile"><div class="tile-label">Indicators checked</div><div class="tile-value">' + fmtNum(o.indicators) + '</div></div>' : '') + '</div>' +
     '<div class="ov-grid">' +
       '<section class="panel"><div class="panel-h">Campaigns<span class="sub">situations linked by the entities they share</span></div>' +
         (camps.length ? camps.slice(0, 8).map(renderCampaign).join("") : '<div class="empty-note">No linked situations yet. Two situations that share a user, host, IP or domain show up here as one campaign.</div>') +
@@ -2444,6 +2558,142 @@ function renderCampaign(c) {
 document.getElementById("bx-body").addEventListener("click", (e) => {
   const n = e.target.closest("[data-open]");
   if (n) openSituation(n.dataset.open);
+});
+
+
+/* ---------- Lab ---------- */
+// Simulated agents and scenarios (secops/soc-monitor/worker/src/lab.ts). The server advances a run
+// whenever /lab or /situations is read, so this view polls while something is running and stops
+// when nothing is.
+const lab = { speed: 5, noise: true, timer: null, data: null };
+const AGENT_KIND = { endpoint: "Endpoint", identity: "Identity", cloud: "Cloud", email: "Email", network: "Network" };
+const STATE_LABEL = { detected: '<i class="bxi bxi-ok"></i>Detected', missed: '<i class="bxi bxi-warning"></i>Not detected', pending: '<i class="bxi bxi-clock"></i>Waiting' };
+
+function fmtOffset(sec) {
+  const s = Math.max(0, Math.round(sec));
+  return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+}
+
+async function loadLab() {
+  clearTimeout(lab.timer);
+  const d = await api("/lab");
+  lab.data = d;
+  renderLab();
+  const running = (d.runs || []).filter((r) => r.status === "running").length;
+  const count = document.getElementById("count-lab");
+  count.textContent = running ? String(running) : "";
+  count.title = running ? running + " running" : "";
+  if (running) {
+    // New lab alerts land in the queue, so the queue reloads next time it is opened.
+    loaded.delete("situations"); loaded.delete("overview");
+    if (document.getElementById("pane-lab").classList.contains("on")) lab.timer = setTimeout(() => loadLab().catch(() => {}), 3000);
+  }
+}
+
+function renderLab() {
+  const d = lab.data;
+  const el = document.getElementById("lab-body");
+  const runningIds = new Set((d.runs || []).filter((r) => r.status === "running").map((r) => r.scenario));
+  const agentName = Object.fromEntries((d.agents || []).map((a) => [a.id, a.name]));
+  const scenarios = d.scenarios.map((s) => {
+    const last = s.stages.length ? s.stages[s.stages.length - 1].at : 0;
+    const on = runningIds.has(s.id);
+    return '<div class="lab-sc"><div><h3>' + escapeHtml(s.name) + '</h3><p>' + escapeHtml(s.brief) + '</p>' +
+      '<div class="q-meta" style="margin-top:8px">' + s.stages.length + ' steps · ' + fmtOffset(last / lab.speed) + ' at ' + lab.speed + 'x · ' + escapeHtml(s.stages.map((x) => x.technique.id).filter((v, i, a) => a.indexOf(v) === i).join(", ")) + '</div></div>' +
+      '<button type="button" class="btn btn-ghost btn-sm lab-start" data-scenario="' + escapeHtml(s.id) + '"' + (on ? ' disabled' : '') + '>' + (on ? 'Running' : '<i class="bxi bxi-play"></i>Start') + '</button></div>';
+  }).join("");
+  const agents = (d.agents || []).map((a) =>
+    '<tr><td><span class="ag-dot' + (a.active ? ' on' : '') + '" title="' + (a.active ? 'Reporting' : 'Idle') + '"></span>' + escapeHtml(a.name) + '<div class="q-meta">' + escapeHtml(a.platform) + '</div></td>' +
+    '<td style="color:var(--dim)">' + escapeHtml(AGENT_KIND[a.kind] || a.kind) + '</td>' +
+    '<td class="mono">' + fmtNum(a.alerts) + '</td>' +
+    '<td style="color:var(--muted);white-space:nowrap">' + (a.last_alert_at ? ago(a.last_alert_at) : '-') + '</td></tr>'
+  ).join("");
+  const runs = (d.runs || []).map((r) => renderRun(r, agentName, d.scenarios.find((s) => s.id === r.scenario))).join("");
+  el.innerHTML =
+    '<div class="ov-grid">' +
+      '<section class="panel"><div class="panel-h">Scenarios<span class="sub">alerts go through the real ingest, grouping and gate</span></div>' +
+        '<div class="lab-ctl"><span>Speed</span><div class="seg" id="lab-speed" role="group" aria-label="Playback speed">' + d.speeds.map((v) => '<button type="button" data-speed="' + v + '" class="' + (v === lab.speed ? 'on' : '') + '">' + v + 'x</button>').join("") + '</div>' +
+        '<label><input type="checkbox" id="lab-noise"' + (lab.noise ? ' checked' : '') + '> Background noise from every agent</label></div>' +
+        scenarios +
+      '</section>' +
+      '<section class="panel"><div class="panel-h">Simulated agents<span class="sub">a fictional company, northwind.example</span></div>' +
+        '<table><thead><tr><th>Agent</th><th>Type</th><th>Alerts</th><th>Last alert</th></tr></thead><tbody>' + agents + '</tbody></table>' +
+        '<div class="panel-b" style="font-size:12px;color:var(--muted);line-height:1.6">Cloud steps are CloudTrail records checked by the same detections as a real AWS account. To run them against a live emulated account, point a Floci lab\'s CloudTrail files at <span class="mono">/ingest/cloudtrail?lab=1</span>.</div>' +
+      '</section>' +
+    '</div>' +
+    '<div class="section-label" style="display:flex;align-items:center;gap:8px">Runs' + (runs ? '<button type="button" class="link-btn" id="lab-clear" style="margin-left:auto"><i class="bxi bxi-delete"></i> Clear lab</button>' : '') + '</div>' +
+    (runs || '<div class="panel"><div class="empty-note">No scenario has run yet. Start one above, then work the Situations queue as it fills. The scorecard here shows what was detected, how the alerts grouped and what you decided.</div></div>');
+}
+
+function renderRun(r, agentName, scenario) {
+  const happened = r.score.stages_happened, total = r.score.stages_total;
+  const pct = total ? Math.round((happened / total) * 100) : 0;
+  const v = r.score.verdicts[0];
+  const verdict = v ? (v.correct ? 'Correct' : 'Wrong') : 'None yet';
+  const status = r.status === "running" ? (r.next_at ? 'next step ' + until(r.next_at).replace("due now", "now") : 'running') : r.status === "completed" ? 'complete' : 'stopped';
+  const tiles = [
+    ["Detected", r.score.detected + " of " + happened, ""],
+    ["Coverage gaps", r.score.missed, r.score.missed ? "warn" : ""],
+    ["Situations", r.score.situations, r.score.situations > 1 ? "warn" : ""],
+    ["Noise alerts", r.score.noise_alerts, ""],
+    ["Your verdict", verdict, v && !v.correct ? "bad" : ""],
+    ["Time to verdict", r.score.time_to_verdict_seconds == null ? "-" : fmtOffset(r.score.time_to_verdict_seconds), ""],
+  ];
+  const t0 = new Date(r.started_at).getTime();
+  const stages = r.stages.map((s) =>
+    '<div class="stage ' + s.state + '"><span class="t">' + fmtOffset((new Date(s.at).getTime() - t0) / 1000) + '</span>' +
+    '<div><div>' + escapeHtml(s.step) + ' <span class="chip" title="' + escapeHtml(s.technique.name) + '">' + escapeHtml(s.technique.id) + '</span></div>' +
+      (s.state === "missed" && s.gap ? '<div class="gap">Why: ' + escapeHtml(s.gap) + '</div>' : '') + '</div>' +
+    '<span class="ag" style="color:var(--dim)">' + escapeHtml(agentName[s.agent] || s.agent) + '</span>' +
+    '<span class="st-wrap">' + (s.situation_ids.length ? '<button type="button" class="link-btn st" data-open="' + escapeHtml(s.situation_ids[0]) + '">' + STATE_LABEL[s.state] + '</button>' : '<span class="st">' + STATE_LABEL[s.state] + '</span>') + '</span></div>'
+  ).join("");
+  return '<section class="panel run">' +
+    '<div class="panel-h">' + escapeHtml(r.scenario_name) + '<span class="sub">' + happened + ' of ' + total + ' steps · ' + r.speed + 'x · ' + escapeHtml(status) + ' · started ' + ago(r.started_at) + '</span>' +
+      '<span class="end">' + (r.status === "running" ? '<button type="button" class="btn btn-ghost btn-sm lab-stop" data-id="' + escapeHtml(r.id) + '"><i class="bxi bxi-pause"></i>Stop</button>' : '') + '</span></div>' +
+    '<div class="run-prog" role="progressbar" aria-valuemin="0" aria-valuemax="' + total + '" aria-valuenow="' + happened + '"><span style="width:' + pct + '%"></span></div>' +
+    '<div class="tiles">' + tiles.map(([k, n, cls]) => '<div class="tile"><div class="tile-label">' + k + '</div><div class="tile-value ' + cls + '">' + escapeHtml(String(n)) + '</div></div>').join("") + '</div>' +
+    (scenario && r.status !== "running" ? '<ul class="obj">' + scenario.objectives.map((o) => '<li>' + escapeHtml(o) + '</li>').join("") + '</ul>' : '') +
+    stages +
+  '</section>';
+}
+
+document.getElementById("lab-body").addEventListener("click", async (e) => {
+  const sp = e.target.closest("#lab-speed [data-speed]");
+  if (sp) { lab.speed = Number(sp.dataset.speed); renderLab(); return; }
+  const open = e.target.closest("[data-open]");
+  if (open) { openSituation(open.dataset.open); return; }
+  const start = e.target.closest(".lab-start");
+  if (start) {
+    start.disabled = true; start.innerHTML = '<span class="spin"></span> Starting';
+    try {
+      await api("/lab/runs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ scenario: start.dataset.scenario, speed: lab.speed, noise: lab.noise }) });
+      banner("Scenario started. Alerts are arriving in Situations now.", "info");
+      await loadLab();
+    } catch (err) {
+      banner("Couldn't start the scenario (" + err.message + ").", "error");
+      renderLab();
+    }
+    return;
+  }
+  const stop = e.target.closest(".lab-stop");
+  if (stop) {
+    stop.disabled = true;
+    try { await api("/lab/runs/" + encodeURIComponent(stop.dataset.id) + "/stop", { method: "POST" }); await loadLab(); }
+    catch (err) { banner("Couldn't stop the scenario (" + err.message + ").", "error"); stop.disabled = false; }
+    return;
+  }
+  if (e.target.closest("#lab-clear")) {
+    if (!confirm("Remove every lab run and the situations they created? Real alerts are not touched.")) return;
+    try {
+      const out = await api("/lab", { method: "DELETE" });
+      banner("Removed " + out.runs + " lab runs and " + out.situations + " lab situations.", "info");
+      loaded.delete("situations"); loaded.delete("overview"); loaded.delete("bashir");
+      await loadLab();
+    } catch (err) { banner("Couldn't clear the lab (" + err.message + ").", "error"); }
+  }
+});
+document.getElementById("lab-body").addEventListener("change", (e) => {
+  if (e.target.id === "lab-noise") lab.noise = e.target.checked;
 });
 
 /* ---------- init ---------- */

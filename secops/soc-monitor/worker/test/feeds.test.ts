@@ -98,14 +98,14 @@ describe("MAX_INDICATORS_PER_FEED cap", () => {
     globalThis.fetch = originalFetch;
   });
 
-  it("caps URLhaus results at 100 even if the feed returns more", async () => {
+  it("caps URLhaus results at 10,000 even if the feed returns more", async () => {
     const header = "# id,dateadded,url,url_status,last_online,threat,tags,urlhaus_link,reporter";
     const rows = Array.from(
-      { length: 150 },
+      { length: 10_050 },
       (_, i) => `"${i}","2026-07-23 10:${String(i % 60).padStart(2, "0")}:00","http://example.test/${i}","online","2026-07-23 10:00:00","malware_download","","",""`
     );
     globalThis.fetch = vi.fn().mockResolvedValue(new Response([header, ...rows].join("\n"), { status: 200 }));
     const indicators = await fetchUrlhausRecent();
-    expect(indicators.length).toBeLessThanOrEqual(100);
+    expect(indicators.length).toBe(10_000);
   });
 });

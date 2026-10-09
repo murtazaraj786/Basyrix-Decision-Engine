@@ -1713,3 +1713,30 @@ PMTiles on R2 for both.
   /settings page has the shared header, grouped sections (Account / Organisation / AI and
   automation) and "AI models" (was "Council BYOK models") covers Council and Ask Bashir.
 - Mail lag (fixed same day): mail.html, mail-admin.html and /settings all loaded in serial request chains. Now independent requests run together; mail caches folder lists (shown instantly, revalidated) and opened inbound messages; the inbox list reads only the first 600 chars of each body (substr in SQL) instead of 100 full bodies; mail-admin draws mailboxes from `GET /admin/mailboxes?upstream=0` first and fills in the Cloudflare routing view after; the catch-all is fetched alongside the rule pages. `app/test/mail.spec.ts` pins the overlap and no-refetch behaviour (verified failing on the old page).
+
+### Why Bashir looked empty, sample situations, 9 threat feeds (2026-10-09)
+
+- Production secops-portal D1 had **0 situations and 0 dashboard events** (checked read-only):
+  nothing had ever been ingested, so the queue and Bashir had nothing to show. 27,717 feed
+  indicators and 5 Council reviews existed.
+- **Intel recall** (`src/intel.ts`, `findIndicatorsForEntities` in store.ts): every situation's
+  ip/domain/url/hash entities are matched against the feeds (ip matches bare IPs and ThreatFox
+  `ip:port`; domain matches domains and URLs on exactly that host; IPs match CIDRs). Bashir reports
+  `intel`, the outlook names the feed when there's no history, Council gets the matches, an
+  actionable C2/malware match proposes `governance.network.c2_block_v1`, gate context gains
+  `bashir.intel_matches` / `intel_actionable`. Tor exits are context, never a block.
+- **Samples**: `POST /samples` / `DELETE /samples` (portal, write). 15 alerts -> 13 situations
+  (8 closed with verdicts, 5 open) built by `src/samples.ts` with fictional people at
+  `northwind.co`; C2/phishing values are picked from the live feeds at load time. Marked by event id
+  `sample-<tenant>-N` and source `basyrix-sample`; removal deletes only those. Empty workspaces show
+  "No alerts have reached SecOps yet" with Load sample situations / Connect a source.
+- **Feeds** (`FEEDS` in index.ts): rows = ThreatFox, Feodo Tracker, MalwareBazaar, OpenPhish,
+  URLhaus (cap 10k); lists = IPsum L3, Emerging Threats compromised, Tor exits, Spamhaus DROP (CIDR).
+  Lists are one `intel_lists` row each (JSON items, matched in memory, cached 15 min). Rows are
+  written by `bulkUpsertIndicators` (batched INSERT ... ON CONFLICT on the new unique index
+  `idx_indicators_tenant_key`, DO UPDATE only when something changed; last_seen at day granularity).
+- **D1 write safety**: since 2026-09-01 the Workers Free plan fails *all* D1 queries on the account
+  after 100k row writes/day, which would take auth down everywhere. Feed writes stop at
+  `FEED_DAILY_WRITE_BUDGET` (default 20,000/day, tracked in `feed_write_budget`) and resume next day.
+  Index build on the existing ~27.7k rows costs ~55k writes once. The account's plan was not
+  confirmed; raise the budget on Workers Paid.

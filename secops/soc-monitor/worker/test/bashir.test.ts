@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { analyzeSituation, councilBrief, gateContext, MIN_LABELLED_PRECEDENTS, outlookFor, overview, proposeAction, type Precedent, type SituationVerdict, type Verdict } from "../src/bashir";
+import { analyzeSituation, councilBrief, gateContext, intelFindings, MIN_LABELLED_PRECEDENTS, outlookFor, overview, proposeAction, type Precedent, type SituationVerdict, type Verdict } from "../src/bashir";
 import type { OperationalSituation, SituationEntity } from "../src/situations";
 import { app } from "../src/index";
 import { upsertSituation } from "../src/store";
@@ -152,6 +152,41 @@ describe("hand-offs", () => {
     expect(text).toContain("ip 185.220.101.42 appeared in 1 earlier situation");
     expect(text).not.toMatch(/VERDICT:|JSON/);
     expect(councilBrief(analyzeSituation(target, [], new Map()))).toEqual([]);
+  });
+});
+
+describe("threat intel in Bashir", () => {
+  const hit = (value: string, source: string, family: string, type = "ip:port", iv = `${value}:443`) => ({
+    kind: "ip", value, indicator: { source, feed_source: family, indicator_type: type, value: iv, threat_level: "critical", confidence: 0.9, last_seen: "2026-10-08T00:00:00Z" },
+  });
+
+  it("speaks from the feeds when the workspace has no history", () => {
+    const target = sit("sit-t", "Beaconing from finance workstation", [{ kind: "ip", value: "1.2.3.4" }]);
+    const r = analyzeSituation(target, [], new Map(), intelFindings([hit("1.2.3.4", "ThreatFox", "Cobalt Strike")]));
+    expect(r.outlook.summary).toContain("ip 1.2.3.4 is listed by ThreatFox as Cobalt Strike");
+    expect(r.intel[0]).toMatchObject({ actionable: true, source: "ThreatFox" });
+    expect(gateContext(r)).toMatchObject({ intel_matches: 1, intel_actionable: 1 });
+  });
+
+  it("proposes blocking a C2 the feeds name, and briefs Council with it", () => {
+    const target = sit("sit-t", "Odd outbound traffic", [{ kind: "ip", value: "1.2.3.4" }], { category: "network" });
+    const r = analyzeSituation(target, [], new Map(), intelFindings([hit("1.2.3.4", "Feodo Tracker", "QakBot")]));
+    expect(proposeAction(target, r)).toMatchObject({ policy_ref: "governance.network.c2_block_v1", action: "Block 1.2.3.4" });
+    expect(councilBrief(r).join("\n")).toContain("Feodo Tracker lists it as QakBot");
+  });
+
+  it("treats a Tor exit as context, not a reason to block", () => {
+    const target = sit("sit-t", "Sign-in from new location", [{ kind: "ip", value: "5.6.7.8" }], { category: "identity" });
+    const r = analyzeSituation(target, [], new Map(), intelFindings([hit("5.6.7.8", "Tor Project", "Tor exit node", "ip", "5.6.7.8")]));
+    expect(r.intel[0].actionable).toBe(false);
+    expect(proposeAction(target, r)?.policy_ref).not.toBe("governance.network.c2_block_v1");
+  });
+
+  it("collapses repeat hits and keeps the strongest", () => {
+    const a = hit("1.2.3.4", "ThreatFox", "Cobalt Strike");
+    const b = { ...a, indicator: { ...a.indicator, confidence: 0.5 } };
+    expect(intelFindings([b, a])).toHaveLength(1);
+    expect(intelFindings([b, a])[0].confidence).toBe(0.9);
   });
 });
 
