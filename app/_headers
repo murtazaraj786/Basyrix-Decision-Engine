@@ -96,3 +96,9 @@
   X-Content-Type-Options: nosniff
   X-Frame-Options: DENY
   Referrer-Policy: strict-origin-when-cross-origin
+
+# Labs embeds only the separately authenticated Floci console origin.
+/labs.html
+  Content-Security-Policy: default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-src https://sandbox.basyrix.com; frame-ancestors 'none'; base-uri 'self'
+/labs
+  Content-Security-Policy: default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-src https://sandbox.basyrix.com; frame-ancestors 'none'; base-uri 'self'

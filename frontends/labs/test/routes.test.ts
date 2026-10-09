@@ -28,14 +28,15 @@ beforeEach(() => {
 });
 function fixture() {
   const db = sqliteD1();
-  const namespace = { getByName: vi.fn(() => ({ fetch: vi.fn(), destroy: mocks.destroy })) };
+  const consoleFetch = vi.fn(async () => new Response("<html><head></head><body>Floci console</body></html>", { headers: { "content-type": "text/html" } }));
+  const namespace = { getByName: vi.fn(() => ({ fetch: vi.fn(), containerFetch: consoleFetch, destroy: mocks.destroy })) };
   const env: any = {
     LAB_DB: db, AWS_LAB: namespace, GCP_LAB: namespace, AZURE_LAB: namespace, OCI_LAB: namespace,
     AUTH_API: { fetch: async (request: Request) => Response.json({ kind: request.headers.get("x-guest") ? "guest" : "session", tenant_id: request.headers.get("x-tenant") ?? "tenant-a", subject: request.headers.get("x-user") ?? "user-a", roles: ["customer"] }) },
   };
   const send = (path: string, method = "GET", body?: unknown, headers: Record<string, string> = {}) => worker.fetch(new Request(`https://labs.basyrix.com/api/labs${path}`, { method, headers, body: body ? JSON.stringify(body) : undefined }), env);
   const start = async () => (await (await send("", "POST", { exercise_id: "aws-foundations" })).json()) as any;
-  return { send, start, db, namespace };
+  return { send, start, db, namespace, consoleFetch, consoleSend: (id: string, method = "GET", body?: string | Uint8Array, headers = {}, path = "/") => worker.fetch(new Request("https://sandbox.basyrix.com"+path+"?lab="+id, { method, headers, body }), env) };
 }
 
 describe("lab sessions", () => {
@@ -156,4 +157,36 @@ it("requires a session for pricing and rejects unsupported selections before fet
   expect((await send('/pricing', 'POST', { provider: 'aws', region: 'invalid', service: 'compute' })).status).toBe(400);
   const result = await (await send('/pricing', 'POST', { provider: 'gcp', region: 'us-central1', service: 'compute' })).json() as any;
   expect(result.status).toBe('unavailable'); expect(result.setup_required).toContain('GCP_PRICING_API_KEY');
+});
+
+it("authenticates and owns the embedded console, rejects ended sessions and never forwards portal credentials", async()=>{
+ const {start,send,consoleSend,consoleFetch}=fixture(); const row=await start();
+ expect((await consoleSend(row.id,"GET",undefined,{"x-tenant":"other"})).status).toBe(404);
+ expect((await consoleSend(row.id,"GET",undefined,{"x-user":"other"})).status).toBe(404);
+ expect((await consoleSend(row.id,"GET",undefined,{"x-guest":"1"})).status).toBe(403);
+ expect((await consoleSend(row.id,"POST","{}",{origin:"https://evil.invalid"})).status).toBe(403);
+ const response=await consoleSend(row.id,"GET",undefined,{cookie:"portal=secret",authorization:"Bearer private"});
+ expect(response.status).toBe(200);expect(await response.text()).toContain("url.searchParams.set('lab',lab)");
+ const forwarded=consoleFetch.mock.calls[0][0] as Request;
+ expect(forwarded.headers.has('cookie')).toBe(false);expect(forwarded.headers.has('authorization')).toBe(false);
+ await send('/'+row.id+'/end','POST');expect((await consoleSend(row.id)).status).toBe(410);
+});
+
+it("journals exact console payloads, invalidates stale scores, and replays them after idle restart",async()=>{
+ const {start,send,consoleSend,consoleFetch,db}=fixture(); const row=await start();
+ await send('/'+row.id+'/scan','POST');
+ const bytes=new Uint8Array([0,255,128,10]);
+ consoleFetch.mockResolvedValueOnce(Response.json({id:'uploaded'},{status:201}));
+ expect((await consoleSend(row.id,'POST',bytes,{origin:'https://sandbox.basyrix.com','content-type':'application/octet-stream'},'/api/clouds/aws/services/storage/resources/test/objects')).status).toBe(201);
+ const forwarded=consoleFetch.mock.calls[0][0] as Request;
+ expect(new Uint8Array(await forwarded.arrayBuffer())).toEqual(bytes);
+ expect(forwarded.headers.get('content-length')).toBe('4');
+ expect((await (await send('/'+row.id)).json() as any).score).toBeNull();
+ const operation=JSON.parse(db.raw.prepare('SELECT operation_json FROM training_lab_operations WHERE session_id=?').get(row.id).operation_json);
+ expect(operation.console.body_encoding).toBe('base64');
+ ready=false;
+ await consoleSend(row.id);
+ expect(mocks.seed).toHaveBeenCalledTimes(2);
+ const replayed=consoleFetch.mock.calls[1][0] as Request;
+ expect(new Uint8Array(await replayed.arrayBuffer())).toEqual(bytes);
 });

@@ -92,3 +92,16 @@ for (const width of [1440, 390]) test(`engineering playground and live cost esti
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({ path: `/tmp/basyrix-engineering-${width}.png`, fullPage: true });
 });
+
+test("opens a separate authenticated console and clears its iframe when leaving the lab", async ({page})=>{
+ const id='12345678-1234-1234-1234-123456789abc';
+ const session={id,exercise_id:labs[0].id,status:'active',exercise:labs[0],score:0,results:null,actions:[]};
+ await page.route('https://sandbox.basyrix.com/**',route=>route.fulfill({body:'<html><body>Private console</body></html>',contentType:'text/html'}));
+ await page.route('**/api/labs**',route=>{const path=new URL(route.request().url()).pathname;if(path.endsWith('/pricing'))return route.fulfill({json:{options:[]}});return route.fulfill({json:path==='/api/labs'&&route.request().method()==='GET'?{exercises:labs,sessions:[]}:path.endsWith('/scan')?{...session,results:{score:0,passed:0,total:1,objectives:[],complete:false}}:session});});
+ await page.goto('/labs.html');await page.getByRole('button',{name:'Start lab'}).first().click();
+ await page.getByRole('button',{name:'Open cloud console'}).click();
+ await expect(page.locator('#cloudConsole')).toHaveAttribute('src','https://sandbox.basyrix.com/?lab='+id);
+ await expect(page.frameLocator('#cloudConsole').getByText('Private console')).toBeVisible();
+ await expect(page.locator('#cloudConsole')).toHaveAttribute('sandbox','allow-scripts allow-same-origin allow-forms allow-downloads');
+ await page.getByRole('button',{name:'All labs'}).click();await expect(page.locator('#cloudConsole')).toHaveAttribute('src','about:blank');
+});

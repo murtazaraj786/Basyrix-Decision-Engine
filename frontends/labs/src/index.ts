@@ -1,6 +1,7 @@
 /** Authenticated training labs. A session owns one sleeping Container and durable D1 progress. */
 import { PLAYGROUND_RECIPES, invalidateReadiness, seedPlayground, runCloudRequest, validatePlan, type CloudRequest } from "./playground";
 import { estimateCost, PRICING_OPTIONS, validateEstimate, type PricingEnv } from "./pricing";
+import { CONSOLE_HOST, allowedConsolePath, consoleHeaders, consoleHtml, consoleTarget, type ConsoleOperation } from "./console";
 import { Container } from "@cloudflare/containers";
 import { createFrontendWorker } from "../../shared/frontend.js";
 import { canAccess } from "../../../services/shared/auth/permissions";
@@ -8,21 +9,22 @@ import { EXERCISES, PLAYGROUNDS, exercise, type Provider } from "./catalog";
 import { PORTS, assessLab, inspectLab, labExists, repairLab, seedLab, type LabFetch } from "./engine";
 
 class LabContainer extends Container { sleepAfter = "15m"; enableInternet = false; }
+const consoleEnv = { PORT: "4500", AWS_ACCESS_KEY_ID: "lab", AWS_SECRET_ACCESS_KEY: "lab", AWS_REGION: "us-east-1", FLOCI_ENDPOINT: "http://localhost:4566", FLOCI_GCP_ENDPOINT: "http://localhost:4588", FLOCI_AZURE_ENDPOINT: "http://localhost:4577", FLOCI_AZURE_SUBSCRIPTION_ID: "00000000-0000-0000-0000-000000000001", FLOCI_AZURE_RESOURCE_GROUP: "basyrix-lab", FLOCI_OCI_ENDPOINT: "http://localhost:4599" };
 export class AwsLab extends LabContainer {
   defaultPort = 4566;
-  envVars = { FLOCI_SERVICES_EC2_MOCK: "true", FLOCI_SERVICES_EC2_VPC_NETWORKS_ENABLED: "false", FLOCI_SERVICES_EC2_PUBLISH_SECURITY_GROUP_PORTS: "false", FLOCI_SERVICES_EC2_VOLUME_BLOCK_DEVICES: "false", FLOCI_SERVICES_EC2_RECONCILE_CONTAINERS_ON_STARTUP: "false" };
+  envVars = { ...consoleEnv, FLOCI_SERVICES_EC2_MOCK: "true", FLOCI_SERVICES_EC2_VPC_NETWORKS_ENABLED: "false", FLOCI_SERVICES_EC2_PUBLISH_SECURITY_GROUP_PORTS: "false", FLOCI_SERVICES_EC2_VOLUME_BLOCK_DEVICES: "false", FLOCI_SERVICES_EC2_RECONCILE_CONTAINERS_ON_STARTUP: "false" };
 }
 export class GcpLab extends LabContainer {
   defaultPort = 4588;
-  envVars = { FLOCI_GCP_SERVICES_CLOUDRUN_MOCK: "true", FLOCI_GCP_SERVICES_CLOUDSQL_MOCK: "true", FLOCI_GCP_SERVICES_GKE_MOCK: "true", FLOCI_GCP_SERVICES_KAFKA_MOCK: "true" };
+  envVars = { ...consoleEnv, FLOCI_GCP_SERVICES_CLOUDRUN_MOCK: "true", FLOCI_GCP_SERVICES_CLOUDSQL_MOCK: "true", FLOCI_GCP_SERVICES_GKE_MOCK: "true", FLOCI_GCP_SERVICES_KAFKA_MOCK: "true" };
 }
 export class AzureLab extends LabContainer {
   defaultPort = 4577;
-  envVars = { FLOCI_AZ_SERVICES_POSTGRES_MOCKED: "true", FLOCI_AZ_SERVICES_MYSQL_MOCKED: "true" };
+  envVars = { ...consoleEnv, FLOCI_AZ_SERVICES_POSTGRES_MOCKED: "true", FLOCI_AZ_SERVICES_MYSQL_MOCKED: "true" };
 }
 export class OciLab extends LabContainer {
   defaultPort = 4599;
-  envVars = { FLOCI_OCI_SERVICES_FUNCTIONS_MOCK: "true", FLOCI_OCI_SERVICES_OKE_MOCK: "true" };
+  envVars = { ...consoleEnv, FLOCI_OCI_SERVICES_FUNCTIONS_MOCK: "true", FLOCI_OCI_SERVICES_OKE_MOCK: "true" };
 }
 
 interface Env extends PricingEnv {
@@ -122,7 +124,10 @@ async function ready(env: Env, row: Session) {
         for (const entry of journal.results) {
           const operation = JSON.parse(entry.operation_json);
           if (operation.repair) await repairLab(lab.provider, operation.repair, fetcher);
-          else {
+          else if (operation.console) {
+            const response = await consoleFetch(env, lab.provider, row.id, operation.console);
+            if (!response.ok && response.status !== 409 && !(response.status === 404 && operation.console.method === "DELETE")) throw new LabError("Could not restore console changes", 502);
+          } else {
             const result = await runCloudRequest(lab.provider, operation.request, fetcher);
             // Repeatable creates can return Conflict when replaying an ordered journal.
             if (result.status >= 400 && result.status !== 409 && !(result.status === 404 && operation.request.method === "DELETE")) throw new LabError("Could not restore the playground deployment", 502);
@@ -137,7 +142,7 @@ async function ready(env: Env, row: Session) {
   return fetcher;
 }
 /** Persist only while the current lease still owns the session. */
-async function journalOperation(db: D1Database, row: Session, operation: { request?: CloudRequest; repair?: string }) {
+async function journalOperation(db: D1Database, row: Session, operation: { request?: CloudRequest; repair?: string; console?: ConsoleOperation }) {
   const saved = await db.prepare(`INSERT INTO training_lab_operations(session_id,operation_json,created_at)
     SELECT ?,?,? WHERE EXISTS(SELECT 1 FROM training_lab_sessions WHERE id=? AND operation_token=?)`).bind(row.id, JSON.stringify(operation), new Date().toISOString(), row.id, row.operation_token).run();
   if (!saved.meta.changes) throw new LabError("Lab operation expired. Check the resources before trying again.", 409);
@@ -149,6 +154,66 @@ async function saveAssessment(db: D1Database, row: Session, result: Awaited<Retu
   const changed = await db.prepare("UPDATE training_lab_sessions SET status=?,score=?,result_json=?,updated_at=? WHERE id=? AND operation_token=?").bind(status, result.score, saved, now, row.id, row.operation_token).run();
   if (!changed.meta.changes) throw new LabError("Lab operation expired. Run another scan.", 409);
   return { ...publicSession({ ...row, status, score: result.score, result_json: saved, updated_at: now }), exercise: exercise(row.exercise_id) };
+}
+/** Forward only emulator console headers, never portal cookies or bearer tokens. */
+async function consoleFetch(env: Env, provider: Provider, id: string, operation: ConsoleOperation) {
+  const headers: Record<string,string> = {};
+  if (operation.content_type) headers["content-type"] = operation.content_type;
+  if (operation.account) headers["x-floci-account-id"] = operation.account;
+  const payload = operation.body === undefined ? undefined : operation.body_encoding === "base64" ? Uint8Array.from(atob(operation.body), (char) => char.charCodeAt(0)) : operation.body;
+  if (payload !== undefined) headers["content-length"] = String(typeof payload === "string" ? new TextEncoder().encode(payload).byteLength : payload.byteLength);
+  return container(env, provider, id).containerFetch(new Request("http://localhost:4500" + operation.path, { method: operation.method, headers, body: payload }), 4500);
+}
+async function consoleApi(request: Request, env: Env) {
+  const target = consoleTarget(request);
+  if (!target) return fail("Open the console from your lab session", 400);
+  const auth = await identity(request, env); if (auth instanceof Response) return auth;
+  await ensureSchema(env.LAB_DB);
+  const row = await owned(env.LAB_DB, auth, target.id);
+  if (!row) return fail("Lab session not found", 404);
+  if (row.status === "ended") return fail("This lab has ended", 410);
+  const lab = exercise(row.exercise_id)!;
+  if (!allowedConsolePath(target.url.pathname, lab.provider)) return fail("This console belongs to " + lab.provider.toUpperCase(), 404);
+  const write = !["GET", "HEAD"].includes(request.method);
+  if (write && request.headers.get("origin") !== "https://" + CONSOLE_HOST) return fail("Use your embedded console to change resources", 403);
+  if (request.headers.get("upgrade")) return fail("Runtime terminals are not available in hosted labs", 409);
+  let body: string | undefined;
+  if (write) {
+    // Keep console journal entries bounded, including small training object uploads.
+    if (Number(request.headers.get("content-length") ?? 0) > 65536) return fail("Console writes are limited to 64 KB", 413);
+    const reader = request.body?.getReader(); let bytes = 0; const parts: Uint8Array[] = [];
+    if (reader) for (;;) { const chunk = await reader.read(); if (chunk.done) break; bytes += chunk.value.length; if (bytes > 65536) { await reader.cancel(); return fail("Console writes are limited to 64 KB", 413); } parts.push(chunk.value); }
+    const payload = new Uint8Array(bytes); let offset = 0; for (const part of parts) { payload.set(part, offset); offset += part.length; } body = btoa(Array.from(payload, (byte) => String.fromCharCode(byte)).join(""));
+  }
+  const html = !target.url.pathname.startsWith("/api/") && !target.url.pathname.startsWith("/assets/");
+  let lease: Session | null = null;
+  if (write || html) {
+    const token = crypto.randomUUID();
+    lease = await env.LAB_DB.prepare("UPDATE training_lab_sessions SET operation_token=?,operation_until=? WHERE id=? AND (operation_until IS NULL OR operation_until<?) RETURNING *").bind(token, Date.now()+300000, row.id, Date.now()).first<Session>();
+    if (!lease) return fail("A lab operation is running. Reload the console when it finishes.", 409);
+  }
+  try {
+    if (lease) await ready(env, lease);
+    if (write) {
+      const used = await env.LAB_DB.prepare("SELECT COUNT(*) AS count FROM training_lab_operations WHERE session_id=?").bind(row.id).first<{count:number}>();
+      if ((used?.count ?? 0) >= 100) return fail("This session has reached its 100 operation limit", 429);
+    }
+    const operation: ConsoleOperation = { method: request.method, path: target.url.pathname+target.url.search, body, body_encoding: write ? "base64" : undefined, content_type: request.headers.get("content-type") ?? undefined, account: request.headers.get("x-floci-account-id") ?? undefined };
+    const upstream = await consoleFetch(env, lab.provider, row.id, operation);
+    if (write && upstream.ok) {
+      await journalOperation(env.LAB_DB, lease!, { console: operation });
+      await env.LAB_DB.prepare("UPDATE training_lab_sessions SET score=NULL,result_json=NULL,status='active',updated_at=? WHERE id=? AND operation_token=?").bind(new Date().toISOString(),row.id,lease!.operation_token).run();
+    }
+    const headers = consoleHeaders(upstream.headers);
+    if (target.url.pathname.replace(/\/$/, "") === "/api/clouds" && upstream.ok) {
+      const clouds = await upstream.json() as {id:string}[];
+      return new Response(JSON.stringify(clouds.filter((cloud) => cloud.id === lab.provider)), { headers });
+    }
+    if (html && upstream.headers.get("content-type")?.includes("text/html")) return new Response(consoleHtml(await upstream.text(), row.id, lab.provider), { status: upstream.status, headers });
+    return new Response(upstream.body, { status: upstream.status, headers });
+  } finally {
+    if (lease) await env.LAB_DB.prepare("UPDATE training_lab_sessions SET operation_token=NULL,operation_until=NULL WHERE id=? AND operation_token=?").bind(row.id,lease.operation_token).run();
+  }
 }
 async function api(request: Request, env: Env): Promise<Response> {
   if (request.method === "POST" && request.headers.get("origin") && request.headers.get("origin") !== new URL(request.url).origin) return fail("Use the labs site to change a session", 403);
@@ -273,6 +338,9 @@ async function api(request: Request, env: Env): Promise<Response> {
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
+    if (new URL(request.url).hostname === CONSOLE_HOST) {
+      try { return await consoleApi(request, env); } catch (error) { return fail(error instanceof Error ? error.message : "Console request failed", 502); }
+    }
     const path = new URL(request.url).pathname;
     if (path !== "/api/labs" && !path.startsWith("/api/labs/")) return frontend.fetch(request, env);
     try { return await api(request, env); }

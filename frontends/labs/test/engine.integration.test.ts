@@ -32,6 +32,23 @@ describe.skipIf(!process.env.FLOCI_LABS)("live Floci training labs", () => {
     for (const objective of lab.objectives) await repairLab(lab.provider, objective.id, fetcher);
     expect((await assessLab(lab, fetcher)).complete).toBe(true);
     for (const objective of lab.objectives) expect((await inspectLab(lab.provider, objective.inspect, fetcher)).status).toBe(200);
+    if (process.env.FLOCI_CONSOLES) {
+      const endpoint = process.env[`FLOCI_CONSOLE_${lab.provider.toUpperCase()}_URL`];
+      // The upstream console's networking list is VNets, not NSGs; OCI lists
+      // tenancy buckets, while the guided exercise uses a child compartment.
+      const path = lab.provider === "oci" ? "/storage/resources/basyrix-lab-bucket" : lab.provider === "azure" ? "/database/resources" : "/storage/resources";
+      const response = await fetch(`${endpoint}/api/clouds/${lab.provider}/services${path}`);
+      const body = await response.text();
+      expect(response.status, body).toBe(200);
+      expect(body).toContain(lab.provider === "azure" ? "basyrix-lab-sql" : "basyrix-lab-bucket");
+      const storage = `${endpoint}/api/clouds/${lab.provider}/services/storage/resources`;
+      const values = lab.provider === "azure" ? {containerName: "console-created"} : {bucketName: "console-created"};
+      const created = await fetch(storage, {method: "POST", headers: {"content-type": "application/json"}, body: JSON.stringify(values)});
+      const resource = await created.json() as {id: string};
+      expect(created.status, JSON.stringify(resource)).toBe(201);
+      expect(await (await fetch(storage)).text()).toContain("console-created");
+      expect((await fetch(storage+"/"+encodeURIComponent(resource.id), {method: "DELETE"})).ok).toBe(true);
+    }
     await seedPlayground(lab.provider, fetcher);
     const plan = validatePlan(lab.provider, PLAYGROUND_RECIPES[lab.provider]);
     for (const request of plan.requests) {

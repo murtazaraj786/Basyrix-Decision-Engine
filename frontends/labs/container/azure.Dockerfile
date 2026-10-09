@@ -1,0 +1,18 @@
+# Run the official console and one emulator as sibling processes, without Docker.
+# Cloudflare Containers currently run linux/amd64. Both upstream inputs are pinned.
+ARG EMULATOR_IMAGE=docker.io/floci/floci-az@sha256:a35e74dfca9a5e811090d8ae98876044fc8990a8874ee525231f524ca56679db
+FROM docker.io/floci/floci-ui@sha256:3a1b06ec5c8b03f8f2d4f24db9808487ca48fd53734c77194f05d6287d9bce2a AS console
+FROM ${EMULATOR_IMAGE}
+USER root
+COPY --from=console /app/server /opt/floci-ui/server
+COPY --from=console /app/public /opt/floci-ui/public
+COPY --from=console /lib/ld-musl-x86_64.so.1 /opt/floci-ui/runtime/ld-musl-x86_64.so.1
+COPY --from=console /usr/lib/libstdc++.so.6 /opt/floci-ui/runtime/libstdc++.so.6
+COPY --from=console /usr/lib/libgcc_s.so.1 /opt/floci-ui/runtime/libgcc_s.so.1
+RUN ln -s ld-musl-x86_64.so.1 /opt/floci-ui/runtime/libc.musl-x86_64.so.1
+COPY launch.sh /opt/floci-ui/launch.sh
+RUN chmod 755 /opt/floci-ui/launch.sh
+EXPOSE 4500
+ENTRYPOINT ["/opt/floci-ui/launch.sh"]
+# Preserve the emulator command explicitly; replacing ENTRYPOINT clears inherited CMD.
+CMD ["/app/application", "-Dquarkus.http.host=0.0.0.0", "-Dfloci.security.allow-unsafe-network-exposure=true"]
