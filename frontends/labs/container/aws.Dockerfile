@@ -10,6 +10,7 @@ COPY --from=console /lib/ld-musl-x86_64.so.1 /opt/floci-ui/runtime/ld-musl-x86_6
 COPY --from=console /usr/lib/libstdc++.so.6 /opt/floci-ui/runtime/libstdc++.so.6
 COPY --from=console /usr/lib/libgcc_s.so.1 /opt/floci-ui/runtime/libgcc_s.so.1
 RUN ln -s ld-musl-x86_64.so.1 /opt/floci-ui/runtime/libc.musl-x86_64.so.1
+COPY floci-ui.LICENSE /opt/floci-ui/LICENSE
 COPY launch.sh /opt/floci-ui/launch.sh
 RUN chmod 755 /opt/floci-ui/launch.sh
 EXPOSE 4500
