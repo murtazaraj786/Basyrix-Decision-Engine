@@ -1762,9 +1762,15 @@ PMTiles on R2 for both.
   route, and 1440px/390px browser tests pass. A Floci CI job seeds public S3 policy, console user
   without MFA, open SSH group, stopped trail, unrotated KMS key, and clean S3 controls. Local Floci
   seed/scan passed. See `docs/cloud-posture.md` for configuration and API details.
-- User expanded the lab scope on 2026-10-09: use `lab.basyrix.com` (singular) and support the full
-  Floci emulator family, including OCI alongside AWS, GCP, and Azure. Keep exercises on emulator
+- User expanded the lab scope on 2026-10-09: use `labs.basyrix.com` (final spelling) and support a
+  cloud and security engineering training platform on the full Floci family, including OCI alongside
+  AWS, GCP, and Azure. Keep exercises on emulator
   services that run without a Docker socket in Cloudflare Containers.
+- Phase 2 on `codex/cspm-multicloud`: GCP service-account OAuth, Azure service-principal ARM, and
+  OCI RSA-signed read-only clients; 6 GCP, 7 Azure, and 2 OCI checks; provider-specific SecOps
+  onboarding and the same encrypted connection/result/situation path. Local Floci integration scans
+  passed for all three. Floci AZ does not implement ARM blob container inventory/public-access state;
+  that check reports an error in emulator scans, and labs use storage HTTPS enforcement instead.
 
 ## Maps, alert flows and God's Eye in SecOps (2026-10-09)
 

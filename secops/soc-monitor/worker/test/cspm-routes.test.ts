@@ -46,4 +46,29 @@ describe("CSPM routes with real SQLite", () => {
     const response = await app.request("/cspm/connections", { method: "POST", headers: auth("key-a"), body: JSON.stringify({ provider: "aws", name: "Unsafe", access_key_id: "a", secret_access_key: "b", endpoint: "https://example.com" }) }, env);
     expect(response.status).toBe(400);
   });
+
+  it("onboards GCP, Azure and OCI without returning their credentials", async () => {
+    const { env } = await setup();
+    env.CSPM_ALLOW_FLOCI_ENDPOINT = "1";
+    vi.stubGlobal("fetch", vi.fn(async (req: Request) => {
+      const url = new URL(req.url);
+      if (url.port === "4588") return Response.json({ bindings: [] });
+      if (url.port === "4577") return Response.json({ value: [] });
+      if (url.port === "4599") return Response.json([]);
+      return Response.json({}, { status: 404 });
+    }));
+    const cases = [
+      { provider: "gcp", endpoint: "http://localhost:4588", service_account_json: JSON.stringify({ project_id: "lab-project", client_email: "lab@example.test", private_key: "private-gcp" }) },
+      { provider: "azure", endpoint: "http://localhost:4577", tenant_id: "tenant", client_id: "client", client_secret: "private-azure", subscription_id: "sub" },
+      { provider: "oci", endpoint: "http://localhost:4599", tenancy_ocid: "ocid1.tenancy.lab", user_ocid: "ocid1.user.lab", fingerprint: "aa:bb", private_key: "private-oci" },
+    ];
+    for (const entry of cases) {
+      const res = await app.request("/cspm/connections", { method: "POST", headers: auth("key-a"), body: JSON.stringify({ name: entry.provider, ...entry }) }, env);
+      expect(res.status, entry.provider).toBe(201);
+      expect(JSON.stringify(await res.json())).not.toMatch(/private-(gcp|azure|oci)/);
+    }
+    const own = await (await app.request("/cspm/connections", { headers: auth("key-a") }, env)).json() as any[];
+    expect(own.map((c) => c.provider).sort()).toEqual(["azure", "gcp", "oci"]);
+    expect(await (await app.request("/cspm/connections", { headers: auth("key-b") }, env)).json()).toEqual([]);
+  });
 });

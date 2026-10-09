@@ -135,6 +135,51 @@ jobs:
       - run: npx vitest run test/cspm-floci.integration.test.ts
         working-directory: secops/soc-monitor/worker
 
+  cspm-floci-multicloud:
+    name: ${{ matrix.provider }} CSPM against Floci
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { provider: gcp, image: floci/floci-gcp:latest, port: 4588 }
+          - { provider: azure, image: floci/floci-az:latest, port: 4577 }
+          - { provider: oci, image: floci/floci-oci:latest, port: 4599 }
+    services:
+      floci:
+        image: ${{ matrix.image }}
+        ports:
+          - "${{ matrix.port }}:${{ matrix.port }}"
+        env:
+          FLOCI_AZ_SERVICES_POSTGRES_MOCKED: "true"
+          FLOCI_AZ_SERVICES_MYSQL_MOCKED: "true"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: secops/soc-monitor/worker/package-lock.json
+      - run: npm ci
+        working-directory: secops/soc-monitor/worker
+      - name: Seed emulator
+        working-directory: secops/soc-monitor/worker
+        env:
+          FLOCI_URL: http://localhost:${{ matrix.port }}
+        run: bash test/seed-floci-multicloud.sh ${{ matrix.provider }}
+      - name: Run provider scan
+        working-directory: secops/soc-monitor/worker
+        env:
+          PROVIDER: ${{ matrix.provider }}
+          FLOCI_URL: http://localhost:${{ matrix.port }}
+        run: |
+          case "$PROVIDER" in
+            gcp) export FLOCI_GCP_URL="$FLOCI_URL" ;;
+            azure) export FLOCI_AZ_URL="$FLOCI_URL" ;;
+            oci) export FLOCI_OCI_URL="$FLOCI_URL" ;;
+          esac
+          npx vitest run test/cspm-multicloud.integration.test.ts
+
   secops-dashboard-frontend:
     name: SecOps dashboard frontend
     runs-on: ubuntu-latest

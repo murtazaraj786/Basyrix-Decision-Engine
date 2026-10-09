@@ -85,8 +85,11 @@ kbd{display:inline-flex;align-items:center;justify-content:center;min-width:20px
 .cspm-grid{display:grid;grid-template-columns:minmax(270px,1fr) minmax(0,2fr);gap:16px;margin-bottom:16px}
 .cspm-form{display:grid;gap:12px}
 .cspm-form label{display:grid;gap:4px;color:var(--dim);font-size:12px}
-.cspm-form input{width:100%;min-height:40px;padding:8px 10px;background:var(--bg);border:1px solid var(--border);border-radius:6px;color:var(--text);font:13px var(--font-sans)}
-.cspm-form input:focus{outline:2px solid var(--cyan);outline-offset:2px}
+.cspm-form input,.cspm-form select,.cspm-form textarea{width:100%;min-height:40px;padding:8px 10px;background:var(--bg);border:1px solid var(--border);border-radius:6px;color:var(--text);font:13px var(--font-sans)}
+.cspm-form textarea{min-height:88px;resize:vertical;font-family:var(--font-mono)}
+.cspm-form input:focus,.cspm-form select:focus,.cspm-form textarea:focus{outline:2px solid var(--cyan);outline-offset:2px}
+.cspm-fields{display:grid;gap:12px}
+.cspm-fields[hidden]{display:none}
 .cspm-help{font-size:12px;color:var(--dim);line-height:1.5;margin-bottom:16px}
 .cspm-connection{display:flex;align-items:center;gap:12px;padding:12px 0;border-top:1px solid var(--border)}
 .cspm-connection:first-child{border-top:0}
@@ -100,7 +103,7 @@ kbd{display:inline-flex;align-items:center;justify-content:center;min-width:20px
 .cspm-finding h3{font-size:13px;margin:0 0 8px}
 .cspm-finding p{margin:4px 0;color:var(--dim)}
 .cspm-finding p strong{color:var(--text)}
-@media(max-width:860px){.cspm-grid{grid-template-columns:minmax(0,1fr)}.cspm-form input,.cspm-filters select{min-height:44px}.cspm-connection{flex-wrap:wrap}.cspm-connection .btn{min-height:44px}}
+@media(max-width:860px){.cspm-grid{grid-template-columns:minmax(0,1fr)}.cspm-form input,.cspm-form select,.cspm-form textarea,.cspm-filters select{min-height:44px}.cspm-connection{flex-wrap:wrap}.cspm-connection .btn{min-height:44px}}
 
 /* metric strip: one bordered container, hairline dividers */
 .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));background:var(--surface);border:1px solid var(--border);border-radius:8px;margin-bottom:24px;overflow:hidden}
@@ -745,16 +748,34 @@ tr:hover td{background:var(--surface2)}
     <!-- Cloud posture -->
     <div class="pane" id="pane-cspm">
       <div class="cspm-grid">
-        <section class="panel" aria-label="Connect AWS">
-          <div class="panel-h">Connect AWS</div>
+        <section class="panel" aria-label="Connect cloud account">
+          <div class="panel-h">Connect cloud account</div>
           <div class="panel-b">
-            <p class="cspm-help">Create a read-only IAM user with the AWS-managed SecurityAudit policy. Enter its access keys here. Basyrix uses them only to read configuration and stores them encrypted.</p>
+            <p class="cspm-help" id="cspm-help">Create a read-only IAM user with the AWS-managed SecurityAudit policy. Basyrix stores its access keys encrypted.</p>
             <form id="cspm-form" class="cspm-form">
+              <label>Cloud provider<select name="provider" id="cspm-provider"><option value="aws">AWS</option><option value="gcp">Google Cloud</option><option value="azure">Azure</option><option value="oci">Oracle Cloud</option></select></label>
               <label>Connection name<input name="name" autocomplete="off" required maxlength="100" placeholder="Production AWS"></label>
-              <label>Access key ID<input name="access_key_id" autocomplete="off" required></label>
-              <label>Secret access key<input name="secret_access_key" type="password" autocomplete="off" required></label>
+              <div class="cspm-fields" data-cspm-provider="aws">
+                <label>Access key ID<input name="access_key_id" autocomplete="off" required></label>
+                <label>Secret access key<input name="secret_access_key" type="password" autocomplete="off" required></label>
+              </div>
+              <div class="cspm-fields" data-cspm-provider="gcp" hidden>
+                <label>Service-account JSON<textarea name="service_account_json" autocomplete="off"></textarea></label>
+              </div>
+              <div class="cspm-fields" data-cspm-provider="azure" hidden>
+                <label>Tenant ID<input name="tenant_id" autocomplete="off"></label>
+                <label>Client ID<input name="client_id" autocomplete="off"></label>
+                <label>Client secret<input name="client_secret" type="password" autocomplete="off"></label>
+                <label>Subscription ID<input name="subscription_id" autocomplete="off"></label>
+              </div>
+              <div class="cspm-fields" data-cspm-provider="oci" hidden>
+                <label>Tenancy OCID<input name="tenancy_ocid" autocomplete="off"></label>
+                <label>User OCID<input name="user_ocid" autocomplete="off"></label>
+                <label>API key fingerprint<input name="fingerprint" autocomplete="off"></label>
+                <label>Private key PEM<textarea name="private_key" autocomplete="off"></textarea></label>
+              </div>
               <label>Regions, comma separated<input name="regions" value="us-east-1" required></label>
-              <button class="btn" type="submit">Connect AWS</button>
+              <button class="btn" type="submit">Connect account</button>
             </form>
           </div>
         </section>
@@ -2408,7 +2429,7 @@ function renderCspm() {
   const list = document.getElementById("cspm-connections");
   list.innerHTML = cspmState.connections.length ? cspmState.connections.map((connection) =>
     '<div class="cspm-connection"><div class="cspm-connection-info"><strong>' + escapeHtml(connection.name) + '</strong>' +
-    escapeHtml(connection.account_id) + ' · ' + escapeHtml(connection.regions.join(", ")) + '</div>' +
+    escapeHtml(connection.provider.toUpperCase()) + ' · ' + escapeHtml(connection.account_id) + ' · ' + escapeHtml(connection.regions.join(", ")) + '</div>' +
     '<button type="button" class="btn btn-sm" data-cspm-scan="' + escapeHtml(connection.id) + '">Scan now</button>' +
     '<button type="button" class="link-btn" data-cspm-delete="' + escapeHtml(connection.id) + '">Remove</button></div>'
   ).join("") : '<p class="loading-note">No cloud connections yet.</p>';
@@ -2445,17 +2466,29 @@ async function loadCspm() {
   renderCspm();
 }
 document.getElementById("cspm-service").addEventListener("change", renderCspm);
+const cspmDefaults = { aws: ["us-east-1", "Create a read-only IAM user with the AWS-managed SecurityAudit policy. Basyrix stores its access keys encrypted."], gcp: ["us-central1", "Create a service account with Security Reviewer and provide its JSON key. Basyrix stores the key encrypted."], azure: ["eastus", "Create a service principal with Reader on the subscription. Add Storage Blob Data Reader if you want container-level checks. Basyrix stores its secret encrypted."], oci: ["us-ashburn-1", "Create an OCI API signing key for a read-only user with inspect/read policies. Basyrix stores the private key encrypted."] };
+document.getElementById("cspm-provider").addEventListener("change", (event) => {
+  const provider = event.target.value;
+  document.querySelectorAll(".cspm-fields").forEach((group) => {
+    group.hidden = group.dataset.cspmProvider !== provider;
+    group.querySelectorAll("input,textarea").forEach((field) => { field.required = !group.hidden; });
+  });
+  document.getElementById("cspm-help").textContent = cspmDefaults[provider][1];
+  document.querySelector('#cspm-form [name="regions"]').value = cspmDefaults[provider][0];
+});
 document.getElementById("cspm-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   const form = event.currentTarget, fields = new FormData(form), button = form.querySelector('button[type="submit"]');
   button.disabled = true;
   document.getElementById("cspm-progress").textContent = "Checking AWS identity…";
   try {
-    await api("/cspm/connections", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({
-      provider: "aws", name: fields.get("name"), access_key_id: fields.get("access_key_id"), secret_access_key: fields.get("secret_access_key"),
-      regions: String(fields.get("regions") || "").split(",").map((x) => x.trim()).filter(Boolean),
-    }) });
+    const provider = String(fields.get("provider"));
+    const common = { provider, name: fields.get("name"), regions: String(fields.get("regions") || "").split(",").map((x) => x.trim()).filter(Boolean) };
+    const keys = { aws: ["access_key_id", "secret_access_key"], gcp: ["service_account_json"], azure: ["tenant_id", "client_id", "client_secret", "subscription_id"], oci: ["tenancy_ocid", "user_ocid", "fingerprint", "private_key"] }[provider];
+    for (const key of keys) common[key] = fields.get(key);
+    await api("/cspm/connections", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(common) });
     form.reset();
+    document.getElementById("cspm-provider").dispatchEvent(new Event("change"));
     document.getElementById("cspm-progress").textContent = "Connection added. Run a scan to evaluate controls.";
     await loadCspm();
   } catch (error) { document.getElementById("cspm-progress").textContent = "Connection failed: " + error.message; }
