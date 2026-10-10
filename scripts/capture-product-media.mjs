@@ -390,9 +390,13 @@ async function capture(browser, name, scene) {
   await context.close();
 
   // Frames only arrive when pixels change, so each one is held until the next.
+  // Software rendering can stall between interactions. Keep this product
+  // preview short while preserving the recorded frames and their order.
+  const span = frames.at(-1).t - frames[0].t + 0.6;
+  const timeScale = fullGodseyeBase && name === "godseye" ? Math.min(1, 18 / span) : 1;
   const list = frames.map((f, i) => {
     const next = frames[i + 1]?.t ?? f.t + 0.6;
-    return `file '${f.file}'\nduration ${Math.max(next - f.t, 1 / 60).toFixed(4)}`;
+    return `file '${f.file}'\nduration ${Math.max((next - f.t) * timeScale, 1 / 60).toFixed(4)}`;
   }).join("\n") + `\nfile '${frames.at(-1).file}'\n`;
   writeFileSync(join(dir, "list.txt"), list);
   const mp4 = join(OUT, `${name}.mp4`);
