@@ -1883,3 +1883,35 @@ PMTiles on R2 for both.
   eight actual embedded-console browser contracts across four clouds at 1440px/390px,
   76 app regression tests, 202 SecOps tests, TypeScript, design/icons, and Container dry-run.
   Narrow console navigation uses the upstream sidebar expand/collapse controls.
+
+
+### Full God's Eye View integration (2026-10-10)
+
+The owner requested the full latest `bilawalsidhu/gods-eye-view`, a better
+Basyrix version, and as many data sources as possible. Google 3D is explicitly
+allowed with its licence when needed. The app is pinned at `591f299d11f38a612629a274463196d57ae3862e`;
+`integrations/gods-eye-view/README.md` records setup, coverage and source terms.
+The complete upstream browser/provider modules are built inside a Container,
+not replaced with a decorative approximation. `frontends/godseye` authenticates
+every request, gates to Shield business roles, isolates Containers by tenant
+and user, strips session credentials before upstream, and rejects foreign
+Origins on API/spend/upgrade requests. `/basyrix/fleet` always pins tenant scope.
+The Basyrix console adds browser voice/typed commands, fleet country aggregates,
+GeoJSON asset/building imports and provider-key presence flags. No paid-provider
+licence has been purchased. The owner supplied a Google browser key; a live
+Map Tiles root request succeeded, but the browser API explicitly rejects
+`https://godseye.basyrix.com/` as an allowed referrer. Add
+`https://godseye.basyrix.com/*` to its Google Cloud website restrictions.
+Its value is never stored in the repository.
+GitHub Actions secret storage was denied (integration permission 403); configure
+`GODSEYE_GOOGLE_MAPS_API_KEY` in repository secrets or the Worker
+`GOOGLE_MAPS_API_KEY` directly. Runtime domain/API restrictions and native
+Google attribution remain.
+Default imagery is a self-hosted public-domain NASA Blue Marble texture.
+OpenSky requires explicit agreement opt-in; default civilian flights are regional
+adsb.lol. Google News is bypassed for GDELT. Noncommercial TeleGeography cable
+acquisition and sample Nepal assets are excluded; own-data import/rendering stays.
+The legacy fleet/demo view remains at `/fleet-map`; `/godseye` directs to the
+full app's `godseye.basyrix.com` custom domain. Deploy Apps adds this Worker;
+its separate CI job builds the pinned full app and Container. Unmerged branches
+and local validation do not imply that this app is already deployed.

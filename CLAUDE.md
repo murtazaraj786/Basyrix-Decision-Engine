@@ -16,7 +16,8 @@ These rules apply to **every Basyrix surface**. Nothing ships that breaks them, 
 | Basyrix Shield marketing home | `marketing/app/page.tsx`, `spyshield-home.tsx`, `spyshield-section.tsx` | basyrix.com |
 | Enterprise security marketing | `marketing/app/enterprise/` | basyrix.com/enterprise |
 | Basyrix Shield scanner, privacy, delete-account | `app/spyshield*.html` | spyshield.basyrix.com |
-| God's Eye (Shield for Business) | `app/spyshield-godseye.html` | spyshield.basyrix.com/godseye |
+| Full God's Eye View | `integrations/gods-eye-view/` + `frontends/godseye/` | godseye.basyrix.com |
+| God's Eye fleet fallback (Shield for Business) | `app/spyshield-godseye.html` | spyshield.basyrix.com/fleet-map |
 | SecOps monitor | `app/monitor.html` (+ `secops/soc-monitor/frontend` React build) | secops.basyrix.com |
 | Cloud and security engineering labs | `app/labs.html` + `frontends/labs/` | labs.basyrix.com |
 | Embedded official Floci console (upstream interface requested by owner) | `frontends/labs/src/console.ts` + Container UI | sandbox.basyrix.com |
