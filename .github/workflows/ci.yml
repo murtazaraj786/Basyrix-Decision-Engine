@@ -14,6 +14,7 @@ on:
       - 'app/**'
       - 'soc-response-atlas/**'
       - 'frontends/**'
+      - 'integrations/gods-eye-view/**'
       - 'mobile/**'
       - 'home/**'
       - 'design/**'
@@ -29,6 +30,7 @@ on:
       - 'app/**'
       - 'soc-response-atlas/**'
       - 'frontends/**'
+      - 'integrations/gods-eye-view/**'
       - 'mobile/**'
       - 'home/**'
       - 'design/**'
@@ -365,3 +367,23 @@ jobs:
         working-directory: frontends/labs
       - run: npm run dry-run
         working-directory: frontends/labs
+
+  godseye:
+    name: God's Eye full application
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+        working-directory: frontends/godseye
+      - run: npm run typecheck && npm test && npm run dry-run
+        working-directory: frontends/godseye
+      - run: node integrations/gods-eye-view/prepare.mjs
+      - run: npm ci && npm run build -- --config .basyrix/vite.config.mjs
+        working-directory: integrations/gods-eye-view/.upstream
+        env:
+          PUPPETEER_SKIP_DOWNLOAD: 'true'
+      - name: Build hosted Container
+        run: docker build -t basyrix-godseye integrations/gods-eye-view

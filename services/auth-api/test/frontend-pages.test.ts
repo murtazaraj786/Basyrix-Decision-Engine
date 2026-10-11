@@ -15,8 +15,14 @@ const env = {
 };
 
 describe("frontend page routes", () => {
-  it("serves God's Eye at /godseye, query intact", async () => {
-    const res = await spyshield.fetch(new Request("https://spyshield.basyrix.com/godseye?demo", { headers: { accept: "text/html" } }), env, {});
+  it("routes God's Eye to the full application", async () => {
+    const res = await spyshield.fetch(new Request("https://spyshield.basyrix.com/godseye", { headers: { accept: "text/html" } }), env, {});
+    expect(res.status).toBe(302);
+    expect(res.headers.get("location")).toBe("https://godseye.basyrix.com/");
+  });
+
+  it("retains the fleet aggregate/demo fallback", async () => {
+    const res = await spyshield.fetch(new Request("https://spyshield.basyrix.com/fleet-map?demo", { headers: { accept: "text/html" } }), env, {});
     expect(res.status).toBe(200);
     expect(await res.text()).toContain("God's Eye");
   });

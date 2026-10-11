@@ -9,6 +9,7 @@ on:
     paths:
       - 'frontends/**'
       - 'app/**'
+      - 'integrations/gods-eye-view/**'
       - 'secops/soc-monitor/worker/src/cspm/**'
       - 'secops/soc-monitor/worker/package*.json'
       - 'soc-response-atlas/**'
@@ -28,7 +29,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        app: [auto, council, secops, deceng, atlas, mail, spyshield, labs]
+        app: [auto, council, secops, deceng, atlas, mail, spyshield, labs, godseye]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -48,6 +49,10 @@ jobs:
         if: matrix.app == 'labs'
         working-directory: frontends/labs
         run: npm ci
+      - name: Install God's Eye Container Worker dependencies
+        if: matrix.app == 'godseye'
+        working-directory: frontends/godseye
+        run: npm ci
       - name: Deploy
         uses: cloudflare/wrangler-action@v3
         with:
@@ -56,6 +61,17 @@ jobs:
           workingDirectory: frontends/${{ matrix.app }}
           wranglerVersion: '4'
           command: deploy
+      - name: Configure Google 3D connection
+        if: matrix.app == 'godseye'
+        working-directory: frontends/godseye
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: 4c06be3dd92e053ee2f9415862f8e6ee
+          GODSEYE_GOOGLE_MAPS_API_KEY: ${{ secrets.GODSEYE_GOOGLE_MAPS_API_KEY }}
+        run: |
+          if [ -n "$GODSEYE_GOOGLE_MAPS_API_KEY" ]; then
+            printf '%s' "$GODSEYE_GOOGLE_MAPS_API_KEY" | npx wrangler secret put GOOGLE_MAPS_API_KEY
+          fi
       - name: Purge frontend HTML cache
         env:
           CF_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -70,6 +86,7 @@ jobs:
             atlas) files='["https://atlas.basyrix.com/","https://atlas.basyrix.com/atlas"]' ;;
             mail) files='["https://mail.basyrix.com/","https://mail.basyrix.com/mail.html"]' ;;
             spyshield) files='["https://spyshield.basyrix.com/","https://spyshield.basyrix.com/spyshield.html","https://spyshield.basyrix.com/spyshield-godseye.html"]' ;;
+            godseye) files='["https://godseye.basyrix.com/","https://spyshield.basyrix.com/godseye"]' ;;
             labs) files='["https://labs.basyrix.com/","https://labs.basyrix.com/labs","https://labs.basyrix.com/labs.html"]' ;;
           esac
           curl --fail-with-body --silent --show-error \

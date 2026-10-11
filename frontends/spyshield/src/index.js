@@ -7,9 +7,10 @@ import { createFrontendWorker } from "../../shared/frontend.js";
 const site = createFrontendWorker({
   page: "/spyshield.html",
   aliases: ["/spyshield.html", "/scan", "/check"],
-  // God's Eye had no route of its own, so /godseye fell through to the scanner homepage.
-  pages: { "/godseye": "/spyshield-godseye.html" },
+  // Keep the original fleet aggregate/demo view alongside the full application.
+  pages: { "/fleet-map": "/spyshield-godseye.html" },
   redirects: {
+    "/godseye": "https://godseye.basyrix.com/",
     "/secops": "https://secops.basyrix.com/",
     "/council": "https://council.basyrix.com/",
     "/privacy": "https://spyshield.basyrix.com/spyshield-privacy",
