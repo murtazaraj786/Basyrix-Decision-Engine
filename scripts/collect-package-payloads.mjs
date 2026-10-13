@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync, mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve, dirname, relative, isAbsolute } from "node:path";
 import { createHash } from "node:crypto";
 
 // Collect exact locked registry payloads for antivirus inspection without
@@ -9,10 +9,21 @@ const out = process.argv[2];
 if (!out) throw new Error("Payload directory required");
 mkdirSync(out, { recursive: true });
 const paths = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard"], { encoding: "utf8" }).trim().split("\n").filter(p => p.endsWith("package-lock.json"));
+const pathsForSource = new Set(execFileSync("git", ["ls-files"], { encoding: "utf8" }).trim().split("\n"));
 const packages = new Map();
 for (const path of paths) {
   const lock = JSON.parse(readFileSync(path, "utf8"));
   for (const item of Object.values(lock.packages ?? {})) {
+    // Local replacement packages are scanned as tracked source, not downloaded.
+    // Permit only lockfile links whose target manifest is tracked in this repo.
+    if (item.link) {
+      const target = resolve(dirname(path), item.resolved, "package.json");
+      const repoPath = relative(process.cwd(), target).replaceAll("\\", "/");
+      if (repoPath.startsWith("../") || isAbsolute(repoPath) || !pathsForSource.has(repoPath)) {
+        throw new Error(`Untracked local package link in ${path}`);
+      }
+      continue;
+    }
     if (!item.resolved) continue;
     const url = new URL(item.resolved);
     if (url.protocol !== "https:" || url.hostname !== "registry.npmjs.org") throw new Error(`Non-public-registry dependency in ${path}`);
