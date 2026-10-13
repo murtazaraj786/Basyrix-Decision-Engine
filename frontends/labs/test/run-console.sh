@@ -25,7 +25,17 @@ for provider in aws gcp azure oci; do
   endpoint="http://$(docker port "$console_name" "$port/tcp")"
   console_endpoint="http://$(docker port "$console_name" 4500/tcp)"
   export "FLOCI_LAB_${provider^^}_URL=$endpoint" "FLOCI_CONSOLE_${provider^^}_URL=$console_endpoint"
-  for attempt in $(seq 1 60); do if curl --silent --max-time 1 --output /dev/null "$endpoint/health" && curl --silent --max-time 1 --output /dev/null "$console_endpoint/api/clouds"; then break; fi; sleep 1; done
+  ready=false
+  for attempt in $(seq 1 60); do
+    if curl --silent --fail --max-time 1 --output /dev/null "$endpoint/health" && curl --silent --fail --max-time 1 --output /dev/null "$console_endpoint/api/clouds"; then ready=true; break; fi
+    if [ "$(docker inspect --format '{{.State.Running}}' "$console_name" 2>/dev/null || true)" != true ]; then break; fi
+    sleep 1
+  done
+  if [ "$ready" != true ]; then
+    echo "$provider wrapper did not become healthy ($endpoint, $console_endpoint)" >&2
+    docker logs "$console_name" >&2 || true
+    exit 1
+  fi
 done
 FLOCI_LABS=1 FLOCI_CONSOLES=1 npx vitest run test/engine.integration.test.ts
 
