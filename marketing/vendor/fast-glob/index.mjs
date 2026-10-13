@@ -1,12 +1,16 @@
 // Compatibility surface used by Next lint root discovery and Vinext dynamic imports.
 // Matching is implemented by tinyglobby/picomatch, without braces or micromatch.
 import * as tiny from "tinyglobby";
+import { isAbsolute } from "node:path";
 const supported = new Set(["cwd", "onlyDirectories", "onlyFiles", "absolute", "dot", "ignore", "followSymbolicLinks", "caseSensitiveMatch", "braceExpansion", "extglob", "globstar", "deep", "fs", "signal"]);
-function options(input = {}) {
+function options(patterns, input = {}) {
   for (const key of Object.keys(input)) {
     if (!supported.has(key)) throw new TypeError(`Unsupported fast-glob option: ${key}`);
   }
-  return { ...input, expandDirectories: false };
+  const positive = (typeof patterns === "string" ? [patterns] : patterns).filter(pattern => !pattern.startsWith("!"));
+  const absolute = positive.some(isAbsolute);
+  if (absolute && positive.some(pattern => !isAbsolute(pattern))) throw new TypeError("Mixed absolute and relative glob patterns are unsupported");
+  return { ...input, absolute: absolute || input.absolute, expandDirectories: false };
 }
 function validate(patterns) {
   for (const pattern of typeof patterns === "string" ? [patterns] : patterns) {
@@ -22,8 +26,8 @@ function validate(patterns) {
   return patterns;
 }
 const paths = entries => entries.map(path => path.replace(/\/$/, ""));
-async function glob(patterns, input) { return paths(await tiny.glob(validate(patterns), options(input))); }
-function globSync(patterns, input) { return paths(tiny.globSync(validate(patterns), options(input))); }
+async function glob(patterns, input) { return paths(await tiny.glob(validate(patterns), options(patterns, input))); }
+function globSync(patterns, input) { return paths(tiny.globSync(validate(patterns), options(patterns, input))); }
 export { glob, globSync };
 export const sync = globSync;
 export default Object.assign(glob, { glob, globSync, sync });
