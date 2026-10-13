@@ -59,7 +59,7 @@ jobs:
       HAS_DEDICATED_TOKEN: ${{ secrets.MAIL_CF_API_TOKEN != '' }}
       ALLOW_DEPLOY_TOKEN: ${{ inputs.allow_deploy_token }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # Runs before anything else so an unsafe configuration stops here rather than part-way
       # through, and so the log says plainly which token the run is about to install.
@@ -144,12 +144,12 @@ jobs:
           fi
           echo "Token can reach Email Routing rules on zone $ZONE. Safe to install."
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: '22'
+          node-version: 26.11.1
 
       - name: Install dependencies
-        run: npm ci --silent
+        run: npm ci --ignore-scripts --silent
 
       - name: Set the secret
         env:

@@ -12,7 +12,9 @@ COPY --from=console /usr/lib/libgcc_s.so.1 /opt/floci-ui/runtime/libgcc_s.so.1
 RUN ln -s ld-musl-x86_64.so.1 /opt/floci-ui/runtime/libc.musl-x86_64.so.1
 COPY floci-ui.LICENSE /opt/floci-ui/LICENSE
 COPY launch.sh /opt/floci-ui/launch.sh
-RUN chmod 755 /opt/floci-ui/launch.sh
+RUN chmod 755 /opt/floci-ui/launch.sh && mkdir -p /tmp/basyrix && chown -R 1001:0 /opt/floci-ui /tmp/basyrix
+ENV HOME=/tmp/basyrix
+USER 1001:0
 EXPOSE 4500
 ENTRYPOINT ["/opt/floci-ui/launch.sh"]
 # Preserve the emulator command explicitly; replacing ENTRYPOINT clears inherited CMD.

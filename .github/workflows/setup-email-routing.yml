@@ -32,7 +32,7 @@ jobs:
       LOCAL_PART: ${{ github.event.inputs.local_part }}
       WORKER_NAME: ${{ github.event.inputs.worker_name }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # The zone id is read from services/mail-api/wrangler.toml rather than repeated here.
       # mail-api creates the very same routing rules through the admin portal, so two hardcoded

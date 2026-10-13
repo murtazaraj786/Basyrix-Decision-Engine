@@ -24,6 +24,7 @@ concurrency:
 
 jobs:
   deploy:
+    if: ${{ !contains(github.event.head_commit.message, '[skip deploy]') }}
     name: Deploy ${{ matrix.app }}
     runs-on: ubuntu-latest
     strategy:
@@ -31,35 +32,35 @@ jobs:
       matrix:
         app: [auto, council, secops, deceng, atlas, mail, spyshield, labs, godseye]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: '22'
+          node-version: 26.11.1
       - name: Build real Atlas content (ATT&CK/D3FEND Astro site)
         if: matrix.app == 'atlas'
         working-directory: soc-response-atlas
         run: |
-          npm ci
+          npm ci --ignore-scripts
           npm run build
       - name: Install shared CSPM scanner dependencies
         if: matrix.app == 'labs'
         working-directory: secops/soc-monitor/worker
-        run: npm ci
+        run: npm ci --ignore-scripts
       - name: Install labs Worker dependencies
         if: matrix.app == 'labs'
         working-directory: frontends/labs
-        run: npm ci
+        run: npm ci --ignore-scripts
       - name: Install God's Eye Container Worker dependencies
         if: matrix.app == 'godseye'
         working-directory: frontends/godseye
-        run: npm ci
+        run: npm ci --ignore-scripts
       - name: Deploy
-        uses: cloudflare/wrangler-action@v3
+        uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: 4c06be3dd92e053ee2f9415862f8e6ee
           workingDirectory: frontends/${{ matrix.app }}
-          wranglerVersion: '4'
+          wranglerVersion: '4.150.0'
           command: deploy
       - name: Configure Google 3D connection
         if: matrix.app == 'godseye'

@@ -1,8 +1,9 @@
+import { z } from "zod";
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import YAML from "yaml";
-import { recommendationPackSchema, type RecommendationPack } from "../schemas/recommendation-pack";
+import { recommendationPackSchema, type RecommendationPack } from "../schemas/recommendation-pack.ts";
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const CONTENT_DIR = join(ROOT, "content/recommendations");
@@ -104,7 +105,7 @@ async function main() {
     const result = recommendationPackSchema.safeParse(parsed);
     if (!result.success) {
       console.error(`Validation failed for ${file}:`);
-      console.error(result.error.format());
+      console.error(z.treeifyError(result.error));
       process.exit(1);
     }
     const pack = result.data;

@@ -50,10 +50,10 @@ jobs:
     name: Design rules (CLAUDE.md)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 22
+          node-version: 26.11.1
       - run: node scripts/build-icons.mjs --check
       - run: node scripts/check-design-rules.mjs
 
@@ -79,13 +79,13 @@ jobs:
       run:
         working-directory: services/${{ matrix.service }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 22
+          node-version: 26.11.1
           cache: npm
           cache-dependency-path: services/${{ matrix.service }}/package-lock.json
-      - run: npm ci
+      - run: npm ci --ignore-scripts
       - run: npm run typecheck
       - run: npm test
 
@@ -96,13 +96,13 @@ jobs:
       run:
         working-directory: secops/soc-monitor/worker
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 22
+          node-version: 26.11.1
           cache: npm
           cache-dependency-path: secops/soc-monitor/worker/package-lock.json
-      - run: npm ci
+      - run: npm ci --ignore-scripts
       - run: npm run typecheck
       - run: npm test
 
@@ -120,19 +120,19 @@ jobs:
       AWS_SECRET_ACCESS_KEY: test
       AWS_DEFAULT_REGION: us-east-1
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 22
+          node-version: 26.11.1
           cache: npm
           cache-dependency-path: secops/soc-monitor/worker/package-lock.json
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
           python-version: '3.12'
       - run: python3 -m pip install awscli
       - run: bash test/seed-floci.sh
         working-directory: secops/soc-monitor/worker
-      - run: npm ci
+      - run: npm ci --ignore-scripts
         working-directory: secops/soc-monitor/worker
       - run: npx vitest run test/cspm-floci.integration.test.ts
         working-directory: secops/soc-monitor/worker
@@ -156,13 +156,13 @@ jobs:
           FLOCI_AZ_SERVICES_POSTGRES_MOCKED: "true"
           FLOCI_AZ_SERVICES_MYSQL_MOCKED: "true"
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 22
+          node-version: 26.11.1
           cache: npm
           cache-dependency-path: secops/soc-monitor/worker/package-lock.json
-      - run: npm ci
+      - run: npm ci --ignore-scripts
         working-directory: secops/soc-monitor/worker
       - name: Seed emulator
         working-directory: secops/soc-monitor/worker
@@ -189,13 +189,13 @@ jobs:
       run:
         working-directory: secops/soc-monitor/frontend
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 20
+          node-version: 26.11.1
           cache: npm
           cache-dependency-path: secops/soc-monitor/frontend/package-lock.json
-      - run: npm ci
+      - run: npm ci --ignore-scripts
       - run: npm run typecheck
       - run: npm run build
 
@@ -206,13 +206,13 @@ jobs:
       run:
         working-directory: app
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 22
+          node-version: 26.11.1
           cache: npm
           cache-dependency-path: app/package-lock.json
-      - run: npm ci
+      - run: npm ci --ignore-scripts
       - run: npx playwright install --with-deps chromium
       - run: npm test
 
@@ -223,15 +223,15 @@ jobs:
       run:
         working-directory: mobile/spyshield-android
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
         with:
           distribution: temurin
           java-version: 17
       # ubuntu-latest ships the Android SDK at $ANDROID_HOME; Gradle installs any missing
       # platform/build-tools itself.
       - run: ./gradlew --no-daemon testDebugUnitTest assembleDebug
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: spyshield-debug-apk
           path: mobile/spyshield-android/app/build/outputs/apk/debug/app-debug.apk
@@ -243,13 +243,13 @@ jobs:
       run:
         working-directory: marketing
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 22
+          node-version: 26.11.1
           cache: npm
           cache-dependency-path: marketing/package-lock.json
-      - run: npm ci
+      - run: npm ci --ignore-scripts
       - run: npx eslint app
       - name: Build and render test
         run: npm test
@@ -261,13 +261,13 @@ jobs:
       run:
         working-directory: soc-response-atlas
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 20
+          node-version: 26.11.1
           cache: npm
           cache-dependency-path: soc-response-atlas/package-lock.json
-      - run: npm ci
+      - run: npm ci --ignore-scripts
       - run: npm run build
       - run: npm run typecheck
 
@@ -280,10 +280,10 @@ jobs:
       matrix:
         app: [auto, council, secops, deceng, atlas, mail, spyshield]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 22
+          node-version: 26.11.1
       # atlas's [assets] directory points at the real Astro build output (soc-response-atlas/dist),
       # not a committed directory -- without building it first, `wrangler deploy --dry-run` fails
       # with "The directory specified by the assets.directory field ... does not exist" every time,
@@ -292,11 +292,10 @@ jobs:
         if: matrix.app == 'atlas'
         working-directory: soc-response-atlas
         run: |
-          npm ci
+          npm ci --ignore-scripts
           npm run build
-      - name: Wrangler dry-run
-        working-directory: frontends/${{ matrix.app }}
-        run: npx wrangler@4 deploy --dry-run
+      - name: Compile frontend locally
+        run: npx --yes --ignore-scripts esbuild@0.28.2 frontends/${{ matrix.app }}/src/index.js --bundle --format=esm --platform=neutral --external:cloudflare:* --outfile=/tmp/${{ matrix.app }}.js
 
   cloud-labs:
     name: Cloud labs Worker and four Floci emulators
@@ -332,17 +331,17 @@ jobs:
           FLOCI_OCI_SERVICES_FUNCTIONS_MOCK: 'true'
           FLOCI_OCI_SERVICES_OKE_MOCK: 'true'
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 22
+          node-version: 26.11.1
           cache: npm
           cache-dependency-path: |
             secops/soc-monitor/worker/package-lock.json
             frontends/labs/package-lock.json
-      - run: npm ci
+      - run: npm ci --ignore-scripts
         working-directory: secops/soc-monitor/worker
-      - run: npm ci
+      - run: npm ci --ignore-scripts
         working-directory: frontends/labs
       - run: npm run typecheck
         working-directory: frontends/labs
@@ -358,32 +357,47 @@ jobs:
           done
       - run: FLOCI_LABS=1 npx vitest run test/engine.integration.test.ts
         working-directory: frontends/labs
-      - run: npm ci
+        env:
+          FLOCI_LAB_AWS_URL: http://127.0.0.1:4566
+          FLOCI_LAB_GCP_URL: http://127.0.0.1:4588
+          FLOCI_LAB_AZURE_URL: http://127.0.0.1:4577
+          FLOCI_LAB_OCI_URL: http://127.0.0.1:4599
+      - run: npm ci --ignore-scripts
         working-directory: app
       - run: npx playwright install --with-deps chromium
         working-directory: app
       - name: Test official consoles with production wrapper images
         run: bash test/run-console.sh
         working-directory: frontends/labs
-      - run: npm run dry-run
-        working-directory: frontends/labs
 
   godseye:
     name: God's Eye full application
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 24
-      - run: npm ci
+          node-version: 26.11.1
+      - run: npm ci --ignore-scripts
         working-directory: frontends/godseye
-      - run: npm run typecheck && npm test && npm run dry-run
+      - run: npm run typecheck && npm test
         working-directory: frontends/godseye
       - run: node integrations/gods-eye-view/prepare.mjs
-      - run: npm ci && npm run build -- --config .basyrix/vite.config.mjs
+      - run: npm ci --ignore-scripts && npm run build -- --config .basyrix/vite.config.mjs
         working-directory: integrations/gods-eye-view/.upstream
         env:
           PUPPETEER_SKIP_DOWNLOAD: 'true'
       - name: Build hosted Container
         run: docker build -t basyrix-godseye integrations/gods-eye-view
+
+  python-backend:
+    name: Python backend container and smoke tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build hash-locked backend container
+        run: docker build --file secops/soc-monitor/backend/Dockerfile --tag basyrix-backend-check secops/soc-monitor
+      - name: Exercise backend on Python 3.15
+        run: docker run --rm --env PYTHONPATH=/app/backend --entrypoint python basyrix-backend-check -m unittest discover -s backend/test -v

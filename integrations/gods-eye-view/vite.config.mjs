@@ -41,5 +41,7 @@ export default defineConfig(({ command }) => {
   // Configuration is delivered only through the authenticated Worker. Never
   // embed provider secrets into build artifacts; browser tokens are explicit.
   config.preview = { ...config.preview, host: "0.0.0.0", port: 4173, allowedHosts: ["localhost", "127.0.0.1", "godseye.basyrix.com"] };
+  // Current satellite.js workers use ES modules and top-level await.
+  config.worker = { ...config.worker, format: "es" };
   return config;
 });
