@@ -8,7 +8,7 @@ Scope: Basyrix-Decision-Engine at main commit `0ae6b1e00064f1ca984c13735fb14b981
 - Direct npm dependencies were resolved from the public registry's `latest` metadata on 13 October 2026, then exact-pinned and lockfiles regenerated without running dependency lifecycle scripts.
 - Major migrations include React 19, MapLibre 6, Vite 8, Vitest 5, Astro 7, Tailwind 4, Vinext 1 and TypeScript 7 where supported. Atlas uses the Tailwind Vite plugin instead of the obsolete Astro/Tailwind integration.
 - Marketing and Atlas retain TypeScript `6.0.3`: their latest lint/check tooling does not support the TypeScript 7 API. Marketing retains ESLint `9.39.5` because its current Next.js plugin dependencies do not support ESLint 10. These are explicit compatibility holds, not claims that every installed version equals the registry's latest tag.
-- Patched transitive overrides address Babel, Browserslist, esbuild, fast-uri, fflate and http-cache-semantics. Overrides are exact versions and need review on subsequent dependency updates.
+- Patched transitive overrides address Babel, Browserslist, esbuild, fast-uri, fflate, http-cache-semantics, sharp and undici. Overrides are exact versions and need review on subsequent dependency updates.
 - The pinned God's Eye source remains unchanged; a checked-in manifest overlay and refreshed lockfile update its dependency graph reproducibly. Its workers now use ES-module output for the current satellite.js build.
 - Python backend direct dependencies are refreshed, with a full hash-locked requirements graph and a Python `3.15.0` container. Android migrates to AGP `9.4.1` with built-in Kotlin and Gradle `9.8.1`; the Gradle distribution and generated wrapper have verified published checksums. App target/minimum SDK behavior is unchanged.
 - Official GitHub Actions and the Wrangler action are upgraded to current releases and pinned to immutable commit SHAs. Container images are pinned to registry manifest digests.
@@ -30,7 +30,7 @@ These checks establish known-advisory coverage, source heuristics, integrity/pro
 
 ## Verification
 
-Local service/core logs recorded 1,179 passing tests. Worker typechecks, dashboard build, Atlas build/check, God's Eye browser build and design/icon checks passed after compatibility fixes. Marketing validation now runs the built artifact in workerd through Miniflare because current Vinext uses `cloudflare:` imports; direct Node imports are not a valid deployment-runtime test. Browser/container/Android checks and antivirus results are validated in hosted CI before merging.
+Local service/core logs recorded 1,179 passing tests. Worker typechecks, dashboard build, Atlas build/check, God's Eye browser build and design/icon checks passed after compatibility fixes. Marketing validation now runs the built artifact in workerd through Miniflare because current Vinext uses `cloudflare:` imports; direct Node imports are not a valid deployment-runtime test. Marketing's seven tests pass locally in workerd. Browser/container/Android checks and antivirus results are validated in hosted CI before merging.
 
 `Repository security` runs dependency audits, a hash-locked Python audit, registry signatures, Semgrep review reports and ClamAV scanning of the repository plus integrity-verified, deduplicated npm tarballs. Source heuristics are review evidence rather than an automatic assertion that every match is malicious. Scanner failures must be reported, not converted to clean results.
 

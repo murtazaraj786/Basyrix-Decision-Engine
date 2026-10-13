@@ -48,7 +48,9 @@
     "fast-uri": "4.2.2",
     "fflate": "0.8.3",
     "esbuild": "0.28.2",
-    "http-cache-semantics": "4.3.0"
+    "http-cache-semantics": "4.3.0",
+    "undici": "8.11.2",
+    "sharp": "0.35.5"
   },
   "packageManager": "npm@12.2.0"
 }

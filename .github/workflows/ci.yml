@@ -357,6 +357,11 @@ jobs:
           done
       - run: FLOCI_LABS=1 npx vitest run test/engine.integration.test.ts
         working-directory: frontends/labs
+        env:
+          FLOCI_LAB_AWS_URL: http://127.0.0.1:4566
+          FLOCI_LAB_GCP_URL: http://127.0.0.1:4588
+          FLOCI_LAB_AZURE_URL: http://127.0.0.1:4577
+          FLOCI_LAB_OCI_URL: http://127.0.0.1:4599
       - run: npm ci --ignore-scripts
         working-directory: app
       - run: npx playwright install --with-deps chromium
@@ -384,3 +389,15 @@ jobs:
           PUPPETEER_SKIP_DOWNLOAD: 'true'
       - name: Build hosted Container
         run: docker build -t basyrix-godseye integrations/gods-eye-view
+
+  python-backend:
+    name: Python backend container and smoke tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build hash-locked backend container
+        run: docker build --file secops/soc-monitor/backend/Dockerfile --tag basyrix-backend-check secops/soc-monitor
+      - name: Exercise backend on Python 3.15
+        run: docker run --rm --env PYTHONPATH=/app/backend --entrypoint python basyrix-backend-check -m unittest discover -s backend/test -v

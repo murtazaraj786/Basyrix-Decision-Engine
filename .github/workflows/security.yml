@@ -1,7 +1,7 @@
 name: Repository security
 on:
   push:
-    branches: [main, 'codex/dependency-security-refresh']
+    branches: [main]
   pull_request:
   workflow_dispatch: {}
 permissions:
@@ -50,6 +50,9 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y clamav
+          # Package installation starts the update daemon; stop it before the
+          # explicit update so two processes do not lock the same log/database.
+          sudo systemctl stop clamav-freshclam
           sudo freshclam
       - name: Scan repository and dependency payloads
         run: |
