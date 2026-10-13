@@ -28,3 +28,6 @@ Thumbs.db
 *.key
 *.ppk
 *.rdp
+
+# CI security evidence, never raw scan data in source control.
+security-reports/

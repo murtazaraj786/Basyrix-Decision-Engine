@@ -318,12 +318,12 @@ class Physical(Machinery):
         # TODO Handle exceptions such as not being able to connect.
 
         # Parse the HTML.
-        r = requests.get(f"http://{self.options.fog.hostname}/fog/status", headers=headers, verify=False)
+        r = requests.get(f"http://{self.options.fog.hostname}/fog/status", headers=headers)
 
         if r.status_code != 200:
             raise CuckooCriticalError(f"The FOG server answered with the status code {r.status_code}")
 
-        r_hosts = requests.get(f"http://{self.options.fog.hostname}/fog/host", headers=headers, verify=False)
+        r_hosts = requests.get(f"http://{self.options.fog.hostname}/fog/host", headers=headers)
         hosts = r_hosts.json()["hosts"]
         hostnames = []
         for host in hosts:
@@ -352,7 +352,7 @@ class Physical(Machinery):
 
         machine = self._get_machine(label)
 
-        r_hosts = requests.get(f"http://{self.options.fog.hostname}/fog/host", headers=headers, verify=False)
+        r_hosts = requests.get(f"http://{self.options.fog.hostname}/fog/host", headers=headers)
         hosts = r_hosts.json()["hosts"]
         for host in hosts:
             if label == host["name"]:

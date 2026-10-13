@@ -18,6 +18,7 @@ if (current !== lock.commit) {
   run(["fetch", "--depth=1", "origin", lock.commit]);
   run(["checkout", "--detach", lock.commit]);
 }
+cpSync(join(root, "upstream-package.json"), join(target, "package.json"));
 cpSync(join(root, "upstream-package-lock.json"), join(target, "package-lock.json"));
 mkdirSync(join(target, ".basyrix"), { recursive: true });
 for (const file of ["vite.config.mjs", "client.js", "theme.css", "bootstrap.js", "maps.js", "commands.js", "symbols.js"]) cpSync(join(root, file), join(target, ".basyrix", file));

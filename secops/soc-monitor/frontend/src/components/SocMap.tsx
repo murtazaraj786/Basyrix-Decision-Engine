@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef } from "react";
-import maplibregl, { type GeoJSONSource } from "maplibre-gl";
+import * as maplibregl from "maplibre-gl";
+import type { GeoJSONSource } from "maplibre-gl";
+import type * as GeoJSON from "geojson";
 import "maplibre-gl/dist/maplibre-gl.css";
 
 type MapPoint = {
@@ -111,9 +113,16 @@ export function SocMap({ points }: SocMapProps) {
         const source = String(feature.properties?.source ?? "unknown");
         const title = String(feature.properties?.title ?? "SOC event");
 
+        const content = document.createElement("div");
+        const heading = document.createElement("strong");
+        heading.textContent = severity.toUpperCase();
+        const detail = document.createElement("small");
+        detail.textContent = source;
+        content.append(heading, document.createElement("br"), document.createTextNode(title), document.createElement("br"), detail);
+
         new maplibregl.Popup({ closeButton: false, offset: 14 })
           .setLngLat(coordinates)
-          .setHTML(`<strong>${severity.toUpperCase()}</strong><br/>${title}<br/><small>${source}</small>`)
+          .setDOMContent(content)
           .addTo(map);
       });
 

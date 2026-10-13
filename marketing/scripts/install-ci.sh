@@ -58,7 +58,7 @@ for process in /proc/[0-9]*; do
   [[ "${process_cwd}" == "${SITES_PROJECT_ROOT}" ]] || continue
   process_command="$(tr '\0' ' ' <"${process}/cmdline" 2>/dev/null || true)"
   if [[ "${process_command}" == *"npm ci"* ]]; then
-    echo "Another npm ci is visible in ${SITES_PROJECT_ROOT}; refusing to overlap installs." >&2
+    echo "Another npm ci --ignore-scripts is visible in ${SITES_PROJECT_ROOT}; refusing to overlap installs." >&2
     exit 75
   fi
 done
@@ -170,7 +170,7 @@ timeout \
 
 vinext="${SITES_PROJECT_ROOT}/node_modules/.bin/vinext"
 if [[ ! -x "${vinext}" ]]; then
-  echo "npm ci exited successfully but node_modules/.bin/vinext is unavailable." >&2
+  echo "npm ci --ignore-scripts exited successfully but node_modules/.bin/vinext is unavailable." >&2
   exit 69
 fi
 
@@ -186,4 +186,4 @@ await writeFile(
   }, null, 2)}\n`,
 );
 NODE
-echo "[sites] npm ci passed and vinext is available"
+echo "[sites] npm ci --ignore-scripts passed and vinext is available"

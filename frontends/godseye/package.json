@@ -8,12 +8,16 @@
     "dry-run": "wrangler deploy --dry-run --containers-rollout=none"
   },
   "dependencies": {
-    "@cloudflare/containers": "^0.3.7"
+    "@cloudflare/containers": "0.3.7"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "^5.20250101.0",
-    "typescript": "^5.9.0",
-    "vitest": "^4.1.0",
-    "wrangler": "^4.149.0"
-  }
+    "@cloudflare/workers-types": "5.20261013.1",
+    "typescript": "7.0.2",
+    "vitest": "5.0.4",
+    "wrangler": "4.150.0"
+  },
+  "engines": {
+    "node": ">=26.11.1 <27"
+  },
+  "packageManager": "npm@12.2.0"
 }
