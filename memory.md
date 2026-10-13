@@ -1925,13 +1925,16 @@ extension spans procurement, finance administration, HR operations, data/reporti
 project delivery, customer operations and later specialist packs. SpyShield and family
 product journeys remain separate.
 
-- `docs/planning/business-operations-expansion.md` records source-backed offering scope,
+- `features/business-operations/docs/BLUEPRINT.md` records source-backed offering scope,
   opportunity judgments, proposed positioning, pilot pricing hypotheses and rollout gates.
-- `services/business-ops-core/` contains a portable, dependency-free decision core for
+- `features/business-operations/` contains a portable, dependency-free decision core for
   invoice review, supplier onboarding and contract renewal. It checks explicit tenant
   context, evidence freshness, missing facts, monetary/currency matches and reviewer
   separation, then emits proposal-only tasks. It makes no live connector or model calls.
-- CI runs its unit tests and synthetic-data demo. Local validation passed all 10 tests.
+- Dedicated `.github/workflows/business-operations.yml` runs feature-only syntax checks,
+  unit tests and a synthetic-data demo on Node 20, 22 and 24. Push CI is scoped to the
+  feature branch; PR CI is path-filtered to the feature and its workflow. Main CI is unchanged.
+  The package has no monolith imports or service registration. Local validation passed all 10 tests.
 - This is foundation code, not a live BusinessOps service. Follow-up work is server-derived
   identity, department entitlements, tenant-scoped D1, atomic approval transitions,
   durable idempotency, one real source adapter and an authenticated work queue.

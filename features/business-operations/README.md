@@ -29,7 +29,7 @@ Amounts are integer minor currency units, so GBP 125000 means GBP 1,250.00. Exac
 
 Repository inspected: `murtazaraj786/Basyrix-Decision-Engine`, default branch `main`, on 13 October 2026. Current `memory.md`, `CLAUDE.md` and shared auth permissions were read. The repository records Workers Paid, Workers/D1, Council, Automation, shared auth and existing multi-domain engines. Their production readiness is not inferred from their names or historical notes.
 
-Current location: `services/business-ops-core/`. Suggested service target: `services/business-ops-api/`, importing this core as an internal module. This core is included on a feature branch for review. It is not a deployed BusinessOps service. Authentication, persistence, API routes, connectors and a work queue remain follow-up implementation work.
+Current location: `features/business-operations/`. This is a standalone feature package with its own entry points and CI. It has no imports from the legacy monolith or existing backend services. Future integration should use an explicit adapter boundary rather than embed the feature in the monolith. This core is included on a feature branch for review. It is not a deployed BusinessOps service. Authentication, persistence, API routes, connectors and a work queue remain follow-up implementation work.
 
 1. Follow root and scoped repository instructions. Reuse verified authentication, derive tenant from the server-side auth context, and add an explicit `businessops` surface to the shared role/grant matrix. Do not give all existing security customers automatic finance or HR access.
 2. Use source adapters to obtain facts and record-level evidence. Bind each evidence item to the facts it supports, retain source versions/checksums and perform source/permission checks. Browser facts and self-reported `bankVerified` are untrusted.
@@ -52,4 +52,15 @@ Current location: `services/business-ops-core/`. Suggested service target: `serv
 | GET /businessops/situations/:id | Return tenant-scoped evidence, decision and history |
 | GET /businessops/outcomes | Show verified effort, cycle-time and realised-value measures |
 
-Read `../../docs/planning/business-operations-expansion.md` for the five-firm research, opportunities, positioning, commercial experiment and build sequence.
+Read `docs/BLUEPRINT.md` for the five-firm research, opportunities, positioning, commercial experiment and build sequence.
+
+## Feature CI
+
+`.github/workflows/business-operations.yml` runs this feature independently on Node 20, 22 and 24 for pushes to `codex/business-operations-foundation`, relevant pull requests and workflow dispatch. Path filters cover only this feature and its workflow. The main CI workflow is unchanged. The package needs no install step or lockfile because it has no dependencies.
+
+From the repository root:
+
+```sh
+npm --prefix features/business-operations test
+npm --prefix features/business-operations run demo
+```

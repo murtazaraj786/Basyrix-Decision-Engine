@@ -1,0 +1,47 @@
+name: BusinessOps Feature CI
+
+on:
+  push:
+    branches:
+      - 'codex/business-operations-foundation'
+    paths:
+      - 'features/business-operations/**'
+      - '.github/workflows/business-operations.yml'
+  pull_request:
+    paths:
+      - 'features/business-operations/**'
+      - '.github/workflows/business-operations.yml'
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: business-operations-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  feature:
+    name: BusinessOps / Node ${{ matrix.node }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [20, 22, 24]
+    defaults:
+      run:
+        working-directory: features/business-operations
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - name: Check module syntax
+        run: |
+          node --check engine.mjs
+          node --check engine.test.mjs
+          node --check demo.mjs
+      - name: Run feature tests
+        run: npm test
+      - name: Run synthetic workflow
+        run: npm run demo
