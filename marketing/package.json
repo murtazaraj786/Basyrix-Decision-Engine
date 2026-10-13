@@ -10,10 +10,11 @@
     "dev": "WRANGLER_LOG_PATH=.wrangler/wrangler.log vite",
     "build": "bash scripts/build-verified.sh",
     "start": "WRANGLER_LOG_PATH=.wrangler/wrangler.log vinext start",
-    "test": "npm run build && node --test tests/rendered-html.test.mjs tests/media-range.test.mjs",
+    "test": "npm run test:glob && npm run build && node --test tests/rendered-html.test.mjs tests/media-range.test.mjs",
     "validate:artifact": "bash scripts/validate-artifact.sh",
     "lint": "bash scripts/sites-env.sh -- eslint . --ignore-pattern dist --ignore-pattern .next",
-    "db:generate": "bash scripts/sites-env.sh -- drizzle-kit generate"
+    "db:generate": "bash scripts/sites-env.sh -- drizzle-kit generate",
+    "test:glob": "node --test tests/glob-compat.test.mjs"
   },
   "dependencies": {
     "drizzle-orm": "0.45.4",
@@ -38,7 +39,8 @@
     "vinext": "1.1.0",
     "vite": "8.3.4",
     "wrangler": "4.150.0",
-    "miniflare": "4.20260730.0"
+    "miniflare": "4.20260730.0",
+    "fast-glob": "3.3.3"
   },
   "type": "module",
   "displayName": "Basyrix",
@@ -50,7 +52,16 @@
     "esbuild": "0.28.2",
     "http-cache-semantics": "4.3.0",
     "undici": "8.11.2",
-    "sharp": "0.35.5"
+    "sharp": "0.35.5",
+    "@next/eslint-plugin-next": {
+      "fast-glob": "3.3.3"
+    },
+    "vite-plugin-dynamic-import": {
+      "fast-glob": "3.3.3"
+    }
   },
-  "packageManager": "npm@12.2.0"
+  "packageManager": "npm@12.2.0",
+  "workspaces": [
+    "vendor/fast-glob"
+  ]
 }
