@@ -46,6 +46,20 @@ permissions:
   contents: read
 
 jobs:
+  business-ops-core:
+    name: Business operations core
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/business-ops-core
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm test
+      - run: npm run demo
+
   design-rules:
     name: Design rules (CLAUDE.md)
     runs-on: ubuntu-latest
@@ -387,3 +401,4 @@ jobs:
           PUPPETEER_SKIP_DOWNLOAD: 'true'
       - name: Build hosted Container
         run: docker build -t basyrix-godseye integrations/gods-eye-view
+

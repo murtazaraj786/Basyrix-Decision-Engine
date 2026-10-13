@@ -1915,3 +1915,26 @@ The legacy fleet/demo view remains at `/fleet-map`; `/godseye` directs to the
 full app's `godseye.basyrix.com` custom domain. Deploy Apps adds this Worker;
 its separate CI job builds the pinned full app and Container. Unmerged branches
 and local validation do not imply that this app is already deployed.
+
+
+## Business operations expansion foundation (2026-10-13)
+
+The owner requested a wider consulting-services disruption strategy across Deloitte, PwC,
+EY, KPMG and Accenture, explicitly expanding beyond security. The proposed enterprise
+extension spans procurement, finance administration, HR operations, data/reporting,
+project delivery, customer operations and later specialist packs. SpyShield and family
+product journeys remain separate.
+
+- `docs/planning/business-operations-expansion.md` records source-backed offering scope,
+  opportunity judgments, proposed positioning, pilot pricing hypotheses and rollout gates.
+- `services/business-ops-core/` contains a portable, dependency-free decision core for
+  invoice review, supplier onboarding and contract renewal. It checks explicit tenant
+  context, evidence freshness, missing facts, monetary/currency matches and reviewer
+  separation, then emits proposal-only tasks. It makes no live connector or model calls.
+- CI runs its unit tests and synthetic-data demo. Local validation passed all 10 tests.
+- This is foundation code, not a live BusinessOps service. Follow-up work is server-derived
+  identity, department entitlements, tenant-scoped D1, atomic approval transitions,
+  durable idempotency, one real source adapter and an authenticated work queue.
+- No payments, bank-detail changes, contract signing or employment decisions are executed.
+  Input facts must come from authorised verified sources; the core is not an auth boundary.
+
