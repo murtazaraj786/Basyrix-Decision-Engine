@@ -3476,3 +3476,39 @@ h1 {
 @media (max-width: 680px) {
   .hero-clip-tabs button { min-height: 44px; }
 }
+
+/* Hero type motion (app/hero-type.tsx). The headline renders in full on first paint; a
+   one-time decryption sweep and a cycling key word run afterwards, never with reduced motion. */
+.type-noise { color: var(--cyan); text-shadow: 0 0 18px rgba(55, 195, 236, .55); }
+.type-caret {
+  background: var(--cyan);
+  box-shadow: 0 0 12px rgba(55, 195, 236, .7);
+  display: inline-block;
+  height: .8em;
+  margin-left: .06em;
+  opacity: 0;
+  vertical-align: -.02em;
+  width: .07em;
+}
+.type-word.is-active .type-caret,
+.hero-agent-ask .type-caret { animation: type-blink 1s steps(1) infinite; opacity: 1; }
+.hero-agent-ask .type-caret { height: 1em; margin-left: 2px; vertical-align: -.15em; width: 2px; }
+@keyframes type-blink { 50% { opacity: 0; } }
+
+/* "Ask the Decision Engine": a request resolving through context, policy, authority, action. */
+.hero-float-card-top.hero-agent { right: -18px; top: 22%; width: 300px; }
+.hero-agent-ask { color: var(--white); font-family: var(--font-mono); font-size: 11px; line-height: 1.45; margin: 4px 0 12px; min-height: 32px; }
+.hero-agent ol { display: grid; gap: 8px; list-style: none; margin: 0; padding: 0; }
+.hero-agent li { align-items: center; display: grid; gap: 8px; grid-template-columns: 12px 72px minmax(0, 1fr); }
+.hero-agent li b { align-items: center; display: flex; font-size: 12px; justify-content: center; }
+.hero-agent li em { color: #8391a7; font-family: var(--font-mono); font-size: 9px; font-style: normal; letter-spacing: .08em; text-transform: uppercase; }
+.hero-agent li span { color: #c3cfdb; font-family: var(--font-sans); font-size: 11px; letter-spacing: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; text-transform: none; white-space: nowrap; }
+.hero-agent li.is-ok b, .hero-agent li.is-allow b { color: var(--cyan); }
+.hero-agent li.is-block b, .hero-agent li.is-block span { color: #ef4444; }
+.hero-agent li.is-review b, .hero-agent li.is-review span { color: #f59e0b; }
+.hero-agent-spin { animation: hero-agent-spin .8s linear infinite; border: 1.5px solid rgba(55, 195, 236, .3); border-radius: 50%; border-top-color: var(--cyan); display: block; height: 10px; width: 10px; }
+.hero-agent-dot { background: #2a4354; border-radius: 50%; display: block; height: 5px; width: 5px; }
+@keyframes hero-agent-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .type-caret, .hero-agent-spin { animation: none !important; }
+}

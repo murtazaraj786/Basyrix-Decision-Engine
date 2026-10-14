@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Icon } from "./icons";
 import { mountShieldScene } from "./hero-motion";
+import { DecryptWord, ScanText } from "./hero-type";
 
 const SPYSHIELD = "https://spyshield.basyrix.com";
 
@@ -328,7 +329,7 @@ export default function SpyShieldSection({ hero = false, afterMarquee, afterFeat
       <div className="ss-hero">
         <div className="ss-copy" data-reveal>
           {hero ? (
-            <h1 id="spyshield-heading" className="ss-title">Is someone watching<br /><em>your phone?</em></h1>
+            <h1 id="spyshield-heading" className="ss-title" aria-label="Is someone watching your phone?"><ScanText text="Is someone" delay={250} /> <DecryptWord words={["reading", "tracking", "recording", "watching"]} delay={2100} /><br /><em><ScanText text="your phone?" delay={650} /></em></h1>
           ) : (
             <h2 id="spyshield-heading" className="ss-title">Is someone watching<br /><em>your phone?</em></h2>
           )}
