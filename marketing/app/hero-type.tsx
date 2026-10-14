@@ -144,7 +144,7 @@ export function AgentPrompt() {
             <li key={label} className={`is-${state}`}>
               <b>{state === "run" ? <i className="hero-agent-spin" /> : state === "wait" ? <i className="hero-agent-dot" /> : <Icon name={n === last ? VERDICT_ICON[s.verdict] : "check"} />}</b>
               <em>{label}</em>
-              <span>{n <= done ? detail : ""}</span>
+              <span>{state === "wait" ? "" : detail}</span>
             </li>
           );
         })}
