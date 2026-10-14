@@ -568,112 +568,96 @@ export function mountShieldScene(canvas, getPhone) {
 }
 
 // ===========================================================================
-// ENTERPRISE: signals pass Signal, Policy and Action gates into the live product
+// JARVIS: the Decision Engine "thinking". A neural sphere around the Basyrix
+// emblem, HUD rings that speed up while it works, and data beams to whichever
+// connected tools the current scenario is using. Positions come from the DOM.
 // ===========================================================================
-const ALLOW = [["SECOPS", "isolate.host ws-0412", "POL-SEC-007"], ["FINOPS", "rightsize.vm eu-west-2", "POL-FIN-003"], ["DATAOPS", "quarantine.blob tenant-7", "POL-DAT-011"], ["GOVOPS", "approve.change CR-2291", "POL-GOV-001"], ["SECOPS", "revoke.session oidc-7f3a", "POL-SEC-012"]];
-const REVIEW = [["FINOPS", "gpu.quota +40%", "to CFO delegate"], ["SECOPS", "disable.account exec-tier", "to SOC lead"], ["GOVOPS", "policy.change P-114", "to Policy Council"]];
-const BLOCK = [["DATAOPS", "replicate eu to us", "POL-DAT-002"], ["GOVOPS", "deploy.model unapproved", "POL-GOV-004"], ["SECOPS", "egress.unknown host", "POL-SEC-021"]];
-const GATES = [["01 SIGNAL", "INGESTED"], ["02 POLICY", "EVALUATED"], ["03 ACTION", "GOVERNED"]];
-const GCOL = [C.blue, C.sky, C.cyan];
-const LANES = [0.2, 0.4, 0.6, 0.8];
-
-export function mountEnterpriseScene(canvas, { getFrame, getCopy, onDecision }) {
+export function mountJarvisScene(canvas, getState) {
   const runner = run(canvas, (h) => {
     const k = makeCore(h);
-    let L = null, parts = [], flash = [0, 0, 0], spawnAcc = 0, lastLog = -9, ringAcc = 0, hitT = -9;
-    const emit = (v, row) => { if (onDecision) onDecision({ verdict: v, engine: row[0], action: row[1], reason: row[2] }); };
-    const logMaybe = (v, force) => { if (!force && h.T - lastLog < 1.2) return; lastLog = h.T; emit(v, pick(v === "ALLOW" ? ALLOW : v === "REVIEW" ? REVIEW : BLOCK)); };
+    let cx = 0, cy = 0, R = 0, spin = [0, 0, 0], heat = 0, beams = new Map(), lastMode = "";
 
     const sc = {};
     sc.layout = () => {
-      const frame = getFrame(), copy = getCopy(); if (!frame || !copy) return;
-      const f = rel(frame, canvas), c = rel(copy, canvas);
-      const a0 = c.x + c.w + 12, a1 = f.x + 4;
-      const lane = a1 - a0 >= 150 && f.x > c.x + c.w;
-      L = { lane, f, a0, a1, c0: f.y + f.h * 0.18, c1: f.y + f.h * 0.86, gates: [0.2, 0.52, 0.84].map((t) => a0 + (a1 - a0) * t) };
-      const fcx = f.x + f.w / 2, fcy = f.y + f.h / 2;
-      k.setPlexus(fcx, fcy, f.w * 0.62, lane ? 120 : 70);
-      k.setFloor(fcx, f.y + f.h * 0.8, f.y + f.h + 30, f.w * 0.07, 30, lane ? a0 : -1e9);
-      k.plexA = 1; k.floorA = 1; k.assembled = true; // the control plane is already online
-      parts = [];
-      if (lane) for (let i = 0; i < 90; i++) spawn(a0 + Math.random() * (a1 - a0));
+      const s = getState(); const c = s.core ? rel(s.core, canvas) : { x: h.W / 2 - 60, y: h.H * 0.32 - 60, w: 120, h: 120 };
+      cx = c.x + c.w / 2; cy = c.y + c.h / 2; R = Math.min(h.W * 0.42, c.w * 1.6);
+      k.setEmblem(cx, cy, Math.min(108, c.w * 0.8), 1); k.fillAll(true); k.logoA = 1;
+      k.setPlexus(cx, cy, R, h.W >= 640 ? 120 : 80); k.plexA = 1;
     };
-    const map = (a, cn) => [a, L.c0 + cn * (L.c1 - L.c0)];
-    function spawn(a) {
-      parts.push({ s: 0, a, cn: rnd(-0.2, 1.2), va: rnd(70, 120), ph: rnd(0, 6.28), f: rnd(0.6, 1.5), col: pick([C.blue, C.amber, C.red, C.cyan, C.sky]), gi: 0, lane: -1, hold: 0, x: 0, y: 0, vx: 0, vy: 0, life: 0, sz: rnd(4, 6) });
-      const p = parts[parts.length - 1]; while (p.gi < 3 && p.a > L.gates[p.gi]) { p.gi++; p.lane = (Math.random() * 4) | 0; p.col = C.cyan; }
-    }
-    function burn(p, gi) {
-      p.s = 1; p.life = 0.75; p.col = C.red; const [x, y] = map(p.a, p.cn); p.x = x; p.y = y;
-      p.vx = -p.va * rnd(0.3, 0.6); p.vy = rnd(50, 120) * (Math.random() < 0.5 ? -1 : 1); flash[gi] = Math.min(1, flash[gi] + 0.12);
-    }
-    sc.reset = () => { flash = [0, 0, 0]; spawnAcc = 0; };
-    sc.finish = () => { parts = []; };
+    sc.reset = () => { k.rings = []; heat = 0; };
+    sc.finish = () => { heat = 0; };
+    function beam(id) { if (!beams.has(id)) beams.set(id, { a: 0, packets: [], acc: 0 }); return beams.get(id); }
+
     sc.step = (dt) => {
-      if (!L) return;
-      const T = h.T, g = L.gates;
-      if (L.lane) {
-        spawnAcc += 26 * dt;
-        while (spawnAcc >= 1) { spawn(L.a0 - rnd(0, 10)); spawnAcc--; }
-        for (let i = parts.length - 1; i >= 0; i--) {
-          const p = parts[i];
-          if (p.s === 0) {
-            if (p.hold > 0) { p.hold -= dt; if (p.hold <= 0) { if (Math.random() < 0.8) { p.col = C.cyan; flash[1] = Math.min(1, flash[1] + 0.2); } else burn(p, 1); } continue; }
-            p.a += p.va * dt;
-            if (p.lane >= 0) p.cn += (LANES[p.lane] - p.cn) * Math.min(1, dt * 1.6); else p.cn += Math.sin(T * p.f + p.ph) * 0.03 * dt;
-            if (p.gi < 3 && p.a >= g[p.gi]) {
-              const gi = p.gi; p.gi++;
-              if (gi === 0) { p.lane = (Math.random() * 4) | 0; p.col = C.blue; flash[0] = Math.min(1, flash[0] + 0.04); }
-              else if (gi === 1) {
-                const r = Math.random();
-                if (r < 0.2) { burn(p, 1); if (Math.random() < 0.25) logMaybe("BLOCK"); continue; }
-                if (r < 0.3) { p.col = C.amber; p.hold = rnd(0.9, 1.9); p.a = g[1]; if (Math.random() < 0.3) logMaybe("REVIEW"); continue; }
-                p.col = C.cyan; flash[1] = Math.min(1, flash[1] + 0.04);
-              } else { p.col = Math.random() < 0.6 ? C.cyan : C.ice; p.va *= 1.3; flash[2] = Math.min(1, flash[2] + 0.05); }
-            }
-            if (p.a >= L.a1) { parts.splice(i, 1); hitT = T; if (Math.random() < 0.12) logMaybe("ALLOW"); continue; }
-          } else { p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= Math.pow(0.2, dt); p.vy *= Math.pow(0.2, dt); p.life -= dt; if (p.life <= 0) parts.splice(i, 1); }
-        }
-      } else if (T - lastLog > 3) logMaybe(pick(["ALLOW", "ALLOW", "REVIEW", "BLOCK"]), true);
-      ringAcc += dt; if (ringAcc > 5) { ringAcc = 0; k.rings.push({ t: 0 }); k.burst(3); }
-      for (let i = 0; i < 3; i++) flash[i] *= Math.pow(0.05, dt);
-      const frame = getFrame(); if (frame) frame.classList.toggle("is-receiving", T - hitT < 0.12);
+      const s = getState();
+      if (s.core) { const c = rel(s.core, canvas); cx = c.x + c.w / 2; cy = c.y + c.h / 2; k.em.cx = cx; k.em.cy = cy; k.movePlexus(cx, cy); }
+      const thinking = s.mode === "thinking";
+      heat += ((thinking ? 1 : s.mode === "done" ? 0.35 : 0.15) - heat) * Math.min(1, dt * 2.5);
+      if (s.mode !== lastMode) { if (s.mode === "done") { k.rings.push({ t: 0 }); k.burst(5); } lastMode = s.mode; }
+      spin[0] += dt * (0.35 + heat * 1.6); spin[1] -= dt * (0.22 + heat * 1.1); spin[2] += dt * (0.12 + heat * 0.7);
+      k.pxAng += dt * heat * 0.25;
+      if (thinking && Math.random() < dt * 6) k.fire((Math.random() * k.pxNodes.length) | 0, 0);
+      const live = new Set();
+      for (const t of s.targets || []) {
+        const r = rel(t.el, canvas), b = beam(t.id); live.add(t.id);
+        b.x = r.x + r.w / 2; b.y = r.y + r.h / 2; b.tone = t.tone;
+        b.a += ((t.active ? 1 : 0) - b.a) * Math.min(1, dt * 4);
+        if (t.active && thinking) { b.acc += dt; if (b.acc > 0.18) { b.acc = 0; b.packets.push({ t: 0, out: Math.random() < 0.5, sp: rnd(0.9, 1.4) }); } }
+        for (let i = b.packets.length - 1; i >= 0; i--) { const p = b.packets[i]; p.t += dt * p.sp; if (p.t >= 1) { b.packets.splice(i, 1); if (!p.out) k.coreFlash = Math.min(1, k.coreFlash + 0.15); } }
+      }
+      for (const id of beams.keys()) if (!live.has(id)) beams.delete(id);
       k.step(dt);
     };
-    function drawGates(ctx) {
-      ctx.save(); ctx.font = `600 10px ${MONO}`;
-      for (let i = 0; i < 3; i++) {
-        const col = GCOL[i], [x0, y0] = map(L.gates[i], -0.12), [x1, y1] = map(L.gates[i], 1.12);
-        const gr = ctx.createLinearGradient(x0, y0, x1, y1), b = 0.3 + flash[i] * 0.7;
-        gr.addColorStop(0, rgba(col, 0)); gr.addColorStop(0.15, rgba(col, b)); gr.addColorStop(0.85, rgba(col, b)); gr.addColorStop(1, rgba(col, 0));
-        ctx.strokeStyle = gr; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
-        if (!h.reduced) {
-          const sp = (h.T * 0.22 + i * 0.27) % 1, [sx, sy] = map(L.gates[i], sp * 1.24 - 0.12), [ex, ey] = map(L.gates[i], sp * 1.24 - 0.04);
-          const sg = ctx.createLinearGradient(sx, sy, ex, ey); sg.addColorStop(0, rgba(col, 0)); sg.addColorStop(1, "rgba(255,255,255,.8)");
-          ctx.strokeStyle = sg; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(ex, ey); ctx.stroke();
-        }
-        ctx.save(); ctx.translate(x1 + 5, y1 - 2); ctx.rotate(-Math.PI / 2);
-        ctx.fillStyle = "rgba(230,238,247,.86)"; ctx.fillText(GATES[i][0], 0, 0);
-        ctx.fillStyle = rgba(col, 0.95); ctx.fillText(GATES[i][1], ctx.measureText(GATES[i][0]).width + 8, 0); ctx.restore();
+
+    function hud(ctx) {
+      const r0 = k.em.h * 0.78;
+      ctx.save(); ctx.translate(cx, cy);
+      // inner core glow
+      ctx.globalCompositeOperation = "lighter"; ctx.globalAlpha = 0.35 + heat * 0.35 + k.coreFlash * 0.3;
+      const g = r0 * (1.5 + heat * 0.4); ctx.drawImage(spr(C.blue), -g, -g, g * 2, g * 2);
+      ctx.globalCompositeOperation = "source-over";
+      // ring 1: ticks
+      ctx.save(); ctx.rotate(spin[0]); ctx.strokeStyle = rgba(C.cyan, 0.5 + heat * 0.3); ctx.lineWidth = 1;
+      for (let i = 0; i < 90; i++) { const a = (i / 90) * Math.PI * 2, l = i % 15 === 0 ? 9 : i % 5 === 0 ? 5 : 2.5; ctx.beginPath(); ctx.moveTo(Math.cos(a) * r0, Math.sin(a) * r0); ctx.lineTo(Math.cos(a) * (r0 + l), Math.sin(a) * (r0 + l)); ctx.stroke(); }
+      ctx.restore();
+      // ring 2: arc segments
+      ctx.save(); ctx.rotate(spin[1]); ctx.strokeStyle = rgba(C.cyan, 0.65); ctx.lineWidth = 2;
+      for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.arc(0, 0, r0 * 1.28, (i * 2 * Math.PI) / 3, (i * 2 * Math.PI) / 3 + 1.2 + heat * 0.5); ctx.stroke(); }
+      ctx.strokeStyle = rgba(C.sky, 0.25); ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(0, 0, r0 * 1.28, 0, Math.PI * 2); ctx.stroke();
+      ctx.restore();
+      // ring 3: dashed outer with a scanning wedge
+      ctx.save(); ctx.rotate(spin[2]); ctx.setLineDash([3, 9]); ctx.strokeStyle = rgba(C.blue, 0.55); ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.arc(0, 0, r0 * 1.6, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+      const wg = ctx.createRadialGradient(0, 0, r0 * 1.3, 0, 0, r0 * 1.62); wg.addColorStop(0, rgba(C.cyan, 0)); wg.addColorStop(1, rgba(C.cyan, 0.16 + heat * 0.2));
+      ctx.fillStyle = wg; ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, r0 * 1.62, -0.5, 0); ctx.closePath(); ctx.fill();
+      ctx.restore();
+      // tilted orbits (the "thinking" loops)
+      for (const [tilt, rx, sp, col] of [[0.5, 1.95, 1, C.cyan], [-0.7, 2.15, -0.8, C.sky]]) {
+        ctx.save(); ctx.rotate(tilt); ctx.strokeStyle = rgba(col, 0.18 + heat * 0.25); ctx.lineWidth = 1.2;
+        ctx.beginPath(); ctx.ellipse(0, 0, r0 * rx, r0 * 0.62, 0, 0, Math.PI * 2); ctx.stroke();
+        const a = h.T * sp * (0.6 + heat * 1.4); ctx.globalCompositeOperation = "lighter";
+        for (let i = 0; i < 6; i++) { const aa = a - i * 0.06, s = 9 - i; ctx.globalAlpha = (1 - i / 6) * (0.5 + heat * 0.5); ctx.drawImage(spr(C.ice), Math.cos(aa) * r0 * rx - s / 2, Math.sin(aa) * r0 * 0.62 - s / 2, s, s); }
+        ctx.globalCompositeOperation = "source-over"; ctx.globalAlpha = 1; ctx.restore();
+      }
+      ctx.restore();
+    }
+    function drawBeams(ctx) {
+      ctx.save();
+      for (const b of beams.values()) {
+        if (b.a < 0.02) continue;
+        const col = b.tone === "block" ? C.red : b.tone === "review" ? C.amber : C.cyan;
+        const gr = ctx.createLinearGradient(cx, cy, b.x, b.y); gr.addColorStop(0, rgba(col, 0)); gr.addColorStop(0.35, rgba(col, 0.5 * b.a)); gr.addColorStop(1, rgba(col, 0.75 * b.a));
+        ctx.strokeStyle = gr; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(b.x, b.y); ctx.stroke();
+        ctx.globalCompositeOperation = "lighter";
+        for (const p of b.packets) { const t = p.out ? p.t : 1 - p.t, x = cx + (b.x - cx) * t, y = cy + (b.y - cy) * t; ctx.globalAlpha = b.a; ctx.drawImage(spr(p.out ? C.ice : col), x - 4, y - 4, 8, 8); }
+        ctx.globalCompositeOperation = "source-over"; ctx.globalAlpha = 1;
       }
       ctx.restore();
     }
     sc.draw = () => {
-      const ctx = h.ctx; ctx.clearRect(0, 0, h.W, h.H); if (!L) return;
-      k.drawFloor(ctx); k.drawPlexus(ctx);
-      if (L.lane) {
-        drawGates(ctx);
-        ctx.save(); ctx.globalCompositeOperation = "lighter";
-        for (const p of parts) {
-          let x, y, al;
-          if (p.s === 0) { [x, y] = map(p.a, p.cn); al = clamp((p.a - L.a0 + 10) / 60, 0, 1); if (p.hold > 0) al = 0.6 + 0.4 * Math.sin(h.T * 12); }
-          else { x = p.x; y = p.y; al = Math.max(0, p.life / 0.75); }
-          if (al <= 0) continue;
-          ctx.globalAlpha = al * 0.9; const s = p.sz * (p.s === 1 ? 1.3 : 1); ctx.drawImage(spr(p.col), x - s / 2, y - s / 2, s, s);
-        }
-        ctx.restore();
-      }
-      k.drawRings(ctx, L.f.x + L.f.w / 2, L.f.y + L.f.h / 2, L.f.w * 0.55, L.f.h * 0.6);
+      const ctx = h.ctx; ctx.clearRect(0, 0, h.W, h.H); if (!k.em) return;
+      k.drawPlexus(ctx); drawBeams(ctx); hud(ctx); k.drawEmblem(ctx);
+      k.drawRings(ctx, cx, cy, k.em.h * 0.9, k.em.h * 0.9);
     };
     return sc;
   });
