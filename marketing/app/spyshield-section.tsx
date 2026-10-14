@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Icon } from "./icons";
+import { mountShieldScene } from "./hero-motion";
 
 const SPYSHIELD = "https://spyshield.basyrix.com";
 
@@ -81,6 +82,19 @@ function ScanDemo({ indicators }: { indicators: number }) {
   const raf = useRef(0);
   const root = useRef<HTMLDivElement>(null);
   const started = useRef(false);
+  const sceneCanvas = useRef<HTMLCanvasElement>(null);
+  const phoneRef = useRef<HTMLDivElement>(null);
+  const scene = useRef<ReturnType<typeof mountShieldScene> | null>(null);
+
+  // The canvas behind the phone tells the same story as the scan: the spyware "eye" watches,
+  // the sweep follows real scan progress, and on the verdict it re-forms as the Basyrix shield.
+  useEffect(() => {
+    const canvas = sceneCanvas.current;
+    if (!canvas) return;
+    const s = mountShieldScene(canvas, () => phoneRef.current);
+    scene.current = s;
+    return () => { s.destroy(); scene.current = null; };
+  }, []);
 
   const run = useCallback(() => {
     cancelAnimationFrame(raf.current);
@@ -132,8 +146,13 @@ function ScanDemo({ indicators }: { indicators: number }) {
   const checked = Math.round(progress * indicators);
   const infected = scenario === "infected";
 
+  useEffect(() => {
+    scene.current?.setScan(phase, progress, scenario);
+  }, [phase, progress, scenario]);
+
   return (
     <div className="ss-demo" ref={root}>
+      <canvas ref={sceneCanvas} className="ss-scene" aria-hidden="true" />
       <div className="ss-demo-controls" role="group" aria-label="Scan demo options">
         <div className="ss-seg">
           <button type="button" aria-pressed={platform === "ios"} onClick={() => restart("ios")}>iPhone</button>
@@ -145,7 +164,7 @@ function ScanDemo({ indicators }: { indicators: number }) {
         </div>
       </div>
 
-      <div className={`ss-phone ss-phase-${phase} ${phase === "done" ? (infected ? "ss-bad" : "ss-good") : ""}`}>
+      <div ref={phoneRef} className={`ss-phone ss-phase-${phase} ${phase === "done" ? (infected ? "ss-bad" : "ss-good") : ""}`}>
         <div className="ss-phone-notch" aria-hidden="true" />
         <div className="ss-phone-screen" aria-live="polite">
           <div className="ss-phone-top">

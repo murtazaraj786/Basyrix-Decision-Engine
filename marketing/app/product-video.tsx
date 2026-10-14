@@ -11,10 +11,22 @@ type Props = {
   name: ProductClip;
   alt: string;
   eager?: boolean;
+  /** Set false when a parent cycles clips on `onEnded`. */
+  loop?: boolean;
 } & Omit<HTMLAttributes<HTMLVideoElement>, "children">;
 
-export function ProductVideo({ name, alt, eager = false, ...rest }: Props) {
+export function ProductVideo({ name, alt, eager = false, loop = true, ...rest }: Props) {
   const ref = useRef<HTMLVideoElement>(null);
+  const first = useRef(true);
+
+  // Switching clips swaps the <source> children, which the browser ignores until load().
+  useEffect(() => {
+    const video = ref.current;
+    if (!video) return;
+    if (first.current) { first.current = false; return; }
+    video.load();
+    if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) video.play().catch(() => {});
+  }, [name]);
 
   useEffect(() => {
     const video = ref.current;
@@ -41,7 +53,7 @@ export function ProductVideo({ name, alt, eager = false, ...rest }: Props) {
     <video
       ref={ref}
       muted
-      loop
+      loop={loop}
       playsInline
       preload={eager ? "auto" : "metadata"}
       poster={`/product/${name}.jpg`}
