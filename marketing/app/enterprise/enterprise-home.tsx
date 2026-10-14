@@ -6,6 +6,7 @@ import { Logo, MotionController } from "../site-chrome";
 import { Icon } from "../icons";
 import { ProductVideo, type ProductClip } from "../product-video";
 import { EnterpriseHeroScene, EvidenceLedger } from "./hero-scene";
+import { AgentPrompt, DecryptWord, ScanText } from "../hero-type";
 
 const engines = [
   { name: "SecOps", mark: "S", status: "Live" },
@@ -508,10 +509,7 @@ function HeroProduct() {
         loop={false}
         onEnded={() => setActive((i) => (i + 1) % HERO_CLIPS.length)}
       />
-      <div className="hero-float-card hero-float-card-top" aria-hidden="true">
-        <span>GOVERNED FLOW</span>
-        <b>Trigger <Icon name="arrow-right" /> Audit</b>
-      </div>
+      <AgentPrompt />
       <EvidenceLedger />
     </div>
   );
@@ -555,9 +553,9 @@ export default function EnterpriseHome() {
         <div className="hero-beam" aria-hidden="true" />
         <div className="hero-copy">
           <a className="hero-announce" href="#mobile-security">Basyrix Shield for Business: mobile threat defense for your team <span><Icon name="arrow-right" /></span></a>
-          <h1 id="hero-heading">
-            <span className="hero-title-line"><i>Decide faster.</i></span>
-            <span className="hero-title-line hero-title-line-muted"><i>Govern everything.</i></span>
+          <h1 id="hero-heading" aria-label="Decide faster. Govern everything.">
+            <span className="hero-title-line"><i><ScanText text="Decide faster." delay={250} /></i></span>
+            <span className="hero-title-line hero-title-line-muted"><i><ScanText text="Govern" delay={700} /> <DecryptWord words={["every alert.", "every agent.", "every cloud.", "every action.", "everything."]} delay={2100} /></i></span>
           </h1>
           <p className="hero-lede">
             The Basyrix Decision Engine sits at the core of your stack. SecOps is your
