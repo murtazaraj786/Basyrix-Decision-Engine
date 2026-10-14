@@ -1,9 +1,11 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
 import { Logo, MotionController } from "../site-chrome";
 import { Icon } from "../icons";
 import { ProductVideo, type ProductClip } from "../product-video";
+import { EnterpriseHeroScene, EvidenceLedger } from "./hero-scene";
 
 const engines = [
   { name: "SecOps", mark: "S", status: "Live" },
@@ -439,6 +441,8 @@ type ProductCaptureProps = {
   href: string;
   alt: string;
   featured?: boolean;
+  loop?: boolean;
+  onEnded?: () => void;
 };
 
 function ProductCapture({
@@ -447,6 +451,8 @@ function ProductCapture({
   href,
   alt,
   featured = false,
+  loop = true,
+  onEnded,
 }: ProductCaptureProps) {
   return (
     <a
@@ -462,9 +468,52 @@ function ProductCapture({
         <small>Open live <Icon name="external" /></small>
       </div>
       <div className="real-screen-viewport">
-        <ProductVideo name={clip} alt={alt} eager={featured} />
+        <ProductVideo name={clip} alt={alt} eager={featured} loop={loop} onEnded={onEnded} />
       </div>
     </a>
+  );
+}
+
+// The hero frame plays every recorded product in turn: the Decision Engine core, SecOps as the
+// SIEM, and Hyper-Automation and Policy Council as the SOAR and AI-governance interfaces.
+const HERO_CLIPS: { clip: ProductClip; title: string; role: string; href: string; alt: string }[] = [
+  { clip: "decision-fabric", title: "Decision Fabric", role: "Core", href: "https://deceng.basyrix.com/fabric", alt: "The live Basyrix Decision Fabric showing trigger, reason, gate, action and audit stages" },
+  { clip: "secops-monitor", title: "SecOps", role: "SIEM", href: "https://secops.basyrix.com/monitor", alt: "The live Basyrix SecOps monitoring map showing plotted indicators and critical events" },
+  { clip: "hyper-automation", title: "Hyper-Automation", role: "SOAR", href: "https://auto.basyrix.com/automation", alt: "The live Basyrix Hyper-Automation product showing a governed multi-stage response workflow" },
+  { clip: "policy-council", title: "Policy Council", role: "AI governance", href: "https://council.basyrix.com/council", alt: "The live Basyrix Policy Council product showing a governed decision review" },
+];
+
+function HeroProduct() {
+  const [active, setActive] = useState(0);
+  const c = HERO_CLIPS[active];
+  return (
+    <div className="hero-product" aria-label="Live Basyrix product captures">
+      <div className="product-glow" />
+      <div className="hero-product-meta">
+        <span><i /> Product system online</span>
+        <div className="hero-clip-tabs" role="group" aria-label="Choose a product capture">
+          {HERO_CLIPS.map((x, i) => (
+            <button key={x.clip} type="button" aria-pressed={i === active} onClick={() => setActive(i)}>
+              {x.title} <small>{x.role}</small>
+            </button>
+          ))}
+        </div>
+      </div>
+      <ProductCapture
+        featured
+        clip={c.clip}
+        title={c.title}
+        href={c.href}
+        alt={c.alt}
+        loop={false}
+        onEnded={() => setActive((i) => (i + 1) % HERO_CLIPS.length)}
+      />
+      <div className="hero-float-card hero-float-card-top" aria-hidden="true">
+        <span>GOVERNED FLOW</span>
+        <b>Trigger <Icon name="arrow-right" /> Audit</b>
+      </div>
+      <EvidenceLedger />
+    </div>
   );
 }
 
@@ -499,6 +548,7 @@ export default function EnterpriseHome() {
       </header>
 
       <section className="hero" aria-labelledby="hero-heading">
+        <EnterpriseHeroScene />
         <div className="hero-film-type" aria-hidden="true">
           <span>Signal</span><span>Policy</span><span>Action</span>
         </div>
@@ -510,8 +560,10 @@ export default function EnterpriseHome() {
             <span className="hero-title-line hero-title-line-muted"><i>Govern everything.</i></span>
           </h1>
           <p className="hero-lede">
-            Basyrix turns fragmented signals across SecOps, FinOps, DataOps and
-            GovernanceOps into explainable, policy-driven action.
+            The Basyrix Decision Engine sits at the core of your stack. SecOps is your
+            custom SIEM, Hyper-Automation and Policy Council are your SOAR and AI
+            governance, and every action across SecOps, FinOps, DataOps and
+            GovernanceOps comes back explainable and policy-driven.
           </p>
           <div className="hero-actions">
             <a className="button button-primary" href="#platform">Explore the platform <span><Icon name="arrow-right" /></span></a>
@@ -523,28 +575,7 @@ export default function EnterpriseHome() {
             <span><b>01</b> Governed control plane</span>
           </div>
         </div>
-        <div className="hero-product" aria-label="Live Basyrix decision fabric product capture">
-          <div className="product-glow" />
-          <div className="hero-product-meta">
-            <span><i /> Product system online</span>
-            <b>Decision Fabric · live capture</b>
-          </div>
-          <ProductCapture
-            featured
-            clip="decision-fabric"
-            title="Decision Fabric"
-            href="https://deceng.basyrix.com/fabric"
-            alt="The live Basyrix Decision Fabric showing trigger, reason, gate, action and audit stages"
-          />
-          <div className="hero-float-card hero-float-card-top" aria-hidden="true">
-            <span>GOVERNED FLOW</span>
-            <b>Trigger <Icon name="arrow-right" /> Audit</b>
-          </div>
-          <div className="hero-float-card hero-float-card-bottom" aria-hidden="true">
-            <span>OPERATIONAL STATE</span>
-            <b><i /> Ready to evaluate</b>
-          </div>
-        </div>
+        <HeroProduct />
       </section>
       <div className="scroll-cue" aria-hidden="true"><span>Scroll to explore</span><i><Icon name="arrow-down" /></i></div>
 

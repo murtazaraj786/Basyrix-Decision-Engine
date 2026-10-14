@@ -3419,3 +3419,60 @@ h1 {
 /* God's Eye clip in the Shield for Business section */
 .ent-shield-capture { margin: 56px 0 28px; }
 .ent-shield-capture .real-product-frame { display: block; }
+
+/* ============================================================================
+   Hero motion (app/hero-motion.js): one canvas engine for both heroes.
+   Shield: the spyware "eye" watching the demo phone re-forms as the Basyrix shield.
+   Enterprise: signals pass Signal, Policy and Action gates into the live product.
+   Pointer-free and paused off screen; reduced motion gets the final state as a still.
+   ========================================================================== */
+.ss-section.ss-is-hero { overflow-x: clip; }
+.ss-demo { position: relative; }
+.ss-scene { position: absolute; z-index: 0; left: -34%; top: -10%; width: 168%; height: 120%; pointer-events: none; }
+.ss-demo > :not(.ss-scene) { position: relative; z-index: 1; }
+
+.hero { overflow-x: clip; }
+.hero-scene { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; }
+.hero-product { z-index: 1; }
+.real-product-frame.is-receiving { border-color: #56859d; }
+
+.hero-product-meta { align-items: flex-start; flex-direction: column; gap: 8px; }
+.hero-clip-tabs { display: flex; flex-wrap: wrap; gap: 4px; }
+.hero-clip-tabs button {
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  color: #8391a7;
+  cursor: pointer;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: .06em;
+  min-height: 32px;
+  padding: 0 8px;
+  text-transform: uppercase;
+  transition: border-color .2s ease, background-color .2s ease, color .2s ease;
+}
+.hero-clip-tabs button small { color: #6f818e; font-size: 8px; margin-left: 4px; }
+.hero-clip-tabs button:hover { border-color: #2a4354; color: var(--white); }
+.hero-clip-tabs button[aria-pressed="true"] { background: var(--panel); border-color: #2a4354; color: var(--cyan); }
+.hero-clip-tabs button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+
+.hero-ledger { width: min(360px, 76%); }
+.hero-ledger span { align-items: center; display: flex; gap: 7px; }
+.hero-ledger ol { display: grid; gap: 5px; list-style: none; margin: 8px 0 0; padding: 0; }
+.hero-ledger li { display: grid; font-family: var(--font-mono); font-size: 10px; gap: 8px; grid-template-columns: auto auto minmax(0, 1fr); white-space: nowrap; }
+.hero-ledger time { color: #8391a7; }
+.hero-ledger b { font-weight: 600; }
+.hero-ledger em { color: #c3cfdb; font-style: normal; overflow: hidden; text-overflow: ellipsis; }
+.hero-ledger .is-allow { color: var(--cyan); }
+.hero-ledger .is-review { color: #f59e0b; }
+.hero-ledger .is-block { color: #ef4444; }
+
+/* Open a lane between the copy and the product frame for the decision gates. */
+@media (min-width: 1181px) {
+  .hero-product { padding-left: 15%; }
+  .hero-float-card-bottom.hero-ledger { left: auto; right: -18px; }
+}
+@media (max-width: 680px) {
+  .hero-clip-tabs button { min-height: 44px; }
+}
