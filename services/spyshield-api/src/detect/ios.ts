@@ -59,10 +59,14 @@ const EXPLOIT_SURFACE = new Set([
   "mediaparserd",
   "ImageIOXPCService",
   "CommCenter",
+  // The 2025 ImageIO DNG chain arrived through WhatsApp; the payload parsed inside its process.
+  "WhatsApp",
+  // In-app ads and websites render here, including WKWebView inside apps. AdFection (2026) used
+  // targeted ads as the zero-click delivery path, so this stays on the list, counted in numbers.
   "com.apple.WebKit.WebContent",
 ]);
-/** WebContent crashes on ordinary websites constantly; it only counts in numbers. */
-const NOISY = new Set(["com.apple.WebKit.WebContent"]);
+/** WebContent and WhatsApp crash for ordinary reasons constantly; they only count in numbers. */
+const NOISY = new Set(["com.apple.WebKit.WebContent", "WhatsApp"]);
 const MEMORY_EXCEPTIONS = /EXC_BAD_ACCESS|KERN_INVALID_ADDRESS|KERN_PROTECTION_FAILURE|EXC_GUARD|SIGSEGV|SIGBUS/;
 
 export function iosHeuristics(a: Artifacts): Finding[] {

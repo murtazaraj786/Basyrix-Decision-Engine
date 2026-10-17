@@ -7,16 +7,22 @@
  *
  *   npm run snapshot
  */
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { FEEDS } from "../src/feed-catalog.ts";
 import { parseStixBundle } from "../src/stix.ts";
 
 const out: Record<string, unknown> = {};
 let total = 0;
 for (const feed of FEEDS) {
-  const res = await fetch(feed.url);
-  if (!res.ok) throw new Error(`${feed.id}: HTTP ${res.status} from ${feed.url}`);
-  const compact = parseStixBundle(await res.json(), feed.name);
+  let bundle: unknown;
+  if (feed.bundled) {
+    bundle = JSON.parse(readFileSync(new URL(`../feeds/${feed.bundled}`, import.meta.url), "utf8"));
+  } else {
+    const res = await fetch(feed.url);
+    if (!res.ok) throw new Error(`${feed.id}: HTTP ${res.status} from ${feed.url}`);
+    bundle = await res.json();
+  }
+  const compact = parseStixBundle(bundle, feed.name);
   out[feed.id] = compact;
   total += compact.count;
   console.log(`${feed.id.padEnd(28)} ${String(compact.count).padStart(6)} indicators`);

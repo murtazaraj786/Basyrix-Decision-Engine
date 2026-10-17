@@ -311,7 +311,7 @@ type SectionProps = {
 };
 
 export default function SpyShieldSection({ hero = false, afterMarquee, afterFeatures }: SectionProps) {
-  const [indicators, setIndicators] = useState(11480);
+  const [indicators, setIndicators] = useState(11530);
   const [malware, setMalware] = useState(0);
 
   useEffect(() => {

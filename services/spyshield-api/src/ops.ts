@@ -32,7 +32,8 @@ export interface RefreshReport {
 /** Pulls every feed (plus any MVT has added since this build) into D1. One feed failing never
  * blocks the rest, and a failed feed keeps its previous indicators. */
 export async function refreshFeeds(env: Env, fetcher: typeof fetch = fetch, only?: string): Promise<RefreshReport> {
-  let feeds: FeedDefinition[] = [...FEEDS];
+  // Bundled feeds have no upstream to pull; they change with a deploy (and its snapshot).
+  let feeds: FeedDefinition[] = FEEDS.filter((f) => !f.bundled);
   const discovered: string[] = [];
   if (!only) {
     try {

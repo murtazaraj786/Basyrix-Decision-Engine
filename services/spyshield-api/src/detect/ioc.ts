@@ -98,6 +98,10 @@ function rate(category: string, strong: boolean): { severity: Severity; confiden
     case "stalkerware":
     case "commodity":
       return { severity: "high", confidence: strong ? "high" : "medium" };
+    case "adtech":
+      // Reaching a targeting ad server is something millions of uninfected phones did. It makes a
+      // scan "suspicious" (worth a closer look), never "compromised".
+      return { severity: "medium", confidence: "low" };
     default: // monitoring / watchware
       return { severity: "medium", confidence: strong ? "high" : "medium" };
   }
@@ -119,6 +123,8 @@ function titleFor(category: string, family: string): string {
       return `Monitoring app found: ${family}`;
     case "commodity":
       return `${family} malware found`;
+    case "adtech":
+      return `Contact with a spyware ad-targeting network (${family})`;
     default:
       return `${family} surveillanceware indicators found`;
   }
@@ -129,6 +135,8 @@ function detailFor(category: string, family: string, operator: string | undefine
   const what = `${n} artifact${n === 1 ? "" : "s"} on this device match${n === 1 ? "es" : ""} indicators published by the researchers who investigated ${family}${who}.`;
   const caveat = strong ? "" : " These are name-only matches, which can occasionally collide with legitimate software, so treat this as a strong lead rather than proof.";
   if (category === "monitoring") return `${what} This is a known monitoring/parental-control app.${caveat}`;
+  if (category === "adtech")
+    return `${what} This network served ads that screened phones and delivered zero-click spyware (Candiru) to the ones it picked. It also showed ordinary ads to millions of phones, so this means your phone saw one of its ads, not that it was infected. Check the other findings: spyware servers or exploit crashes alongside this are what would point to an infection.`;
   return `${what}${caveat}`;
 }
 

@@ -15,7 +15,7 @@ beforeEach(async () => {
   index = await loadIndex(new SqliteD1().asD1());
 });
 
-const ios = (artifacts: ScanSubmission["artifacts"], os_version = "17.6.1"): ScanSubmission => ({ platform: "ios", source: "sysdiagnose", device: { os_version }, artifacts });
+const ios = (artifacts: ScanSubmission["artifacts"], os_version = "26.7.1"): ScanSubmission => ({ platform: "ios", source: "sysdiagnose", device: { os_version }, artifacts });
 const android = (artifacts: ScanSubmission["artifacts"], security_patch = new Date().toISOString().slice(0, 10)): ScanSubmission => ({
   platform: "android",
   source: "android_app",
@@ -158,6 +158,46 @@ describe("unknown implants (heuristics)", () => {
   });
 });
 
+describe("AdFection (zero-click spyware through targeted ads)", () => {
+  it("ships the transcribed Citizen Lab / Confiant feeds", () => {
+    const ids = index.feedSummary().map((f) => f.id);
+    for (const id of ["adfection_candiru", "adfection_bindecy", "adfection_adtech"]) expect(ids).toContain(id);
+  });
+
+  it("treats contact with Candiru's validator and C&C servers as an infection", () => {
+    const r = detect(ios({ domains: ["keyadapter.com", "api.fearevolve.com"] }, "26.7.1"), index);
+    const f = r.findings.find((x) => x.feed === "adfection_candiru")!;
+    expect(f.category).toBe("mercenary");
+    expect(f.operator).toBe("Candiru / Integrity Labs");
+    expect(r.verdict).toBe("compromised");
+  });
+
+  it("matches the Candiru sample hash", () => {
+    const r = detect(android({ file_hashes: ["255869DE85E2A171993FC5EB8A556D873A1B8966E040F6F55926F2FA2D595CC8"] }), index);
+    expect(r.findings.some((f) => f.feed === "adfection_candiru")).toBe(true);
+  });
+
+  it("reports the Discover-Tech ad network as suspicious, never compromised", () => {
+    const r = detect(android({ domains: ["ppv2.mtrtb.com", "cookie-sync.xyz"] }), index);
+    const f = r.findings.find((x) => x.feed === "adfection_adtech")!;
+    expect(f.category).toBe("adtech");
+    expect(f.severity).toBe("medium");
+    expect(f.title).toContain("ad-targeting network");
+    expect(f.remediation?.[0]).toContain("advertising ID");
+    expect(r.verdict).toBe("suspicious");
+  });
+
+  it("does not match unrelated CloudFront or Azure hosts", () => {
+    const r = detect(ios({ domains: ["d111111abcdef8.cloudfront.net", "cloudfront.net", "westeurope.cloudapp.azure.com"] }, "26.7.1"), index);
+    expect(r.findings.filter((f) => f.kind === "ioc")).toEqual([]);
+  });
+
+  it("ad-network contact plus Candiru infrastructure is still compromised", () => {
+    const r = detect(ios({ domains: ["noas.mtrtb.com", "d23625plpxg1yn.cloudfront.net"] }, "26.7.1"), index);
+    expect(r.verdict).toBe("compromised");
+  });
+});
+
 describe("exposure", () => {
   it("names the exploit chains an old iOS is still open to", () => {
     const r = detect(ios({}, "16.5"), index);
@@ -170,7 +210,23 @@ describe("exposure", () => {
   });
 
   it("raises nothing for a current iOS", () => {
-    expect(detect(ios({}, "18.6"), index).verdict).toBe("clean");
+    expect(detect(ios({}, "26.7.1"), index).verdict).toBe("clean");
+    expect(detect(ios({}, "27.0"), index).verdict).toBe("clean");
+  });
+
+  it("flags the 2025-2026 zero-click chains on the branches Apple fixed them", () => {
+    const t18 = detect(ios({}, "18.2.1"), index).findings.map((f) => f.title).join(" | ");
+    expect(t18).toContain("Graphite iMessage zero-click");
+    expect(t18).toContain("Pegasus iMessage zero-click (Serbia)");
+    expect(t18).toContain("ImageIO DNG zero-click");
+    const t26 = detect(ios({}, "26.7"), index).findings;
+    expect(t26.map((f) => f.title)).toEqual(["iOS 26.7 is open to CoreGraphics zero-day (2026)"]);
+    expect(t26[0].family).toBeUndefined();
+    expect(t26[0].detail).toContain("against targeted individuals");
+  });
+
+  it("calls iOS 17 an unsupported branch", () => {
+    expect(detect(ios({}, "17.6.1"), index).findings.some((f) => f.id === "ios.exposure.unsupported_branch")).toBe(true);
   });
 
   it("flags a year-old Android patch level", () => {
@@ -208,5 +264,23 @@ describe("plans", () => {
   it("shows everything on pro", () => {
     const r = applyPlan(detect(android({ file_paths: ["/data/local/tmp/wd/pred.so"] }), index), "pro");
     expect(r.findings.every((f) => !f.locked)).toBe(true);
+  });
+});
+
+describe("bundled feeds and refresh", () => {
+  it("never fetches transcribed feeds and keeps them after a refresh", async () => {
+    const { refreshFeeds } = await import("../src/ops");
+    const db = new SqliteD1().asD1();
+    const urls: string[] = [];
+    const fetcher = (async (u: string) => {
+      urls.push(String(u));
+      return new Response("nope", { status: 404 });
+    }) as unknown as typeof fetch;
+    const report = await refreshFeeds({ SPYSHIELD_DB: db } as never, fetcher);
+    expect(report.failed.map((f) => f.id)).not.toContain("adfection_candiru");
+    expect(urls.some((u) => u.includes("citizenlab.ca"))).toBe(false);
+    resetIndexCache();
+    const after = await loadIndex(db);
+    expect(after.feedSummary().find((f) => f.id === "adfection_adtech")?.source).toBe("snapshot");
   });
 });

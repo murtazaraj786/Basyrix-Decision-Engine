@@ -9,7 +9,7 @@ Predator or other mercenary / state spyware?** Consumers sign up free at
                          ├─ parsed in browser ──┤   detect (IOC+heuristic) ├─► consumer result / history / alerts
  Android ─ bug report ───┘   (app/spyshield-web)│   plans, retro-hunt      ├─► SecOps situation queue (enterprise)
  Android ─ Basyrix Shield app ───────────────────────┘   God's Eye aggregates   └─► signed webhooks (enterprise)
-                                   ▲ daily cron: 19 STIX feeds from Amnesty / Citizen Lab / Kaspersky / ECHAP …
+                                   ▲ daily cron: 19 STIX feeds from Amnesty / Citizen Lab / Kaspersky / ECHAP … (+3 bundled)
 ```
 
 | Piece | Path |
@@ -24,15 +24,35 @@ Predator or other mercenary / state spyware?** Consumers sign up free at
 ## Detection
 
 **Known spyware.** Every indicator published in the
-[MVT indicators index](https://github.com/mvt-project/mvt-indicators) (11,480 at snapshot time):
+[MVT indicators index](https://github.com/mvt-project/mvt-indicators), plus campaigns published only as
+report tables (11,530 at snapshot time):
 Pegasus (NSO), Predator (Intellexa), Hermit (RCS Lab), KingsPawn (QuaDream), DevilsTongue
 (Candiru), Helios (Wintego), Operation Triangulation, WyrmSpy/DragonEgg (APT41), NoviSpy,
 EagleMsgSpy, Cellebrite traces, ResidentBat, DarkSword, Coruna, Morpheus, Spyrtacus, BTMOB, and
-ECHAP's stalkerware/watchware list. Matched against domains (including subdomains), URLs, IPs, process
+ECHAP's stalkerware/watchware list, and **AdFection** (see below). Matched against domains (including subdomains), URLs, IPs, process
 names, file paths (including directory indicators), APK hashes, app ids, signing certificates,
 Android system properties and configuration profiles. New feeds MVT adds are picked up
 automatically (`discoverFeeds`). A snapshot is bundled (`src/ioc-snapshot.json`, `npm run snapshot`)
 so a fresh deploy detects from the first request; the cron refreshes into D1.
+
+**AdFection: zero-click spyware through targeted ads (Citizen Lab + Confiant, 2026-10-15).**
+Discover-Tech's Controlium platform bought ad placements in about 200,000 apps and websites,
+screened each viewing device by advertising ID and IP, and handed the ones it picked to Candiru
+for a zero-click infection (45 Al Jazeera devices confirmed). Neither report ships a STIX bundle,
+so their indicator tables are transcribed verbatim into `feeds/adfection-*.stix2` (`bundled` in
+`feed-catalog.ts`; they ship in the snapshot and the cron never tries to fetch them). Three feeds,
+because the evidence means different things:
+
+| Feed | What it is | Verdict on a hit |
+|---|---|---|
+| `adfection_candiru` | Candiru validator, profiling, C&C and CloudFront delivery hosts; Windows sample hash | compromised |
+| `adfection_bindecy` | Bindecy (zero-click exploit vendor) infrastructure | compromised |
+| `adfection_adtech` | Discover-Tech ad servers, cookie sync, SDK C2; Intelos profiling | suspicious only (`adtech` category) |
+
+Discover-Tech served around 10 million ads a day, mostly to people nobody was targeting, so
+seeing its ad servers alone never says "infected". Left out on purpose: shared or reassignable
+hosts (`cloudflare-dns.com`, the S3 creative bucket, a rented Azure IP, a redacted partial IP) and
+the advertised brand `akedo.gg`. To update, edit the bundle and run `npm run snapshot`.
 
 **Unknown spyware.** Behavioural heuristics that don't depend on names (`src/detect/`):
 - iOS: processes delaying shutdown from outside the sealed OS (Kaspersky's shutdown.log method),
@@ -41,8 +61,11 @@ so a fresh deploy detects from the first request; the cron refreshes into D1.
 - Android: sideloaded apps with the spyware capability profile (accessibility + device admin +
   notification listener + hidden icon + SMS/mic/camera/location), system-namespace impersonation,
   binaries staged in `/data/local/tmp`.
-- Exposure: iOS versions still open to FORCEDENTRY, Triangulation, BLASTPASS or the 2023 Predator
-  chain (Apple-advisory fixed versions only); Android patch age; root / SELinux / bootloader / Play
+- Exposure: iOS versions still open to FORCEDENTRY, Triangulation, BLASTPASS, the 2023 Predator
+  chain, Graphite's iMessage zero-click (CVE-2025-43200), the Pegasus iMessage zero-click found in
+  Serbia (fixed by 18.4.1), the WhatsApp-delivered ImageIO DNG chain (CVE-2025-43300) and the
+  CoreGraphics zero-day (CVE-2026-86950, iOS 26.7.1) (Apple-advisory fixed versions only); iOS
+  older than 18 flagged as unsupported; Android patch age; root / SELinux / bootloader / Play
   Protect / ADB.
 
 **Retro-hunt.** Minimized artifacts are kept for 180 days. When feeds update, old scans are
@@ -88,7 +111,7 @@ Pro shows which family, the evidence and full remediation.
 | | Free (`spyshield`) | Pro (`spyshield_pro`) | Business (`customer`/`tenant_admin`) |
 |---|---|---|---|
 | Pegasus in full, iOS persistence checks, exposure, hygiene, link checks | ✓ | ✓ | ✓ |
-| Other 18 families + unknown-spyware heuristics in full | locked (still counted) | ✓ | ✓ |
+| Other 21 feeds + unknown-spyware heuristics in full | locked (still counted) | ✓ | ✓ |
 | History | last 3 | unlimited | fleet |
 | Fleet enrollment codes, SecOps forwarding, signed webhooks, God's Eye | | | ✓ |
 
