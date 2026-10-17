@@ -32,3 +32,10 @@ crons = ["17 3 * * *"]
 # Secrets (wrangler secret put <NAME>):
 #   JWT_SIGNING_SECRET  -- must match auth-api's
 #   SECOPS_INGEST_KEY   -- must match secops-portal's TORQ_INGEST_API_KEY
+
+# Run next to D1 (ENAM) instead of next to the visitor. A request here makes several sequential
+# D1 queries (auth, then data); from a London edge each was a transatlantic round trip. Placed by
+# the database, the request crosses the Atlantic once and the queries are local. The frontend
+# Workers that call this one through service bindings stay at the edge and keep serving assets.
+[placement]
+mode = "smart"

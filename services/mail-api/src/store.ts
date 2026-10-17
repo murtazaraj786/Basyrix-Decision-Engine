@@ -1,3 +1,4 @@
+import { migrateOnce, schemaFingerprint } from "../../shared/migrate";
 /**
  * D1 persistence for the mail surface.
  *
@@ -162,10 +163,14 @@ const SCHEMA = [
 ];
 
 let schemaReady = false;
+const SCHEMA_VERSION = schemaFingerprint(SCHEMA);
 
+/** One version check per cold isolate; the 16 statements only when they changed (shared/migrate.ts). */
 export async function ensureSchema(db: D1Database): Promise<void> {
   if (schemaReady) return;
-  for (const statement of SCHEMA) await db.prepare(statement).run();
+  await migrateOnce(db, "mail", SCHEMA_VERSION, async () => {
+    for (const statement of SCHEMA) await db.prepare(statement).run();
+  });
   schemaReady = true;
 }
 

@@ -1,3 +1,4 @@
+import { migrateOnce, schemaFingerprint } from "../../../../services/shared/migrate";
 /**
  * Persistence for the SecOps serverless Worker -- a standalone Hono + D1 port of
  * secops/soc-monitor/backend's real (DB-backed) surface: dashboard events, ingested workflow
@@ -147,11 +148,8 @@ const SCHEMA = [
   `CREATE INDEX IF NOT EXISTS idx_lab_runs_tenant ON lab_runs(tenant_id, status)`,
 ];
 
-let schemaReady = false;
-async function ensureSchema(db: D1Database): Promise<void> {
-  if (schemaReady) return;
-  for (const stmt of SCHEMA) await db.prepare(stmt).run();
-  for (const stmt of [
+/** Guarded upgrades: ALTERs and indexes that may already exist, each allowed to fail on its own. */
+const GUARDED = [
     "ALTER TABLE workflow_results ADD COLUMN tenant_id TEXT NOT NULL DEFAULT 'system'",
     "ALTER TABLE dashboard_events ADD COLUMN tenant_id TEXT NOT NULL DEFAULT 'system'",
     "ALTER TABLE council_reviews ADD COLUMN tenant_id TEXT NOT NULL DEFAULT 'system'",
@@ -172,14 +170,29 @@ async function ensureSchema(db: D1Database): Promise<void> {
     // index fails to build and bulkUpsertIndicators falls back to row-by-row merges.
     "CREATE UNIQUE INDEX IF NOT EXISTS idx_indicators_tenant_key ON indicators(tenant_id, canonical_key)",
     "CREATE INDEX IF NOT EXISTS idx_indicators_value ON indicators(value)",
-  ]) {
-    try {
-      await db.prepare(stmt).run();
-    } catch {
-      // Existing D1 tables may already have the column; SQLite has no ADD COLUMN IF NOT EXISTS.
+];
+
+const SCHEMA_VERSION = schemaFingerprint([...SCHEMA, ...GUARDED]);
+
+let schemaReady = false;
+let schemaInit: Promise<void> | null = null;
+/** One version check per cold isolate; the full migration only when the statements changed (shared/migrate.ts). */
+async function ensureSchema(db: D1Database): Promise<void> {
+  if (schemaReady) return;
+  schemaInit ??= migrateOnce(db, "secops", SCHEMA_VERSION, async () => {
+    for (const stmt of SCHEMA) await db.prepare(stmt).run();
+    for (const stmt of GUARDED) {
+      try {
+        await db.prepare(stmt).run();
+      } catch {
+        // Existing D1 tables may already have the column; SQLite has no ADD COLUMN IF NOT EXISTS.
+      }
     }
-  }
-  schemaReady = true;
+  }).then(
+    () => { schemaReady = true; },
+    (error: unknown) => { schemaInit = null; throw error; }
+  );
+  return schemaInit;
 }
 
 // ---- workflow results ----
@@ -1219,6 +1232,7 @@ export async function findIndicatorsForEntities(db: D1Database, tenantId: string
 /** Test seam: suites that use a fresh database need the next call to create the schema again. */
 export function resetSchemaCacheForTests(): void {
   schemaReady = false;
+  schemaInit = null;
   listCache = null;
 }
 

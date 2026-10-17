@@ -39,3 +39,10 @@ BASYRIX_REASONER_MODE = "auto"
 # `api_keys: { anthropic, openai, openrouter }` that overlays onto env for that call only — never
 # written to D1, never logged. This is how council.html's own Settings panel lets someone bring
 # their own key straight from the browser without an admin having to run `wrangler secret put`.
+
+# Run next to D1 (ENAM) instead of next to the visitor. A request here makes several sequential
+# D1 queries (auth, then data); from a London edge each was a transatlantic round trip. Placed by
+# the database, the request crosses the Atlantic once and the queries are local. The frontend
+# Workers that call this one through service bindings stay at the edge and keep serving assets.
+[placement]
+mode = "smart"

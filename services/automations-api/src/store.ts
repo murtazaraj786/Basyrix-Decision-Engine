@@ -1,3 +1,4 @@
+import { migrateOnce, schemaFingerprint } from "../../shared/migrate";
 /**
  * Persistence for app/automation.html's designer: named, saved workflow definitions (so a
  * workflow survives a page refresh instead of living only in the canvas's in-memory state) and a
@@ -42,20 +43,26 @@ const SCHEMA = [
     halted INTEGER NOT NULL, summary TEXT NOT NULL)`,
 ];
 
+const GUARDED = [
+  "ALTER TABLE saved_workflows ADD COLUMN tenant_id TEXT NOT NULL DEFAULT 'system'",
+  "ALTER TABLE workflow_runs ADD COLUMN tenant_id TEXT NOT NULL DEFAULT 'system'",
+];
+const SCHEMA_VERSION = schemaFingerprint([...SCHEMA, ...GUARDED]);
+
 let schemaReady = false;
+/** One version check per cold isolate; the migration only when the statements changed (shared/migrate.ts). */
 async function ensureSchema(db: D1Database): Promise<void> {
   if (schemaReady) return;
-  for (const stmt of SCHEMA) await db.prepare(stmt).run();
-  for (const stmt of [
-    "ALTER TABLE saved_workflows ADD COLUMN tenant_id TEXT NOT NULL DEFAULT 'system'",
-    "ALTER TABLE workflow_runs ADD COLUMN tenant_id TEXT NOT NULL DEFAULT 'system'",
-  ]) {
-    try {
-      await db.prepare(stmt).run();
-    } catch {
-      // Existing D1 tables may already have the column; SQLite has no ADD COLUMN IF NOT EXISTS.
+  await migrateOnce(db, "automations", SCHEMA_VERSION, async () => {
+    for (const stmt of SCHEMA) await db.prepare(stmt).run();
+    for (const stmt of GUARDED) {
+      try {
+        await db.prepare(stmt).run();
+      } catch {
+        // Existing D1 tables may already have the column; SQLite has no ADD COLUMN IF NOT EXISTS.
+      }
     }
-  }
+  });
   schemaReady = true;
 }
 
