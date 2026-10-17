@@ -23,3 +23,10 @@ database_id = "5c1204c5-999b-4f07-946c-b0ce2015d439"
 
 # Secrets (set via `wrangler secret put <NAME>`, not committed here):
 #   JWT_SIGNING_SECRET                              — must match auth-api's exactly, or sessions issued by auth-api won't verify here
+
+# Run next to D1 (ENAM) instead of next to the visitor. A request here makes several sequential
+# D1 queries (auth, then data); from a London edge each was a transatlantic round trip. Placed by
+# the database, the request crosses the Atlantic once and the queries are local. The frontend
+# Workers that call this one through service bindings stay at the edge and keep serving assets.
+[placement]
+mode = "smart"

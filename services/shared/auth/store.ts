@@ -1,3 +1,4 @@
+import { migrateOnce, schemaFingerprint } from "../migrate";
 export class AuthStoreError extends Error {}
 
 export type UserStatus = "active" | "pending" | "disabled";
@@ -169,19 +170,29 @@ async function ensureSchema(db: D1Database): Promise<void> {
   return schemaInit;
 }
 
-async function migrate(db: D1Database): Promise<void> {
-  for (const stmt of SCHEMA) await db.prepare(stmt).run();
-  await ensureColumn(db, "users", "status", "ALTER TABLE users ADD COLUMN status TEXT NOT NULL DEFAULT 'active'");
-  await ensureColumn(db, "users", "requested_role", "ALTER TABLE users ADD COLUMN requested_role TEXT");
-  await ensureColumn(db, "users", "approved_at", "ALTER TABLE users ADD COLUMN approved_at TEXT");
-  await ensureColumn(db, "users", "approved_by", "ALTER TABLE users ADD COLUMN approved_by TEXT");
-  await ensureColumn(db, "users", "mfa_secret", "ALTER TABLE users ADD COLUMN mfa_secret TEXT");
-  await ensureColumn(db, "users", "mfa_enabled_at", "ALTER TABLE users ADD COLUMN mfa_enabled_at TEXT");
-  await ensureColumn(db, "users", "mfa_required", "ALTER TABLE users ADD COLUMN mfa_required INTEGER NOT NULL DEFAULT 0");
-  await ensureColumn(db, "api_keys", "created_by_user_id", "ALTER TABLE api_keys ADD COLUMN created_by_user_id TEXT");
-  await ensureColumn(db, "api_keys", "scopes", "ALTER TABLE api_keys ADD COLUMN scopes TEXT");
-  await ensureColumn(db, "api_keys", "expires_at", "ALTER TABLE api_keys ADD COLUMN expires_at TEXT");
-  await ensureColumn(db, "api_keys", "last_used_at", "ALTER TABLE api_keys ADD COLUMN last_used_at TEXT");
+/** Columns added after their table first shipped: [table, column, ALTER]. */
+const ADDED_COLUMNS: [string, string, string][] = [
+  ["users", "status", "ALTER TABLE users ADD COLUMN status TEXT NOT NULL DEFAULT 'active'"],
+  ["users", "requested_role", "ALTER TABLE users ADD COLUMN requested_role TEXT"],
+  ["users", "approved_at", "ALTER TABLE users ADD COLUMN approved_at TEXT"],
+  ["users", "approved_by", "ALTER TABLE users ADD COLUMN approved_by TEXT"],
+  ["users", "mfa_secret", "ALTER TABLE users ADD COLUMN mfa_secret TEXT"],
+  ["users", "mfa_enabled_at", "ALTER TABLE users ADD COLUMN mfa_enabled_at TEXT"],
+  ["users", "mfa_required", "ALTER TABLE users ADD COLUMN mfa_required INTEGER NOT NULL DEFAULT 0"],
+  ["api_keys", "created_by_user_id", "ALTER TABLE api_keys ADD COLUMN created_by_user_id TEXT"],
+  ["api_keys", "scopes", "ALTER TABLE api_keys ADD COLUMN scopes TEXT"],
+  ["api_keys", "expires_at", "ALTER TABLE api_keys ADD COLUMN expires_at TEXT"],
+  ["api_keys", "last_used_at", "ALTER TABLE api_keys ADD COLUMN last_used_at TEXT"],
+];
+
+const SCHEMA_VERSION = schemaFingerprint([...SCHEMA, ...ADDED_COLUMNS.map(([, , ddl]) => ddl)]);
+
+/** One version check per cold isolate; the full migration only when the schema text changed. See shared/migrate.ts. */
+function migrate(db: D1Database): Promise<void> {
+  return migrateOnce(db, "auth", SCHEMA_VERSION, async () => {
+    for (const stmt of SCHEMA) await db.prepare(stmt).run();
+    for (const [table, column, ddl] of ADDED_COLUMNS) await ensureColumn(db, table, column, ddl);
+  });
 }
 
 type TenantRow = { id: string; name: string; created_at: string };
