@@ -264,6 +264,22 @@ describe("sender display (header From over the bounce envelope)", () => {
     expect(listed.via_domain).toBeNull();
   });
 
+  it("names the sending domain for an old row whose envelope is a bounce address", async () => {
+    for (const [id, envelope] of [
+      ["m-xai", "bounces+48456360-58d5-alice=basyrix.com@em7846.x.ai"],
+      ["m-apple", "n_i_bounces@insideapple.apple.com"],
+    ]) {
+      db.raw.prepare(
+        "INSERT INTO inbound_email (id, from_address, to_address, subject, raw_size, received_at) VALUES (?, ?, ?, ?, ?, ?)"
+      ).run(id, envelope, "alice@basyrix.com", "s", 1, "2026-10-16T00:00:00Z");
+    }
+    const list = await new CloudflareMailProvider(env).listMessages(alice, "inbox", 10);
+    const byId = Object.fromEntries(list.map((m) => [m.id, m]));
+    expect(byId["m-xai"].from_name).toBe("x.ai");
+    expect(byId["m-apple"].from_name).toBe("insideapple.apple.com");
+    expect(byId["m-xai"].from_address).toBe("bounces+48456360-58d5-alice=basyrix.com@em7846.x.ai");
+  });
+
   it("still lists mail before auth-api has added the header columns", async () => {
     db.raw.exec("ALTER TABLE inbound_email DROP COLUMN header_from_name; ALTER TABLE inbound_email DROP COLUMN header_from_address;");
     deliver("m-legacy", "alice@basyrix.com");
