@@ -1,0 +1,1416 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Basyrix | Business Operations</title>
+<meta name="description" content="Finance reporting and planning, operations casework, change control, RAID and data quality, with a second person on every approval.">
+<link rel="icon" href="favicon.ico" sizes="48x48">
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<style>
+/* basyrix-tokens:start (design/tokens.css, do not edit here) */:root{--bg:#0A0C10;--surface:#0F1117;--surface2:#161B26;--surface3:#1E2433;--border:#1E2D40;--cyan:#37C3EC;--brand-ice:#C9F7FF;--brand-cyan:#3CCFF2;--brand-blue:#2A7BE0;--brand-navy:#0F45A6;--icon-paint:linear-gradient(180deg,#3CCFF2 0%,#2A7BE0 100%);--green:#10B981;--amber:#F59E0B;--red:#EF4444;--text:#E2E8F0;--muted:#8391A7;--dim:#94A3B8;--font-sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;--font-mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;--radius:8px}/* basyrix-tokens:end *//* basyrix-icons:start (design/icons/icons.json via scripts/build-icons.mjs) */.bxi{display:inline-block;width:1em;height:1em;flex-shrink:0;vertical-align:-.14em;background:var(--icon-paint,currentColor);-webkit-mask:var(--bxi) center/contain no-repeat;mask:var(--bxi) center/contain no-repeat}.bxi.bxi-warning,.bxi.bxi-ok,.bxi.bxi-check,.bxi.bxi-close,.bxi.bxi-block,.bxi.bxi-empty,.bxi.bxi-siren,.bxi-plain .bxi,.bxi.bxi-plain,[style*="color"]>.bxi{background:currentColor}.bxi-trigger{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M13 2.5 5.5 13H11l-1 8.5L18.5 11H13z'/%3E%3C/svg%3E")}.bxi-reason{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M3 12h6.5M9.5 12l4-6.5H21M9.5 12l4 6.5H21'/%3E%3Cpath d='M3 10.5h3v3H3z'/%3E%3C/svg%3E")}.bxi-gate{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M12 2.5l8.5 5v9l-8.5 5-8.5-5v-9z'/%3E%3Cpath d='M8 12h8'/%3E%3C/svg%3E")}.bxi-action{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M4 4h16v16H4z'/%3E%3Cpath d='M10 8.5v7l5.5-3.5z'/%3E%3C/svg%3E")}.bxi-audit{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M6 3h9l4 4v14H6z'/%3E%3Cpath d='M15 3v4h4M9 12h7M9 16h7'/%3E%3C/svg%3E")}.bxi-canvas{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M3 4h18v16H3z'/%3E%3Cpath d='M9 4v16M15 4v16'/%3E%3C/svg%3E")}.bxi-dsl{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M8 6l-5 6 5 6M16 6l5 6-5 6M13.5 5l-3 14'/%3E%3C/svg%3E")}.bxi-policy{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M5 3h11l3 3v15H5z'/%3E%3Cpath d='M9 13h6v4.5H9z'/%3E%3Cpath d='M10.5 13v-2a1.5 1.5 0 0 1 3 0v2'/%3E%3C/svg%3E")}.bxi-compliance{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M6 3h9l4 4v14H6z'/%3E%3Cpath d='M15 3v4h4'/%3E%3Cpath d='M9 14l2.5 2.5L16 12'/%3E%3C/svg%3E")}.bxi-baselines{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M12 2.5l8.5 5v9l-8.5 5-8.5-5v-9z'/%3E%3Cpath d='M8.5 12l2.5 2.5 4.5-5'/%3E%3C/svg%3E")}.bxi-automation{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M3 3h6v6H3zM15 15h6v6h-6z'/%3E%3Cpath d='M9 6h4v12h2'/%3E%3C/svg%3E")}.bxi-council{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M12 3a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5zM5 16a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5zM19 16a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5z'/%3E%3Cpath d='M10.7 7.8 6.3 16.2M13.3 7.8l4.4 8.4M7.5 18.5h9'/%3E%3C/svg%3E")}.bxi-secops{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M12 2.5l8.5 5v9l-8.5 5-8.5-5v-9z'/%3E%3Cpath d='M12 9a3 3 0 1 1 0 6 3 3 0 0 1 0-6z'/%3E%3C/svg%3E")}.bxi-atlas{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3z'/%3E%3Cpath d='M9 3v15M15 6v15'/%3E%3C/svg%3E")}.bxi-login{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M14 4h6v16h-6M3 12h11M10 8l4 4-4 4'/%3E%3C/svg%3E")}.bxi-lock{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M5 11h14v10H5z'/%3E%3Cpath d='M8 11V7a4 4 0 0 1 8 0v4'/%3E%3C/svg%3E")}.bxi-cross-engine{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M4 8h15M15 4l4 4-4 4M20 16H5M9 12l-4 4 4 4'/%3E%3C/svg%3E")}.bxi-delete{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7M14 10v7'/%3E%3C/svg%3E")}.bxi-add{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M12 4v16M4 12h16'/%3E%3C/svg%3E")}.bxi-close{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M5 5l14 14M19 5 5 19'/%3E%3C/svg%3E")}.bxi-warning{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M12 3 22 20H2z'/%3E%3Cpath d='M12 9v5M12 16.5v1.5'/%3E%3C/svg%3E")}.bxi-ok{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18z'/%3E%3Cpath d='M8 12.5l2.7 2.7L16 10'/%3E%3C/svg%3E")}.bxi-arrow-right{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M4 12h15M13 6l6 6-6 6'/%3E%3C/svg%3E")}.bxi-arrow-left{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M20 12H5M11 6l-6 6 6 6'/%3E%3C/svg%3E")}.bxi-arrow-up{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M12 20V5M6 11l6-6 6 6'/%3E%3C/svg%3E")}.bxi-arrow-down{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M12 4v15M6 13l6 6 6-6'/%3E%3C/svg%3E")}.bxi-external{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M7 17 17 7M9 7h8v8'/%3E%3C/svg%3E")}.bxi-back{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M15 5l-7 7 7 7'/%3E%3C/svg%3E")}.bxi-check{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M4.5 12.5l5 5L19.5 7'/%3E%3C/svg%3E")}.bxi-settings{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1'/%3E%3Cpath d='M13 4h4v4h-4zM7 10h4v4H7zM15 16h4v4h-4z'/%3E%3C/svg%3E")}.bxi-play{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M7 4.5v15L19 12z'/%3E%3C/svg%3E")}.bxi-pause{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M7 5h3v14H7zM14 5h3v14h-3z'/%3E%3C/svg%3E")}.bxi-refresh{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M20 12a8 8 0 1 1-2.34-5.66L20 8.5'/%3E%3Cpath d='M20 3.5v5h-5'/%3E%3C/svg%3E")}.bxi-ai{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M12 3l2 7 7 2-7 2-2 7-2-7-7-2 7-2z'/%3E%3C/svg%3E")}.bxi-engine{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M6 6h12v12H6z'/%3E%3Cpath d='M9.5 9.5h5v5h-5z'/%3E%3Cpath d='M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3'/%3E%3C/svg%3E")}.bxi-clock{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18z'/%3E%3Cpath d='M12 7v5l3.5 2'/%3E%3C/svg%3E")}.bxi-empty{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18z'/%3E%3Cpath d='M6 18 18 6'/%3E%3C/svg%3E")}.bxi-more{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M4.5 12h1M11.5 12h1M18.5 12h1'/%3E%3C/svg%3E")}.bxi-mail{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M3 5h18v14H3z'/%3E%3Cpath d='M3 5l9 7 9-7'/%3E%3C/svg%3E")}.bxi-attach{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M20 11.5l-8 8a5 5 0 0 1-7-7l8.5-8.5a3.5 3.5 0 0 1 5 5L10 17.5a2 2 0 0 1-3-3l7.5-7.5'/%3E%3C/svg%3E")}.bxi-key{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M7 8a4 4 0 1 1 0 8 4 4 0 0 1 0-8z'/%3E%3Cpath d='M11 12h10M18 12v4M21 12v3'/%3E%3C/svg%3E")}.bxi-unlock{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M5 11h14v10H5z'/%3E%3Cpath d='M8 11V7a4 4 0 0 1 7.7-1.5'/%3E%3C/svg%3E")}.bxi-image{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M3 4h18v16H3z'/%3E%3Cpath d='M3 16l5-5 4 4 3-3 6 6'/%3E%3Cpath d='M15.5 8h1v1h-1z'/%3E%3C/svg%3E")}.bxi-video{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M3 6h13v12H3z'/%3E%3Cpath d='M16 10l5-3v10l-5-3'/%3E%3C/svg%3E")}.bxi-audio{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M9 18V5l11-2v13'/%3E%3Cpath d='M6 15a3 3 0 1 1 0 6 3 3 0 0 1 0-6zM17 13a3 3 0 1 1 0 6 3 3 0 0 1 0-6z'/%3E%3C/svg%3E")}.bxi-send{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M3 11 21 3l-8 18-2-8z'/%3E%3Cpath d='M11 13 21 3'/%3E%3C/svg%3E")}.bxi-inbox{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M3 13l3-9h12l3 9v7H3z'/%3E%3Cpath d='M3 13h5l1.5 3h5L16 13h5'/%3E%3C/svg%3E")}.bxi-edit{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M4 20h4L19 9l-4-4L4 16z'/%3E%3Cpath d='M13 7l4 4'/%3E%3C/svg%3E")}.bxi-block{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18z'/%3E%3Cpath d='M5.6 5.6l12.8 12.8'/%3E%3C/svg%3E")}.bxi-archive{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M3 4h18v5H3z'/%3E%3Cpath d='M5 9v11h14V9M10 13h4'/%3E%3C/svg%3E")}.bxi-folder{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M3 5h7l2 3h9v12H3z'/%3E%3C/svg%3E")}.bxi-reply{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M10 5 4 11l6 6'/%3E%3Cpath d='M4 11h10a6 6 0 0 1 6 6v2'/%3E%3C/svg%3E")}.bxi-forward{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M14 5l6 6-6 6'/%3E%3Cpath d='M20 11H10a6 6 0 0 0-6 6v2'/%3E%3C/svg%3E")}.bxi-eye{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z'/%3E%3Cpath d='M12 9a3 3 0 1 1 0 6 3 3 0 0 1 0-6z'/%3E%3C/svg%3E")}.bxi-phone{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M7 2.5h10v19H7z'/%3E%3Cpath d='M11 18.5h2'/%3E%3C/svg%3E")}.bxi-android{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M5 11h14v9H5z'/%3E%3Cpath d='M7 11a5 5 0 0 1 10 0M8 4.5l1.5 2.5M16 4.5 14.5 7M9 15h.5M14.5 15h.5'/%3E%3C/svg%3E")}.bxi-signal{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M11.5 11.5h1v1h-1z'/%3E%3Cpath d='M8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7M5.5 5.5a9 9 0 0 0 0 13M18.5 5.5a9 9 0 0 1 0 13'/%3E%3C/svg%3E")}.bxi-link{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1'/%3E%3Cpath d='M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1'/%3E%3C/svg%3E")}.bxi-highlight{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M15 3l6 6-9 9H6v-6z'/%3E%3Cpath d='M3 21h18'/%3E%3C/svg%3E")}.bxi-align-left{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M4 6h16M4 10h10M4 14h16M4 18h10'/%3E%3C/svg%3E")}.bxi-align-center{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M4 6h16M7 10h10M4 14h16M7 18h10'/%3E%3C/svg%3E")}.bxi-outdent{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M4 6h16M11 10h9M11 14h9M4 18h16M8 9l-3 3 3 3'/%3E%3C/svg%3E")}.bxi-indent{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M4 6h16M11 10h9M11 14h9M4 18h16M5 9l3 3-3 3'/%3E%3C/svg%3E")}.bxi-table{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M3 4h18v16H3z'/%3E%3Cpath d='M3 10h18M3 15h18M9 4v16'/%3E%3C/svg%3E")}.bxi-emoji{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18z'/%3E%3Cpath d='M8.5 14.5a4.5 4.5 0 0 0 7 0M9 9.5h.5M14.5 9.5h.5'/%3E%3C/svg%3E")}.bxi-clear-format{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M5 5h12M11 5 7 19'/%3E%3Cpath d='M14 14l6 6M20 14l-6 6'/%3E%3C/svg%3E")}.bxi-mark{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M12 6l5 3v6l-5 3-5-3V9z'/%3E%3C/svg%3E")}.bxi-globe{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18z'/%3E%3Cpath d='M3 12h18M12 3c2.5 2.5 3.8 5.5 3.8 9s-1.3 6.5-3.8 9c-2.5-2.5-3.8-5.5-3.8-9S9.5 5.5 12 3z'/%3E%3C/svg%3E")}.bxi-bell{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M6 16V11a6 6 0 0 1 12 0v5l2 2H4z'/%3E%3Cpath d='M10 21h4'/%3E%3C/svg%3E")}.bxi-variable{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M8 4c-2 0-3 1-3 3v2.5L3.5 12 5 14.5V17c0 2 1 3 3 3M16 4c2 0 3 1 3 3v2.5l1.5 2.5-1.5 2.5V17c0 2-1 3-3 3'/%3E%3Cpath d='M9.5 9l5 6M14.5 9l-5 6'/%3E%3C/svg%3E")}.bxi-siren{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M6 19v-6a6 6 0 0 1 12 0v6'/%3E%3Cpath d='M4 19h16v2H4zM12 3v2M4.2 6.2l1.4 1.4M19.8 6.2l-1.4 1.4'/%3E%3Cpath d='M12 11v4'/%3E%3C/svg%3E")}.bxi-menu{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M4 6h16M4 12h16M4 18h16'/%3E%3C/svg%3E")}.bxi-shield{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M12 2.5 20 6v6c0 4.5-3.4 8.2-8 9.5-4.6-1.3-8-5-8-9.5V6z'/%3E%3Cpath d='M8.5 12l2.5 2.5 4.5-5'/%3E%3C/svg%3E")}/* basyrix-icons:end */
+:root{--hover-border:#2E4460}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:var(--bg);color:var(--text);font-family:var(--font-sans);font-size:13px;line-height:1.5}
+body{overflow:hidden}
+button,input,select,textarea{font:inherit;color:inherit}
+a{color:var(--cyan)}
+#app{display:grid;grid-template-rows:56px 1fr;height:100vh;height:100dvh}
+
+/* Header */
+.hdr{display:flex;align-items:center;gap:16px;padding:0 24px;background:var(--bg);border-bottom:1px solid var(--border)}
+.logo{display:flex;align-items:center;gap:12px;flex-shrink:0;text-decoration:none;color:var(--text)}
+.logo img{width:24px;height:24px;object-fit:contain}
+.product-name{font-size:13px;font-weight:600}
+.hdr-company{font-size:12px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.hdr-nav{display:flex;align-items:center;gap:8px;margin-left:auto}
+.nav-settings{display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;width:32px;height:32px;border:1px solid var(--border);border-radius:6px;color:var(--text);text-decoration:none;font-size:16px}
+.nav-settings:hover{background:var(--surface2);border-color:var(--hover-border)}
+
+/* Shell */
+.shell{display:grid;grid-template-columns:220px 1fr;min-height:0}
+.side{background:var(--surface);border-right:1px solid var(--border);padding:16px 12px;overflow-y:auto}
+.side-label{padding:0 8px 8px;font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.side-group + .side-group{margin-top:16px}
+.tab{display:flex;align-items:center;gap:12px;width:100%;min-height:36px;padding:0 8px;border:1px solid transparent;border-radius:6px;background:transparent;text-align:left;cursor:pointer;font-size:13px}
+.tab .bxi{font-size:16px}
+.tab:hover{background:var(--surface2)}
+.tab[aria-selected="true"]{background:var(--surface2);border-color:var(--border);font-weight:600}
+.tab .count{margin-left:auto;min-width:20px;padding:0 6px;border-radius:10px;background:var(--surface3);color:var(--dim);font-size:11px;text-align:center}
+.main{overflow-y:auto;padding:24px;min-width:0}
+.view{display:none;max-width:1280px}
+.view.on{display:block}
+.view-head{display:flex;align-items:flex-start;gap:16px;flex-wrap:wrap;margin-bottom:24px}
+.view-head h1{font-size:20px;font-weight:600;line-height:1.3}
+.view-head p{color:var(--dim);margin-top:4px;max-width:720px}
+.view-head .actions{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
+
+/* Building blocks */
+.panel{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:16px;min-width:0}
+.panel + .panel{margin-top:16px}
+.grid > .panel + .panel{margin-top:0}
+.panel h2{font-size:14px;font-weight:600;margin-bottom:12px;display:flex;align-items:center;gap:8px}
+.panel h2 .bxi{font-size:16px}
+.panel h2 .meta{margin-left:auto;font-size:12px;font-weight:400;color:var(--muted)}
+.grid{display:grid;gap:16px}
+.g2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.g3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.g4{grid-template-columns:repeat(4,minmax(0,1fr))}
+.stat{display:flex;flex-direction:column;gap:4px}
+.stat b{font-size:24px;font-weight:600;line-height:1.2;font-variant-numeric:tabular-nums}
+.stat span{color:var(--dim);font-size:12px}
+.muted{color:var(--muted)}
+.dim{color:var(--dim)}
+.small{font-size:12px}
+.mono{font-family:var(--font-mono);font-size:12px}
+.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.stack{display:flex;flex-direction:column;gap:12px}
+.spacer{flex:1}
+.empty{padding:24px;text-align:center;color:var(--dim)}
+.empty .bxi{display:block;margin:0 auto 8px;font-size:24px;color:var(--muted)}
+
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:32px;padding:0 12px;border-radius:6px;border:1px solid var(--border);background:transparent;color:var(--text);font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap;text-decoration:none}
+.btn:hover{background:var(--surface2);border-color:var(--hover-border)}
+.btn-primary{background:var(--cyan);border-color:var(--cyan);color:#000}
+.btn-primary:hover{background:#1BA9D9;border-color:#1BA9D9}
+.btn-danger{border-color:#EF444466;color:#FCA5A5}
+.btn-danger:hover{background:#EF44441A;border-color:var(--red)}
+.btn:disabled{background:var(--surface3);border-color:var(--surface3);color:var(--muted);cursor:not-allowed}
+.btn.busy{pointer-events:none;background:var(--surface3);border-color:var(--surface3);color:var(--dim)}
+.btn.busy::after{content:"";width:12px;height:12px;border:2px solid var(--dim);border-right-color:transparent;border-radius:50%;animation:spin .7s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+.pill{display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 8px;border-radius:10px;border:1px solid var(--border);background:var(--surface2);color:var(--dim);font-size:11px;font-weight:600;white-space:nowrap}
+.pill.ok{border-color:#10B98166;color:#6EE7B7}
+.pill.warn{border-color:#F59E0B66;color:#FCD34D}
+.pill.bad{border-color:#EF444466;color:#FCA5A5}
+.pill.info{border-color:#37C3EC66;color:var(--brand-ice)}
+
+label.f{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--dim);min-width:0}
+label.f.check{flex-direction:row;align-items:center;gap:8px;color:var(--text);font-size:13px;min-height:32px}
+.input,select.input,textarea.input{height:32px;padding:0 12px;background:var(--bg);border:1px solid var(--border);border-radius:6px;color:var(--text);font-size:13px;outline:none;width:100%;min-width:0}
+textarea.input{height:auto;min-height:96px;padding:8px 12px;font-family:var(--font-mono);font-size:12px;resize:vertical}
+.input:hover{border-color:var(--hover-border)}
+.input:focus{border-color:var(--cyan)}
+input[type=checkbox]{width:16px;height:16px;accent-color:var(--cyan)}
+.form{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px}
+.form .wide{grid-column:1/-1}
+
+.tbl-wrap{overflow-x:auto;border:1px solid var(--border);border-radius:8px}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th,td{padding:8px 12px;border-bottom:1px solid var(--border);text-align:left;white-space:nowrap;vertical-align:middle}
+th{position:sticky;top:0;background:var(--surface2);font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+tbody tr:last-child td{border-bottom:none}
+td.n,th.n{text-align:right}
+tr.subtotal td{font-weight:600;background:var(--surface)}
+tr.total td{font-weight:600;background:var(--surface2)}
+tr.group td{color:var(--dim)}
+tr.line td:first-child{padding-left:24px}
+tr.unmapped td{color:#FCD34D}
+tr.click{cursor:pointer}
+tr.click:hover td{background:var(--surface2)}
+td.wrap{white-space:normal;min-width:240px}
+.fav{color:#6EE7B7}
+.unfav{color:#FCA5A5}
+
+.list{display:flex;flex-direction:column}
+.item{display:flex;align-items:center;gap:12px;min-height:48px;padding:8px 12px;border-bottom:1px solid var(--border);cursor:pointer;background:transparent;border-left:0;border-right:0;border-top:0;text-align:left;width:100%}
+.item:last-child{border-bottom:none}
+.item:hover{background:var(--surface2)}
+.item .t{flex:1;min-width:0}
+.item .t b{display:block;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.item .t span{display:block;color:var(--dim);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.insight{display:flex;gap:12px;padding:12px 0;border-bottom:1px solid var(--border)}
+.insight:last-child{border-bottom:none}
+.insight .bxi{font-size:16px;margin-top:2px}
+.insight b{display:block;font-weight:600}
+.insight p{color:var(--dim);font-size:12px;margin-top:2px}
+.sev-critical{color:var(--red)}
+.sev-warn{color:var(--amber)}
+.sev-info{color:var(--cyan)}
+
+.subtabs{display:flex;gap:4px;margin-bottom:16px;border-bottom:1px solid var(--border);overflow-x:auto}
+.subtab{height:36px;padding:0 12px;border:0;border-bottom:2px solid transparent;background:transparent;color:var(--dim);font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap}
+.subtab:hover{color:var(--text)}
+.subtab[aria-selected="true"]{color:var(--text);border-bottom-color:var(--cyan)}
+.sub{display:none}
+.sub.on{display:block}
+
+/* Lifecycle lane: Raise, Evidence, Review, Prepare, Done */
+.lane{display:flex;align-items:center;gap:0;margin:4px 0 16px;overflow-x:auto}
+.lane .step{display:flex;align-items:center;gap:8px;padding:0 12px;height:28px;border:1px solid var(--border);border-radius:14px;font-size:12px;color:var(--muted);white-space:nowrap}
+.lane .step.done{color:var(--text);border-color:#10B98166}
+.lane .step.now{color:var(--text);border-color:var(--cyan);background:#37C3EC14;font-weight:600}
+.lane .link{width:16px;height:1px;background:var(--border);flex-shrink:0}
+
+dialog.drawer{position:fixed;inset:0 0 0 auto;margin:0;width:min(640px,100vw);max-width:none;height:100%;max-height:none;padding:0;border:0;border-left:1px solid var(--border);background:var(--surface);color:var(--text)}
+dialog.drawer::backdrop{background:#0A0C10CC}
+dialog.drawer[open]{display:flex;flex-direction:column;animation:drawer-in .16s ease-out}
+@keyframes drawer-in{from{transform:translateX(24px);opacity:0}to{transform:none;opacity:1}}
+.drawer-head{display:flex;align-items:center;gap:12px;min-height:56px;padding:0 16px;border-bottom:1px solid var(--border)}
+.drawer-head h2{font-size:14px;font-weight:600;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.drawer-body{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:16px}
+.drawer-body > *{flex-shrink:0}
+.drawer-foot{display:flex;flex-wrap:wrap;gap:8px;padding:12px 16px;border-top:1px solid var(--border)}
+.kv{display:grid;grid-template-columns:minmax(120px,40%) 1fr;gap:4px 12px;font-size:12px}
+.kv dt{color:var(--dim)}
+.kv dd{word-break:break-word}
+.reasons{display:flex;flex-direction:column;gap:4px;font-size:12px}
+.reasons div{display:flex;gap:8px;align-items:flex-start}
+.reasons .bxi{margin-top:2px}
+.history{display:flex;flex-direction:column;gap:8px;font-size:12px}
+.history div{display:flex;gap:8px}
+.history time{color:var(--muted);flex-shrink:0;width:128px}
+
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:300;max-width:min(560px,calc(100vw - 32px));padding:12px 16px;border-radius:8px;background:var(--surface2);border:1px solid var(--border);color:var(--text);font-size:13px;line-height:1.5;box-shadow:0 12px 32px #0008;white-space:pre-line}
+.toast.error{border-color:#EF444466;color:#FCA5A5}
+.toast.ok{border-color:#10B98166}
+.skeleton{height:12px;border-radius:4px;background:var(--surface2);margin:8px 0}
+
+@media (prefers-reduced-motion:reduce){dialog.drawer[open]{animation:none}.btn.busy::after{animation:none}}
+@media (max-width:1100px){.g4{grid-template-columns:repeat(2,minmax(0,1fr))}.g3{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:860px),(pointer:coarse){
+  .btn,.input,select.input{min-height:44px}
+  .tab{min-height:44px}
+  .subtab{height:44px}
+  .nav-settings{width:44px;height:44px}
+  .item{min-height:56px}
+}
+@media (max-width:860px){
+  .hdr{padding:0 16px;gap:12px}
+  .hdr-company{display:none}
+  #app{grid-template-rows:56px auto 1fr}
+  .shell{display:contents}
+  .side{display:flex;gap:4px;padding:8px 16px;border-right:0;border-bottom:1px solid var(--border);overflow-x:auto;overflow-y:hidden}
+  .side-label{display:none}
+  .side-group{display:contents}
+  .tab{width:auto;flex-shrink:0;white-space:nowrap}
+  .tab .count{margin-left:4px}
+  .main{padding:16px}
+  .g2,.g3{grid-template-columns:minmax(0,1fr)}
+  .g4{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+  .stat b{font-size:20px}
+  .view-head .actions{margin-left:0;width:100%}
+  .history time{width:96px}
+  .toast{bottom:16px}
+}
+</style>
+</head>
+<body>
+<div id="app">
+<header class="hdr">
+  <button class="appmenu-btn" type="button" data-appmenu-open aria-haspopup="dialog" aria-controls="appmenu" aria-label="All Basyrix apps" title="All Basyrix apps"><i class="bxi bxi-menu"></i></button>
+  <a class="logo" href="/" aria-label="Business Operations home">
+    <img src="basyrix-logo.png" alt="Basyrix" width="24" height="24">
+    <span class="product-name">Business Operations</span>
+  </a>
+  <span class="hdr-company" id="company"></span>
+  <nav class="hdr-nav" aria-label="Account">
+    <a class="nav-settings" href="/settings" data-basyrix-settings title="Profile and settings" aria-label="Profile and settings"><i class="bxi bxi-settings"></i></a>
+  </nav>
+</header>
+
+<div class="shell">
+  <nav class="side" role="tablist" aria-label="Sections" aria-orientation="vertical">
+    <div class="side-group">
+      <div class="side-label">Today</div>
+      <button class="tab" role="tab" data-view="overview" aria-selected="true"><i class="bxi bxi-inbox"></i>Overview<span class="count" id="count-waiting" hidden></span></button>
+    </div>
+    <div class="side-group">
+      <div class="side-label">Finance</div>
+      <button class="tab" role="tab" data-view="finance" aria-selected="false"><i class="bxi bxi-table"></i>Reporting and planning</button>
+    </div>
+    <div class="side-group">
+      <div class="side-label">Operations</div>
+      <button class="tab" role="tab" data-view="cases" aria-selected="false"><i class="bxi bxi-compliance"></i>Cases<span class="count" id="count-cases" hidden></span></button>
+      <button class="tab" role="tab" data-view="changes" aria-selected="false"><i class="bxi bxi-gate"></i>Change control<span class="count" id="count-changes" hidden></span></button>
+      <button class="tab" role="tab" data-view="raid" aria-selected="false"><i class="bxi bxi-warning"></i>Risks and decisions<span class="count" id="count-raid" hidden></span></button>
+    </div>
+    <div class="side-group">
+      <div class="side-label">Data</div>
+      <button class="tab" role="tab" data-view="data" aria-selected="false"><i class="bxi bxi-baselines"></i>Data quality<span class="count" id="count-data" hidden></span></button>
+      <button class="tab" role="tab" data-view="audit" aria-selected="false"><i class="bxi bxi-audit"></i>Audit trail</button>
+    </div>
+  </nav>
+
+  <main class="main" id="main">
+    <!-- Overview -->
+    <section class="view on" id="view-overview" aria-labelledby="h-overview">
+      <div class="view-head">
+        <div><h1 id="h-overview">What needs you today</h1><p>Approvals waiting on you, what the numbers are saying, and anything overdue or failing.</p></div>
+      </div>
+      <div class="grid g4" id="ov-stats">
+        <div class="panel stat"><b id="st-waiting">-</b><span>Waiting for approval</span></div>
+        <div class="panel stat"><b id="st-cases">-</b><span>Open operations cases</span></div>
+        <div class="panel stat"><b id="st-red">-</b><span>Red risks and issues</span></div>
+        <div class="panel stat"><b id="st-data">-</b><span>Data sources failing</span></div>
+      </div>
+      <div class="grid g2" style="margin-top:16px">
+        <div class="panel"><h2><i class="bxi bxi-check"></i>Waiting for approval<span class="meta" id="ov-role"></span></h2><div class="list" id="ov-waiting"><div class="skeleton"></div><div class="skeleton"></div></div></div>
+        <div class="panel"><h2><i class="bxi bxi-ai"></i>What the numbers say</h2><div id="ov-insights"><div class="skeleton"></div><div class="skeleton"></div></div></div>
+      </div>
+      <div class="grid g2" style="margin-top:16px">
+        <div class="panel"><h2><i class="bxi bxi-clock"></i>Upcoming changes</h2><div class="list" id="ov-changes"></div></div>
+        <div class="panel"><h2><i class="bxi bxi-siren"></i>Escalations</h2><div class="list" id="ov-escalations"></div></div>
+      </div>
+    </section>
+
+    <!-- Finance -->
+    <section class="view" id="view-finance" aria-labelledby="h-finance">
+      <div class="view-head">
+        <div><h1 id="h-finance">Reporting and planning</h1><p>Load any ledger or management accounts export, map accounts once, then compare actuals with the approved budget and forecast from drivers you can read.</p></div>
+      </div>
+      <div class="subtabs" role="tablist" aria-label="Finance">
+        <button class="subtab" role="tab" data-sub="statement" aria-selected="true">Profit and loss</button>
+        <button class="subtab" role="tab" data-sub="variance" aria-selected="false">Budget vs actual</button>
+        <button class="subtab" role="tab" data-sub="forecast" aria-selected="false">Forecast</button>
+        <button class="subtab" role="tab" data-sub="load" aria-selected="false">Load data</button>
+        <button class="subtab" role="tab" data-sub="mapping" aria-selected="false">Account mapping<span id="count-unmapped"></span></button>
+        <button class="subtab" role="tab" data-sub="versions" aria-selected="false">Versions</button>
+        <button class="subtab" role="tab" data-sub="fx" aria-selected="false">Currencies</button>
+      </div>
+
+      <div class="sub on" id="sub-statement">
+        <div class="row" style="margin-bottom:12px">
+          <label class="f">From<input class="input" id="pl-from" type="month"></label>
+          <label class="f">To<input class="input" id="pl-to" type="month"></label>
+          <label class="f">Entities<input class="input" id="pl-entities" placeholder="All"></label>
+          <button class="btn" id="pl-run" style="align-self:flex-end"><i class="bxi bxi-refresh"></i>Refresh</button>
+          <span class="spacer"></span>
+          <span class="small dim" id="pl-recon" style="align-self:flex-end"></span>
+        </div>
+        <div id="pl-table"></div>
+      </div>
+
+      <div class="sub" id="sub-variance">
+        <div class="row" style="margin-bottom:12px">
+          <label class="f">Compare with<select class="input" id="bva-budget"></select></label>
+          <label class="f">From<input class="input" id="bva-from" type="month"></label>
+          <label class="f">To<input class="input" id="bva-to" type="month"></label>
+          <button class="btn" id="bva-run" style="align-self:flex-end"><i class="bxi bxi-refresh"></i>Compare</button>
+          <span class="spacer"></span>
+          <a class="btn" id="bva-council" href="https://council.basyrix.com/" style="align-self:flex-end"><i class="bxi bxi-council"></i>Ask Council about the variances</a>
+        </div>
+        <div id="bva-table"></div>
+      </div>
+
+      <div class="sub" id="sub-forecast">
+        <div class="panel">
+          <h2><i class="bxi bxi-variable"></i>Drivers</h2>
+          <div class="form">
+            <label class="f">Revenue growth per month (%)<input class="input" id="fc-rev" type="number" step="0.1" value="1"></label>
+            <label class="f">Cost of sales as % of revenue<input class="input" id="fc-cogs" type="number" step="0.1" placeholder="Keep current ratio"></label>
+            <label class="f">Operating cost growth per month (%)<input class="input" id="fc-opex" type="number" step="0.1" value="0.5"></label>
+            <label class="f">Months to forecast<input class="input" id="fc-months" type="number" min="1" max="36" value="12"></label>
+            <label class="f">Run rate from last (months)<input class="input" id="fc-base" type="number" min="1" max="12" value="3"></label>
+            <label class="f">New hires from (month)<input class="input" id="fc-hire-from" type="month"></label>
+            <label class="f">Number of hires<input class="input" id="fc-hire-count" type="number" min="0" value="0"></label>
+            <label class="f">Monthly cost per hire<input class="input" id="fc-hire-cost" type="number" min="0" step="100" placeholder="5000"></label>
+          </div>
+          <div class="row" style="margin-top:16px">
+            <button class="btn btn-primary" id="fc-run"><i class="bxi bxi-play bxi-plain"></i>Run forecast</button>
+            <input class="input" id="fc-name" placeholder="Name to save as, e.g. Q4 outlook" style="max-width:280px">
+            <button class="btn" id="fc-save">Save as a draft version</button>
+          </div>
+        </div>
+        <div id="fc-table" style="margin-top:16px"></div>
+      </div>
+
+      <div class="sub" id="sub-load">
+        <div class="panel">
+          <h2><i class="bxi bxi-attach"></i>Load an export</h2>
+          <p class="small dim" style="margin-bottom:12px">Any CSV from your accounting package or spreadsheet: one row per account with a column per month, or a ledger with Date, Account and Debit/Credit or Amount. Totals rows are recomputed, not imported. Nothing is saved until you press Load.</p>
+          <div class="form">
+            <label class="f">What it is<select class="input" id="ld-kind"><option value="actual">Actuals</option><option value="budget">Budget</option><option value="forecast">Forecast</option></select></label>
+            <label class="f">Name<input class="input" id="ld-name" placeholder="September management accounts"></label>
+            <label class="f">Entity<input class="input" id="ld-entity" placeholder="Main"></label>
+            <label class="f">Currency<input class="input" id="ld-currency" placeholder="GBP" maxlength="3"></label>
+            <label class="f">Period, if the file has no dates<input class="input" id="ld-period" type="month"></label>
+            <label class="f">File<input class="input" id="ld-file" type="file" accept=".csv,.txt,text/csv" style="padding-top:4px"></label>
+            <label class="f wide">Or paste it<textarea class="input" id="ld-csv" placeholder="Account,Jan-26,Feb-26&#10;Revenue,120000,125000&#10;Salaries,48000,48000"></textarea></label>
+          </div>
+          <div class="row" style="margin-top:16px">
+            <button class="btn" id="ld-preview"><i class="bxi bxi-eye"></i>Check the file</button>
+            <button class="btn btn-primary" id="ld-load" disabled>Load</button>
+            <span class="small dim" id="ld-hint">Check the file first to see what will load.</span>
+          </div>
+        </div>
+        <div id="ld-result" style="margin-top:16px"></div>
+      </div>
+
+      <div class="sub" id="sub-mapping">
+        <div class="row" style="margin-bottom:12px">
+          <p class="small dim" style="flex:1;min-width:240px">Every account seen in any load. Unmapped accounts show in their own line on the P&amp;L, so totals still match the file. Map once and every past and future load uses it.</p>
+          <button class="btn btn-primary" id="mp-save">Save mappings</button>
+        </div>
+        <div id="mp-table"></div>
+      </div>
+
+      <div class="sub" id="sub-versions">
+        <p class="small dim" style="margin-bottom:12px">Draft, submitted, approved, locked. Someone other than the person who loaded or submitted a version approves it. A locked version never changes; clone it to work on a copy.</p>
+        <div id="vs-table"></div>
+      </div>
+
+      <div class="sub" id="sub-fx">
+        <div class="grid g2">
+          <div class="panel">
+            <h2><i class="bxi bxi-globe"></i>Group settings</h2>
+            <div class="form">
+              <label class="f">Company name<input class="input" id="set-company"></label>
+              <label class="f">Group currency<input class="input" id="set-ccy" maxlength="3"></label>
+              <label class="f">Material variance amount<input class="input" id="set-abs" type="number" min="0" step="100"></label>
+              <label class="f">Material variance (%)<input class="input" id="set-pct" type="number" min="0" max="100" step="0.5"></label>
+            </div>
+            <div class="row" style="margin-top:16px"><button class="btn btn-primary" id="set-save">Save settings</button></div>
+          </div>
+          <div class="panel">
+            <h2><i class="bxi bxi-variable"></i>Exchange rates</h2>
+            <p class="small dim" style="margin-bottom:12px">One per line: currency, month, rate into the group currency. A month without a rate is left out of group totals and flagged, never guessed.</p>
+            <textarea class="input" id="fx-text" placeholder="USD,2026-09,0.79&#10;EUR,2026-09,0.85"></textarea>
+            <div class="row" style="margin-top:12px"><button class="btn btn-primary" id="fx-save">Save rates</button></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Cases -->
+    <section class="view" id="view-cases" aria-labelledby="h-cases">
+      <div class="view-head">
+        <div><h1 id="h-cases">Operations cases</h1><p>Invoice checks, supplier onboarding, renewals, month-end close, joiners, leavers, policy sign-off and customer SLAs. Each case names what is missing, a second person approves, and the prepared task is a proposal: nothing is paid, signed or changed in another system.</p></div>
+        <div class="actions"><button class="btn btn-primary" id="cs-new"><i class="bxi bxi-add bxi-plain"></i>New case</button></div>
+      </div>
+      <div class="row" style="margin-bottom:12px">
+        <label class="f">Show<select class="input" id="cs-filter"><option value="open">Open</option><option value="all">Everything</option></select></label>
+      </div>
+      <div class="panel" style="padding:0"><div class="list" id="cs-list"></div></div>
+    </section>
+
+    <!-- Changes -->
+    <section class="view" id="view-changes" aria-labelledby="h-changes">
+      <div class="view-head">
+        <div><h1 id="h-changes">Change control</h1><p>Risk is scored the same way every time. Nobody approves their own change, high risk needs two approvers, nothing starts outside its window or inside a freeze, and emergency changes still get reviewed.</p></div>
+        <div class="actions"><button class="btn" id="fz-edit"><i class="bxi bxi-lock"></i>Freeze windows</button><button class="btn btn-primary" id="ch-new"><i class="bxi bxi-add bxi-plain"></i>New change</button></div>
+      </div>
+      <div class="panel" style="padding:0"><div class="list" id="ch-list"></div></div>
+    </section>
+
+    <!-- RAID -->
+    <section class="view" id="view-raid" aria-labelledby="h-raid">
+      <div class="view-head">
+        <div><h1 id="h-raid">Risks, assumptions, issues, decisions and dependencies</h1><p>Scored likelihood times impact. A red item with no mitigation, an overdue item or one with no owner escalates itself. Decisions are a record and never change.</p></div>
+        <div class="actions"><button class="btn btn-primary" id="rd-new"><i class="bxi bxi-add bxi-plain"></i>Add to the log</button></div>
+      </div>
+      <div class="panel" style="padding:0"><div class="list" id="rd-list"></div></div>
+    </section>
+
+    <!-- Data quality -->
+    <section class="view" id="view-data" aria-labelledby="h-data">
+      <div class="view-head">
+        <div><h1 id="h-data">Data quality</h1><p>Register each feed with what it must look like. Every new extract is checked against that and against the previous load. A failing feed opens an issue before it reaches a report.</p></div>
+        <div class="actions"><button class="btn btn-primary" id="dq-new"><i class="bxi bxi-add bxi-plain"></i>Register a data source</button></div>
+      </div>
+      <div class="grid g2">
+        <div class="panel" style="padding:0"><div class="list" id="dq-list"></div></div>
+        <div class="panel"><h2><i class="bxi bxi-table"></i>Finance data coverage</h2><div id="dq-coverage"></div></div>
+      </div>
+      <div class="panel" style="margin-top:16px;padding:0"><div class="list" id="dq-issues"></div></div>
+    </section>
+
+    <!-- Audit -->
+    <section class="view" id="view-audit" aria-labelledby="h-audit">
+      <div class="view-head">
+        <div><h1 id="h-audit">Audit trail</h1><p>Every load, mapping, approval and step, with who did it and when. Entries are never edited or removed.</p></div>
+        <div class="actions"><button class="btn" id="au-refresh"><i class="bxi bxi-refresh"></i>Refresh</button></div>
+      </div>
+      <div id="au-table"></div>
+    </section>
+  </main>
+</div>
+</div>
+
+<dialog class="drawer" id="drawer" aria-labelledby="drawer-title">
+  <div class="drawer-head"><h2 id="drawer-title"></h2><button class="appmenu-btn bxi-plain" type="button" id="drawer-close" aria-label="Close"><i class="bxi bxi-close"></i></button></div>
+  <div class="drawer-body" id="drawer-body"></div>
+  <div class="drawer-foot" id="drawer-foot"></div>
+</dialog>
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+<script>
+"use strict";
+// Basyrix Operate front end. All data comes from operate-api (/operate/*). DOM is built with
+// textContent only; icons go through ico() so no user value ever reaches innerHTML.
+const S = { me: null, can: { write: false, approve: false, execute: false }, currency: "GBP", packs: [], accounts: [], view: "overview", sub: "statement", preview: null, mappings: [], settings: null };
+
+// ---------------------------------------------------------------- helpers
+function el(tag, attrs, ...kids) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v === null || v === undefined || v === false) continue;
+    if (k === "class") n.className = v;
+    else if (k === "text") n.textContent = v;
+    else if (k.startsWith("on")) n.addEventListener(k.slice(2), v);
+    else if (k === "dataset") Object.assign(n.dataset, v);
+    else n.setAttribute(k, v === true ? "" : v);
+  }
+  for (const kid of kids.flat()) if (kid !== null && kid !== undefined && kid !== false) n.append(kid instanceof Node ? kid : String(kid));
+  return n;
+}
+function ico(name, extra) { return el("i", { class: "bxi bxi-" + name + (extra ? " " + extra : ""), "aria-hidden": "true" }); }
+function clear(n) { while (n.firstChild) n.removeChild(n.firstChild); return n; }
+function $(id) { return document.getElementById(id); }
+function money(minor, ccy) {
+  if (minor === null || minor === undefined || minor === "") return "-";
+  return new Intl.NumberFormat("en-GB", { style: "currency", currency: ccy || S.currency, maximumFractionDigits: 0 }).format(Number(minor) / 100);
+}
+function when(iso) {
+  if (!iso) return "-";
+  const d = new Date(iso);
+  return isNaN(d) ? iso : d.toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+}
+function day(iso) { if (!iso) return "-"; const d = new Date(iso); return isNaN(d) ? iso : d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }); }
+function monthLabel(p) { const [y, m] = p.split("-"); return new Date(Date.UTC(+y, +m - 1, 1)).toLocaleDateString("en-GB", { month: "short", year: "2-digit", timeZone: "UTC" }); }
+function who(id) { if (!id) return "-"; if (id === S.me) return "You"; return id.replace(/^api-key:/, "key "); }
+let toastTimer = null;
+function toast(msg, kind) {
+  const t = $("toast");
+  t.textContent = msg;
+  t.className = "toast" + (kind ? " " + kind : "");
+  t.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { t.hidden = true; }, kind === "error" ? 8000 : 3500);
+}
+async function api(path, opts) {
+  const o = opts || {};
+  const init = { method: o.method || "GET", credentials: "include", headers: {} };
+  if (o.body !== undefined) { init.headers["Content-Type"] = "application/json"; init.body = JSON.stringify(o.body); }
+  const r = await fetch(path, init);
+  if (r.status === 401) { location.href = "/login.html?redirect=" + encodeURIComponent(location.pathname + location.search); throw new Error("Sign in to continue."); }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.detail || "The request failed (" + r.status + ").");
+  return j;
+}
+// Doherty: anything that waits on the network shows a pressed, busy state at once.
+async function busy(btn, fn) {
+  if (btn) btn.classList.add("busy");
+  try { return await fn(); }
+  catch (e) { toast(e.message, "error"); }
+  finally { if (btn) btn.classList.remove("busy"); }
+}
+function pill(text, kind) { return el("span", { class: "pill" + (kind ? " " + kind : ""), text }); }
+function empty(icon, text) { return el("div", { class: "empty" }, ico(icon), text); }
+function table(headers, rows, opts) {
+  const o = opts || {};
+  const thead = el("thead", {}, el("tr", {}, headers.map((h) => el("th", { class: h.n ? "n" : null, text: h.label || h }))));
+  const tbody = el("tbody", {}, rows);
+  return el("div", { class: "tbl-wrap", style: o.maxHeight ? "max-height:" + o.maxHeight : null }, el("table", {}, thead, tbody));
+}
+const STATE_KIND = {
+  "needs-evidence": "warn", "review-required": "warn", "ready-for-approval": "info", approved: "ok", rejected: "bad", prepared: "info", done: "ok", cancelled: null,
+  draft: null, "awaiting-approval": "info", "in-progress": "info", implemented: "ok", failed: "bad", "rolled-back": "warn", review: "warn", closed: "ok",
+  open: "warn", mitigating: "info", accepted: null, recorded: "ok", superseded: null, submitted: "info", locked: "ok",
+};
+const STATE_LABEL = { "needs-evidence": "Needs evidence", "review-required": "Review points", "ready-for-approval": "Ready to approve", "awaiting-approval": "Awaiting approval", "in-progress": "In progress", "rolled-back": "Rolled back" };
+function statePill(s) { return pill(STATE_LABEL[s] || (s.charAt(0).toUpperCase() + s.slice(1)), STATE_KIND[s]); }
+function ragPill(rag) { return rag ? pill(rag.toUpperCase(), rag === "red" ? "bad" : rag === "amber" ? "warn" : "ok") : null; }
+function setCount(id, n) { const c = $(id); if (!c) return; c.hidden = !n; c.textContent = n ? String(n) : ""; }
+
+// ---------------------------------------------------------------- navigation
+function show(view, sub) {
+  S.view = view;
+  if (sub) markSub(sub);
+  document.querySelectorAll(".tab").forEach((t) => t.setAttribute("aria-selected", String(t.dataset.view === view)));
+  document.querySelector('.tab[aria-selected="true"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  document.querySelectorAll(".view").forEach((v) => v.classList.toggle("on", v.id === "view-" + view));
+  const url = new URL(location.href);
+  url.searchParams.set("view", view);
+  if (view === "finance") url.searchParams.set("sub", S.sub); else url.searchParams.delete("sub");
+  history.replaceState(null, "", url);
+  $("main").scrollTop = 0;
+  LOADERS[view] && LOADERS[view]();
+}
+function markSub(sub) {
+  S.sub = sub;
+  document.querySelectorAll(".subtab").forEach((t) => t.setAttribute("aria-selected", String(t.dataset.sub === sub)));
+  document.querySelector('.subtab[aria-selected="true"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  document.querySelectorAll(".sub").forEach((v) => v.classList.toggle("on", v.id === "sub-" + sub));
+}
+function showSub(sub) {
+  markSub(sub);
+  const url = new URL(location.href); url.searchParams.set("sub", sub); history.replaceState(null, "", url);
+  SUBLOADERS[sub] && SUBLOADERS[sub]();
+}
+document.querySelectorAll(".tab").forEach((t) => t.addEventListener("click", () => show(t.dataset.view)));
+document.querySelectorAll(".subtab").forEach((t) => t.addEventListener("click", () => showSub(t.dataset.sub)));
+
+// ---------------------------------------------------------------- drawer
+const drawer = $("drawer");
+function openDrawer(title, body, foot) {
+  $("drawer-title").textContent = title;
+  const present = (x) => [].concat(x || []).filter((n) => n !== null && n !== undefined && n !== false);
+  clear($("drawer-body")).append(...present(body));
+  clear($("drawer-foot")).append(...present(foot));
+  $("drawer-foot").hidden = !present(foot).length;
+  if (!drawer.open) drawer.showModal();
+}
+$("drawer-close").addEventListener("click", () => drawer.close());
+drawer.addEventListener("click", (e) => { if (e.target === drawer) drawer.close(); });
+
+function field(def, value) {
+  const id = "f-" + def.key;
+  let input;
+  if (def.type === "bool") {
+    input = el("input", { type: "checkbox", id, dataset: { key: def.key, type: def.type } });
+    input.checked = value === true;
+    return el("label", { class: "f check" }, input, def.label);
+  }
+  if (def.type === "enum") {
+    input = el("select", { class: "input", id, dataset: { key: def.key, type: def.type } }, el("option", { value: "", text: "Choose" }), (def.options || []).map((o) => el("option", { value: o, text: o })));
+    if (value) input.value = value;
+  } else if (def.type === "textarea") {
+    input = el("textarea", { class: "input", id, dataset: { key: def.key, type: def.type }, style: "font-family:var(--font-sans);font-size:13px" });
+    if (value) input.value = value;
+  } else {
+    const type = def.type === "date" ? "date" : def.type === "datetime" ? "datetime-local" : def.type === "int" || def.type === "money" || def.type === "number" ? "number" : "text";
+    input = el("input", { class: "input", id, type, dataset: { key: def.key, type: def.type }, placeholder: def.placeholder || (def.type === "currency" ? "GBP" : null), step: def.type === "money" ? "0.01" : null, min: def.type === "int" || def.type === "money" ? "0" : def.min, max: def.max });
+    if (value !== undefined && value !== null) input.value = def.type === "money" ? (Number(value) / 100).toFixed(2) : def.type === "date" ? String(value).slice(0, 10) : def.type === "datetime" ? String(value).slice(0, 16) : value;
+  }
+  return el("label", { class: "f" + (def.wide ? " wide" : "") }, def.label, input);
+}
+function readFields(root) {
+  const out = {};
+  root.querySelectorAll("[data-key]").forEach((n) => {
+    const t = n.dataset.type;
+    if (t === "bool") out[n.dataset.key] = n.checked;
+    else if (n.value === "") return;
+    else if (t === "money") out[n.dataset.key] = Math.round(Number(n.value) * 100);
+    else if (t === "int" || t === "number") out[n.dataset.key] = Number(n.value);
+    else if (t === "datetime") out[n.dataset.key] = new Date(n.value).toISOString();
+    else out[n.dataset.key] = n.value;
+  });
+  return out;
+}
+function history_(list) {
+  if (!list || !list.length) return el("p", { class: "small muted", text: "No history yet." });
+  return el("div", { class: "history" }, list.map((h) => el("div", {}, el("time", { text: when(h.at) }), el("span", {}, el("b", { text: who(h.actor || h.by) }), " " + (h.event || "")))));
+}
+function reasonPrompt(label, required) {
+  const ta = el("textarea", { class: "input", style: "min-height:64px;font-family:var(--font-sans);font-size:13px", placeholder: required ? "Required" : "Optional", "aria-label": label });
+  return { node: el("label", { class: "f wide" }, label, ta), value: () => ta.value.trim() };
+}
+
+// ---------------------------------------------------------------- overview
+async function loadOverview() {
+  try {
+    const o = await api("/operate/overview");
+    S.me = o.you; S.can = o.can; S.currency = o.currency || "GBP";
+    $("company").textContent = o.company || "";
+    const waiting = o.awaiting_approval || [];
+    const openOps = Object.entries(o.ops || {}).reduce((a, [, n]) => a + n, 0);
+    $("st-waiting").textContent = waiting.length;
+    $("st-cases").textContent = openOps;
+    $("st-red").textContent = o.raid.red;
+    $("st-data").textContent = o.data.failing.length;
+    setCount("count-waiting", waiting.length);
+    setCount("count-cases", openOps);
+    setCount("count-changes", (o.change["awaiting-approval"] || 0) + (o.change["in-progress"] || 0));
+    setCount("count-raid", o.raid.escalations.length);
+    setCount("count-data", o.data.open_cases);
+    $("ov-role").textContent = o.can.approve ? "You can approve" : "View only for approvals";
+    const wl = clear($("ov-waiting"));
+    if (!waiting.length) wl.append(empty("ok", "Nothing is waiting for approval."));
+    for (const w of waiting) {
+      wl.append(el("button", { class: "item", type: "button", onclick: () => w.module === "fpa" ? (show("finance", "versions")) : openCase(w.id) },
+        el("div", { class: "t" }, el("b", { text: w.title }), el("span", { text: (w.module === "fpa" ? "Finance version" : w.module === "change" ? "Change" : "Operations case") + " · updated " + when(w.updated_at) })),
+        statePill(w.state)));
+    }
+    renderInsights($("ov-insights"), o.fpa.insights);
+    const cl = clear($("ov-changes"));
+    if (!o.upcoming_changes.length) cl.append(empty("clock", "No changes scheduled."));
+    for (const ch of o.upcoming_changes) cl.append(el("button", { class: "item", type: "button", onclick: () => openCase(ch.id) }, el("div", { class: "t" }, el("b", { text: ch.title }), el("span", { text: ch.system + " · " + when(ch.window_start) })), statePill(ch.state)));
+    const el_ = clear($("ov-escalations"));
+    const esc = o.raid.escalations.map((e) => ({ id: e.id, title: e.title, why: e.escalate.join(", ") })).concat(o.data.failing.map((d) => ({ source: d.id, title: d.name, why: "Failed its last data check" })));
+    if (!esc.length) el_.append(empty("ok", "Nothing escalated."));
+    for (const e of esc) el_.append(el("button", { class: "item", type: "button", onclick: () => e.source ? (show("data"), openSource(e.source)) : openCase(e.id) }, ico("warning", "sev-warn"), el("div", { class: "t" }, el("b", { text: e.title }), el("span", { text: e.why }))));
+    document.querySelectorAll("#cs-new,#ch-new,#rd-new,#dq-new,#ld-preview,#mp-save,#set-save,#fx-save,#fc-save,#fz-edit").forEach((b) => { b.disabled = !S.can.write; if (!S.can.write) b.title = "Your role can view and approve, not change"; });
+  } catch (e) { toast(e.message, "error"); }
+}
+function renderInsights(root, list) {
+  clear(root);
+  if (!list || !list.length) { root.append(empty("ok", "Nothing stands out in the numbers.")); return; }
+  const icon = { critical: "siren", warn: "warning", info: "ai" };
+  const views = { statements: "statement", variance: "variance", data: "mapping", forecast: "forecast", versions: "versions" };
+  for (const i of list) {
+    root.append(el("div", { class: "insight" }, ico(icon[i.severity], "sev-" + i.severity),
+      el("div", { style: "flex:1;min-width:0" }, el("b", { text: i.title }), el("p", { text: i.detail })),
+      el("button", { class: "btn", type: "button", onclick: () => show("finance", views[i.view] || "statement") }, "Open")));
+  }
+}
+
+// ---------------------------------------------------------------- finance: statement
+function plQuery(from, to, entities) {
+  const q = new URLSearchParams();
+  if (from) q.set("from", from); if (to) q.set("to", to);
+  if (entities) q.set("entities", entities);
+  return q.toString();
+}
+async function loadStatement() {
+  const root = $("pl-table");
+  await busy($("pl-run"), async () => {
+    const r = await api("/operate/fpa/statement?" + plQuery($("pl-from").value, $("pl-to").value, $("pl-entities").value.trim()));
+    S.currency = r.currency;
+    clear(root);
+    if (!r.periods.length) { root.append(el("div", { class: "panel" }, empty("table", "No actuals loaded yet. Load an export to see the P&L."), el("div", { class: "row", style: "justify-content:center" }, el("button", { class: "btn btn-primary", type: "button", onclick: () => showSub("load") }, "Load data")))); $("pl-recon").textContent = ""; return; }
+    if (!$("pl-from").value) $("pl-from").value = r.periods[0];
+    if (!$("pl-to").value) $("pl-to").value = r.periods[r.periods.length - 1];
+    const rec = r.reconciliation;
+    $("pl-recon").textContent = (rec.ties ? "Ties to the loaded lines" : "Does not tie: check the audit trail") + (rec.eliminated_minor ? " · " + money(rec.eliminated_minor) + " intercompany eliminated" : "") + (rec.excluded_fx_minor ? " · amounts with no FX rate left out" : "") + " · " + r.entities.length + " entit" + (r.entities.length === 1 ? "y" : "ies");
+    const rows = r.rows.filter((x) => x.kind !== "line" || x.total !== 0 || Object.values(x.values).some((v) => v));
+    root.append(table([{ label: "Line" }, ...r.periods.map((p) => ({ label: monthLabel(p), n: true })), { label: "Total", n: true }],
+      rows.map((x) => el("tr", { class: x.kind + (x.type === "unmapped" ? " unmapped" : "") }, el("td", { text: x.label }), r.periods.map((p) => el("td", { class: "n", text: x.values[p] ? money(x.values[p]) : "-" })), el("td", { class: "n", text: money(x.total) })))));
+    if (r.issues.length) root.append(el("p", { class: "small sev-critical", style: "margin-top:8px" }, r.issues.map((i) => "No " + i.currency + " rate for " + i.period + ". ").join("")));
+  });
+}
+$("pl-run").addEventListener("click", loadStatement);
+
+// ---------------------------------------------------------------- finance: variance
+async function loadVariance() {
+  const sel = $("bva-budget");
+  const root = $("bva-table");
+  await busy($("bva-run"), async () => {
+    if (!sel.options.length) {
+      const ds = await api("/operate/fpa/datasets");
+      const plans = ds.filter((d) => d.kind !== "actual" && d.status !== "superseded");
+      clear(sel).append(el("option", { value: "", text: "Approved budget" }), plans.map((d) => el("option", { value: d.id, text: d.name + " (" + d.kind + ", " + d.status + ")" })));
+    }
+    const q = new URLSearchParams();
+    if (sel.value) q.set("budget", sel.value);
+    if ($("bva-from").value) q.set("from", $("bva-from").value);
+    if ($("bva-to").value) q.set("to", $("bva-to").value);
+    clear(root);
+    let r;
+    try { r = await api("/operate/fpa/variance?" + q); }
+    catch (e) { root.append(el("div", { class: "panel" }, empty("empty", e.message))); return; }
+    root.append(el("p", { class: "small dim", style: "margin-bottom:8px", text: "Against " + r.budget.name + " (" + r.budget.status + "), " + (r.periods.length ? monthLabel(r.periods[0]) + " to " + monthLabel(r.periods[r.periods.length - 1]) : "no months") + ". Green is favourable, red is not." }));
+    const shown = r.rows.filter((x) => x.actual || x.budget);
+    root.append(table([{ label: "Line" }, { label: "Actual", n: true }, { label: "Budget", n: true }, { label: "Variance", n: true }, { label: "%", n: true }],
+      shown.map((x) => el("tr", { class: x.kind }, el("td", { text: x.label }), el("td", { class: "n", text: money(x.actual) }), el("td", { class: "n", text: money(x.budget) }),
+        el("td", { class: "n " + (x.favourable === true ? "fav" : x.favourable === false ? "unfav" : ""), text: (x.variance > 0 ? "+" : "") + money(x.variance) }),
+        el("td", { class: "n " + (x.favourable === true ? "fav" : x.favourable === false ? "unfav" : ""), text: x.variance_pct === null ? "-" : (x.variance_pct > 0 ? "+" : "") + x.variance_pct + "%" })))));
+    const worst = shown.filter((x) => x.kind === "line" && x.favourable === false).sort((a, b) => Math.abs(b.variance) - Math.abs(a.variance)).slice(0, 5);
+    const qtext = "These are our largest unfavourable budget variances" + (r.periods.length ? " for " + r.periods[0] + " to " + r.periods[r.periods.length - 1] : "") + ": " + worst.map((w) => w.label + " " + money(w.variance) + " (" + (w.variance_pct ?? "n/a") + "%)").join("; ") + ". What are the likely drivers and what should finance check first?";
+    $("bva-council").href = "https://council.basyrix.com/?from=operate&q=" + encodeURIComponent(qtext);
+    $("bva-council").hidden = !worst.length;
+  });
+}
+$("bva-run").addEventListener("click", loadVariance);
+
+// ---------------------------------------------------------------- finance: forecast
+function drivers() {
+  const hires = Number($("fc-hire-count").value) > 0 && $("fc-hire-from").value ? [{ from: $("fc-hire-from").value, count: Number($("fc-hire-count").value), monthly_cost_minor: Math.round(Number($("fc-hire-cost").value || 0) * 100) }] : [];
+  return { revenue_growth_pct: Number($("fc-rev").value || 0), cogs_pct_of_revenue: $("fc-cogs").value === "" ? null : Number($("fc-cogs").value), opex_growth_pct: Number($("fc-opex").value || 0), hires, one_offs: [] };
+}
+async function runForecast(save) {
+  const btn = save ? $("fc-save") : $("fc-run");
+  if (save && !$("fc-name").value.trim()) { toast("Name the forecast before saving it.", "error"); $("fc-name").focus(); return; }
+  await busy(btn, async () => {
+    const r = await api("/operate/fpa/forecast", { method: "POST", body: { drivers: drivers(), months: Number($("fc-months").value), base_months: Number($("fc-base").value), save_as: save ? $("fc-name").value.trim() : undefined } });
+    const root = clear($("fc-table"));
+    root.append(el("p", { class: "small dim", style: "margin-bottom:8px", text: "Run rate from " + r.base_periods.map(monthLabel).join(", ") + ". Every number traces to a driver above." }));
+    const rows = r.rows.filter((x) => x.kind !== "line" || x.total !== 0);
+    root.append(table([{ label: "Line" }, ...r.periods.map((p) => ({ label: monthLabel(p), n: true })), { label: "Total", n: true }],
+      rows.map((x) => el("tr", { class: x.kind }, el("td", { text: x.label }), r.periods.map((p) => el("td", { class: "n", text: x.values[p] ? money(x.values[p]) : "-" })), el("td", { class: "n", text: money(x.total) })))));
+    if (r.saved) toast("Saved “" + r.saved.name + "” as a draft forecast. Submit it from Versions for approval.", "ok");
+  });
+}
+$("fc-run").addEventListener("click", () => runForecast(false));
+$("fc-save").addEventListener("click", () => runForecast(true));
+
+// ---------------------------------------------------------------- finance: load
+$("ld-file").addEventListener("change", async () => {
+  const f = $("ld-file").files[0];
+  if (!f) return;
+  if (f.size > 8 * 1024 * 1024) { toast("That file is over 8 MB. Split it by period or entity.", "error"); return; }
+  $("ld-csv").value = await f.text();
+  if (!$("ld-name").value) $("ld-name").value = f.name.replace(/\.[^.]+$/, "");
+  S.preview = null; $("ld-load").disabled = true;
+});
+$("ld-csv").addEventListener("input", () => { S.preview = null; $("ld-load").disabled = true; $("ld-hint").textContent = "Check the file first to see what will load."; });
+function loadBody() {
+  return { csv: $("ld-csv").value, kind: $("ld-kind").value, name: $("ld-name").value.trim() || undefined, entity: $("ld-entity").value.trim() || undefined, currency: $("ld-currency").value.trim() || undefined, period: $("ld-period").value || undefined, source_name: ($("ld-file").files[0] || {}).name };
+}
+$("ld-preview").addEventListener("click", () => busy($("ld-preview"), async () => {
+  if (!$("ld-csv").value.trim()) { toast("Choose a file or paste the CSV first.", "error"); return; }
+  const p = await api("/operate/fpa/preview", { method: "POST", body: loadBody() });
+  S.preview = p;
+  const root = clear($("ld-result"));
+  const cols = Object.entries(p.columns).filter(([, v]) => v).map(([k, v]) => k + ": " + v).join(" · ");
+  root.append(el("div", { class: "panel" },
+    el("h2", {}, ico("eye"), "What will load", el("span", { class: "meta", text: p.lines + " lines" })),
+    el("dl", { class: "kv" },
+      el("dt", { text: "Columns used" }), el("dd", { text: cols || "-" }),
+      el("dt", { text: "Months" }), el("dd", { text: p.periods.length ? p.periods.map(monthLabel).join(", ") : "-" }),
+      el("dt", { text: "Entities" }), el("dd", { text: p.entities.join(", ") || "-" }),
+      el("dt", { text: "Currencies" }), el("dd", { text: p.currencies.join(", ") || "-" }),
+      el("dt", { text: "Accounts" }), el("dd", { text: p.mapping.length + " found, " + p.unmapped + " need mapping" }),
+      el("dt", { text: "Rows not loaded" }), el("dd", { text: p.rejected_count ? p.rejected_count + " (see below)" : "None" }))));
+  if (p.mapping.length) root.append(el("div", { class: "panel" }, el("h2", {}, ico("link"), "Account mapping"),
+    table(["Source account", "Maps to", { label: "Confidence", n: true }, { label: "Activity", n: true }], p.mapping.map((m) => el("tr", { class: m.code ? null : "unmapped" }, el("td", { text: m.source }), el("td", { text: m.code ? m.code + (m.is_new === false ? " (learned)" : "") : "Unmapped" + (m.suggested ? ", suggest " + m.suggested : "") }), el("td", { class: "n", text: Math.round((m.confidence || 0) * 100) + "%" }), el("td", { class: "n", text: money(m.amount_minor) }))), { maxHeight: "360px" })));
+  if (p.rejected.length) root.append(el("div", { class: "panel" }, el("h2", {}, ico("warning", "sev-warn"), "Rows not loaded"), table([{ label: "Row", n: true }, "Why"], p.rejected.map((x) => el("tr", {}, el("td", { class: "n", text: x.row }), el("td", { class: "wrap", text: x.reason }))), { maxHeight: "240px" })));
+  $("ld-load").disabled = !p.lines;
+  $("ld-hint").textContent = p.lines ? "Looks right? Load it. Unmapped accounts stay visible as their own line until you map them." : "Nothing in that file could be read as ledger lines.";
+}));
+$("ld-load").addEventListener("click", () => busy($("ld-load"), async () => {
+  const r = await api("/operate/fpa/datasets", { method: "POST", body: loadBody() });
+  toast("Loaded " + r.dataset.line_count + " lines into “" + r.dataset.name + "”" + (r.replaced.length ? ", replacing " + r.replaced.length + " earlier entity-month" + (r.replaced.length === 1 ? "" : "s") : "") + (r.unmapped ? ". " + r.unmapped + " accounts need mapping." : "."), "ok");
+  $("ld-csv").value = ""; $("ld-file").value = ""; $("ld-name").value = ""; S.preview = null; $("ld-load").disabled = true;
+  clear($("ld-result"));
+  $("bva-budget").textContent = "";
+  showSub(r.unmapped ? "mapping" : "statement");
+}));
+
+// ---------------------------------------------------------------- finance: mapping
+async function loadMappings() {
+  const root = $("mp-table");
+  try {
+    const [rows, accounts] = await Promise.all([api("/operate/fpa/mappings"), api("/operate/fpa/accounts")]);
+    S.mappings = rows; S.accounts = accounts;
+    const n = rows.filter((r) => !r.code).length;
+    $("count-unmapped").textContent = n ? " (" + n + ")" : "";
+    clear(root);
+    if (!rows.length) { root.append(el("div", { class: "panel" }, empty("link", "No accounts yet. Load an export first."))); return; }
+    const opts = () => [el("option", { value: "", text: "Unmapped" }), ...accounts.map((a) => el("option", { value: a.code, text: a.code + " " + a.name }))];
+    root.append(table(["Source account", "Reporting account", "How", { label: "Activity", n: true }], rows.map((r) => {
+      const sel = el("select", { class: "input", dataset: { source: r.source_key, initial: r.code || "" }, "aria-label": "Reporting account for " + r.source, disabled: !S.can.write }, opts());
+      sel.value = r.code || (r.suggested && r.suggested_confidence >= 0.5 ? r.suggested : "");
+      if (!r.code && sel.value) sel.dataset.suggested = "1";
+      return el("tr", { class: r.code ? null : "unmapped" }, el("td", { class: "wrap", text: r.source }), el("td", { style: "min-width:240px" }, sel),
+        el("td", { class: "small dim", text: r.code ? (r.method === "manual" ? "Set by a person" : "Matched automatically") : r.suggested ? "Suggested, not applied" : "No match" }),
+        el("td", { class: "n", text: money(r.amount_minor) }));
+    })));
+  } catch (e) { toast(e.message, "error"); }
+}
+$("mp-save").addEventListener("click", () => busy($("mp-save"), async () => {
+  const changed = [...document.querySelectorAll("#mp-table select")].filter((s) => s.value !== s.dataset.initial).map((s) => ({ source_key: s.dataset.source, code: s.value || null }));
+  if (!changed.length) { toast("No mapping changes to save."); return; }
+  await api("/operate/fpa/mappings", { method: "PUT", body: { mappings: changed } });
+  toast("Saved " + changed.length + " mapping" + (changed.length === 1 ? "" : "s") + ". Every period already loaded now uses them.", "ok");
+  loadMappings();
+}));
+
+// ---------------------------------------------------------------- finance: versions
+async function loadVersions() {
+  const root = $("vs-table");
+  try {
+    const ds = await api("/operate/fpa/datasets");
+    clear(root);
+    if (!ds.length) { root.append(el("div", { class: "panel" }, empty("folder", "No versions yet."))); return; }
+    root.append(table(["Name", "Kind", "Status", "Months", { label: "Lines", n: true }, "Loaded by", "Approved by", ""], ds.map((d) => {
+      const acts = el("div", { class: "row", style: "flex-wrap:nowrap" });
+      const step = (label, path, primary, opts) => acts.append(el("button", { class: "btn" + (primary ? " btn-primary" : ""), type: "button", onclick: (e) => versionStep(e.currentTarget, d, path, opts) }, label));
+      if (d.status === "draft" && S.can.write) { step("Submit", "submit", true); step("Delete", "delete", false, { confirm: true }); }
+      if (d.status === "submitted" && S.can.approve && d.created_by !== S.me && d.submitted_by !== S.me) { step("Approve", "approve", true); step("Send back", "reject", false, { reason: true }); }
+      if (d.status === "approved" && S.can.approve) step("Lock", "lock", false, { confirm: true });
+      if (S.can.write && d.status !== "draft") step("Clone", "clone");
+      return el("tr", {}, el("td", { text: d.name }), el("td", { text: d.kind }), el("td", {}, statePill(d.status)), el("td", { text: d.period_from ? monthLabel(d.period_from) + " to " + monthLabel(d.period_to) : "-" }), el("td", { class: "n", text: d.line_count }), el("td", { text: who(d.created_by) }), el("td", { text: who(d.approved_by) }), el("td", {}, acts));
+    })));
+  } catch (e) { toast(e.message, "error"); }
+}
+async function versionStep(btn, d, step, opts) {
+  const o = opts || {};
+  let reason;
+  if (o.reason) { reason = prompt("What needs to change before it is approved?"); if (!reason) return; }
+  if (o.confirm && !confirm(step === "delete" ? "Delete the draft “" + d.name + "”? Its lines are removed." : "Lock “" + d.name + "”? A locked version never changes and its months cannot be reloaded.")) return;
+  await busy(btn, async () => {
+    if (step === "delete") await api("/operate/fpa/datasets/" + d.id, { method: "DELETE" });
+    else await api("/operate/fpa/datasets/" + d.id + "/" + step, { method: "POST", body: { reason, name: step === "clone" ? d.name + " (copy)" : undefined } });
+    toast({ submit: "Submitted for approval.", approve: "Approved.", reject: "Sent back to draft.", lock: "Locked.", clone: "Cloned as a draft.", delete: "Deleted." }[step], "ok");
+    $("bva-budget").textContent = "";
+    loadVersions();
+  });
+}
+
+// ---------------------------------------------------------------- finance: settings and FX
+async function loadFx() {
+  try {
+    const [s, fx] = await Promise.all([api("/operate/settings"), api("/operate/fpa/fx")]);
+    S.settings = s;
+    $("set-company").value = s.company_name || "";
+    $("set-ccy").value = s.group_currency;
+    $("set-abs").value = s.variance_abs_minor / 100;
+    $("set-pct").value = s.variance_pct;
+    $("fx-text").value = fx.map((r) => r.currency + "," + r.period + "," + r.rate).join("\n");
+  } catch (e) { toast(e.message, "error"); }
+}
+$("set-save").addEventListener("click", () => busy($("set-save"), async () => {
+  await api("/operate/settings", { method: "PUT", body: { company_name: $("set-company").value, group_currency: $("set-ccy").value, variance_abs_minor: Math.round(Number($("set-abs").value || 0) * 100), variance_pct: Number($("set-pct").value || 0) } });
+  toast("Settings saved.", "ok");
+}));
+$("fx-save").addEventListener("click", () => busy($("fx-save"), async () => {
+  // Postel: accept commas, tabs or spaces and either case; send strict rows.
+  const rates = $("fx-text").value.split(/\n/).map((l) => l.trim()).filter(Boolean).map((l) => { const [c, p, r] = l.split(/[\s,;\t]+/); return { currency: (c || "").toUpperCase(), period: p, rate: Number(r) }; });
+  await api("/operate/fpa/fx", { method: "PUT", body: { rates } });
+  toast("Saved " + rates.length + " rate" + (rates.length === 1 ? "" : "s") + ".", "ok");
+}));
+
+// ---------------------------------------------------------------- cases (ops packs)
+async function loadCases() {
+  const root = $("cs-list");
+  try {
+    if (!S.packs.length) S.packs = await api("/operate/packs");
+    const list = await api("/operate/cases?module=ops" + ($("cs-filter").value === "open" ? "&open=true" : ""));
+    clear(root);
+    if (!list.length) { root.append(empty("compliance", "No cases. Raise one for an invoice, supplier, renewal, close, joiner, leaver, policy or customer SLA.")); return; }
+    for (const k of list) {
+      const ev = k.data.evaluation || {};
+      const sub = (k.pack ? k.pack.name : k.kind) + " · " + (ev.missing && ev.missing.length ? "Missing " + ev.missing.length : ev.reasons && ev.reasons.length ? ev.reasons[0] : "No open points") + " · " + when(k.updated_at);
+      root.append(el("button", { class: "item", type: "button", onclick: () => openCase(k.id) }, el("div", { class: "t" }, el("b", { text: k.title }), el("span", { text: sub })), statePill(k.state)));
+    }
+  } catch (e) { toast(e.message, "error"); }
+}
+$("cs-filter").addEventListener("change", loadCases);
+$("cs-new").addEventListener("click", async () => {
+  if (!S.packs.length) S.packs = await api("/operate/packs").catch(() => []);
+  const sel = el("select", { class: "input", "aria-label": "Kind of case" }, S.packs.map((p) => el("option", { value: p.id, text: p.name })));
+  const desc = el("p", { class: "small dim" });
+  const form = el("div", { class: "form" });
+  const title = el("input", { class: "input", placeholder: "Leave blank to name it from the first field" });
+  const ev = { source: el("input", { class: "input", placeholder: "e.g. xero, hris, sharepoint" }), record: el("input", { class: "input", placeholder: "The record or document id" }) };
+  function render() {
+    const p = S.packs.find((x) => x.id === sel.value);
+    desc.textContent = p ? p.summary : "";
+    clear(form).append(...p.fields.map((f) => field(f)));
+  }
+  sel.addEventListener("change", render);
+  render();
+  const create = el("button", { class: "btn btn-primary", type: "button" }, "Raise case");
+  create.addEventListener("click", () => busy(create, async () => {
+    const evidence = ev.source.value.trim() && ev.record.value.trim() ? [{ source: ev.source.value.trim(), record_id: ev.record.value.trim() }] : [];
+    const k = await api("/operate/cases", { method: "POST", body: { module: "ops", kind: sel.value, title: title.value.trim() || undefined, data: { facts: readFields(form), evidence } } });
+    toast("Raised " + k.id + ".", "ok");
+    loadCases(); loadOverview();
+    openCase(k.id);
+  }));
+  openDrawer("New operations case", [
+    el("label", { class: "f" }, "Kind of case", sel), desc,
+    el("label", { class: "f" }, "Title", title),
+    el("div", { class: "panel" }, el("h2", {}, ico("edit"), "Facts"), form),
+    el("div", { class: "panel" }, el("h2", {}, ico("attach"), "Evidence"), el("p", { class: "small dim", style: "margin-bottom:8px", text: "Where these facts came from. A case needs at least one current source record before it can be approved." }), el("div", { class: "form" }, el("label", { class: "f" }, "Source system", ev.source), el("label", { class: "f" }, "Record", ev.record))),
+  ], [create]);
+});
+
+function lane(steps, at) {
+  const idx = steps.indexOf(at);
+  const out = el("div", { class: "lane", "aria-label": "Progress" });
+  steps.forEach((s, i) => {
+    if (i) out.append(el("span", { class: "link" }));
+    out.append(el("span", { class: "step" + (i < idx ? " done" : i === idx ? " now" : "") }, i < idx ? ico("check", "") : null, s));
+  });
+  return out;
+}
+
+async function openCase(id) {
+  let k;
+  try { k = await api("/operate/cases/" + encodeURIComponent(id)); } catch (e) { toast(e.message, "error"); return; }
+  const url = new URL(location.href); url.searchParams.set("case", k.id); history.replaceState(null, "", url);
+  if (k.module === "ops") return openOpsCase(k);
+  if (k.module === "change") return openChange(k);
+  if (k.module === "raid") return openRaid(k);
+  return openDataIssue(k);
+}
+drawer.addEventListener("close", () => { const url = new URL(location.href); url.searchParams.delete("case"); history.replaceState(null, "", url); });
+
+async function act(btn, k, body, done) {
+  await busy(btn, async () => {
+    const r = await api("/operate/cases/" + encodeURIComponent(k.id) + "/action", { method: "POST", body: Object.assign({ expected_revision: k.revision }, body) });
+    toast(done || "Done.", "ok");
+    refreshAfterCase(r.module);
+    openCase(r.id);
+  });
+}
+function refreshAfterCase(module) {
+  loadOverview();
+  ({ ops: loadCases, change: loadChanges, raid: loadRaid, data: loadData })[module]?.();
+}
+
+function openOpsCase(k) {
+  const d = k.data;
+  const ev = d.evaluation || { missing: [], reasons: [] };
+  const pack = k.pack || { fields: [], name: k.kind, action_label: "Prepare task" };
+  const factsForm = el("div", { class: "form" }, pack.fields.map((f) => field(f, d.facts[f.key])));
+  const editable = S.can.write && !["prepared", "done", "cancelled"].includes(k.state);
+  factsForm.querySelectorAll("input,select").forEach((n) => { n.disabled = !editable; });
+  const steps = ["Raised", "Evidence", "Review", "Approved", "Prepared", "Done"];
+  const at = { "needs-evidence": "Evidence", "review-required": "Review", "ready-for-approval": "Review", approved: "Approved", prepared: "Prepared", done: "Done", rejected: "Review", cancelled: "Raised" }[k.state];
+  const points = el("div", { class: "reasons" },
+    ev.missing.map((m) => el("div", {}, ico("empty", "sev-warn"), "Missing: " + m)),
+    ev.reasons.map((r) => el("div", {}, ico("warning", "sev-warn"), r)),
+    !ev.missing.length && !ev.reasons.length ? el("div", {}, ico("ok", "fav"), "No open points. Ready for a second person to approve.") : null);
+  const evList = el("div", { class: "list" }, d.evidence.length ? d.evidence.map((e) => el("div", { class: "item", style: "cursor:default" }, ico(ev.stale_evidence && ev.stale_evidence.includes(e.id) ? "clock" : "attach"), el("div", { class: "t" }, el("b", { text: e.source + " · " + e.record_id }), el("span", { text: (e.note ? e.note + " · " : "") + "Seen " + day(e.observed_at) + ", valid to " + day(e.expires_at) + " · added by " + who(e.added_by) })))) : el("p", { class: "small muted", text: "No evidence yet." }));
+  const evForm = { source: el("input", { class: "input", placeholder: "Source system" }), record: el("input", { class: "input", placeholder: "Record id" }), note: el("input", { class: "input", placeholder: "Note (optional)" }) };
+  const addEv = el("button", { class: "btn", type: "button" }, ico("add"), "Add evidence");
+  addEv.addEventListener("click", () => busy(addEv, async () => {
+    const r = await api("/operate/cases/" + encodeURIComponent(k.id) + "/evidence", { method: "POST", body: { expected_revision: k.revision, source: evForm.source.value.trim(), record_id: evForm.record.value.trim(), note: evForm.note.value.trim() || undefined } });
+    toast("Evidence added and the case re-checked.", "ok"); refreshAfterCase("ops"); openCase(r.id);
+  }));
+  const save = el("button", { class: "btn", type: "button" }, "Save facts and re-check");
+  save.addEventListener("click", () => busy(save, async () => {
+    const r = await api("/operate/cases/" + encodeURIComponent(k.id), { method: "PUT", body: { expected_revision: k.revision, data: { facts: readFields(factsForm) } } });
+    toast(k.state === "approved" ? "Saved. The facts changed, so the approval was cleared." : "Saved and re-checked.", "ok"); refreshAfterCase("ops"); openCase(r.id);
+  }));
+  const reason = reasonPrompt("Reason for your decision", true);
+  const exception = el("input", { type: "checkbox" });
+  const foot = [];
+  const canReview = S.can.approve && ["ready-for-approval", "review-required"].includes(k.state) && ev.evaluated_by !== S.me;
+  if (canReview) {
+    const approve = el("button", { class: "btn btn-primary", type: "button" }, k.state === "review-required" ? "Approve as an exception" : "Approve");
+    approve.addEventListener("click", () => { if (!reason.value()) { toast("Give a reason for the decision.", "error"); return; } act(approve, k, { action: "approve", reason: reason.value(), exception: k.state === "review-required" ? exception.checked : false }, "Approved."); });
+    const reject = el("button", { class: "btn btn-danger", type: "button" }, "Reject");
+    reject.addEventListener("click", () => { if (!reason.value()) { toast("Give a reason for the decision.", "error"); return; } act(reject, k, { action: "reject", reason: reason.value() }, "Rejected."); });
+    foot.push(approve, reject);
+  }
+  if (k.state === "approved" && S.can.execute) { const b = el("button", { class: "btn btn-primary", type: "button" }, pack.action_label); b.addEventListener("click", () => act(b, k, { action: "prepare" }, "Task prepared as a proposal. Nothing was changed in any other system.")); foot.push(b); }
+  let outcome = null;
+  if (k.state === "prepared" && S.can.write) {
+    outcome = reasonPrompt("What was done, and where", true);
+    const b = el("button", { class: "btn btn-primary", type: "button" }, "Record outcome");
+    b.addEventListener("click", () => { if (!outcome.value()) { toast("Record what was done.", "error"); return; } act(b, k, { action: "complete", notes: outcome.value() }, "Outcome recorded."); });
+    foot.push(b);
+  }
+  if (S.can.write && !["done", "cancelled", "prepared"].includes(k.state)) { const b = el("button", { class: "btn", type: "button" }, "Cancel case"); b.addEventListener("click", () => { const r = prompt("Why is this case being cancelled?"); if (r) act(b, k, { action: "cancel", reason: r }, "Cancelled."); }); foot.push(b); }
+  const mailBody = d.title + "\n\nStatus: " + (STATE_LABEL[k.state] || k.state) + "\n" + ev.missing.map((m) => "Missing: " + m).concat(ev.reasons).join("\n") + "\n\nCase " + k.id + " in Basyrix Business Operations: https://operate.basyrix.com/?case=" + encodeURIComponent(k.id);
+  foot.push(el("a", { class: "btn", href: "https://mail.basyrix.com/?compose=1&subject=" + encodeURIComponent(k.id + ": " + d.title) + "&body=" + encodeURIComponent(mailBody) }, ico("mail"), "Draft an email"));
+  openDrawer(k.title, [
+    el("div", { class: "row" }, statePill(k.state), pill(pack.name), el("span", { class: "small muted", text: k.id + " · raised by " + who(k.created_by) + " " + when(k.created_at) })),
+    lane(steps, at),
+    el("div", { class: "panel" }, el("h2", {}, ico("reason"), "Open points"), points),
+    k.state === "review-required" && canReview ? el("label", { class: "f check" }, exception, "I have checked the open points and accept them as a recorded exception") : null,
+    canReview ? reason.node : null,
+    outcome ? outcome.node : null,
+    d.review ? el("div", { class: "panel" }, el("h2", {}, ico("check"), "Decision"), el("p", { text: who(d.review.by) + " " + (d.review.verdict === "approve" ? "approved" : "rejected") + (d.review.exception ? " as an exception" : "") + " " + when(d.review.at) + ": " + d.review.reason })) : null,
+    d.task ? el("div", { class: "panel" }, el("h2", {}, ico("action"), "Prepared task"), el("dl", { class: "kv" }, el("dt", { text: "Action" }), el("dd", { text: d.task.label }), el("dt", { text: "Mode" }), el("dd", { text: "Proposal only: someone carries it out in the source system" }), el("dt", { text: "Idempotency key" }), el("dd", { class: "mono", text: d.task.dedupe_key }))) : null,
+    d.outcome ? el("div", { class: "panel" }, el("h2", {}, ico("ok", "fav"), "Outcome"), el("p", { text: d.outcome.notes }), el("p", { class: "small muted", text: who(d.outcome.by) + " " + when(d.outcome.at) })) : null,
+    el("div", { class: "panel" }, el("h2", {}, ico("edit"), "Facts"), factsForm, editable ? el("div", { class: "row", style: "margin-top:12px" }, save) : null),
+    el("div", { class: "panel" }, el("h2", {}, ico("attach"), "Evidence", el("span", { class: "meta", text: d.evidence.length + " item" + (d.evidence.length === 1 ? "" : "s") })), evList,
+      editable ? el("div", { class: "form", style: "margin-top:12px" }, el("label", { class: "f" }, "Source", evForm.source), el("label", { class: "f" }, "Record", evForm.record), el("label", { class: "f" }, "Note", evForm.note), el("div", { class: "row", style: "align-self:end" }, addEv)) : null),
+    el("div", { class: "panel" }, el("h2", {}, ico("audit"), "History"), history_(k.history)),
+  ], foot);
+}
+
+// ---------------------------------------------------------------- change control
+const CHANGE_FIELDS = [
+  { key: "title", label: "Title", type: "text", wide: true },
+  { key: "type", label: "Type", type: "enum", options: ["standard", "normal", "emergency"] },
+  { key: "system", label: "System", type: "text" },
+  { key: "window_start", label: "Window starts", type: "datetime" },
+  { key: "window_end", label: "Window ends", type: "datetime" },
+  { key: "affected_users", label: "People affected", type: "int" },
+  { key: "description", label: "What is changing and why", type: "textarea", wide: true },
+  { key: "production", label: "Changes production", type: "bool" },
+  { key: "data_change", label: "Changes or migrates data", type: "bool" },
+  { key: "security_impact", label: "Affects access, secrets or security controls", type: "bool" },
+  { key: "customer_facing", label: "Customers will notice", type: "bool" },
+  { key: "has_rollback_plan", label: "Has a rollback plan", type: "bool" },
+  { key: "tested", label: "Tested outside production", type: "bool" },
+  { key: "rollback_plan", label: "Rollback steps", type: "textarea", wide: true },
+  { key: "test_evidence", label: "Where it was tested", type: "text", wide: true },
+];
+async function loadChanges() {
+  const root = $("ch-list");
+  try {
+    const list = await api("/operate/cases?module=change");
+    clear(root);
+    if (!list.length) { root.append(empty("gate", "No change requests yet.")); return; }
+    for (const k of list) root.append(el("button", { class: "item", type: "button", onclick: () => openCase(k.id) },
+      el("div", { class: "t" }, el("b", { text: k.title }), el("span", { text: k.data.system + " · " + k.data.type + " · " + (k.data.window_start ? when(k.data.window_start) : "no window") + (k.collisions && k.collisions.length ? " · overlaps " + k.collisions.join(", ") : "") })),
+      pill(k.risk.level + " risk", k.risk.level === "high" ? "bad" : k.risk.level === "medium" ? "warn" : "ok"), statePill(k.state)));
+  } catch (e) { toast(e.message, "error"); }
+}
+function changeForm(data) {
+  const form = el("div", { class: "form" }, CHANGE_FIELDS.map((f) => field(f, f.key === "type" ? (data ? data.type : "normal") : data ? data[f.key] : undefined)));
+  return form;
+}
+$("ch-new").addEventListener("click", () => {
+  const form = changeForm(null);
+  const b = el("button", { class: "btn btn-primary", type: "button" }, "Save as draft");
+  b.addEventListener("click", () => busy(b, async () => {
+    const data = readFields(form);
+    const k = await api("/operate/cases", { method: "POST", body: { module: "change", title: data.title, data } });
+    toast("Saved " + k.id + " as a draft. Submit it when it is ready.", "ok"); loadChanges(); openCase(k.id);
+  }));
+  openDrawer("New change request", [form], [b]);
+});
+$("fz-edit").addEventListener("click", async () => {
+  const s = await api("/operate/settings").catch(() => null);
+  if (!s) return;
+  const ta = el("textarea", { class: "input", "aria-label": "Freeze windows", placeholder: "Quarter end, 2026-12-28, 2027-01-04" });
+  ta.value = s.freezes.map((f) => f.name + ", " + f.start.slice(0, 10) + ", " + f.end.slice(0, 10)).join("\n");
+  const b = el("button", { class: "btn btn-primary", type: "button" }, "Save freezes");
+  b.addEventListener("click", () => busy(b, async () => {
+    const freezes = ta.value.split("\n").map((l) => l.trim()).filter(Boolean).map((l) => { const p = l.split(",").map((x) => x.trim()); return { name: p[0], start: new Date(p[1]).toISOString(), end: new Date(p[2] + (p[2] && p[2].length === 10 ? "T23:59:59Z" : "")).toISOString() }; });
+    await api("/operate/settings", { method: "PUT", body: { freezes } }); toast("Freeze windows saved.", "ok"); drawer.close();
+  }));
+  openDrawer("Change freeze windows", [el("p", { class: "small dim", text: "One per line: name, first day, last day. Normal and standard changes cannot be scheduled or started inside a freeze. Emergency changes can, and are reviewed afterwards." }), ta], [b]);
+});
+function openChange(k) {
+  const d = k.data;
+  const r = k.risk;
+  const editable = S.can.write && ["draft", "rejected", "awaiting-approval", "approved"].includes(k.state);
+  const form = changeForm(d);
+  form.querySelectorAll("input,select,textarea").forEach((n) => { n.disabled = !editable; });
+  const steps = d.type === "emergency" ? ["Draft", "In progress", "Implemented", "Review", "Closed"] : ["Draft", "Approval", "Approved", "In progress", "Implemented", "Closed"];
+  const at = { draft: "Draft", rejected: "Draft", "awaiting-approval": "Approval", approved: "Approved", "in-progress": "In progress", implemented: "Implemented", failed: "Implemented", "rolled-back": "Implemented", review: d.type === "emergency" ? "Review" : "Implemented", closed: "Closed", cancelled: "Draft" }[k.state];
+  const reason = reasonPrompt("Reason or notes", false);
+  const foot = [];
+  const add = (label, action, primary, need, msg, danger) => {
+    const b = el("button", { class: "btn" + (primary ? " btn-primary" : "") + (danger ? " btn-danger" : ""), type: "button" }, label);
+    b.addEventListener("click", () => { if (need && !reason.value()) { toast(need, "error"); return; } act(b, k, { action, reason: reason.value(), notes: reason.value() }, msg); });
+    foot.push(b);
+  };
+  const mine = k.created_by === S.me;
+  const voted = (d.approvals || []).some((a) => a.by === S.me);
+  if (S.can.write && (k.state === "draft" || k.state === "rejected")) add(k.state === "rejected" ? "Resubmit" : "Submit", k.state === "rejected" ? "reopen" : "submit", true, null, "Submitted.");
+  if (S.can.approve && !mine && !voted && (k.state === "awaiting-approval" || (d.type === "emergency" && ["in-progress", "implemented", "review", "failed", "rolled-back"].includes(k.state)))) { add(d.type === "emergency" && k.state !== "awaiting-approval" ? "Approve retrospectively" : "Approve", "approve", true, "Give a reason for the decision.", "Approval recorded."); add("Reject", "reject", false, "Give a reason for the decision.", "Rejected.", true); }
+  if (S.can.write && k.state === "approved") add("Start", "start", true, null, "Implementation started.");
+  if (S.can.write && k.state === "in-progress") { add("Mark implemented", "complete", true, null, "Marked implemented."); add("Failed", "fail", false, "Say what went wrong.", "Recorded as failed.", true); }
+  if (S.can.write && k.state === "failed") add("Rolled back", "rollback", true, null, "Recorded as rolled back.");
+  if (S.can.write && ["implemented", "failed", "rolled-back"].includes(k.state)) add("Open review", "review", !r.needs_review ? false : true, null, "Review opened.");
+  if (S.can.write && (k.state === "implemented" && !r.needs_review)) add("Close", "close", true, null, "Closed.");
+  if (S.can.write && k.state === "review") add("Close with review notes", "close", true, "Record what the review found.", "Closed.");
+  if (S.can.write && ["draft", "awaiting-approval", "approved"].includes(k.state)) add("Cancel", "cancel", false, null, "Cancelled.");
+  const save = el("button", { class: "btn", type: "button" }, "Save changes");
+  save.addEventListener("click", () => busy(save, async () => {
+    const data = readFields(form);
+    const res = await api("/operate/cases/" + encodeURIComponent(k.id), { method: "PUT", body: { expected_revision: k.revision, title: data.title, data } });
+    toast(k.state === "draft" || k.state === "rejected" ? "Saved." : "Saved. It is back in draft and earlier approvals were cleared.", "ok"); loadChanges(); openCase(res.id);
+  }));
+  const approvals = d.approvals || [];
+  openDrawer(k.title, [
+    el("div", { class: "row" }, statePill(k.state), pill(r.level + " risk", r.level === "high" ? "bad" : r.level === "medium" ? "warn" : "ok"), pill(d.type), el("span", { class: "small muted", text: k.id + " · raised by " + who(k.created_by) })),
+    lane(steps, at),
+    el("div", { class: "panel" }, el("h2", {}, ico("reason"), "Risk and readiness", el("span", { class: "meta", text: "Score " + r.score + " · " + (r.approvals_required === 0 ? "pre-approved standard change" : r.approvals_required + " approver" + (r.approvals_required === 1 ? "" : "s") + " needed") })),
+      el("div", { class: "reasons" },
+        r.factors.map((f) => el("div", {}, ico("warning", "sev-warn"), f)),
+        k.missing.map((m) => el("div", {}, ico("empty", "sev-warn"), "Before submitting, add: " + m)),
+        k.freeze ? el("div", {}, ico("lock", "sev-critical"), "Overlaps the “" + k.freeze.name + "” change freeze") : null,
+        k.collisions.length ? el("div", {}, ico("cross-engine", "sev-warn"), "Overlaps other changes on " + d.system + ": " + k.collisions.join(", ")) : null,
+        !r.factors.length && !k.missing.length ? el("div", {}, ico("ok", "fav"), "Low risk and ready.") : null)),
+    approvals.length ? el("div", { class: "panel" }, el("h2", {}, ico("check"), "Approvals"), el("div", { class: "history" }, approvals.map((a) => el("div", {}, el("time", { text: when(a.at) }), el("span", {}, el("b", { text: who(a.by) }), " " + (a.verdict === "approve" ? "approved" : "rejected") + ": " + a.reason))))) : null,
+    foot.length ? reason.node : null,
+    d.outcome_notes || d.review_notes ? el("div", { class: "panel" }, el("h2", {}, ico("audit"), "Outcome"), d.outcome_notes ? el("p", { text: d.outcome_notes }) : null, d.review_notes ? el("p", { class: "dim", text: "Review: " + d.review_notes }) : null) : null,
+    el("div", { class: "panel" }, el("h2", {}, ico("edit"), "Details"), form, editable ? el("div", { class: "row", style: "margin-top:12px" }, save) : null),
+    el("div", { class: "panel" }, el("h2", {}, ico("audit"), "History"), history_(k.history)),
+  ], foot);
+}
+
+// ---------------------------------------------------------------- RAID
+const RAID_KINDS = ["risk", "issue", "assumption", "dependency", "decision"];
+function raidFields(kind) {
+  const base = [{ key: "title", label: "Title", type: "text", wide: true }, { key: "owner", label: "Owner", type: "text" }, { key: "due", label: "Review or due date", type: "date" }, { key: "programme", label: "Programme or area", type: "text" }, { key: "description", label: "Description", type: "textarea", wide: true }];
+  if (kind === "risk") return base.concat([{ key: "likelihood", label: "Likelihood (1 to 5)", type: "int", min: 1, max: 5 }, { key: "impact", label: "Impact (1 to 5)", type: "int", min: 1, max: 5 }, { key: "mitigation", label: "Mitigation", type: "textarea", wide: true }]);
+  if (kind === "issue") return base.concat([{ key: "impact", label: "Impact (1 to 5)", type: "int", min: 1, max: 5 }, { key: "mitigation", label: "Resolution plan", type: "textarea", wide: true }]);
+  if (kind === "assumption") return base.concat([{ key: "validation", label: "How it will be validated", type: "textarea", wide: true }]);
+  if (kind === "dependency") return base.concat([{ key: "depends_on", label: "Depends on (team, supplier, deliverable)", type: "text", wide: true }]);
+  return base.concat([{ key: "decision", label: "What was decided", type: "textarea", wide: true }, { key: "decided_by", label: "Decided by", type: "text" }]);
+}
+async function loadRaid() {
+  const root = $("rd-list");
+  try {
+    const list = await api("/operate/cases?module=raid");
+    clear(root);
+    if (!list.length) { root.append(empty("warning", "The log is empty.")); return; }
+    list.sort((a, b) => (b.assessment.score || 0) - (a.assessment.score || 0));
+    for (const k of list) root.append(el("button", { class: "item", type: "button", onclick: () => openCase(k.id) },
+      el("div", { class: "t" }, el("b", { text: k.title }), el("span", { text: k.kind + " · owner " + (k.owner || "none") + (k.assessment.escalate.length ? " · " + k.assessment.escalate.join(", ") : "") })),
+      ragPill(k.assessment.rag), statePill(k.state)));
+  } catch (e) { toast(e.message, "error"); }
+}
+$("rd-new").addEventListener("click", () => {
+  const sel = el("select", { class: "input", "aria-label": "Kind" }, RAID_KINDS.map((k) => el("option", { value: k, text: k.charAt(0).toUpperCase() + k.slice(1) })));
+  const form = el("div", { class: "form" });
+  const render = () => clear(form).append(...raidFields(sel.value).map((f) => field(f, f.key === "likelihood" || f.key === "impact" ? 3 : undefined)));
+  sel.addEventListener("change", render); render();
+  const b = el("button", { class: "btn btn-primary", type: "button" }, "Add to the log");
+  b.addEventListener("click", () => busy(b, async () => {
+    const data = readFields(form);
+    const k = await api("/operate/cases", { method: "POST", body: { module: "raid", kind: sel.value, title: data.title, owner: data.owner, due: data.due, data } });
+    toast("Added " + k.id + ".", "ok"); loadRaid(); loadOverview(); openCase(k.id);
+  }));
+  openDrawer("Add to the RAID log", [el("label", { class: "f" }, "Kind", sel), form], [b]);
+});
+function openRaid(k) {
+  const d = k.data; const a = k.assessment;
+  const editable = S.can.write && k.kind !== "decision" && k.state !== "closed";
+  const form = el("div", { class: "form" }, raidFields(k.kind).map((f) => field(f, f.key === "owner" ? k.owner : d[f.key])));
+  form.querySelectorAll("input,select,textarea").forEach((n) => { n.disabled = !editable; });
+  const reason = reasonPrompt("Reason", false);
+  const foot = [];
+  const add = (label, action, need, msg, extra) => { const b = el("button", { class: "btn" + (foot.length ? "" : " btn-primary"), type: "button" }, label); b.addEventListener("click", () => { if (need && !reason.value()) { toast(need, "error"); return; } act(b, k, Object.assign({ action, reason: reason.value() }, extra || {}), msg); }); foot.push(b); };
+  if (k.kind === "decision") {
+    if (k.state === "recorded" && S.can.write) { const b = el("button", { class: "btn", type: "button" }, "Mark superseded"); b.addEventListener("click", () => { const by = prompt("Which decision supersedes this one? Give its id, e.g. RAID-1a2b3c4d"); if (by) act(b, k, { action: "supersede", superseded_by: by.trim() }, "Marked superseded."); }); foot.push(b); }
+  } else {
+    if (S.can.write && k.state === "open" && d.mitigation) add("Start mitigation", "mitigate", null, "Mitigating.");
+    if (k.kind === "risk" && ["open", "mitigating"].includes(k.state) && (a.rag !== "red" || (S.can.approve && k.owner !== S.me))) add(a.rag === "red" ? "Accept red risk" : "Accept risk", "accept", "Say why the risk is acceptable.", "Accepted.");
+    if (S.can.write && ["open", "mitigating"].includes(k.state)) add("Close", "close", "Say how it was resolved.", "Closed.");
+    if (S.can.write && ["closed", "accepted"].includes(k.state)) add("Reopen", "reopen", null, "Reopened.");
+  }
+  const save = el("button", { class: "btn", type: "button" }, "Save changes");
+  save.addEventListener("click", () => busy(save, async () => {
+    const data = readFields(form);
+    const r = await api("/operate/cases/" + encodeURIComponent(k.id), { method: "PUT", body: { expected_revision: k.revision, title: data.title, owner: data.owner, due: data.due, data } });
+    toast("Saved.", "ok"); loadRaid(); openCase(r.id);
+  }));
+  const hist = (d.history || []).map((h) => ({ at: h.at, actor: h.by, event: h.event }));
+  openDrawer(k.title, [
+    el("div", { class: "row" }, statePill(k.state), ragPill(a.rag), pill(k.kind), a.score ? el("span", { class: "small muted", text: "Score " + a.score + " of 25" }) : null, el("span", { class: "small muted", text: k.id })),
+    a.escalate.length ? el("div", { class: "panel" }, el("h2", {}, ico("siren", "sev-critical"), "Escalated"), el("div", { class: "reasons" }, a.escalate.map((x) => el("div", {}, ico("warning", "sev-warn"), x)))) : null,
+    k.kind === "decision" ? el("p", { class: "small dim", text: "Recorded decisions are part of the record and cannot be edited. Record a new decision to change course, then mark this one superseded." }) : null,
+    foot.length ? reason.node : null,
+    el("div", { class: "panel" }, el("h2", {}, ico("edit"), "Details"), form, editable ? el("div", { class: "row", style: "margin-top:12px" }, save) : null),
+    el("div", { class: "panel" }, el("h2", {}, ico("audit"), "History"), history_(hist.reverse())),
+  ], foot);
+}
+
+// ---------------------------------------------------------------- data quality
+async function loadData() {
+  try {
+    const [sources, issues, cov] = await Promise.all([api("/operate/data/sources"), api("/operate/cases?module=data&open=true"), api("/operate/data/coverage")]);
+    const root = clear($("dq-list"));
+    if (!sources.length) root.append(empty("baselines", "No data sources registered."));
+    for (const s of sources) {
+      const r = s.last_result;
+      root.append(el("button", { class: "item", type: "button", onclick: () => openSource(s.id) },
+        el("div", { class: "t" }, el("b", { text: s.name }), el("span", { text: (s.owner ? "Owner " + s.owner + " · " : "") + (s.last_loaded_at ? "Checked " + when(s.last_loaded_at) : "Not checked yet") })),
+        r ? pill(r.score + " / 100", r.status === "fail" ? "bad" : r.status === "warn" ? "warn" : "ok") : pill("No checks")));
+    }
+    const ir = clear($("dq-issues"));
+    ir.append(el("div", { style: "padding:12px 16px 0" }, el("h2", { style: "font-size:14px;font-weight:600;margin-bottom:8px" }, "Open data issues")));
+    if (!issues.length) ir.append(empty("ok", "No open data issues."));
+    for (const k of issues) ir.append(el("button", { class: "item", type: "button", onclick: () => openCase(k.id) }, ico("warning", "sev-warn"), el("div", { class: "t" }, el("b", { text: k.title }), el("span", { text: (k.data.description || "") + " · " + when(k.created_at) })), statePill(k.state)));
+    const c = clear($("dq-coverage"));
+    if (!cov.periods.length) c.append(empty("table", "No finance data loaded."));
+    else {
+      c.append(el("dl", { class: "kv" }, el("dt", { text: "Months" }), el("dd", { text: monthLabel(cov.periods[0]) + " to " + monthLabel(cov.periods[cov.periods.length - 1]) }), el("dt", { text: "Entities" }), el("dd", { text: cov.entities.join(", ") }), el("dt", { text: "Ties to loaded lines" }), el("dd", { text: cov.reconciliation.ties ? "Yes" : "No" }), el("dt", { text: "Missing FX rates" }), el("dd", { text: cov.fx_issues.length ? cov.fx_issues.map((i) => i.currency + " " + i.period).join(", ") : "None" })));
+      if (cov.gaps.length) c.append(el("p", { class: "small", style: "margin-top:12px;font-weight:600", text: "Accounts with months missing" }), el("div", { class: "reasons", style: "margin-top:4px" }, cov.gaps.slice(0, 8).map((g) => el("div", {}, ico("empty", "sev-warn"), g.name + ": " + g.missing.map(monthLabel).join(", ")))));
+      else c.append(el("p", { class: "small fav", style: "margin-top:12px", text: "Every account has every month since it first appears." }));
+    }
+  } catch (e) { toast(e.message, "error"); }
+}
+$("dq-new").addEventListener("click", () => {
+  const f = [{ key: "name", label: "Name", type: "text", placeholder: "Sales ledger export" }, { key: "owner", label: "Owner", type: "text" }, { key: "freshness_days", label: "Stale after (days)", type: "int" }, { key: "max_null_pct", label: "Most blanks allowed per column (%)", type: "int" }, { key: "required_columns", label: "Columns that must be there", type: "text", placeholder: "invoice, date, amount", wide: true }, { key: "unique_columns", label: "Columns that must be unique", type: "text", placeholder: "invoice", wide: true }];
+  const form = el("div", { class: "form" }, f.map((x) => field(x)));
+  const b = el("button", { class: "btn btn-primary", type: "button" }, "Register");
+  b.addEventListener("click", () => busy(b, async () => {
+    const v = readFields(form);
+    const s = await api("/operate/data/sources", { method: "POST", body: { name: v.name, owner: v.owner, expectations: { freshness_days: v.freshness_days, max_null_pct: v.max_null_pct, required_columns: v.required_columns, unique_columns: v.unique_columns } } });
+    toast("Registered. Check its first extract next.", "ok"); loadData(); openSource(s.id);
+  }));
+  openDrawer("Register a data source", [form], [b]);
+});
+async function openSource(id) {
+  let s;
+  try { s = await api("/operate/data/sources/" + encodeURIComponent(id)); } catch (e) { toast(e.message, "error"); return; }
+  const ta = el("textarea", { class: "input", placeholder: "Paste the extract, or choose a file", "aria-label": "Extract to check" });
+  const file = el("input", { class: "input", type: "file", accept: ".csv,.txt,text/csv", "aria-label": "Extract file", style: "padding-top:4px" });
+  file.addEventListener("change", async () => { if (file.files[0]) ta.value = await file.files[0].text(); });
+  const b = el("button", { class: "btn btn-primary", type: "button", disabled: !S.can.write }, "Check this extract");
+  b.addEventListener("click", () => busy(b, async () => {
+    if (!ta.value.trim()) { toast("Paste or choose an extract.", "error"); return; }
+    const r = await api("/operate/data/sources/" + encodeURIComponent(id) + "/profile", { method: "POST", body: { csv: ta.value } });
+    toast(r.result.status === "fail" ? "Failed its checks" + (r.opened_case ? ", and an issue was opened." : ".") : r.result.status === "warn" ? "Passed with warnings." : "Passed.", r.result.status === "fail" ? "error" : "ok");
+    loadData(); loadOverview(); openSource(id);
+  }));
+  const r = s.last_result;
+  const p = s.last_profile;
+  const e = s.expectations || {};
+  openDrawer(s.name, [
+    el("dl", { class: "kv" }, el("dt", { text: "Owner" }), el("dd", { text: s.owner || "-" }), el("dt", { text: "Stale after" }), el("dd", { text: e.freshness_days != null ? e.freshness_days + " days" : "-" }), el("dt", { text: "Required columns" }), el("dd", { text: (e.required_columns || []).join(", ") || "-" }), el("dt", { text: "Unique columns" }), el("dd", { text: (e.unique_columns || []).join(", ") || "-" })),
+    r ? el("div", { class: "panel" }, el("h2", {}, ico(r.status === "fail" ? "warning" : "ok", r.status === "fail" ? "sev-critical" : r.status === "warn" ? "sev-warn" : "fav"), "Last check", el("span", { class: "meta", text: r.score + " / 100 · " + when(s.last_loaded_at) })),
+      r.findings.length ? el("div", { class: "reasons" }, r.findings.map((f) => el("div", {}, ico(f.severity === "critical" ? "warning" : f.severity === "warn" ? "warning" : "ai", "sev-" + f.severity), f.detail))) : el("p", { class: "small fav", text: "Every check passed." })) : null,
+    p ? el("div", { class: "panel" }, el("h2", {}, ico("table"), "Columns", el("span", { class: "meta", text: p.rows + " rows" })), table(["Column", "Type", { label: "Blank", n: true }, { label: "Distinct", n: true }], p.columns.map((c) => el("tr", {}, el("td", { text: c.name }), el("td", { text: c.type }), el("td", { class: "n", text: c.null_pct + "%" }), el("td", { class: "n", text: c.distinct }))), { maxHeight: "280px" })) : null,
+    el("div", { class: "panel" }, el("h2", {}, ico("attach"), "Check a new extract"), el("div", { class: "stack" }, file, ta)),
+    s.history.length ? el("div", { class: "panel" }, el("h2", {}, ico("clock"), "Recent checks"), el("div", { class: "history" }, s.history.map((h) => el("div", {}, el("time", { text: when(h.at) }), el("span", { text: h.result.score + " / 100, " + h.result.status }))))) : null,
+  ], [b]);
+}
+function openDataIssue(k) {
+  const reason = reasonPrompt("How it was resolved", true);
+  const foot = [];
+  if (S.can.write && k.state === "open") { const b = el("button", { class: "btn btn-primary", type: "button" }, "Close issue"); b.addEventListener("click", () => { if (!reason.value()) { toast("Say how it was resolved.", "error"); return; } act(b, k, { action: "close", reason: reason.value() }, "Closed."); }); foot.push(b); }
+  if (S.can.write && k.state === "closed") { const b = el("button", { class: "btn", type: "button" }, "Reopen"); b.addEventListener("click", () => act(b, k, { action: "reopen" }, "Reopened.")); foot.push(b); }
+  if (k.data.source_id) { const b = el("button", { class: "btn", type: "button" }, "Open the data source"); b.addEventListener("click", () => openSource(k.data.source_id)); foot.push(b); }
+  openDrawer(k.title, [
+    el("div", { class: "row" }, statePill(k.state), el("span", { class: "small muted", text: k.id + " · " + when(k.created_at) })),
+    el("p", { text: k.data.description || "" }),
+    k.data.resolution ? el("p", { class: "dim", text: "Resolution: " + k.data.resolution }) : null,
+    k.state === "open" && S.can.write ? reason.node : null,
+    el("div", { class: "panel" }, el("h2", {}, ico("audit"), "History"), history_(k.history)),
+  ], foot);
+}
+
+// ---------------------------------------------------------------- audit
+async function loadAudit() {
+  await busy($("au-refresh"), async () => {
+    const rows = await api("/operate/audit?limit=200");
+    const root = clear($("au-table"));
+    if (!rows.length) { root.append(el("div", { class: "panel" }, empty("audit", "Nothing recorded yet."))); return; }
+    root.append(table(["When", "Who", "What", "Item", "Detail"], rows.map((r) => el("tr", {}, el("td", { text: when(r.at) }), el("td", { text: who(r.actor) }), el("td", { text: r.event }), el("td", { class: "mono", text: r.entity_type + " " + r.entity_id.slice(0, 16) }),
+      el("td", { class: "wrap small dim", text: Object.entries(r.detail || {}).filter(([, v]) => v !== undefined && typeof v !== "object").map(([k, v]) => k + ": " + v).join(" · ") || "-" })))));
+  });
+}
+$("au-refresh").addEventListener("click", loadAudit);
+
+const LOADERS = { overview: loadOverview, finance: () => SUBLOADERS[S.sub] && SUBLOADERS[S.sub](), cases: loadCases, changes: loadChanges, raid: loadRaid, data: loadData, audit: loadAudit };
+const SUBLOADERS = { statement: loadStatement, variance: loadVariance, mapping: loadMappings, versions: loadVersions, fx: loadFx };
+
+// ---------------------------------------------------------------- start
+(async function start() {
+  const params = new URLSearchParams(location.search);
+  await loadOverview();
+  const view = params.get("view");
+  const sub = params.get("sub");
+  const subs = ["statement", "variance", "forecast", "load", "mapping", "versions", "fx"];
+  if (view && LOADERS[view] && view !== "overview") show(view, view === "finance" && subs.includes(sub) ? sub : undefined);
+  if (params.get("case")) openCase(params.get("case"));
+})();
+</script>
+<!-- basyrix-appmenu:start (design/app-menu/app-menu.html via scripts/build-app-menu.mjs) -->
+<style>
+/* One menu for every Basyrix app (design/app-menu/app-menu.html via scripts/build-app-menu.mjs). */
+.appmenu-btn{display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;width:32px;height:32px;padding:0;border:1px solid var(--border);border-radius:6px;background:transparent;color:var(--text);font-size:16px;cursor:pointer}
+.appmenu-btn:hover{background:var(--surface2);border-color:#2E4460}
+.appmenu-btn:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+@media (max-width:860px),(pointer:coarse){.appmenu-btn{width:44px;height:44px}}
+#appmenu{position:fixed;inset:0 auto 0 0;margin:0;width:min(360px,calc(100vw - 48px));max-width:none;height:100%;max-height:none;padding:0;border:0;border-right:1px solid var(--border);background:var(--surface);color:var(--text);font-family:var(--font-sans)}
+#appmenu [hidden]{display:none !important}
+#appmenu::backdrop{background:#0A0C10CC}
+#appmenu[open]{display:flex;flex-direction:column;animation:appmenu-in .16s ease-out}
+@keyframes appmenu-in{from{transform:translateX(-24px);opacity:0}to{transform:none;opacity:1}}
+@media (prefers-reduced-motion:reduce){#appmenu[open]{animation:none}}
+#appmenu .appmenu-head{display:flex;align-items:center;gap:12px;min-height:56px;padding:0 16px;border-bottom:1px solid var(--border)}
+#appmenu .appmenu-head img{width:24px;height:24px}
+#appmenu .appmenu-head b{font-size:13px;font-weight:600}
+#appmenu .appmenu-close{margin-left:auto}
+#appmenu .appmenu-body{display:block;flex:1;overflow-y:auto;padding:16px 12px}
+#appmenu .appmenu-group + .appmenu-group{margin-top:16px}
+#appmenu .appmenu-label{padding:0 8px 8px;font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+#appmenu .appmenu-item{display:flex !important;align-items:center;gap:12px;min-height:48px;padding:8px;border:1px solid transparent;border-radius:6px;color:var(--text);text-decoration:none}
+#appmenu .appmenu-item:hover{background:var(--surface2)}
+#appmenu .appmenu-item:focus-visible{outline:2px solid var(--cyan);outline-offset:-2px}
+#appmenu .appmenu-item[aria-current="page"]{background:var(--surface2);border-color:var(--border)}
+#appmenu .appmenu-item .bxi{font-size:20px}
+#appmenu .appmenu-item span{display:flex;flex-direction:column;gap:4px;min-width:0}
+#appmenu .appmenu-item b{font-size:13px;font-weight:600}
+#appmenu .appmenu-item small{font-size:12px;color:var(--dim);line-height:1.4}
+#appmenu .appmenu-foot{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:12px 16px;border-top:1px solid var(--border)}
+#appmenu .appmenu-who{flex-basis:100%;font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#appmenu .appmenu-foot a,#appmenu .appmenu-foot button{display:inline-flex;align-items:center;gap:8px;height:32px;padding:0 12px;border:1px solid var(--border);border-radius:6px;background:transparent;color:var(--text);font:600 12px var(--font-sans);text-decoration:none;cursor:pointer}
+#appmenu .appmenu-foot a:hover,#appmenu .appmenu-foot button:hover{background:var(--surface2);border-color:#2E4460}
+@media (max-width:860px),(pointer:coarse){#appmenu .appmenu-foot a,#appmenu .appmenu-foot button{height:44px}}
+</style>
+<dialog id="appmenu" aria-label="Basyrix apps">
+  <div class="appmenu-head">
+    <img src="/basyrix-logo.png" alt="" width="24" height="24"><b>Basyrix</b>
+    <button class="appmenu-btn appmenu-close bxi-plain" type="button" data-appmenu-close aria-label="Close menu"><i class="bxi bxi-close"></i></button>
+  </div>
+  <nav class="appmenu-body" aria-label="All Basyrix apps">
+    <div class="appmenu-group">
+      <div class="appmenu-label">Operate</div>
+      <a class="appmenu-item" data-app="operate" href="https://operate.basyrix.com/"><i class="bxi bxi-table"></i><span><b>Business Operations</b><small>Finance, change control, HR admin and data checks</small></span></a>
+      <a class="appmenu-item" data-app="secops" href="https://secops.basyrix.com/"><i class="bxi bxi-secops"></i><span><b>SecOps</b><small>Triage situations, evaluate policy, close the loop</small></span></a>
+      <a class="appmenu-item" data-app="deceng" href="https://deceng.basyrix.com/"><i class="bxi bxi-gate"></i><span><b>Decision Engine</b><small>Run a decision through its policy gates</small></span></a>
+      <a class="appmenu-item" data-app="auto" href="https://auto.basyrix.com/"><i class="bxi bxi-automation"></i><span><b>Hyper-Automation</b><small>Build and simulate response workflows</small></span></a>
+      <a class="appmenu-item" data-app="council" href="https://council.basyrix.com/"><i class="bxi bxi-council"></i><span><b>Council</b><small>Ask several models, get one verified answer</small></span></a>
+    </div>
+    <div class="appmenu-group">
+      <div class="appmenu-label">Communicate</div>
+      <a class="appmenu-item" data-app="mail" href="https://mail.basyrix.com/"><i class="bxi bxi-mail"></i><span><b>Mail</b><small>Team mailboxes and secure messages</small></span></a>
+    </div>
+    <div class="appmenu-group">
+      <div class="appmenu-label">Protect</div>
+      <a class="appmenu-item" data-app="spyshield" href="https://spyshield.basyrix.com/"><i class="bxi bxi-shield"></i><span><b>Basyrix Shield</b><small>Check a phone for spyware</small></span></a>
+      <a class="appmenu-item" data-app="godseye" href="https://godseye.basyrix.com/"><i class="bxi bxi-globe"></i><span><b>God's Eye</b><small>Where spyware is being found</small></span></a>
+    </div>
+    <div class="appmenu-group">
+      <div class="appmenu-label">Learn</div>
+      <a class="appmenu-item" data-app="labs" href="https://labs.basyrix.com/"><i class="bxi bxi-play"></i><span><b>Labs</b><small>Hands-on cloud and security labs</small></span></a>
+      <a class="appmenu-item" data-app="atlas" href="https://atlas.basyrix.com/"><i class="bxi bxi-atlas"></i><span><b>Response Atlas</b><small>SOC response playbooks by technique</small></span></a>
+    </div>
+  </nav>
+  <div class="appmenu-foot">
+    <span class="appmenu-who" id="appmenu-who" hidden></span>
+    <a href="/settings" data-basyrix-settings><i class="bxi bxi-settings"></i> Settings</a>
+    <button type="button" id="appmenu-logout" hidden><i class="bxi bxi-login"></i> Log out</button>
+    <a href="/login.html" id="appmenu-login" hidden><i class="bxi bxi-login"></i> Log in</a>
+  </div>
+</dialog>
+<script>
+(function () {
+  var menu = document.getElementById("appmenu");
+  if (!menu || typeof menu.showModal !== "function") return;
+
+  // Which app this page is: by host in production, by page file on localhost and previews.
+  var HOSTS = { operate: "operate", secops: "secops", deceng: "deceng", auto: "auto", council: "council", mail: "mail", spyshield: "spyshield", godseye: "godseye", labs: "labs", atlas: "atlas" };
+  var PAGES = { "operate.html": "operate", "monitor.html": "secops", "fabric.html": "deceng", "automation.html": "auto", "council.html": "council", "mail.html": "mail", "mail-admin.html": "mail", "spyshield.html": "spyshield", "spyshield-godseye.html": "godseye", "labs.html": "labs" };
+  var host = location.hostname.split(".")[0];
+  var file = location.pathname.split("/").pop();
+  var current = location.hostname.endsWith("basyrix.com") ? HOSTS[host] : PAGES[file];
+  if (location.hostname.indexOf("spyshield.") === 0 && /fleet-map|godseye/.test(location.pathname)) current = "godseye";
+  menu.querySelectorAll(".appmenu-item").forEach(function (a) {
+    if (a.dataset.app === current) a.setAttribute("aria-current", "page");
+  });
+
+  var opener = null;
+  function open(event) {
+    opener = event && event.currentTarget;
+    menu.showModal();
+    var here = menu.querySelector('[aria-current="page"]') || menu.querySelector(".appmenu-item");
+    if (here) here.focus();
+    loadWho();
+  }
+  function close() { menu.close(); }
+  menu.addEventListener("close", function () { if (opener) opener.focus(); });
+  // A click on the backdrop lands on the dialog element itself, outside its content box.
+  menu.addEventListener("click", function (event) {
+    if (event.target !== menu) return;
+    var r = menu.getBoundingClientRect();
+    if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) close();
+  });
+  // Delegated, so a header that is re-rendered after load (the Decision Engine's is) keeps working.
+  document.addEventListener("click", function (event) {
+    var button = event.target.closest && event.target.closest("[data-appmenu-open]");
+    if (button) open({ currentTarget: button });
+  });
+  menu.querySelectorAll("[data-appmenu-close]").forEach(function (b) { b.addEventListener("click", close); });
+
+  // Who is signed in, fetched once when the menu first opens rather than on every page load.
+  var who = null;
+  function loadWho() {
+    if (who) return;
+    who = fetch("/auth/me", { credentials: "include" })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .catch(function () { return null; })
+      .then(function (me) {
+        var signedIn = Boolean(me && me.kind === "session");
+        document.getElementById("appmenu-logout").hidden = !signedIn;
+        document.getElementById("appmenu-login").hidden = signedIn;
+        if (!signedIn) return;
+        return fetch("/auth/profile", { credentials: "include" })
+          .then(function (r) { return r.ok ? r.json() : null; })
+          .catch(function () { return null; })
+          .then(function (profile) {
+            var email = profile && profile.user && profile.user.email;
+            if (!email) return;
+            var label = document.getElementById("appmenu-who");
+            label.textContent = "Signed in as " + email;
+            label.hidden = false;
+          });
+      });
+  }
+  document.getElementById("appmenu-logout").addEventListener("click", function () {
+    fetch("/auth/logout", { method: "POST", credentials: "include" }).catch(function () {}).then(function () { location.href = "/login.html"; });
+  });
+})();
+</script>
+<!-- basyrix-appmenu:end -->
+</body>
+</html>

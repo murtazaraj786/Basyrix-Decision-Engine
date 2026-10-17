@@ -389,7 +389,7 @@ export function profitAndLoss(buckets: Bucket[], periods: string[]): StatementRo
       push(b.code, b.name, "line", b.values, "opex");
       addInto(g, b.values);
     }
-    push(`group_${group}`, group, "group", g, "opex");
+    push(`group_${group}`, `${group} total`, "group", g, "opex");
     addInto(opexTotal, g);
   }
   push("total_opex", "Total operating costs", "subtotal", opexTotal, "opex");

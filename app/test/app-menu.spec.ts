@@ -4,6 +4,7 @@ import { expect, test } from "@playwright/test";
 // the person relies on: it opens from the header at any width, lists every app, marks the one
 // they are in, and closes with Escape or the close button.
 const PAGES: [string, string][] = [
+  ["operate.html", "Business Operations"],
   ["monitor.html", "SecOps"],
   ["fabric.html", "Decision Engine"],
   ["automation.html", "Hyper-Automation"],
@@ -14,7 +15,7 @@ const PAGES: [string, string][] = [
   ["spyshield-godseye.html", "God's Eye"],
   ["labs.html", "Labs"],
 ];
-const APPS = ["SecOps", "Decision Engine", "Hyper-Automation", "Council", "Mail", "Basyrix Shield", "God's Eye", "Labs", "Response Atlas"];
+const APPS = ["Business Operations", "SecOps", "Decision Engine", "Hyper-Automation", "Council", "Mail", "Basyrix Shield", "God's Eye", "Labs", "Response Atlas"];
 
 for (const [file, current] of PAGES) {
   for (const width of [1440, 390]) {

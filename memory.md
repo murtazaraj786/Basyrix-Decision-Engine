@@ -1941,3 +1941,23 @@ product journeys remain separate.
 - No payments, bank-detail changes, contract signing or employment decisions are executed.
   Input facts must come from authorised verified sources; the core is not an auth boundary.
 
+## Business Operations built: services/operate-api + app/operate.html (2026-10-17)
+
+The owner asked to implement the business operations work (PR 43, not PR 48, which is marketing)
+and broadened it: "build software to do what they do at scale", "Data rails but better",
+"Operations, data, management issues change control". PR 43 covered HR only in its blueprint
+("Next" priority); its code had invoice review, supplier onboarding and contract renewal.
+
+- `services/operate-api` (D1 `operate`, id fc7bcb91-9fe4-4021-b2c0-a5fba1bbcd22, ENAM) and the
+  `operate` frontend Worker at operate.basyrix.com. Product name in the UI: Business Operations.
+- FP&A aimed at Datarails' known weak points: setup is one CSV load with auto-mapping, unmapped
+  accounts never vanish (own P&L line), manual mappings are learned and apply retroactively,
+  versions lock with a second-person approval, insights are pushed (variance, trend breaks,
+  margin, runway, stale data, missing FX), forecasts are driver-based and readable.
+- Ops packs: the PR 43 three plus month-end close, joiner, leaver (privileged access flagged to
+  security), policy acknowledgement, customer SLA. Change control, RAID, data quality.
+- Auth: new surface `operate`, roles `operate` and `operate_approver` (manager-assignable, not in
+  `customer`). New action `approve`; `EXTRA_GRANTS` gives the approver role approve without write.
+- Not done: DNS for operate.basyrix.com (run add-app-hostname), JWT secret on operate-api (run
+  set-jwt-secret, signs everyone out), connectors to accounting/HR systems, product clip.
+

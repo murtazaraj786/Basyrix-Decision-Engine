@@ -22,6 +22,7 @@ These rules apply to **every Basyrix surface**. Nothing ships that breaks them, 
 | Cloud and security engineering labs | `app/labs.html` + `frontends/labs/` | labs.basyrix.com |
 | Embedded official Floci console (upstream interface requested by owner) | `frontends/labs/src/console.ts` + Container UI | sandbox.basyrix.com |
 | Decision Engine | `app/fabric.html` | deceng.basyrix.com |
+| Business Operations | `app/operate.html` (+ `services/operate-api`) | operate.basyrix.com |
 | Hyper-Automation | `app/automation.html` | auto.basyrix.com |
 | Council and Council chat | `app/council.html` | council.basyrix.com |
 | Profile settings (all apps) | `settingsPageResponse()` in `frontends/shared/frontend.js` | `/settings` on every app |
