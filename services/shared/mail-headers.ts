@@ -91,6 +91,28 @@ export function parseFromHeader(raw: string | null | undefined): { name: string 
  * ingest; falls back to the envelope sender for rows recorded before it was kept. `via` is the
  * envelope domain when it differs from the From domain (the Gmail-style "via" hint), else null.
  */
+/**
+ * True for an envelope sender that is a bounce-handling address rather than a person: VERP
+ * ("bounces+123-ab=example.com@em1.sender.com"), BATV ("prvs=..."), or a "bounces" mailbox
+ * ("n_i_bounces@insideapple.apple.com"). Replies to these go nowhere useful.
+ */
+export function isBounceAddress(address: string | null | undefined): boolean {
+  const local = (addressOf(address) ?? "").split("@")[0]?.toLowerCase() ?? "";
+  if (!local) return false;
+  return /(^|[._-])bounces?($|[+._-])/.test(local)
+    || /^(prvs|msprvs\d*|btv1)=/.test(local)
+    || /^(bnc|return|rp|mailer-daemon)([+._-]|$)/.test(local)
+    || (local.includes("+") && local.includes("="));
+}
+
+/** Leading labels that name a sending platform's bounce host, not the brand: em7846.x.ai -> x.ai. */
+const SENDER_HOST_LABEL = /^(em\d*|e\d+|bounces?|bnc\d*|mail\d*|mta\d*|smtp\d*|send\d*|rp|return|mg|sg|click)$/i;
+export function brandDomain(domain: string): string {
+  const labels = domain.toLowerCase().split(".");
+  while (labels.length > 2 && SENDER_HOST_LABEL.test(labels[0])) labels.shift();
+  return labels.join(".");
+}
+
 export function displaySender(row: {
   from_address: string;
   header_from_address?: string | null;
@@ -103,5 +125,10 @@ export function displaySender(row: {
   const via = row.header_from_address && envelopeDomain && fromDomain && envelopeDomain !== fromDomain && !envelopeDomain.endsWith(`.${fromDomain}`)
     ? envelopeDomain
     : null;
+  // Mail recorded before the header From was kept only has the envelope. When that is a bounce
+  // address, name the sending domain instead of showing the VERP string as if it were a person.
+  if (!row.header_from_address && !name && isBounceAddress(row.from_address) && envelopeDomain) {
+    return { address, name: brandDomain(envelopeDomain), via: null };
+  }
   return { address, name: name || null, via };
 }
