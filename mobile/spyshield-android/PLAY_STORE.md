@@ -108,7 +108,7 @@ Processed ephemerally: no (scan details are stored for 180 days for re-checking,
 
 - Account deletion in-app and on the web: `POST /auth/account/delete` and
   `POST /spyshield/account/delete`, linked from the app and the site.
-- Target SDK 35 (meets Play's current target API requirement).
+- Target SDK 37 / Android 17 (Play has required at least 36 since 31 Aug 2026).
 - No accessibility service, no device-admin, no SMS/call-log permissions requested by
   Basyrix Shield itself; only `INTERNET` and `QUERY_ALL_PACKAGES`.
 - Backups exclude credentials; network security config trusts system CAs only.

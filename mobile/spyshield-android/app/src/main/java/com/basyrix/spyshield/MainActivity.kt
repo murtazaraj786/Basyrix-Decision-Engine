@@ -3,9 +3,11 @@ package com.basyrix.spyshield
 import android.app.Activity
 import android.content.Intent
 import android.graphics.Color
+import android.graphics.Rect
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -13,6 +15,7 @@ import android.text.InputType
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
+import android.view.WindowInsets
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -46,8 +49,30 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(28), dp(20), dp(28))
         }
-        setContentView(ScrollView(this).apply { setBackgroundColor(cBg); addView(root) })
+        val scroll = ScrollView(this).apply { setBackgroundColor(cBg); addView(root) }
+        setContentView(scroll)
+        fitSystemBars(scroll)
         if (api.signedIn) showHome() else showAuth()
+    }
+
+    /**
+     * Targeting SDK 36+ makes every window edge-to-edge with no opt-out: content draws under the
+     * status bar, navigation bar, display cutout and keyboard, and adjustResize no longer shrinks
+     * the window. Pad the scroll view by those insets so nothing is hidden and the focused field
+     * stays above the keyboard. API 30-34 opt in to the same layout so every version behaves alike;
+     * below 30 the system still fits the window around its bars itself.
+     */
+    private fun fitSystemBars(view: View) {
+        if (Build.VERSION.SDK_INT < 30) return
+        window.setDecorFitsSystemWindows(false)
+        view.setOnApplyWindowInsetsListener { v, insets ->
+            val bars = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.ime())
+            v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            // The keyboard just opened: bring the field being typed into back into view.
+            if (insets.isVisible(WindowInsets.Type.ime())) currentFocus?.let { f -> v.post { f.requestRectangleOnScreen(Rect(0, 0, f.width, f.height)) } }
+            WindowInsets.CONSUMED
+        }
+        view.requestApplyInsets()
     }
 
     override fun onDestroy() {
