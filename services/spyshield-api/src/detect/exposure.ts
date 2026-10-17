@@ -11,7 +11,8 @@ import type { Device, Finding } from "../types";
 
 interface Chain {
   name: string;
-  family: string;
+  /** Spyware the chain was used to install, when the investigators named it. */
+  family?: string;
   cves: string[];
   /** iOS major -> first fixed version on that branch. */
   fixed: Record<number, string>;
@@ -47,9 +48,40 @@ const CHAINS: Chain[] = [
     fixed: { 16: "16.7", 17: "17.0.1" },
     reference: "https://citizenlab.ca/2023/09/predator-in-the-wires-ahmed-eltantawy-targeted-with-predator-spyware-after-announcing-presidential-ambitions/",
   },
+  {
+    name: "Graphite iMessage zero-click",
+    family: "Graphite",
+    cves: ["CVE-2025-43200"],
+    fixed: { 18: "18.3.1" },
+    reference: "https://citizenlab.ca/2025/06/first-forensic-confirmation-of-paragons-ios-mercenary-spyware-finds-journalists-targeted/",
+  },
+  {
+    // Citizen Lab / SHARE Foundation (2026-09): Serbian activist infected Dec 2025 to Jan 2026 via
+    // an unnamed iMessage zero-click they assess Apple patched as of iOS 18.4.1. No CVE is claimed.
+    name: "Pegasus iMessage zero-click (Serbia)",
+    family: "Pegasus",
+    cves: [],
+    fixed: { 18: "18.4.1" },
+    reference: "https://citizenlab.ca/research/pegasus-spyware-infection-of-serbian-activist/",
+  },
+  {
+    // Delivered through WhatsApp (CVE-2025-55177) into ImageIO's DNG parser; fewer than 200 targets.
+    name: "ImageIO DNG zero-click",
+    cves: ["CVE-2025-43300"],
+    fixed: { 15: "15.8.5", 16: "16.7.12", 18: "18.6.2" },
+    reference: "https://securityaffairs.com/182283/security/apple-backports-fix-for-actively-exploited-cve-2025-43300.html",
+  },
+  {
+    // Apple 2026-09-28: "may have been exploited in an extremely sophisticated attack" on iOS before
+    // 27, reported by Meta. iOS 27 isn't affected; no other branch has an advisory yet.
+    name: "CoreGraphics zero-day (2026)",
+    cves: ["CVE-2026-86950"],
+    fixed: { 26: "26.7.1" },
+    reference: "https://support.apple.com/en-us/149226",
+  },
 ];
 
-const MIN_SUPPORTED_MAJOR = 16;
+const MIN_SUPPORTED_MAJOR = 18;
 
 export function parseVersion(v: string | undefined): number[] | null {
   const m = v?.trim().match(/^(\d+)(?:\.(\d+))?(?:\.(\d+))?/);
@@ -74,8 +106,8 @@ export function iosExposure(device: Device | undefined): Finding[] {
       severity: "high",
       confidence: "high",
       title: `iOS ${device!.os_version} is open to ${chain.name}`,
-      detail: `${chain.name} (${chain.cves.join(", ")}) was used in the wild to install ${chain.family}. Apple fixed it in iOS ${fixed} on this branch. This doesn't mean the phone was attacked -- it means it still could be.`,
-      family: chain.family,
+      detail: `${chain.name}${chain.cves.length ? ` (${chain.cves.join(", ")})` : ""} was used in the wild ${chain.family ? `to install ${chain.family}` : "against targeted individuals"}. Apple fixed it in iOS ${fixed} on this branch. This doesn't mean the phone was attacked -- it means it still could be.`,
+      ...(chain.family ? { family: chain.family } : {}),
       evidence: [{ type: "version", value: `iOS ${device!.os_version} < ${fixed}` }],
       remediation: ["Update iOS now (Settings > General > Software Update).", "If you may be a target, also turn on Lockdown Mode."],
       references: [chain.reference],

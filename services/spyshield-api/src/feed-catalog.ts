@@ -12,6 +12,11 @@
  * only feeds whose own source attributes the operator get "mercenary" / "state" / "apt". Anything
  * we haven't verified is "surveillanceware" -- naming the wrong government in a report sent to a
  * frightened person is worse than naming none.
+ *
+ * A few campaigns are published only as indicator tables in a report, with no STIX bundle anyone
+ * maintains. Those are transcribed verbatim into `feeds/*.stix2` in this service (`bundled`), with
+ * the report as the reference, and ship in the snapshot. Nothing in them is inferred: every value
+ * is one the named researchers published.
  */
 export type Category =
   | "mercenary" // commercial spyware sold to governments (NSO, Intellexa, QuaDream, Candiru ...)
@@ -21,7 +26,8 @@ export type Category =
   | "surveillanceware" // surveillance implant, operator not attributed here
   | "commodity" // criminal RAT / banking trojan
   | "stalkerware" // covert consumer spyware
-  | "monitoring"; // overt "watchware" / parental-control apps
+  | "monitoring" // overt "watchware" / parental-control apps
+  | "adtech"; // ad-serving / profiling infrastructure used to pick spyware targets (contact is not infection)
 
 export interface FeedDefinition {
   id: string;
@@ -31,6 +37,9 @@ export interface FeedDefinition {
   category: Category;
   url: string;
   references: string[];
+  /** File under services/spyshield-api/feeds/ when the feed is transcribed from a report rather
+   * than fetched. Bundled feeds ship in the snapshot and are skipped by the runtime refresh. */
+  bundled?: string;
 }
 
 const raw = (owner: string, repo: string, branch: string, path: string) =>
@@ -179,6 +188,45 @@ export const FEEDS: FeedDefinition[] = [
     category: "commodity",
     url: raw("mvt-project", "mvt-indicators", "main", "2026-05-26_btmob/btmob.stix2"),
     references: ["https://github.com/mvt-project/mvt-indicators"],
+  },
+  // AdFection (Citizen Lab + Confiant, 2026-10-15): zero-click spyware delivered through targeted
+  // ads bought via Discover-Tech's Controlium platform. Neither report ships a STIX bundle, so the
+  // indicator tables are transcribed into feeds/. Split three ways on purpose: Candiru and Bindecy
+  // infrastructure means the phone talked to spyware servers; Discover-Tech's ad servers reached
+  // millions of ordinary phones (about 10M ads a day) and only mean the phone was in the targeting
+  // funnel, so they get their own "adtech" category and are never reported as an infection.
+  {
+    id: "adfection_candiru",
+    name: "Candiru (AdFection)",
+    operator: "Candiru / Integrity Labs",
+    category: "mercenary",
+    url: "https://citizenlab.ca/research/how-discover-tech-turned-targeted-ads-into-a-pipeline-for-spyware/",
+    bundled: "adfection-candiru.stix2",
+    references: [
+      "https://citizenlab.ca/research/how-discover-tech-turned-targeted-ads-into-a-pipeline-for-spyware/",
+      "https://blog.confiant.com/p/adint-weaponized-ad-tech-for-zero-click-spyware-and-mass-identity-vacuuming",
+    ],
+  },
+  {
+    id: "adfection_bindecy",
+    name: "Bindecy",
+    operator: "Bindecy",
+    category: "mercenary",
+    url: "https://citizenlab.ca/research/how-discover-tech-turned-targeted-ads-into-a-pipeline-for-spyware/",
+    bundled: "adfection-bindecy.stix2",
+    references: ["https://citizenlab.ca/research/how-discover-tech-turned-targeted-ads-into-a-pipeline-for-spyware/"],
+  },
+  {
+    id: "adfection_adtech",
+    name: "Discover-Tech ad targeting",
+    operator: "Discover-Tech (Controlium)",
+    category: "adtech",
+    url: "https://citizenlab.ca/research/how-discover-tech-turned-targeted-ads-into-a-pipeline-for-spyware/",
+    bundled: "adfection-adtech.stix2",
+    references: [
+      "https://citizenlab.ca/research/how-discover-tech-turned-targeted-ads-into-a-pipeline-for-spyware/",
+      "https://blog.confiant.com/p/adint-weaponized-ad-tech-for-zero-click-spyware-and-mass-identity-vacuuming",
+    ],
   },
   {
     id: "stalkerware",

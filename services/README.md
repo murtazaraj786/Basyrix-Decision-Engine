@@ -16,7 +16,7 @@ no shared runtime or shared audit database between them:
 | `council-api/` | Basyrix Council (multi-model deliberation + shared workspace, added 2026-07-22) | `basyrix-council` | `governance.council.auto_publish_v1` policy — see `llmcouncil.md` at repo root |
 | `automations-api/` | Saved-workflow persistence for `app/automation.html` (added 2026-07-22) | `basyrix-automations` | no seeded content — a pure CRUD store, see its own README |
 | `threatops-api/` | ThreatOps (dark-web/breach threat intel → gated response, added 2026-07-24) | `basyrix-threatops` | 4 policies / 4 workflows, plus a customer asset inventory + findings/risk-scoring store not present on the other engines — see its own README and `spec/03-threatops-engine.md` |
-| `spyshield-api/` | Basyrix Shield: public mobile-spyware scanner (Pegasus, Predator & 17 more families + unknown-implant heuristics), consumer free/pro plans, fleet enrollment into SecOps (added 2026-10-02) | `spyshield` | 19 published STIX feeds (11,480 indicators) bundled as a snapshot and refreshed daily — see its own README |
+| `spyshield-api/` | Basyrix Shield: public mobile-spyware scanner (Pegasus, Predator & 20 more feeds incl. AdFection + unknown-implant heuristics), consumer free/pro plans, fleet enrollment into SecOps (added 2026-10-02) | `spyshield` | 19 published STIX feeds (11,480 indicators) bundled as a snapshot and refreshed daily — see its own README |
 
 Database names dropped the `-audit` suffix on 2026-07-22 (all were still
 empty at the time, 0 tables each — a plain rename via delete-and-recreate,

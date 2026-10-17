@@ -146,7 +146,11 @@ export async function loadIndex(db: D1Database): Promise<IocIndex> {
   const loaded: LoadedFeed[] = [];
   for (const def of FEEDS) {
     const row = live.get(def.id);
-    if (row?.data) {
+    if (def.bundled && SNAPSHOT.feeds[def.id]) {
+      // Transcribed feeds are only ever updated by a deploy, so the build's copy is authoritative.
+      loaded.push({ def, data: SNAPSHOT.feeds[def.id], fetched_at: SNAPSHOT.generated_at, source: "snapshot" });
+      live.delete(def.id);
+    } else if (row?.data) {
       loaded.push({ def, data: JSON.parse(row.data), fetched_at: row.fetched_at, source: "live" });
       live.delete(def.id);
     } else if (SNAPSHOT.feeds[def.id]) {

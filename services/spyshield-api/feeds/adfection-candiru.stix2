@@ -1,0 +1,486 @@
+{
+ "type": "bundle",
+ "id": "bundle--843de403-b63d-5aa2-9f38-2bbd3bf8f820",
+ "objects": [
+  {
+   "type": "malware",
+   "spec_version": "2.1",
+   "id": "malware--2096d04a-c689-5e81-917e-b2e664e52075",
+   "created": "2026-10-17T00:00:00.000Z",
+   "modified": "2026-10-17T00:00:00.000Z",
+   "name": "Candiru",
+   "description": "Candiru delivery, validator, profiling and C&C infrastructure used for zero-click infections through Discover-Tech ads (AdFection).",
+   "is_family": true,
+   "external_references": [
+    {
+     "source_name": "report",
+     "url": "https://citizenlab.ca/research/how-discover-tech-turned-targeted-ads-into-a-pipeline-for-spyware/"
+    },
+    {
+     "source_name": "report",
+     "url": "https://blog.confiant.com/p/adint-weaponized-ad-tech-for-zero-click-spyware-and-mass-identity-vacuuming"
+    }
+   ]
+  },
+  {
+   "type": "indicator",
+   "spec_version": "2.1",
+   "id": "indicator--da842927-9754-522b-bac5-61ed53ed46f2",
+   "created": "2026-10-17T00:00:00.000Z",
+   "modified": "2026-10-17T00:00:00.000Z",
+   "valid_from": "2026-10-17T00:00:00.000Z",
+   "pattern_type": "stix",
+   "pattern": "[domain-name:value='fearevolve.com']",
+   "indicator_types": [
+    "malicious-activity"
+   ]
+  },
+  {
+   "type": "relationship",
+   "spec_version": "2.1",
+   "id": "relationship--c1d4dce9-d07b-514b-aa6a-a2eada09d49d",
+   "created": "2026-10-17T00:00:00.000Z",
+   "modified": "2026-10-17T00:00:00.000Z",
+   "relationship_type": "indicates",
+   "source_ref": "indicator--da842927-9754-522b-bac5-61ed53ed46f2",
+   "target_ref": "malware--2096d04a-c689-5e81-917e-b2e664e52075"
+  },
+  {
+   "type": "indicator",
+   "spec_version": "2.1",
+   "id": "indicator--703241b9-1943-5944-a117-181fd7dce598",
+   "created": "2026-10-17T00:00:00.000Z",
+   "modified": "2026-10-17T00:00:00.000Z",
+   "valid_from": "2026-10-17T00:00:00.000Z",
+   "pattern_type": "stix",
+   "pattern": "[domain-name:value='jobmarcher.com']",
+   "indicator_types": [
+    "malicious-activity"
+   ]
+  },
+  {
+   "type": "relationship",
+   "spec_version": "2.1",
+   "id": "relationship--bea39684-1073-5494-803c-3b59b4e5e06a",
+   "created": "2026-10-17T00:00:00.000Z",
+   "modified": "2026-10-17T00:00:00.000Z",
+   "relationship_type": "indicates",
+   "source_ref": "indicator--703241b9-1943-5944-a117-181fd7dce598",
+   "target_ref": "malware--2096d04a-c689-5e81-917e-b2e664e52075"
+  },
+  {
+   "type": "indicator",
+   "spec_version": "2.1",
+   "id": "indicator--0f614df1-ab29-5fd6-ab58-aa1414c1c8b1",
+   "created": "2026-10-17T00:00:00.000Z",
+   "modified": "2026-10-17T00:00:00.000Z",
+   "valid_from": "2026-10-17T00:00:00.000Z",
+   "pattern_type": "stix",
+   "pattern": "[domain-name:value='insightenterprisells.com']",
+   "indicator_types": [
+    "malicious-activity"
+   ]
+  },
+  {
+   "type": "relationship",
+   "spec_version": "2.1",
+   "id": "relationship--a70892d7-c48f-5c37-bae6-78593fbab00b",
+   "created": "2026-10-17T00:00:00.000Z",
+   "modified": "2026-10-17T00:00:00.000Z",
+   "relationship_type": "indicates",
+   "source_ref": "indicator--0f614df1-ab29-5fd6-ab58-aa1414c1c8b1",
+   "target_ref": "malware--2096d04a-c689-5e81-917e-b2e664e52075"
+  },
+  {
+   "type": "indicator",
+   "spec_version": "2.1",
+   "id": "indicator--f315d1c9-dc77-5997-8e65-bf0473182069",
+   "created": "2026-10-17T00:00:00.000Z",
+   "modified": "2026-10-17T00:00:00.000Z",
+   "valid_from": "2026-10-17T00:00:00.000Z",
+   "pattern_type": "stix",
+   "pattern": "[domain-name:value='plasticbells.com']",
+   "indicator_types": [
+    "malicious-activity"
+   ]
+  },
+  {
+   "type": "relationship",
+   "spec_version": "2.1",
+   "id": "relationship--68a70eee-5bd7-5fbb-9e4a-31a05962e213",
+   "created": "2026-10-17T00:00:00.000Z",
+   "modified": "2026-10-17T00:00:00.000Z",
+   "relationship_type": "indicates",
+   "source_ref": "indicator--f315d1c9-dc77-5997-8e65-bf0473182069",
+   "target_ref": "malware--2096d04a-c689-5e81-917e-b2e664e52075"
+  },
+  {
+   "type": "indicator",
+   "spec_version": "2.1",
+   "id": "indicator--0b99c76f-c68b-5d8e-a404-14f6d6dd768b",
+   "created": "2026-10-17T00:00:00.000Z",
+   "modified": "2026-10-17T00:00:00.000Z",
+   "valid_from": "2026-10-17T00:00:00.000Z",
+   "pattern_type": "stix",
+   "pattern": "[domain-name:value='keyadapter.com']",
+   "indicator_types": [
+    "malicious-activity"
+   ]
+  },
+  {
+   "type": "relationship",
+   "spec_version": "2.1",
+   "id": "relationship--4c54dd28-af73-52b7-9dd0-2eb886784936",
+   "created": "2026-10-17T00:00:00.000Z",
+   "modified": "2026-10-17T00:00:00.000Z",
+   "relationship_type": "indicates",
+   "source_ref": "indicator--0b99c76f-c68b-5d8e-a404-14f6d6dd768b",
+   "target_ref": "malware--2096d04a-c689-5e81-917e-b2e664e52075"
+  },
+  {
+   "type": "indicator",
+   "spec_version": "2.1",
+   "id": "indicator--435dff6b-8dba-5183-b21f-a36b4710204f",
+   "created": "2026-10-17T00:00:00.000Z",
+   "modified": "2026-10-17T00:00:00.000Z",
+   "valid_from": "2026-10-17T00:00:00.000Z",
+   "pattern_type": "stix",
+   "pattern": "[domain-name:value='sharethere.net']",
+   "indicator_types": [
+    "malicious-activity"
+   ]
+  },
+  {
+   "type": "relationship",
+   "spec_version": "2.1",
+   "id": "relationship--b7c51924-c887-5a6c-b857-eb6852b37db0",
+   "created": "2026-10-17T00:00:00.000Z",
+   "modified": "2026-10-17T00:00:00.000Z",
+   "relationship_type": "indicates",
+   "source_ref": "indicator--435dff6b-8dba-5183-b21f-a36b4710204f",
+   "target_ref": "malware--2096d04a-c689-5e81-917e-b2e664e52075"
+  },
+  {
+   "type": "indicator",
+   "spec_version": "2.1",
+   "id": "indicator--634a1d14-029b-5043-9158-df22ea44c9c9",
+   "created": "2026-10-17T00:00:00.000Z",
+   "modified": "2026-10-17T00:00:00.000Z",
+   "valid_from": "2026-10-17T00:00:00.000Z",
+   "pattern_type": "stix",
+   "pattern": "[domain-name:value='outdooutcome.com']",
+   "indicator_types": [
+    "malicious-activity"
+   ]
+  },
+  {
+   "type": "relationship",
+   "spec_version": "2.1",
+   "id": "relationship--53e506bf-ff94-5b1f-aff8-54a17be42286",
+   "created": "2026-10-17T00:00:00.000Z",
+   "modified": "2026-10-17T00:00:00.000Z",
+   "relationship_type": "indicates",
+   "source_ref": "indicator--634a1d14-029b-5043-9158-df22ea44c9c9",
+   "target_ref": "malware--2096d04a-c689-5e81-917e-b2e664e52075"
+  },
+  {
+   "type": "indicator",
+   "spec_version": "2.1",
+   "id": "indicator--7a4399a6-115a-5519-a22c-f5c90f613af3",
+   "created": "2026-10-17T00:00:00.000Z",
+   "modified": "2026-10-17T00:00:00.000Z",
+   "valid_from": "2026-10-17T00:00:00.000Z",
+   "pattern_type": "stix",
+   "pattern": "[domain-name:value='suggestutterly.com']",
+   "indicator_types": [
+    "malicious-activity"
+   ]
+  },
+  {
+   "type": "relationship",
+   "spec_version": "2.1",
+   "id": "relationship--2ce8ddc8-957e-5214-b770-dbac3d653586",
+   "created": "2026-10-17T00:00:00.000Z",
+   "modified": "2026-10-17T00:00:00.000Z",
+   "relationship_type": "indicates",
+   "source_ref": "indicator--7a4399a6-115a-5519-a22c-f5c90f613af3",
+   "target_ref": "malware--2096d04a-c689-5e81-917e-b2e664e52075"
+  },
+  {
+   "type": "indicator",
+   "spec_version": "2.1",
+   "id": "indicator--f75fef43-424e-5933-930a-5c1987f12151",
+   "created": "2026-10-17T00:00:00.000Z",
+   "modified": "2026-10-17T00:00:00.000Z",
+   "valid_from": "2026-10-17T00:00:00.000Z",
+   "pattern_type": "stix",
+   "pattern": "[domain-name:value='sincereaccertain.com']",
+   "indicator_types": [
+    "malicious-activity"
+   ]
+  },
+  {
+   "type": "relationship",
+   "spec_version": "2.1",
+   "id": "relationship--7c4df3c2-fac9-5c6b-9da7-2c2f34455f10",
+   "created": "2026-10-17T00:00:00.000Z",
+   "modified": "2026-10-17T00:00:00.000Z",
+   "relationship_type": "indicates",
+   "source_ref": "indicator--f75fef43-424e-5933-930a-5c1987f12151",
+   "target_ref": "malware--2096d04a-c689-5e81-917e-b2e664e52075"
+  },
+  {
+   "type": "indicator",
+   "spec_version": "2.1",
+   "id": "indicator--631f1617-c397-5160-887d-b459c5b984ae",
+   "created": "2026-10-17T00:00:00.000Z",
+   "modified": "2026-10-17T00:00:00.000Z",
+   "valid_from": "2026-10-17T00:00:00.000Z",
+   "pattern_type": "stix",
+   "pattern": "[domain-name:value='d1fcoizt7mje85.cloudfront.net']",
+   "indicator_types": [
+    "malicious-activity"
+   ]
+  },
+  {
+   "type": "relationship",
+   "spec_version": "2.1",
+   "id": "relationship--096e4db1-f428-5d57-8fa3-4b33bccda9a8",
+   "created": "2026-10-17T00:00:00.000Z",
+   "modified": "2026-10-17T00:00:00.000Z",
+   "relationship_type": "indicates",
+   "source_ref": "indicator--631f1617-c397-5160-887d-b459c5b984ae",
+   "target_ref": "malware--2096d04a-c689-5e81-917e-b2e664e52075"
+  },
+  {
+   "type": "indicator",
+   "spec_version": "2.1",
+   "id": "indicator--c9188d51-d1bc-5055-8c27-b6af38c0d6ec",
+   "created": "2026-10-17T00:00:00.000Z",
+   "modified": "2026-10-17T00:00:00.000Z",
+   "valid_from": "2026-10-17T00:00:00.000Z",
+   "pattern_type": "stix",
+   "pattern": "[domain-name:value='d23625plpxg1yn.cloudfront.net']",
+   "indicator_types": [
+    "malicious-activity"
+   ]
+  },
+  {
+   "type": "relationship",
+   "spec_version": "2.1",
+   "id": "relationship--7dd04f60-83eb-5416-a5db-b241f62d119d",
+   "created": "2026-10-17T00:00:00.000Z",
+   "modified": "2026-10-17T00:00:00.000Z",
+   "relationship_type": "indicates",
+   "source_ref": "indicator--c9188d51-d1bc-5055-8c27-b6af38c0d6ec",
+   "target_ref": "malware--2096d04a-c689-5e81-917e-b2e664e52075"
+  },
+  {
+   "type": "indicator",
+   "spec_version": "2.1",
+   "id": "indicator--220e70c6-248d-56ad-8791-a4deed3ed958",
+   "created": "2026-10-17T00:00:00.000Z",
+   "modified": "2026-10-17T00:00:00.000Z",
+   "valid_from": "2026-10-17T00:00:00.000Z",
+   "pattern_type": "stix",
+   "pattern": "[domain-name:value='d39619tdxn6mhj.cloudfront.net']",
+   "indicator_types": [
+    "malicious-activity"
+   ]
+  },
+  {
+   "type": "relationship",
+   "spec_version": "2.1",
+   "id": "relationship--8087ea17-b27a-5a7c-af05-ecdc922d6b3c",
+   "created": "2026-10-17T00:00:00.000Z",
+   "modified": "2026-10-17T00:00:00.000Z",
+   "relationship_type": "indicates",
+   "source_ref": "indicator--220e70c6-248d-56ad-8791-a4deed3ed958",
+   "target_ref": "malware--2096d04a-c689-5e81-917e-b2e664e52075"
+  },
+  {
+   "type": "indicator",
+   "spec_version": "2.1",
+   "id": "indicator--80b8ea92-2a3c-5b9c-be53-c17d0665bcb7",
+   "created": "2026-10-17T00:00:00.000Z",
+   "modified": "2026-10-17T00:00:00.000Z",
+   "valid_from": "2026-10-17T00:00:00.000Z",
+   "pattern_type": "stix",
+   "pattern": "[domain-name:value='d2f4zpg1mgzwov.cloudfront.net']",
+   "indicator_types": [
+    "malicious-activity"
+   ]
+  },
+  {
+   "type": "relationship",
+   "spec_version": "2.1",
+   "id": "relationship--faac3b16-a5c6-5188-8ae4-fb56aacb7f16",
+   "created": "2026-10-17T00:00:00.000Z",
+   "modified": "2026-10-17T00:00:00.000Z",
+   "relationship_type": "indicates",
+   "source_ref": "indicator--80b8ea92-2a3c-5b9c-be53-c17d0665bcb7",
+   "target_ref": "malware--2096d04a-c689-5e81-917e-b2e664e52075"
+  },
+  {
+   "type": "indicator",
+   "spec_version": "2.1",
+   "id": "indicator--60724a43-22cd-5ba8-8491-8291c471717b",
+   "created": "2026-10-17T00:00:00.000Z",
+   "modified": "2026-10-17T00:00:00.000Z",
+   "valid_from": "2026-10-17T00:00:00.000Z",
+   "pattern_type": "stix",
+   "pattern": "[domain-name:value='d1fzw0miu1r9rc.cloudfront.net']",
+   "indicator_types": [
+    "malicious-activity"
+   ]
+  },
+  {
+   "type": "relationship",
+   "spec_version": "2.1",
+   "id": "relationship--87ee37d1-5380-5cd6-9e8c-4b3e769acf8f",
+   "created": "2026-10-17T00:00:00.000Z",
+   "modified": "2026-10-17T00:00:00.000Z",
+   "relationship_type": "indicates",
+   "source_ref": "indicator--60724a43-22cd-5ba8-8491-8291c471717b",
+   "target_ref": "malware--2096d04a-c689-5e81-917e-b2e664e52075"
+  },
+  {
+   "type": "indicator",
+   "spec_version": "2.1",
+   "id": "indicator--827b17b4-20f5-531f-acfe-e625412d7360",
+   "created": "2026-10-17T00:00:00.000Z",
+   "modified": "2026-10-17T00:00:00.000Z",
+   "valid_from": "2026-10-17T00:00:00.000Z",
+   "pattern_type": "stix",
+   "pattern": "[domain-name:value='d19oo8r6k9oumb.cloudfront.net']",
+   "indicator_types": [
+    "malicious-activity"
+   ]
+  },
+  {
+   "type": "relationship",
+   "spec_version": "2.1",
+   "id": "relationship--6177836b-c3f6-51ad-8e86-aa884de1494b",
+   "created": "2026-10-17T00:00:00.000Z",
+   "modified": "2026-10-17T00:00:00.000Z",
+   "relationship_type": "indicates",
+   "source_ref": "indicator--827b17b4-20f5-531f-acfe-e625412d7360",
+   "target_ref": "malware--2096d04a-c689-5e81-917e-b2e664e52075"
+  },
+  {
+   "type": "indicator",
+   "spec_version": "2.1",
+   "id": "indicator--4e7accf5-0eb0-5942-a096-fa5d0672dba5",
+   "created": "2026-10-17T00:00:00.000Z",
+   "modified": "2026-10-17T00:00:00.000Z",
+   "valid_from": "2026-10-17T00:00:00.000Z",
+   "pattern_type": "stix",
+   "pattern": "[domain-name:value='d147nolwbekx2b.cloudfront.net']",
+   "indicator_types": [
+    "malicious-activity"
+   ]
+  },
+  {
+   "type": "relationship",
+   "spec_version": "2.1",
+   "id": "relationship--b34f6019-d13a-521a-b3bc-e53c163fa534",
+   "created": "2026-10-17T00:00:00.000Z",
+   "modified": "2026-10-17T00:00:00.000Z",
+   "relationship_type": "indicates",
+   "source_ref": "indicator--4e7accf5-0eb0-5942-a096-fa5d0672dba5",
+   "target_ref": "malware--2096d04a-c689-5e81-917e-b2e664e52075"
+  },
+  {
+   "type": "indicator",
+   "spec_version": "2.1",
+   "id": "indicator--fa1463db-9916-5f92-b7bd-08475224a232",
+   "created": "2026-10-17T00:00:00.000Z",
+   "modified": "2026-10-17T00:00:00.000Z",
+   "valid_from": "2026-10-17T00:00:00.000Z",
+   "pattern_type": "stix",
+   "pattern": "[domain-name:value='dcv2rnj2ograe.cloudfront.net']",
+   "indicator_types": [
+    "malicious-activity"
+   ]
+  },
+  {
+   "type": "relationship",
+   "spec_version": "2.1",
+   "id": "relationship--3845cfb0-4a0b-5f2e-82c0-a355be17d7e1",
+   "created": "2026-10-17T00:00:00.000Z",
+   "modified": "2026-10-17T00:00:00.000Z",
+   "relationship_type": "indicates",
+   "source_ref": "indicator--fa1463db-9916-5f92-b7bd-08475224a232",
+   "target_ref": "malware--2096d04a-c689-5e81-917e-b2e664e52075"
+  },
+  {
+   "type": "indicator",
+   "spec_version": "2.1",
+   "id": "indicator--ab822c1f-d1f8-5173-a464-01b44722964f",
+   "created": "2026-10-17T00:00:00.000Z",
+   "modified": "2026-10-17T00:00:00.000Z",
+   "valid_from": "2026-10-17T00:00:00.000Z",
+   "pattern_type": "stix",
+   "pattern": "[domain-name:value='d1x4e580sn23dn.cloudfront.net']",
+   "indicator_types": [
+    "malicious-activity"
+   ]
+  },
+  {
+   "type": "relationship",
+   "spec_version": "2.1",
+   "id": "relationship--38789ef4-fbff-5b2c-8bd4-e26b053f6bc3",
+   "created": "2026-10-17T00:00:00.000Z",
+   "modified": "2026-10-17T00:00:00.000Z",
+   "relationship_type": "indicates",
+   "source_ref": "indicator--ab822c1f-d1f8-5173-a464-01b44722964f",
+   "target_ref": "malware--2096d04a-c689-5e81-917e-b2e664e52075"
+  },
+  {
+   "type": "indicator",
+   "spec_version": "2.1",
+   "id": "indicator--4ec262bb-9878-556b-9d72-3de413a8c8cd",
+   "created": "2026-10-17T00:00:00.000Z",
+   "modified": "2026-10-17T00:00:00.000Z",
+   "valid_from": "2026-10-17T00:00:00.000Z",
+   "pattern_type": "stix",
+   "pattern": "[domain-name:value='d2epnp0vokbtl7.cloudfront.net']",
+   "indicator_types": [
+    "malicious-activity"
+   ]
+  },
+  {
+   "type": "relationship",
+   "spec_version": "2.1",
+   "id": "relationship--f01cb8f8-a8c0-5f7a-9b76-c5dc18d9a002",
+   "created": "2026-10-17T00:00:00.000Z",
+   "modified": "2026-10-17T00:00:00.000Z",
+   "relationship_type": "indicates",
+   "source_ref": "indicator--4ec262bb-9878-556b-9d72-3de413a8c8cd",
+   "target_ref": "malware--2096d04a-c689-5e81-917e-b2e664e52075"
+  },
+  {
+   "type": "indicator",
+   "spec_version": "2.1",
+   "id": "indicator--6f4e770f-425d-5f66-a6d4-3be657888ca2",
+   "created": "2026-10-17T00:00:00.000Z",
+   "modified": "2026-10-17T00:00:00.000Z",
+   "valid_from": "2026-10-17T00:00:00.000Z",
+   "pattern_type": "stix",
+   "pattern": "[file:hashes.sha256='255869de85e2a171993fc5eb8a556d873a1b8966e040f6f55926f2fa2d595cc8']",
+   "indicator_types": [
+    "malicious-activity"
+   ]
+  },
+  {
+   "type": "relationship",
+   "spec_version": "2.1",
+   "id": "relationship--ee7fdc95-a99b-57fd-86f4-253f53c3090e",
+   "created": "2026-10-17T00:00:00.000Z",
+   "modified": "2026-10-17T00:00:00.000Z",
+   "relationship_type": "indicates",
+   "source_ref": "indicator--6f4e770f-425d-5f66-a6d4-3be657888ca2",
+   "target_ref": "malware--2096d04a-c689-5e81-917e-b2e664e52075"
+  }
+ ]
+}

@@ -46,6 +46,15 @@ export function remediationFor(category: Category | "unknown", platform: Platfor
         `Free, confidential guidance: Coalition Against Stalkerware (${STOP_STALKERWARE}).`,
         "When safe: uninstall it, change your passcode, and review which Google/Apple accounts are signed in.",
       ];
+    case "adtech":
+      return [
+        platform === "ios"
+          ? "Reset your advertising identifier and stop apps tracking you (Settings > Privacy & Security > Tracking: turn off Allow Apps to Request to Track)."
+          : "Delete your advertising ID (Settings > Security & privacy > More privacy settings > Ads > Delete advertising ID).",
+        "Use a browser or DNS ad blocker. These attacks arrive through ordinary ads in apps and websites, without a click.",
+        hardening,
+        `If you are a journalist, activist or work for a government or NGO, ask for a free forensic check: ${HELPLINE}`,
+      ];
     case "commodity":
       return [
         "Uninstall the app, then change passwords for banking and email from a different device.",

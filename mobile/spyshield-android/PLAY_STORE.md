@@ -26,7 +26,7 @@ Everything Play Console asks for, written to match what the app actually does. C
   > published by Amnesty International, Citizen Lab, Kaspersky, Google and other investigators.
   >
   > • Checks installed apps, their signing certificates and fingerprints against more than
-  >   11,000 published spyware indicators from 19 investigations
+  >   11,500 published spyware indicators from 20 investigations
   > • Flags suspicious behaviour even when no indicator matches: apps that hide their icon, read
   >   your screen, resist removal and read your messages
   > • Warns if your phone is missing security updates that spyware is known to exploit

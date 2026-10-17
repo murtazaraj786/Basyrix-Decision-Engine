@@ -1,0 +1,183 @@
+{
+ "type": "bundle",
+ "id": "bundle--c1818865-d3a6-5677-bc22-c93327b51f5e",
+ "objects": [
+  {
+   "type": "malware",
+   "spec_version": "2.1",
+   "id": "malware--33672b47-e11f-514c-920e-586f3747d453",
+   "created": "2026-10-17T00:00:00.000Z",
+   "modified": "2026-10-17T00:00:00.000Z",
+   "name": "Bindecy",
+   "description": "Infrastructure attributed to Bindecy, a zero-click mobile exploit vendor linked to Discover-Tech's Controlium platform.",
+   "is_family": true,
+   "external_references": [
+    {
+     "source_name": "report",
+     "url": "https://citizenlab.ca/research/how-discover-tech-turned-targeted-ads-into-a-pipeline-for-spyware/"
+    }
+   ]
+  },
+  {
+   "type": "indicator",
+   "spec_version": "2.1",
+   "id": "indicator--000336bc-f621-5829-95c6-e46a6e9d8092",
+   "created": "2026-10-17T00:00:00.000Z",
+   "modified": "2026-10-17T00:00:00.000Z",
+   "valid_from": "2026-10-17T00:00:00.000Z",
+   "pattern_type": "stix",
+   "pattern": "[domain-name:value='beachvibesnow.com']",
+   "indicator_types": [
+    "malicious-activity"
+   ]
+  },
+  {
+   "type": "relationship",
+   "spec_version": "2.1",
+   "id": "relationship--efdb1e46-1549-535a-bb25-264e7fc75b72",
+   "created": "2026-10-17T00:00:00.000Z",
+   "modified": "2026-10-17T00:00:00.000Z",
+   "relationship_type": "indicates",
+   "source_ref": "indicator--000336bc-f621-5829-95c6-e46a6e9d8092",
+   "target_ref": "malware--33672b47-e11f-514c-920e-586f3747d453"
+  },
+  {
+   "type": "indicator",
+   "spec_version": "2.1",
+   "id": "indicator--29bc7fbe-059b-59d3-86f4-68f8a86085ca",
+   "created": "2026-10-17T00:00:00.000Z",
+   "modified": "2026-10-17T00:00:00.000Z",
+   "valid_from": "2026-10-17T00:00:00.000Z",
+   "pattern_type": "stix",
+   "pattern": "[domain-name:value='enjoymultiplecats.com']",
+   "indicator_types": [
+    "malicious-activity"
+   ]
+  },
+  {
+   "type": "relationship",
+   "spec_version": "2.1",
+   "id": "relationship--96643b30-cdce-5a2f-9dfc-3cf6f8c8c9a3",
+   "created": "2026-10-17T00:00:00.000Z",
+   "modified": "2026-10-17T00:00:00.000Z",
+   "relationship_type": "indicates",
+   "source_ref": "indicator--29bc7fbe-059b-59d3-86f4-68f8a86085ca",
+   "target_ref": "malware--33672b47-e11f-514c-920e-586f3747d453"
+  },
+  {
+   "type": "indicator",
+   "spec_version": "2.1",
+   "id": "indicator--e20e4a53-faf7-5c39-b612-43d2de9a945c",
+   "created": "2026-10-17T00:00:00.000Z",
+   "modified": "2026-10-17T00:00:00.000Z",
+   "valid_from": "2026-10-17T00:00:00.000Z",
+   "pattern_type": "stix",
+   "pattern": "[domain-name:value='icecreamtester.com']",
+   "indicator_types": [
+    "malicious-activity"
+   ]
+  },
+  {
+   "type": "relationship",
+   "spec_version": "2.1",
+   "id": "relationship--d8ffc7ac-6114-58a5-8bf6-36da2b3397f1",
+   "created": "2026-10-17T00:00:00.000Z",
+   "modified": "2026-10-17T00:00:00.000Z",
+   "relationship_type": "indicates",
+   "source_ref": "indicator--e20e4a53-faf7-5c39-b612-43d2de9a945c",
+   "target_ref": "malware--33672b47-e11f-514c-920e-586f3747d453"
+  },
+  {
+   "type": "indicator",
+   "spec_version": "2.1",
+   "id": "indicator--4edc79b9-fad8-5c5f-9663-f133b981f479",
+   "created": "2026-10-17T00:00:00.000Z",
+   "modified": "2026-10-17T00:00:00.000Z",
+   "valid_from": "2026-10-17T00:00:00.000Z",
+   "pattern_type": "stix",
+   "pattern": "[domain-name:value='pickarest.com']",
+   "indicator_types": [
+    "malicious-activity"
+   ]
+  },
+  {
+   "type": "relationship",
+   "spec_version": "2.1",
+   "id": "relationship--f5de15b9-dc96-5a1d-bbc5-823ecf487aa7",
+   "created": "2026-10-17T00:00:00.000Z",
+   "modified": "2026-10-17T00:00:00.000Z",
+   "relationship_type": "indicates",
+   "source_ref": "indicator--4edc79b9-fad8-5c5f-9663-f133b981f479",
+   "target_ref": "malware--33672b47-e11f-514c-920e-586f3747d453"
+  },
+  {
+   "type": "indicator",
+   "spec_version": "2.1",
+   "id": "indicator--0242b83e-9954-53a0-b28c-3a3319c2d4e6",
+   "created": "2026-10-17T00:00:00.000Z",
+   "modified": "2026-10-17T00:00:00.000Z",
+   "valid_from": "2026-10-17T00:00:00.000Z",
+   "pattern_type": "stix",
+   "pattern": "[domain-name:value='infoanalytics.live']",
+   "indicator_types": [
+    "malicious-activity"
+   ]
+  },
+  {
+   "type": "relationship",
+   "spec_version": "2.1",
+   "id": "relationship--5a2d3060-f339-571b-bada-df3736f9688a",
+   "created": "2026-10-17T00:00:00.000Z",
+   "modified": "2026-10-17T00:00:00.000Z",
+   "relationship_type": "indicates",
+   "source_ref": "indicator--0242b83e-9954-53a0-b28c-3a3319c2d4e6",
+   "target_ref": "malware--33672b47-e11f-514c-920e-586f3747d453"
+  },
+  {
+   "type": "indicator",
+   "spec_version": "2.1",
+   "id": "indicator--7ea0b2de-3dc6-586c-9a22-ee6e57711cea",
+   "created": "2026-10-17T00:00:00.000Z",
+   "modified": "2026-10-17T00:00:00.000Z",
+   "valid_from": "2026-10-17T00:00:00.000Z",
+   "pattern_type": "stix",
+   "pattern": "[domain-name:value='archer.westeurope.cloudapp.azure.com']",
+   "indicator_types": [
+    "malicious-activity"
+   ]
+  },
+  {
+   "type": "relationship",
+   "spec_version": "2.1",
+   "id": "relationship--203c939e-76cb-519c-9eb8-c9cba4dfb485",
+   "created": "2026-10-17T00:00:00.000Z",
+   "modified": "2026-10-17T00:00:00.000Z",
+   "relationship_type": "indicates",
+   "source_ref": "indicator--7ea0b2de-3dc6-586c-9a22-ee6e57711cea",
+   "target_ref": "malware--33672b47-e11f-514c-920e-586f3747d453"
+  },
+  {
+   "type": "indicator",
+   "spec_version": "2.1",
+   "id": "indicator--47489857-d533-57d5-a397-24ba0d2c7da3",
+   "created": "2026-10-17T00:00:00.000Z",
+   "modified": "2026-10-17T00:00:00.000Z",
+   "valid_from": "2026-10-17T00:00:00.000Z",
+   "pattern_type": "stix",
+   "pattern": "[domain-name:value='bd-mainserver.herokuapp.com']",
+   "indicator_types": [
+    "malicious-activity"
+   ]
+  },
+  {
+   "type": "relationship",
+   "spec_version": "2.1",
+   "id": "relationship--aaefa3d7-2405-59a2-8fd3-1941e2dbbf88",
+   "created": "2026-10-17T00:00:00.000Z",
+   "modified": "2026-10-17T00:00:00.000Z",
+   "relationship_type": "indicates",
+   "source_ref": "indicator--47489857-d533-57d5-a397-24ba0d2c7da3",
+   "target_ref": "malware--33672b47-e11f-514c-920e-586f3747d453"
+  }
+ ]
+}

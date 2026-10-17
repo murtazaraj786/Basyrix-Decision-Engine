@@ -53,6 +53,8 @@ function lockedTitle(f: Finding): string {
       return "Forensic extraction traces found";
     case "commodity":
       return "Malware found";
+    case "adtech":
+      return "Contact with a spyware ad-targeting network";
     default:
       return f.kind === "heuristic" ? "Suspicious activity found" : "Spyware indicators found";
   }
