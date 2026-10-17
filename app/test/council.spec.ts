@@ -9,7 +9,7 @@ test.describe("council.html — Basyrix Council designer", () => {
     });
 
     await page.goto("/council.html");
-    await expect(page).toHaveTitle(/Basyrix Council/);
+    await expect(page).toHaveTitle("Basyrix | Council");
     await page.waitForLoadState("networkidle");
 
     expect(errors, `console/page errors: ${errors.join("; ")}`).toHaveLength(0);
