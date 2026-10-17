@@ -220,3 +220,34 @@ export async function clearChatThread(db: D1Database, threadId: string, tenantId
   await persist(db, thread, tenantId);
   return thread;
 }
+
+/**
+ * Deletes one message from the thread. Deleting something a person asked deletes the whole turn
+ * (the question and the replies to it): replies left without their question would still be sent
+ * to the models on the next turn, answering something nobody can see. Deleting a single reply
+ * removes just that reply, for one bad or failed answer.
+ *
+ * Returns the updated thread. An id that isn't in the thread is a ChatError, not a silent no-op,
+ * so a stale page finds out rather than believing it deleted something.
+ */
+export async function deleteChatMessage(
+  db: D1Database,
+  threadId: string,
+  messageId: string,
+  tenantId: string | null = "system"
+): Promise<ChatThread> {
+  const resolvedThreadId =
+    threadId === MAIN_CHAT_THREAD_ID && tenantId !== null ? mainChatThreadId(tenantId) : threadId;
+  const thread = await loadRaw(db, resolvedThreadId, tenantId);
+  if (!thread) throw new ChatError(`no chat thread '${threadId}'`);
+  const index = thread.messages.findIndex((m) => m.id === messageId);
+  if (index === -1) throw new ChatError(`no message '${messageId}' in this chat`);
+  let end = index + 1;
+  if (thread.messages[index].role === "user") {
+    while (end < thread.messages.length && thread.messages[end].role === "member") end++;
+  }
+  thread.messages.splice(index, end - index);
+  await persist(db, thread, tenantId);
+  return thread;
+}
+

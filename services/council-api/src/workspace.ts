@@ -186,6 +186,37 @@ export async function updateTask(
   return ws;
 }
 
+/**
+ * Removes one task, or every task when taskId is omitted. Clearing an empty list succeeds (the
+ * caller's intent, "leave me no tasks", holds either way); an unknown id does not, so a stale tab
+ * learns the task was already gone instead of silently thinking it deleted something.
+ */
+export async function deleteTasks(db: D1Database, workspaceId: string, taskId?: string, tenantId: string | null = "system"): Promise<Workspace> {
+  const ws = await requireWorkspace(db, workspaceId, tenantId);
+  if (taskId === undefined) ws.tasks = [];
+  else {
+    const before = ws.tasks.length;
+    ws.tasks = ws.tasks.filter((t) => t.id !== taskId);
+    if (ws.tasks.length === before) throw new WorkspaceError(`workspace '${workspaceId}' has no task '${taskId}'`);
+  }
+  await persist(db, ws, tenantId);
+  return ws;
+}
+
+/** The same for context entries (notes and logged council sessions). The session audit records
+ * written by writeSession() live in their own table and are not touched. */
+export async function deleteContext(db: D1Database, workspaceId: string, entryId?: string, tenantId: string | null = "system"): Promise<Workspace> {
+  const ws = await requireWorkspace(db, workspaceId, tenantId);
+  if (entryId === undefined) ws.context = [];
+  else {
+    const before = ws.context.length;
+    ws.context = ws.context.filter((e) => e.id !== entryId);
+    if (ws.context.length === before) throw new WorkspaceError(`workspace '${workspaceId}' has no context entry '${entryId}'`);
+  }
+  await persist(db, ws, tenantId);
+  return ws;
+}
+
 /** Splits a synthesis into one task per line when it reads like a list; otherwise the whole thing becomes a single task. */
 function splitIntoTasks(text: string): string[] {
   const lines = text
