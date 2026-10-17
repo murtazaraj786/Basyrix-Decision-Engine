@@ -1,0 +1,136 @@
+<style>
+/* One menu for every Basyrix app (design/app-menu/app-menu.html via scripts/build-app-menu.mjs). */
+.appmenu-btn{display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;width:32px;height:32px;padding:0;border:1px solid var(--border);border-radius:6px;background:transparent;color:var(--text);font-size:16px;cursor:pointer}
+.appmenu-btn:hover{background:var(--surface2);border-color:#2E4460}
+.appmenu-btn:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+@media (max-width:860px),(pointer:coarse){.appmenu-btn{width:44px;height:44px}}
+#appmenu{position:fixed;inset:0 auto 0 0;margin:0;width:min(360px,calc(100vw - 48px));max-width:none;height:100%;max-height:none;padding:0;border:0;border-right:1px solid var(--border);background:var(--surface);color:var(--text);font-family:var(--font-sans)}
+#appmenu [hidden]{display:none !important}
+#appmenu::backdrop{background:#0A0C10CC}
+#appmenu[open]{display:flex;flex-direction:column;animation:appmenu-in .16s ease-out}
+@keyframes appmenu-in{from{transform:translateX(-24px);opacity:0}to{transform:none;opacity:1}}
+@media (prefers-reduced-motion:reduce){#appmenu[open]{animation:none}}
+#appmenu .appmenu-head{display:flex;align-items:center;gap:12px;min-height:56px;padding:0 16px;border-bottom:1px solid var(--border)}
+#appmenu .appmenu-head img{width:24px;height:24px}
+#appmenu .appmenu-head b{font-size:13px;font-weight:600}
+#appmenu .appmenu-close{margin-left:auto}
+#appmenu .appmenu-body{display:block;flex:1;overflow-y:auto;padding:16px 12px}
+#appmenu .appmenu-group + .appmenu-group{margin-top:16px}
+#appmenu .appmenu-label{padding:0 8px 8px;font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+#appmenu .appmenu-item{display:flex !important;align-items:center;gap:12px;min-height:48px;padding:8px;border:1px solid transparent;border-radius:6px;color:var(--text);text-decoration:none}
+#appmenu .appmenu-item:hover{background:var(--surface2)}
+#appmenu .appmenu-item:focus-visible{outline:2px solid var(--cyan);outline-offset:-2px}
+#appmenu .appmenu-item[aria-current="page"]{background:var(--surface2);border-color:var(--border)}
+#appmenu .appmenu-item .bxi{font-size:20px}
+#appmenu .appmenu-item span{display:flex;flex-direction:column;gap:4px;min-width:0}
+#appmenu .appmenu-item b{font-size:13px;font-weight:600}
+#appmenu .appmenu-item small{font-size:12px;color:var(--dim);line-height:1.4}
+#appmenu .appmenu-foot{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:12px 16px;border-top:1px solid var(--border)}
+#appmenu .appmenu-who{flex-basis:100%;font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#appmenu .appmenu-foot a,#appmenu .appmenu-foot button{display:inline-flex;align-items:center;gap:8px;height:32px;padding:0 12px;border:1px solid var(--border);border-radius:6px;background:transparent;color:var(--text);font:600 12px var(--font-sans);text-decoration:none;cursor:pointer}
+#appmenu .appmenu-foot a:hover,#appmenu .appmenu-foot button:hover{background:var(--surface2);border-color:#2E4460}
+@media (max-width:860px),(pointer:coarse){#appmenu .appmenu-foot a,#appmenu .appmenu-foot button{height:44px}}
+</style>
+<dialog id="appmenu" aria-label="Basyrix apps">
+  <div class="appmenu-head">
+    <img src="/basyrix-logo.png" alt="" width="24" height="24"><b>Basyrix</b>
+    <button class="appmenu-btn appmenu-close bxi-plain" type="button" data-appmenu-close aria-label="Close menu"><i class="bxi bxi-close"></i></button>
+  </div>
+  <nav class="appmenu-body" aria-label="All Basyrix apps">
+    <div class="appmenu-group">
+      <div class="appmenu-label">Operate</div>
+      <a class="appmenu-item" data-app="secops" href="https://secops.basyrix.com/"><i class="bxi bxi-secops"></i><span><b>SecOps</b><small>Triage situations, evaluate policy, close the loop</small></span></a>
+      <a class="appmenu-item" data-app="deceng" href="https://deceng.basyrix.com/"><i class="bxi bxi-gate"></i><span><b>Decision Engine</b><small>Run a decision through its policy gates</small></span></a>
+      <a class="appmenu-item" data-app="auto" href="https://auto.basyrix.com/"><i class="bxi bxi-automation"></i><span><b>Hyper-Automation</b><small>Build and simulate response workflows</small></span></a>
+      <a class="appmenu-item" data-app="council" href="https://council.basyrix.com/"><i class="bxi bxi-council"></i><span><b>Council</b><small>Ask several models, get one verified answer</small></span></a>
+    </div>
+    <div class="appmenu-group">
+      <div class="appmenu-label">Communicate</div>
+      <a class="appmenu-item" data-app="mail" href="https://mail.basyrix.com/"><i class="bxi bxi-mail"></i><span><b>Mail</b><small>Team mailboxes and secure messages</small></span></a>
+    </div>
+    <div class="appmenu-group">
+      <div class="appmenu-label">Protect</div>
+      <a class="appmenu-item" data-app="spyshield" href="https://spyshield.basyrix.com/"><i class="bxi bxi-shield"></i><span><b>Basyrix Shield</b><small>Check a phone for spyware</small></span></a>
+      <a class="appmenu-item" data-app="godseye" href="https://godseye.basyrix.com/"><i class="bxi bxi-globe"></i><span><b>God's Eye</b><small>Where spyware is being found</small></span></a>
+    </div>
+    <div class="appmenu-group">
+      <div class="appmenu-label">Learn</div>
+      <a class="appmenu-item" data-app="labs" href="https://labs.basyrix.com/"><i class="bxi bxi-play"></i><span><b>Labs</b><small>Hands-on cloud and security labs</small></span></a>
+      <a class="appmenu-item" data-app="atlas" href="https://atlas.basyrix.com/"><i class="bxi bxi-atlas"></i><span><b>Response Atlas</b><small>SOC response playbooks by technique</small></span></a>
+    </div>
+  </nav>
+  <div class="appmenu-foot">
+    <span class="appmenu-who" id="appmenu-who" hidden></span>
+    <a href="/settings" data-basyrix-settings><i class="bxi bxi-settings"></i> Settings</a>
+    <button type="button" id="appmenu-logout" hidden><i class="bxi bxi-login"></i> Log out</button>
+    <a href="/login.html" id="appmenu-login" hidden><i class="bxi bxi-login"></i> Log in</a>
+  </div>
+</dialog>
+<script>
+(function () {
+  var menu = document.getElementById("appmenu");
+  if (!menu || typeof menu.showModal !== "function") return;
+
+  // Which app this page is: by host in production, by page file on localhost and previews.
+  var HOSTS = { secops: "secops", deceng: "deceng", auto: "auto", council: "council", mail: "mail", spyshield: "spyshield", godseye: "godseye", labs: "labs", atlas: "atlas" };
+  var PAGES = { "monitor.html": "secops", "fabric.html": "deceng", "automation.html": "auto", "council.html": "council", "mail.html": "mail", "mail-admin.html": "mail", "spyshield.html": "spyshield", "spyshield-godseye.html": "godseye", "labs.html": "labs" };
+  var host = location.hostname.split(".")[0];
+  var file = location.pathname.split("/").pop();
+  var current = location.hostname.endsWith("basyrix.com") ? HOSTS[host] : PAGES[file];
+  if (location.hostname.indexOf("spyshield.") === 0 && /fleet-map|godseye/.test(location.pathname)) current = "godseye";
+  menu.querySelectorAll(".appmenu-item").forEach(function (a) {
+    if (a.dataset.app === current) a.setAttribute("aria-current", "page");
+  });
+
+  var opener = null;
+  function open(event) {
+    opener = event && event.currentTarget;
+    menu.showModal();
+    var here = menu.querySelector('[aria-current="page"]') || menu.querySelector(".appmenu-item");
+    if (here) here.focus();
+    loadWho();
+  }
+  function close() { menu.close(); }
+  menu.addEventListener("close", function () { if (opener) opener.focus(); });
+  // A click on the backdrop lands on the dialog element itself, outside its content box.
+  menu.addEventListener("click", function (event) {
+    if (event.target !== menu) return;
+    var r = menu.getBoundingClientRect();
+    if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) close();
+  });
+  // Delegated, so a header that is re-rendered after load (the Decision Engine's is) keeps working.
+  document.addEventListener("click", function (event) {
+    var button = event.target.closest && event.target.closest("[data-appmenu-open]");
+    if (button) open({ currentTarget: button });
+  });
+  menu.querySelectorAll("[data-appmenu-close]").forEach(function (b) { b.addEventListener("click", close); });
+
+  // Who is signed in, fetched once when the menu first opens rather than on every page load.
+  var who = null;
+  function loadWho() {
+    if (who) return;
+    who = fetch("/auth/me", { credentials: "include" })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .catch(function () { return null; })
+      .then(function (me) {
+        var signedIn = Boolean(me && me.kind === "session");
+        document.getElementById("appmenu-logout").hidden = !signedIn;
+        document.getElementById("appmenu-login").hidden = signedIn;
+        if (!signedIn) return;
+        return fetch("/auth/profile", { credentials: "include" })
+          .then(function (r) { return r.ok ? r.json() : null; })
+          .catch(function () { return null; })
+          .then(function (profile) {
+            var email = profile && profile.user && profile.user.email;
+            if (!email) return;
+            var label = document.getElementById("appmenu-who");
+            label.textContent = "Signed in as " + email;
+            label.hidden = false;
+          });
+      });
+  }
+  document.getElementById("appmenu-logout").addEventListener("click", function () {
+    fetch("/auth/logout", { method: "POST", credentials: "include" }).catch(function () {}).then(function () { location.href = "/login.html"; });
+  });
+})();
+</script>
