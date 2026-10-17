@@ -8,6 +8,12 @@ test.describe("monitor.html — SecOps Monitor dashboard", () => {
       if (msg.type() === "error" && !msg.text().startsWith("Failed to load resource")) errors.push(msg.text());
     });
 
+    // globe.gl and maplibre-gl come from unpkg. On CI runners that download is sometimes cut
+    // short, and the truncated script throws "Unexpected end of input" -- an unpkg failure, not
+    // ours (it turned main, #51 and #57 red). This test is about the page's own code, so take the
+    // CDN out of it: the page already copes with both libraries being missing.
+    await page.route("https://unpkg.com/**", (route) => route.abort());
+
     await page.goto("/monitor.html");
     await expect(page).toHaveTitle(/Basyrix \| SecOps/);
     await page.waitForLoadState("networkidle");
