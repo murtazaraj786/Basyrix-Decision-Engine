@@ -142,4 +142,92 @@ test.describe("council.html — Basyrix Council designer", () => {
     await expect(page.locator("#chat-thread")).toContainText("No messages yet");
     expect(deletes).toBe(1);
   });
+
+  test("deletes one reply, or one question with its replies", async ({ page }) => {
+    const t = "2026-01-01T00:00:00Z";
+    let messages = [
+      { id: "q1", role: "user", content: "first question", created_at: t },
+      { id: "r1", role: "member", member_id: "council-member-1", content: "keep this reply", created_at: t },
+      { id: "r2", role: "member", member_id: "council-member-2", content: "drop this reply", created_at: t },
+      { id: "q2", role: "user", content: "second question", created_at: t },
+      { id: "r3", role: "member", member_id: "council-member-1", content: "second answer", created_at: t },
+    ];
+    const thread = () => ({ thread_id: "main:t1", created_at: t, updated_at: t, messages });
+    const deleted: string[] = [];
+    await page.route("**/council/chat", (route) => route.fulfill({ json: thread() }));
+    await page.route("**/council/chat/messages/*", (route) => {
+      expect(route.request().method()).toBe("DELETE");
+      const id = decodeURIComponent(route.request().url().split("/").pop()!);
+      deleted.push(id);
+      const i = messages.findIndex((m) => m.id === id);
+      let end = i + 1;
+      if (messages[i].role === "user") while (end < messages.length && messages[end].role === "member") end++;
+      messages = [...messages.slice(0, i), ...messages.slice(end)];
+      return route.fulfill({ json: thread() });
+    });
+
+    await page.goto("/council.html");
+    await page.locator("#mode-chat-btn").click();
+    const chat = page.locator("#chat-thread");
+    await expect(chat).toContainText("drop this reply");
+
+    await page.getByRole("button", { name: "Delete this reply from council-member-2" }).click();
+    await expect(chat).not.toContainText("drop this reply");
+    await expect(chat).toContainText("keep this reply");
+
+    // No confirm on a single message: a dialog here would hang this test.
+    await page.locator('[data-delete="q2"]').click();
+    await expect(chat).not.toContainText("second question");
+    await expect(chat).not.toContainText("second answer");
+    await expect(chat).toContainText("first question");
+    expect(deleted).toEqual(["r2", "q2"]);
+  });
+
+  test("deletes single tasks and notes, and Delete all asks first", async ({ page }) => {
+    const t = "2026-01-01T00:00:00Z";
+    const ws = {
+      workspace_id: "main:t1", name: "Shared workspace", participants: [], created_at: t, updated_at: t,
+      tasks: [
+        { id: "t1", title: "patch host-42", status: "pending", created_at: t, updated_at: t },
+        { id: "t2", title: "rotate keys", status: "pending", created_at: t, updated_at: t },
+      ],
+      context: [
+        { id: "c1", type: "note", content: "keep this note", added_by: "me", created_at: t },
+        { id: "c2", type: "note", content: "drop this note", added_by: "me", created_at: t },
+      ],
+    };
+    const calls: string[] = [];
+    await page.route("**/workspaces/main", (route) => route.fulfill({ json: ws }));
+    await page.route(/\/workspaces\/main\/(tasks|context)(\/[^/]+)?$/, (route) => {
+      if (route.request().method() !== "DELETE") return route.fallback();
+      const [, kind, idPart] = route.request().url().match(/\/(tasks|context)(?:\/([^/]+))?$/)!;
+      calls.push(kind + ":" + (idPart ?? "*"));
+      const list = kind === "tasks" ? "tasks" : "context";
+      (ws as Record<string, unknown>)[list] = idPart ? (ws[list] as { id: string }[]).filter((x) => x.id !== idPart) : [];
+      return route.fulfill({ json: ws });
+    });
+
+    await page.goto("/council.html");
+    await page.locator("#mode-tasks-btn").click();
+    const tasks = page.locator("#task-list");
+    await expect(tasks).toContainText("rotate keys");
+    await page.getByRole("button", { name: "Delete task: rotate keys" }).click();
+    await expect(tasks).not.toContainText("rotate keys");
+    await expect(tasks).toContainText("patch host-42");
+
+    page.once("dialog", (d) => d.dismiss());
+    await page.locator("#tasks-clear-btn").click();
+    await expect(tasks).toContainText("patch host-42");
+    page.once("dialog", (d) => d.accept());
+    await page.locator("#tasks-clear-btn").click();
+    await expect(tasks).toContainText("No tasks yet");
+    await expect(page.locator("#tasks-clear-btn")).toBeDisabled();
+
+    await page.locator("#mode-context-btn").click();
+    const ctx = page.locator("#ctx-list");
+    await ctx.locator('[data-id="c2"]').click();
+    await expect(ctx).not.toContainText("drop this note");
+    await expect(ctx).toContainText("keep this note");
+    expect(calls).toEqual(["tasks:t2", "tasks:*", "context:c2"]);
+  });
 });

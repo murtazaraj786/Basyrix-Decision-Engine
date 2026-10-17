@@ -178,7 +178,14 @@ label.fl{display:block;font-size:11px;font-weight:600;color:var(--muted);text-tr
 /* chat */
 .chat-panel{display:flex;flex-direction:column;min-height:min(640px,calc(100vh - 220px))}
 #chat-thread{flex:1;display:flex;flex-direction:column;gap:16px;padding:16px;overflow-y:auto;max-height:calc(100vh - 340px);min-height:240px}
-.chat-turn-user{align-self:flex-end;max-width:min(80%,640px);background:var(--surface3);border-radius:8px;padding:8px 12px;font-size:13px;line-height:1.5;white-space:pre-wrap}
+.chat-turn-head{display:flex;align-items:flex-start;justify-content:flex-end;gap:8px}
+.chat-reply-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+.chat-reply-head .chat-reply-id{margin-bottom:0}
+.msg-del{flex-shrink:0;display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:6px;border:1px solid transparent;background:transparent;color:var(--muted);cursor:pointer;font-size:14px}
+.msg-del:hover{border-color:#EF444455;color:#FCA5A5;background:#EF444414}
+.msg-del:focus-visible{outline:2px solid var(--cyan);outline-offset:1px}
+.msg-del:disabled{cursor:wait}
+.chat-turn-user{max-width:min(80%,640px);background:var(--surface3);border-radius:8px;padding:8px 12px;font-size:13px;line-height:1.5;white-space:pre-wrap}
 .chat-replies{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:8px}
 .chat-reply{border:1px solid var(--border);border-radius:8px;padding:12px;background:var(--bg);min-width:0}
 .chat-reply.err{border-color:#EF444455}
@@ -207,8 +214,8 @@ label.fl{display:block;font-size:11px;font-weight:600;color:var(--muted);text-tr
 .task-sub{font-size:12px;color:var(--muted);margin-top:4px}
 .ctx-entry{padding:12px 16px;border-bottom:1px solid var(--border);font-size:13px;line-height:1.5;overflow-wrap:anywhere}
 .ctx-entry:last-child{border-bottom:none}
-.ctx-meta{display:flex;justify-content:space-between;gap:8px;font-size:12px;color:var(--muted);margin-bottom:4px}
-.ctx-tag{font:11px var(--font-mono);color:var(--dim);border:1px solid var(--border);border-radius:4px;padding:0 8px;height:20px;display:inline-flex;align-items:center}
+.ctx-meta{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted);margin-bottom:4px}
+.ctx-tag{margin-left:auto;font:11px var(--font-mono);color:var(--dim);border:1px solid var(--border);border-radius:4px;padding:0 8px;height:20px;display:inline-flex;align-items:center}
 
 @media (max-width:1180px){
   .dl-grid{grid-template-columns:minmax(0,1fr)}
@@ -221,10 +228,11 @@ label.fl{display:block;font-size:11px;font-weight:600;color:var(--muted);text-tr
   #chat-thread{max-height:none}
   .chat-composer{position:sticky;bottom:0;background:var(--surface)}
   .you-row{flex-direction:column;align-items:stretch;gap:8px}
-  .you-row input{max-width:none}
+  .you-row input{flex:none;max-width:none}
   .scores{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
   .score-value{font-size:22px}
   .task-check{width:28px;height:28px}
+  .msg-del{width:44px;height:44px}
 }
 </style>
 </head>
@@ -314,7 +322,7 @@ label.fl{display:block;font-size:11px;font-weight:600;color:var(--muted);text-tr
       <div class="pane" id="pane-chat">
         <section class="panel chat-panel">
           <div class="panel-h">Group chat<span class="sub">every model sees the whole thread; no ranking, synthesis or gate</span>
-            <span class="end"><button class="btn btn-ghost btn-sm" type="button" id="chat-clear-btn" title="Delete every message in this thread and start over">Clear chat</button></span>
+            <span class="end"><button class="btn btn-ghost btn-sm" type="button" id="chat-clear-btn" title="Delete every message in this thread and start over"><i class="bxi bxi-delete"></i> Delete all</button></span>
           </div>
           <div id="chat-thread"></div>
           <div class="chat-composer">
@@ -328,7 +336,9 @@ label.fl{display:block;font-size:11px;font-weight:600;color:var(--muted);text-tr
       <!-- Tasks: the shared to-do list deliberations write into -->
       <div class="pane" id="pane-tasks">
         <section class="panel">
-          <div class="panel-h"><span id="ws-name">Shared workspace</span><span class="sub ws-meta" id="ws-meta">loading</span></div>
+          <div class="panel-h"><span id="ws-name">Shared workspace</span><span class="sub ws-meta" id="ws-meta">loading</span>
+            <span class="end"><button class="btn btn-ghost btn-sm" type="button" id="tasks-clear-btn" title="Delete every task in this workspace"><i class="bxi bxi-delete"></i> Delete all</button></span>
+          </div>
           <div class="panel-b" style="padding-bottom:0">
             <div class="you-row">
               <label for="you-input">Your name on tasks and notes</label>
@@ -347,7 +357,9 @@ label.fl{display:block;font-size:11px;font-weight:600;color:var(--muted);text-tr
       <!-- Context: notes and logged council sessions -->
       <div class="pane" id="pane-context">
         <section class="panel">
-          <div class="panel-h">Context<span class="sub">notes and council sessions everyone can see</span></div>
+          <div class="panel-h">Context<span class="sub">notes and council sessions everyone can see</span>
+            <span class="end"><button class="btn btn-ghost btn-sm" type="button" id="ctx-clear-btn" title="Delete every note and logged session in this workspace"><i class="bxi bxi-delete"></i> Delete all</button></span>
+          </div>
           <div id="ctx-list"><div class="empty-note">No context yet.</div></div>
           <div class="add-row">
             <label class="visually-hidden" for="ctx-input">New note</label>
@@ -455,6 +467,9 @@ function renderWorkspace(ws) {
   document.getElementById("count-tasks").textContent = openTasks ? String(openTasks) : "";
   document.getElementById("count-context").textContent = ws.context.length ? String(ws.context.length) : "";
 
+  document.getElementById("tasks-clear-btn").disabled = ws.tasks.length === 0;
+  document.getElementById("ctx-clear-btn").disabled = ws.context.length === 0;
+
   const taskList = document.getElementById("task-list");
   taskList.innerHTML = "";
   if (ws.tasks.length === 0) {
@@ -469,7 +484,8 @@ function renderWorkspace(ws) {
         '<div class="task-body">' +
           '<div class="task-title' + (done ? " done" : "") + '">' + escapeHtml(t.title) + '</div>' +
           '<div class="task-sub">' + escapeHtml(t.status) + (t.assigned_to ? ", " + escapeHtml(t.assigned_to) : "") + '</div>' +
-        '</div>';
+        '</div>' +
+        '<button type="button" class="msg-del bxi-plain" data-ws-delete="tasks" data-id="' + escapeAttr(t.id) + '" title="Delete this task" aria-label="Delete task: ' + escapeAttr(t.title) + '"><i class="bxi bxi-delete"></i></button>';
       row.querySelector(".task-check").addEventListener("click", () => toggleTask(t.id, t.status));
       taskList.appendChild(row);
     }
@@ -484,7 +500,8 @@ function renderWorkspace(ws) {
       const row = document.createElement("div");
       row.className = "ctx-entry";
       row.innerHTML =
-        '<div class="ctx-meta"><span>' + escapeHtml(c.added_by) + '</span><span class="ctx-tag">' + escapeHtml(String(c.type).replace(/_/g, " ")) + '</span></div>' +
+        '<div class="ctx-meta"><span>' + escapeHtml(c.added_by) + '</span><span class="ctx-tag">' + escapeHtml(String(c.type).replace(/_/g, " ")) + '</span>' +
+          '<button type="button" class="msg-del bxi-plain" data-ws-delete="context" data-id="' + escapeAttr(c.id) + '" title="Delete this entry" aria-label="Delete this context entry"><i class="bxi bxi-delete"></i></button></div>' +
         '<div>' + escapeHtml(c.content) + '</div>';
       ctxList.appendChild(row);
     }
@@ -501,6 +518,33 @@ async function toggleTask(id, currentStatus) {
     renderWorkspace(ws);
   } catch (e) { banner("Couldn't update the task (" + e.message + ").", "error"); }
 }
+
+/* Deleting: one row goes straight away (it's one click to re-add); "Delete all" asks first. */
+const WS_LABEL = { tasks: ["task", "tasks"], context: ["context entry", "context entries"] };
+async function deleteFromWorkspace(kind, id, button) {
+  if (button) button.disabled = true;
+  clearBanner();
+  try {
+    const path = "/workspaces/main/" + kind + (id ? "/" + encodeURIComponent(id) : "");
+    renderWorkspace(await api(path, { method: "DELETE" }));
+    banner(id ? "Deleted the " + WS_LABEL[kind][0] + "." : "Deleted all " + WS_LABEL[kind][1] + ".", "info");
+  } catch (e) {
+    if (button) button.disabled = false;
+    banner("Couldn't delete (" + e.message + ").", "error");
+  }
+}
+for (const listId of ["task-list", "ctx-list"]) {
+  document.getElementById(listId).addEventListener("click", (e) => {
+    const button = e.target.closest("[data-ws-delete]");
+    if (button) deleteFromWorkspace(button.dataset.wsDelete, button.dataset.id, button);
+  });
+}
+document.getElementById("tasks-clear-btn").addEventListener("click", (e) => {
+  if (confirm("Delete every task in this workspace? This can't be undone.")) deleteFromWorkspace("tasks", null, e.currentTarget);
+});
+document.getElementById("ctx-clear-btn").addEventListener("click", (e) => {
+  if (confirm("Delete every note and logged session in this workspace? This can't be undone.")) deleteFromWorkspace("context", null, e.currentTarget);
+});
 
 for (const [inputId, buttonId] of [["task-input", "task-add-btn"], ["ctx-input", "ctx-add-btn"]]) {
   document.getElementById(inputId).addEventListener("keydown", (e) => {
@@ -757,7 +801,12 @@ function renderChatThread(thread) {
   while (i < thread.messages.length) {
     const m = thread.messages[i];
     if (m.role === "user") {
-      html.push('<div class="chat-turn-user">' + escapeHtml(m.content) + "</div>");
+      html.push(
+        '<div class="chat-turn-head">' +
+          '<button type="button" class="msg-del bxi-plain" data-delete="' + escapeAttr(m.id) + '" data-kind="turn" title="Delete this message and its replies" aria-label="Delete this message and its replies"><i class="bxi bxi-delete"></i></button>' +
+          '<div class="chat-turn-user">' + escapeHtml(m.content) + "</div>" +
+        "</div>"
+      );
       i++;
       const replies = [];
       while (i < thread.messages.length && thread.messages[i].role === "member") {
@@ -772,7 +821,8 @@ function renderChatThread(thread) {
                 // r.error is authoritative for anything written since the flag existed; the prefix
                 // check still catches replies stored before it.
                 '<div class="chat-reply' + (r.error || r.content.startsWith("⚠") ? " err" : "") + '">' +
-                  '<div class="chat-reply-id">' + escapeHtml(r.member_id) + "</div>" +
+                  '<div class="chat-reply-head"><span class="chat-reply-id">' + escapeHtml(r.member_id) + "</span>" +
+                    '<button type="button" class="msg-del bxi-plain" data-delete="' + escapeAttr(r.id) + '" data-kind="reply" title="Delete this reply" aria-label="Delete this reply from ' + escapeAttr(r.member_id) + '"><i class="bxi bxi-delete"></i></button></div>' +
                   '<div class="chat-reply-text">' + escapeHtml(r.content) + "</div>" +
                 "</div>"
             )
@@ -813,7 +863,7 @@ async function sendChatMessage() {
 
 async function clearChat() {
   // Confirm first: this is unrecoverable, and the button sits next to the thread it destroys.
-  if (!confirm("Delete every message in this chat and start over? This cannot be undone.")) return;
+  if (!confirm("Delete every message in this chat and start over? This can't be undone.")) return;
   const btn = document.getElementById("chat-clear-btn");
   btn.disabled = true;
   clearBanner();
@@ -827,6 +877,24 @@ async function clearChat() {
 }
 
 document.getElementById("chat-clear-btn").addEventListener("click", clearChat);
+
+/** One message: a question takes its replies with it (they'd otherwise answer something nobody
+ * can see), a reply goes on its own. No confirm here; "Delete all" is the one that asks. */
+async function deleteMessage(id, kind, button) {
+  button.disabled = true;
+  clearBanner();
+  try {
+    renderChatThread(await api("/council/chat/messages/" + encodeURIComponent(id), { method: "DELETE" }));
+    banner(kind === "turn" ? "Deleted the message and its replies." : "Deleted the reply.", "info");
+  } catch (e) {
+    button.disabled = false;
+    banner("Couldn't delete that message (" + e.message + ").", "error");
+  }
+}
+document.getElementById("chat-thread").addEventListener("click", (e) => {
+  const button = e.target.closest("[data-delete]");
+  if (button) deleteMessage(button.dataset.delete, button.dataset.kind, button);
+});
 document.getElementById("chat-send-btn").addEventListener("click", sendChatMessage);
 document.getElementById("chat-input").addEventListener("keydown", (e) => {
   if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendChatMessage(); }

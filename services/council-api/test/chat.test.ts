@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getOrCreateMainChatThread, postChatMessage, clearChatThread, ChatError, MAIN_CHAT_THREAD_ID, mainChatThreadId } from "../src/chat";
+import { getOrCreateMainChatThread, postChatMessage, clearChatThread, deleteChatMessage, ChatError, MAIN_CHAT_THREAD_ID, mainChatThreadId } from "../src/chat";
 import type { Env } from "../src/env";
 import { FakeD1 } from "./fake-d1";
 
@@ -258,5 +258,49 @@ describe("chat — clearing the thread", () => {
     );
     await expect(clearChatThread(db as unknown as D1Database, MAIN_CHAT_THREAD_ID, "tenant-b")).rejects.toThrow(ChatError);
     expect((await getOrCreateMainChatThread(db as unknown as D1Database, "tenant-a")).messages.length).toBeGreaterThan(0);
+  });
+});
+
+describe("chat — deleting one message", () => {
+  const D = (db: FakeD1) => db as unknown as D1Database;
+
+  it("deleting a question removes the whole turn and keeps the others", async () => {
+    const db = new FakeD1();
+    await getOrCreateMainChatThread(D(db));
+    await postChatMessage(D(db), MAIN_CHAT_THREAD_ID, { message: "first question", members: MEMBERS, env: mockEnv });
+    const thread = await postChatMessage(D(db), MAIN_CHAT_THREAD_ID, { message: "second question", members: MEMBERS, env: mockEnv });
+    const first = thread.messages.find((m) => m.content === "first question")!;
+
+    const after = await deleteChatMessage(D(db), MAIN_CHAT_THREAD_ID, first.id);
+    expect(after.messages.some((m) => m.content === "first question")).toBe(false);
+    expect(after.messages[0].content).toBe("second question");
+    expect(after.messages.filter((m) => m.role === "member").length).toBe(MEMBERS.length);
+    // Persisted: a reload doesn't bring it back.
+    expect((await getOrCreateMainChatThread(D(db))).messages.length).toBe(after.messages.length);
+  });
+
+  it("deleting one reply removes only that reply", async () => {
+    const db = new FakeD1();
+    await getOrCreateMainChatThread(D(db));
+    const thread = await postChatMessage(D(db), MAIN_CHAT_THREAD_ID, { message: "hi", members: MEMBERS, env: mockEnv });
+    const reply = thread.messages.find((m) => m.role === "member")!;
+    const after = await deleteChatMessage(D(db), MAIN_CHAT_THREAD_ID, reply.id);
+    expect(after.messages.length).toBe(thread.messages.length - 1);
+    expect(after.messages.some((m) => m.id === reply.id)).toBe(false);
+    expect(after.messages[0].content).toBe("hi");
+  });
+
+  it("an unknown message id is an error, not a silent no-op", async () => {
+    const db = new FakeD1();
+    await getOrCreateMainChatThread(D(db));
+    await expect(deleteChatMessage(D(db), MAIN_CHAT_THREAD_ID, "nope")).rejects.toThrow(ChatError);
+  });
+
+  it("will not delete from another tenant's thread", async () => {
+    const db = new FakeD1();
+    await getOrCreateMainChatThread(D(db), "tenant-a");
+    const thread = await postChatMessage(D(db), MAIN_CHAT_THREAD_ID, { message: "a's question", members: MEMBERS, env: mockEnv }, "tenant-a");
+    await expect(deleteChatMessage(D(db), MAIN_CHAT_THREAD_ID, thread.messages[0].id, "tenant-b")).rejects.toThrow(ChatError);
+    expect((await getOrCreateMainChatThread(D(db), "tenant-a")).messages.length).toBe(thread.messages.length);
   });
 });

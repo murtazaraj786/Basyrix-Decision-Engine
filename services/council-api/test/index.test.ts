@@ -224,6 +224,74 @@ describe("GET/POST /council/chat", () => {
   });
 });
 
+describe("DELETE /council/chat/messages/:id", () => {
+  it("deletes a turn for a writer and 404s an unknown id", async () => {
+    const db = new FakeD1();
+    const env = await TEST_ENV(db);
+    const posted = await (await app.request("/council/chat", { method: "POST", headers: JSON_AUTH, body: JSON.stringify({ message: "delete me", members: MEMBERS }) }, env)).json();
+    const userMsg = posted.messages.find((m: { role: string }) => m.role === "user");
+    const res = await app.request(`/council/chat/messages/${userMsg.id}`, { method: "DELETE", headers: AUTH }, env);
+    expect(res.status).toBe(200);
+    expect((await res.json()).messages).toEqual([]);
+    expect((await app.request("/council/chat/messages/missing", { method: "DELETE", headers: AUTH }, env)).status).toBe(404);
+  });
+
+  it("is refused for a read-only role", async () => {
+    const res = await app.request("/council/chat/messages/x", { method: "DELETE", headers: READER_AUTH }, await TEST_ENV(new FakeD1()));
+    expect(res.status).toBe(403);
+  });
+});
+
+describe("DELETE /workspaces/main/{tasks,context}", () => {
+  async function seeded() {
+    const db = new FakeD1();
+    const env = await TEST_ENV(db);
+    const post = (path: string, body: object) => app.request(path, { method: "POST", headers: JSON_AUTH, body: JSON.stringify(body) }, env);
+    await app.request("/workspaces/main", { headers: AUTH }, env); // a writer's first GET creates it
+    await post("/workspaces/main/tasks", { title: "one" });
+    await post("/workspaces/main/tasks", { title: "two" });
+    await post("/workspaces/main/context", { content: "a note", added_by: "me" });
+    const ws = await (await post("/workspaces/main/context", { content: "another", added_by: "me" })).json();
+    return { env, ws };
+  }
+  const del = (path: string, env: Env, headers = AUTH) => app.request(path, { method: "DELETE", headers }, env);
+
+  it("deletes one task, then all of them, and 404s an id that is already gone", async () => {
+    const { env, ws } = await seeded();
+    const [first, second] = ws.tasks;
+    const one = await (await del(`/workspaces/main/tasks/${first.id}`, env)).json();
+    expect(one.tasks.map((t: { title: string }) => t.title)).toEqual([second.title]);
+    expect(one.context).toHaveLength(2);
+    expect((await del(`/workspaces/main/tasks/${first.id}`, env)).status).toBe(404);
+    const all = await (await del("/workspaces/main/tasks", env)).json();
+    expect(all.tasks).toEqual([]);
+    expect(all.context).toHaveLength(2);
+    expect((await del("/workspaces/main/tasks", env)).status).toBe(200);
+  });
+
+  it("deletes one context entry, then all of them, leaving tasks alone", async () => {
+    const { env, ws } = await seeded();
+    const one = await (await del(`/workspaces/main/context/${ws.context[0].id}`, env)).json();
+    expect(one.context.map((e: { content: string }) => e.content)).toEqual(["another"]);
+    const all = await (await del("/workspaces/main/context", env)).json();
+    expect(all.context).toEqual([]);
+    expect(all.tasks).toHaveLength(2);
+  });
+
+  it("PATCH accepts the 'main' alias too", async () => {
+    const { env, ws } = await seeded();
+    const res = await app.request(`/workspaces/main/tasks/${ws.tasks[0].id}`, { method: "PATCH", headers: JSON_AUTH, body: JSON.stringify({ status: "done" }) }, env);
+    expect(res.status).toBe(200);
+    expect((await res.json()).tasks[0].status).toBe("done");
+  });
+
+  it("is refused for a read-only role", async () => {
+    const env = await TEST_ENV(new FakeD1());
+    expect((await del("/workspaces/main/tasks", env, READER_AUTH)).status).toBe(403);
+    expect((await del("/workspaces/main/context/x", env, READER_AUTH)).status).toBe(403);
+  });
+});
+
 describe("GET /workspaces/main", () => {
   it("does not create a row when a read-only role loads it", async () => {
     const db = new FakeD1();

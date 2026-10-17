@@ -1,6 +1,6 @@
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { runCouncil, writeSession, getSession, CouncilError, type RunCouncilOptions } from "./council";
-import { getOrCreateMainChatThread, postChatMessage, clearChatThread, ChatError } from "./chat";
+import { getOrCreateMainChatThread, postChatMessage, clearChatThread, deleteChatMessage, ChatError } from "./chat";
 import {
   createWorkspace,
   getWorkspace,
@@ -9,6 +9,8 @@ import {
   addContext,
   addTask,
   updateTask,
+  deleteTasks,
+  deleteContext,
   decomposeGoal,
   WorkspaceError,
 } from "./workspace";
@@ -17,7 +19,14 @@ import type { Env } from "./env";
 import { authenticate, requireSurfaceAccess, tenantFilter, canAccess, type Action } from "../../shared/auth";
 import type { AuthContext } from "../../shared/auth";
 
-const app = new Hono<{ Bindings: Env; Variables: { auth: AuthContext } }>();
+type AppEnv = { Bindings: Env; Variables: { auth: AuthContext } };
+const app = new Hono<AppEnv>();
+
+/** ":id" with the well-known "main" resolved to this tenant's shared workspace. */
+function workspaceParam(c: Context<AppEnv>): string {
+  const id = c.req.param("id") ?? "";
+  return id === "main" ? mainWorkspaceId(c.get("auth").tenant_id) : id;
+}
 
 /**
  * Lets a caller bring its own API key(s) for a single request instead of relying on this
@@ -125,6 +134,17 @@ app.delete("/council/chat", async (c) => {
   return c.json(await clearChatThread(c.env.COUNCIL_DB, "main", auth.tenant_id));
 });
 
+/** Deletes one message (a question deletes its whole turn). See deleteChatMessage. */
+app.delete("/council/chat/messages/:messageId", async (c) => {
+  const auth = c.get("auth");
+  try {
+    return c.json(await deleteChatMessage(c.env.COUNCIL_DB, "main", c.req.param("messageId"), auth.tenant_id));
+  } catch (error) {
+    if (error instanceof ChatError) return c.json({ detail: error.message }, 404);
+    throw error;
+  }
+});
+
 app.post("/workspaces", async (c) => {
   const body = await c.req.json();
   if (typeof body.name !== "string" || !body.name.trim()) {
@@ -177,7 +197,7 @@ app.post("/workspaces/:id/tasks", async (c) => {
 app.patch("/workspaces/:id/tasks/:taskId", async (c) => {
   const body = await c.req.json();
   try {
-    const ws = await updateTask(c.env.COUNCIL_DB, c.req.param("id"), c.req.param("taskId"), {
+    const ws = await updateTask(c.env.COUNCIL_DB, workspaceParam(c), c.req.param("taskId"), {
       status: body.status,
       assigned_to: body.assigned_to,
     }, tenantFilter(c.get("auth")));
@@ -187,6 +207,20 @@ app.patch("/workspaces/:id/tasks/:taskId", async (c) => {
     throw error;
   }
 });
+
+/** DELETE resolves to council:"write" through the middleware's method rule, like POST/PATCH. */
+async function workspaceDelete(c: Context<AppEnv>, run: (db: D1Database, id: string, tenant: string | null) => Promise<unknown>) {
+  try {
+    return c.json(await run(c.env.COUNCIL_DB, workspaceParam(c), tenantFilter(c.get("auth"))));
+  } catch (error) {
+    if (error instanceof WorkspaceError) return c.json({ detail: error.message }, 404);
+    throw error;
+  }
+}
+app.delete("/workspaces/:id/tasks", (c) => workspaceDelete(c, (db, id, t) => deleteTasks(db, id, undefined, t)));
+app.delete("/workspaces/:id/tasks/:taskId", (c) => workspaceDelete(c, (db, id, t) => deleteTasks(db, id, c.req.param("taskId"), t)));
+app.delete("/workspaces/:id/context", (c) => workspaceDelete(c, (db, id, t) => deleteContext(db, id, undefined, t)));
+app.delete("/workspaces/:id/context/:entryId", (c) => workspaceDelete(c, (db, id, t) => deleteContext(db, id, c.req.param("entryId"), t)));
 
 app.post("/workspaces/:id/decompose", async (c) => {
   const body = await c.req.json();
