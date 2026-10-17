@@ -52,6 +52,7 @@ Run these from the repo root. They match the CI job "Design rules (CLAUDE.md)" a
 
 ```bash
 node scripts/build-icons.mjs --check
+node scripts/build-app-menu.mjs --check
 node scripts/check-design-rules.mjs
 ```
 

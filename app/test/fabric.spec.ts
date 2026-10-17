@@ -48,11 +48,12 @@ test.describe("fabric.html — parked Decision Engine canvas", () => {
     await expect(app).not.toBeEmpty();
   });
 
-  test("links to the Hyper-Automation designer", async ({ page }) => {
+  test("links to the Hyper-Automation designer from the app menu", async ({ page }) => {
     await page.goto("/fabric.html");
-    const link = page.locator('a.nav-link[href="https://auto.basyrix.com/"]');
+    await page.locator("[data-appmenu-open]").click();
+    const link = page.locator('#appmenu a[href="https://auto.basyrix.com/"]');
     await expect(link).toBeVisible();
-    await expect(link).toHaveAttribute("href", "https://auto.basyrix.com/");
+    await expect(page.locator('#appmenu [aria-current="page"]')).toContainText("Decision Engine");
   });
 
   // The Baselines tab is the one view on this otherwise in-memory canvas that calls a real

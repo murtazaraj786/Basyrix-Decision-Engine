@@ -92,7 +92,7 @@ The `app/` CSP allows inline styles only, so each page inlines the block verbati
 
 ### Icons
 
-`design/icons/icons.json` is the only icon source: 71 icons on a 24px grid, 1.75 stroke, square ends, mitred corners, built around the Basyrix hex mark. The editable reference sheet lives in Adobe Express ("Basyrix Icon Set").
+`design/icons/icons.json` is the only icon source: 73 icons on a 24px grid, 1.75 stroke, square ends, mitred corners, built around the Basyrix hex mark. The editable reference sheet lives in Adobe Express ("Basyrix Icon Set").
 
 - To add or change an icon, edit `icons.json` and run `node scripts/build-icons.mjs`. It regenerates every copy: `design/icons/*.svg`, `design/icons.css`, the CSS inlined into each `app/` page between `basyrix-icons` markers, the Decision Engine's `ICONS` map, `marketing/app/icons.tsx` and `soc-response-atlas/src/components/Icon.astro`. CI runs it with `--check`.
 - App pages (static HTML, CSP inline-only): `<i class="bxi bxi-warning"></i>` in markup or `innerHTML`. Where the page builds DOM with `textContent`, use the page's `ico(name)` / `elI(tag, cls, icon, text)` helpers. Never put icon markup into a `textContent` path.
@@ -100,6 +100,21 @@ The `app/` CSP allows inline styles only, so each page inlines the block verbati
 - Marketing: `<Icon name="arrow-right" />`. Atlas: `<Icon name="arrow-right" />` from `components/Icon.astro`.
 - Icons are painted with the logo gradient (`--icon-paint`), so icons and logo read as one family. Status icons (`warning`, `ok`, `check`, `close`, `block`, `empty`, `siren`), icons inside an element with an inline `color`, and icons under `.bxi-plain` (put it on filled buttons) use the surrounding text colour instead, so red, amber and green keep their meaning. In the Decision Engine, `icon(name, 'style="color:…"')` does the same. Marketing and Atlas `<Icon>` default to the text colour; pass `tone="brand"` for standalone marks.
 - The mail composer's emoji picker inserts user content and is the one allowed emoji list.
+
+### App menu
+
+Every app page has the same menu: a `menu` button at the start of the header that opens one drawer listing every Basyrix app (grouped Operate, Communicate, Protect, Learn), the current app marked, plus Settings and Log in/out. It replaces the per-page rows of app links, which differed page to page and disappeared on phones.
+
+- Source: `design/app-menu/app-menu.html`. Run `node scripts/build-app-menu.mjs` to inline it into every `app/` page that has a `data-appmenu-open` button (between `basyrix-appmenu` markers). CI runs it with `--check`.
+- To add an app, add one `.appmenu-item` to the source and its host to `HOSTS`. Don't add app links to individual headers.
+
+### Hand-offs between apps
+
+The apps pass work to each other with URL parameters, never auto-running anything on arrival:
+
+- `council.basyrix.com/?q=` fills the question. The person still presses Ask.
+- `auto.basyrix.com/?name=&payload=` names the workflow and sets the trigger payload (JSON).
+- `mail.basyrix.com/?compose=1&subject=&body=` opens a draft. Nothing is sent.
 
 ### Motion
 
@@ -116,7 +131,7 @@ Decorative animation is not banned. The ban covers the specific patterns in the 
 
 ### Before you merge UI work
 
-- `node scripts/build-icons.mjs --check` and `node scripts/check-design-rules.mjs` pass.
+- `node scripts/build-icons.mjs --check`, `node scripts/build-app-menu.mjs --check` and `node scripts/check-design-rules.mjs` pass.
 - `app`: `npm test` (Playwright). `marketing`: `npm run lint && npm test`. `soc-response-atlas`: `npm run build`. `secops/soc-monitor/frontend`: `npm run build`.
 - Check the changed pages at 1440px and 390px. Nothing should be invisible on first paint, and nothing should scroll horizontally on mobile.
 - If you changed a product UI that appears on the marketing site, re-record its clip.
