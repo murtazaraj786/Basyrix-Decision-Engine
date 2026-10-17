@@ -1,0 +1,26 @@
+name = "operate-api"
+main = "src/index.ts"
+compatibility_date = "2025-04-01"
+compatibility_flags = ["nodejs_compat"]
+
+# Basyrix Operate (operate.basyrix.com): FP&A (ledgers, mappings, versions, variance, forecasts,
+# insights), operations casework packs, change control, RAID and data quality. Everything is
+# tenant-scoped and audited in this one database. See services/operate-api/README.md.
+[[d1_databases]]
+binding = "OPERATE_DB"
+database_name = "operate"
+database_id = "fc7bcb91-9fe4-4021-b2c0-a5fba1bbcd22"
+
+# Shared identity store (services/shared/auth), read-only from here. auth-api owns writes.
+[[d1_databases]]
+binding = "AUTH_DB"
+database_name = "auth"
+database_id = "5c1204c5-999b-4f07-946c-b0ce2015d439"
+
+# Secrets (set via `wrangler secret put <NAME>`, not committed here):
+#   JWT_SIGNING_SECRET   must match auth-api's exactly, or sessions issued by auth-api won't verify here
+
+# Run next to D1 (ENAM). A request makes several sequential D1 queries (auth, then data); placed by
+# the database they are local, and the frontend Worker that calls this one stays at the edge.
+[placement]
+mode = "smart"
