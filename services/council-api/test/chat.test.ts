@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { getOrCreateMainChatThread, postChatMessage, clearChatThread, deleteChatMessage, ChatError, MAIN_CHAT_THREAD_ID, mainChatThreadId } from "../src/chat";
 import type { Env } from "../src/env";
 import { FakeD1 } from "./fake-d1";
+import { CHAT_FALLBACK_MODEL } from "../src/models";
 
 const mockEnv: Env = {} as Env; // no AI binding -> every provider resolves to mock mode
 
@@ -120,7 +121,9 @@ describe("chat — what the models are shown", () => {
     const alpha = { id: "alpha", provider: "workers_ai" as const, model: "@cf/test/alpha" };
     const firstTurn = recordingAi();
     (firstTurn.env.AI as any).run = async (model: string, options: any) => {
-      if (model === "@cf/test/broken") return {}; // no text in either envelope -> ReasonerError
+      // No text in either envelope -> ReasonerError. The chat fallback fails too, so the seat ends
+      // as a failure notice -- which is what this test is about.
+      if (model === "@cf/test/broken" || model === CHAT_FALLBACK_MODEL) return {};
       firstTurn.transcripts.push(options.messages.find((m: any) => m.role === "user").content);
       return { response: "alpha's answer" };
     };
@@ -181,7 +184,7 @@ describe("chat — what the models are shown", () => {
     await getOrCreateMainChatThread(db as unknown as D1Database);
     const env = {
       COUNCIL_MEMBER_TIMEOUT_MS: "25",
-      AI: { run: (model: string) => (model === "@cf/test/slow" ? new Promise(() => {}) : Promise.resolve({ response: "quick" })) },
+      AI: { run: (model: string) => (model === "@cf/test/slow" || model === CHAT_FALLBACK_MODEL ? new Promise(() => {}) : Promise.resolve({ response: "quick" })) },
     } as unknown as Env;
 
     const thread = await postChatMessage(db as unknown as D1Database, MAIN_CHAT_THREAD_ID, {
@@ -197,6 +200,46 @@ describe("chat — what the models are shown", () => {
     expect(thread.messages.find((m) => m.member_id === "slow")!.error).toBe(true);
     // The member that answered is unaffected -- the point of the bound.
     expect(thread.messages.find((m) => m.member_id === "quick")!.content).toBe("quick");
+  });
+});
+
+describe("chat — fallback seat and reasoning controls", () => {
+  it("answers a timed-out member's seat with the fallback model and says so", async () => {
+    const db = new FakeD1();
+    await getOrCreateMainChatThread(db as unknown as D1Database);
+    const env = {
+      COUNCIL_MEMBER_TIMEOUT_MS: "25",
+      AI: { run: (model: string) => (model === "@cf/nvidia/nemotron-3-120b-a12b" ? new Promise(() => {}) : Promise.resolve({ response: `from ${model}` })) },
+    } as unknown as Env;
+    const thread = await postChatMessage(db as unknown as D1Database, MAIN_CHAT_THREAD_ID, {
+      message: "hi",
+      members: [{ id: "member-1", provider: "workers_ai", model: "@cf/nvidia/nemotron-3-120b-a12b" }],
+      env,
+    });
+    const reply = thread.messages.find((m) => m.member_id === "member-1")!;
+    expect(reply.error).toBeUndefined();
+    expect(reply.content).toBe(`from ${CHAT_FALLBACK_MODEL}`);
+    expect(reply.answered_by).toBe(CHAT_FALLBACK_MODEL);
+    expect(reply.fallback_reason).toMatch(/timed out/);
+  });
+
+  it("turns reasoning off for chat on models that support it", async () => {
+    const db = new FakeD1();
+    await getOrCreateMainChatThread(db as unknown as D1Database);
+    const calls: Record<string, any> = {};
+    const env = { AI: { run: async (model: string, options: any) => { calls[model] = options; return { response: "ok" }; } } } as unknown as Env;
+    await postChatMessage(db as unknown as D1Database, MAIN_CHAT_THREAD_ID, {
+      message: "hi",
+      members: [
+        { id: "n", provider: "workers_ai", model: "@cf/nvidia/nemotron-3-120b-a12b" },
+        { id: "d", provider: "workers_ai", model: "@cf/deepseek-ai/deepseek-v4-flash-0731" },
+        { id: "l", provider: "workers_ai", model: "@cf/meta/llama-3.3-70b-instruct-fp8-fast" },
+      ],
+      env,
+    });
+    expect(calls["@cf/nvidia/nemotron-3-120b-a12b"].chat_template_kwargs).toEqual({ enable_thinking: false });
+    expect(calls["@cf/deepseek-ai/deepseek-v4-flash-0731"].reasoning_effort).toBe("none");
+    expect(calls["@cf/meta/llama-3.3-70b-instruct-fp8-fast"].reasoning_effort).toBeUndefined();
   });
 });
 

@@ -15,6 +15,7 @@ import {
   WorkspaceError,
 } from "./workspace";
 import { POLICIES, DEFAULT_MEMBERS, DEFAULT_CHAIRMAN } from "./data";
+import { WORKERS_AI_TEXT_MODELS, CHAT_FALLBACK_MODEL } from "./models";
 import type { Env } from "./env";
 import { authenticate, requireSurfaceAccess, tenantFilter, canAccess, type Action } from "../../shared/auth";
 import type { AuthContext } from "../../shared/auth";
@@ -89,6 +90,16 @@ app.post("/council/deliberate", async (c) => {
     throw error;
   }
 });
+
+/** Every hosted model the council can seat, plus the defaults, so Settings never drifts from what the API accepts. */
+app.get("/council/models", (c) =>
+  c.json({
+    workers_ai: WORKERS_AI_TEXT_MODELS.map(({ id, label, note, paid }) => ({ id, label, note, paid: Boolean(paid) })),
+    default_members: DEFAULT_MEMBERS,
+    default_chairman: DEFAULT_CHAIRMAN,
+    chat_fallback: CHAT_FALLBACK_MODEL,
+  })
+);
 
 app.get("/council/sessions/:id", async (c) => {
   const record = await getSession(c.env.COUNCIL_DB, (c.req.param("id") === "main" ? mainWorkspaceId(c.get("auth").tenant_id) : c.req.param("id")), tenantFilter(c.get("auth")));

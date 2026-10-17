@@ -106,7 +106,11 @@ label.fl{display:block;font-size:11px;font-weight:600;color:var(--muted);text-tr
   .rail-label,.rail-foot{display:none}
   .mode-tab{width:auto;height:44px;padding:0 12px}
   .mode-tab .bxi{display:none}
-  .main{padding:16px 16px 48px;overflow:visible}
+  .main{padding:16px 16px 48px;overflow:visible;min-width:0}
+  /* Nothing on a phone may widen the page: one long unbroken line in a message used to push the
+     header, the Delete all button and every reply card off the right edge. */
+  #app{overflow-x:clip}
+  .pane,.panel{min-width:0;max-width:100%}
   .page-head{flex-wrap:wrap;margin-bottom:16px}
   .page-head h1{font-size:18px}
   .page-actions{margin-left:0;width:100%}
@@ -177,7 +181,7 @@ label.fl{display:block;font-size:11px;font-weight:600;color:var(--muted);text-tr
 
 /* chat */
 .chat-panel{display:flex;flex-direction:column;min-height:min(640px,calc(100vh - 220px))}
-#chat-thread{flex:1;display:flex;flex-direction:column;gap:16px;padding:16px;overflow-y:auto;max-height:calc(100vh - 340px);min-height:240px}
+#chat-thread{min-width:0;flex:1;display:flex;flex-direction:column;gap:16px;padding:16px;overflow-y:auto;max-height:calc(100vh - 340px);min-height:240px}
 .chat-turn-head{display:flex;align-items:flex-start;justify-content:flex-end;gap:8px}
 .chat-reply-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
 .chat-reply-head .chat-reply-id{margin-bottom:0}
@@ -185,12 +189,14 @@ label.fl{display:block;font-size:11px;font-weight:600;color:var(--muted);text-tr
 .msg-del:hover{border-color:#EF444455;color:#FCA5A5;background:#EF444414}
 .msg-del:focus-visible{outline:2px solid var(--cyan);outline-offset:1px}
 .msg-del:disabled{cursor:wait}
-.chat-turn-user{max-width:min(80%,640px);background:var(--surface3);border-radius:8px;padding:8px 12px;font-size:13px;line-height:1.5;white-space:pre-wrap}
+.chat-turn-user{min-width:0;overflow-wrap:anywhere;max-width:min(80%,640px);background:var(--surface3);border-radius:8px;padding:8px 12px;font-size:13px;line-height:1.5;white-space:pre-wrap}
 .chat-replies{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:8px}
 .chat-reply{border:1px solid var(--border);border-radius:8px;padding:12px;background:var(--bg);min-width:0}
 .chat-reply.err{border-color:#EF444455}
 .chat-reply-id{font:600 11px var(--font-mono);color:var(--cyan);margin-bottom:8px}
 .chat-reply.err .chat-reply-id{color:#FCA5A5}
+.chat-reply-model{font-weight:400;color:var(--muted)}
+.chat-reply-note{margin-top:8px;font-size:12px;color:var(--muted);line-height:1.5}
 .chat-reply-text{font-size:13px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere}
 .chat-empty{color:var(--muted);font-size:12px;padding:32px 0;text-align:center}
 .chat-composer{display:flex;gap:8px;align-items:flex-end;padding:12px 16px;border-top:1px solid var(--border)}
@@ -382,12 +388,15 @@ label.fl{display:block;font-size:11px;font-weight:600;color:var(--muted);text-tr
  * inference time. These are the fallbacks used until the settings load, and if none is configured.
  */
 const DEFAULT_MEMBERS = [
-  { id: "member-1", provider: "workers_ai", model: "@cf/nvidia/nemotron-3-120b-a12b" },
-  { id: "member-2", provider: "workers_ai", model: "@cf/google/gemma-4-26b-a4b-it" },
-  { id: "member-3", provider: "workers_ai", model: "@cf/meta/llama-3.3-70b-instruct-fp8-fast" },
+  { id: "member-1", provider: "workers_ai", model: "@cf/deepseek-ai/deepseek-v4-flash-0731" },
+  { id: "member-2", provider: "workers_ai", model: "@cf/openai/gpt-oss-120b" },
+  { id: "member-3", provider: "workers_ai", model: "@cf/moonshotai/kimi-k2.6" },
+  { id: "member-4", provider: "workers_ai", model: "@cf/qwen/qwen3.8-27b" },
+  { id: "member-5", provider: "workers_ai", model: "@cf/nvidia/nemotron-3-120b-a12b" },
 ];
+const DEFAULT_CHAIRMAN_MODEL = "@cf/deepseek-ai/deepseek-v4-pro-0813";
 let members = DEFAULT_MEMBERS.slice();
-let chairman = { id: "chairman", provider: "workers_ai", model: DEFAULT_MEMBERS[0].model };
+let chairman = { id: "chairman", provider: "workers_ai", model: DEFAULT_CHAIRMAN_MODEL };
 
 /** Pulls the configured council from Profile Settings. Failure is not fatal -- the defaults above
  * still make a valid council, and the panel says which is in use. */
@@ -613,6 +622,12 @@ function renderMembers() {
 
 /** "@cf/nvidia/nemotron-3-120b-a12b" reads better as "nemotron-3-120b-a12b" in a narrow column;
  * the full id is kept in the title attribute rather than dropped. */
+/** The model a member id is seated with in the current council, for labelling chat replies. */
+function memberModel(id) {
+  const m = members.find((x) => x.id === id);
+  return m ? m.model : "";
+}
+
 function shortModelName(model) {
   const parts = String(model || "").split("/");
   return parts[parts.length - 1] || String(model || "");
@@ -821,9 +836,13 @@ function renderChatThread(thread) {
                 // r.error is authoritative for anything written since the flag existed; the prefix
                 // check still catches replies stored before it.
                 '<div class="chat-reply' + (r.error || r.content.startsWith("⚠") ? " err" : "") + '">' +
-                  '<div class="chat-reply-head"><span class="chat-reply-id">' + escapeHtml(r.member_id) + "</span>" +
+                  '<div class="chat-reply-head"><span class="chat-reply-id">' + escapeHtml(r.member_id) +
+                    (memberModel(r.member_id) ? ' <span class="chat-reply-model">' + escapeHtml(shortModelName(memberModel(r.member_id))) + "</span>" : "") + "</span>" +
                     '<button type="button" class="msg-del bxi-plain" data-delete="' + escapeAttr(r.id) + '" data-kind="reply" title="Delete this reply" aria-label="Delete this reply from ' + escapeAttr(r.member_id) + '"><i class="bxi bxi-delete"></i></button></div>' +
                   '<div class="chat-reply-text">' + escapeHtml(r.content) + "</div>" +
+                  (r.answered_by
+                    ? '<div class="chat-reply-note">Answered by ' + escapeHtml(shortModelName(r.answered_by)) + ' because ' + escapeHtml(shortModelName(memberModel(r.member_id) || "its model")) + ' did not answer.</div>'
+                    : "") +
                 "</div>"
             )
             .join("") +

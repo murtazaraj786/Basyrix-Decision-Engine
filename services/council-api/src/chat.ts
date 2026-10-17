@@ -1,5 +1,6 @@
 import type { Env } from "./env";
 import { resolveMode, callLive, type CouncilMember } from "./reasoners";
+import { CHAT_FALLBACK_MODEL } from "./models";
 
 /**
  * A shared, persistent group chat: multiple models (and one or more humans) in the same thread.
@@ -25,6 +26,12 @@ export interface ChatMessage {
    * transcript the models are given. See isSpoken().
    */
   error?: boolean;
+  /**
+   * Set when the member's own model failed and CHAT_FALLBACK_MODEL answered in its seat, so the UI
+   * can say so. Holds the model that actually spoke; `fallback_reason` holds why the first failed.
+   */
+  answered_by?: string;
+  fallback_reason?: string;
 }
 
 export interface ChatThread {
@@ -84,7 +91,39 @@ function mockReply(member: CouncilMember, latestUserMessage: string): string {
 
 async function getMemberReply(env: Env, member: CouncilMember, transcript: string, latestUserMessage: string): Promise<string> {
   const mode = resolveMode(env, member.provider);
-  return mode === "mock" ? mockReply(member, latestUserMessage) : callLive(env, member, CHAT_SYSTEM_PROMPT, transcript);
+  return mode === "mock" ? mockReply(member, latestUserMessage) : callLive(env, member, CHAT_SYSTEM_PROMPT, transcript, "chat");
+}
+
+interface MemberReply {
+  member_id: string;
+  content: string;
+  error?: string;
+  answered_by?: string;
+  fallback_reason?: string;
+}
+
+/**
+ * One member's reply, with a second chance: a seat whose model times out or errors is answered by
+ * CHAT_FALLBACK_MODEL instead of leaving a red failure card in the thread. Only when the fallback
+ * fails too does the human see an error. Deliberation does not do this -- swapping a member's
+ * model there would quietly change who is on the council.
+ */
+async function replyWithFallback(env: Env, member: CouncilMember, transcript: string, latestUserMessage: string): Promise<MemberReply> {
+  try {
+    return { member_id: member.id, content: await getMemberReply(env, member, transcript, latestUserMessage) };
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    if (member.provider !== "workers_ai" || member.model === CHAT_FALLBACK_MODEL) {
+      return { member_id: member.id, content: "", error: reason };
+    }
+    try {
+      const content = await getMemberReply(env, { ...member, model: CHAT_FALLBACK_MODEL }, transcript, latestUserMessage);
+      return { member_id: member.id, content, answered_by: CHAT_FALLBACK_MODEL, fallback_reason: reason };
+    } catch (fallbackError) {
+      const second = fallbackError instanceof Error ? fallbackError.message : String(fallbackError);
+      return { member_id: member.id, content: "", error: `${reason}; fallback ${CHAT_FALLBACK_MODEL} also failed: ${second}` };
+    }
+  }
 }
 
 const SCHEMA = `CREATE TABLE IF NOT EXISTS chat_threads (
@@ -172,14 +211,7 @@ export async function postChatMessage(
   // said before it) -- independent, parallel calls, since there's no ranking/ordering dependency
   // the way there is between runCouncil()'s respond/rank/synthesize/verify stages.
   const replies = await Promise.all(
-    input.members.map(async (member) => {
-      try {
-        const content = await getMemberReply(input.env, member, transcript, input.message);
-        return { member_id: member.id, content };
-      } catch (error) {
-        return { member_id: member.id, content: "", error: error instanceof Error ? error.message : String(error) };
-      }
-    })
+    input.members.map((member) => replyWithFallback(input.env, member, transcript, input.message))
   );
   for (const reply of replies) {
     thread.messages.push({
@@ -189,6 +221,7 @@ export async function postChatMessage(
       content: reply.error ? `${LEGACY_ERROR_PREFIX}${reply.error}` : reply.content,
       created_at: new Date().toISOString(),
       ...(reply.error ? { error: true } : {}),
+      ...(reply.answered_by ? { answered_by: reply.answered_by, fallback_reason: reply.fallback_reason } : {}),
     });
   }
 

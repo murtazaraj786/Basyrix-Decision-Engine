@@ -1,4 +1,5 @@
 import type { Env } from "./env";
+import { reasoningParams, WORKERS_AI_MAX_TOKENS, type CallPurpose } from "./models";
 
 export type Provider = "workers_ai" | "self_hosted" | "azure_foundry" | "openrouter" | "anthropic" | "openai";
 
@@ -131,15 +132,27 @@ async function withTimeout<T>(operation: Promise<T>, ms: number, label: string):
 }
 
 /** Calls a council member's live provider and returns its raw text response — parsing/validating the response shape (answer, ranking, synthesis) is the caller's job, since it differs per deliberation stage. */
-export async function callLive(env: Env, member: CouncilMember, systemPrompt: string, userPrompt: string): Promise<string> {
+export async function callLive(
+  env: Env,
+  member: CouncilMember,
+  systemPrompt: string,
+  userPrompt: string,
+  purpose: CallPurpose = "deliberate"
+): Promise<string> {
   return withTimeout(
-    callProvider(env, member, systemPrompt, userPrompt),
+    callProvider(env, member, systemPrompt, userPrompt, purpose),
     memberTimeoutMs(env),
     `${member.provider} call to ${member.model}`
   );
 }
 
-async function callProvider(env: Env, member: CouncilMember, systemPrompt: string, userPrompt: string): Promise<string> {
+async function callProvider(
+  env: Env,
+  member: CouncilMember,
+  systemPrompt: string,
+  userPrompt: string,
+  purpose: CallPurpose
+): Promise<string> {
   const messages = [
     { role: "system", content: systemPrompt },
     { role: "user", content: userPrompt },
@@ -149,7 +162,9 @@ async function callProvider(env: Env, member: CouncilMember, systemPrompt: strin
     if (!env.AI) throw new ReasonerError("workers_ai provider needs the AI binding");
     let result: unknown;
     try {
-      result = await env.AI.run(member.model as any, { messages, max_tokens: 2048, temperature: 0 } as any);
+      // Reasoning knobs come from models.ts: chat turns thinking down or off, deliberation keeps it low.
+      const body = { messages, max_tokens: WORKERS_AI_MAX_TOKENS, temperature: 0, ...reasoningParams(member.model, purpose) };
+      result = await env.AI.run(member.model as any, body as any);
     } catch (error) {
       throw new ReasonerError(`workers_ai call to ${member.model} failed: ${error}`);
     }

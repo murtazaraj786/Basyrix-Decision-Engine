@@ -224,6 +224,17 @@ describe("GET/POST /council/chat", () => {
   });
 });
 
+describe("GET /council/models", () => {
+  it("lists the hosted catalogue and the defaults for any council reader", async () => {
+    const res = await app.request("/council/models", { headers: READER_AUTH }, await TEST_ENV(new FakeD1()));
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.workers_ai.length).toBeGreaterThan(15);
+    expect(body.default_members.length).toBe(5);
+    expect(body.chat_fallback).toBe("@cf/zai-org/glm-4.7-flash");
+  });
+});
+
 describe("DELETE /council/chat/messages/:id", () => {
   it("deletes a turn for a writer and 404s an unknown id", async () => {
     const db = new FakeD1();

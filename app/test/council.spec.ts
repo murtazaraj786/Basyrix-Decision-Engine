@@ -32,7 +32,7 @@ test.describe("council.html — Basyrix Council designer", () => {
   test("shows the council read-only, with the chairman, and no inline model editor", async ({ page }) => {
     await page.goto("/council.html");
     const rows = page.locator("#member-list .member-row-static");
-    await expect(rows).toHaveCount(4); // 3 members + the chairman row
+    await expect(rows).toHaveCount(6); // 5 default members + the chairman row
     await expect(rows.last()).toContainText("chairman");
 
     // The old editing affordances must be gone, not merely hidden.
@@ -229,5 +229,23 @@ test.describe("council.html — Basyrix Council designer", () => {
     await expect(ctx).not.toContainText("drop this note");
     await expect(ctx).toContainText("keep this note");
     expect(calls).toEqual(["tasks:t2", "tasks:*", "context:c2"]);
+  });
+
+  test("chat on a phone: long lines wrap, replies name their model, a fallback answer says so", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const t = "2026-01-01T00:00:00Z";
+    await page.route("**/council/chat", (route) => route.fulfill({ json: { thread_id: "m", created_at: t, updated_at: t, messages: [
+      { id: "q", role: "user", content: "https://example.com/" + "a".repeat(200), created_at: t },
+      { id: "r1", role: "member", member_id: "member-1", content: "Here is my take.", answered_by: "@cf/zai-org/glm-4.7-flash", fallback_reason: "timed out", created_at: t },
+      { id: "r2", role: "member", member_id: "member-2", content: "x".repeat(300), created_at: t },
+    ] } }));
+    await page.goto("/council.html");
+    await page.locator("#mode-chat-btn").click();
+    const chat = page.locator("#chat-thread");
+    await expect(chat).toContainText("Answered by glm-4.7-flash because deepseek-v4-flash-0731 did not answer.");
+    await expect(chat).toContainText("gpt-oss-120b");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+    const bubble = await page.locator(".chat-turn-user").boundingBox();
+    expect(bubble!.x + bubble!.width).toBeLessThanOrEqual(390);
   });
 });
