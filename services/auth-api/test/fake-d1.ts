@@ -105,6 +105,8 @@ export interface InboundEmailRow {
   id: string;
   message_id: string | null;
   from_address: string;
+  header_from_address?: string | null;
+  header_from_name?: string | null;
   to_address: string;
   subject: string | null;
   raw_size: number;
@@ -503,10 +505,12 @@ class FakeStatement {
     }
 
     if (/^INSERT INTO inbound_email/i.test(sql)) {
-      const [id, message_id, from_address, to_address, subject, raw_size, received_at, body_text, body_html] = this.binds as [
+      const [id, message_id, from_address, header_from_address, header_from_name, to_address, subject, raw_size, received_at, body_text, body_html] = this.binds as [
         string,
         string | null,
         string,
+        string | null,
+        string | null,
         string,
         string | null,
         number,
@@ -514,7 +518,7 @@ class FakeStatement {
         string | null,
         string | null,
       ];
-      this.db.inboundEmail.push({ id, message_id, from_address, to_address, subject, raw_size, received_at, body_text, body_html, forwarded_at: null });
+      this.db.inboundEmail.push({ id, message_id, from_address, header_from_address, header_from_name, to_address, subject, raw_size, received_at, body_text, body_html, forwarded_at: null });
       return { success: true };
     }
 
@@ -700,16 +704,18 @@ class FakeStatement {
         .sort((a, b) => b.created_at.localeCompare(a.created_at));
       return { results: results as unknown as T[] };
     }
-    if (/^SELECT id, message_id, from_address, to_address, subject, raw_size, received_at, forwarded_at FROM inbound_email ORDER BY rowid DESC LIMIT \?/i.test(sql)) {
+    if (/^SELECT id, message_id, from_address, header_from_address, header_from_name, to_address, subject, raw_size, received_at, forwarded_at FROM inbound_email ORDER BY rowid DESC LIMIT \?/i.test(sql)) {
       // Array push order already matches SQLite rowid insertion order -- just reverse it.
       const limit = this.binds[0] as number;
       const results = [...this.db.inboundEmail]
         .reverse()
         .slice(0, limit)
-        .map(({ id, message_id, from_address, to_address, subject, raw_size, received_at, forwarded_at }) => ({
+        .map(({ id, message_id, from_address, header_from_address, header_from_name, to_address, subject, raw_size, received_at, forwarded_at }) => ({
           id,
           message_id,
           from_address,
+          header_from_address,
+          header_from_name,
           to_address,
           subject,
           raw_size,

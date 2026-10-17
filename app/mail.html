@@ -769,6 +769,9 @@ function renderDetail(detail, loadRemote) {
   var head = el("div", "detail-head");
   head.appendChild(el("div", "subject", detail.subject || "(no subject)"));
   [["From", detail.from_name ? detail.from_name + " <" + detail.from_address + ">" : detail.from_address],
+   // The domain that actually delivered the message, when it differs from the From domain: the
+   // same "via" hint Gmail shows, and the first thing to check on a spoofed sender.
+   ["Via", detail.via_domain || ""],
    ["To", (detail.to_addresses || detail.to || []).join(", ")],
    ["Cc", (detail.cc_addresses || []).join(", ")],
    ["Date", new Date(detail.received_at || detail.sent_at || Date.now()).toLocaleString()]

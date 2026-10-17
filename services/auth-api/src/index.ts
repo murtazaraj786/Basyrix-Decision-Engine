@@ -1,5 +1,6 @@
 import { Hono, type Context } from "hono";
 import PostalMime from "postal-mime";
+import { addressOf, decodeMimeWords, parseFromHeader } from "../../shared/mail-headers";
 import {
   hashPassword,
   verifyPassword,
@@ -1492,20 +1493,25 @@ function attachmentBytes(content: ArrayBuffer | Uint8Array | string): Uint8Array
  * insert always happens even if MIME parsing, attachment storage, or forwarding all fail.
  */
 async function handleInboundEmail(message: ForwardableEmailMessage, env: Env): Promise<void> {
-  const meta = {
-    message_id: message.headers.get("message-id"),
-    from_address: message.from,
-    to_address: message.to,
-    subject: message.headers.get("subject"),
-    raw_size: message.rawSize,
-  };
-
   let parsed: Awaited<ReturnType<typeof PostalMime.parse>> | null = null;
   try {
     parsed = await PostalMime.parse(message.raw);
   } catch (error) {
     console.error("failed to parse inbound email MIME, falling back to metadata-only:", error instanceof Error ? error.message : error);
   }
+
+  // `message.from` is the envelope sender (often a bounce address); the header From is what the
+  // portal shows. postal-mime gives it already decoded; the raw header is the fallback.
+  const headerFrom = parseFromHeader(message.headers.get("from"));
+  const meta = {
+    message_id: message.headers.get("message-id"),
+    from_address: message.from,
+    header_from_address: addressOf(parsed?.from?.address ?? null) ?? headerFrom.address,
+    header_from_name: parsed?.from?.name?.trim() || headerFrom.name,
+    to_address: message.to,
+    subject: parsed?.subject ?? decodeMimeWords(message.headers.get("subject")),
+    raw_size: message.rawSize,
+  };
 
   let record;
   try {

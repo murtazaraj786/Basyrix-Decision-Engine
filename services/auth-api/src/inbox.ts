@@ -22,7 +22,11 @@ function truncateBody(value: string | null | undefined): string | null {
 export interface InboundEmailSummary {
   id: string;
   message_id: string | null;
+  /** SMTP envelope sender (Return-Path), often a bounce address. */
   from_address: string;
+  /** Header From, null on rows recorded before it was kept. */
+  header_from_address?: string | null;
+  header_from_name?: string | null;
   to_address: string;
   subject: string | null;
   raw_size: number;
@@ -74,6 +78,10 @@ const BODY_COLUMNS: Array<[string, string]> = [
   ["body_text", "TEXT"],
   ["body_html", "TEXT"],
   ["forwarded_at", "TEXT"],
+  // The header From (address and display name). `from_address` is the SMTP envelope sender,
+  // which bulk senders set to a bounce address; see services/shared/mail-headers.ts.
+  ["header_from_address", "TEXT"],
+  ["header_from_name", "TEXT"],
 ];
 
 let schemaReady = false;
@@ -105,6 +113,8 @@ export async function recordInboundEmail(
   input: {
     message_id: string | null;
     from_address: string;
+    header_from_address?: string | null;
+    header_from_name?: string | null;
     to_address: string;
     subject: string | null;
     raw_size: number;
@@ -119,14 +129,28 @@ export async function recordInboundEmail(
   const body_html = truncateBody(input.body_html);
   await db
     .prepare(
-      "INSERT INTO inbound_email (id, message_id, from_address, to_address, subject, raw_size, received_at, body_text, body_html, forwarded_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)"
+      "INSERT INTO inbound_email (id, message_id, from_address, header_from_address, header_from_name, to_address, subject, raw_size, received_at, body_text, body_html, forwarded_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)"
     )
-    .bind(id, input.message_id, input.from_address, input.to_address, input.subject, input.raw_size, received_at, body_text, body_html)
+    .bind(
+      id,
+      input.message_id,
+      input.from_address,
+      input.header_from_address ?? null,
+      input.header_from_name ?? null,
+      input.to_address,
+      input.subject,
+      input.raw_size,
+      received_at,
+      body_text,
+      body_html
+    )
     .run();
   return {
     id,
     message_id: input.message_id,
     from_address: input.from_address,
+    header_from_address: input.header_from_address ?? null,
+    header_from_name: input.header_from_name ?? null,
     to_address: input.to_address,
     subject: input.subject,
     raw_size: input.raw_size,
@@ -169,7 +193,7 @@ export async function listInboundEmail(db: D1Database, limit = 100): Promise<Inb
   await ensureSchema(db);
   const { results } = await db
     .prepare(
-      "SELECT id, message_id, from_address, to_address, subject, raw_size, received_at, forwarded_at FROM inbound_email ORDER BY rowid DESC LIMIT ?"
+      "SELECT id, message_id, from_address, header_from_address, header_from_name, to_address, subject, raw_size, received_at, forwarded_at FROM inbound_email ORDER BY rowid DESC LIMIT ?"
     )
     .bind(limit)
     .all<Omit<InboundEmailSummary, "has_attachments">>();
