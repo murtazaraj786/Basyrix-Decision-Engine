@@ -4,12 +4,12 @@ plugins {
 
 android {
     namespace = "com.basyrix.spyshield"
-    compileSdk = 35
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "com.basyrix.spyshield"
         minSdk = 26
-        targetSdk = 35
+        targetSdk = 37
         // CI passes the run number so every release installs over the previous one.
         versionCode = (project.findProperty("spyshieldVersionCode") as String?)?.toInt() ?: 1
         versionName = (project.findProperty("spyshieldVersionName") as String?) ?: "1.0.0"

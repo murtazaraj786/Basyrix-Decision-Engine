@@ -12,6 +12,8 @@
     <color name="red">#EF4444</color>
     <style name="SpyShield" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/bg</item>
+        <!-- Only used below API 30. From 30 the app draws edge-to-edge over windowBackground, and
+             from API 35 the system ignores these colours anyway. -->
         <item name="android:statusBarColor">@color/bg</item>
         <item name="android:navigationBarColor">@color/bg</item>
         <item name="android:colorAccent">@color/cyan</item>
