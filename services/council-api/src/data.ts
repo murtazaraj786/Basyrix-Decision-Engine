@@ -17,7 +17,6 @@ export const POLICIES: Record<string, Policy> = {
   },
 };
 
-/** A reasonable default council when the caller doesn't specify one — same model repeated is a stand-in until real multi-vendor credentials (e.g. OPENROUTER_API_KEY) are configured; the deliberation shape doesn't change either way. */
 /**
  * The council used when a caller sends no `members` of its own.
  *
@@ -39,15 +38,23 @@ export const POLICIES: Record<string, Policy> = {
  * Anything added here should be checked against `extractWorkersAiText`'s envelope handling, not
  * just against the model id being real: every id in the Settings catalogue resolves, and that was
  * never what was broken.
+ *
+ * 2026-10-17: moved to five current models from five different labs (DeepSeek, OpenAI, Moonshot,
+ * Qwen, NVIDIA) after the catalogue refresh, with DeepSeek V4 Pro as chairman. Gemma 4 and Llama
+ * 3.3 left the default panel: Gemma 4 hangs intermittently and Llama 3.3 is a generation behind.
+ * Both stay selectable in Settings with every other hosted model (models.ts). The account is on
+ * Workers Paid, which DeepSeek V4 and Kimi K2.6 require.
  */
 export const DEFAULT_MEMBERS: CouncilMember[] = [
-  { id: "council-member-1", provider: "workers_ai", model: "@cf/nvidia/nemotron-3-120b-a12b" },
-  { id: "council-member-2", provider: "workers_ai", model: "@cf/google/gemma-4-26b-a4b-it" },
-  { id: "council-member-3", provider: "workers_ai", model: "@cf/meta/llama-3.3-70b-instruct-fp8-fast" },
+  { id: "council-member-1", provider: "workers_ai", model: "@cf/deepseek-ai/deepseek-v4-flash-0731" },
+  { id: "council-member-2", provider: "workers_ai", model: "@cf/openai/gpt-oss-120b" },
+  { id: "council-member-3", provider: "workers_ai", model: "@cf/moonshotai/kimi-k2.6" },
+  { id: "council-member-4", provider: "workers_ai", model: "@cf/qwen/qwen3.8-27b" },
+  { id: "council-member-5", provider: "workers_ai", model: "@cf/nvidia/nemotron-3-120b-a12b" },
 ];
 
 export const DEFAULT_CHAIRMAN: CouncilMember = {
   id: "chairman",
   provider: "workers_ai",
-  model: "@cf/nvidia/nemotron-3-120b-a12b",
+  model: "@cf/deepseek-ai/deepseek-v4-pro-0813",
 };
