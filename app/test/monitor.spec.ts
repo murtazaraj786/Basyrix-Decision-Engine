@@ -608,7 +608,13 @@ test.describe("monitor.html — SecOps Monitor dashboard", () => {
 });
 
 test("feed budget pauses are distinct from upstream errors", async ({ page }) => {
+  // The page fetches feed status itself on load. With no backend that request fails and writes
+  // "Feed status unavailable." into #feed-status; if it lands after the render below, it wipes it
+  // out (about 1 run in 5). Wait for the page's own attempt to finish before rendering.
+  const ownFeedLoad = page.waitForResponse((res) => res.url().includes("/integrations/feeds/status"));
   await page.goto("/monitor.html");
+  await ownFeedLoad;
+  await expect(page.locator("#feed-status")).toContainText("Feed status unavailable.");
   await page.evaluate(() => {
     (window as any).renderFeedStatus({ scheduler_enabled: true, interval_seconds: 21600, last_sync_completed_at: new Date().toISOString(), last_sync_upserts: 100, last_error: null, sync_note: "Daily sync budget reached. Remaining indicators resume after midnight UTC." });
   });
