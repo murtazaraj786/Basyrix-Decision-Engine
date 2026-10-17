@@ -72,6 +72,8 @@ input,textarea,select{font:inherit;color:inherit}
 
 /* ── reading pane ──────────────────────────────────────────────────────────── */
 .detail-pane{flex:1;display:flex;flex-direction:column;min-width:0;background:var(--bg)}
+.detail-body{flex:1;display:flex;flex-direction:column;min-height:0;min-width:0}
+.back-list{display:none}
 .detail-empty{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;color:var(--muted);font-size:12.5px;padding:30px;text-align:center}
 .detail-empty .big{font-size:34px;opacity:.35}
 .detail-head{padding:16px 22px;border-bottom:1px solid var(--border);flex-shrink:0}
@@ -191,19 +193,43 @@ input,textarea,select{font:inherit;color:inherit}
 
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 @media(max-width:1000px){.mbx{font-size:0;padding:7px 2px}.rail{width:56px;padding:12px 6px}.rail .grouphdr,.folder span.nm,.folder .n,.rail .compose span{display:none}.rail .compose{padding:9px 0}.folder{justify-content:center}}
-@media(max-width:760px){.shell{flex-direction:column}.list-pane{width:100%;max-height:38vh;border-right:0;border-bottom:1px solid var(--border)}.composer{width:100vw}}
+/* Phone: one column at a time, the way phone mail apps work. Folders are a swipeable row above
+   the list; opening a message replaces the list with the reader and a Back button returns. */
+@media(max-width:760px){
+  body{overflow:auto;height:auto;min-height:100%}
+  .hdr{padding:8px 16px;gap:8px;min-height:56px}
+  .hdr h1{font-size:14px}
+  .logo-word,.lbl,.back-app,#provName{display:none}
+  .prov{padding:0;width:44px;height:44px;justify-content:center}
+  .hdr .pill{min-width:44px;min-height:44px;justify-content:center}
+  .shell{flex-direction:column;min-height:calc(100vh - 57px)}
+  .rail{width:auto;flex-direction:row;align-items:center;gap:8px;padding:8px 16px;border-right:0;border-bottom:1px solid var(--border);overflow-x:auto;position:sticky;top:0;z-index:5;scrollbar-width:none}
+  .rail .mbx{font-size:13px;padding:0 8px;min-height:44px;max-width:160px;flex-shrink:0}
+  .rail .compose{width:auto;min-height:44px;padding:0 16px;flex-shrink:0}
+  .rail .compose span{display:inline}
+  #folders{display:flex;gap:4px;flex-shrink:0}
+  .rail .grouphdr{display:none}
+  .folder{width:auto;min-height:44px;padding:0 12px;white-space:nowrap;justify-content:flex-start}
+  .folder span.nm,.folder .n{display:inline}
+  .list-pane{width:100%;min-width:0;max-height:none;border-right:0;flex:1}
+  .detail-pane{display:none}
+  body.reading .rail,body.reading .list-pane{display:none}
+  body.reading .detail-pane{display:flex}
+  .back-list{display:inline-flex;align-self:flex-start;margin:12px 16px 0;min-height:44px}
+  .composer{width:100vw}
+}
 </style>
 </head>
 <body>
 
 <div class="hdr">
-  <div class="logo"><img src="basyrix-logo.png" alt=""> BASYRIX</div>
+  <div class="logo"><img src="basyrix-logo.png" alt=""> <span class="logo-word">BASYRIX</span></div>
   <h1>Mail</h1>
   <div class="spacer"></div>
   <div class="prov" id="prov" title=""><span class="dot"></span><span id="provName">connecting…</span></div>
-  <button class="pill" id="btnKeys"><i class="bxi bxi-key"></i> Key ring</button>
-  <button class="pill" id="btnRefresh"><i class="bxi bxi-refresh"></i> Refresh</button>
-  <a class="pill" href="https://secops.basyrix.com/">Back to app</a>
+  <button class="pill" id="btnKeys" aria-label="Key ring"><i class="bxi bxi-key"></i> <span class="lbl">Key ring</span></button>
+  <button class="pill" id="btnRefresh" aria-label="Refresh"><i class="bxi bxi-refresh"></i> <span class="lbl">Refresh</span></button>
+  <a class="pill back-app" href="https://secops.basyrix.com/">Back to app</a>
 </div>
 
 <div class="shell">
@@ -219,8 +245,11 @@ input,textarea,select{font:inherit;color:inherit}
     <div class="list" id="list"></div>
   </div>
 
-  <div class="detail-pane" id="detail">
+  <div class="detail-pane" id="detailPane">
+    <button class="pill back-list" id="btnBackToList" type="button"><i class="bxi bxi-arrow-left"></i> <span id="backLabel">Inbox</span></button>
+    <div class="detail-body" id="detail">
     <div class="detail-empty"><div class="big"><i class="bxi bxi-mail"></i></div><div>Select a message to read it.</div></div>
+    </div>
   </div>
 </div>
 
@@ -674,6 +703,7 @@ function renderFolders() {
 async function selectFolder(id, display) {
   state.folder = id;
   state.selected = null;
+  setReading(false);
   $("folderName").textContent = display || id;
   renderFolders();
   $("detail").innerHTML = '<div class="detail-empty"><div class="big"><i class="bxi bxi-mail"></i></div><div>Select a message to read it.</div></div>';
@@ -741,8 +771,14 @@ function renderList() {
 }
 
 /* ── reading pane ───────────────────────────────────────────────────────────── */
+function setReading(on) {
+  document.body.classList.toggle("reading", !!on);
+  if (on) { $("backLabel").textContent = $("folderName").textContent || "Inbox"; window.scrollTo(0, 0); }
+}
+
 async function openMessage(id, loadRemote) {
   state.selected = id;
+  setReading(true);
   // Move the highlight rather than redrawing a 100-row list on every click.
   $("list").querySelectorAll(".row").forEach(function (row) { row.classList.toggle("active", row.dataset.id === id); });
   var pane = $("detail");
@@ -1563,6 +1599,12 @@ async function loadFolders() {
 })();
 
 })();
+
+$("btnBackToList").addEventListener("click", function () {
+  setReading(false);
+  var active = $("list").querySelector(".row.active");
+  if (active) active.scrollIntoView({ block: "center" });
+});
 </script>
 </body>
 </html>
