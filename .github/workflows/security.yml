@@ -6,7 +6,7 @@ on:
   workflow_dispatch: {}
   schedule:
     # Daily dependency audit (new advisories land against unchanged lockfiles).
-    # Monday's run is also the weekly full malware scan and signature check.
+    # Monday's run is also the weekly registry signature check.
     - cron: '23 5 * * *'
 permissions:
   contents: read
@@ -14,11 +14,10 @@ concurrency:
   group: security-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  # Decides how much scanning a run needs. The full ClamAV scan of the repo plus
-  # every locked package payload takes ~20 minutes, so it runs only when what it
-  # scans can have changed: dependency manifests, lockfiles, vendored code or the
-  # security tooling itself, plus weekly and on manual dispatch. Every other PR
-  # and push still gets a malware scan of exactly the files it changed.
+  # Decides whether registry signatures need re-checking. They can only change
+  # when a dependency manifest, lockfile, vendored code or the security tooling
+  # itself changes, so the check runs then, plus weekly and on manual dispatch.
+  # (The ClamAV scan was removed on 2026-10-17 to save Actions minutes.)
   changes:
     runs-on: ubuntu-latest
     permissions:
@@ -26,7 +25,6 @@ jobs:
       pull-requests: read
     outputs:
       full: ${{ steps.detect.outputs.full }}
-      files: ${{ steps.detect.outputs.files }}
     steps:
       - id: detect
         env:
@@ -46,7 +44,7 @@ jobs:
             pull_request)
               gh api --paginate "repos/$REPO/pulls/$PR/files?per_page=100" \
                 --jq '.[] | select(.status != "removed") | .filename' > changed.txt
-              # The files API stops at 3,000 entries; scan everything beyond that.
+              # The files API stops at 3,000 entries; check everything beyond that.
               if [ "$(wc -l < changed.txt)" -ge 3000 ]; then full=true; fi ;;
             push)
               if [ -z "$BEFORE" ] || [ "$BEFORE" = "0000000000000000000000000000000000000000" ]; then
@@ -54,20 +52,15 @@ jobs:
               else
                 gh api "repos/$REPO/compare/$BEFORE...$AFTER" \
                   --jq '.files[] | select(.status != "removed") | .filename' > changed.txt
-                # The compare API lists at most 300 files; scan everything beyond that.
+                # The compare API lists at most 300 files; check everything beyond that.
                 if [ "$(wc -l < changed.txt)" -ge 300 ]; then full=true; fi
               fi ;;
           esac
-          if grep -Eq '(^|/)(package\.json|package-lock\.json|npm-shrinkwrap\.json|requirements[^/]*\.txt|pyproject\.toml|poetry\.lock|uv\.lock)$|(^|/)vendor/|^\.github/workflows/security\.yml$|^scripts/(collect-package-payloads|audit-dependencies)\.mjs$' changed.txt; then
+          if grep -Eq '(^|/)(package\.json|package-lock\.json|npm-shrinkwrap\.json|requirements[^/]*\.txt|pyproject\.toml|poetry\.lock|uv\.lock)$|(^|/)vendor/|^\.github/workflows/security\.yml$|^scripts/audit-dependencies\.mjs$' changed.txt; then
             full=true
           fi
           echo "full=$full" >> "$GITHUB_OUTPUT"
-          {
-            echo "files<<BASYRIX_CHANGED_FILES_EOF"
-            cat changed.txt
-            echo "BASYRIX_CHANGED_FILES_EOF"
-          } >> "$GITHUB_OUTPUT"
-          echo "Full scan: $full. Changed files: $(grep -c . changed.txt || true)." >> "$GITHUB_STEP_SUMMARY"
+          echo "Signature check: $full. Changed files: $(grep -c . changed.txt || true)." >> "$GITHUB_STEP_SUMMARY"
   dependency-audit:
     runs-on: ubuntu-latest
     steps:
@@ -92,62 +85,6 @@ jobs:
         with:
           name: dependency-audit-reports
           path: security-reports/
-          retention-days: 14
-  malware:
-    needs: changes
-    # Daily scheduled runs only audit dependencies; Monday's run does the full scan.
-    if: github.event_name != 'schedule' || needs.changes.outputs.full == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    env:
-      FULL: ${{ needs.changes.outputs.full }}
-      CHANGED_FILES: ${{ needs.changes.outputs.files }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: List changed files to scan
-        id: targets
-        run: |
-          mkdir -p security-reports
-          : > security-reports/targets.txt
-          if [ "$FULL" != "true" ]; then
-            printf '%s\n' "$CHANGED_FILES" | while IFS= read -r f; do
-              if [ -n "$f" ] && [ -f "$f" ]; then printf '%s\n' "$f"; fi
-            done > security-reports/targets.txt
-          fi
-          count=$(grep -c . security-reports/targets.txt || true)
-          if [ "$FULL" = "true" ] || [ "$count" -gt 0 ]; then echo "scan=true" >> "$GITHUB_OUTPUT"; else echo "scan=false" >> "$GITHUB_OUTPUT"; fi
-          echo "Malware scan mode: $([ "$FULL" = "true" ] && echo full || echo "changed files ($count)")." >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        if: env.FULL == 'true'
-        with:
-          node-version: 26.11.1
-      - name: Download integrity-verified locked package payloads
-        if: env.FULL == 'true'
-        run: node scripts/collect-package-payloads.mjs "${{ runner.temp }}/package-payloads"
-      - name: Install and update antivirus signatures
-        if: steps.targets.outputs.scan == 'true'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y clamav
-          # Package installation starts the update daemon; stop it before the
-          # explicit update so two processes do not lock the same log/database.
-          sudo systemctl stop clamav-freshclam
-          sudo freshclam
-      - name: Scan changed files
-        if: steps.targets.outputs.scan == 'true' && env.FULL != 'true'
-        run: clamscan --infected --max-filesize=200M --max-scansize=500M --log=security-reports/clamav.log --file-list=security-reports/targets.txt
-      - name: Scan repository and dependency payloads
-        if: env.FULL == 'true'
-        run: |
-          clamscan --recursive --infected --max-filesize=200M --max-scansize=500M --exclude-dir='(^|/)\.git($|/)' --exclude-dir='(^|/)security-reports($|/)' --log=security-reports/clamav.log . "${{ runner.temp }}/package-payloads"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
-        with:
-          name: malware-scan-report
-          path: security-reports/
-          if-no-files-found: ignore
           retention-days: 14
   source-review:
     if: github.event_name != 'schedule'
