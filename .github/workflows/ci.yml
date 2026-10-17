@@ -55,6 +55,7 @@ jobs:
         with:
           node-version: 26.11.1
       - run: node scripts/build-icons.mjs --check
+      - run: node scripts/build-app-menu.mjs --check
       - run: node scripts/check-design-rules.mjs
 
   worker-services:

@@ -192,11 +192,12 @@ test.describe("monitor.html — SecOps Monitor dashboard", () => {
     await expect(banner).toContainText(/couldn't add indicator/i, { timeout: 5000 });
   });
 
-  test("header links to the other Basyrix surfaces", async ({ page }) => {
+  test("the app menu links to the other Basyrix surfaces", async ({ page }) => {
     await page.goto("/monitor.html");
-    await expect(page.locator('a.nav-link[href="https://auto.basyrix.com/"]')).toBeVisible();
-    await expect(page.locator('a.nav-link[href="https://council.basyrix.com/"]')).toBeVisible();
-    await expect(page.locator('a.nav-link[href="https://deceng.basyrix.com/"]')).toBeVisible();
+    await page.locator("[data-appmenu-open]").click();
+    await expect(page.locator('#appmenu a[href="https://auto.basyrix.com/"]')).toBeVisible();
+    await expect(page.locator('#appmenu a[href="https://council.basyrix.com/"]')).toBeVisible();
+    await expect(page.locator('#appmenu a[href="https://deceng.basyrix.com/"]')).toBeVisible();
   });
 
   // The Baselines tab is the one view here backed by secops-api rather than secops-portal, so
@@ -325,6 +326,23 @@ test.describe("monitor.html — SecOps Monitor dashboard", () => {
         return route.fulfill({ json: { ...SITUATION, status: "acknowledged" } });
       });
     }
+
+    test("a situation hands off to Council, Hyper-Automation and Mail with its details filled in", async ({ page }) => {
+      await stubBackend(page, []);
+      await page.goto("/monitor.html#situation=sit-1");
+      const detail = page.locator('.sit-detail[data-for="sit-1"]');
+      await expect(detail).toBeVisible();
+      const council = new URL(await detail.getByRole("link", { name: "Ask the Council" }).getAttribute("href") as string);
+      expect(council.host).toBe("council.basyrix.com");
+      expect(council.searchParams.get("q")).toContain("Impossible travel for user (sit-1)");
+      const auto = new URL(await detail.getByRole("link", { name: "Automate a response" }).getAttribute("href") as string);
+      expect(JSON.parse(auto.searchParams.get("payload")!)).toMatchObject({ situation_id: "sit-1", severity: "critical" });
+      const mail = new URL(await detail.getByRole("link", { name: "Email a summary" }).getAttribute("href") as string);
+      expect(mail.searchParams.get("compose")).toBe("1");
+      expect(mail.searchParams.get("subject")).toBe("[CRITICAL] Impossible travel for user");
+      expect(mail.searchParams.get("body")).toContain("https://secops.basyrix.com/#situation=sit-1");
+      await page.screenshot({ path: "/tmp/claude-0/-home-claude/1c20e1c8-868e-587b-bdeb-bbc530e5e0fa/scratchpad/handoff.png" });
+    });
 
     test("renders the grouped queue with relief tiles and grouping reasons", async ({ page }) => {
       const posted: Array<{ url: string; body: unknown }> = [];
