@@ -23,6 +23,7 @@
  */
 
 import type { Env } from "../env";
+import { decodeMimeWords, displaySender } from "../../../shared/mail-headers";
 import type {
   MailboxScope,
   MailProvider,
@@ -57,7 +58,10 @@ const CAPABILITIES: ProviderCapabilities = {
 interface InboundRow {
   id: string;
   message_id: string | null;
+  /** Envelope sender; see services/shared/mail-headers.ts. */
   from_address: string;
+  header_from_address?: string | null;
+  header_from_name?: string | null;
   to_address: string;
   subject: string | null;
   raw_size: number;
@@ -65,6 +69,13 @@ interface InboundRow {
   forwarded_at: string | null;
   body_text: string | null;
   body_html: string | null;
+}
+
+/** Header From with a decoded display name, falling back to the envelope sender on rows recorded
+ * before the header was kept. `via` names the delivering domain when it differs from the From. */
+function senderFields(row: InboundRow): { from_address: string; from_name: string | null; via_domain: string | null } {
+  const sender = displaySender(row);
+  return { from_address: sender.address, from_name: sender.name, via_domain: sender.via };
 }
 
 /** First ~200 characters of the text body, for the message list. Built from `body_text` rather than
@@ -107,14 +118,18 @@ export class CloudflareMailProvider implements MailProvider {
 
   async listMessages(scope: MailboxScope, _folderId: string, limit: number): Promise<ProviderMessageSummary[]> {
     const where = scopeClause(scope);
-    const { results } = await this.env.AUTH_DB.prepare(
-      // Only the start of each body: the list shows a 200-character preview, and pulling 100 full
-      // bodies out of D1 and through JSON was most of what made the inbox slow to open.
-      `SELECT e.id, e.message_id, e.from_address, e.to_address, e.subject, e.raw_size, e.received_at, e.forwarded_at, substr(e.body_text, 1, 600) AS body_text
-       FROM inbound_email e WHERE ${where.sql} ORDER BY e.rowid DESC LIMIT ?`
-    )
-      .bind(...where.binds, limit)
-      .all<InboundRow>()
+    // Only the start of each body: the list shows a 200-character preview, and pulling 100 full
+    // bodies out of D1 and through JSON was most of what made the inbox slow to open.
+    const listSql = (senderColumns: string) =>
+      `SELECT e.id, e.message_id, e.from_address${senderColumns}, e.to_address, e.subject, e.raw_size, e.received_at, e.forwarded_at, substr(e.body_text, 1, 600) AS body_text
+       FROM inbound_email e WHERE ${where.sql} ORDER BY e.rowid DESC LIMIT ?`;
+    const run = (sql: string) => this.env.AUTH_DB.prepare(sql).bind(...where.binds, limit).all<InboundRow>();
+    // auth-api adds the header-From columns the next time it records or lists mail. Until then the
+    // columns are missing, so fall back to the old shape rather than showing an empty inbox.
+    const { results } = await run(listSql(", e.header_from_address, e.header_from_name"))
+      .catch((error: unknown) =>
+        /no such column/i.test(error instanceof Error ? error.message : String(error)) ? run(listSql("")) : Promise.reject(error)
+      )
       .catch(() => ({ results: [] as InboundRow[] }));
 
     const rows = results ?? [];
@@ -131,10 +146,9 @@ export class CloudflareMailProvider implements MailProvider {
     return rows.map((row) => ({
       id: row.id,
       conversation_id: null,
-      from_address: row.from_address,
-      from_name: null,
+      ...senderFields(row),
       to_addresses: [row.to_address],
-      subject: row.subject,
+      subject: decodeMimeWords(row.subject),
       preview: preview(row),
       received_at: row.received_at,
       has_attachments: withAttachments.has(row.id),
@@ -176,11 +190,10 @@ export class CloudflareMailProvider implements MailProvider {
     return {
       id: row.id,
       conversation_id: null,
-      from_address: row.from_address,
-      from_name: null,
+      ...senderFields(row),
       to_addresses: [row.to_address],
       cc_addresses: [],
-      subject: row.subject,
+      subject: decodeMimeWords(row.subject),
       preview: preview(row),
       received_at: row.received_at,
       has_attachments: attachments.length > 0,

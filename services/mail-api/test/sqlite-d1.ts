@@ -36,7 +36,8 @@ export function createInboundTables(db: { raw: DatabaseSync }): void {
     CREATE TABLE inbound_email (
       id TEXT PRIMARY KEY, message_id TEXT, from_address TEXT NOT NULL, to_address TEXT NOT NULL,
       subject TEXT, raw_size INTEGER NOT NULL, received_at TEXT NOT NULL,
-      body_text TEXT, body_html TEXT, forwarded_at TEXT
+      body_text TEXT, body_html TEXT, forwarded_at TEXT,
+      header_from_address TEXT, header_from_name TEXT
     );
     CREATE INDEX inbound_email_to_lower ON inbound_email (lower(to_address));
     CREATE TABLE inbound_email_attachments (

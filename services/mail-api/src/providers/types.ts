@@ -62,6 +62,8 @@ export interface ProviderMessageSummary {
   conversation_id: string | null;
   from_address: string;
   from_name: string | null;
+  /** Envelope (delivering) domain when it differs from the From domain, for a "via" hint. */
+  via_domain?: string | null;
   to_addresses: string[];
   subject: string | null;
   preview: string | null;

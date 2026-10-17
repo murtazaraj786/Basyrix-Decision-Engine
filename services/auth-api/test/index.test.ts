@@ -1877,6 +1877,8 @@ function buildRawMime(input: {
 function fakeInboundMessage(
   overrides: Partial<{
     from: string;
+    /** Header From, when it differs from the envelope sender (`from`). */
+    headerFrom: string;
     to: string;
     subject: string | null;
     messageId: string | null;
@@ -1893,11 +1895,12 @@ function fakeInboundMessage(
   if (overrides.messageId !== undefined && overrides.messageId !== null) headers.set("message-id", overrides.messageId);
   const from = overrides.from ?? "someone@example.com";
   const to = overrides.to ?? "support@basyrix.com";
+  headers.set("from", overrides.headerFrom ?? from);
   const raw =
     overrides.raw !== undefined
       ? overrides.raw
       : buildRawMime({
-          from,
+          from: overrides.headerFrom ?? from,
           to,
           subject: overrides.subject ?? "Question",
           text: overrides.text,
@@ -1945,6 +1948,42 @@ describe("email() -- inbound mail via Cloudflare Email Routing", () => {
     const body = await detail.json();
     expect(body.body_text.trim()).toBe("plain body");
     expect(body.body_html.trim()).toBe("<p>html body</p>");
+  });
+
+  it("keeps the header From and a decoded subject, not just the bounce envelope sender", async () => {
+    const db = new FakeD1();
+    const { cookie } = await signup(db, "admin@example.com");
+    const env = TEST_ENV(db);
+
+    await handler.email(
+      fakeInboundMessage({
+        from: "bounces+48456360-58d5-m.rajulawalla=basyrix.com@em7846.x.ai",
+        headerFrom: "SpaceXAI <noreply@x.ai>",
+        subject: "=?UTF-8?Q?Verify_your_Apple=C2=A0Account_email_address?=",
+      }),
+      env
+    );
+
+    const [summary] = await (await app.request("/auth/inbound-email", { headers: { cookie } }, env)).json();
+    expect(summary.from_address).toBe("bounces+48456360-58d5-m.rajulawalla=basyrix.com@em7846.x.ai");
+    expect(summary.header_from_address).toBe("noreply@x.ai");
+    expect(summary.header_from_name).toBe("SpaceXAI");
+    expect(summary.subject).toBe("Verify your Apple\u00a0Account email address");
+  });
+
+  it("falls back to the raw From header, decoded, when MIME parsing fails", async () => {
+    const db = new FakeD1();
+    const { cookie } = await signup(db, "admin@example.com");
+    const env = TEST_ENV(db);
+
+    await handler.email(
+      fakeInboundMessage({ from: "bounce-1@mail.example.net", headerFrom: "=?UTF-8?B?w4lsb2RpZQ==?= <elodie@example.net>", subject: "Hi", raw: null }),
+      env
+    );
+
+    const [summary] = await (await app.request("/auth/inbound-email", { headers: { cookie } }, env)).json();
+    expect(summary.header_from_address).toBe("elodie@example.net");
+    expect(summary.header_from_name).toBe("\u00c9lodie");
   });
 
   it("falls back to a metadata-only record when MIME parsing fails, without throwing", async () => {

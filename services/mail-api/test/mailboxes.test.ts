@@ -224,3 +224,52 @@ describe("scoped queries use their indexes", () => {
   });
 });
 
+describe("sender display (header From over the bounce envelope)", () => {
+  const alice = { kind: "mailbox", address: "alice@basyrix.com" } as const;
+
+  beforeEach(async () => {
+    await mailbox("alice@basyrix.com");
+  });
+
+  it("shows the header From, a decoded subject, and the delivering domain when it differs", async () => {
+    db.raw
+      .prepare(
+        "INSERT INTO inbound_email (id, from_address, header_from_address, header_from_name, to_address, subject, raw_size, received_at, body_text) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
+      )
+      .run("m-1", "bounces+1-ab=alice=basyrix.com@em7846.sendgrid.net", "noreply@x.ai", "SpaceXAI", "alice@basyrix.com", "=?UTF-8?Q?Your_code=C2=A0is_989-590?=", 10, new Date().toISOString(), "hi");
+    const provider = new CloudflareMailProvider(env);
+    const [listed] = await provider.listMessages(alice, "inbox", 10);
+    expect(listed.from_address).toBe("noreply@x.ai");
+    expect(listed.from_name).toBe("SpaceXAI");
+    expect(listed.subject).toBe("Your code\u00a0is 989-590");
+    expect(listed.via_domain).toBe("em7846.sendgrid.net");
+    const detail = await provider.getMessage(alice, "m-1");
+    expect(detail?.from_address).toBe("noreply@x.ai");
+    expect(detail?.via_domain).toBe("em7846.sendgrid.net");
+  });
+
+  it("does not add a via hint for the sender's own subdomain", async () => {
+    db.raw
+      .prepare("INSERT INTO inbound_email (id, from_address, header_from_address, header_from_name, to_address, subject, raw_size, received_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+      .run("m-2", "bounces+1=alice=basyrix.com@em7846.x.ai", "noreply@x.ai", null, "alice@basyrix.com", "Code", 10, new Date().toISOString());
+    const [listed] = await new CloudflareMailProvider(env).listMessages(alice, "inbox", 10);
+    expect(listed.via_domain).toBeNull();
+    expect(listed.from_name).toBeNull();
+  });
+
+  it("falls back to the envelope sender for mail recorded before the header was kept", async () => {
+    deliver("m-old", "alice@basyrix.com");
+    const [listed] = await new CloudflareMailProvider(env).listMessages(alice, "inbox", 10);
+    expect(listed.from_address).toBe("sender@example.com");
+    expect(listed.via_domain).toBeNull();
+  });
+
+  it("still lists mail before auth-api has added the header columns", async () => {
+    db.raw.exec("ALTER TABLE inbound_email DROP COLUMN header_from_name; ALTER TABLE inbound_email DROP COLUMN header_from_address;");
+    deliver("m-legacy", "alice@basyrix.com");
+    const list = await new CloudflareMailProvider(env).listMessages(alice, "inbox", 10);
+    expect(list.map((m) => m.id)).toEqual(["m-legacy"]);
+    expect(list[0].from_address).toBe("sender@example.com");
+  });
+});
+
