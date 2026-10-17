@@ -75,12 +75,9 @@ test.describe("automation.html — Hyper-Automation designer", () => {
 
   test("Save attempts to persist the workflow and surfaces the failure without a backend", async ({ page }) => {
     await page.goto("/automation.html");
-    let alertMessage = "";
-    page.once("dialog", async (dialog) => {
-      alertMessage = dialog.message();
-      await dialog.accept();
-    });
+    // A toast, not a blocking alert(): a dialog stops the page and every automation driving it.
     await page.locator("#save-btn").click();
-    await expect.poll(() => alertMessage).toContain("Could not save this workflow");
+    await expect(page.locator("#toast")).toBeVisible();
+    await expect(page.locator("#toast")).toContainText("Could not save this workflow");
   });
 });

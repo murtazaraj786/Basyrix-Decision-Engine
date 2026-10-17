@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Basyrix Hyper-Automation</title>
+<title>Basyrix | Hyper-Automation</title>
 <link rel="icon" href="favicon.ico" sizes="48x48">
 <link rel="icon" type="image/svg+xml" href="favicon.svg">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -177,20 +177,45 @@ html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--text);fon
 ::-webkit-scrollbar-thumb{background:var(--surface3);border-radius:3px}
 
 /* mobile responsive shell */
+/* Shared with SecOps: account button, toasts, rail-style palette */
+.logo{text-decoration:none}
+.nav-btn{background:none;border:none;padding:0;font:inherit;font-size:12px;color:var(--muted);cursor:pointer;white-space:nowrap}
+.nav-btn:hover{color:var(--text)}
+.pal-item{width:100%;border:1px solid transparent;background:transparent;font:inherit;color:inherit;text-align:left;min-height:44px}
+.pal-item:hover{border-color:var(--border)}
+.pal-item:focus-visible,.ptab:focus-visible,.add-btn:focus-visible{outline:2px solid var(--cyan);outline-offset:1px}
+.ptab{background:none;border:none;border-bottom:2px solid transparent;font:inherit;font-size:12px;font-weight:500}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:300;max-width:min(560px,calc(100vw - 32px));padding:12px 16px;border-radius:8px;background:var(--surface2);border:1px solid var(--border);color:var(--text);font-size:13px;line-height:1.5;box-shadow:0 12px 32px #0008;white-space:pre-line}
+.toast.error{border-color:#EF444466;color:#FCA5A5}
+.toast.ok{border-color:#10B98166}
+.fhint{font-size:11px;color:var(--muted);margin-top:4px;line-height:1.5}
+.fhint.warn{color:var(--amber)}
+@media (max-width:1180px){.hdr-nav .nav-link{display:none}}
+@media (prefers-reduced-motion:reduce){.sdot-run,.step-node.s-run{animation:none}}
 @media (max-width: 980px){
   html,body{height:auto;min-height:100%;overflow:auto;font-size:12px}
   #app{min-height:100vh;height:auto;display:flex;flex-direction:column}
-  .hdr{height:auto;flex-wrap:wrap;padding:12px 16px;gap:12px}
-  .hdr-nav{width:100%;margin-left:0;overflow-x:auto}
+  .hdr{height:56px;padding:0 16px;gap:12px}
+  .hdr-nav{gap:12px}
+  .nav-btn{min-height:44px}
+  .nav-settings{width:44px;height:44px}
   .wf-bar{height:auto;flex-wrap:wrap;padding:12px 16px;gap:12px}
   .wf-name{flex:1 1 100%}
   .wf-name input{min-width:0;max-width:none}
   .hdr-actions{width:100%;gap:8px}
-  .hdr-actions .btn{flex:0 0 auto}
+  .hdr-actions .btn{flex:0 0 auto;height:44px}
+  .hdr-actions #sim-btn{margin-left:auto}
+  .more summary{width:44px}
   .workspace{display:flex;flex-direction:column;overflow:visible}
-  .palette{border-right:0;border-bottom:1px solid var(--border);display:flex;gap:8px;overflow-x:auto;padding:10px;max-height:none}
-  .pal-section{min-width:190px;margin-bottom:0}
-  .pal-item{padding:8px}
+  .palette{border-right:0;border-bottom:1px solid var(--border);display:flex;gap:16px;overflow-x:auto;padding:8px 16px;max-height:none;position:sticky;top:0;z-index:20;scrollbar-width:none}
+  .pal-section{display:flex;align-items:center;gap:4px;margin-bottom:0;flex-shrink:0}
+  .pal-label{margin:0 4px 0 0;padding:0}
+  .pal-item{width:auto;flex-shrink:0;padding:0 12px;gap:8px;border-color:var(--border);background:var(--bg)}
+  .pal-ico{width:auto;height:auto;border:none;background:none}
+  .pal-desc{display:none}
+  .pal-name{white-space:nowrap}
+  .ptab{min-height:44px;padding:0 16px}
+  .toast{bottom:16px}
   .canvas-wrap{min-height:54vh;padding:18px 12px;overflow:auto}
   .canvas{min-width:0}
   .trig-node,.step-node{width:min(100%,360px)}
@@ -223,16 +248,16 @@ html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--text);fon
 
 <!-- Header -->
 <header class="hdr">
-  <div class="logo">
+  <a class="logo" href="/" aria-label="Hyper-Automation home">
     <img src="basyrix-logo.png" alt="Basyrix" width="24" height="24">
     <span class="product-name">Hyper-Automation</span>
-  </div>
+  </a>
   <nav class="hdr-nav" aria-label="Basyrix apps">
     <a class="nav-link" href="https://secops.basyrix.com/">SecOps</a>
     <a class="nav-link" href="https://deceng.basyrix.com/">Decision Engine</a>
     <a class="nav-link" href="https://council.basyrix.com/">Council</a>
     <a class="nav-link" href="https://atlas.basyrix.com/">Atlas</a>
-    <a class="nav-link" href="/login.html">Log in</a>
+    <button class="nav-btn" type="button" id="logout-btn">Log out</button>
     <a class="nav-settings" href="/settings" data-basyrix-settings title="Profile and settings" aria-label="Profile and settings"><i class="bxi bxi-settings"></i></a>
   </nav>
 </header>
@@ -266,61 +291,61 @@ html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--text);fon
   <aside class="palette">
     <div class="pal-section">
       <div class="pal-label">Triggers</div>
-      <div class="pal-item" onclick="setTrigger('webhook')">
+      <button type="button" class="pal-item" onclick="setTrigger('webhook')">
         <div class="pal-ico"><i class="bxi bxi-trigger"></i></div>
         <div class="pal-info"><div class="pal-name">Webhook</div><div class="pal-desc">HTTP endpoint</div></div>
-      </div>
-      <div class="pal-item" onclick="setTrigger('schedule')">
+      </button>
+      <button type="button" class="pal-item" onclick="setTrigger('schedule')">
         <div class="pal-ico"><i class="bxi bxi-clock"></i></div>
         <div class="pal-info"><div class="pal-name">Schedule</div><div class="pal-desc">Cron / interval</div></div>
-      </div>
-      <div class="pal-item" onclick="setTrigger('event')">
+      </button>
+      <button type="button" class="pal-item" onclick="setTrigger('event')">
         <div class="pal-ico"><i class="bxi bxi-bell"></i></div>
         <div class="pal-info"><div class="pal-name">Platform Event</div><div class="pal-desc">Alert, incident, change</div></div>
-      </div>
-      <div class="pal-item" onclick="setTrigger('manual')">
+      </button>
+      <button type="button" class="pal-item" onclick="setTrigger('manual')">
         <div class="pal-ico"><i class="bxi bxi-play"></i></div>
         <div class="pal-info"><div class="pal-name">Manual</div><div class="pal-desc">On-demand run</div></div>
-      </div>
+      </button>
     </div>
     <div class="pal-section">
       <div class="pal-label">Actions</div>
-      <div class="pal-item" onclick="quickAdd('http')">
+      <button type="button" class="pal-item" onclick="quickAdd('http')">
         <div class="pal-ico"><i class="bxi bxi-globe"></i></div>
         <div class="pal-info"><div class="pal-name">HTTP Request</div><div class="pal-desc">Call any REST API</div></div>
-      </div>
-      <div class="pal-item" onclick="quickAdd('gate')">
-        <div class="pal-ico" style="color:var(--amber)"><i class="bxi bxi-gate"></i></div>
+      </button>
+      <button type="button" class="pal-item" onclick="quickAdd('gate')">
+        <div class="pal-ico"><i class="bxi bxi-gate"></i></div>
         <div class="pal-info"><div class="pal-name">Gate Check</div><div class="pal-desc">Basyrix policy gate</div></div>
-      </div>
-      <div class="pal-item" onclick="quickAdd('condition')">
+      </button>
+      <button type="button" class="pal-item" onclick="quickAdd('condition')">
         <div class="pal-ico"><i class="bxi bxi-reason"></i></div>
         <div class="pal-info"><div class="pal-name">Condition</div><div class="pal-desc">Branch on expression</div></div>
-      </div>
-      <div class="pal-item" onclick="quickAdd('ai_analyze')">
+      </button>
+      <button type="button" class="pal-item" onclick="quickAdd('ai_analyze')">
         <div class="pal-ico"><i class="bxi bxi-ai"></i></div>
         <div class="pal-info"><div class="pal-name">AI Analyze</div><div class="pal-desc">LLM reasoning step</div></div>
-      </div>
-      <div class="pal-item" onclick="quickAdd('engine_call')">
+      </button>
+      <button type="button" class="pal-item" onclick="quickAdd('engine_call')">
         <div class="pal-ico"><i class="bxi bxi-engine"></i></div>
         <div class="pal-info"><div class="pal-name">Engine Call</div><div class="pal-desc">Torq / Logic Apps / n8n</div></div>
-      </div>
-      <div class="pal-item" onclick="quickAdd('transform')">
+      </button>
+      <button type="button" class="pal-item" onclick="quickAdd('transform')">
         <div class="pal-ico"><i class="bxi bxi-refresh"></i></div>
         <div class="pal-info"><div class="pal-name">Transform</div><div class="pal-desc">Map / reshape data</div></div>
-      </div>
-      <div class="pal-item" onclick="quickAdd('notify')">
+      </button>
+      <button type="button" class="pal-item" onclick="quickAdd('notify')">
         <div class="pal-ico"><i class="bxi bxi-bell"></i></div>
         <div class="pal-info"><div class="pal-name">Notify</div><div class="pal-desc">Slack / Teams / email</div></div>
-      </div>
-      <div class="pal-item" onclick="quickAdd('set_variable')">
+      </button>
+      <button type="button" class="pal-item" onclick="quickAdd('set_variable')">
         <div class="pal-ico"><i class="bxi bxi-variable"></i></div>
         <div class="pal-info"><div class="pal-name">Set Variable</div><div class="pal-desc">Store a value</div></div>
-      </div>
-      <div class="pal-item" onclick="quickAdd('delay')">
+      </button>
+      <button type="button" class="pal-item" onclick="quickAdd('delay')">
         <div class="pal-ico"><i class="bxi bxi-clock"></i></div>
         <div class="pal-info"><div class="pal-name">Delay</div><div class="pal-desc">Wait / throttle</div></div>
-      </div>
+      </button>
     </div>
   </aside>
 
@@ -346,10 +371,10 @@ html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--text);fon
 
 <!-- Bottom panel -->
 <div class="btm">
-  <div class="ptabs">
-    <div class="ptab on" id="tab-dsl-btn" onclick="switchTab('dsl',this)">DSL Output</div>
-    <div class="ptab" id="tab-log-btn" onclick="switchTab('log',this)">Run Log</div>
-    <div class="ptab" id="tab-eng-btn" onclick="switchTab('eng',this)">Engines</div>
+  <div class="ptabs" role="tablist" aria-label="Workflow output">
+    <button type="button" role="tab" aria-selected="true" aria-controls="pane-dsl" class="ptab on" id="tab-dsl-btn" onclick="switchTab('dsl',this)">DSL Output</button>
+    <button type="button" role="tab" aria-selected="false" aria-controls="pane-log" class="ptab" id="tab-log-btn" onclick="switchTab('log',this)">Run Log</button>
+    <button type="button" role="tab" aria-selected="false" aria-controls="pane-eng" class="ptab" id="tab-eng-btn" onclick="switchTab('eng',this)">Engines</button>
   </div>
   <div class="pbody">
     <div id="pane-dsl"><pre class="dsl-out" id="dsl-out">Add a trigger to begin.</pre></div>
@@ -369,12 +394,14 @@ html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--text);fon
   </div>
 </div>
 
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
 <!-- Modal -->
 <div class="modal-ov" id="modal" style="display:none" onclick="maybeCloseModal(event)">
   <div class="modal" onclick="event.stopPropagation()">
     <div class="modal-hdr">
       <span class="modal-title" id="modal-title">Add Step</span>
-      <button class="act-btn" onclick="closeModal()"><i class="bxi bxi-close"></i></button>
+      <button class="act-btn" type="button" aria-label="Close" onclick="closeModal()"><i class="bxi bxi-close"></i></button>
     </div>
     <div class="modal-body" id="modal-body"></div>
     <div class="modal-ftr">
@@ -428,7 +455,7 @@ function uid() { return 'step-' + Math.random().toString(36).slice(2,9); }
 function defCfg(t) {
   const m = {
     http:         {method:'GET', url:'https://api.example.com/resource', headers:'{}', body:''},
-    gate:         {policy_ref:'governance.security.default', context:'{{trigger.payload}}', fail_action:'deny'},
+    gate:         {policy_ref:defaultPolicyRef(), context:'{{trigger.payload}}', fail_action:'deny'},
     condition:    {field:'trigger.severity', operator:'equals', value:'critical', true_label:'True', false_label:'False'},
     ai_analyze:   {model:'claude-sonnet-5', system_prompt:'You are a security analyst.', user_prompt:'{{trigger.payload}}', output_key:'ai_result', decision_options:'proceed|stop'},
     engine_call:  {engine:'torq', workflow_id:'', inputs:'{}'},
@@ -574,9 +601,61 @@ function stepSum(s) {
   }
 }
 
+// ── Engine policies ────────────────────────────────────────────────────────
+// Gate steps must name a policy the Decision Engine actually has: an unknown policy_ref fails
+// closed, so every run halts at the gate. The designer used to default to
+// "governance.security.default", which the engine has never had, and the SOC Alert Triage example
+// named "governance.security.auto_remediate", which it doesn't have either -- so the flagship
+// example could never get past its own gate. The list comes from the engine (GET /policies).
+const FALLBACK_POLICY = 'governance.endpoint.isolate_v1';
+S.policies = null; // null = not loaded yet; [] = engine returned none or was unreachable
+function defaultPolicyRef() { return (S.policies && S.policies[0] && S.policies[0].id) || FALLBACK_POLICY; }
+async function loadPolicies() {
+  try {
+    const r = await fetch('/policies', { credentials: 'include' });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const body = await r.json();
+    const list = Array.isArray(body) ? body : (body.policies || []);
+    S.policies = list.map(p => ({ id: p.id || p.policy_id, name: p.name || p.title || '' })).filter(p => p.id);
+  } catch { S.policies = []; }
+  if (S.sel && find(S.sel)?.type === 'gate') renderInsp();
+}
+let policiesRequested = false;
+function policyField(stepId, current) {
+  // Fetched the first time a gate is opened, not on page load, so the designer still opens with
+  // no API calls when nothing needs them.
+  if (!policiesRequested) { policiesRequested = true; loadPolicies(); }
+  const list = S.policies || [];
+  if (!list.length) {
+    return `<input class="fi" value="${x(current)}" oninput="upStepCfg('${stepId}','policy_ref',this.value)" placeholder="${FALLBACK_POLICY}"/>`
+      + `<div class="fhint">${S.policies === null ? 'Loading the engine\u2019s policies.' : 'Couldn\u2019t load the engine\u2019s policies, so check this id exists or the gate will deny every run.'}</div>`;
+  }
+  const known = list.some(p => p.id === current);
+  return `<select class="fsel" onchange="upStepCfg('${stepId}','policy_ref',this.value)">`
+    + (known || !current ? '' : `<option value="${x(current)}" selected>${x(current)} (not in the engine)</option>`)
+    + list.map(p => `<option value="${x(p.id)}"${p.id === current ? ' selected' : ''}>${x(p.id)}</option>`).join('')
+    + `</select>`
+    + (known || !current ? '' : `<div class="fhint warn">The engine has no policy with this id, so this gate denies every run. Pick one from the list.</div>`);
+}
+
+// ── Toasts (replace blocking alert() dialogs) ─────────────────────────────
+let toastTimer = null;
+function toast(msg, kind) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className = 'toast' + (kind ? ' ' + kind : '');
+  t.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { t.hidden = true; }, kind === 'error' ? 8000 : 3500);
+}
+
 // ── Inspector ──────────────────────────────────────────────────────────────
 function pick(id) {
   S.sel = id; renderInsp(); render();
+  // On a phone the inspector sits below the canvas; bring it into view so a tap visibly does something.
+  if (window.matchMedia('(max-width: 980px)').matches) {
+    document.querySelector('.inspector').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+  }
 }
 
 function renderInsp() {
@@ -621,7 +700,7 @@ function inspStep(s) {
       f += fld('Body', `<textarea class="fta" oninput="upStepCfg('${s.id}','body',this.value)">${x(c.body||'')}</textarea>`);
       break;
     case 'gate':
-      f += fld('Policy Reference', `<input class="fi" value="${x(c.policy_ref||'')}" oninput="upStepCfg('${s.id}','policy_ref',this.value)" placeholder="governance.security.default"/>`);
+      f += fld('Policy', policyField(s.id, c.policy_ref || ''));
       f += fld('Context', `<textarea class="fta" oninput="upStepCfg('${s.id}','context',this.value)">${x(c.context||'')}</textarea>`);
       f += fld('On Failure', `<select class="fsel" onchange="upStepCfg('${s.id}','fail_action',this.value)">${['deny','escalate','allow'].map(a=>`<option${c.fail_action===a?' selected':''}>${a}</option>`).join('')}</select>`);
       break;
@@ -837,7 +916,7 @@ function compileSteps(steps, prevId, activeGate, nodes, warnings) {
         warnings.push(`gate '${s.name}': Fabric does not support fail-open gates, 'allow' was substituted with 'escalate'`);
         on_deny = 'escalate';
       }
-      nodes.push({ id, type: 'gate', depends_on, policy_ref: s.config.policy_ref || 'governance.security.default', on_deny });
+      nodes.push({ id, type: 'gate', depends_on, policy_ref: s.config.policy_ref || defaultPolicyRef(), on_deny });
       gate = id;
     } else if (s.type === 'ai_analyze') {
       nodes.push({
@@ -907,8 +986,8 @@ function updateDSL() {
 
 // ── Tabs ───────────────────────────────────────────────────────────────────
 function switchTab(t, el) {
-  document.querySelectorAll('.ptab').forEach(b=>b.classList.remove('on'));
-  el.classList.add('on');
+  document.querySelectorAll('.ptab').forEach(b=>{ b.classList.remove('on'); b.setAttribute('aria-selected','false'); });
+  el.classList.add('on'); el.setAttribute('aria-selected','true');
   ['dsl','log','eng'].forEach(id => {
     const p = document.getElementById('pane-'+id);
     if (p) p.style.display = id===t?'block':'none';
@@ -918,7 +997,7 @@ function switchTab(t, el) {
 // ── Engines ────────────────────────────────────────────────────────────────
 function renderEngines() {
   const g = document.getElementById('eng-grid'); if(!g) return;
-  g.innerHTML = ENGINES.map(e=>`<div class="eng-card${e.st==='connected'?' connected':''}" onclick="alert('Engine: ${e.name}\\nStatus: ${e.st}\\n\\nConfigure credentials in environment settings.')"><div class="eng-logo">${e.ico}</div><div class="eng-name">${e.name}</div><div class="eng-stat${e.st==='connected'?' ok':''}">&#9679; ${e.st}</div></div>`).join('');
+  g.innerHTML = ENGINES.map(e=>`<div class="eng-card${e.st==='connected'?' connected':''}" onclick="toast('${e.name}: ${e.st}. Credentials are configured in Settings, Automation tools.')"><div class="eng-logo">${e.ico}</div><div class="eng-name">${e.name}</div><div class="eng-stat${e.st==='connected'?' ok':''}">&#9679; ${e.st}</div></div>`).join('');
 }
 
 // ── Run (live) ─────────────────────────────────────────────────────────────
@@ -985,7 +1064,7 @@ function walkForResult(steps, nodes) {
 
 async function simulate() {
   if (S.running) return;
-  if (!S.wf.trigger) { alert('Add a trigger first.'); return; }
+  if (!S.wf.trigger) { toast('Add a trigger first: pick one under Triggers.', 'error'); return; }
   switchTab('log', document.getElementById('tab-log-btn'));
   S.running = true; S.log = [];
   const dot = document.getElementById('sdot'), btn = document.getElementById('sim-btn');
@@ -1056,7 +1135,7 @@ function doImport(){
       try{ const wf=JSON.parse(ev.target.result); if(!wf.steps)wf.steps=[];
         Object.assign(S.wf,wf); S.sel=null; render(); renderInsp();
         document.getElementById('wf-name-input').value=wf.name||'Imported';
-      }catch(err){alert('Invalid JSON: '+err.message);}
+      }catch(err){toast('That file is not valid workflow JSON: '+err.message, 'error');}
     }; r.readAsText(f);
   }; inp.click();
 }
@@ -1077,8 +1156,9 @@ async function saveCurrent(){
     if (!r.ok) throw new Error(saved?.detail || ('HTTP ' + r.status));
     S.savedId = saved.id;
     btn.textContent = 'Saved';
+    toast('Saved \u201c' + (S.wf.name || 'Untitled workflow') + '\u201d to your workflows.', 'ok');
   } catch (e) {
-    alert('Could not save this workflow: ' + e.message + '\n\nIs automations-api deployed and bound?');
+    toast('Could not save this workflow: ' + e.message + '. Is automations-api deployed and bound?', 'error');
     btn.textContent = label;
   } finally {
     setTimeout(()=>{ btn.textContent = 'Save'; btn.disabled = false; }, 1500);
@@ -1136,7 +1216,7 @@ async function loadSaved(id){
     document.getElementById('wf-name-input').value = S.wf.name || saved.name;
     closeModal(); render(); renderInsp();
   } catch (e) {
-    alert('Could not load that workflow: ' + e.message);
+    toast('Could not load that workflow: ' + e.message, 'error');
   }
 }
 
@@ -1148,7 +1228,7 @@ async function deleteSaved(id){
     if (S.savedId === id) S.savedId = null;
     openLibrary();
   } catch (e) {
-    alert('Could not delete that workflow: ' + e.message);
+    toast('Could not delete that workflow: ' + e.message, 'error');
   }
 }
 
@@ -1167,19 +1247,24 @@ function loadExample(){
     id:uid(), name:'SOC Alert Triage', version:'1.0',
     trigger:{type:'event',name:'Security Alert',config:{event_type:'alert.created',source:'basyrix.secops.*',filter:'payload.severity == "critical"'}},
     steps:[
-      {id:id1,type:'ai_analyze',name:'Triage Analysis',config:{model:'claude-sonnet-5',system_prompt:'You are a SOC analyst. Classify the alert, assess severity, and recommend an action.',user_prompt:'{{trigger.payload}}',output_key:'triage',decision_options:'critical|high|medium|low'},_s:null},
-      {id:id2,type:'gate',name:'Gate: Auto-Remediation Policy',config:{policy_ref:'governance.security.auto_remediate',context:'{{steps.triage}}',fail_action:'escalate'},_s:null},
-      {id:id3,type:'condition',name:'Severity Check',config:{field:'triage.decision',operator:'equals',value:'critical',true_label:'Critical',false_label:'Medium / Low'},branches:{
+      // The decision options and the condition match governance.endpoint.isolate_v1, which only
+      // authorizes isolation for triage.decision == "active_ransomware" at confidence >= 0.6.
+      {id:id1,type:'ai_analyze',name:'Triage Analysis',config:{model:'claude-sonnet-5',system_prompt:'You are a SOC analyst. Decide whether this endpoint alert is active ransomware, suspicious, or benign.',user_prompt:'{{trigger.payload}}',output_key:'triage',decision_options:'active_ransomware|suspicious|benign'},_s:null},
+      {id:id2,type:'gate',name:'Gate: Endpoint Isolation Policy',config:{policy_ref:'governance.endpoint.isolate_v1',context:'{{steps.triage}}',fail_action:'escalate'},_s:null},
+      {id:id3,type:'condition',name:'Ransomware Check',config:{field:'triage.decision',operator:'equals',value:'active_ransomware',true_label:'Ransomware',false_label:'Suspicious / Benign'},branches:{
         true:[
           {id:id4,type:'engine_call',name:'Isolate via Torq',config:{engine:'torq',workflow_id:'isolate-endpoint-v2',inputs:'{"device_id":"{{trigger.payload.device_id}}"}'},_s:null},
-          {id:id5,type:'notify',name:'Alert SOC (PagerDuty)',config:{channel:'pagerduty',message:'CRITICAL: {{trigger.payload.title}}, endpoint isolated.\nTriage: {{steps.triage.summary}}',webhook_url:''},_s:null}
+          {id:id5,type:'notify',name:'Alert SOC (PagerDuty)',config:{channel:'pagerduty',message:'Ransomware: {{trigger.payload.title}}, endpoint isolated.\nTriage: {{steps.triage.rationale}}',webhook_url:''},_s:null}
         ],
         false:[
-          {id:id6,type:'notify',name:'Notify Slack',config:{channel:'slack',message:'Security alert: {{trigger.payload.title}}\nSeverity: {{steps.triage.severity}}',webhook_url:''},_s:null}
+          {id:id6,type:'notify',name:'Notify Slack',config:{channel:'slack',message:'Security alert: {{trigger.payload.title}}\nTriage: {{steps.triage.decision}}',webhook_url:''},_s:null}
         ]
       },_s:null}
     ]
   };
+  // A realistic alert, so Simulate shows the whole path instead of a gate denying an empty payload.
+  S.triggerPayload = JSON.stringify({ title: 'Mass file encryption on FIN-LT-042', device_id: 'FIN-LT-042', severity: 'critical', detector: 'defender_for_endpoint', indicators: { files_renamed_per_minute: 1840, extension: '.lockbit', shadow_copies_deleted: true } }, null, 2);
+  const tp = document.getElementById('trigger-payload'); if (tp) tp.value = S.triggerPayload;
   S.sel=null;
   document.getElementById('wf-name-input').value=S.wf.name;
   render(); renderInsp();
@@ -1191,6 +1276,11 @@ function x(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&l
 document.getElementById('wf-name-input').addEventListener('input',e=>{S.wf.name=e.target.value;updateDSL();});
 
 loadExample();
+
+document.getElementById('logout-btn').addEventListener('click', async () => {
+  try { await fetch('/auth/logout', { method: 'POST', credentials: 'include' }); } catch {}
+  location.href = '/login.html';
+});
 </script>
 </body>
 </html>
