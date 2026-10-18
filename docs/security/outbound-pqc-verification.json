@@ -1,0 +1,559 @@
+{
+  "run": "https://github.com/murtazaraj786/Basyrix-Decision-Engine/actions/runs/39168557600",
+  "observedAt": "2026-10-18",
+  "scope": "Independent GitHub runner; certificate verification enabled; no production setting changes. Not actual Cloudflare-origin handshake evidence or a FIPS validation attestation. Google checks use public roots without API keys. Optional integrations excluded.",
+  "endpoints": [
+    {
+      "name": "URLhaus",
+      "url": "https://urlhaus.abuse.ch/downloads/csv_recent/",
+      "hybrid": {
+        "success": false,
+        "error": "ERR_SSL_TLSV1_ALERT_PROTOCOL_VERSION"
+      },
+      "nistCurveHybrids": {
+        "success": false,
+        "error": "ERR_SSL_TLSV1_ALERT_PROTOCOL_VERSION"
+      },
+      "classicalControl": {
+        "success": false,
+        "error": "ERR_SSL_TLSV1_ALERT_PROTOCOL_VERSION"
+      },
+      "http": {
+        "status": 200,
+        "finalUrl": "https://urlhaus.abuse.ch/downloads/csv_recent/",
+        "transports": [
+          {
+            "url": "https://urlhaus.abuse.ch/downloads/csv_recent/",
+            "protocol": "TLSv1.2",
+            "group": "X25519",
+            "certificateVerified": true
+          }
+        ]
+      },
+      "redirectTls": []
+    },
+    {
+      "name": "ThreatFox",
+      "url": "https://threatfox.abuse.ch/export/json/recent/",
+      "hybrid": {
+        "success": false,
+        "error": "ERR_SSL_TLSV1_ALERT_PROTOCOL_VERSION"
+      },
+      "nistCurveHybrids": {
+        "success": false,
+        "error": "ERR_SSL_TLSV1_ALERT_PROTOCOL_VERSION"
+      },
+      "classicalControl": {
+        "success": false,
+        "error": "ERR_SSL_TLSV1_ALERT_PROTOCOL_VERSION"
+      },
+      "http": {
+        "status": 200,
+        "finalUrl": "https://threatfox.abuse.ch/export/json/recent/",
+        "transports": [
+          {
+            "url": "https://threatfox.abuse.ch/export/json/recent/",
+            "protocol": "TLSv1.2",
+            "group": "X25519",
+            "certificateVerified": true
+          }
+        ]
+      },
+      "redirectTls": []
+    },
+    {
+      "name": "Feodo Tracker",
+      "url": "https://feodotracker.abuse.ch/downloads/ipblocklist.json",
+      "hybrid": {
+        "success": false,
+        "error": "ERR_SSL_TLSV1_ALERT_PROTOCOL_VERSION"
+      },
+      "nistCurveHybrids": {
+        "success": false,
+        "error": "ERR_SSL_TLSV1_ALERT_PROTOCOL_VERSION"
+      },
+      "classicalControl": {
+        "success": false,
+        "error": "ERR_SSL_TLSV1_ALERT_PROTOCOL_VERSION"
+      },
+      "http": {
+        "status": 200,
+        "finalUrl": "https://feodotracker.abuse.ch/downloads/ipblocklist.json",
+        "transports": [
+          {
+            "url": "https://feodotracker.abuse.ch/downloads/ipblocklist.json",
+            "protocol": "TLSv1.2",
+            "group": "X25519",
+            "certificateVerified": true
+          }
+        ]
+      },
+      "redirectTls": []
+    },
+    {
+      "name": "MalwareBazaar",
+      "url": "https://bazaar.abuse.ch/export/csv/recent/",
+      "hybrid": {
+        "success": false,
+        "error": "ERR_SSL_TLSV1_ALERT_PROTOCOL_VERSION"
+      },
+      "nistCurveHybrids": {
+        "success": false,
+        "error": "ERR_SSL_TLSV1_ALERT_PROTOCOL_VERSION"
+      },
+      "classicalControl": {
+        "success": false,
+        "error": "ERR_SSL_TLSV1_ALERT_PROTOCOL_VERSION"
+      },
+      "http": {
+        "status": 200,
+        "finalUrl": "https://bazaar.abuse.ch/export/csv/recent/",
+        "transports": [
+          {
+            "url": "https://bazaar.abuse.ch/export/csv/recent/",
+            "protocol": "TLSv1.2",
+            "group": "X25519",
+            "certificateVerified": true
+          }
+        ]
+      },
+      "redirectTls": []
+    },
+    {
+      "name": "OpenPhish",
+      "url": "https://openphish.com/feed.txt",
+      "hybrid": {
+        "success": false,
+        "error": "ERR_SSL_SSL/TLS_ALERT_HANDSHAKE_FAILURE"
+      },
+      "nistCurveHybrids": {
+        "success": false,
+        "error": "ERR_SSL_SSL/TLS_ALERT_HANDSHAKE_FAILURE"
+      },
+      "classicalControl": {
+        "success": true,
+        "protocol": "TLSv1.3",
+        "group": "secp384r1",
+        "certificateVerified": true,
+        "certificateKey": "rsa"
+      },
+      "http": {
+        "status": 200,
+        "finalUrl": "https://raw.githubusercontent.com/openphish/public_feed/refs/heads/main/feed.txt",
+        "transports": [
+          {
+            "url": "https://openphish.com/feed.txt",
+            "protocol": "TLSv1.3",
+            "group": "secp384r1",
+            "certificateVerified": true
+          },
+          {
+            "url": "https://raw.githubusercontent.com/openphish/public_feed/refs/heads/main/feed.txt",
+            "protocol": "TLSv1.3",
+            "group": "X25519MLKEM768",
+            "certificateVerified": true
+          }
+        ],
+        "redirects": [
+          "https://raw.githubusercontent.com/openphish/public_feed/refs/heads/main/feed.txt"
+        ]
+      },
+      "redirectTls": [
+        {
+          "hostname": "raw.githubusercontent.com",
+          "hybrid": {
+            "success": true,
+            "protocol": "TLSv1.3",
+            "group": "X25519MLKEM768",
+            "certificateVerified": true,
+            "certificateKey": "rsa"
+          }
+        }
+      ]
+    },
+    {
+      "name": "IPsum",
+      "url": "https://raw.githubusercontent.com/stamparm/ipsum/master/levels/3.txt",
+      "hybrid": {
+        "success": true,
+        "protocol": "TLSv1.3",
+        "group": "X25519MLKEM768",
+        "certificateVerified": true,
+        "certificateKey": "rsa"
+      },
+      "nistCurveHybrids": {
+        "success": false,
+        "error": "ERR_SSL_SSL/TLS_ALERT_HANDSHAKE_FAILURE"
+      },
+      "classicalControl": {
+        "success": true,
+        "protocol": "TLSv1.3",
+        "group": "X25519",
+        "certificateVerified": true,
+        "certificateKey": "rsa"
+      },
+      "http": {
+        "status": 200,
+        "finalUrl": "https://raw.githubusercontent.com/stamparm/ipsum/master/levels/3.txt",
+        "transports": [
+          {
+            "url": "https://raw.githubusercontent.com/stamparm/ipsum/master/levels/3.txt",
+            "protocol": "TLSv1.3",
+            "group": "X25519MLKEM768",
+            "certificateVerified": true
+          }
+        ]
+      },
+      "redirectTls": []
+    },
+    {
+      "name": "Emerging Threats",
+      "url": "https://rules.emergingthreats.net/blockrules/compromised-ips.txt",
+      "hybrid": {
+        "success": false,
+        "error": "ECONNRESET"
+      },
+      "nistCurveHybrids": {
+        "success": false,
+        "error": "ECONNRESET"
+      },
+      "classicalControl": {
+        "success": false,
+        "error": "ECONNRESET"
+      },
+      "http": {
+        "status": 200,
+        "finalUrl": "https://rules.emergingthreats.net/blockrules/compromised-ips.txt",
+        "transports": [
+          {
+            "url": "https://rules.emergingthreats.net/blockrules/compromised-ips.txt",
+            "protocol": "TLSv1.2",
+            "group": "prime256v1",
+            "certificateVerified": true
+          }
+        ]
+      },
+      "redirectTls": []
+    },
+    {
+      "name": "Tor Project",
+      "url": "https://check.torproject.org/torbulkexitlist",
+      "hybrid": {
+        "success": true,
+        "protocol": "TLSv1.3",
+        "group": "X25519MLKEM768",
+        "certificateVerified": true,
+        "certificateKey": "rsa"
+      },
+      "nistCurveHybrids": {
+        "success": false,
+        "error": "ERR_SSL_SSL/TLS_ALERT_HANDSHAKE_FAILURE"
+      },
+      "classicalControl": {
+        "success": true,
+        "protocol": "TLSv1.3",
+        "group": "X25519",
+        "certificateVerified": true,
+        "certificateKey": "rsa"
+      },
+      "http": {
+        "status": 200,
+        "finalUrl": "https://check.torproject.org/torbulkexitlist",
+        "transports": [
+          {
+            "url": "https://check.torproject.org/torbulkexitlist",
+            "protocol": "TLSv1.3",
+            "group": "X25519MLKEM768",
+            "certificateVerified": true
+          }
+        ]
+      },
+      "redirectTls": []
+    },
+    {
+      "name": "Spamhaus DROP",
+      "url": "https://www.spamhaus.org/drop/drop_v4.json",
+      "hybrid": {
+        "success": true,
+        "protocol": "TLSv1.3",
+        "group": "X25519MLKEM768",
+        "certificateVerified": true,
+        "certificateKey": "ec"
+      },
+      "nistCurveHybrids": {
+        "success": false,
+        "error": "ERR_SSL_SSL/TLS_ALERT_HANDSHAKE_FAILURE"
+      },
+      "classicalControl": {
+        "success": true,
+        "protocol": "TLSv1.3",
+        "group": "X25519",
+        "certificateVerified": true,
+        "certificateKey": "ec"
+      },
+      "http": {
+        "status": 200,
+        "finalUrl": "https://www.spamhaus.org/drop/drop_v4.json",
+        "transports": [
+          {
+            "url": "https://www.spamhaus.org/drop/drop_v4.json",
+            "protocol": "TLSv1.3",
+            "group": "X25519MLKEM768",
+            "certificateVerified": true
+          }
+        ]
+      },
+      "redirectTls": []
+    },
+    {
+      "name": "GeoIP",
+      "url": "https://freeipapi.com/api/json/1.1.1.1",
+      "hybrid": {
+        "success": true,
+        "protocol": "TLSv1.3",
+        "group": "X25519MLKEM768",
+        "certificateVerified": true,
+        "certificateKey": "ec"
+      },
+      "nistCurveHybrids": {
+        "success": false,
+        "error": "ERR_SSL_SSL/TLS_ALERT_HANDSHAKE_FAILURE"
+      },
+      "classicalControl": {
+        "success": true,
+        "protocol": "TLSv1.3",
+        "group": "X25519",
+        "certificateVerified": true,
+        "certificateKey": "ec"
+      },
+      "http": {
+        "status": 200,
+        "finalUrl": "https://free.freeipapi.com/api/v1/json/1.1.1.1",
+        "transports": [
+          {
+            "url": "https://freeipapi.com/api/json/1.1.1.1",
+            "protocol": "TLSv1.3",
+            "group": "X25519MLKEM768",
+            "certificateVerified": true
+          },
+          {
+            "url": "https://free.freeipapi.com/api/v1/json/1.1.1.1",
+            "protocol": "TLSv1.3",
+            "group": "X25519MLKEM768",
+            "certificateVerified": true
+          }
+        ],
+        "redirects": [
+          "https://free.freeipapi.com/api/v1/json/1.1.1.1"
+        ]
+      },
+      "redirectTls": [
+        {
+          "hostname": "free.freeipapi.com",
+          "hybrid": {
+            "success": true,
+            "protocol": "TLSv1.3",
+            "group": "X25519MLKEM768",
+            "certificateVerified": true,
+            "certificateKey": "ec"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Cloudflare DNS",
+      "url": "https://cloudflare-dns.com/dns-query?name=example.com&type=A",
+      "hybrid": {
+        "success": true,
+        "protocol": "TLSv1.3",
+        "group": "X25519MLKEM768",
+        "certificateVerified": true,
+        "certificateKey": "ec"
+      },
+      "nistCurveHybrids": {
+        "success": false,
+        "error": "ERR_SSL_SSL/TLS_ALERT_HANDSHAKE_FAILURE"
+      },
+      "classicalControl": {
+        "success": true,
+        "protocol": "TLSv1.3",
+        "group": "X25519",
+        "certificateVerified": true,
+        "certificateKey": "ec"
+      },
+      "http": {
+        "status": 200,
+        "finalUrl": "https://cloudflare-dns.com/dns-query?name=example.com&type=A",
+        "transports": [
+          {
+            "url": "https://cloudflare-dns.com/dns-query?name=example.com&type=A",
+            "protocol": "TLSv1.3",
+            "group": "X25519MLKEM768",
+            "certificateVerified": true
+          }
+        ]
+      },
+      "redirectTls": []
+    },
+    {
+      "name": "Google Map Tiles (browser)",
+      "url": "https://tile.googleapis.com/",
+      "hybrid": {
+        "success": true,
+        "protocol": "TLSv1.3",
+        "group": "X25519MLKEM768",
+        "certificateVerified": true,
+        "certificateKey": "ec"
+      },
+      "nistCurveHybrids": {
+        "success": false,
+        "error": "ERR_SSL_SSL/TLS_ALERT_HANDSHAKE_FAILURE"
+      },
+      "classicalControl": {
+        "success": true,
+        "protocol": "TLSv1.3",
+        "group": "X25519",
+        "certificateVerified": true,
+        "certificateKey": "ec"
+      },
+      "http": {
+        "status": 404,
+        "finalUrl": "https://tile.googleapis.com/",
+        "transports": [
+          {
+            "url": "https://tile.googleapis.com/",
+            "protocol": "TLSv1.3",
+            "group": "X25519MLKEM768",
+            "certificateVerified": true
+          }
+        ]
+      },
+      "redirectTls": []
+    },
+    {
+      "name": "Google Maps JavaScript (browser)",
+      "url": "https://maps.googleapis.com/",
+      "hybrid": {
+        "success": true,
+        "protocol": "TLSv1.3",
+        "group": "X25519MLKEM768",
+        "certificateVerified": true,
+        "certificateKey": "ec"
+      },
+      "nistCurveHybrids": {
+        "success": false,
+        "error": "ERR_SSL_SSL/TLS_ALERT_HANDSHAKE_FAILURE"
+      },
+      "classicalControl": {
+        "success": true,
+        "protocol": "TLSv1.3",
+        "group": "X25519",
+        "certificateVerified": true,
+        "certificateKey": "ec"
+      },
+      "http": {
+        "status": 200,
+        "finalUrl": "https://developers.google.com/maps/",
+        "transports": [
+          {
+            "url": "https://maps.googleapis.com/",
+            "protocol": "TLSv1.3",
+            "group": "X25519MLKEM768",
+            "certificateVerified": true
+          },
+          {
+            "url": "https://developers.google.com/maps/",
+            "protocol": "TLSv1.3",
+            "group": "X25519MLKEM768",
+            "certificateVerified": true
+          }
+        ],
+        "redirects": [
+          "https://developers.google.com/maps/"
+        ]
+      },
+      "redirectTls": [
+        {
+          "hostname": "developers.google.com",
+          "hybrid": {
+            "success": true,
+            "protocol": "TLSv1.3",
+            "group": "X25519MLKEM768",
+            "certificateVerified": true,
+            "certificateKey": "ec"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Google Places (server)",
+      "url": "https://places.googleapis.com/",
+      "hybrid": {
+        "success": true,
+        "protocol": "TLSv1.3",
+        "group": "X25519MLKEM768",
+        "certificateVerified": true,
+        "certificateKey": "ec"
+      },
+      "nistCurveHybrids": {
+        "success": false,
+        "error": "ERR_SSL_SSL/TLS_ALERT_HANDSHAKE_FAILURE"
+      },
+      "classicalControl": {
+        "success": true,
+        "protocol": "TLSv1.3",
+        "group": "X25519",
+        "certificateVerified": true,
+        "certificateKey": "ec"
+      },
+      "http": {
+        "status": 404,
+        "finalUrl": "https://places.googleapis.com/",
+        "transports": [
+          {
+            "url": "https://places.googleapis.com/",
+            "protocol": "TLSv1.3",
+            "group": "X25519MLKEM768",
+            "certificateVerified": true
+          }
+        ]
+      },
+      "redirectTls": []
+    },
+    {
+      "name": "Google Maps static assets (browser)",
+      "url": "https://maps.gstatic.com/",
+      "hybrid": {
+        "success": true,
+        "protocol": "TLSv1.3",
+        "group": "X25519MLKEM768",
+        "certificateVerified": true,
+        "certificateKey": "ec"
+      },
+      "nistCurveHybrids": {
+        "success": false,
+        "error": "ERR_SSL_SSL/TLS_ALERT_HANDSHAKE_FAILURE"
+      },
+      "classicalControl": {
+        "success": true,
+        "protocol": "TLSv1.3",
+        "group": "X25519",
+        "certificateVerified": true,
+        "certificateKey": "ec"
+      },
+      "http": {
+        "status": 404,
+        "finalUrl": "https://maps.gstatic.com/",
+        "transports": [
+          {
+            "url": "https://maps.gstatic.com/",
+            "protocol": "TLSv1.3",
+            "group": "X25519MLKEM768",
+            "certificateVerified": true
+          }
+        ]
+      },
+      "redirectTls": []
+    }
+  ]
+}
