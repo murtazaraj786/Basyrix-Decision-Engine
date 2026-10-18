@@ -245,6 +245,21 @@
     "fingerprint": "7d054a6a2a2bf48a9af0d700b1e0f9afcf679582ae8952791cd3dfc72c790e49"
   },
   {
+    "path": "scripts/stage-production-mldsa.mjs",
+    "rule": "native-crypto",
+    "fingerprint": "3c9d171d66e6c376b593a74c76cee34036c5e30e6cb519e082ec2ed0058abff1"
+  },
+  {
+    "path": "scripts/stage-production-mldsa.mjs",
+    "rule": "transport",
+    "fingerprint": "7298cd5240a14eeea6abfe65a62584fab48838baf64c1be0c249014bb0c58f63"
+  },
+  {
+    "path": "scripts/stage-production-mldsa.mjs",
+    "rule": "webcrypto",
+    "fingerprint": "d3654277d31aa1398ed86ebc07c90d6d9225794dfb660ea6637316c4e9e191e8"
+  },
+  {
     "path": "scripts/verify-live-labs.mjs",
     "rule": "transport",
     "fingerprint": "f23ad37f8e6668344e545cc37c6cfc5527c5ee988888caf3a7b57b6a0f26ef8d"
