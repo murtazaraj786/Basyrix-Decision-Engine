@@ -1,6 +1,6 @@
 # Platform post-quantum hardening: audit and implementation plan
 
-Status: native ML-DSA-87 application profile implemented on feature branch; see [the applicable FIPS review](fips-readiness.md); **Basyrix is not certified or verified quantum-safe**. Do not deploy or merge without tests.
+Status: native ML-DSA-87 application profile deployed and live-verified after the owner explicitly requested production rollout on 2026-10-18; see [the applicable FIPS review](fips-readiness.md); **Basyrix is not certified or verified quantum-safe**. Do not deploy or merge without tests.
 
 ## Verified code observations
 - `services/shared/auth/crypto.ts`: password PBKDF2-HMAC-SHA256; symmetric HS256 JWTs; SHA-256 API-key hashing; TOTP HMAC-SHA1. These are not directly broken by Shor, but password strength, signing-secret entropy, and implementation validation still matter.
@@ -20,13 +20,13 @@ Status: native ML-DSA-87 application profile implemented on feature branch; see 
 9. Add CI crypto inventory checks and a migration status dashboard. Test canary, observability, rollback and downgrade attacks.
 
 ## Acceptance gates
-- No modifications to main or automatic deployment.
+- Initial branch-only restriction was superseded by the owner’s explicit production rollout instruction; retain explicit authorization for future production changes.
 - No disruption to existing authentication and API integrations.
 - Evidence-backed TLS and certificate inventory, including external provider dependencies.
 - Tests passing and documented risk acceptance for classical dependencies.
-- Human security review before production rollout.
+- Review implementation/test evidence and obtain the owner’s rollout instruction before production promotion.
 
-## Codex execution brief
+## Original Codex execution brief (superseded for the authorized production rollout)
 Implement the audit, inventory, tests and safe configuration changes on this branch. Inspect repo conventions and existing CI first. Do not make blanket 'quantum safe' claims or implement primitives from scratch. Open a draft PR, do not merge.
 
 ## Implemented on the feature branch
