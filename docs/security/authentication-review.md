@@ -1,9 +1,8 @@
 # Custom authentication review and issuer-login retirement
 
 The user explicitly requested full removal of Cloudflare Access authentication and
-no replacement break-glass login. All implementation changes below are on the
-feature branch until a reviewed deployment is made; no production signing secret
-rotation, account changes or password resets have been performed by this review.
+no replacement break-glass login. All implementation changes below are in
+production following the owner-authorized rollout recorded in [FIPS readiness](fips-readiness.md). The legacy signing/storage secret was preserved. Only disposable verification accounts were created and deleted; no existing user was reset or modified.
 
 ## Removed from the application
 
@@ -13,7 +12,7 @@ rotation, account changes or password resets have been performed by this review.
 
 A header asserting edge identity never creates an app session. The retired route
 returns 404 in regression tests. The remaining methods are password plus required
-MFA, revocable HMAC-SHA256 sessions, and scoped API keys. Existing passwordless
+MFA, revocable ML-DSA-87-signed sessions, and scoped API keys. Existing passwordless
 accounts can set a password using the normal single-use email reset flow; password
 setup then requires MFA enrollment. Existing legacy sentinel strings are only
 historical data recognized as lacking a password, not an authentication path.
@@ -47,21 +46,20 @@ No original secret-generation logs are fetched. Binding presence cannot prove
 entropy, equal values across Workers, or that the reviewed branch is deployed.
 
 The [live evidence](cloudflare-auth-evidence.json), collected on 2026-10-18 at
-20:32 UTC in [workflow run 39163742580](https://github.com/murtazaraj786/Basyrix-Decision-Engine/actions/runs/39163742580),
+20:50 UTC in [workflow run 39165098332](https://github.com/murtazaraj786/Basyrix-Decision-Engine/actions/runs/39165098332),
 shows all eight auth consumers have signing-secret and auth-database bindings,
 no retired issuer bindings, and no debug reset-token flag. The complete Access
 application inventory found no matching legacy application. There is no matching
-edge resource to delete. The deployed auth source still contains the dormant
-legacy route; the reviewed branch must be deployed to remove it. No production
-resource was deleted or configuration changed by this audit.
+edge resource to delete. The refreshed deployed source has no legacy login marker. Live public verification confirms a 404 and no alternate-login link. The audit is read-only; the separate owner-authorized release activated the strict ML-DSA profile.
 
 ## Post-quantum limits and further review
 
-HMAC-SHA256 sessions avoid RSA/ECC at the application credential layer, provided the
-shared secret was generated with adequate entropy. The supported workflow uses
-32 random bytes, but deployed entropy and equality have not been attested. If
-previous rotation logs exposed a generated value, coordinate a fresh rotation
-across all consumers; do not inspect or reproduce that value in chat or artifacts.
+The strict production profile signs with ML-DSA-87. The old shared
+`JWT_SIGNING_SECRET` remains for encrypted-storage compatibility and is not a
+session fallback. Do not inspect historical key-generation logs or rotate a
+storage dependency without verifying rewrap/restore. The new issuer key was
+generated with native ML-DSA and installed only on auth-api; no deployed private
+key was retrieved. Independent signature verification used only the public key.
 
 Public HTTPS certificate authentication is still ECDSA; verified hybrid key
 exchange is not a complete post-quantum authentication claim. Password entropy,
@@ -86,4 +84,4 @@ for a second action. The existing ±30-second verification window is preserved.
 The additive column can remain on rollback, but older code would reopen replay
 acceptance; do not drop account data or the column to roll back.
 
-The subsequent native ML-DSA-87 profile and broader FIPS 203/204/205 review are documented in [FIPS readiness](fips-readiness.md). Production ML-DSA binding presence was absent in the refreshed audit; no production key cutover has occurred.
+The native ML-DSA-87 profile and broader FIPS 203/204/205 review are documented in [FIPS readiness](fips-readiness.md). The subsequent owner-authorized production cutover completed, and the refreshed audit shows strict-profile/key bindings on all eight consumers. Live verification confirms route retirement and actual ML-DSA authentication.

@@ -1,0 +1,12 @@
+{
+  "observedAt": "2026-10-18T20:56:15.882Z",
+  "profile": "ML-DSA-87",
+  "securityCategory": 5,
+  "signatureBytes": 4627,
+  "keyId": "e5f22466cbc956b501c835c983ccc35e239f5378e887074f7262592309532f59",
+  "independentlyVerified": true,
+  "handleBindingVerified": true,
+  "disposableIdentityOnly": true,
+  "implementation": "Node.js v26.11.1 / OpenSSL 3.5.9",
+  "passed": true
+}

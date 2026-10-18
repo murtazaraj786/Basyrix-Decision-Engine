@@ -476,4 +476,4 @@ Authenticator time steps are redeemed atomically once per account and current se
 
 ## Native post-quantum application token profile
 
-The reviewed strict `AUTH_TOKEN_PROFILE=ML-DSA-87` profile signs session/MFA tokens with native FIPS 204 ML-DSA-87. Session signatures stay in D1; the browser receives a compact random handle. Only auth-api needs the private key. Provisioning/cutover remains separate from implementation, and public TLS still uses classical certificates. See [the FIPS readiness matrix and rollout](security/fips-readiness.md), including FIPS 205 and module-validation limits.
+The production strict `AUTH_TOKEN_PROFILE=ML-DSA-87` profile signs session/MFA tokens with native FIPS 204 ML-DSA-87. Session signatures stay in D1; the browser receives a compact random handle. Only auth-api needs the private key. Production cutover completed on 2026-10-18 and live signatures/authentication were verified; public TLS still uses classical certificates. See [the FIPS readiness matrix and rollout](security/fips-readiness.md), including FIPS 205 and module-validation limits.

@@ -5,6 +5,22 @@ on:
   pull_request:
   workflow_dispatch:
     inputs:
+      production_signature_probe:
+        description: "Read and independently verify only a disposable release-test session signature"
+        type: boolean
+        default: false
+      smoke_session_id:
+        description: "Disposable release-test session UUID (not a cookie)"
+        type: string
+        default: ''
+      smoke_subject:
+        description: "Disposable release-test user UUID"
+        type: string
+        default: ''
+      smoke_handle_hash:
+        description: "SHA-256 of disposable cookie value; no bearer credential"
+        type: string
+        default: ''
       production_mldsa_verify:
         description: "Verify deployed ML-DSA auth using a disposable nonprivileged account, then delete it"
         type: boolean
@@ -35,6 +51,44 @@ concurrency:
   group: security-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  production-session-signature:
+    if: github.event_name == 'workflow_dispatch' && inputs.production_signature_probe
+    name: Verify a disposable production session signature
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26.11.1
+      - name: Fetch public verification key checkpoint
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STAGE_RUN: ${{ inputs.mldsa_stage_run }}
+        run: |
+          set -euo pipefail
+          [[ "$STAGE_RUN" =~ ^[0-9]+$ ]] && [ "$STAGE_RUN" != 0 ]
+          gh run download "$STAGE_RUN" --name production-mldsa-key-stage --dir "$RUNNER_TEMP/mldsa-stage"
+      - name: Independently verify the exact disposable signed session
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: 4c06be3dd92e053ee2f9415862f8e6ee
+          MLDSA_STAGE_REPORT: ${{ runner.temp }}/mldsa-stage/production-mldsa-key-stage.json
+          SMOKE_SESSION_ID: ${{ inputs.smoke_session_id }}
+          SMOKE_SUBJECT: ${{ inputs.smoke_subject }}
+          SMOKE_HANDLE_HASH: ${{ inputs.smoke_handle_hash }}
+        run: node scripts/verify-production-session-signature.mjs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: production-session-signature
+          path: security-reports/production-session-signature.json
+          retention-days: 30
+
   production-mldsa-verify:
     if: github.event_name == 'workflow_dispatch' && inputs.production_mldsa_verify
     name: Verify production ML-DSA auth and clean disposable account
