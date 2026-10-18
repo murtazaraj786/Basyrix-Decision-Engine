@@ -12,7 +12,9 @@
  * to a least-privilege identity instead is safe by construction, so the flag is gone: every route
  * now decides via requireSurfaceAccess() rather than a global switch.
  */
-import { verifySession, hashApiKey } from "./crypto";
+import { tokenKey, tokenKeyConfigured, type TokenKeyEnvironment } from "./token-keys";
+import { verifySessionCookie } from "./session-token";
+import { hashApiKey } from "./crypto";
 import { getSession, getApiKeyByHash, getUserById, touchApiKey } from "./store";
 import { grantsForRoles, intersectGrants, type Grant } from "./permissions";
 
@@ -28,9 +30,8 @@ export interface AuthContext {
   grants?: Grant[];
 }
 
-export interface AuthEnv {
+export interface AuthEnv extends TokenKeyEnvironment {
   AUTH_DB: D1Database;
-  JWT_SIGNING_SECRET?: string;
 }
 
 /**
@@ -69,7 +70,7 @@ function bearerOrApiKey(c: MinimalContext): string | null {
 
 export async function authenticate<E extends AuthEnv = AuthEnv>(c: MinimalContext<E>): Promise<AuthContext | Response> {
   const correlation_id = c.req.header("x-correlation-id") ?? crypto.randomUUID();
-  const secret = c.env.JWT_SIGNING_SECRET;
+  const configured = tokenKeyConfigured(c.env);
   const cookie = sessionCookie(c);
 
   // A presented session cookie on a Worker with no signing secret is a *server* misconfiguration,
@@ -79,12 +80,12 @@ export async function authenticate<E extends AuthEnv = AuthEnv>(c: MinimalContex
   // didn't. secops-portal, council-api and automations-api all shipped in exactly that state. Fail
   // loudly instead: 500 names the real problem rather than presenting it as "please sign in", which
   // sends people to re-authenticate against something that can never accept their session.
-  if (cookie !== null && !secret) {
-    return c.json({ detail: "server is not configured for auth (missing JWT_SIGNING_SECRET)" }, 500);
+  if (cookie !== null && !configured) {
+    return c.json({ detail: "server is not configured for auth (missing JWT_SIGNING_SECRET or ML-DSA keys)" }, 500);
   }
 
-  if (cookie !== null && secret) {
-    const claims = await verifySession(cookie, secret);
+  if (cookie !== null && configured) {
+    const claims = await verifySessionCookie(c.env.AUTH_DB, cookie, tokenKey(c.env));
     if (!claims) return c.json({ detail: "session expired or invalid" }, 401);
     // The session row and the user row are independent reads, so they go to D1 together: one round
     // trip on every authenticated request instead of two. Both are still checked, in the same order.

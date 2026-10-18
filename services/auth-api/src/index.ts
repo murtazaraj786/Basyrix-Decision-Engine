@@ -6,8 +6,10 @@ import {
   verifyPassword,
   generatePasswordResetToken,
   hashSecret,
-  signSession,
-  verifySession,
+  signSessionCookie,
+  tokenKey,
+  tokenKeyConfigured,
+  verifySessionCookie,
   generateApiKey,
   hashApiKey,
   createTenant,
@@ -109,6 +111,8 @@ async function redeemTotp(c: Context<{ Bindings: Env }>, user: { id: string; mfa
 }
 
 function setSessionCookie(value: string, maxAgeSeconds: number): string {
+  // ML-DSA signatures stay server-side; only a compact opaque handle reaches cookies.
+  if (value.length > 3900) throw new Error("session exceeds cookie size budget");
   return `session=${encodeURIComponent(value)}; Domain=${COOKIE_DOMAIN}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=${maxAgeSeconds}`;
 }
 
@@ -362,7 +366,7 @@ app.post("/signup", async (c) => {
   // grant themselves cross-tenant access to every other customer's data.
   if (role !== undefined && !isAssignableRole(role)) return c.json({ detail: "unknown role" }, 400);
 
-  if (!c.env.JWT_SIGNING_SECRET) return c.json({ detail: "server is not configured for auth (missing JWT_SIGNING_SECRET)" }, 500);
+  if (!tokenKeyConfigured(c.env, true)) return c.json({ detail: "server is not configured for auth (missing JWT_SIGNING_SECRET or ML-DSA issuer keys)" }, 500);
 
   // Bootstrap: the very first account on a fresh deployment becomes the platform admin, so the
   // operator can get in without a manual D1 edit. Every later self-service signup is pending until
@@ -415,9 +419,9 @@ app.post("/signup", async (c) => {
   }
 
   const session = await createSession(c.env.AUTH_DB, { user_id: user.id, tenant_id: tenant.id, roles: user.roles, ttlSeconds: SESSION_TTL_SECONDS });
-  const token = await signSession(
+  const token = await signSessionCookie(c.env.AUTH_DB,
     { sub: user.id, tenant_id: tenant.id, roles: user.roles, sid: session.id, exp: Math.floor(Date.now() / 1000) + SESSION_TTL_SECONDS },
-    c.env.JWT_SIGNING_SECRET
+    tokenKey(c.env)
   );
 
   c.header("Set-Cookie", setSessionCookie(token, SESSION_TTL_SECONDS));
@@ -442,7 +446,7 @@ app.post("/signup/spyshield", async (c) => {
   const { email, password } = body as { email?: unknown; password?: unknown };
   if (!isValidEmail(email)) return c.json({ detail: "a valid email is required" }, 400);
   if (!isValidPassword(password)) return c.json({ detail: `password must be between 8 and ${MAX_PASSWORD_LENGTH} characters` }, 400);
-  if (!c.env.JWT_SIGNING_SECRET) return c.json({ detail: "server is not configured for auth (missing JWT_SIGNING_SECRET)" }, 500);
+  if (!tokenKeyConfigured(c.env, true)) return c.json({ detail: "server is not configured for auth (missing JWT_SIGNING_SECRET or ML-DSA issuer keys)" }, 500);
 
   const ip = c.req.header("cf-connecting-ip") ?? "unknown";
   const limitKey = `spyshield-signup:${ip}`;
@@ -489,9 +493,9 @@ async function issueSessionResponse(
 ) {
   const session = await createSession(c.env.AUTH_DB, { user_id: user.id, tenant_id: user.tenant_id, roles: user.roles, ttlSeconds: SESSION_TTL_SECONDS });
   if (options.revokeOtherSessions) await revokeOtherSessions(c.env.AUTH_DB, user.id, session.id);
-  const token = await signSession(
+  const token = await signSessionCookie(c.env.AUTH_DB,
     { sub: user.id, tenant_id: user.tenant_id, roles: user.roles, sid: session.id, exp: Math.floor(Date.now() / 1000) + SESSION_TTL_SECONDS },
-    c.env.JWT_SIGNING_SECRET!
+    tokenKey(c.env)
   );
   c.header("Set-Cookie", setSessionCookie(token, SESSION_TTL_SECONDS));
   return c.json({ user: { id: user.id, email: user.email, tenant_id: user.tenant_id, roles: user.roles }, ...options.extra });
@@ -503,7 +507,7 @@ app.post("/login", async (c) => {
   if (!isValidEmail(email) || typeof password !== "string" || password.length > MAX_PASSWORD_LENGTH) {
     return c.json({ detail: "email and password are required" }, 400);
   }
-  if (!c.env.JWT_SIGNING_SECRET) return c.json({ detail: "server is not configured for auth (missing JWT_SIGNING_SECRET)" }, 500);
+  if (!tokenKeyConfigured(c.env, true)) return c.json({ detail: "server is not configured for auth (missing JWT_SIGNING_SECRET or ML-DSA issuer keys)" }, 500);
 
   const attemptEmail = rateLimitKey(email);
   const existingAttempt = await getLoginAttempt(c.env.AUTH_DB, attemptEmail);
@@ -550,7 +554,7 @@ app.post("/login", async (c) => {
     // No session yet -- mfa_token is deliberately not a session (see verifyMfaChallenge()'s doc
     // comment in crypto.ts) and proves nothing beyond "this caller knew the password a moment
     // ago." POST /login/mfa is the only route that can turn it into a real session.
-    return c.json({ mfa_required: true, mfa_token: await signMfaChallenge(user.id, c.env.JWT_SIGNING_SECRET, await credentialFingerprint(user.password_hash)) });
+    return c.json({ mfa_required: true, mfa_token: await signMfaChallenge(user.id, tokenKey(c.env), await credentialFingerprint(user.password_hash)) });
   }
 
   if (user.mfa_required) {
@@ -558,7 +562,7 @@ app.post("/login", async (c) => {
     // only for the two /login/mfa-enroll routes below, and the session is minted only once a
     // working authenticator has produced a correct code. Enforced here, at the one place that turns
     // a password into a session, so no other service has to know MFA is mandatory.
-    const enrollment_token = await signMfaEnrollment(user.id, c.env.JWT_SIGNING_SECRET, await credentialFingerprint(user.password_hash));
+    const enrollment_token = await signMfaEnrollment(user.id, tokenKey(c.env), await credentialFingerprint(user.password_hash));
     return c.json({ mfa_enrollment_required: true, enrollment_token });
   }
 
@@ -572,8 +576,8 @@ app.post("/login", async (c) => {
  * that needs enrolling -- active, MFA mandatory, not yet on. */
 async function userForEnrollment(c: Context<{ Bindings: Env }>, token: unknown) {
   if (typeof token !== "string") return c.json({ detail: "enrollment_token is required" }, 400);
-  if (!c.env.JWT_SIGNING_SECRET) return c.json({ detail: "server is not configured for auth (missing JWT_SIGNING_SECRET)" }, 500);
-  const claims = await verifyMfaEnrollment(token, c.env.JWT_SIGNING_SECRET);
+  if (!tokenKeyConfigured(c.env, true)) return c.json({ detail: "server is not configured for auth (missing JWT_SIGNING_SECRET or ML-DSA issuer keys)" }, 500);
+  const claims = await verifyMfaEnrollment(token, tokenKey(c.env));
   const user = claims ? await getUserById(c.env.AUTH_DB, claims.sub) : null;
   // The password must still be the one the token was issued for: a reset since then voids it.
   const samePassword = Boolean(user && claims?.credential && claims.credential === (await credentialFingerprint(user.password_hash)));
@@ -640,9 +644,9 @@ app.post("/login/mfa", async (c) => {
   if (typeof mfa_token !== "string" || typeof code !== "string" || !code.trim()) {
     return c.json({ detail: "mfa_token and code are required" }, 400);
   }
-  if (!c.env.JWT_SIGNING_SECRET) return c.json({ detail: "server is not configured for auth (missing JWT_SIGNING_SECRET)" }, 500);
+  if (!tokenKeyConfigured(c.env, true)) return c.json({ detail: "server is not configured for auth (missing JWT_SIGNING_SECRET or ML-DSA issuer keys)" }, 500);
 
-  const challenge = await verifyMfaChallenge(mfa_token, c.env.JWT_SIGNING_SECRET);
+  const challenge = await verifyMfaChallenge(mfa_token, tokenKey(c.env));
   if (!challenge) return c.json({ detail: "MFA challenge is invalid or expired -- log in again" }, 401);
 
   const user = await getUserById(c.env.AUTH_DB, challenge.sub);
@@ -761,8 +765,8 @@ app.post("/password-reset/confirm", async (c) => {
 async function currentSessionId(c: Context<{ Bindings: Env }>): Promise<string | null> {
   const cookie = c.req.header("cookie") ?? "";
   const match = cookie.split(";").map((p) => p.trim()).find((p) => p.startsWith("session="));
-  if (!match || !c.env.JWT_SIGNING_SECRET) return null;
-  const claims = await verifySession(decodeURIComponent(match.slice("session=".length)), c.env.JWT_SIGNING_SECRET);
+  if (!match || !tokenKeyConfigured(c.env, true)) return null;
+  const claims = await verifySessionCookie(c.env.AUTH_DB, decodeURIComponent(match.slice("session=".length)), tokenKey(c.env));
   return claims ? claims.sid : null;
 }
 

@@ -56,6 +56,7 @@ export interface MfaRecoveryCodeRow {
 }
 
 export interface SessionRow {
+  signed_token?: string | null;
   id: string;
   user_id: string;
   tenant_id: string;
@@ -366,6 +367,12 @@ class FakeStatement {
       return { success: true };
     }
 
+    if (/^UPDATE sessions SET signed_token = \? WHERE id = \? AND signed_token IS NULL/i.test(sql)) {
+      const [token, id] = this.binds as [string, string];
+      const row = this.db.sessions.find(s => s.id === id && s.signed_token == null);
+      if (row) row.signed_token = token;
+      return { success: true, meta: { changes: row ? 1 : 0 } } as D1Result;
+    }
     if (/^UPDATE sessions SET revoked_at = \? WHERE id = \?/i.test(sql)) {
       const [revoked_at, id] = this.binds as [string, string];
       const row = this.db.sessions.find((s) => s.id === id);
@@ -673,6 +680,7 @@ class FakeStatement {
       return { results: rows as unknown as T[] };
     }
 
+    if (/^PRAGMA table_info\(sessions\)/i.test(sql)) return { results: [{ name: "signed_token" }] as unknown as T[] };
     if (/^PRAGMA table_info\(users\)/i.test(sql)) {
       return {
         results: [

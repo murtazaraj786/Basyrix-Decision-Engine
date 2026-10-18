@@ -42,7 +42,7 @@
   {
     "path": "app/mail.html",
     "rule": "random",
-    "fingerprint": "9dbc9af177f79843373030f4aa98c4cd4eb9f01380f0790493e6e3097c0cda65"
+    "fingerprint": "79b1fccb94c75a06e0ca1ae0b4cf85f0fef130f148efe6104be49eff9350e88f"
   },
   {
     "path": "app/mail.html",
@@ -190,6 +190,21 @@
     "fingerprint": "16afbac21c8081ade33a947be0ecbf1c0fc71e9242920fdd5daed1c834341e98"
   },
   {
+    "path": "scripts/canaries/mldsa.ts",
+    "rule": "random",
+    "fingerprint": "84181fea2e698ecfe0cebd4c2e17dac83baa14fbfd8d858982c2efddf8e3d1a1"
+  },
+  {
+    "path": "scripts/canaries/mldsa.ts",
+    "rule": "transport",
+    "fingerprint": "ddc95eab57dcfe4e726002b10afc30350fa9f37a0500577e19cc0232fe1b4e15"
+  },
+  {
+    "path": "scripts/canaries/mldsa.ts",
+    "rule": "webcrypto",
+    "fingerprint": "7d56e5665505e4371ceb5cd88b2d39386ebb6ffcd6d09d3e26ea4fd92c2a3060"
+  },
+  {
     "path": "scripts/capture-product-media.mjs",
     "rule": "transport",
     "fingerprint": "b473970173ad312a6b448c18280eeac67cadf31fc5ed1f06ec740a84cfd2df2d"
@@ -213,6 +228,21 @@
     "path": "scripts/cloudflare-tls-probe.mjs",
     "rule": "transport",
     "fingerprint": "87c1b1d4f1d6fa0bfe8c92db2f4abd0b50df357525bd09144377884bcab2d89a"
+  },
+  {
+    "path": "scripts/generate-mldsa-keys.mjs",
+    "rule": "native-crypto",
+    "fingerprint": "e3da0ab51233022eb4dd3b48c180b622302009409d29b2978c3ee19bdb0e7385"
+  },
+  {
+    "path": "scripts/generate-mldsa-keys.mjs",
+    "rule": "webcrypto",
+    "fingerprint": "89bb3fff39b17f60c97119a8ff80bdbefe41b6b6189d64fc5ed26617aa430f53"
+  },
+  {
+    "path": "scripts/prove-mldsa.mjs",
+    "rule": "transport",
+    "fingerprint": "255a3eae9ccfa9fb0b578016be9cd1fd4705f96c0670d66a701aa25e730276b5"
   },
   {
     "path": "scripts/verify-live-labs.mjs",
@@ -577,7 +607,7 @@
   {
     "path": "services/mail-api/src/encryption.ts",
     "rule": "random",
-    "fingerprint": "dca4b00f828a79a491beb32ec027579782d0995d3a14c631cedfa52a6cec034d"
+    "fingerprint": "9d4d3ea771254bab1cb0766e72d94c5e1af1c3bf49045841a17267d1795f7427"
   },
   {
     "path": "services/mail-api/src/encryption.ts",
@@ -732,7 +762,7 @@
   {
     "path": "services/shared/auth/crypto.ts",
     "rule": "webcrypto",
-    "fingerprint": "ab7a713000a7e6d188cc805001d55479e6f6a51e76db6150226af81c7390656e"
+    "fingerprint": "d61d861ad0f542d94a39a5931c5c6569e886dbc59e80e4780ceae9b4a7ac97a3"
   },
   {
     "path": "services/shared/auth/middleware.ts",
@@ -745,14 +775,29 @@
     "fingerprint": "691c2d589c2c0285b3e544a8df969d15473d7a9717a13552ca8228279180a4da"
   },
   {
+    "path": "services/shared/auth/session-token.ts",
+    "rule": "platform-storage",
+    "fingerprint": "474cdbc834dd72b48b9460468cae2b8d6b90ac5a2d07c686f4cbcff8cc493039"
+  },
+  {
+    "path": "services/shared/auth/session-token.ts",
+    "rule": "random",
+    "fingerprint": "8fd342348c8bcd2effa8c1f836c74beae27ee85d582f295b4c4c988c3a0c748a"
+  },
+  {
     "path": "services/shared/auth/store.ts",
     "rule": "platform-storage",
-    "fingerprint": "26e56a956c2a03310361259ebe47bdc4bac8d8a83c0453d4b13d834a71882db7"
+    "fingerprint": "763916a28b828cb44ba7bd6679d54769377cc7cacc442039a507d2812c6ec525"
   },
   {
     "path": "services/shared/auth/store.ts",
     "rule": "random",
     "fingerprint": "c4df823e45f4864314c946da738bd7cb8321ebf026ca234443752b209f08f572"
+  },
+  {
+    "path": "services/shared/auth/token-keys.ts",
+    "rule": "webcrypto",
+    "fingerprint": "15f2723b856ed05177b9a124afbda49eb937a6a875560819cb1b615e970abcf9"
   },
   {
     "path": "services/shared/migrate.ts",

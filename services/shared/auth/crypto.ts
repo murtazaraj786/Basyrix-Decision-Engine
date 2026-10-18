@@ -1,3 +1,4 @@
+import { signMlDsa, verifyMlDsa, type TokenKey } from "./token-keys";
 /**
  * Password hashing (PBKDF2-SHA256 via Web Crypto -- no Node-only crypto, this runs in the Workers
  * runtime), JWT signing/verification (HS256, hand-rolled: a single symmetric algorithm doesn't
@@ -260,11 +261,13 @@ export function base64urlDecode(input: string): Uint8Array {
 
 /** Pin the wire format as well as the verification primitive. Malformed JSON values
  * (including null) are untrusted input, never objects to dereference directly. */
-function validTokenHeader(encoded: string, typ: "JWT" | "MFA"): boolean {
+function validTokenHeader(encoded: string, typ: "JWT" | "MFA", key: TokenKey): boolean {
   try {
     const header = JSON.parse(new TextDecoder().decode(base64urlDecode(encoded)));
     return header !== null && typeof header === "object" && !Array.isArray(header) &&
-      header.alg === "HS256" && header.typ === typ && header.crit === undefined;
+      header.alg === (typeof key === "string" ? "HS256" : key.algorithm) && header.typ === typ &&
+      header.crit === undefined && header.b64 === undefined &&
+      (typeof key === "string" || header.kid === key.kid);
   } catch {
     return false;
   }
@@ -275,6 +278,7 @@ export interface SessionClaims {
   tenant_id: string;
   roles: string[];
   sid: string; // session id -- looked up in the sessions table so logout can actually revoke it
+  handle_hash?: string; // binds an opaque cookie to its server-side signed record
   exp: number; // unix seconds
 }
 
@@ -301,27 +305,36 @@ async function hmacKey(secret: string): Promise<CryptoKey> {
   return crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign", "verify"]);
 }
 
-export async function signSession(claims: SessionClaims, secret: string): Promise<string> {
-  const header = base64url(JSON.stringify({ alg: "HS256", typ: "JWT" }));
+function tokenHeader(key: TokenKey, typ: "JWT" | "MFA") {
+  return typeof key === "string" ? { alg: "HS256", typ } : { alg: key.algorithm, typ, kid: key.kid };
+}
+
+export async function signSession(claims: SessionClaims, secret: TokenKey): Promise<string> {
+  const header = base64url(JSON.stringify(tokenHeader(secret, "JWT")));
   const payload = base64url(JSON.stringify(claims));
-  const key = await hmacKey(secret);
-  const signature = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(`${header}.${payload}`));
+  const input = new TextEncoder().encode(`${header}.${payload}`);
+  const signature = typeof secret === "string"
+    ? await crypto.subtle.sign("HMAC", await hmacKey(secret), input)
+    : await signMlDsa(secret, input);
   return `${header}.${payload}.${base64url(signature)}`;
 }
 
-export async function verifySession(token: string, secret: string): Promise<SessionClaims | null> {
+export async function verifySession(token: string, secret: TokenKey): Promise<SessionClaims | null> {
+  if (token.length > 8192) return null;
   const parts = token.split(".");
   if (parts.length !== 3) return null;
   const [header, payload, signature] = parts;
-  if (!validTokenHeader(header, "JWT")) return null;
-  const key = await hmacKey(secret);
+  if (!validTokenHeader(header, "JWT", secret)) return null;
   let signatureBytes: Uint8Array;
   try {
     signatureBytes = base64urlDecode(signature);
   } catch {
     return null;
   }
-  const valid = await crypto.subtle.verify("HMAC", key, signatureBytes, new TextEncoder().encode(`${header}.${payload}`));
+  const input = new TextEncoder().encode(`${header}.${payload}`);
+  const valid = typeof secret === "string"
+    ? await crypto.subtle.verify("HMAC", await hmacKey(secret), signatureBytes, input)
+    : await verifyMlDsa(secret, input, signatureBytes);
   if (!valid) return null;
   let claims: SessionClaims;
   try {
@@ -370,11 +383,11 @@ const MFA_CHALLENGE_TTL_SECONDS = 5 * 60;
 const MFA_ENROLLMENT_PURPOSE = "mfa_enrollment";
 const MFA_ENROLLMENT_TTL_SECONDS = 15 * 60;
 
-export async function signMfaChallenge(userId: string, secret: string, credential?: string): Promise<string> {
+export async function signMfaChallenge(userId: string, secret: TokenKey, credential?: string): Promise<string> {
   return signMfaToken(userId, secret, MFA_CHALLENGE_PURPOSE, MFA_CHALLENGE_TTL_SECONDS, credential ? { crd: credential } : {});
 }
 
-export async function verifyMfaChallenge(token: string, secret: string): Promise<{ sub: string; credential?: string } | null> {
+export async function verifyMfaChallenge(token: string, secret: TokenKey): Promise<{ sub: string; credential?: string } | null> {
   const claims = await verifyMfaToken(token, secret, MFA_CHALLENGE_PURPOSE);
   return claims && { sub: claims.sub, ...(typeof claims.crd === "string" ? { credential: claims.crd } : {}) };
 }
@@ -385,11 +398,11 @@ export async function verifyMfaChallenge(token: string, secret: string): Promise
  * with a since-compromised password would stay usable for its whole life after the victim resets
  * that password -- long enough for an attacker to choose the MFA secret and mint a session.
  */
-export async function signMfaEnrollment(userId: string, secret: string, credential: string): Promise<string> {
+export async function signMfaEnrollment(userId: string, secret: TokenKey, credential: string): Promise<string> {
   return signMfaToken(userId, secret, MFA_ENROLLMENT_PURPOSE, MFA_ENROLLMENT_TTL_SECONDS, { crd: credential });
 }
 
-export async function verifyMfaEnrollment(token: string, secret: string): Promise<{ sub: string; credential: string | null } | null> {
+export async function verifyMfaEnrollment(token: string, secret: TokenKey): Promise<{ sub: string; credential: string | null } | null> {
   const claims = await verifyMfaToken(token, secret, MFA_ENROLLMENT_PURPOSE);
   return claims && { sub: claims.sub, credential: typeof claims.crd === "string" ? claims.crd : null };
 }
@@ -400,27 +413,32 @@ export async function credentialFingerprint(passwordHash: string): Promise<strin
   return (await hashSecret(`mfa-enrollment:${passwordHash}`)).slice(0, 32);
 }
 
-async function signMfaToken(userId: string, secret: string, purpose: string, ttlSeconds: number, extra: Record<string, string> = {}): Promise<string> {
-  const header = base64url(JSON.stringify({ alg: "HS256", typ: "MFA" }));
+async function signMfaToken(userId: string, secret: TokenKey, purpose: string, ttlSeconds: number, extra: Record<string, string> = {}): Promise<string> {
+  const header = base64url(JSON.stringify(tokenHeader(secret, "MFA")));
   const payload = base64url(JSON.stringify({ ...extra, sub: userId, purpose, exp: Math.floor(Date.now() / 1000) + ttlSeconds }));
-  const key = await hmacKey(secret);
-  const signature = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(`${header}.${payload}`));
+  const input = new TextEncoder().encode(`${header}.${payload}`);
+  const signature = typeof secret === "string"
+    ? await crypto.subtle.sign("HMAC", await hmacKey(secret), input)
+    : await signMlDsa(secret, input);
   return `${header}.${payload}.${base64url(signature)}`;
 }
 
-async function verifyMfaToken(token: string, secret: string, purpose: string): Promise<{ sub: string; crd?: unknown } | null> {
+async function verifyMfaToken(token: string, secret: TokenKey, purpose: string): Promise<{ sub: string; crd?: unknown } | null> {
+  if (token.length > 8192) return null;
   const parts = token.split(".");
   if (parts.length !== 3) return null;
   const [header, payload, signature] = parts;
-  if (!validTokenHeader(header, "MFA")) return null;
-  const key = await hmacKey(secret);
+  if (!validTokenHeader(header, "MFA", secret)) return null;
   let signatureBytes: Uint8Array;
   try {
     signatureBytes = base64urlDecode(signature);
   } catch {
     return null;
   }
-  const valid = await crypto.subtle.verify("HMAC", key, signatureBytes, new TextEncoder().encode(`${header}.${payload}`));
+  const input = new TextEncoder().encode(`${header}.${payload}`);
+  const valid = typeof secret === "string"
+    ? await crypto.subtle.verify("HMAC", await hmacKey(secret), signatureBytes, input)
+    : await verifyMlDsa(secret, input, signatureBytes);
   if (!valid) return null;
   let claims: { sub?: unknown; purpose?: unknown; exp?: unknown; crd?: unknown };
   try {

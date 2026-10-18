@@ -5,6 +5,10 @@ on:
   pull_request:
   workflow_dispatch:
     inputs:
+      mldsa_live_proof:
+        description: "Run and remove an isolated ML-DSA Worker; no production bindings or keys"
+        type: boolean
+        default: false
       cloudflare_pqc_audit:
         description: 'Audit Cloudflare zone settings and public origin certificate algorithms (read-only)'
         type: boolean
@@ -19,6 +23,33 @@ concurrency:
   group: security-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  mldsa-proof:
+    name: Native ML-DSA conformance and independent verification
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26.11.1
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: services/auth-api
+      - name: Prove native workerd signatures and interoperability
+        run: node scripts/prove-mldsa.mjs
+      - name: Prove isolated deployed runtime and remove canary
+        if: github.event_name == 'workflow_dispatch' && inputs.mldsa_live_proof
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: 4c06be3dd92e053ee2f9415862f8e6ee
+        run: node scripts/prove-mldsa.mjs --live
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: mldsa-conformance-proof
+          path: security-reports/mldsa-proof-*.json
+          retention-days: 14
+
   cloudflare-pqc-audit:
     if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.cloudflare_pqc_audit)
     name: Cloudflare PQC configuration and public key audit

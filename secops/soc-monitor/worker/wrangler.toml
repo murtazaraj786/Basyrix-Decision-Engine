@@ -1,7 +1,7 @@
 name = "secops-portal"
 main = "src/index.ts"
 compatibility_date = "2025-04-01"
-compatibility_flags = ["nodejs_compat"]
+compatibility_flags = ["nodejs_compat", "webcrypto_modern_algorithms"]
 
 # Standalone serverless Worker port of the SecOps dashboard backend's real (DB-backed) endpoints --
 # no Docker, no Containers. See ../backend/README (or the repo root memory.md's 2026-07-23
@@ -69,3 +69,7 @@ service = "secops-api"
 # Workers that call this one through service bindings stay at the edge and keep serving assets.
 [placement]
 mode = "smart"
+
+# ML-DSA cutover: provision MLDSA_PUBLIC_KEY + MLDSA_KEY_ID on every consumer,
+# MLDSA_PRIVATE_KEY only on auth-api, then set AUTH_TOKEN_PROFILE=ML-DSA-87.
+# The profile rejects legacy HS256 tokens; never enable before reviewed rollout.

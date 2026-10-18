@@ -43,6 +43,7 @@ export interface MfaRecoveryCode {
 }
 
 export interface Session {
+  signed_token?: string | null;
   id: string;
   user_id: string;
   tenant_id: string;
@@ -172,6 +173,7 @@ async function ensureSchema(db: D1Database): Promise<void> {
 
 /** Columns added after their table first shipped: [table, column, ALTER]. */
 const ADDED_COLUMNS: [string, string, string][] = [
+  ["sessions", "signed_token", "ALTER TABLE sessions ADD COLUMN signed_token TEXT"],
   ["users", "status", "ALTER TABLE users ADD COLUMN status TEXT NOT NULL DEFAULT 'active'"],
   ["users", "requested_role", "ALTER TABLE users ADD COLUMN requested_role TEXT"],
   ["users", "approved_at", "ALTER TABLE users ADD COLUMN approved_at TEXT"],
@@ -213,7 +215,7 @@ type UserRow = {
   mfa_required?: number | null;
 };
 type MfaRecoveryCodeRow = { id: string; user_id: string; code_hash: string; used_at: string | null; created_at: string };
-type SessionRow = { id: string; user_id: string; tenant_id: string; roles: string; created_at: string; expires_at: string; revoked_at: string | null };
+type SessionRow = { signed_token?: string | null; id: string; user_id: string; tenant_id: string; roles: string; created_at: string; expires_at: string; revoked_at: string | null };
 type ApiKeyRow = {
   id: string;
   tenant_id: string;
@@ -986,4 +988,12 @@ export async function updateTenantSettings(
       .run();
   }
   return { tenant_id: input.tenant_id, settings: input.settings, updated_at, updated_by: input.updated_by };
+}
+
+/** Persist only the signed envelope, never the bearer handle. */
+export async function setSessionToken(db: D1Database, id: string, token: string): Promise<void> {
+  await ensureSchema(db);
+  const result = await db.prepare("UPDATE sessions SET signed_token = ? WHERE id = ? AND signed_token IS NULL")
+    .bind(token, id).run();
+  if ((result.meta?.changes ?? 0) !== 1) throw new Error("session token could not be installed");
 }
