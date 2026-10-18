@@ -1,6 +1,6 @@
 # Platform post-quantum hardening: audit and implementation plan
 
-Status: audit started; **Basyrix is not certified or verified quantum-safe**. Do not deploy or merge without tests.
+Status: native ML-DSA-87 application profile implemented on feature branch; see [the applicable FIPS review](fips-readiness.md); **Basyrix is not certified or verified quantum-safe**. Do not deploy or merge without tests.
 
 ## Verified code observations
 - `services/shared/auth/crypto.ts`: password PBKDF2-HMAC-SHA256; symmetric HS256 JWTs; SHA-256 API-key hashing; TOTP HMAC-SHA1. These are not directly broken by Shor, but password strength, signing-secret entropy, and implementation validation still matter.
@@ -47,7 +47,7 @@ Implement the audit, inventory, tests and safe configuration changes on this bra
   critical headers, null claims and nonfinite expiration, and expires at `exp <= now`.
   Session role elements must be strings. Current token formats remain compatible.
 - The legacy Cloudflare Access route and verifier are removed per the updated user instruction.
-  No ML-KEM implementation, TLS wrapper, new dependency, or automatic fallback was added.
+  Native ML-DSA-87 token signing and a native ML-KEM capability probe are now added; no custom primitive implementation, TLS wrapper or automatic fallback is introduced.
 
 ### Review and reproduce
 

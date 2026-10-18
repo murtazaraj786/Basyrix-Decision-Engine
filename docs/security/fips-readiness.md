@@ -83,6 +83,23 @@ proof operation and is deleted in `finally`. It refuses to overwrite an existing
 Worker. This proves the deployed runtime, not production auth activation. The
 artifact `mldsa-conformance-proof` contains only metadata and test results.
 
+## Observed deployed proof and production status
+
+[Actions run 39163742580](https://github.com/murtazaraj786/Basyrix-Decision-Engine/actions/runs/39163742580)
+passed on source commit `79560897fe3b98b6fb9c9c7318a33173881f35cf`.
+The [deployed runtime evidence](mldsa-proof-live.json), observed at
+2026-10-18T20:32:27.497Z, records category-5 ML-DSA-87, all 15 selected NIST cases,
+strict negative checks, and independent Node/OpenSSL 3.5.9 verification.
+ML-KEM-1024 round-trip passed; the SLH-DSA-SHA2-256s probe returned
+`NotSupportedError`. The job completed successfully after deleting its isolated
+Worker. No production bindings or authentication keys were used by the canary.
+The [runner workerd evidence](mldsa-proof-local.json) is saved separately.
+
+The same run's [production binding audit](cloudflare-auth-evidence.json) found
+**no ML-DSA profile/public/private/key-ID bindings on any of the eight consumers**.
+This is positive runtime evidence, not production activation. Claiming production
+ML-DSA authentication or full compliance from this canary would be incorrect.
+
 ## Reviewed production cutover
 
 No production secret has been generated, exported, replaced or rotated by these

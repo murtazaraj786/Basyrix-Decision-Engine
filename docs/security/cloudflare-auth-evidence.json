@@ -1,5 +1,5 @@
 {
-  "observedAt": "2026-10-18T20:04:47.740Z",
+  "observedAt": "2026-10-18T20:32:30.652Z",
   "scope": "Read-only deployed Worker binding presence, source markers and legacy Access app/policy metadata",
   "limits": [
     "Binding presence does not prove signing key entropy, equality between Workers, deployed source revision, or authentication success.",
@@ -14,6 +14,13 @@
       "status": "read",
       "signingSecretBindingPresent": true,
       "authDatabaseBindingPresent": true,
+      "mldsa": {
+        "profile": "not-configured",
+        "publicKeyBindingPresent": false,
+        "privateKeyBindingPresent": false,
+        "keyIdBindingPresent": false,
+        "note": "Presence only; key material, matching pairs and runtime authentication remain unverified"
+      },
       "debugResetTokenEnabled": false,
       "legacyAccessBindingNames": [],
       "secretEntropy": "unverified; secret values are not retrieved or compared"
@@ -25,6 +32,13 @@
       "status": "read",
       "signingSecretBindingPresent": true,
       "authDatabaseBindingPresent": true,
+      "mldsa": {
+        "profile": "not-configured",
+        "publicKeyBindingPresent": false,
+        "privateKeyBindingPresent": false,
+        "keyIdBindingPresent": false,
+        "note": "Presence only; key material, matching pairs and runtime authentication remain unverified"
+      },
       "debugResetTokenEnabled": false,
       "legacyAccessBindingNames": [],
       "secretEntropy": "unverified; secret values are not retrieved or compared"
@@ -36,6 +50,13 @@
       "status": "read",
       "signingSecretBindingPresent": true,
       "authDatabaseBindingPresent": true,
+      "mldsa": {
+        "profile": "not-configured",
+        "publicKeyBindingPresent": false,
+        "privateKeyBindingPresent": false,
+        "keyIdBindingPresent": false,
+        "note": "Presence only; key material, matching pairs and runtime authentication remain unverified"
+      },
       "debugResetTokenEnabled": false,
       "legacyAccessBindingNames": [],
       "secretEntropy": "unverified; secret values are not retrieved or compared"
@@ -47,6 +68,13 @@
       "status": "read",
       "signingSecretBindingPresent": true,
       "authDatabaseBindingPresent": true,
+      "mldsa": {
+        "profile": "not-configured",
+        "publicKeyBindingPresent": false,
+        "privateKeyBindingPresent": false,
+        "keyIdBindingPresent": false,
+        "note": "Presence only; key material, matching pairs and runtime authentication remain unverified"
+      },
       "debugResetTokenEnabled": false,
       "legacyAccessBindingNames": [],
       "secretEntropy": "unverified; secret values are not retrieved or compared"
@@ -58,6 +86,13 @@
       "status": "read",
       "signingSecretBindingPresent": true,
       "authDatabaseBindingPresent": true,
+      "mldsa": {
+        "profile": "not-configured",
+        "publicKeyBindingPresent": false,
+        "privateKeyBindingPresent": false,
+        "keyIdBindingPresent": false,
+        "note": "Presence only; key material, matching pairs and runtime authentication remain unverified"
+      },
       "debugResetTokenEnabled": false,
       "legacyAccessBindingNames": [],
       "secretEntropy": "unverified; secret values are not retrieved or compared"
@@ -69,6 +104,13 @@
       "status": "read",
       "signingSecretBindingPresent": true,
       "authDatabaseBindingPresent": true,
+      "mldsa": {
+        "profile": "not-configured",
+        "publicKeyBindingPresent": false,
+        "privateKeyBindingPresent": false,
+        "keyIdBindingPresent": false,
+        "note": "Presence only; key material, matching pairs and runtime authentication remain unverified"
+      },
       "debugResetTokenEnabled": false,
       "legacyAccessBindingNames": [],
       "secretEntropy": "unverified; secret values are not retrieved or compared"
@@ -80,6 +122,13 @@
       "status": "read",
       "signingSecretBindingPresent": true,
       "authDatabaseBindingPresent": true,
+      "mldsa": {
+        "profile": "not-configured",
+        "publicKeyBindingPresent": false,
+        "privateKeyBindingPresent": false,
+        "keyIdBindingPresent": false,
+        "note": "Presence only; key material, matching pairs and runtime authentication remain unverified"
+      },
       "debugResetTokenEnabled": false,
       "legacyAccessBindingNames": [],
       "secretEntropy": "unverified; secret values are not retrieved or compared"
@@ -91,6 +140,13 @@
       "status": "read",
       "signingSecretBindingPresent": true,
       "authDatabaseBindingPresent": true,
+      "mldsa": {
+        "profile": "not-configured",
+        "publicKeyBindingPresent": false,
+        "privateKeyBindingPresent": false,
+        "keyIdBindingPresent": false,
+        "note": "Presence only; key material, matching pairs and runtime authentication remain unverified"
+      },
       "debugResetTokenEnabled": false,
       "legacyAccessBindingNames": [],
       "secretEntropy": "unverified; secret values are not retrieved or compared"
@@ -113,6 +169,6 @@
     "httpStatus": 200,
     "legacyLoginMarkerPresent": true,
     "customAuthRemovalMarkerPresent": false,
-    "sha256": "18e397c1fcdfcbe4752e14c44cde4aa3e01fd46c776d33897619bff8c53d7d0b"
+    "sha256": "b0f8723ec65f8fdf133435b697e6ce7b072e70be087604dca12cbb6b0e6f7aac"
   }
 }

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "observedAt": "2026-10-18T20:26:10.139Z",
+  "observedAt": "2026-10-18T20:32:23.272Z",
   "algorithm": "ML-DSA-87",
   "securityCategory": 5,
   "signatureBytes": 4627,
@@ -121,7 +121,7 @@
     "productionBindings": false
   },
   "independentVerification": {
-    "implementation": "OpenSSL 3.5.7 9 Jun 2026 (Library: OpenSSL 3.5.7 9 Jun 2026)",
+    "implementation": "Node.js v26.11.1 node:crypto / OpenSSL 3.5.9",
     "validSignature": true,
     "corruptSignatureRejected": true
   },

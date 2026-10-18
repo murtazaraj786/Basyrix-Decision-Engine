@@ -44,3 +44,19 @@ it('redeems a time step once and rejects stale seeds using actual SQLite', async
   expect(await consumeTotpCounter(d1, 'u', 'stale-seed', 101)).toBe(false);
   expect(await consumeTotpCounter(d1, 'u', 'test-seed', 101)).toBe(true);
 });
+
+it('persists a signed opaque session once and enforces revocation on actual SQLite', async () => {
+  const { createSession, signSessionCookie, verifySessionCookie, setSessionToken, revokeSession } = await import('../../shared/auth');
+  const pair = await crypto.subtle.generateKey('ML-DSA-87',true,['sign','verify']) as CryptoKeyPair;
+  const key = { algorithm:'ML-DSA-87' as const,kid:'sqlite-test',
+    publicKey:Buffer.from(await crypto.subtle.exportKey('spki',pair.publicKey)).toString('base64'),
+    privateKey:Buffer.from(await crypto.subtle.exportKey('pkcs8',pair.privateKey)).toString('base64') };
+  const session = await createSession(d1,{user_id:'user',tenant_id:'tenant',roles:['customer'],ttlSeconds:300});
+  const cookie = await signSessionCookie(d1,{sub:'user',tenant_id:'tenant',roles:['customer'],sid:session.id,exp:Math.floor(Date.now()/1000)+300},key);
+  const verifier = {...key,privateKey:undefined};
+  expect((await verifySessionCookie(d1,cookie,verifier))?.sid).toBe(session.id);
+  expect(sqlite.prepare('SELECT signed_token FROM sessions WHERE id = ?').get(session.id)!.signed_token).not.toContain(cookie);
+  await expect(setSessionToken(d1,session.id,'overwrite')).rejects.toThrow('could not be installed');
+  await revokeSession(d1,session.id);
+  expect(await verifySessionCookie(d1,cookie,verifier)).toBeNull();
+});

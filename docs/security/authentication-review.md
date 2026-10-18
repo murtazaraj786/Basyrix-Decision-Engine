@@ -47,7 +47,7 @@ No original secret-generation logs are fetched. Binding presence cannot prove
 entropy, equal values across Workers, or that the reviewed branch is deployed.
 
 The [live evidence](cloudflare-auth-evidence.json), collected on 2026-10-18 at
-20:04 UTC in [workflow run 39161628821](https://github.com/murtazaraj786/Basyrix-Decision-Engine/actions/runs/39161628821),
+20:32 UTC in [workflow run 39163742580](https://github.com/murtazaraj786/Basyrix-Decision-Engine/actions/runs/39163742580),
 shows all eight auth consumers have signing-secret and auth-database bindings,
 no retired issuer bindings, and no debug reset-token flag. The complete Access
 application inventory found no matching legacy application. There is no matching
@@ -85,3 +85,5 @@ login, or recovery-code replacement; use the next displayed authenticator code
 for a second action. The existing ±30-second verification window is preserved.
 The additive column can remain on rollback, but older code would reopen replay
 acceptance; do not drop account data or the column to roll back.
+
+The subsequent native ML-DSA-87 profile and broader FIPS 203/204/205 review are documented in [FIPS readiness](fips-readiness.md). Production ML-DSA binding presence was absent in the refreshed audit; no production key cutover has occurred.

@@ -1,3 +1,7 @@
+## Current feature branch cryptography review (2026-10-18)
+
+PR #64 removes the legacy Cloudflare Access login per owner request, without a replacement bypass. Native strict ML-DSA-87 application session/MFA signing is implemented, with server-side signed envelopes and compact 256-bit opaque session handles. An isolated deployed Worker passed selected NIST ACVP vectors and independent OpenSSL verification in run 39163742580 and was deleted. Native ML-KEM-1024 round-trip passed; SLH-DSA-SHA2-256s is unsupported. Production still has no ML-DSA profile/key bindings; no production auth cutover or full-system compliance is established. Review docs/security/fips-readiness.md before rollout. Preserve JWT_SIGNING_SECRET if used by CSPM storage; do not rotate/delete it without credential rewrap evidence. New encrypted-mail passcodes contain 256 random bits; legacy messages remain compatible.
+
 # memory.md — Basyrix-Decision-Engine
 
 Current auth direction (2026-10-18): the user explicitly retired Cloudflare Access
