@@ -267,12 +267,17 @@
   {
     "path": "scripts/verify-production-mldsa.mjs",
     "rule": "native-crypto",
-    "fingerprint": "b0f101901002acd03e59705a3270fa794ad4e2f115a33a8a5fb1a665fc243cc2"
+    "fingerprint": "fc05fcb2e3724cd37474b99b65b24714269e1d569037991fa3a8d4a43cffcfa2"
   },
   {
     "path": "scripts/verify-production-mldsa.mjs",
     "rule": "transport",
-    "fingerprint": "9c0b0108268548bce3f9d28b471d6f070e63c05a343bc805995fb958b219f144"
+    "fingerprint": "6323131c3efbd5c9c8f994674897a2e55633188bc4ab964db76ddb77610496c5"
+  },
+  {
+    "path": "scripts/verify-production-session-signature.mjs",
+    "rule": "transport",
+    "fingerprint": "aee787feef76747472161172395a809c10e8d07913c1a9eaeda99df07e66065d"
   },
   {
     "path": "secops/sandbox/engines/capeEngine.js",
