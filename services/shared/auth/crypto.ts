@@ -204,13 +204,18 @@ export async function totpCode(secretBase32: string, unixSeconds: number = Date.
  * drift between the server and the user's device -- the same tolerance window most TOTP server
  * implementations use. */
 export async function verifyTotpCode(secretBase32: string, code: string, unixSeconds: number = Date.now() / 1000): Promise<boolean> {
-  if (!/^\d{6}$/.test(code)) return false;
+  return (await matchingTotpCounter(secretBase32, code, unixSeconds)) !== null;
+}
+
+/** Return the matched time step so the caller can redeem it atomically once. */
+export async function matchingTotpCounter(secretBase32: string, code: string, unixSeconds: number = Date.now() / 1000): Promise<number | null> {
+  if (!/^\d{6}$/.test(code)) return null;
   const secret = base32Decode(secretBase32);
   const counter = Math.floor(unixSeconds / TOTP_PERIOD_SECONDS);
   for (const delta of [0, -1, 1]) {
-    if (timingSafeEqual(await hotp(secret, counter + delta, TOTP_DIGITS), code)) return true;
+    if (timingSafeEqual(await hotp(secret, counter + delta, TOTP_DIGITS), code)) return counter + delta;
   }
-  return false;
+  return null;
 }
 
 /** The otpauth:// URI an authenticator app scans (as a QR code) or accepts via deep link. */

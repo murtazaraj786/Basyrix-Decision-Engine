@@ -908,7 +908,7 @@ describe("MFA enrollment and login", () => {
     const { secret } = await enroll.json();
     await app.request(
       "/auth/mfa/confirm",
-      { method: "POST", headers: { cookie, "Content-Type": "application/json" }, body: JSON.stringify({ code: await totpCode(secret) }) },
+      { method: "POST", headers: { cookie, "Content-Type": "application/json" }, body: JSON.stringify({ code: await totpCode(secret, Date.now() / 1000 - 30) }) },
       env
     );
     return secret;

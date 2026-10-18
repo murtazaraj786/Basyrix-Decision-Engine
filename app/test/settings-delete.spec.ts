@@ -120,7 +120,7 @@ test.describe("settings page — destructive actions", () => {
 });
 
 for (const width of [1440, 390]) {
-  test(`mandatory MFA can replace recovery codes at ${width}px without disabling MFA`, async ({ page }) => {
+  test(`mandatory MFA can replace recovery codes at ${width}px without disabling MFA`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width, height: 900 });
     const { calls, errors } = await openSettings(page, { roles: ["customer"], mfa_enabled: true, mfa_required: true }, "mfa");
     await expect(page.locator("#mfaShowDisableBtn")).toBeHidden();
@@ -133,7 +133,7 @@ for (const width of [1440, 390]) {
     await expect(page.locator("#mfaReplacePassword")).toHaveValue("");
     expect(errors).toEqual([]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-    await page.screenshot({ path: `/workspace/scratch/mfa-recovery-${width}.png` });
+    await page.screenshot({ path: testInfo.outputPath(`mfa-recovery-${width}.png`) });
   });
 }
 

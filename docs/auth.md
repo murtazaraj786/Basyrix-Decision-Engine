@@ -471,3 +471,5 @@ twice under concurrent requests. Existing password formats and normal session
 tokens remain compatible.
 
 Replace old recovery codes in Settings > Multi-factor auth with a fresh password and authenticator code. New codes use 256 random bits; replacement invalidates the old set and other sessions without disabling MFA.
+
+Authenticator time steps are redeemed atomically once per account and current seed, including enrollment and recovery-code replacement. Reusing a code requires waiting for the next displayed code; the ±30-second verification window is unchanged.

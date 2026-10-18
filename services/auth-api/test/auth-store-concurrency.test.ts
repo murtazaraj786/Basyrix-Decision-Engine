@@ -1,6 +1,6 @@
 import { DatabaseSync } from 'node:sqlite';
 import { beforeEach, afterEach, expect, it } from 'vitest';
-import { recordFailedLoginAttempt, getLoginAttempt, resetAuthSchemaForTests } from '../../shared/auth';
+import { recordFailedLoginAttempt, getLoginAttempt, resetAuthSchemaForTests, consumeTotpCounter } from '../../shared/auth';
 
 // Exercise the actual SQL on SQLite (D1's engine), rather than a pattern-matching fake.
 let sqlite: DatabaseSync;
@@ -33,4 +33,14 @@ it('starts a fresh budget after an expired lockout', async () => {
   const result = await recordFailedLoginAttempt(d1, { ...input, maxAttempts: 5 });
   expect(result.failed_count).toBe(1);
   expect(result.locked_until).toBeNull();
+});
+
+it('redeems a time step once and rejects stale seeds using actual SQLite', async () => {
+  await getLoginAttempt(d1, 'initialize-schema');
+  sqlite.prepare("INSERT INTO users (id, tenant_id, email, password_hash, roles, created_at, mfa_secret) VALUES ('u', 't', 'test@example.com', 'unused', '[]', 'now', 'test-seed')").run();
+  const results = await Promise.all([1, 2].map(() => consumeTotpCounter(d1, 'u', 'test-seed', 100)));
+  expect(results.sort()).toEqual([false, true]);
+  expect(await consumeTotpCounter(d1, 'u', 'test-seed', 99)).toBe(false);
+  expect(await consumeTotpCounter(d1, 'u', 'stale-seed', 101)).toBe(false);
+  expect(await consumeTotpCounter(d1, 'u', 'test-seed', 101)).toBe(true);
 });

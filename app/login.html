@@ -293,7 +293,7 @@ function showMfaStep() {
   document.getElementById("form-reset").classList.add("hidden");
   document.getElementById("form-mfa").classList.remove("hidden");
   document.getElementById("heading").textContent = "Enter your code";
-  document.getElementById("subheading").textContent = "Open your authenticator app, or use one of your recovery codes if you've lost access to it.";
+  document.getElementById("subheading").textContent = "Use a fresh authenticator code, or an unused recovery code if you've lost access to your authenticator. Each code works once.";
   document.getElementById("mfa-code").value = "";
   document.getElementById("mfa-code").focus();
 }

@@ -35,7 +35,7 @@ async function login(db: FakeD1, email: string): Promise<string> {
   const { secret } = await enroll.json();
   const confirm = await app.request(
     "/auth/login/mfa-enroll/confirm",
-    { method: "POST", headers: json, body: JSON.stringify({ enrollment_token: body.enrollment_token, code: await totpCode(secret) }) },
+    { method: "POST", headers: json, body: JSON.stringify({ enrollment_token: body.enrollment_token, code: await totpCode(secret, Date.now() / 1000 - 30) }) },
     ENV(db)
   );
   return cookieFrom(confirm);

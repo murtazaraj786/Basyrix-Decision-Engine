@@ -62,7 +62,8 @@ import {
   totpAuthUrl,
   qrRows,
   QrTooLongError,
-  verifyTotpCode,
+  matchingTotpCounter,
+  consumeTotpCounter,
   generateRecoveryCodes,
   setMfaSecret,
   confirmMfaEnabled,
@@ -100,6 +101,12 @@ const REAUTH_LOCKOUT_SECONDS = 60 * 15;
 const PASSWORD_RESET_MAX_REQUESTS = 3;
 const PASSWORD_RESET_LOCKOUT_SECONDS = 60 * 15; // 15 minutes
 const COOKIE_DOMAIN = ".basyrix.com";
+
+async function redeemTotp(c: Context<{ Bindings: Env }>, user: { id: string; mfa_secret: string | null }, code: string): Promise<boolean> {
+  if (!user.mfa_secret) return false;
+  const counter = await matchingTotpCounter(user.mfa_secret, code);
+  return counter !== null && await consumeTotpCounter(c.env.AUTH_DB, user.id, user.mfa_secret, counter);
+}
 
 function setSessionCookie(value: string, maxAgeSeconds: number): string {
   return `session=${encodeURIComponent(value)}; Domain=${COOKIE_DOMAIN}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=${maxAgeSeconds}`;
@@ -605,7 +612,7 @@ app.post("/login/mfa-enroll/confirm", async (c) => {
     c.header("Retry-After", String(secondsUntil(existingAttempt.locked_until)));
     return c.json({ detail: "too many failed attempts; try again later" }, 429);
   }
-  if (!(await verifyTotpCode(user.mfa_secret, code))) {
+  if (!(await redeemTotp(c, user, code))) {
     const attempt = await recordFailedLoginAttempt(c.env.AUTH_DB, {
       email: attemptEmail,
       maxAttempts: LOGIN_MAX_FAILED_ATTEMPTS,
@@ -615,7 +622,7 @@ app.post("/login/mfa-enroll/confirm", async (c) => {
       c.header("Retry-After", String(secondsUntil(attempt.locked_until)));
       return c.json({ detail: "too many failed attempts; try again later" }, 429);
     }
-    return c.json({ detail: "invalid code" }, 401);
+    return c.json({ detail: "invalid or already used code; use a fresh authenticator code or an unused recovery code" }, 401);
   }
   await clearLoginAttempts(c.env.AUTH_DB, attemptEmail);
 
@@ -658,7 +665,7 @@ app.post("/login/mfa", async (c) => {
   // Accept either a live 6-digit TOTP code or a one-time recovery code (including legacy short codes) -- whichever
   // shape the input matches. user.mfa_secret is guaranteed non-null here since mfa_enabled_at is
   // only ever set by POST /mfa/confirm right after a secret was already stored.
-  const validTotp = /^\d{6}$/.test(code) && (await verifyTotpCode(user.mfa_secret!, code));
+  const validTotp = /^\d{6}$/.test(code) && (await redeemTotp(c, user, code));
   const validRecovery = !validTotp && (await consumeMfaRecoveryCode(c.env.AUTH_DB, user.id, await hashSecret(code.trim().toLowerCase())));
 
   if (!validTotp && !validRecovery) {
@@ -671,7 +678,7 @@ app.post("/login/mfa", async (c) => {
       c.header("Retry-After", String(secondsUntil(attempt.locked_until)));
       return c.json({ detail: "too many failed attempts; try again later" }, 429);
     }
-    return c.json({ detail: "invalid code" }, 401);
+    return c.json({ detail: "invalid or already used code; use a fresh authenticator code or an unused recovery code" }, 401);
   }
 
   await clearLoginAttempts(c.env.AUTH_DB, attemptEmail);
@@ -863,7 +870,7 @@ app.post("/mfa/confirm", async (c) => {
   if (!user) return c.json({ detail: "profile not found" }, 404);
   if (user.mfa_enabled_at) return c.json({ detail: "MFA is already enabled" }, 409);
   if (!user.mfa_secret) return c.json({ detail: "call POST /mfa/enroll first" }, 400);
-  if (!(await verifyTotpCode(user.mfa_secret, code))) return c.json({ detail: "invalid code" }, 401);
+  if (!(await redeemTotp(c, user, code))) return c.json({ detail: "invalid or already used code; use the next authenticator code" }, 401);
 
   await confirmMfaEnabled(c.env.AUTH_DB, user.id);
   // Shown to the user exactly once, right here -- only the hashes are ever persisted (see
@@ -898,10 +905,10 @@ app.post("/mfa/recovery-codes", async (c) => {
   }
   const reauth = await reauthenticate(c, user.id, password);
   if (reauth) return reauth;
-  if (typeof code !== "string" || !(await verifyTotpCode(user.mfa_secret, code))) {
+  if (typeof code !== "string" || !(await redeemTotp(c, user, code))) {
     const failure = await recordFailedLoginAttempt(c.env.AUTH_DB, { email: key, maxAttempts: LOGIN_MAX_FAILED_ATTEMPTS, lockoutSeconds: LOGIN_LOCKOUT_SECONDS });
     if (failure.locked_until) c.header("Retry-After", String(secondsUntil(failure.locked_until)));
-    return c.json({ detail: "invalid authenticator code" }, failure.locked_until ? 429 : 401);
+    return c.json({ detail: "invalid or already used authenticator code; wait for the next code" }, failure.locked_until ? 429 : 401);
   }
   const sid = await currentSessionId(c);
   if (!sid) return c.json({ detail: "session invalid" }, 401);
@@ -925,7 +932,8 @@ app.post("/mfa/disable", async (c) => {
   if (!user) return c.json({ detail: "profile not found" }, 404);
   // Re-proving the password (rather than trusting the session alone) keeps a hijacked/left-open
   // session from silently turning off the user's own second factor.
-  if (!(await verifyPassword(password, user.password_hash))) return c.json({ detail: "incorrect password" }, 401);
+  const denied = await reauthenticate(c, user.id, password, 401);
+  if (denied) return denied;
   // Checked after the password so this can't be used to learn the account's MFA policy cheaply.
   // Mandatory means mandatory: switching it off would only send the user back through enrollment
   // at their next login, and leave a session without a second factor until then.
@@ -1248,7 +1256,7 @@ app.patch("/users/:id", async (c) => {
 // signing in.
 //
 // Accounts with no password must complete the ordinary password reset flow first.
-async function reauthenticate(c: Context<{ Bindings: Env }>, userId: string, password: unknown): Promise<Response | null> {
+async function reauthenticate(c: Context<{ Bindings: Env }>, userId: string, password: unknown, incorrectStatus: 401 | 403 = 403): Promise<Response | null> {
   const caller = await getUserById(c.env.AUTH_DB, userId);
   if (!caller) return c.json({ detail: "account not found" }, 404);
   if (!caller.password_hash.startsWith("pbkdf2:")) {
@@ -1262,7 +1270,7 @@ async function reauthenticate(c: Context<{ Bindings: Env }>, userId: string, pas
   }
   if (typeof password !== "string" || !password || password.length > MAX_PASSWORD_LENGTH || !(await verifyPassword(password, caller.password_hash))) {
     await recordFailedLoginAttempt(c.env.AUTH_DB, { email: key, maxAttempts: REAUTH_MAX_FAILED_ATTEMPTS, lockoutSeconds: REAUTH_LOCKOUT_SECONDS });
-    return c.json({ detail: "password is incorrect" }, 403);
+    return c.json({ detail: "password is incorrect" }, incorrectStatus);
   }
   await clearLoginAttempts(c.env.AUTH_DB, key);
   return null;

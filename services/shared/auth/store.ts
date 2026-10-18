@@ -179,6 +179,7 @@ const ADDED_COLUMNS: [string, string, string][] = [
   ["users", "mfa_secret", "ALTER TABLE users ADD COLUMN mfa_secret TEXT"],
   ["users", "mfa_enabled_at", "ALTER TABLE users ADD COLUMN mfa_enabled_at TEXT"],
   ["users", "mfa_required", "ALTER TABLE users ADD COLUMN mfa_required INTEGER NOT NULL DEFAULT 0"],
+  ["users", "mfa_last_counter", "ALTER TABLE users ADD COLUMN mfa_last_counter INTEGER"],
   ["api_keys", "created_by_user_id", "ALTER TABLE api_keys ADD COLUMN created_by_user_id TEXT"],
   ["api_keys", "scopes", "ALTER TABLE api_keys ADD COLUMN scopes TEXT"],
   ["api_keys", "expires_at", "ALTER TABLE api_keys ADD COLUMN expires_at TEXT"],
@@ -599,7 +600,18 @@ export async function updateUserAccess(
  * secret, e.g. if the user re-scans a fresh QR code after an abandoned attempt. */
 export async function setMfaSecret(db: D1Database, userId: string, secret: string): Promise<void> {
   await ensureSchema(db);
-  await db.prepare("UPDATE users SET mfa_secret = ? WHERE id = ?").bind(secret, userId).run();
+  await db.prepare("UPDATE users SET mfa_secret = ?, mfa_last_counter = NULL WHERE id = ?").bind(secret, userId).run();
+}
+
+/** Only one request may redeem a TOTP time step for the current enrolled seed.
+ * The seed predicate also rejects a stale verification racing secret replacement. */
+export async function consumeTotpCounter(db: D1Database, userId: string, secret: string, counter: number): Promise<boolean> {
+  if (!Number.isSafeInteger(counter) || counter < 0) return false;
+  await ensureSchema(db);
+  const result = await db.prepare(`UPDATE users SET mfa_last_counter = ? WHERE id = ? AND mfa_secret = ?
+    AND (mfa_last_counter IS NULL OR mfa_last_counter < ?)`)
+    .bind(counter, userId, secret, counter).run();
+  return (result.meta?.changes ?? 0) === 1;
 }
 
 export async function confirmMfaEnabled(db: D1Database, userId: string): Promise<void> {

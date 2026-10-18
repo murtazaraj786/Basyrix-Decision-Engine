@@ -23,6 +23,7 @@ export interface UserRow {
   mfa_secret: string | null;
   mfa_enabled_at: string | null;
   mfa_required?: number;
+  mfa_last_counter?: number | null;
 }
 
 export interface SettingsAuditRow {
@@ -299,6 +300,19 @@ class FakeStatement {
       const [password_hash, id] = this.binds as [string, string];
       const row = this.db.users.find((u) => u.id === id);
       if (row) row.password_hash = password_hash;
+      return { success: true };
+    }
+
+    if (/^UPDATE users SET mfa_last_counter = \? WHERE id = \? AND mfa_secret = \?/i.test(sql)) {
+      const [counter, id, secret] = this.binds as [number, string, string];
+      const row = this.db.users.find(user => user.id === id && user.mfa_secret === secret && (user.mfa_last_counter == null || user.mfa_last_counter < counter));
+      if (row) row.mfa_last_counter = counter;
+      return { success: true, meta: { changes: row ? 1 : 0 } };
+    }
+    if (/^UPDATE users SET mfa_secret = \?, mfa_last_counter = NULL WHERE id = \?/i.test(sql)) {
+      const [secret, id] = this.binds as [string, string];
+      const row = this.db.users.find(user => user.id === id);
+      if (row) { row.mfa_secret = secret; row.mfa_last_counter = null; }
       return { success: true };
     }
 

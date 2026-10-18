@@ -22,6 +22,7 @@ historical data recognized as lacking a password, not an authentication path.
 
 | Issue | Fix | Evidence |
 |---|---|---|
+| MFA disable allowed unlimited password guesses from a session | Use the shared per-user reauthentication attempt budget | Wrong-password lockout regression |
 | Correct password reset the MFA guessing budget before MFA success | Clear only after complete authentication | Repeated correct-password / failed-MFA regression |
 | Parallel failures could overwrite each other's attempt counts | Atomic D1/SQLite upsert with RETURNING | Concurrent increments tested on actual SQLite |
 | MFA challenge survived a password hash change | Bind new challenges to credential fingerprint; reject missing/stale binding at route | Password-change invalidation regression |
@@ -29,6 +30,7 @@ historical data recognized as lacking a password, not an authentication path.
 | Malformed persisted expiry was accepted | Reject nonfinite date parsing | Expiry regression |
 | Malformed cookie threw and empty cookie became guest | Treat both as invalid presented credentials | 401 regressions |
 | Concurrent recovery-code redemption could succeed twice | Conditional UPDATE and affected-row check | Forced concurrent read snapshots; only one redemption succeeds |
+| Authenticator time step could be reused | Atomic per-user counter bound to the current seed | Cross-challenge replay and SQLite concurrent/stale-seed tests |
 | Newly generated signing secret was not explicitly masked in Actions | Register masking before writing step output | Workflow source review; rotation workflow was not run |
 
 The tests reproduced the MFA reset/stale challenge and identity/expiry/cookie
@@ -44,17 +46,14 @@ user rows or retrieve/log signing secrets, passwords, MFA seeds or login tokens.
 No original secret-generation logs are fetched. Binding presence cannot prove
 entropy, equal values across Workers, or that the reviewed branch is deployed.
 
-Before withdrawing a legacy edge application, confirm a working custom-auth admin
-account and deploy the reviewed route/verifier removal. Remove the two retired
-issuer variables through normal Worker configuration deployment. Remove only the
-exact legacy login application after matching its domain/path and configured
-application identity; broad or unrelated Access applications require explicit
-scope review. Existing issuer JWTs must never remain accepted by the app after
-retirement. Do not delete a broad policy as a substitute for removing the verifier.
-
-Production cleanup status and any provider permission gaps will be recorded from
-the read-only audit. The branch is a draft PR and must not be represented as a
-production deployment.
+The [live evidence](cloudflare-auth-evidence.json), collected on 2026-10-18 at
+20:04 UTC in [workflow run 39161628821](https://github.com/murtazaraj786/Basyrix-Decision-Engine/actions/runs/39161628821),
+shows all eight auth consumers have signing-secret and auth-database bindings,
+no retired issuer bindings, and no debug reset-token flag. The complete Access
+application inventory found no matching legacy application. There is no matching
+edge resource to delete. The deployed auth source still contains the dormant
+legacy route; the reviewed branch must be deployed to remove it. No production
+resource was deleted or configuration changed by this audit.
 
 ## Post-quantum limits and further review
 
@@ -67,7 +66,7 @@ across all consumers; do not inspect or reproduce that value in chat or artifact
 Public HTTPS certificate authentication is still ECDSA; verified hybrid key
 exchange is not a complete post-quantum authentication claim. Password entropy,
 the custom legacy chained KDF, 160-bit TOTP secrets, legacy recovery-code migration,
-TOTP time-step replay, shared signing-key trust across Workers and provider-managed
+shared signing-key trust across Workers and provider-managed
 storage protection remain distinct review items. No new primitive is implemented
 and no self-managed origin or substitute emergency-auth mechanism is introduced.
 
@@ -78,3 +77,11 @@ and authenticator code, including for mandatory-MFA accounts. Replacement is
 transactional, invalidates the previous codes, and signs out other sessions. Its
 MFA retry budget is separate and cannot be cleared by re-entering the password.
 No new alternate login or emergency bypass is introduced.
+
+TOTP redemption adds the nullable `users.mfa_last_counter` column through the
+existing migration mechanism. It is monotonic for the current seed and resets
+only when a new seed is installed. The same step cannot be reused for enrollment,
+login, or recovery-code replacement; use the next displayed authenticator code
+for a second action. The existing ±30-second verification window is preserved.
+The additive column can remain on rollback, but older code would reopen replay
+acceptance; do not drop account data or the column to roll back.

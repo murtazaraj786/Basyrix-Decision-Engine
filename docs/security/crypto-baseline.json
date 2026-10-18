@@ -747,7 +747,7 @@
   {
     "path": "services/shared/auth/store.ts",
     "rule": "platform-storage",
-    "fingerprint": "3d453a6c58bb91fb4e079cbff9c4a981bfdb049fb78a49680e52d84e4db87122"
+    "fingerprint": "26e56a956c2a03310361259ebe47bdc4bac8d8a83c0453d4b13d834a71882db7"
   },
   {
     "path": "services/shared/auth/store.ts",

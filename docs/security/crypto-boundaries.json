@@ -44,7 +44,7 @@
     "control": "Application / authenticator",
     "hndl": "Short-lived codes; online rate limits essential",
     "status": "Atomic limiter and redemption fixes; password-plus-TOTP recovery-code replacement supported; old short codes remain until replaced",
-    "next": "Replace legacy codes through Settings; review TOTP replay and provider storage protection",
+    "next": "Replace legacy codes through Settings; review provider storage protection",
     "sources": [
       "services/shared/auth/crypto.ts"
     ]

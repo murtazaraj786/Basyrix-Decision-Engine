@@ -21,13 +21,32 @@ async function mfaAccount() {
   const a = await account();
   const enrollment = await a.post('/mfa/enroll', {}, true);
   const { secret } = await enrollment.json();
-  const confirmation = await a.post('/mfa/confirm', { code: await totpCode(secret) }, true);
+  const confirmation = await a.post('/mfa/confirm', { code: await totpCode(secret, Date.now() / 1000 - 30) }, true);
   expect(confirmation.status).toBe(200);
   const { recovery_codes: recoveryCodes } = await confirmation.json();
   return { ...a, secret, recoveryCodes };
 }
 
 describe('authentication review regressions', () => {
+  it('limits password guessing when disabling optional MFA', async () => {
+    const a = await mfaAccount();
+    a.db.users[0].mfa_required = 0;
+    for (let attempt = 0; attempt < 5; attempt++) {
+      expect((await a.post('/mfa/disable', { password: 'incorrect' }, true)).status).toBe(401);
+    }
+    const blocked = await a.post('/mfa/disable', { password }, true);
+    expect(blocked.status).toBe(429);
+    expect(Number(blocked.headers.get('retry-after'))).toBeGreaterThan(0);
+    expect(a.db.users[0].mfa_enabled_at).toBeTruthy();
+  });
+  it('accepts a valid authenticator time step only once across login challenges', async () => {
+    const a = await mfaAccount();
+    const code = await totpCode(a.secret);
+    const first = await (await a.post('/login', { email: a.email, password })).json();
+    expect((await a.post('/login/mfa', { mfa_token: first.mfa_token, code })).status).toBe(200);
+    const second = await (await a.post('/login', { email: a.email, password })).json();
+    expect((await a.post('/login/mfa', { mfa_token: second.mfa_token, code })).status).toBe(401);
+  });
   it.each([{ 'x-api-key': '' }, { authorization: 'Bearer' }, { authorization: 'Basic unrecognized' }])('rejects an invalid presented API credential: %j', async headers => {
     const a = await account();
     expect((await app.request('/auth/me', { headers }, a.env)).status).toBe(401);

@@ -108,8 +108,8 @@ canary. Require security review before promotion. These live tests remain outsta
 ### Rollback
 
 Application rollback: revert this branch's credential-validation/generator changes and
-redeploy through the normal reviewed workflow. No schema or password-format migration
-is introduced. Both generators' API keys retain the same opaque `bxk_` contract and
+redeploy through the normal reviewed workflow. The MFA replay protection adds one nullable user counter column. Existing
+password formats remain compatible, and the added column can remain on rollback. Both generators' API keys retain the same opaque `bxk_` contract and
 SHA-256 lookup, so old and new keys work with either version. Already-expired or invalid
 tokens should remain rejected. Reverting strict validation reopens the corresponding
 validation weaknesses and needs security review.
