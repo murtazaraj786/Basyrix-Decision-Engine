@@ -5,8 +5,8 @@
     "owner": "Auth",
     "control": "Application",
     "hndl": "Authentication, not bulk confidentiality",
-    "status": "Category-5 signature profile implemented and locally tested; production keys/profile not activated",
-    "next": "Review mldsa profile and coordinated public-only verifier rollout; see fips-readiness.md",
+    "status": "Strict ML-DSA-87 active on all eight auth consumers; production signature and auth lifecycle verified",
+    "next": "Maintain issuer-only key custody and reviewed coordinated rotation; provider/module limits remain documented",
     "sources": [
       "services/shared/auth/crypto.ts",
       "services/shared/auth/token-keys.ts",
@@ -57,8 +57,8 @@
     "owner": "Identity",
     "control": "Application removal / Cloudflare resource retirement",
     "hndl": "Forgery under Shor; not HNDL decryption",
-    "status": "Removed in feature branch; deployed config/app retirement must be verified",
-    "next": "Deploy reviewed custom auth changes, remove only the exact legacy Access application and configuration, verify retired route returns 404",
+    "status": "Removed from production; retired route 404 and UI link absent in live verification",
+    "next": "Keep the removed alternate login out of future deployments",
     "sources": [
       "services/auth-api/src/index.ts",
       "services/shared/auth/index.ts",

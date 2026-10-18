@@ -6,6 +6,35 @@ platform, not unrelated federal standards. Algorithm selection, test conformance
 CAVP algorithm validation, CMVP module validation and a deployed application are
 separate claims. Passing our tests is not a NIST certificate.
 
+## Production status after owner-authorized rollout
+
+The owner explicitly requested production deployment. PR #64 was merged as
+`809f5a09cf9c4b40e0a999d2e83706ff4070ad15` on 2026-10-18 at 20:48 UTC.
+All eight API Workers and all ten frontends deployed successfully. The strict
+`ML-DSA-87` profile is active on all eight auth consumers; only auth-api holds
+the new private key. The existing `JWT_SIGNING_SECRET` was preserved for storage
+compatibility, not accepted as a session fallback in the strict profile.
+
+[Production deployment versions](production-mldsa-deployment.json),
+[public-client auth checks](production-mldsa-verification.json), and the
+[independent production signature verification](production-session-signature.json)
+record the result. The exact disposable session's category-5 signature was verified
+with Node/OpenSSL in [run 39165546127](https://github.com/murtazaraj786/Basyrix-Decision-Engine/actions/runs/39165546127).
+Public checks passed signup, MFA enrollment/login, recovery-code login,
+TOTP/recovery replay rejection, tampering rejection, logout and revocation.
+The test account was deleted. Six service checks intentionally expected a
+role-denial 403 with the authenticated-account message, proving verification
+without granting the test account access to other product data; issuer and
+Shield account checks returned 200. This is not a successful business-operation
+test for every product role.
+
+GitHub runner public requests encountered Cloudflare's edge browser-integrity
+filter. Public auth checks ran from the managed workspace using the explicit
+Basyrix release-client identifier and configured proxy/CA trust. Only nonsecret
+session UUID/user UUID/handle digest were sent to the Actions signature job;
+the Cloudflare credential stayed in Actions. No WAF/TLS protection was disabled,
+no production private key retrieved, and no privileged test account was created.
+
 ## What is implemented and tested
 
 The strict application-token profile uses native **ML-DSA-87**, NIST security
@@ -38,7 +67,7 @@ claim old mail gained entropy or that RSA-wrapped mail became post-quantum.
 | Standard | Purpose | Application evidence / status | Remaining boundary |
 |---|---|---|---|
 | [FIPS 203](https://csrc.nist.gov/pubs/fips/203/final) | ML-KEM key establishment | Native ML-KEM-1024 encapsulation/decapsulation round trip passes in workerd. Previous live probes negotiated hybrid X25519MLKEM768 on 14/14 hostnames. | The runtime probe does not change TLS. External fetch, internal hops and every client negotiation are not attested. Do not equate the round trip with algorithm validation. |
-| [FIPS 204](https://csrc.nist.gov/pubs/fips/204/final) | ML-DSA signatures | ML-DSA-87 strict application profile; 15 pinned NIST ACVP external/pure verification vectors (positive and negative); independent OpenSSL verification; auth lifecycle tests. | Production cutover/key provisioning pending reviewed rollout. No CAVP validation number or CMVP module attestation established. Public certificates are ECDSA. |
+| [FIPS 204](https://csrc.nist.gov/pubs/fips/204/final) | ML-DSA signatures | ML-DSA-87 strict application profile; 15 pinned NIST ACVP external/pure verification vectors (positive and negative); independent OpenSSL verification; auth lifecycle tests. | Production cutover completed and live signature verified; see current status above. No CAVP validation number or CMVP module attestation established. Public certificates are ECDSA. |
 | [FIPS 205](https://csrc.nist.gov/pubs/fips/205/final) | SLH-DSA stateless hash-based signatures | Assessed. Native `SLH-DSA-SHA2-256s` probe returns `NotSupportedError` in current workerd. Cloudflare's published modern-algorithm set lists ML-DSA/ML-KEM, not SLH-DSA. | No SLH-DSA implementation added. Category-5 SLH-DSA is an alternative with different assumptions/tradeoffs, not a requirement to combine with ML-DSA. A validated supported signer/verifier would be needed for that profile. |
 | [FIPS 197](https://csrc.nist.gov/pubs/fips/197/final) | AES block cipher | Mail envelopes and CSPM credential storage use AES-256-GCM; new mail wrapping passcodes have sufficient generated entropy. GCM is specified separately in SP 800-38D. | Master-key entropy, nonce lifecycle, backups and provider-managed at-rest boundaries are not comprehensively attested. AES does not fix classical RSA wrapping. |
 | [FIPS 180-4](https://csrc.nist.gov/pubs/fips/180-4/upd1/final) | SHA-2 / SHA-1 hashes | SHA-256 lookup/fingerprints and HMAC-SHA256 remain; TOTP uses HMAC-SHA1 with atomic redemption/rate limits. SHA-1 TOTP is not a SHA-1 signature. | Legacy KDF review and entropy still matter. Digest width alone does not establish overall security or module validation. |
@@ -95,17 +124,13 @@ ML-KEM-1024 round-trip passed; the SLH-DSA-SHA2-256s probe returned
 Worker. No production bindings or authentication keys were used by the canary.
 The [runner workerd evidence](mldsa-proof-local.json) is saved separately.
 
-The same run's [production binding audit](cloudflare-auth-evidence.json) found
-**no ML-DSA profile/public/private/key-ID bindings on any of the eight consumers**.
-This is positive runtime evidence, not production activation. Claiming production
-ML-DSA authentication or full compliance from this canary would be incorrect.
+The same run's earlier production binding audit found
+**no ML-DSA profile/public/private/key-ID bindings on any of the eight consumers at that earlier observation**.
+That earlier canary was runtime evidence only. The refreshed [production binding audit](cloudflare-auth-evidence.json) and live production verification above establish subsequent activation; full-system compliance remains unproven.
 
 ## Reviewed production cutover
 
-No production secret has been generated, exported, replaced or rotated by these
-changes. The runtime compatibility flag is staged on all eight auth consumers.
-The profile stays at the existing pre-cutover behavior until explicitly selected;
-it never automatically upgrades or falls back on a cryptographic error.
+The initial production key was generated in Actions and installed only on the issuer, with public verification material on consumers. Existing signing/storage secrets were not rotated. The following cutover procedure was completed under the owner's explicit production instruction; it remains the reference for subsequent reviewed rollouts. The strict profile never falls back on a cryptographic error.
 
 1. Complete security review of the profile, the additive nullable
    `sessions.signed_token` migration, legacy account migration and the existing KDF.

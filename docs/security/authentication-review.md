@@ -2,8 +2,7 @@
 
 The user explicitly requested full removal of Cloudflare Access authentication and
 no replacement break-glass login. All implementation changes below are on the
-feature branch until a reviewed deployment is made; no production signing secret
-rotation, account changes or password resets have been performed by this review.
+production following the owner-authorized rollout recorded in [FIPS readiness](fips-readiness.md). The legacy signing/storage secret was preserved. Only disposable verification accounts were created and deleted; no existing user was reset or modified.
 
 ## Removed from the application
 
@@ -86,4 +85,4 @@ for a second action. The existing ±30-second verification window is preserved.
 The additive column can remain on rollback, but older code would reopen replay
 acceptance; do not drop account data or the column to roll back.
 
-The subsequent native ML-DSA-87 profile and broader FIPS 203/204/205 review are documented in [FIPS readiness](fips-readiness.md). Production ML-DSA binding presence was absent in the refreshed audit; no production key cutover has occurred.
+The native ML-DSA-87 profile and broader FIPS 203/204/205 review are documented in [FIPS readiness](fips-readiness.md). The subsequent owner-authorized production cutover completed, and the refreshed audit shows strict-profile/key bindings on all eight consumers. Live verification confirms route retirement and actual ML-DSA authentication.

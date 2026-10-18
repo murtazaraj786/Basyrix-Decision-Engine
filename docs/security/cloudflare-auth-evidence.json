@@ -1,5 +1,5 @@
 {
-  "observedAt": "2026-10-18T20:32:30.652Z",
+  "observedAt": "2026-10-18T20:50:14.221Z",
   "scope": "Read-only deployed Worker binding presence, source markers and legacy Access app/policy metadata",
   "limits": [
     "Binding presence does not prove signing key entropy, equality between Workers, deployed source revision, or authentication success.",
@@ -15,10 +15,10 @@
       "signingSecretBindingPresent": true,
       "authDatabaseBindingPresent": true,
       "mldsa": {
-        "profile": "not-configured",
-        "publicKeyBindingPresent": false,
-        "privateKeyBindingPresent": false,
-        "keyIdBindingPresent": false,
+        "profile": "ML-DSA-87",
+        "publicKeyBindingPresent": true,
+        "privateKeyBindingPresent": true,
+        "keyIdBindingPresent": true,
         "note": "Presence only; key material, matching pairs and runtime authentication remain unverified"
       },
       "debugResetTokenEnabled": false,
@@ -33,10 +33,10 @@
       "signingSecretBindingPresent": true,
       "authDatabaseBindingPresent": true,
       "mldsa": {
-        "profile": "not-configured",
-        "publicKeyBindingPresent": false,
+        "profile": "ML-DSA-87",
+        "publicKeyBindingPresent": true,
         "privateKeyBindingPresent": false,
-        "keyIdBindingPresent": false,
+        "keyIdBindingPresent": true,
         "note": "Presence only; key material, matching pairs and runtime authentication remain unverified"
       },
       "debugResetTokenEnabled": false,
@@ -51,10 +51,10 @@
       "signingSecretBindingPresent": true,
       "authDatabaseBindingPresent": true,
       "mldsa": {
-        "profile": "not-configured",
-        "publicKeyBindingPresent": false,
+        "profile": "ML-DSA-87",
+        "publicKeyBindingPresent": true,
         "privateKeyBindingPresent": false,
-        "keyIdBindingPresent": false,
+        "keyIdBindingPresent": true,
         "note": "Presence only; key material, matching pairs and runtime authentication remain unverified"
       },
       "debugResetTokenEnabled": false,
@@ -69,10 +69,10 @@
       "signingSecretBindingPresent": true,
       "authDatabaseBindingPresent": true,
       "mldsa": {
-        "profile": "not-configured",
-        "publicKeyBindingPresent": false,
+        "profile": "ML-DSA-87",
+        "publicKeyBindingPresent": true,
         "privateKeyBindingPresent": false,
-        "keyIdBindingPresent": false,
+        "keyIdBindingPresent": true,
         "note": "Presence only; key material, matching pairs and runtime authentication remain unverified"
       },
       "debugResetTokenEnabled": false,
@@ -87,10 +87,10 @@
       "signingSecretBindingPresent": true,
       "authDatabaseBindingPresent": true,
       "mldsa": {
-        "profile": "not-configured",
-        "publicKeyBindingPresent": false,
+        "profile": "ML-DSA-87",
+        "publicKeyBindingPresent": true,
         "privateKeyBindingPresent": false,
-        "keyIdBindingPresent": false,
+        "keyIdBindingPresent": true,
         "note": "Presence only; key material, matching pairs and runtime authentication remain unverified"
       },
       "debugResetTokenEnabled": false,
@@ -105,10 +105,10 @@
       "signingSecretBindingPresent": true,
       "authDatabaseBindingPresent": true,
       "mldsa": {
-        "profile": "not-configured",
-        "publicKeyBindingPresent": false,
+        "profile": "ML-DSA-87",
+        "publicKeyBindingPresent": true,
         "privateKeyBindingPresent": false,
-        "keyIdBindingPresent": false,
+        "keyIdBindingPresent": true,
         "note": "Presence only; key material, matching pairs and runtime authentication remain unverified"
       },
       "debugResetTokenEnabled": false,
@@ -123,10 +123,10 @@
       "signingSecretBindingPresent": true,
       "authDatabaseBindingPresent": true,
       "mldsa": {
-        "profile": "not-configured",
-        "publicKeyBindingPresent": false,
+        "profile": "ML-DSA-87",
+        "publicKeyBindingPresent": true,
         "privateKeyBindingPresent": false,
-        "keyIdBindingPresent": false,
+        "keyIdBindingPresent": true,
         "note": "Presence only; key material, matching pairs and runtime authentication remain unverified"
       },
       "debugResetTokenEnabled": false,
@@ -141,10 +141,10 @@
       "signingSecretBindingPresent": true,
       "authDatabaseBindingPresent": true,
       "mldsa": {
-        "profile": "not-configured",
-        "publicKeyBindingPresent": false,
+        "profile": "ML-DSA-87",
+        "publicKeyBindingPresent": true,
         "privateKeyBindingPresent": false,
-        "keyIdBindingPresent": false,
+        "keyIdBindingPresent": true,
         "note": "Presence only; key material, matching pairs and runtime authentication remain unverified"
       },
       "debugResetTokenEnabled": false,
@@ -167,8 +167,8 @@
   "deployedAuthSource": {
     "status": "read",
     "httpStatus": 200,
-    "legacyLoginMarkerPresent": true,
-    "customAuthRemovalMarkerPresent": false,
-    "sha256": "b0f8723ec65f8fdf133435b697e6ce7b072e70be087604dca12cbb6b0e6f7aac"
+    "legacyLoginMarkerPresent": false,
+    "customAuthRemovalMarkerPresent": true,
+    "sha256": "b1dcfb2bd85cb3aeb816bd1eb28d69446e737433fd9e067e0fbf44e46ad659c4"
   }
 }

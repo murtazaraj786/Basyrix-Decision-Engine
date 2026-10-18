@@ -1,0 +1,60 @@
+{
+  "releaseCommit": "809f5a09cf9c4b40e0a999d2e83706ff4070ad15",
+  "pullRequest": 64,
+  "mergedAt": "2026-10-18T20:48:06Z",
+  "keyStagingRun": 39164470892,
+  "apiDeploymentRun": 39164963660,
+  "frontendDeploymentRun": 39164963761,
+  "apiVersions": [
+    {
+      "name": "secops-portal",
+      "jobId": 117785872713,
+      "version": "9c2f58f8-b115-49cd-9eef-ceee36f393df"
+    },
+    {
+      "name": "operate-api",
+      "jobId": 117785872826,
+      "version": "b5ef4630-3d33-4b20-a5a3-babde2a7b6e2"
+    },
+    {
+      "name": "mail-api",
+      "jobId": 117785872872,
+      "version": "e99f17ab-ec07-4614-902a-4dcaa758ac96"
+    },
+    {
+      "name": "automations-api",
+      "jobId": 117785872882,
+      "version": "2deb5c23-572d-49c5-8b77-8189c999f340"
+    },
+    {
+      "name": "secops-api",
+      "jobId": 117785872925,
+      "version": "16c8c12a-07d9-484b-86e8-58d41a9513c7"
+    },
+    {
+      "name": "council-api",
+      "jobId": 117785872965,
+      "version": "d38da885-75b6-4174-83a3-b0ea4caf6212"
+    },
+    {
+      "name": "spyshield-api",
+      "jobId": 117785872969,
+      "version": "c7a5b686-549d-4815-89a3-ec351ab4a8d8"
+    },
+    {
+      "name": "auth-api",
+      "jobId": 117785997693,
+      "version": "3f4cf3f7-131c-4d13-bb28-d58ced0135e2"
+    }
+  ],
+  "limits": [
+    "Version IDs are taken from successful production deployment job output.",
+    "Public TLS authentication and cryptographic module validation remain separate provider boundaries."
+  ],
+  "profile": "ML-DSA-87",
+  "keyId": "e5f22466cbc956b501c835c983ccc35e239f5378e887074f7262592309532f59",
+  "signatureVerificationRun": 39165546127,
+  "publicVerification": "production-mldsa-verification.json",
+  "strictProfileActiveOnAllEightConsumers": true,
+  "issuerOnlyPrivateKey": true
+}

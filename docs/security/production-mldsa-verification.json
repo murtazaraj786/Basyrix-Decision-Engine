@@ -1,0 +1,90 @@
+{
+  "schemaVersion": 1,
+  "observedAt": "2026-10-18T20:55:47.999Z",
+  "commit": "809f5a09cf9c4b40e0a999d2e83706ff4070ad15",
+  "profile": "ML-DSA-87",
+  "checks": {
+    "disposableNonprivilegedSignup": true,
+    "issuerSessionAccepted": true,
+    "mfaEnrollment": true,
+    "mfaConfirmation": true,
+    "recoveryCodes256Bits": true,
+    "passwordRequiresMfa": true,
+    "passwordAndTotpLogin": true,
+    "productionSignatureIndependentlyVerified": true,
+    "opaqueHandleBoundToSignature": true,
+    "consumer:auth-api": true,
+    "consumer:spyshield-api": true,
+    "consumer:secops-api": true,
+    "consumer:automations-api": true,
+    "consumer:council-api": true,
+    "consumer:mail-api": true,
+    "consumer:operate-api": true,
+    "consumer:secops-portal": true,
+    "tamperedCookieRejected": true,
+    "totpReplayRejected": true,
+    "recoveryLogin": true,
+    "recoveryReplayRejected": true,
+    "logoutSucceeded": true,
+    "logoutRevokedSession": true,
+    "accessRouteRemoved": true,
+    "accessLoginLinkRemoved": true,
+    "recipientAcceptsLongPasscodes": true
+  },
+  "consumers": [
+    {
+      "worker": "auth-api",
+      "httpStatus": 200,
+      "expected": 200,
+      "passed": true
+    },
+    {
+      "worker": "spyshield-api",
+      "httpStatus": 200,
+      "expected": 200,
+      "passed": true
+    },
+    {
+      "worker": "secops-api",
+      "httpStatus": 403,
+      "expected": 403,
+      "passed": true
+    },
+    {
+      "worker": "automations-api",
+      "httpStatus": 403,
+      "expected": 403,
+      "passed": true
+    },
+    {
+      "worker": "council-api",
+      "httpStatus": 403,
+      "expected": 403,
+      "passed": true
+    },
+    {
+      "worker": "mail-api",
+      "httpStatus": 403,
+      "expected": 403,
+      "passed": true
+    },
+    {
+      "worker": "operate-api",
+      "httpStatus": 403,
+      "expected": 403,
+      "passed": true
+    },
+    {
+      "worker": "secops-portal",
+      "httpStatus": 403,
+      "expected": 403,
+      "passed": true
+    }
+  ],
+  "cleanedUp": true,
+  "signupHttpStatus": 200,
+  "disposableAccountEmail": "pqc-release-1792356948014-d2fac5da@release-test.invalid",
+  "signatureProofRun": 39165546127,
+  "keyId": "e5f22466cbc956b501c835c983ccc35e239f5378e887074f7262592309532f59",
+  "passed": true
+}
