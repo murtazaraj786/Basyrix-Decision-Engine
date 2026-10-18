@@ -188,7 +188,7 @@ textarea{min-height:136px;resize:vertical}.btn{border:0;background:var(--cyan);c
   // who manages people inside their own workspace only -- the API enforces that scoping; these
   // flags just decide what's worth rendering.
   var state = { profile: null, settings: {}, isAdmin: false, hasMail: false, canManageUsers: false, canManageSettings: false, mfaEnabled: false, mfaRequired: false, mfaStep: "idle", users: [], tenants: [] };
-  var MANAGED_ROLES = ["customer", "demo", "atlas", "soc", "mail", "tenant_admin", "admin"];
+  var MANAGED_ROLES = ["customer", "demo", "atlas", "soc", "mail", "operate", "operate_approver", "tenant_admin", "admin"];
 
   /**
    * Built-in Cloudflare Workers AI models a council can be composed from.

@@ -7,8 +7,8 @@
  */
 import type { AuthContext, MinimalContext } from "./middleware";
 
-/** The seven product surfaces. Each backend service maps to exactly one. */
-export type Surface = "secops" | "council" | "automation" | "deceng" | "atlas" | "mail" | "spyshield";
+/** The eight product surfaces. Each backend service maps to exactly one. */
+export type Surface = "secops" | "council" | "automation" | "deceng" | "atlas" | "mail" | "spyshield" | "operate";
 
 /**
  * The coarse level a MATRIX entry stores, and what almost every route asks for. `write` implies
@@ -25,13 +25,17 @@ export type Access = "read" | "write";
  *   it, and a CI bot usually wants exactly one of the two.
  * - `deliberate` spends model tokens on a Council deliberation (`POST /council/deliberate`), which
  *   is the only permission here that maps to real per-call money.
+ * - `approve` signs off a Basyrix Operate decision (a budget version, a change request, an
+ *   operations case). Approving is a separate authority from preparing the work: a finance
+ *   controller can approve budgets without being able to load ledgers, and operate-api also
+ *   refuses an approval from the person who raised or evaluated the item.
  *
  * Roles still store `read`/`write` -- `write` expands to every action for that surface -- so adding
  * to this list never edits the MATRIX and never changes the ~40 existing call sites. The
  * granularity is expressible where it matters: an API key can hold `secops:execute` without
  * `secops:write`.
  */
-export type Action = Access | "execute" | "deliberate";
+export type Action = Access | "execute" | "deliberate" | "approve";
 
 const SURFACE_ACTIONS: Record<Surface, readonly Action[]> = {
   secops: ["read", "write", "execute"],
@@ -41,6 +45,7 @@ const SURFACE_ACTIONS: Record<Surface, readonly Action[]> = {
   atlas: ["read", "write"],
   mail: ["read", "write"],
   spyshield: ["read", "write"],
+  operate: ["read", "write", "approve", "execute"],
 };
 
 /**
@@ -65,13 +70,13 @@ const SURFACE_ACTIONS: Record<Surface, readonly Action[]> = {
  * the public ATT&CK/D3FEND reference site and is meant to be reachable without an account.
  */
 const MATRIX: Record<string, Partial<Record<Surface, Access>>> = {
-  admin: { secops: "write", council: "write", automation: "write", deceng: "write", atlas: "write", mail: "write", spyshield: "write" },
+  admin: { secops: "write", council: "write", automation: "write", deceng: "write", atlas: "write", mail: "write", spyshield: "write", operate: "write" },
   // Same product access as `customer`, plus the ability to manage users *inside its own tenant*
   // (see requireUserManager in auth-api). That extra authority is not expressible here -- this
   // matrix covers product surfaces, not the identity API -- which is exactly why tenant_admin is
   // absent from CROSS_TENANT_ROLES below: its reach has to stop at its own tenant. No `mail`
   // entry, deliberately: inbound @basyrix.com mail is platform-operator territory, not per-tenant.
-  tenant_admin: { secops: "write", council: "write", automation: "write", deceng: "write", atlas: "write", spyshield: "write" },
+  tenant_admin: { secops: "write", council: "write", automation: "write", deceng: "write", atlas: "write", spyshield: "write", operate: "write" },
   // Granted per person by an admin through PATCH /users/:id, never by self-service signup (it is
   // absent from ASSIGNABLE_ROLES below for exactly that reason). Roles are a list and
   // grantsForRoles() unions across them, so ["customer", "mail"] is a customer who has also been
@@ -90,9 +95,28 @@ const MATRIX: Record<string, Partial<Record<Surface, Access>>> = {
   // POST /signup/spyshield); `spyshield_pro` is granted by an admin or a billing hook.
   spyshield: { spyshield: "write" },
   spyshield_pro: { spyshield: "write" },
+  // Basyrix Operate (operate.basyrix.com): finance, change control, data and operations work for
+  // a customer's business teams. Deliberately not part of `customer`: a security customer's SOC
+  // analysts must not land in their company's ledgers, budgets or HR cases just because they have
+  // a Basyrix account. A tenant_admin or platform admin grants these per person, combined with
+  // whatever else that person holds (["customer", "operate"]), like `mail`.
+  // `operate` runs the work (loads data, raises and prepares cases) and can sign off a colleague's
+  // item; `operate_approver` reads and signs off, nothing else (a controller or change board). Approval also requires being a different person from whoever raised
+  // the item -- that check lives in operate-api, since it is about the item, not the role.
+  operate: { operate: "write" },
+  operate_approver: { operate: "read" },
   atlas: { secops: "read", automation: "read", deceng: "read", atlas: "write" },
   soc: { atlas: "write" },
   guest: { atlas: "read" },
+};
+
+/**
+ * Single actions a role holds beyond its MATRIX read/write level. The matrix stays on the coarse
+ * vocabulary; this is for the one role whose whole point is a finer action: an approver who can
+ * read and sign off Operate decisions without being able to load data or raise cases.
+ */
+const EXTRA_GRANTS: Record<string, Grant[]> = {
+  operate_approver: ["operate:approve"],
 };
 
 /** Only this role sees across tenant boundaries -- it's the Basyrix platform-operator role. */
@@ -129,7 +153,7 @@ export function canAccess(roles: string[], surface: Surface, need: Action = "rea
   return grantAllows(grantsForRoles(roles), surface, need);
 }
 
-export const ALL_SURFACES: readonly Surface[] = ["secops", "council", "automation", "deceng", "atlas", "mail", "spyshield"];
+export const ALL_SURFACES: readonly Surface[] = ["secops", "council", "automation", "deceng", "atlas", "mail", "spyshield", "operate"];
 
 /**
  * A single permission serialised as `"<surface>:<action>"` -- e.g. `"secops:read"`.
@@ -162,6 +186,7 @@ export function grantsForRoles(roles: string[]): Grant[] {
         out.add(`${surface}:read`);
       }
     }
+    for (const grant of EXTRA_GRANTS[role] ?? []) out.add(grant);
   }
   return [...out].sort();
 }

@@ -8,6 +8,7 @@ on:
       - 'services/secops-api/**'
       - 'services/council-api/**'
       - 'services/automations-api/**'
+      - 'services/operate-api/**'
       - 'services/auth-api/**'
       - 'services/mail-api/**'
       - 'services/spyshield-api/**'
@@ -30,7 +31,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [secops-api, council-api, automations-api, auth-api, mail-api, spyshield-api]
+        api: [secops-api, council-api, automations-api, auth-api, mail-api, spyshield-api, operate-api]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0

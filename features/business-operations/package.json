@@ -1,0 +1,14 @@
+{
+  "name": "basyrix-business-ops-core",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test",
+    "demo": "node demo.mjs"
+  },
+  "engines": {
+    "node": ">=26.11.1 <27"
+  },
+  "packageManager": "npm@12.2.0"
+}

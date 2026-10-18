@@ -1915,3 +1915,49 @@ The legacy fleet/demo view remains at `/fleet-map`; `/godseye` directs to the
 full app's `godseye.basyrix.com` custom domain. Deploy Apps adds this Worker;
 its separate CI job builds the pinned full app and Container. Unmerged branches
 and local validation do not imply that this app is already deployed.
+
+
+## Business operations expansion foundation (2026-10-13)
+
+The owner requested a wider consulting-services disruption strategy across Deloitte, PwC,
+EY, KPMG and Accenture, explicitly expanding beyond security. The proposed enterprise
+extension spans procurement, finance administration, HR operations, data/reporting,
+project delivery, customer operations and later specialist packs. SpyShield and family
+product journeys remain separate.
+
+- `features/business-operations/docs/BLUEPRINT.md` records source-backed offering scope,
+  opportunity judgments, proposed positioning, pilot pricing hypotheses and rollout gates.
+- `features/business-operations/` contains a portable, dependency-free decision core for
+  invoice review, supplier onboarding and contract renewal. It checks explicit tenant
+  context, evidence freshness, missing facts, monetary/currency matches and reviewer
+  separation, then emits proposal-only tasks. It makes no live connector or model calls.
+- Dedicated `.github/workflows/business-operations.yml` runs feature-only syntax checks,
+  unit tests and a synthetic-data demo on Node 20, 22 and 24. Push CI is scoped to the
+  feature branch; PR CI is path-filtered to the feature and its workflow. Main CI is unchanged.
+  The package has no monolith imports or service registration. Local validation passed all 10 tests.
+- This is foundation code, not a live BusinessOps service. Follow-up work is server-derived
+  identity, department entitlements, tenant-scoped D1, atomic approval transitions,
+  durable idempotency, one real source adapter and an authenticated work queue.
+- No payments, bank-detail changes, contract signing or employment decisions are executed.
+  Input facts must come from authorised verified sources; the core is not an auth boundary.
+
+## Business Operations built: services/operate-api + app/operate.html (2026-10-17)
+
+The owner asked to implement the business operations work (PR 43, not PR 48, which is marketing)
+and broadened it: "build software to do what they do at scale", "Data rails but better",
+"Operations, data, management issues change control". PR 43 covered HR only in its blueprint
+("Next" priority); its code had invoice review, supplier onboarding and contract renewal.
+
+- `services/operate-api` (D1 `operate`, id fc7bcb91-9fe4-4021-b2c0-a5fba1bbcd22, ENAM) and the
+  `operate` frontend Worker at operate.basyrix.com. Product name in the UI: Business Operations.
+- FP&A aimed at Datarails' known weak points: setup is one CSV load with auto-mapping, unmapped
+  accounts never vanish (own P&L line), manual mappings are learned and apply retroactively,
+  versions lock with a second-person approval, insights are pushed (variance, trend breaks,
+  margin, runway, stale data, missing FX), forecasts are driver-based and readable.
+- Ops packs: the PR 43 three plus month-end close, joiner, leaver (privileged access flagged to
+  security), policy acknowledgement, customer SLA. Change control, RAID, data quality.
+- Auth: new surface `operate`, roles `operate` and `operate_approver` (manager-assignable, not in
+  `customer`). New action `approve`; `EXTRA_GRANTS` gives the approver role approve without write.
+- Not done: DNS for operate.basyrix.com (run add-app-hostname), JWT secret on operate-api (run
+  set-jwt-secret, signs everyone out), connectors to accounting/HR systems, product clip.
+

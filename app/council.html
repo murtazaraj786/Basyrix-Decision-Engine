@@ -1002,6 +1002,7 @@ loadChatThread();
   <nav class="appmenu-body" aria-label="All Basyrix apps">
     <div class="appmenu-group">
       <div class="appmenu-label">Operate</div>
+      <a class="appmenu-item" data-app="operate" href="https://operate.basyrix.com/"><i class="bxi bxi-table"></i><span><b>Business Operations</b><small>Finance, change control, HR admin and data checks</small></span></a>
       <a class="appmenu-item" data-app="secops" href="https://secops.basyrix.com/"><i class="bxi bxi-secops"></i><span><b>SecOps</b><small>Triage situations, evaluate policy, close the loop</small></span></a>
       <a class="appmenu-item" data-app="deceng" href="https://deceng.basyrix.com/"><i class="bxi bxi-gate"></i><span><b>Decision Engine</b><small>Run a decision through its policy gates</small></span></a>
       <a class="appmenu-item" data-app="auto" href="https://auto.basyrix.com/"><i class="bxi bxi-automation"></i><span><b>Hyper-Automation</b><small>Build and simulate response workflows</small></span></a>
@@ -1035,8 +1036,8 @@ loadChatThread();
   if (!menu || typeof menu.showModal !== "function") return;
 
   // Which app this page is: by host in production, by page file on localhost and previews.
-  var HOSTS = { secops: "secops", deceng: "deceng", auto: "auto", council: "council", mail: "mail", spyshield: "spyshield", godseye: "godseye", labs: "labs", atlas: "atlas" };
-  var PAGES = { "monitor.html": "secops", "fabric.html": "deceng", "automation.html": "auto", "council.html": "council", "mail.html": "mail", "mail-admin.html": "mail", "spyshield.html": "spyshield", "spyshield-godseye.html": "godseye", "labs.html": "labs" };
+  var HOSTS = { operate: "operate", secops: "secops", deceng: "deceng", auto: "auto", council: "council", mail: "mail", spyshield: "spyshield", godseye: "godseye", labs: "labs", atlas: "atlas" };
+  var PAGES = { "operate.html": "operate", "monitor.html": "secops", "fabric.html": "deceng", "automation.html": "auto", "council.html": "council", "mail.html": "mail", "mail-admin.html": "mail", "spyshield.html": "spyshield", "spyshield-godseye.html": "godseye", "labs.html": "labs" };
   var host = location.hostname.split(".")[0];
   var file = location.pathname.split("/").pop();
   var current = location.hostname.endsWith("basyrix.com") ? HOSTS[host] : PAGES[file];
