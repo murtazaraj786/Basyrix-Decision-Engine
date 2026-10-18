@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { auditCloudflare, certificateMetadata, safeSettings } from '../cloudflare-pqc.mjs';
+import { auditCloudflare, certificateMetadata, safeSettings, safeErrorReasons } from '../cloudflare-pqc.mjs';
 import { requiredHybridOptions } from '../cloudflare-tls-probe.mjs';
 
 test('distinguishes actual ML-DSA keys and certificate signatures from classical EC', () => {
@@ -30,6 +30,11 @@ test('never treats absent or unparseable certificates as FIPS 204 evidence', () 
 });
 test('filters unrelated settings', () => {
   assert.deepEqual(safeSettings([{ id: 'secret', value: 'hidden' }, { id: 'tls_1_3', value: 'on' }]), [{ id: 'tls_1_3', value: 'on', editable: undefined }]);
+});
+test('distinguishes an ACM feature requirement from permission errors without disclosing response text', () => {
+  assert.deepEqual(safeErrorReasons([{ message: 'Advanced Certificate Manager must be enabled for account private-fixture' }]), ['advanced-certificate-manager-required']);
+  assert.deepEqual(safeErrorReasons([{ message: 'Authentication error for private-fixture' }]), ['access-restricted']);
+  assert.deepEqual(safeErrorReasons([{ message: 'private-fixture' }]), ['provider-error-unclassified']);
 });
 test('reports permission gaps and strips key material and DNS contents', async () => {
   const paths = [];

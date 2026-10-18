@@ -22,6 +22,17 @@ export function safeSettings(rows) {
     .map(({ id, value, editable }) => ({ id, value, editable }));
 }
 
+export function safeErrorReasons(errors) {
+  // Classify known provider errors without retaining arbitrary response text,
+  // which can include account details or user-controlled input.
+  return [...new Set((Array.isArray(errors) ? errors : []).map(error => {
+    const message = typeof error?.message === 'string' ? error.message : '';
+    if (/advanced certificate manager/i.test(message)) return 'advanced-certificate-manager-required';
+    if (/permission|authentication|authorization|not authorized|access denied/i.test(message)) return 'access-restricted';
+    return 'provider-error-unclassified';
+  }))];
+}
+
 export async function auditCloudflare({ request, zoneId, accountId }) {
   const calls = [
     ['settings', `/zones/${zoneId}/settings`],
@@ -42,6 +53,7 @@ export async function auditCloudflare({ request, zoneId, accountId }) {
     const section = { status: response.ok ? 'read' : 'unknown', httpStatus: response.status };
     if (!response.ok) {
       section.errorCodes = (response.data?.errors ?? []).map(e => e.code).filter(x => typeof x === 'number');
+      section.errorReasons = safeErrorReasons(response.data?.errors);
       report.endpoints[name] = section; continue;
     }
     const result = response.data.result;
