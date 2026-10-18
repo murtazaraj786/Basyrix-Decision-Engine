@@ -377,7 +377,7 @@ dialog.drawer[open]{display:flex;flex-direction:column;animation:drawer-in .16s 
     <!-- Cases -->
     <section class="view" id="view-cases" aria-labelledby="h-cases">
       <div class="view-head">
-        <div><h1 id="h-cases">Operations cases</h1><p>Invoice checks, supplier onboarding, renewals, month-end close, joiners, leavers, policy sign-off and customer SLAs. Each case names what is missing, a second person approves, and the prepared task is a proposal: nothing is paid, signed or changed in another system.</p></div>
+        <div><h1 id="h-cases">Operations cases</h1><p>Invoice checks, supplier onboarding, renewals, month-end close, joiners, movers, leavers, policy sign-off and customer SLAs. Each case names what is missing, a second person approves, and the prepared task is a proposal: nothing is paid, signed or changed in another system.</p></div>
         <div class="actions"><button class="btn btn-primary" id="cs-new"><i class="bxi bxi-add bxi-plain"></i>New case</button></div>
       </div>
       <div class="row" style="margin-bottom:12px">
@@ -860,7 +860,7 @@ async function loadCases() {
     if (!S.packs.length) S.packs = await api("/operate/packs");
     const list = await api("/operate/cases?module=ops" + ($("cs-filter").value === "open" ? "&open=true" : ""));
     clear(root);
-    if (!list.length) { root.append(empty("compliance", "No cases. Raise one for an invoice, supplier, renewal, close, joiner, leaver, policy or customer SLA.")); return; }
+    if (!list.length) { root.append(empty("compliance", "No cases. Raise one for an invoice, supplier, renewal, close, joiner, mover, leaver, policy or customer SLA.")); return; }
     for (const k of list) {
       const ev = k.data.evaluation || {};
       const sub = (k.pack ? k.pack.name : k.kind) + " · " + (ev.missing && ev.missing.length ? "Missing " + ev.missing.length : ev.reasons && ev.reasons.length ? ev.reasons[0] : "No open points") + " · " + when(k.updated_at);

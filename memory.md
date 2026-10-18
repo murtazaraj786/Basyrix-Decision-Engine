@@ -1954,7 +1954,7 @@ and broadened it: "build software to do what they do at scale", "Data rails but 
   accounts never vanish (own P&L line), manual mappings are learned and apply retroactively,
   versions lock with a second-person approval, insights are pushed (variance, trend breaks,
   margin, runway, stale data, missing FX), forecasts are driver-based and readable.
-- Ops packs: the PR 43 three plus month-end close, joiner, leaver (privileged access flagged to
+- Ops packs: the PR 43 three plus month-end close, joiner, mover, leaver (privileged access flagged to
   security), policy acknowledgement, customer SLA. Change control, RAID, data quality.
 - Auth: new surface `operate`, roles `operate` and `operate_approver` (manager-assignable, not in
   `customer`). New action `approve`; `EXTRA_GRANTS` gives the approver role approve without write.
