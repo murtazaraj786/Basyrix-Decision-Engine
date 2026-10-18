@@ -15,7 +15,7 @@ All eight API Workers and all ten frontends deployed successfully. The strict
 the new private key. The existing `JWT_SIGNING_SECRET` was preserved for storage
 compatibility, not accepted as a session fallback in the strict profile.
 
-[Production deployment versions](production-mldsa-deployment.json),
+[Production deployment versions and public verification key](production-mldsa-deployment.json),
 [public-client auth checks](production-mldsa-verification.json), and the
 [independent production signature verification](production-session-signature.json)
 record the result. The exact disposable session's category-5 signature was verified
