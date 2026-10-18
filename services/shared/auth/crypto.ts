@@ -6,7 +6,8 @@
  */
 
 /**
- * OWASP's current minimum for PBKDF2-HMAC-SHA256, reached by chaining -- see deriveBits() below.
+ * Deployed iteration metadata for the legacy chained KDF -- see deriveBits() below.
+ * This composition is not standard PBKDF2 at the summed count and needs independent review.
  *
  * The Workers runtime caps a *single* PBKDF2 call at exactly 100,000 iterations: 100,000 succeeds,
  * 100,001 throws, deterministically, on every plan. That cap is why this constant was wrong twice:
@@ -22,8 +23,8 @@
  *     iterations already costs ~31ms -- comfortably past the Free budget -- and succeeds anyway.
  *     Upgrading the plan does not move this boundary; nothing does.
  *
- * Six chained rounds of 100,000 give the full 600,000 work factor for ~80ms of CPU, which is
- * comfortable against Workers Paid's 30s. Measure the cap empirically after any runtime change
+ * Six chained rounds preserve the deployed format and were measured at ~80ms of CPU.
+ * Do not infer OWASP compliance or equivalence to standard PBKDF2 from the sum. Measure the cap empirically after any runtime change
  * rather than trusting a local benchmark: `wrangler dev` does not enforce it, so a single call at
  * a million iterations "passes" locally and throws in production.
  *
@@ -54,9 +55,9 @@ const MAX_ITERATIONS_PER_CALL = 100_000;
 
 /**
  * PBKDF2 to any iteration count, by chaining calls that each stay under the runtime cap: each
- * round's 256-bit output becomes the next round's input key, over the same salt. An attacker must
- * redo every round in sequence, so N rounds of 100,000 cost exactly what 100,000·N would -- the
- * cap bounds one call, not the work factor.
+ * round's 256-bit output becomes the next round's input key, over the same salt. This is a
+ * custom composition, not standard PBKDF2 at the summed count. Preserve it for stored-hash
+ * compatibility while an independently reviewed, versioned KDF migration is designed.
  *
  * A total at or below the cap runs as a single round and is therefore **byte-identical** to the
  * unchained implementation this replaces, which is what lets every hash already in the database
@@ -252,6 +253,18 @@ export function base64urlDecode(input: string): Uint8Array {
   return bytes;
 }
 
+/** Pin the wire format as well as the verification primitive. Malformed JSON values
+ * (including null) are untrusted input, never objects to dereference directly. */
+function validTokenHeader(encoded: string, typ: "JWT" | "MFA"): boolean {
+  try {
+    const header = JSON.parse(new TextDecoder().decode(base64urlDecode(encoded)));
+    return header !== null && typeof header === "object" && !Array.isArray(header) &&
+      header.alg === "HS256" && header.typ === typ && header.crit === undefined;
+  } catch {
+    return false;
+  }
+}
+
 export interface SessionClaims {
   sub: string; // user id
   tenant_id: string;
@@ -261,13 +274,15 @@ export interface SessionClaims {
 }
 
 /**
- * HS256's security is exactly the entropy of this secret, and that is also where the *only*
- * quantum-relevant choice in this file sits. HMAC-SHA256 is not broken by Shor's algorithm the way
+ * HS256 security depends on the entropy of this secret. HMAC-SHA256 is not broken by
+ * Shor's algorithm the way
  * RSA/ECC signatures are; the applicable attack is Grover's, which halves the effective search
  * space. A 256-bit secret therefore still carries a 128-bit post-quantum margin -- which is the
  * bar, and which a shorter secret silently fails to meet.
  *
- * 32 characters is the floor rather than the target: `.github/workflows/set-jwt-secret.yml`
+ * This length guard only rejects short placeholders; it cannot measure entropy.
+ * Provisioning must use a CSPRNG, and a long human-chosen string is still weak.
+ * 32 characters is the compatibility floor rather than the target: `.github/workflows/set-jwt-secret.yml`
  * generates `openssl rand -base64 32` -- 32 random *bytes*, 44 base64 characters -- so anything
  * produced the supported way clears this comfortably. The check exists to catch a hand-set
  * placeholder, which would otherwise weaken every session token in the platform with no symptom.
@@ -293,6 +308,7 @@ export async function verifySession(token: string, secret: string): Promise<Sess
   const parts = token.split(".");
   if (parts.length !== 3) return null;
   const [header, payload, signature] = parts;
+  if (!validTokenHeader(header, "JWT")) return null;
   const key = await hmacKey(secret);
   let signatureBytes: Uint8Array;
   try {
@@ -316,12 +332,13 @@ export async function verifySession(token: string, secret: string): Promise<Sess
   // confusing way or, worse, be trusted somewhere that doesn't re-validate those fields. Rejecting
   // any wrong-shaped payload here, once, is cheaper than auditing every caller.
   if (
+    claims === null || typeof claims !== "object" ||
     typeof claims.exp !== "number" ||
-    claims.exp < Math.floor(Date.now() / 1000) ||
+    !Number.isFinite(claims.exp) || claims.exp <= Math.floor(Date.now() / 1000) ||
     typeof claims.sub !== "string" ||
     typeof claims.tenant_id !== "string" ||
     typeof claims.sid !== "string" ||
-    !Array.isArray(claims.roles)
+    !Array.isArray(claims.roles) || !claims.roles.every((role) => typeof role === "string")
   ) {
     return null;
   }
@@ -389,6 +406,7 @@ async function verifyMfaToken(token: string, secret: string, purpose: string): P
   const parts = token.split(".");
   if (parts.length !== 3) return null;
   const [header, payload, signature] = parts;
+  if (!validTokenHeader(header, "MFA")) return null;
   const key = await hmacKey(secret);
   let signatureBytes: Uint8Array;
   try {
@@ -405,10 +423,11 @@ async function verifyMfaToken(token: string, secret: string, purpose: string): P
     return null;
   }
   if (
+    claims === null || typeof claims !== "object" ||
     claims.purpose !== purpose ||
     typeof claims.sub !== "string" ||
     typeof claims.exp !== "number" ||
-    claims.exp < Math.floor(Date.now() / 1000)
+    !Number.isFinite(claims.exp) || claims.exp <= Math.floor(Date.now() / 1000)
   ) {
     return null;
   }
@@ -418,7 +437,9 @@ async function verifyMfaToken(token: string, secret: string, purpose: string): P
 /** "bxk_" prefix (Basyrix Key) makes a leaked key greppable/identifiable in logs, same idea as
  * stripe's "sk_"/GitHub's "ghp_" prefixes. */
 export function generateApiKey(): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(24));
+  // 256 random bits for newly issued keys. Existing 192-bit keys keep their
+  // SHA-256 lookup and remain valid until explicitly revoked by their owner.
+  const bytes = crypto.getRandomValues(new Uint8Array(32));
   return `bxk_${base64url(bytes)}`;
 }
 

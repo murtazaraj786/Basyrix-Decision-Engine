@@ -1632,6 +1632,22 @@ describe("API key scoping and lifecycle (Phase 3)", () => {
 });
 
 describe("API key management", () => {
+  it("keeps an existing 192-bit API key usable and revocable after the generator upgrade", async () => {
+    const db = new FakeD1();
+    const { cookie } = await signup(db, "legacy-key@example.com");
+    const response = await app.request("/auth/api-keys", {
+      method: "POST", headers: { cookie, "Content-Type": "application/json" },
+      body: JSON.stringify({ label: "legacy integration" }),
+    }, TEST_ENV(db));
+    const created = await response.json();
+    const legacy = "bxk_AAECAwQFBgcICQoLDA0ODxAREhMUFRYX";
+    const row = db.apiKeys.find((key) => key.id === created.id)!;
+    row.key_hash = await hashSecretForTest(legacy);
+    expect((await app.request("/auth/me", { headers: { "x-api-key": legacy } }, TEST_ENV(db))).status).toBe(200);
+    expect((await app.request(`/auth/api-keys/${created.id}`, { method: "DELETE", headers: { cookie } }, TEST_ENV(db))).status).toBe(200);
+    expect((await app.request("/auth/me", { headers: { "x-api-key": legacy } }, TEST_ENV(db))).status).toBe(401);
+  });
+
   it("creates, lists, and revokes an API key -- only the plaintext key is ever shown, only once", async () => {
     const db = new FakeD1();
     const { cookie } = await signup(db, "keys@example.com");

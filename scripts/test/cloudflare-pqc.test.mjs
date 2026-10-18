@@ -1,0 +1,26 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { auditCloudflare, certificateMetadata, safeSettings } from '../cloudflare-pqc.mjs';
+
+test('never treats absent or unparseable certificates as FIPS 204 evidence', () => {
+  assert.equal(certificateMetadata(undefined).keyAlgorithm, 'unknown');
+  assert.equal(certificateMetadata('-----BEGIN CERTIFICATE-----\nbad\n-----END CERTIFICATE-----').keyAlgorithm, 'unknown');
+});
+test('filters unrelated settings', () => {
+  assert.deepEqual(safeSettings([{ id: 'secret', value: 'hidden' }, { id: 'tls_1_3', value: 'on' }]), [{ id: 'tls_1_3', value: 'on', editable: undefined }]);
+});
+test('reports permission gaps and strips key material and DNS contents', async () => {
+  const paths = [];
+  const report = await auditCloudflare({ zoneId: 'test', request: async path => {
+    paths.push(path);
+    if (path.includes('custom_trust_store')) return { ok: false, status: 403, data: { errors: [{ code: 10000, message: 'sensitive response' }] } };
+    return { ok: true, status: 200, data: { result: [{ id: 'cert', private_key: 'NEVER-LOG', certificate: 'not a PEM', name: 'example.test', type: 'A', content: 'hidden-origin', proxied: true }] } };
+  } });
+  assert.equal(report.endpoints.customTrustStore.status, 'unknown');
+  assert.equal(report.endpoints.aopCertificates.fips204KeyEvidence, false);
+  assert.equal(report.endpoints.dns.complete, false);
+  assert.ok(paths.every(p => p.startsWith('/zones/test/')));
+  assert.ok(!JSON.stringify(report).includes('NEVER-LOG'));
+  assert.ok(!JSON.stringify(report).includes('hidden-origin'));
+  assert.ok(!JSON.stringify(report).includes('sensitive response'));
+});

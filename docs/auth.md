@@ -61,13 +61,15 @@ There is no idle timeout and no "log out everywhere" control yet.
 
 ### Password hashing
 
-PBKDF2-HMAC-SHA256 at **600,000 iterations** — OWASP's current minimum for this algorithm.
+The deployed KDF chains six PBKDF2-HMAC-SHA256 calls at 100,000 iterations each,
+with each round's 256-bit output feeding the next as the input key over the same salt.
+The stored `600000` value describes this custom composition; it is **not standard
+PBKDF2 at 600,000 iterations**, and summing counts does not establish OWASP compliance.
+Preserve existing hashes until an independently reviewed, versioned migration is ready.
 
-Reaching it needs one trick. **The Workers runtime caps a single PBKDF2 call at exactly 100,000
-iterations** — 100,000 succeeds, 100,001 throws, deterministically, on every plan. So
-`deriveBits()` chains six rounds of 100,000, each round's 256-bit output feeding the next as the
-input key over the same salt. An attacker must redo every round in sequence, so the work factor is
-the full 600,000; it costs ~80ms of CPU.
+Earlier production observations reported a 100,000-iteration per-call Workers limit
+and ~80ms for the chain. These are historical observations, not live measurements in
+this audit; revalidate them against the deployed runtime before changing the KDF.
 
 A total at or below the per-call cap runs as a **single round, byte-identical to the unchained
 code** this replaced. That is what let 600,000 ship with no migration: every hash already stored
@@ -95,37 +97,36 @@ enforce the cap, so a single call at a million iterations passes locally and thr
 PBKDF2 iterations defends against *classical* GPU/ASIC cracking of a leaked hash database. It has
 essentially nothing to do with Q-day.
 
-Everything this platform relies on for its own credentials is symmetric or hash-based, and none of
-it is broken by Shor's algorithm — the attack that breaks RSA and elliptic-curve cryptography. The
-applicable quantum attack is Grover's, a quadratic speedup on brute-force search, which halves the
-effective security level:
+The platform is **not verified quantum-safe**. See
+[`security/platform-post-quantum-hardening.md`](security/platform-post-quantum-hardening.md)
+for the inventory, migration gates, and review commands.
 
-| Primitive | Used for | Post-quantum standing |
+| Primitive | Used for | Qualification |
 |---|---|---|
-| PBKDF2-HMAC-SHA256, 256-bit output | password hashing | 128-bit margin under Grover — fine |
-| HMAC-SHA256 (HS256) | session + MFA-challenge JWTs | 128-bit margin **provided the secret is ≥256 bits** |
-| SHA-256 | API-key and recovery-code hashing | 128-bit margin under Grover — fine |
-| TOTP (HMAC-SHA1) | MFA codes | not a confidentiality primitive; 6 digits for 30s is the real bound |
+| Chained PBKDF2-HMAC-SHA256 | Password hashing | Password entropy bounds resistance. The custom chained composition is not standard PBKDF2 at the summed iteration count; independent review is pending. Existing hashes are preserved. |
+| HMAC-SHA256 (HS256) | Session and MFA tokens | Requires a high-entropy secret; a 32-character length check cannot prove 256 bits of entropy. |
+| SHA-256 | API-key and recovery-code lookup | New API keys use 32 random bytes (256 bits); legacy 24-byte keys remain valid until revoked. Recovery codes have only 40 random bits and require online attempt limits. |
+| TOTP (HMAC-SHA1) | MFA codes | A 160-bit secret and six-digit short-lived codes; no blanket 128-bit post-quantum claim. |
 
-So the one place a quantum adversary changes anything is **secret length**, which is why
-`hmacKey()` refuses a `JWT_SIGNING_SECRET` shorter than `MIN_SIGNING_SECRET_LENGTH` (32 chars). The
-supported generator — `.github/workflows/set-jwt-secret.yml` — emits `openssl rand -base64 32`,
-i.e. 32 random bytes / 44 characters, which clears it. The guard exists to catch a hand-set
-placeholder, which would otherwise weaken every session token on the platform with no symptom.
+Generate signing secrets with `openssl rand -base64 32` as in the rotation workflow.
+Do not infer entropy from character count or emit secret values in diagnostics.
+Rotation invalidates existing sessions and MFA tokens; coordinate it across all issuing
+and verifying Workers. No rotation or production setting changes are part of this branch.
 
-Two genuine Q-day exposures are **not** in this codebase and can't be fixed here:
+Classical public-key dependencies include Cloudflare Access RS256, GCP OAuth signing,
+OCI request signing, RSA-OAEP mail key wrapping, and PGP/S-MIME provider contracts.
+AES-256 message encryption does not protect a content key wrapped with classical RSA
+against future decryption of recorded ciphertext.
 
-- **TLS key exchange** is the real harvest-now-decrypt-later risk. That is Cloudflare's edge, and
-  Cloudflare already offers hybrid post-quantum key agreement; it is a zone setting, not our code.
-- **Cloudflare Access tokens** are RS256 — classically Shor-vulnerable — but they are Cloudflare's
-  tokens, short-lived, and verified against their JWKS. Out of our hands.
+Cloudflare documents TLS 1.3 hybrid `X25519MLKEM768` support. A specific connection
+requires compatible endpoints and verified negotiation. Visitor-to-edge, edge-to-origin,
+Workers-to-provider, storage, and backups need separate evidence. Ordinary Workers
+`fetch` does not expose the negotiated key exchange group. Provider support is not
+proof that Basyrix traffic uses it, and signatures require a separate migration plan.
 
-The honest summary: the password KDF's weakness here is **classical, not quantum**, and the fix for
-it is the Workers plan, not a different algorithm. Memory-hard KDFs (Argon2id, scrypt) do not help
-under a 10ms CPU budget — they consume the same budget, and a WASM build would be slower than
-native WebCrypto PBKDF2 for equivalent work. The durable answer to offline cracking is to stop
-relying on password entropy at all: MFA (already built) blunts it today, and WebAuthn/passkeys
-would remove the crackable secret entirely.
+Workers Paid is available. Keep the existing password format compatible while reviewing
+standard KDF options and a versioned migration; do not claim a plan change or a longer
+hash output fixes password entropy.
 
 ### MFA (TOTP)
 

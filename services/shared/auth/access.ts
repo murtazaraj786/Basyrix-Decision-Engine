@@ -56,15 +56,17 @@ export async function verifyAccessJwt(token: string, teamDomain: string, aud: st
   } catch {
     return null;
   }
-  if (header.alg !== "RS256" || !header.kid) return null;
+  if (!header || typeof header !== "object" || !payload || typeof payload !== "object") return null;
+  if (header.alg !== "RS256" || typeof header.kid !== "string" || !header.kid) return null;
 
   let jwks: Jwks;
   try {
     jwks = await getJwks(teamDomain);
+    if (!jwks || !Array.isArray(jwks.keys)) return null;
   } catch {
     return null;
   }
-  const jwk = jwks.keys.find((k) => k.kid === header.kid);
+  const jwk = jwks.keys.find((k) => k && k.kid === header.kid);
   if (!jwk) return null;
 
   let key: CryptoKey;
@@ -89,7 +91,7 @@ export async function verifyAccessJwt(token: string, teamDomain: string, aud: st
 
   const audList = Array.isArray(payload.aud) ? payload.aud : payload.aud ? [payload.aud] : [];
   if (!audList.includes(aud)) return null;
-  if (typeof payload.exp !== "number" || payload.exp < Math.floor(Date.now() / 1000)) return null;
+  if (typeof payload.exp !== "number" || !Number.isFinite(payload.exp) || payload.exp <= Math.floor(Date.now() / 1000)) return null;
   if (payload.iss !== `https://${teamDomain}`) return null;
   if (typeof payload.email !== "string" || !payload.email) return null;
 
