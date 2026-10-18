@@ -200,6 +200,11 @@
     "fingerprint": "7b37bfe895c444c4b6bd644e1d2ba9df2cb223f5d1ca0d80d746d0da3f4e5428"
   },
   {
+    "path": "scripts/cloudflare-tls-probe.mjs",
+    "rule": "transport",
+    "fingerprint": "87c1b1d4f1d6fa0bfe8c92db2f4abd0b50df357525bd09144377884bcab2d89a"
+  },
+  {
     "path": "scripts/verify-live-labs.mjs",
     "rule": "transport",
     "fingerprint": "f23ad37f8e6668344e545cc37c6cfc5527c5ee988888caf3a7b57b6a0f26ef8d"

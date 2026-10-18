@@ -8,7 +8,9 @@ export function certificateMetadata(pem) {
   try {
     const cert = new X509Certificate(pem);
     const keyAlgorithm = cert.publicKey.asymmetricKeyType ?? 'unknown';
-    return { keyAlgorithm, fips204Key: /^ml-dsa-(44|65|87)$/.test(keyAlgorithm), fingerprint256: cert.fingerprint256,
+    return { keyAlgorithm, fips204Key: /^ml-dsa-(44|65|87)$/.test(keyAlgorithm),
+      signatureAlgorithm: cert.signatureAlgorithm ?? 'unknown', signatureAlgorithmOid: cert.signatureAlgorithmOid ?? 'unknown',
+      fingerprint256: cert.fingerprint256,
       validFrom: cert.validFrom, validTo: cert.validTo };
   } catch { return { keyAlgorithm: 'unknown', reason: 'certificate could not be parsed by this runtime' }; }
 }

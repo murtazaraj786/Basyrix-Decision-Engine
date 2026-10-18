@@ -1,6 +1,17 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { auditCloudflare, certificateMetadata, safeSettings } from '../cloudflare-pqc.mjs';
+import { requiredHybridOptions } from '../cloudflare-tls-probe.mjs';
+
+test('TLS probe requires authenticated TLS 1.3 hybrid key exchange on Basyrix hosts', () => {
+  const options = requiredHybridOptions('mail.basyrix.com');
+  assert.equal(options.rejectUnauthorized, true);
+  assert.equal(options.minVersion, 'TLSv1.3');
+  assert.equal(options.maxVersion, 'TLSv1.3');
+  assert.equal(options.ecdhCurve, 'X25519MLKEM768');
+  assert.throws(() => requiredHybridOptions('basyrix.com.attacker.test'));
+  assert.throws(() => requiredHybridOptions('127.0.0.1'));
+});
 
 test('never treats absent or unparseable certificates as FIPS 204 evidence', () => {
   assert.equal(certificateMetadata(undefined).keyAlgorithm, 'unknown');

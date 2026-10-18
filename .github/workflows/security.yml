@@ -37,6 +37,8 @@ jobs:
           CLOUDFLARE_ZONE_ID: 12fdd5e9a8d0fbd2871e47570ce2c705
           CLOUDFLARE_ACCOUNT_ID: 4c06be3dd92e053ee2f9415862f8e6ee
         run: node scripts/cloudflare-pqc.mjs
+      - name: Verify visitor-to-edge hybrid TLS and public certificate algorithms
+        run: node scripts/cloudflare-tls-probe.mjs
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
