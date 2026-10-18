@@ -378,7 +378,7 @@ dialog.drawer[open]{display:flex;flex-direction:column;animation:drawer-in .16s 
     <section class="view" id="view-cases" aria-labelledby="h-cases">
       <div class="view-head">
         <div><h1 id="h-cases">Operations cases</h1><p>Invoice checks, supplier onboarding, renewals, month-end close, joiners, movers, leavers, policy sign-off and customer SLAs. Each case names what is missing, a second person approves, and the prepared task is a proposal: nothing is paid, signed or changed in another system.</p></div>
-        <div class="actions"><button class="btn btn-primary" id="cs-new"><i class="bxi bxi-add bxi-plain"></i>New case</button></div>
+        <div class="actions"><button class="btn" id="cs-hris" type="button"><i class="bxi bxi-attach"></i>Import from HR system</button><button class="btn btn-primary" id="cs-new"><i class="bxi bxi-add bxi-plain"></i>New case</button></div>
       </div>
       <div class="row" style="margin-bottom:12px">
         <label class="f">Show<select class="input" id="cs-filter"><option value="open">Open</option><option value="all">Everything</option></select></label>
@@ -869,6 +869,41 @@ async function loadCases() {
   } catch (e) { toast(e.message, "error"); }
 }
 $("cs-filter").addEventListener("change", loadCases);
+$("cs-hris").addEventListener("click", () => {
+  const csv = el("textarea", { class: "input", rows: "8", placeholder: "Employee ID,Event,Effective Date,Manager ID,Job Title\nE-100,Hire,2026-11-02,M-1,Finance Analyst", "aria-label": "HR system export" });
+  const file = el("input", { class: "input", type: "file", accept: ".csv,.txt,text/csv", style: "padding-top:4px", "aria-label": "HR system export file" });
+  const sys = el("select", { class: "input", "aria-label": "HR system" }, [["csv", "CSV export (any HR system)"], ["sap-successfactors", "SAP SuccessFactors (OData JSON)"], ["sage-hr", "Sage HR (API JSON)"], ["salesforce", "Salesforce (query JSON)"]].map(([v, t]) => el("option", { value: v, text: t })));
+  const body = (commit) => {
+    if (sys.value === "csv") return { csv: csv.value, commit };
+    let payload; try { payload = JSON.parse(csv.value); } catch { throw new Error("That is not valid JSON. Paste the system's API response."); }
+    return { system: sys.value, payload, commit };
+  };
+  sys.addEventListener("change", () => { go.disabled = true; });
+  const out = el("div", { class: "small dim", text: "Export joiners, movers and leavers from your HR system and check the file first. Names, pay and other personal details are not read or stored." });
+  const go = el("button", { class: "btn btn-primary", type: "button", disabled: "" }, "Raise cases");
+  const check = el("button", { class: "btn", type: "button" }, "Check file");
+  file.addEventListener("change", async () => { const f = file.files[0]; if (f) { csv.value = await f.text(); go.disabled = true; } });
+  csv.addEventListener("input", () => { go.disabled = true; });
+  const show = (r) => {
+    clear(out);
+    const n = (r.to_create || []).length;
+    for (const n of (r.notes || [])) out.append(el("p", { class: "small dim", text: n }));
+    out.append(el("p", {}, el("b", { text: r.committed ? "Raised " + (r.created || []).length + " cases." : n + " to raise." }), " " + (r.already_raised || []).length + " already raised, " + (r.skipped_count || 0) + " skipped."));
+    for (const x of (r.to_create || []).slice(0, 12)) out.append(el("p", { class: "small", text: x.kind.replace(/-.*/, "") + " " + x.employee_ref + " · " + x.date }));
+    for (const x of (r.skipped || []).slice(0, 8)) out.append(el("p", { class: "small dim", text: "Row " + x.row + (x.employee_ref ? " (" + x.employee_ref + ")" : "") + ": " + x.reason }));
+    if (!r.committed) out.append(el("p", { class: "small dim", text: "Each case lists what the HR system cannot confirm, such as right to work, equipment and access removal, as missing items for people to evidence." }));
+  };
+  check.addEventListener("click", () => busy(check, async () => {
+    if (!csv.value.trim()) { toast("Choose a file or paste the export first.", "error"); return; }
+    const r = await api("/operate/hris/import", { method: "POST", body: body(false) });
+    show(r); go.disabled = !(r.to_create || []).length;
+  }));
+  go.addEventListener("click", () => busy(go, async () => {
+    const r = await api("/operate/hris/import", { method: "POST", body: body(true) });
+    show(r); go.disabled = true; toast("Raised " + r.created.length + " cases.", "ok"); loadCases(); loadOverview();
+  }));
+  openDrawer("Import from HR system", [el("label", { class: "f" }, "HR system", sys), el("label", { class: "f" }, "File", file), el("label", { class: "f" }, "Or paste the export", csv), el("div", { class: "panel" }, out)], [check, go]);
+});
 $("cs-new").addEventListener("click", async () => {
   if (!S.packs.length) S.packs = await api("/operate/packs").catch(() => []);
   const sel = el("select", { class: "input", "aria-label": "Kind of case" }, S.packs.map((p) => el("option", { value: p.id, text: p.name })));

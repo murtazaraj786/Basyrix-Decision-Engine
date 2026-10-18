@@ -24,6 +24,8 @@ import {
 import { assessChange, collisions, readiness, freezeConflict, transitionChange, TransitionError, type ChangeData, type ChangeState, type ChangeType } from "./change";
 import { assessRaid, initialState, transitionRaid, type RaidData, type RaidKind, type RaidState } from "./raid";
 import { assessQuality, profileTable, type Expectations, type Profile } from "./dataq";
+import { SYSTEMS, normalise, type HrSystem } from "./connectors";
+import { planHrisImport, planHrisTable } from "./hris";
 import { PACKS, PACK_BY_ID, coerceFacts, evaluatePack, prepareCase, reviewCase, type Evidence, type OpsCaseData, type OpsState } from "./packs";
 import { parseCsv } from "./csv";
 import {
@@ -596,6 +598,50 @@ app.get("/operate/cases/:id", async (c) => {
   if (!k) return c.json({ detail: "No such item." }, 404);
   const others = k.module === "change" ? await listCases(db(c), tenant(c), { module: "change", open: true }) : [];
   return c.json({ ...k, ...describe(c, k, others, await getSettings(db(c), tenant(c))), history: await listAudit(db(c), tenant(c), { entity_type: "case", entity_id: k.id }) });
+});
+
+// HR system import: joiner, mover and leaver cases from an HRIS export. Preview first, then commit.
+// Cases already raised for the same person, kind and date are skipped, so re-importing is safe.
+app.post("/operate/hris/import", async (c) => {
+  const denied = need(c, "write");
+  if (denied) return denied;
+  const b = await body(c);
+  const csv = typeof b.csv === "string" ? b.csv : "";
+  const system = typeof b.system === "string" ? b.system : "";
+  if (system && !(SYSTEMS as readonly string[]).includes(system)) return c.json({ detail: `system must be one of: ${SYSTEMS.join(", ")}.` }, 422);
+  if (!system && !csv.trim()) return c.json({ detail: "Paste or choose the HR system export (CSV)." }, 422);
+  if (system && (b.payload === undefined || JSON.stringify(b.payload).length > MAX_CSV_BYTES)) return c.json({ detail: "Send the system's API response as payload (under 8 MB)." }, 422);
+  if (csv.length > MAX_CSV_BYTES) return c.json({ detail: "That file is over 8 MB. Split it and load each part." }, 422);
+  const me = actor(c);
+  const now = nowIso();
+  const mapping = b.mapping && typeof b.mapping === "object" ? Object.fromEntries(Object.entries(b.mapping as Record<string, unknown>).filter(([, v]) => typeof v === "string")) as Record<string, string> : {};
+  const norm = system ? normalise(system as HrSystem, b.payload, mapping) : null;
+  const plan = norm ? planHrisTable(norm.table, now) : planHrisImport(csv, now);
+  const existing = (await listCases(db(c), tenant(c), { module: "ops", kind: ["joiner-onboarding", "mover-transfer", "leaver-offboarding"], limit: 500 }));
+  const seen = new Set(existing.map((k) => { const f = (k.data as unknown as OpsCaseData).facts; return `${k.kind}|${f.employee_ref}|${f.start_date ?? f.effective_date ?? f.last_day}`; }));
+  const create: typeof plan.candidates = [];
+  const duplicates: Array<{ employee_ref: string; kind: string }> = [];
+  for (const cand of plan.candidates) {
+    const key = `${cand.kind}|${cand.employee_ref}|${cand.date}`;
+    if (seen.has(key)) duplicates.push({ employee_ref: cand.employee_ref, kind: cand.kind });
+    else {
+      seen.add(key);
+      create.push(cand);
+    }
+  }
+  const summary = { system: system || "csv", notes: norm?.notes ?? [], columns: plan.columns, to_create: create.map((x) => ({ kind: x.kind, employee_ref: x.employee_ref, date: x.date })), already_raised: duplicates, skipped: plan.skipped.slice(0, 100), skipped_count: plan.skipped.length };
+  if (b.commit !== true) return c.json({ committed: false, ...summary });
+  const made: string[] = [];
+  for (const cand of create) {
+    const pack = PACK_BY_ID.get(cand.kind)!;
+    const evidence = [{ id: `ev-${crypto.randomUUID().slice(0, 8)}`, source: "hris", record_id: cand.employee_ref, observed_at: now, expires_at: new Date(Date.parse(now) + 14 * 86400000).toISOString(), note: "HR system export", added_by: me }];
+    const evaluation = evaluatePack(pack, cand.facts, evidence, me, now);
+    const data: OpsCaseData = { pack: pack.id, title: cand.title, facts: cand.facts, evidence, evaluation };
+    const k = await createCase(db(c), tenant(c), me, { module: "ops", kind: pack.id, state: evaluation.state, title: cand.title, owner: null, due: cand.date, priority: null, data: data as unknown as Record<string, unknown> });
+    await audit(db(c), tenant(c), me, "case", k.id, "raised from HR system export", { kind: pack.id, state: k.state });
+    made.push(k.id);
+  }
+  return c.json({ committed: true, created: made, ...summary }, 201);
 });
 
 app.post("/operate/cases", async (c) => {

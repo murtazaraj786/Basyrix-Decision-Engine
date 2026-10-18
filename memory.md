@@ -1961,3 +1961,8 @@ and broadened it: "build software to do what they do at scale", "Data rails but 
 - Not done: DNS for operate.basyrix.com (run add-app-hostname), JWT secret on operate-api (run
   set-jwt-secret, signs everyone out), connectors to accounting/HR systems, product clip.
 
+
+- Operate HR import (2026-10-18): `POST /operate/hris/import` (CSV, or SAP SuccessFactors, Sage HR,
+  Salesforce payloads via `src/connectors.ts`) raises joiner, mover and leaver cases; mover-transfer
+  pack added. Not done: live API pulls and credentials per customer, scheduled sync, write-back,
+  verification of vendor field names against a live tenant.
