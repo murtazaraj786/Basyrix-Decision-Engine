@@ -205,6 +205,8 @@ jobs:
         run: node scripts/cloudflare-auth-audit.mjs
       - name: Verify visitor-to-edge hybrid TLS and public certificate algorithms
         run: node scripts/cloudflare-tls-probe.mjs
+      - name: Inspect public feed and geolocation TLS compatibility
+        run: node scripts/probe-outbound-pqc.mjs
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -212,6 +214,7 @@ jobs:
           path: |
             security-reports/cloudflare-pqc.json
             security-reports/cloudflare-auth.json
+            security-reports/outbound-pqc.json
           retention-days: 7
 
   crypto-inventory:
