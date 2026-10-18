@@ -31,3 +31,7 @@ Thumbs.db
 
 # CI security evidence, never raw scan data in source control.
 security-reports/
+
+# Offline ML-DSA provisioning output must never be committed.
+issuer-secrets.json
+verifier-bindings.json

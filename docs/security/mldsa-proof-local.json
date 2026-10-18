@@ -1,0 +1,133 @@
+{
+  "schemaVersion": 1,
+  "observedAt": "2026-10-18T20:26:10.139Z",
+  "algorithm": "ML-DSA-87",
+  "securityCategory": 5,
+  "signatureBytes": 4627,
+  "passed": true,
+  "tests": {
+    "publicOnlyVerification": true,
+    "downgradeRejected": true,
+    "typeConfusionRejected": true,
+    "tamperRejected": true,
+    "nistVectors": [
+      {
+        "tcId": 61,
+        "expected": false,
+        "actual": false,
+        "passed": true
+      },
+      {
+        "tcId": 62,
+        "expected": false,
+        "actual": false,
+        "passed": true
+      },
+      {
+        "tcId": 63,
+        "expected": true,
+        "actual": true,
+        "passed": true
+      },
+      {
+        "tcId": 64,
+        "expected": false,
+        "actual": false,
+        "passed": true
+      },
+      {
+        "tcId": 65,
+        "expected": false,
+        "actual": false,
+        "passed": true
+      },
+      {
+        "tcId": 66,
+        "expected": false,
+        "actual": false,
+        "passed": true
+      },
+      {
+        "tcId": 67,
+        "expected": true,
+        "actual": true,
+        "passed": true
+      },
+      {
+        "tcId": 68,
+        "expected": false,
+        "actual": false,
+        "passed": true
+      },
+      {
+        "tcId": 69,
+        "expected": false,
+        "actual": false,
+        "passed": true
+      },
+      {
+        "tcId": 70,
+        "expected": true,
+        "actual": true,
+        "passed": true
+      },
+      {
+        "tcId": 71,
+        "expected": false,
+        "actual": false,
+        "passed": true
+      },
+      {
+        "tcId": 72,
+        "expected": false,
+        "actual": false,
+        "passed": true
+      },
+      {
+        "tcId": 73,
+        "expected": false,
+        "actual": false,
+        "passed": true
+      },
+      {
+        "tcId": 74,
+        "expected": false,
+        "actual": false,
+        "passed": true
+      },
+      {
+        "tcId": 75,
+        "expected": false,
+        "actual": false,
+        "passed": true
+      }
+    ]
+  },
+  "capabilities": {
+    "mlkem1024": {
+      "supported": true,
+      "roundTrip": true
+    },
+    "slhdsa": {
+      "supported": false,
+      "error": "NotSupportedError"
+    }
+  },
+  "nistSource": "https://github.com/usnistgov/ACVP-Server/tree/a7f283cdc87d2d6dd93c1bac59e5622c5f9f8324/gen-val/json-files/ML-DSA-sigVer-FIPS204",
+  "nistPromptSha256": "e2cba4589389756fa0bea1a7e6837138bf0a81f9d14234c9ee8f6d33caa1654e",
+  "provenance": {
+    "runtime": "local workerd",
+    "version": "1.20261006.1",
+    "productionBindings": false
+  },
+  "independentVerification": {
+    "implementation": "OpenSSL 3.5.7 9 Jun 2026 (Library: OpenSSL 3.5.7 9 Jun 2026)",
+    "validSignature": true,
+    "corruptSignatureRejected": true
+  },
+  "limits": [
+    "Conformance and interoperability tests are not CAVP or CMVP validation.",
+    "Ephemeral canary keys do not establish production key provisioning or active production authentication.",
+    "Public TLS, provider APIs, storage, backups and release signatures are separate trust boundaries."
+  ]
+}

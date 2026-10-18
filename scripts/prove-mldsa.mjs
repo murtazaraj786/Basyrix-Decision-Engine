@@ -5,7 +5,7 @@ import { createRequire } from 'node:module';
 import { mkdtemp, writeFile, readFile, rm, mkdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { createPublicKey, verify as opensslVerify } from 'node:crypto';
 const require = createRequire(resolve('services/auth-api/package.json'));
 const { build } = require('esbuild');
 const { Miniflare, convertV4MiniflareOptions } = require('miniflare');
@@ -19,7 +19,7 @@ if(live && (!account || !process.env.CLOUDFLARE_API_TOKEN || !/^\d+$/.test(runId
 const name=`basyrix-pqc-proof-${runId}`;
 const endpoint=`https://api.cloudflare.com/client/v4/accounts/${account}/workers/scripts/${name}`;
 async function cf(url,options={}) {
-  const response=await fetch(url,{...options,headers:{authorization:`Bearer ${process.env.CLOUDFLARE_API_TOKEN}`,...options.headers}});
+  const response=await fetch(url,{...options,signal:AbortSignal.timeout(20000),headers:{authorization:`Bearer ${process.env.CLOUDFLARE_API_TOKEN}`,...options.headers}});
   const result=await response.json();
   if(!response.ok || result.success===false) throw new Error(`isolated Worker API failed (${response.status})`);
   return result.result;
@@ -42,7 +42,7 @@ try {
     const url=`https://${name}.${subdomain.subdomain}.workers.dev/proof`;
     let response;
     for(let attempt=0;attempt<8;attempt++) {
-      response=await fetch(url);
+      response=await fetch(url,{signal:AbortSignal.timeout(20000)});
       if(response.ok) break;
       if(attempt<7) await new Promise(r=>setTimeout(r,2500));
     }
@@ -58,18 +58,14 @@ try {
   }
   if(!result.passed || result.algorithm!=='ML-DSA-87' || result.tests.nistVectors.length!==15) throw new Error('native conformance checks failed');
   const {interop,...report}=result;
-  await writeFile(join(dir,'public.der'),Buffer.from(interop.publicSpki,'base64'));
-  await writeFile(join(dir,'message'),Buffer.from(interop.input,'base64'));
-  await writeFile(join(dir,'signature'),Buffer.from(interop.signature,'base64'));
-  execFileSync('openssl',['pkeyutl','-verify','-pubin','-inkey',join(dir,'public.der'),'-keyform','DER','-rawin','-in',join(dir,'message'),'-sigfile',join(dir,'signature')],{stdio:'pipe'});
-  // Verify that independent verification actually rejects a corrupted signature too.
-  const signature=Buffer.from(interop.signature,'base64'); signature[0]^=1;
-  await writeFile(join(dir,'signature'),signature);
-  let rejected=false;
-  try { execFileSync('openssl',['pkeyutl','-verify','-pubin','-inkey',join(dir,'public.der'),'-keyform','DER','-rawin','-in',join(dir,'message'),'-sigfile',join(dir,'signature')],{stdio:'pipe'}); } catch { rejected=true; }
-  if(!rejected) throw new Error('independent verifier accepted corrupted signature');
+  const publicKey=createPublicKey({key:Buffer.from(interop.publicSpki,'base64'),format:'der',type:'spki'});
+  const input=Buffer.from(interop.input,'base64');
+  const signature=Buffer.from(interop.signature,'base64');
+  if(!opensslVerify(null,input,publicKey,signature)) throw new Error('independent OpenSSL signature verification failed');
+  signature[0]^=1;
+  if(opensslVerify(null,input,publicKey,signature)) throw new Error('independent verifier accepted corrupted signature');
   await mkdir('security-reports',{recursive:true});
-  const evidence={...report,provenance,independentVerification:{implementation:execFileSync('openssl',['version'],{encoding:'utf8'}).trim(),validSignature:true,corruptSignatureRejected:true},limits:['Conformance and interoperability tests are not CAVP or CMVP validation.','Ephemeral canary keys do not establish production key provisioning or active production authentication.','Public TLS, provider APIs, storage, backups and release signatures are separate trust boundaries.']};
+  const evidence={...report,provenance,independentVerification:{implementation:`Node.js ${process.version} node:crypto / OpenSSL ${process.versions.openssl}`,validSignature:true,corruptSignatureRejected:true},limits:['Conformance and interoperability tests are not CAVP or CMVP validation.','Ephemeral canary keys do not establish production key provisioning or active production authentication.','Public TLS, provider APIs, storage, backups and release signatures are separate trust boundaries.']};
   await writeFile(`security-reports/mldsa-proof-${live?'live':'local'}.json`,JSON.stringify(evidence,null,2)+'\n');
   console.log(`ML-DSA-87: 15 NIST vectors, strict profile checks and independent OpenSSL verification passed (${provenance.runtime}).`);
 } finally {

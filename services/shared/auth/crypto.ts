@@ -1,8 +1,7 @@
 import { signMlDsa, verifyMlDsa, type TokenKey } from "./token-keys";
 /**
  * Password hashing (PBKDF2-SHA256 via Web Crypto -- no Node-only crypto, this runs in the Workers
- * runtime), JWT signing/verification (HS256, hand-rolled: a single symmetric algorithm doesn't
- * need a full JWT library), and API key generation/hashing. Shared by auth-api (which issues
+ * runtime), JWT signing/verification (strict ML-DSA-87 profile or pre-cutover HS256 compatibility), and API key generation/hashing. Shared by auth-api (which issues
  * credentials) and every other backend Worker (which only ever verifies them).
  */
 

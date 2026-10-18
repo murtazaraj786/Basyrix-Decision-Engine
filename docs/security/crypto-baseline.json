@@ -242,7 +242,7 @@
   {
     "path": "scripts/prove-mldsa.mjs",
     "rule": "transport",
-    "fingerprint": "255a3eae9ccfa9fb0b578016be9cd1fd4705f96c0670d66a701aa25e730276b5"
+    "fingerprint": "7d054a6a2a2bf48a9af0d700b1e0f9afcf679582ae8952791cd3dfc72c790e49"
   },
   {
     "path": "scripts/verify-live-labs.mjs",

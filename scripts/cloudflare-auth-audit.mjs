@@ -20,6 +20,11 @@ export function bindingSummary(settings) {
   const authDb = bindings.find(b => b.name === 'AUTH_DB');
   const textValue = name => bindings.find(b => b.name === name && b.type === 'plain_text')?.text;
   return { signingSecretBindingPresent: signing?.type === 'secret_text', authDatabaseBindingPresent: authDb?.type === 'd1',
+    mldsa: { profile: textValue('AUTH_TOKEN_PROFILE') === 'ML-DSA-87' ? 'ML-DSA-87' : (bindings.some(b => b.name === 'AUTH_TOKEN_PROFILE') ? 'unverified' : 'not-configured'),
+      publicKeyBindingPresent: bindings.some(b => b.name === 'MLDSA_PUBLIC_KEY'),
+      privateKeyBindingPresent: bindings.some(b => b.name === 'MLDSA_PRIVATE_KEY'),
+      keyIdBindingPresent: bindings.some(b => b.name === 'MLDSA_KEY_ID'),
+      note: 'Presence only; key material, matching pairs and runtime authentication remain unverified' },
     debugResetTokenEnabled: textValue('DEBUG_RETURN_PASSWORD_RESET_TOKEN') === 'true',
     legacyAccessBindingNames: bindings.filter(b => ['ACCESS_TEAM_DOMAIN', 'ACCESS_AUD'].includes(b.name)).map(b => b.name),
     secretEntropy: 'unverified; secret values are not retrieved or compared' };

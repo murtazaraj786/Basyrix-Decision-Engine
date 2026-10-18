@@ -1,8 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { execFileSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { createPublicKey, verify as opensslVerify } from 'node:crypto';
 import { app } from '../src/index';
 import { FakeD1, FakeR2 } from './fake-d1';
 import type { Env } from '../src/env';
@@ -21,14 +18,9 @@ describe('native ML-DSA-87 strict token profile', () => {
     const verifier = { ...key, privateKey: undefined };
     expect(await verifySession(token, verifier)).toBeTruthy();
     expect(Buffer.from(token.split('.')[2], 'base64url')).toHaveLength(4627);
-    const dir = mkdtempSync(join(tmpdir(), 'mldsa-'));
-    try {
-      const [header, payload, signature] = token.split('.');
-      writeFileSync(join(dir, 'public.der'), Buffer.from(key.publicKey, 'base64'));
-      writeFileSync(join(dir, 'message'), `${header}.${payload}`);
-      writeFileSync(join(dir, 'signature'), Buffer.from(signature, 'base64url'));
-      expect(execFileSync('openssl', ['pkeyutl', '-verify', '-pubin', '-inkey', join(dir, 'public.der'), '-keyform', 'DER', '-rawin', '-in', join(dir, 'message'), '-sigfile', join(dir, 'signature')], { encoding: 'utf8' })).toContain('Successfully');
-    } finally { rmSync(dir, { recursive: true, force: true }); }
+    const [header,payload,signature] = token.split('.');
+    const publicKey = createPublicKey({ key:Buffer.from(key.publicKey,'base64'),format:'der',type:'spki' });
+    expect(opensslVerify(null,Buffer.from(`${header}.${payload}`),publicKey,Buffer.from(signature,'base64url'))).toBe(true);
   });
   it('rejects HS256, wrong keys, tampering, type confusion and expiry', async () => {
     const token = await signSession(claims(), key);

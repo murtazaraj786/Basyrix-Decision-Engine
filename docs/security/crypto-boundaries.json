@@ -1,15 +1,17 @@
 [
   {
     "id": "sessions",
-    "algorithm": "HS256 / HMAC-SHA256",
+    "algorithm": "Strict native ML-DSA-87 profile; pre-cutover HS256 compatibility",
     "owner": "Auth",
     "control": "Application",
     "hndl": "Authentication, not bulk confidentiality",
-    "status": "256-bit random secret required; length alone does not prove entropy",
-    "next": "Attest secret generation; test session and MFA compatibility",
+    "status": "Category-5 signature profile implemented and locally tested; production keys/profile not activated",
+    "next": "Review mldsa profile and coordinated public-only verifier rollout; see fips-readiness.md",
     "sources": [
       "services/shared/auth/crypto.ts",
-      ".github/workflows/set-jwt-secret.yml"
+      "services/shared/auth/token-keys.ts",
+      "services/shared/auth/session-token.ts",
+      "docs/security/fips-readiness.md"
     ]
   },
   {
@@ -69,7 +71,7 @@
     "owner": "Mail",
     "control": "Application / recipient / provider",
     "hndl": "High for recorded RSA-wrapped content; passcode entropy limits security",
-    "status": "Classical key wrapping remains; AES alone is insufficient",
+    "status": "New passcode envelopes use 256-bit generated codes; classical public-key wrapping and legacy envelopes remain",
     "next": "Review recipient library support and passcode delivery; version envelopes before migration",
     "sources": [
       "app/mail.html",

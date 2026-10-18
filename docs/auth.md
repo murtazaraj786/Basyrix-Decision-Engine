@@ -473,3 +473,7 @@ tokens remain compatible.
 Replace old recovery codes in Settings > Multi-factor auth with a fresh password and authenticator code. New codes use 256 random bits; replacement invalidates the old set and other sessions without disabling MFA.
 
 Authenticator time steps are redeemed atomically once per account and current seed, including enrollment and recovery-code replacement. Reusing a code requires waiting for the next displayed code; the ±30-second verification window is unchanged.
+
+## Native post-quantum application token profile
+
+The reviewed strict `AUTH_TOKEN_PROFILE=ML-DSA-87` profile signs session/MFA tokens with native FIPS 204 ML-DSA-87. Session signatures stay in D1; the browser receives a compact random handle. Only auth-api needs the private key. Provisioning/cutover remains separate from implementation, and public TLS still uses classical certificates. See [the FIPS readiness matrix and rollout](security/fips-readiness.md), including FIPS 205 and module-validation limits.

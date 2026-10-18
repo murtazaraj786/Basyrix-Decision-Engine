@@ -39,3 +39,17 @@ test('completes the legacy inventory on an explicitly empty provider page', asyn
   assert.equal(report.legacyAccess.appInventory.complete, true);
   assert.deepEqual(report.legacyAccess.appInventory.matchingApps, []);
 });
+
+test('reports ML-DSA configuration presence without leaking private or public key values', () => {
+  const result = bindingSummary({ bindings: [
+    { name:'AUTH_TOKEN_PROFILE', type:'plain_text', text:'ML-DSA-87' },
+    { name:'MLDSA_PRIVATE_KEY', type:'secret_text', text:'NEVER-LOG-PRIVATE' },
+    { name:'MLDSA_PUBLIC_KEY', type:'plain_text', text:'NEVER-LOG-PUBLIC' },
+    { name:'MLDSA_KEY_ID', type:'plain_text', text:'NEVER-LOG-ID' },
+  ] });
+  assert.equal(result.mldsa.profile, 'ML-DSA-87');
+  assert.equal(result.mldsa.privateKeyBindingPresent, true);
+  assert.equal(result.mldsa.publicKeyBindingPresent, true);
+  assert.ok(!JSON.stringify(result).includes('NEVER-LOG'));
+  assert.equal(bindingSummary({bindings:[{name:'AUTH_TOKEN_PROFILE',type:'secret_text'}]}).mldsa.profile,'unverified');
+});
