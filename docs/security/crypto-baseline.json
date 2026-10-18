@@ -195,6 +195,16 @@
     "fingerprint": "b473970173ad312a6b448c18280eeac67cadf31fc5ed1f06ec740a84cfd2df2d"
   },
   {
+    "path": "scripts/cloudflare-auth-audit.mjs",
+    "rule": "native-crypto",
+    "fingerprint": "6569c3b41d16e492ce57ae8aa60e82abd9b43998e096fbcb6a40bc4027c6bca9"
+  },
+  {
+    "path": "scripts/cloudflare-auth-audit.mjs",
+    "rule": "transport",
+    "fingerprint": "f420a1d94066b215054c6767a14a737f631691302e3dfdeb2ad141a039e3a22a"
+  },
+  {
     "path": "scripts/cloudflare-pqc.mjs",
     "rule": "transport",
     "fingerprint": "7b37bfe895c444c4b6bd644e1d2ba9df2cb223f5d1ca0d80d746d0da3f4e5428"
@@ -715,24 +725,9 @@
     "fingerprint": "705b09f9da1c81487ce7bdacf4e09f9424fa5918e914af7598350e3a91c62247"
   },
   {
-    "path": "services/shared/auth/access.ts",
-    "rule": "classical-public-key",
-    "fingerprint": "c52006dd42f070ac384139445a32024d1c64ae95536f42998629815c095f067e"
-  },
-  {
-    "path": "services/shared/auth/access.ts",
-    "rule": "transport",
-    "fingerprint": "95d6ffece42d7d1a2c7e16bb95e9a3d06110fdc93909b8e3a7f2cef74fc04fa8"
-  },
-  {
-    "path": "services/shared/auth/access.ts",
-    "rule": "webcrypto",
-    "fingerprint": "8e215703b19fb6f81207d532cf27e416b068d8df5fb14e1d0a261e16d7336e36"
-  },
-  {
     "path": "services/shared/auth/crypto.ts",
     "rule": "random",
-    "fingerprint": "4097c9756f044a905f5b5bb5544e9b7ab9069cbc80b9bc2844c2e067f43f574e"
+    "fingerprint": "92826f741132ff7c7c2a42a761721cb9666bc9776148e88f5ab9729f5d62167a"
   },
   {
     "path": "services/shared/auth/crypto.ts",
@@ -757,7 +752,7 @@
   {
     "path": "services/shared/auth/store.ts",
     "rule": "random",
-    "fingerprint": "8696900cb5e9465dc55b71a0d6adfebf420473ad36318f1672875eb6fc783d5e"
+    "fingerprint": "c4df823e45f4864314c946da738bd7cb8321ebf026ca234443752b209f08f572"
   },
   {
     "path": "services/shared/migrate.ts",

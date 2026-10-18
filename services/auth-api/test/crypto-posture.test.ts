@@ -1,7 +1,6 @@
 import { createHmac } from 'node:crypto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { generateApiKey, hashApiKey, signSession, verifySession, verifyMfaChallenge, verifyMfaEnrollment, signMfaEnrollment, verifyAccessJwt } from '../../shared/auth';
-import { TEST_JWKS, TEST_AUD, TEST_TEAM_DOMAIN, VALID_ACCESS_JWT } from './access-fixtures';
+import { generateApiKey, hashApiKey, signSession, verifySession, verifyMfaChallenge, verifyMfaEnrollment, signMfaEnrollment } from '../../shared/auth';
 
 const secret = 'test-signing-secret-at-least-32-chars-long';
 const now = 1_800_000_000;
@@ -58,27 +57,5 @@ describe('credential migration compatibility', () => {
     for (const value of [null, { sub: 'u', purpose: 'mfa_challenge', exp: now }]) {
       expect(await verifyMfaChallenge(token({ alg: 'HS256', typ: 'MFA' }, value), secret)).toBeNull();
     }
-  });
-});
-
-describe('issuer-controlled classical signature compatibility', () => {
-  it('continues verifying Access RS256 and rejects wrong audience and issuer', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => Response.json(TEST_JWKS)));
-    expect(await verifyAccessJwt(VALID_ACCESS_JWT, TEST_TEAM_DOMAIN, TEST_AUD)).toEqual({ email: 'admin@example.com' });
-    expect(await verifyAccessJwt(VALID_ACCESS_JWT, TEST_TEAM_DOMAIN, 'wrong')).toBeNull();
-    expect(await verifyAccessJwt(VALID_ACCESS_JWT, 'other.cloudflareaccess.com', TEST_AUD)).toBeNull();
-  });
-  it('does not trust an unverified payload or crash on JSON null', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => Response.json(TEST_JWKS)));
-    expect(await verifyAccessJwt(token({ alg: 'RS256', kid: 'test-kid' }, { email: 'admin@example.com' }), TEST_TEAM_DOMAIN, TEST_AUD)).toBeNull();
-    expect(await verifyAccessJwt(token(null, null), TEST_TEAM_DOMAIN, TEST_AUD)).toBeNull();
-  });
-  it('fails closed on provider outage and malformed JWKS without another authentication attempt', async () => {
-    const fetchMock = vi.fn(async () => { throw new Error('timeout'); });
-    vi.stubGlobal('fetch', fetchMock);
-    expect(await verifyAccessJwt(VALID_ACCESS_JWT, 'outage.cloudflareaccess.com', TEST_AUD)).toBeNull();
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ keys: null })));
-    expect(await verifyAccessJwt(VALID_ACCESS_JWT, 'malformed.cloudflareaccess.com', TEST_AUD)).toBeNull();
   });
 });

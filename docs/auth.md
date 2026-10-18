@@ -22,7 +22,6 @@ proxy wouldn't help regardless: `frontends/shared/frontend.js` matches `apiRoute
 | Path | Who | Mechanism |
 |---|---|---|
 | Password login | Anyone with an account | `POST /auth/login` → PBKDF2 verify → session JWT in an `HttpOnly; Secure; SameSite=Lax` cookie on `.basyrix.com`. TOTP MFA if enabled (below). |
-| Cloudflare Access | The platform admin | `GET /auth/access-login` behind an Access app with a One-Time-PIN policy (see `cloudflare-access-setup.md`). Issues the *same* session cookie, so nothing downstream cares which path was used. No password is ever set for these accounts. |
 | API key | Service-to-service | `X-Api-Key` or `Authorization: Bearer`. Hashed at rest; only the plaintext prefix `bxk_` is ever shown, once, at creation. |
 
 Presenting **no** credential resolves to the anonymous `guest` identity with `tenant_id: "guest"`.
@@ -105,7 +104,7 @@ for the inventory, migration gates, and review commands.
 |---|---|---|
 | Chained PBKDF2-HMAC-SHA256 | Password hashing | Password entropy bounds resistance. The custom chained composition is not standard PBKDF2 at the summed iteration count; independent review is pending. Existing hashes are preserved. |
 | HMAC-SHA256 (HS256) | Session and MFA tokens | Requires a high-entropy secret; a 32-character length check cannot prove 256 bits of entropy. |
-| SHA-256 | API-key and recovery-code lookup | New API keys use 32 random bytes (256 bits); legacy 24-byte keys remain valid until revoked. Recovery codes have only 40 random bits and require online attempt limits. |
+| SHA-256 | API-key and recovery-code lookup | New API keys use 32 random bytes (256 bits); legacy 24-byte keys remain valid until revoked. New recovery codes use 256 random bits; older short codes remain valid until explicitly replaced and still require online attempt limits. |
 | TOTP (HMAC-SHA1) | MFA codes | A 160-bit secret and six-digit short-lived codes; no blanket 128-bit post-quantum claim. |
 
 Generate signing secrets with `openssl rand -base64 32` as in the rotation workflow.
@@ -113,7 +112,8 @@ Do not infer entropy from character count or emit secret values in diagnostics.
 Rotation invalidates existing sessions and MFA tokens; coordinate it across all issuing
 and verifying Workers. No rotation or production setting changes are part of this branch.
 
-Classical public-key dependencies include Cloudflare Access RS256, GCP OAuth signing,
+The custom auth branch removes the legacy issuer-JWT login route and RSA verifier.
+Other classical public-key dependencies include GCP OAuth signing,
 OCI request signing, RSA-OAEP mail key wrapping, and PGP/S-MIME provider contracts.
 AES-256 message encryption does not protect a content key wrapped with classical RSA
 against future decryption of recorded ciphertext.
@@ -157,9 +157,9 @@ and shipping it markup to inject would be the sole exception to that. The secret
 screen alongside it — the QR is a convenience, and if a URI ever can't be encoded, `otpauth_qr` is
 `null` and enrollment still completes through manual entry.
 
-**Cloudflare Access accounts cannot enroll** (409). That login path never checks `mfa_enabled_at`,
-so enabling it would set a flag with no effect — and with no password, `POST /mfa/disable` could
-never turn it back off. Access already provides its own second factor via One-Time PIN.
+Historical passwordless accounts must set a password through the normal reset
+flow before enrolling MFA. Password setup marks MFA mandatory. There is no
+alternative issuer login route and no replacement break-glass path.
 
 #### Mandatory for new workspace accounts
 
@@ -328,9 +328,9 @@ a no-op (409), not a bypass.
 stolen session can't use these routes as a password oracle, and can't lock the owner out of
 signing in either. `/account/delete` goes through the same check.
 
-**Cloudflare Access-only accounts** have no password, so these routes return 409 for them, telling
-them to set one with a password reset first. `/profile` reports `access_only`, and the settings
-page hides the delete controls for such accounts.
+**Historical passwordless accounts** receive 409 until password setup is completed
+through the normal reset flow. `/profile` reports `password_setup_required`, and
+the settings page hides the password-gated controls until then.
 
 The same batch writes a **`tenant_deletions` tombstone** (tenant id and name, member count, actor,
 time -- no member emails). Product data in other services' D1 databases (secops-api, council-api,
@@ -454,5 +454,20 @@ stored `roles`; there are none in production, but the path is defined.
 
 `JWT_SIGNING_SECRET` must be set **identically on every backend Worker** that binds `AUTH_DB`, or
 a session signed by one won't verify on another. Set via `wrangler secret put`, never committed.
-`ACCESS_TEAM_DOMAIN` / `ACCESS_AUD` gate `/auth/access-login`, which returns a clear 500 until
-both are filled in.
+The retired Access route, issuer configuration and RSA verifier are removed from
+this branch. Deployment and exact legacy Cloudflare app retirement are recorded
+in `security/authentication-review.md`.
+
+## Authentication review changes
+
+Failed-attempt counters use an atomic SQLite upsert. A valid password no longer
+clears the MFA budget: it is cleared only when all required factors succeed. MFA
+challenge tokens are bound to the current password fingerprint, so password resets
+invalidate them; outstanding legacy unbound challenges require signing in again.
+Session identities are checked against persisted user/tenant bindings, malformed
+expiry values fail closed, and malformed/empty session cookies are rejected.
+Recovery-code redemption uses a conditional update, so one code cannot succeed
+twice under concurrent requests. Existing password formats and normal session
+tokens remain compatible.
+
+Replace old recovery codes in Settings > Multi-factor auth with a fresh password and authenticator code. New codes use 256 random bits; replacement invalidates the old set and other sessions without disabling MFA.

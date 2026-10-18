@@ -176,10 +176,10 @@ describe("TOTP (RFC 6238)", () => {
 });
 
 describe("generateRecoveryCodes", () => {
-  it("generates the requested count of codes, each in the xxxxx-xxxxx shape, all unique", () => {
+  it("generates 256-bit codes with readable groups, all unique", () => {
     const codes = generateRecoveryCodes(10);
     expect(codes).toHaveLength(10);
-    for (const code of codes) expect(code).toMatch(/^[0-9a-f]{5}-[0-9a-f]{5}$/);
+    for (const code of codes) expect(code).toMatch(/^[0-9a-f]{8}(?:-[0-9a-f]{8}){7}$/);
     expect(new Set(codes).size).toBe(10);
   });
 });

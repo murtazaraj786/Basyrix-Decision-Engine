@@ -18,7 +18,7 @@ if (!match) throw new Error("could not locate the settings page template literal
 // eslint-disable-next-line no-eval -- reproduces exactly what the Worker sends.
 const SETTINGS_HTML = eval(match[1]) as string;
 
-type Profile = { roles: string[]; access_only?: boolean };
+type Profile = { roles: string[]; password_setup_required?: boolean };
 
 async function openSettings(page: Page, profile: Profile, hash = "profile") {
   const calls: { method: string; path: string; body: unknown }[] = [];
@@ -109,10 +109,10 @@ test.describe("settings page — destructive actions", () => {
     await expect.poll(() => mutations().map((call) => `${call.method} ${call.path}`)).toEqual(["POST /tenants/t-globex/delete", "DELETE /tenants/t-empty"]);
   });
 
-  test("an Access-only account is offered no password-gated delete", async ({ page }) => {
-    await openSettings(page, { roles: ["admin"], access_only: true });
+  test("a passwordless account is offered no password-gated delete", async ({ page }) => {
+    await openSettings(page, { roles: ["admin"], password_setup_required: true });
     await expect(page.locator("#deleteAccountBtn")).toHaveCount(0);
-    await expect(page.locator("#profileBody")).toContainText("Cloudflare Access");
+    await expect(page.locator("#profileBody")).toContainText("no password configured");
     await page.evaluate(() => (location.hash = "approvals"));
     await expect(page.locator('#approvalList button[data-action="delete-user"]')).toHaveCount(0);
   });

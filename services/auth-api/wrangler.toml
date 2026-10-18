@@ -49,12 +49,6 @@ APP_BASE_URL = "https://secops.basyrix.com"
 # step from Email Sending domain onboarding. Forward failures are logged, never fatal.
 # FORWARD_TO_ADDRESS = "you@example.com"
 
-# GET /auth/access-login (admin-only Cloudflare Access login, see docs/cloudflare-access-setup.md)
-# 500s clearly until both of these are filled in -- add them here once the Access application and
-# its One-Time-PIN policy exist in the Cloudflare Zero Trust dashboard:
-# ACCESS_TEAM_DOMAIN = "yourteam.cloudflareaccess.com"
-# ACCESS_AUD = "<the Access application's Audience tag, from its Overview page>"
-
 # Secrets (set via `wrangler secret put <NAME>`, not committed here):
 #   JWT_SIGNING_SECRET — HMAC key for signing/verifying session JWTs. Must be set identically on
 #                         every backend Worker that binds AUTH_DB (auth-api, secops-api, and any

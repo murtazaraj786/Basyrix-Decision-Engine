@@ -319,11 +319,8 @@ a single-tenant MVP context and a real gap before a second customer onboards.
 Planned shape, consistent with how the rest of Basyrix is built (Cloudflare-
 native, no new infra class introduced):
 
-- **AuthN**: Cloudflare Access (Zero Trust) in front of the Worker for
-  internal/analyst users; API keys (hashed, stored in D1, checked in Hono
-  middleware) for programmatic/customer integrations — same shape
-  `automations-api` would need and neither service has built yet.
-  Entra ID / Okta SSO via Access's IdP federation for enterprise customers.
+- **AuthN**: Basyrix shared custom authentication for human sessions and scoped
+  API keys for integrations. Use the shared backend middleware and AUTH_DB.
 - **AuthZ**: RBAC roles (`admin`, `analyst`, `read_only`) scoped per
   `tenant_id`, enforced in Hono middleware ahead of every route — the
   natural place given `engine.ts`'s existing fail-closed philosophy: no
@@ -381,7 +378,7 @@ Requirements" list:
 | Secret management | `wrangler secret put`, existing convention |
 | Rate limiting | Not implemented; Cloudflare's edge rate-limiting rules (WAF) are the natural fit, applied at the zone/route level rather than in Worker code |
 | Audit logging | Implemented — `engine.ts`'s `audit` table, one row per gate decision and per workflow run |
-| Zero-trust | Cloudflare Access (Zero Trust) fronting the Worker, §8 — not implemented |
+| Authentication | Basyrix shared custom sessions, MFA and scoped API keys; no alternate issuer login |
 | SOC 2 / ISO 27001 | `soc2.cc7.2` and `iso27001.a5.7` controls seeded in `data.ts`, evaluated continuously via `GET /compliance` (same `controlStatus()` machinery every engine service already has) |
 
 ## 11. API

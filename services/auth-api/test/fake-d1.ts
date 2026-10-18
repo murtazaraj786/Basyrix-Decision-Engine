@@ -288,6 +288,13 @@ class FakeStatement {
       return { success: true };
     }
 
+    if (/^UPDATE users SET password_hash = \?, mfa_required = \? WHERE id = \?/i.test(sql)) {
+      const [passwordHash, mfaRequired, userId] = this.binds as [string, number, string];
+      const row = this.db.users.find(user => user.id === userId);
+      if (row) { row.password_hash = passwordHash; row.mfa_required = mfaRequired; }
+      return { success: true, meta: { changes: row ? 1 : 0 } };
+    }
+
     if (/^UPDATE users SET password_hash = \? WHERE id = \?/i.test(sql)) {
       const [password_hash, id] = this.binds as [string, string];
       const row = this.db.users.find((u) => u.id === id);
@@ -334,8 +341,9 @@ class FakeStatement {
     if (/^UPDATE mfa_recovery_codes SET used_at = \? WHERE id = \?/i.test(sql)) {
       const [used_at, id] = this.binds as [string, string];
       const row = this.db.mfaRecoveryCodes.find((c) => c.id === id);
-      if (row) row.used_at = used_at;
-      return { success: true };
+      const redeemable = row && (!/AND used_at IS NULL/i.test(sql) || row.used_at === null);
+      if (redeemable) row.used_at = used_at;
+      return { success: true, meta: { changes: redeemable ? 1 : 0 } };
     }
 
     if (/^INSERT INTO sessions/i.test(sql)) {
@@ -534,6 +542,15 @@ class FakeStatement {
 
   async first<T = Record<string, unknown>>(): Promise<T | null> {
     const sql = this.sql.trim();
+
+    if (/^INSERT INTO login_attempts/i.test(sql) && /ON CONFLICT/i.test(sql)) {
+      const [email, maxAttempts, deadline, updatedAt] = this.binds as [string, number, string, string];
+      const existing = this.db.loginAttempts.find(row => row.email === email);
+      const count = existing?.locked_until && existing.locked_until <= updatedAt ? 1 : (existing?.failed_count ?? 0) + 1;
+      const row = { email, failed_count: count, locked_until: count >= maxAttempts ? deadline : null, updated_at: updatedAt };
+      if (existing) Object.assign(existing, row); else this.db.loginAttempts.push(row);
+      return { ...row } as unknown as T;
+    }
 
     if (/^SELECT COUNT\(\*\) AS count FROM users/i.test(sql)) {
       return { count: this.db.users.length } as unknown as T;

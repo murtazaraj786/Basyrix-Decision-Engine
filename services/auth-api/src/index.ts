@@ -52,7 +52,6 @@ import {
   expandGrants,
   authenticate,
   AuthStoreError,
-  verifyAccessJwt,
   needsRehash,
   signMfaChallenge,
   verifyMfaChallenge,
@@ -187,14 +186,14 @@ function publicUser(user: {
     mfa_required: Boolean(user.mfa_required),
     // Same rule: whether they've accepted their invite yet, never the hash it is derived from.
     invite_pending: user.password_hash === INVITE_PENDING_PASSWORD_HASH,
-    // Signs in through Cloudflare Access and has no password, so it can't pass the password
-    // re-check the destructive routes require; the settings page hides those controls for it.
-    access_only: user.password_hash === ACCESS_ONLY_PASSWORD_HASH,
+    // Historical passwordless accounts and unaccepted invites must set a password
+    // through the existing reset flow; no alternative login path is retained.
+    password_setup_required: Boolean(user.password_hash && !user.password_hash.startsWith("pbkdf2:")),
   };
 }
 
-// Sentinel password_hash for an invited account that hasn't chosen a password yet. Like
-// ACCESS_ONLY_PASSWORD_HASH it isn't in verifyPassword()'s "pbkdf2:..." format, so it can never
+// Sentinel password_hash for an invited account that has not chosen a password yet.
+// It is not in verifyPassword()'s "pbkdf2:..." format, so it can never
 // verify: until the invitee follows their link, no password -- not even one the inviting manager
 // picked -- opens the account. Following the link replaces it through resetPasswordWithToken().
 const INVITE_PENDING_PASSWORD_HASH = "invite-pending:no-password-set";
@@ -540,14 +539,11 @@ app.post("/login", async (c) => {
     }
   }
 
-  // Password alone proved identity; whether that's enough to finish logging in depends on MFA.
-  await clearLoginAttempts(c.env.AUTH_DB, attemptEmail);
-
   if (user.mfa_enabled_at) {
     // No session yet -- mfa_token is deliberately not a session (see verifyMfaChallenge()'s doc
     // comment in crypto.ts) and proves nothing beyond "this caller knew the password a moment
     // ago." POST /login/mfa is the only route that can turn it into a real session.
-    return c.json({ mfa_required: true, mfa_token: await signMfaChallenge(user.id, c.env.JWT_SIGNING_SECRET) });
+    return c.json({ mfa_required: true, mfa_token: await signMfaChallenge(user.id, c.env.JWT_SIGNING_SECRET, await credentialFingerprint(user.password_hash)) });
   }
 
   if (user.mfa_required) {
@@ -559,6 +555,9 @@ app.post("/login", async (c) => {
     return c.json({ mfa_enrollment_required: true, enrollment_token });
   }
 
+  // Clear only after all required factors succeed. Clearing before an MFA
+  // challenge lets a caller who knows the password reset the MFA guess budget.
+  await clearLoginAttempts(c.env.AUTH_DB, attemptEmail);
   return issueSessionResponse(c, user);
 });
 
@@ -642,7 +641,8 @@ app.post("/login/mfa", async (c) => {
   const user = await getUserById(c.env.AUTH_DB, challenge.sub);
   // Re-check mfa_enabled_at (not just that the token verified): it could have been disabled in the
   // few minutes between POST /login and this call, and status could have changed too.
-  if (!user || !user.mfa_enabled_at || user.status !== "active") {
+  const samePassword = Boolean(user && challenge.credential && challenge.credential === await credentialFingerprint(user.password_hash));
+  if (!user || !samePassword || !user.mfa_enabled_at || !user.mfa_secret || user.status !== "active") {
     return c.json({ detail: "MFA challenge is invalid or expired -- log in again" }, 401);
   }
 
@@ -655,7 +655,7 @@ app.post("/login/mfa", async (c) => {
     return c.json({ detail: "too many failed attempts; try again later" }, 429);
   }
 
-  // Accept either a live 6-digit TOTP code or a one-time recovery code (xxxxx-xxxxx) -- whichever
+  // Accept either a live 6-digit TOTP code or a one-time recovery code (including legacy short codes) -- whichever
   // shape the input matches. user.mfa_secret is guaranteed non-null here since mfa_enabled_at is
   // only ever set by POST /mfa/confirm right after a secret was already stored.
   const validTotp = /^\d{6}$/.test(code) && (await verifyTotpCode(user.mfa_secret!, code));
@@ -745,68 +745,6 @@ app.post("/password-reset/confirm", async (c) => {
   return c.json({ reset: true });
 });
 
-// Sentinel password_hash for Access-provisioned accounts: doesn't match verifyPassword()'s
-// "pbkdf2:<iterations>:<salt>:<hash>" format, so it can never verify true -- these accounts can
-// only ever authenticate via Cloudflare Access, never a password, since one was never set.
-const ACCESS_ONLY_PASSWORD_HASH = "access-only:no-password-set";
-
-// Meant to sit behind a Cloudflare Access application (One-Time-PIN policy, admin email only --
-// see the Access setup docs) so this route only ever gets hit once Access has already verified
-// the caller's email. Re-verifies the Cf-Access-Jwt-Assertion header itself rather than trusting
-// it blindly, then looks up (or bootstraps, first time) the matching user and issues a normal app
-// session -- same session/cookie machinery as password login, just a different way of proving who
-// you are. No password is ever set or needed for an Access-provisioned account.
-app.get("/access-login", async (c) => {
-  const token = c.req.header("cf-access-jwt-assertion");
-  if (!token) return c.json({ detail: "no Cloudflare Access identity presented" }, 401);
-
-  const teamDomain = c.env.ACCESS_TEAM_DOMAIN;
-  const aud = c.env.ACCESS_AUD;
-  if (!teamDomain || !aud) {
-    return c.json({ detail: "server is not configured for Cloudflare Access (missing ACCESS_TEAM_DOMAIN/ACCESS_AUD)" }, 500);
-  }
-  if (!c.env.JWT_SIGNING_SECRET) return c.json({ detail: "server is not configured for auth (missing JWT_SIGNING_SECRET)" }, 500);
-
-  const identity = await verifyAccessJwt(token, teamDomain, aud);
-  if (!identity) return c.json({ detail: "invalid Cloudflare Access identity" }, 401);
-
-  let user = await getUserByEmail(c.env.AUTH_DB, identity.email);
-  if (!user) {
-    const isFirstUser = (await countUsers(c.env.AUTH_DB)) === 0;
-    const tenant = await createTenant(c.env.AUTH_DB, `${identity.email}'s workspace`);
-    user = await createUser(c.env.AUTH_DB, {
-      tenant_id: tenant.id,
-      email: identity.email,
-      password_hash: ACCESS_ONLY_PASSWORD_HASH,
-      roles: isFirstUser ? ["admin"] : ["pending"],
-      status: isFirstUser ? "active" : "pending",
-      requested_role: isFirstUser ? null : "admin",
-      approved_by: isFirstUser ? "access-bootstrap" : null,
-    });
-  }
-  if (user.status !== "active") {
-    return c.json({ detail: user.status === "pending" ? "account pending admin approval" : "account disabled" }, 403);
-  }
-
-  const session = await createSession(c.env.AUTH_DB, {
-    user_id: user.id,
-    tenant_id: user.tenant_id,
-    roles: user.roles,
-    ttlSeconds: SESSION_TTL_SECONDS,
-  });
-  const sessionToken = await signSession(
-    { sub: user.id, tenant_id: user.tenant_id, roles: user.roles, sid: session.id, exp: Math.floor(Date.now() / 1000) + SESSION_TTL_SECONDS },
-    c.env.JWT_SIGNING_SECRET
-  );
-  c.header("Set-Cookie", setSessionCookie(sessionToken, SESSION_TTL_SECONDS));
-
-  // Only ever redirect to a path on the same site -- a leading "/" but not "//" (which browsers
-  // treat as protocol-relative, i.e. an open redirect to any host).
-  const requested = c.req.query("redirect");
-  const target = requested && requested.startsWith("/") && !requested.startsWith("//") ? requested : "/";
-  return c.redirect(target, 302);
-});
-
 /**
  * The session id behind the current request, re-derived from the cookie. AuthContext deliberately
  * doesn't carry `sid` -- almost no caller needs it -- so the two routes that operate on *this
@@ -868,15 +806,10 @@ app.get("/profile", async (c) => {
   return c.json({ user: publicUser(current), tenant });
 });
 
-// MFA applies specifically to the password login path (POST /login) -- a Cloudflare-Access-
-// provisioned account (see ACCESS_ONLY_PASSWORD_HASH above) already authenticates through Access's
-// own flow, never touches POST /login, and has no real password to re-enter for POST /mfa/disable.
-// Letting one enroll would set a flag that visibly does nothing (their actual login path never
-// checks it) and can never be turned back off through this API -- reject enrollment up front
-// instead of leaving that dead end reachable.
+// Accounts without a password must complete the normal reset flow before MFA setup.
 function requireMfaEligible(c: Context<{ Bindings: Env }>, user: { password_hash: string }): Response | null {
-  if (user.password_hash === ACCESS_ONLY_PASSWORD_HASH) {
-    return c.json({ detail: "this account signs in via Cloudflare Access, not a password -- MFA doesn't apply here" }, 409);
+  if (!user.password_hash.startsWith("pbkdf2:")) {
+    return c.json({ detail: "set a password with a password reset before configuring MFA" }, 409);
   }
   return null;
 }
@@ -947,6 +880,36 @@ app.post("/mfa/confirm", async (c) => {
   if (currentSid) revoked_other_sessions = await revokeOtherSessions(c.env.AUTH_DB, user.id, currentSid);
 
   return c.json({ enabled: true, recovery_codes: recoveryCodes, ...(revoked_other_sessions > 0 ? { revoked_other_sessions } : {}) });
+});
+
+app.post("/mfa/recovery-codes", async (c) => {
+  const auth = await authenticate(c);
+  if (auth instanceof Response) return auth;
+  if (auth.kind !== "session") return c.json({ detail: "sign in to replace recovery codes" }, 403);
+  const body = await c.req.json().catch(() => ({}));
+  const { password, code } = body as { password?: unknown; code?: unknown };
+  const user = await getUserById(c.env.AUTH_DB, auth.subject);
+  if (!user?.mfa_enabled_at || !user.mfa_secret) return c.json({ detail: "enable MFA first" }, 409);
+  const key = `mfa-recovery:${user.id}`;
+  const attempt = await getLoginAttempt(c.env.AUTH_DB, key);
+  if (attempt?.locked_until && Date.parse(attempt.locked_until) > Date.now()) {
+    c.header("Retry-After", String(secondsUntil(attempt.locked_until)));
+    return c.json({ detail: "too many failed attempts; try again later" }, 429);
+  }
+  const reauth = await reauthenticate(c, user.id, password);
+  if (reauth) return reauth;
+  if (typeof code !== "string" || !(await verifyTotpCode(user.mfa_secret, code))) {
+    const failure = await recordFailedLoginAttempt(c.env.AUTH_DB, { email: key, maxAttempts: LOGIN_MAX_FAILED_ATTEMPTS, lockoutSeconds: LOGIN_LOCKOUT_SECONDS });
+    if (failure.locked_until) c.header("Retry-After", String(secondsUntil(failure.locked_until)));
+    return c.json({ detail: "invalid authenticator code" }, failure.locked_until ? 429 : 401);
+  }
+  const sid = await currentSessionId(c);
+  if (!sid) return c.json({ detail: "session invalid" }, 401);
+  const recoveryCodes = generateRecoveryCodes();
+  await replaceMfaRecoveryCodes(c.env.AUTH_DB, user.id, await Promise.all(recoveryCodes.map(rc => hashSecret(rc))));
+  await clearLoginAttempts(c.env.AUTH_DB, key);
+  const revoked = await revokeOtherSessions(c.env.AUTH_DB, user.id, sid);
+  return c.json({ recovery_codes: recoveryCodes, revoked_other_sessions: revoked });
 });
 
 app.post("/mfa/disable", async (c) => {
@@ -1284,13 +1247,12 @@ app.patch("/users/:id", async (c) => {
 // work per guess), and sharing the login key would let that same session lock the owner out of
 // signing in.
 //
-// Access-only accounts have no password to re-enter. Rather than a check that can only ever fail,
-// they get a 409 saying so; the way through is to set a password with a reset first.
+// Accounts with no password must complete the ordinary password reset flow first.
 async function reauthenticate(c: Context<{ Bindings: Env }>, userId: string, password: unknown): Promise<Response | null> {
   const caller = await getUserById(c.env.AUTH_DB, userId);
   if (!caller) return c.json({ detail: "account not found" }, 404);
-  if (caller.password_hash === ACCESS_ONLY_PASSWORD_HASH) {
-    return c.json({ detail: "this account signs in with Cloudflare Access and has no password to confirm with -- set one with a password reset first" }, 409);
+  if (!caller.password_hash.startsWith("pbkdf2:")) {
+    return c.json({ detail: "this account has no password to confirm with -- set one with a password reset first" }, 409);
   }
   const key = `reauth:${caller.id}`;
   const attempt = await getLoginAttempt(c.env.AUTH_DB, key);

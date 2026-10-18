@@ -232,8 +232,8 @@ export function totpAuthUrl(secretBase32: string, accountLabel: string, issuer =
 export function generateRecoveryCodes(count = 10): string[] {
   const codes: string[] = [];
   for (let i = 0; i < count; i++) {
-    const hex = toHex(crypto.getRandomValues(new Uint8Array(5))); // 10 hex chars
-    codes.push(`${hex.slice(0, 5)}-${hex.slice(5, 10)}`);
+    const hex = toHex(crypto.getRandomValues(new Uint8Array(32)));
+    codes.push(hex.match(/.{8}/g)!.join("-"));
   }
   return codes;
 }
@@ -365,12 +365,13 @@ const MFA_CHALLENGE_TTL_SECONDS = 5 * 60;
 const MFA_ENROLLMENT_PURPOSE = "mfa_enrollment";
 const MFA_ENROLLMENT_TTL_SECONDS = 15 * 60;
 
-export async function signMfaChallenge(userId: string, secret: string): Promise<string> {
-  return signMfaToken(userId, secret, MFA_CHALLENGE_PURPOSE, MFA_CHALLENGE_TTL_SECONDS);
+export async function signMfaChallenge(userId: string, secret: string, credential?: string): Promise<string> {
+  return signMfaToken(userId, secret, MFA_CHALLENGE_PURPOSE, MFA_CHALLENGE_TTL_SECONDS, credential ? { crd: credential } : {});
 }
 
-export async function verifyMfaChallenge(token: string, secret: string): Promise<{ sub: string } | null> {
-  return verifyMfaToken(token, secret, MFA_CHALLENGE_PURPOSE);
+export async function verifyMfaChallenge(token: string, secret: string): Promise<{ sub: string; credential?: string } | null> {
+  const claims = await verifyMfaToken(token, secret, MFA_CHALLENGE_PURPOSE);
+  return claims && { sub: claims.sub, ...(typeof claims.crd === "string" ? { credential: claims.crd } : {}) };
 }
 
 /**

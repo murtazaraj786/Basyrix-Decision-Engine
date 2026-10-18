@@ -4,7 +4,7 @@ Status: audit started; **Basyrix is not certified or verified quantum-safe**. Do
 
 ## Verified code observations
 - `services/shared/auth/crypto.ts`: password PBKDF2-HMAC-SHA256; symmetric HS256 JWTs; SHA-256 API-key hashing; TOTP HMAC-SHA1. These are not directly broken by Shor, but password strength, signing-secret entropy, and implementation validation still matter.
-- `services/shared/auth/access.ts`: Cloudflare Access JWT verification uses RS256. Do not replace signature verification locally with a different algorithm: the issuer must support it.
+- The user requested removal of Cloudflare Access. Its login route, configuration and RSA verifier are removed from this feature branch; production retirement must be verified separately.
 - `docs/auth.md` documents Cloudflare-managed TLS/key exchange, JWT key material, and prior password-hashing compatibility incidents. Treat documentation as assertions to validate against live configuration.
 - Public edge TLS and origin certificate configuration have partial read-only evidence in `cloudflare-pqc-observations.md`. Worker-to-external API TLS, complete third-party OAuth/JWT/signing coverage, backups and stored secrets remain unverified.
 
@@ -16,7 +16,7 @@ Status: audit started; **Basyrix is not certified or verified quantum-safe**. Do
 5. Propose controlled provider configuration changes to enable hybrid PQC where supported; do not change production settings without verified access and explicit rollout approval.
 6. For self-controlled connections, use supported TLS 1.3 hybrid X25519MLKEM768 with authenticated identities; do not implement custom crypto.
 7. Introduce explicit exception policies for classical TLS. Never downgrade on handshake failure/timeouts. Fail closed for PQC-required paths.
-8. Evaluate post-quantum signature migration only where signing/verifying parties support it. Preserve Cloudflare Access RS256 verification until issuer supports a standard alternative.
+8. Remove the legacy Cloudflare Access authentication path as explicitly requested. Use the existing custom-auth paths; add no replacement break-glass system. Track other provider signature dependencies separately.
 9. Add CI crypto inventory checks and a migration status dashboard. Test canary, observability, rollback and downgrade attacks.
 
 ## Acceptance gates
@@ -46,7 +46,7 @@ Implement the audit, inventory, tests and safe configuration changes on this bra
 - HS256 session/MFA verification pins algorithm and token type, rejects unsupported
   critical headers, null claims and nonfinite expiration, and expires at `exp <= now`.
   Session role elements must be strings. Current token formats remain compatible.
-- Access RS256 verification is retained, with malformed-input and expiry checks.
+- The legacy Cloudflare Access route and verifier are removed per the updated user instruction.
   No ML-KEM implementation, TLS wrapper, new dependency, or automatic fallback was added.
 
 ### Review and reproduce
@@ -63,7 +63,7 @@ node scripts/crypto-inventory.mjs --update-baseline
 
 Use the Node/npm versions in `.nvmrc` and package manifests. In `services/auth-api`,
 run `npm ci --ignore-scripts`, `npm run typecheck`, and `npm test`. Compatibility tests
-cover legacy passwords, session/MFA formats, Access issuer/audience/signatures,
+cover legacy passwords, session/MFA formats, retired issuer-route rejection,
 API-key authentication/revocation, key rotation rejection, and malformed tokens.
 Mail and cloud integration suites exercise application contracts with fixtures; they
 cannot prove live TLS negotiation or provider readiness.
@@ -100,7 +100,7 @@ certificate error or missing evidence. Any explicitly permitted classical path n
 owner, scope, business reason, expiry, approval and review date; no implicit exception.
 
 Stage configuration only after verified access and explicit production rollout approval:
-canary first, check login/MFA/API keys/Access, mail envelopes, cloud OAuth/request signing,
+canary first, check login/MFA/API keys, mail envelopes, cloud OAuth/request signing,
 external integrations and TLS at each hop; monitor failures and negotiation evidence.
 Exercise wrong certificate, unsupported group, timeout and downgrade attempts in the
 canary. Require security review before promotion. These live tests remain outstanding.

@@ -43,7 +43,7 @@
     "owner": "Auth",
     "control": "Application / authenticator",
     "hndl": "Short-lived codes; online rate limits essential",
-    "status": "Classical compatibility retained; no 128-bit PQ claim",
+    "status": "Limiter reset and recovery redemption race fixed in branch; legacy entropy and TOTP replay review remain",
     "next": "Review rate limiting and recovery code attempts",
     "sources": [
       "services/shared/auth/crypto.ts"
@@ -51,14 +51,16 @@
   },
   {
     "id": "access",
-    "algorithm": "RS256 / RSA JWKS",
+    "algorithm": "Removed: no issuer JWT verification or alternate login endpoint in the custom auth branch",
     "owner": "Identity",
-    "control": "Cloudflare issuer",
+    "control": "Application removal / Cloudflare resource retirement",
     "hndl": "Forgery under Shor; not HNDL decryption",
-    "status": "Classical dependency; issuer-controlled migration",
-    "next": "Record issuer roadmap; preserve RS256 verification",
+    "status": "Removed in feature branch; deployed config/app retirement must be verified",
+    "next": "Deploy reviewed custom auth changes, remove only the exact legacy Access application and configuration, verify retired route returns 404",
     "sources": [
-      "services/shared/auth/access.ts"
+      "services/auth-api/src/index.ts",
+      "services/shared/auth/index.ts",
+      "app/login.html"
     ]
   },
   {

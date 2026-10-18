@@ -53,15 +53,18 @@ function sessionCookie(c: MinimalContext): string | null {
     .split(";")
     .map((p) => p.trim())
     .find((p) => p.startsWith("session="));
-  return match ? decodeURIComponent(match.slice("session=".length)) : null;
+  if (!match) return null;
+  try { return decodeURIComponent(match.slice("session=".length)); }
+  catch { return ""; } // Presented but malformed: reject, never resolve to guest.
 }
 
 function bearerOrApiKey(c: MinimalContext): string | null {
   const explicit = c.req.header("x-api-key");
-  if (explicit) return explicit;
+  if (explicit !== undefined) return explicit;
   const authorization = c.req.header("authorization");
-  if (!authorization?.toLowerCase().startsWith("bearer ")) return null;
-  return authorization.slice("bearer ".length).trim();
+  if (authorization === undefined) return null;
+  const match = /^bearer\s+(.+)$/i.exec(authorization);
+  return match ? match[1].trim() : "";
 }
 
 export async function authenticate<E extends AuthEnv = AuthEnv>(c: MinimalContext<E>): Promise<AuthContext | Response> {
@@ -76,21 +79,24 @@ export async function authenticate<E extends AuthEnv = AuthEnv>(c: MinimalContex
   // didn't. secops-portal, council-api and automations-api all shipped in exactly that state. Fail
   // loudly instead: 500 names the real problem rather than presenting it as "please sign in", which
   // sends people to re-authenticate against something that can never accept their session.
-  if (cookie && !secret) {
+  if (cookie !== null && !secret) {
     return c.json({ detail: "server is not configured for auth (missing JWT_SIGNING_SECRET)" }, 500);
   }
 
-  if (cookie && secret) {
+  if (cookie !== null && secret) {
     const claims = await verifySession(cookie, secret);
     if (!claims) return c.json({ detail: "session expired or invalid" }, 401);
     // The session row and the user row are independent reads, so they go to D1 together: one round
     // trip on every authenticated request instead of two. Both are still checked, in the same order.
     const [session, user] = await Promise.all([getSession(c.env.AUTH_DB, claims.sid), getUserById(c.env.AUTH_DB, claims.sub)]);
     if (!session || session.revoked_at) return c.json({ detail: "session revoked" }, 401);
+    if (session.user_id !== claims.sub || session.tenant_id !== claims.tenant_id ||
+      (user && user.tenant_id !== session.tenant_id)) return c.json({ detail: "session identity mismatch" }, 401);
     // The JWT's own `exp` is checked in verifySession, and both are set from the same TTL, so in
     // practice they agree. Checking the stored row too means the database is authoritative: if a
     // signing secret ever leaked, a forged long-lived token still can't outlive its session row.
-    if (Date.parse(session.expires_at) <= Date.now()) return c.json({ detail: "session expired" }, 401);
+    const sessionExpiry = Date.parse(session.expires_at);
+    if (!Number.isFinite(sessionExpiry) || sessionExpiry <= Date.now()) return c.json({ detail: "session expired" }, 401);
 
     // Sessions are revocable, but user access can also change after login. Re-check the user row
     // every time so pending/disabled accounts and role changes take effect immediately.
@@ -103,11 +109,12 @@ export async function authenticate<E extends AuthEnv = AuthEnv>(c: MinimalContex
   }
 
   const apiKey = bearerOrApiKey(c);
-  if (apiKey) {
+  if (apiKey !== null) {
+    if (!apiKey) return c.json({ detail: "unauthorized" }, 401);
     const hash = await hashApiKey(apiKey);
     const record = await getApiKeyByHash(c.env.AUTH_DB, hash);
     if (!record || record.revoked_at) return c.json({ detail: "unauthorized" }, 401);
-    if (record.expires_at && Date.parse(record.expires_at) <= Date.now()) {
+    if (record.expires_at !== null && (!Number.isFinite(Date.parse(record.expires_at)) || Date.parse(record.expires_at) <= Date.now())) {
       return c.json({ detail: "api key expired" }, 401);
     }
 
@@ -120,7 +127,7 @@ export async function authenticate<E extends AuthEnv = AuthEnv>(c: MinimalContex
     let grants = record.scopes ?? undefined;
     if (record.created_by_user_id) {
       const owner = await getUserById(c.env.AUTH_DB, record.created_by_user_id);
-      if (!owner || owner.status !== "active") return c.json({ detail: "unauthorized" }, 401);
+      if (!owner || owner.status !== "active" || owner.tenant_id !== record.tenant_id) return c.json({ detail: "unauthorized" }, 401);
       roles = owner.roles;
       // Clamp to the owner's *current* grants: demoting them narrows the key instead of leaving
       // it over-privileged, and a key with nothing left is no longer a usable credential.

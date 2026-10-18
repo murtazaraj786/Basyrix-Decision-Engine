@@ -136,7 +136,7 @@ textarea{min-height:136px;resize:vertical}.btn{border:0;background:var(--cyan);c
 </section>
 <section id="mfa" class="panel hidden">
 <h2>Multi-factor authentication</h2>
-<p class="muted">Adds a 6-digit authenticator-app code to password sign-in. Applies only to the password login path -- accounts that sign in via Cloudflare Access are unaffected and can't enroll here.</p>
+<p class="muted">Adds a 6-digit authenticator-app code to password sign-in.</p>
 <div id="mfaStatus" class="muted">Loading...</div>
 <div id="mfaEnableActions" class="actions hidden"><button class="btn" type="button" id="mfaEnableBtn">Enable MFA</button></div>
 <div id="mfaEnrollStep" class="hidden">
@@ -150,8 +150,15 @@ textarea{min-height:136px;resize:vertical}.btn{border:0;background:var(--cyan);c
 </div>
 <div id="mfaRecoveryStep" class="hidden">
 <p class="muted"><strong>Save these recovery codes now.</strong> Each one works once, only if you lose access to your authenticator app. They will not be shown again.</p>
-<div id="mfaRecoveryCodes" style="font-family:var(--font-mono);white-space:pre-line;padding:10px;background:var(--surface3);border:1px solid var(--border);border-radius:6px"></div>
+<div id="mfaRecoveryCodes" style="font-family:var(--font-mono);white-space:pre-line;overflow-wrap:anywhere;padding:10px;background:var(--surface3);border:1px solid var(--border);border-radius:6px"></div>
 <div class="actions"><button class="btn" type="button" id="mfaRecoveryDoneBtn">I've saved these codes</button></div>
+</div>
+<div id="mfaReplaceToggle" class="actions hidden"><button class="btn secondary" type="button" id="mfaShowReplaceBtn">Replace recovery codes</button></div>
+<div id="mfaReplaceStep" class="hidden">
+<p class="muted">Replaces your saved recovery codes and signs out other sessions. Your authenticator stays enabled.</p>
+<label for="mfaReplacePassword">Current password</label><input id="mfaReplacePassword" type="password" autocomplete="current-password">
+<label for="mfaReplaceCode">6-digit code from your authenticator</label><input id="mfaReplaceCode" type="text" inputmode="numeric" maxlength="6" autocomplete="one-time-code">
+<div class="actions"><button class="btn" type="button" id="mfaReplaceBtn">Replace codes</button><button class="btn secondary" type="button" id="mfaReplaceCancelBtn">Cancel</button></div>
 </div>
 <div id="mfaDisableToggle" class="actions hidden"><button class="btn warn" type="button" id="mfaShowDisableBtn">Disable MFA</button></div>
 <div id="mfaDisableStep" class="hidden">
@@ -315,10 +322,9 @@ textarea{min-height:136px;resize:vertical}.btn{border:0;background:var(--cyan);c
     // one they operate the platform through, so it is never offered here (the API refuses it too).
     var zone = el("div", { class: "danger-zone" });
     zone.appendChild(el("h2", {}, "Danger zone"));
-    // These all re-check a password, which an account that signs in through Cloudflare Access
-    // doesn't have -- so say how to get one rather than offer buttons that can only fail.
-    if (user.access_only) {
-      zone.appendChild(el("p", { class: "muted" }, "This account signs in with Cloudflare Access and has no password. Deleting accounts or workspaces asks for your password, so set one first from the Reset tab on the sign-in page."));
+    // Passwordless historical accounts must complete ordinary password setup first.
+    if (user.password_setup_required) {
+      zone.appendChild(el("p", { class: "muted" }, "This account has no password configured. Deleting accounts or workspaces asks for your password, so set one first from the Reset tab on the sign-in page."));
       target.appendChild(zone);
       return;
     }
@@ -382,7 +388,9 @@ textarea{min-height:136px;resize:vertical}.btn{border:0;background:var(--cyan);c
     var recoveryStep = document.getElementById("mfaRecoveryStep");
     var disableToggle = document.getElementById("mfaDisableToggle");
     var disableStep = document.getElementById("mfaDisableStep");
-    [enableActions, enrollStep, recoveryStep, disableToggle, disableStep].forEach(function(el) { el.classList.add("hidden"); });
+    var replaceToggle = document.getElementById("mfaReplaceToggle");
+    var replaceStep = document.getElementById("mfaReplaceStep");
+    [enableActions, enrollStep, recoveryStep, disableToggle, disableStep, replaceToggle, replaceStep].forEach(function(el) { el.classList.add("hidden"); });
 
     if (state.mfaStep === "enrolling") {
       status.textContent = "Finish setting up your authenticator app.";
@@ -390,15 +398,20 @@ textarea{min-height:136px;resize:vertical}.btn{border:0;background:var(--cyan);c
     } else if (state.mfaStep === "recovery") {
       status.textContent = "MFA is now on for your account.";
       recoveryStep.classList.remove("hidden");
+    } else if (state.mfaStep === "replacing") {
+      status.textContent = "Confirm your password and authenticator code.";
+      replaceStep.classList.remove("hidden");
     } else if (state.mfaStep === "disabling") {
       status.textContent = "MFA is on for your account.";
       disableStep.classList.remove("hidden");
     } else if (state.mfaEnabled && state.mfaRequired) {
       // The API refuses to disable it (POST /mfa/disable answers 409), so don't offer the button.
       status.textContent = "MFA is on, and required for your account.";
+      replaceToggle.classList.remove("hidden");
     } else if (state.mfaEnabled) {
       status.textContent = "MFA is on for your account.";
       disableToggle.classList.remove("hidden");
+      replaceToggle.classList.remove("hidden");
     } else {
       status.textContent = "MFA is off -- password alone signs you in.";
       enableActions.classList.remove("hidden");
@@ -527,8 +540,8 @@ textarea{min-height:136px;resize:vertical}.btn{border:0;background:var(--cyan);c
     loadProviderKeys();
     show("Provider keys cleared from this browser.");
   }
-  function isAccessOnlyMe() {
-    return !!(state.profile && state.profile.user && state.profile.user.access_only);
+  function needsPasswordSetup() {
+    return !!(state.profile && state.profile.user && state.profile.user.password_setup_required);
   }
   function renderApprovals(users) {
     var list = document.getElementById("approvalList");
@@ -590,7 +603,7 @@ textarea{min-height:136px;resize:vertical}.btn{border:0;background:var(--cyan);c
         } else {
           actions.appendChild(el("button", { class: "btn warn", type: "button", dataset: { action: "disable", id: user.id } }, "Disable"));
         }
-        if (!isAccessOnlyMe()) actions.appendChild(el("button", { class: "btn danger", type: "button", dataset: { action: "delete-user", id: user.id, email: user.email } }, "Delete"));
+        if (!needsPasswordSetup()) actions.appendChild(el("button", { class: "btn danger", type: "button", dataset: { action: "delete-user", id: user.id, email: user.email } }, "Delete"));
       }
       row.appendChild(left);
       row.appendChild(actions);
@@ -624,7 +637,7 @@ textarea{min-height:136px;resize:vertical}.btn{border:0;background:var(--cyan);c
       var ownTenant = state.profile && state.profile.user && state.profile.user.tenant_id;
       if (tenant.user_count === 0) {
         actions.appendChild(el("button", { class: "btn warn", type: "button", dataset: { action: "delete-tenant", id: tenant.id } }, "Delete"));
-      } else if (tenant.id !== ownTenant && !isAccessOnlyMe()) {
+      } else if (tenant.id !== ownTenant && !needsPasswordSetup()) {
         // The workspace you sign in through is never offered: the API refuses it.
         actions.appendChild(el("button", { class: "btn danger", type: "button", dataset: { action: "purge-tenant", id: tenant.id, name: tenant.name } }, "Delete workspace"));
       }
@@ -1016,6 +1029,38 @@ textarea{min-height:136px;resize:vertical}.btn{border:0;background:var(--cyan);c
   document.getElementById("mfaRecoveryDoneBtn").addEventListener("click", function() {
     state.mfaStep = "idle";
     renderMfa();
+  });
+  document.getElementById("mfaShowReplaceBtn").addEventListener("click", function() {
+    document.getElementById("mfaReplacePassword").value = "";
+    document.getElementById("mfaReplaceCode").value = "";
+    state.mfaStep = "replacing";
+    renderMfa();
+  });
+  document.getElementById("mfaReplaceCancelBtn").addEventListener("click", function() {
+    document.getElementById("mfaReplacePassword").value = "";
+    document.getElementById("mfaReplaceCode").value = "";
+    state.mfaStep = "idle";
+    renderMfa();
+  });
+  document.getElementById("mfaReplaceBtn").addEventListener("click", async function() {
+    var btn = document.getElementById("mfaReplaceBtn");
+    btn.disabled = true;
+    hideMessage();
+    try {
+      var res = await api("/mfa/recovery-codes", { method: "POST", body: JSON.stringify({
+        password: document.getElementById("mfaReplacePassword").value,
+        code: document.getElementById("mfaReplaceCode").value.trim()
+      }) });
+      document.getElementById("mfaRecoveryCodes").textContent = (res.recovery_codes || []).join("\\n");
+      state.mfaStep = "recovery";
+      renderMfa();
+    } catch (error) {
+      show(error.message, "error");
+    } finally {
+      document.getElementById("mfaReplacePassword").value = "";
+      document.getElementById("mfaReplaceCode").value = "";
+      btn.disabled = false;
+    }
   });
   document.getElementById("mfaShowDisableBtn").addEventListener("click", function() {
     document.getElementById("mfaDisablePassword").value = "";

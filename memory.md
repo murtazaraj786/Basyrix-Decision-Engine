@@ -1,5 +1,11 @@
 # memory.md — Basyrix-Decision-Engine
 
+Current auth direction (2026-10-18): the user explicitly retired Cloudflare Access
+login with no replacement break-glass path. The feature branch removes the route,
+RSA verifier, issuer variables and UI link. Existing custom password/session/MFA/API
+key authentication remains. Older Access entries below are historical, not setup
+instructions. See docs/security/authentication-review.md for rollout status.
+
 Last updated: 2026-10-05. Persistent source of truth for any assistant or engineer continuing work on this repository.
 
 ## Product direction
