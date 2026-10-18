@@ -240,6 +240,16 @@
     "fingerprint": "89bb3fff39b17f60c97119a8ff80bdbefe41b6b6189d64fc5ed26617aa430f53"
   },
   {
+    "path": "scripts/probe-outbound-pqc.mjs",
+    "rule": "classical-public-key",
+    "fingerprint": "2137073b48fbc29a2f945f57cb1776bd104a6f2bd596d08d0602097c131c75c8"
+  },
+  {
+    "path": "scripts/probe-outbound-pqc.mjs",
+    "rule": "transport",
+    "fingerprint": "679abc543f893426f74603e4ada9a291c32932dc900060d2c907b32ae0052a8d"
+  },
+  {
     "path": "scripts/prove-mldsa.mjs",
     "rule": "transport",
     "fingerprint": "7d054a6a2a2bf48a9af0d700b1e0f9afcf679582ae8952791cd3dfc72c790e49"

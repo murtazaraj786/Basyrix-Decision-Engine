@@ -46,15 +46,20 @@ function handshake(hostname, group) {
 
 function get(url, depth = 0) {
   return new Promise(resolve => {
-    const req = https.get(url, { headers: { 'user-agent': 'Basyrix-PQC-Compatibility-Check/1.0', accept: '*/*' } }, res => {
+    const req = https.get(url, { headers: { 'user-agent': 'Basyrix-PQC-Compatibility-Check/1.0', accept: new URL(url).hostname === 'cloudflare-dns.com' ? 'application/dns-json' : '*/*' } }, res => {
       const location = res.headers.location;
       const status = res.statusCode;
+      const transport = { url, protocol: res.socket.getProtocol(),
+        group: res.socket.getEphemeralKeyInfo()?.name ?? 'unknown',
+        certificateVerified: res.socket.authorized };
       res.destroy();
       if (status >= 300 && status < 400 && location && depth < 4) {
         const next = new URL(location, url);
         if (next.protocol !== 'https:') { resolve({ status, error: 'non-HTTPS redirect' }); return; }
-        get(next.href, depth + 1).then(result => resolve({ ...result, redirects: [next.href, ...(result.redirects ?? [])] }));
-      } else resolve({ status, finalUrl: url });
+        get(next.href, depth + 1).then(result => resolve({ ...result,
+          transports: [transport, ...(result.transports ?? [])],
+          redirects: [next.href, ...(result.redirects ?? [])] }));
+      } else resolve({ status, finalUrl: url, transports: [transport] });
     });
     req.setTimeout(15000, () => req.destroy(Object.assign(new Error('timeout'), { code: 'TIMEOUT' })));
     req.on('error', e => resolve({ error: e.code ?? 'HTTP_ERROR' }));
@@ -71,13 +76,15 @@ const report = { observedAt: new Date().toISOString(), node: process.version,
     'Known feed/geo paths only; optional customer-configured integrations excluded.'], endpoints: [] };
 for (const [name, url] of endpoints) {
   const hostname = new URL(url).hostname;
-  const [hybrid, classicalControl, http] = await Promise.all([
-    handshake(hostname, 'X25519MLKEM768'), handshake(hostname, 'X25519:P-256:P-384'), get(url),
+  const [hybrid, nistCurveHybrids, classicalControl, http] = await Promise.all([
+    handshake(hostname, 'X25519MLKEM768'),
+    handshake(hostname, 'SecP256r1MLKEM768:SecP384r1MLKEM1024'),
+    handshake(hostname, 'X25519:P-256:P-384'), get(url),
   ]);
   const redirectHosts = [...new Set((http.redirects ?? []).map(u => new URL(u).hostname))].filter(h => h !== hostname);
   const redirectTls = [];
   for (const host of redirectHosts) redirectTls.push({ hostname: host, hybrid: await handshake(host, 'X25519MLKEM768') });
-  const row = { name, url, hybrid, classicalControl, http, redirectTls };
+  const row = { name, url, hybrid, nistCurveHybrids, classicalControl, http, redirectTls };
   report.endpoints.push(row);
   console.log(JSON.stringify(row));
 }
