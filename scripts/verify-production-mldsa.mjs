@@ -12,10 +12,14 @@ const {build}=require('esbuild');
 const dir=await mkdtemp(join(tmpdir(),'basyrix-prod-smoke-'));
 const report={schemaVersion:1,observedAt:new Date().toISOString(),commit:process.env.GITHUB_SHA,profile:'ML-DSA-87',checks:{},consumers:[],cleanedUp:false};
 const base='https://spyshield.basyrix.com';
+// Browser Integrity Check rejects generic Node/urllib identifiers. Identify this
+// authorized release client explicitly; retain all edge and TLS protections.
+const releaseFetch=(url,options={})=>fetch(url,{...options,headers:{'user-agent':'Basyrix-Release-Verification/1.0 (+https://basyrix.com)',...options.headers}});
+
 let cleanupCookie,password,created=false;
 const mask=value=>process.stdout.write(`::add-mask::${value}\n`);
 async function api(path,body,cookie) {
- const response=await fetch(base+'/auth'+path,{method:body===undefined?'GET':'POST',headers:{'content-type':'application/json',...(cookie?{cookie}:{})},body:body===undefined?undefined:JSON.stringify(body),signal:AbortSignal.timeout(30000),redirect:'error'});
+ const response=await releaseFetch(base+'/auth'+path,{method:body===undefined?'GET':'POST',headers:{'content-type':'application/json',...(cookie?{cookie}:{})},body:body===undefined?undefined:JSON.stringify(body),signal:AbortSignal.timeout(30000),redirect:'error'});
  return {response,data:await response.json().catch(()=>({}))};
 }
 function cookieFrom(response) {
@@ -27,7 +31,7 @@ function check(name,value) {report.checks[name]=!!value;if(!value)throw new Erro
 async function cf(path,body) {
  const account=process.env.CLOUDFLARE_ACCOUNT_ID,token=process.env.CLOUDFLARE_API_TOKEN;
  if(!account || !token) throw new Error('configured production audit access required');
- const response=await fetch(`https://api.cloudflare.com/client/v4/accounts/${account}${path}`,{method:body?'POST':'GET',headers:{authorization:`Bearer ${token}`,'content-type':'application/json'},body:body?JSON.stringify(body):undefined,signal:AbortSignal.timeout(20000)});
+ const response=await releaseFetch(`https://api.cloudflare.com/client/v4/accounts/${account}${path}`,{method:body?'POST':'GET',headers:{authorization:`Bearer ${token}`,'content-type':'application/json'},body:body?JSON.stringify(body):undefined,signal:AbortSignal.timeout(20000)});
  const data=await response.json();
  if(!response.ok || data.success!==true) throw new Error(`production evidence API failed (${response.status})`);
  return data.result;
@@ -38,6 +42,7 @@ try {
  password=randomBytes(32).toString('base64url');mask(password);
  const email=`pqc-release-${process.env.GITHUB_RUN_ID}-${randomBytes(4).toString('hex')}@release-test.invalid`;
  const signup=await api('/signup/spyshield',{email,password});
+ report.signupHttpStatus=signup.response.status;
  check('disposableNonprivilegedSignup',signup.response.status===200);
  created=true;cleanupCookie=signup.response.headers.get('set-cookie')?.split(';')[0];
  report.disposableAccountEmail=email;
@@ -80,7 +85,7 @@ try {
   ['council-api','https://council.basyrix.com/workspaces/main',403],['mail-api','https://mail.basyrix.com/mail/mailboxes',403],
   ['operate-api','https://operate.basyrix.com/operate/overview',403],['secops-portal','https://secops.basyrix.com/dashboard/summary',403],
  ]) {
-  const response=await fetch(url,{headers:{cookie},signal:AbortSignal.timeout(30000),redirect:'error'});
+  const response=await releaseFetch(url,{headers:{cookie},signal:AbortSignal.timeout(30000),redirect:'error'});
   const body=await response.json().catch(()=>({}));
   const passed=response.status===expected && (expected!==403 || body.detail==='your account does not have access to this');
   report.consumers.push({worker,httpStatus:response.status,expected,passed});
@@ -97,11 +102,11 @@ try {
  check('recoveryReplayRejected',(await api('/login/mfa',{mfa_token:second.data.mfa_token,code:recovery[0]})).response.status===401);
  check('logoutSucceeded',(await api('/logout',{},recoveryCookie)).response.status===200);
  check('logoutRevokedSession',(await api('/me',undefined,recoveryCookie)).response.status===401);
- const retired=await fetch(base+'/auth/access-login',{redirect:'manual'});
+ const retired=await releaseFetch(base+'/auth/access-login',{redirect:'manual'});
  check('accessRouteRemoved',retired.status===404);
- const page=await fetch(base+'/login.html');
+ const page=await releaseFetch(base+'/login.html');
  check('accessLoginLinkRemoved',page.ok && !(await page.text()).includes('access-login'));
- const securePage=await fetch('https://mail.basyrix.com/secure.html?release='+process.env.GITHUB_SHA);
+ const securePage=await releaseFetch('https://mail.basyrix.com/secure.html?release='+process.env.GITHUB_SHA);
  check('recipientAcceptsLongPasscodes',securePage.ok && (await securePage.text()).includes('input.maxLength = 71'));
  report.passed=true;
 } finally {
