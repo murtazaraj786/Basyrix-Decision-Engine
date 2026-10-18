@@ -21,7 +21,7 @@ export function bindingSummary(settings) {
   const textValue = name => bindings.find(b => b.name === name && b.type === 'plain_text')?.text;
   return { signingSecretBindingPresent: signing?.type === 'secret_text', authDatabaseBindingPresent: authDb?.type === 'd1',
     debugResetTokenEnabled: textValue('DEBUG_RETURN_PASSWORD_RESET_TOKEN') === 'true',
-    accessTeamConfigured: Boolean(textValue('ACCESS_TEAM_DOMAIN')), accessAudienceConfigured: Boolean(textValue('ACCESS_AUD')),
+    legacyAccessBindingNames: bindings.filter(b => ['ACCESS_TEAM_DOMAIN', 'ACCESS_AUD'].includes(b.name)).map(b => b.name),
     secretEntropy: 'unverified; secret values are not retrieved or compared' };
 }
 
@@ -35,9 +35,9 @@ export function policySummary(policy) {
 }
 
 export async function auditAuthentication({ request, accountId, workers, requestSource }) {
-  const report = { observedAt: new Date().toISOString(), scope: 'Read-only deployed Worker binding presence, Access app/policy metadata and public signing-key algorithms',
+  const report = { observedAt: new Date().toISOString(), scope: 'Read-only deployed Worker binding presence, source markers and legacy Access app/policy metadata',
     limits: ['Binding presence does not prove signing key entropy, equality between Workers, deployed source revision, or authentication success.', 'No authentication database rows, secret values, passwords, MFA seeds, credentials or login tokens are requested.', 'Cloudflare Access is removed from the feature branch; deployed remnants are inventoried for retirement only.'], workers: [] };
-  let teamDomain, audience;
+  let audience, legacyBindingNames = [];
   for (const worker of workers) {
     const response = await request(`/accounts/${accountId}/workers/scripts/${worker.name}/settings`);
     const row = { name: worker.name, source: worker.source, httpStatus: response.status, status: response.ok ? 'read' : 'unknown' };
@@ -46,13 +46,13 @@ export async function auditAuthentication({ request, accountId, workers, request
       Object.assign(row, bindingSummary(settings));
       if (worker.name === 'auth-api') {
         const bindings = settings?.bindings ?? [];
-        teamDomain = bindings.find(b => b.name === 'ACCESS_TEAM_DOMAIN' && b.type === 'plain_text')?.text;
+        legacyBindingNames = row.legacyAccessBindingNames;
         audience = bindings.find(b => b.name === 'ACCESS_AUD' && b.type === 'plain_text')?.text;
       }
     }
     report.workers.push(row);
   }
-  report.legacyAccess = { teamConfigured: Boolean(teamDomain), audienceConfigured: Boolean(audience), sourceStatus: 'Removed from this branch; production removal requires reviewed deployment' };
+  report.legacyAccess = { teamBindingPresent: legacyBindingNames.includes('ACCESS_TEAM_DOMAIN'), audienceBindingPresent: legacyBindingNames.includes('ACCESS_AUD'), sourceStatus: 'Removed from this branch; production removal requires reviewed deployment' };
   if (requestSource) {
     const source = await requestSource(`/accounts/${accountId}/workers/scripts/auth-api`);
     report.deployedAuthSource = { status: source.ok ? 'read' : 'unknown', httpStatus: source.status };
@@ -62,13 +62,26 @@ export async function auditAuthentication({ request, accountId, workers, request
       sha256: createHash('sha256').update(source.body).digest('hex'),
     });
   }
-  const apps = await request(`/accounts/${accountId}/access/apps`);
-  report.legacyAccess.appInventory = { status: apps.ok ? 'read' : 'unknown', httpStatus: apps.status };
-  if (apps.ok) {
+  const appRows = [];
+  report.legacyAccess.appInventory = { status: 'unknown', complete: false, matchingApps: [], pagesRead: 0 };
+  for (let page = 1; page <= 20; page++) {
+    const apps = await request(`/accounts/${accountId}/access/apps?per_page=100&page=${page}`);
+    report.legacyAccess.appInventory.httpStatus = apps.status;
+    if (!apps.ok || !Array.isArray(apps.data.result)) break;
+    report.legacyAccess.appInventory.status = 'read';
+    report.legacyAccess.appInventory.pagesRead++;
+    appRows.push(...apps.data.result);
+    const info = apps.data.result_info;
+    if (apps.data.result.length === 0 ||
+      typeof info?.total_pages === 'number' && page >= info.total_pages ||
+      typeof info?.total_count === 'number' && appRows.length >= info.total_count) {
+      report.legacyAccess.appInventory.complete = true;
+      break;
+    }
+  }
+  if (report.legacyAccess.appInventory.status === 'read') {
     const exactLegacyPath = domain => typeof domain === 'string' && /^(?:(?:auth|secops|auto|council|deceng|mail|operate|spyshield|atlas|labs|sandbox|godseye)\.)?basyrix\.com\/auth\/access-login\/?$/.test(domain);
-    const matched = (Array.isArray(apps.data.result) ? apps.data.result : []).filter(app => (audience && app.aud === audience) || exactLegacyPath(app.domain));
-    report.legacyAccess.appInventory.matchingApps = [];
-    report.legacyAccess.appInventory.complete = apps.data.result_info?.total_pages === 1;
+    const matched = appRows.filter(app => (audience && app.aud === audience) || exactLegacyPath(app.domain));
     for (const app of matched) {
       const policies = await request(`/accounts/${accountId}/access/apps/${app.id}/policies`);
       report.legacyAccess.appInventory.matchingApps.push({ id: app.id, domain: app.domain, type: app.type, sessionDuration: app.session_duration, exactLegacyPath: exactLegacyPath(app.domain),

@@ -39,12 +39,12 @@
   },
   {
     "id": "mfa-recovery",
-    "algorithm": "TOTP HMAC-SHA1, 160-bit secret; 40-bit random recovery codes",
+    "algorithm": "TOTP HMAC-SHA1, 160-bit secret; newly issued recovery codes contain 256 random bits",
     "owner": "Auth",
     "control": "Application / authenticator",
     "hndl": "Short-lived codes; online rate limits essential",
-    "status": "Limiter reset and recovery redemption race fixed in branch; legacy entropy and TOTP replay review remain",
-    "next": "Review rate limiting and recovery code attempts",
+    "status": "Atomic limiter and redemption fixes; password-plus-TOTP recovery-code replacement supported; old short codes remain until replaced",
+    "next": "Replace legacy codes through Settings; review TOTP replay and provider storage protection",
     "sources": [
       "services/shared/auth/crypto.ts"
     ]

@@ -28,3 +28,14 @@ test('does not interpret denied reads as missing production bindings', async () 
   assert.equal(report.workers[0].signingSecretBindingPresent, undefined);
   assert.equal(report.legacyAccess.appInventory.status, 'unknown');
 });
+
+test('recognizes legacy issuer bindings even when secret-typed, without disclosing values', () => {
+  const result = bindingSummary({ bindings: [{ name: 'ACCESS_TEAM_DOMAIN', type: 'secret_text', text: 'NEVER-LOG' }] });
+  assert.deepEqual(result.legacyAccessBindingNames, ['ACCESS_TEAM_DOMAIN']);
+  assert.ok(!JSON.stringify(result).includes('NEVER-LOG'));
+});
+test('completes the legacy inventory on an explicitly empty provider page', async () => {
+  const report = await auditAuthentication({ accountId: 'test', workers: [], request: async () => ({ ok: true, status: 200, data: { result: [] } }) });
+  assert.equal(report.legacyAccess.appInventory.complete, true);
+  assert.deepEqual(report.legacyAccess.appInventory.matchingApps, []);
+});
