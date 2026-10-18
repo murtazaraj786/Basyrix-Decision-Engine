@@ -34,6 +34,7 @@ test('filters unrelated settings', () => {
 test('distinguishes an ACM feature requirement from permission errors without disclosing response text', () => {
   assert.deepEqual(safeErrorReasons([{ message: 'Advanced Certificate Manager must be enabled for account private-fixture' }]), ['advanced-certificate-manager-required']);
   assert.deepEqual(safeErrorReasons([{ message: 'Authentication error for private-fixture' }]), ['access-restricted']);
+  assert.deepEqual(safeErrorReasons([{ message: 'Permission denied for Advanced Certificate Manager' }]), ['access-restricted']);
   assert.deepEqual(safeErrorReasons([{ message: 'private-fixture' }]), ['provider-error-unclassified']);
 });
 test('reports permission gaps and strips key material and DNS contents', async () => {

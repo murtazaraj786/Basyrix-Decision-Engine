@@ -134,8 +134,8 @@
     "owner": "Platform",
     "control": "Cloudflare / origin",
     "hndl": "High when sensitive traffic traverses a classical connection",
-    "status": "Workers routes/custom domains observed; zone SSL Full; origin AOP/COTS reads denied (HTTP 403)",
-    "next": "Grant SSL and Certificates Read; inspect AOP/COTS keys and applicable origins before strict mode or ML-DSA rollout",
+    "status": "Workers routes/custom domains observed; SSL Full; AOP disabled with no certificates; COTS requires Advanced Certificate Manager",
+    "next": "Identify any self-managed origin; prepare compatible ML-DSA trust and strict-mode canary if applicable; COTS certificates unverified due feature requirement",
     "sources": [
       ".github/workflows/deploy-cloudflare.yml",
       ".github/workflows/deploy-workers.yml"

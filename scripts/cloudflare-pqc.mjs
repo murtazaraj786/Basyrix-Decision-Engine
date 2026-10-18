@@ -27,7 +27,10 @@ export function safeErrorReasons(errors) {
   // which can include account details or user-controlled input.
   return [...new Set((Array.isArray(errors) ? errors : []).map(error => {
     const message = typeof error?.message === 'string' ? error.message : '';
-    if (/advanced certificate manager/i.test(message)) return 'advanced-certificate-manager-required';
+    if (/advanced certificate manager/i.test(message) &&
+      /not (?:enabled|activated)|must (?:be|have)|requires? advanced certificate manager|only available (?:for|to)|enable advanced certificate manager/i.test(message)) {
+      return 'advanced-certificate-manager-required';
+    }
     if (/permission|authentication|authorization|not authorized|access denied/i.test(message)) return 'access-restricted';
     return 'provider-error-unclassified';
   }))];

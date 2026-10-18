@@ -6,7 +6,7 @@ Status: audit started; **Basyrix is not certified or verified quantum-safe**. Do
 - `services/shared/auth/crypto.ts`: password PBKDF2-HMAC-SHA256; symmetric HS256 JWTs; SHA-256 API-key hashing; TOTP HMAC-SHA1. These are not directly broken by Shor, but password strength, signing-secret entropy, and implementation validation still matter.
 - `services/shared/auth/access.ts`: Cloudflare Access JWT verification uses RS256. Do not replace signature verification locally with a different algorithm: the issuer must support it.
 - `docs/auth.md` documents Cloudflare-managed TLS/key exchange, JWT key material, and prior password-hashing compatibility incidents. Treat documentation as assertions to validate against live configuration.
-- Cloudflare TLS, edge-to-origin encryption, worker-to-external API TLS, third-party OAuth/JWT, signing, backups and stored secrets are **not yet audited**.
+- Public edge TLS and origin certificate configuration have partial read-only evidence in `cloudflare-pqc-observations.md`. Worker-to-external API TLS, complete third-party OAuth/JWT/signing coverage, backups and stored secrets remain unverified.
 
 ## Required implementation order
 1. Inventory all cryptographic operations and trust boundaries (TLS edge, origins, worker fetch, Access, OAuth, JWT, API keys, data at rest, backup, webhook signing, CI artifact signing, DNSSEC).
@@ -80,8 +80,9 @@ Cloudflare documentation checked on 2026-10-18:
 <https://developers.cloudflare.com/ssl/post-quantum-cryptography/> describes TLS 1.3
 hybrid X25519MLKEM768 and separates visitor, internal and origin connections. It also
 discusses origin authentication support separately from key agreement. This is
-capability evidence only. No zone, hostname, negotiated connection, certificate,
-DNSSEC, signing configuration, or backup configuration was inspected here.
+capability evidence only. Documentation alone does not establish deployed zone, hostname, negotiation,
+certificate, DNSSEC, signing or backup configuration. Subsequent read-only live
+observations are recorded in `cloudflare-pqc-observations.md`.
 
 Before any production canary, record hostname/path class, traffic owner, sensitivity
 and retention, provider, current configuration, observation timestamp, TLS version,
@@ -157,6 +158,8 @@ of Basyrix's live posture. Use the Cloudflare API and an unintercepted canary.
 
 The unintercepted GitHub runner verified hybrid TLS 1.3 X25519MLKEM768 on all 14
 public hostnames. The presented public certificates use EC keys and ECDSA-SHA256
-signatures, not FIPS 204 ML-DSA. Origin AOP/COTS key inspection returned HTTP 403.
+signatures, not FIPS 204 ML-DSA. After the SSL permission update, AOP inspection succeeded: disabled, no zone or
+per-hostname certificates. COTS returns HTTP 401/code 1450 and requires Advanced
+Certificate Manager; its certificates remain unverified.
 See [the dated observations](cloudflare-pqc-observations.md) for evidence and
-access requirements. No production settings or keys were changed.
+origin rollout prerequisites. No production settings or keys were changed.

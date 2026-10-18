@@ -1,8 +1,8 @@
 # Cloudflare post-quantum observations
 
-Observed 2026-10-18 around 17:34 UTC from a GitHub-hosted runner using Node 26.11.1
+Observed 2026-10-18 around 19:35 UTC from a GitHub-hosted runner using Node 26.11.1
 and OpenSSL 3.5.9. Evidence:
-[read-only audit run](https://github.com/murtazaraj786/Basyrix-Decision-Engine/actions/runs/39150187038),
+[read-only audit run](https://github.com/murtazaraj786/Basyrix-Decision-Engine/actions/runs/39159407385),
 [`cloudflare-pqc-evidence.json`](cloudflare-pqc-evidence.json).
 
 ## Verified visitor-to-edge behavior
@@ -37,12 +37,27 @@ DNS enumeration completed in one page. Workers routes and Workers custom domains
 were returned, consistent with Workers hosting. This does not prove every route
 handler or Worker subrequest avoids external origins.
 
-AOP settings, AOP zone/per-hostname certificates, and COTS all returned **HTTP 403 /
-Cloudflare code 10000**. Origin ML-DSA/FIPS 204 key use is **unknown**. Add
-Zone > SSL and Certificates > Read for basyrix.com to the existing Cloudflare
-repository token, then rerun the audit. No secret values should be pasted into chat.
-Production certificate/configuration changes will also need the narrowly scoped
-provider edit permissions and verified origin access.
+The updated SSL permission was verified in a fresh audit:
+
+| Origin authentication check | Result |
+|---|---|
+| Zone AOP setting | Read succeeded; `enabled=false` |
+| Zone AOP certificates | Read succeeded; empty inventory |
+| Per-hostname AOP settings | Read succeeded; empty inventory |
+| Per-hostname AOP certificates | Read succeeded; empty inventory |
+| Custom Origin Trust Store | HTTP 401 / code 1450; Advanced Certificate Manager required |
+
+There are no ML-DSA keys configured in the inspected AOP inventories, and AOP is
+not active. The Custom Origin Trust Store result is a separate feature requirement,
+not the earlier SSL permission failure. Its certificates remain unverified because
+the feature is unavailable. Provider error messages are classified into fixed
+reason codes without retaining arbitrary response text.
+
+The previous 17:34 audit returned HTTP 403 on all origin certificate endpoints;
+that is superseded by this audit. No further SSL-read permission change is needed
+for the successful AOP reads. Do not enable Advanced Certificate Manager solely
+to change Workers' public edge certificates: COTS is an origin-authentication
+feature, and enabling it does not perform that replacement.
 
 Cloudflare's current ML-DSA documentation describes **origin** AOP/COTS. Those
 controls are not an edge public certificate replacement. Customer-managed origin
@@ -63,3 +78,14 @@ well as manual audit dispatch. Manual dispatch was verified on this branch. It
 fails the edge gate on zero hostnames, timeout, missing hybrid evidence or failed
 certificate verification; it never retries classically. Certificate-algorithm
 observations remain a separate result and do not assert FIPS module certification.
+
+## Remaining implementation prerequisites
+
+No compatible self-managed origin was identified from the returned Workers routes
+and custom domains. Confirm any separately operated TLS origin or load balancer
+before a production ML-DSA change. AOP cannot be enabled safely until that origin
+trusts and requires the new client CA; COTS requires the provider feature and a
+complete compatible-origin trust plan. The current `full` mode is not proof of
+authenticated origin TLS and must become `strict` as part of any applicable
+reviewed origin rollout. These changes are pending origin identification and
+canary evidence, not pending the resolved AOP certificate-read permission.
