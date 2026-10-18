@@ -1,12 +1,13 @@
+import { signMlDsa, verifyMlDsa, type TokenKey } from "./token-keys";
 /**
  * Password hashing (PBKDF2-SHA256 via Web Crypto -- no Node-only crypto, this runs in the Workers
- * runtime), JWT signing/verification (HS256, hand-rolled: a single symmetric algorithm doesn't
- * need a full JWT library), and API key generation/hashing. Shared by auth-api (which issues
+ * runtime), JWT signing/verification (strict ML-DSA-87 profile or pre-cutover HS256 compatibility), and API key generation/hashing. Shared by auth-api (which issues
  * credentials) and every other backend Worker (which only ever verifies them).
  */
 
 /**
- * OWASP's current minimum for PBKDF2-HMAC-SHA256, reached by chaining -- see deriveBits() below.
+ * Deployed iteration metadata for the legacy chained KDF -- see deriveBits() below.
+ * This composition is not standard PBKDF2 at the summed count and needs independent review.
  *
  * The Workers runtime caps a *single* PBKDF2 call at exactly 100,000 iterations: 100,000 succeeds,
  * 100,001 throws, deterministically, on every plan. That cap is why this constant was wrong twice:
@@ -22,8 +23,8 @@
  *     iterations already costs ~31ms -- comfortably past the Free budget -- and succeeds anyway.
  *     Upgrading the plan does not move this boundary; nothing does.
  *
- * Six chained rounds of 100,000 give the full 600,000 work factor for ~80ms of CPU, which is
- * comfortable against Workers Paid's 30s. Measure the cap empirically after any runtime change
+ * Six chained rounds preserve the deployed format and were measured at ~80ms of CPU.
+ * Do not infer OWASP compliance or equivalence to standard PBKDF2 from the sum. Measure the cap empirically after any runtime change
  * rather than trusting a local benchmark: `wrangler dev` does not enforce it, so a single call at
  * a million iterations "passes" locally and throws in production.
  *
@@ -54,9 +55,9 @@ const MAX_ITERATIONS_PER_CALL = 100_000;
 
 /**
  * PBKDF2 to any iteration count, by chaining calls that each stay under the runtime cap: each
- * round's 256-bit output becomes the next round's input key, over the same salt. An attacker must
- * redo every round in sequence, so N rounds of 100,000 cost exactly what 100,000·N would -- the
- * cap bounds one call, not the work factor.
+ * round's 256-bit output becomes the next round's input key, over the same salt. This is a
+ * custom composition, not standard PBKDF2 at the summed count. Preserve it for stored-hash
+ * compatibility while an independently reviewed, versioned KDF migration is designed.
  *
  * A total at or below the cap runs as a single round and is therefore **byte-identical** to the
  * unchained implementation this replaces, which is what lets every hash already in the database
@@ -203,13 +204,18 @@ export async function totpCode(secretBase32: string, unixSeconds: number = Date.
  * drift between the server and the user's device -- the same tolerance window most TOTP server
  * implementations use. */
 export async function verifyTotpCode(secretBase32: string, code: string, unixSeconds: number = Date.now() / 1000): Promise<boolean> {
-  if (!/^\d{6}$/.test(code)) return false;
+  return (await matchingTotpCounter(secretBase32, code, unixSeconds)) !== null;
+}
+
+/** Return the matched time step so the caller can redeem it atomically once. */
+export async function matchingTotpCounter(secretBase32: string, code: string, unixSeconds: number = Date.now() / 1000): Promise<number | null> {
+  if (!/^\d{6}$/.test(code)) return null;
   const secret = base32Decode(secretBase32);
   const counter = Math.floor(unixSeconds / TOTP_PERIOD_SECONDS);
   for (const delta of [0, -1, 1]) {
-    if (timingSafeEqual(await hotp(secret, counter + delta, TOTP_DIGITS), code)) return true;
+    if (timingSafeEqual(await hotp(secret, counter + delta, TOTP_DIGITS), code)) return counter + delta;
   }
-  return false;
+  return null;
 }
 
 /** The otpauth:// URI an authenticator app scans (as a QR code) or accepts via deep link. */
@@ -231,8 +237,8 @@ export function totpAuthUrl(secretBase32: string, accountLabel: string, issuer =
 export function generateRecoveryCodes(count = 10): string[] {
   const codes: string[] = [];
   for (let i = 0; i < count; i++) {
-    const hex = toHex(crypto.getRandomValues(new Uint8Array(5))); // 10 hex chars
-    codes.push(`${hex.slice(0, 5)}-${hex.slice(5, 10)}`);
+    const hex = toHex(crypto.getRandomValues(new Uint8Array(32)));
+    codes.push(hex.match(/.{8}/g)!.join("-"));
   }
   return codes;
 }
@@ -252,22 +258,39 @@ export function base64urlDecode(input: string): Uint8Array {
   return bytes;
 }
 
+/** Pin the wire format as well as the verification primitive. Malformed JSON values
+ * (including null) are untrusted input, never objects to dereference directly. */
+function validTokenHeader(encoded: string, typ: "JWT" | "MFA", key: TokenKey): boolean {
+  try {
+    const header = JSON.parse(new TextDecoder().decode(base64urlDecode(encoded)));
+    return header !== null && typeof header === "object" && !Array.isArray(header) &&
+      header.alg === (typeof key === "string" ? "HS256" : key.algorithm) && header.typ === typ &&
+      header.crit === undefined && header.b64 === undefined &&
+      (typeof key === "string" || header.kid === key.kid);
+  } catch {
+    return false;
+  }
+}
+
 export interface SessionClaims {
   sub: string; // user id
   tenant_id: string;
   roles: string[];
   sid: string; // session id -- looked up in the sessions table so logout can actually revoke it
+  handle_hash?: string; // binds an opaque cookie to its server-side signed record
   exp: number; // unix seconds
 }
 
 /**
- * HS256's security is exactly the entropy of this secret, and that is also where the *only*
- * quantum-relevant choice in this file sits. HMAC-SHA256 is not broken by Shor's algorithm the way
+ * HS256 security depends on the entropy of this secret. HMAC-SHA256 is not broken by
+ * Shor's algorithm the way
  * RSA/ECC signatures are; the applicable attack is Grover's, which halves the effective search
  * space. A 256-bit secret therefore still carries a 128-bit post-quantum margin -- which is the
  * bar, and which a shorter secret silently fails to meet.
  *
- * 32 characters is the floor rather than the target: `.github/workflows/set-jwt-secret.yml`
+ * This length guard only rejects short placeholders; it cannot measure entropy.
+ * Provisioning must use a CSPRNG, and a long human-chosen string is still weak.
+ * 32 characters is the compatibility floor rather than the target: `.github/workflows/set-jwt-secret.yml`
  * generates `openssl rand -base64 32` -- 32 random *bytes*, 44 base64 characters -- so anything
  * produced the supported way clears this comfortably. The check exists to catch a hand-set
  * placeholder, which would otherwise weaken every session token in the platform with no symptom.
@@ -281,26 +304,36 @@ async function hmacKey(secret: string): Promise<CryptoKey> {
   return crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign", "verify"]);
 }
 
-export async function signSession(claims: SessionClaims, secret: string): Promise<string> {
-  const header = base64url(JSON.stringify({ alg: "HS256", typ: "JWT" }));
+function tokenHeader(key: TokenKey, typ: "JWT" | "MFA") {
+  return typeof key === "string" ? { alg: "HS256", typ } : { alg: key.algorithm, typ, kid: key.kid };
+}
+
+export async function signSession(claims: SessionClaims, secret: TokenKey): Promise<string> {
+  const header = base64url(JSON.stringify(tokenHeader(secret, "JWT")));
   const payload = base64url(JSON.stringify(claims));
-  const key = await hmacKey(secret);
-  const signature = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(`${header}.${payload}`));
+  const input = new TextEncoder().encode(`${header}.${payload}`);
+  const signature = typeof secret === "string"
+    ? await crypto.subtle.sign("HMAC", await hmacKey(secret), input)
+    : await signMlDsa(secret, input);
   return `${header}.${payload}.${base64url(signature)}`;
 }
 
-export async function verifySession(token: string, secret: string): Promise<SessionClaims | null> {
+export async function verifySession(token: string, secret: TokenKey): Promise<SessionClaims | null> {
+  if (token.length > 8192) return null;
   const parts = token.split(".");
   if (parts.length !== 3) return null;
   const [header, payload, signature] = parts;
-  const key = await hmacKey(secret);
+  if (!validTokenHeader(header, "JWT", secret)) return null;
   let signatureBytes: Uint8Array;
   try {
     signatureBytes = base64urlDecode(signature);
   } catch {
     return null;
   }
-  const valid = await crypto.subtle.verify("HMAC", key, signatureBytes, new TextEncoder().encode(`${header}.${payload}`));
+  const input = new TextEncoder().encode(`${header}.${payload}`);
+  const valid = typeof secret === "string"
+    ? await crypto.subtle.verify("HMAC", await hmacKey(secret), signatureBytes, input)
+    : await verifyMlDsa(secret, input, signatureBytes);
   if (!valid) return null;
   let claims: SessionClaims;
   try {
@@ -316,12 +349,13 @@ export async function verifySession(token: string, secret: string): Promise<Sess
   // confusing way or, worse, be trusted somewhere that doesn't re-validate those fields. Rejecting
   // any wrong-shaped payload here, once, is cheaper than auditing every caller.
   if (
+    claims === null || typeof claims !== "object" ||
     typeof claims.exp !== "number" ||
-    claims.exp < Math.floor(Date.now() / 1000) ||
+    !Number.isFinite(claims.exp) || claims.exp <= Math.floor(Date.now() / 1000) ||
     typeof claims.sub !== "string" ||
     typeof claims.tenant_id !== "string" ||
     typeof claims.sid !== "string" ||
-    !Array.isArray(claims.roles)
+    !Array.isArray(claims.roles) || !claims.roles.every((role) => typeof role === "string")
   ) {
     return null;
   }
@@ -348,12 +382,13 @@ const MFA_CHALLENGE_TTL_SECONDS = 5 * 60;
 const MFA_ENROLLMENT_PURPOSE = "mfa_enrollment";
 const MFA_ENROLLMENT_TTL_SECONDS = 15 * 60;
 
-export async function signMfaChallenge(userId: string, secret: string): Promise<string> {
-  return signMfaToken(userId, secret, MFA_CHALLENGE_PURPOSE, MFA_CHALLENGE_TTL_SECONDS);
+export async function signMfaChallenge(userId: string, secret: TokenKey, credential?: string): Promise<string> {
+  return signMfaToken(userId, secret, MFA_CHALLENGE_PURPOSE, MFA_CHALLENGE_TTL_SECONDS, credential ? { crd: credential } : {});
 }
 
-export async function verifyMfaChallenge(token: string, secret: string): Promise<{ sub: string } | null> {
-  return verifyMfaToken(token, secret, MFA_CHALLENGE_PURPOSE);
+export async function verifyMfaChallenge(token: string, secret: TokenKey): Promise<{ sub: string; credential?: string } | null> {
+  const claims = await verifyMfaToken(token, secret, MFA_CHALLENGE_PURPOSE);
+  return claims && { sub: claims.sub, ...(typeof claims.crd === "string" ? { credential: claims.crd } : {}) };
 }
 
 /**
@@ -362,11 +397,11 @@ export async function verifyMfaChallenge(token: string, secret: string): Promise
  * with a since-compromised password would stay usable for its whole life after the victim resets
  * that password -- long enough for an attacker to choose the MFA secret and mint a session.
  */
-export async function signMfaEnrollment(userId: string, secret: string, credential: string): Promise<string> {
+export async function signMfaEnrollment(userId: string, secret: TokenKey, credential: string): Promise<string> {
   return signMfaToken(userId, secret, MFA_ENROLLMENT_PURPOSE, MFA_ENROLLMENT_TTL_SECONDS, { crd: credential });
 }
 
-export async function verifyMfaEnrollment(token: string, secret: string): Promise<{ sub: string; credential: string | null } | null> {
+export async function verifyMfaEnrollment(token: string, secret: TokenKey): Promise<{ sub: string; credential: string | null } | null> {
   const claims = await verifyMfaToken(token, secret, MFA_ENROLLMENT_PURPOSE);
   return claims && { sub: claims.sub, credential: typeof claims.crd === "string" ? claims.crd : null };
 }
@@ -377,26 +412,32 @@ export async function credentialFingerprint(passwordHash: string): Promise<strin
   return (await hashSecret(`mfa-enrollment:${passwordHash}`)).slice(0, 32);
 }
 
-async function signMfaToken(userId: string, secret: string, purpose: string, ttlSeconds: number, extra: Record<string, string> = {}): Promise<string> {
-  const header = base64url(JSON.stringify({ alg: "HS256", typ: "MFA" }));
+async function signMfaToken(userId: string, secret: TokenKey, purpose: string, ttlSeconds: number, extra: Record<string, string> = {}): Promise<string> {
+  const header = base64url(JSON.stringify(tokenHeader(secret, "MFA")));
   const payload = base64url(JSON.stringify({ ...extra, sub: userId, purpose, exp: Math.floor(Date.now() / 1000) + ttlSeconds }));
-  const key = await hmacKey(secret);
-  const signature = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(`${header}.${payload}`));
+  const input = new TextEncoder().encode(`${header}.${payload}`);
+  const signature = typeof secret === "string"
+    ? await crypto.subtle.sign("HMAC", await hmacKey(secret), input)
+    : await signMlDsa(secret, input);
   return `${header}.${payload}.${base64url(signature)}`;
 }
 
-async function verifyMfaToken(token: string, secret: string, purpose: string): Promise<{ sub: string; crd?: unknown } | null> {
+async function verifyMfaToken(token: string, secret: TokenKey, purpose: string): Promise<{ sub: string; crd?: unknown } | null> {
+  if (token.length > 8192) return null;
   const parts = token.split(".");
   if (parts.length !== 3) return null;
   const [header, payload, signature] = parts;
-  const key = await hmacKey(secret);
+  if (!validTokenHeader(header, "MFA", secret)) return null;
   let signatureBytes: Uint8Array;
   try {
     signatureBytes = base64urlDecode(signature);
   } catch {
     return null;
   }
-  const valid = await crypto.subtle.verify("HMAC", key, signatureBytes, new TextEncoder().encode(`${header}.${payload}`));
+  const input = new TextEncoder().encode(`${header}.${payload}`);
+  const valid = typeof secret === "string"
+    ? await crypto.subtle.verify("HMAC", await hmacKey(secret), signatureBytes, input)
+    : await verifyMlDsa(secret, input, signatureBytes);
   if (!valid) return null;
   let claims: { sub?: unknown; purpose?: unknown; exp?: unknown; crd?: unknown };
   try {
@@ -405,10 +446,11 @@ async function verifyMfaToken(token: string, secret: string, purpose: string): P
     return null;
   }
   if (
+    claims === null || typeof claims !== "object" ||
     claims.purpose !== purpose ||
     typeof claims.sub !== "string" ||
     typeof claims.exp !== "number" ||
-    claims.exp < Math.floor(Date.now() / 1000)
+    !Number.isFinite(claims.exp) || claims.exp <= Math.floor(Date.now() / 1000)
   ) {
     return null;
   }
@@ -418,7 +460,9 @@ async function verifyMfaToken(token: string, secret: string, purpose: string): P
 /** "bxk_" prefix (Basyrix Key) makes a leaked key greppable/identifiable in logs, same idea as
  * stripe's "sk_"/GitHub's "ghp_" prefixes. */
 export function generateApiKey(): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(24));
+  // 256 random bits for newly issued keys. Existing 192-bit keys keep their
+  // SHA-256 lookup and remain valid until explicitly revoked by their owner.
+  const bytes = crypto.getRandomValues(new Uint8Array(32));
   return `bxk_${base64url(bytes)}`;
 }
 

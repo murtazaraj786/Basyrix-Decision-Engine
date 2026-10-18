@@ -54,3 +54,35 @@ test.describe("mail.html responsiveness", () => {
     expect(log.filter((l) => l.path === "detail:m-1")).toHaveLength(1);
   });
 });
+
+for (const legacy of [false, true]) {
+  test(`secure mail decrypts ${legacy ? 'legacy' : '256-bit generated'} passcodes`, async ({ page }) => {
+    await stub(page, []);
+    await page.route('**/mail.html', async route => {
+      const response = await route.fetch();
+      const body = (await response.text()).replace('function randomPasscode() {', 'window.__mailCrypto = { sealMessage, wrapWithPasscode, b64 };\nfunction randomPasscode() {');
+      await route.fulfill({response,body});
+    });
+    await page.goto('/mail.html');
+    const encrypted = await page.evaluate(async old => {
+      const api = (window as any).__mailCrypto;
+      const sealed = await api.sealMessage({ subject:'Passcode interoperability proof', body_text:'test-only plaintext', attachments:[] }, ['recipient@example.com']);
+      if (!old) return sealed;
+      const passcode = 'ABCDE-FGHJK';
+      const cek = await crypto.subtle.generateKey({name:'AES-GCM',length:256},true,['encrypt']);
+      const iv = crypto.getRandomValues(new Uint8Array(12));
+      const ciphertext = await crypto.subtle.encrypt({name:'AES-GCM',iv},cek,new TextEncoder().encode(JSON.stringify({subject:'Passcode interoperability proof',body_text:'legacy test plaintext',attachments:[]})));
+      const slot = await api.wrapWithPasscode(await crypto.subtle.exportKey('raw',cek),passcode);
+      return { envelope:{version:1,algorithm:'AES-256-GCM',iv:api.b64(iv),ciphertext:api.b64(ciphertext),recipients:[{...slot,address:'recipient@example.com',method:'passcode'}]},passcodes:[{passcode}] };
+    }, legacy);
+    const passcode=encrypted.passcodes[0].passcode;
+    if (!legacy) expect(passcode).toMatch(/^[0-9A-F]{8}(?:-[0-9A-F]{8}){7}$/);
+    await page.route('**/mail/secure/test-only-link', route => route.fulfill({json:{from_address:'sender@example.com',sent_at:new Date().toISOString(),expires_at:new Date(Date.now()+86400000).toISOString(),opens_remaining:1,envelope:encrypted.envelope}}));
+    await page.goto('/secure.html#test-only-link');
+    const input=page.locator('#bd input');
+    await input.fill(passcode);
+    await expect(input).toHaveValue(passcode);
+    await page.getByRole('button',{name:'Open message'}).click();
+    await expect(page.locator('#hTitle')).toHaveText('Passcode interoperability proof');
+  });
+}

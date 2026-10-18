@@ -110,9 +110,9 @@ describe("secure link tokens", () => {
 });
 
 describe("generatePasscode", () => {
-  it("avoids characters that are misread aloud or mistyped (0/O, 1/I/L, U)", () => {
+  it("generates a complete 256-bit code without modulo bias", () => {
     for (let i = 0; i < 100; i += 1) {
-      expect(generatePasscode()).toMatch(/^[23456789ABCDEFGHJKMNPQRSTVWXYZ]{5}-[23456789ABCDEFGHJKMNPQRSTVWXYZ]{5}$/);
+      expect(generatePasscode()).toMatch(/^[0-9A-F]{8}(?:-[0-9A-F]{8}){7}$/);
     }
   });
 });

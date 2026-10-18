@@ -1,7 +1,7 @@
 name = "council-api"
 main = "src/index.ts"
 compatibility_date = "2025-04-01"
-compatibility_flags = ["nodejs_compat"]
+compatibility_flags = ["nodejs_compat", "webcrypto_modern_algorithms"]
 
 [[d1_databases]]
 binding = "COUNCIL_DB"
@@ -20,6 +20,7 @@ database_id = "5c1204c5-999b-4f07-946c-b0ce2015d439"
 binding = "AI"
 
 [vars]
+AUTH_TOKEN_PROFILE = "ML-DSA-87"
 BASYRIX_LLM_PROVIDER = "workers_ai"
 BASYRIX_LLM_MODEL = "@cf/meta/llama-3.1-8b-instruct-fast"
 BASYRIX_REASONER_MODE = "auto"
@@ -46,3 +47,7 @@ BASYRIX_REASONER_MODE = "auto"
 # Workers that call this one through service bindings stay at the edge and keep serving assets.
 [placement]
 mode = "smart"
+
+# ML-DSA cutover: provision MLDSA_PUBLIC_KEY + MLDSA_KEY_ID on every consumer,
+# MLDSA_PRIVATE_KEY only on auth-api, then set AUTH_TOKEN_PROFILE=ML-DSA-87.
+# The profile rejects legacy HS256 tokens; never enable before reviewed rollout.

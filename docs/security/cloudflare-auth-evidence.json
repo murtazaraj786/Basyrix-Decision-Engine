@@ -1,0 +1,174 @@
+{
+  "observedAt": "2026-10-18T20:32:30.652Z",
+  "scope": "Read-only deployed Worker binding presence, source markers and legacy Access app/policy metadata",
+  "limits": [
+    "Binding presence does not prove signing key entropy, equality between Workers, deployed source revision, or authentication success.",
+    "No authentication database rows, secret values, passwords, MFA seeds, credentials or login tokens are requested.",
+    "Cloudflare Access is removed from the feature branch; deployed remnants are inventoried for retirement only."
+  ],
+  "workers": [
+    {
+      "name": "auth-api",
+      "source": "services/auth-api/wrangler.toml",
+      "httpStatus": 200,
+      "status": "read",
+      "signingSecretBindingPresent": true,
+      "authDatabaseBindingPresent": true,
+      "mldsa": {
+        "profile": "not-configured",
+        "publicKeyBindingPresent": false,
+        "privateKeyBindingPresent": false,
+        "keyIdBindingPresent": false,
+        "note": "Presence only; key material, matching pairs and runtime authentication remain unverified"
+      },
+      "debugResetTokenEnabled": false,
+      "legacyAccessBindingNames": [],
+      "secretEntropy": "unverified; secret values are not retrieved or compared"
+    },
+    {
+      "name": "automations-api",
+      "source": "services/automations-api/wrangler.toml",
+      "httpStatus": 200,
+      "status": "read",
+      "signingSecretBindingPresent": true,
+      "authDatabaseBindingPresent": true,
+      "mldsa": {
+        "profile": "not-configured",
+        "publicKeyBindingPresent": false,
+        "privateKeyBindingPresent": false,
+        "keyIdBindingPresent": false,
+        "note": "Presence only; key material, matching pairs and runtime authentication remain unverified"
+      },
+      "debugResetTokenEnabled": false,
+      "legacyAccessBindingNames": [],
+      "secretEntropy": "unverified; secret values are not retrieved or compared"
+    },
+    {
+      "name": "council-api",
+      "source": "services/council-api/wrangler.toml",
+      "httpStatus": 200,
+      "status": "read",
+      "signingSecretBindingPresent": true,
+      "authDatabaseBindingPresent": true,
+      "mldsa": {
+        "profile": "not-configured",
+        "publicKeyBindingPresent": false,
+        "privateKeyBindingPresent": false,
+        "keyIdBindingPresent": false,
+        "note": "Presence only; key material, matching pairs and runtime authentication remain unverified"
+      },
+      "debugResetTokenEnabled": false,
+      "legacyAccessBindingNames": [],
+      "secretEntropy": "unverified; secret values are not retrieved or compared"
+    },
+    {
+      "name": "mail-api",
+      "source": "services/mail-api/wrangler.toml",
+      "httpStatus": 200,
+      "status": "read",
+      "signingSecretBindingPresent": true,
+      "authDatabaseBindingPresent": true,
+      "mldsa": {
+        "profile": "not-configured",
+        "publicKeyBindingPresent": false,
+        "privateKeyBindingPresent": false,
+        "keyIdBindingPresent": false,
+        "note": "Presence only; key material, matching pairs and runtime authentication remain unverified"
+      },
+      "debugResetTokenEnabled": false,
+      "legacyAccessBindingNames": [],
+      "secretEntropy": "unverified; secret values are not retrieved or compared"
+    },
+    {
+      "name": "operate-api",
+      "source": "services/operate-api/wrangler.toml",
+      "httpStatus": 200,
+      "status": "read",
+      "signingSecretBindingPresent": true,
+      "authDatabaseBindingPresent": true,
+      "mldsa": {
+        "profile": "not-configured",
+        "publicKeyBindingPresent": false,
+        "privateKeyBindingPresent": false,
+        "keyIdBindingPresent": false,
+        "note": "Presence only; key material, matching pairs and runtime authentication remain unverified"
+      },
+      "debugResetTokenEnabled": false,
+      "legacyAccessBindingNames": [],
+      "secretEntropy": "unverified; secret values are not retrieved or compared"
+    },
+    {
+      "name": "secops-api",
+      "source": "services/secops-api/wrangler.toml",
+      "httpStatus": 200,
+      "status": "read",
+      "signingSecretBindingPresent": true,
+      "authDatabaseBindingPresent": true,
+      "mldsa": {
+        "profile": "not-configured",
+        "publicKeyBindingPresent": false,
+        "privateKeyBindingPresent": false,
+        "keyIdBindingPresent": false,
+        "note": "Presence only; key material, matching pairs and runtime authentication remain unverified"
+      },
+      "debugResetTokenEnabled": false,
+      "legacyAccessBindingNames": [],
+      "secretEntropy": "unverified; secret values are not retrieved or compared"
+    },
+    {
+      "name": "spyshield-api",
+      "source": "services/spyshield-api/wrangler.toml",
+      "httpStatus": 200,
+      "status": "read",
+      "signingSecretBindingPresent": true,
+      "authDatabaseBindingPresent": true,
+      "mldsa": {
+        "profile": "not-configured",
+        "publicKeyBindingPresent": false,
+        "privateKeyBindingPresent": false,
+        "keyIdBindingPresent": false,
+        "note": "Presence only; key material, matching pairs and runtime authentication remain unverified"
+      },
+      "debugResetTokenEnabled": false,
+      "legacyAccessBindingNames": [],
+      "secretEntropy": "unverified; secret values are not retrieved or compared"
+    },
+    {
+      "name": "secops-portal",
+      "source": "secops/soc-monitor/worker/wrangler.toml",
+      "httpStatus": 200,
+      "status": "read",
+      "signingSecretBindingPresent": true,
+      "authDatabaseBindingPresent": true,
+      "mldsa": {
+        "profile": "not-configured",
+        "publicKeyBindingPresent": false,
+        "privateKeyBindingPresent": false,
+        "keyIdBindingPresent": false,
+        "note": "Presence only; key material, matching pairs and runtime authentication remain unverified"
+      },
+      "debugResetTokenEnabled": false,
+      "legacyAccessBindingNames": [],
+      "secretEntropy": "unverified; secret values are not retrieved or compared"
+    }
+  ],
+  "legacyAccess": {
+    "teamBindingPresent": false,
+    "audienceBindingPresent": false,
+    "sourceStatus": "Removed from this branch; production removal requires reviewed deployment",
+    "appInventory": {
+      "status": "read",
+      "complete": true,
+      "matchingApps": [],
+      "pagesRead": 1,
+      "httpStatus": 200
+    }
+  },
+  "deployedAuthSource": {
+    "status": "read",
+    "httpStatus": 200,
+    "legacyLoginMarkerPresent": true,
+    "customAuthRemovalMarkerPresent": false,
+    "sha256": "b0f8723ec65f8fdf133435b697e6ce7b072e70be087604dca12cbb6b0e6f7aac"
+  }
+}

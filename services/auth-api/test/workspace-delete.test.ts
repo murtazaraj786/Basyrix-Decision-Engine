@@ -24,12 +24,18 @@ async function signup(db: FakeD1, email: string) {
 async function login(db: FakeD1, email: string): Promise<string> {
   const res = await app.request("/auth/login", { method: "POST", headers: json, body: JSON.stringify({ email, password: PASSWORD }) }, ENV(db));
   const body = await res.clone().json();
+  if (body.mfa_required) {
+    const user = db.users.find(u => u.email === email)!;
+    const verified = await app.request('/auth/login/mfa', { method: 'POST', headers: json,
+      body: JSON.stringify({ mfa_token: body.mfa_token, code: await totpCode(user.mfa_secret!) }) }, ENV(db));
+    return cookieFrom(verified);
+  }
   if (!body.mfa_enrollment_required) return cookieFrom(res);
   const enroll = await app.request("/auth/login/mfa-enroll", { method: "POST", headers: json, body: JSON.stringify({ enrollment_token: body.enrollment_token }) }, ENV(db));
   const { secret } = await enroll.json();
   const confirm = await app.request(
     "/auth/login/mfa-enroll/confirm",
-    { method: "POST", headers: json, body: JSON.stringify({ enrollment_token: body.enrollment_token, code: await totpCode(secret) }) },
+    { method: "POST", headers: json, body: JSON.stringify({ enrollment_token: body.enrollment_token, code: await totpCode(secret, Date.now() / 1000 - 30) }) },
     ENV(db)
   );
   return cookieFrom(confirm);
@@ -90,7 +96,9 @@ describe("DELETE /users/:id", () => {
     expect((await call(db, "DELETE", `/users/${p.boss.user.id}`, p.globexCookie, { password: PASSWORD })).status).toBe(404);
     // A tenant_admin moved into the platform tenant still can't remove the platform admin.
     db.users.find((u) => u.id === p.boss.user.id)!.tenant_id = p.admin.tenant.id;
-    expect((await call(db, "DELETE", `/users/${p.admin.user.id}`, p.bossCookie, { password: PASSWORD })).status).toBe(403);
+    expect((await call(db, "GET", "/me", p.bossCookie)).status).toBe(401);
+    const movedCookie = await login(db, "boss@acme.example");
+    expect((await call(db, "DELETE", `/users/${p.admin.user.id}`, movedCookie, { password: PASSWORD })).status).toBe(403);
     expect(db.users.some((u) => u.id === p.admin.user.id)).toBe(true);
   });
 
@@ -288,14 +296,14 @@ describe("password re-check", () => {
     expect((await signIn.json()).mfa_required).toBe(true);
   });
 
-  it("tells a Cloudflare Access account it has no password to confirm with", async () => {
+  it("tells a historical passwordless account to set a password first", async () => {
     const db = new FakeD1();
     const p = await platform(db);
     db.users.find((u) => u.id === p.admin.user.id)!.password_hash = "access-only:no-password-set";
     const res = await call(db, "DELETE", `/users/${p.staff.user.id}`, p.adminCookie, { password: "anything at all" });
     expect(res.status).toBe(409);
-    expect((await res.json()).detail).toMatch(/Cloudflare Access/);
+    expect((await res.json()).detail).toMatch(/password reset/);
     const me = await (await call(db, "GET", "/profile", p.adminCookie)).json();
-    expect(me.user.access_only).toBe(true);
+    expect(me.user.password_setup_required).toBe(true);
   });
 });

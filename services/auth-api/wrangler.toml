@@ -1,7 +1,7 @@
 name = "auth-api"
 main = "src/index.ts"
 compatibility_date = "2025-04-01"
-compatibility_flags = ["nodejs_compat"]
+compatibility_flags = ["nodejs_compat", "webcrypto_modern_algorithms"]
 
 # Password hashing is the only CPU-heavy thing this Worker does, and its cost is bounded by this
 # limit, not by the algorithm (see PBKDF2_ITERATIONS in services/shared/auth/crypto.ts). Stated
@@ -40,6 +40,7 @@ binding = "MAIL_ATTACHMENTS"
 bucket_name = "mail-attachments"
 
 [vars]
+AUTH_TOKEN_PROFILE = "ML-DSA-87"
 EMAIL_FROM = "no-reply@basyrix.com"
 APP_BASE_URL = "https://secops.basyrix.com"
 
@@ -48,12 +49,6 @@ APP_BASE_URL = "https://secops.basyrix.com"
 # address (Zero Trust > Email Routing > Destination addresses) -- a separate one-time dashboard
 # step from Email Sending domain onboarding. Forward failures are logged, never fatal.
 # FORWARD_TO_ADDRESS = "you@example.com"
-
-# GET /auth/access-login (admin-only Cloudflare Access login, see docs/cloudflare-access-setup.md)
-# 500s clearly until both of these are filled in -- add them here once the Access application and
-# its One-Time-PIN policy exist in the Cloudflare Zero Trust dashboard:
-# ACCESS_TEAM_DOMAIN = "yourteam.cloudflareaccess.com"
-# ACCESS_AUD = "<the Access application's Audience tag, from its Overview page>"
 
 # Secrets (set via `wrangler secret put <NAME>`, not committed here):
 #   JWT_SIGNING_SECRET — HMAC key for signing/verifying session JWTs. Must be set identically on
@@ -67,3 +62,7 @@ APP_BASE_URL = "https://secops.basyrix.com"
 # Workers that call this one through service bindings stay at the edge and keep serving assets.
 [placement]
 mode = "smart"
+
+# ML-DSA cutover: provision MLDSA_PUBLIC_KEY + MLDSA_KEY_ID on every consumer,
+# MLDSA_PRIVATE_KEY only on auth-api, then set AUTH_TOKEN_PROFILE=ML-DSA-87.
+# The profile rejects legacy HS256 tokens; never enable before reviewed rollout.

@@ -43,6 +43,7 @@ export interface MfaRecoveryCode {
 }
 
 export interface Session {
+  signed_token?: string | null;
   id: string;
   user_id: string;
   tenant_id: string;
@@ -172,6 +173,7 @@ async function ensureSchema(db: D1Database): Promise<void> {
 
 /** Columns added after their table first shipped: [table, column, ALTER]. */
 const ADDED_COLUMNS: [string, string, string][] = [
+  ["sessions", "signed_token", "ALTER TABLE sessions ADD COLUMN signed_token TEXT"],
   ["users", "status", "ALTER TABLE users ADD COLUMN status TEXT NOT NULL DEFAULT 'active'"],
   ["users", "requested_role", "ALTER TABLE users ADD COLUMN requested_role TEXT"],
   ["users", "approved_at", "ALTER TABLE users ADD COLUMN approved_at TEXT"],
@@ -179,6 +181,7 @@ const ADDED_COLUMNS: [string, string, string][] = [
   ["users", "mfa_secret", "ALTER TABLE users ADD COLUMN mfa_secret TEXT"],
   ["users", "mfa_enabled_at", "ALTER TABLE users ADD COLUMN mfa_enabled_at TEXT"],
   ["users", "mfa_required", "ALTER TABLE users ADD COLUMN mfa_required INTEGER NOT NULL DEFAULT 0"],
+  ["users", "mfa_last_counter", "ALTER TABLE users ADD COLUMN mfa_last_counter INTEGER"],
   ["api_keys", "created_by_user_id", "ALTER TABLE api_keys ADD COLUMN created_by_user_id TEXT"],
   ["api_keys", "scopes", "ALTER TABLE api_keys ADD COLUMN scopes TEXT"],
   ["api_keys", "expires_at", "ALTER TABLE api_keys ADD COLUMN expires_at TEXT"],
@@ -212,7 +215,7 @@ type UserRow = {
   mfa_required?: number | null;
 };
 type MfaRecoveryCodeRow = { id: string; user_id: string; code_hash: string; used_at: string | null; created_at: string };
-type SessionRow = { id: string; user_id: string; tenant_id: string; roles: string; created_at: string; expires_at: string; revoked_at: string | null };
+type SessionRow = { signed_token?: string | null; id: string; user_id: string; tenant_id: string; roles: string; created_at: string; expires_at: string; revoked_at: string | null };
 type ApiKeyRow = {
   id: string;
   tenant_id: string;
@@ -599,7 +602,18 @@ export async function updateUserAccess(
  * secret, e.g. if the user re-scans a fresh QR code after an abandoned attempt. */
 export async function setMfaSecret(db: D1Database, userId: string, secret: string): Promise<void> {
   await ensureSchema(db);
-  await db.prepare("UPDATE users SET mfa_secret = ? WHERE id = ?").bind(secret, userId).run();
+  await db.prepare("UPDATE users SET mfa_secret = ?, mfa_last_counter = NULL WHERE id = ?").bind(secret, userId).run();
+}
+
+/** Only one request may redeem a TOTP time step for the current enrolled seed.
+ * The seed predicate also rejects a stale verification racing secret replacement. */
+export async function consumeTotpCounter(db: D1Database, userId: string, secret: string, counter: number): Promise<boolean> {
+  if (!Number.isSafeInteger(counter) || counter < 0) return false;
+  await ensureSchema(db);
+  const result = await db.prepare(`UPDATE users SET mfa_last_counter = ? WHERE id = ? AND mfa_secret = ?
+    AND (mfa_last_counter IS NULL OR mfa_last_counter < ?)`)
+    .bind(counter, userId, secret, counter).run();
+  return (result.meta?.changes ?? 0) === 1;
 }
 
 export async function confirmMfaEnabled(db: D1Database, userId: string): Promise<void> {
@@ -623,20 +637,17 @@ export async function disableMfa(db: D1Database, userId: string): Promise<void> 
  * accumulating orphaned rows from a previous enrollment. */
 export async function replaceMfaRecoveryCodes(db: D1Database, userId: string, codeHashes: string[]): Promise<void> {
   await ensureSchema(db);
-  await db.prepare("DELETE FROM mfa_recovery_codes WHERE user_id = ?").bind(userId).run();
   const now = new Date().toISOString();
-  for (const code_hash of codeHashes) {
-    await db
+  await db.batch([
+    db.prepare("DELETE FROM mfa_recovery_codes WHERE user_id = ?").bind(userId),
+    ...codeHashes.map(code_hash => db
       .prepare("INSERT INTO mfa_recovery_codes (id, user_id, code_hash, used_at, created_at) VALUES (?, ?, ?, NULL, ?)")
-      .bind(crypto.randomUUID(), userId, code_hash, now)
-      .run();
-  }
+      .bind(crypto.randomUUID(), userId, code_hash, now)),
+  ]);
 }
 
-/** Looks up an unused recovery code by its hash and burns it atomically-enough for this scale
- * (single UPDATE keyed by the row's own id, immediately after the matching SELECT) -- returns
- * whether a matching, not-yet-used code was found. Same hash-then-lookup shape as
- * resetPasswordWithToken()'s token check. */
+/** A conditional update is the redemption boundary: two requests can both read
+ * the same unused snapshot, but only one may change used_at from NULL. */
 export async function consumeMfaRecoveryCode(db: D1Database, userId: string, codeHash: string): Promise<boolean> {
   await ensureSchema(db);
   const row = await db
@@ -644,8 +655,8 @@ export async function consumeMfaRecoveryCode(db: D1Database, userId: string, cod
     .bind(userId, codeHash)
     .first<MfaRecoveryCodeRow>();
   if (!row) return false;
-  await db.prepare("UPDATE mfa_recovery_codes SET used_at = ? WHERE id = ?").bind(new Date().toISOString(), row.id).run();
-  return true;
+  const result = await db.prepare("UPDATE mfa_recovery_codes SET used_at = ? WHERE id = ? AND used_at IS NULL").bind(new Date().toISOString(), row.id).run();
+  return result.meta.changes === 1;
 }
 
 export async function getLoginAttempt(db: D1Database, email: string): Promise<LoginAttempt | null> {
@@ -661,23 +672,22 @@ export async function recordFailedLoginAttempt(
   await ensureSchema(db);
   const now = new Date();
   const updated_at = now.toISOString();
-  const existing = await db.prepare("SELECT * FROM login_attempts WHERE email = ?").bind(input.email).first<LoginAttemptRow>();
-  const previousCount = existing?.locked_until && Date.parse(existing.locked_until) <= now.getTime() ? 0 : existing?.failed_count ?? 0;
-  const failed_count = previousCount + 1;
-  const locked_until = failed_count >= input.maxAttempts ? new Date(now.getTime() + input.lockoutSeconds * 1000).toISOString() : null;
-
-  if (existing) {
-    await db
-      .prepare("UPDATE login_attempts SET failed_count = ?, locked_until = ?, updated_at = ? WHERE email = ?")
-      .bind(failed_count, locked_until, updated_at, input.email)
-      .run();
-  } else {
-    await db
-      .prepare("INSERT INTO login_attempts (email, failed_count, locked_until, updated_at) VALUES (?, ?, ?, ?)")
-      .bind(input.email, failed_count, locked_until, updated_at)
-      .run();
-  }
-  return { email: input.email, failed_count, locked_until, updated_at };
+  const deadline = new Date(now.getTime() + input.lockoutSeconds * 1000).toISOString();
+  const nextCount = `(CASE WHEN login_attempts.locked_until IS NOT NULL
+    AND login_attempts.locked_until <= excluded.updated_at THEN 1 ELSE login_attempts.failed_count + 1 END)`;
+  // One SQLite/D1 statement owns the increment. A read/modify/write sequence loses
+  // failures when concurrent requests all read the same previous count.
+  const row = await db.prepare(`INSERT INTO login_attempts (email, failed_count, locked_until, updated_at)
+    VALUES (?, 1, CASE WHEN ? <= 1 THEN ? ELSE NULL END, ?)
+    ON CONFLICT(email) DO UPDATE SET
+      failed_count = ${nextCount},
+      locked_until = CASE WHEN ${nextCount} >= ? THEN ? ELSE NULL END,
+      updated_at = excluded.updated_at
+    RETURNING email, failed_count, locked_until, updated_at`)
+    .bind(input.email, input.maxAttempts, deadline, updated_at, input.maxAttempts, deadline)
+    .first<LoginAttemptRow>();
+  if (!row) throw new AuthStoreError("login attempt could not be recorded");
+  return row;
 }
 
 export async function clearLoginAttempts(db: D1Database, email: string): Promise<void> {
@@ -734,11 +744,12 @@ export async function resetPasswordWithToken(
     .run();
   if ((claim.meta?.changes ?? 0) !== 1) return null;
 
+  const requiresMfaSetup = user.mfa_required || !user.password_hash.startsWith("pbkdf2:");
   await db.batch([
-    db.prepare("UPDATE users SET password_hash = ? WHERE id = ?").bind(password_hash, user.id),
+    db.prepare("UPDATE users SET password_hash = ?, mfa_required = ? WHERE id = ?").bind(password_hash, requiresMfaSetup ? 1 : 0, user.id),
     db.prepare("UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL").bind(now, user.id),
   ]);
-  return { ...user, password_hash };
+  return { ...user, password_hash, mfa_required: requiresMfaSetup };
 }
 
 /**
@@ -977,4 +988,12 @@ export async function updateTenantSettings(
       .run();
   }
   return { tenant_id: input.tenant_id, settings: input.settings, updated_at, updated_by: input.updated_by };
+}
+
+/** Persist only the signed envelope, never the bearer handle. */
+export async function setSessionToken(db: D1Database, id: string, token: string): Promise<void> {
+  await ensureSchema(db);
+  const result = await db.prepare("UPDATE sessions SET signed_token = ? WHERE id = ? AND signed_token IS NULL")
+    .bind(token, id).run();
+  if ((result.meta?.changes ?? 0) !== 1) throw new Error("session token could not be installed");
 }

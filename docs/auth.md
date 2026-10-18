@@ -22,7 +22,6 @@ proxy wouldn't help regardless: `frontends/shared/frontend.js` matches `apiRoute
 | Path | Who | Mechanism |
 |---|---|---|
 | Password login | Anyone with an account | `POST /auth/login` → PBKDF2 verify → session JWT in an `HttpOnly; Secure; SameSite=Lax` cookie on `.basyrix.com`. TOTP MFA if enabled (below). |
-| Cloudflare Access | The platform admin | `GET /auth/access-login` behind an Access app with a One-Time-PIN policy (see `cloudflare-access-setup.md`). Issues the *same* session cookie, so nothing downstream cares which path was used. No password is ever set for these accounts. |
 | API key | Service-to-service | `X-Api-Key` or `Authorization: Bearer`. Hashed at rest; only the plaintext prefix `bxk_` is ever shown, once, at creation. |
 
 Presenting **no** credential resolves to the anonymous `guest` identity with `tenant_id: "guest"`.
@@ -61,13 +60,15 @@ There is no idle timeout and no "log out everywhere" control yet.
 
 ### Password hashing
 
-PBKDF2-HMAC-SHA256 at **600,000 iterations** — OWASP's current minimum for this algorithm.
+The deployed KDF chains six PBKDF2-HMAC-SHA256 calls at 100,000 iterations each,
+with each round's 256-bit output feeding the next as the input key over the same salt.
+The stored `600000` value describes this custom composition; it is **not standard
+PBKDF2 at 600,000 iterations**, and summing counts does not establish OWASP compliance.
+Preserve existing hashes until an independently reviewed, versioned migration is ready.
 
-Reaching it needs one trick. **The Workers runtime caps a single PBKDF2 call at exactly 100,000
-iterations** — 100,000 succeeds, 100,001 throws, deterministically, on every plan. So
-`deriveBits()` chains six rounds of 100,000, each round's 256-bit output feeding the next as the
-input key over the same salt. An attacker must redo every round in sequence, so the work factor is
-the full 600,000; it costs ~80ms of CPU.
+Earlier production observations reported a 100,000-iteration per-call Workers limit
+and ~80ms for the chain. These are historical observations, not live measurements in
+this audit; revalidate them against the deployed runtime before changing the KDF.
 
 A total at or below the per-call cap runs as a **single round, byte-identical to the unchained
 code** this replaced. That is what let 600,000 ship with no migration: every hash already stored
@@ -95,37 +96,37 @@ enforce the cap, so a single call at a million iterations passes locally and thr
 PBKDF2 iterations defends against *classical* GPU/ASIC cracking of a leaked hash database. It has
 essentially nothing to do with Q-day.
 
-Everything this platform relies on for its own credentials is symmetric or hash-based, and none of
-it is broken by Shor's algorithm — the attack that breaks RSA and elliptic-curve cryptography. The
-applicable quantum attack is Grover's, a quadratic speedup on brute-force search, which halves the
-effective security level:
+The platform is **not verified quantum-safe**. See
+[`security/platform-post-quantum-hardening.md`](security/platform-post-quantum-hardening.md)
+for the inventory, migration gates, and review commands.
 
-| Primitive | Used for | Post-quantum standing |
+| Primitive | Used for | Qualification |
 |---|---|---|
-| PBKDF2-HMAC-SHA256, 256-bit output | password hashing | 128-bit margin under Grover — fine |
-| HMAC-SHA256 (HS256) | session + MFA-challenge JWTs | 128-bit margin **provided the secret is ≥256 bits** |
-| SHA-256 | API-key and recovery-code hashing | 128-bit margin under Grover — fine |
-| TOTP (HMAC-SHA1) | MFA codes | not a confidentiality primitive; 6 digits for 30s is the real bound |
+| Chained PBKDF2-HMAC-SHA256 | Password hashing | Password entropy bounds resistance. The custom chained composition is not standard PBKDF2 at the summed iteration count; independent review is pending. Existing hashes are preserved. |
+| HMAC-SHA256 (HS256) | Session and MFA tokens | Requires a high-entropy secret; a 32-character length check cannot prove 256 bits of entropy. |
+| SHA-256 | API-key and recovery-code lookup | New API keys use 32 random bytes (256 bits); legacy 24-byte keys remain valid until revoked. New recovery codes use 256 random bits; older short codes remain valid until explicitly replaced and still require online attempt limits. |
+| TOTP (HMAC-SHA1) | MFA codes | A 160-bit secret and six-digit short-lived codes; no blanket 128-bit post-quantum claim. |
 
-So the one place a quantum adversary changes anything is **secret length**, which is why
-`hmacKey()` refuses a `JWT_SIGNING_SECRET` shorter than `MIN_SIGNING_SECRET_LENGTH` (32 chars). The
-supported generator — `.github/workflows/set-jwt-secret.yml` — emits `openssl rand -base64 32`,
-i.e. 32 random bytes / 44 characters, which clears it. The guard exists to catch a hand-set
-placeholder, which would otherwise weaken every session token on the platform with no symptom.
+Generate signing secrets with `openssl rand -base64 32` as in the rotation workflow.
+Do not infer entropy from character count or emit secret values in diagnostics.
+Rotation invalidates existing sessions and MFA tokens; coordinate it across all issuing
+and verifying Workers. No rotation or production setting changes are part of this branch.
 
-Two genuine Q-day exposures are **not** in this codebase and can't be fixed here:
+The custom auth branch removes the legacy issuer-JWT login route and RSA verifier.
+Other classical public-key dependencies include GCP OAuth signing,
+OCI request signing, RSA-OAEP mail key wrapping, and PGP/S-MIME provider contracts.
+AES-256 message encryption does not protect a content key wrapped with classical RSA
+against future decryption of recorded ciphertext.
 
-- **TLS key exchange** is the real harvest-now-decrypt-later risk. That is Cloudflare's edge, and
-  Cloudflare already offers hybrid post-quantum key agreement; it is a zone setting, not our code.
-- **Cloudflare Access tokens** are RS256 — classically Shor-vulnerable — but they are Cloudflare's
-  tokens, short-lived, and verified against their JWKS. Out of our hands.
+Cloudflare documents TLS 1.3 hybrid `X25519MLKEM768` support. A specific connection
+requires compatible endpoints and verified negotiation. Visitor-to-edge, edge-to-origin,
+Workers-to-provider, storage, and backups need separate evidence. Ordinary Workers
+`fetch` does not expose the negotiated key exchange group. Provider support is not
+proof that Basyrix traffic uses it, and signatures require a separate migration plan.
 
-The honest summary: the password KDF's weakness here is **classical, not quantum**, and the fix for
-it is the Workers plan, not a different algorithm. Memory-hard KDFs (Argon2id, scrypt) do not help
-under a 10ms CPU budget — they consume the same budget, and a WASM build would be slower than
-native WebCrypto PBKDF2 for equivalent work. The durable answer to offline cracking is to stop
-relying on password entropy at all: MFA (already built) blunts it today, and WebAuthn/passkeys
-would remove the crackable secret entirely.
+Workers Paid is available. Keep the existing password format compatible while reviewing
+standard KDF options and a versioned migration; do not claim a plan change or a longer
+hash output fixes password entropy.
 
 ### MFA (TOTP)
 
@@ -156,9 +157,9 @@ and shipping it markup to inject would be the sole exception to that. The secret
 screen alongside it — the QR is a convenience, and if a URI ever can't be encoded, `otpauth_qr` is
 `null` and enrollment still completes through manual entry.
 
-**Cloudflare Access accounts cannot enroll** (409). That login path never checks `mfa_enabled_at`,
-so enabling it would set a flag with no effect — and with no password, `POST /mfa/disable` could
-never turn it back off. Access already provides its own second factor via One-Time PIN.
+Historical passwordless accounts must set a password through the normal reset
+flow before enrolling MFA. Password setup marks MFA mandatory. There is no
+alternative issuer login route and no replacement break-glass path.
 
 #### Mandatory for new workspace accounts
 
@@ -327,9 +328,9 @@ a no-op (409), not a bypass.
 stolen session can't use these routes as a password oracle, and can't lock the owner out of
 signing in either. `/account/delete` goes through the same check.
 
-**Cloudflare Access-only accounts** have no password, so these routes return 409 for them, telling
-them to set one with a password reset first. `/profile` reports `access_only`, and the settings
-page hides the delete controls for such accounts.
+**Historical passwordless accounts** receive 409 until password setup is completed
+through the normal reset flow. `/profile` reports `password_setup_required`, and
+the settings page hides the password-gated controls until then.
 
 The same batch writes a **`tenant_deletions` tombstone** (tenant id and name, member count, actor,
 time -- no member emails). Product data in other services' D1 databases (secops-api, council-api,
@@ -453,5 +454,26 @@ stored `roles`; there are none in production, but the path is defined.
 
 `JWT_SIGNING_SECRET` must be set **identically on every backend Worker** that binds `AUTH_DB`, or
 a session signed by one won't verify on another. Set via `wrangler secret put`, never committed.
-`ACCESS_TEAM_DOMAIN` / `ACCESS_AUD` gate `/auth/access-login`, which returns a clear 500 until
-both are filled in.
+The retired Access route, issuer configuration and RSA verifier are removed from
+this branch. Deployment and exact legacy Cloudflare app retirement are recorded
+in `security/authentication-review.md`.
+
+## Authentication review changes
+
+Failed-attempt counters use an atomic SQLite upsert. A valid password no longer
+clears the MFA budget: it is cleared only when all required factors succeed. MFA
+challenge tokens are bound to the current password fingerprint, so password resets
+invalidate them; outstanding legacy unbound challenges require signing in again.
+Session identities are checked against persisted user/tenant bindings, malformed
+expiry values fail closed, and malformed/empty session cookies are rejected.
+Recovery-code redemption uses a conditional update, so one code cannot succeed
+twice under concurrent requests. Existing password formats and normal session
+tokens remain compatible.
+
+Replace old recovery codes in Settings > Multi-factor auth with a fresh password and authenticator code. New codes use 256 random bits; replacement invalidates the old set and other sessions without disabling MFA.
+
+Authenticator time steps are redeemed atomically once per account and current seed, including enrollment and recovery-code replacement. Reusing a code requires waiting for the next displayed code; the ±30-second verification window is unchanged.
+
+## Native post-quantum application token profile
+
+The reviewed strict `AUTH_TOKEN_PROFILE=ML-DSA-87` profile signs session/MFA tokens with native FIPS 204 ML-DSA-87. Session signatures stay in D1; the browser receives a compact random handle. Only auth-api needs the private key. Provisioning/cutover remains separate from implementation, and public TLS still uses classical certificates. See [the FIPS readiness matrix and rollout](security/fips-readiness.md), including FIPS 205 and module-validation limits.

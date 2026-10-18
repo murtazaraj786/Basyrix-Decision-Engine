@@ -183,10 +183,10 @@ function renderPrompt() {
   wrap.appendChild(el("label", "fl", "Passcode from the sender"));
   var input = el("input");
   input.type = "text";
-  input.placeholder = "XXXXX-XXXXX";
+  input.placeholder = "Paste the passcode from the sender";
   input.autocomplete = "off";
   input.spellcheck = false;
-  input.maxLength = 12;
+  input.maxLength = 71;
   wrap.appendChild(input);
   body.appendChild(wrap);
 

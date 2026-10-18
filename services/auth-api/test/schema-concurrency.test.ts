@@ -8,7 +8,7 @@ import { getSession, getUserById, resetAuthSchemaForTests } from "../../shared/a
  * duplicate-column error, turning a sign-in into a 500. This stub behaves like SQLite on that point.
  */
 class MigratingD1 {
-  columns = new Map<string, Set<string>>([["users", new Set(["id"])], ["api_keys", new Set(["id"])]]);
+  columns = new Map<string, Set<string>>([["sessions", new Set(["id"])], ["users", new Set(["id"])], ["api_keys", new Set(["id"])]]);
   alters: string[] = [];
   prepare(sql: string) {
     const db = this;

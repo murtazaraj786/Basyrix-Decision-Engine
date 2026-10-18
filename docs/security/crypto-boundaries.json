@@ -1,0 +1,186 @@
+[
+  {
+    "id": "sessions",
+    "algorithm": "Strict native ML-DSA-87 profile; pre-cutover HS256 compatibility",
+    "owner": "Auth",
+    "control": "Application",
+    "hndl": "Authentication, not bulk confidentiality",
+    "status": "Category-5 signature profile implemented and locally tested; production keys/profile not activated",
+    "next": "Review mldsa profile and coordinated public-only verifier rollout; see fips-readiness.md",
+    "sources": [
+      "services/shared/auth/crypto.ts",
+      "services/shared/auth/token-keys.ts",
+      "services/shared/auth/session-token.ts",
+      "docs/security/fips-readiness.md"
+    ]
+  },
+  {
+    "id": "passwords",
+    "algorithm": "Chained PBKDF2-HMAC-SHA256 (custom composition, not standard PBKDF2 at 600k)",
+    "owner": "Auth",
+    "control": "Application / Workers runtime",
+    "hndl": "Offline password guessing; output width does not confer password entropy",
+    "status": "Preserved for compatibility; independent KDF review pending",
+    "next": "Independently review composition and stored-format migration; verify deployed runtime cap",
+    "sources": [
+      "services/shared/auth/crypto.ts"
+    ]
+  },
+  {
+    "id": "api-keys",
+    "algorithm": "SHA-256 lookup; new 256-bit random keys; legacy 192-bit keys",
+    "owner": "Auth",
+    "control": "Application",
+    "hndl": "Bearer credential exposure",
+    "status": "New keys strengthened; existing keys remain valid",
+    "next": "Inventory and explicitly rotate legacy keys without forced outage",
+    "sources": [
+      "services/shared/auth/crypto.ts",
+      "services/shared/auth/middleware.ts"
+    ]
+  },
+  {
+    "id": "mfa-recovery",
+    "algorithm": "TOTP HMAC-SHA1, 160-bit secret; newly issued recovery codes contain 256 random bits",
+    "owner": "Auth",
+    "control": "Application / authenticator",
+    "hndl": "Short-lived codes; online rate limits essential",
+    "status": "Atomic limiter and redemption fixes; password-plus-TOTP recovery-code replacement supported; old short codes remain until replaced",
+    "next": "Replace legacy codes through Settings; review provider storage protection",
+    "sources": [
+      "services/shared/auth/crypto.ts"
+    ]
+  },
+  {
+    "id": "access",
+    "algorithm": "Removed: no issuer JWT verification or alternate login endpoint in the custom auth branch",
+    "owner": "Identity",
+    "control": "Application removal / Cloudflare resource retirement",
+    "hndl": "Forgery under Shor; not HNDL decryption",
+    "status": "Removed in feature branch; deployed config/app retirement must be verified",
+    "next": "Deploy reviewed custom auth changes, remove only the exact legacy Access application and configuration, verify retired route returns 404",
+    "sources": [
+      "services/auth-api/src/index.ts",
+      "services/shared/auth/index.ts",
+      "app/login.html"
+    ]
+  },
+  {
+    "id": "mail",
+    "algorithm": "AES-256-GCM; PBKDF2 passcode wrapping; RSA-OAEP wrapping; PGP / S-MIME modes",
+    "owner": "Mail",
+    "control": "Application / recipient / provider",
+    "hndl": "High for recorded RSA-wrapped content; passcode entropy limits security",
+    "status": "New passcode envelopes use 256-bit generated codes; classical public-key wrapping and legacy envelopes remain",
+    "next": "Review recipient library support and passcode delivery; version envelopes before migration",
+    "sources": [
+      "app/mail.html",
+      "app/secure.html",
+      "services/mail-api/src/encryption.ts",
+      "services/mail-api/src/index.ts"
+    ]
+  },
+  {
+    "id": "cspm-credentials",
+    "algorithm": "AES-256-GCM; dedicated key or HKDF-SHA256 fallback; legacy SHA-256 derivation",
+    "owner": "SecOps",
+    "control": "Application / Cloudflare storage",
+    "hndl": "Stored credentials have long-term value; master secret entropy limits security",
+    "status": "Existing versioned storage preserved",
+    "next": "Attest dedicated key generation, rotation and backup protection",
+    "sources": [
+      "secops/soc-monitor/worker/src/cspm/store.ts"
+    ]
+  },
+  {
+    "id": "cloud-provider-auth",
+    "algorithm": "GCP OAuth RS256; OCI RSA signing; Azure OAuth; AWS service binding",
+    "owner": "SecOps",
+    "control": "Cloud provider",
+    "hndl": "Forgery for RSA; external TLS confidentiality unknown",
+    "status": "Classical provider contracts",
+    "next": "Track supported credential and signature migration; test each integration",
+    "sources": [
+      "secops/soc-monitor/worker/src/cspm/gcp.ts",
+      "secops/soc-monitor/worker/src/cspm/oci.ts",
+      "secops/soc-monitor/worker/src/cspm/azure.ts",
+      "secops/soc-monitor/worker/src/cspm/aws.ts"
+    ]
+  },
+  {
+    "id": "webhook-signing",
+    "algorithm": "HMAC-SHA256 timestamped payloads",
+    "owner": "Shield",
+    "control": "Application / recipient",
+    "hndl": "Secret entropy and replay window",
+    "status": "Symmetric; recipient support required for rotation",
+    "next": "Verify provisioned entropy, timestamp checks and rotation",
+    "sources": [
+      "services/spyshield-api/src/outbound.ts"
+    ]
+  },
+  {
+    "id": "visitor-edge",
+    "algorithm": "Observed TLS 1.3 X25519MLKEM768; public EC keys and ECDSA-SHA256 certificate signatures",
+    "owner": "Platform",
+    "control": "Cloudflare / client",
+    "hndl": "High for retained sensitive traffic",
+    "status": "14/14 sampled hostnames verified hybrid exchange on 2026-10-18; public certificates are not ML-DSA",
+    "next": "Repeat live probes; edge authentication migration remains provider-controlled; see cloudflare-pqc-observations.md",
+    "sources": [
+      "docs/auth.md",
+      "docs/security/cloudflare-pqc-observations.md"
+    ]
+  },
+  {
+    "id": "edge-origin",
+    "algorithm": "TLS / service bindings; topology and origin authentication unknown",
+    "owner": "Platform",
+    "control": "Cloudflare / origin",
+    "hndl": "High when sensitive traffic traverses a classical connection",
+    "status": "Workers routes/custom domains observed; SSL Full; AOP disabled with no certificates; COTS access unresolved (401/code 1450)",
+    "next": "Identify any self-managed origin; prepare compatible ML-DSA trust and strict-mode canary if applicable; COTS feature eligibility and certificate access unverified",
+    "sources": [
+      ".github/workflows/deploy-cloudflare.yml",
+      ".github/workflows/deploy-workers.yml"
+    ]
+  },
+  {
+    "id": "worker-external",
+    "algorithm": "Runtime-managed fetch TLS; Graph OAuth; AI and intelligence providers",
+    "owner": "Platform / integration owners",
+    "control": "Workers runtime / external provider",
+    "hndl": "High for retained API content and credentials",
+    "status": "UNVERIFIED; fetch exposes no negotiated TLS group",
+    "next": "Provider attestation or trusted transport telemetry per destination; no silent downgrade",
+    "sources": [
+      "services/mail-api/src/providers/graph.ts",
+      "services/council-api/src/index.ts"
+    ]
+  },
+  {
+    "id": "data-backups",
+    "algorithm": "D1 / R2 / KV / backups / stored secrets; algorithm and key policy unknown",
+    "owner": "Platform",
+    "control": "Cloudflare / backup operator",
+    "hndl": "High for retained sensitive records",
+    "status": "UNVERIFIED encryption, key wrapping, retention and restore",
+    "next": "Obtain provider attestations, key ownership and tested restore procedure",
+    "sources": [
+      "docs/auth.md"
+    ]
+  },
+  {
+    "id": "supply-chain-dns",
+    "algorithm": "GitHub Actions / registry signatures / Android signing / DNSSEC algorithms unknown",
+    "owner": "Platform / release",
+    "control": "GitHub / registry / Android / DNS operator",
+    "hndl": "Authenticity and update forgery; not HNDL decryption",
+    "status": "UNVERIFIED signatures and DNSSEC configuration",
+    "next": "Inventory deployed signature algorithms, trust anchors and provider roadmap",
+    "sources": [
+      ".github/workflows/security.yml",
+      ".github/workflows/release-android.yml"
+    ]
+  }
+]

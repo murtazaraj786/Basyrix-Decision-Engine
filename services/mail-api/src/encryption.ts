@@ -236,21 +236,13 @@ export async function hashSecureLinkToken(token: string): Promise<string> {
   return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
-/**
- * A passcode meant to be read aloud over the phone or sent by SMS. Deliberately not a password:
- * Crockford-style alphabet with I, L, O and U removed, so "0/O" and "1/I/L" cannot be misheard or
- * mistyped, and no vowels that could form an unfortunate word. 10 characters from a 28-symbol
- * alphabet is ~48 bits, which the PBKDF2 cost above turns into a genuinely expensive offline grind.
- */
-const PASSCODE_ALPHABET = "23456789ABCDEFGHJKMNPQRSTVWXYZ";
-
-export function generatePasscode(length = 10): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(length));
-  // Rejection-free modulo bias is not worth chasing here (30 does not divide 256, so the first 16
-  // symbols are ~0.4% likelier); the entropy loss is under a tenth of a bit.
-  let out = "";
-  for (const byte of bytes) out += PASSCODE_ALPHABET[byte % PASSCODE_ALPHABET.length];
-  return `${out.slice(0, 5)}-${out.slice(5)}`;
+/** New passcodes carry 256 uniformly random bits. PBKDF2 cannot turn the old
+ * roughly 48-bit generated codes into high-entropy keys. Existing envelopes keep
+ * their recorded KDF and passcode unchanged and remain decryptable. */
+export function generatePasscode(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(32));
+  const hex = Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("").toUpperCase();
+  return hex.match(/.{8}/g)!.join("-");
 }
 
 function base64Url(bytes: Uint8Array): string {

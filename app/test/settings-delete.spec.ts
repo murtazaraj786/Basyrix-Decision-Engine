@@ -18,7 +18,7 @@ if (!match) throw new Error("could not locate the settings page template literal
 // eslint-disable-next-line no-eval -- reproduces exactly what the Worker sends.
 const SETTINGS_HTML = eval(match[1]) as string;
 
-type Profile = { roles: string[]; access_only?: boolean };
+type Profile = { roles: string[]; password_setup_required?: boolean; mfa_enabled?: boolean; mfa_required?: boolean };
 
 async function openSettings(page: Page, profile: Profile, hash = "profile") {
   const calls: { method: string; path: string; body: unknown }[] = [];
@@ -46,6 +46,7 @@ async function openSettings(page: Page, profile: Profile, hash = "profile") {
         { id: "t-empty", name: "Empty", user_count: 0 },
       ]);
     }
+    if (path === "/mfa/recovery-codes") return json({ recovery_codes: [Array(8).fill("12345678").join("-")] });
     if (path.endsWith("/delete") || request.method() === "DELETE") return json({ deleted: true, user_count: 3 });
     return json({});
   });
@@ -109,11 +110,47 @@ test.describe("settings page — destructive actions", () => {
     await expect.poll(() => mutations().map((call) => `${call.method} ${call.path}`)).toEqual(["POST /tenants/t-globex/delete", "DELETE /tenants/t-empty"]);
   });
 
-  test("an Access-only account is offered no password-gated delete", async ({ page }) => {
-    await openSettings(page, { roles: ["admin"], access_only: true });
+  test("a passwordless account is offered no password-gated delete", async ({ page }) => {
+    await openSettings(page, { roles: ["admin"], password_setup_required: true });
     await expect(page.locator("#deleteAccountBtn")).toHaveCount(0);
-    await expect(page.locator("#profileBody")).toContainText("Cloudflare Access");
+    await expect(page.locator("#profileBody")).toContainText("no password configured");
     await page.evaluate(() => (location.hash = "approvals"));
     await expect(page.locator('#approvalList button[data-action="delete-user"]')).toHaveCount(0);
   });
+});
+
+for (const width of [1440, 390]) {
+  test(`mandatory MFA can replace recovery codes at ${width}px without disabling MFA`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height: 900 });
+    const { calls, errors } = await openSettings(page, { roles: ["customer"], mfa_enabled: true, mfa_required: true }, "mfa");
+    await expect(page.locator("#mfaShowDisableBtn")).toBeHidden();
+    await page.click("#mfaShowReplaceBtn");
+    await page.fill("#mfaReplacePassword", "test-only-password");
+    await page.fill("#mfaReplaceCode", "123456");
+    await page.click("#mfaReplaceBtn");
+    await expect(page.locator("#mfaRecoveryCodes")).toContainText(Array(8).fill("12345678").join("-"));
+    expect(calls.find(call => call.path === "/mfa/recovery-codes")?.body).toEqual({ password: "test-only-password", code: "123456" });
+    await expect(page.locator("#mfaReplacePassword")).toHaveValue("");
+    expect(errors).toEqual([]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await page.screenshot({ path: testInfo.outputPath(`mfa-recovery-${width}.png`) });
+  });
+}
+
+test("login accepts a complete 256-bit recovery code and exposes no alternate issuer sign-in", async ({ page }) => {
+  const code = Array(8).fill("12345678").join("-");
+  let presented = "";
+  await page.route("**/auth/login", route => route.fulfill({ contentType: "application/json", body: JSON.stringify({ mfa_required: true, mfa_token: "test-only-challenge" }) }));
+  await page.route("**/auth/login/mfa", route => {
+    presented = route.request().postDataJSON().code;
+    return route.fulfill({ status: 401, contentType: "application/json", body: JSON.stringify({ detail: "test-only response" }) });
+  });
+  await page.goto("/login.html");
+  await expect(page.locator('a[href*="access-login"]')).toHaveCount(0);
+  await page.fill("#login-email", "test@example.com");
+  await page.fill("#login-password", "test-only-password");
+  await page.locator('#form-login button[type="submit"]').click();
+  await page.fill("#mfa-code", code);
+  await page.locator('#form-mfa button[type="submit"]').click();
+  await expect.poll(() => presented).toBe(code);
 });

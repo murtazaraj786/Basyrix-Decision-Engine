@@ -23,6 +23,7 @@ export interface UserRow {
   mfa_secret: string | null;
   mfa_enabled_at: string | null;
   mfa_required?: number;
+  mfa_last_counter?: number | null;
 }
 
 export interface SettingsAuditRow {
@@ -55,6 +56,7 @@ export interface MfaRecoveryCodeRow {
 }
 
 export interface SessionRow {
+  signed_token?: string | null;
   id: string;
   user_id: string;
   tenant_id: string;
@@ -288,10 +290,30 @@ class FakeStatement {
       return { success: true };
     }
 
+    if (/^UPDATE users SET password_hash = \?, mfa_required = \? WHERE id = \?/i.test(sql)) {
+      const [passwordHash, mfaRequired, userId] = this.binds as [string, number, string];
+      const row = this.db.users.find(user => user.id === userId);
+      if (row) { row.password_hash = passwordHash; row.mfa_required = mfaRequired; }
+      return { success: true, meta: { changes: row ? 1 : 0 } };
+    }
+
     if (/^UPDATE users SET password_hash = \? WHERE id = \?/i.test(sql)) {
       const [password_hash, id] = this.binds as [string, string];
       const row = this.db.users.find((u) => u.id === id);
       if (row) row.password_hash = password_hash;
+      return { success: true };
+    }
+
+    if (/^UPDATE users SET mfa_last_counter = \? WHERE id = \? AND mfa_secret = \?/i.test(sql)) {
+      const [counter, id, secret] = this.binds as [number, string, string];
+      const row = this.db.users.find(user => user.id === id && user.mfa_secret === secret && (user.mfa_last_counter == null || user.mfa_last_counter < counter));
+      if (row) row.mfa_last_counter = counter;
+      return { success: true, meta: { changes: row ? 1 : 0 } };
+    }
+    if (/^UPDATE users SET mfa_secret = \?, mfa_last_counter = NULL WHERE id = \?/i.test(sql)) {
+      const [secret, id] = this.binds as [string, string];
+      const row = this.db.users.find(user => user.id === id);
+      if (row) { row.mfa_secret = secret; row.mfa_last_counter = null; }
       return { success: true };
     }
 
@@ -334,8 +356,9 @@ class FakeStatement {
     if (/^UPDATE mfa_recovery_codes SET used_at = \? WHERE id = \?/i.test(sql)) {
       const [used_at, id] = this.binds as [string, string];
       const row = this.db.mfaRecoveryCodes.find((c) => c.id === id);
-      if (row) row.used_at = used_at;
-      return { success: true };
+      const redeemable = row && (!/AND used_at IS NULL/i.test(sql) || row.used_at === null);
+      if (redeemable) row.used_at = used_at;
+      return { success: true, meta: { changes: redeemable ? 1 : 0 } };
     }
 
     if (/^INSERT INTO sessions/i.test(sql)) {
@@ -344,6 +367,12 @@ class FakeStatement {
       return { success: true };
     }
 
+    if (/^UPDATE sessions SET signed_token = \? WHERE id = \? AND signed_token IS NULL/i.test(sql)) {
+      const [token, id] = this.binds as [string, string];
+      const row = this.db.sessions.find(s => s.id === id && s.signed_token == null);
+      if (row) row.signed_token = token;
+      return { success: true, meta: { changes: row ? 1 : 0 } } as D1Result;
+    }
     if (/^UPDATE sessions SET revoked_at = \? WHERE id = \?/i.test(sql)) {
       const [revoked_at, id] = this.binds as [string, string];
       const row = this.db.sessions.find((s) => s.id === id);
@@ -535,6 +564,15 @@ class FakeStatement {
   async first<T = Record<string, unknown>>(): Promise<T | null> {
     const sql = this.sql.trim();
 
+    if (/^INSERT INTO login_attempts/i.test(sql) && /ON CONFLICT/i.test(sql)) {
+      const [email, maxAttempts, deadline, updatedAt] = this.binds as [string, number, string, string];
+      const existing = this.db.loginAttempts.find(row => row.email === email);
+      const count = existing?.locked_until && existing.locked_until <= updatedAt ? 1 : (existing?.failed_count ?? 0) + 1;
+      const row = { email, failed_count: count, locked_until: count >= maxAttempts ? deadline : null, updated_at: updatedAt };
+      if (existing) Object.assign(existing, row); else this.db.loginAttempts.push(row);
+      return { ...row } as unknown as T;
+    }
+
     if (/^SELECT COUNT\(\*\) AS count FROM users/i.test(sql)) {
       return { count: this.db.users.length } as unknown as T;
     }
@@ -642,6 +680,7 @@ class FakeStatement {
       return { results: rows as unknown as T[] };
     }
 
+    if (/^PRAGMA table_info\(sessions\)/i.test(sql)) return { results: [{ name: "signed_token" }] as unknown as T[] };
     if (/^PRAGMA table_info\(users\)/i.test(sql)) {
       return {
         results: [

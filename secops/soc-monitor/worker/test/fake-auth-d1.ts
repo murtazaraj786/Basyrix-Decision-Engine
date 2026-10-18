@@ -197,6 +197,7 @@ class FakeStatement {
 
   async all<T = Record<string, unknown>>(): Promise<{ results: T[] }> {
     const sql = this.sql.trim();
+    if (/^PRAGMA table_info\(sessions\)/i.test(sql)) return { results: [{ name: "signed_token" }] as unknown as T[] };
     if (/^PRAGMA table_info\(users\)/i.test(sql)) {
       return {
         results: [

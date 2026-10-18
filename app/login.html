@@ -91,7 +91,7 @@ input:focus{border-color:var(--cyan)}
   <form id="form-mfa" class="hidden">
     <div>
       <label for="mfa-code">Authenticator code</label>
-      <input type="text" id="mfa-code" inputmode="numeric" autocomplete="one-time-code" placeholder="123456" maxlength="11" required>
+      <input type="text" id="mfa-code" inputmode="text" autocomplete="one-time-code" placeholder="Authenticator or recovery code" maxlength="71" required>
     </div>
     <button class="btn" id="mfa-submit" type="submit">Verify</button>
     <button class="btn secondary" id="mfa-cancel" type="button">Back to login</button>
@@ -174,7 +174,6 @@ input:focus{border-color:var(--cyan)}
   </form>
 
   <div class="hint">Sessions work across auto/council/secops/deceng.basyrix.com, one login, every dashboard.</div>
-  <div class="hint"><a href="https://secops.basyrix.com/auth/access-login">Admin sign-in via Cloudflare Access</a></div>
 </div>
 
 <script>
@@ -294,7 +293,7 @@ function showMfaStep() {
   document.getElementById("form-reset").classList.add("hidden");
   document.getElementById("form-mfa").classList.remove("hidden");
   document.getElementById("heading").textContent = "Enter your code";
-  document.getElementById("subheading").textContent = "Open your authenticator app, or use one of your recovery codes if you've lost access to it.";
+  document.getElementById("subheading").textContent = "Use a fresh authenticator code, or an unused recovery code if you've lost access to your authenticator. Each code works once.";
   document.getElementById("mfa-code").value = "";
   document.getElementById("mfa-code").focus();
 }

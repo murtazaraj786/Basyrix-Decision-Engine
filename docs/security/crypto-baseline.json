@@ -1,0 +1,967 @@
+[
+  {
+    "path": "app/automation.html",
+    "rule": "transport",
+    "fingerprint": "e902310716766b76d56a95c6e01849e80c51e310360723023b57182dd0f6691b"
+  },
+  {
+    "path": "app/council.html",
+    "rule": "transport",
+    "fingerprint": "67cf961c224a5cc509a2c451c95a59f09128d12aeb14f7147b980a7f019a34ca"
+  },
+  {
+    "path": "app/fabric.html",
+    "rule": "transport",
+    "fingerprint": "cdc12c5ad0e75daeab8190fc3eb386efa080ecb82e2cc4633f698a28f9cf8603"
+  },
+  {
+    "path": "app/labs.html",
+    "rule": "transport",
+    "fingerprint": "ad66044e2140ab83c9ce2d62c4331b524d0bc641495297837de90e7b20b412a5"
+  },
+  {
+    "path": "app/login.html",
+    "rule": "random",
+    "fingerprint": "6010105cde5c8267e89b2750a1a8d957e7afa19b16135410a9ac85ff9d54f299"
+  },
+  {
+    "path": "app/login.html",
+    "rule": "transport",
+    "fingerprint": "6d547dfca6dab10f7e5aeca477e3e4358c780f98d48f9cac4b561fcf8795994d"
+  },
+  {
+    "path": "app/mail-admin.html",
+    "rule": "transport",
+    "fingerprint": "1ee0f8b13376b4199841fb02a4b1c7065e7be193957f585708797d9169a8cc9a"
+  },
+  {
+    "path": "app/mail.html",
+    "rule": "classical-public-key",
+    "fingerprint": "2f6ab58f7cfd4fa42c46d1dfe135ef84f9970d5ff18fc032b5ca0806c0c98585"
+  },
+  {
+    "path": "app/mail.html",
+    "rule": "random",
+    "fingerprint": "79b1fccb94c75a06e0ca1ae0b4cf85f0fef130f148efe6104be49eff9350e88f"
+  },
+  {
+    "path": "app/mail.html",
+    "rule": "transport",
+    "fingerprint": "09b3f3c733ffe1c767055b8302dc2c5349656a0faabcbdb2f2a54ad57f898908"
+  },
+  {
+    "path": "app/mail.html",
+    "rule": "webcrypto",
+    "fingerprint": "20bec69265bf187f68175ff93b1e9c8b4a36e64ff37986c0e59d79f0ac551663"
+  },
+  {
+    "path": "app/monitor.html",
+    "rule": "transport",
+    "fingerprint": "adf3c7e516fb6bba35bed4bebf1ec290d3ba764ff8bf4dcd01679c405f022361"
+  },
+  {
+    "path": "app/operate.html",
+    "rule": "transport",
+    "fingerprint": "961749459a218bcc2dc6cbf88c808069e9807e431c478cfd6b2133b63566815c"
+  },
+  {
+    "path": "app/secure.html",
+    "rule": "transport",
+    "fingerprint": "96a35ee7d4d67daf65b184243e45de3282fa71a1f9bb72f29d9734dc22b356d4"
+  },
+  {
+    "path": "app/secure.html",
+    "rule": "webcrypto",
+    "fingerprint": "15937c52836f5db8efd4ac5cbf2abc0211e3f4868d3393ba3d1f7287ac820894"
+  },
+  {
+    "path": "app/spyshield-delete-account.html",
+    "rule": "transport",
+    "fingerprint": "d11ae6bce319f75aaa0f28b024ad84808defd7485dc478dd983cd00c8da6c51d"
+  },
+  {
+    "path": "app/spyshield-godseye.html",
+    "rule": "transport",
+    "fingerprint": "a44fd5c027efce5f715052603b73f03a1aec24911abd6faba721f4e672318f8e"
+  },
+  {
+    "path": "app/spyshield-sw.js",
+    "rule": "transport",
+    "fingerprint": "e563c0019f3779f445a80ef2efc4535b1d7a331c3671c4a8245dda3c7294f631"
+  },
+  {
+    "path": "app/spyshield.html",
+    "rule": "random",
+    "fingerprint": "6010105cde5c8267e89b2750a1a8d957e7afa19b16135410a9ac85ff9d54f299"
+  },
+  {
+    "path": "app/spyshield.html",
+    "rule": "transport",
+    "fingerprint": "32fce2619c3634eabbc82457ea84aea57adb23f5f8308ce619c06c5ce066b399"
+  },
+  {
+    "path": "design/app-menu/app-menu.html",
+    "rule": "transport",
+    "fingerprint": "7c1e02f659583f5bd2c94afb7d47b2d9d11c0b2e2b8e0399c287a433467d67ec"
+  },
+  {
+    "path": "frontends/godseye/src/gateway.ts",
+    "rule": "platform-storage",
+    "fingerprint": "1e0f477effeac79b1c702cdbc432770fdef762768ed3fbe027b8b14e59542930"
+  },
+  {
+    "path": "frontends/godseye/src/gateway.ts",
+    "rule": "transport",
+    "fingerprint": "94a9906478b70267c438c32e7edd3c136b45ca20b1e3e25b54d166f050590d9b"
+  },
+  {
+    "path": "frontends/labs/src/index.ts",
+    "rule": "platform-storage",
+    "fingerprint": "8daa066942f8674d9a7607ceb0b6a41a4980d9cf7d34212b32b291d42956a7f5"
+  },
+  {
+    "path": "frontends/labs/src/index.ts",
+    "rule": "random",
+    "fingerprint": "f377f5656bffdbf31af6fe518dd36912e0eae08b128b2960df693f2f0a7daeb4"
+  },
+  {
+    "path": "frontends/labs/src/index.ts",
+    "rule": "transport",
+    "fingerprint": "d58c5793417843b7bd3c24a6c20e15c18efc48ef3c87182100d39101feac988b"
+  },
+  {
+    "path": "frontends/shared/frontend.js",
+    "rule": "transport",
+    "fingerprint": "c4e9800acdb6116114ff24862cbc692019b5f52f92233d03c5519c8d83b4d7db"
+  },
+  {
+    "path": "frontends/spyshield/src/index.js",
+    "rule": "transport",
+    "fingerprint": "6d5d0427aa5009021344aad49254883c27a3ad5534a8e487b5620375a9e85f32"
+  },
+  {
+    "path": "integrations/gods-eye-view/bootstrap.js",
+    "rule": "transport",
+    "fingerprint": "b32c89815e90c920c86c1566a1017fb5afdc8f87616ff224c0b9278a4a86973c"
+  },
+  {
+    "path": "integrations/gods-eye-view/client.js",
+    "rule": "transport",
+    "fingerprint": "95bfc237bc569b2e106d385738f00a8dd918fddbd9cb7ee402c00c057f2c8b07"
+  },
+  {
+    "path": "integrations/gods-eye-view/vite.config.mjs",
+    "rule": "transport",
+    "fingerprint": "69e6af8f18767d8c77837420323d37096aa8578560e2a9dd25caf3338ffdf751"
+  },
+  {
+    "path": "marketing/app/spyshield-section.tsx",
+    "rule": "transport",
+    "fingerprint": "964a035f60f9242c378d00b6fa377e5257b9590918b12ac4c527e8486c1f122a"
+  },
+  {
+    "path": "marketing/scripts/install-ci.sh",
+    "rule": "native-crypto",
+    "fingerprint": "ed0d5b9b5e47eab2439df7802aefdd1aa0a547b89d9f7a011e494e79739557b2"
+  },
+  {
+    "path": "marketing/worker/index.ts",
+    "rule": "platform-storage",
+    "fingerprint": "d7c23a2fedec1adf7c0e43476afdd8dcd5c10c4925ac9b0f1b45aded75968a96"
+  },
+  {
+    "path": "marketing/worker/index.ts",
+    "rule": "transport",
+    "fingerprint": "4f0896a4a7ed7d4ed3b54249154124b3d4642e0a4c02a58161c51875984cf78b"
+  },
+  {
+    "path": "marketing/worker/media.ts",
+    "rule": "transport",
+    "fingerprint": "9fea8fa694170ad95f5fd0731815b9679b0e7ec21c67b1fccfecd8aa6f6a83c2"
+  },
+  {
+    "path": "mobile/spyshield-android/app/src/main/java/com/basyrix/spyshield/Collector.kt",
+    "rule": "native-crypto",
+    "fingerprint": "8b7fd0664f9d725e5719ed23267def27a7d89ba36949ecd35bd5dbb3d193058b"
+  },
+  {
+    "path": "scripts/build-basemap.mjs",
+    "rule": "transport",
+    "fingerprint": "16afbac21c8081ade33a947be0ecbf1c0fc71e9242920fdd5daed1c834341e98"
+  },
+  {
+    "path": "scripts/canaries/mldsa.ts",
+    "rule": "random",
+    "fingerprint": "84181fea2e698ecfe0cebd4c2e17dac83baa14fbfd8d858982c2efddf8e3d1a1"
+  },
+  {
+    "path": "scripts/canaries/mldsa.ts",
+    "rule": "transport",
+    "fingerprint": "ddc95eab57dcfe4e726002b10afc30350fa9f37a0500577e19cc0232fe1b4e15"
+  },
+  {
+    "path": "scripts/canaries/mldsa.ts",
+    "rule": "webcrypto",
+    "fingerprint": "7d56e5665505e4371ceb5cd88b2d39386ebb6ffcd6d09d3e26ea4fd92c2a3060"
+  },
+  {
+    "path": "scripts/capture-product-media.mjs",
+    "rule": "transport",
+    "fingerprint": "b473970173ad312a6b448c18280eeac67cadf31fc5ed1f06ec740a84cfd2df2d"
+  },
+  {
+    "path": "scripts/cloudflare-auth-audit.mjs",
+    "rule": "native-crypto",
+    "fingerprint": "6569c3b41d16e492ce57ae8aa60e82abd9b43998e096fbcb6a40bc4027c6bca9"
+  },
+  {
+    "path": "scripts/cloudflare-auth-audit.mjs",
+    "rule": "transport",
+    "fingerprint": "f420a1d94066b215054c6767a14a737f631691302e3dfdeb2ad141a039e3a22a"
+  },
+  {
+    "path": "scripts/cloudflare-pqc.mjs",
+    "rule": "transport",
+    "fingerprint": "7b37bfe895c444c4b6bd644e1d2ba9df2cb223f5d1ca0d80d746d0da3f4e5428"
+  },
+  {
+    "path": "scripts/cloudflare-tls-probe.mjs",
+    "rule": "transport",
+    "fingerprint": "87c1b1d4f1d6fa0bfe8c92db2f4abd0b50df357525bd09144377884bcab2d89a"
+  },
+  {
+    "path": "scripts/generate-mldsa-keys.mjs",
+    "rule": "native-crypto",
+    "fingerprint": "e3da0ab51233022eb4dd3b48c180b622302009409d29b2978c3ee19bdb0e7385"
+  },
+  {
+    "path": "scripts/generate-mldsa-keys.mjs",
+    "rule": "webcrypto",
+    "fingerprint": "89bb3fff39b17f60c97119a8ff80bdbefe41b6b6189d64fc5ed26617aa430f53"
+  },
+  {
+    "path": "scripts/prove-mldsa.mjs",
+    "rule": "transport",
+    "fingerprint": "7d054a6a2a2bf48a9af0d700b1e0f9afcf679582ae8952791cd3dfc72c790e49"
+  },
+  {
+    "path": "scripts/stage-production-mldsa.mjs",
+    "rule": "native-crypto",
+    "fingerprint": "3c9d171d66e6c376b593a74c76cee34036c5e30e6cb519e082ec2ed0058abff1"
+  },
+  {
+    "path": "scripts/stage-production-mldsa.mjs",
+    "rule": "transport",
+    "fingerprint": "7298cd5240a14eeea6abfe65a62584fab48838baf64c1be0c249014bb0c58f63"
+  },
+  {
+    "path": "scripts/stage-production-mldsa.mjs",
+    "rule": "webcrypto",
+    "fingerprint": "d3654277d31aa1398ed86ebc07c90d6d9225794dfb660ea6637316c4e9e191e8"
+  },
+  {
+    "path": "scripts/verify-live-labs.mjs",
+    "rule": "transport",
+    "fingerprint": "f23ad37f8e6668344e545cc37c6cfc5527c5ee988888caf3a7b57b6a0f26ef8d"
+  },
+  {
+    "path": "scripts/verify-production-mldsa.mjs",
+    "rule": "native-crypto",
+    "fingerprint": "b0f101901002acd03e59705a3270fa794ad4e2f115a33a8a5fb1a665fc243cc2"
+  },
+  {
+    "path": "scripts/verify-production-mldsa.mjs",
+    "rule": "transport",
+    "fingerprint": "9c0b0108268548bce3f9d28b471d6f070e63c05a343bc805995fb958b219f144"
+  },
+  {
+    "path": "secops/sandbox/engines/capeEngine.js",
+    "rule": "transport",
+    "fingerprint": "6cc10a8393af19e768412665fab694d4fd97fc87e6fcd9b6c1b8234309d7d48e"
+  },
+  {
+    "path": "secops/sandbox/infra/cape/patches/physical.py",
+    "rule": "transport",
+    "fingerprint": "41c03c927c07e14051ee895f735b7a7ceafc13b2770c640b8756c613cefdaecb"
+  },
+  {
+    "path": "secops/sandbox/infra/cape/templates/cloud-init/cape-host-cloud-init.sh",
+    "rule": "tls-bypass",
+    "fingerprint": "7d3609183d9f761a49e18599eb147208ce59b69c6b7bf0594f7d5b1dd17bc805"
+  },
+  {
+    "path": "secops/sandbox/infra/cape/templates/cloud-init/cape-host-cloud-init.sh",
+    "rule": "transport",
+    "fingerprint": "7d3609183d9f761a49e18599eb147208ce59b69c6b7bf0594f7d5b1dd17bc805"
+  },
+  {
+    "path": "secops/sandbox/public/app.js",
+    "rule": "transport",
+    "fingerprint": "ba48487e5825bdaa9b3f6ca6ce94d65a12134e75033ed65a0fc5643b60dfc651"
+  },
+  {
+    "path": "secops/sandbox/server.js",
+    "rule": "transport",
+    "fingerprint": "ed30377e0ab89f467e56d4cc7b361e4957d224a5a4d3938d9492362ac5f1c8fe"
+  },
+  {
+    "path": "secops/sandbox/services/httpClient.js",
+    "rule": "transport",
+    "fingerprint": "818fb82805a0ae6d224444b3ee98bca7b3c0879b21db81aa5343baaf2ee4c1fc"
+  },
+  {
+    "path": "secops/soc-monitor/frontend/src/App.tsx",
+    "rule": "transport",
+    "fingerprint": "1c80545ae0d9d212752e31e96f10be983504d4977694d6a331230a070d6e0a83"
+  },
+  {
+    "path": "secops/soc-monitor/worker/src/council-client.ts",
+    "rule": "platform-storage",
+    "fingerprint": "92c611feac9eb9c606ee3ea4022dc348fcdd552d23a056ca5bb197e565131bcb"
+  },
+  {
+    "path": "secops/soc-monitor/worker/src/council-client.ts",
+    "rule": "transport",
+    "fingerprint": "d56bc1557f03eb14c6687f2eed84e6ddc9043298c08258be8276fd2c0480e192"
+  },
+  {
+    "path": "secops/soc-monitor/worker/src/cspm/azure.ts",
+    "rule": "transport",
+    "fingerprint": "67edf6a056c2830d08ed59179d0498b4a6d84951e36b7794bb6f45684cecd9a2"
+  },
+  {
+    "path": "secops/soc-monitor/worker/src/cspm/gcp.ts",
+    "rule": "classical-public-key",
+    "fingerprint": "c1d4997063eb4fe7108766c74daf32ed211b0b5cb94c2220df60523c976c4674"
+  },
+  {
+    "path": "secops/soc-monitor/worker/src/cspm/gcp.ts",
+    "rule": "transport",
+    "fingerprint": "d55eea61d4e72520fe9a20623f299f743388c505537eb036e544a09b25c91412"
+  },
+  {
+    "path": "secops/soc-monitor/worker/src/cspm/gcp.ts",
+    "rule": "webcrypto",
+    "fingerprint": "497fbb7cf5285c37dc6a0b09d09fffd96da338d2a974343a4d8028bed9ea0c2b"
+  },
+  {
+    "path": "secops/soc-monitor/worker/src/cspm/oci.ts",
+    "rule": "classical-public-key",
+    "fingerprint": "5f8e3c86de9d59bb435711451122556a7440f351c0a74ff6186e748baee344f6"
+  },
+  {
+    "path": "secops/soc-monitor/worker/src/cspm/oci.ts",
+    "rule": "webcrypto",
+    "fingerprint": "5f8e3c86de9d59bb435711451122556a7440f351c0a74ff6186e748baee344f6"
+  },
+  {
+    "path": "secops/soc-monitor/worker/src/cspm/routes.ts",
+    "rule": "random",
+    "fingerprint": "c3e5e0947dd86ae20af8c1a80fa7a630027dafb4a25fe69ad95e1ac78a32daf4"
+  },
+  {
+    "path": "secops/soc-monitor/worker/src/cspm/routes.ts",
+    "rule": "webcrypto",
+    "fingerprint": "3345977b48c92c769f8c86263352052a7846609e1a1db3951ad78ac690e5bd8b"
+  },
+  {
+    "path": "secops/soc-monitor/worker/src/cspm/store.ts",
+    "rule": "platform-storage",
+    "fingerprint": "d0590ace3bb4d5204b982fa7d72d2d192773bd1ef57be9135a435c11885ea5df"
+  },
+  {
+    "path": "secops/soc-monitor/worker/src/cspm/store.ts",
+    "rule": "random",
+    "fingerprint": "81fecbbd8529bd919930f3592c76b7c80cf55fa086f6409441108b0a603addb1"
+  },
+  {
+    "path": "secops/soc-monitor/worker/src/cspm/store.ts",
+    "rule": "webcrypto",
+    "fingerprint": "f3b1dea1e7ee77e8de94aaedb685810cab37e0c058590e86bac45181e8f15972"
+  },
+  {
+    "path": "secops/soc-monitor/worker/src/env.ts",
+    "rule": "platform-storage",
+    "fingerprint": "6e372f9c8aae81e7e3589af3e5bdc225b0fa3e795ef3c443f64e3f1ec28a26e7"
+  },
+  {
+    "path": "secops/soc-monitor/worker/src/env.ts",
+    "rule": "transport",
+    "fingerprint": "1ef831bb89064b99e9b9420abd693e1f69bef7c80b0376c3a1b62d9aab81f507"
+  },
+  {
+    "path": "secops/soc-monitor/worker/src/feeds.ts",
+    "rule": "transport",
+    "fingerprint": "63467f118e81f8761232855c423c2ca251dd1cb60f134051ce730243ad56b601"
+  },
+  {
+    "path": "secops/soc-monitor/worker/src/geo.ts",
+    "rule": "platform-storage",
+    "fingerprint": "3af865a52ef534d17a9a9e64722b6eed2c9376dc18d85da227847efe0ca5a2cc"
+  },
+  {
+    "path": "secops/soc-monitor/worker/src/index.ts",
+    "rule": "platform-storage",
+    "fingerprint": "a1237c116a14e5c06f39ff38f9019f42b4814e6ab9fbdab2e005715aab8a9a61"
+  },
+  {
+    "path": "secops/soc-monitor/worker/src/index.ts",
+    "rule": "random",
+    "fingerprint": "6ea7b4b72715ce6df7456414c10289668521971363fcd335a38cc68744865d1d"
+  },
+  {
+    "path": "secops/soc-monitor/worker/src/index.ts",
+    "rule": "transport",
+    "fingerprint": "52a034fc127e7d1e5d508f6f4b7477f19c80a118e7d07e4800049160131136fa"
+  },
+  {
+    "path": "secops/soc-monitor/worker/src/situation-bridge.ts",
+    "rule": "transport",
+    "fingerprint": "6e61f9ac4f606c790efe30da904eee0a5f4b14c5fbca675af47f4dcdc3c59ca0"
+  },
+  {
+    "path": "secops/soc-monitor/worker/src/situations.ts",
+    "rule": "random",
+    "fingerprint": "36802de1580d5a2eb194f8c8687a4c641862413884fe11f0010a762f22eec645"
+  },
+  {
+    "path": "secops/soc-monitor/worker/src/store.ts",
+    "rule": "platform-storage",
+    "fingerprint": "41bc789017ad6d65062cbb60f68c9dea72a45ddc25bcfba6ce85822af884c24c"
+  },
+  {
+    "path": "services/aiops-api/src/engine.ts",
+    "rule": "platform-storage",
+    "fingerprint": "91eb281897cc523ba1f96a4c64328492ff1e9acacc67005ec57364f791c48931"
+  },
+  {
+    "path": "services/aiops-api/src/engine.ts",
+    "rule": "random",
+    "fingerprint": "5ab69ac2efa9bd58be2c03fdad1abd5d9d5f99e706904633b8d6155af95e2384"
+  },
+  {
+    "path": "services/aiops-api/src/engine.ts",
+    "rule": "transport",
+    "fingerprint": "12439c258674beb6edf815f7160068860ed2f553f8f15fc8687d57d6615c31bc"
+  },
+  {
+    "path": "services/aiops-api/src/env.ts",
+    "rule": "platform-storage",
+    "fingerprint": "1e93696e645e6eb7e40da8c6bc9d3ebee560b94dcd87c62e83ff6baba40055d4"
+  },
+  {
+    "path": "services/auth-api/src/env.ts",
+    "rule": "platform-storage",
+    "fingerprint": "0f9fd3d6185c5942cf3ff6c37ef1fe481c834e63200e0d0cafa22236cf0d622e"
+  },
+  {
+    "path": "services/auth-api/src/inbox.ts",
+    "rule": "platform-storage",
+    "fingerprint": "d9a5a7b313a3a6c5584c8653ef9d88721d3de6ec41007f80358d3015471e498f"
+  },
+  {
+    "path": "services/auth-api/src/inbox.ts",
+    "rule": "random",
+    "fingerprint": "657e1ece79cc7da87a50c60ea352e593d60b484daf57a273e8cc5240a7ea0959"
+  },
+  {
+    "path": "services/auth-api/src/index.ts",
+    "rule": "transport",
+    "fingerprint": "a7bf620b26f94405daf4c9971f71f3f7f86b0e2a2818d69c6a023fd18e4077be"
+  },
+  {
+    "path": "services/automations-api/src/env.ts",
+    "rule": "platform-storage",
+    "fingerprint": "8030e3fa67d6054c32cde9d113b57b72ec6af65b66f6e4f7d192423c30830f8d"
+  },
+  {
+    "path": "services/automations-api/src/store.ts",
+    "rule": "platform-storage",
+    "fingerprint": "d33eebcf57eb86e181da06bffa6f521e3fa9619ffce0b21d1368c568a9ac76b5"
+  },
+  {
+    "path": "services/automations-api/src/store.ts",
+    "rule": "random",
+    "fingerprint": "edd177eaa94d358896a158d4398f1cbd3288ba7c6a352117d12fbbae554d0ecd"
+  },
+  {
+    "path": "services/council-api/src/chat.ts",
+    "rule": "platform-storage",
+    "fingerprint": "e7fbaaff5d246406abe63e91c0d61c68fe6c5f19c7ca11171b4cf6f4f9fea4c6"
+  },
+  {
+    "path": "services/council-api/src/chat.ts",
+    "rule": "random",
+    "fingerprint": "8ca9d31d8ea3b27fec89e5cd98fcbf407f29d8adcfa01ef1e887823a0af304d1"
+  },
+  {
+    "path": "services/council-api/src/council.ts",
+    "rule": "platform-storage",
+    "fingerprint": "ce396cb4e9b8059467084f99f25a34f560b4ca498b248298e2e3bef166c3281c"
+  },
+  {
+    "path": "services/council-api/src/council.ts",
+    "rule": "random",
+    "fingerprint": "4892ffb96468223e1d1caec345547cd1d248f467f59507ca43710180329e918b"
+  },
+  {
+    "path": "services/council-api/src/env.ts",
+    "rule": "platform-storage",
+    "fingerprint": "dc2a35d92e45a6c805626a2784668f74bf94eac5bbc8a98abc53aaeefa0bb12b"
+  },
+  {
+    "path": "services/council-api/src/index.ts",
+    "rule": "platform-storage",
+    "fingerprint": "466f32efe3fbb22e6b5ea9a4391dcd8b45330141696242e28691a1c131417516"
+  },
+  {
+    "path": "services/council-api/src/reasoners.ts",
+    "rule": "transport",
+    "fingerprint": "5e6cfd8f7d51adf351ce43ec9270d05ae44fe5c26ef8a7d5017facd7d32a3500"
+  },
+  {
+    "path": "services/council-api/src/workspace.ts",
+    "rule": "platform-storage",
+    "fingerprint": "ea12222cedcac4e746f46b3253a1bf19758f969cc90ec9d59dd4f7c137f848a8"
+  },
+  {
+    "path": "services/council-api/src/workspace.ts",
+    "rule": "random",
+    "fingerprint": "55e6caa561122ce13d9b219f9bd398fc7269cfe0417ea24c6a8d20a8281a4a2e"
+  },
+  {
+    "path": "services/dataops-api/src/engine.ts",
+    "rule": "platform-storage",
+    "fingerprint": "91eb281897cc523ba1f96a4c64328492ff1e9acacc67005ec57364f791c48931"
+  },
+  {
+    "path": "services/dataops-api/src/engine.ts",
+    "rule": "random",
+    "fingerprint": "5ab69ac2efa9bd58be2c03fdad1abd5d9d5f99e706904633b8d6155af95e2384"
+  },
+  {
+    "path": "services/dataops-api/src/engine.ts",
+    "rule": "transport",
+    "fingerprint": "12439c258674beb6edf815f7160068860ed2f553f8f15fc8687d57d6615c31bc"
+  },
+  {
+    "path": "services/dataops-api/src/env.ts",
+    "rule": "platform-storage",
+    "fingerprint": "1e93696e645e6eb7e40da8c6bc9d3ebee560b94dcd87c62e83ff6baba40055d4"
+  },
+  {
+    "path": "services/finops-api/src/engine.ts",
+    "rule": "platform-storage",
+    "fingerprint": "91eb281897cc523ba1f96a4c64328492ff1e9acacc67005ec57364f791c48931"
+  },
+  {
+    "path": "services/finops-api/src/engine.ts",
+    "rule": "random",
+    "fingerprint": "5ab69ac2efa9bd58be2c03fdad1abd5d9d5f99e706904633b8d6155af95e2384"
+  },
+  {
+    "path": "services/finops-api/src/engine.ts",
+    "rule": "transport",
+    "fingerprint": "12439c258674beb6edf815f7160068860ed2f553f8f15fc8687d57d6615c31bc"
+  },
+  {
+    "path": "services/finops-api/src/env.ts",
+    "rule": "platform-storage",
+    "fingerprint": "1e93696e645e6eb7e40da8c6bc9d3ebee560b94dcd87c62e83ff6baba40055d4"
+  },
+  {
+    "path": "services/finops-api/src/index.ts",
+    "rule": "platform-storage",
+    "fingerprint": "92c611feac9eb9c606ee3ea4022dc348fcdd552d23a056ca5bb197e565131bcb"
+  },
+  {
+    "path": "services/govops-api/src/engine.ts",
+    "rule": "platform-storage",
+    "fingerprint": "91eb281897cc523ba1f96a4c64328492ff1e9acacc67005ec57364f791c48931"
+  },
+  {
+    "path": "services/govops-api/src/engine.ts",
+    "rule": "random",
+    "fingerprint": "5ab69ac2efa9bd58be2c03fdad1abd5d9d5f99e706904633b8d6155af95e2384"
+  },
+  {
+    "path": "services/govops-api/src/engine.ts",
+    "rule": "transport",
+    "fingerprint": "12439c258674beb6edf815f7160068860ed2f553f8f15fc8687d57d6615c31bc"
+  },
+  {
+    "path": "services/govops-api/src/env.ts",
+    "rule": "platform-storage",
+    "fingerprint": "1e93696e645e6eb7e40da8c6bc9d3ebee560b94dcd87c62e83ff6baba40055d4"
+  },
+  {
+    "path": "services/legacy-monolith-api/src/engine.ts",
+    "rule": "platform-storage",
+    "fingerprint": "91eb281897cc523ba1f96a4c64328492ff1e9acacc67005ec57364f791c48931"
+  },
+  {
+    "path": "services/legacy-monolith-api/src/engine.ts",
+    "rule": "random",
+    "fingerprint": "5ab69ac2efa9bd58be2c03fdad1abd5d9d5f99e706904633b8d6155af95e2384"
+  },
+  {
+    "path": "services/legacy-monolith-api/src/engine.ts",
+    "rule": "transport",
+    "fingerprint": "12439c258674beb6edf815f7160068860ed2f553f8f15fc8687d57d6615c31bc"
+  },
+  {
+    "path": "services/legacy-monolith-api/src/env.ts",
+    "rule": "platform-storage",
+    "fingerprint": "1e93696e645e6eb7e40da8c6bc9d3ebee560b94dcd87c62e83ff6baba40055d4"
+  },
+  {
+    "path": "services/legacy-monolith-api/src/index.ts",
+    "rule": "transport",
+    "fingerprint": "7ac4660432665f658aeae6fbad7432c0478e629cf0d94cf691cd56ea0310054c"
+  },
+  {
+    "path": "services/legacy-monolith-api/wrangler.toml",
+    "rule": "transport",
+    "fingerprint": "6f0e68c78f7d96c4a16f105d006a88d60490fcd0c728f4d30e12958c0a67d213"
+  },
+  {
+    "path": "services/mail-api/src/encryption.ts",
+    "rule": "classical-public-key",
+    "fingerprint": "dd785385f5f5ddcaa14c1de32d157c0c525139c592ac7d5fc2c300107f8004c6"
+  },
+  {
+    "path": "services/mail-api/src/encryption.ts",
+    "rule": "random",
+    "fingerprint": "9d4d3ea771254bab1cb0766e72d94c5e1af1c3bf49045841a17267d1795f7427"
+  },
+  {
+    "path": "services/mail-api/src/encryption.ts",
+    "rule": "webcrypto",
+    "fingerprint": "c3ed9b27a032ec311da56168368015714f895fbed97da313d0c07a3d7964ccca"
+  },
+  {
+    "path": "services/mail-api/src/env.ts",
+    "rule": "platform-storage",
+    "fingerprint": "7e3f98ee6c1147d90846b87f24efdf2624d3d31f317aa741f52716c9abfa4167"
+  },
+  {
+    "path": "services/mail-api/src/index.ts",
+    "rule": "classical-public-key",
+    "fingerprint": "49936c32d4b18606e4c4677372116ed0b725063fdf5ad97d3c386497a4dcfa15"
+  },
+  {
+    "path": "services/mail-api/src/index.ts",
+    "rule": "random",
+    "fingerprint": "5ae128727c1be0517e5c422055d86d1dfe314e05cefbd4ebd64230a55d6c1de7"
+  },
+  {
+    "path": "services/mail-api/src/labels.ts",
+    "rule": "classical-public-key",
+    "fingerprint": "bbd770a9cc0646a89a7e4db9022ddb5afaf9271b8ded792695216a22caf5e94f"
+  },
+  {
+    "path": "services/mail-api/src/mime.ts",
+    "rule": "classical-public-key",
+    "fingerprint": "286482634f6ce07c4c3b6d5920e5866140e54fc460f3d7890ce38831efd2be4c"
+  },
+  {
+    "path": "services/mail-api/src/mime.ts",
+    "rule": "random",
+    "fingerprint": "b129f06f893f5405a828cc9516cf23bdb88726b2de2b732f66e7b86443e127fa"
+  },
+  {
+    "path": "services/mail-api/src/providers/cloudflare.ts",
+    "rule": "classical-public-key",
+    "fingerprint": "cd8271cef0e892b1760e9a4343a08a7c8a2301a0d920cdd8f2dfdb5a13a29fbb"
+  },
+  {
+    "path": "services/mail-api/src/providers/graph.ts",
+    "rule": "classical-public-key",
+    "fingerprint": "b517c512c15fdd69eb1af7d7576f1e7882d0348f1403b92ac05fde6af6a8128c"
+  },
+  {
+    "path": "services/mail-api/src/providers/graph.ts",
+    "rule": "transport",
+    "fingerprint": "7a6052fedf02ad1393879680383715b5074980ad7e7046b77eea4e19abd443c5"
+  },
+  {
+    "path": "services/mail-api/src/providers/types.ts",
+    "rule": "classical-public-key",
+    "fingerprint": "fdc75c82eb8672f3b97ecdee96d82567c179d11541ea1082f797da9b0fc5fbe2"
+  },
+  {
+    "path": "services/mail-api/src/provisioning.ts",
+    "rule": "random",
+    "fingerprint": "9f07d6135c884868a2d8282c146adc43c0805a8453d23681b2aa3fcdcf5e125c"
+  },
+  {
+    "path": "services/mail-api/src/provisioning.ts",
+    "rule": "transport",
+    "fingerprint": "266d6bab43a7a755c77b078bee3b4a18a49f974a8de326b8d52aad7f634f30a5"
+  },
+  {
+    "path": "services/mail-api/src/store.ts",
+    "rule": "platform-storage",
+    "fingerprint": "e380b28634345de1b34391431380078873f4037f3d2edea6438c6d08b9d2a31a"
+  },
+  {
+    "path": "services/mail-api/src/store.ts",
+    "rule": "random",
+    "fingerprint": "be61980a18813196ae601d5e6eba9c31247690014ae5eed6d7a00bca0eea95dd"
+  },
+  {
+    "path": "services/mail-api/wrangler.toml",
+    "rule": "classical-public-key",
+    "fingerprint": "f00c039152949b6fd1561bc1f306b0d95ea7a6ce97fc32c067be23773593a3cf"
+  },
+  {
+    "path": "services/operate-api/src/env.ts",
+    "rule": "platform-storage",
+    "fingerprint": "65207af33c48a02f7ab757e9287208ab464f70b0e4589c4ec645f21f8777e2be"
+  },
+  {
+    "path": "services/operate-api/src/index.ts",
+    "rule": "random",
+    "fingerprint": "ad3ae10e7da020da10d34606fc6eb80b830039433b778cdbdba97aa89f256c0f"
+  },
+  {
+    "path": "services/operate-api/src/reports.ts",
+    "rule": "platform-storage",
+    "fingerprint": "374c644ddb869c2f06957c395a5664887d76c6ee8a9c92e55d6efdcad57c17cb"
+  },
+  {
+    "path": "services/operate-api/src/store.ts",
+    "rule": "platform-storage",
+    "fingerprint": "b0e150d635521f9ca6ab17a5de3ddee78b3517a43abd8944490f3527fcb1f017"
+  },
+  {
+    "path": "services/operate-api/src/store.ts",
+    "rule": "random",
+    "fingerprint": "ddb2cb29d7fc706097bb9c4e2de06152606603dc06a7b25bee33d27bb36cf34f"
+  },
+  {
+    "path": "services/secops-api/scripts/build-baselines.mjs",
+    "rule": "native-crypto",
+    "fingerprint": "b8218c2dcee2696aee78259fa5bacfd7b0efa4113a050edcbfa90b6a72dffa2f"
+  },
+  {
+    "path": "services/secops-api/src/council-bridge.ts",
+    "rule": "transport",
+    "fingerprint": "245823e8d8e53a98707d2b0409794b6447f3bb02c0b540774d24613172965fde"
+  },
+  {
+    "path": "services/secops-api/src/engine.ts",
+    "rule": "platform-storage",
+    "fingerprint": "4fe69f3ca2dbaa01bcbba290f8b47dc46cb6ac6ac8be58d03d709ed453cab920"
+  },
+  {
+    "path": "services/secops-api/src/engine.ts",
+    "rule": "random",
+    "fingerprint": "5ab69ac2efa9bd58be2c03fdad1abd5d9d5f99e706904633b8d6155af95e2384"
+  },
+  {
+    "path": "services/secops-api/src/engine.ts",
+    "rule": "transport",
+    "fingerprint": "12439c258674beb6edf815f7160068860ed2f553f8f15fc8687d57d6615c31bc"
+  },
+  {
+    "path": "services/secops-api/src/env.ts",
+    "rule": "platform-storage",
+    "fingerprint": "1e93696e645e6eb7e40da8c6bc9d3ebee560b94dcd87c62e83ff6baba40055d4"
+  },
+  {
+    "path": "services/secops-api/src/soc-monitor-bridge.ts",
+    "rule": "random",
+    "fingerprint": "99e7bdfb436b8c884aefd5393ff3136299cb7dfacc369f525272961dae9fc907"
+  },
+  {
+    "path": "services/secops-api/src/soc-monitor-bridge.ts",
+    "rule": "transport",
+    "fingerprint": "705b09f9da1c81487ce7bdacf4e09f9424fa5918e914af7598350e3a91c62247"
+  },
+  {
+    "path": "services/shared/auth/crypto.ts",
+    "rule": "random",
+    "fingerprint": "92826f741132ff7c7c2a42a761721cb9666bc9776148e88f5ab9729f5d62167a"
+  },
+  {
+    "path": "services/shared/auth/crypto.ts",
+    "rule": "webcrypto",
+    "fingerprint": "d61d861ad0f542d94a39a5931c5c6569e886dbc59e80e4780ceae9b4a7ac97a3"
+  },
+  {
+    "path": "services/shared/auth/middleware.ts",
+    "rule": "platform-storage",
+    "fingerprint": "c4485882a0d51cebe6443f188805aa5bc027c9e2c8c325da60a200db7907f894"
+  },
+  {
+    "path": "services/shared/auth/middleware.ts",
+    "rule": "random",
+    "fingerprint": "691c2d589c2c0285b3e544a8df969d15473d7a9717a13552ca8228279180a4da"
+  },
+  {
+    "path": "services/shared/auth/session-token.ts",
+    "rule": "platform-storage",
+    "fingerprint": "474cdbc834dd72b48b9460468cae2b8d6b90ac5a2d07c686f4cbcff8cc493039"
+  },
+  {
+    "path": "services/shared/auth/session-token.ts",
+    "rule": "random",
+    "fingerprint": "8fd342348c8bcd2effa8c1f836c74beae27ee85d582f295b4c4c988c3a0c748a"
+  },
+  {
+    "path": "services/shared/auth/store.ts",
+    "rule": "platform-storage",
+    "fingerprint": "763916a28b828cb44ba7bd6679d54769377cc7cacc442039a507d2812c6ec525"
+  },
+  {
+    "path": "services/shared/auth/store.ts",
+    "rule": "random",
+    "fingerprint": "c4df823e45f4864314c946da738bd7cb8321ebf026ca234443752b209f08f572"
+  },
+  {
+    "path": "services/shared/auth/token-keys.ts",
+    "rule": "webcrypto",
+    "fingerprint": "15f2723b856ed05177b9a124afbda49eb937a6a875560819cb1b615e970abcf9"
+  },
+  {
+    "path": "services/shared/migrate.ts",
+    "rule": "platform-storage",
+    "fingerprint": "92c611feac9eb9c606ee3ea4022dc348fcdd552d23a056ca5bb197e565131bcb"
+  },
+  {
+    "path": "services/spyshield-api/scripts/build-ioc-snapshot.ts",
+    "rule": "transport",
+    "fingerprint": "3645d3704f361ee9bd887eae9673ef829e10c63c01b50228e54a1e93039da2a0"
+  },
+  {
+    "path": "services/spyshield-api/src/env.ts",
+    "rule": "platform-storage",
+    "fingerprint": "239ccb8c5085fc9f8db5f9ca721c4e5935d05ced099bdc9270e4064558e62995"
+  },
+  {
+    "path": "services/spyshield-api/src/iocs.ts",
+    "rule": "platform-storage",
+    "fingerprint": "36235c7362928bc8b7326ed826ba62d7c6a02635be8d2be91bb4679187c1d05d"
+  },
+  {
+    "path": "services/spyshield-api/src/malware.ts",
+    "rule": "platform-storage",
+    "fingerprint": "7e960444166f5a74b9596b44e587207140776313c0b7f0f9c3a177866a2c3c3b"
+  },
+  {
+    "path": "services/spyshield-api/src/outbound.ts",
+    "rule": "transport",
+    "fingerprint": "b2aec69a43191285e883c9f18e4f5097fcc3c0025b41ec5f560c8e6f0073265a"
+  },
+  {
+    "path": "services/spyshield-api/src/outbound.ts",
+    "rule": "webcrypto",
+    "fingerprint": "5388e76e70aaef26fbbb622c0cd502e9d3924d77a4fac2fdcad598469bd780ea"
+  },
+  {
+    "path": "services/spyshield-api/src/store.ts",
+    "rule": "platform-storage",
+    "fingerprint": "27b6d7ebd8728371dccce41583e3775dac3407c731332a0dccd4645a2daacd33"
+  },
+  {
+    "path": "services/spyshield-api/src/store.ts",
+    "rule": "random",
+    "fingerprint": "55a3fc8c75cc65089586eba9a8a3b705ed6df59fb780332f6d93e3b1d295249b"
+  },
+  {
+    "path": "services/spyshield-api/src/store.ts",
+    "rule": "webcrypto",
+    "fingerprint": "b5ec949e57407658bad6af1512e3d327e7ea8f0740725b62c2ff51c2a4645783"
+  },
+  {
+    "path": "services/threatops-api/src/connectors/dehashed-scan.ts",
+    "rule": "transport",
+    "fingerprint": "7611d80669da6236ed78ecd71d445eb2bc0859d0e583ceb17eb2f4a2df6bd6c2"
+  },
+  {
+    "path": "services/threatops-api/src/connectors/github-secret-scan.ts",
+    "rule": "transport",
+    "fingerprint": "f799c102eb24503f1d9537bfe16255e5ef1c1ba426e09238cd3b768e9643bb6a"
+  },
+  {
+    "path": "services/threatops-api/src/connectors/gitlab-secret-scan.ts",
+    "rule": "transport",
+    "fingerprint": "a5197d18f69f1d570086cd3d83423d45fbb75f5344048e0cccbac0e169fa6500"
+  },
+  {
+    "path": "services/threatops-api/src/connectors/leakcheck-scan.ts",
+    "rule": "transport",
+    "fingerprint": "c17f8aa4eba3c70dfe071c0e5c348017f32bee134c496f92f891ec4eecf13aa7"
+  },
+  {
+    "path": "services/threatops-api/src/connectors/pastebin-scan.ts",
+    "rule": "transport",
+    "fingerprint": "c53a0c2ca300cd05bd1c15ee81a80384d533516d1fce254c4dc515f6dc4bb456"
+  },
+  {
+    "path": "services/threatops-api/src/connectors/security-blog-rss.ts",
+    "rule": "transport",
+    "fingerprint": "70fac30b900f0955c0716f74bead923deeea51ae087f9e9bb08cb3184d17bae7"
+  },
+  {
+    "path": "services/threatops-api/src/correlation/entra-signin.ts",
+    "rule": "transport",
+    "fingerprint": "208936f03f93e707ee613a412b41a549cd97de905a6132ee444eb1d78822b510"
+  },
+  {
+    "path": "services/threatops-api/src/engine.ts",
+    "rule": "platform-storage",
+    "fingerprint": "91eb281897cc523ba1f96a4c64328492ff1e9acacc67005ec57364f791c48931"
+  },
+  {
+    "path": "services/threatops-api/src/engine.ts",
+    "rule": "random",
+    "fingerprint": "5ab69ac2efa9bd58be2c03fdad1abd5d9d5f99e706904633b8d6155af95e2384"
+  },
+  {
+    "path": "services/threatops-api/src/engine.ts",
+    "rule": "transport",
+    "fingerprint": "12439c258674beb6edf815f7160068860ed2f553f8f15fc8687d57d6615c31bc"
+  },
+  {
+    "path": "services/threatops-api/src/enrichment/cisa-kev.ts",
+    "rule": "transport",
+    "fingerprint": "a1c495e9cad205f15bcfedf9199fda27d1a0c841bf7b1a813c06d881f0f50f88"
+  },
+  {
+    "path": "services/threatops-api/src/enrichment/nvd.ts",
+    "rule": "transport",
+    "fingerprint": "0019f2103f7bf53cc1fe52e9da6d3a3aea6a5d92aebcd190e1c7a5429b355f16"
+  },
+  {
+    "path": "services/threatops-api/src/env.ts",
+    "rule": "platform-storage",
+    "fingerprint": "1e93696e645e6eb7e40da8c6bc9d3ebee560b94dcd87c62e83ff6baba40055d4"
+  },
+  {
+    "path": "services/threatops-api/src/threat-intel.ts",
+    "rule": "platform-storage",
+    "fingerprint": "af4bbd8b796cc291f3df44bad0438b6ac9433ae046da26a73513893414fa3727"
+  },
+  {
+    "path": "services/threatops-api/src/threat-intel.ts",
+    "rule": "random",
+    "fingerprint": "ab918bc958f49afe0d0ba28663740803c6f449d253b9ef557e640560c4d68e24"
+  },
+  {
+    "path": "soc-response-atlas/scripts/fetch-d3fend-mapping.ts",
+    "rule": "transport",
+    "fingerprint": "a35dfdf29c43c1d92d49927fc2f912e1715c247d756d5e9aa2f4505b99a18c8e"
+  },
+  {
+    "path": "soc-response-atlas/scripts/generate-draft-packs.ts",
+    "rule": "transport",
+    "fingerprint": "63f0988bfffb6ae595ff4e1d3be7b7665ef1545686786e335312c377825c96ad"
+  },
+  {
+    "path": "soc-response-atlas/scripts/import-mitre.ts",
+    "rule": "transport",
+    "fingerprint": "6b776be58579ac9fb6e116f6427a5f224ec7c3546a79ee0ada8d73145b6d818a"
+  }
+]
