@@ -1,7 +1,18 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { auditCloudflare, certificateMetadata, safeSettings } from '../cloudflare-pqc.mjs';
 import { requiredHybridOptions } from '../cloudflare-tls-probe.mjs';
+
+test('distinguishes actual ML-DSA keys and certificate signatures from classical EC', () => {
+  const pq = certificateMetadata(readFileSync(new URL('./fixtures/mldsa44-public.crt', import.meta.url), 'utf8'));
+  const classical = certificateMetadata(readFileSync(new URL('./fixtures/ec-public.crt', import.meta.url), 'utf8'));
+  assert.equal(pq.keyAlgorithm, 'ml-dsa-44');
+  assert.equal(pq.fips204Key, true);
+  assert.equal(pq.signatureAlgorithmOid, '2.16.840.1.101.3.4.3.17');
+  assert.equal(classical.keyAlgorithm, 'ec');
+  assert.equal(classical.fips204Key, false);
+});
 
 test('TLS probe requires authenticated TLS 1.3 hybrid key exchange on Basyrix hosts', () => {
   const options = requiredHybridOptions('mail.basyrix.com');

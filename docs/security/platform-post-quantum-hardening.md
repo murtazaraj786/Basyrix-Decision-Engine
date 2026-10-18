@@ -152,3 +152,11 @@ This workspace's HTTPS proxy substitutes an OpenAI-issued leaf certificate. Its
 handshake results describe the proxy, not the Cloudflare edge. Never use these
 local certificate algorithms or the proxy's rejected ML-KEM handshake as proof
 of Basyrix's live posture. Use the Cloudflare API and an unintercepted canary.
+
+### Observed live result
+
+The unintercepted GitHub runner verified hybrid TLS 1.3 X25519MLKEM768 on all 14
+public hostnames. The presented public certificates use EC keys and ECDSA-SHA256
+signatures, not FIPS 204 ML-DSA. Origin AOP/COTS key inspection returned HTTP 403.
+See [the dated observations](cloudflare-pqc-observations.md) for evidence and
+access requirements. No production settings or keys were changed.

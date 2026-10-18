@@ -48,6 +48,9 @@ async function main() {
   report.edgeProbeRuntime = { node: process.version, openssl: process.versions.openssl };
   writeFileSync(path, JSON.stringify(report, null, 2) + '\n');
   for (const p of report.edgeHandshakes) console.log(`${p.hostname}: ${p.status}; group=${p.group ?? 'unknown'}; certificate key=${p.certificate?.keyAlgorithm ?? 'unknown'}; signature=${p.certificate?.signatureAlgorithm ?? 'unknown'}`);
+  // A successful workflow must never mean "no hostnames" or conceal a failed
+  // required-group handshake. This is only the edge key-exchange acceptance gate.
+  if (!report.edgeHandshakes.length || report.edgeHandshakes.some(p => p.status !== 'verified-hybrid-key-exchange')) process.exitCode = 1;
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) main().catch(() => {
   console.error('TLS evidence unavailable; use an unintercepted runner with hybrid-capable TLS support.');

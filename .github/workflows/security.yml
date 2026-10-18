@@ -20,7 +20,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   cloudflare-pqc-audit:
-    if: github.event_name == 'workflow_dispatch' && inputs.cloudflare_pqc_audit
+    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.cloudflare_pqc_audit)
     name: Cloudflare PQC configuration and public key audit
     runs-on: ubuntu-latest
     steps:

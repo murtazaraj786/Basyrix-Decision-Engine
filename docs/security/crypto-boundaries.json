@@ -117,14 +117,15 @@
   },
   {
     "id": "visitor-edge",
-    "algorithm": "TLS 1.3 hybrid X25519MLKEM768 supported by Cloudflare; negotiated group unknown",
+    "algorithm": "Observed TLS 1.3 X25519MLKEM768; public EC keys and ECDSA-SHA256 certificate signatures",
     "owner": "Platform",
     "control": "Cloudflare / client",
     "hndl": "High for retained sensitive traffic",
-    "status": "UNVERIFIED live negotiation",
-    "next": "Capture hostname, timestamp, TLS version, negotiated group and certificate verification",
+    "status": "14/14 sampled hostnames verified hybrid exchange on 2026-10-18; public certificates are not ML-DSA",
+    "next": "Repeat live probes; edge authentication migration remains provider-controlled; see cloudflare-pqc-observations.md",
     "sources": [
-      "docs/auth.md"
+      "docs/auth.md",
+      "docs/security/cloudflare-pqc-observations.md"
     ]
   },
   {
@@ -133,8 +134,8 @@
     "owner": "Platform",
     "control": "Cloudflare / origin",
     "hndl": "High when sensitive traffic traverses a classical connection",
-    "status": "UNVERIFIED; edge support is not end-to-end evidence",
-    "next": "Inventory every origin and binding; verify authenticated hybrid negotiation separately",
+    "status": "Workers routes/custom domains observed; zone SSL Full; origin AOP/COTS reads denied (HTTP 403)",
+    "next": "Grant SSL and Certificates Read; inspect AOP/COTS keys and applicable origins before strict mode or ML-DSA rollout",
     "sources": [
       ".github/workflows/deploy-cloudflare.yml",
       ".github/workflows/deploy-workers.yml"

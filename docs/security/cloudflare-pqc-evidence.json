@@ -1,0 +1,508 @@
+{
+  "schemaVersion": 1,
+  "observedAt": "2026-10-18T17:34:24.036Z",
+  "zoneId": "12fdd5e9a8d0fbd2871e47570ce2c705",
+  "scope": "Cloudflare API configuration and public certificates only; no private key retrieval; no configuration mutations",
+  "limits": [
+    "Key algorithm does not establish use on an active handshake or FIPS module certification.",
+    "Worker routes and custom domains do not require customer-managed origin TLS keys.",
+    "Missing permissions and absent public certificates mean unknown, not noncompliance."
+  ],
+  "endpoints": {
+    "settings": {
+      "status": "read",
+      "httpStatus": 200,
+      "settings": [
+        {
+          "id": "always_use_https",
+          "value": "on",
+          "editable": true
+        },
+        {
+          "id": "automatic_https_rewrites",
+          "value": "on",
+          "editable": true
+        },
+        {
+          "id": "min_tls_version",
+          "value": "1.3",
+          "editable": true
+        },
+        {
+          "id": "ssl",
+          "value": "full",
+          "editable": true
+        },
+        {
+          "id": "tls_1_3",
+          "value": "on",
+          "editable": true
+        }
+      ]
+    },
+    "aopSettings": {
+      "status": "unknown",
+      "httpStatus": 403,
+      "errorCodes": [
+        10000
+      ]
+    },
+    "aopCertificates": {
+      "status": "unknown",
+      "httpStatus": 403,
+      "errorCodes": [
+        10000
+      ]
+    },
+    "aopHostnames": {
+      "status": "unknown",
+      "httpStatus": 403,
+      "errorCodes": [
+        10000
+      ]
+    },
+    "aopHostnameCertificates": {
+      "status": "unknown",
+      "httpStatus": 403,
+      "errorCodes": [
+        10000
+      ]
+    },
+    "customTrustStore": {
+      "status": "unknown",
+      "httpStatus": 403,
+      "errorCodes": [
+        10000
+      ]
+    },
+    "workerRoutes": {
+      "status": "read",
+      "httpStatus": 200,
+      "records": [
+        {
+          "id": "f413b79386e644738733572a8dc77dd3",
+          "pattern": "spyshield.basyrix.com/*",
+          "script": "spyshield"
+        },
+        {
+          "id": "ae73d80bb2404e92bbce37c8ad402da4",
+          "pattern": "operate.basyrix.com/*",
+          "script": "operate"
+        },
+        {
+          "id": "893c52af0ae54b83941009ce37b96478",
+          "pattern": "council.basyrix.com/*",
+          "script": "council"
+        },
+        {
+          "id": "e6f6ae313bff498cbfb3950ae825d549",
+          "pattern": "atlas.basyrix.com/*",
+          "script": "atlas"
+        },
+        {
+          "id": "6cb70a8f47d042e2bde261e5151741b3",
+          "pattern": "mail.basyrix.com/*",
+          "script": "mail"
+        },
+        {
+          "id": "691af37d00274d56990e56d2f302fc81",
+          "pattern": "deceng.basyrix.com/*",
+          "script": "deceng"
+        },
+        {
+          "id": "cf052fc00de248dabf96ca3290252c1b",
+          "pattern": "auto.basyrix.com/*",
+          "script": "auto"
+        },
+        {
+          "id": "f38d3ab983af477da545a403e5dce3f3",
+          "pattern": "sandbox.basyrix.com/*",
+          "script": "labs"
+        },
+        {
+          "id": "f1c37eded28e4ccdb3109c81d30927c5",
+          "pattern": "labs.basyrix.com/*",
+          "script": "labs"
+        },
+        {
+          "id": "0650d684c8bc41acb6641ff32a5b6dd9",
+          "pattern": "secops.basyrix.com/*",
+          "script": "secops"
+        },
+        {
+          "id": "ced84403b3044412ad1117c98088daef",
+          "pattern": "auth.basyrix.com/*",
+          "script": "auth-api"
+        },
+        {
+          "id": "d90eaec7453c41fe9abe0c996081b9ce",
+          "pattern": "basyrix.com/*",
+          "script": "basyrix-marketing"
+        }
+      ]
+    },
+    "dns": {
+      "status": "read",
+      "httpStatus": 200,
+      "records": [
+        {
+          "name": "atlas.basyrix.com",
+          "type": "CNAME",
+          "proxied": true
+        },
+        {
+          "name": "auth.basyrix.com",
+          "type": "CNAME",
+          "proxied": true
+        },
+        {
+          "name": "auto.basyrix.com",
+          "type": "CNAME",
+          "proxied": true
+        },
+        {
+          "name": "council.basyrix.com",
+          "type": "CNAME",
+          "proxied": true
+        },
+        {
+          "name": "deceng.basyrix.com",
+          "type": "CNAME",
+          "proxied": true
+        },
+        {
+          "name": "labs.basyrix.com",
+          "type": "CNAME",
+          "proxied": true
+        },
+        {
+          "name": "mail.basyrix.com",
+          "type": "CNAME",
+          "proxied": true
+        },
+        {
+          "name": "operate.basyrix.com",
+          "type": "CNAME",
+          "proxied": true
+        },
+        {
+          "name": "sandbox.basyrix.com",
+          "type": "CNAME",
+          "proxied": true
+        },
+        {
+          "name": "secops.basyrix.com",
+          "type": "CNAME",
+          "proxied": true
+        },
+        {
+          "name": "spyshield.basyrix.com",
+          "type": "CNAME",
+          "proxied": true
+        },
+        {
+          "name": "basyrix.com",
+          "type": "AAAA",
+          "proxied": true
+        },
+        {
+          "name": "godseye.basyrix.com",
+          "type": "AAAA",
+          "proxied": true
+        },
+        {
+          "name": "www.basyrix.com",
+          "type": "AAAA",
+          "proxied": true
+        }
+      ],
+      "totalPages": 1,
+      "complete": true
+    },
+    "workerDomains": {
+      "status": "read",
+      "httpStatus": 200,
+      "records": [
+        {
+          "id": "9309bb1ba48f0c3415c214f70165347d8c6a85c3",
+          "hostname": "www.basyrix.com",
+          "service": "basyrix-marketing",
+          "enabled": true,
+          "cert_id": "e8e24dcf-340b-4e4c-ad25-67c03e2ae4b3"
+        },
+        {
+          "id": "83c031d2c41e6143fd35bacea86d361fc379a388",
+          "hostname": "basyrix.com",
+          "service": "basyrix-marketing",
+          "enabled": true,
+          "cert_id": "3c678189-129c-4097-be5f-7a7d5b4fdef9"
+        },
+        {
+          "id": "4c00020d7c9f45b91e97a50e9bf4a276149c1873",
+          "hostname": "godseye.basyrix.com",
+          "service": "godseye",
+          "enabled": true,
+          "cert_id": "dcbfe3f8-7eaa-45ee-9b74-0a6bd9deb095"
+        }
+      ]
+    }
+  },
+  "edgeHandshakes": [
+    {
+      "hostname": "atlas.basyrix.com",
+      "observedAt": "2026-10-18T17:34:26.247Z",
+      "status": "verified-hybrid-key-exchange",
+      "protocol": "TLSv1.3",
+      "group": "X25519MLKEM768",
+      "certificateVerified": true,
+      "certificate": {
+        "keyAlgorithm": "ec",
+        "fips204Key": false,
+        "signatureAlgorithm": "ecdsa-with-SHA256",
+        "signatureAlgorithmOid": "1.2.840.10045.4.3.2",
+        "fingerprint256": "E3:1B:A2:3F:6A:04:79:DC:67:D9:D4:10:17:64:7A:F5:7A:2A:8B:0E:26:17:E8:21:70:CB:C2:B6:8F:D4:7B:64",
+        "validFrom": "Sep 22 04:37:41 2026 GMT",
+        "validTo": "Dec 21 05:37:38 2026 GMT"
+      },
+      "scope": "One visitor-to-edge handshake; no claim about origin TLS, accepted alternative algorithms, or FIPS module validation"
+    },
+    {
+      "hostname": "auth.basyrix.com",
+      "observedAt": "2026-10-18T17:34:26.241Z",
+      "status": "verified-hybrid-key-exchange",
+      "protocol": "TLSv1.3",
+      "group": "X25519MLKEM768",
+      "certificateVerified": true,
+      "certificate": {
+        "keyAlgorithm": "ec",
+        "fips204Key": false,
+        "signatureAlgorithm": "ecdsa-with-SHA256",
+        "signatureAlgorithmOid": "1.2.840.10045.4.3.2",
+        "fingerprint256": "F6:3C:D3:91:28:E1:BA:AB:40:6A:05:AD:60:E2:B9:28:00:C3:3B:1A:03:9B:8B:C4:A2:72:1C:D4:1C:5F:3A:E1",
+        "validFrom": "Oct  3 10:25:25 2026 GMT",
+        "validTo": "Jan  1 11:25:06 2027 GMT"
+      },
+      "scope": "One visitor-to-edge handshake; no claim about origin TLS, accepted alternative algorithms, or FIPS module validation"
+    },
+    {
+      "hostname": "auto.basyrix.com",
+      "observedAt": "2026-10-18T17:34:26.286Z",
+      "status": "verified-hybrid-key-exchange",
+      "protocol": "TLSv1.3",
+      "group": "X25519MLKEM768",
+      "certificateVerified": true,
+      "certificate": {
+        "keyAlgorithm": "ec",
+        "fips204Key": false,
+        "signatureAlgorithm": "ecdsa-with-SHA256",
+        "signatureAlgorithmOid": "1.2.840.10045.4.3.2",
+        "fingerprint256": "F6:3C:D3:91:28:E1:BA:AB:40:6A:05:AD:60:E2:B9:28:00:C3:3B:1A:03:9B:8B:C4:A2:72:1C:D4:1C:5F:3A:E1",
+        "validFrom": "Oct  3 10:25:25 2026 GMT",
+        "validTo": "Jan  1 11:25:06 2027 GMT"
+      },
+      "scope": "One visitor-to-edge handshake; no claim about origin TLS, accepted alternative algorithms, or FIPS module validation"
+    },
+    {
+      "hostname": "council.basyrix.com",
+      "observedAt": "2026-10-18T17:34:26.289Z",
+      "status": "verified-hybrid-key-exchange",
+      "protocol": "TLSv1.3",
+      "group": "X25519MLKEM768",
+      "certificateVerified": true,
+      "certificate": {
+        "keyAlgorithm": "ec",
+        "fips204Key": false,
+        "signatureAlgorithm": "ecdsa-with-SHA256",
+        "signatureAlgorithmOid": "1.2.840.10045.4.3.2",
+        "fingerprint256": "F6:3C:D3:91:28:E1:BA:AB:40:6A:05:AD:60:E2:B9:28:00:C3:3B:1A:03:9B:8B:C4:A2:72:1C:D4:1C:5F:3A:E1",
+        "validFrom": "Oct  3 10:25:25 2026 GMT",
+        "validTo": "Jan  1 11:25:06 2027 GMT"
+      },
+      "scope": "One visitor-to-edge handshake; no claim about origin TLS, accepted alternative algorithms, or FIPS module validation"
+    },
+    {
+      "hostname": "deceng.basyrix.com",
+      "observedAt": "2026-10-18T17:34:26.343Z",
+      "status": "verified-hybrid-key-exchange",
+      "protocol": "TLSv1.3",
+      "group": "X25519MLKEM768",
+      "certificateVerified": true,
+      "certificate": {
+        "keyAlgorithm": "ec",
+        "fips204Key": false,
+        "signatureAlgorithm": "ecdsa-with-SHA256",
+        "signatureAlgorithmOid": "1.2.840.10045.4.3.2",
+        "fingerprint256": "F6:3C:D3:91:28:E1:BA:AB:40:6A:05:AD:60:E2:B9:28:00:C3:3B:1A:03:9B:8B:C4:A2:72:1C:D4:1C:5F:3A:E1",
+        "validFrom": "Oct  3 10:25:25 2026 GMT",
+        "validTo": "Jan  1 11:25:06 2027 GMT"
+      },
+      "scope": "One visitor-to-edge handshake; no claim about origin TLS, accepted alternative algorithms, or FIPS module validation"
+    },
+    {
+      "hostname": "labs.basyrix.com",
+      "observedAt": "2026-10-18T17:34:26.350Z",
+      "status": "verified-hybrid-key-exchange",
+      "protocol": "TLSv1.3",
+      "group": "X25519MLKEM768",
+      "certificateVerified": true,
+      "certificate": {
+        "keyAlgorithm": "ec",
+        "fips204Key": false,
+        "signatureAlgorithm": "ecdsa-with-SHA256",
+        "signatureAlgorithmOid": "1.2.840.10045.4.3.2",
+        "fingerprint256": "F6:3C:D3:91:28:E1:BA:AB:40:6A:05:AD:60:E2:B9:28:00:C3:3B:1A:03:9B:8B:C4:A2:72:1C:D4:1C:5F:3A:E1",
+        "validFrom": "Oct  3 10:25:25 2026 GMT",
+        "validTo": "Jan  1 11:25:06 2027 GMT"
+      },
+      "scope": "One visitor-to-edge handshake; no claim about origin TLS, accepted alternative algorithms, or FIPS module validation"
+    },
+    {
+      "hostname": "mail.basyrix.com",
+      "observedAt": "2026-10-18T17:34:26.382Z",
+      "status": "verified-hybrid-key-exchange",
+      "protocol": "TLSv1.3",
+      "group": "X25519MLKEM768",
+      "certificateVerified": true,
+      "certificate": {
+        "keyAlgorithm": "ec",
+        "fips204Key": false,
+        "signatureAlgorithm": "ecdsa-with-SHA256",
+        "signatureAlgorithmOid": "1.2.840.10045.4.3.2",
+        "fingerprint256": "F6:3C:D3:91:28:E1:BA:AB:40:6A:05:AD:60:E2:B9:28:00:C3:3B:1A:03:9B:8B:C4:A2:72:1C:D4:1C:5F:3A:E1",
+        "validFrom": "Oct  3 10:25:25 2026 GMT",
+        "validTo": "Jan  1 11:25:06 2027 GMT"
+      },
+      "scope": "One visitor-to-edge handshake; no claim about origin TLS, accepted alternative algorithms, or FIPS module validation"
+    },
+    {
+      "hostname": "operate.basyrix.com",
+      "observedAt": "2026-10-18T17:34:26.367Z",
+      "status": "verified-hybrid-key-exchange",
+      "protocol": "TLSv1.3",
+      "group": "X25519MLKEM768",
+      "certificateVerified": true,
+      "certificate": {
+        "keyAlgorithm": "ec",
+        "fips204Key": false,
+        "signatureAlgorithm": "ecdsa-with-SHA256",
+        "signatureAlgorithmOid": "1.2.840.10045.4.3.2",
+        "fingerprint256": "F6:3C:D3:91:28:E1:BA:AB:40:6A:05:AD:60:E2:B9:28:00:C3:3B:1A:03:9B:8B:C4:A2:72:1C:D4:1C:5F:3A:E1",
+        "validFrom": "Oct  3 10:25:25 2026 GMT",
+        "validTo": "Jan  1 11:25:06 2027 GMT"
+      },
+      "scope": "One visitor-to-edge handshake; no claim about origin TLS, accepted alternative algorithms, or FIPS module validation"
+    },
+    {
+      "hostname": "sandbox.basyrix.com",
+      "observedAt": "2026-10-18T17:34:26.448Z",
+      "status": "verified-hybrid-key-exchange",
+      "protocol": "TLSv1.3",
+      "group": "X25519MLKEM768",
+      "certificateVerified": true,
+      "certificate": {
+        "keyAlgorithm": "ec",
+        "fips204Key": false,
+        "signatureAlgorithm": "ecdsa-with-SHA256",
+        "signatureAlgorithmOid": "1.2.840.10045.4.3.2",
+        "fingerprint256": "F6:3C:D3:91:28:E1:BA:AB:40:6A:05:AD:60:E2:B9:28:00:C3:3B:1A:03:9B:8B:C4:A2:72:1C:D4:1C:5F:3A:E1",
+        "validFrom": "Oct  3 10:25:25 2026 GMT",
+        "validTo": "Jan  1 11:25:06 2027 GMT"
+      },
+      "scope": "One visitor-to-edge handshake; no claim about origin TLS, accepted alternative algorithms, or FIPS module validation"
+    },
+    {
+      "hostname": "secops.basyrix.com",
+      "observedAt": "2026-10-18T17:34:26.412Z",
+      "status": "verified-hybrid-key-exchange",
+      "protocol": "TLSv1.3",
+      "group": "X25519MLKEM768",
+      "certificateVerified": true,
+      "certificate": {
+        "keyAlgorithm": "ec",
+        "fips204Key": false,
+        "signatureAlgorithm": "ecdsa-with-SHA256",
+        "signatureAlgorithmOid": "1.2.840.10045.4.3.2",
+        "fingerprint256": "F6:3C:D3:91:28:E1:BA:AB:40:6A:05:AD:60:E2:B9:28:00:C3:3B:1A:03:9B:8B:C4:A2:72:1C:D4:1C:5F:3A:E1",
+        "validFrom": "Oct  3 10:25:25 2026 GMT",
+        "validTo": "Jan  1 11:25:06 2027 GMT"
+      },
+      "scope": "One visitor-to-edge handshake; no claim about origin TLS, accepted alternative algorithms, or FIPS module validation"
+    },
+    {
+      "hostname": "spyshield.basyrix.com",
+      "observedAt": "2026-10-18T17:34:26.450Z",
+      "status": "verified-hybrid-key-exchange",
+      "protocol": "TLSv1.3",
+      "group": "X25519MLKEM768",
+      "certificateVerified": true,
+      "certificate": {
+        "keyAlgorithm": "ec",
+        "fips204Key": false,
+        "signatureAlgorithm": "ecdsa-with-SHA256",
+        "signatureAlgorithmOid": "1.2.840.10045.4.3.2",
+        "fingerprint256": "F6:3C:D3:91:28:E1:BA:AB:40:6A:05:AD:60:E2:B9:28:00:C3:3B:1A:03:9B:8B:C4:A2:72:1C:D4:1C:5F:3A:E1",
+        "validFrom": "Oct  3 10:25:25 2026 GMT",
+        "validTo": "Jan  1 11:25:06 2027 GMT"
+      },
+      "scope": "One visitor-to-edge handshake; no claim about origin TLS, accepted alternative algorithms, or FIPS module validation"
+    },
+    {
+      "hostname": "basyrix.com",
+      "observedAt": "2026-10-18T17:34:26.452Z",
+      "status": "verified-hybrid-key-exchange",
+      "protocol": "TLSv1.3",
+      "group": "X25519MLKEM768",
+      "certificateVerified": true,
+      "certificate": {
+        "keyAlgorithm": "ec",
+        "fips204Key": false,
+        "signatureAlgorithm": "ecdsa-with-SHA256",
+        "signatureAlgorithmOid": "1.2.840.10045.4.3.2",
+        "fingerprint256": "49:44:15:95:91:81:AB:33:1D:71:58:AA:ED:02:2D:A1:93:29:56:26:C9:A3:BC:B8:E4:08:61:24:99:1E:C4:B4",
+        "validFrom": "Oct 11 13:29:38 2026 GMT",
+        "validTo": "Jan  9 14:29:35 2027 GMT"
+      },
+      "scope": "One visitor-to-edge handshake; no claim about origin TLS, accepted alternative algorithms, or FIPS module validation"
+    },
+    {
+      "hostname": "godseye.basyrix.com",
+      "observedAt": "2026-10-18T17:34:26.513Z",
+      "status": "verified-hybrid-key-exchange",
+      "protocol": "TLSv1.3",
+      "group": "X25519MLKEM768",
+      "certificateVerified": true,
+      "certificate": {
+        "keyAlgorithm": "ec",
+        "fips204Key": false,
+        "signatureAlgorithm": "ecdsa-with-SHA256",
+        "signatureAlgorithmOid": "1.2.840.10045.4.3.2",
+        "fingerprint256": "49:44:15:95:91:81:AB:33:1D:71:58:AA:ED:02:2D:A1:93:29:56:26:C9:A3:BC:B8:E4:08:61:24:99:1E:C4:B4",
+        "validFrom": "Oct 11 13:29:38 2026 GMT",
+        "validTo": "Jan  9 14:29:35 2027 GMT"
+      },
+      "scope": "One visitor-to-edge handshake; no claim about origin TLS, accepted alternative algorithms, or FIPS module validation"
+    },
+    {
+      "hostname": "www.basyrix.com",
+      "observedAt": "2026-10-18T17:34:26.483Z",
+      "status": "verified-hybrid-key-exchange",
+      "protocol": "TLSv1.3",
+      "group": "X25519MLKEM768",
+      "certificateVerified": true,
+      "certificate": {
+        "keyAlgorithm": "ec",
+        "fips204Key": false,
+        "signatureAlgorithm": "ecdsa-with-SHA256",
+        "signatureAlgorithmOid": "1.2.840.10045.4.3.2",
+        "fingerprint256": "F9:88:5C:AD:6E:EB:28:B7:80:C0:14:6F:A0:ED:0A:F9:AC:E0:41:F5:A4:5E:C0:CE:E7:6A:78:0F:86:18:D5:DB",
+        "validFrom": "Oct  3 10:16:06 2026 GMT",
+        "validTo": "Jan  1 11:16:03 2027 GMT"
+      },
+      "scope": "One visitor-to-edge handshake; no claim about origin TLS, accepted alternative algorithms, or FIPS module validation"
+    }
+  ],
+  "edgeProbeRuntime": {
+    "node": "v26.11.1",
+    "openssl": "3.5.9"
+  }
+}
