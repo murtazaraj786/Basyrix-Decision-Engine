@@ -159,7 +159,8 @@ of Basyrix's live posture. Use the Cloudflare API and an unintercepted canary.
 The unintercepted GitHub runner verified hybrid TLS 1.3 X25519MLKEM768 on all 14
 public hostnames. The presented public certificates use EC keys and ECDSA-SHA256
 signatures, not FIPS 204 ML-DSA. After the SSL permission update, AOP inspection succeeded: disabled, no zone or
-per-hostname certificates. COTS returns HTTP 401/code 1450 and requires Advanced
-Certificate Manager; its certificates remain unverified.
+per-hostname certificates. COTS returns HTTP 401/code 1450 referencing Advanced Certificate Manager;
+feature entitlement versus access restriction is unresolved, and its certificates
+remain unverified.
 See [the dated observations](cloudflare-pqc-observations.md) for evidence and
 origin rollout prerequisites. No production settings or keys were changed.

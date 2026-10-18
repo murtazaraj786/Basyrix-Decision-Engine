@@ -134,8 +134,8 @@
     "owner": "Platform",
     "control": "Cloudflare / origin",
     "hndl": "High when sensitive traffic traverses a classical connection",
-    "status": "Workers routes/custom domains observed; SSL Full; AOP disabled with no certificates; COTS requires Advanced Certificate Manager",
-    "next": "Identify any self-managed origin; prepare compatible ML-DSA trust and strict-mode canary if applicable; COTS certificates unverified due feature requirement",
+    "status": "Workers routes/custom domains observed; SSL Full; AOP disabled with no certificates; COTS access unresolved (401/code 1450)",
+    "next": "Identify any self-managed origin; prepare compatible ML-DSA trust and strict-mode canary if applicable; COTS feature eligibility and certificate access unverified",
     "sources": [
       ".github/workflows/deploy-cloudflare.yml",
       ".github/workflows/deploy-workers.yml"

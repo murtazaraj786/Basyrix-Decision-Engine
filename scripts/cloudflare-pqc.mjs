@@ -32,6 +32,7 @@ export function safeErrorReasons(errors) {
       return 'advanced-certificate-manager-required';
     }
     if (/permission|authentication|authorization|not authorized|access denied/i.test(message)) return 'access-restricted';
+    if (/advanced certificate manager/i.test(message)) return 'advanced-certificate-manager-access-unresolved';
     return 'provider-error-unclassified';
   }))];
 }

@@ -45,12 +45,13 @@ The updated SSL permission was verified in a fresh audit:
 | Zone AOP certificates | Read succeeded; empty inventory |
 | Per-hostname AOP settings | Read succeeded; empty inventory |
 | Per-hostname AOP certificates | Read succeeded; empty inventory |
-| Custom Origin Trust Store | HTTP 401 / code 1450; Advanced Certificate Manager required |
+| Custom Origin Trust Store | HTTP 401 / code 1450; response references Advanced Certificate Manager, access unresolved |
 
 There are no ML-DSA keys configured in the inspected AOP inventories, and AOP is
-not active. The Custom Origin Trust Store result is a separate feature requirement,
-not the earlier SSL permission failure. Its certificates remain unverified because
-the feature is unavailable. Provider error messages are classified into fixed
+not active. Custom Origin Trust Store remains inaccessible. Its response references Advanced
+Certificate Manager, but does not establish whether feature entitlement or a further
+access restriction is responsible. Its certificates remain unverified. Cloudflare
+documentation separately states that COTS requires Advanced Certificate Manager. Provider error messages are classified into fixed
 reason codes without retaining arbitrary response text.
 
 The previous 17:34 audit returned HTTP 403 on all origin certificate endpoints;
