@@ -34,3 +34,6 @@ mode = "smart"
 # ML-DSA cutover: provision MLDSA_PUBLIC_KEY + MLDSA_KEY_ID on every consumer,
 # MLDSA_PRIVATE_KEY only on auth-api, then set AUTH_TOKEN_PROFILE=ML-DSA-87.
 # The profile rejects legacy HS256 tokens; never enable before reviewed rollout.
+
+[vars]
+AUTH_TOKEN_PROFILE = "ML-DSA-87"

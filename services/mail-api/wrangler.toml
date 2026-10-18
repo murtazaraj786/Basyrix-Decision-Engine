@@ -25,6 +25,7 @@ bucket_name = "mail-attachments"
 name = "EMAIL"
 
 [vars]
+AUTH_TOKEN_PROFILE = "ML-DSA-87"
 MAIL_FROM = "no-reply@basyrix.com"
 MAIL_PORTAL_URL = "https://mail.basyrix.com"
 

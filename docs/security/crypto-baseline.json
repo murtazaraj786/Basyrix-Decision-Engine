@@ -265,6 +265,16 @@
     "fingerprint": "f23ad37f8e6668344e545cc37c6cfc5527c5ee988888caf3a7b57b6a0f26ef8d"
   },
   {
+    "path": "scripts/verify-production-mldsa.mjs",
+    "rule": "native-crypto",
+    "fingerprint": "b0f101901002acd03e59705a3270fa794ad4e2f115a33a8a5fb1a665fc243cc2"
+  },
+  {
+    "path": "scripts/verify-production-mldsa.mjs",
+    "rule": "transport",
+    "fingerprint": "9c0b0108268548bce3f9d28b471d6f070e63c05a343bc805995fb958b219f144"
+  },
+  {
     "path": "secops/sandbox/engines/capeEngine.js",
     "rule": "transport",
     "fingerprint": "6cc10a8393af19e768412665fab694d4fd97fc87e6fcd9b6c1b8234309d7d48e"

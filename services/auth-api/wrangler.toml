@@ -40,6 +40,7 @@ binding = "MAIL_ATTACHMENTS"
 bucket_name = "mail-attachments"
 
 [vars]
+AUTH_TOKEN_PROFILE = "ML-DSA-87"
 EMAIL_FROM = "no-reply@basyrix.com"
 APP_BASE_URL = "https://secops.basyrix.com"
 
