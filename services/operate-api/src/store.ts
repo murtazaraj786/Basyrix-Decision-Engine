@@ -434,13 +434,17 @@ export async function getCase<D = Record<string, unknown>>(db: D1Database, tenan
   return row ? toCase<D>(row) : null;
 }
 
-export async function listCases(db: D1Database, tenant: string, filter: { module?: string; state?: string; open?: boolean; limit?: number }): Promise<CaseRecord[]> {
+export async function listCases(db: D1Database, tenant: string, filter: { module?: string; kind?: string[]; state?: string; open?: boolean; limit?: number }): Promise<CaseRecord[]> {
   await ensureSchema(db);
   const where = ["tenant_id = ?"];
   const binds: unknown[] = [tenant];
   if (filter.module) {
     where.push("module = ?");
     binds.push(filter.module);
+  }
+  if (filter.kind?.length) {
+    where.push(`kind IN (${filter.kind.map(() => "?").join(",")})`);
+    binds.push(...filter.kind);
   }
   if (filter.state) {
     where.push("state = ?");

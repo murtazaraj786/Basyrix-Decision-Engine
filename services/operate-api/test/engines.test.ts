@@ -255,6 +255,19 @@ describe("ops packs", () => {
     expect(e3.state).toBe("ready-for-approval");
     expect(evaluatePack(pack, { ...facts, accounts_disabled: true }, [{ ...ev[0], expires_at: "2026-10-01T00:00:00Z" }], "alice", now).state).toBe("needs-evidence");
   });
+  it("flags access carried over by a mover and bounds access kept for handover", () => {
+    const pack = PACK_BY_ID.get("mover-transfer")!;
+    const base = { employee_ref: "EMP-2", effective_date: "2026-10-01", old_manager_ref: "M-1", new_manager_ref: "M-2", new_access_profile: "finance-analyst", new_manager_approved: "yes", new_access_granted: "yes", old_access_removed: "no", privileged_access: "no", payroll_updated: "yes" };
+    const facts = coerceFacts(pack, base);
+    expect(evaluatePack(pack, facts, ev, "alice", now).reasons).toEqual(["Previous role access still in place after the effective date with no end date"]);
+    const kept = (end: string) => evaluatePack(pack, { ...facts, retained_access_end: end }, ev, "alice", now);
+    expect(kept("2026-10-25").reasons).toEqual([]);
+    expect(kept("2026-10-25").state).toBe("ready-for-approval");
+    expect(kept("2026-10-10").reasons).toEqual(["Access kept for handover is past its end date"]);
+    expect(kept("2026-12-01").reasons).toEqual(["Access kept for handover runs more than 30 days"]);
+    const risky = evaluatePack(pack, { ...facts, old_access_removed: true, new_manager_approved: false, privileged_access: true, new_manager_ref: "M-1" }, ev, "alice", now);
+    expect(risky.reasons).toHaveLength(3);
+  });
   it("needs a separate reviewer, exceptions are explicit, tasks are idempotent proposals", () => {
     const pack = PACK_BY_ID.get("invoice-review")!;
     const facts = coerceFacts(pack, { supplier_id: "S1", invoice_id: "INV-9", purchase_order_id: "PO-2", invoice_minor: "1,200.00", order_minor: "1200", received_minor: "1200", currency: "gbp", duplicate: false, bank_verified: false });

@@ -150,6 +150,32 @@ describe("cases", () => {
     expect(history.json.map((h: { event: string }) => h.event)).toEqual(["prepare", "approve", "edited", "evidence added", "raised"]);
   });
 
+  it("raises joiner, mover and leaver cases from an HR export once, leaving gaps visible", async () => {
+    const day = (n: number) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
+    const csv = `Employee ID,Event,Effective Date,Manager ID,Job Title\nH-1,Hire,${day(10)},M-1,Analyst\nH-2,Transfer,${day(3)},M-2,Lead\nH-3,Resignation,${day(5)},M-3,\n`;
+    const preview = await call("maker", "POST", "/operate/hris/import", { csv });
+    expect(preview.json).toMatchObject({ committed: false });
+    expect(preview.json.to_create).toHaveLength(3);
+    expect((await call("maker", "GET", "/operate/cases?module=ops")).json.filter((k: { title: string }) => /^(Joiner|Mover|Leaver) H-/.test(k.title))).toHaveLength(0);
+    const done = await call("maker", "POST", "/operate/hris/import", { csv, commit: true });
+    expect(done.status).toBe(201);
+    expect(done.json.created).toHaveLength(3);
+    const cases = (await call("maker", "GET", "/operate/cases?module=ops")).json.filter((k: { title: string }) => /^(Joiner|Mover|Leaver) H-/.test(k.title));
+    expect(cases.map((k: { state: string }) => k.state)).toEqual(["needs-evidence", "needs-evidence", "needs-evidence"]);
+    const again = await call("maker", "POST", "/operate/hris/import", { csv, commit: true });
+    expect(again.json.created).toHaveLength(0);
+    expect(again.json.already_raised).toHaveLength(3);
+    expect((await call("other", "GET", "/operate/cases?module=ops")).json.filter((k: { title: string }) => /H-/.test(k.title))).toHaveLength(0);
+  });
+
+  it("accepts a Sage HR payload and rejects unknown systems", async () => {
+    const day = (n: number) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
+    expect((await call("maker", "POST", "/operate/hris/import", { system: "workday", payload: [] })).status).toBe(422);
+    const r = await call("maker", "POST", "/operate/hris/import", { system: "sage-hr", payload: { data: [{ id: "SG-1", employment_start_date: day(6), position: "Clerk" }] }, commit: true });
+    expect(r.status).toBe(201);
+    expect(r.json).toMatchObject({ system: "sage-hr", created: [expect.any(String)] });
+  });
+
   it("enforces change control and freeze windows", async () => {
     await call("maker", "PUT", "/operate/settings", { freezes: [{ name: "Quarter end", start: "2030-03-28T00:00:00Z", end: "2030-04-02T00:00:00Z" }] });
     const ch = await call("maker", "POST", "/operate/cases", {

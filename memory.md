@@ -1954,10 +1954,15 @@ and broadened it: "build software to do what they do at scale", "Data rails but 
   accounts never vanish (own P&L line), manual mappings are learned and apply retroactively,
   versions lock with a second-person approval, insights are pushed (variance, trend breaks,
   margin, runway, stale data, missing FX), forecasts are driver-based and readable.
-- Ops packs: the PR 43 three plus month-end close, joiner, leaver (privileged access flagged to
+- Ops packs: the PR 43 three plus month-end close, joiner, mover, leaver (privileged access flagged to
   security), policy acknowledgement, customer SLA. Change control, RAID, data quality.
 - Auth: new surface `operate`, roles `operate` and `operate_approver` (manager-assignable, not in
   `customer`). New action `approve`; `EXTRA_GRANTS` gives the approver role approve without write.
 - Not done: DNS for operate.basyrix.com (run add-app-hostname), JWT secret on operate-api (run
   set-jwt-secret, signs everyone out), connectors to accounting/HR systems, product clip.
 
+
+- Operate HR import (2026-10-18): `POST /operate/hris/import` (CSV, or SAP SuccessFactors, Sage HR,
+  Salesforce payloads via `src/connectors.ts`) raises joiner, mover and leaver cases; mover-transfer
+  pack added. Not done: live API pulls and credentials per customer, scheduled sync, write-back,
+  verification of vendor field names against a live tenant.

@@ -173,6 +173,42 @@ export const PACKS: Pack[] = [
     },
   },
   {
+    id: "mover-transfer",
+    name: "Mover transfer",
+    domain: "hr",
+    summary: "Role or team change: new access granted, old access removed on the effective date, no access carried over. Privileged access is checked by security.",
+    action: "prepare-access-change",
+    actionLabel: "Prepare access change",
+    fields: [
+      f("employee_ref", "Employee reference", "id"),
+      f("effective_date", "Effective date", "date"),
+      f("old_manager_ref", "Previous manager", "id"),
+      f("new_manager_ref", "New manager", "id"),
+      f("new_access_profile", "New role access profile", "id"),
+      f("new_manager_approved", "New manager approved the access", "bool"),
+      f("new_access_granted", "New access granted", "bool"),
+      f("old_access_removed", "Previous role access removed", "bool"),
+      f("privileged_access", "Held or will hold admin or privileged access", "bool"),
+      f("retained_access_end", "End date for any access kept for handover", "date", { optional: true }),
+      f("payroll_updated", "Payroll and cost centre updated", "bool"),
+    ],
+    rules: (x, now) => {
+      const r: string[] = [];
+      const due = Date.parse(now) > Date.parse(String(x.effective_date)) + 86400000;
+      if (x.new_access_granted && !x.new_manager_approved) r.push("New access granted without the new manager's approval");
+      if (due && !x.old_access_removed) {
+        const end = x.retained_access_end ? Date.parse(String(x.retained_access_end)) : NaN;
+        if (!Number.isFinite(end)) r.push("Previous role access still in place after the effective date with no end date");
+        else if (end <= Date.parse(now)) r.push("Access kept for handover is past its end date");
+        else if (end - Date.parse(String(x.effective_date)) > 30 * 86400000) r.push("Access kept for handover runs more than 30 days");
+      }
+      if (x.privileged_access) r.push("Privileged access: security must confirm the change and rotate shared secrets");
+      if (x.old_manager_ref === x.new_manager_ref) r.push("Previous and new manager are the same: check this is a real move");
+      if (due && !x.payroll_updated) r.push("Payroll and cost centre not updated");
+      return r;
+    },
+  },
+  {
     id: "leaver-offboarding",
     name: "Leaver offboarding",
     domain: "hr",
