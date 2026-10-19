@@ -1,0 +1,39 @@
+{
+  "observedAt": "2026-10-19T07:38:44.774Z",
+  "passed": true,
+  "suite": "BX-MAIL-2-HPKE-MLKEM1024-HKDFSHA512-AES256GCM-MLDSA87",
+  "elapsedMs": 229,
+  "tests": {
+    "pqRoundTrip": true,
+    "secretRoundTrip": true,
+    "wrongSecretRejected": true,
+    "fileRoundTrip": true,
+    "backupRoundTrip": true
+  },
+  "sourceCommit": "5213ae8b8b323a9ef6428bbfca959fb3f8e11671",
+  "runtime": {
+    "node": "v26.11.1",
+    "openssl": "3.5.9",
+    "workerd": "1.20261006.1",
+    "compatibilityDate": "2025-04-01"
+  },
+  "independentVerification": {
+    "opensslSignature": true,
+    "corruptSignatureRejected": true,
+    "opensslKem": true
+  },
+  "limits": [
+    "Ephemeral local runtime only; no production mail or stored keys.",
+    "Not independent protocol review, browser side-channel assurance, CAVP or FIPS 140-3 module validation."
+  ],
+  "evidenceSource": {
+    "kind": "GitHub Actions job log",
+    "run": "https://github.com/murtazaraj786/Basyrix-Decision-Engine/actions/runs/39217272282",
+    "job": "https://github.com/murtazaraj786/Basyrix-Decision-Engine/actions/runs/39217272282/job/117943964494",
+    "headCommit": "a2a5b0fd7abd15b8a39de74424617a7146dfadad",
+    "sourceCommitKind": "GitHub pull-request merge commit",
+    "artifact": "mail-pqc-runtime-proof"
+  },
+  "scope": "This records the passing runtime job only. The same run had a separate WebKit test-harness failure; consult PR 67 checks for the corrected full browser result.",
+  "productionMailActivated": false
+}
