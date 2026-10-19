@@ -4,7 +4,7 @@ vi.mock('../../shared/auth', async importOriginal => ({ ...await importOriginal<
 import { app } from '../src/index';
 import { sqliteD1 } from './sqlite-d1';
 import * as store from '../src/store';
-import { activePqKey } from '../src/pqc';
+import { activePqKey, ensurePqc } from '../src/pqc';
 import * as C from '../client/crypto.mjs';
 import type { Env } from '../src/env';
 
@@ -148,6 +148,23 @@ describe('PQ mail authorization, storage and migration', () => {
     const publicView: any = await publicResponse.json(); expect(publicView.envelope.recipients).toHaveLength(1);
     expect(await C.open(publicView.envelope, publicView.envelope.recipients[0], sealed.passcodes[0].passcode)).toEqual(payload);
     expect((await request(commitPath, { envelope: sealed.envelope })).status).toBe(409);
+  });
+
+  it.each(['expired', 'aborted'])('retries %s staging cleanup if recording the deletion queue fails', async kind => {
+    await ensurePqc(db);
+    const id = crypto.randomUUID(), key = 'staged-' + id;
+    objects.set(key, new Uint8Array(32).buffer);
+    await db.prepare('INSERT INTO mail_pq_migration (id, message_id, tenant_id, owner, revision, expires) VALUES (?, ?, ?, ?, ?, ?)').bind(id, 'msg-' + id, 't1', 'alice', 'original', Date.now() + (kind === 'expired' ? -1000 : 60000)).run();
+    await db.prepare('INSERT INTO mail_pq_stage (migration_id, media_id, r2_key, size) VALUES (?, ?, ?, ?)').bind(id, 'media-test', key, 32).run();
+    db.raw.exec("CREATE TRIGGER fail_cleanup BEFORE INSERT ON mail_pq_cleanup BEGIN SELECT RAISE(ABORT, 'test queue failure'); END");
+    const path = kind === 'expired' ? '/pqc/cleanup' : '/pqc/migrate/staging/' + id;
+    const method = kind === 'expired' ? 'POST' : 'DELETE';
+    expect((await request(path, {}, method)).status).toBe(500);
+    expect((await db.prepare('SELECT committed FROM mail_pq_migration WHERE id = ?').bind(id).first<any>()).committed).toBeNull();
+    expect(objects.has(key)).toBe(true);
+    db.raw.exec('DROP TRIGGER fail_cleanup');
+    expect((await request(path, {}, method)).status).toBe(200);
+    expect(objects.has(key)).toBe(false);
   });
 
   it('leaves the original untouched when a migration revision becomes stale', async () => {
