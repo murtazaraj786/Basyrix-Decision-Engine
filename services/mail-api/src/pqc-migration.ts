@@ -18,9 +18,11 @@ export async function cleanupPqc(env: Env, auth: AuthContext) {
   await ensurePqc(env.AUTH_DB);
   const { results: expired } = await env.AUTH_DB.prepare('SELECT * FROM mail_pq_migration WHERE owner = ? AND tenant_id = ? AND expires < ? AND committed IS NULL LIMIT 20').bind(auth.subject, auth.tenant_id, Date.now()).all<Migration>();
   for (const item of expired) {
-    const result = await env.AUTH_DB.prepare("UPDATE mail_pq_migration SET committed = 'expired' WHERE id = ? AND committed IS NULL AND expires < ?").bind(item.id, Date.now()).run();
-    if (result.meta.changes !== 1) continue;
-    await env.AUTH_DB.prepare(`INSERT OR IGNORE INTO mail_pq_cleanup (r2_key, tenant_id, owner, message_id, reason, created_at) SELECT r2_key, ?, ?, ?, 'expired-stage', ? FROM mail_pq_stage WHERE migration_id = ?`).bind(auth.tenant_id, auth.subject, item.message_id, new Date().toISOString(), item.id).run();
+    const marker = 'expired:' + crypto.randomUUID();
+    await env.AUTH_DB.batch([
+      env.AUTH_DB.prepare('UPDATE mail_pq_migration SET committed = ? WHERE id = ? AND committed IS NULL AND expires < ?').bind(marker, item.id, Date.now()),
+      env.AUTH_DB.prepare(`INSERT OR IGNORE INTO mail_pq_cleanup (r2_key, tenant_id, owner, message_id, reason, created_at) SELECT r2_key, ?, ?, ?, 'expired-stage', ? FROM mail_pq_stage WHERE migration_id = ? AND EXISTS (SELECT 1 FROM mail_pq_migration WHERE id = ? AND committed = ?)`).bind(auth.tenant_id, auth.subject, item.message_id, new Date().toISOString(), item.id, item.id, marker),
+    ]);
   }
   const { results } = await env.AUTH_DB.prepare('SELECT r2_key FROM mail_pq_cleanup WHERE owner = ? AND tenant_id = ? LIMIT 50').bind(auth.subject, auth.tenant_id).all<{ r2_key: string }>();
   const deleted = await Promise.all(results.map(row => removeQueued(env, row)));
@@ -97,10 +99,12 @@ app.delete('/staging/:migrationId', async c => {
   const item = await migration(c);
   if (!item) return c.json({ detail: 'Migration unavailable.' }, 409);
   const marker = 'aborted:' + crypto.randomUUID();
-  const stopped = await c.env.AUTH_DB.prepare('UPDATE mail_pq_migration SET committed = ? WHERE id = ? AND committed IS NULL').bind(marker, item.id).run();
-  if (stopped.meta.changes !== 1) return c.json({ detail: 'Migration already committed.' }, 409);
+  const stopped = await c.env.AUTH_DB.batch([
+    c.env.AUTH_DB.prepare('UPDATE mail_pq_migration SET committed = ? WHERE id = ? AND committed IS NULL').bind(marker, item.id),
+    c.env.AUTH_DB.prepare(`INSERT OR IGNORE INTO mail_pq_cleanup (r2_key, tenant_id, owner, message_id, reason, created_at) SELECT r2_key, ?, ?, ?, 'aborted-stage', ? FROM mail_pq_stage WHERE migration_id = ? AND EXISTS (SELECT 1 FROM mail_pq_migration WHERE id = ? AND committed = ?)`).bind(item.tenant_id, item.owner, item.message_id, new Date().toISOString(), item.id, item.id, marker),
+  ]);
+  if (stopped[0].meta.changes !== 1) return c.json({ detail: 'Migration already committed.' }, 409);
   const { results } = await c.env.AUTH_DB.prepare('SELECT * FROM mail_pq_stage WHERE migration_id = ?').bind(item.id).all<Stage>();
-  for (const row of results) await c.env.AUTH_DB.prepare(`INSERT OR IGNORE INTO mail_pq_cleanup (r2_key, tenant_id, owner, message_id, reason, created_at) VALUES (?, ?, ?, ?, 'aborted-stage', ?)`).bind(row.r2_key, item.tenant_id, item.owner, item.message_id, new Date().toISOString()).run();
   const cleanup = await Promise.all(results.map(row => removeQueued(c.env, row)));
   return c.json({ aborted: true, staged_objects_deleted: cleanup.every(Boolean) });
 });

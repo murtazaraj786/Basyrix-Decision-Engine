@@ -752,7 +752,7 @@
   {
     "path": "services/mail-api/src/pqc-migration.ts",
     "rule": "random",
-    "fingerprint": "8ea4574f0fe0cf634eff7e2e36ca68fa6b5d7a934b5f9ced5dbcf9f76e106453"
+    "fingerprint": "5d3b70d2620a38e863132e2ed8fcf40fa6723e31ee924b6507ce994134014bc8"
   },
   {
     "path": "services/mail-api/src/pqc.ts",
