@@ -184,7 +184,12 @@ npm test --prefix services/auth-api
 npm exec --prefix app -- playwright test --config app/playwright.mail-pqc.config.ts
 ```
 
-CI records runtime evidence as `mail-pqc-runtime-proof`. Browser matrix mobile
+CI records runtime evidence as `mail-pqc-runtime-proof`; a public-only snapshot
+with the exact tested commit and job is retained in
+[mail-pqc-runtime-proof.json](mail-pqc-runtime-proof.json). This snapshot covers
+the runtime job, not the outcome of every job in that run. Current full CI and
+browser results are linked from [PR 67](https://github.com/murtazaraj786/Basyrix-Decision-Engine/pull/67).
+Browser matrix mobile
 projects are emulation, not physical-device attestation. Tests and an npm audit
 without known advisories are not an independent protocol or implementation audit.
 
