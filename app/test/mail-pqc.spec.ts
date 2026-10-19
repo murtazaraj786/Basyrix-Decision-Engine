@@ -1,6 +1,18 @@
 import { expect, test } from '@playwright/test';
 
 test('enrolls recoverable keys, encrypts drafts and files before upload, and decrypts an external message', async ({ page }) => {
+  // WebKit's interception protocol omits Blob request bodies. Capture the exact
+  // body passed to fetch as well, without replacing or modifying the upload.
+  await page.addInitScript(() => {
+    const originalFetch = window.fetch;
+    (window as any).__mailUploadBodies = [];
+    window.fetch = async function (input, init) {
+      if (/\/mail\/drafts\/msg-[^/]+\/media$/.test(String(input)) && init?.body instanceof Blob) {
+        (window as any).__mailUploadBodies.push(Array.from(new Uint8Array(await init.body.arrayBuffer())));
+      }
+      return originalFetch.call(this, input, init);
+    };
+  });
   const pageErrors: string[] = []; page.on('pageerror', error => pageErrors.push(error.stack || error.message));
   const mailbox = { id: 'mb-pqc', address: 'sender@example.com', display_name: 'Sender', can_send: true, access: 'member' };
   const keys = new Map<string, any>();
@@ -48,7 +60,12 @@ test('enrolls recoverable keys, encrypts drafts and files before upload, and dec
     await route.fulfill({ json: { id: body.id, media: [] } });
   });
   await page.route(/\/mail\/drafts\/msg-[^/]+\/media$/, async route => {
-    const request = route.request(); fileCiphertext = request.postDataBuffer()!; uploaded.push(fileCiphertext);
+    const request = route.request();
+    const captured = Buffer.from(await page.evaluate(() => (window as any).__mailUploadBodies.shift()));
+    expect(captured.length).toBeGreaterThan(16);
+    const intercepted = request.postDataBuffer();
+    if (intercepted) expect(intercepted).toEqual(captured);
+    fileCiphertext = intercepted ?? captured; uploaded.push(fileCiphertext);
     expect(request.headers()['x-filename']).toBe('encrypted'); expect(request.headers()['x-mail-encrypted']).toBe('2');
     await route.fulfill({ json: { id: 'med-pqc-test', content_id: 'file@basyrix.com', filename: 'encrypted', content_type: 'application/octet-stream', size: fileCiphertext.length, kind: 'file', disposition: 'attachment' } });
   });
