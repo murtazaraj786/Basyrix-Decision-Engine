@@ -7,6 +7,10 @@ export interface EmailBinding {
 }
 
 export interface Env extends AuthEnv {
+  /** Review/canary gate. Unset keeps new PQ writes and enrollment disabled. */
+  MAIL_PQC_ENABLED?: string;
+  /** Enable only after the PQ mail protocol/runtime release gates pass. */
+  MAIL_PQC_STRICT?: string;
   /**
    * The mail surface reuses AUTH_DB rather than taking an eleventh database. This account is at
    * Cloudflare's 10-D1 limit (the same constraint documented in services/auth-api/src/inbox.ts),

@@ -352,6 +352,7 @@ input,textarea,select{font:inherit;color:inherit}
 <div class="modal" id="modal"><div class="card" id="modalCard"></div></div>
 <div class="toast" id="toast"></div>
 
+<script src="/mail-crypto.js"></script>
 <script>
 (function () {
 "use strict";
@@ -383,6 +384,8 @@ var state = {
   keyLookup: {},      // address -> { found, algorithm, public_key, fingerprint }
   dirty: false,
   savingPromise: null,
+  pendingUploads: 0,
+  busy: false,
   mailboxes: [],      // what /mail/mailboxes says this account can open
   mailbox: null       // the open mailbox's id
 };
@@ -646,6 +649,7 @@ async function wrapWithPublicKey(rawCek, pem) {
  * only moment they exist in readable form anywhere.
  */
 async function sealMessage(payload, recipients) {
+  if (!state.demo) return sealPqMessage(recipients);
   var cek = await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, true, ["encrypt", "decrypt"]);
   var rawCek = await crypto.subtle.exportKey("raw", cek);
   var iv = crypto.getRandomValues(new Uint8Array(12));
@@ -799,10 +803,16 @@ async function openMessage(id, loadRemote) {
 }
 
 function renderDetail(detail, loadRemote) {
+  if (detail.envelope && detail.envelope.version === 2) { renderPqDetail(detail); return; }
   var pane = $("detail");
   pane.textContent = "";
 
   var head = el("div", "detail-head");
+  if (detail.envelope && detail.envelope.version === 1 && detail.local) {
+    var migrate = el('button', 'pill', 'Upgrade legacy encryption');
+    migrate.onclick = async function () { migrate.disabled = true; try { await BasyrixMailCrypto.migrateLegacy(detail); await openMessage(detail.id); } catch (error) { toast(error.message, 'err'); } finally { migrate.disabled = false; } };
+    head.appendChild(migrate);
+  }
   head.appendChild(el("div", "subject", detail.subject || "(no subject)"));
   [["From", detail.from_name ? detail.from_name + " <" + detail.from_address + ">" : detail.from_address],
    // The domain that actually delivered the message, when it differs from the From domain: the
@@ -890,9 +900,10 @@ function renderDetail(detail, loadRemote) {
 
 /* ══ composer ═════════════════════════════════════════════════════════════════ */
 function openComposer(options) {
+  if (state.busy || state.pendingUploads) { toast('Wait for this mail operation to finish.', 'err'); return; }
   options = options || {};
-  state.draft = { id: null, media: [] };
-  state.encMode = "none";
+  state.draft = { id: 'msg-' + crypto.randomUUID(), media: [], persisted: false };
+  state.encMode = !state.demo && state.caps && state.caps.pqc && state.caps.pqc.enabled ? "portal" : "none";
   state.label = null;
   state.dirty = false;
   state.keyLookup = {};
@@ -968,6 +979,8 @@ function escapeHtml(value) {
 }
 
 function closeComposer(force) {
+  if (state.busy && !force) { toast('Wait for this mail operation to finish.', 'err'); return; }
+  if (state.pendingUploads) { toast('Wait for encrypted uploads to finish before closing this draft.', 'err'); return; }
   if (!force && state.dirty && !confirm("Discard this message?")) return;
   $("overlay").classList.remove("open");
   $("composer").classList.remove("open");
@@ -984,7 +997,7 @@ function availableModes() {
     return {
       mode: mode,
       label: (info && info.label) || names[mode],
-      available: caps.supportedEncryption.indexOf(mode) >= 0,
+      available: caps.supportedEncryption.indexOf(mode) >= 0 && (state.demo || mode !== 'portal' || Boolean(state.caps && state.caps.pqc && state.caps.pqc.enabled)),
       summary: info && info.summary,
       requires: info && info.requires
     };
@@ -999,8 +1012,11 @@ function renderEncBar() {
     button.disabled = !mode.available;
     button.title = mode.available
       ? (mode.summary || "")
-      : (mode.label + " is not available on this transport. " + (mode.requires || "It unlocks with Microsoft 365."));
-    button.addEventListener("click", function () { state.encMode = mode.mode; state.dirty = true; renderEncBar(); refreshKeyChips(); });
+      : (mode.mode === 'portal' ? 'The secure mail upgrade is awaiting release review.' : mode.label + " is not available on this transport. " + (mode.requires || "It unlocks with Microsoft 365."));
+    button.addEventListener("click", function () {
+      if (state.draft && (state.draft.persisted || state.draft.media.length) && state.encMode !== mode.mode) { toast('Start a fresh draft to change its encryption mode.', 'err'); return; }
+      state.encMode = mode.mode; state.dirty = true; renderEncBar(); refreshKeyChips();
+    });
     seg.appendChild(button);
   });
 
@@ -1034,7 +1050,7 @@ function renderEncBar() {
   var text, key;
   if (state.encMode === "portal") {
     key = "End-to-end.";
-    text = "Sealed with AES-256-GCM in this browser. Recipients get a link, not the content, the server stores ciphertext it cannot read.";
+    text = "Encrypted in this browser, including files and subject. Verified mail identities use ML-KEM-1024 and ML-DSA-87; external recipients can use a separate 256-bit secret.";
   } else if (state.encMode === "smime" || state.encMode === "pgp") {
     key = "End-to-end.";
     text = "Opens natively in the recipient's mail client. Needs their certificate or key in the key ring.";
@@ -1056,7 +1072,7 @@ function renderEncBar() {
 /** Shows, per recipient, whether we hold a key — which decides whether the portal
  *  wraps to that key or has to mint a passcode the sender delivers separately. */
 async function refreshKeyChips() {
-  var recipients = parseAddrs($("fTo").value).concat(parseAddrs($("fCc").value));
+  var recipients = parseAddrs($("fTo").value).concat(parseAddrs($("fCc").value), parseAddrs($("fBcc").value));
   if (state.encMode === "none" || state.encMode === "label" || !recipients.length) {
     $("rowKeys").hidden = true;
     return;
@@ -1065,11 +1081,12 @@ async function refreshKeyChips() {
   var host = $("keychips");
   host.textContent = "";
   try {
-    var results = await safeApi("/keys/lookup", { method: "POST", json: { addresses: recipients } });
+    var results = await safeApi(state.encMode === 'portal' && !state.demo ? '/pqc/lookup' : "/keys/lookup", { method: "POST", json: { addresses: recipients } });
+    state.keyLookup = {};
     results.forEach(function (result) {
       state.keyLookup[result.address] = result;
       var chip = elI("span", "badge " + (result.found ? "ok" : ""), result.found ? "key" : "lock", result.address +
-        (result.found ? " · " + result.algorithm : " · passcode"));
+        (result.found ? " · " + (result.algorithm || 'ML-KEM-1024') : " · separate secret"));
       chip.title = result.found
         ? "Wrapped to the registered key " + result.fingerprint
         : "No key on file, this recipient gets a one-time passcode you deliver separately.";
@@ -1227,12 +1244,14 @@ editor.addEventListener("paste", function (event) {
  * silently not have travelled.
  */
 async function addMedia(file, disposition) {
+  if (state.busy) { toast('Wait for this mail operation to finish before adding files.', 'err'); return; }
   var limit = (state.caps && state.caps.limits && state.caps.limits.max_media_bytes) || 26214400;
   if (file.size > limit) {
     toast(file.name + " is " + fmtSize(file.size) + ", the limit is " + fmtSize(limit) + ".", "err");
     return;
   }
 
+  state.pendingUploads++;
   var localUrl = URL.createObjectURL(file);
   var node = null;
   if (disposition === "inline") {
@@ -1262,11 +1281,13 @@ async function addMedia(file, disposition) {
 
   try {
     var draftId = await ensureDraft();
+    var encrypted = state.encMode === 'portal' && !state.demo ? await BasyrixMailCrypto.encryptFile(file) : null;
     var uploaded = await safeApi("/drafts/" + encodeURIComponent(draftId) + "/media", {
       method: "POST",
-      headers: { "content-type": file.type || "application/octet-stream", "x-filename": file.name, "x-disposition": disposition },
-      body: file
+      headers: encrypted ? { 'content-type': 'application/octet-stream', 'x-filename': 'encrypted', 'x-disposition': disposition, 'x-mail-encrypted': '2' } : { "content-type": file.type || "application/octet-stream", "x-filename": file.name, "x-disposition": disposition },
+      body: encrypted ? encrypted.blob : file
     });
+    if (encrypted) uploaded.crypto = Object.assign(encrypted.descriptor, { media_id: uploaded.id, content_id: uploaded.content_id, disposition: disposition });
     state.draft.media.push(uploaded);
     // Swap the object URL for the cid: the server assigned. That reference is what
     // makes the media travel inside the message under a raw-MIME transport, and it
@@ -1285,6 +1306,7 @@ async function addMedia(file, disposition) {
     toast(file.name + ": " + error.message, "err");
     setTimeout(function () { if (tile.parentNode) tile.parentNode.removeChild(tile); }, 3500);
   } finally {
+    state.pendingUploads--;
     URL.revokeObjectURL(localUrl);
   }
 }
@@ -1298,15 +1320,93 @@ async function removeMedia(media, node, tile) {
 }
 
 /* ── draft save / send ──────────────────────────────────────────────────────── */
+var composerControls = [];
+function setComposerBusy(busy) {
+  state.busy = busy;
+  if (busy) {
+    composerControls = Array.from($('composer').querySelectorAll('button,input,select')).map(function (control) { var saved = [control, control.disabled]; control.disabled = true; return saved; });
+    editor.contentEditable = 'false';
+  } else {
+    composerControls.forEach(function (saved) { saved[0].disabled = saved[1]; }); composerControls = [];
+    editor.contentEditable = 'true';
+  }
+}
+async function renderPqDetail(detail) {
+  var pane = $('detail'); pane.textContent = '';
+  var open = el('button', 'pill primary', detail.folder === 'draft' ? 'Open encrypted draft' : 'Open encrypted message');
+  pane.appendChild(open);
+  open.addEventListener('click', async function () {
+    open.disabled = true;
+    try {
+      var C = BasyrixMailCrypto, envelope = detail.envelope;
+      await C.verifyEnvelope(envelope);
+      await C.verifyContact(envelope.sender.address, envelope.sender.fingerprint);
+      var mailbox = currentMailbox();
+      var slot = envelope.recipients.find(function (entry) { return entry.method === 'pq-hpke' && entry.address === (mailbox && mailbox.address); });
+      if (!slot) throw new Error('This mailbox has no private-key slot. Use the recipient secure link.');
+      var identity = await C.unlockFor(slot.address, slot.key_fingerprint);
+      var payload = await C.open(envelope, slot, identity);
+      pane.textContent = ''; pane.appendChild(el('h2', null, payload.subject || '(no subject)'));
+      var frame = el('iframe', 'body-frame'), tray = el('div', 'attachments');
+      await C.renderPayload(payload, (detail.media || []).map(function (item) { return Object.assign({}, item, { url: '/mail/media/' + item.id }); }), frame, tray);
+      pane.appendChild(frame); pane.appendChild(tray);
+      if (detail.folder === 'draft' || detail.folder === 'failed') {
+        var resume = el('button', 'pill', detail.folder === 'failed' ? 'Resume failed secure draft' : 'Resume secure draft');
+        resume.onclick = function () {
+          if (state.busy || state.pendingUploads) { toast('Wait for this mail operation to finish.', 'err'); return; }
+          openComposer();
+          state.draft = { id: detail.id, persisted: true, retryFailed: detail.folder === 'failed', media: (detail.media || []).map(function (item) {
+            return Object.assign({}, item, { crypto: (payload.media || []).find(function (file) { return file.media_id === item.id; }) });
+          }) };
+          $('fFrom').value = detail.from_address; $('fTo').value = (detail.to || []).join(', '); $('fCc').value = (detail.cc || []).join(', '); $('fBcc').value = (detail.bcc || []).join(', ');
+          $('fSubject').value = payload.subject || ''; editor.innerHTML = C.editableHtml(payload.body_html); state.dirty = false;
+        }; pane.appendChild(resume);
+      }
+    } catch (error) { open.textContent = error.message; open.disabled = false; }
+  });
+}
+async function sealPqMessage(addresses) {
+  var C = BasyrixMailCrypto;
+  var identity = await C.requireIdentity($('fFrom').value.toLowerCase());
+  var recipients = [{ address: identity.address, public_key: identity.public_key }];
+  var others = [...new Set(addresses.map(function (address) { return address.toLowerCase(); }))].filter(function (address) { return address !== identity.address; });
+  var results = others.length ? await safeApi('/pqc/lookup', { method: 'POST', json: { addresses: others } }) : [];
+  if (results.length !== others.length) throw new Error('Recipient key lookup was incomplete.');
+  var external = results.filter(function (key) { return !key.found; });
+  for (var missing of external) if (await C.loadPin(missing.address)) throw new Error('A previously trusted recipient identity is missing. Sending is blocked until the key change is resolved.');
+  if (external.length) {
+    var choice = await C.dialog('External recipient secrets', 'These recipients have no enrolled PQ identity:\n' + external.map(function (key) { return key.address; }).join('\n') + '\nContinue only if you can deliver each generated 256-bit secret over a separate trusted channel.', [], [{ id: 'secret', label: 'Use separate secrets' }]);
+    if (choice.action !== 'secret') throw new Error('Secure send cancelled.');
+  }
+  for (var key of results) {
+    if (key.disabled) throw new Error('Recipient mail identity is suspended.');
+    if (key.found) {
+      if (await C.fingerprint(key.public_key) !== key.fingerprint) throw new Error('Recipient key fingerprint mismatch.');
+      await C.verifyContact(key.address, key.fingerprint);
+    }
+    recipients.push({ address: key.address, public_key: key.found ? key.public_key : null });
+  }
+  if (state.draft.media.some(function (item) { return !item.crypto; })) throw new Error('Legacy plaintext attachments must be re-added to a fresh secure draft.');
+  return C.seal({ subject: $('fSubject').value, body_html: editor.innerHTML, body_text: editor.innerText,
+    media: state.draft.media.map(function (item) { return item.crypto; }) }, recipients, identity, state.draft.id);
+}
+async function persistDraft() {
+  var payload = draftPayload();
+  if (state.encMode === 'portal' && !state.demo) payload.envelope = (await sealPqMessage([])).envelope;
+  var saved = await safeApi('/drafts', { method: 'POST', json: payload });
+  state.draft.retryFailed = false;
+  return saved;
+}
 function draftPayload(extra) {
   return Object.assign({
     id: state.draft && state.draft.id,
+    retry_failed: Boolean(state.draft && state.draft.retryFailed),
     from: $("fFrom").value,
     to: parseAddrs($("fTo").value),
     cc: parseAddrs($("fCc").value),
     bcc: parseAddrs($("fBcc").value),
-    subject: $("fSubject").value,
-    body_html: editor.innerHTML,
+    subject: state.encMode === 'portal' && !state.demo ? 'Secure message' : $("fSubject").value,
+    body_html: state.encMode === 'portal' && !state.demo ? null : editor.innerHTML,
     encryption_mode: state.encMode,
     sensitivity_label: state.label
   }, extra || {});
@@ -1315,11 +1415,12 @@ function draftPayload(extra) {
 /** Media upload needs a draft id, and so does send. Serialised through one promise so
  *  dropping three images at once cannot create three drafts. */
 function ensureDraft() {
-  if (state.draft && state.draft.id) return Promise.resolve(state.draft.id);
+  if (state.draft && state.draft.persisted) return Promise.resolve(state.draft.id);
   if (state.savingPromise) return state.savingPromise;
-  state.savingPromise = safeApi("/drafts", { method: "POST", json: draftPayload() })
+  state.savingPromise = persistDraft()
     .then(function (saved) {
       state.draft.id = saved.id;
+      state.draft.persisted = true;
       $("draftState").textContent = "draft saved";
       return saved.id;
     })
@@ -1328,16 +1429,21 @@ function ensureDraft() {
 }
 
 $("btnSave").addEventListener("click", async function () {
+  if (state.busy || state.pendingUploads) { toast('Wait for this mail operation to finish before saving.', 'err'); return; }
+  setComposerBusy(true);
   try {
+    if (state.pendingUploads) throw new Error('Wait for encrypted uploads to finish before saving.');
     await ensureDraft();
-    await safeApi("/drafts", { method: "POST", json: draftPayload() });
+    await persistDraft();
     state.dirty = false;
     $("draftState").textContent = "draft saved";
     toast("Draft saved.", "ok");
   } catch (error) { toast(error.message, "err"); }
+  finally { setComposerBusy(false); }
 });
 
 $("btnDiscard").addEventListener("click", async function () {
+  if (state.busy || state.pendingUploads) { toast('Wait for this mail operation to finish before discarding.', 'err'); return; }
   if (state.draft && state.draft.id) {
     try { await safeApi("/drafts/" + encodeURIComponent(state.draft.id), { method: "DELETE" }); } catch (e) { /* best effort */ }
   }
@@ -1345,9 +1451,12 @@ $("btnDiscard").addEventListener("click", async function () {
 });
 
 $("btnSend").addEventListener("click", async function () {
+  if (state.busy) { toast('Wait for this mail operation to finish before sending.', 'err'); return; }
+  if (state.pendingUploads) { toast('Wait for encrypted uploads to finish before sending.', 'err'); return; }
   var recipients = parseAddrs($("fTo").value).concat(parseAddrs($("fCc").value)).concat(parseAddrs($("fBcc").value));
   if (!recipients.length) { toast("Add at least one recipient.", "err"); return; }
 
+  setComposerBusy(true);
   $("btnSend").disabled = true;
   $("composerStatus").textContent = state.encMode === "portal" ? "Sealing…" : "Sending…";
 
@@ -1387,6 +1496,7 @@ $("btnSend").addEventListener("click", async function () {
     toast(error.message, "err");
     $("composerStatus").textContent = "";
   } finally {
+    setComposerBusy(false);
     $("btnSend").disabled = false;
   }
 });
@@ -1427,6 +1537,15 @@ function showSecureLinks(links, passcodes) {
 
 /* ── key ring ───────────────────────────────────────────────────────────────── */
 $("btnKeys").addEventListener("click", async function () {
+  if (state.busy || state.pendingUploads) { toast('Wait for this mail operation to finish before managing keys.', 'err'); return; }
+  if (!state.demo) {
+    try {
+      var mailbox = currentMailbox();
+      if (!mailbox || !mailbox.address || !mailbox.can_send || mailbox.access !== 'member') throw new Error('Select your own sendable mailbox to manage encryption keys.');
+      await BasyrixMailCrypto.manage(mailbox.address);
+    } catch (error) { toast(error.message, 'err'); }
+    return;
+  }
   var keys = [];
   try { keys = await safeApi("/keys"); } catch (e) { /* shown as empty */ }
   showModal({
@@ -1626,13 +1745,12 @@ async function loadFolders() {
   await Promise.all([loadFolders(), loadMessages()]);
 })();
 
-})();
-
 $("btnBackToList").addEventListener("click", function () {
   setReading(false);
   var active = $("list").querySelector(".row.active");
   if (active) active.scrollIntoView({ block: "center" });
 });
+})();
 </script>
 <!-- basyrix-appmenu:start (design/app-menu/app-menu.html via scripts/build-app-menu.mjs) -->
 <style>

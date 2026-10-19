@@ -91,6 +91,21 @@ jobs:
       - run: npm run typecheck
       - run: npm test
 
+      - name: Verify reproducible mail cryptography bundle
+        if: matrix.service == 'mail-api'
+        working-directory: ${{ github.workspace }}
+        run: node scripts/build-mail-crypto.mjs --check
+      - name: Verify mail crypto in workerd with independent OpenSSL
+        if: matrix.service == 'mail-api'
+        working-directory: ${{ github.workspace }}
+        run: node scripts/prove-mail-pqc.mjs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: matrix.service == 'mail-api' && always()
+        with:
+          name: mail-pqc-runtime-proof
+          path: security-reports/mail-pqc-runtime.json
+          retention-days: 14
+
   secops-dashboard-worker:
     name: SecOps dashboard Worker
     runs-on: ubuntu-latest
@@ -215,8 +230,10 @@ jobs:
           cache: npm
           cache-dependency-path: app/package-lock.json
       - run: npm ci --ignore-scripts
-      - run: npx playwright install --with-deps chromium
+      - run: npx playwright install --with-deps chromium firefox webkit
       - run: npm test
+      - name: PQ mail browser compatibility matrix
+        run: npx playwright test --config playwright.mail-pqc.config.ts
 
   spyshield-android:
     name: Basyrix Shield Android app

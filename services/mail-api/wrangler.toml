@@ -26,6 +26,10 @@ name = "EMAIL"
 
 [vars]
 AUTH_TOKEN_PROFILE = "ML-DSA-87"
+# Review gate: readers remain compatible; activate writes only after the
+# independent review and canary procedure in docs/security/mail-pqc-protocol.md.
+MAIL_PQC_ENABLED = "false"
+MAIL_PQC_STRICT = "false"
 MAIL_FROM = "no-reply@basyrix.com"
 MAIL_PORTAL_URL = "https://mail.basyrix.com"
 

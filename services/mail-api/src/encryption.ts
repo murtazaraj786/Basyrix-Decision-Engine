@@ -38,6 +38,7 @@
  * honest classification, not enforcement, and `describeMode` says so to the caller.
  */
 
+import { validatePqcEnvelope } from './pqc';
 export type EncryptionMode = "none" | "portal" | "smime" | "pgp" | "label";
 
 export const ENCRYPTION_MODES: readonly EncryptionMode[] = ["none", "portal", "smime", "pgp", "label"];
@@ -130,7 +131,11 @@ export function describeAllModes(providerSupportsLabels: boolean): ModeDescripti
  */
 export interface RecipientKeySlot {
   address: string;
-  method: "public-key" | "passcode";
+  method: "public-key" | "passcode" | "pq-hpke" | "secret-256";
+  enc?: string;
+  salt?: string;
+  iv?: string;
+  signature?: string;
   /** Base64. The CEK, encrypted. */
   wrapped_key: string;
   /** Fingerprint of the public key used, when `method` is "public-key". */
@@ -141,7 +146,11 @@ export interface RecipientKeySlot {
 }
 
 export interface SealedEnvelope {
-  version: 1;
+  version: 1 | 2;
+  suite?: string;
+  message_id?: string;
+  sender?: { address: string; public_key: string; fingerprint: string };
+  signature?: string;
   algorithm: "AES-256-GCM";
   /** Base64 of the 12-byte GCM nonce. */
   iv: string;
@@ -173,6 +182,11 @@ const MAX_CIPHERTEXT_LENGTH = 8_000_000; // ~6MB of plaintext after base64 expan
 export function validateEnvelope(value: unknown): SealedEnvelope {
   if (typeof value !== "object" || value === null) throw new EncryptionError("envelope must be an object");
   const envelope = value as Partial<SealedEnvelope>;
+
+  if (envelope.version === 2) {
+    try { validatePqcEnvelope(value); return value as SealedEnvelope; }
+    catch { throw new EncryptionError('invalid version-2 encrypted envelope'); }
+  }
 
   if (envelope.version !== 1) throw new EncryptionError("unsupported envelope version");
   if (envelope.algorithm !== "AES-256-GCM") throw new EncryptionError("unsupported envelope algorithm");

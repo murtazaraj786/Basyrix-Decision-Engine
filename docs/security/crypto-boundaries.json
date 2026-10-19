@@ -67,17 +67,22 @@
   },
   {
     "id": "mail",
-    "algorithm": "AES-256-GCM; PBKDF2 passcode wrapping; RSA-OAEP wrapping; PGP / S-MIME modes",
+    "algorithm": "Production legacy AES-256-GCM / RSA-OAEP / PBKDF2; review-gated v2 HPKE ML-KEM-1024, HKDF-SHA512, AES-256-GCM and ML-DSA-87",
     "owner": "Mail",
     "control": "Application / recipient / provider",
-    "hndl": "High for recorded RSA-wrapped content; passcode entropy limits security",
-    "status": "New passcode envelopes use 256-bit generated codes; classical public-key wrapping and legacy envelopes remain",
-    "next": "Review recipient library support and passcode delivery; version envelopes before migration",
+    "hndl": "Legacy RSA-wrapped ciphertext and server-readable legacy attachments remain exposed; v2 prevents classical wrapping and encrypts attachment bytes before upload",
+    "status": "Version 2 implemented behind disabled release flags; NIST vectors, independent OpenSSL and workerd/browser tests pass; production activation and independent review outstanding",
+    "next": "Independent protocol/dependency/side-channel review, provider canary, then coordinated strict activation and authorized legacy re-encryption; verify cleanup/backup retention",
     "sources": [
       "app/mail.html",
       "app/secure.html",
       "services/mail-api/src/encryption.ts",
-      "services/mail-api/src/index.ts"
+      "services/mail-api/src/index.ts",
+      "services/mail-api/client/crypto.mjs",
+      "services/mail-api/client/browser.mjs",
+      "services/mail-api/src/pqc.ts",
+      "services/mail-api/src/pqc-migration.ts",
+      "docs/security/mail-pqc-protocol.md"
     ]
   },
   {
