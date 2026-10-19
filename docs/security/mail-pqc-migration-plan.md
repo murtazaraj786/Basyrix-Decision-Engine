@@ -1,7 +1,10 @@
 # Mail post-quantum encryption migration plan
 
-Status: proposed design, 2026-10-18. No cryptographic implementation or production
-configuration is changed by this plan.
+Original design: 2026-10-18. Implementation now exists on the mail PQ branch;
+see [the implemented protocol and release status](mail-pqc-protocol.md) for exact
+scope, differences and remaining gates. Production activation remains disabled.
+The phases below retain the original acceptance criteria; their presence does
+not assert that independent review or production rollout has completed.
 
 ## Goal and scope
 
