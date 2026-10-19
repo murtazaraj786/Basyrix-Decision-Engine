@@ -68,6 +68,7 @@ input[type=text]:focus{border-color:var(--cyan)}
   Basyrix never holds the key to this message. It is decrypted in your browser and nowhere else.
 </div>
 
+<script src="/mail-crypto.js"></script>
 <script>
 (function () {
 "use strict";
@@ -179,6 +180,24 @@ function renderPrompt() {
     return;
   }
 
+  if (sealed.envelope.version === 2 && slot.method === 'pq-hpke') {
+    var unlock = el('button', 'btn', 'Unlock recipient mail keys');
+    unlock.type = 'button';
+    unlock.addEventListener('click', async function () {
+      unlock.disabled = true;
+      try {
+        var C = BasyrixMailCrypto;
+        await C.verifyEnvelope(sealed.envelope);
+        if (sealed.from_address !== sealed.envelope.sender.address) throw new Error('Sender identity mismatch');
+        await C.verifyContact(sealed.envelope.sender.address, sealed.envelope.sender.fingerprint);
+        var identity = await C.unlockFor(slot.address, slot.key_fingerprint);
+        await renderMessage(await C.open(sealed.envelope, slot, identity));
+      } catch (error) { unlock.textContent = error.message; unlock.disabled = false; }
+    });
+    body.appendChild(unlock);
+    return;
+  }
+
   var wrap = el("div");
   wrap.appendChild(el("label", "fl", "Passcode from the sender"));
   var input = el("input");
@@ -210,7 +229,7 @@ function renderPrompt() {
     setStatus("", "Deriving key and decrypting…");
     try {
       var payload = await decrypt(passcode, slot);
-      renderMessage(payload);
+      await renderMessage(payload);
     } catch (error) {
       // A GCM tag failure is indistinguishable from any other decrypt error, and it
       // is overwhelmingly the wrong passcode — so say that rather than surfacing a
@@ -229,6 +248,11 @@ function renderPrompt() {
  *  the envelope's own salt and iteration count, then AES-GCM with the IV prepended
  *  to the wrapped key. */
 async function decrypt(passcode, slot) {
+  if (sealed.envelope.version === 2) {
+    if (sealed.from_address !== sealed.envelope.sender.address) throw new Error('Sender identity mismatch');
+    await BasyrixMailCrypto.verifyContact(sealed.envelope.sender.address, sealed.envelope.sender.fingerprint);
+    return BasyrixMailCrypto.open(sealed.envelope, slot, passcode);
+  }
   var joined = unb64(slot.wrapped_key);
   var wrapIv = joined.slice(0, 12);
   var wrapped = joined.slice(12);
@@ -245,7 +269,7 @@ async function decrypt(passcode, slot) {
   return JSON.parse(new TextDecoder().decode(plaintext));
 }
 
-function renderMessage(payload) {
+async function renderMessage(payload) {
   document.getElementById("hIcon").replaceChildren(ico("unlock"));
   document.getElementById("hTitle").textContent = payload.subject || "(no subject)";
   document.getElementById("hSub").textContent = "Decrypted in your browser.";
@@ -266,6 +290,13 @@ function renderMessage(payload) {
     row.appendChild(el("span", null, pair[1]));
     body.appendChild(row);
   });
+
+  if (sealed.envelope.version === 2) {
+    var pqFrame = el('iframe', 'body-frame'), pqTray = el('div', 'attachments');
+    await BasyrixMailCrypto.renderPayload(payload, sealed.media || [], pqFrame, pqTray);
+    body.appendChild(pqFrame); body.appendChild(pqTray);
+    return;
+  }
 
   // The decrypted body is still the sender's HTML, and a compromised sender account
   // is a real threat. Rendered in a sandbox with no allow-scripts and no

@@ -335,7 +335,7 @@ export async function deleteUserAccount(
  * account. Keep in step with the key namespaces in services/auth-api/src/index.ts. */
 export function loginAttemptKeysFor(user: { id: string; email: string }): string[] {
   const email = user.email.trim().toLowerCase();
-  return [email, `reset:${email}`, `invite:${email}`, `invite-by:${user.id}`, `reauth:${user.id}`];
+  return [email, `reset:${email}`, `invite:${email}`, `invite-by:${user.id}`, `reauth:${user.id}`, `mail-key-approval:${user.id}`];
 }
 
 /** `DELETE FROM login_attempts WHERE email IN (…)` in chunks that stay well under D1's 100 bound

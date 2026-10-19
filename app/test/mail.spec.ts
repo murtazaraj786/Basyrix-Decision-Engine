@@ -66,8 +66,12 @@ for (const legacy of [false, true]) {
     await page.goto('/mail.html');
     const encrypted = await page.evaluate(async old => {
       const api = (window as any).__mailCrypto;
-      const sealed = await api.sealMessage({ subject:'Passcode interoperability proof', body_text:'test-only plaintext', attachments:[] }, ['recipient@example.com']);
-      if (!old) return sealed;
+      const C = (window as any).BasyrixMailCrypto;
+      if (!old) {
+        const identity = await C.createIdentity('sender@example.com');
+        await C.savePin(identity.address, identity.fingerprint);
+        return C.seal({ subject:'Passcode interoperability proof', body_text:'test-only plaintext', body_html:'<p>test-only plaintext</p>', media:[] }, [{ address:'recipient@example.com' }], identity, 'msg-' + crypto.randomUUID());
+      }
       const passcode = 'ABCDE-FGHJK';
       const cek = await crypto.subtle.generateKey({name:'AES-GCM',length:256},true,['encrypt']);
       const iv = crypto.getRandomValues(new Uint8Array(12));

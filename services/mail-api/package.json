@@ -10,10 +10,14 @@
     "test:watch": "vitest"
   },
   "dependencies": {
+    "@hpke/core": "1.9.0",
+    "@hpke/ml-kem": "0.3.0",
+    "@noble/post-quantum": "0.7.1",
     "hono": "4.13.13"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "5.20261013.1",
+    "esbuild": "0.28.2",
     "typescript": "7.0.2",
     "vitest": "5.0.4",
     "wrangler": "4.150.0"

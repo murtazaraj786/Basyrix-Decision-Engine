@@ -35,6 +35,31 @@
     "fingerprint": "1ee0f8b13376b4199841fb02a4b1c7065e7be193957f585708797d9169a8cc9a"
   },
   {
+    "path": "app/mail-crypto.js",
+    "rule": "classical-public-key",
+    "fingerprint": "66ce56ec9376f418d8c63d18c69e9eb7031806a760e1bc7f0383518867e1a318"
+  },
+  {
+    "path": "app/mail-crypto.js",
+    "rule": "native-crypto",
+    "fingerprint": "5bc1141eda31a1dc926ea81c2c6c452edf9b28e929e4e62f8d2e569026a0518a"
+  },
+  {
+    "path": "app/mail-crypto.js",
+    "rule": "random",
+    "fingerprint": "5bc1141eda31a1dc926ea81c2c6c452edf9b28e929e4e62f8d2e569026a0518a"
+  },
+  {
+    "path": "app/mail-crypto.js",
+    "rule": "transport",
+    "fingerprint": "9a19f04b50b44b87d267b3a443aca5bd27595b6eac5e8811401479e10e0f75ca"
+  },
+  {
+    "path": "app/mail-crypto.js",
+    "rule": "webcrypto",
+    "fingerprint": "39ee6590cc807549fce8161c9915ee3b6ee3c1cd4fcc64a4056235d7a57ea92c"
+  },
+  {
     "path": "app/mail.html",
     "rule": "classical-public-key",
     "fingerprint": "2f6ab58f7cfd4fa42c46d1dfe135ef84f9970d5ff18fc032b5ca0806c0c98585"
@@ -42,7 +67,7 @@
   {
     "path": "app/mail.html",
     "rule": "random",
-    "fingerprint": "79b1fccb94c75a06e0ca1ae0b4cf85f0fef130f148efe6104be49eff9350e88f"
+    "fingerprint": "403a84e82af5b7803fc32dbecd367f30f86d0c70fd13564deb8f24c10294bf9c"
   },
   {
     "path": "app/mail.html",
@@ -190,6 +215,21 @@
     "fingerprint": "16afbac21c8081ade33a947be0ecbf1c0fc71e9242920fdd5daed1c834341e98"
   },
   {
+    "path": "scripts/canaries/mail-pqc.mjs",
+    "rule": "random",
+    "fingerprint": "9f2ab406a83e04824e7732162d78916f2314873b40fb5773be1284ad02bbc5f9"
+  },
+  {
+    "path": "scripts/canaries/mail-pqc.mjs",
+    "rule": "transport",
+    "fingerprint": "40dcbe33d9780ad8893ea03195b8e5c7d622774db24f05967d521c88279ac996"
+  },
+  {
+    "path": "scripts/canaries/mail-pqc.mjs",
+    "rule": "webcrypto",
+    "fingerprint": "b9d803a73d440f736d9ab6bdccd60faf435815648e73592ae79afcbe00e8d775"
+  },
+  {
     "path": "scripts/canaries/mldsa.ts",
     "rule": "random",
     "fingerprint": "84181fea2e698ecfe0cebd4c2e17dac83baa14fbfd8d858982c2efddf8e3d1a1"
@@ -248,6 +288,11 @@
     "path": "scripts/probe-outbound-pqc.mjs",
     "rule": "transport",
     "fingerprint": "679abc543f893426f74603e4ada9a291c32932dc900060d2c907b32ae0052a8d"
+  },
+  {
+    "path": "scripts/prove-mail-pqc.mjs",
+    "rule": "native-crypto",
+    "fingerprint": "dcf980b05072cc1be253817fa3a93f646fb3c85b4cb9d412d541ccc4d794aef6"
   },
   {
     "path": "scripts/prove-mldsa.mjs",
@@ -640,6 +685,36 @@
     "fingerprint": "6f0e68c78f7d96c4a16f105d006a88d60490fcd0c728f4d30e12958c0a67d213"
   },
   {
+    "path": "services/mail-api/client/browser.mjs",
+    "rule": "classical-public-key",
+    "fingerprint": "2bb726c4ed597342bbc01719344e2f44930946e688b63fcd01799543157c2c27"
+  },
+  {
+    "path": "services/mail-api/client/browser.mjs",
+    "rule": "transport",
+    "fingerprint": "896dff404bc669af52f89445817eca4365ddd9b7a4b91375a12589b394fe3409"
+  },
+  {
+    "path": "services/mail-api/client/browser.mjs",
+    "rule": "webcrypto",
+    "fingerprint": "b0d8786e17b868dc13edce9cf8bab1315fb807ac5ead275ad8fd9b41a6957ac9"
+  },
+  {
+    "path": "services/mail-api/client/crypto.mjs",
+    "rule": "native-crypto",
+    "fingerprint": "391d4d3ee2ab9ad6257fa027e83d97e7d2823fae8aa0f522c3bfefd648c31cbe"
+  },
+  {
+    "path": "services/mail-api/client/crypto.mjs",
+    "rule": "random",
+    "fingerprint": "8db7215a9d69529d8b16839ef8afef58301de3519cf78e9ed58561464af49f25"
+  },
+  {
+    "path": "services/mail-api/client/crypto.mjs",
+    "rule": "webcrypto",
+    "fingerprint": "48ae1fa52f72f7af3893a696593e737fb12e9621102e754f1ce5ab2dfa4d50c3"
+  },
+  {
     "path": "services/mail-api/src/encryption.ts",
     "rule": "classical-public-key",
     "fingerprint": "dd785385f5f5ddcaa14c1de32d157c0c525139c592ac7d5fc2c300107f8004c6"
@@ -667,7 +742,7 @@
   {
     "path": "services/mail-api/src/index.ts",
     "rule": "random",
-    "fingerprint": "5ae128727c1be0517e5c422055d86d1dfe314e05cefbd4ebd64230a55d6c1de7"
+    "fingerprint": "0a8c4dc622d433d91b3bb230f1bce35404768ebdb0f89fb52d9c2b761a01b397"
   },
   {
     "path": "services/mail-api/src/labels.ts",
@@ -683,6 +758,21 @@
     "path": "services/mail-api/src/mime.ts",
     "rule": "random",
     "fingerprint": "b129f06f893f5405a828cc9516cf23bdb88726b2de2b732f66e7b86443e127fa"
+  },
+  {
+    "path": "services/mail-api/src/pqc-migration.ts",
+    "rule": "random",
+    "fingerprint": "5d3b70d2620a38e863132e2ed8fcf40fa6723e31ee924b6507ce994134014bc8"
+  },
+  {
+    "path": "services/mail-api/src/pqc.ts",
+    "rule": "platform-storage",
+    "fingerprint": "0b4dd709ac9359a1f8db9bbdf54afa63f7e8b19ee2edeba6cd0ed2142e6b57d0"
+  },
+  {
+    "path": "services/mail-api/src/pqc.ts",
+    "rule": "random",
+    "fingerprint": "14dafb1779bd98342e06aa42998e50109f73a26c641ec2521ab6a26558961c21"
   },
   {
     "path": "services/mail-api/src/providers/cloudflare.ts",
@@ -717,7 +807,7 @@
   {
     "path": "services/mail-api/src/store.ts",
     "rule": "platform-storage",
-    "fingerprint": "e380b28634345de1b34391431380078873f4037f3d2edea6438c6d08b9d2a31a"
+    "fingerprint": "161eef57ada87fba670bb67f0cd54987d824ca99f12f52d5e520524320d21a72"
   },
   {
     "path": "services/mail-api/src/store.ts",

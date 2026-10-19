@@ -1,3 +1,16 @@
+## 2026-10-18: Mail PQ implementation, release gated
+
+The mail PQ migration is implemented on `feat/mail-pqc-envelopes`, not activated
+in production. See `docs/security/mail-pqc-protocol.md` for exact scope and gates.
+The new profile uses HPKE ML-KEM-1024 / HKDF-SHA512 / AES-256-GCM, ML-DSA-87,
+client-encrypted files/subjects/drafts, possession plus fresh MFA enrollment,
+signed rotation/suspension, encrypted recovery vaults and legacy migration.
+Pinned NIST vectors and independent OpenSSL/workerd/browser checks are included.
+The browser signature dependency reports self-review, no independent audit and
+no constant-time claim. Independent review, full provider canary and retention
+verification are outstanding. `MAIL_PQC_ENABLED` and `MAIL_PQC_STRICT` stay false.
+Do not label production mail upgraded or FIPS validated from this branch.
+
 ## Production cryptography rollout (2026-10-18)
 
 Owner explicitly requested production deployment. PR #64 merged as 809f5a09cf9c4b40e0a999d2e83706ff4070ad15. All eight API Workers and ten frontends deployed; strict ML-DSA-87 session/MFA profile is active across all eight auth consumers. Only auth-api holds the private key; existing JWT_SIGNING_SECRET was preserved because CSPM storage can depend on it. Independent production signature verification passed in run 39165546127. Public signup, MFA, recovery/replay, all eight auth consumers, logout/revocation and Access removal checks passed; disposable account deleted. See docs/security/production-mldsa-deployment.json and fips-readiness.md. No WAF protection was disabled. Native SLH-DSA remains unsupported; public ECDSA certificates and missing module attestations prevent whole-system FIPS/PQ compliance claims. New mail passcodes contain 256 random bits, with legacy decryption compatibility.
