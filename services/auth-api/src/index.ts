@@ -893,6 +893,40 @@ app.post("/mfa/confirm", async (c) => {
   return c.json({ enabled: true, recovery_codes: recoveryCodes, ...(revoked_other_sessions > 0 ? { revoked_other_sessions } : {}) });
 });
 
+app.post('/mail-key-approval', async (c) => {
+  const auth = await authenticate(c);
+  if (auth instanceof Response) return auth;
+  if (auth.kind !== 'session') return c.json({ detail: 'Sign in to approve mail key enrollment.' }, 403);
+  const body = await c.req.json().catch(() => ({}));
+  if (typeof body.challenge_id !== 'string' || !/^[a-f0-9-]{36}$/.test(body.challenge_id)) return c.json({ detail: 'Invalid mail enrollment challenge.' }, 400);
+  const user = await getUserById(c.env.AUTH_DB, auth.subject);
+  if (!user?.mfa_enabled_at || !user.mfa_secret) return c.json({ detail: 'Enable MFA before enrolling mail encryption keys.' }, 409);
+  // mail-api creates this purpose-bound record. No key material enters auth-api.
+  let challenge: { id: string; purpose: string } | null;
+  try {
+    challenge = await c.env.AUTH_DB.prepare('SELECT id, purpose FROM mail_pq_challenge WHERE id = ? AND owner = ? AND tenant_id = ? AND expires > ? AND commit_token IS NULL').bind(body.challenge_id, auth.subject, auth.tenant_id, Date.now()).first<{ id: string; purpose: string }>();
+  } catch (error) {
+    if (error instanceof Error && /no such table: mail_pq_challenge/i.test(error.message)) return c.json({ detail: 'No mail key enrollment is pending.' }, 409);
+    throw error;
+  }
+  if (!challenge || challenge.purpose !== body.purpose) return c.json({ detail: 'Mail key challenge unavailable or purpose mismatch.' }, 409);
+  const key = `mail-key-approval:${user.id}`;
+  const attempt = await getLoginAttempt(c.env.AUTH_DB, key);
+  if (attempt?.locked_until && Date.parse(attempt.locked_until) > Date.now()) return c.json({ detail: 'Too many failed approvals. Try again later.' }, 429);
+  const denied = await reauthenticate(c, user.id, body.password);
+  if (denied) return denied;
+  if (typeof body.code !== 'string' || !(await redeemTotp(c, user, body.code))) {
+    await recordFailedLoginAttempt(c.env.AUTH_DB, { email: key, maxAttempts: LOGIN_MAX_FAILED_ATTEMPTS, lockoutSeconds: LOGIN_LOCKOUT_SECONDS });
+    return c.json({ detail: 'Invalid or already used authenticator code. Wait for a fresh code.' }, 401);
+  }
+  const approval = generatePasswordResetToken();
+  const result = await c.env.AUTH_DB.prepare('UPDATE mail_pq_challenge SET approval_hash = ?, approval_expires = ? WHERE id = ? AND owner = ? AND tenant_id = ? AND expires > ? AND commit_token IS NULL').bind(await hashSecret(approval), Date.now() + 60000, body.challenge_id, auth.subject, auth.tenant_id, Date.now()).run();
+  await clearLoginAttempts(c.env.AUTH_DB, key);
+  if (result.meta.changes !== 1) return c.json({ detail: 'Mail enrollment challenge expired.' }, 409);
+  c.header('Cache-Control', 'no-store');
+  return c.json({ approval, expires_in: 60 });
+});
+
 app.post("/mfa/recovery-codes", async (c) => {
   const auth = await authenticate(c);
   if (auth instanceof Response) return auth;

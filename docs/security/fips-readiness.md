@@ -165,3 +165,13 @@ Remaining work to claim full-system PQ readiness includes public certificate
 signatures, every external/internal transport hop, mail RSA/ECDH wrapping,
 provider JWT/request signatures, DNSSEC/update signing, storage and backup
 attestations, legacy credentials, key custody and the custom chained password KDF.
+
+## Mail PQ migration implementation (not activated)
+
+A version-2 portal implementation is prepared behind disabled release flags.
+See [mail-pqc-protocol.md](mail-pqc-protocol.md) for the exact algorithms,
+NIST/OpenSSL/workerd/browser evidence, migration and recovery flows. It closes
+new-profile attachment/subject plaintext gaps, but does not retroactively protect
+legacy data. Independent protocol/dependency/side-channel review and a real
+provider canary are outstanding. This does not establish FIPS 140-3 validation
+or change the production status above.

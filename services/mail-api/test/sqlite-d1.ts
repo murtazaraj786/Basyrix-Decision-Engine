@@ -27,7 +27,12 @@ export function sqliteD1(): D1Database & { raw: DatabaseSync } {
     };
     return stmt;
   };
-  return { prepare, raw } as unknown as D1Database & { raw: DatabaseSync };
+  const batch = async (statements: Array<{ run(): Promise<unknown> }>) => {
+    raw.exec('BEGIN');
+    try { const results = []; for (const statement of statements) results.push(await statement.run()); raw.exec('COMMIT'); return results; }
+    catch (error) { raw.exec('ROLLBACK'); throw error; }
+  };
+  return { prepare, batch, raw } as unknown as D1Database & { raw: DatabaseSync };
 }
 
 /** The inbound tables auth-api owns (services/auth-api/src/inbox.ts), as mail-api reads them. */

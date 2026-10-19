@@ -266,6 +266,7 @@ describe("large workspaces", () => {
     for (let i = 0; i < 60; i++) {
       db.users.push({ ...db.users.find((u) => u.id === p.staff.user.id)!, id: `bulk-${i}`, email: `bulk${i}@acme.example` });
       db.loginAttempts.push({ email: `reset:bulk${i}@acme.example`, failed_count: 1, locked_until: null, updated_at: "now" });
+      db.loginAttempts.push({ email: `mail-key-approval:bulk-${i}`, failed_count: 1, locked_until: null, updated_at: "now" });
     }
     const batchSizes: number[] = [];
     const batch = db.batch.bind(db);
@@ -273,8 +274,9 @@ describe("large workspaces", () => {
     expect((await call(db, "POST", `/tenants/${p.acme}/delete`, p.bossCookie, { password: PASSWORD, confirm_name: "Acme" })).status).toBe(200);
     expect(db.users.filter((u) => u.tenant_id === p.acme)).toEqual([]);
     expect(db.loginAttempts.filter((a) => a.email.includes("@acme.example"))).toEqual([]);
-    // 62 members x 5 keys = 310 keys -> 4 chunked statements, plus 8 fixed ones.
-    expect(Math.max(...batchSizes)).toBe(12);
+    expect(db.loginAttempts.filter((a) => a.email.startsWith('mail-key-approval:bulk-'))).toEqual([]);
+    // 62 members x 6 keys = 372 keys -> 5 chunked statements, plus 8 fixed ones.
+    expect(Math.max(...batchSizes)).toBe(13);
   });
 });
 

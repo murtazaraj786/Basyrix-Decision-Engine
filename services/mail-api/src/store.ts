@@ -658,7 +658,7 @@ export function isUniqueViolation(error: unknown): boolean {
 
 let mailboxSchemaReady = false;
 
-async function ensureMailboxSchema(db: D1Database): Promise<void> {
+export async function ensureMailboxSchema(db: D1Database): Promise<void> {
   if (mailboxSchemaReady) return;
   await ensureSchema(db);
   for (const statement of MAILBOX_SCHEMA) await db.prepare(statement).run();

@@ -15,7 +15,7 @@
 
 import { Hono, type Context } from "hono";
 import type { Env } from "./env";
-import { authenticate, canAccess, getUserById, requireSurfaceAccess, tenantFilter, type AuthContext } from "../../shared/auth";
+import { authenticate, hashSecret, canAccess, getUserById, requireSurfaceAccess, tenantFilter, type AuthContext } from "../../shared/auth";
 import { resolveProvider, ProviderError } from "./providers";
 import {
   ENCRYPTION_MODES,
@@ -33,6 +33,9 @@ import { SENSITIVITY_LABELS, findLabel, labelHeaders } from "./labels";
 import { buildMimeMessage, buildPgpMessage, buildSmimeMessage, type MimeMediaPart } from "./mime";
 import { htmlToPlainText, sanitizeComposedHtml, sanitizeInboundHtml } from "./sanitize";
 import * as store from "./store";
+import { activePqKey, commitIdentity, ensurePqc, registrationContext, type PqChallenge } from './pqc';
+import { b64, unb64, fingerprint, validatePublic, verifyEnvelope, hpkeSeal, SUITE } from '../client/crypto.mjs';
+import pqcMigration, { cleanupPqc } from './pqc-migration';
 import {
   UNASSIGNED_ID,
   accessibleMailboxes,
@@ -132,6 +135,7 @@ app.get("/secure/:token/media/:mediaId", async (c) => {
       "content-type": media.content_type || "application/octet-stream",
       "content-disposition": `${media.disposition}; filename="${media.filename.replace(/"/g, "")}"`,
       "cache-control": "private, no-store",
+      "x-content-type-options": "nosniff",
     },
   });
 });
@@ -156,6 +160,7 @@ app.get("/capabilities", (c) => {
   const provider = resolveProvider(c.env);
   return c.json({
     provider: provider.capabilities,
+    pqc: { enabled: c.env.MAIL_PQC_ENABLED === 'true', strict_writes: c.env.MAIL_PQC_STRICT === 'true' },
     encryption: describeAllModes(provider.capabilities.enforcesLabels).map((mode) => ({
       ...mode,
       available: provider.capabilities.supportedEncryption.includes(mode.mode),
@@ -354,11 +359,14 @@ app.post("/drafts", async (c) => {
     const existing = await visibleLocalMessage(c, draftId, views);
     const stored = existing ? null : await store.getMessageUnscoped(c.env.AUTH_DB, draftId);
     if (stored || (existing && !canModify(existing.view))) return c.json({ detail: "no such draft" }, 404);
-    if (existing && existing.message.folder !== "draft") return c.json({ detail: "only drafts can be edited" }, 409);
+    if (existing?.message.envelope?.version === 2 && body.envelope?.version !== 2) return c.json({ detail: 'A PQ draft cannot be downgraded. Create a separate draft.' }, 409);
+    if (existing?.message.envelope?.version === 1 && body.envelope?.version === 2 && existing.message.media.length) return c.json({ detail: 'Use the migration flow to replace legacy attachment bytes.' }, 409);
+    if (existing && existing.message.folder !== "draft" && !(existing.message.folder === 'failed' && body.retry_failed === true && body.envelope?.version === 2)) return c.json({ detail: "only drafts can be edited; failed PQ sends require an explicit retry" }, 409);
   }
 
   const mode: EncryptionMode = isEncryptionMode(body.encryption_mode) ? body.encryption_mode : "none";
   if (!ENCRYPTION_MODES.includes(mode)) return c.json({ detail: "unknown encryption mode" }, 400);
+  if (body.envelope?.version === 2 && (body.body_html || body.body_text || (body.subject && body.subject !== 'Secure message'))) return c.json({ detail: 'Secure drafts must not upload plaintext.' }, 400);
 
   // The composer's HTML is sanitised on the way *in*, not only on the way out, so a draft that was
   // tampered with in flight cannot sit in D1 carrying a payload that some later reader renders.
@@ -377,6 +385,20 @@ app.post("/drafts", async (c) => {
     }
   }
 
+  if (mode === 'portal' && c.env.MAIL_PQC_STRICT === 'true' && envelope?.version !== 2) return c.json({ detail: 'New secure drafts require the PQ profile. Update the client.' }, 409);
+  if (envelope?.version === 2) {
+    if (c.env.MAIL_PQC_ENABLED !== 'true') return c.json({ detail: 'New PQ mail writes are not enabled.' }, 409);
+    const senderKey = await activePqKey(c.env.AUTH_DB, auth.tenant_id, sender.address);
+    if (mode !== 'portal' || envelope.message_id !== draftId || envelope.sender?.address !== sender.address || !senderKey || senderKey.fingerprint !== envelope.sender.fingerprint || senderKey.public_key !== envelope.sender.public_key) return c.json({ detail: 'The envelope must use the active verified sending identity.' }, 400);
+    try { await verifyEnvelope(envelope); } catch { return c.json({ detail: 'Invalid encrypted message signature.' }, 400); }
+    if (body.body_html || body.body_text || (body.subject && body.subject !== 'Secure message')) return c.json({ detail: 'Secure drafts must not upload plaintext.' }, 400);
+  }
+  if (draftId && body.retry_failed === true) {
+    // A provider failure may follow a partial notification delivery. Old links
+    // must not silently address a replacement envelope with different secrets.
+    await c.env.AUTH_DB.prepare('UPDATE mail_secure_link SET revoked_at = ? WHERE message_id = ? AND revoked_at IS NULL').bind(new Date().toISOString(), draftId).run();
+  }
+
   const message = await store.saveMessage(c.env.AUTH_DB, {
     id: draftId,
     tenant_id: auth.tenant_id,
@@ -387,7 +409,7 @@ app.post("/drafts", async (c) => {
     to: parseAddresses(body.to),
     cc: parseAddresses(body.cc),
     bcc: parseAddresses(body.bcc),
-    subject: typeof body.subject === "string" ? body.subject.slice(0, 500) : "",
+    subject: envelope?.version === 2 ? 'Secure message' : typeof body.subject === "string" ? body.subject.slice(0, 500) : "",
     // An encrypted draft stores ciphertext only. Keeping a plaintext copy "just for the drafts
     // list" would quietly undo the property the mode exists to provide.
     body_html: mode === "portal" || mode === "smime" || mode === "pgp" ? null : bodyHtml,
@@ -433,9 +455,10 @@ app.post("/drafts/:id/media", async (c) => {
 
   const bytes = new Uint8Array(await c.req.arrayBuffer());
   if (bytes.byteLength === 0) return c.json({ detail: "empty upload" }, 400);
-  if (bytes.byteLength > MAX_MEDIA_BYTES) {
+  if (bytes.byteLength > MAX_MEDIA_BYTES + 416) {
     return c.json({ detail: `attachments are limited to ${Math.round(MAX_MEDIA_BYTES / 1024 / 1024)} MB` }, 413);
   }
+  if (found.message.envelope?.version === 2 && (c.req.header('x-mail-encrypted') !== '2' || contentType !== 'application/octet-stream' || filename !== 'encrypted')) return c.json({ detail: 'PQ attachments must be encrypted before upload.' }, 400);
 
   // The cid: value the composer will reference from the HTML body. Generated here rather than
   // client-side so it is unique against what is actually stored.
@@ -454,6 +477,11 @@ app.post("/drafts/:id/media", async (c) => {
     kind: mediaKind(contentType),
     disposition,
   });
+
+  if (found.message.envelope?.version === 2) {
+    await ensurePqc(c.env.AUTH_DB);
+    await c.env.AUTH_DB.prepare('INSERT INTO mail_pq_media (media_id, message_id, created_at) VALUES (?, ?, ?)').bind(media.id, messageId, new Date().toISOString()).run();
+  }
 
   return c.json({ ...media, url: `/mail/media/${media.id}`, cid: `cid:${contentId}` });
 });
@@ -490,7 +518,90 @@ app.delete("/media/:id", async (c) => {
 
 // ---- key ring --------------------------------------------------------------------------------
 
+app.use('/pqc/*', async (c, next) => {
+  c.header('Cache-Control', 'no-store');
+  if (!c.req.path.endsWith('/pqc/status') && c.env.MAIL_PQC_ENABLED !== 'true') return c.json({ detail: 'PQ mail enrollment and writes await release review.' }, 409);
+  await next();
+});
+app.route('/pqc/migrate', pqcMigration);
+app.post('/pqc/cleanup', async c => c.json(await cleanupPqc(c.env, c.get('auth'))));
+
 app.get("/keys", async (c) => c.json(await store.listKeys(c.env.AUTH_DB, tenantFilter(c.get("auth")))));
+
+app.get('/pqc/status', async (c) => c.json({ suite: SUITE, enabled: c.env.MAIL_PQC_ENABLED === 'true', strict_writes: c.env.MAIL_PQC_STRICT === 'true', hpke_profile: 'draft-connolly-cfrg-hpke-mlkem; @hpke/ml-kem 0.3.0', fips140_validated: false }));
+
+app.post('/pqc/challenge', async (c) => {
+  const auth = c.get('auth');
+  if (auth.kind !== 'session') return c.json({ detail: 'Sign in with MFA to enroll mail keys.' }, 403);
+  const body = await c.req.json().catch(() => ({}));
+  if (typeof body.address !== 'string' || typeof body.public_key !== 'string' || body.public_key.length > 6000) return c.json({ detail: 'Invalid public identity.' }, 400);
+  const address = body.address.trim().toLowerCase();
+  const purpose = body.purpose === 'suspend' ? 'suspend' : 'enroll';
+  if (!sendableView(await accessibleMailboxes(c.env, auth), address)) return c.json({ detail: 'You must own a sendable mailbox for this address.' }, 403);
+  try { validatePublic(body.public_key); } catch { return c.json({ detail: 'Invalid public identity.' }, 400); }
+  await ensurePqc(c.env.AUTH_DB);
+  const now = Date.now();
+  await c.env.AUTH_DB.prepare('DELETE FROM mail_pq_challenge WHERE expires < ?').bind(now - 3600000).run();
+  const count = await c.env.AUTH_DB.prepare('SELECT COUNT(*) AS n FROM mail_pq_challenge WHERE owner = ? AND expires > ?').bind(auth.subject, now - 3300000).first<{ n: number }>();
+  if ((count?.n ?? 0) >= 10) return c.json({ detail: 'Too many key enrollment attempts. Try again later.' }, 429);
+  const id = crypto.randomUUID(), nonce = crypto.getRandomValues(new Uint8Array(32));
+  const public_key = body.public_key, keyId = await fingerprint(public_key);
+  const nonceHash = await fingerprint(b64(nonce));
+  let sealed;
+  try { sealed = await hpkeSeal(public_key, nonce, registrationContext(id, address, public_key)); }
+  catch { return c.json({ detail: 'Invalid KEM public key.' }, 400); }
+  await c.env.AUTH_DB.prepare('INSERT INTO mail_pq_challenge (id, tenant_id, owner, address, public_key, fingerprint, nonce_hash, expires, purpose) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').bind(id, auth.tenant_id, auth.subject, address, public_key, keyId, nonceHash, now + 300000, purpose).run();
+  return c.json({ challenge_id: id, address, public_key, purpose, ...sealed });
+});
+
+app.post('/pqc/identities', async (c) => {
+  const auth = c.get('auth'), body = await c.req.json().catch(() => ({}));
+  if (auth.kind !== 'session' || typeof body.approval !== 'string' || body.approval.length > 100) return c.json({ detail: 'Fresh password and MFA approval required.' }, 403);
+  if (typeof body.challenge_id !== 'string' || typeof body.nonce !== 'string' || typeof body.signature !== 'string' || body.signature.length > 6200 || (body.previous_signature && (typeof body.previous_signature !== 'string' || body.previous_signature.length > 6200))) return c.json({ detail: 'Invalid enrollment proof.' }, 400);
+  await ensurePqc(c.env.AUTH_DB);
+  const row = await c.env.AUTH_DB.prepare('SELECT * FROM mail_pq_challenge WHERE id = ? AND tenant_id = ? AND owner = ?').bind(body.challenge_id, auth.tenant_id, auth.subject).first<PqChallenge>();
+  if (!row || row.purpose !== 'enroll' || row.expires <= Date.now() || row.commit_token || !(await accessibleMailboxes(c.env, auth)).some(v => v.address === row.address && v.can_send && v.access === 'member')) return c.json({ detail: 'Enrollment expired or unavailable.' }, 409);
+  try { unb64(body.nonce, 32); } catch { return c.json({ detail: 'Invalid enrollment proof.' }, 400); }
+  if (await fingerprint(body.nonce) !== row.nonce_hash) return c.json({ detail: 'Key possession proof failed.' }, 400);
+  const prior = await activePqKey(c.env.AUTH_DB, auth.tenant_id, row.address, true);
+  if (prior?.fingerprint === row.fingerprint || !(await commitIdentity(c.env.AUTH_DB, row, { ...body, approval_hash: await hashSecret(body.approval) }, prior))) return c.json({ detail: 'Key enrollment failed. Rotation requires the current private signing key and fresh MFA approval.' }, 409);
+  return c.json({ address: row.address, fingerprint: row.fingerprint });
+});
+
+app.post('/pqc/lookup', async (c) => {
+  const auth = c.get('auth'), body = await c.req.json().catch(() => ({}));
+  const addresses = parseAddresses(body.addresses);
+  if (addresses.length > 101) return c.json({ detail: 'Too many addresses.' }, 400);
+  return c.json(await Promise.all(addresses.map(async address => {
+    const key = await activePqKey(c.env.AUTH_DB, auth.tenant_id, address, true);
+    return key ? { address: key.address, found: true, disabled: Boolean(key.disabled), public_key: key.public_key, fingerprint: key.fingerprint, previous: key.previous, transition_signature: key.transition_signature } : { address, found: false };
+  })));
+});
+
+app.post('/pqc/history', async c => {
+  const auth = c.get('auth'), body = await c.req.json().catch(() => ({}));
+  if (typeof body.address !== 'string' || body.address.length > 254) return c.json({ detail: 'Invalid address.' }, 400);
+  await ensurePqc(c.env.AUTH_DB);
+  const { results } = await c.env.AUTH_DB.prepare('SELECT fingerprint, address, public_key, previous, transition_signature, transition_payload, created_at FROM mail_pq_key WHERE tenant_id = ? AND address = ? ORDER BY rowid ASC LIMIT 1001').bind(auth.tenant_id, body.address.toLowerCase()).all();
+  return c.json({ address: body.address.toLowerCase(), complete: results.length <= 1000, entries: results.slice(0, 1000), independent_transparency_witness: false });
+});
+
+app.post('/pqc/revoke', async (c) => {
+  const auth = c.get('auth'), body = await c.req.json().catch(() => ({}));
+  if (auth.kind !== 'session' || typeof body.challenge_id !== 'string' || typeof body.approval !== 'string' || body.approval.length > 100) return c.json({ detail: 'Fresh MFA approval required.' }, 403);
+  await ensurePqc(c.env.AUTH_DB);
+  const challenge = await c.env.AUTH_DB.prepare('SELECT * FROM mail_pq_challenge WHERE id = ? AND owner = ? AND tenant_id = ? AND commit_token IS NULL AND expires > ?').bind(body.challenge_id, auth.subject, auth.tenant_id, Date.now()).first<PqChallenge>();
+  if (!challenge || challenge.purpose !== 'suspend' || !sendableView(await accessibleMailboxes(c.env, auth), challenge.address)) return c.json({ detail: 'Key suspension unavailable.' }, 409);
+  const current = await activePqKey(c.env.AUTH_DB, auth.tenant_id, challenge.address);
+  if (!current || current.fingerprint !== challenge.fingerprint) return c.json({ detail: 'Key identity changed.' }, 409);
+  const token = crypto.randomUUID();
+  const results = await c.env.AUTH_DB.batch([
+    c.env.AUTH_DB.prepare(`UPDATE mail_pq_challenge SET commit_token = ? WHERE id = ? AND commit_token IS NULL AND expires > ? AND approval_hash = ? AND approval_expires > ?`).bind(token, challenge.id, Date.now(), await hashSecret(body.approval), Date.now()),
+    c.env.AUTH_DB.prepare(`UPDATE mail_pq_head SET disabled = 1 WHERE tenant_id = ? AND address = ? AND fingerprint = ? AND EXISTS (SELECT 1 FROM mail_pq_challenge WHERE id = ? AND commit_token = ?)`).bind(auth.tenant_id, challenge.address, current.fingerprint, challenge.id, token),
+  ]);
+  if (results[0].meta.changes !== 1 || results[1].meta.changes !== 1) return c.json({ detail: 'Key suspension unavailable.' }, 409);
+  return c.json({ suspended: true, historical_decryption_revoked: false, replacement_requires_previous_private_key: true });
+});
 
 app.post("/keys", async (c) => {
   const auth = c.get("auth");
@@ -498,6 +609,7 @@ app.post("/keys", async (c) => {
   const { address, algorithm, public_key } = body as { address?: unknown; algorithm?: unknown; public_key?: unknown };
 
   if (typeof address !== "string" || !address.includes("@")) return c.json({ detail: "a recipient address is required" }, 400);
+  if (!sendableView(await accessibleMailboxes(c.env, auth), address)) return c.json({ detail: 'Key registration requires ownership of a sendable mailbox.' }, 403);
   if (typeof public_key !== "string" || public_key.trim().length < 64) return c.json({ detail: "a public key is required" }, 400);
   const algorithms = ["RSA-OAEP-256", "ECDH-P256", "PGP", "SMIME"];
   if (typeof algorithm !== "string" || !algorithms.includes(algorithm)) {
@@ -516,6 +628,9 @@ app.post("/keys", async (c) => {
 });
 
 app.delete("/keys/:id", async (c) => {
+  const auth = c.get('auth');
+  const key = (await store.listKeys(c.env.AUTH_DB, auth.tenant_id)).find(k => k.id === c.req.param('id'));
+  if (!key || key.created_by !== auth.subject || !sendableView(await accessibleMailboxes(c.env, auth), key.address)) return c.json({ detail: 'no such key' }, 404);
   const revoked = await store.revokeKey(c.env.AUTH_DB, c.req.param("id"), tenantFilter(c.get("auth")));
   return revoked ? c.json({ revoked: true }) : c.json({ detail: "no such key" }, 404);
 });
@@ -591,6 +706,24 @@ app.post("/send", async (c) => {
     const secureLinks: { address: string; url: string; passcode_required: boolean; expires_at: string }[] = [];
 
     if (mode === "portal") {
+    if (draft.envelope?.version === 2 && c.env.MAIL_PQC_ENABLED !== 'true') return c.json({ detail: 'New PQ mail sends are not enabled.' }, 409);
+    if (c.env.MAIL_PQC_STRICT === 'true' && draft.envelope?.version !== 2) return c.json({ detail: 'New secure sends require version 2. Migrate this draft in the updated client.' }, 409);
+    if (draft.envelope?.version === 2) {
+      const required = new Set([...draft.to, ...draft.cc, ...draft.bcc, draft.from_address].map(v => v.toLowerCase()));
+      const actual = new Set(draft.envelope.recipients.map(v => v.address));
+      if (required.size !== actual.size || [...required].some(v => !actual.has(v))) return c.json({ detail: 'Encrypted recipient slots do not match delivery recipients.' }, 400);
+      const identity = await activePqKey(c.env.AUTH_DB, auth.tenant_id, draft.from_address);
+      if (!identity || identity.fingerprint !== draft.envelope.sender?.fingerprint) return c.json({ detail: 'Sending identity changed. Reseal this draft.' }, 409);
+      for (const slot of draft.envelope.recipients) {
+        const recipientKey = await activePqKey(c.env.AUTH_DB, auth.tenant_id, slot.address);
+        if ((slot.method === 'pq-hpke' && recipientKey?.fingerprint !== slot.key_fingerprint) || (slot.method === 'secret-256' && recipientKey)) return c.json({ detail: 'Recipient identity changed. Reseal this draft.' }, 409);
+      }
+      await ensurePqc(c.env.AUTH_DB);
+      for (const item of draft.media) {
+        const marked = await c.env.AUTH_DB.prepare('SELECT media_id FROM mail_pq_media WHERE media_id = ? AND message_id = ?').bind(item.id, draft.id).first();
+        if (!marked) return c.json({ detail: 'This draft contains legacy plaintext attachments. Create a fresh encrypted draft.' }, 409);
+      }
+    }
       if (!draft.envelope) return c.json({ detail: "this message is marked encrypted but carries no sealed envelope" }, 400);
 
       // One link per recipient, each addressing only that recipient's key slot. A shared link would
@@ -602,6 +735,7 @@ app.post("/send", async (c) => {
 
       const notifications: string[] = [];
       for (const slot of draft.envelope.recipients) {
+        if (draft.envelope.version === 2 && ![...draft.to, ...draft.cc, ...draft.bcc].some(address => address.toLowerCase() === slot.address)) continue;
         const token = generateSecureLinkToken();
         await store.createSecureLink(c.env.AUTH_DB, {
           message_id: draft.id,
@@ -616,7 +750,7 @@ app.post("/send", async (c) => {
         // re-applying the #fragment to the new target. It does, but the token is the whole
         // security of the link -- no reason to route it through a hop that can drop it.
         const url = `${portalBase}/secure#${token}`;
-        secureLinks.push({ address: slot.address, url, passcode_required: slot.method === "passcode", expires_at: expiresAt });
+        secureLinks.push({ address: slot.address, url, passcode_required: slot.method === "passcode" || slot.method === 'secret-256', expires_at: expiresAt });
         notifications.push(slot.address);
       }
 
