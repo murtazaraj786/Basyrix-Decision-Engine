@@ -186,10 +186,17 @@ async function stubCouncil(page) {
   await page.route(/\/auth\/settings$/, (r) => r.fulfill({ json: { settings: { council: { members: MEMBERS, chairman: { id: "chairman", provider: "workers_ai", model: "@cf/google/gemma-4-26b-a4b-it" } } } } }));
   await page.route(/\/workspaces\/main.*/, (r) => r.fulfill({ json: { tasks: [], context: "" } }));
   await page.route(/\/council\/chat$/, (r) => r.fulfill({ json: { thread_id: "main:t1", messages: [] } }));
+  // Earlier deliberations, as the Recent deliberations panel lists them (demo questions only).
+  const ago = (min) => new Date(Date.now() - min * 60000).toISOString();
+  await page.route(/\/council\/sessions\?limit=\d+$/, (r) => r.fulfill({ json: [
+    { session_id: "cs-3f90", created_at: ago(95), query: "Is the new admin role grant for svc-backup expected?", answer: "", consensus_score: 0.92, verification_score: 1, gate_result: "allow", halted: false, member_count: 3 },
+    { session_id: "cs-2e11", created_at: ago(26 * 60), query: "Rank this week's three critical CVEs by patch priority.", answer: "", consensus_score: 0.71, verification_score: 0.67, gate_result: "deny", halted: true, member_count: 3 },
+  ] }));
   await page.route(/\/council\/deliberate$/, async (r) => {
     await sleep(2200);
     return r.fulfill({ json: {
-      session_id: "cs-41b2", consensus_score: 0.86, verification_score: 0.91,
+      session_id: "cs-41b2", query: "fin-ws-114 is beaconing to cdn-update.live every 60s. Isolate it, or is this a false positive?", created_at: new Date().toISOString(),
+      consensus_score: 0.86, verification_score: 0.91,
       responses: [
         { member_id: "nemotron-3-120b", label: "A", answer: "Isolate fin-ws-114 now and revoke the session token.", rationale: "Beacon interval of 60s ±2s to infrastructure listed by two feeds; no business owner for the domain." },
         { member_id: "qwen3-30b", label: "B", answer: "Isolate, then image the disk before reboot.", rationale: "Process tree shows rundll32 spawned from Excel; matches the Cobalt Strike loader pattern." },

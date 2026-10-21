@@ -128,6 +128,9 @@ label.fl{display:block;font-size:11px;font-weight:600;color:var(--muted);text-tr
 .dl-grid{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:16px;align-items:start}
 .side{display:flex;flex-direction:column;gap:16px;position:sticky;top:0}
 .side .panel + .panel{margin-top:0}
+/* Members, recent deliberations and the gate are taller than a laptop screen, and a sticky column
+ * taller than the viewport pins its bottom panels out of reach. Stick only when it all fits. */
+@media (max-height:959px){.side{position:static}}
 .composer textarea{min-height:104px;font-size:14px}
 .composer-actions{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:12px}
 .composer-actions .hint{flex:1;min-width:220px}
@@ -179,6 +182,20 @@ label.fl{display:block;font-size:11px;font-weight:600;color:var(--muted);text-tr
 .gate-allow{background:#10B98114;color:var(--green);border:1px solid #10B98144}
 .gate-deny{background:#F59E0B14;color:var(--amber);border:1px solid #F59E0B44}
 .gate-reason{font-size:12px;color:var(--dim);line-height:1.5}
+.result-q{display:flex;flex-direction:column;gap:4px;padding:12px 16px;background:var(--surface);border:1px solid var(--border);border-radius:8px}
+.result-q-label{font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+.result-q-text{font-size:14px;line-height:1.5;overflow-wrap:anywhere;white-space:pre-wrap}
+.result-q-meta{font:12px var(--font-mono);color:var(--muted)}
+
+/* recent deliberations */
+.session-list{display:flex;flex-direction:column;gap:8px}
+.session-item{display:flex;flex-direction:column;gap:4px;width:100%;min-height:44px;padding:8px 12px;border:1px solid var(--border);border-radius:6px;background:var(--bg);color:var(--text);font:inherit;text-align:left;cursor:pointer}
+.session-item:hover{background:var(--surface2);border-color:#2E4460}
+.session-item:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+.session-item[aria-current="true"]{border-color:var(--cyan)}
+.session-q{font-size:13px;line-height:1.4;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}
+.session-meta{display:flex;flex-wrap:wrap;gap:8px;font:11px var(--font-mono);color:var(--muted)}
+.ctx-actions{margin-top:8px}
 
 /* chat */
 .chat-panel{display:flex;flex-direction:column;min-height:min(640px,calc(100vh - 220px))}
@@ -308,6 +325,12 @@ label.fl{display:block;font-size:11px;font-weight:600;color:var(--muted);text-tr
               <div class="panel-b">
                 <div id="member-list"></div>
                 <p class="side-note" style="margin-top:12px">Set the panel once in <a href="/settings#council">Profile Settings <i class="bxi bxi-arrow-right"></i> Council models</a>, so this page and SecOps reviews use the same models.</p>
+              </div>
+            </section>
+            <section class="panel">
+              <div class="panel-h">Recent deliberations</div>
+              <div class="panel-b">
+                <div class="session-list" id="session-list" aria-live="polite"><div class="side-note">Loading.</div></div>
               </div>
             </section>
             <section class="panel">
@@ -508,7 +531,11 @@ function renderWorkspace(ws) {
       row.innerHTML =
         '<div class="ctx-meta"><span>' + escapeHtml(c.added_by) + '</span><span class="ctx-tag">' + escapeHtml(String(c.type).replace(/_/g, " ")) + '</span>' +
           '<button type="button" class="msg-del bxi-plain" data-ws-delete="context" data-id="' + escapeAttr(c.id) + '" title="Delete this entry" aria-label="Delete this context entry"><i class="bxi bxi-delete"></i></button></div>' +
-        '<div>' + escapeHtml(c.content) + '</div>';
+        '<div>' + escapeHtml(c.content) + '</div>' +
+        // A logged session is only an id; this is the way back to the deliberation it names.
+        (c.type === "council_session"
+          ? '<div class="ctx-actions"><button type="button" class="btn btn-ghost btn-sm" data-open-session="' + escapeAttr(c.content) + '">Open deliberation</button></div>'
+          : "");
       ctxList.appendChild(row);
     }
   }
@@ -666,8 +693,17 @@ function renderResult(record) {
       '</div></div>'
     : "";
 
+  currentSessionId = record.session_id;
+  markCurrentSession();
   area.innerHTML =
     '<div class="result">' +
+
+      // Which question this answers. Without it a reopened deliberation is a verdict with no subject.
+      (record.query
+        ? '<div class="result-q"><span class="result-q-label">Question</span>' +
+            '<span class="result-q-text">' + escapeHtml(record.query) + '</span>' +
+            '<span class="result-q-meta">' + escapeHtml(sessionWhen(record.created_at)) + ' · session ' + escapeHtml(String(record.session_id || "").slice(0, 8)) + '</span></div>'
+        : "") +
 
       '<div class="scores">' +
         scoreTile("Consensus", record.consensus_score) +
@@ -742,7 +778,7 @@ async function runDeliberation() {
   if (!query) { banner("Enter a question for the council first.", "error"); return; }
   const btn = document.getElementById("deliberate-btn");
   btn.disabled = true; btn.innerHTML = '<span class="spin"></span> Deliberating';
-  document.getElementById("result-area").innerHTML = '<div class="panel" style="margin-top:16px"><div class="empty-note"><span class="spin"></span> Each member is answering on its own, then they rank each other. This usually takes under a minute.</div></div>';
+  document.getElementById("result-area").innerHTML = '<div class="panel" style="margin-top:16px"><div class="empty-note"><span class="spin"></span> Each member answers on its own, they rank each other, the chairman writes the synthesis and the others check it. This can take a minute or two.</div></div>';
   clearBanner();
   try {
     const record = await api("/council/deliberate", {
@@ -750,6 +786,7 @@ async function runDeliberation() {
       body: JSON.stringify({ query, members, chairman, gate_policy_ref: "governance.council.auto_publish_v1", api_keys: apiKeys() }),
     });
     renderResult(record);
+    loadSessions();
   } catch (e) {
     document.getElementById("result-area").innerHTML = "";
     banner("Deliberation failed: " + e.message, "error");
@@ -770,6 +807,7 @@ async function runDecompose() {
       body: JSON.stringify({ goal, members, chairman, api_keys: apiKeys() }),
     });
     renderResult(result.session);
+    loadSessions();
     renderWorkspace(result.workspace);
     banner("Added " + (result.workspace.tasks.length) + " task(s) to the shared workspace from this deliberation.", "info");
   } catch (e) {
@@ -781,6 +819,76 @@ async function runDecompose() {
 
 document.getElementById("deliberate-btn").addEventListener("click", runDeliberation);
 document.getElementById("decompose-btn").addEventListener("click", runDecompose);
+
+/* ---------- past deliberations ---------- */
+// A deliberation used to exist only in the response that ran it. Every run is stored server-side,
+// so these reopen one by id: from the recent list, from a saved Context entry, or from a
+// ?session= link (SecOps links its reviews here). Opening only reads; nothing is asked again.
+let currentSessionId = null;
+
+function fmtPct(n) { return n == null ? "-" : Math.round(n * 100) + "%"; }
+
+function sessionWhen(iso) {
+  const t = Date.parse(iso || "");
+  if (Number.isNaN(t)) return "-";
+  const s = Math.max(0, (Date.now() - t) / 1000);
+  if (s < 60) return "just now";
+  if (s < 3600) return Math.floor(s / 60) + " min ago";
+  if (s < 86400) return Math.floor(s / 3600) + " h ago";
+  return new Date(t).toISOString().slice(0, 10);
+}
+
+function markCurrentSession() {
+  document.querySelectorAll("#session-list .session-item").forEach((b) =>
+    b.setAttribute("aria-current", b.dataset.session === currentSessionId ? "true" : "false"));
+}
+
+function renderSessions(rows) {
+  const list = document.getElementById("session-list");
+  if (rows.length === 0) {
+    list.innerHTML = '<div class="side-note">No deliberations yet. Each one you run is kept here.</div>';
+    return;
+  }
+  list.innerHTML = rows.map((r) =>
+    '<button type="button" class="session-item" data-session="' + escapeAttr(r.session_id) + '">' +
+      '<span class="session-q">' + escapeHtml(r.query) + '</span>' +
+      '<span class="session-meta"><span>' + escapeHtml(sessionWhen(r.created_at)) + '</span>' +
+        '<span>consensus ' + fmtPct(r.consensus_score) + '</span><span>verified ' + fmtPct(r.verification_score) + '</span></span>' +
+    '</button>'
+  ).join("");
+  markCurrentSession();
+}
+
+// Reports its own failure inside the panel: the page banner belongs to the workspace and chat loads.
+async function loadSessions() {
+  try {
+    renderSessions(await api("/council/sessions?limit=8"));
+  } catch (e) {
+    document.getElementById("session-list").innerHTML = '<div class="side-note">Couldn’t load past deliberations (' + escapeHtml(e.message) + ').</div>';
+  }
+}
+
+async function openSession(id) {
+  clearBanner();
+  try {
+    const record = await api("/council/sessions/" + encodeURIComponent(id));
+    switchMode("deliberate");
+    renderResult(record);
+    const area = document.getElementById("result-area");
+    area.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  } catch (e) {
+    banner("Couldn’t open that deliberation (" + e.message + ").", "error");
+  }
+}
+
+document.getElementById("session-list").addEventListener("click", (e) => {
+  const item = e.target.closest("[data-session]");
+  if (item) openSession(item.dataset.session);
+});
+document.getElementById("ctx-list").addEventListener("click", (e) => {
+  const open = e.target.closest("[data-open-session]");
+  if (open) openSession(open.dataset.openSession);
+});
 
 /* ---------- views (rail) ---------- */
 const MODES = {
@@ -955,10 +1063,16 @@ switchMode(location.hash.slice(1));
   if (from) banner("Question brought over from " + from + ". Check it, then press Ask the Council.", "info");
   history.replaceState(null, "", location.pathname);
 })();
+/* Link to a stored deliberation (?session=): open it for reading. Nothing is asked or run. */
+(function acceptSessionLink() {
+  const id = handoffParams.get("session");
+  if (id && /^[0-9A-Za-z-]{8,64}$/.test(id)) openSession(id);
+})();
 renderMembers();
 loadCouncilConfig();
 loadWorkspace();
 loadChatThread();
+loadSessions();
 </script>
 <!-- basyrix-appmenu:start (design/app-menu/app-menu.html via scripts/build-app-menu.mjs) -->
 <style>

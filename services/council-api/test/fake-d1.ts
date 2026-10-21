@@ -90,6 +90,19 @@ class FakeStatement {
     throw new Error(`FakeD1: unsupported statement for .run(): ${sql}`);
   }
 
+  async all<T = Record<string, unknown>>(): Promise<{ results: T[] }> {
+    const sql = this.sql.trim();
+    if (/^SELECT session_id, ts, query, record FROM council_sessions WHERE tenant_id = \?/i.test(sql)) {
+      const [tenant_id, limit] = this.binds as [string, number];
+      const rows = this.db.sessions
+        .filter((s) => s.tenant_id === tenant_id)
+        .sort((a, b) => b.ts.localeCompare(a.ts))
+        .slice(0, limit);
+      return { results: rows as unknown as T[] };
+    }
+    throw new Error(`FakeD1: unsupported statement for .all(): ${sql}`);
+  }
+
   async first<T = Record<string, unknown>>(): Promise<T | null> {
     const sql = this.sql.trim();
     if (/^SELECT \* FROM council_sessions WHERE session_id = \?/i.test(sql)) {

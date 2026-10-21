@@ -112,6 +112,62 @@ describe("POST /council/deliberate", () => {
   });
 });
 
+describe("GET /council/sessions", () => {
+  const run = async (db: FakeD1, query: string) =>
+    app.request(
+      "/council/deliberate",
+      { method: "POST", headers: JSON_AUTH, body: JSON.stringify({ query, members: MEMBERS, chairman: CHAIRMAN, gate_policy_ref: "governance.council.auto_publish_v1" }) },
+      await TEST_ENV(db)
+    );
+
+  it("lists past deliberations newest first, as summaries rather than full records", async () => {
+    const db = new FakeD1();
+    await run(db, "first question");
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    await run(db, "second question");
+
+    const res = await app.request("/council/sessions", { headers: AUTH }, await TEST_ENV(db));
+    expect(res.status).toBe(200);
+    const rows = await res.json();
+    expect(rows.map((r: { query: string }) => r.query)).toEqual(["second question", "first question"]);
+    expect(rows[0]).toMatchObject({ member_count: 2, halted: false, gate_result: "allow" });
+    expect(rows[0].answer.length).toBeGreaterThan(0);
+    expect(typeof rows[0].consensus_score).toBe("number");
+    expect(rows[0]).not.toHaveProperty("responses"); // the trace is fetched per session, not in the list
+  });
+
+  it("only lists the caller's own tenant", async () => {
+    const db = new FakeD1();
+    await run(db, "tenant-a question");
+    db.sessions.push({ session_id: "other", tenant_id: "tenant-b", ts: "2999-01-01T00:00:00.000Z", query: "tenant-b secret question", record: "{}" });
+
+    const rows = await (await app.request("/council/sessions", { headers: AUTH }, await TEST_ENV(db))).json();
+    expect(rows.map((r: { query: string }) => r.query)).toEqual(["tenant-a question"]);
+  });
+
+  it("is readable by a read-only role", async () => {
+    const db = new FakeD1();
+    await run(db, "q");
+    const res = await app.request("/council/sessions", { headers: READER_AUTH }, await TEST_ENV(db));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toHaveLength(1);
+  });
+
+  it("still lists a session whose stored record no longer parses", async () => {
+    const db = new FakeD1();
+    db.sessions.push({ session_id: "broken", tenant_id: "tenant-a", ts: "2026-01-01T00:00:00.000Z", query: "damaged", record: "{not json" });
+    const rows = await (await app.request("/council/sessions", { headers: AUTH }, await TEST_ENV(db))).json();
+    expect(rows).toEqual([expect.objectContaining({ session_id: "broken", query: "damaged", answer: "", consensus_score: null })]);
+  });
+
+  it("caps the page size", async () => {
+    const db = new FakeD1();
+    for (let i = 0; i < 3; i++) db.sessions.push({ session_id: `s${i}`, tenant_id: "tenant-a", ts: `2026-01-0${i + 1}T00:00:00.000Z`, query: `q${i}`, record: "{}" });
+    const rows = await (await app.request("/council/sessions?limit=2", { headers: AUTH }, await TEST_ENV(db))).json();
+    expect(rows.map((r: { session_id: string }) => r.session_id)).toEqual(["s2", "s1"]);
+  });
+});
+
 describe("GET /council/sessions/:id", () => {
   it("retrieves a previously-run deliberation", async () => {
     const db = new FakeD1();

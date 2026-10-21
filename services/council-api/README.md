@@ -44,7 +44,8 @@ GET  /health
 GET  /policies
 
 POST /council/deliberate           { query, members?, chairman?, gate_policy_ref?, api_keys? }
-GET  /council/sessions/:id
+GET  /council/sessions             ?limit= (default 30, max 100) the caller's own tenant, newest first, as summaries
+GET  /council/sessions/:id         the full record: every answer, ranking, the synthesis, verifications, the gate
 
 GET  /council/chat                 get-or-create the shared group chat thread (well-known id "main")
 POST /council/chat                 { message, members?, api_keys? }

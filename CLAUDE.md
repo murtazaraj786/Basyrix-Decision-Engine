@@ -114,6 +114,7 @@ Every app page has the same menu: a `menu` button at the start of the header tha
 The apps pass work to each other with URL parameters, never auto-running anything on arrival:
 
 - `council.basyrix.com/?q=` fills the question. The person still presses Ask.
+- `council.basyrix.com/?session=<id>` opens a stored deliberation to read. Nothing is asked or run.
 - `auto.basyrix.com/?name=&payload=` names the workflow and sets the trigger payload (JSON).
 - `mail.basyrix.com/?compose=1&subject=&body=` opens a draft. Nothing is sent.
 

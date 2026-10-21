@@ -151,6 +151,59 @@ describe("runCouncil — live provider envelopes and failures", () => {
     expect(record.verifications.find((v) => v.error)!.verified).toBe(false);
     expect(record.verification_score).toBeCloseTo(2 / 3);
   });
+
+  // The members inside one stage are independent, so they must be in flight together. Awaited one
+  // at a time the five-member default made a deliberation 16 live calls in series, which is minutes
+  // of wall time. The stages themselves still run in order: each needs the previous one's output.
+  it("calls every member of a stage concurrently, and the stages in order", async () => {
+    const inFlight: Record<string, number> = {};
+    const peak: Record<string, number> = {};
+    const stagesStarted: string[] = [];
+    const env = {
+      AI: {
+        run: async (_model: string, input: any) => {
+          const system = input.messages[0].content as string;
+          const stage = system.split(":", 1)[0];
+          if (stagesStarted[stagesStarted.length - 1] !== stage) stagesStarted.push(stage);
+          inFlight[stage] = (inFlight[stage] ?? 0) + 1;
+          peak[stage] = Math.max(peak[stage] ?? 0, inFlight[stage]);
+          await new Promise((resolve) => setTimeout(resolve, 10));
+          inFlight[stage]--;
+          return { choices: [{ message: { content: stageJson(system, input.messages[1].content) } }] };
+        },
+      },
+    } as unknown as Env;
+
+    const record = await runCouncil(baseOptions({ env }));
+
+    expect(peak).toEqual({ RESPOND_STAGE: 3, RANK_STAGE: 3, SYNTHESIZE_STAGE: 1, VERIFY_STAGE: 3 });
+    expect(stagesStarted).toEqual(["RESPOND_STAGE", "RANK_STAGE", "SYNTHESIZE_STAGE", "VERIFY_STAGE"]);
+    // Concurrency must not reorder the audited record.
+    const ids = MEMBERS.map((m) => m.id);
+    expect(record.responses.map((r) => r.member_id)).toEqual(ids);
+    expect(record.rankings.map((r) => r.ranker_id)).toEqual(ids);
+    expect(record.verifications.map((v) => v.member_id)).toEqual(ids);
+  });
+
+  it("lets one slow member fail on its own timeout without holding the others back", async () => {
+    const env = {
+      COUNCIL_MEMBER_TIMEOUT_MS: "40",
+      AI: {
+        run: (model: string, input: any) =>
+          model === "@cf/test/beta"
+            ? new Promise(() => {}) // never answers
+            : Promise.resolve({ choices: [{ message: { content: stageJson(input.messages[0].content, input.messages[1].content) } }] }),
+      },
+    } as unknown as Env;
+    const started = Date.now();
+    const record = await runCouncil(baseOptions({ env }));
+    // Three stages each lose beta to its 40ms timeout. In series that would also be ~120ms, so the
+    // assertion that matters is the record: beta errored everywhere, alpha and gamma completed.
+    expect(record.responses.find((r) => r.member_id === "beta")!.error).toMatch(/timed out/);
+    expect(record.responses.filter((r) => !r.error).map((r) => r.member_id)).toEqual(["alpha", "gamma"]);
+    expect(record.verifications.find((v) => v.member_id === "beta")!.error).toMatch(/timed out/);
+    expect(Date.now() - started).toBeLessThan(2000);
+  });
 });
 
 describe("runCouncil — validation", () => {

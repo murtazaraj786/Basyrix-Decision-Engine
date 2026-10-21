@@ -1,5 +1,5 @@
 import { Hono, type Context } from "hono";
-import { runCouncil, writeSession, getSession, CouncilError, type RunCouncilOptions } from "./council";
+import { runCouncil, writeSession, getSession, listSessions, CouncilError, type RunCouncilOptions } from "./council";
 import { getOrCreateMainChatThread, postChatMessage, clearChatThread, deleteChatMessage, ChatError } from "./chat";
 import {
   createWorkspace,
@@ -99,6 +99,11 @@ app.get("/council/models", (c) =>
     default_chairman: DEFAULT_CHAIRMAN,
     chat_fallback: CHAT_FALLBACK_MODEL,
   })
+);
+
+/** Recent deliberations for the caller's tenant, newest first, so the UI can reopen one. */
+app.get("/council/sessions", async (c) =>
+  c.json(await listSessions(c.env.COUNCIL_DB, c.get("auth").tenant_id, Number(c.req.query("limit") ?? 30)))
 );
 
 app.get("/council/sessions/:id", async (c) => {

@@ -337,6 +337,40 @@ tr:hover td{background:var(--surface2)}
 .review-scores{display:flex;gap:6px;margin-top:4px}
 .score-pill{font-size:9.5px;padding:1px 6px;border-radius:8px;background:var(--surface3);font-family:var(--font-mono)}
 
+/* Council deliberation: the whole trace behind a review, wherever a review is shown */
+.delib{display:flex;flex-direction:column;gap:16px;min-width:0;font-size:12px;line-height:1.5}
+.delib-sec{display:flex;flex-direction:column;gap:8px;min-width:0}
+.delib-sec h4{margin:0;font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.delib-sec h4 span{margin-left:8px;font:400 11px var(--font-mono);text-transform:none;letter-spacing:0}
+.delib-card{min-width:0;padding:8px 12px;border:1px solid var(--border);border-radius:6px;background:var(--bg)}
+.delib-card.err{border-color:#EF444455}
+.delib-card-h{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:4px;font:600 11px var(--font-mono)}
+.delib-card-h .who{color:var(--cyan);overflow-wrap:anywhere}
+.delib-card-h .lbl{font-weight:400;color:var(--muted)}
+.delib-text{color:var(--text);white-space:pre-wrap;overflow-wrap:anywhere}
+.delib-why{margin-top:4px;color:var(--muted);white-space:pre-wrap;overflow-wrap:anywhere}
+.delib-err{color:#FCA5A5;overflow-wrap:anywhere}
+.delib-rank{font-family:var(--font-mono);overflow-wrap:anywhere}
+.delib-verify{display:flex;align-items:flex-start;gap:8px;overflow-wrap:anywhere}
+.delib-dot{flex-shrink:0;width:8px;height:8px;margin-top:6px;border-radius:50%}
+.delib-dot.ok{background:var(--green)}
+.delib-dot.bad{background:var(--red)}
+.delib-gate{align-self:flex-start;display:inline-flex;align-items:center;gap:8px;min-height:32px;padding:0 12px;border-radius:6px;font-weight:600}
+.delib-gate.allow{background:#10B98114;color:var(--green);border:1px solid #10B98144}
+.delib-gate.deny{background:#F59E0B14;color:var(--amber);border:1px solid #F59E0B44}
+.delib-foot{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.delib-note{font-size:12px;color:var(--muted)}
+details.delib-d > summary{display:inline-flex;align-items:center;gap:8px;min-height:32px;padding:0 12px;border:1px solid var(--border);border-radius:6px;background:transparent;color:var(--text);font-size:12px;font-weight:500;cursor:pointer;list-style:none}
+details.delib-d > summary::-webkit-details-marker{display:none}
+details.delib-d > summary:hover{background:var(--surface2);border-color:#2E4460}
+details.delib-d > summary:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+details.delib-d[open] > summary{background:var(--surface2);border-color:#2E4460}
+details.delib-d > .delib{margin-top:12px}
+/* In the reviews table the row scrolls sideways with the table; keep the trace inside the visible width. */
+tr.delib-row > td{padding:16px;background:var(--surface)}
+tr.delib-row .delib{position:sticky;left:0;width:min(760px,calc(100vw - 64px))}
+@media (max-width:860px),(pointer:coarse){details.delib-d > summary{min-height:44px}}
+
 .spin{display:inline-block;width:12px;height:12px;border:2px solid #ffffff44;border-top-color:#fff;border-radius:50%;animation:spin .6s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
 ::-webkit-scrollbar{width:9px;height:9px}
@@ -805,7 +839,7 @@ tr:hover td{background:var(--surface2)}
 
     <!-- Council reviews -->
     <div class="pane" id="pane-reviews">
-      <div class="tbl-wrap"><table id="tbl-reviews"><thead><tr><th>Indicator</th><th>Query</th><th>Synthesis</th><th>Scores</th><th>Time</th></tr></thead><tbody><tr><td colspan="5" class="loading-note">Loading…</td></tr></tbody></table></div>
+      <div class="tbl-wrap"><table id="tbl-reviews"><thead><tr><th>Subject</th><th>Query</th><th>Synthesis</th><th>Scores</th><th>Time</th><th>Deliberation</th></tr></thead><tbody><tr><td colspan="6" class="loading-note">Loading…</td></tr></tbody></table></div>
     </div>
 
   </main>
@@ -906,6 +940,68 @@ function sevLabel(level, dotOnly) {
   const cls = ["critical", "high", "medium", "low"].includes(l) ? "sev-" + l : "";
   return '<span class="sev ' + cls + (dotOnly ? " sev-dot" : "") + '" title="' + escapeHtml(l || "unknown") + '">' + escapeHtml(l || "unknown") + '</span>';
 }
+
+/* ---------- Council deliberation ----------
+ * Every Council review keeps the whole deliberation in review.raw: council-api's record of each
+ * member's answer, the anonymised peer ranking, the chairman's synthesis, each member's check of
+ * that synthesis and the governance gate. It was stored and returned, but the map, the queue and the
+ * reviews tab only ever drew the synthesis and two scores, so the deliberation itself could not be
+ * seen anywhere in SecOps. deliberationHtml draws it; delibDetails wraps it in a disclosure whose
+ * open state survives the re-renders these panels do. */
+const delibOpen = new Set();   // keys of the disclosures the analyst has open
+
+function delibModel(raw, memberId) {
+  const m = (Array.isArray(raw.members) ? raw.members : []).find((x) => x && x.id === memberId);
+  return m && m.model ? String(m.model).split("/").pop() : "";
+}
+
+function deliberationHtml(review) {
+  const raw = review && review.raw && typeof review.raw === "object" ? review.raw : {};
+  const responses = Array.isArray(raw.responses) ? raw.responses : [];
+  const rankings = Array.isArray(raw.rankings) ? raw.rankings : [];
+  const checks = Array.isArray(raw.verifications) ? raw.verifications : [];
+  const syn = raw.synthesis && typeof raw.synthesis === "object" ? raw.synthesis : null;
+  // Rows written before the full record was kept, or a call that returned something odd.
+  if (responses.length === 0 && !syn) return '<p class="geo-note">No deliberation was stored for this review.</p>';
+
+  const who = (id) => '<span class="who">' + escapeHtml(id || "member") + '</span>' + (delibModel(raw, id) ? ' <span class="lbl">' + escapeHtml(delibModel(raw, id)) + '</span>' : "");
+  const err = (msg) => '<div class="delib-err"><i class="bxi bxi-warning"></i> ' + escapeHtml(msg) + '</div>';
+  const why = (text) => text ? '<div class="delib-why">' + escapeHtml(text) + '</div>' : "";
+  const sec = (title, count, body) => '<section class="delib-sec"><h4>' + title + (count ? '<span>' + escapeHtml(count) + '</span>' : "") + '</h4>' + body + '</section>';
+
+  const answered = responses.filter((r) => !r.error).length;
+  const verified = checks.filter((v) => v.verified && !v.error).length;
+  const sessionId = review.session_id || raw.session_id;
+  const gate = raw.gate_decision && typeof raw.gate_decision === "object" ? raw.gate_decision : null;
+
+  return (raw.question ? sec("Analyst question", "", '<div class="delib-card"><div class="delib-text">' + escapeHtml(raw.question) + '</div></div>') : "") +
+    (responses.length ? sec("Member answers", answered + "/" + responses.length + " answered", responses.map((r) =>
+      '<div class="delib-card' + (r.error ? " err" : "") + '"><div class="delib-card-h"><span>' + who(r.member_id) + '</span><span class="lbl">' + escapeHtml(r.label || "") + '</span></div>' +
+        (r.error ? err(r.error) : '<div class="delib-text">' + escapeHtml(r.answer) + '</div>' + why(r.rationale)) + '</div>').join("")) : "") +
+    (rankings.length ? sec("Peer ranking, anonymised", "", rankings.map((r) =>
+      '<div class="delib-card' + (r.error ? " err" : "") + '"><div class="delib-card-h"><span>' + who(r.ranker_id) + '</span></div>' +
+        (r.error ? err(r.error) : '<div class="delib-rank">' + (r.ranked_labels || []).map(escapeHtml).join(" › ") + '</div>' + why(r.rationale)) + '</div>').join("")) : "") +
+    (syn ? sec("Chairman synthesis", "", '<div class="delib-card"><div class="delib-card-h"><span>' + who(syn.chairman_id || raw.chairman_id || "chairman") + '</span></div>' +
+      '<div class="delib-text">' + escapeHtml(syn.final_answer || "") + '</div>' + why(syn.rationale) + '</div>') : "") +
+    (checks.length ? sec("Verification", verified + "/" + checks.length + " verified", checks.map((v) =>
+      '<div class="delib-verify"><span class="delib-dot ' + (v.verified && !v.error ? "ok" : "bad") + '"></span><div><b>' + escapeHtml(v.member_id || "member") + '</b>: ' +
+        escapeHtml(v.error || v.issues || v.rationale || "-") + '</div></div>').join("")) : "") +
+    (gate ? sec("Governance gate", "", '<div class="delib-gate ' + (gate.result === "allow" ? "allow" : "deny") + '">' +
+      (gate.result === "allow" ? '<i class="bxi bxi-check"></i> Authorized to auto-publish' : '<i class="bxi bxi-close"></i> Not authorized, human review required') + '</div>' + why(gate.reason)) : "") +
+    (sessionId ? '<div class="delib-foot"><a class="btn btn-ghost btn-sm" href="' + escapeHtml(handoffUrl("council", { session: sessionId })) + '"><i class="bxi bxi-council"></i> Open in Council</a></div>' : "");
+}
+
+/** The trace as a disclosure. `key` identifies it so a re-render can reopen what the analyst had open. */
+function delibDetails(key, review, label) {
+  return '<details class="delib-d" data-key="' + escapeHtml(key) + '"' + (delibOpen.has(key) ? " open" : "") + '><summary>' + escapeHtml(label || "View deliberation") + '</summary>' +
+    '<div class="delib">' + deliberationHtml(review) + '</div></details>';
+}
+// `toggle` does not bubble, so listen in the capture phase.
+document.addEventListener("toggle", (e) => {
+  const d = e.target;
+  if (!(d instanceof HTMLDetailsElement) || !d.classList.contains("delib-d")) return;
+  if (d.open) delibOpen.add(d.dataset.key); else delibOpen.delete(d.dataset.key);
+}, true);
 
 /* ---------- views ---------- */
 const TABS = ["overview", "situations", "bashir", "indicators", "godseye", "map", "globe", "threats", "vulnerabilities", "incidents", "workflows", "reviews", "baselines", "cspm", "lab"];
@@ -1063,7 +1159,8 @@ function renderEnrichmentBlock(s) {
     + '<span class="geo-popup-verdict v-' + escapeHtml(r.verdict || "none") + '">' + escapeHtml(r.verdict || "no verdict") + '</span>'
     + scores.map((s2) => '<span class="score-pill">' + escapeHtml(s2) + '</span>').join("")
     + '</div>'
-    + (r.synthesis ? '<p class="geo-note">' + escapeHtml(String(r.synthesis).replace(/^VERDICT:.*\n*/i, "").slice(0, 320)) + '</p>' : "");
+    + (r.synthesis ? '<p class="geo-note">' + escapeHtml(String(r.synthesis).replace(/^VERDICT:.*\n*/i, "").slice(0, 320)) + '</p>' : "")
+    + delibDetails("geo:" + r.id, r, "View deliberation");
 }
 
 /** The removable chips showing what's currently selected. */
@@ -1149,11 +1246,13 @@ function renderGeoAll(prefix) {
 
 /* ---------- Council enrichment ---------- */
 
-// Per click, independent of the selection cap. A deliberation is roughly (3 x members + 1) live
-// model calls -- ~10 at the default 3 members -- run sequentially, so five is already a minute or
-// two of wall clock and real money.
+// Per click, independent of the selection cap. A deliberation is (3 x members + 1) live model
+// calls: 16 at the five-member default panel (it was 10 when the default was three members, and
+// this estimate was never updated, so the cost shown understated the real one by 60%). Each
+// indicator is dispatched one after another and a deliberation's members now answer concurrently,
+// so the wait is a few minutes at most, but the calls, and the money, are all still spent.
 const MAX_COUNCIL_BATCH = 5;
-const COUNCIL_CALLS_PER_DELIBERATION = 10;
+const COUNCIL_CALLS_PER_DELIBERATION = 16;
 let enrichAbort = null;
 
 function applyEnrichment(id, review) {
@@ -2355,12 +2454,21 @@ document.getElementById("ind-add-btn").addEventListener("click", async () => {
 });
 
 async function runCouncilReview(id, btn) {
+  // Once a review exists the button opens it. It must not ask again: that spends a deliberation.
+  if (btn.dataset.reviewId) {
+    reviewFocusId = btn.dataset.reviewId;
+    loaded.delete("reviews");
+    switchTab("reviews");
+    return;
+  }
   btn.disabled = true; btn.innerHTML = '<span class="spin"></span>';
   try {
-    await api("/indicators/" + encodeURIComponent(id) + "/council-review", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
-    banner("Council review requested for " + id + ". See the Council reviews tab.", "info");
+    const review = await api("/indicators/" + encodeURIComponent(id) + "/council-review", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+    banner("Council review ready for " + id + (review.cached ? " (cached)" : "") + ". Press View deliberation to read it.", "info");
     loaded.delete("reviews");
-    btn.textContent = "Reviewed";
+    btn.dataset.reviewId = review.id;
+    btn.disabled = false;
+    btn.textContent = "View deliberation";
   } catch (e) {
     banner("Council review failed (" + e.message + ").", "error");
     btn.disabled = false; btn.textContent = "Ask Council";
@@ -2606,17 +2714,21 @@ async function loadWorkflows() {
 }
 
 /* ---------- council reviews ---------- */
+let reviewsCache = [];
+let reviewFocusId = null;   // a review to open when the tab next loads: the one the analyst just requested
+
 async function loadReviews() {
   const rows = await api("/council-reviews");
   clearBanner();
+  reviewsCache = rows;
   const tbody = document.querySelector("#tbl-reviews tbody");
   if (rows.length === 0) {
-    tbody.innerHTML = '<tr><td colspan="5" class="empty-note">No council reviews requested yet, ask the Council on an indicator.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="6" class="empty-note">No council reviews requested yet, ask the Council on an indicator or a situation.</td></tr>';
     return;
   }
-  tbody.innerHTML = rows.map((r) =>
-    '<tr>' +
-      '<td class="mono" style="font-size:11px">' + escapeHtml(r.indicator_id) + '</td>' +
+  tbody.innerHTML = rows.map((r, i) =>
+    '<tr data-review="' + escapeHtml(r.id) + '">' +
+      '<td class="mono" style="font-size:11px">' + escapeHtml(r.indicator_id) + (r.subject_kind === "situation" ? ' <span class="tag">situation</span>' : '') + '</td>' +
       '<td class="review-cell">' + escapeHtml(r.query) + '</td>' +
       '<td class="review-cell">' + escapeHtml(r.synthesis || "-") + '</td>' +
       '<td><div class="review-scores">' +
@@ -2624,9 +2736,42 @@ async function loadReviews() {
         '<span class="score-pill">verify ' + (r.verification_score != null ? Math.round(r.verification_score * 100) + '%' : '-') + '</span>' +
       '</div></td>' +
       '<td style="white-space:nowrap;color:var(--muted)">' + fmtTime(r.created_at) + '</td>' +
+      '<td><button type="button" class="btn btn-ghost btn-sm delib-btn" aria-expanded="false" data-i="' + i + '">View</button></td>' +
     '</tr>'
   ).join("");
+  // Open the review the analyst just asked for, otherwise the newest, so the tab shows a
+  // deliberation as soon as it opens instead of a table of verdicts with nothing behind them.
+  const target = (reviewFocusId && tbody.querySelector('tr[data-review="' + CSS.escape(reviewFocusId) + '"] .delib-btn')) || tbody.querySelector(".delib-btn");
+  if (target) {
+    toggleReviewRow(target, true);
+    if (reviewFocusId) target.closest("tr").scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  }
+  reviewFocusId = null;
 }
+
+/** Opens (or with no `forceOpen`, toggles) the trace row under a review. */
+function toggleReviewRow(btn, forceOpen) {
+  const tr = btn.closest("tr");
+  const next = tr.nextElementSibling;
+  const isOpen = Boolean(next && next.classList.contains("delib-row"));
+  if (isOpen) {
+    if (forceOpen) return;
+    next.remove();
+    btn.setAttribute("aria-expanded", "false");
+    btn.textContent = "View";
+    return;
+  }
+  const row = document.createElement("tr");
+  row.className = "delib-row";
+  row.innerHTML = '<td colspan="6"><div class="delib">' + deliberationHtml(reviewsCache[Number(btn.dataset.i)]) + '</div></td>';
+  tr.after(row);
+  btn.setAttribute("aria-expanded", "true");
+  btn.textContent = "Hide";
+}
+document.querySelector("#tbl-reviews tbody").addEventListener("click", (e) => {
+  const btn = e.target.closest(".delib-btn");
+  if (btn) toggleReviewRow(btn);
+});
 
 /* ---------- situations ---------- */
 // The grouped queue and its case workspace. Every action here goes through secops-portal, which
@@ -2793,6 +2938,21 @@ function renderLane(s, ev) {
   '</div>';
 }
 
+/** The newest Council review for a situation, with its whole deliberation one click away. Empty when the situation has none. */
+function renderSituationCouncil(id, reviews) {
+  const el = document.getElementById("sp-council");
+  if (!el || selectedSituation !== id) return;
+  const r = (reviews || [])[0];
+  if (!r) { el.className = ""; el.innerHTML = ""; return; }
+  const pill = (label, v) => '<span class="score-pill">' + label + ' ' + (v != null ? Math.round(v * 100) + '%' : '-') + '</span>';
+  el.className = "sp-sec";
+  el.innerHTML = '<div class="section-label">Council deliberation</div>' +
+    '<div class="geo-verdict-row">' + pill("consensus", r.consensus_score) + pill("verify", r.verification_score) + '<span class="delib-note" title="' + escapeHtml(fmtTime(r.created_at)) + '">' + ago(r.created_at) + '</span></div>' +
+    (r.synthesis ? '<p class="geo-note" style="margin-top:8px;white-space:pre-wrap;overflow-wrap:anywhere">' + escapeHtml(String(r.synthesis).slice(0, 600)) + '</p>' : '') +
+    delibDetails("sit:" + r.id, r, "View deliberation") +
+    (reviews.length > 1 ? '<div class="delib-note" style="margin-top:8px">' + (reviews.length - 1) + ' earlier review' + (reviews.length === 2 ? "" : "s") + ' in the evidence timeline.</div>' : '');
+}
+
 function renderVerdict(s) {
   const d = lastDecision.get(s.id);
   if (!d) return "";
@@ -2815,6 +2975,7 @@ async function renderSituationPanel() {
         '<div class="sp-facts"><span class="mono">' + escapeHtml(s.id) + '</span><span><b>' + Math.round((s.confidence ?? 0) * 100) + '%</b> confidence</span><span>' + escapeHtml(s.category || "-") + '</span><span>first seen <b title="' + escapeHtml(fmtTime(s.first_seen)) + '">' + ago(s.first_seen) + '</b></span></div>' +
       '</div>' +
       '<div class="sp-sec" id="sp-lane">' + renderLane(s, null) + renderVerdict(s) + '</div>' +
+      '<div id="sp-council"></div>' +
       '<div class="sp-sec" id="sp-bashir"><div class="section-label">Bashir</div><div class="status-txt">Recalling similar situations…</div></div>' +
       '<div class="sp-sec">' + situationActions(s) + '</div>' +
       '<div class="sp-sec"><div class="section-label">Entities</div>' + ((s.entities || []).map(entityChip).join("") || '<span class="status-txt">None extracted</span>') +
@@ -2830,9 +2991,12 @@ async function renderSituationPanel() {
     if (token !== panelToken) return;
     const ev = d.evidence || {};
     document.getElementById("sp-lane").innerHTML = renderLane(d, ev) + renderVerdict(d);
+    renderSituationCouncil(s.id, ev.council_reviews);
     const items = [];
     for (const a of ev.alerts || []) items.push([a.timestamp, sevLabel(a.severity) + ' ' + escapeHtml(a.title) + ((d.duplicate_alert_ids || []).includes(a.event_id) ? '<span class="tag">duplicate</span>' : ''), escapeHtml(a.summary || "")]);
-    for (const r of ev.council_reviews || []) items.push([r.created_at, '<i class="bxi bxi-council"></i> Council review' + (r.consensus_score != null ? ' <span class="tag">consensus ' + Math.round(r.consensus_score * 100) + '%</span>' : ''), escapeHtml(r.synthesis || "(no synthesis)")]);
+    // The newest review is drawn in full under the lane; each earlier one keeps its own disclosure here.
+    (ev.council_reviews || []).forEach((r, i) => items.push([r.created_at, '<i class="bxi bxi-council"></i> Council review' + (r.consensus_score != null ? ' <span class="tag">consensus ' + Math.round(r.consensus_score * 100) + '%</span>' : ''),
+      escapeHtml(r.synthesis || "(no synthesis)") + (i > 0 ? '<div style="margin-top:8px">' + delibDetails("tl:" + r.id, r, "View deliberation") + '</div>' : "")]));
     for (const w of ev.workflow_results || []) items.push([w.completed_at || w.started_at, '<i class="bxi bxi-automation"></i> ' + escapeHtml(w.workflow_name) + ' <span class="tag">' + escapeHtml(w.status) + '</span>', (w.decisions || []).length + ' decisions, ' + (w.actions_taken || []).length + ' actions' + ((w.errors || []).length ? ', <span style="color:var(--red)">' + w.errors.length + ' errors</span>' : '')]);
     items.sort((a, b) => String(b[0]).localeCompare(String(a[0])));
     document.getElementById("sit-evidence-" + s.id).innerHTML = items.length
@@ -2874,6 +3038,9 @@ async function runSituationAction(id, action, btn) {
     if (action === "council") {
       const review = await api("/situations/" + encodeURIComponent(id) + "/council-review", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
       banner("Council: " + (review.synthesis ? review.synthesis.slice(0, 240) : "enriched, no synthesis") + (review.cached ? " (cached)" : ""), "info");
+      // The panel redraws below; have it open the deliberation just produced, and let the reviews tab pick it up.
+      delibOpen.add("sit:" + review.id);
+      loaded.delete("reviews");
     } else if (action === "close-fp") {
       // The gate allowed it; the analyst makes the call. Record the verdict, then close.
       await api("/situations/" + encodeURIComponent(id) + "/verdict", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ verdict: "false_positive", note: "closed after governance.triage.close_false_positive_v1 allowed" }) });
@@ -3026,6 +3193,11 @@ async function refreshLaneOnly(id) {
     const d = await api("/situations/" + encodeURIComponent(id));
     const lane = document.getElementById("sp-lane");
     if (lane && selectedSituation === id) lane.innerHTML = renderLane(d, d.evidence || {}) + renderVerdict(d);
+    // The ask is a Council review too: draw it, open, under the lane so the deliberation behind the answer is visible.
+    const reviews = (d.evidence && d.evidence.council_reviews) || [];
+    if (reviews[0] && selectedSituation === id) delibOpen.add("sit:" + reviews[0].id);
+    renderSituationCouncil(id, reviews);
+    loaded.delete("reviews");
   } catch { /* the panel keeps what it had */ }
 }
 

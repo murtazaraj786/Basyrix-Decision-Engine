@@ -180,32 +180,40 @@ export async function runCouncil(options: RunCouncilOptions): Promise<Deliberati
     throw new CouncilError("query must not be empty");
   }
 
+  // Within a stage every member call is independent of the others, so each stage runs its members
+  // concurrently and the stages stay in sequence (rank needs the answers, synthesis needs the
+  // rankings, verification needs the synthesis). They used to be awaited one member at a time: with
+  // the five-member default that is 16 live calls in series, each allowed up to the 60s member
+  // timeout, so one deliberation took minutes and the browser sat on a request that looked hung.
+  // Promise.all over `members.map` keeps the results in member order, and each callback catches its
+  // own failure, so a bad member still degrades the council instead of rejecting the whole stage.
+
   // Stage 1: independent responses.
   const labelAssignment = shuffle(LABEL_POOL.slice(0, members.length));
-  const responses: MemberResponse[] = [];
-  for (let i = 0; i < members.length; i++) {
-    const member = members[i];
-    const label = labelAssignment[i];
-    try {
-      const text = await getMemberText(env, member, RESPOND_SYSTEM_PROMPT, query, mockOverrides[member.id]);
-      const parsed = parseJsonLoose(text);
-      if (!isRecord(parsed) || typeof parsed.answer !== "string" || typeof parsed.rationale !== "string" || !parsed.rationale) {
-        throw new Error("missing answer/rationale");
+  const responses: MemberResponse[] = await Promise.all(
+    members.map(async (member, i): Promise<MemberResponse> => {
+      const label = labelAssignment[i];
+      try {
+        const text = await getMemberText(env, member, RESPOND_SYSTEM_PROMPT, query, mockOverrides[member.id]);
+        const parsed = parseJsonLoose(text);
+        if (!isRecord(parsed) || typeof parsed.answer !== "string" || typeof parsed.rationale !== "string" || !parsed.rationale) {
+          throw new Error("missing answer/rationale");
+        }
+        return { member_id: member.id, label, answer: parsed.answer, rationale: parsed.rationale };
+      } catch (error) {
+        return {
+          member_id: member.id,
+          label,
+          answer: "",
+          rationale: "",
+          error: stageError(
+            error,
+            "response did not parse as {answer, rationale} with a non-empty rationale — no silent LLM decisions, fail-closed"
+          ),
+        };
       }
-      responses.push({ member_id: member.id, label, answer: parsed.answer, rationale: parsed.rationale });
-    } catch (error) {
-      responses.push({
-        member_id: member.id,
-        label,
-        answer: "",
-        rationale: "",
-        error: stageError(
-          error,
-          "response did not parse as {answer, rationale} with a non-empty rationale — no silent LLM decisions, fail-closed"
-        ),
-      });
-    }
-  }
+    })
+  );
 
   const validResponses = responses.filter((r) => !r.error);
   if (validResponses.length === 0) {
@@ -223,33 +231,34 @@ export async function runCouncil(options: RunCouncilOptions): Promise<Deliberati
   const rankPrompt =
     `Question: ${query}\n\n` +
     validResponses.map((r) => `${r.label}:\n${r.answer}`).join("\n\n");
-  const rankings: PeerRanking[] = [];
-  for (const member of members) {
-    try {
-      const text = await getMemberText(env, member, RANK_SYSTEM_PROMPT, rankPrompt, mockOverrides[member.id]);
-      const parsed = parseJsonLoose(text);
-      const validLabels = new Set(validResponses.map((r) => r.label));
-      if (
-        !isRecord(parsed) ||
-        !Array.isArray(parsed.ranked_labels) ||
-        parsed.ranked_labels.length !== validLabels.size ||
-        !parsed.ranked_labels.every((l: unknown) => typeof l === "string" && validLabels.has(l)) ||
-        new Set(parsed.ranked_labels).size !== validLabels.size ||
-        typeof parsed.rationale !== "string" ||
-        !parsed.rationale
-      ) {
-        throw new Error("malformed ranking");
+  const validLabels = new Set(validResponses.map((r) => r.label));
+  const rankings: PeerRanking[] = await Promise.all(
+    members.map(async (member): Promise<PeerRanking> => {
+      try {
+        const text = await getMemberText(env, member, RANK_SYSTEM_PROMPT, rankPrompt, mockOverrides[member.id]);
+        const parsed = parseJsonLoose(text);
+        if (
+          !isRecord(parsed) ||
+          !Array.isArray(parsed.ranked_labels) ||
+          parsed.ranked_labels.length !== validLabels.size ||
+          !parsed.ranked_labels.every((l: unknown) => typeof l === "string" && validLabels.has(l)) ||
+          new Set(parsed.ranked_labels).size !== validLabels.size ||
+          typeof parsed.rationale !== "string" ||
+          !parsed.rationale
+        ) {
+          throw new Error("malformed ranking");
+        }
+        return { ranker_id: member.id, ranked_labels: parsed.ranked_labels as string[], rationale: parsed.rationale };
+      } catch (error) {
+        return {
+          ranker_id: member.id,
+          ranked_labels: [],
+          rationale: "",
+          error: stageError(error, "ranking did not parse as a complete, valid permutation of the presented labels — fail-closed"),
+        };
       }
-      rankings.push({ ranker_id: member.id, ranked_labels: parsed.ranked_labels as string[], rationale: parsed.rationale });
-    } catch (error) {
-      rankings.push({
-        ranker_id: member.id,
-        ranked_labels: [],
-        rationale: "",
-        error: stageError(error, "ranking did not parse as a complete, valid permutation of the presented labels — fail-closed"),
-      });
-    }
-  }
+    })
+  );
 
   // consensus_score is computed here, deterministically, from actual ranking agreement — never
   // taken as an LLM's self-reported confidence.
@@ -306,31 +315,32 @@ export async function runCouncil(options: RunCouncilOptions): Promise<Deliberati
     `Final synthesized answer: ${synthesis.final_answer}\nSynthesis rationale: ${synthesis.rationale}\n\n` +
     `Original member responses:\n` +
     validResponses.map((r) => `[${r.member_id}] ${r.answer}`).join("\n");
-  const verifications: MemberVerification[] = [];
-  for (const member of members) {
-    try {
-      const text = await getMemberText(env, member, VERIFY_SYSTEM_PROMPT, verifyPrompt, mockOverrides[member.id]);
-      const parsed = parseJsonLoose(text);
-      if (
-        !isRecord(parsed) ||
-        typeof parsed.verified !== "boolean" ||
-        typeof parsed.issues !== "string" ||
-        typeof parsed.rationale !== "string" ||
-        !parsed.rationale
-      ) {
-        throw new Error("malformed verification");
+  const verifications: MemberVerification[] = await Promise.all(
+    members.map(async (member): Promise<MemberVerification> => {
+      try {
+        const text = await getMemberText(env, member, VERIFY_SYSTEM_PROMPT, verifyPrompt, mockOverrides[member.id]);
+        const parsed = parseJsonLoose(text);
+        if (
+          !isRecord(parsed) ||
+          typeof parsed.verified !== "boolean" ||
+          typeof parsed.issues !== "string" ||
+          typeof parsed.rationale !== "string" ||
+          !parsed.rationale
+        ) {
+          throw new Error("malformed verification");
+        }
+        return { member_id: member.id, verified: parsed.verified, issues: parsed.issues, rationale: parsed.rationale };
+      } catch (error) {
+        return {
+          member_id: member.id,
+          verified: false,
+          issues: "",
+          rationale: "",
+          error: stageError(error, "verification did not parse as {verified, issues, rationale} — fail-closed, treated as not verified"),
+        };
       }
-      verifications.push({ member_id: member.id, verified: parsed.verified, issues: parsed.issues, rationale: parsed.rationale });
-    } catch (error) {
-      verifications.push({
-        member_id: member.id,
-        verified: false,
-        issues: "",
-        rationale: "",
-        error: stageError(error, "verification did not parse as {verified, issues, rationale} — fail-closed, treated as not verified"),
-      });
-    }
-  }
+    })
+  );
   // Same posture as consensus_score: computed from actual verdicts, and a parse failure counts
   // against verification, never silently drops out of the denominator.
   const verification_score = verifications.filter((v) => v.verified && !v.error).length / verifications.length;
@@ -397,6 +407,55 @@ export async function writeSession(db: D1Database, record: DeliberationRecord, t
     .prepare("INSERT INTO council_sessions (session_id, tenant_id, ts, query, record) VALUES (?, ?, ?, ?, ?)")
     .bind(record.session_id, tenantId, record.created_at, record.query, JSON.stringify(record))
     .run();
+}
+
+/** What the sessions list shows for one past deliberation; the full record is one `getSession` away. */
+export interface SessionSummary {
+  session_id: string;
+  created_at: string;
+  query: string;
+  answer: string;
+  consensus_score: number | null;
+  verification_score: number | null;
+  gate_result: string | null;
+  halted: boolean;
+  member_count: number;
+}
+
+/**
+ * The tenant's most recent deliberations, newest first.
+ *
+ * Sessions were written on every run but nothing could list them, so a deliberation was visible
+ * only in the response that ran it: leave the page and it was gone, and a saved workspace entry
+ * was a bare id with nowhere to open it. Scoped to the caller's own tenant only (no cross-tenant
+ * null as `getSession` allows): a list is browsed, and a platform admin should not find another
+ * workspace's questions in their history.
+ */
+export async function listSessions(db: D1Database, tenantId: string, limit = 30): Promise<SessionSummary[]> {
+  await ensureSchema(db);
+  const { results } = await db
+    .prepare("SELECT session_id, ts, query, record FROM council_sessions WHERE tenant_id = ? ORDER BY ts DESC LIMIT ?")
+    .bind(tenantId, Math.min(Math.max(Math.trunc(limit) || 30, 1), 100))
+    .all<{ session_id: string; ts: string; query: string; record: string }>();
+  return (results ?? []).map((row) => {
+    let record: Partial<DeliberationRecord> = {};
+    try {
+      record = JSON.parse(row.record) as Partial<DeliberationRecord>;
+    } catch {
+      // A row that no longer parses is still listed by id and question; opening it will 404-or-fail loudly.
+    }
+    return {
+      session_id: row.session_id,
+      created_at: row.ts,
+      query: row.query,
+      answer: typeof record.synthesis?.final_answer === "string" ? record.synthesis.final_answer : "",
+      consensus_score: typeof record.consensus_score === "number" ? record.consensus_score : null,
+      verification_score: typeof record.verification_score === "number" ? record.verification_score : null,
+      gate_result: record.gate_decision?.result ?? null,
+      halted: record.halted === true,
+      member_count: Array.isArray(record.members) ? record.members.length : 0,
+    };
+  });
 }
 
 export async function getSession(db: D1Database, sessionId: string, tenantId: string | null = "system"): Promise<DeliberationRecord | null> {
