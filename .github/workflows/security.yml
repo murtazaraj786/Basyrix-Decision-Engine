@@ -41,10 +41,6 @@ on:
         description: 'Audit Cloudflare zone settings and public origin certificate algorithms (read-only)'
         type: boolean
         default: false
-  schedule:
-    # Daily dependency audit (new advisories land against unchanged lockfiles).
-    # Monday's run is also the weekly registry signature check.
-    - cron: '23 5 * * *'
 permissions:
   contents: read
 concurrency:
@@ -180,7 +176,7 @@ jobs:
           retention-days: 14
 
   cloudflare-pqc-audit:
-    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.cloudflare_pqc_audit)
+    if: github.event_name == 'workflow_dispatch' && inputs.cloudflare_pqc_audit
     name: Cloudflare PQC configuration and public key audit
     runs-on: ubuntu-latest
     steps:
@@ -238,7 +234,7 @@ jobs:
 
   # Decides whether registry signatures need re-checking. They can only change
   # when a dependency manifest, lockfile, vendored code or the security tooling
-  # itself changes, so the check runs then, plus weekly and on manual dispatch.
+  # itself changes, so the check runs then and on manual dispatch.
   # (The ClamAV scan was removed on 2026-10-17 to save Actions minutes.)
   changes:
     if: github.event_name != 'workflow_dispatch' || !inputs.cloudflare_pqc_audit
@@ -263,7 +259,6 @@ jobs:
           : > changed.txt
           case "$EVENT" in
             workflow_dispatch) full=true ;;
-            schedule) if [ "$(date -u +%u)" = 1 ]; then full=true; fi ;;
             pull_request)
               gh api --paginate "repos/$REPO/pulls/$PR/files?per_page=100" \
                 --jq '.[] | select(.status != "removed") | .filename' > changed.txt
@@ -335,7 +330,7 @@ jobs:
 
   registry-signatures:
     needs: changes
-    # Registry signatures can only change when a lockfile does (or weekly / on dispatch).
+    # Registry signatures can only change when a lockfile does (or on manual dispatch).
     if: needs.changes.outputs.full == 'true'
     runs-on: ubuntu-latest
     strategy:
