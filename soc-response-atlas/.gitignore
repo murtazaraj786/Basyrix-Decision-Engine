@@ -9,3 +9,6 @@ public/api/*
 # already folded into content/recommendations/*.yaml by
 # scripts/enrich-packs-with-sentinel-kql.ts. Not needed at build/runtime.
 content/sentinel/
+
+# Detection engine output for non-TLP:CLEAR threat reports. Never published.
+.private/

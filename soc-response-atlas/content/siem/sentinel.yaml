@@ -1,0 +1,36 @@
+# Microsoft Sentinel / Defender XDR advanced hunting (KQL) mapping.
+# Value is a column name or a KQL expression. Tenant lessons from
+# Ms-Sentinel-As-Code are encoded here, not left to each author:
+#  - SigninLogs.ResultType is a STRING, so event.code is tostring(ResultType)
+#  - read SigninLogs directly (no union isfuzzy stub; it breaks LocationDetails)
+siem: sentinel
+language: kql
+logsources:
+  endpoint.process_creation:
+    table: DeviceProcessEvents
+    fields:
+      process.name: FileName
+      process.command_line: ProcessCommandLine
+      process.parent.name: InitiatingProcessFileName
+      process.hash.sha256: SHA256
+      process.hash.sha1: SHA1
+      process.hash.md5: MD5
+      user.name: AccountName
+      host.name: DeviceName
+  network.connection:
+    table: DeviceNetworkEvents
+    fields:
+      destination.ip: RemoteIP
+      destination.domain: 'tolower(iff(RemoteUrl contains "://", tostring(parse_url(RemoteUrl).Host), RemoteUrl))'
+      destination.port: RemotePort
+      process.name: InitiatingProcessFileName
+      user.name: InitiatingProcessAccountName
+      host.name: DeviceName
+  identity.signin:
+    table: SigninLogs
+    fields:
+      user.name: 'tolower(UserPrincipalName)'
+      source.ip: IPAddress
+      event.outcome: 'iff(tostring(ResultType) == "0", "success", "failure")'
+      event.code: 'tostring(ResultType)'
+      app.name: AppDisplayName
