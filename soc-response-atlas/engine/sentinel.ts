@@ -52,10 +52,11 @@ function renderCond(c: Condition): string {
   }
 }
 
-function uuidV5(name: string): string {
-  const ns = Buffer.from("6ba7b8109dad11d180b400c04fd430c8", "hex"); // DNS namespace
-  const h = createHash("sha1").update(ns).update(name).digest();
-  h[6] = (h[6] & 0x0f) | 0x50; h[8] = (h[8] & 0x3f) | 0x80;
+// Deterministic rule id: stable per spec id so redeploys update, not duplicate.
+// Identifier derivation only, no security function. Custom UUID (version 8).
+function ruleGuid(name: string): string {
+  const h = createHash("sha256").update(name).digest();
+  h[6] = (h[6] & 0x0f) | 0x80; h[8] = (h[8] & 0x3f) | 0x80;
   const x = h.subarray(0, 16).toString("hex");
   return `${x.slice(0, 8)}-${x.slice(8, 12)}-${x.slice(12, 16)}-${x.slice(16, 20)}-${x.slice(20)}`;
 }
@@ -128,7 +129,7 @@ export const sentinel: Backend = {
       ``,
     ].join("\n");
 
-    const guid = uuidV5(`atlas-detection:${spec.id}`);
+    const guid = ruleGuid(`atlas-detection:${spec.id}`);
     const atlasUrl = `${atlasBase}/attack/${spec.technique_id}`;
     const desc = [
       spec.description.trim(),
