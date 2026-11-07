@@ -1,6 +1,6 @@
 # Microsoft Sentinel / Defender XDR advanced hunting (KQL) mapping.
 # Value is a column name or a KQL expression. Tenant lessons from
-# Ms-Sentinel-As-Code are encoded here, not left to each author:
+# general Sentinel experience are encoded here, not left to each author:
 #  - SigninLogs.ResultType is a STRING, so event.code is tostring(ResultType)
 #  - read SigninLogs directly (no union isfuzzy stub; it breaks LocationDetails)
 siem: sentinel
