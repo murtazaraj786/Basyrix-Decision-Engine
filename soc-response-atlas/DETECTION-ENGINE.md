@@ -59,4 +59,4 @@ Implement `Backend` (`engine/backends.ts`), add `content/siem/<siem>.yaml`, regi
 - URL and email IOCs have no canonical logsource yet and are kept in the report only.
 - Large IOC sets exceed the 15k query limit and need a watchlist-backed form (the build errors loudly rather than truncating).
 - Overlapping runs (`run_every` < `window`) on threshold rules can re-alert the same spray; tune with Sentinel alert grouping.
-- `GUID`s are derived (uuid v5 of the spec id). If a rule's id changes, check the target workspace for the old rule first to avoid duplicates.
+- Rule GUIDs are derived from the spec id (SHA-256, custom UUID v8), so redeploys update instead of duplicating. If a rule's id changes, check the target workspace for the old rule first to avoid duplicates.
