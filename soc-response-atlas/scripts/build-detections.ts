@@ -12,6 +12,7 @@ import { renderPseudo } from "../engine/pseudo.ts";
 import { iocSpecs } from "../engine/ioc.ts";
 import { UnsupportedError, type Backend } from "../engine/backends.ts";
 import { sentinel } from "../engine/sentinel.ts";
+import { ruleGuid } from "../engine/guid.ts";
 
 const BACKENDS: Backend[] = [sentinel];
 const ATLAS_BASE = process.env.ATLAS_BASE ?? "https://atlas.basyrix.com";
@@ -52,7 +53,7 @@ for (const { spec, tlp, sample } of items) {
   await writeFile(join(dir, "pseudo", `${spec.id}.txt`), renderPseudo(spec, pack.name));
   for (const b of BACKENDS) {
     try {
-      const art = b.compile(spec, { mapping: mappings[b.id], pack, atlasBase: ATLAS_BASE });
+      const art = b.compile(spec, { mapping: mappings[b.id], pack, atlasBase: ATLAS_BASE, ruleGuid: await ruleGuid(`atlas-detection:${spec.id}`) });
       await mkdir(join(dir, b.id), { recursive: true });
       for (const [name, content] of Object.entries(art.files)) await writeFile(join(dir, b.id, name), content);
       compiled[b.id] = { status: "ok", files: Object.keys(art.files), warnings: art.warnings };

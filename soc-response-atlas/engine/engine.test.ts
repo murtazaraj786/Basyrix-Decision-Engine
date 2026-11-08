@@ -4,6 +4,7 @@ import { extractIocs, refang, iocSpecs } from "./ioc.ts";
 import { fires, runTests } from "./evaluate.ts";
 import { validateSpec } from "./validate.ts";
 import { sentinel } from "./sentinel.ts";
+import { ruleGuid } from "./guid.ts";
 import { loadCatalogue, loadMapping, loadPacks, loadSpecs, loadReports } from "./load.ts";
 
 const [catalogue, mapping, packs, specs, reports] = await Promise.all([
@@ -50,7 +51,7 @@ test("type mismatch is rejected (string ResultType vs number)", () => {
 });
 
 test("sentinel: compiles to disabled ARM rule, string-safe ResultType, header contract", () => {
-  const a = sentinel.compile(get("ATL-002"), { mapping, pack: packs.get("T1110")!, atlasBase: "https://x" });
+  const a = sentinel.compile(get("ATL-002"), { mapping, pack: packs.get("T1110")!, atlasBase: "https://x", ruleGuid: "00000000-0000-8000-8000-000000000000" });
   const kql = a.files["ATL-002.kql"];
   assert.match(kql, /tostring\(ResultType\)/);
   assert.match(kql, /dcount\(user_name\)/);
@@ -66,11 +67,17 @@ test("sentinel: compiles to disabled ARM rule, string-safe ResultType, header co
 test("sentinel: unmapped field fails closed", () => {
   assert.throws(() => sentinel.compile(get("ATL-001"), {
     mapping: { ...mapping, logsources: { "endpoint.process_creation": { table: "T", fields: { "process.name": "x" } } } },
-    pack: packs.get("T1059")!, atlasBase: "",
+    pack: packs.get("T1059")!, atlasBase: "", ruleGuid: "00000000-0000-8000-8000-000000000000",
   }), /cannot map/);
 });
 
 test("match rule queryPeriod covers run interval plus ingestion allowance", () => {
-  const a = sentinel.compile(get("ATL-001"), { mapping, pack: packs.get("T1059")!, atlasBase: "" });
+  const a = sentinel.compile(get("ATL-001"), { mapping, pack: packs.get("T1059")!, atlasBase: "", ruleGuid: "00000000-0000-8000-8000-000000000000" });
   assert.equal(JSON.parse(a.files["ATL-001.json"]).resources[0].properties.queryPeriod, "PT30M");
+});
+
+test("rule GUIDs are stable (golden) and well-formed", async () => {
+  // Value that shipped in the first release; changing it would detach deployed rules.
+  assert.equal(await ruleGuid("atlas-detection:ATL-001"), "4408e83e-e117-8835-a226-dc6f08e56bc0");
+  assert.match(await ruleGuid("x"), /^[0-9a-f]{8}-[0-9a-f]{4}-8[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
 });

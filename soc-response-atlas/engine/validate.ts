@@ -1,6 +1,6 @@
 import type { Condition, DetectionSpec, Predicate } from "../schemas/detection-spec.ts";
 import type { Catalogue } from "./load.ts";
-import type { RecommendationPack } from "../schemas/recommendation-pack.ts";
+import type { PackLite } from "./backends.ts";
 
 export const STRING_OPS = new Set(["contains", "startswith", "endswith", "regex"]);
 export const NUM_OPS = new Set(["gt", "gte", "lt", "lte"]);
@@ -26,7 +26,7 @@ export function fieldsUsed(spec: DetectionSpec): string[] {
 export function validateSpec(
   spec: DetectionSpec,
   catalogue: Catalogue,
-  packs: Map<string, RecommendationPack>,
+  packs: Map<string, PackLite>,
 ): string[] {
   const errs: string[] = [];
   const ls = catalogue[spec.source];
