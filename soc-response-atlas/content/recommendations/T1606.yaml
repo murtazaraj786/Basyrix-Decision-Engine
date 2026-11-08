@@ -108,40 +108,6 @@ response_actions:
     notes: Consider migrating from ADFS to Entra ID native authentication
 queries:
   kql:
-    - name: GEN-CA-005 — Golden SAML Token Forgery
-      description: "Flags SAML/federated authentication with no registered device and
-        elevated Entra ID risk signals, consistent with a forged SAML token
-        (Golden SAML) using a stolen ADFS token-signing certificate. (Source:
-        Bell Integration baseline detection library, mapped via sub-technique
-        T1606.002.)"
-      query: >-
-        SigninLogs
-
-        | where TimeGenerated >= ago(1h)
-
-        | where ResultType == "0"
-
-        | where AuthenticationProtocol == "SAML20" or TokenIssuerType ==
-        "AzureAD"
-
-        | where DeviceDetail == "{}" or tostring(DeviceDetail) == ""
-
-        | where RiskLevelAggregated in ("high", "medium")
-            or RiskEventTypes has_any ("unfamiliarFeatures", "anomalousToken", "tokenIssuerAnomaly", "suspiciousInboxManipulation")
-        | project
-            TimeGenerated,
-            UserPrincipalName,
-            IPAddress,
-            AuthenticationProtocol,
-            RiskLevelAggregated,
-            RiskEventTypes,
-            AppDisplayName,
-            TokenIssuerName,
-            ConditionalAccessStatus
-        | extend timestamp = TimeGenerated, AccountCustomEntity =
-        UserPrincipalName, IPCustomEntity = IPAddress
-
-        | order by TimeGenerated desc
     - name: 42e6f16a-7773-44cc-8668-8f648bd1aa4f — CYFIRMA - Social and Public
         Exposure - Source Code Exposure on Public Repositories Rule
       description: "\"This rule triggers when CYFIRMA detects source code related to

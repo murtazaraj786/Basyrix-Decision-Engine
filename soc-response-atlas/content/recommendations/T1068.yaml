@@ -77,44 +77,6 @@ response_actions:
     notes: Safe -- read-only evidence collection.
 queries:
   kql:
-    - name: GEN-PE-005 — Vulnerable Driver Load (BYOVD)
-      description: "Flags loading of kernel drivers known to be abused for
-        Bring-Your-Own-Vulnerable-Driver privilege escalation. (Source: Bell
-        Integration baseline detection library.)"
-      query: |-
-        let KnownVulnerableDrivers = dynamic([
-            "gdrv.sys",
-            "rtcore64.sys",
-            "dbutil_2_3.sys",
-            "atillk64.sys",
-            "winring0x64.sys",
-            "asrdrv104.sys",
-            "kprocesshacker.sys",
-            "procexp152.sys",
-            "zamguard64.sys",
-            "viragt64.sys"
-        ]);
-        DeviceEvents
-        | where TimeGenerated >= ago(1d)
-        | where ActionType == "DriverLoad"
-        | extend DriverFileName = tostring(AdditionalFields.DriverFileName)
-        | where isnotempty(DriverFileName)
-        | where DriverFileName has_any (KnownVulnerableDrivers)
-        | project
-            TimeGenerated,
-            DeviceName,
-            DeviceId,
-            AccountName,
-            DriverFileName,
-            InitiatingProcessFileName,
-            InitiatingProcessCommandLine,
-            InitiatingProcessSHA256,
-            FolderPath,
-            SHA256
-        | extend timestamp = TimeGenerated,
-                 HostCustomEntity = DeviceName,
-                 AccountCustomEntity = AccountName
-        | order by TimeGenerated desc
     - name: e0ae5f9e-865b-41f5-98bb-c04113888e85 — Unused IaaS Policy
       description: "The policy detects 'IaaS policies' that no one in the account has
         been using during the last X days. (Source: Microsoft's official

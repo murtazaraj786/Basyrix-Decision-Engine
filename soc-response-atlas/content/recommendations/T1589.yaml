@@ -81,40 +81,6 @@ response_actions:
     notes: Register with HaveIBeenPwned domain monitoring for ongoing alerts
 queries:
   kql:
-    - name: GEN-RC-002 — Credential Exposure via OSINT or Breach Data
-      description: "Flags organisation credentials or email addresses found in
-        third-party breach datasets, paste sites, or dark web forums. Requires
-        Microsoft Defender Threat Intelligence (MDTI) or a threat intel feed
-        with breach data connected to Sentinel. (Source: Bell Integration
-        baseline detection library, mapped via sub-technique T1589.001.)"
-      query: >-
-        ThreatIntelligenceIndicator
-
-        | where TimeGenerated >= ago(1d)
-
-        | where Active == true
-
-        | where IndicatorType in ("email", "url", "domain")
-
-        | where Tags has_any ("breach", "credential", "paste", "darkweb",
-        "haveibeenpwned", "combolist")
-
-        | where EmailSenderAddress has_any
-        (_GetWatchlist('InternalEmailDomains')
-            | extend DomainKey = tostring(column_ifexists("SearchKey", column_ifexists("domain", column_ifexists("Domain", ""))))
-            | where isnotempty(DomainKey)
-            | project DomainKey)
-            or DomainName has_any (_GetWatchlist('InternalEmailDomains')
-            | extend DomainKey = tostring(column_ifexists("SearchKey", column_ifexists("domain", column_ifexists("Domain", ""))))
-            | where isnotempty(DomainKey)
-            | project DomainKey)
-        | project
-            TimeGenerated, IndicatorType, EmailSenderAddress, DomainName,
-            Description, ConfidenceScore, Tags, ExpirationDateTime
-        | extend timestamp = TimeGenerated, AccountCustomEntity =
-        EmailSenderAddress
-
-        | order by ConfidenceScore desc
     - name: 159d26a1-591c-4f70-b1ca-2843c881aaec — CYFIRMA - Brand Intelligence -
         Executive/People Impersonation High Rule
       description: "\"This rule detects potential impersonation of executive or

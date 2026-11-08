@@ -104,40 +104,6 @@ response_actions:
     notes: Implement secrets management (Azure Key Vault, HashiCorp Vault)
 queries:
   kql:
-    - name: GEN-CA-006 — Credentials in Files or Environment Variables
-      description: "Flags command-line searches for plaintext credentials in files,
-        config files, or environment variables - a common post-exploitation step
-        to find lateral movement or cloud escalation credentials. (Source: Bell
-        Integration baseline detection library, mapped via sub-technique
-        T1552.001.)"
-      query: >-
-        DeviceProcessEvents
-
-        | where TimeGenerated >= ago(15m)
-
-        | where (FileName in~ ("findstr.exe", "rg.exe") and ProcessCommandLine
-        has_any (
-                "password", "passwd", "credential", "secret", "api_key", "apikey", "token", "connectionstring",
-                "pwd=", "pass=", "username=", "user=", "login="
-            ))
-            or (FileName in~ ("cmd.exe", "powershell.exe") and ProcessCommandLine has_any (
-                ".env", "credentials", "secrets.json", "accessTokens", "config.json", "web.config",
-                ".aws/credentials", ".azure", "vault", "keystore"
-            ) and ProcessCommandLine has_any ("type ", "cat ", "gc ", "Get-Content", "more "))
-            or (FileName =~ "powershell.exe" and ProcessCommandLine has_any (
-                "Get-ChildItem Env:", "[Environment]::GetEnvironmentVariable", "$env:", "dir env:"
-            ) and ProcessCommandLine has_any ("password", "secret", "key", "token"))
-        | project
-            TimeGenerated,
-            DeviceName,
-            AccountName,
-            FileName,
-            ProcessCommandLine,
-            SHA256
-        | extend timestamp = TimeGenerated,
-                 HostCustomEntity = DeviceName,
-                 AccountCustomEntity = AccountName
-        | order by TimeGenerated desc
     - name: cfc1ae62-db63-4a3e-b88b-dc04030c2257 — AD FS Abnormal EKU object
         identifier attribute
       description: "This detection uses Security events from the \"AD FS Auditing\"

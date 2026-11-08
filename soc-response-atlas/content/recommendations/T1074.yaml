@@ -93,37 +93,6 @@ response_actions:
     notes: Safe -- read-only evidence collection.
 queries:
   kql:
-    - name: GEN-CO-005 — Data Staged for Exfiltration
-      description: "Flags large archive files created in user-writable staging
-        locations, commonly the step immediately before exfiltration. (Source:
-        Bell Integration baseline detection library.)"
-      query: >-
-        let StagingPaths = dynamic(["Temp", "Downloads", "Desktop", "AppData",
-        "ProgramData", "Public", "Recycle"]);
-
-        let ArchiveExtensions = dynamic([".zip", ".7z", ".rar", ".tar", ".gz",
-        ".tar.gz", ".tgz", ".cab"]);
-
-        DeviceFileEvents
-
-        | where TimeGenerated >= ago(30m)
-
-        | where ActionType == "FileCreated"
-
-        | where FileName has_any (ArchiveExtensions)
-
-        | where FolderPath has_any (StagingPaths)
-
-        | summarize
-            StartTime = min(TimeGenerated),
-            EndTime = max(TimeGenerated),
-            ArchiveCount = count(),
-            Archives = make_set(FileName, 20)
-            by DeviceName, AccountName, InitiatingProcessFileName
-        | extend timestamp = StartTime,
-                 HostCustomEntity = DeviceName,
-                 AccountCustomEntity = AccountName
-        | order by ArchiveCount desc
     - name: fa4c4f1c-3c5f-4c3a-a13f-924c30db56e9 — Netskope - Anomalous User Behavior
         (High Volume from Unmanaged Device)
       description: "Detects anomalous user behavior including high data volume

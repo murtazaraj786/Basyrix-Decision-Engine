@@ -91,37 +91,6 @@ response_actions:
     notes: Safe -- read-only evidence collection.
 queries:
   kql:
-    - name: GEN-CO-004 — Archive Utility Staging Files Before Exfiltration
-      description: "Flags command-line archive utilities used to compress data with a
-        password, often a precursor to staged exfiltration. (Source: Bell
-        Integration baseline detection library, mapped via sub-technique
-        T1560.001.)"
-      query: |-
-        let ArchiveTools = dynamic([
-            "7z.exe",
-            "7za.exe",
-            "winrar.exe",
-            "rar.exe",
-            "tar.exe"
-        ]);
-        DeviceProcessEvents
-        | where TimeGenerated >= ago(1d)
-        | where FileName in~ (ArchiveTools)
-        | where ProcessCommandLine has_any ("-p", "/p", "a -", "-hp")
-        | project
-            TimeGenerated,
-            DeviceName,
-            DeviceId,
-            AccountName,
-            FileName,
-            ProcessCommandLine,
-            InitiatingProcessFileName,
-            InitiatingProcessCommandLine,
-            FolderPath
-        | extend timestamp = TimeGenerated,
-                 HostCustomEntity = DeviceName,
-                 AccountCustomEntity = AccountName
-        | order by TimeGenerated desc
     - name: 545fdcc7-2123-4b8a-baf6-409f29aad4b1 — Theom - Dark Data with large fin
         value
       description: "\"Creates Sentinel incidents for critical/high Theom risks,

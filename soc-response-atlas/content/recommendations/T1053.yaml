@@ -96,31 +96,6 @@ response_actions:
     notes: Safe -- read-only evidence collection.
 queries:
   kql:
-    - name: GEN-PE-007 — Scheduled Task Created to Run as SYSTEM
-      description: "Flags scheduled tasks created to run as SYSTEM/highest privilege
-        by a non-SYSTEM initiating process. (Source: Bell Integration baseline
-        detection library, mapped via sub-technique T1053.005.)"
-      query: |-
-        DeviceProcessEvents
-        | where TimeGenerated >= ago(5m)
-        | where FileName in~ ("schtasks.exe")
-        | where ProcessCommandLine has "/create"
-        | where ProcessCommandLine has_any ("SYSTEM", "/rl highest")
-        | where InitiatingProcessAccountName !endswith "$"
-        | project
-            TimeGenerated,
-            DeviceName,
-            DeviceId,
-            AccountName,
-            ProcessCommandLine,
-            InitiatingProcessFileName,
-            InitiatingProcessCommandLine,
-            InitiatingProcessAccountName,
-            InitiatingProcessSHA256
-        | extend timestamp = TimeGenerated,
-                 HostCustomEntity = DeviceName,
-                 AccountCustomEntity = AccountName
-        | order by TimeGenerated desc
     - name: 990fc0dc-e7a5-4f6d-bc24-8569652cd773 — CYFIRMA - High severity File Hash
         Indicators with Block Action and Malware
       description: "\"This KQL query retrieves file hash indicators (MD5, SHA1,

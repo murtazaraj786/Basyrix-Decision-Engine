@@ -96,41 +96,6 @@ response_actions:
       check for LSASS access, persistence, and C2"
 queries:
   kql:
-    - name: GEN-PE-002 — UAC Bypass via Registry Shell Command
-      description: "Detects registry changes used by common UAC bypass methods.
-        (Source: Bell Integration baseline detection library, mapped via
-        sub-technique T1548.002.)"
-      query: |-
-        let SuspiciousRegistryKeys = dynamic([
-            "ms-settings\\shell\\open\\command",
-            "mscfile\\shell\\open\\command",
-            "Classes\\Folder\\shell\\open\\command",
-            "Classes\\exefile\\shell\\runas\\command\\IsolatedCommand",
-            "Classes\\.hta\\shell\\open\\command",
-            "Classes\\ms-settings\\shell\\open\\command"
-        ]);
-        DeviceRegistryEvents
-        | where TimeGenerated >= ago(5m)
-        | where ActionType == "RegistryValueSet"
-        | where RegistryKey has_any (SuspiciousRegistryKeys)
-        | where isnotempty(RegistryValueData)
-        | project
-            TimeGenerated,
-            DeviceName,
-            DeviceId,
-            AccountName,
-            AccountDomain,
-            RegistryKey,
-            RegistryValueName,
-            RegistryValueData,
-            InitiatingProcessFileName,
-            InitiatingProcessCommandLine,
-            InitiatingProcessIntegrityLevel,
-            InitiatingProcessSHA256
-        | extend timestamp = TimeGenerated,
-                 HostCustomEntity = DeviceName,
-                 AccountCustomEntity = AccountName
-        | order by TimeGenerated desc
     - name: ded8168e-c806-4772-af30-10576e0a7529 — AFD WAF - Code Injection
       description: "Identifies a match for a Code Injection based attack in the AFD
         WAF logs. The threshold value in the query can be changed as per your

@@ -103,32 +103,6 @@ response_actions:
     tool: See investigation guide
 queries:
   kql:
-    - name: GEN-PS-003 — New Local Admin Account Created
-      description: "Flags a new local user account created and/or added to the local
-        Administrators group outside of SYSTEM-initiated provisioning - a common
-        attacker persistence mechanism that survives credential rotation on
-        domain accounts. (Source: Bell Integration baseline detection library,
-        mapped via sub-technique T1136.001.)"
-      query: >-
-        SecurityEvent
-
-        | where TimeGenerated >= ago(5m)
-
-        | where EventID in (4720, 4732)
-
-        | extend NewAccount = tostring(TargetUserName)
-
-        | extend Creator = tostring(SubjectUserName)
-
-        | where Creator !in~ ("SYSTEM", "NT AUTHORITY\\SYSTEM")
-
-        | project
-            TimeGenerated, Computer, Creator, NewAccount, EventID,
-            Activity = iff(EventID == 4720, "Account Created", "Added to Admins Group")
-        | extend timestamp = TimeGenerated,
-                 HostCustomEntity = Computer,
-                 AccountCustomEntity = Creator
-        | order by TimeGenerated desc
     - name: 0a3f4f4f-46ad-4562-acd6-f17730a5aef4 — Unusual identity creation using
         exchange powershell
       description: "The query below identifies creation of unusual identity by the

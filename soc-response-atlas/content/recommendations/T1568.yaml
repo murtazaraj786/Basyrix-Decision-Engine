@@ -81,48 +81,6 @@ response_actions:
     tool: Sentinel
 queries:
   kql:
-    - name: GEN-CC-002 — DNS Tunnelling and DGA
-      description: "Flags DNS tunnelling (abnormally long high-entropy subdomains) and
-        DGA malware (high-volume failed resolutions for random-looking domains).
-        (Source: Bell Integration baseline detection library, mapped via
-        sub-technique T1568.002.)"
-      query: >-
-        let TrustedDomains = dynamic([
-            "microsoft.com", "windows.com", "office.com", "azure.com", "google.com",
-            "amazonaws.com", "akamai.com", "cloudflare.com", "digicert.com"
-        ]);
-
-        let Tunnelling = (
-            DeviceNetworkEvents
-            | where TimeGenerated >= ago(1h)
-            | where ActionType == "DnsQueryResponse"
-            | where not(RemoteUrl has_any (TrustedDomains))
-            | extend DomainLen = strlen(RemoteUrl)
-            | where DomainLen > 50 or RemoteUrl matches regex @"[a-z0-9]{20,}\."
-            | summarize QueryCount = count(), UniqueDomains = dcount(RemoteUrl), SampleDomains = make_set(RemoteUrl, 5)
-                by DeviceName, InitiatingProcessFileName
-            | where QueryCount > 30
-            | extend DetectionType = "DNS_Tunnelling"
-        );
-
-        let DGA = (
-            DeviceNetworkEvents
-            | where TimeGenerated >= ago(1h)
-            | where ActionType == "ConnectionFailed"
-            | where not(RemoteUrl has_any (TrustedDomains))
-            | summarize FailCount = count(), UniqueDomains = dcount(RemoteUrl), SampleDomains = make_set(RemoteUrl, 5)
-                by DeviceName, InitiatingProcessFileName
-            | where FailCount > 100 and UniqueDomains > 50
-            | extend DetectionType = "DGA_Pattern"
-        );
-
-        Tunnelling
-
-        | union DGA
-
-        | extend timestamp = now(), HostCustomEntity = DeviceName
-
-        | order by QueryCount desc
     - name: 6b61b716-afd9-4f6c-ad00-965d5987cafd — CYFIRMA - High severity Command &
         Control Network Indicators with Block Recommendation Rule
       description: "\"This analytics rule detects network-based indicators identified

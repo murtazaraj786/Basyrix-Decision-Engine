@@ -87,7 +87,7 @@ Otherwise the README's Status section is honest about scope: the services are ex
 Findings:
 
 1. **Four divergent copies of the workflow.** `SOC_EOD_Report_Workflow.yaml` exists at the root (23 KB), in `codex/soc-eod-report/` (14 KB), in `copilot/` (39 KB), plus root `SOC_EOD_Report_Workflow.yaml.bak_cases_update` (21 KB). All four differ substantially from each other (534–995 diff lines vs the root copy). There is no indication of which is canonical. Anyone importing "the" workflow into Torq has a 1-in-3 guess, and the `.bak` file is editor debris that shouldn't be committed.
-2. **Real employee PII committed.** Named-individual corporate addresses (`basad@`, `cbrown@`, `rforde@`, `shuckstepp@bell-integration.com`, etc.) appear in 10 files — including files explicitly named `*.example.json` (`eod_recipients.example.json`, `workspace_variables.example.json`), whose whole purpose is to hold placeholder values. Real recipients also appear in the workflow YAMLs, the build guide, and captured `.eml` reference fragments under `codex/soc-eod-report/reference/`.
+2. **Real employee PII committed.** Named-individual corporate email addresses appear in 10 files — including files explicitly named `*.example.json` (`eod_recipients.example.json`, `workspace_variables.example.json`), whose whole purpose is to hold placeholder values. Real recipients also appear in the workflow YAMLs, the build guide, and captured `.eml` reference fragments under `codex/soc-eod-report/reference/`.
 3. Hygiene: `notes/`, `progress/`, `questions/` each contain only a placeholder README.
 
 ---
@@ -139,7 +139,7 @@ Findings:
 Ordered by leverage:
 
 1. **Basyrix / unbreak CI (3 small changes, then re-enable the workflow):** commit `package-lock.json` in `services/node-api`; add `@types/supertest` to devDependencies; add `using Xunit;` + `<ImplicitUsings>enable</ImplicitUsings>` to the dotnet test project. Bump vitest/vite while touching the lockfile to clear the critical/high advisories.
-2. **Torq / pick a canonical workflow:** keep one `SOC_EOD_Report_Workflow.yaml`, delete or clearly archive the other three (and the `.bak`), and scrub the real `bell-integration.com` addresses — at minimum out of the `*.example.json` files and reference `.eml` fragments.
+2. **Torq / pick a canonical workflow:** keep one `SOC_EOD_Report_Workflow.yaml`, delete or clearly archive the other three (and the `.bak`), and scrub the real corporate addresses — at minimum out of the `*.example.json` files and reference `.eml` fragments.
 3. **purview-manager / make it installable:** lower the two unsatisfiable pins (`azure-purview-scanning>=1.0.0b2`, `azure-purview-administration>=1.0.0b1`).
 4. **Basyrix / pin the app's CDN script** (`lucide@<version>` or vendor the file) and give `app/_headers` the same CSP treatment as `website/_headers`.
 5. **Basyrix / fix spec filename drift:** update the 15 stale cross-references in `spec/` and `policy/` to the current file names.

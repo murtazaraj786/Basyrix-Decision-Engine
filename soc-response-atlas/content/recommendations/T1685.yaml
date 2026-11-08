@@ -126,53 +126,6 @@ response_actions:
     notes: Submit unknown hashes to Microsoft Defender Threat Intelligence
 queries:
   kql:
-    - name: GEN-DE-001 — Defender Sensor Disabled
-      description: "Flags Windows Defender real-time protection, AMSI, or the MDE
-        sensor being disabled via registry modification or Set-MpPreference.
-        Attackers disable security tooling immediately before deploying malware.
-        Zero tolerance - never suppress. (Source: Bell Integration baseline
-        detection library, mapped via sub-technique T1562.001.)"
-      query: >-
-        let DefenderRegistryMods = (
-            DeviceRegistryEvents
-            | where TimeGenerated >= ago(5m)
-            | where RegistryKey has_any (
-                "Windows Defender\\Real-Time Protection\\DisableRealtimeMonitoring",
-                "Windows Defender\\DisableAntiSpyware",
-                "Windows Defender\\DisableAntiVirus",
-                "Windows Defender\\Features\\TamperProtection",
-                "Windows Defender\\Real-Time Protection\\DisableBehaviorMonitoring",
-                "Windows Defender\\Real-Time Protection\\DisableIOAVProtection",
-                "Windows Defender\\Real-Time Protection\\DisableScriptScanning",
-                "SENSE\\Start"
-            )
-            | where RegistryValueData == "1" or RegistryValueData == "4"
-            | project TimeGenerated, DeviceName, AccountName, RegistryKey, RegistryValueName, RegistryValueData,
-                InitiatingProcessFileName, InitiatingProcessSHA256
-        );
-
-        let DefenderPSMods = (
-            DeviceProcessEvents
-            | where TimeGenerated >= ago(5m)
-            | where FileName =~ "powershell.exe"
-            | where ProcessCommandLine has "Set-MpPreference"
-            | where ProcessCommandLine has_any (
-                "DisableRealtimeMonitoring", "DisableIOAVProtection",
-                "DisableBehaviorMonitoring", "DisableAntiSpyware",
-                "ExclusionPath", "ExclusionExtension", "ExclusionProcess"
-            )
-            | project TimeGenerated, DeviceName, AccountName, RegistryKey = "", RegistryValueName = ProcessCommandLine,
-                RegistryValueData = "", InitiatingProcessFileName, InitiatingProcessSHA256 = SHA256
-        );
-
-        DefenderRegistryMods
-
-        | union DefenderPSMods
-
-        | extend timestamp = TimeGenerated,
-                 HostCustomEntity = DeviceName,
-                 AccountCustomEntity = AccountName
-        | order by TimeGenerated desc
     - name: 473d57e6-f787-435c-a16b-b38b51fa9a4b — Security Service Registry ACL
         Modification
       description: "Identifies attempts to modify registry ACL to evade security

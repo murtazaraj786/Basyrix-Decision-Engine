@@ -97,38 +97,6 @@ response_actions:
       (via AppLocker/WDAC)
 queries:
   kql:
-    - name: GEN-DE-003 — System Binary Proxy Execution (LOLBins)
-      description: "Flags execution of trusted, signed Windows binaries (regsvr32,
-        mshta, certutil, installutil, msbuild, cmstp, rundll32, wmic) in
-        patterns consistent with LOLBin abuse to bypass application
-        whitelisting. (Source: Bell Integration baseline detection library.)"
-      query: >-
-        DeviceProcessEvents
-
-        | where TimeGenerated >= ago(5m)
-
-        | where (FileName =~ "regsvr32.exe" and ProcessCommandLine has_any
-        ("/s", "/u", "/n", "/i:http", "/i:ftp", ".sct", ".dll"))
-            or (FileName =~ "mshta.exe" and ProcessCommandLine has_any ("http://", "https://", "ftp://", "javascript:", "vbscript:"))
-            or (FileName =~ "certutil.exe" and ProcessCommandLine has_any ("-urlcache", "-decode", "-decodehex", "-ping", "http", "ftp"))
-            or (FileName =~ "installutil.exe" and ProcessCommandLine has_any ("/logfile=", "/LogToConsole=false"))
-            or (FileName =~ "msbuild.exe" and ProcessCommandLine has_any (".xml", ".csproj", ".proj") and not(FolderPath has "Program Files"))
-            or (FileName =~ "cmstp.exe" and ProcessCommandLine has_any ("/s", ".inf"))
-            or (FileName =~ "rundll32.exe" and ProcessCommandLine has_any ("javascript:", "vbscript:", "shell32", "http", "https"))
-            or (FileName =~ "wmic.exe" and ProcessCommandLine has_any ("process call create", "os get /format:", "http", "ftp"))
-        | project
-            TimeGenerated,
-            DeviceName,
-            AccountName,
-            FileName,
-            ProcessCommandLine,
-            InitiatingProcessFileName,
-            SHA256,
-            FolderPath
-        | extend timestamp = TimeGenerated,
-                 HostCustomEntity = DeviceName,
-                 AccountCustomEntity = AccountName
-        | order by TimeGenerated desc
     - name: c919c911-8b01-44f8-9c3b-60b1edfc417f — CYFIRMA - High severity File Hash
         Indicators with Monitor Action and Malware
       description: "\"This KQL query retrieves file hash indicators (MD5, SHA1,

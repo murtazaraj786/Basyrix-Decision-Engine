@@ -75,41 +75,6 @@ response_actions:
     notes: Enable Entra ID Protection and review anomalous access patterns
 queries:
   kql:
-    - name: GEN-DI-002 — Network Share and Session Enumeration
-      description: "Flags an account running network/share enumeration commands (net
-        view, net share, net session) against multiple hosts in a short window.
-        (Source: Bell Integration baseline detection library.)"
-      query: >-
-        let lookback = 1d;
-
-        let hostThreshold = 5;
-
-        DeviceProcessEvents
-
-        | where TimeGenerated >= ago(lookback)
-
-        | where FileName in~ ("net.exe", "net1.exe")
-
-        | where ProcessCommandLine has_any ("view", "share", "session")
-
-        | summarize
-            StartTime = min(TimeGenerated),
-            EndTime = max(TimeGenerated),
-            CommandCount = count(),
-            DistinctHosts = dcount(DeviceName),
-            Hosts = make_set(DeviceName, 50),
-            Commands = make_set(ProcessCommandLine, 20)
-            by AccountName
-        | where DistinctHosts >= hostThreshold
-
-        | extend HostCustomEntity = tostring(Hosts[0])
-
-        | project StartTime, EndTime, AccountName, CommandCount, DistinctHosts,
-        Hosts, Commands, HostCustomEntity
-
-        | extend timestamp = StartTime, AccountCustomEntity = AccountName
-
-        | order by DistinctHosts desc
     - name: 3b22ac47-e02c-4599-a37a-57f965de17be — Claroty - Policy violation
       description: "Detects Claroty policy violation events from ClarotyEvent when
         EventOriginalType or EventType contains 'Policy Violation'. Use this

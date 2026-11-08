@@ -92,43 +92,6 @@ response_actions:
     notes: Safe -- read-only evidence collection.
 queries:
   kql:
-    - name: GEN-CA-003 — Browser Credential Store File Access
-      description: "Flags a non-browser process reading or copying the local browser
-        credential store files (Chrome/Edge Login Data, Firefox logins.json).
-        (Source: Bell Integration baseline detection library, mapped via
-        sub-technique T1555.003.)"
-      query: |-
-        let CredentialStoreFiles = dynamic([
-            "Login Data",
-            "logins.json",
-            "key4.db"
-        ]);
-        let BrowserProcesses = dynamic([
-            "chrome.exe",
-            "msedge.exe",
-            "firefox.exe",
-            "brave.exe"
-        ]);
-        DeviceFileEvents
-        | where TimeGenerated >= ago(1d)
-        | where FileName in~ (CredentialStoreFiles)
-        | where ActionType in~ ("FileCreated", "FileModified", "FileRenamed")
-        | where InitiatingProcessFileName !in~ (BrowserProcesses)
-        | project
-            TimeGenerated,
-            DeviceName,
-            DeviceId,
-            AccountName = RequestAccountName,
-            FileName,
-            FolderPath,
-            ActionType,
-            InitiatingProcessFileName,
-            InitiatingProcessCommandLine,
-            InitiatingProcessSHA256
-        | extend timestamp = TimeGenerated,
-                 HostCustomEntity = DeviceName,
-                 AccountCustomEntity = AccountName
-        | order by TimeGenerated desc
     - name: d951d64d-0ecd-4675-8c79-6c870d5f72ac — API - Password Cracking
       description: "42Crunch API protection against password cracking' (Source:
         Microsoft's official Azure-Sentinel Detections (MIT licensed).)"

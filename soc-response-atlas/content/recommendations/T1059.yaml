@@ -129,40 +129,6 @@ response_actions:
     notes: Consider enabling AMSI (Antimalware Scan Interface) enforcement
 queries:
   kql:
-    - name: GEN-EX-001 — Suspicious PowerShell Encoded Command or Download Cradle
-      description: "Flags PowerShell launched with flags commonly abused to download
-        and execute payloads: encoded commands, download cradles
-        (IEX/DownloadString/WebClient), execution policy bypass, or hidden
-        window mode. (Source: Bell Integration baseline detection library,
-        mapped via sub-technique T1059.001.)"
-      query: |-
-        let KnownGoodParents = dynamic([
-            "devenv.exe", "msbuild.exe", "AzurePowerShell.exe",
-            "AzureAD.exe", "AzureConnectedMachineAgent.exe"
-        ]);
-        DeviceProcessEvents
-        | where TimeGenerated >= ago(5m)
-        | where FileName in~ ("powershell.exe", "pwsh.exe")
-        | where ProcessCommandLine has_any (
-            "-EncodedCommand", "-enc ",
-            "IEX", "Invoke-Expression",
-            "DownloadString", "DownloadFile", "DownloadData",
-            "Net.WebClient", "System.Net.WebClient",
-            "-ExecutionPolicy Bypass", "-ep bypass",
-            "WindowStyle Hidden", "-w hidden",
-            "FromBase64String", "[Convert]::",
-            "Invoke-WebRequest", "Start-BitsTransfer", "Invoke-RestMethod",
-            "New-Object System.Net.Sockets", "System.Net.Sockets"
-        )
-        | where not(InitiatingProcessFileName in~ (KnownGoodParents))
-        | project
-            TimeGenerated, DeviceName, AccountName, AccountDomain,
-            ProcessCommandLine, InitiatingProcessFileName,
-            InitiatingProcessCommandLine, SHA256, FolderPath
-        | extend timestamp = TimeGenerated,
-                 HostCustomEntity = DeviceName,
-                 AccountCustomEntity = AccountName
-        | order by TimeGenerated desc
     - name: bc5ffe2a-84d6-48fe-bc7b-1055100469bc — SUNBURST and SUPERNOVA backdoor
         hashes (Normalized File Events)
       description: "Identifies SolarWinds SUNBURST and SUPERNOVA backdoor file hash

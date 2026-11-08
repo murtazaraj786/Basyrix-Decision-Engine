@@ -107,44 +107,6 @@ response_actions:
     tool: See investigation guide
 queries:
   kql:
-    - name: GEN-CA-002 — Kerberoasting - Abnormal RC4 Service Ticket Requests
-      description: "Flags an account requesting an unusually high number of Kerberos
-        service tickets using weak RC4 encryption, a hallmark of Kerberoasting.
-        (Source: Bell Integration baseline detection library, mapped via
-        sub-technique T1558.003.)"
-      query: >-
-        let lookback = 1d;
-
-        let ticketThreshold = 10;
-
-        SecurityEvent
-
-        | where TimeGenerated >= ago(lookback)
-
-        | where EventID == 4769
-
-        | where TicketEncryptionType == "0x17"
-
-        | where ServiceName !endswith "$"
-
-        | where AccountType == "User"
-
-        | summarize
-            StartTime = min(TimeGenerated),
-            EndTime = max(TimeGenerated),
-            TicketRequestCount = count(),
-            DistinctServices = dcount(ServiceName),
-            Services = make_set(ServiceName, 50)
-            by TargetUserName, IpAddress
-        | where TicketRequestCount >= ticketThreshold and DistinctServices >= 3
-
-        | project StartTime, EndTime, TargetUserName, IpAddress,
-        TicketRequestCount, DistinctServices, Services
-
-        | extend timestamp = StartTime, AccountCustomEntity = TargetUserName,
-        IPCustomEntity = IpAddress
-
-        | order by TicketRequestCount desc
     - name: 21ab3f52-6d79-47e3-97f8-ad65f2cb29fb — Alsid Golden Ticket
       description: "Searches for Golden Ticket attacks' (Source: Microsoft's official
         Azure-Sentinel Detections (MIT licensed), mapped via sub-technique

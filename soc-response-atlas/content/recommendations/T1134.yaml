@@ -95,37 +95,6 @@ response_actions:
     tool: See investigation guide
 queries:
   kql:
-    - name: GEN-PE-004 — Access Token Manipulation
-      description: "Detects suspicious use of NewCredentials logons that commonly
-        accompany token manipulation. (Source: Bell Integration baseline
-        detection library.)"
-      query: |-
-        let SuspiciousInitiators = dynamic([
-            "cmd.exe",
-            "powershell.exe",
-            "pwsh.exe",
-            "wscript.exe",
-            "cscript.exe",
-            "mshta.exe",
-            "rundll32.exe",
-            "regsvr32.exe"
-        ]);
-        DeviceLogonEvents
-        | where Timestamp >= ago(1h)
-        | where LogonType == "NewCredentials"
-        | where InitiatingProcessFileName in~ (SuspiciousInitiators)
-        | project
-            Timestamp,
-            DeviceName,
-            AccountName,
-            LogonType,
-            InitiatingProcessFileName,
-            InitiatingProcessCommandLine,
-            RemoteIP
-        | extend timestamp = Timestamp,
-                 HostCustomEntity = DeviceName,
-                 AccountCustomEntity = AccountName
-        | order by Timestamp desc
     - name: 171cbece-be87-4467-8754-63d82b3d3dfb — AWS Security Hub - Detect IAM root
         user Access Key existence
       description: "This query detects AWS Security Hub control IAM.4 findings
