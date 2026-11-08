@@ -2020,3 +2020,18 @@ and broadened it: "build software to do what they do at scale", "Data rails but 
 - Not done: no data migration. Existing `customer` users keep all-access until a manager moves them
   with `PATCH /users/:id`. Shield's UI still labels the basic plan "Free".
 
+
+## Shield has its own CI and deploy (2026-11-08)
+
+- `.github/workflows/shield-ci.yml`: Shield-only checks (spyshield-api typecheck and tests, frontend
+  Worker compile, design-rule checks, the two Shield Playwright specs, the Android build). Path-filtered,
+  additive: `ci.yml` is unchanged and remains the merge gate.
+- `.github/workflows/deploy-shield.yml`: deploys only the `spyshield-api` Worker (when
+  `services/spyshield-api/**` changes) and the spyshield frontend Worker (Shield pages, shared chrome).
+  The frontend Worker was removed from `deploy-frontends.yml`, which now ignores Shield paths.
+- `deploy-workers.yml` no longer triggers on `services/spyshield-api/**` but keeps `spyshield-api` in its
+  matrix, so shared/auth changes still deploy Shield before `auth-api` issues (ML-DSA ordering rule).
+  Both workflows share a concurrency group for the spyshield-api deploy.
+- Validated with actionlint and path review only; push-to-main triggers have not been exercised yet.
+- Not done: a consumer/business split of the Shield API into separate Workers (needs a decision).
+- Run 394 (main, #73) failed only on the unrelated `mail-pqc.spec.ts` Playwright test; run 396 passed.

@@ -1,0 +1,107 @@
+name: Shield CI
+
+# Focused verification for Basyrix Shield only (API, pages, Android app). Runs when a Shield
+# path changes, alongside the repo-wide CI, so a Shield PR gets a fast Shield-only signal.
+# The repo-wide jobs in ci.yml are unchanged and remain the merge gate.
+
+on:
+  workflow_dispatch: {}
+  push:
+    branches: [main]
+    paths:
+      - 'services/spyshield-api/**'
+      - 'services/shared/**'
+      - 'frontends/spyshield/**'
+      - 'frontends/shared/**'
+      - 'app/spyshield*'
+      - 'app/spyshield-web/**'
+      - 'mobile/spyshield-android/**'
+      - 'design/**'
+      - 'scripts/check-design-rules.mjs'
+      - '.github/workflows/shield-ci.yml'
+  pull_request:
+    paths:
+      - 'services/spyshield-api/**'
+      - 'services/shared/**'
+      - 'frontends/spyshield/**'
+      - 'frontends/shared/**'
+      - 'app/spyshield*'
+      - 'app/spyshield-web/**'
+      - 'mobile/spyshield-android/**'
+      - 'design/**'
+      - 'scripts/check-design-rules.mjs'
+      - '.github/workflows/shield-ci.yml'
+
+concurrency:
+  group: shield-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  api:
+    name: Shield API (typecheck and tests)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/spyshield-api
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26.13.0
+          cache: npm
+          cache-dependency-path: services/spyshield-api/package-lock.json
+      - run: npm ci --ignore-scripts
+      - run: npm run typecheck
+      - run: npm test
+
+  frontend:
+    name: Shield frontend Worker and design rules
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26.13.0
+      - run: node scripts/build-icons.mjs --check
+      - run: node scripts/build-app-menu.mjs --check
+      - run: node scripts/check-design-rules.mjs
+      - name: Compile the Shield frontend Worker
+        run: npx --yes --ignore-scripts esbuild@0.28.2 frontends/spyshield/src/index.js --bundle --format=esm --platform=neutral --external:cloudflare:* --outfile=/tmp/spyshield.js
+
+  pages:
+    name: Shield pages (Playwright)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26.13.0
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: npm ci --ignore-scripts
+      - run: npx playwright install --with-deps chromium
+      - run: npx playwright test test/spyshield.spec.ts test/spyshield-godseye.spec.ts
+
+  android:
+    name: Shield Android app
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile/spyshield-android
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+        with:
+          distribution: temurin
+          java-version: 17
+      - run: ./gradlew --no-daemon testDebugUnitTest assembleDebug
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: spyshield-debug-apk
+          path: mobile/spyshield-android/app/build/outputs/apk/debug/app-debug.apk

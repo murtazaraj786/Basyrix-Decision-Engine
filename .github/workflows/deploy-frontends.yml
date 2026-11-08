@@ -8,7 +8,10 @@ on:
     branches: [main]
     paths:
       - 'frontends/**'
+      - '!frontends/spyshield/**'
       - 'app/**'
+      - '!app/spyshield*'
+      - '!app/spyshield-web/**'
       - 'integrations/gods-eye-view/**'
       - 'secops/soc-monitor/worker/src/cspm/**'
       - 'secops/soc-monitor/worker/package*.json'
@@ -30,7 +33,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        app: [auto, council, secops, deceng, atlas, mail, spyshield, labs, godseye, operate]
+        # spyshield is deployed by deploy-shield.yml
+        app: [auto, council, secops, deceng, atlas, mail, labs, godseye, operate]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
