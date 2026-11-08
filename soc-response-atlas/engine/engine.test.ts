@@ -1,0 +1,76 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { extractIocs, refang, iocSpecs } from "./ioc.ts";
+import { fires, runTests } from "./evaluate.ts";
+import { validateSpec } from "./validate.ts";
+import { sentinel } from "./sentinel.ts";
+import { loadCatalogue, loadMapping, loadPacks, loadSpecs, loadReports } from "./load.ts";
+
+const [catalogue, mapping, packs, specs, reports] = await Promise.all([
+  loadCatalogue(), loadMapping("sentinel"), loadPacks(), loadSpecs(), loadReports(),
+]);
+const get = (id: string) => specs.find((s) => s.id === id)!;
+
+test("every authored spec validates and passes its own tests", () => {
+  for (const s of specs) {
+    assert.deepEqual(validateSpec(s, catalogue, packs), [], s.id);
+    for (const r of runTests(s)) assert.ok(r.pass, `${s.id} ${r.name}`);
+  }
+});
+
+test("refang + extraction: defanged indicators, private IPs and benign domains filtered", () => {
+  const t = "C2 at hxxps://evil-cdn[.]top/x and 203[.]0[.]113[.]9, internal 10.0.0.5, see attack.mitre.org and microsoft.com";
+  const got = extractIocs(t).map((i) => `${i.type}:${i.value}`);
+  assert.ok(got.includes("domain:evil-cdn.top"));
+  assert.ok(got.includes("ip:203.0.113.9"));
+  assert.ok(!got.some((g) => g.includes("10.0.0.5") || g.includes("mitre") || g.includes("microsoft")));
+  assert.equal(refang("a[.]b"), "a.b");
+});
+
+test("unreviewed reports generate nothing; expired IOCs are dropped", () => {
+  const r = reports.find((x) => x.id === "SAMPLE-001")!;
+  assert.equal(iocSpecs({ ...r, reviewed: false }).specs.length, 0);
+  const g = iocSpecs(r);
+  const hash = g.specs.find((s) => s.id.endsWith("-HASH"))!;
+  assert.ok(JSON.stringify(hash.logic).includes("bc967898"), "live hash present");
+  assert.ok(!JSON.stringify(hash.logic).includes("44fc80e1"), "expired hash dropped");
+  assert.ok(!JSON.stringify(g.specs).includes("10.1.2.3"), "private IP dropped");
+});
+
+test("domain IOC rule matches subdomains but not lookalike suffixes", () => {
+  const d = iocSpecs(reports.find((x) => x.id === "SAMPLE-001")!).specs.find((s) => s.id.endsWith("-DOMAIN"))!;
+  assert.ok(fires(d, [{ "destination.domain": "x.cdn-sync.sample-actor.test" }]));
+  assert.ok(!fires(d, [{ "destination.domain": "evilcdn-sync.sample-actor.test" }]));
+});
+
+test("type mismatch is rejected (string ResultType vs number)", () => {
+  const bad = structuredClone(get("ATL-002"));
+  (bad.logic.where as { all: { value?: unknown }[] }).all[1].value = [50126];
+  assert.ok(validateSpec(bad, catalogue, packs).some((e) => e.includes("type mismatch")));
+});
+
+test("sentinel: compiles to disabled ARM rule, string-safe ResultType, header contract", () => {
+  const a = sentinel.compile(get("ATL-002"), { mapping, pack: packs.get("T1110")!, atlasBase: "https://x" });
+  const kql = a.files["ATL-002.kql"];
+  assert.match(kql, /tostring\(ResultType\)/);
+  assert.match(kql, /dcount\(user_name\)/);
+  assert.match(kql, /IPCustomEntity = source_ip/);
+  assert.match(kql, /^\/\/ ATL-002 - /);
+  const arm = JSON.parse(a.files["ATL-002.json"]).resources[0].properties;
+  assert.equal(arm.enabled, false);
+  assert.equal(arm.queryPeriod, "PT30M");
+  assert.ok(arm.query.length < 15000 && !arm.query.includes("//"));
+  assert.deepEqual(arm.tactics, ["CredentialAccess"]);
+});
+
+test("sentinel: unmapped field fails closed", () => {
+  assert.throws(() => sentinel.compile(get("ATL-001"), {
+    mapping: { ...mapping, logsources: { "endpoint.process_creation": { table: "T", fields: { "process.name": "x" } } } },
+    pack: packs.get("T1059")!, atlasBase: "",
+  }), /cannot map/);
+});
+
+test("match rule queryPeriod covers run interval plus ingestion allowance", () => {
+  const a = sentinel.compile(get("ATL-001"), { mapping, pack: packs.get("T1059")!, atlasBase: "" });
+  assert.equal(JSON.parse(a.files["ATL-001.json"]).resources[0].properties.queryPeriod, "PT30M");
+});

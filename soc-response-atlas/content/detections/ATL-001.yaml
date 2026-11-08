@@ -1,0 +1,35 @@
+id: ATL-001
+title: Office application spawns a script or shell interpreter
+description: >
+  A Microsoft Office process started a command interpreter or script host.
+  Macro and exploit-driven phishing payloads commonly pivot to cmd, PowerShell,
+  mshta or regsvr32 from the document process.
+technique_id: T1059
+sub_techniques: [T1059.001, T1059.003]
+severity: high
+source: endpoint.process_creation
+schedule: { run_every: 15m }
+logic:
+  kind: match
+  where:
+    all:
+      - { field: process.parent.name, op: in, value: [winword.exe, excel.exe, powerpnt.exe, outlook.exe, onenote.exe] }
+      - { field: process.name, op: in, value: [cmd.exe, powershell.exe, pwsh.exe, wscript.exe, cscript.exe, mshta.exe, regsvr32.exe, rundll32.exe] }
+entities:
+  - { type: host, field: host.name }
+  - { type: account, field: user.name }
+false_positives:
+  - Finance workbooks with legitimate macros that shell out (tune by process.command_line, never by parent alone).
+tests:
+  - name: Word macro launches PowerShell
+    expect: fire
+    events:
+      - { process.parent.name: WINWORD.EXE, process.name: powershell.exe, process.command_line: "powershell -enc AAAA" }
+  - name: Explorer launches PowerShell (normal admin use)
+    expect: suppress
+    events:
+      - { process.parent.name: explorer.exe, process.name: powershell.exe }
+  - name: Word launches a non-interpreter child
+    expect: suppress
+    events:
+      - { process.parent.name: winword.exe, process.name: splwow64.exe }

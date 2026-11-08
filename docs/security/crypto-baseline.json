@@ -1055,6 +1055,11 @@
     "fingerprint": "ab918bc958f49afe0d0ba28663740803c6f449d253b9ef557e640560c4d68e24"
   },
   {
+    "path": "soc-response-atlas/engine/sentinel.ts",
+    "rule": "native-crypto",
+    "fingerprint": "db5673bec733d6606cad1e4f54e8a5e8b48e810846be0236bc9e5dcf48ae8483"
+  },
+  {
     "path": "soc-response-atlas/scripts/fetch-d3fend-mapping.ts",
     "rule": "transport",
     "fingerprint": "a35dfdf29c43c1d92d49927fc2f912e1715c247d756d5e9aa2f4505b99a18c8e"
@@ -1068,5 +1073,10 @@
     "path": "soc-response-atlas/scripts/import-mitre.ts",
     "rule": "transport",
     "fingerprint": "6b776be58579ac9fb6e116f6427a5f224ec7c3546a79ee0ada8d73145b6d818a"
+  },
+  {
+    "path": "soc-response-atlas/scripts/ingest-report.ts",
+    "rule": "transport",
+    "fingerprint": "66e64db91d251842bd7524b81ccbb14f89ef469db3038a0a897d082b4a56d246"
   }
 ]

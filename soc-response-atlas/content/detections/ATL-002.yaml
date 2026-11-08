@@ -1,0 +1,73 @@
+id: ATL-002
+title: Password spray from a single source IP
+description: >
+  One source IP failed sign-in with an invalid-password code against many
+  distinct accounts inside a short window. Spraying trades depth for breadth to
+  stay under per-account lockout, so the signal is distinct users per source,
+  not failures per user.
+technique_id: T1110
+sub_techniques: [T1110.003]
+severity: medium
+source: identity.signin
+schedule: { run_every: 15m }
+logic:
+  kind: threshold
+  where:
+    all:
+      - { field: event.outcome, op: eq, value: failure }
+      - { field: event.code, op: in, value: ["50126"] }
+  group_by: [source.ip]
+  measure: { fn: distinct_count, field: user.name }
+  op: gte
+  value: 10
+  window: 30m
+entities:
+  - { type: ip, field: source.ip }
+false_positives:
+  - Corporate NAT or VPN egress where many users mistype after a password policy change.
+tests:
+  - name: 12 distinct users from one IP in 11 minutes
+    expect: fire
+    events:
+      - { t: 0,   source.ip: 192.0.2.10, user.name: u01@x.test, event.outcome: failure, event.code: "50126" }
+      - { t: 60,  source.ip: 192.0.2.10, user.name: u02@x.test, event.outcome: failure, event.code: "50126" }
+      - { t: 120, source.ip: 192.0.2.10, user.name: u03@x.test, event.outcome: failure, event.code: "50126" }
+      - { t: 180, source.ip: 192.0.2.10, user.name: u04@x.test, event.outcome: failure, event.code: "50126" }
+      - { t: 240, source.ip: 192.0.2.10, user.name: u05@x.test, event.outcome: failure, event.code: "50126" }
+      - { t: 300, source.ip: 192.0.2.10, user.name: u06@x.test, event.outcome: failure, event.code: "50126" }
+      - { t: 360, source.ip: 192.0.2.10, user.name: u07@x.test, event.outcome: failure, event.code: "50126" }
+      - { t: 420, source.ip: 192.0.2.10, user.name: u08@x.test, event.outcome: failure, event.code: "50126" }
+      - { t: 480, source.ip: 192.0.2.10, user.name: u09@x.test, event.outcome: failure, event.code: "50126" }
+      - { t: 540, source.ip: 192.0.2.10, user.name: u10@x.test, event.outcome: failure, event.code: "50126" }
+      - { t: 600, source.ip: 192.0.2.10, user.name: u11@x.test, event.outcome: failure, event.code: "50126" }
+      - { t: 660, source.ip: 192.0.2.10, user.name: u12@x.test, event.outcome: failure, event.code: "50126" }
+  - name: one user hammered 12 times (brute force, not spray)
+    expect: suppress
+    events:
+      - { t: 0,   source.ip: 192.0.2.11, user.name: u01@x.test, event.outcome: failure, event.code: "50126" }
+      - { t: 30,  source.ip: 192.0.2.11, user.name: u01@x.test, event.outcome: failure, event.code: "50126" }
+      - { t: 60,  source.ip: 192.0.2.11, user.name: u01@x.test, event.outcome: failure, event.code: "50126" }
+      - { t: 90,  source.ip: 192.0.2.11, user.name: u01@x.test, event.outcome: failure, event.code: "50126" }
+      - { t: 120, source.ip: 192.0.2.11, user.name: u01@x.test, event.outcome: failure, event.code: "50126" }
+      - { t: 150, source.ip: 192.0.2.11, user.name: u01@x.test, event.outcome: failure, event.code: "50126" }
+      - { t: 180, source.ip: 192.0.2.11, user.name: u01@x.test, event.outcome: failure, event.code: "50126" }
+      - { t: 210, source.ip: 192.0.2.11, user.name: u01@x.test, event.outcome: failure, event.code: "50126" }
+      - { t: 240, source.ip: 192.0.2.11, user.name: u01@x.test, event.outcome: failure, event.code: "50126" }
+      - { t: 270, source.ip: 192.0.2.11, user.name: u01@x.test, event.outcome: failure, event.code: "50126" }
+      - { t: 300, source.ip: 192.0.2.11, user.name: u01@x.test, event.outcome: failure, event.code: "50126" }
+      - { t: 330, source.ip: 192.0.2.11, user.name: u01@x.test, event.outcome: failure, event.code: "50126" }
+  - name: 12 users spread over 3 hours (slow, below window density)
+    expect: suppress
+    events:
+      - { t: 0,     source.ip: 192.0.2.12, user.name: u01@x.test, event.outcome: failure, event.code: "50126" }
+      - { t: 900,   source.ip: 192.0.2.12, user.name: u02@x.test, event.outcome: failure, event.code: "50126" }
+      - { t: 1800,  source.ip: 192.0.2.12, user.name: u03@x.test, event.outcome: failure, event.code: "50126" }
+      - { t: 2700,  source.ip: 192.0.2.12, user.name: u04@x.test, event.outcome: failure, event.code: "50126" }
+      - { t: 3600,  source.ip: 192.0.2.12, user.name: u05@x.test, event.outcome: failure, event.code: "50126" }
+      - { t: 4500,  source.ip: 192.0.2.12, user.name: u06@x.test, event.outcome: failure, event.code: "50126" }
+      - { t: 5400,  source.ip: 192.0.2.12, user.name: u07@x.test, event.outcome: failure, event.code: "50126" }
+      - { t: 6300,  source.ip: 192.0.2.12, user.name: u08@x.test, event.outcome: failure, event.code: "50126" }
+      - { t: 7200,  source.ip: 192.0.2.12, user.name: u09@x.test, event.outcome: failure, event.code: "50126" }
+      - { t: 8100,  source.ip: 192.0.2.12, user.name: u10@x.test, event.outcome: failure, event.code: "50126" }
+      - { t: 9000,  source.ip: 192.0.2.12, user.name: u11@x.test, event.outcome: failure, event.code: "50126" }
+      - { t: 9900,  source.ip: 192.0.2.12, user.name: u12@x.test, event.outcome: failure, event.code: "50126" }

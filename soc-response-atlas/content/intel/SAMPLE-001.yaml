@@ -1,0 +1,30 @@
+# SYNTHETIC sample report for exercising the pipeline. Documentation address
+# ranges (RFC 5737), .test domain and made-up hashes. Not real threat intel.
+id: SAMPLE-001
+title: Sample campaign, macro dropper to staged loader
+url: https://example.test/blog/sample-campaign
+published: "2026-11-01"
+actor: SAMPLE-ACTOR
+tlp: CLEAR
+reviewed: true
+sample: true
+summary: >
+  Synthetic report. A phishing document with a macro launches PowerShell, which
+  downloads a loader from attacker infrastructure and beacons to a C2 domain.
+iocs:
+  - { type: ip, value: 203.0.113.45, context: staging server, confidence: high }
+  - { type: ip, value: 198.51.100.77, context: C2, confidence: medium }
+  - { type: ip, value: 10.1.2.3, context: internal host named in the post, confidence: low }
+  - { type: domain, value: cdn-sync.sample-actor.test, context: C2 domain, confidence: high }
+  - { type: sha256, value: bc9678982664da7f3562d5da213f2ee7a76bc72cbfb374e9c68e7c5da7e10200, context: macro dropper, confidence: high, technique_id: T1204 }
+  - { type: sha256, value: 44fc80e14edc7a2e18cda63b43e2363af8bf1482731c7ff381351d324889761d, context: loader, confidence: medium, valid_until: "2020-01-01" }
+  - { type: url, value: "http://cdn-sync.sample-actor.test/a/b.bin", context: payload URL, confidence: high }
+ttps:
+  - technique_id: T1566
+    sub_technique_id: T1566.001
+    behaviour: Spearphishing attachment delivers a macro-enabled Word document.
+  - technique_id: T1059
+    sub_technique_id: T1059.001
+    behaviour: The macro starts PowerShell from WINWORD.EXE with an encoded command.
+  - technique_id: T1105
+    behaviour: PowerShell downloads a second-stage loader from the staging server.

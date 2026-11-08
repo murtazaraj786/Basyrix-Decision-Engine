@@ -1,0 +1,32 @@
+# Canonical (SIEM-neutral) log sources and fields, ECS-flavoured.
+# Detection specs reference ONLY these names. Each SIEM maps them in
+# content/siem/<siem>.yaml; a field a SIEM cannot map makes that spec
+# fail closed for that SIEM instead of compiling to a dead query.
+endpoint.process_creation:
+  description: A process started on an endpoint.
+  fields:
+    process.name: string
+    process.command_line: string
+    process.parent.name: string
+    process.hash.sha256: string
+    process.hash.sha1: string
+    process.hash.md5: string
+    user.name: string
+    host.name: string
+network.connection:
+  description: An outbound network connection from an endpoint.
+  fields:
+    destination.ip: string
+    destination.domain: string
+    destination.port: number
+    process.name: string
+    user.name: string
+    host.name: string
+identity.signin:
+  description: An interactive sign-in to the identity provider.
+  fields:
+    user.name: string
+    source.ip: string
+    event.outcome: string   # success | failure
+    event.code: string      # raw IdP result code, always a string
+    app.name: string
