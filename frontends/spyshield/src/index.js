@@ -17,6 +17,9 @@ const site = createFrontendWorker({
     "/delete-account": "https://spyshield.basyrix.com/spyshield-delete-account",
   },
   apiRoutes: [
+    // First match wins: Shield for Business has its own Worker. Enrolled devices post scans to
+    // /spyshield/scans with an enrollment code; that still goes to the consumer Worker below.
+    { binding: "SPYSHIELD_BUSINESS_API", prefixes: ["/spyshield/enrollments", "/spyshield/godseye"] },
     { binding: "SPYSHIELD_API", prefixes: ["/spyshield"] },
     { binding: "AUTH_API", prefixes: ["/auth"] },
   ],

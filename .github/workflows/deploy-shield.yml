@@ -13,16 +13,12 @@ name: Deploy Shield
 #     too. A change to another app's page does not; Shield picks that up on its next deploy.
 
 on:
-  workflow_dispatch:
-    inputs:
-      deploy_business_api:
-        description: 'Also deploy spyshield-business-api (cutover step 1, see docs/shield-split.md)'
-        type: boolean
-        default: false
+  workflow_dispatch: {}
   push:
     branches: [main]
     paths:
       - 'services/spyshield-api/**'
+      - 'services/spyshield-business-api/**'
       - 'frontends/spyshield/**'
       - 'frontends/shared/**'
       - 'app/spyshield*'
@@ -54,6 +50,7 @@ jobs:
     outputs:
       api: ${{ steps.diff.outputs.api }}
       web: ${{ steps.diff.outputs.web }}
+      biz: ${{ steps.diff.outputs.biz }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -65,15 +62,17 @@ jobs:
         run: |
           # Manual runs, a new branch (all-zero before) or an unknown base deploy both: never skip silently.
           if [ "$EVENT" = "workflow_dispatch" ] || ! git cat-file -e "${BEFORE}^{commit}" 2>/dev/null; then
-            echo "api=true" >> "$GITHUB_OUTPUT"; echo "web=true" >> "$GITHUB_OUTPUT"; exit 0
+            echo "api=true" >> "$GITHUB_OUTPUT"; echo "web=true" >> "$GITHUB_OUTPUT"; echo "biz=true" >> "$GITHUB_OUTPUT"; exit 0
           fi
           # The whole push, not just its last commit: the paths filter matches any commit in it.
           files="$(git diff --name-only "$BEFORE" "$GITHUB_SHA")"
           echo "$files"
-          api=false; web=false
+          api=false; web=false; biz=false
           if echo "$files" | grep -Eq '^(services/spyshield-api/|\.github/workflows/deploy-shield\.yml$)'; then api=true; fi
           if echo "$files" | grep -Eq '^(frontends/spyshield/|frontends/shared/|app/|\.github/workflows/deploy-shield\.yml$)'; then web=true; fi
-          echo "api=$api" >> "$GITHUB_OUTPUT"; echo "web=$web" >> "$GITHUB_OUTPUT"
+          # The business Worker bundles spyshield-api's source, and the frontend routes to it.
+          if echo "$files" | grep -Eq '^(services/spyshield-api/|services/spyshield-business-api/|frontends/spyshield/|\.github/workflows/deploy-shield\.yml$)'; then biz=true; fi
+          echo "api=$api" >> "$GITHUB_OUTPUT"; echo "web=$web" >> "$GITHUB_OUTPUT"; echo "biz=$biz" >> "$GITHUB_OUTPUT"
 
   deploy-api:
     needs: changes
@@ -100,10 +99,73 @@ jobs:
           workingDirectory: services/spyshield-api
           command: deploy
 
-  deploy-web:
+  deploy-business:
     needs: [changes, deploy-api]
-    # Run when the frontend changed, even if the API job was skipped (but not if it failed).
-    if: ${{ always() && needs.changes.outputs.web == 'true' && needs.deploy-api.result != 'failure' && needs.deploy-api.result != 'cancelled' }}
+    if: ${{ always() && needs.changes.outputs.biz == 'true' && needs.deploy-api.result != 'failure' && needs.deploy-api.result != 'cancelled' }}
+    name: Deploy and provision spyshield-business-api
+    runs-on: ubuntu-latest
+    concurrency:
+      group: deploy-shield-business-api
+      cancel-in-progress: false
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: 4c06be3dd92e053ee2f9415862f8e6ee
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26.13.0
+      - name: Install dependencies (it bundles spyshield-api source)
+        run: |
+          npm ci --ignore-scripts --prefix services/spyshield-api
+          npm ci --ignore-scripts --prefix services/spyshield-business-api
+      - name: Deploy (not routed until the frontend deploys after this job)
+        working-directory: services/spyshield-business-api
+        run: npx wrangler deploy
+      # Secrets are set idempotently and never printed. Verifier config is the public ML-DSA key and
+      # key id already recorded in docs/security/production-mldsa-deployment.json (the same values
+      # the other consumers hold); the private key is never given to this Worker. JWT_SIGNING_SECRET
+      # is created once, only if missing: under the ML-DSA-87 profile it salts rate-limit keys and
+      # does not verify sessions. SECOPS_INGEST_KEY cannot be read back from secops-portal, so it
+      # comes from the SECOPS_INGEST_KEY repository secret; the job fails (and the frontend is
+      # not routed to this Worker) rather than ship fleet forwarding that cannot authenticate.
+      - name: Provision secrets
+        working-directory: services/spyshield-business-api
+        env:
+          SECOPS_INGEST_KEY_FROM_REPO: ${{ secrets.SECOPS_INGEST_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          existing="$(npx wrangler secret list --format json | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(JSON.parse(s).map(x=>x.name).join(" ")))')"
+          echo "Existing secrets: ${existing:-none}"
+          file="$RUNNER_TEMP/business-secrets.json"
+          trap 'rm -f "$file"' EXIT
+          node -e '
+            const d = JSON.parse(require("fs").readFileSync("../../docs/security/production-mldsa-deployment.json", "utf8"));
+            if (d.profile !== "ML-DSA-87" || !d.publicSpki || !d.keyId) throw new Error("ML-DSA deployment record is incomplete");
+            const out = { MLDSA_PUBLIC_KEY: d.publicSpki, MLDSA_KEY_ID: d.keyId };
+            require("fs").writeFileSync(process.argv[1], JSON.stringify(out));
+          ' "$file"
+          if [[ " $existing " != *" JWT_SIGNING_SECRET "* ]]; then
+            jwt="$(openssl rand -base64 32)"
+            echo "::add-mask::$jwt"
+            node -e 'const f=process.argv[1];const o=JSON.parse(require("fs").readFileSync(f,"utf8"));o.JWT_SIGNING_SECRET=process.argv[2];require("fs").writeFileSync(f,JSON.stringify(o))' "$file" "$jwt"
+          fi
+          if [ -n "$SECOPS_INGEST_KEY_FROM_REPO" ]; then
+            echo "::add-mask::$SECOPS_INGEST_KEY_FROM_REPO"
+            node -e 'const f=process.argv[1];const o=JSON.parse(require("fs").readFileSync(f,"utf8"));o.SECOPS_INGEST_KEY=process.argv[2];require("fs").writeFileSync(f,JSON.stringify(o))' "$file" "$SECOPS_INGEST_KEY_FROM_REPO"
+          elif [[ " $existing " != *" SECOPS_INGEST_KEY "* ]]; then
+            echo "::error::SECOPS_INGEST_KEY is not set on the Worker and no SECOPS_INGEST_KEY repository secret exists. Add the repository secret (the value of secops-portal's TORQ_INGEST_API_KEY) and re-run; the frontend was not routed to this Worker."
+            exit 1
+          fi
+          npx wrangler secret bulk "$file"
+          npx wrangler secret list --format json | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const n=JSON.parse(s).map(x=>x.name);for(const k of ["MLDSA_PUBLIC_KEY","MLDSA_KEY_ID","JWT_SIGNING_SECRET","SECOPS_INGEST_KEY"]) if(!n.includes(k)){console.error("missing "+k);process.exit(1)} console.log("All four secrets present:",n.join(", "))})'
+
+  deploy-web:
+    needs: [changes, deploy-api, deploy-business]
+    # Run when the frontend changed, even if earlier jobs were skipped, but never after a failure:
+    # the frontend routes to the business Worker, which must be deployed and provisioned first.
+    if: ${{ always() && needs.changes.outputs.web == 'true' && needs.deploy-api.result != 'failure' && needs.deploy-api.result != 'cancelled' && needs.deploy-business.result != 'failure' && needs.deploy-business.result != 'cancelled' }}
     name: Deploy spyshield frontend
     runs-on: ubuntu-latest
     steps:
@@ -130,26 +192,3 @@ jobs:
             --header "content-type: application/json" \
             --data '{"files":["https://spyshield.basyrix.com/","https://spyshield.basyrix.com/spyshield.html","https://spyshield.basyrix.com/spyshield-godseye.html"]}' \
             "https://api.cloudflare.com/client/v4/zones/${ZONE_ID}/purge_cache"
-
-  deploy-business-api:
-    # Manual only until the cutover in docs/shield-split.md: the Worker is not routed yet and needs
-    # its secrets (JWT_SIGNING_SECRET, MLDSA_PUBLIC_KEY, MLDSA_KEY_ID, SECOPS_INGEST_KEY) first.
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.deploy_business_api }}
-    name: Deploy spyshield-business-api
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 26.13.0
-      - name: Install dependencies (it bundles spyshield-api source)
-        run: |
-          npm ci --ignore-scripts --prefix services/spyshield-api
-          npm ci --ignore-scripts --prefix services/spyshield-business-api
-      - name: Deploy
-        uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: 4c06be3dd92e053ee2f9415862f8e6ee
-          workingDirectory: services/spyshield-business-api
-          command: deploy

@@ -15,38 +15,44 @@ imports that source, so a scan is scoped, shown and authorised identically by bo
 and write the same `spyshield` D1 database, so there is no data migration. The business Worker has
 no cron: feed refresh and retro-hunt stay with `spyshield-api`.
 
-## State today (phase 1, safe)
+## How it deploys now
 
-- `spyshield-business-api` exists, is tested (`services/spyshield-business-api/test`) and bundles with
-  `wrangler deploy --dry-run`. It has `workers_dev = false`, so it is reachable only by service binding.
-- Nothing is routed to it. `spyshield-api` still mounts the same business routes, so the Shield apps,
-  the Android app, enrolled fleet devices and God's Eye behave exactly as before.
+Merging to `main` runs `deploy-shield.yml`, in this order:
 
-## Cutover (phase 2, needs the owner)
+1. `deploy-api`: `spyshield-api`, when its code changed.
+2. `deploy-business`: deploys `spyshield-business-api` and provisions its secrets, idempotently and without
+   printing them:
+   - `MLDSA_PUBLIC_KEY` and `MLDSA_KEY_ID`: the public values recorded in
+     `docs/security/production-mldsa-deployment.json`, the same ones the other consumers hold. The private
+     key is never given to this Worker.
+   - `JWT_SIGNING_SECRET`: created once, only if missing. Under the ML-DSA-87 profile it salts rate-limit
+     keys and does not verify sessions, so it need not match the other Workers (and `set-jwt-secret.yml`
+     must not be used: it rotates every Worker's value and signs everyone out).
+   - `SECOPS_INGEST_KEY`: cannot be read back from `secops-portal`, so it comes from the
+     **`SECOPS_INGEST_KEY` repository secret** (the value of `secops-portal`'s `TORQ_INGEST_API_KEY`).
+     If neither the repository secret nor an existing Worker secret exists, the job fails and the
+     frontend is not routed.
+3. `deploy-web`: the Shield frontend, which now sends `/spyshield/enrollments` and `/spyshield/godseye`
+   to the business Worker. Runs only after steps 1 and 2 did not fail.
 
-1. Provision secrets on the new Worker, from the same sources as `spyshield-api`. **Do not run
-   `set-jwt-secret.yml` for this**: it generates a new `JWT_SIGNING_SECRET` for every Worker and signs
-   everyone out, and the 2026-10-18 rollout preserved the existing value on purpose (CSPM storage can
-   depend on it). Copy the current value to the new Worker only (`wrangler secret put` in
-   `services/spyshield-business-api`), and stage the ML-DSA public key and key id with the existing
-   ML-DSA staging workflow so they match the other consumers: `JWT_SIGNING_SECRET`,
-   `MLDSA_PUBLIC_KEY`, `MLDSA_KEY_ID`, `SECOPS_INGEST_KEY`. `AUTH_TOKEN_PROFILE=ML-DSA-87` is already in
-   `wrangler.toml`. Add the Worker to `.github/workflows/set-jwt-secret.yml`, `scripts/` MLDSA staging
-   inventories and `docs/security/*` as the ninth auth consumer.
-2. Run **Deploy Shield** manually with `deploy_business_api` ticked.
-3. Add `spyshield-business-api` to the `deploy-workers.yml` matrix so it deploys before `auth-api`
-   issues (the same ordering rule as every other verifier), and make `deploy-shield.yml` redeploy it when
-   `services/spyshield-api/src/{business,shared,store,detect,entitlements,outbound,ops}*` changes.
-4. Flip routing, in this order, in one change:
-   - `frontends/spyshield/wrangler.toml`: add a `SPYSHIELD_BUSINESS_API` service binding.
-   - `frontends/spyshield/src/index.js`: add a route for `/spyshield/enrollments` and
-     `/spyshield/godseye` **before** the `/spyshield` prefix (routes are first match).
-   - `frontends/godseye/wrangler.toml` and `frontends/secops`: point the God's Eye binding at the
-     business Worker.
-   - The Android app and enrolled devices post to `/spyshield/scans` with an enrollment code; that
-     path is served by the frontend, so it needs the same route (`x-spyshield-enrollment` header).
-5. Verify, then remove `app.route("/", fleetScan)` and `app.route("/", business)` from
-   `services/spyshield-api/src/index.ts`, and the matching cases from its tests.
+`deploy-workers.yml` also carries `spyshield-business-api` in its matrix, so it deploys before `auth-api`
+issues, like every other verifier.
 
-Known limit: an enterprise-plan user who scans from a signed-in session still uses `POST /spyshield/scans`
-on `spyshield-api` (it forwards to SecOps there). Only enrolled devices and the fleet console move.
+## One-time owner step
+
+Add the `SECOPS_INGEST_KEY` repository secret before merging. That is the only thing the workflow cannot
+create itself.
+
+## Still on the consumer Worker (deliberately)
+
+- Enrolled-device scans (`POST /spyshield/scans` with `x-spyshield-enrollment`): the frontend routes by
+  path prefix, and this shares a path with consumer scans.
+- God's Eye (`frontends/godseye`) and SecOps (`frontends/secops`) still call `spyshield-api` for
+  `/spyshield/godseye` and enrollments, so `spyshield-api` keeps mounting the business routes. Moving those two
+  frontends is a follow-up (godseye redeploys a Container); once done, delete
+  `app.route("/", business)` and `app.route("/", fleetScan)` as appropriate from `spyshield-api/src/index.ts`.
+- Signed-in enterprise users who scan from a session.
+
+Not exercised: the secrets step and the routing have only been checked with actionlint and a local routing
+test; the first merge is the first real run. Because `deploy-business` is fail-closed, a bad first run
+leaves the frontend unrouted rather than broken.

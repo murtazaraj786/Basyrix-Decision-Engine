@@ -36,12 +36,17 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [secops-api, council-api, automations-api, mail-api, spyshield-api, operate-api]
+        api: [secops-api, council-api, automations-api, mail-api, spyshield-api, spyshield-business-api, operate-api]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 26.13.0
+      # spyshield-business-api bundles spyshield-api's source.
+      - name: Install spyshield-api (shared source)
+        if: matrix.api == 'spyshield-business-api'
+        working-directory: services/spyshield-api
+        run: npm ci --ignore-scripts
       - name: Install dependencies
         working-directory: services/${{ matrix.api }}
         run: npm ci --ignore-scripts
