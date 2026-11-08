@@ -2,7 +2,7 @@
   "name": "soc-response-atlas",
   "version": "0.1.0",
   "private": true,
-  "description": "SOC Response Atlas by Basyrix \u2014 free MITRE ATT&CK / D3FEND SOC response workbench.",
+  "description": "SOC Response Atlas by Basyrix — free MITRE ATT&CK / D3FEND SOC response workbench.",
   "type": "module",
   "scripts": {
     "build:api": "node --experimental-strip-types scripts/build-static-api.ts",
@@ -31,7 +31,7 @@
     "node": ">=26.11.1 <27"
   },
   "overrides": {
-    "fast-uri": "4.2.2",
+    "fast-uri": "4.2.3",
     "http-cache-semantics": "4.3.0"
   },
   "packageManager": "npm@12.2.0"
