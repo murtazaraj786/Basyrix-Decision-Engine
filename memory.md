@@ -1989,3 +1989,16 @@ and broadened it: "build software to do what they do at scale", "Data rails but 
   Salesforce payloads via `src/connectors.ts`) raises joiner, mover and leaver cases; mover-transfer
   pack added. Not done: live API pulls and credentials per customer, scheduled sync, write-back,
   verification of vendor field names against a live tenant.
+
+## Atlas: public browsing, detection generator behind a signup (2026-11-08)
+
+- Atlas browsing (matrix, technique pages, `/api`) stays public: the guest identity holds `atlas:read`.
+- `/detections`, `/assets/detections.js` and `/api/detections/*` need `atlas:write`, which every approved
+  account holds and guest and `demo` do not. Enforced in the Worker (`protectedRoutes`) before the asset
+  store is asked for the file.
+- Found while doing it: the shared frontend Worker only checked access for the entry page and unknown HTML
+  paths, so any path that existed as a static asset was served to anyone. Only `protectedRoutes` closes
+  that, and only the Atlas rules use it; the other seven Workers are unchanged and still have that
+  behaviour for their asset paths (their data sits behind their APIs, which authenticate).
+- Guest path tricks (`//detections`, percent-encoding, case) are matched on every spelling.
+

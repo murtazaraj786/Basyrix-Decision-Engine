@@ -57,6 +57,7 @@ jobs:
       - run: node scripts/build-icons.mjs --check
       - run: node scripts/build-app-menu.mjs --check
       - run: node scripts/check-design-rules.mjs
+      - run: node --test scripts/test/frontend-gate.test.mjs
 
   worker-services:
     name: Worker service / ${{ matrix.service }}
