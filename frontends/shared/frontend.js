@@ -195,7 +195,7 @@ textarea{min-height:136px;resize:vertical}.btn{border:0;background:var(--cyan);c
   // who manages people inside their own workspace only -- the API enforces that scoping; these
   // flags just decide what's worth rendering.
   var state = { profile: null, settings: {}, isAdmin: false, hasMail: false, canManageUsers: false, canManageSettings: false, mfaEnabled: false, mfaRequired: false, mfaStep: "idle", users: [], tenants: [] };
-  var MANAGED_ROLES = ["customer", "demo", "atlas", "soc", "mail", "operate", "operate_approver", "tenant_admin", "admin"];
+  var MANAGED_ROLES = ["shield_atlas", "enterprise_customer", "customer", "demo", "atlas", "soc", "mail", "operate", "operate_approver", "tenant_admin", "admin"];
 
   /**
    * Built-in Cloudflare Workers AI models a council can be composed from.
@@ -1095,7 +1095,7 @@ textarea{min-height:136px;resize:vertical}.btn{border:0;background:var(--cyan);c
       var roles = (state.profile.user && state.profile.user.roles) || [];
       state.isAdmin = roles.indexOf("admin") !== -1;
       state.canManageUsers = state.isAdmin || roles.indexOf("tenant_admin") !== -1;
-      state.canManageSettings = state.isAdmin || roles.indexOf("customer") !== -1 || roles.indexOf("tenant_admin") !== -1;
+      state.canManageSettings = state.isAdmin || roles.indexOf("customer") !== -1 || roles.indexOf("enterprise_customer") !== -1 || roles.indexOf("tenant_admin") !== -1;
       // Mail is deliberately absent from every app's header nav: it is granted per person, so a
       // link in the shared header would send almost everyone to access-denied. The settings page
       // is where an account's own access is described, which makes it the honest place for it.

@@ -14,6 +14,9 @@ const KEYS = {
   free2: { key: "free2-key", tenant: "t-free2", roles: ["spyshield"] },
   pro: { key: "pro-key", tenant: "t-pro", roles: ["spyshield_pro"] },
   biz: { key: "biz-key", tenant: "t-biz", roles: ["customer"] },
+  basic: { key: "basic-key", tenant: "t-basic", roles: ["shield_atlas"] },
+  basic2: { key: "basic2-key", tenant: "t-basic2", roles: ["shield_atlas"] },
+  ent: { key: "ent-key", tenant: "t-ent", roles: ["enterprise_customer"] },
   admin: { key: "admin-key", tenant: "t-admin", roles: ["admin"] },
   soc: { key: "soc-key", tenant: "t-soc", roles: ["soc"] },
 };
@@ -130,6 +133,59 @@ describe("accounts and plans", () => {
     let last = 0;
     for (let i = 0; i < 31; i++) last = (await post("/spyshield/scans", "pro", { platform: "ios", artifacts: {} })).status;
     expect(last).toBe(429);
+  });
+});
+
+describe("Atlas and Shield customers (shield_atlas)", () => {
+  it("get the basic plan: scans and reports, with no business entitlements", async () => {
+    const me = await (await req("/spyshield/me", "basic")).json();
+    expect(me.plan).toBe("free");
+    expect(me.entitlements).toMatchObject({ fleet: false, secops: false, godseye: false });
+  });
+
+  it("can scan and read their own reports", async () => {
+    const scan = await (await post("/spyshield/scans", "basic", PEGASUS_SCAN)).json();
+    expect(scan.verdict).toBe("compromised");
+    expect(scan.findings[0].family).toBe("Pegasus");
+    const list = await (await req("/spyshield/scans", "basic")).json();
+    expect(list.scans?.length ?? list.length).toBe(1);
+    expect((await req(`/spyshield/scans/${scan.id}`, "basic")).status).toBe(200);
+  });
+
+  it("see the basic plan's locked detail for other families, never a clean verdict", async () => {
+    const scan = await (await post("/spyshield/scans", "basic", PREDATOR_SCAN)).json();
+    expect(scan.verdict).toBe("compromised");
+    expect(scan.findings[0].locked).toBe(true);
+  });
+
+  it("cannot enroll a fleet, list enrollments, or open God's Eye", async () => {
+    expect((await post("/spyshield/enrollments", "basic", { label: "CFO iPhone" })).status).toBe(403);
+    expect((await req("/spyshield/enrollments", "basic")).status).toBe(403);
+    expect((await req("/spyshield/godseye", "basic")).status).toBe(403);
+    expect((await req("/spyshield/godseye?scope=tenant", "basic")).status).toBe(403);
+  });
+
+  it("do not forward detections to SecOps", async () => {
+    await post("/spyshield/scans", "basic", PEGASUS_SCAN);
+    expect(secopsCalls).toHaveLength(0);
+  });
+
+  it("only see their own scans", async () => {
+    const scan = await (await post("/spyshield/scans", "basic", PEGASUS_SCAN)).json();
+    expect((await req(`/spyshield/scans/${scan.id}`, "basic2")).status).toBe(404);
+  });
+});
+
+describe("enterprise_customer", () => {
+  it("gets the enterprise plan with every business entitlement", async () => {
+    const me = await (await req("/spyshield/me", "ent")).json();
+    expect(me.plan).toBe("enterprise");
+    expect(me.entitlements).toMatchObject({ fleet: true, secops: true, godseye: true });
+  });
+
+  it("can enroll a fleet and open God's Eye for its own tenant", async () => {
+    expect((await post("/spyshield/enrollments", "ent", { label: "CFO iPhone" })).status).toBe(201);
+    expect((await req("/spyshield/godseye?scope=tenant", "ent")).status).toBe(200);
   });
 });
 

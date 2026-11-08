@@ -195,15 +195,20 @@ Six surfaces — `secops`, `council`, `automation`, `deceng`, `atlas`, `mail` �
 levels stored in the matrix, `read` and `write`. The matrix in
 `services/shared/auth/permissions.ts` is the single source of truth:
 
-| Role | secops | council | automation | deceng | atlas | mail |
-|---|---|---|---|---|---|---|
-| `admin` | write | write | write | write | write | write |
-| `tenant_admin` | write | write | write | write | write | — |
-| `customer` | write | write | write | write | write | — |
-| `demo` | read | read | read | read | read | — |
-| `atlas` | read | — | read | read | write | — |
-| `soc` | — | — | — | — | write | — |
-| `guest` | — | — | — | — | read | — |
+| Role | secops | council | automation | deceng | atlas | spyshield | operate | mail |
+|---|---|---|---|---|---|---|---|---|
+| `admin` | write | write | write | write | write | write | write | write |
+| `tenant_admin` | write | write | write | write | write | write | write | — |
+| `enterprise_customer` | write | write | write | write | write | write | write | — |
+| `customer` (legacy) | write | write | write | write | write | write | — | — |
+| `shield_atlas` | — | — | — | — | write | write | — | — |
+| `demo` | read | read | read | read | read | read | — | — |
+| `atlas` | read | — | read | read | write | — | — | — |
+| `soc` | — | — | — | — | write | — | — | — |
+| `guest` | — | — | — | — | read | — | — | — |
+
+The single-purpose roles (`mail`, `spyshield`, `spyshield_pro`, `operate`, `operate_approver`) are
+in `permissions.ts` and are combined with the roles above rather than held alone.
 
 **An absent cell means no access at all (403) — not "read".** That distinction is load-bearing:
 `atlas` must not reach Council *at all*, which is different from reading it.
@@ -218,9 +223,26 @@ levels stored in the matrix, `read` and `write`. The matrix in
   pending account resolves to no access anywhere. Treat it as reserved.
 - **`admin` is the only cross-tenant role** (`isCrossTenant()`). It is the Basyrix platform
   operator: every tenant, and the only role that can grant or remove `admin`.
+- **Customer roles.** Three roles describe a customer, and only one of them is self-service:
+  - `shield_atlas` is what a new signup receives once an admin approves it (and what the signup
+    form defaults to). Atlas and Basyrix Shield, nothing else. Shield maps it to the **basic plan**
+    (`free` in `entitlements.ts`): scans and reports, with the business and enterprise features
+    (fleet enrollment, SecOps forwarding, webhooks, God's Eye) answering 403 from `spyshield-api`
+    itself, not just hidden in the UI.
+  - `enterprise_customer` is everything a customer can be sold: every product surface including
+    Operate, and Shield's enterprise plan. Never self-service (absent from `ASSIGNABLE_ROLES`); a
+    manager grants it with `PATCH /users/:id`. It does not carry `mail`, which stays platform-operator
+    only and is granted per person.
+  - `customer` is the **legacy** all-access role. It is unchanged so existing accounts and API keys
+    keep working, but signup no longer offers it, and an old pending request for it is approved as
+    `shield_atlas`, never as all-access (`roleForApproval()` in auth-api). Move people to
+    `enterprise_customer` (or `shield_atlas`) with `PATCH /users/:id` when convenient.
+  - Shield's business-plan rule is one list, `BUSINESS_ROLES` (`admin`, `tenant_admin`, `customer`,
+    `enterprise_customer`), used by `planFor()`; the God's Eye gateway mirrors it and a test pins the two
+    together. A role not in it can never reach the business features, whatever else it holds.
 - **`tenant_admin` manages users inside its own tenant only.** Product access matches `customer`;
   the difference is the identity API, not the matrix — see below.
-- **Neither is self-service.** `isAssignableRole()` rejects both by construction, so they can only
+- **Neither is self-service.** `isAssignableRole()` rejects both (and `enterprise_customer`) by construction, so they can only
   come from the first-user bootstrap or from an existing manager via `PATCH /users/:id` or
   `POST /users`.
 
@@ -416,7 +438,7 @@ omitted.
 
 ## API keys
 
-Managing keys (create/list/revoke) requires `admin`, `tenant_admin` or `customer`, so a read-only
+Managing keys (create/list/revoke) requires `admin`, `tenant_admin`, `enterprise_customer` or the legacy `customer`, so a read-only
 trial account cannot mint a credential.
 
 **Who sees and revokes which key.** User managers (`admin`, `tenant_admin`) see and can revoke

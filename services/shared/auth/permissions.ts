@@ -84,7 +84,23 @@ const MATRIX: Record<string, Partial<Record<Surface, Access>>> = {
   // mechanism beside the role system. A user holding only ["mail"] reaches the mail surface and
   // nothing else, which is the right shape for a mailbox operator who is not a product user.
   mail: { mail: "write" },
+  // LEGACY. The original all-access customer role (every product except `mail` and `operate`), kept
+  // exactly as it was so accounts and API keys that already hold it do not change behaviour. It is
+  // no longer offered at signup (see ASSIGNABLE_ROLES) and is not what new customers should be given:
+  // use `shield_atlas` for the basic offer and `enterprise_customer` for everything. It still counts
+  // as a business role for Shield (BUSINESS_ROLES) because that is what it has always meant.
   customer: { secops: "write", council: "write", automation: "write", deceng: "write", atlas: "write", spyshield: "write" },
+  // The role a new signup receives once an admin approves it: Atlas and Basyrix Shield, nothing else.
+  // Shield's own plan logic maps it to the basic plan (scans and reports), so the business and
+  // enterprise features (fleet enrollment, SecOps forwarding, webhooks, God's Eye) answer 403 for it
+  // from spyshield-api itself -- see planFor() in services/spyshield-api/src/entitlements.ts. It has
+  // no entry for secops, council, automation, deceng, operate or mail, so none of those are reachable.
+  shield_atlas: { atlas: "write", spyshield: "write" },
+  // Everything a customer can be sold: every product surface including Operate, and Shield's
+  // enterprise plan. Granted by an admin or tenant_admin through PATCH /users/:id, never by signup
+  // (absent from ASSIGNABLE_ROLES). `mail` is the one surface it does not carry: inbound
+  // @basyrix.com mail is platform-operator territory, granted per person with the `mail` role.
+  enterprise_customer: { secops: "write", council: "write", automation: "write", deceng: "write", atlas: "write", spyshield: "write", operate: "write" },
   demo: { secops: "read", council: "read", automation: "read", deceng: "read", atlas: "read", spyshield: "read" },
   // Basyrix Shield consumer accounts (the public mobile-spyware scanner). Both roles reach the
   // spyshield surface and nothing else -- a consumer who signs up to scan their phone must never
@@ -122,8 +138,20 @@ const EXTRA_GRANTS: Record<string, Grant[]> = {
 /** Only this role sees across tenant boundaries -- it's the Basyrix platform-operator role. */
 const CROSS_TENANT_ROLES = ["admin"];
 
-export const ASSIGNABLE_ROLES = ["customer", "demo", "atlas", "soc"] as const;
+/** What self-service signup may request. `shield_atlas` is the customer offer; `enterprise_customer`
+ * (and the legacy `customer`) are deliberately absent -- they are only ever granted by a manager. */
+export const ASSIGNABLE_ROLES = ["shield_atlas", "demo", "atlas", "soc"] as const;
 export type AssignableRole = (typeof ASSIGNABLE_ROLES)[number];
+
+/**
+ * Roles that unlock Basyrix Shield for business: fleet enrollment, SecOps forwarding, webhooks and
+ * God's Eye. One definition, used by Shield's plan logic and mirrored (with a test that pins the
+ * two together) by the God's Eye gateway. `shield_atlas` is deliberately not here.
+ */
+export const BUSINESS_ROLES = ["admin", "tenant_admin", "customer", "enterprise_customer"] as const;
+export function hasBusinessAccess(roles: string[]): boolean {
+  return roles.some((role) => (BUSINESS_ROLES as readonly string[]).includes(role));
+}
 
 /** Rejects "admin" *and* "tenant_admin" -- neither is self-service. Both confer authority over
  * other people's accounts, so they are only ever granted by the first-user bootstrap or by an
