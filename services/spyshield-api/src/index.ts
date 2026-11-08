@@ -9,6 +9,7 @@
  *                         POST /spyshield/scans          (signed in, or X-SpyShield-Enrollment)
  *                         GET  /spyshield/scans, /spyshield/scans/:id    DELETE /spyshield/scans/:id
  *                         GET  /spyshield/alerts         POST /spyshield/alerts/:id/read
+ *   family (session only) /spyshield/family/*   circles, consent, location sharing, places, SOS, events
  *   enterprise            GET/POST /spyshield/enrollments  DELETE /spyshield/enrollments/:id
  *                         GET  /spyshield/godseye
  *   platform admin        GET  /spyshield/feeds  POST /spyshield/feeds/refresh  POST /spyshield/retrohunt
@@ -24,6 +25,7 @@ import { linkHeuristics } from "./detect/links";
 import { isMalwareOnly, verdictOf } from "./detect";
 import { malwareStats, matchMalware, refreshMalwareFeeds } from "./malware";
 import { applyPlan, ENTITLEMENTS, planFor } from "./entitlements";
+import { deleteFamilyData, family, protectionAlert } from "./family";
 import type { Env } from "./env";
 import { loadIndex } from "./iocs";
 import { godseye, refreshFeeds, retrohunt, scheduled } from "./ops";
@@ -206,6 +208,9 @@ app.use("/spyshield/*", async (c, next) => {
   await next();
 });
 
+// Family Shield (consent-based location sharing and safety). Session-only, see family.ts.
+app.route("/spyshield/family", family);
+
 app.get("/spyshield/me", (c) => {
   const auth = c.get("auth");
   const plan = c.get("plan");
@@ -229,6 +234,9 @@ app.post("/spyshield/scans", async (c) => {
       await forwardToSecops(c.env, scan);
     }
   }
+  // Family Shield: only for members who opted in to sharing device protection, and only a generic
+  // "needs attention" -- see protectionAlert in family.ts.
+  await protectionAlert(c.env.SPYSHIELD_DB, auth.subject, scan.verdict);
   return c.json(view(scan, plan));
 });
 
@@ -269,7 +277,7 @@ app.delete("/spyshield/scans/:id", async (c) => {
 app.post("/spyshield/account/delete", async (c) => {
   const auth = c.get("auth");
   if (auth.kind !== "session") return c.json({ detail: "sign in to delete your data" }, 401);
-  return c.json({ deleted: await deleteSubjectData(c.env.SPYSHIELD_DB, auth.subject) });
+  return c.json({ deleted: { ...(await deleteSubjectData(c.env.SPYSHIELD_DB, auth.subject)), ...(await deleteFamilyData(c.env.SPYSHIELD_DB, auth.subject)) } });
 });
 
 app.get("/spyshield/alerts", async (c) => c.json(await listAlerts(c.env.SPYSHIELD_DB, scopeFor(c.get("auth"), c.get("plan")))));
