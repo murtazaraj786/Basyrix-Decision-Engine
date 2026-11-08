@@ -308,7 +308,7 @@ jobs:
       # not a committed directory -- without building it first, `wrangler deploy --dry-run` fails
       # with "The directory specified by the assets.directory field ... does not exist" every time,
       # same build step deploy-frontends.yml already runs before its own atlas deploy.
-      - name: Build real Atlas content (ATT&CK/D3FEND Astro site)
+      - name: Build Atlas (ATT&CK/D3FEND static site and detections)
         if: matrix.app == 'atlas'
         working-directory: soc-response-atlas
         run: |

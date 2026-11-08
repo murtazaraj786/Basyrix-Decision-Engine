@@ -17,7 +17,9 @@ const BENIGN_DOMAINS = new Set([
   "twitter.com", "x.com", "linkedin.com", "virustotal.com", "wikipedia.org", "cloudflare.com",
   "amazonaws.com", "azure.com", "office.com", "live.com", "example.com", "example.org",
 ]);
-const TLDS = /\.(com|net|org|io|ru|cn|xyz|top|info|biz|cc|co|me|site|online|live|shop|club|app|dev|cloud|tk|ml|ga|cf|gq|su|ua|de|uk|us|in|pw|ws|to|icu|work|click|link|one|pro)$/i;
+// Not exhaustive on purpose: a bare dotted word is only called a domain when its TLD is one real reports use.
+// Reserved documentation TLDs (test, example, invalid) are accepted so sample and test material works.
+const TLDS = new RegExp(`\\.(ac|accountant|ae|al|am|app|ar|art|asia|at|au|autos|az|ba|bar|bd|be|beauty|best|bg|bid|biz|boats|bond|br|buzz|by|ca|cam|cc|cf|cfd|ch|cl|click|cloud|club|cn|co|com|cricket|cyou|cz|date|de|dev|digital|dk|download|ee|eg|email|es|eu|example|faith|fi|fm|fr|fun|ga|gdn|ge|gl|gq|gr|hair|hk|homes|host|hr|hu|icu|id|ie|il|im|in|info|invalid|io|ir|is|it|jp|ke|kg|kim|kr|kz|li|life|link|live|lk|loan|lol|lt|lu|lv|ly|ma|makeup|mc|me|men|mk|ml|mobi|monster|mt|mx|my|name|net|network|ng|nl|no|np|nz|one|online|ooo|org|party|pe|ph|pics|pk|pl|press|pro|pt|pw|quest|racing|rest|review|ro|rocks|rs|ru|sbs|science|se|services|sg|shop|si|site|sk|skin|solutions|space|store|stream|su|support|surf|systems|tech|test|th|tj|tk|to|today|top|tr|trade|tv|tw|ua|uk|us|uz|ve|vip|vn|website|wiki|win|work|world|ws|xyz|yachts|za|zone)$`, 'i');
 
 export function extractIocs(raw: string): Ioc[] {
   const t = refang(raw);

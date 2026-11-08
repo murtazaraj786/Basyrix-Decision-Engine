@@ -1,6 +1,9 @@
 import type { DetectionSpec } from "../schemas/detection-spec.ts";
 import type { RecommendationPack } from "../schemas/recommendation-pack.ts";
 
+export type FieldType = "string" | "number" | "boolean";
+export type Catalogue = Record<string, { description: string; fields: Record<string, FieldType> }>;
+
 /** The slice of an Atlas pack the engine needs (small enough to ship to the browser). */
 export type PackLite = Pick<RecommendationPack, "technique_id" | "name" | "tactics" | "false_positive_considerations">;
 

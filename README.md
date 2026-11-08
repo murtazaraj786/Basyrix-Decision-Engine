@@ -68,7 +68,7 @@ secops/
     infrastructure/, scripts/
 soc-response-atlas/               ← SOC Response Atlas — free, static-first MITRE ATT&CK / D3FEND
                                      SOC response workbench. Separate product from the Fabric DSL
-                                     engines/Council/Automations above: Astro static site, YAML
+                                     engines/Council/Automations above: static site, YAML
                                      recommendation packs validated with Zod, static JSON/Markdown
                                      API generated at build time, no D1/Workers/auth. Own Cloudflare
                                      Pages project. See soc-response-atlas/README.md.

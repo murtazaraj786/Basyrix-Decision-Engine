@@ -7,8 +7,8 @@ import { threatReportSchema, type ThreatReport } from "../schemas/threat-intel.t
 import { recommendationPackSchema, type RecommendationPack } from "../schemas/recommendation-pack.ts";
 
 export const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
-export type FieldType = "string" | "number" | "boolean";
-export type Catalogue = Record<string, { description: string; fields: Record<string, FieldType> }>;
+export type { Catalogue, FieldType } from "./backends.ts";
+import type { Catalogue } from "./backends.ts";
 export type { SiemMapping } from "./backends.ts";
 import type { SiemMapping } from "./backends.ts";
 

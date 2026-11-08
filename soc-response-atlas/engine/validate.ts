@@ -1,6 +1,5 @@
 import type { Condition, DetectionSpec, Predicate } from "../schemas/detection-spec.ts";
-import type { Catalogue } from "./load.ts";
-import type { PackLite } from "./backends.ts";
+import type { Catalogue, PackLite } from "./backends.ts";
 
 export const STRING_OPS = new Set(["contains", "startswith", "endswith", "regex"]);
 export const NUM_OPS = new Set(["gt", "gte", "lt", "lte"]);

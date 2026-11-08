@@ -45,7 +45,7 @@ async function decorateHtmlResponse(response) {
 
   // Injected into every frontend's raw HTML at the Worker layer (this file doesn't know
   // each page's specific header markup -- automation.html/council.html/monitor.html use a
-  // static ".hdr" bar, fabric.html's header is built client-side by JS, and the Atlas Astro
+  // static ".hdr" bar, fabric.html's header is built client-side by JS, and the Atlas
   // site has its own layout entirely). A fixed-position element is the one placement that
   // works identically everywhere. It used to sit bottom-right, disconnected from the rest of
   // the header's buttons and overlapping page content (e.g. the SecOps 2D map's own

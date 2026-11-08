@@ -81,3 +81,28 @@ test("rule GUIDs are stable (golden) and well-formed", async () => {
   assert.equal(await ruleGuid("atlas-detection:ATL-001"), "4408e83e-e117-8835-a226-dc6f08e56bc0");
   assert.match(await ruleGuid("x"), /^[0-9a-f]{8}-[0-9a-f]{4}-8[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
 });
+
+test("domain extraction covers real-world TLDs and reserved test TLDs, not file names", () => {
+  const t = "C2 cdn-sync[.]sample-actor[.]test, update[.]evil-host[.]nl, a[.]b[.]cn and mail[.]phish[.]ir. Files: invoice.docm, setup.exe, script.js, readme.md, deploy.sh, index.html, attack.mitre.org";
+  const domains = extractIocs(t).filter((i) => i.type === "domain").map((i) => i.value).sort();
+  assert.deepEqual(domains, ["a.b.cn", "cdn-sync.sample-actor.test", "mail.phish.ir", "update.evil-host.nl"]);
+});
+
+test("report bundle: strict parsing drops hostile fields and keeps good reports", async () => {
+  const { parseBundle, makeBundle, IOC_TYPES } = await import("./report-bundle.ts");
+  const { IOC_TYPES: schemaTypes } = await import("../schemas/threat-intel.ts");
+  assert.deepEqual([...IOC_TYPES], [...schemaTypes], "browser IOC types stay in step with the schema");
+  const good = { id: "R-1", title: "t", published: "2026-01-01", tlp: "CLEAR", iocs: [{ type: "ip", value: "203.0.113.5", confidence: "high" }], ttps: [{ technique_id: "T1059", behaviour: "x" }] };
+  const evil = { id: "R-2", title: "<b>x</b>", published: "2026-01-01", url: "javascript:alert(1)", iocs: [{ type: "bogus", value: "x" }, { type: "ip", value: "1.2.3.4" }], ttps: [], extra: 1 };
+  const r = parseBundle(JSON.stringify({ schema: 1, exportedAt: "x", reports: [{ report: good }, { report: evil }, { report: { id: "bad id" } }, 7] }));
+  assert.ok(r.ok);
+  if (r.ok) {
+    assert.equal(r.reports.length, 2); assert.equal(r.skipped, 2);
+    assert.equal(r.reports[1].report.url, undefined, "javascript: URL dropped");
+    assert.equal(r.reports[1].report.iocs.length, 1, "unknown IOC type dropped");
+    assert.ok(!("extra" in r.reports[1].report));
+  }
+  assert.equal(parseBundle("not json").ok, false);
+  assert.equal(parseBundle(JSON.stringify({ schema: 2, reports: [] })).ok, false);
+  assert.equal(makeBundle([]).schema, 1);
+});
