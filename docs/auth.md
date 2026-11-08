@@ -199,7 +199,7 @@ levels stored in the matrix, `read` and `write`. The matrix in
 |---|---|---|---|---|---|---|---|---|
 | `admin` | write | write | write | write | write | write | write | write |
 | `tenant_admin` | write | write | write | write | write | write | write | — |
-| `enterprise_customer` | write | write | write | write | write | write | write | — |
+| `enterprise_customer` | write | write | write | write | write | write | — | — |
 | `customer` (legacy) | write | write | write | write | write | write | — | — |
 | `shield_atlas` | — | — | — | — | write | write | — | — |
 | `demo` | read | read | read | read | read | read | — | — |
@@ -224,15 +224,16 @@ in `permissions.ts` and are combined with the roles above rather than held alone
 - **`admin` is the only cross-tenant role** (`isCrossTenant()`). It is the Basyrix platform
   operator: every tenant, and the only role that can grant or remove `admin`.
 - **Customer roles.** Three roles describe a customer, and only one of them is self-service:
-  - `shield_atlas` is what a new signup receives once an admin approves it (and what the signup
-    form defaults to). Atlas and Basyrix Shield, nothing else. Shield maps it to the **basic plan**
+  - `shield_atlas` is the **only** role self-service signup produces: an admin approves it and the
+    signup form has no role choice. (`demo`, `atlas` and `soc` still exist but are granted by a manager.) Atlas and Basyrix Shield, nothing else. Shield maps it to the **basic plan**
     (`free` in `entitlements.ts`): scans and reports, with the business and enterprise features
     (fleet enrollment, SecOps forwarding, webhooks, God's Eye) answering 403 from `spyshield-api`
     itself, not just hidden in the UI.
-  - `enterprise_customer` is everything a customer can be sold: every product surface including
-    Operate, and Shield's enterprise plan. Never self-service (absent from `ASSIGNABLE_ROLES`); a
-    manager grants it with `PATCH /users/:id`. It does not carry `mail`, which stays platform-operator
-    only and is granted per person.
+  - `enterprise_customer` is every security product a customer can be sold plus Shield's enterprise
+    plan. Never self-service (absent from `ASSIGNABLE_ROLES`); a manager grants it with
+    `PATCH /users/:id`. It carries neither `operate` nor `mail`: both are granted per person and
+    combined with it (`["enterprise_customer", "operate"]`), because Operate holds a company's ledgers
+    and HR cases and mail is platform-operator territory.
   - `customer` is the **legacy** all-access role. It is unchanged so existing accounts and API keys
     keep working, but signup no longer offers it, and an old pending request for it is approved as
     `shield_atlas`, never as all-access (`roleForApproval()` in auth-api). Move people to

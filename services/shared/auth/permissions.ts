@@ -96,11 +96,12 @@ const MATRIX: Record<string, Partial<Record<Surface, Access>>> = {
   // from spyshield-api itself -- see planFor() in services/spyshield-api/src/entitlements.ts. It has
   // no entry for secops, council, automation, deceng, operate or mail, so none of those are reachable.
   shield_atlas: { atlas: "write", spyshield: "write" },
-  // Everything a customer can be sold: every product surface including Operate, and Shield's
-  // enterprise plan. Granted by an admin or tenant_admin through PATCH /users/:id, never by signup
-  // (absent from ASSIGNABLE_ROLES). `mail` is the one surface it does not carry: inbound
-  // @basyrix.com mail is platform-operator territory, granted per person with the `mail` role.
-  enterprise_customer: { secops: "write", council: "write", automation: "write", deceng: "write", atlas: "write", spyshield: "write", operate: "write" },
+  // Every security product a customer can be sold, and Shield's enterprise plan. Granted by an admin
+  // or tenant_admin through PATCH /users/:id, never by signup (absent from ASSIGNABLE_ROLES).
+  // Two surfaces are deliberately left out and granted per person, combined with this role:
+  // `operate` (a company's ledgers, budgets and HR cases -- see the `operate` role) and `mail`
+  // (inbound @basyrix.com mail is platform-operator territory).
+  enterprise_customer: { secops: "write", council: "write", automation: "write", deceng: "write", atlas: "write", spyshield: "write" },
   demo: { secops: "read", council: "read", automation: "read", deceng: "read", atlas: "read", spyshield: "read" },
   // Basyrix Shield consumer accounts (the public mobile-spyware scanner). Both roles reach the
   // spyshield surface and nothing else -- a consumer who signs up to scan their phone must never
@@ -138,9 +139,10 @@ const EXTRA_GRANTS: Record<string, Grant[]> = {
 /** Only this role sees across tenant boundaries -- it's the Basyrix platform-operator role. */
 const CROSS_TENANT_ROLES = ["admin"];
 
-/** What self-service signup may request. `shield_atlas` is the customer offer; `enterprise_customer`
- * (and the legacy `customer`) are deliberately absent -- they are only ever granted by a manager. */
-export const ASSIGNABLE_ROLES = ["shield_atlas", "demo", "atlas", "soc"] as const;
+/** What self-service signup may request: one role, the customer offer (Atlas and basic Shield).
+ * Everything else -- `enterprise_customer`, the legacy `customer`, `demo`, `atlas`, `soc`, `operate`,
+ * `mail` and the admin roles -- is only ever granted by a manager. */
+export const ASSIGNABLE_ROLES = ["shield_atlas"] as const;
 export type AssignableRole = (typeof ASSIGNABLE_ROLES)[number];
 
 /**

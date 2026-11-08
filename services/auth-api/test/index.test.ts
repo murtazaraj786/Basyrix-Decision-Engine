@@ -110,7 +110,7 @@ describe("POST /signup", () => {
   });
 
   it("makes the very first user an admin regardless of the role they asked for", async () => {
-    const { body } = await signup(new FakeD1(), "founder@example.com", "correct horse battery", "soc");
+    const { body } = await signup(new FakeD1(), "founder@example.com", "correct horse battery", "shield_atlas");
     expect(body.user.roles).toEqual(["admin"]);
   });
 
@@ -131,8 +131,8 @@ describe("POST /signup", () => {
     expect(body.user.requested_role).toBe("shield_atlas");
   });
 
-  it("does not let signup request the all-access roles", async () => {
-    for (const role of ["customer", "enterprise_customer", "tenant_admin", "operate", "mail"]) {
+  it("lets signup request only the Atlas and Shield customer role", async () => {
+    for (const role of ["customer", "enterprise_customer", "demo", "atlas", "soc", "tenant_admin", "operate", "mail"]) {
       const { res } = await signupNonFirst(new FakeD1(), `req-${role}@example.com`, role);
       expect(res.status, role).toBe(400);
     }
@@ -156,7 +156,7 @@ describe("POST /signup", () => {
   it("lets an admin grant enterprise_customer, and still accept the legacy customer role", async () => {
     const db = new FakeD1();
     const { cookie: adminCookie } = await signup(db, "first-user@example.com");
-    for (const role of ["enterprise_customer", "customer", "shield_atlas"]) {
+    for (const role of ["enterprise_customer", "customer", "shield_atlas", "demo", "atlas", "soc"]) {
       const { body: pending } = await signup(db, `grant-${role}@example.com`, "correct horse battery");
       const res = await app.request(
         `/auth/users/${pending.user.id}`,
@@ -309,7 +309,7 @@ describe("POST /login", () => {
   it("rejects a pending account before checking out a session", async () => {
     const db = new FakeD1();
     await signup(db, "admin@example.com", "correct horse battery");
-    await signup(db, "pending@example.com", "correct horse battery", "soc");
+    await signup(db, "pending@example.com", "correct horse battery", "shield_atlas");
 
     const res = await app.request(
       "/auth/login",
@@ -324,7 +324,7 @@ describe("POST /login", () => {
   it("lets an admin approve a pending account into its requested role", async () => {
     const db = new FakeD1();
     const { cookie: adminCookie } = await signup(db, "admin@example.com", "correct horse battery");
-    const { body: pending } = await signup(db, "soc@example.com", "correct horse battery", "soc");
+    const { body: pending } = await signup(db, "basic@example.com", "correct horse battery", "shield_atlas");
 
     const approve = await app.request(
       `/auth/users/${pending.user.id}`,
@@ -332,13 +332,13 @@ describe("POST /login", () => {
       TEST_ENV(db)
     );
     expect(approve.status).toBe(200);
-    expect((await approve.json()).user.roles).toEqual(["soc"]);
+    expect((await approve.json()).user.roles).toEqual(["shield_atlas"]);
 
     const login = await completeMfaEnrollment(
       db,
       await app.request(
         "/auth/login",
-        { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "soc@example.com", password: "correct horse battery" }) },
+        { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "basic@example.com", password: "correct horse battery" }) },
         TEST_ENV(db)
       )
     );
@@ -1741,7 +1741,7 @@ describe("API key management", () => {
   it("rejects api-key management from a read-only role, not just from non-session callers", async () => {
     const db = new FakeD1();
     await signup(db, "first-user@example.com", "correct horse battery");
-    const { body: pending } = await signup(db, "readonly@example.com", "correct horse battery", "demo");
+    const { body: pending } = await signup(db, "readonly@example.com", "correct horse battery");
 
     // Approve into the demo role so the account is active but read-only.
     const adminCookie = (await login(db, "first-user@example.com", "correct horse battery")).cookie;

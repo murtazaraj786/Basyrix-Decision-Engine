@@ -1995,8 +1995,10 @@ and broadened it: "build software to do what they do at scale", "Data rails but 
 - New role `shield_atlas` is what a signup gets on approval and the signup form default: Atlas and
   Shield only. Shield maps it to the basic plan (`free`), so scans and reports work and fleet
   enrollment, SecOps forwarding, webhooks and God's Eye answer 403 from `spyshield-api`.
-- New role `enterprise_customer`: every product surface including Operate, Shield enterprise plan.
-  Manager-granted only (not in `ASSIGNABLE_ROLES`); no `mail`.
+- New role `enterprise_customer`: every security product plus Shield's enterprise plan. Manager-granted
+  only (not in `ASSIGNABLE_ROLES`). Operate and mail are per-person grants combined with it.
+- Signup now produces only `shield_atlas` (the form has no role choice); `demo`, `atlas` and `soc` are
+  granted by a manager.
 - The existing `customer` role was all-access (every product except mail and operate) and mapped to
   Shield's enterprise plan, so every approved signup used to get the business features. It is now
   legacy: unchanged for existing accounts and API keys, no longer offered at signup, and an old
@@ -2004,6 +2006,5 @@ and broadened it: "build software to do what they do at scale", "Data rails but 
 - `BUSINESS_ROLES` in `services/shared/auth/permissions.ts` is the one list that unlocks Shield for
   business; God's Eye mirrors it with a test that pins the two.
 - Not done: no data migration. Existing `customer` users keep all-access until a manager moves them
-  with `PATCH /users/:id`. Signup still also offers demo, atlas and soc. Shield's UI still labels the
-  basic plan "Free".
+  with `PATCH /users/:id`. Shield's UI still labels the basic plan "Free".
 

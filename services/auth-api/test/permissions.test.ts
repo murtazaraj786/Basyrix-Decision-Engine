@@ -132,9 +132,10 @@ describe("requireSurfaceAccess", () => {
 });
 
 describe("isAssignableRole", () => {
-  it("accepts the four self-service roles", () => {
-    for (const role of ["shield_atlas", "demo", "atlas", "soc"]) {
-      expect(isAssignableRole(role), role).toBe(true);
+  it("accepts only the Atlas and Shield customer role for self-service", () => {
+    expect(isAssignableRole("shield_atlas")).toBe(true);
+    for (const role of ["demo", "atlas", "soc", "customer", "enterprise_customer", "operate", "mail"]) {
+      expect(isAssignableRole(role), role).toBe(false);
     }
   });
 
@@ -174,11 +175,16 @@ describe("shield_atlas, the role new signups receive", () => {
 });
 
 describe("enterprise_customer, the everything role", () => {
-  it("reaches every product surface for writing, including Operate", () => {
-    for (const surface of ["secops", "council", "automation", "deceng", "atlas", "spyshield", "operate"] as Surface[]) {
+  it("reaches every security product surface for writing", () => {
+    for (const surface of ["secops", "council", "automation", "deceng", "atlas", "spyshield"] as Surface[]) {
       expect(canAccess(["enterprise_customer"], surface, "write"), surface).toBe(true);
     }
-    expect(canAccess(["enterprise_customer"], "operate", "approve")).toBe(true);
+  });
+
+  it("gets Operate only when an admin grants it per person, alongside the role", () => {
+    expect(canAccess(["enterprise_customer"], "operate", "read")).toBe(false);
+    expect(canAccess(["enterprise_customer", "operate"], "operate", "write")).toBe(true);
+    expect(canAccess(["enterprise_customer", "operate_approver"], "operate", "approve")).toBe(true);
   });
 
   it("never reaches the platform-operator mail surface, and is not a manager or cross-tenant role", () => {
