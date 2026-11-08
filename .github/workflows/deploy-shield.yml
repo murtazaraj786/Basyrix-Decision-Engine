@@ -57,15 +57,18 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 2
+          fetch-depth: 0
       - id: diff
         env:
           EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
         run: |
-          if [ "$EVENT" = "workflow_dispatch" ]; then
+          # Manual runs, a new branch (all-zero before) or an unknown base deploy both: never skip silently.
+          if [ "$EVENT" = "workflow_dispatch" ] || ! git cat-file -e "${BEFORE}^{commit}" 2>/dev/null; then
             echo "api=true" >> "$GITHUB_OUTPUT"; echo "web=true" >> "$GITHUB_OUTPUT"; exit 0
           fi
-          files="$(git diff --name-only HEAD^ HEAD)"
+          # The whole push, not just its last commit: the paths filter matches any commit in it.
+          files="$(git diff --name-only "$BEFORE" "$GITHUB_SHA")"
           echo "$files"
           api=false; web=false
           if echo "$files" | grep -Eq '^(services/spyshield-api/|\.github/workflows/deploy-shield\.yml$)'; then api=true; fi
@@ -77,6 +80,10 @@ jobs:
     if: ${{ needs.changes.outputs.api == 'true' }}
     name: Deploy spyshield-api
     runs-on: ubuntu-latest
+    # Same group as deploy-workers.yml's spyshield-api job: no two runs deploy it at once.
+    concurrency:
+      group: deploy-shield-api
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0

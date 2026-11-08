@@ -2031,7 +2031,7 @@ and broadened it: "build software to do what they do at scale", "Data rails but 
   The frontend Worker was removed from `deploy-frontends.yml`, which now ignores Shield paths.
 - `deploy-workers.yml` no longer triggers on `services/spyshield-api/**` but keeps `spyshield-api` in its
   matrix, so shared/auth changes still deploy Shield before `auth-api` issues (ML-DSA ordering rule).
-  Both workflows share a concurrency group for the spyshield-api deploy.
+  Both workflows put the spyshield-api deploy in the `deploy-shield-api` concurrency group, so deploys never overlap (the newest commit is not guaranteed to land last).
 - Validated with actionlint and path review only; push-to-main triggers have not been exercised yet.
 - Business split (owner chose two Workers): `services/spyshield-business-api` exists and is tested but
   unrouted; `spyshield-api` still serves everything. Routes live in `spyshield-api/src/business.ts`,
