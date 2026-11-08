@@ -242,6 +242,12 @@ describe("plans", () => {
     expect(planFor(["customer"])).toBe("enterprise");
   });
 
+  it("gives Atlas and Shield customers the basic plan, and every business role the enterprise plan", () => {
+    expect(planFor(["shield_atlas"])).toBe("free");
+    expect(planFor(["shield_atlas", "spyshield_pro"])).toBe("pro");
+    for (const role of ["enterprise_customer", "customer", "tenant_admin", "admin"]) expect(planFor([role]), role).toBe("enterprise");
+  });
+
   it("shows Pegasus in full on the free plan", () => {
     const r = applyPlan(detect(ios({ domains: ["weather4free.com"] }), index), "free");
     expect(r.findings[0].locked).toBeUndefined();

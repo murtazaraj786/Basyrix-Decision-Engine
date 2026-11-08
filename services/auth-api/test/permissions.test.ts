@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  BUSINESS_ROLES,
   canAccess,
+  grantsForRoles,
+  hasBusinessAccess,
   isAssignableRole,
   isCrossTenant,
   requireSurfaceAccess,
@@ -129,9 +132,10 @@ describe("requireSurfaceAccess", () => {
 });
 
 describe("isAssignableRole", () => {
-  it("accepts the four self-service roles", () => {
-    for (const role of ["customer", "demo", "atlas", "soc"]) {
-      expect(isAssignableRole(role), role).toBe(true);
+  it("accepts only the Atlas and Shield customer role for self-service", () => {
+    expect(isAssignableRole("shield_atlas")).toBe(true);
+    for (const role of ["demo", "atlas", "soc", "customer", "enterprise_customer", "operate", "mail"]) {
+      expect(isAssignableRole(role), role).toBe(false);
     }
   });
 
@@ -143,5 +147,68 @@ describe("isAssignableRole", () => {
     expect(isAssignableRole("guest")).toBe(false);
     expect(isAssignableRole(undefined)).toBe(false);
     expect(isAssignableRole(["admin"])).toBe(false);
+  });
+});
+
+describe("shield_atlas, the role new signups receive", () => {
+  const OTHER: Surface[] = ["secops", "council", "automation", "deceng", "operate", "mail"];
+
+  it("reaches Atlas and Shield and nothing else", () => {
+    for (const need of ["read", "write"] as const) {
+      expect(canAccess(["shield_atlas"], "atlas", need)).toBe(true);
+      expect(canAccess(["shield_atlas"], "spyshield", need)).toBe(true);
+      for (const surface of OTHER) expect(canAccess(["shield_atlas"], surface, need), `${surface}:${need}`).toBe(false);
+    }
+  });
+
+  it("is a self-service signup role, and the all-access roles are not", () => {
+    expect(isAssignableRole("shield_atlas")).toBe(true);
+    for (const role of ["customer", "enterprise_customer", "tenant_admin", "admin", "operate", "mail"]) {
+      expect(isAssignableRole(role), role).toBe(false);
+    }
+  });
+
+  it("is not a business role for Shield", () => {
+    expect(hasBusinessAccess(["shield_atlas"])).toBe(false);
+    expect(hasBusinessAccess(["shield_atlas", "spyshield_pro"])).toBe(false);
+  });
+});
+
+describe("enterprise_customer, the everything role", () => {
+  it("reaches every security product surface for writing", () => {
+    for (const surface of ["secops", "council", "automation", "deceng", "atlas", "spyshield"] as Surface[]) {
+      expect(canAccess(["enterprise_customer"], surface, "write"), surface).toBe(true);
+    }
+  });
+
+  it("gets Operate only when an admin grants it per person, alongside the role", () => {
+    expect(canAccess(["enterprise_customer"], "operate", "read")).toBe(false);
+    expect(canAccess(["enterprise_customer", "operate"], "operate", "write")).toBe(true);
+    expect(canAccess(["enterprise_customer", "operate_approver"], "operate", "approve")).toBe(true);
+  });
+
+  it("never reaches the platform-operator mail surface, and is not a manager or cross-tenant role", () => {
+    expect(canAccess(["enterprise_customer"], "mail", "read")).toBe(false);
+    expect(isCrossTenant(["enterprise_customer"])).toBe(false);
+    expect(grantsForRoles(["enterprise_customer"]).some((g) => g.startsWith("mail:"))).toBe(false);
+  });
+
+  it("is a business role for Shield", () => {
+    expect(hasBusinessAccess(["enterprise_customer"])).toBe(true);
+  });
+});
+
+describe("legacy customer role", () => {
+  it("is unchanged: every product except mail and operate, still a Shield business role", () => {
+    for (const surface of ["secops", "council", "automation", "deceng", "atlas", "spyshield"] as Surface[]) {
+      expect(canAccess(["customer"], surface, "write"), surface).toBe(true);
+    }
+    expect(canAccess(["customer"], "operate", "read")).toBe(false);
+    expect(canAccess(["customer"], "mail", "read")).toBe(false);
+    expect(hasBusinessAccess(["customer"])).toBe(true);
+  });
+
+  it("BUSINESS_ROLES is exactly the four roles that unlock Shield for business", () => {
+    expect([...BUSINESS_ROLES].sort()).toEqual(["admin", "customer", "enterprise_customer", "tenant_admin"]);
   });
 });

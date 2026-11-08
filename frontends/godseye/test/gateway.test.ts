@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { fetchGodseye, sessionKey, type Env } from "../src/gateway";
+import { BUSINESS_ROLES, fetchGodseye, sessionKey, type Env } from "../src/gateway";
+import { BUSINESS_ROLES as SHARED_BUSINESS_ROLES } from "../../../services/shared/auth/permissions";
 import { parseCommand } from "../../../integrations/gods-eye-view/commands.js";
 const user = { kind: "session", subject: "u1", tenant_id: "t1", roles: ["customer"] };
 function setup(auth = user) {
@@ -17,11 +18,22 @@ function setup(auth = user) {
 const request = (path = "/", init?: RequestInit) => new Request(`https://godseye.basyrix.com${path}`, init);
 describe("authenticated full God's Eye gateway", () => {
   it("refuses anonymous and non-business callers before touching a Container", async () => {
-    for (const auth of [{ ...user, kind: "guest" }, { ...user, roles: ["spyshield_pro"] }, { ...user, roles: ["demo"] }]) {
+    for (const auth of [{ ...user, kind: "guest" }, { ...user, roles: ["spyshield_pro"] }, { ...user, roles: ["demo"] }, { ...user, roles: ["shield_atlas"] }, { ...user, roles: ["shield_atlas", "spyshield_pro"] }]) {
       const { env, fetchContainer } = setup(auth);
       expect((await fetchGodseye(request("/api/realtime/token"), env)).status).toBeGreaterThanOrEqual(401);
       expect(fetchContainer).not.toHaveBeenCalled();
     }
+  });
+  it("admits every business role, including enterprise_customer, and never shield_atlas", async () => {
+    for (const roles of [["enterprise_customer"], ["customer"], ["tenant_admin"], ["admin"]]) {
+      const { env } = setup({ ...user, roles });
+      expect((await fetchGodseye(request("/basyrix/config"), env)).status, roles.join()).toBe(200);
+    }
+    const { env } = setup({ ...user, roles: ["shield_atlas"] });
+    expect((await fetchGodseye(request("/basyrix/config"), env)).status).toBe(403);
+  });
+  it("uses exactly the business roles Shield uses", () => {
+    expect([...BUSINESS_ROLES].sort()).toEqual([...SHARED_BUSINESS_ROLES].sort());
   });
   it("keeps sign-in on the globe origin and returns there after login", async () => {
     const { env, fetchContainer } = setup({ ...user, kind: "guest" });
