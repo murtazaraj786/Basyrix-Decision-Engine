@@ -69,10 +69,10 @@ format" below.
 
 ## Why static, why not D1/Workers
 
-Basyrix has no budget for paid Cloudflare usage on this project. The MVP
-architecture is:
+The technique data is content, not application state, so it is rendered once at
+build time and served as files. The architecture is:
 
-- Cloudflare Pages for hosting (static output, `astro build`)
+- Cloudflare Workers Assets for hosting (static output from `site/build.ts`, no framework)
 - YAML as the source of truth for recommendation packs (`content/recommendations/*.yaml`)
 - A build-time script (`scripts/build-static-api.ts`) that validates each pack
   with Zod and generates static JSON + Markdown into `public/api/`
@@ -244,7 +244,7 @@ which ones have a recommendation pack, and generates:
 
 - `public/api/matrix-enterprise.json` — one entry per tactic, each with its
   techniques' real coverage status (`grey`/`amber`/`purple`) and priority
-  flag, consumed server-side by `/attack`'s Astro page at build time.
+  flag, consumed at build time by `site/pages/matrix.ts`.
 - `public/api/search-index.json` — one entry per unique technique (deduped
   across the tactics it spans), with tactics, platforms, D3FEND names, and
   tooling folded into `keywords`, consumed client-side by `/attack`'s search
@@ -262,21 +262,22 @@ each technique, not a coat of paint.
 ```bash
 cd soc-response-atlas
 npm install
-npm run dev      # builds the static API, then starts astro dev
+npm run dev      # builds the API and site, then serves dist/ on http://127.0.0.1:4321
 ```
 
 ```bash
-npm run build     # builds the static API, then astro build -> dist/
-npm run typecheck # astro check
+npm run build     # builds the static API and detections, then the site -> dist/
+npm run typecheck # tsc --noEmit
+npm run test:detections # engine unit tests
 ```
 
 To exercise the build without the dev server:
 
 ```bash
 npm run build:api   # regenerates public/api/* from content/recommendations/*.yaml
-npx astro build     # dist/ now contains the fully static site
-npx http-server dist -p 4321
-curl http://localhost:4321/api/recommendations/T1078.json
+npm run build       # dist/ now contains the fully static site
+npm run preview     # serves dist/ on http://127.0.0.1:4321
+curl http://127.0.0.1:4321/api/recommendations/T1078.json
 ```
 
 ## Deploying to Cloudflare Pages
@@ -323,3 +324,17 @@ npx wrangler pages deploy dist --project-name=soc-response-atlas
 - Everything in "Future Cloudflare-native paid architecture" below (D1, KV,
   R2, Queues, Worker API, API keys, Confluence push, Sentinel/Defender/Torq/
   ServiceNow integrations) — explicitly paid-platform-later, not MVP scope.
+
+## Site build (no framework)
+
+`site/build.ts` renders every page to HTML from the generated `public/api` files and the
+engine content, bundles the three browser scripts with esbuild, and writes one stylesheet
+made of `design/tokens.css`, `design/icons.css`, the shared app menu styles and
+`site/css/atlas.css`. The shared menu (`design/app-menu/app-menu.html`) is split at build
+time so its CSS and script ship as cached files. Pages declare a strict CSP (same-origin
+scripts only). Layout: `site/shell.ts` (header, menu, footer), `site/pages/*` (templates),
+`site/client/*` (browser code), `site/serve.ts` (local preview).
+
+The previous Astro and Tailwind build was replaced: the site is four templates, and the
+framework and its toolchain were most of the dependency and audit surface (413 packages,
+now 36).

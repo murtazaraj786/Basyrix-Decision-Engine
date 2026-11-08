@@ -1,11 +1,24 @@
 import type { DetectionSpec } from "../schemas/detection-spec.ts";
 import type { RecommendationPack } from "../schemas/recommendation-pack.ts";
-import type { SiemMapping } from "./load.ts";
+
+export type FieldType = "string" | "number" | "boolean";
+export type Catalogue = Record<string, { description: string; fields: Record<string, FieldType> }>;
+
+/** The slice of an Atlas pack the engine needs (small enough to ship to the browser). */
+export type PackLite = Pick<RecommendationPack, "technique_id" | "name" | "tactics" | "false_positive_considerations">;
+
+export interface SiemMapping {
+  siem: string;
+  language: string;
+  logsources: Record<string, { table: string; fields: Record<string, string> }>;
+}
 
 export interface CompileCtx {
   mapping: SiemMapping;
-  pack: RecommendationPack;
+  pack: PackLite;
   atlasBase: string;
+  /** Stable rule id, from ruleGuid(`atlas-detection:${spec.id}`). */
+  ruleGuid: string;
 }
 export interface Artifact {
   siem: string;

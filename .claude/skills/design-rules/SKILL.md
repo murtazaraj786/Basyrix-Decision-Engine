@@ -14,7 +14,7 @@ The rules exist because these products sell security to analysts. A page that lo
 - Find the surface in the CLAUDE.md surface table so you know which copy of the tokens and icons it uses:
   - `app/` pages inline the token and icon blocks between markers.
   - Marketing uses `marketing/app/globals.css` and `icons.tsx`.
-  - Atlas uses `tailwind.config.mjs` and `Icon.astro`.
+  - Atlas is a custom static build (`soc-response-atlas/site/`): one stylesheet, no framework; icons are the shared `.bxi` classes.
   - The soc-monitor React build uses `src/styles.css`.
 - Use tokens (`var(--cyan)`, `var(--surface2)`, `var(--muted)`...), never raw hex. To change a token, edit `design/tokens.css`. Then paste the new line into every `basyrix-tokens` block and into the three mirrors (marketing, Atlas, soc-monitor). The check script compares `app/` and `home/` only. It does not check the mirrors, so they drift silently if you skip them.
 - To change an icon, edit `design/icons/icons.json` and run `node scripts/build-icons.mjs`. Never edit a generated copy by hand: `--check` will fail and your edit will be overwritten.

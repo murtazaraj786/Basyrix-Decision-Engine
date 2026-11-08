@@ -27,7 +27,7 @@ a{color:#37C3EC}
       "secops.basyrix.com": "monitor.html",
       "deceng.basyrix.com": "fabric.html",
     };
-    // Atlas is served by its own Worker/Astro build (soc-response-atlas), not this
+    // Atlas is served by its own Worker and static build (soc-response-atlas), not this
     // static app/ bundle -- send it to production rather than a nonexistent local page.
     if (location.hostname === "atlas.basyrix.com") {
       location.replace("https://atlas.basyrix.com/");

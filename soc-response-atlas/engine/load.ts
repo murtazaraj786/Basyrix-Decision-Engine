@@ -7,13 +7,10 @@ import { threatReportSchema, type ThreatReport } from "../schemas/threat-intel.t
 import { recommendationPackSchema, type RecommendationPack } from "../schemas/recommendation-pack.ts";
 
 export const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
-export type FieldType = "string" | "number" | "boolean";
-export type Catalogue = Record<string, { description: string; fields: Record<string, FieldType> }>;
-export interface SiemMapping {
-  siem: string;
-  language: string;
-  logsources: Record<string, { table: string; fields: Record<string, string> }>;
-}
+export type { Catalogue, FieldType } from "./backends.ts";
+import type { Catalogue } from "./backends.ts";
+export type { SiemMapping } from "./backends.ts";
+import type { SiemMapping } from "./backends.ts";
 
 async function yamlFiles<T>(dir: string, parse: (raw: unknown, file: string) => T): Promise<T[]> {
   const names = (await readdir(join(ROOT, dir))).filter((n) => n.endsWith(".yaml")).sort();

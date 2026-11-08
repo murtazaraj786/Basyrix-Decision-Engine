@@ -43,7 +43,7 @@ These rules apply to **every Basyrix surface**. Nothing ships that breaks them, 
 - Type: the system sans stack (`--font-sans`) and system mono stack (`--font-mono`). No web fonts. The marketing site alone keeps its condensed display face for headlines.
 - Radius 8px for cards and panels, 6px for inputs and buttons.
 
-The `app/` CSP allows inline styles only, so each page inlines the block verbatim between the `basyrix-tokens:start` / `basyrix-tokens:end` markers. To change a token, edit `design/tokens.css`, paste the new line into every marked block, then run the check. Page-specific aliases (for example `--panel` in fabric and God's Eye) go in a second `:root` after the marker and must point at shared tokens. The marketing site (`marketing/app/globals.css` `:root`), Atlas (`soc-response-atlas/tailwind.config.mjs`) and the soc-monitor React build (`secops/soc-monitor/frontend/src/styles.css`) mirror the same values.
+The `app/` CSP allows inline styles only, so each page inlines the block verbatim between the `basyrix-tokens:start` / `basyrix-tokens:end` markers. To change a token, edit `design/tokens.css`, paste the new line into every marked block, then run the check. Page-specific aliases (for example `--panel` in fabric and God's Eye) go in a second `:root` after the marker and must point at shared tokens. The marketing site (`marketing/app/globals.css` `:root`), Atlas (`soc-response-atlas/site/`, which prepends `design/tokens.css`, `design/icons.css` and the shared app menu to its stylesheet at build time, so it cannot drift) and the soc-monitor React build (`secops/soc-monitor/frontend/src/styles.css`) mirror the same values.
 
 ### 20 things that make an app look vibecoded: never ship these
 
@@ -95,11 +95,11 @@ The `app/` CSP allows inline styles only, so each page inlines the block verbati
 
 `design/icons/icons.json` is the only icon source: 73 icons on a 24px grid, 1.75 stroke, square ends, mitred corners, built around the Basyrix hex mark. The editable reference sheet lives in Adobe Express ("Basyrix Icon Set").
 
-- To add or change an icon, edit `icons.json` and run `node scripts/build-icons.mjs`. It regenerates every copy: `design/icons/*.svg`, `design/icons.css`, the CSS inlined into each `app/` page between `basyrix-icons` markers, the Decision Engine's `ICONS` map, `marketing/app/icons.tsx` and `soc-response-atlas/src/components/Icon.astro`. CI runs it with `--check`.
+- To add or change an icon, edit `icons.json` and run `node scripts/build-icons.mjs`. It regenerates every copy: `design/icons/*.svg`, `design/icons.css`, the CSS inlined into each `app/` page between `basyrix-icons` markers, the Decision Engine's `ICONS` map, and `marketing/app/icons.tsx`. CI runs it with `--check`.
 - App pages (static HTML, CSP inline-only): `<i class="bxi bxi-warning"></i>` in markup or `innerHTML`. Where the page builds DOM with `textContent`, use the page's `ico(name)` / `elI(tag, cls, icon, text)` helpers. Never put icon markup into a `textContent` path.
 - CSS-drawn icons (list ticks, `::after` marks) use `mask: var(--bxi)` with a `bxi-<name>` class on the element or an ancestor.
-- Marketing: `<Icon name="arrow-right" />`. Atlas: `<Icon name="arrow-right" />` from `components/Icon.astro`.
-- Icons are painted with the logo gradient (`--icon-paint`), so icons and logo read as one family. Status icons (`warning`, `ok`, `check`, `close`, `block`, `empty`, `siren`), icons inside an element with an inline `color`, and icons under `.bxi-plain` (put it on filled buttons) use the surrounding text colour instead, so red, amber and green keep their meaning. In the Decision Engine, `icon(name, 'style="color:…"')` does the same. Marketing and Atlas `<Icon>` default to the text colour; pass `tone="brand"` for standalone marks.
+- Marketing: `<Icon name="arrow-right" />`. Atlas: `<i class="bxi bxi-arrow-right"></i>` (the shared `design/icons.css` is part of its stylesheet).
+- Icons are painted with the logo gradient (`--icon-paint`), so icons and logo read as one family. Status icons (`warning`, `ok`, `check`, `close`, `block`, `empty`, `siren`), icons inside an element with an inline `color`, and icons under `.bxi-plain` (put it on filled buttons) use the surrounding text colour instead, so red, amber and green keep their meaning. In the Decision Engine, `icon(name, 'style="color:…"')` does the same. Marketing `<Icon>` defaults to the text colour; pass `tone="brand"` for standalone marks.
 - The mail composer's emoji picker inserts user content and is the one allowed emoji list.
 
 ### App menu

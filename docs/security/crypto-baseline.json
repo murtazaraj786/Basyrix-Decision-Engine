@@ -1055,9 +1055,9 @@
     "fingerprint": "ab918bc958f49afe0d0ba28663740803c6f449d253b9ef557e640560c4d68e24"
   },
   {
-    "path": "soc-response-atlas/engine/sentinel.ts",
-    "rule": "native-crypto",
-    "fingerprint": "db5673bec733d6606cad1e4f54e8a5e8b48e810846be0236bc9e5dcf48ae8483"
+    "path": "soc-response-atlas/engine/guid.ts",
+    "rule": "webcrypto",
+    "fingerprint": "8f07550a67739ae529f2c89860ff7cd4a4bf0d0a7201640b828ac864d1457b7b"
   },
   {
     "path": "soc-response-atlas/scripts/fetch-d3fend-mapping.ts",
@@ -1078,5 +1078,15 @@
     "path": "soc-response-atlas/scripts/ingest-report.ts",
     "rule": "transport",
     "fingerprint": "66e64db91d251842bd7524b81ccbb14f89ef469db3038a0a897d082b4a56d246"
+  },
+  {
+    "path": "soc-response-atlas/site/client/detections.ts",
+    "rule": "random",
+    "fingerprint": "c6cabb86fa04f0b0a9863d872299466fd71657f207b60d10ccf97b278f0b00ac"
+  },
+  {
+    "path": "soc-response-atlas/site/client/matrix.ts",
+    "rule": "transport",
+    "fingerprint": "1d845a22fe1ad4a50f1a3d49c410041523f60e08d56fd025929e62a145bd2475"
   }
 ]

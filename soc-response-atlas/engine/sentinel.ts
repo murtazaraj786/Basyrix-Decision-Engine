@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import type { Condition, DetectionSpec, Scalar } from "../schemas/detection-spec.ts";
 import { fieldsUsed } from "./validate.ts";
 import { UnsupportedError, type Backend } from "./backends.ts";
@@ -52,18 +51,9 @@ function renderCond(c: Condition): string {
   }
 }
 
-// Deterministic rule id: stable per spec id so redeploys update, not duplicate.
-// Identifier derivation only, no security function. Custom UUID (version 8).
-function ruleGuid(name: string): string {
-  const h = createHash("sha256").update(name).digest();
-  h[6] = (h[6] & 0x0f) | 0x80; h[8] = (h[8] & 0x3f) | 0x80;
-  const x = h.subarray(0, 16).toString("hex");
-  return `${x.slice(0, 8)}-${x.slice(8, 12)}-${x.slice(12, 16)}-${x.slice(16, 20)}-${x.slice(20)}`;
-}
-
 export const sentinel: Backend = {
   id: "sentinel",
-  compile(spec, { mapping, pack, atlasBase }) {
+  compile(spec, { mapping, pack, atlasBase, ruleGuid: guid }) {
     const warnings: string[] = [];
     const src = mapping.logsources[spec.source];
     if (!src) throw new UnsupportedError(`sentinel has no mapping for source ${spec.source}`);
@@ -129,7 +119,6 @@ export const sentinel: Backend = {
       ``,
     ].join("\n");
 
-    const guid = ruleGuid(`atlas-detection:${spec.id}`);
     const atlasUrl = `${atlasBase}/attack/${spec.technique_id}`;
     const desc = [
       spec.description.trim(),

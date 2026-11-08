@@ -24,7 +24,7 @@ const TOKEN_PAGES = [
 ];
 
 // Every shipped UI surface the banned-pattern scan covers.
-const SCAN_ROOTS = ["app", "home", "frontends", "marketing/app", "soc-response-atlas/src", "soc-response-atlas/tailwind.config.mjs", "secops/soc-monitor/frontend/src"];
+const SCAN_ROOTS = ["app", "home", "frontends", "marketing/app", "soc-response-atlas/site", "secops/soc-monitor/frontend/src"];
 const SCAN_EXT = /\.(html|css|js|mjs|ts|tsx|astro)$/;
 const SKIP_DIR = new Set(["node_modules", "test", "dist", ".next", "downloads"]);
 
@@ -34,7 +34,7 @@ const BANNED = [
   { rule: "4 Inter font", re: /(["'\s,(]|family=)Inter(["'\s,:)]|$)/ },
   { rule: "19 Space Grotesk / Instrument Serif", re: /Space[ +]Grotesk|Instrument[ +]Serif/ },
   { rule: "18 serif accent font", re: /Iowan Old Style|Georgia|"serif"|'serif'/ },
-  { rule: "1 purple accent", re: /--violet:|var\(--violet\)|#8B7FFF|#A78BFA/i, except: ["soc-response-atlas/tailwind.config.mjs", "soc-response-atlas/src/pages/attack/index.astro", "soc-response-atlas/src/pages/docs.astro"] },
+  { rule: "1 purple accent", re: /--violet:|var\(--violet\)|#8B7FFF|#A78BFA/i, },
   { rule: "13 cursor-following tilt", re: /rotate[XY]\(var\(--(panel-rotate|rx|ry)/ },
   { rule: "20 grain over gradient", re: /feTurbulence|grain\.(png|svg)|noise\.(png|svg)/ },
   { rule: "3rd-party fonts (system stack only)", re: /fonts\.googleapis\.com|next\/font/ },

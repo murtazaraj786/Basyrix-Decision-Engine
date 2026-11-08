@@ -10,7 +10,7 @@ Turns ATT&CK-mapped intent into SIEM detections, from two inputs:
                                                                       └─> reference-interpreter tests
 ```
 
-Everything runs at build time (`npm run build:api`), consistent with Atlas being static-first.
+Specs, the CLI ingest and the compiled `/api/detections` files are produced at build time (`npm run build:api`). The same engine also runs in the browser on `/detections`.
 
 ## Pieces
 
@@ -60,3 +60,22 @@ Implement `Backend` (`engine/backends.ts`), add `content/siem/<siem>.yaml`, regi
 - Large IOC sets exceed the 15k query limit and need a watchlist-backed form (the build errors loudly rather than truncating).
 - Overlapping runs (`run_every` < `window`) on threshold rules can re-alert the same spray; tune with Sentinel alert grouping.
 - Rule GUIDs are derived from the spec id (SHA-256, custom UUID v8), so redeploys update instead of duplicating. If a rule's id changes, check the target workspace for the old rule first to avoid duplicates.
+
+## Detection generator page (`/detections`)
+
+Paste a blog post, advisory or IOC list, review the extracted indicators, attach ATT&CK techniques
+and get Sentinel detections with pseudo-code, KQL, an ARM template and test results. It runs entirely
+in the browser: the engine modules are bundled by `site/build.ts` and the data they need (logsource
+catalogue, Sentinel mapping, a slim slice of every Atlas pack, authored-detection coverage) is embedded
+in the page as JSON. Nothing is uploaded.
+
+- **Saved reports** are stored in the browser's IndexedDB (`site/client/report-store.ts`). Export writes a
+  `schema: 1` JSON bundle; import is strict (`engine/report-bundle.ts`): size and count limits, unknown keys
+  dropped, only http(s) URLs kept, and all values rendered as text, never HTML.
+- **What it generates:** IOC detections (IP, domain with subdomains, hashes). Behavioural detections still
+  come from authored specs; the page shows which reported techniques are covered and which are gaps.
+- **Not built yet:** opt-in sync of saved reports to a Basyrix account (needs a Worker API, a D1 table and
+  access control).
+- **Browser check:** `test/e2e.cjs` drives the page end to end (extract, generate, save, reload, export,
+  import, hostile import, CSP and network checks). It needs Playwright and a Chromium and is run by hand:
+  `npm run build && npm run preview`, then `CHROME_BIN=... NODE_PATH=<dir with playwright> node test/e2e.cjs <outdir>`.
