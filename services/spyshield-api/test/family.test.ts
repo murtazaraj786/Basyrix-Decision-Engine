@@ -1,0 +1,345 @@
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { app } from "../src/index";
+import { createApiKey, createSession, createTenant, createUser, hashApiKey, signSession } from "../../shared/auth";
+import { resetIndexCache } from "../src/iocs";
+import { clock, LIMITS } from "../src/family";
+import { resetSchemaCache } from "../src/store";
+import type { Env } from "../src/env";
+import { FakeAuthD1 } from "./fake-auth-d1";
+import { SqliteD1 } from "./sqlite-d1";
+
+const SECRET = "test-signing-secret-at-least-32-chars-long";
+const PEGASUS_SCAN = { platform: "ios", source: "sysdiagnose", device: { os_version: "17.6.1" }, artifacts: { domains: ["weather4free.com"] } };
+const REAL_NOW = Date.now();
+
+let db: SqliteD1;
+let auth: FakeAuthD1;
+let env: Env;
+let seq = 0;
+
+interface Person { id: string; cookie: string }
+async function person(label: string, roles = ["spyshield"]): Promise<Person> {
+  const tenant = await createTenant(auth as unknown as D1Database, `${label} home`);
+  const user = await createUser(auth as unknown as D1Database, { tenant_id: tenant.id, email: `${label}-${++seq}@example.com`, password_hash: "x", roles, status: "active" });
+  const session = await createSession(auth as unknown as D1Database, { user_id: user.id, tenant_id: tenant.id, roles, ttlSeconds: 3600 });
+  const token = await signSession({ sub: user.id, tenant_id: tenant.id, roles, sid: session.id, exp: Math.floor(Date.now() / 1000) + 3600 }, SECRET);
+  return { id: user.id, cookie: `session=${encodeURIComponent(token)}` };
+}
+
+const call = (path: string, who: Person | null, method = "GET", body?: unknown) =>
+  app.request(`/spyshield/family${path}`, { method, headers: { "content-type": "application/json", ...(who ? { cookie: who.cookie } : {}) }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }, env);
+const json = async (r: Response) => (await r.json()) as any;
+
+/** A circle with a guardian and one member who has accepted, sharing still off. */
+async function household() {
+  const mum = await person("mum");
+  const kid = await person("kid");
+  const circle = await json(await call("/circles", mum, "POST", { name: "Home", display_name: "Mum" }));
+  const invite = await json(await call(`/circles/${circle.id}/invites`, mum, "POST"));
+  const joined = await json(await call("/invites/accept", kid, "POST", { code: invite.code, display_name: "Sam", consent: true }));
+  return { mum, kid, circle, circleId: circle.id as string, kidMemberId: joined.member_id as string, mumMemberId: circle.member_id as string };
+}
+const share = (who: Person, circleId: string, enabled = true, extra: object = {}) => call(`/circles/${circleId}/me/sharing`, who, "POST", { enabled, ...extra });
+const ping = (who: Person, lat: number, lon: number, extra: object = {}) => call("/location", who, "POST", { lat, lon, ...extra });
+const count = async (table: string, where = "1=1", ...args: unknown[]) =>
+  Number((await db.asD1().prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE ${where}`).bind(...args).first<{ n: number }>())?.n);
+
+beforeEach(async () => {
+  resetIndexCache();
+  resetSchemaCache();
+  clock.now = () => Date.now();
+  db = new SqliteD1();
+  auth = new FakeAuthD1();
+  env = { SPYSHIELD_DB: db.asD1(), AUTH_DB: auth as unknown as D1Database, JWT_SIGNING_SECRET: SECRET } as Env;
+});
+afterEach(() => { clock.now = () => Date.now(); });
+
+describe("access", () => {
+  it("refuses API keys and anonymous callers: location data is for signed-in sessions only", async () => {
+    await createApiKey(auth as unknown as D1Database, { tenant_id: "t-key", key_hash: await hashApiKey("k"), label: "k", roles: ["spyshield"] });
+    const withKey = await app.request("/spyshield/family/circles", { headers: { "x-api-key": "k" } }, env);
+    expect(withKey.status).toBe(401);
+    expect((await call("/circles", null)).status).toBe(401);
+  });
+
+  it("answers 404, not 403, to someone outside a circle, so circle ids cannot be probed", async () => {
+    const { circleId } = await household();
+    const stranger = await person("stranger");
+    for (const [path, method] of [[`/circles/${circleId}/map`, "GET"], [`/circles/${circleId}/events`, "GET"], [`/circles/${circleId}/sos`, "POST"], [`/circles/${circleId}/me/sharing`, "POST"], [`/circles/${circleId}/invites`, "POST"]] as const) {
+      expect((await call(path, stranger, method, method === "GET" ? undefined : {})).status, path).toBe(404);
+    }
+  });
+
+  it("never returns internal user ids", async () => {
+    const { mum, kid, circleId } = await household();
+    await share(kid, circleId);
+    await ping(kid, 51.5, -0.12);
+    const dump = JSON.stringify([await json(await call("/circles", mum)), await json(await call(`/circles/${circleId}/map`, mum)), await json(await call(`/circles/${circleId}/events`, mum)), await json(await call("/me/visibility", kid))]);
+    expect(dump).not.toContain(mum.id);
+    expect(dump).not.toContain(kid.id);
+  });
+});
+
+describe("circles", () => {
+  it("creates a circle with the creator as guardian, sharing off, and allows one per account", async () => {
+    const mum = await person("mum");
+    const res = await call("/circles", mum, "POST", { name: "Home" });
+    expect(res.status).toBe(201);
+    const body = await json(res);
+    expect(body).toMatchObject({ role: "guardian", sharing: false });
+    expect((await call("/circles", mum, "POST", { name: "Second" })).status).toBe(409);
+    expect((await call("/circles", await person("x"), "POST", { name: "" })).status).toBe(400);
+  });
+});
+
+describe("consent", () => {
+  it("joins only with the invitee's own session and explicit consent, and joining does not start sharing", async () => {
+    const { mum, circleId } = await household();
+    const other = await person("other");
+    const invite = await json(await call(`/circles/${circleId}/invites`, mum, "POST"));
+    expect((await call("/invites/accept", other, "POST", { code: invite.code, display_name: "Pat" })).status).toBe(400);
+    expect((await call("/invites/accept", other, "POST", { code: invite.code, display_name: "Pat", consent: "yes" })).status).toBe(400);
+    expect(await count("family_members", "circle_id = ?", circleId)).toBe(2); // unchanged
+    const ok = await call("/invites/accept", other, "POST", { code: invite.code, display_name: "Pat", consent: true });
+    expect(ok.status).toBe(201);
+    expect((await json(ok)).sharing).toBe(false);
+    const map = await json(await call(`/circles/${circleId}/map`, mum));
+    const pat = map.members.find((m: any) => m.display_name === "Pat");
+    expect(pat).toEqual({ member_id: expect.any(String), display_name: "Pat", is_me: false, sharing: false });
+  });
+
+  it("makes an invite single-use, expiring, and stored only as a hash", async () => {
+    const { mum, circleId } = await household();
+    const invite = await json(await call(`/circles/${circleId}/invites`, mum, "POST"));
+    const stored = await db.asD1().prepare("SELECT code_hash FROM family_invites").all<{ code_hash: string }>();
+    expect(stored.results.every((r) => !r.code_hash.includes(invite.code))).toBe(true);
+    const a = await person("a");
+    const b = await person("b");
+    expect((await call("/invites/accept", a, "POST", { code: invite.code, display_name: "A", consent: true })).status).toBe(201);
+    expect((await call("/invites/accept", b, "POST", { code: invite.code, display_name: "B", consent: true })).status).toBe(404);
+    const late = await json(await call(`/circles/${circleId}/invites`, mum, "POST"));
+    clock.now = () => Date.now() + (LIMITS.inviteHours + 1) * 3600_000;
+    expect((await call("/invites/accept", b, "POST", { code: late.code, display_name: "B", consent: true })).status).toBe(404);
+  });
+
+  it("lets only a guardian invite, and refuses a second join and a full circle", async () => {
+    const { kid, mum, circleId } = await household();
+    expect((await call(`/circles/${circleId}/invites`, kid, "POST")).status).toBe(403);
+    const invite = await json(await call(`/circles/${circleId}/invites`, mum, "POST"));
+    expect((await call("/invites/accept", kid, "POST", { code: invite.code, display_name: "Sam", consent: true })).status).toBe(409);
+  });
+
+  it("rate limits code guessing", async () => {
+    const guesser = await person("guesser");
+    let last = 0;
+    for (let i = 0; i < 12; i++) last = (await call("/invites/accept", guesser, "POST", { code: "AAAAAAAA", display_name: "G", consent: true })).status;
+    expect(last).toBe(429);
+  });
+});
+
+describe("location sharing", () => {
+  it("stores and shows nothing until the member turns sharing on", async () => {
+    const { kid, mum, circleId } = await household();
+    const refused = await ping(kid, 51.5, -0.12);
+    expect(refused.status).toBe(409);
+    expect(await count("family_locations")).toBe(0);
+    await share(kid, circleId);
+    expect((await ping(kid, 51.5, -0.12, { accuracy: 12, battery: 80 })).status).toBe(200);
+    const sam = (await json(await call(`/circles/${circleId}/map`, mum))).members.find((m: any) => m.display_name === "Sam");
+    expect(sam).toMatchObject({ lat: 51.5, lon: -0.12, battery: 80, sharing: true });
+  });
+
+  it("keeps a guardian from turning anyone else's sharing on", async () => {
+    const { mum, circleId, kidMemberId } = await household();
+    await share(mum, circleId); // only ever affects the caller
+    const members = (await json(await call("/circles", mum))).circles[0].members;
+    expect(members.find((m: any) => m.member_id === kidMemberId).sharing).toBe(false);
+  });
+
+  it("hides the location the moment sharing is paused and deletes it when nobody can see it", async () => {
+    const { kid, mum, circleId } = await household();
+    await share(kid, circleId);
+    await ping(kid, 51.5, -0.12);
+    await share(kid, circleId, false);
+    const sam = (await json(await call(`/circles/${circleId}/map`, mum))).members.find((m: any) => m.display_name === "Sam");
+    expect(sam.lat).toBeUndefined();
+    expect(await count("family_locations")).toBe(0);
+  });
+
+  it("stops showing a time-limited share once it runs out", async () => {
+    const { kid, mum, circleId } = await household();
+    await share(kid, circleId, true, { duration_minutes: 30 });
+    await ping(kid, 51.5, -0.12);
+    clock.now = () => Date.now() + 31 * 60_000;
+    const sam = (await json(await call(`/circles/${circleId}/map`, mum))).members.find((m: any) => m.display_name === "Sam");
+    expect(sam.sharing).toBe(false);
+    expect(sam.lat).toBeUndefined();
+    expect((await ping(kid, 51.5, -0.12)).status).toBe(409);
+  });
+
+  it("drops the coordinates of an old fix and purges it after a week", async () => {
+    const { kid, mum, circleId } = await household();
+    await share(kid, circleId);
+    await ping(kid, 51.5, -0.12);
+    clock.now = () => Date.now() + (LIMITS.locationFreshHours + 1) * 3600_000;
+    const stale = (await json(await call(`/circles/${circleId}/map`, mum))).members.find((m: any) => m.display_name === "Sam");
+    expect(stale).toMatchObject({ stale: true, last_seen: expect.any(String) });
+    expect(stale.lat).toBeUndefined();
+    clock.now = () => Date.now() + (LIMITS.locationPurgeDays + 1) * 86400_000;
+    await call(`/circles/${circleId}/map`, mum);
+    expect(await count("family_locations")).toBe(0);
+  });
+
+  it("validates and rate limits location updates", async () => {
+    const { kid, circleId } = await household();
+    await share(kid, circleId);
+    expect((await ping(kid, 91, 0)).status).toBe(400);
+    expect((await ping(kid, 0, 181)).status).toBe(400);
+    expect((await call("/location", kid, "POST", { lat: "51", lon: 0 })).status).toBe(400);
+    expect((await ping(kid, 0, 0, { battery: 400 })).status).toBe(400);
+    let last = 0;
+    for (let i = 0; i < 14; i++) last = (await ping(kid, 51.5, -0.12)).status;
+    expect(last).toBe(429);
+  });
+
+  it("tells a person exactly who can see them, and erases everything on request", async () => {
+    const { kid, mum, circleId } = await household();
+    let vis = await json(await call("/me/visibility", kid));
+    expect(vis.circles[0]).toMatchObject({ sharing: false, can_see_my_location: [] });
+    await share(kid, circleId);
+    await ping(kid, 51.5, -0.12);
+    vis = await json(await call("/me/visibility", kid));
+    expect(vis.circles[0]).toMatchObject({ sharing: true, can_see_my_location: ["Mum"] });
+    expect((await call("/me/location", kid, "DELETE")).status).toBe(200);
+    expect(await count("family_locations")).toBe(0);
+    vis = await json(await call("/me/visibility", kid));
+    expect(vis.circles[0].sharing).toBe(false);
+    const feed = (await json(await call(`/circles/${circleId}/events`, mum))).events.map((e: any) => e.kind);
+    expect(feed).toEqual(expect.arrayContaining(["sharing_started", "sharing_paused", "joined"])); // nothing is covert
+  });
+});
+
+describe("places and safety", () => {
+  const HOME = { name: "Home", lat: 51.5, lon: -0.12, radius_m: 100 };
+
+  it("raises one arrival and one departure event, not one per update", async () => {
+    const { kid, mum, circleId } = await household();
+    expect((await call(`/circles/${circleId}/places`, kid, "POST", HOME)).status).toBe(403);
+    expect((await call(`/circles/${circleId}/places`, mum, "POST", HOME)).status).toBe(201);
+    await share(kid, circleId);
+    await ping(kid, 51.6, -0.2); // outside
+    await ping(kid, 51.5, -0.12); // arrives
+    await ping(kid, 51.5001, -0.12); // still inside
+    await ping(kid, 51.6, -0.2); // leaves
+    const kinds = (await json(await call(`/circles/${circleId}/events`, mum))).events.map((e: any) => e.kind).filter((k: string) => k === "arrived" || k === "left");
+    expect(kinds.sort()).toEqual(["arrived", "left"]);
+  });
+
+  it("raises a low-battery event once as the level crosses the threshold", async () => {
+    const { kid, mum, circleId } = await household();
+    await share(kid, circleId);
+    for (const b of [50, 14, 13, 12]) await ping(kid, 51.5, -0.12, { battery: b });
+    const lows = (await json(await call(`/circles/${circleId}/events`, mum))).events.filter((e: any) => e.kind === "low_battery");
+    expect(lows).toHaveLength(1);
+  });
+
+  it("validates places and lets only a guardian remove them", async () => {
+    const { kid, mum, circleId } = await household();
+    expect((await call(`/circles/${circleId}/places`, mum, "POST", { ...HOME, radius_m: 5 })).status).toBe(400);
+    const place = await json(await call(`/circles/${circleId}/places`, mum, "POST", HOME));
+    expect((await call(`/circles/${circleId}/places/${place.id}`, kid, "DELETE")).status).toBe(403);
+    expect((await call(`/circles/${circleId}/places/${place.id}`, mum, "DELETE")).status).toBe(200);
+  });
+
+  it("sends an SOS with the position the person chose to share, even when not sharing", async () => {
+    const { kid, mum, circleId } = await household();
+    const sos = await call(`/circles/${circleId}/sos`, kid, "POST", { lat: 51.5, lon: -0.12, note: "need help" });
+    expect(sos.status).toBe(201);
+    const ev = (await json(await call(`/circles/${circleId}/events`, mum))).events.find((e: any) => e.kind === "sos");
+    expect(ev).toMatchObject({ who: "Sam", lat: 51.5, lon: -0.12, detail: "need help", acknowledged: false });
+    expect(await count("family_locations")).toBe(0); // the SOS did not turn on tracking
+    expect((await call(`/circles/${circleId}/events/${ev.id}/ack`, mum, "POST")).status).toBe(200);
+    expect((await call(`/circles/${circleId}/events/${ev.id}/ack`, mum, "POST")).status).toBe(404);
+  });
+
+  it("rate limits SOS and records check-ins", async () => {
+    const { kid, mum, circleId } = await household();
+    let last = 0;
+    for (let i = 0; i < 4; i++) last = (await call(`/circles/${circleId}/sos`, kid, "POST", {})).status;
+    expect(last).toBe(429);
+    await call(`/circles/${circleId}/checkin`, kid, "POST", { note: "home safe" });
+    const checkin = (await json(await call(`/circles/${circleId}/events`, mum))).events.find((e: any) => e.kind === "checkin");
+    expect(checkin).toMatchObject({ who: "Sam", detail: "home safe" });
+  });
+});
+
+describe("leaving and removal", () => {
+  it("lets a member leave, taking their location and place state with them", async () => {
+    const { kid, mum, circleId } = await household();
+    await call(`/circles/${circleId}/places`, mum, "POST", { name: "Home", lat: 51.5, lon: -0.12, radius_m: 100 });
+    await share(kid, circleId);
+    await ping(kid, 51.5, -0.12);
+    expect((await call(`/circles/${circleId}/me`, kid, "DELETE")).status).toBe(200);
+    expect(await count("family_locations")).toBe(0);
+    expect(await count("family_place_state")).toBe(0);
+    expect((await call(`/circles/${circleId}/map`, kid)).status).toBe(404);
+    const kinds = (await json(await call(`/circles/${circleId}/events`, mum))).events.map((e: any) => e.kind);
+    expect(kinds).toContain("left_circle");
+  });
+
+  it("lets a guardian remove a member but not themselves, and a member remove nobody", async () => {
+    const { kid, mum, circleId, kidMemberId, mumMemberId } = await household();
+    expect((await call(`/circles/${circleId}/members/${mumMemberId}`, kid, "DELETE")).status).toBe(403);
+    expect((await call(`/circles/${circleId}/members/${mumMemberId}`, mum, "DELETE")).status).toBe(400);
+    expect((await call(`/circles/${circleId}/members/${kidMemberId}`, mum, "DELETE")).status).toBe(200);
+    expect((await call(`/circles/${circleId}/map`, kid)).status).toBe(404);
+  });
+
+  it("promotes a member when the last guardian leaves, and deletes the circle when everyone has left", async () => {
+    const { kid, mum, circleId } = await household();
+    await call(`/circles/${circleId}/me`, mum, "DELETE");
+    const left = (await json(await call("/circles", kid))).circles[0];
+    expect(left.my_role).toBe("guardian");
+    await call(`/circles/${circleId}/me`, kid, "DELETE");
+    expect(await count("family_circles")).toBe(0);
+    expect(await count("family_events")).toBe(0);
+  });
+});
+
+describe("interconnect with Shield's scanner", () => {
+  it("shares device protection status only when the member opts in, and only as 'needs attention'", async () => {
+    const { kid, mum, circleId } = await household();
+    await share(kid, circleId);
+    await ping(kid, 51.5, -0.12);
+    // The scan route lives outside /family, so post it directly.
+    const scan = async () => app.request("/spyshield/scans", { method: "POST", headers: { "content-type": "application/json", cookie: kid.cookie }, body: JSON.stringify(PEGASUS_SCAN) }, env);
+    expect((await scan()).status).toBe(200);
+    let sam = (await json(await call(`/circles/${circleId}/map`, mum))).members.find((m: any) => m.display_name === "Sam");
+    expect(sam.protection).toBeNull(); // off by default
+    expect((await json(await call(`/circles/${circleId}/events`, mum))).events.some((e: any) => e.kind === "protection_alert")).toBe(false);
+
+    await call(`/circles/${circleId}/me/protection-sharing`, kid, "POST", { enabled: true });
+    expect((await scan()).status).toBe(200);
+    sam = (await json(await call(`/circles/${circleId}/map`, mum))).members.find((m: any) => m.display_name === "Sam");
+    expect(sam.protection).toBe("needs_attention");
+    const alert = (await json(await call(`/circles/${circleId}/events`, mum))).events.find((e: any) => e.kind === "protection_alert");
+    expect(alert.detail).toBe("Device needs attention");
+    expect(JSON.stringify(alert)).not.toMatch(/pegasus|weather4free/i); // never what was found
+  });
+});
+
+describe("account deletion", () => {
+  it("removes everything Family Shield holds about the person", async () => {
+    const { kid, mum, circleId } = await household();
+    await share(kid, circleId);
+    await ping(kid, 51.5, -0.12);
+    await call(`/circles/${circleId}/sos`, kid, "POST", { lat: 51.5, lon: -0.12 });
+    const res = await app.request("/spyshield/account/delete", { method: "POST", headers: { "content-type": "application/json", cookie: kid.cookie }, body: "{}" }, env);
+    expect(res.status).toBe(200);
+    expect(await count("family_locations")).toBe(0);
+    expect(await count("family_events", "subject = ?", kid.id)).toBe(0);
+    expect(await count("family_members", "subject = ?", kid.id)).toBe(0);
+    const members = (await json(await call("/circles", mum))).circles[0].members;
+    expect(members).toHaveLength(1);
+  });
+});

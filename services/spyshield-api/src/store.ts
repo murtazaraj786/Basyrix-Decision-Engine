@@ -9,6 +9,7 @@
  *   aggregate God's Eye view. No IP address is stored; rate limiting keys on a salted hash.
  * - A user can delete any scan of theirs outright.
  */
+import { FAMILY_SCHEMA } from "./family-schema";
 import type { Artifacts, DetectionResult, Device, Platform, ScanSubmission, Verdict } from "./types";
 
 export const ARTIFACT_RETENTION_DAYS = 180;
@@ -28,6 +29,7 @@ const SCHEMA = [
     id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, subject TEXT NOT NULL, scan_id TEXT NOT NULL, title TEXT NOT NULL,
     verdict TEXT NOT NULL, created_at TEXT NOT NULL, read_at TEXT)`,
   `CREATE TABLE IF NOT EXISTS rate_limits (key TEXT PRIMARY KEY, window_start TEXT NOT NULL, count INTEGER NOT NULL)`,
+  ...FAMILY_SCHEMA,
 ];
 
 let ready = new WeakSet<object>();

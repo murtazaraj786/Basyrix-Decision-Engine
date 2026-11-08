@@ -152,7 +152,10 @@ function genericPasswordResetResponse(c: Context<{ Bindings: Env }>, resetToken?
 // What a *manager* may hand out, which is strictly more than self-service signup (ASSIGNABLE_ROLES)
 // and still not everything: see MANAGER_ONLY_ROLES for the two that need a manager of the right
 // tier behind them.
-const ADMIN_ASSIGNABLE_ROLES = [...ASSIGNABLE_ROLES, "mail", "spyshield", "spyshield_pro", "operate", "operate_approver", "tenant_admin", "admin"] as const;
+// Signup now offers one role, so everything else a manager may hand out is listed here. `customer`
+// stays although signup no longer offers it, so managers can still edit the accounts that hold it;
+// `demo`, `atlas` and `soc` are no longer self-service but are still valid roles to grant.
+const ADMIN_ASSIGNABLE_ROLES = [...ASSIGNABLE_ROLES, "demo", "atlas", "soc", "customer", "enterprise_customer", "mail", "spyshield", "spyshield_pro", "operate", "operate_approver", "tenant_admin", "admin"] as const;
 
 /** Granting these confers authority over other people's accounts, so each has a floor:
  * `admin` (platform-wide reach) may only be granted by an existing platform admin, and
@@ -161,6 +164,14 @@ const MANAGER_ONLY_ROLES = ["admin", "tenant_admin"];
 
 function isUserStatus(value: unknown): value is (typeof USER_STATUSES)[number] {
   return typeof value === "string" && (USER_STATUSES as readonly string[]).includes(value);
+}
+
+/** The role an approved signup receives. A request filed before `customer` left self-service signup
+ * is approved as the basic `shield_atlas` role, never as the all-access legacy role; a manager can
+ * still grant `enterprise_customer` explicitly afterwards. */
+function roleForApproval(requested: unknown): string {
+  if (requested === "customer") return "shield_atlas";
+  return isAdminAssignableRole(requested) ? requested : "demo";
 }
 
 function isAdminAssignableRole(value: unknown): value is (typeof ADMIN_ASSIGNABLE_ROLES)[number] {
@@ -305,7 +316,7 @@ async function requireSettingsManager(c: Context<{ Bindings: Env }>) {
   const auth = await authenticate(c);
   if (auth instanceof Response) return auth;
   if (auth.kind !== "session") return c.json({ detail: "sign in to manage settings" }, 403);
-  if (!auth.roles.some((role) => role === "admin" || role === "customer")) return c.json({ detail: "customer or admin access required" }, 403);
+  if (!auth.roles.some((role) => role === "admin" || role === "customer" || role === "enterprise_customer")) return c.json({ detail: "customer or admin access required" }, 403);
   return auth;
 }
 
@@ -324,7 +335,7 @@ async function requireKeyManager(c: Context<{ Bindings: Env }>) {
   const auth = await authenticate(c);
   if (auth instanceof Response) return auth;
   if (auth.kind !== "session") return c.json({ detail: "sign in to manage API keys" }, 403);
-  if (!auth.roles.some((role) => role === "admin" || role === "tenant_admin" || role === "customer")) {
+  if (!auth.roles.some((role) => role === "admin" || role === "tenant_admin" || role === "customer" || role === "enterprise_customer")) {
     return c.json({ detail: "customer or admin access required to manage API keys" }, 403);
   }
   return auth;
@@ -372,7 +383,8 @@ app.post("/signup", async (c) => {
   // operator can get in without a manual D1 edit. Every later self-service signup is pending until
   // an existing admin approves it -- no exceptions for soc/demo/customer/atlas roles.
   const isFirstUser = (await countUsers(c.env.AUTH_DB)) === 0;
-  const requestedRole = isAssignableRole(role) ? role : "demo";
+  // No role chosen means the customer offer: Atlas and Shield (see shield_atlas in permissions.ts).
+  const requestedRole = isAssignableRole(role) ? role : "shield_atlas";
   const roles = isFirstUser ? ["admin"] : ["pending"];
   const status = isFirstUser ? "active" : "pending";
 
@@ -1245,7 +1257,7 @@ app.patch("/users/:id", async (c) => {
   let nextRoles = requestedRoles ?? existing.roles;
   const nextStatus = status ?? existing.status;
   if (nextStatus === "pending") nextRoles = ["pending"];
-  if (nextStatus === "active" && nextRoles.includes("pending")) nextRoles = [isAdminAssignableRole(existing.requested_role) ? existing.requested_role : "demo"];
+  if (nextStatus === "active" && nextRoles.includes("pending")) nextRoles = [roleForApproval(existing.requested_role)];
 
   // Tenant scoping and the platform-admin ceiling, both defined once in assertManageable().
   const forbidden = assertManageable(c, auth, existing, nextRoles);

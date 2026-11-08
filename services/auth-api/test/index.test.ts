@@ -110,25 +110,81 @@ describe("POST /signup", () => {
   });
 
   it("makes the very first user an admin regardless of the role they asked for", async () => {
-    const { body } = await signup(new FakeD1(), "founder@example.com", "correct horse battery", "soc");
+    const { body } = await signup(new FakeD1(), "founder@example.com", "correct horse battery", "shield_atlas");
     expect(body.user.roles).toEqual(["admin"]);
   });
 
-  it("puts the second user into pending approval even when customer access is requested", async () => {
-    const { res, cookie, body } = await signupNonFirst(new FakeD1(), "second@example.com", "customer");
+  it("puts the second user into pending approval and records the requested role", async () => {
+    const { res, cookie, body } = await signupNonFirst(new FakeD1(), "second@example.com", "shield_atlas");
     expect(res.status).toBe(202);
     expect(cookie).toBe("");
     expect(body.approval_required).toBe(true);
     expect(body.user.status).toBe("pending");
     expect(body.user.roles).toEqual(["pending"]);
-    expect(body.user.requested_role).toBe("customer");
+    expect(body.user.requested_role).toBe("shield_atlas");
   });
 
-  it("defaults pending signups to the least-privileged requested role when none is requested", async () => {
+  it("defaults pending signups to the Atlas and Shield customer role when none is requested", async () => {
     const { body } = await signupNonFirst(new FakeD1(), "norole@example.com");
     expect(body.user.status).toBe("pending");
     expect(body.user.roles).toEqual(["pending"]);
-    expect(body.user.requested_role).toBe("demo");
+    expect(body.user.requested_role).toBe("shield_atlas");
+  });
+
+  it("lets signup request only the Atlas and Shield customer role", async () => {
+    for (const role of ["customer", "enterprise_customer", "demo", "atlas", "soc", "tenant_admin", "operate", "mail"]) {
+      const { res } = await signupNonFirst(new FakeD1(), `req-${role}@example.com`, role);
+      expect(res.status, role).toBe(400);
+    }
+  });
+
+  it("approves a signup that requested the legacy customer role as the basic Atlas and Shield role", async () => {
+    // A request filed before `customer` left self-service signup must not become all-access on approval.
+    const db = new FakeD1();
+    const { cookie: adminCookie } = await signup(db, "first-user@example.com");
+    const { body: pending } = await signup(db, "oldrequest@example.com", "correct horse battery", "shield_atlas");
+    db.users.find((u) => u.id === pending.user.id)!.requested_role = "customer";
+    const res = await app.request(
+      `/auth/users/${pending.user.id}`,
+      { method: "PATCH", headers: { cookie: adminCookie, "Content-Type": "application/json" }, body: JSON.stringify({ status: "active" }) },
+      TEST_ENV(db)
+    );
+    expect(res.status).toBe(200);
+    expect((await res.json()).user.roles).toEqual(["shield_atlas"]);
+  });
+
+  it("lets an admin grant enterprise_customer, and still accept the legacy customer role", async () => {
+    const db = new FakeD1();
+    const { cookie: adminCookie } = await signup(db, "first-user@example.com");
+    for (const role of ["enterprise_customer", "customer", "shield_atlas", "demo", "atlas", "soc"]) {
+      const { body: pending } = await signup(db, `grant-${role}@example.com`, "correct horse battery");
+      const res = await app.request(
+        `/auth/users/${pending.user.id}`,
+        { method: "PATCH", headers: { cookie: adminCookie, "Content-Type": "application/json" }, body: JSON.stringify({ status: "active", role }) },
+        TEST_ENV(db)
+      );
+      expect(res.status, role).toBe(200);
+      expect((await res.json()).user.roles, role).toEqual([role]);
+    }
+  });
+
+  it("lets enterprise_customer manage API keys but not shield_atlas", async () => {
+    const db = new FakeD1();
+    const { cookie: adminCookie } = await signup(db, "first-user@example.com");
+    const cookies: Record<string, string> = {};
+    for (const role of ["enterprise_customer", "shield_atlas"]) {
+      const { body: pending } = await signup(db, `keys-${role}@example.com`, "correct horse battery");
+      await app.request(
+        `/auth/users/${pending.user.id}`,
+        { method: "PATCH", headers: { cookie: adminCookie, "Content-Type": "application/json" }, body: JSON.stringify({ status: "active", role }) },
+        TEST_ENV(db)
+      );
+      cookies[role] = (await login(db, `keys-${role}@example.com`)).cookie;
+    }
+    const mint = (cookie: string) =>
+      app.request("/auth/api-keys", { method: "POST", headers: { cookie, "Content-Type": "application/json" }, body: JSON.stringify({ label: "bot" }) }, TEST_ENV(db));
+    expect((await mint(cookies.enterprise_customer)).status).toBe(200);
+    expect((await mint(cookies.shield_atlas)).status).toBe(403);
   });
 
   it("refuses to grant admin through the signup body", async () => {
@@ -253,7 +309,7 @@ describe("POST /login", () => {
   it("rejects a pending account before checking out a session", async () => {
     const db = new FakeD1();
     await signup(db, "admin@example.com", "correct horse battery");
-    await signup(db, "pending@example.com", "correct horse battery", "soc");
+    await signup(db, "pending@example.com", "correct horse battery", "shield_atlas");
 
     const res = await app.request(
       "/auth/login",
@@ -268,7 +324,7 @@ describe("POST /login", () => {
   it("lets an admin approve a pending account into its requested role", async () => {
     const db = new FakeD1();
     const { cookie: adminCookie } = await signup(db, "admin@example.com", "correct horse battery");
-    const { body: pending } = await signup(db, "soc@example.com", "correct horse battery", "soc");
+    const { body: pending } = await signup(db, "basic@example.com", "correct horse battery", "shield_atlas");
 
     const approve = await app.request(
       `/auth/users/${pending.user.id}`,
@@ -276,13 +332,13 @@ describe("POST /login", () => {
       TEST_ENV(db)
     );
     expect(approve.status).toBe(200);
-    expect((await approve.json()).user.roles).toEqual(["soc"]);
+    expect((await approve.json()).user.roles).toEqual(["shield_atlas"]);
 
     const login = await completeMfaEnrollment(
       db,
       await app.request(
         "/auth/login",
-        { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "soc@example.com", password: "correct horse battery" }) },
+        { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "basic@example.com", password: "correct horse battery" }) },
         TEST_ENV(db)
       )
     );
@@ -1262,10 +1318,10 @@ describe("GET /me", () => {
   it("exposes profile and tenant settings to an approved customer", async () => {
     const db = new FakeD1();
     const { cookie: adminCookie } = await signup(db, "admin-settings@example.com", "correct horse battery");
-    const { body: pending } = await signup(db, "customer-settings@example.com", "correct horse battery", "customer");
+    const { body: pending } = await signup(db, "customer-settings@example.com", "correct horse battery");
     await app.request(
       `/auth/users/${pending.user.id}`,
-      { method: "PATCH", headers: { cookie: adminCookie, "Content-Type": "application/json" }, body: JSON.stringify({ status: "active" }) },
+      { method: "PATCH", headers: { cookie: adminCookie, "Content-Type": "application/json" }, body: JSON.stringify({ status: "active", role: "enterprise_customer" }) },
       TEST_ENV(db)
     );
 
@@ -1528,16 +1584,16 @@ describe("API key scoping and lifecycle (Phase 3)", () => {
   it("refuses a scope the creator does not hold", async () => {
     const db = new FakeD1();
     await signup(db, "first-user@example.com");
-    const { body: pending } = await signup(db, "cust@example.com", "correct horse battery", "customer");
+    const { body: pending } = await signup(db, "cust@example.com", "correct horse battery", "shield_atlas");
     const adminCookie = (await login(db, "first-user@example.com")).cookie;
     await app.request(
       `/auth/users/${pending.user.id}`,
-      { method: "PATCH", headers: { cookie: adminCookie, "Content-Type": "application/json" }, body: JSON.stringify({ status: "active", role: "customer" }) },
+      { method: "PATCH", headers: { cookie: adminCookie, "Content-Type": "application/json" }, body: JSON.stringify({ status: "active", role: "enterprise_customer" }) },
       TEST_ENV(db)
     );
     const { cookie } = await login(db, "cust@example.com");
 
-    // `customer` has no `mail` grant at all -- only admin does.
+    // `enterprise_customer` has no `mail` grant at all -- only admin does.
     const res = await app.request(
       "/auth/api-keys",
       { method: "POST", headers: { cookie, "Content-Type": "application/json" }, body: JSON.stringify({ label: "bot", scopes: ["mail:read"] }) },
@@ -1571,11 +1627,11 @@ describe("API key scoping and lifecycle (Phase 3)", () => {
   it("stops working when the owning user is disabled -- without the key itself being revoked", async () => {
     const db = new FakeD1();
     await signup(db, "first-user@example.com");
-    const { body: second } = await signup(db, "owner@example.com", "correct horse battery", "customer");
+    const { body: second } = await signup(db, "owner@example.com", "correct horse battery", "shield_atlas");
     const adminCookie = (await login(db, "first-user@example.com")).cookie;
     await app.request(
       `/auth/users/${second.user.id}`,
-      { method: "PATCH", headers: { cookie: adminCookie, "Content-Type": "application/json" }, body: JSON.stringify({ status: "active", role: "customer" }) },
+      { method: "PATCH", headers: { cookie: adminCookie, "Content-Type": "application/json" }, body: JSON.stringify({ status: "active", role: "enterprise_customer" }) },
       TEST_ENV(db)
     );
     const { cookie } = await login(db, "owner@example.com");
@@ -1597,11 +1653,11 @@ describe("API key scoping and lifecycle (Phase 3)", () => {
   it("also marks the disabled user's keys revoked, so they don't linger as live-looking rows", async () => {
     const db = new FakeD1();
     await signup(db, "first-user@example.com");
-    const { body: second } = await signup(db, "owner2@example.com", "correct horse battery", "customer");
+    const { body: second } = await signup(db, "owner2@example.com", "correct horse battery", "shield_atlas");
     const adminCookie = (await login(db, "first-user@example.com")).cookie;
     await app.request(
       `/auth/users/${second.user.id}`,
-      { method: "PATCH", headers: { cookie: adminCookie, "Content-Type": "application/json" }, body: JSON.stringify({ status: "active", role: "customer" }) },
+      { method: "PATCH", headers: { cookie: adminCookie, "Content-Type": "application/json" }, body: JSON.stringify({ status: "active", role: "enterprise_customer" }) },
       TEST_ENV(db)
     );
     const { cookie } = await login(db, "owner2@example.com");
@@ -1685,7 +1741,7 @@ describe("API key management", () => {
   it("rejects api-key management from a read-only role, not just from non-session callers", async () => {
     const db = new FakeD1();
     await signup(db, "first-user@example.com", "correct horse battery");
-    const { body: pending } = await signup(db, "readonly@example.com", "correct horse battery", "demo");
+    const { body: pending } = await signup(db, "readonly@example.com", "correct horse battery");
 
     // Approve into the demo role so the account is active but read-only.
     const adminCookie = (await login(db, "first-user@example.com", "correct horse battery")).cookie;
@@ -2011,7 +2067,7 @@ describe("email() -- inbound mail via Cloudflare Email Routing", () => {
 describe("GET /inbound-email", () => {
   it("requires an admin session", async () => {
     const db = new FakeD1();
-    const { cookie } = await signupNonFirst(db, "notadmin@example.com", "customer");
+    const { cookie } = await signupNonFirst(db, "notadmin@example.com", "shield_atlas");
     const res = await app.request("/auth/inbound-email", { headers: { cookie } }, TEST_ENV(db));
     expect(res.status).toBe(403);
   });
@@ -2037,7 +2093,7 @@ describe("GET /inbound-email", () => {
 describe("GET /inbound-email/:id", () => {
   it("requires an admin session", async () => {
     const db = new FakeD1();
-    const { cookie } = await signupNonFirst(db, "notadmin@example.com", "customer");
+    const { cookie } = await signupNonFirst(db, "notadmin@example.com", "shield_atlas");
     const res = await app.request("/auth/inbound-email/does-not-exist", { headers: { cookie } }, TEST_ENV(db));
     expect(res.status).toBe(403);
   });
@@ -2053,7 +2109,7 @@ describe("GET /inbound-email/:id", () => {
 describe("GET /inbound-email/:id/attachments/:attachmentId", () => {
   it("requires an admin session", async () => {
     const db = new FakeD1();
-    const { cookie } = await signupNonFirst(db, "notadmin@example.com", "customer");
+    const { cookie } = await signupNonFirst(db, "notadmin@example.com", "shield_atlas");
     const res = await app.request("/auth/inbound-email/e/attachments/a", { headers: { cookie } }, TEST_ENV(db));
     expect(res.status).toBe(403);
   });
@@ -2077,7 +2133,7 @@ describe("mandatory MFA for new accounts", () => {
   /** An approved, non-bootstrap workspace account that has never logged in. */
   async function newAccount(db: FakeD1, email = "new@example.com") {
     await signup(db, "first-user@example.com");
-    const { body } = await signup(db, email, "correct horse battery", "customer");
+    const { body } = await signup(db, email, "correct horse battery", "shield_atlas");
     const admin = await login(db, "first-user@example.com");
     await app.request(
       `/auth/users/${body.user.id}`,
@@ -2135,7 +2191,7 @@ describe("mandatory MFA for new accounts", () => {
     expect((await app.request("/auth/me", { headers: { authorization: `Bearer ${enrollment_token}` } }, TEST_ENV(db))).status).not.toBe(200);
 
     // And the other way round: a legacy account's challenge token can't open enrollment.
-    await signup(db, "legacy@example.com", "correct horse battery", "customer");
+    await signup(db, "legacy@example.com", "correct horse battery", "shield_atlas");
     const legacy = db.users.find((u) => u.email === "legacy@example.com")!;
     Object.assign(legacy, { status: "active", roles: JSON.stringify(["customer"]), mfa_required: 0, mfa_secret: "JBSWY3DPEHPK3PXP", mfa_enabled_at: new Date().toISOString() });
     const { mfa_token } = await (await post(db, "/auth/login", { email: "legacy@example.com", password: "correct horse battery" })).json();

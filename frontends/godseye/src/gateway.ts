@@ -6,6 +6,8 @@ export interface Env {
   TOMTOM_API_KEY?: string; MAPILLARY_CLIENT_TOKEN?: string;
   OPENSKY_CLIENT_ID?: string; OPENSKY_CLIENT_SECRET?: string; LL2_API_TOKEN?: string; OPENSKY_LICENSED?: string;
 }
+// Mirrors BUSINESS_ROLES in services/shared/auth/permissions.ts (a test keeps the two identical).
+export const BUSINESS_ROLES = ["admin", "tenant_admin", "customer", "enterprise_customer"];
 const json = (body: unknown, status = 200) => Response.json(body, { status, headers: { "cache-control": "no-store", "x-content-type-options": "nosniff" } });
 const fail = (detail: string, status: number) => json({ detail }, status);
 export function sessionKey(auth: Identity) { return JSON.stringify([auth.tenant_id, auth.subject]); }
@@ -52,7 +54,7 @@ export async function fetchGodseye(request: Request, env: Env): Promise<Response
   }
   // Share the authoritative business-plan role rule with Shield. No API keys,
   // anonymous demos or non-business roles can broker provider credentials.
-  if (!(auth.roles || []).some((role) => ["admin", "tenant_admin", "customer"].includes(role))) return fail("God's Eye View requires Shield for Business", 403);
+  if (!(auth.roles || []).some((role) => BUSINESS_ROLES.includes(role))) return fail("God's Eye View requires Shield for Business", 403);
   if ((url.pathname.startsWith("/api/") || url.pathname.startsWith("/basyrix/") || !["GET", "HEAD"].includes(request.method) || request.headers.get("upgrade")) && rejectCrossOrigin(request)) return fail("Cross-origin requests are not allowed", 403);
   if (url.pathname === "/basyrix/config") {
     if (request.method !== "GET") return fail("Method not allowed", 405);

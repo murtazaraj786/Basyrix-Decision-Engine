@@ -945,6 +945,16 @@
     "fingerprint": "239ccb8c5085fc9f8db5f9ca721c4e5935d05ced099bdc9270e4064558e62995"
   },
   {
+    "path": "services/spyshield-api/src/family.ts",
+    "rule": "platform-storage",
+    "fingerprint": "62b07e2d8518efbd6d67bc0e709279b69f1114afed6d2a66936820e474b5f56d"
+  },
+  {
+    "path": "services/spyshield-api/src/family.ts",
+    "rule": "random",
+    "fingerprint": "392604148afc408eaf65c713bd4f792c4012e01b0aa97176fcbe54c61c9cc011"
+  },
+  {
     "path": "services/spyshield-api/src/iocs.ts",
     "rule": "platform-storage",
     "fingerprint": "36235c7362928bc8b7326ed826ba62d7c6a02635be8d2be91bb4679187c1d05d"

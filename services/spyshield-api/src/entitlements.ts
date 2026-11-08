@@ -7,19 +7,24 @@
  * what Pro adds is which family, the evidence, and the full remediation. Telling someone "clean"
  * because they hadn't paid, when we had in fact matched a mercenary implant, could get them hurt.
  *
- *   free        Pegasus in full + iOS persistence checks (the Pegasus method) + device exposure &
+ *   free        The basic plan: what `shield_atlas` customers and consumer `spyshield` accounts get.
+ *               Pegasus in full + iOS persistence checks (the Pegasus method) + device exposure &
  *               hygiene + link checks. Other families and unknown-exploit heuristics: detected,
  *               flagged, detail locked. Last 3 scans kept visible.
  *   pro         Every family, every heuristic, anti-malware detail (known malware apps, links and
  *               infrastructure from abuse.ch -- see malware.ts), full history, retro-hunt detail.
  *   enterprise  Pro + enrolled fleet devices, SecOps forwarding, webhooks, God's Eye view.
  */
+import { hasBusinessAccess } from "../../shared/auth/permissions";
 import { FREE_FEED_IDS } from "./feed-catalog";
 import { HELPLINE } from "./detect/remediation";
 import type { DetectionResult, Finding, Plan } from "./types";
 
 export function planFor(roles: string[]): Plan {
-  if (roles.some((r) => r === "admin" || r === "tenant_admin" || r === "customer")) return "enterprise";
+  // Business access is one shared definition (BUSINESS_ROLES in services/shared/auth/permissions.ts).
+  // `shield_atlas` is not in it, so a new signup can scan and read reports but never reaches fleet
+  // enrollment, SecOps forwarding, webhooks or God's Eye.
+  if (hasBusinessAccess(roles)) return "enterprise";
   if (roles.includes("spyshield_pro")) return "pro";
   return "free";
 }
