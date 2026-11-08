@@ -1207,6 +1207,51 @@ async function requirePageAccess(request, env, config) {
   return staleCredential ? clearStaleSessionCookie(denied) : denied;
 }
 
+/**
+ * Path-level access, checked BEFORE a static asset is served. requiredSurface only guards the
+ * entry page, so anything that exists as an asset (a page, a script, a JSON file) would otherwise
+ * be served to anyone. A rule is { exact | prefixes | startsWith, surface, need, page, label }:
+ * `page: true` redirects a browser to the access-denied page (401 for a guest, so it offers sign-in
+ * and sign-up); otherwise the caller gets a JSON 401 or 403, which is what a script or fetch needs.
+ */
+/** Every spelling of a path an asset store might treat as the same file: as sent, percent-decoded,
+ * with repeated slashes collapsed, and lower-cased. A guard that only matched the raw path could be
+ * walked around with `//detections` or `/%64etections`; this errs on the side of guarding. */
+function pathVariants(pathname) {
+  const out = new Set([pathname]);
+  let decoded = pathname;
+  try {
+    decoded = decodeURIComponent(pathname);
+  } catch {
+    // keep the raw path: an undecodable path is only ever guarded more, never less
+  }
+  for (const p of [pathname, decoded]) {
+    const collapsed = p.replace(/\/{2,}/g, "/");
+    out.add(collapsed);
+    out.add(collapsed.toLowerCase());
+  }
+  return [...out];
+}
+
+async function requireRouteAccess(request, env, rule) {
+  const { auth, error, staleCredential } = await resolveIdentity(request, env);
+  if (error) return error;
+  const roles = Array.isArray(auth?.roles) ? auth.roles : [];
+  const need = rule.need || "read";
+  if (canAccess(roles, rule.surface, need)) return null;
+  let denied;
+  if (rule.page) {
+    denied = accessDeniedRedirect(request, auth, rule.label || rule.surface);
+  } else {
+    const guest = auth?.kind === "guest";
+    denied = Response.json(
+      { detail: guest ? "sign in to use this" : "your account does not have access to this", surface: rule.surface, required: need },
+      { status: guest ? 401 : 403, headers: { "cache-control": "no-store" } }
+    );
+  }
+  return staleCredential ? clearStaleSessionCookie(denied) : denied;
+}
+
 export function createFrontendWorker(config) {
   const aliases = new Set(["/", config.page, ...(config.aliases || [])]);
   const redirects = config.redirects || {};
@@ -1214,6 +1259,7 @@ export function createFrontendWorker(config) {
   // (e.g. spyshield.basyrix.com/godseye?demo). Each page enforces its own access via its API.
   const pages = config.pages || {};
   const apiRoutes = config.apiRoutes || [];
+  const protectedRoutes = config.protectedRoutes || [];
 
   return {
     async fetch(request, env) {
@@ -1231,6 +1277,13 @@ export function createFrontendWorker(config) {
       }
 
       if (redirects[pathname]) return Response.redirect(redirects[pathname], 302);
+
+      const variants = pathVariants(pathname);
+      const guarded = protectedRoutes.find((rule) => variants.some((p) => matchesApiRoute(p, rule)));
+      if (guarded) {
+        const denied = await requireRouteAccess(request, env, guarded);
+        if (denied) return denied;
+      }
 
       for (const route of apiRoutes) {
         if (!matchesApiRoute(pathname, route)) continue;

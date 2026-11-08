@@ -24,4 +24,13 @@ export default createFrontendWorker({
     "/access-denied.html": "https://secops.basyrix.com/access-denied.html",
   },
   apiRoutes: [{ binding: "AUTH_API", prefixes: ["/auth"] }],
+  // Browsing Atlas (the ATT&CK matrix, technique pages and /api) is public: the anonymous guest
+  // identity holds atlas:read. The detection generator is the one part that needs an account, and
+  // an account is whoever holds atlas:write (everyone who has signed up and been approved, but not
+  // the read-only demo role). These paths exist as static assets, so they are guarded here, before
+  // the asset store is asked for them.
+  protectedRoutes: [
+    { prefixes: ["/detections"], surface: "atlas", need: "write", page: true, label: "Detection generator" },
+    { exact: ["/assets/detections.js"], prefixes: ["/api/detections"], surface: "atlas", need: "write", label: "Detection generator" },
+  ],
 });

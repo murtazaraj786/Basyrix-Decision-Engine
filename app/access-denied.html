@@ -81,6 +81,7 @@ function add(href, label, primary) {
 if (code === "401") {
   var back = params.get("redirect") || "/";
   add("/login.html?redirect=" + encodeURIComponent(back), "Sign in", true);
+  add("/login.html?mode=signup", "Create an account", false);
 } else {
   add("/login.html", "Sign in as someone else", true);
 }

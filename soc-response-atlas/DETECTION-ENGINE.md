@@ -63,6 +63,8 @@ Implement `Backend` (`engine/backends.ts`), add `content/siem/<siem>.yaml`, regi
 
 ## Detection generator page (`/detections`)
 
+**Access:** Atlas browsing (matrix, technique pages, `/api`) is public. The generator needs an account: the page `/detections`, its script `/assets/detections.js` and everything under `/api/detections` are guarded in the Atlas Worker (`protectedRoutes` in `frontends/atlas/src/index.js`, enforced in `frontends/shared/frontend.js`) before the asset store is asked for them. The rule is `atlas:write`, which every approved account holds (admin, customer, enterprise and tenant roles, `shield_atlas`, `soc`, `atlas`) and the anonymous guest and read-only `demo` role do not. Guests are sent to the access-denied page with Sign in and Create an account; scripts and API calls get a JSON 401 or 403. `scripts/test/frontend-gate.test.mjs` covers it, including path tricks (`//detections`, `/%64etections`, case changes).
+
 Paste a blog post, advisory or IOC list, review the extracted indicators, attach ATT&CK techniques
 and get Sentinel detections with pseudo-code, KQL, an ARM template and test results. It runs entirely
 in the browser: the engine modules are bundled by `site/build.ts` and the data they need (logsource

@@ -32,7 +32,7 @@ curl https://atlas.basyrix.com/api/confluence/T1078.md</pre>
 </section>
 <section class="stack">
   <h2>Detection generator</h2>
-  <p class="dim measure">The <a href="/detections">detection generator</a> takes a blog post, advisory or IOC list, extracts indicators, and lets you review them and attach ATT&amp;CK techniques. It then generates Sentinel detections with pseudo-code and tests. It runs entirely in your browser: nothing you paste is uploaded. Saved reports are stored in this browser only, and can be exported and imported as a file. Generated rules are disabled by default; validate them in a workspace you own before enabling.</p>
+  <p class="dim measure">The <a href="/detections">detection generator</a> takes a blog post, advisory or IOC list, extracts indicators, and lets you review them and attach ATT&amp;CK techniques. It then generates Sentinel detections with pseudo-code and tests. It runs entirely in your browser: nothing you paste is uploaded. Browsing Atlas is public, but the generator and the <code>/api/detections</code> files need an account: create one from the sign-in page and an admin approves it. Saved reports are stored in this browser only, and can be exported and imported as a file. Generated rules are disabled by default; validate them in a workspace you own before enabling.</p>
 </section>
 <section class="stack">
   <h2>What's covered</h2>

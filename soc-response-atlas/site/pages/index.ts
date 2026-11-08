@@ -34,7 +34,7 @@ export const indexPage = () => ({
     <li>KQL, SPL and ES|QL query snippets</li>
     <li>Confluence-ready Markdown export</li>
     <li>A static JSON API you can curl directly</li>
-    <li>A detection generator that runs entirely in your browser</li>
+    <li>A detection generator that runs entirely in your browser (needs an account; the rest of Atlas is public)</li>
   </ul>
 </section>`,
 });
