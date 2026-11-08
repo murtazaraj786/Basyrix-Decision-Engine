@@ -13,7 +13,12 @@ name: Deploy Shield
 #     too. A change to another app's page does not; Shield picks that up on its next deploy.
 
 on:
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      deploy_business_api:
+        description: 'Also deploy spyshield-business-api (cutover step 1, see docs/shield-split.md)'
+        type: boolean
+        default: false
   push:
     branches: [main]
     paths:
@@ -118,3 +123,26 @@ jobs:
             --header "content-type: application/json" \
             --data '{"files":["https://spyshield.basyrix.com/","https://spyshield.basyrix.com/spyshield.html","https://spyshield.basyrix.com/spyshield-godseye.html"]}' \
             "https://api.cloudflare.com/client/v4/zones/${ZONE_ID}/purge_cache"
+
+  deploy-business-api:
+    # Manual only until the cutover in docs/shield-split.md: the Worker is not routed yet and needs
+    # its secrets (JWT_SIGNING_SECRET, MLDSA_PUBLIC_KEY, MLDSA_KEY_ID, SECOPS_INGEST_KEY) first.
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.deploy_business_api }}
+    name: Deploy spyshield-business-api
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26.13.0
+      - name: Install dependencies (it bundles spyshield-api source)
+        run: |
+          npm ci --ignore-scripts --prefix services/spyshield-api
+          npm ci --ignore-scripts --prefix services/spyshield-business-api
+      - name: Deploy
+        uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: 4c06be3dd92e053ee2f9415862f8e6ee
+          workingDirectory: services/spyshield-business-api
+          command: deploy

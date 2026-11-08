@@ -18,18 +18,20 @@
  * everyone and only the *detail* shown is gated.
  */
 import { Hono } from "hono";
-import { authenticate, requireSurfaceAccess, type AuthContext } from "../../shared/auth";
 import { detect } from "./detect";
 import { matchIocs } from "./detect/ioc";
 import { linkHeuristics } from "./detect/links";
 import { isMalwareOnly, verdictOf } from "./detect";
 import { malwareStats, matchMalware, refreshMalwareFeeds } from "./malware";
 import { applyPlan, ENTITLEMENTS, planFor } from "./entitlements";
+import { authenticate } from "../../shared/auth";
+import { business, fleetScan } from "./business";
 import { deleteFamilyData, family, protectionAlert } from "./family";
 import type { Env } from "./env";
 import { loadIndex } from "./iocs";
-import { godseye, refreshFeeds, retrohunt, scheduled } from "./ops";
-import { deliverWebhook, forwardToSecops, validWebhookUrl } from "./outbound";
+import { refreshFeeds, retrohunt, scheduled } from "./ops";
+import { forwardToSecops } from "./outbound";
+import { accountAuth, country, isAdmin, MAX_BODY_BYTES, SCANS_PER_HOUR, scopeFor, view, type Vars } from "./shared";
 import {
   allow,
   createEnrollment,
@@ -50,38 +52,9 @@ import {
 import type { DetectionResult, Plan } from "./types";
 import { parseSubmission } from "./validate";
 
-type Vars = { auth: AuthContext; plan: Plan };
 const app = new Hono<{ Bindings: Env; Variables: Vars }>();
 
-const MAX_BODY_BYTES = 4 * 1024 * 1024;
-const SCANS_PER_HOUR = 30;
 const LINK_CHECKS_PER_HOUR = 60;
-
-const isAdmin = (auth: AuthContext) => auth.roles.includes("admin");
-
-/** Consumers see their own scans; an enterprise sees its fleet. Platform admins are scoped to
- * their own tenant here too -- the operator's cross-tenant window is God's Eye, which is
- * aggregate-only. Browsing individual members of the public's scan results is not a feature. */
-function scopeFor(auth: AuthContext, plan: Plan): Scope {
-  return plan === "enterprise" ? { tenant_id: auth.tenant_id, subject: null } : { tenant_id: auth.tenant_id, subject: auth.subject };
-}
-
-function view(scan: ScanRecord, plan: Plan) {
-  return {
-    id: scan.id,
-    created_at: scan.created_at,
-    platform: scan.platform,
-    source: scan.source,
-    device: scan.device,
-    retro_at: scan.retro_at,
-    ...applyPlan(scan.result, plan),
-  };
-}
-
-function country(c: { req: { raw: Request } }): string | null {
-  const cf = (c.req.raw as Request & { cf?: { country?: string } }).cf;
-  return typeof cf?.country === "string" ? cf.country : null;
-}
 
 async function clientKey(c: { req: { header(n: string): string | undefined }; env: Env }): Promise<string> {
   // Salted so the rate-limit table never holds a usable IP address.
@@ -160,53 +133,11 @@ app.post("/spyshield/public/check-link", async (c) => {
   return c.json({ urls, ...applyPlan(result, plan) });
 });
 
-// Fleet devices submit with an enrollment code instead of a user session.
-app.post("/spyshield/scans", async (c, next) => {
-  const code = c.req.header("x-spyshield-enrollment");
-  if (!code) return next();
-  if (Number(c.req.header("content-length") ?? 0) > MAX_BODY_BYTES) return c.json({ detail: "scan too large" }, 413);
-  const enrollment = await enrollmentByCode(c.env.SPYSHIELD_DB, code);
-  if (!enrollment) return c.json({ detail: "unknown or revoked enrollment code" }, 401);
-  if (!(await allow(c.env.SPYSHIELD_DB, `scan:enr:${enrollment.id}`, SCANS_PER_HOUR, 3600))) return c.json({ detail: "too many scans, try again later" }, 429);
-  const submission = parseSubmission(await c.req.json().catch(() => null));
-  if (typeof submission === "string") return c.json({ detail: submission }, 400);
-  if (!submission.device?.label) submission.device = { ...submission.device, label: enrollment.label };
-
-  const result = detect(submission, await loadIndex(c.env.SPYSHIELD_DB), await matchMalware(c.env.SPYSHIELD_DB, submission.artifacts, submission.platform));
-  const scan = await saveScan(c.env.SPYSHIELD_DB, {
-    tenant_id: enrollment.tenant_id,
-    subject: `enrollment:${enrollment.id}`,
-    submission,
-    result,
-    country: country(c),
-    enrollment_id: enrollment.id,
-  });
-  if (scan.verdict === "compromised" || scan.verdict === "suspicious") {
-    const work: Promise<unknown>[] = [];
-    if (enrollment.forward_secops) work.push(forwardToSecops(c.env, scan));
-    if (enrollment.webhook_url && enrollment.webhook_secret) {
-      work.push(deliverWebhook(enrollment.webhook_url, enrollment.webhook_secret, { type: "spyshield.scan", scan: view(scan, "enterprise") }));
-    }
-    try {
-      c.executionCtx.waitUntil(Promise.allSettled(work));
-    } catch {
-      await Promise.allSettled(work); // no execution context (tests)
-    }
-  }
-  return c.json(view(scan, "enterprise"));
-});
+// Fleet devices submit with an enrollment code instead of a user session (business.ts).
+app.route("/", fleetScan);
 
 // Everything below needs an account with the spyshield surface.
-app.use("/spyshield/*", async (c, next) => {
-  if (c.req.method === "OPTIONS") return next();
-  const auth = await authenticate(c);
-  if (auth instanceof Response) return auth;
-  const denied = requireSurfaceAccess(c, auth, "spyshield", c.req.method === "GET" ? "read" : "write");
-  if (denied) return denied;
-  c.set("auth", auth);
-  c.set("plan", planFor(auth.roles));
-  await next();
-});
+app.use("/spyshield/*", accountAuth);
 
 // Family Shield (consent-based location sharing and safety). Session-only, see family.ts.
 app.route("/spyshield/family", family);
@@ -287,48 +218,9 @@ app.post("/spyshield/alerts/:id/read", async (c) => {
   return ok ? c.json({ read: true }) : c.json({ detail: "alert not found" }, 404);
 });
 
-// ---- enterprise ----------------------------------------------------------------------------------
+// ---- enterprise (business.ts) ---------------------------------------------------------------------
 
-const requireEnterprise = (plan: Plan) => plan === "enterprise";
-
-app.get("/spyshield/enrollments", async (c) => {
-  if (!requireEnterprise(c.get("plan"))) return c.json({ detail: "fleet enrollment is part of Basyrix Shield for business" }, 403);
-  return c.json(await listEnrollments(c.env.SPYSHIELD_DB, c.get("auth").tenant_id));
-});
-
-app.post("/spyshield/enrollments", async (c) => {
-  if (!requireEnterprise(c.get("plan"))) return c.json({ detail: "fleet enrollment is part of Basyrix Shield for business" }, 403);
-  const body = (await c.req.json().catch(() => ({}))) as { label?: unknown; webhook_url?: unknown; forward_secops?: unknown };
-  if (typeof body.label !== "string" || !body.label.trim() || body.label.length > 128) return c.json({ detail: "label is required (max 128 chars)" }, 400);
-  let webhook: string | null = null;
-  if (body.webhook_url !== undefined && body.webhook_url !== null && body.webhook_url !== "") {
-    webhook = validWebhookUrl(body.webhook_url);
-    if (!webhook) return c.json({ detail: "webhook_url must be a public https URL" }, 400);
-  }
-  const auth = c.get("auth");
-  const created = await createEnrollment(c.env.SPYSHIELD_DB, {
-    tenant_id: auth.tenant_id,
-    label: body.label.trim(),
-    webhook_url: webhook,
-    forward_secops: body.forward_secops !== false,
-    created_by: auth.subject,
-  });
-  return c.json(created, 201);
-});
-
-app.delete("/spyshield/enrollments/:id", async (c) => {
-  if (!requireEnterprise(c.get("plan"))) return c.json({ detail: "fleet enrollment is part of Basyrix Shield for business" }, 403);
-  const ok = await revokeEnrollment(c.env.SPYSHIELD_DB, c.req.param("id"), c.get("auth").tenant_id);
-  return ok ? c.json({ revoked: true }) : c.json({ detail: "enrollment not found" }, 404);
-});
-
-app.get("/spyshield/godseye", async (c) => {
-  const auth = c.get("auth");
-  if (!requireEnterprise(c.get("plan"))) return c.json({ detail: "God's Eye is part of Basyrix Shield for business" }, 403);
-  const days = Math.min(365, Math.max(1, Number(c.req.query("days") ?? 30) || 30));
-  // Platform admins see the global, aggregate-only picture; a business sees its own fleet.
-  return c.json(await godseye(c.env, isAdmin(auth) && c.req.query("scope") !== "tenant" ? null : auth.tenant_id, days));
-});
+app.route("/", business);
 
 // ---- platform admin ------------------------------------------------------------------------------
 

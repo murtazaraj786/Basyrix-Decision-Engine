@@ -2033,5 +2033,7 @@ and broadened it: "build software to do what they do at scale", "Data rails but 
   matrix, so shared/auth changes still deploy Shield before `auth-api` issues (ML-DSA ordering rule).
   Both workflows share a concurrency group for the spyshield-api deploy.
 - Validated with actionlint and path review only; push-to-main triggers have not been exercised yet.
-- Not done: a consumer/business split of the Shield API into separate Workers (needs a decision).
+- Business split (owner chose two Workers): `services/spyshield-business-api` exists and is tested but
+  unrouted; `spyshield-api` still serves everything. Routes live in `spyshield-api/src/business.ts`,
+  shared by both. Cutover steps (secrets, ML-DSA inventory, route flip) are in `docs/shield-split.md`.
 - Run 394 (main, #73) failed only on the unrelated `mail-pqc.spec.ts` Playwright test; run 396 passed.

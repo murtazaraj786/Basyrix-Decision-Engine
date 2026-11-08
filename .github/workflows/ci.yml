@@ -78,6 +78,7 @@ jobs:
           - operate-api
           - threatops-api
           - spyshield-api
+          - spyshield-business-api
     defaults:
       run:
         working-directory: services/${{ matrix.service }}
@@ -88,6 +89,11 @@ jobs:
           node-version: 26.13.0
           cache: npm
           cache-dependency-path: services/${{ matrix.service }}/package-lock.json
+      # spyshield-business-api bundles routes and helpers from spyshield-api's source.
+      - name: Install spyshield-api (shared source)
+        if: matrix.service == 'spyshield-business-api'
+        working-directory: services/spyshield-api
+        run: npm ci --ignore-scripts
       - run: npm ci --ignore-scripts
       - run: npm run typecheck
       - run: npm test
