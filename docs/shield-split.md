@@ -24,7 +24,12 @@ no cron: feed refresh and retro-hunt stay with `spyshield-api`.
 
 ## Cutover (phase 2, needs the owner)
 
-1. Provision secrets on the new Worker, from the same sources as `spyshield-api`: `JWT_SIGNING_SECRET`,
+1. Provision secrets on the new Worker, from the same sources as `spyshield-api`. **Do not run
+   `set-jwt-secret.yml` for this**: it generates a new `JWT_SIGNING_SECRET` for every Worker and signs
+   everyone out, and the 2026-10-18 rollout preserved the existing value on purpose (CSPM storage can
+   depend on it). Copy the current value to the new Worker only (`wrangler secret put` in
+   `services/spyshield-business-api`), and stage the ML-DSA public key and key id with the existing
+   ML-DSA staging workflow so they match the other consumers: `JWT_SIGNING_SECRET`,
    `MLDSA_PUBLIC_KEY`, `MLDSA_KEY_ID`, `SECOPS_INGEST_KEY`. `AUTH_TOKEN_PROFILE=ML-DSA-87` is already in
    `wrangler.toml`. Add the Worker to `.github/workflows/set-jwt-secret.yml`, `scripts/` MLDSA staging
    inventories and `docs/security/*` as the ninth auth consumer.
