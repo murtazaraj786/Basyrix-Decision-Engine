@@ -72,26 +72,6 @@ response_actions:
     notes: Review exposed DNS records — remove any that reveal internal infrastructure
 queries:
   kql:
-    - name: GEN-RC-004 — External DNS Reconnaissance
-      description: "Flags systematic DNS enumeration of the organisation's domain from
-        an external source - zone transfer attempts or rapid subdomain
-        enumeration - often preceding phishing infrastructure setup or external
-        exploitation. (Source: Bell Integration baseline detection library,
-        mapped via sub-technique T1590.002.)"
-      query: |-
-        DnsEvents
-        | where TimeGenerated >= ago(1h)
-        | where SubType == "LookupQuery"
-        | where (QueryType in ("AXFR", "IXFR") and ResultCode != 0)
-            or ClientIP !startswith "10." and ClientIP !startswith "192.168."
-        | summarize
-            QueryCount = count(),
-            UniqueNames = dcount(Name),
-            SampleNames = make_set(Name, 10)
-            by ClientIP, bin(TimeGenerated, 5m)
-        | where QueryCount > 100
-        | extend timestamp = TimeGenerated, IPCustomEntity = ClientIP
-        | order by QueryCount desc
     - name: 1aac7737-d52f-483d-b225-6a27c1b29a9e — Contrast ADR - DLP SQL Injection
         Correlation
       description: "Detects successful SQL injection attacks identified by Contrast

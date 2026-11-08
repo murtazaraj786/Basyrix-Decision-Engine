@@ -126,56 +126,6 @@ response_actions:
       instructions or supplier detail changes
 queries:
   kql:
-    - name: GEN-CO-001 — SharePoint External Sharing Link Surge
-      description: "Replaces the duplicate mass-download logic with a distinct
-        collection signal: users rapidly creating anonymous or external sharing
-        links across SharePoint/OneDrive. (Source: Bell Integration baseline
-        detection library.)"
-      query: >-
-        let lookback = 1d;
-
-        let shareThreshold = 10;
-
-        let officeActivitySource =
-            union isfuzzy=true OfficeActivity,
-            (datatable(TimeGenerated:datetime, OfficeWorkload:string, Operation:string, UserId:string, ClientIP:string, Site_Url:string, SourceFileName:string, ObjectId:string, UserAgent:string, TargetUserOrGroupType:string, TargetUserOrGroupName:string)[]);
-        officeActivitySource
-
-        | where TimeGenerated >= ago(lookback)
-
-        | where OfficeWorkload in~ ("SharePoint", "OneDrive")
-
-        | where Operation in~ ("AnonymousLinkCreated", "SharingSet",
-        "SecureLinkCreated", "AddedToSecureLink", "CompanyLinkCreated")
-
-        | extend UserPrincipalName = tolower(tostring(UserId)),
-                 TargetType = tostring(column_ifexists("TargetUserOrGroupType", "")),
-                 TargetName = tostring(column_ifexists("TargetUserOrGroupName", ""))
-        | where isnotempty(UserPrincipalName)
-
-        | summarize
-            StartTime = min(TimeGenerated),
-            EndTime = max(TimeGenerated),
-            ShareActionCount = count(),
-            UniqueObjects = dcount(ObjectId),
-            Sites = make_set(Site_Url, 50),
-            SharedObjects = make_set(ObjectId, 50),
-            TargetTypes = make_set(TargetType, 20),
-            TargetNames = make_set(TargetName, 20),
-            SourceIPs = make_set(ClientIP, 20),
-            UserAgents = make_set(UserAgent, 10)
-            by UserPrincipalName
-        | where ShareActionCount >= shareThreshold or UniqueObjects >=
-        shareThreshold
-
-        | extend AccountName = tostring(split(UserPrincipalName, "@")[0]),
-                 UPNSuffix = tostring(split(UserPrincipalName, "@")[1])
-        | project StartTime, EndTime, UserPrincipalName, AccountName, UPNSuffix,
-                  ShareActionCount, UniqueObjects, Sites, SharedObjects, TargetTypes, TargetNames, SourceIPs, UserAgents
-        | extend TimeGenerated = EndTime,
-                 timestamp = EndTime,
-                 AccountCustomEntity = UserPrincipalName
-        | order by ShareActionCount desc, UniqueObjects desc
     - name: aba0b08c-aace-40c5-a21d-39153023dcaa — Excessive share permissions
       description: "The query searches for event 5143, which is triggered when a share
         is created or changed and includes de share permissions. First it checks

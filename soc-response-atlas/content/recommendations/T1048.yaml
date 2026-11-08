@@ -106,49 +106,6 @@ response_actions:
     tool: See investigation guide
 queries:
   kql:
-    - name: GEN-EF-001 — Abnormal Outbound Data Volume
-      description: "Flags a host transmitting significantly more outbound data than
-        its 30-day baseline, a statistical indicator of data staging and
-        exfiltration. Requires firewall byte-count telemetry
-        (CommonSecurityLog). (Source: Bell Integration baseline detection
-        library.)"
-      query: >-
-        let Baseline = (
-            CommonSecurityLog
-            | where TimeGenerated between (ago(30d) .. ago(1d))
-            | where DeviceAction !in ("deny", "block", "drop")
-            | where DestinationIP !startswith "10." and DestinationIP !startswith "192.168."
-            | summarize AvgHourlyBytes = avg(SentBytes), StdDev = stdev(SentBytes) by SourceIP
-        );
-
-        CommonSecurityLog
-
-        | where TimeGenerated >= ago(1h)
-
-        | where DeviceAction !in ("deny", "block", "drop")
-
-        | where DestinationIP !startswith "10." and DestinationIP !startswith
-        "192.168."
-
-        | summarize RecentBytes = sum(SentBytes) by SourceIP, DeviceName
-
-        | join kind=inner Baseline on SourceIP
-
-        | where AvgHourlyBytes > 0
-
-        | where RecentBytes > (AvgHourlyBytes + 4 * StdDev)
-
-        | extend AnomalyRatio = round(RecentBytes / AvgHourlyBytes, 1)
-
-        | where AnomalyRatio > 5
-
-        | project SourceIP, DeviceName, RecentBytes, AvgHourlyBytes,
-        AnomalyRatio
-
-        | extend timestamp = now(), HostCustomEntity = DeviceName,
-        IPCustomEntity = SourceIP
-
-        | order by AnomalyRatio desc
     - name: fa53ac37-a646-4106-91b6-ce478a1b5323 — CYFIRMA - High severity TOR Node
         Network Indicators - Block Recommended Rule
       description: "\"This KQL query identifies network-based indicators from CYFIRMA

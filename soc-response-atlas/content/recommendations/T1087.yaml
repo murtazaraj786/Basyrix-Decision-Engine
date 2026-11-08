@@ -96,48 +96,6 @@ response_actions:
     notes: Safe -- read-only evidence collection.
 queries:
   kql:
-    - name: GEN-DI-001 — AD Reconnaissance Tooling Execution
-      description: "Flags execution of common Active Directory enumeration tools
-        (AdFind, dsquery, BloodHound/SharpHound, PowerView) used for domain
-        account and trust discovery. (Source: Bell Integration baseline
-        detection library, mapped via sub-technique T1087.002.)"
-      query: >-
-        let ReconTools = dynamic([
-            "adfind.exe",
-            "dsquery.exe",
-            "sharphound.exe",
-            "bloodhound.exe"
-        ]);
-
-        let ReconCommandPatterns = dynamic([
-            "Get-DomainUser",
-            "Get-DomainGroup",
-            "Get-DomainTrust",
-            "Get-NetUser",
-            "Get-NetGroup",
-            "Invoke-BloodHound"
-        ]);
-
-        DeviceProcessEvents
-
-        | where TimeGenerated >= ago(1d)
-
-        | where FileName in~ (ReconTools) or ProcessCommandLine has_any
-        (ReconCommandPatterns)
-
-        | project
-            TimeGenerated,
-            DeviceName,
-            DeviceId,
-            AccountName,
-            FileName,
-            ProcessCommandLine,
-            InitiatingProcessFileName,
-            InitiatingProcessCommandLine
-        | extend timestamp = TimeGenerated,
-                 HostCustomEntity = DeviceName,
-                 AccountCustomEntity = AccountName
-        | order by TimeGenerated desc
     - name: 25c86f99-0a91-4b7f-88f3-599a008e5ab8 — API - Account Takeover
       description: "42Crunch API protection against account takeover' (Source:
         Microsoft's official Azure-Sentinel Detections (MIT licensed).)"

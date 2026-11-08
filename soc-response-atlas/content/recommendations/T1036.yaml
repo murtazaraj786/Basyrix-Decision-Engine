@@ -95,46 +95,6 @@ response_actions:
     tool: Defender for Endpoint
 queries:
   kql:
-    - name: GEN-DE-004 — Process Masquerading
-      description: "Flags a process sharing the name of a legitimate Windows system
-        binary but running from a non-standard, user-writable directory.
-        (Source: Bell Integration baseline detection library, mapped via
-        sub-technique T1036.005.)"
-      query: >-
-        let LegitPaths = dynamic([
-            "c:\\windows\\system32\\", "c:\\windows\\syswow64\\",
-            "c:\\windows\\", "c:\\program files\\", "c:\\program files (x86)\\"
-        ]);
-
-        let SystemBinaries = dynamic([
-            "svchost.exe", "lsass.exe", "services.exe", "csrss.exe", "winlogon.exe",
-            "wininit.exe", "explorer.exe", "taskhostw.exe", "taskhost.exe", "spoolsv.exe",
-            "dllhost.exe", "mmc.exe", "searchindexer.exe", "lsm.exe", "smss.exe", "conhost.exe"
-        ]);
-
-        DeviceProcessEvents
-
-        | where TimeGenerated >= ago(5m)
-
-        | where FileName in~ (SystemBinaries)
-
-        | where isnotempty(FolderPath)
-
-        | where not(FolderPath has_any (LegitPaths))
-
-        | project
-            TimeGenerated,
-            DeviceName,
-            AccountName,
-            FileName,
-            FolderPath,
-            ProcessCommandLine,
-            SHA256,
-            InitiatingProcessFileName
-        | extend timestamp = TimeGenerated,
-                 HostCustomEntity = DeviceName,
-                 AccountCustomEntity = AccountName
-        | order by TimeGenerated desc
     - name: 9d0d44ab-54dc-472a-9931-53521e888932 — CyberArkEPM - Uncommon process
         Internet access
       description: "Detects access to the Internet by uncommon processes.' (Source:

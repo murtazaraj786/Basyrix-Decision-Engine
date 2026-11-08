@@ -82,39 +82,6 @@ response_actions:
     tool: See investigation guide
 queries:
   kql:
-    - name: GEN-EF-003 — Transfer to Personal Cloud Storage
-      description: "Flags significant data uploads to personal or unapproved cloud
-        storage services (Dropbox, Google Drive, WeTransfer, Mega, Box, personal
-        OneDrive, pastebin, etc.) - the most common exfiltration method for
-        insider threats. (Source: Bell Integration baseline detection library.)"
-      query: >-
-        let PersonalCloud = dynamic([
-            "dropbox.com", "dropboxapi.com", "content.dropboxapi.com",
-            "drive.google.com",
-            "mega.nz", "mega.co.nz",
-            "wetransfer.com", "we.tl",
-            "box.com", "upload.box.com",
-            "onedrive.live.com", "storage.live.com",
-            "mediafire.com", "sendspace.com", "gofile.io",
-            "file.io", "transfer.sh", "anonfiles.com",
-            "raw.githubusercontent.com", "gist.github.com", "paste.ee", "pastebin.com"
-        ]);
-
-        DeviceNetworkEvents
-
-        | where TimeGenerated >= ago(1h)
-
-        | where RemoteUrl has_any (PersonalCloud)
-
-        | summarize
-            Sessions = count(),
-            DestDomains = make_set(RemoteUrl, 5)
-            by DeviceName, InitiatingProcessFileName
-        | where Sessions > 10
-
-        | extend timestamp = now(), HostCustomEntity = DeviceName
-
-        | order by Sessions desc
     - name: 52d71822-41e4-4c21-b36f-400294f2b43a — CYFIRMA - Social and Public
         Exposure - Exposure of PII/CII in Public Domain Rule
       description: "\"This analytics rule detects high severity alerts from CYFIRMA

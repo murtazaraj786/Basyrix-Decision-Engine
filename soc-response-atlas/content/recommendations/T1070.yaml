@@ -108,20 +108,6 @@ response_actions:
     notes: Open full IR investigation — assume compromise preceded the log clear
 queries:
   kql:
-    - name: GEN-DE-002 — Windows Event Log Cleared
-      description: "Flags the Security (Event 1102) or System (Event 104) log being
-        cleared. Legitimate log clearing is extremely rare - attackers clear
-        logs after compromise to destroy evidence. (Source: Bell Integration
-        baseline detection library, mapped via sub-technique T1070.001.)"
-      query: |-
-        SecurityEvent
-        | where TimeGenerated >= ago(5m)
-        | where EventID in (1102, 104)
-        | project TimeGenerated, Computer, Account, Activity, EventID
-        | extend timestamp = TimeGenerated,
-                 HostCustomEntity = Computer,
-                 AccountCustomEntity = Account
-        | order by TimeGenerated desc
     - name: 30206b45-75d2-4c6a-87c5-f0861c1f2870 — CYFIRMA - Attack Surface -
         Configuration High Rule
       description: "This alert is generated when CYFIRMA detects a critical

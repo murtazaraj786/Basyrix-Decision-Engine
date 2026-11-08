@@ -124,86 +124,6 @@ response_actions:
     tool: See investigation guide
 queries:
   kql:
-    - name: GEN-IA-008 — Public-Facing App Webshell File Write
-      description: "Replaces the stale March 2021 ProxyLogon IOC feed rule with a
-        behavior-based detector for webshell-like files written under public web
-        roots, optionally correlated with recent inbound upload/admin requests.
-        (Source: Bell Integration baseline detection library.)"
-      query: >-
-        let lookback = 1h;
-
-        let correlationWindow = 15m;
-
-        let webRoots = dynamic(["\\inetpub\\wwwroot", "\\wwwroot",
-        "\\public_html", "\\htdocs", "\\site\\wwwroot"]);
-
-        let suspiciousExtensions = dynamic(["aspx", "ashx", "asmx", "jsp",
-        "jspx", "php", "phtml", "pl", "py", "ps1", "cmd"]);
-
-        let suspiciousNames = dynamic(["shell", "cmd", "upload", "webadmin",
-        "backdoor", "wso", "c99", "r57", "regeorg", "tunnel"]);
-
-        let approvedDeploymentTools = dynamic(["msdeploy.exe", "git.exe",
-        "runner.exe", "octopus.tentacle.exe", "kudu.exe", "zipdeploy.exe"]);
-
-        let fileEventsSource =
-            union isfuzzy=true DeviceFileEvents,
-            (datatable(TimeGenerated:datetime, ActionType:string, DeviceId:string, DeviceName:string, FolderPath:string, FileName:string, SHA256:string, InitiatingProcessFileName:string, InitiatingProcessCommandLine:string, InitiatingProcessAccountName:string)[]);
-        let iisLogsSource =
-            union isfuzzy=true W3CIISLog,
-            (datatable(TimeGenerated:datetime, sComputerName:string, cIP:string, csMethod:string, csUriStem:string, csUserName:string, scStatus:int, csUserAgent:string)[]);
-        let suspiciousFileWrites =
-            fileEventsSource
-            | where TimeGenerated >= ago(lookback)
-            | where ActionType in~ ("FileCreated", "FileModified", "FileRenamed")
-            | where FolderPath has_any (webRoots)
-            | extend FileExtension = tolower(tostring(split(FileName, ".")[-1])),
-                     FileNameLower = tolower(FileName),
-                     InitiatingProcessFileName = tostring(InitiatingProcessFileName)
-            | where FileExtension in (suspiciousExtensions) or FileNameLower has_any (suspiciousNames)
-            | where InitiatingProcessFileName !in~ (approvedDeploymentTools)
-            | project WriteTime = TimeGenerated, DeviceId, DeviceName, FolderPath, FileName, FileExtension, SHA256,
-                      InitiatingProcessFileName, InitiatingProcessCommandLine, InitiatingProcessAccountName;
-        let inboundWrites =
-            iisLogsSource
-            | where TimeGenerated >= ago(lookback)
-            | where csMethod in~ ("POST", "PUT", "PATCH")
-            | where csUriStem has_any ("/upload", "/admin", "/editor", "/api", "/wp-admin", "/owa", "/ecp")
-            | project RequestTime = TimeGenerated, DeviceName = sComputerName, SrcIP = cIP, csMethod, csUriStem, csUserName, scStatus, csUserAgent;
-        suspiciousFileWrites
-
-        | join kind=leftouter inboundWrites on DeviceName
-
-        | where isnull(RequestTime) or abs(datetime_diff("minute", WriteTime,
-        RequestTime)) <= toint(correlationWindow / 1m)
-
-        | extend CorrelatedInboundRequest = isnotempty(RequestTime)
-
-        | project
-            TimeGenerated = coalesce(RequestTime, WriteTime),
-            WriteTime,
-            RequestTime,
-            DeviceId,
-            DeviceName,
-            FolderPath,
-            FileName,
-            FileExtension,
-            SHA256,
-            InitiatingProcessFileName,
-            InitiatingProcessCommandLine,
-            InitiatingProcessAccountName,
-            CorrelatedInboundRequest,
-            SrcIP,
-            csMethod,
-            csUriStem,
-            csUserName,
-            scStatus,
-            csUserAgent
-        | extend timestamp = TimeGenerated,
-                 HostCustomEntity = DeviceName,
-                 AccountCustomEntity = InitiatingProcessAccountName,
-                 IPCustomEntity = SrcIP
-        | order by TimeGenerated desc
     - name: 68c0b6bb-6bd9-4ef4-9011-08998c8ef90f — Application Gateway WAF - SQLi
         Detection
       description: "Identifies a match for SQL Injection attack in the Application
@@ -311,6 +231,7 @@ queries:
             _version,
             _index,
             data_stream.namespace
+
 
 
             

@@ -78,33 +78,6 @@ response_actions:
     tool: See investigation guide
 queries:
   kql:
-    - name: GEN-EX-002 — WMI Spawns Shell Process
-      description: "Flags WmiPrvSE.exe (WMI Provider Host) spawning cmd.exe or
-        powershell.exe, a pattern consistent with WMI-based remote execution,
-        persistence, or lateral movement. (Source: Bell Integration baseline
-        detection library.)"
-      query: >-
-        DeviceProcessEvents
-
-        | where TimeGenerated >= ago(5m)
-
-        | where InitiatingProcessFileName =~ "WmiPrvSE.exe"
-
-        | where FileName in~ ("cmd.exe", "powershell.exe", "pwsh.exe",
-        "wscript.exe", "cscript.exe", "mshta.exe", "regsvr32.exe")
-
-        | project
-            TimeGenerated,
-            DeviceName,
-            AccountName,
-            InitiatingProcessFileName,
-            FileName,
-            ProcessCommandLine,
-            SHA256
-        | extend timestamp = TimeGenerated,
-                 HostCustomEntity = DeviceName,
-                 AccountCustomEntity = AccountName
-        | order by TimeGenerated desc
     - name: ef88eb96-861c-43a0-ab16-f3835a97c928 — Powershell Empire Cmdlets Executed
         in Command Line
       description: "This query identifies use of PowerShell Empire's cmdlets within

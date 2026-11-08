@@ -73,37 +73,6 @@ response_actions:
     tool: See investigation guide
 queries:
   kql:
-    - name: GEN-DI-004 — Cloud Resource and Tenant Enumeration
-      description: "Flags bulk enumeration of Azure resources or Entra ID directory
-        objects by a single caller, consistent with post-compromise cloud
-        environment mapping (Azure CLI/PowerShell, Stormspotter, ROADtools,
-        AzureHound). (Source: Bell Integration baseline detection library.)"
-      query: >-
-        AzureActivity
-
-        | where TimeGenerated >= ago(1h)
-
-        | where OperationNameValue has_any ("list", "List", "get", "Get",
-        "read", "Read")
-
-        | where ResourceProviderValue has_any (
-            "Microsoft.KeyVault", "Microsoft.Storage", "Microsoft.Compute",
-            "Microsoft.Sql", "Microsoft.Authorization", "Microsoft.Network"
-        )
-
-        | summarize
-            StartTime = min(TimeGenerated),
-            EndTime = max(TimeGenerated),
-            ReadCount = count(),
-            ResourceTypes = dcount(ResourceProviderValue),
-            Operations = make_set(OperationNameValue, 10)
-            by Caller, CallerIpAddress, SubscriptionId
-        | where ReadCount > 50 and ResourceTypes > 3
-
-        | extend timestamp = StartTime, AccountCustomEntity = Caller,
-        IPCustomEntity = CallerIpAddress
-
-        | order by ReadCount desc
     - name: 72891de4-da70-44e4-9984-35fcea98d000 — Privileged Machines Exposed to the
         Internet
       description: "These are AWS Ec2 machines that are exposed to the internet. You

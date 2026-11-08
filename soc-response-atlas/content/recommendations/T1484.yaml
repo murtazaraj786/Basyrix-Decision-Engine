@@ -78,34 +78,6 @@ response_actions:
     notes: Safe -- read-only evidence collection.
 queries:
   kql:
-    - name: GEN-PE-006 — Domain Federation Trust Modification
-      description: "Flags changes to federation settings or cross-tenant trust
-        configuration, a common precursor to Golden SAML style backdoors.
-        (Source: Bell Integration baseline detection library, mapped via
-        sub-technique T1484.002.)"
-      query: |-
-        let SensitiveOperations = dynamic([
-            "Set federation settings on domain",
-            "Set domain authentication",
-            "Add partner to cross-tenant access setting",
-            "Update cross-tenant access setting",
-            "Set federated tenant properties"
-        ]);
-        AuditLogs
-        | where TimeGenerated >= ago(1d)
-        | where OperationName in~ (SensitiveOperations)
-        | extend InitiatedByUPN = tostring(InitiatedBy.user.userPrincipalName)
-        | extend TargetDomain = tostring(TargetResources[0].displayName)
-        | where isnotempty(InitiatedByUPN)
-        | project
-            TimeGenerated,
-            OperationName,
-            InitiatedByUPN,
-            TargetDomain,
-            Result,
-            CorrelationId
-        | extend timestamp = TimeGenerated, AccountCustomEntity = InitiatedByUPN
-        | order by TimeGenerated desc
     - name: efdc3cff-f006-426f-97fd-4657862f7b9a — AWSCloudTrail - CloudFormation
         policy created then used for privilege escalation
       description: "Identifies creation of IAM policies that grant CloudFormation and

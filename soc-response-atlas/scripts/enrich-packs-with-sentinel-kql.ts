@@ -7,7 +7,7 @@
 //
 // Inputs (produced by scripts/import-sentinel-kql.ts and
 // scripts/import-elastic-rules.ts):
-//   content/sentinel/rules-by-technique.json          -- Sentinel/Bell KQL
+//   content/sentinel/rules-by-technique.json          -- Sentinel KQL
 //   content/sentinel/elastic-rules-by-technique.json  -- Elastic EQL/ES|QL/Kuery
 //
 // Usage: npx tsx scripts/enrich-packs-with-sentinel-kql.ts
@@ -36,8 +36,6 @@ interface RuleEntry {
 
 function sourceLabel(source: string): string {
   switch (source) {
-    case "bell-baseline":
-      return "Bell Integration baseline detection library";
     case "ms-sentinel-official":
       return "Microsoft's official Azure-Sentinel Detections (MIT licensed)";
     case "reprise99":
@@ -143,7 +141,7 @@ async function main() {
   }
 
   console.log(`Processed ${files.length} packs:`);
-  console.log(`  ${kqlEnriched} got real Sentinel/Bell KQL`);
+  console.log(`  ${kqlEnriched} got real Sentinel KQL`);
   console.log(`  ${esqlEnriched} got real Elastic EQL/ES|QL/Kuery`);
   console.log(`  ${priorityBumped} draft-tier packs had priority adjusted from real rule severity`);
   console.log(`  ${noMatch} packs had no real rule match at all (kept generic placeholder KQL)`);

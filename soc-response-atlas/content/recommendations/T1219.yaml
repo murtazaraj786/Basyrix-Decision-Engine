@@ -89,50 +89,7 @@ response_actions:
     notes: Populate ApprovedRMMTools watchlist with authorised tool hashes for
       future baseline
 queries:
-  kql:
-    - name: GEN-CC-003 — Unapproved RMM Tool Execution
-      description: "Flags execution of a legitimate remote access / RMM tool (AnyDesk,
-        ScreenConnect, TeamViewer, Atera, Splashtop, RustDesk, MeshCentral,
-        etc.) launched from a suspicious parent or a non-standard install path.
-        (Source: Bell Integration baseline detection library.)"
-      query: >-
-        let RMMTools = dynamic([
-            "anydesk.exe",
-            "screenconnect.clientservice.exe", "screenconnect.windowsclient.exe",
-            "teamviewer.exe", "teamviewer_service.exe", "tv_w32.exe", "tv_x64.exe",
-            "atera_agent.exe", "ateraagent.exe",
-            "splashtop.exe", "srservice.exe",
-            "fleetdeck-agent.exe", "fleetdeck.exe",
-            "ninjarmmagent.exe",
-            "pdq_agent.exe", "pdqdeployrunner.exe",
-            "ultraviewer_desktop.exe",
-            "zohoassist.exe",
-            "rustdesk.exe",
-            "meshagent.exe", "meshcentral.exe"
-        ]);
-
-        DeviceProcessEvents
-
-        | where TimeGenerated >= ago(15m)
-
-        | where FileName in~ (RMMTools)
-
-        | where FolderPath !has_any ("Program Files",
-        "ProgramData\\ApprovedRMM")
-            or InitiatingProcessFileName in~ ("cmd.exe", "powershell.exe", "wscript.exe", "mshta.exe")
-        | project
-            TimeGenerated,
-            DeviceName,
-            AccountName,
-            FileName,
-            FolderPath,
-            ProcessCommandLine,
-            SHA256,
-            InitiatingProcessFileName
-        | extend timestamp = TimeGenerated,
-                 HostCustomEntity = DeviceName,
-                 AccountCustomEntity = AccountName
-        | order by TimeGenerated desc
+  kql: []
   spl: []
   esql:
     - name: a8b2c4d6-e8f0-12a4-b6c8-d0e2f4a6b8c0 — Newly Observed ScreenConnect Host

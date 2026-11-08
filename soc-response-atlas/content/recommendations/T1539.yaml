@@ -112,52 +112,6 @@ response_actions:
       AND location-based restrictions"
 queries:
   kql:
-    - name: GEN-CA-004 — AiTM Session Cookie Theft
-      description: "Flags the Adversary-in-the-Middle signature: a user completes MFA
-        from one IP, then the same session authenticates single-factor from a
-        different, distant IP shortly after - indicating a stolen session
-        cookie. (Source: Bell Integration baseline detection library.)"
-      query: >-
-        let TrustedRanges =
-            _GetWatchlist('TrustedVPNRanges')
-            | extend VPNRange = tostring(column_ifexists("SearchKey", column_ifexists("Subnet", "")))
-            | where isnotempty(VPNRange)
-            | summarize by VPNRange;
-        let MfaSignins = SigninLogs
-            | where TimeGenerated >= ago(1h)
-            | where ResultType == "0"
-            | where IPAddress !in (TrustedRanges)
-            | where tostring(AuthenticationRequirement) == "multiFactorAuthentication"
-            | extend Lat = todouble(LocationDetails.geoCoordinates.latitude), Lon = todouble(LocationDetails.geoCoordinates.longitude), City = tostring(LocationDetails.city)
-            | project TimeGenerated, UserPrincipalName, IPAddress, Lat, Lon, City, AppDisplayName;
-        MfaSignins
-
-        | join kind=inner (
-            SigninLogs
-            | where TimeGenerated >= ago(1h) and ResultType == "0"
-            | where IPAddress !in (TrustedRanges)
-            | where tostring(AuthenticationRequirement) == "singleFactorAuthentication"
-            | extend Lat2 = todouble(LocationDetails.geoCoordinates.latitude), Lon2 = todouble(LocationDetails.geoCoordinates.longitude), City2 = tostring(LocationDetails.city)
-            | project TimeGenerated2 = TimeGenerated, UserPrincipalName, IPAddress2 = IPAddress, Lat2, Lon2, City2, AppDisplayName2 = AppDisplayName
-        ) on UserPrincipalName
-
-        | where TimeGenerated2 > TimeGenerated and IPAddress != IPAddress2
-
-        | where datetime_diff('minute', TimeGenerated2, TimeGenerated) <= 30
-
-        | extend DistKm = round(6371.0 * 2 * asin(sqrt(pow(sin((Lat2 - Lat) *
-        pi() / 360), 2) + cos(Lat * pi() / 180) * cos(Lat2 * pi() / 180) *
-        pow(sin((Lon2 - Lon) * pi() / 360), 2))), 0)
-
-        | where DistKm > 50
-
-        | distinct TimeGenerated2, UserPrincipalName, IPAddress, IPAddress2,
-        City, City2, DistKm, AppDisplayName2
-
-        | extend timestamp = TimeGenerated2, AccountCustomEntity =
-        UserPrincipalName, IPCustomEntity = IPAddress2
-
-        | order by DistKm desc
     - name: 33B07EAA-F451-4C38-AC9F-8AF3F7E99F0E — Cyble Vision Alerts Compromised
         Endpoint Cookies
       description: "Detects compromised browser cookies associated with monitored

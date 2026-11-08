@@ -81,48 +81,6 @@ response_actions:
     tool: Sentinel
 queries:
   kql:
-    - name: GEN-RC-001 — Active Scanning of External Infrastructure
-      description: "Flags systematic scanning of external-facing infrastructure -
-        vulnerability scanner fingerprints at the WAF, or port-scan signatures
-        at the firewall/IPS. Sustained scanning targeting a specific org often
-        precedes exploitation within hours or days. (Source: Bell Integration
-        baseline detection library.)"
-      query: >-
-        let WafScans = (
-            AzureDiagnostics
-            | where TimeGenerated >= ago(1h)
-            | where Category in ("ApplicationGatewayFirewallLog", "ApplicationGatewayAccessLog", "FrontdoorWebApplicationFirewallLog")
-            | where action_s in ("Blocked", "Detected")
-            | where details_message_s has_any (
-                "nmap", "masscan", "shodan", "nuclei", "nikto", "sqlmap", "dirb", "gobuster",
-                "zgrab", "zmap", "metasploit", "hydra", "burp suite", "nessus", "openvas",
-                "scanner", "vulnerability scanner", "wpscan"
-            )
-                or ruleSetType_s has_any ("Microsoft_BotManagerRuleSet", "Microsoft_DefaultRuleSet")
-            | summarize ScanCount = count(), TargetPaths = make_set(requestUri_s, 10)
-                by SourceIP = clientIp_s, Hostname = hostname_s
-            | where ScanCount > 20
-            | extend DetectionType = "WAF_Scanner_Fingerprint"
-        );
-
-        let FirewallScans = (
-            CommonSecurityLog
-            | where TimeGenerated >= ago(1h)
-            | where Activity has_any ("portscan", "port scan", "Port Scan", "TCP SYN", "SYN Flood", "Nmap", "Scanner")
-                or DeviceEventClassID has_any ("portscan", "probe")
-            | summarize ScanCount = count(), UniqueDestPorts = dcount(DestinationPort)
-                by SourceIP, Hostname = DestinationIP
-            | where ScanCount > 50 or UniqueDestPorts > 20
-            | extend DetectionType = "Firewall_Port_Scan"
-        );
-
-        WafScans
-
-        | union FirewallScans
-
-        | extend timestamp = now(), IPCustomEntity = SourceIP
-
-        | order by ScanCount desc
     - name: 9b8dd8fd-f192-42eb-84f6-541920400a7a — App Gateway WAF - Scanner Detection
       description: "Identifies a match for a Scanner detection user agent based attack
         in the App Gateway WAF logs. The threshold value in the query can be

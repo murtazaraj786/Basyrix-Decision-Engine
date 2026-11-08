@@ -69,48 +69,6 @@ response_actions:
     notes: Safe -- read-only evidence collection.
 queries:
   kql:
-    - name: GEN-DI-001 — AD Reconnaissance Tooling Execution
-      description: "Flags execution of common Active Directory enumeration tools
-        (AdFind, dsquery, BloodHound/SharpHound, PowerView) used for domain
-        account and trust discovery. (Source: Bell Integration baseline
-        detection library.)"
-      query: >-
-        let ReconTools = dynamic([
-            "adfind.exe",
-            "dsquery.exe",
-            "sharphound.exe",
-            "bloodhound.exe"
-        ]);
-
-        let ReconCommandPatterns = dynamic([
-            "Get-DomainUser",
-            "Get-DomainGroup",
-            "Get-DomainTrust",
-            "Get-NetUser",
-            "Get-NetGroup",
-            "Invoke-BloodHound"
-        ]);
-
-        DeviceProcessEvents
-
-        | where TimeGenerated >= ago(1d)
-
-        | where FileName in~ (ReconTools) or ProcessCommandLine has_any
-        (ReconCommandPatterns)
-
-        | project
-            TimeGenerated,
-            DeviceName,
-            DeviceId,
-            AccountName,
-            FileName,
-            ProcessCommandLine,
-            InitiatingProcessFileName,
-            InitiatingProcessCommandLine
-        | extend timestamp = TimeGenerated,
-                 HostCustomEntity = DeviceName,
-                 AccountCustomEntity = AccountName
-        | order by TimeGenerated desc
     - name: c63ae777-d5e0-4113-8c9a-c2c9d3d09fcd — Probable AdFind Recon Tool Usage
       description: "This query identifies the host and account that executed AdFind,
         by hash and filename, in addition to the flags commonly utilized by

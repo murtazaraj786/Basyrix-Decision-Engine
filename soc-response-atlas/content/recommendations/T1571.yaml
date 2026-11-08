@@ -84,45 +84,6 @@ response_actions:
     notes: Identify the process making the connection (MDE DeviceNetworkEvents)
 queries:
   kql:
-    - name: GEN-CC-005 — Communication on Non-Standard Port
-      description: "Flags outbound connections from a device to an external IP on an
-        unusual, non-well-known port, including known default C2 ports
-        (Metasploit, common RAT defaults). (Source: Bell Integration baseline
-        detection library.)"
-      query: >-
-        let StandardPorts = dynamic([80, 443, 8080, 8443, 53, 25, 587, 465, 110,
-        995, 143, 993, 21, 22, 23, 3389, 445, 3306, 5432, 1433, 27017]);
-
-        let KnownBadPorts = dynamic([4444, 4445, 31337, 8888, 9001, 9030, 6666,
-        7777, 1234]);
-
-        DeviceNetworkEvents
-
-        | where TimeGenerated >= ago(1h)
-
-        | where ActionType == "ConnectionSuccess"
-
-        | where RemotePort !in (StandardPorts)
-
-        | where RemotePort between (1024 .. 65535)
-
-        | where not(RemoteIP has_any ("10.", "192.168.", "172.16.", "172.17.",
-        "172.18.", "172.19.",
-            "172.20.", "172.21.", "172.22.", "172.23.", "172.24.", "172.25.", "172.26.", "172.27.",
-            "172.28.", "172.29.", "172.30.", "172.31."))
-        | summarize
-            ConnCount = count(),
-            DistinctPorts = dcount(RemotePort),
-            Ports = make_set(RemotePort, 20)
-            by DeviceName, RemoteIP, InitiatingProcessFileName
-        | where ConnCount > 5
-
-        | extend KnownBadPort = set_has_element(Ports, KnownBadPorts)
-
-        | extend timestamp = now(), HostCustomEntity = DeviceName,
-        IPCustomEntity = RemoteIP
-
-        | order by KnownBadPort desc, ConnCount desc
     - name: 1aac7737-d52f-483d-b225-6a27c1b29a9e — Contrast ADR - DLP SQL Injection
         Correlation
       description: "Detects successful SQL injection attacks identified by Contrast

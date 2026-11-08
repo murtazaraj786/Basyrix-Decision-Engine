@@ -92,43 +92,6 @@ response_actions:
     notes: Safe -- read-only evidence collection.
 queries:
   kql:
-    - name: GEN-PS-002 — Registry Run Key Persistence by Non-Standard Process
-      description: "Flags Run/RunOnce autostart registry keys being set by processes
-        outside the normal installer/OS baseline. (Source: Bell Integration
-        baseline detection library, mapped via sub-technique T1547.001.)"
-      query: |-
-        let AllowedInitiators = dynamic([
-            "msiexec.exe",
-            "trustedinstaller.exe",
-            "explorer.exe",
-            "setup.exe"
-        ]);
-        let RunKeyPatterns = dynamic([
-            "\\Run\\",
-            "\\RunOnce\\",
-            "\\RunServices\\"
-        ]);
-        DeviceRegistryEvents
-        | where TimeGenerated >= ago(5m)
-        | where ActionType == "RegistryValueSet"
-        | where RegistryKey has_any (RunKeyPatterns)
-        | where InitiatingProcessFileName !in~ (AllowedInitiators)
-        | where isnotempty(RegistryValueData)
-        | project
-            TimeGenerated,
-            DeviceName,
-            DeviceId,
-            AccountName,
-            RegistryKey,
-            RegistryValueName,
-            RegistryValueData,
-            InitiatingProcessFileName,
-            InitiatingProcessCommandLine,
-            InitiatingProcessSHA256
-        | extend timestamp = TimeGenerated,
-                 HostCustomEntity = DeviceName,
-                 AccountCustomEntity = AccountName
-        | order by TimeGenerated desc
     - name: 990fc0dc-e7a5-4f6d-bc24-8569652cd773 — CYFIRMA - High severity File Hash
         Indicators with Block Action and Malware
       description: "\"This KQL query retrieves file hash indicators (MD5, SHA1,

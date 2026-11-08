@@ -141,48 +141,6 @@ response_actions:
     notes: Revoke all active sessions for affected accounts across M365 and Entra ID
 queries:
   kql:
-    - name: GEN-CA-001 — LSASS Memory Access by Non-Standard Process
-      description: "Flags processes reading lsass.exe memory outside the small set of
-        expected security/monitoring tools, indicative of credential dumping
-        (Mimikatz, procdump, comsvcs MiniDump). (Source: Bell Integration
-        baseline detection library, mapped via sub-technique T1003.001.)"
-      query: >-
-        let AllowedInitiators = dynamic([
-            "MsMpEng.exe",
-            "MsSense.exe",
-            "SenseIR.exe",
-            "wermgr.exe",
-            "csrss.exe",
-            "svchost.exe",
-            "werfault.exe"
-        ]);
-
-        DeviceProcessEvents
-
-        | where TimeGenerated >= ago(5m)
-
-        | where ProcessCommandLine has_any ("lsass", "MiniDump", "procdump",
-        "sekurlsa")
-
-        | where FileName !in~ (AllowedInitiators)
-
-        | where InitiatingProcessFileName !in~ (AllowedInitiators)
-
-        | project
-            TimeGenerated,
-            DeviceName,
-            DeviceId,
-            AccountName,
-            FileName,
-            ProcessCommandLine,
-            InitiatingProcessFileName,
-            InitiatingProcessCommandLine,
-            InitiatingProcessSHA256,
-            InitiatingProcessIntegrityLevel
-        | extend timestamp = TimeGenerated,
-                 HostCustomEntity = DeviceName,
-                 AccountCustomEntity = AccountName
-        | order by TimeGenerated desc
     - name: 29a29e5d-354e-4f5e-8321-8b39d25047bf — Dev-0228 File Path Hashes November
         2021 (ASIM Version)
       description: "This hunting query looks for file paths/hashes related to observed

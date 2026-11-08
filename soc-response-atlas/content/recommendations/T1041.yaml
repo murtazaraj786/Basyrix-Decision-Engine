@@ -99,43 +99,6 @@ response_actions:
     tool: See investigation guide
 queries:
   kql:
-    - name: GEN-EF-002 — Data Exfiltration Over C2 Channel
-      description: "Flags a host with an established C2-beaconing connection pattern
-        suddenly sending a large volume of outbound data through that same
-        channel. Requires firewall byte-count telemetry (CommonSecurityLog).
-        (Source: Bell Integration baseline detection library.)"
-      query: >-
-        let BeaconingHosts = (
-            CommonSecurityLog
-            | where TimeGenerated >= ago(2h)
-            | where DeviceAction !in ("deny", "block", "drop")
-            | where DestinationIP !startswith "10." and DestinationIP !startswith "192.168."
-            | summarize AvgBytes = avg(SentBytes), StdDev = stdev(SentBytes), ConnCount = count() by SourceIP, DestinationIP
-            | where ConnCount >= 5 and StdDev <= 30
-        );
-
-        CommonSecurityLog
-
-        | where TimeGenerated >= ago(15m)
-
-        | where DeviceAction !in ("deny", "block", "drop")
-
-        | where DestinationIP !startswith "10." and DestinationIP !startswith
-        "192.168."
-
-        | summarize RecentBytes = sum(SentBytes) by SourceIP, DestinationIP,
-        DeviceName
-
-        | join kind=inner BeaconingHosts on SourceIP, DestinationIP
-
-        | where RecentBytes > (AvgBytes + 10 * StdDev)
-
-        | where RecentBytes > 1000000
-
-        | extend timestamp = now(), HostCustomEntity = DeviceName,
-        IPCustomEntity = DestinationIP
-
-        | order by RecentBytes desc
     - name: baedfdf4-7cc8-45a1-81a9-065821628b83 — RunningRAT request parameters
       description: "This detection will alert when RunningRAT URI parameters or paths
         are detect in an HTTP request. Id the device blocked this communication

@@ -73,32 +73,6 @@ response_actions:
     tool: See investigation guide
 queries:
   kql:
-    - name: GEN-DI-003 — Internal Network Scanning
-      description: "Flags a host sending connection attempts to more than 30 unique
-        internal IPs within a 60-second window, consistent with automated port
-        scanning or network enumeration. (Source: Bell Integration baseline
-        detection library.)"
-      query: >-
-        DeviceNetworkEvents
-
-        | where TimeGenerated >= ago(10m)
-
-        | where ActionType == "ConnectionAttempted"
-
-        | where RemoteIP startswith "10." or RemoteIP startswith "192.168." or
-        RemoteIP startswith "172."
-
-        | summarize
-            StartTime = min(TimeGenerated),
-            EndTime = max(TimeGenerated),
-            UniqueIPs = dcount(RemoteIP),
-            Ports = make_set(RemotePort, 20)
-            by DeviceName, InitiatingProcessFileName, bin(TimeGenerated, 60s)
-        | where UniqueIPs > 30
-
-        | extend timestamp = StartTime, HostCustomEntity = DeviceName
-
-        | order by UniqueIPs desc
     - name: d2b6fa0f-6a4c-4c48-8c64-5e2e1ac4e7b9 — AWS Security Hub - Detect EC2
         Security groups allowing unrestricted high-risk ports
       description: "This query detects EC2 Security Groups that allow unrestricted

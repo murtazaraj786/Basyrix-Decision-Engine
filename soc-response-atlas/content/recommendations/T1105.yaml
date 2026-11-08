@@ -85,41 +85,6 @@ response_actions:
     tool: See investigation guide
 queries:
   kql:
-    - name: GEN-CC-004 — Ingress Tool Transfer via LOLBin
-      description: "Flags native OS tools (certutil, bitsadmin, PowerShell, mshta,
-        curl, wget) downloading a file from an external URL, a common
-        second-stage payload delivery mechanism. (Source: Bell Integration
-        baseline detection library.)"
-      query: >-
-        DeviceProcessEvents
-
-        | where TimeGenerated >= ago(5m)
-
-        | where (FileName =~ "certutil.exe" and ProcessCommandLine has_any
-        ("-urlcache", "-f", "http", "ftp"))
-            or (FileName =~ "bitsadmin.exe" and ProcessCommandLine has_any ("/transfer", "/download", "http", "ftp"))
-            or (FileName in~ ("powershell.exe", "pwsh.exe") and ProcessCommandLine has_any (
-                "DownloadFile", "DownloadString", "DownloadData", "Invoke-WebRequest",
-                "iwr ", "Start-BitsTransfer", "New-Object Net.WebClient", "WebClient"
-            ) and ProcessCommandLine has_any ("http://", "https://", "ftp://"))
-            or (FileName =~ "mshta.exe" and ProcessCommandLine has_any ("http://", "https://", "ftp://"))
-            or (FileName in~ ("curl.exe", "wget.exe") and ProcessCommandLine has_any ("http", "ftp") and ProcessCommandLine has_any ("-o ", "-O", "--output"))
-        | extend DownloadURL = extract(@"(https?://[^\s]+)", 0,
-        ProcessCommandLine)
-
-        | project
-            TimeGenerated,
-            DeviceName,
-            AccountName,
-            FileName,
-            ProcessCommandLine,
-            DownloadURL,
-            InitiatingProcessFileName,
-            SHA256
-        | extend timestamp = TimeGenerated,
-                 HostCustomEntity = DeviceName,
-                 AccountCustomEntity = AccountName
-        | order by TimeGenerated desc
     - name: 6b61b716-afd9-4f6c-ad00-965d5987cafd — CYFIRMA - High severity Command &
         Control Network Indicators with Block Recommendation Rule
       description: "\"This analytics rule detects network-based indicators identified

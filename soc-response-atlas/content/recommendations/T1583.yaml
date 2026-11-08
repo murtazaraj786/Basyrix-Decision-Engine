@@ -81,38 +81,6 @@ response_actions:
     tool: See investigation guide
 queries:
   kql:
-    - name: GEN-RC-003 — Phishing Infrastructure Detected
-      description: "Flags newly registered lookalike/typosquat domains impersonating
-        the organisation's brand - a strong indicator an attacker has stood up
-        phishing infrastructure before it is used. Requires MDTI or a threat
-        intel feed with typosquat detection. (Source: Bell Integration baseline
-        detection library, mapped via sub-technique T1583.001.)"
-      query: >-
-        ThreatIntelligenceIndicator
-
-        | where TimeGenerated >= ago(1d)
-
-        | where Active == true
-
-        | where Tags has_any ("lookalike", "typosquat", "phishing",
-        "brand-abuse", "impersonation")
-
-        | where DomainName has_any (_GetWatchlist('InternalEmailDomains')
-            | extend DomainKey = tostring(column_ifexists("SearchKey", column_ifexists("domain", column_ifexists("Domain", ""))))
-            | where isnotempty(DomainKey)
-            | project DomainKey)
-            or Description has_any (_GetWatchlist('InternalEmailDomains')
-            | extend DomainKey = tostring(column_ifexists("SearchKey", column_ifexists("domain", column_ifexists("Domain", ""))))
-            | where isnotempty(DomainKey)
-            | project DomainKey)
-        | project TimeGenerated, DomainName, Description, Tags, ConfidenceScore,
-        ThreatType
-
-        | extend timestamp = TimeGenerated
-
-        | order by ConfidenceScore desc
-
-        | extend DNSCustomEntity = DomainName
     - name: e261b70a-3005-4a1b-a7a2-2c8147fafed7 — blacklens Insights
       description: "Creates incidents from blacklens.io Attack Surface Management
         alerts ingested into the blacklens_CL table. Alert severity is mapped

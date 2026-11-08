@@ -81,49 +81,6 @@ response_actions:
       high-permission apps
 queries:
   kql:
-    - name: GEN-RD-001 — Malicious OAuth Application Registered or Consented
-      description: "Flags new OAuth application registration or third-party consent
-        with high-risk Graph/Exchange scopes. PS-001 now covers persistence via
-        service principal credential additions. (Source: Bell Integration
-        baseline detection library, mapped via sub-technique T1585.002.)"
-      query: >-
-        let HighRiskPerms = dynamic([
-            "Mail.Read", "Mail.ReadWrite", "Mail.Send", "MailboxSettings.ReadWrite",
-            "Files.Read.All", "Files.ReadWrite.All", "Sites.Read.All", "Sites.ReadWrite.All",
-            "Calendars.ReadWrite", "Contacts.Read", "People.Read.All",
-            "User.ReadWrite.All", "Group.ReadWrite.All", "Directory.ReadWrite.All",
-            "Application.ReadWrite.All", "AppRoleAssignment.ReadWrite.All",
-            "RoleManagement.ReadWrite.Directory", "offline_access", "full_access_as_app"
-        ]);
-
-        let auditLogsSource =
-            union isfuzzy=true AuditLogs,
-            (datatable(TimeGenerated:datetime, OperationName:string, InitiatedBy:dynamic, TargetResources:dynamic, AdditionalDetails:dynamic, Result:string)[]);
-        let NewAppRegistrations =
-            auditLogsSource
-            | where TimeGenerated >= ago(1h)
-            | where OperationName in~ ("Add application", "Add service principal", "Add OAuth2PermissionGrant")
-            | extend Actor = tostring(InitiatedBy.user.userPrincipalName),
-                     AppName = tostring(TargetResources[0].displayName),
-                     Permissions = strcat(tostring(TargetResources[0].modifiedProperties), " ", tostring(AdditionalDetails))
-            | where Permissions has_any (HighRiskPerms)
-            | project TimeGenerated, Actor, AppName, OperationName, Detail = Permissions, Result, DetectionPath = "HighRiskAppRegistration";
-        let ConsentGrants =
-            auditLogsSource
-            | where TimeGenerated >= ago(1h)
-            | where OperationName =~ "Consent to application"
-            | extend Actor = tostring(InitiatedBy.user.userPrincipalName),
-                     AppName = tostring(TargetResources[0].displayName),
-                     Scopes = strcat(tostring(TargetResources[0].modifiedProperties), " ", tostring(AdditionalDetails))
-            | where Scopes has_any (HighRiskPerms)
-            | project TimeGenerated, Actor, AppName, OperationName, Detail = Scopes, Result, DetectionPath = "HighRiskConsentGrant";
-        NewAppRegistrations
-
-        | union ConsentGrants
-
-        | extend timestamp = TimeGenerated,
-                 AccountCustomEntity = Actor
-        | order by TimeGenerated desc
     - name: 159d26a1-591c-4f70-b1ca-2843c881aaec — CYFIRMA - Brand Intelligence -
         Executive/People Impersonation High Rule
       description: "\"This rule detects potential impersonation of executive or

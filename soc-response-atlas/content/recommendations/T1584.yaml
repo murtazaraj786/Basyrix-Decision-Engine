@@ -78,34 +78,6 @@ response_actions:
     notes: Report TI matches to your threat intelligence team for attribution
 queries:
   kql:
-    - name: GEN-RD-002 — Compromised Infrastructure Used Against Tenant
-      description: "Flags sign-in attempts from IPs flagged in threat intelligence as
-        compromised infrastructure - attacker-controlled hosts, bullet-proof
-        hosting, or compromised legitimate servers used to route attacks.
-        Requires a threat intel feed connected to Sentinel. (Source: Bell
-        Integration baseline detection library.)"
-      query: >-
-        let TIIndicators = (
-            ThreatIntelligenceIndicator
-            | where Active == true and ExpirationDateTime > now()
-            | where IndicatorType in ("ipv4-addr", "ipv6-addr")
-            | where ConfidenceScore >= 70
-            | project TI_IP = NetworkIP, ThreatType, Description, ConfidenceScore
-        );
-
-        SigninLogs
-
-        | where TimeGenerated >= ago(1h)
-
-        | join kind=inner TIIndicators on $left.IPAddress == $right.TI_IP
-
-        | project
-            TimeGenerated, UserPrincipalName, IPAddress, ResultType, AppDisplayName,
-            ThreatType, Description, ConfidenceScore
-        | extend timestamp = TimeGenerated, AccountCustomEntity =
-        UserPrincipalName, IPCustomEntity = IPAddress
-
-        | order by ConfidenceScore desc
     - name: 9129a43e-e204-4a9a-969e-d8861ce3437c — GCP Audit Logs - DNSSEC Disabled on
         Managed DNS Zone
       description: "Detects when DNSSEC (DNS Security Extensions) is disabled on a

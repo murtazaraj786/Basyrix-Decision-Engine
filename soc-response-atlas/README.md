@@ -161,12 +161,8 @@ Every pack's `queries.kql`/`queries.esql` comes from an actual, technique-
 mapped detection rule, not a hand-waved starting point. Three more scripts,
 run once locally against two local clones (not committed -- see below):
 
-- **`scripts/import-sentinel-kql.ts`** walks a local clone of the private
-  `murtazaraj786/ms-sentinel-as-code` repo and extracts two real sources:
-  Bell Integration's own generic baseline detections
-  (`Analytic Rules/BaseLine-Detections/**/Generic/*.kql`, technique-tagged via
-  a `// Techniques: T####` comment header) and a mirror of Microsoft's
-  official Azure-Sentinel Detections plus the community
+- **`scripts/import-sentinel-kql.ts`** walks a local clone of a mirror of
+  Microsoft's official Azure-Sentinel Detections plus the community
   `reprise99/Sentinel-Queries` repo (both YAML, `relevantTechniques` field).
   Writes `content/sentinel/rules-by-technique.json` (gitignored -- see
   below). `SENTINEL_REPO_PATH=<clone path> npx tsx scripts/import-sentinel-kql.ts`.
@@ -188,7 +184,7 @@ run once locally against two local clones (not committed -- see below):
   rather than a full parse-and-restringify, so untouched fields (including
   the flagship packs' hand-formatted prose) keep their original formatting.
 
-Current coverage: 157 packs got real Sentinel/KQL content, 161 got real
+Current coverage: 153 packs got real Sentinel/KQL content, 161 got real
 Elastic content, 38 had no match in either source and kept the original
 generic placeholder KQL (visible via a plain `queries.kql` entry with no
 `(Source: ...)` attribution in its description -- that absence is itself
