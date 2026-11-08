@@ -9,13 +9,13 @@
     "dev": "node -r dotenv/config server.js"
   },
   "engines": {
-    "node": ">=26.11.1 <27"
+    "node": ">=26.13.0 <27"
   },
   "dependencies": {
     "axios": "1.20.0",
     "express": "5.3.0",
     "helmet": "8.3.0",
-    "multer": "2.4.0",
+    "multer": "2.5.0",
     "nanoid": "6.0.2",
     "unzipper": "0.12.5"
   },
