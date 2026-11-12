@@ -10,7 +10,8 @@ export type PackLite = Pick<RecommendationPack, "technique_id" | "name" | "tacti
 export interface SiemMapping {
   siem: string;
   language: string;
-  logsources: Record<string, { table: string; fields: Record<string, string> }>;
+  /** `table` is the table, base search or index list; `filter` an optional extra condition (Elastic). */
+  logsources: Record<string, { table: string; filter?: string; requires?: string; fields: Record<string, string> }>;
 }
 
 export interface CompileCtx {

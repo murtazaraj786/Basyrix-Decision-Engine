@@ -1,0 +1,39 @@
+# Elastic Security (ES|QL) mapping. The canonical fields are ECS already, so most
+# values are the same field. `table` is the index pattern list and `filter` the
+# ES|QL condition that selects the event type inside it. A value is an ECS field
+# or an ES|QL expression.
+siem: elastic
+language: esql
+logsources:
+  endpoint.process_creation:
+    table: 'logs-endpoint.events.process-*, logs-windows.sysmon_operational-*, logs-system.security-*, winlogbeat-*'
+    filter: 'event.category == "process" AND event.type == "start"'
+    fields:
+      process.name: process.name
+      process.command_line: process.command_line
+      process.parent.name: process.parent.name
+      process.hash.sha256: process.hash.sha256
+      process.hash.sha1: process.hash.sha1
+      process.hash.md5: process.hash.md5
+      user.name: user.name
+      host.name: host.name
+  network.connection:
+    table: 'logs-endpoint.events.network-*, logs-windows.sysmon_operational-*, packetbeat-*'
+    filter: 'event.category == "network"'
+    fields:
+      destination.ip: destination.ip
+      destination.domain: 'TO_LOWER(COALESCE(destination.domain, dns.question.name))'
+      destination.port: destination.port
+      process.name: process.name
+      user.name: user.name
+      host.name: host.name
+  identity.signin:
+    # Entra ID sign-in logs via the Azure integration. result_type is a string, as in Sentinel.
+    table: 'logs-azure.signinlogs-*'
+    filter: 'event.category == "authentication"'
+    fields:
+      user.name: 'TO_LOWER(azure.signinlogs.properties.user_principal_name)'
+      source.ip: source.ip
+      event.outcome: 'CASE(azure.signinlogs.result_type == "0", "success", "failure")'
+      event.code: 'TO_STRING(azure.signinlogs.result_type)'
+      app.name: azure.signinlogs.properties.app_display_name

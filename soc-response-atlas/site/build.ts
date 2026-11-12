@@ -12,8 +12,10 @@ import { docsPage } from "./pages/docs.ts";
 import { matrixPage } from "./pages/matrix.ts";
 import { techniquePage } from "./pages/technique.ts";
 import { detectionsPage } from "./pages/detections.ts";
+import { coveragePage } from "./pages/coverage.ts";
 import { loadCatalogue, loadMapping, loadSpecs } from "../engine/load.ts";
 import type { EngineData } from "../engine/generate.ts";
+import { BACKENDS } from "../engine/registry.ts";
 import type { PackLite } from "../engine/backends.ts";
 
 const ROOT = process.cwd();            // soc-response-atlas
@@ -38,13 +40,14 @@ await writeFile(join(DIST, "assets/appmenu.js"), menu.script);
 
 // Browser scripts
 await build({
-  entryPoints: ["matrix", "technique", "detections"].map((n) => join(ROOT, `site/client/${n}.ts`)),
+  entryPoints: ["matrix", "technique", "detections", "coverage"].map((n) => join(ROOT, `site/client/${n}.ts`)),
   outdir: join(DIST, "assets"), bundle: true, minify: true, format: "iife", target: "es2022", legalComments: "none", logLevel: "warning",
 });
 
 // Data
 const api = new ApiData(ROOT);
-const [matrix, search, ids, catalogue, mapping, specs] = await Promise.all([api.matrix(), api.searchIndex(), api.techniqueIds(), loadCatalogue(), loadMapping("sentinel"), loadSpecs()]);
+const [matrix, search, ids, catalogue, mapping, specs] = await Promise.all([api.matrix(), api.searchIndex(), api.techniqueIds(), loadCatalogue(), Promise.all(BACKENDS.map(async (b) => [b.id, await loadMapping(b.id)] as const)), loadSpecs()]);
+const mappings = Object.fromEntries(mapping);
 const packs: Record<string, PackLite> = {};
 let sentinel = 0, elastic = 0, neither = 0;
 for (const id of ids) {
@@ -55,7 +58,16 @@ for (const id of ids) {
 }
 const authored: EngineData["authored"] = {};
 for (const s of specs) (authored[s.technique_id] ??= []).push({ id: s.id, title: s.title });
-const engine = { catalogue, mapping, packs, authored, techniques: search.map((t) => ({ technique_id: t.technique_id, name: t.name, tactics: t.tactics })) };
+const engine = { catalogue, mappings, packs, authored, techniques: search.map((t) => ({ technique_id: t.technique_id, name: t.name, tactics: t.tactics })) };
+
+// Coverage index (scripts/build-coverage.ts): per-technique detection sources for the technique pages and /coverage.
+type CovQ = { id: string; siem: string; name: string; groups: { any: string[] }[]; resolved: boolean; inferred: boolean };
+const cov = JSON.parse(await readFile(join(ROOT, "public/api/coverage.json"), "utf8")) as { queries: CovQ[]; techniques: { id: string; q: Record<string, string[]> }[] };
+const covQ = new Map(cov.queries.map((q) => [q.id, q]));
+const sourcesFor = (id: string) => {
+  const t = cov.techniques.find((x) => x.id === id);
+  return Object.fromEntries(Object.entries(t?.q ?? {}).map(([s, qids]) => [s, qids.map((q) => covQ.get(q)!)]));
+};
 
 // Pages
 const out = async (path: string, opts: PageOpts) => {
@@ -67,6 +79,8 @@ await out(".", indexPage());
 await out("docs", docsPage({ sentinel, elastic, neither, total: ids.length }));
 await out("attack", matrixPage(matrix));
 await out("detections", detectionsPage(JSON.stringify(engine)));
-for (const id of ids) await out(join("attack", id), techniquePage(await api.pack(id), await api.confluence(id)));
+const qn = (s: string) => cov.queries.filter((q) => q.siem === s).length;
+await out("coverage", coveragePage({ sentinel: qn("sentinel"), splunk: qn("splunk"), elastic: qn("elastic"), techniques: cov.techniques.length }));
+for (const id of ids) await out(join("attack", id), techniquePage(await api.pack(id), await api.confluence(id), sourcesFor(id)));
 
-console.log(`site: ${ids.length + 4} pages, ${(css.length / 1024).toFixed(0)} KB css, built in ${Date.now() - t0} ms`);
+console.log(`site: ${ids.length + 5} pages, ${(css.length / 1024).toFixed(0)} KB css, built in ${Date.now() - t0} ms`);

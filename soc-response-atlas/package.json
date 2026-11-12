@@ -5,7 +5,7 @@
   "description": "SOC Response Atlas by Basyrix: free MITRE ATT&CK / D3FEND SOC response workbench and detection generator.",
   "type": "module",
   "scripts": {
-    "build:api": "node --experimental-strip-types scripts/build-static-api.ts && node --experimental-strip-types scripts/build-detections.ts",
+    "build:api": "node --experimental-strip-types scripts/build-static-api.ts && node --experimental-strip-types scripts/build-detections.ts && node --experimental-strip-types scripts/build-coverage.ts",
     "dev": "npm run build && node --experimental-strip-types site/serve.ts",
     "build": "npm run build:api && node --experimental-strip-types site/build.ts",
     "preview": "node --experimental-strip-types site/serve.ts",

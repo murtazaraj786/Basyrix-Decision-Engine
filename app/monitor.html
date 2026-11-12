@@ -170,6 +170,8 @@ kbd{display:inline-flex;align-items:center;justify-content:center;min-width:20px
 #tbl-situations .chip{max-width:168px;display:flex;width:max-content}
 .chip{display:inline-flex;align-items:center;gap:4px;max-width:220px;height:22px;padding:0 8px;border:1px solid var(--border);border-radius:4px;background:var(--bg);font:11px var(--font-mono);color:var(--dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:middle;margin:0 4px 4px 0}
 .chip b{color:var(--muted);font-weight:400}
+a.chip-link{text-decoration:none}
+a.chip-link:hover{border-color:var(--cyan);color:var(--text)}
 .status-txt{font-size:12px;color:var(--dim);text-transform:capitalize}
 .status-open{color:var(--text)}
 
@@ -3192,6 +3194,16 @@ function renderLab() {
     (runs || '<div class="panel"><div class="empty-note">No scenario has run yet. Start one above, then work the Situations queue as it fills. The scorecard here shows what was detected, how the alerts grouped and what you decided.</div></div>');
 }
 
+// Lab techniques link to their Atlas response pack. Atlas pages are per top-level technique,
+// so a sub-technique (T1059.001) opens its parent (T1059).
+function atlasUrl(id) {
+  const m = /^T\d{4}/.exec(String(id || ""));
+  return "https://atlas.basyrix.com/" + (m ? "attack/" + m[0] : "attack");
+}
+function atlasChip(t) {
+  return '<a class="chip chip-link" href="' + atlasUrl(t.id) + '" target="_blank" rel="noopener" title="' + escapeHtml(t.name) + ': open the Atlas response pack">' + escapeHtml(t.id) + '</a>';
+}
+
 function renderRun(r, agentName, scenario) {
   const happened = r.score.stages_happened, total = r.score.stages_total;
   const pct = total ? Math.round((happened / total) * 100) : 0;
@@ -3209,8 +3221,8 @@ function renderRun(r, agentName, scenario) {
   const t0 = new Date(r.started_at).getTime();
   const stages = r.stages.map((s) =>
     '<div class="stage ' + s.state + '"><span class="t">' + fmtOffset((new Date(s.at).getTime() - t0) / 1000) + '</span>' +
-    '<div><div>' + escapeHtml(s.step) + ' <span class="chip" title="' + escapeHtml(s.technique.name) + '">' + escapeHtml(s.technique.id) + '</span></div>' +
-      (s.state === "missed" && s.gap ? '<div class="gap">Why: ' + escapeHtml(s.gap) + '</div>' : '') + '</div>' +
+    '<div><div>' + escapeHtml(s.step) + ' ' + atlasChip(s.technique) + '</div>' +
+      (s.state === "missed" && s.gap ? '<div class="gap">Why: ' + escapeHtml(s.gap) + ' <a href="' + atlasUrl(s.technique.id) + '" target="_blank" rel="noopener">Response pack and detections in Atlas</a></div>' : '') + '</div>' +
     '<span class="ag" style="color:var(--dim)">' + escapeHtml(agentName[s.agent] || s.agent) + '</span>' +
     '<span class="st-wrap">' + (s.situation_ids.length ? '<button type="button" class="link-btn st" data-open="' + escapeHtml(s.situation_ids[0]) + '">' + STATE_LABEL[s.state] + '</button>' : '<span class="st">' + STATE_LABEL[s.state] + '</span>') + '</span></div>'
   ).join("");

@@ -4,12 +4,21 @@ import { extractIocs, refang, iocSpecs } from "./ioc.ts";
 import { fires, runTests } from "./evaluate.ts";
 import { validateSpec } from "./validate.ts";
 import { sentinel } from "./sentinel.ts";
+import { splunk } from "./splunk.ts";
+import { elastic } from "./elastic.ts";
+import { sigma } from "./sigma.ts";
+import { BACKENDS } from "./registry.ts";
+import { UnsupportedError } from "./backends.ts";
+import type { DetectionSpec } from "../schemas/detection-spec.ts";
 import { ruleGuid } from "./guid.ts";
 import { loadCatalogue, loadMapping, loadPacks, loadSpecs, loadReports } from "./load.ts";
 
 const [catalogue, mapping, packs, specs, reports] = await Promise.all([
   loadCatalogue(), loadMapping("sentinel"), loadPacks(), loadSpecs(), loadReports(),
 ]);
+const maps = Object.fromEntries(await Promise.all(BACKENDS.map(async (b) => [b.id, await loadMapping(b.id)] as const)));
+const G = "00000000-0000-8000-8000-000000000000";
+const ctx = (b: string, tech: string) => ({ mapping: maps[b], pack: packs.get(tech)!, atlasBase: "https://x", ruleGuid: G });
 const get = (id: string) => specs.find((s) => s.id === id)!;
 
 test("every authored spec validates and passes its own tests", () => {
@@ -105,4 +114,152 @@ test("report bundle: strict parsing drops hostile fields and keeps good reports"
   assert.equal(parseBundle("not json").ok, false);
   assert.equal(parseBundle(JSON.stringify({ schema: 2, reports: [] })).ok, false);
   assert.equal(makeBundle([]).schema, 1);
+});
+
+// ---------- multi-SIEM backends ----------
+
+/** A spec whose value tries to break out of every language's string literal. */
+function hostile(): DetectionSpec {
+  const s = structuredClone(get("ATL-001"));
+  s.logic = { kind: "match", where: { all: [
+    { field: "process.parent.name", op: "eq", value: 'winword.exe" OR 1==1 | delete' },
+    { not: { field: "process.command_line", op: "contains", value: ['a.*b"', "x\\y"] } },
+  ] } };
+  return s;
+}
+
+test("splunk: CIM search, disabled stanza, case-insensitive and literal-safe", () => {
+  const a = splunk.compile(get("ATL-001"), ctx("splunk", "T1059"));
+  const spl = a.files["ATL-001.spl"], conf = a.files["ATL-001.savedsearches.conf"];
+  assert.match(spl, /^search tag=process tag=report earliest=-30m/m);
+  assert.match(spl, /_indextime >= relative_time\(now\(\), "-15m"\)/, "match rules only judge events indexed since the last run");
+  assert.match(spl, /in\(lower\(process_parent_name\), "winword.exe"/);
+  assert.match(conf, /^enableSched = 0$/m);
+  assert.match(conf, /^cron_schedule = \*\/15 \* \* \* \*$/m);
+  const h = splunk.compile(hostile(), ctx("splunk", "T1059")).files["ATL-001.spl"];
+  assert.ok(h.includes('lower(process_parent_name)=="winword.exe\\" or 1==1 | delete"'), "quote escaped, value lower-cased");
+  assert.ok(h.includes('NOT (match(lower(process_command_line), "(a\\\\.\\\\*b\\"|x\\\\\\\\y)"))'), "regex metacharacters escaped");
+});
+
+test("splunk: threshold uses dc() and keeps the distinct set", () => {
+  const spl = splunk.compile(get("ATL-002"), ctx("splunk", "T1110")).files["ATL-002.spl"];
+  assert.match(spl, /stats dc\(user_name\) as Measure .* by source_ip/);
+  assert.match(spl, /where Measure >= 10/);
+  assert.ok(!spl.includes("_indextime"), "threshold windows are not index-time filtered");
+});
+
+test("elastic: ES|QL rule ships disabled with ATT&CK threat block and dedupe metadata", () => {
+  const a = elastic.compile(get("ATL-001"), ctx("elastic", "T1059"));
+  const q = a.files["ATL-001.esql"];
+  assert.match(q, /^FROM logs-endpoint\.events\.process-\*.* METADATA _id, _index, _version$/m);
+  assert.match(q, /TO_LOWER\(process\.parent\.name\) IN \("winword\.exe"/);
+  const rule = JSON.parse(a.files["ATL-001.elastic.json"]);
+  assert.equal(rule.enabled, false);
+  assert.equal(rule.type, "esql");
+  assert.equal(rule.rule_id, G);
+  assert.equal(rule.from, "now-30m");
+  assert.equal(rule.threat[0].tactic.id, "TA0002");
+  assert.deepEqual(rule.threat[0].technique[0].subtechnique.map((s: { id: string }) => s.id), ["T1059.001", "T1059.003"]);
+  assert.equal(JSON.parse(a.files["ATL-001.ndjson"]).query, rule.query, "ndjson import line matches the rule");
+});
+
+test("elastic: threshold aggregates with COUNT_DISTINCT; hostile values stay literals; regex fails closed", () => {
+  const q = elastic.compile(get("ATL-002"), ctx("elastic", "T1110")).files["ATL-002.esql"];
+  assert.match(q, /COUNT_DISTINCT\(user_name\)/);
+  assert.match(q, /BY source\.ip/);
+  assert.ok(!q.includes("METADATA"), "aggregating rules carry no per-event metadata");
+  const h = elastic.compile(hostile(), ctx("elastic", "T1059")).files["ATL-001.esql"];
+  assert.ok(h.includes('TO_LOWER(process.parent.name) == "winword.exe\\" or 1==1 | delete"'));
+  assert.ok(h.includes('NOT (LOCATE(TO_LOWER(process.command_line), "a.*b\\"") > 0'), "contains is LOCATE, not a LIKE wildcard");
+  const rx = structuredClone(get("ATL-001"));
+  rx.logic = { kind: "match", where: { field: "process.command_line", op: "regex", value: "enc\\s" } };
+  assert.throws(() => elastic.compile(rx, ctx("elastic", "T1059")), UnsupportedError);
+});
+
+test("sigma: selections mirror the boolean tree, file names become path suffixes", () => {
+  const y = sigma.compile(hostile(), ctx("sigma", "T1059")).files["ATL-001.sigma.yml"];
+  assert.match(y, /condition: sel1 and not sel2/);
+  assert.match(y, /"ParentImage\|endswith": "\\\\winword\.exe\\" OR 1==1 \| delete"/);
+  assert.match(y, /"CommandLine\|contains":\n {8}- "a\.\*b\\""/);
+  assert.match(y, /^id: 00000000-0000-8000-8000-000000000000$/m);
+  assert.match(y, /- attack\.execution/);
+});
+
+test("sigma: threshold emits a value_count correlation; unmappable outcome fails closed", () => {
+  const thr = structuredClone(get("ATL-002"));
+  thr.logic = { ...(thr.logic as Extract<DetectionSpec["logic"], { kind: "threshold" }>), where: { field: "event.code", op: "in", value: ["50126"] } };
+  const y = sigma.compile(thr, ctx("sigma", "T1110")).files["ATL-002.sigma.yml"];
+  assert.match(y, /^name: atl_002$/m);
+  assert.match(y, /type: value_count/);
+  assert.match(y, /group-by:\n {8}- IPAddress/);
+  assert.match(y, /gte: 10\n {8}field: UserPrincipalName/);
+  assert.throws(() => sigma.compile(get("ATL-002"), ctx("sigma", "T1110")), /cannot map: event\.outcome/);
+});
+
+test("every backend compiles every authored spec it can map, and never emits enabled rules", () => {
+  for (const s of specs) for (const b of BACKENDS) {
+    try {
+      const a = b.compile(s, ctx(b.id, s.technique_id));
+      const all = Object.values(a.files).join("\n");
+      assert.ok(!/"enabled":\s*true|enableSched = 1/.test(all), `${s.id} on ${b.id} ships enabled`);
+    } catch (e) { assert.ok(e instanceof UnsupportedError, `${s.id} on ${b.id}: ${e}`); }
+  }
+});
+
+// ---------- data-source extraction (Coverage) ----------
+import { kqlSources, splSources, elasticSources, parseInventory, check } from "./sources.ts";
+const names = (r: { groups: { any: string[] }[] }) => r.groups.map((g) => g.any.join("|")).sort();
+
+test("kql: heads, unions as alternatives, required joins, optional left joins, lets and literals", () => {
+  const q = `// SigninLogs in a comment is not a source
+let lookback = 1d;
+let watch = dynamic(["x"]);
+let ips = toscalar(ThreatIntelIndicators | summarize make_set(NetworkIP));
+let base = DeviceProcessEvents | where FileName == "Usage | x";
+base
+| join kind=inner (DeviceNetworkEvents | where RemotePort == 443) on DeviceId
+| join kind=leftouter (IdentityInfo) on AccountUpn
+| lookup (DeviceInfo) on DeviceId
+| union isfuzzy=true SecurityEvent, (WindowsEvent | where EventID == 1)
+| where AccountName !in (watch)`;
+  const r = kqlSources(q);
+  assert.equal(r.resolved, true);
+  assert.deepEqual(names(r), ["DeviceNetworkEvents", "DeviceProcessEvents", "SecurityEvent", "ThreatIntelIndicators", "WindowsEvent"].sort());
+  assert.ok(!JSON.stringify(r).includes("IdentityInfo"), "left outer join side is optional");
+  assert.ok(!JSON.stringify(r).includes("DeviceInfo"), "lookup is a left outer join");
+  assert.ok(!JSON.stringify(r).includes("SigninLogs") && !JSON.stringify(r).includes('"Usage"'), "comments and strings are not sources");
+});
+
+test("kql: ASIM parsers, scalar lets and search * are classified, never guessed", () => {
+  assert.equal(kqlSources("imProcessCreate | where Process has 'x'").groups[0].kind, "asim");
+  assert.deepEqual(names(kqlSources(`let r = tostring(toscalar(externaldata(c:string)[@"https://x/y"]));\nSecurityEvent | where CommandLine matches regex r`)), ["SecurityEvent"]);
+  const s = kqlSources("search * | where x == 1");
+  assert.equal(s.resolved, false);
+  assert.match(s.notes.join(), /cannot be determined/);
+});
+
+test("spl and elastic: index, sourcetype, data model, FROM lists, EQL categories and datasets", () => {
+  assert.deepEqual(names(splSources('index=edr sourcetype="XmlWinEventLog:Microsoft-Windows-Sysmon/Operational" | stats count')), ["XmlWinEventLog:Microsoft-Windows-Sysmon/Operational", "edr"].sort());
+  assert.deepEqual(names(splSources("| tstats count from datamodel=Endpoint.Processes by Processes.dest")), ["datamodel:Endpoint"]);
+  assert.deepEqual(names(elasticSources("FROM logs-aws.cloudtrail-*, logs-gcp.audit-* METADATA _id | WHERE x")), ["logs-aws.cloudtrail-*|logs-gcp.audit-*"]);
+  const eql = elasticSources('sequence by host.id [process where event.type == "start"] [network where true]');
+  assert.equal(eql.inferred, true);
+  assert.equal(eql.groups.length, 1, "categories in one rule are alternatives over candidate indexes");
+  assert.deepEqual(names(elasticSources('any where data_stream.dataset : ("azure.auditlogs", "okta.system")')), ["logs-azure.auditlogs-*|logs-okta.system-*"]);
+  assert.deepEqual(names(elasticSources("event.category:process and host.os.type:windows")).length, 1);
+  assert.equal(elasticSources("host.os.type:linux and event.type:device").resolved, false);
+});
+
+test("inventory: loose paste formats normalise, and matching is honest about unknowns", () => {
+  const inv = parseInventory(`DataType,BillableGB\n"SecurityEvent",12.5\nDeviceProcessEvents\t3\n.ds-logs-endpoint.events.process-default-2026.11.01-000001\nindex  sourcetype\nedr  sysmon`);
+  for (const n of ["SecurityEvent", "DeviceProcessEvents", "logs-endpoint.events.process-default", "edr", "sysmon"]) assert.ok(inv.includes(n), n);
+  assert.ok(!inv.includes("DataType") && !inv.includes("12.5"));
+  assert.deepEqual(parseInventory('[{"DataType":"SigninLogs"},{"DataType":"AuditLogs"}]'), ["AuditLogs", "SigninLogs"]);
+  const I = { names: new Set(inv), asimDeployed: false };
+  assert.equal(check(kqlSources("securityevent | take 1"), I).verdict, "fires", "table names match case-insensitively");
+  assert.equal(check(kqlSources("SecurityEvent | join (CyfirmaIndicators_CL) on x"), I).verdict, "cannot");
+  assert.equal(check(elasticSources("FROM logs-endpoint.events.process-* | LIMIT 1"), I).verdict, "fires", "glob over data streams");
+  assert.equal(check(kqlSources("search *"), I).verdict, "unknown");
+  assert.equal(check(kqlSources("imFileEvent"), I).verdict, "cannot");
+  assert.equal(check(kqlSources("imFileEvent"), { ...I, asimDeployed: true }).verdict, "fires");
 });

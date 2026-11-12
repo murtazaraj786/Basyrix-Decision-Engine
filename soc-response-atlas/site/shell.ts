@@ -23,6 +23,7 @@ export function loadMenu(repoRoot: string): Menu {
 
 const NAV: [string, string, string][] = [
   ["matrix", "/attack", "Matrix"],
+  ["coverage", "/coverage", "Coverage"],
   ["detections", "/detections", "Detections"],
   ["docs", "/docs", "Docs"],
   ["api", "/api/index.json", "API"],
