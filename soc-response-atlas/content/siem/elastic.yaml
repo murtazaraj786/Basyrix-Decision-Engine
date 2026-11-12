@@ -1,7 +1,8 @@
 # Elastic Security (ES|QL) mapping. The canonical fields are ECS already, so most
 # values are the same field. `table` is the index pattern list and `filter` the
 # ES|QL condition that selects the event type inside it. A value is an ECS field
-# or an ES|QL expression.
+# or an ES|QL expression. ECS ip fields are the ip type, and TO_LOWER/IN on strings
+# reject it, so they are compared as TO_STRING(...).
 siem: elastic
 language: esql
 logsources:
@@ -21,7 +22,7 @@ logsources:
     table: 'logs-endpoint.events.network-*, logs-windows.sysmon_operational-*, packetbeat-*'
     filter: 'event.category == "network"'
     fields:
-      destination.ip: destination.ip
+      destination.ip: 'TO_STRING(destination.ip)'
       destination.domain: 'TO_LOWER(COALESCE(destination.domain, dns.question.name))'
       destination.port: destination.port
       process.name: process.name
@@ -33,7 +34,7 @@ logsources:
     filter: 'event.category == "authentication"'
     fields:
       user.name: 'TO_LOWER(azure.signinlogs.properties.user_principal_name)'
-      source.ip: source.ip
+      source.ip: 'TO_STRING(source.ip)'
       event.outcome: 'CASE(azure.signinlogs.result_type == "0", "success", "failure")'
       event.code: 'TO_STRING(azure.signinlogs.result_type)'
       app.name: azure.signinlogs.properties.app_display_name

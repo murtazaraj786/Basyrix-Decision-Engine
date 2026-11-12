@@ -25,7 +25,7 @@ const HELP: Record<Siem, { query: string; note: string; sample: string }> = {
 | where TimeGenerated > ago(30d)
 | summarize GB = round(sum(Quantity) / 1024, 2) by DataType
 | sort by GB desc`,
-    note: "Run it in Logs. Usage lists every table that received data in the last 30 days. If you hunt in Defender XDR rather than Sentinel, add the Device*, Email* and Identity* tables you can query there.",
+    note: "Run it in Logs. Usage lists every table that received data in the last 30 days. It never lists solution parser functions (OktaSSO, ClarotyEvent and similar): add the ones you have deployed, or their detections show as unknown. If you hunt in Defender XDR rather than Sentinel, add the Device*, Email* and Identity* tables you can query there.",
     sample: "SecurityEvent\nSigninLogs\nAADNonInteractiveUserSignInLogs\nAuditLogs\nAzureActivity\nOfficeActivity\nDeviceProcessEvents\nDeviceNetworkEvents\nDeviceFileEvents\nDeviceLogonEvents\nCommonSecurityLog\nSyslog\nHeartbeat\nSecurityAlert\nSecurityIncident\nThreatIntelIndicators",
   },
   splunk: {
@@ -57,7 +57,7 @@ function evaluate(inv: Inventory) {
   const tv = new Map<string, TV>();
   for (const t of data.techniques) {
     const vs = t.q[siem].map((id) => qv.get(id)!.verdict);
-    tv.set(t.id, !vs.length ? "none" : vs.includes("fires") ? "fires" : vs.includes("unknown") ? "unknown" : "cannot");
+    tv.set(t.id, !vs.length ? "none" : vs.includes("fires") ? "fires" : vs.includes("likely") ? "likely" : vs.includes("unknown") ? "unknown" : "cannot");
   }
   // One source that alone unlocks a dead query. Alternatives in a group (A or B) are one option.
   const weight = { high: 3, medium: 2, low: 1 } as const;
@@ -77,7 +77,7 @@ function evaluate(inv: Inventory) {
     .filter((o) => o.techniques.size).sort((a, b) => b.score - a.score || b.queries.size - a.queries.size).slice(0, 10);
   const count = (v: TV) => [...tv.values()].filter((x) => x === v).length;
   const qcount = (v: Verdict) => [...qv.values()].filter((x) => x.verdict === v).length;
-  return { qv, tv, next, multi, counts: { fires: count("fires"), cannot: count("cannot"), unknown: count("unknown"), none: count("none") }, q: { total: qs.length, fires: qcount("fires"), cannot: qcount("cannot"), unknown: qcount("unknown") } };
+  return { qv, tv, next, multi, counts: { fires: count("fires"), likely: count("likely"), cannot: count("cannot"), unknown: count("unknown"), none: count("none") }, q: { total: qs.length, fires: qcount("fires"), likely: qcount("likely"), cannot: qcount("cannot"), unknown: qcount("unknown") } };
 }
 
 const groupLabel = (g: Group) => (g.any.length === 1 ? g.any[0] : `${g.any[0]} or ${g.any.length - 1} other${g.any.length > 2 ? "s" : ""}`);
@@ -115,9 +115,9 @@ function render() {
   const r = result!;
   const total = data.techniques.length;
   $("cov-tiles").replaceChildren(
-    tile("Techniques that can fire", `${r.counts.fires} of ${total}`, `${r.q.fires} of ${r.q.total} distinct detections`, "stat--ok"),
+    tile("Techniques that can fire", `${r.counts.fires} of ${total}`, r.counts.likely ? `plus ${r.counts.likely} likely (sources inferred from the event category)` : `${r.q.fires} of ${r.q.total} distinct detections`, "stat--ok"),
     tile("Cannot fire", String(r.counts.cannot), `techniques whose every detection lacks a source`, r.counts.cannot ? "stat--bad" : ""),
-    tile("Unknown", String(r.counts.unknown), `sources could not be determined`, ""),
+    tile("Unknown", String(r.counts.unknown), siem === "sentinel" ? "sources not determinable, or a parser function you have not listed" : "sources could not be determined", ""),
     tile("No detection yet", String(r.counts.none), `for ${data.siems[siem].label}`, ""),
   );
 
@@ -146,7 +146,7 @@ function render() {
       const t = tmap.get(id); if (!t) continue;
       const a = el("a", "tile"); a.href = `/attack/${id}`; a.dataset.verdict = r.tv.get(id)!;
       const n = t.q[siem].length;
-      a.title = `${id} ${t.name}: ${{ fires: "can fire", cannot: "cannot fire, sources missing", unknown: "sources unknown", none: "no detection for this SIEM" }[r.tv.get(id)!]} (${n} detection${n === 1 ? "" : "s"})`;
+      a.title = `${id} ${t.name}: ${{ fires: "can fire", likely: "likely to fire (sources inferred)", cannot: "cannot fire, sources missing", unknown: "sources unknown", none: "no detection for this SIEM" }[r.tv.get(id)!]} (${n} detection${n === 1 ? "" : "s"})`;
       a.append(el("span", "tile__id", id), el("span", "tile__name", t.name));
       list.append(a);
     }
@@ -186,26 +186,26 @@ const stamp = () => new Date().toISOString().slice(0, 10);
 const label = () => data.siems[siem].label;
 
 function navigatorLayer() {
-  const COLOR = { fires: "#10B981", unknown: "#F59E0B", cannot: "#EF4444", none: "" } as const;
-  const SCORE = { fires: 100, unknown: 50, cannot: 0, none: 0 } as const;
+  const COLOR = { fires: "#10B981", likely: "#37C3EC", unknown: "#F59E0B", cannot: "#EF4444", none: "" } as const;
+  const SCORE = { fires: 100, likely: 75, unknown: 50, cannot: 0, none: 0 } as const;
   return {
     name: `Atlas coverage, ${label()}, ${stamp()}`,
     versions: { layer: "4.5", navigator: "5.1.0" },
     domain: "enterprise-attack",
-    description: "Generated by Basyrix Atlas from a pasted data-source inventory. Green: a detection can fire. Amber: sources unknown. Red: detections exist but none can fire.",
+    description: "Generated by Basyrix Atlas from a pasted data-source inventory. Green: a detection can fire. Cyan: likely, sources inferred. Amber: sources unknown. Red: detections exist but none can fire.",
     techniques: data.techniques.filter((t) => result!.tv.get(t.id) !== "none").map((t) => {
       const v = result!.tv.get(t.id)!;
       return { techniqueID: t.id, score: SCORE[v], color: COLOR[v], comment: `${v}: ${t.q[siem].length} detection(s)`, enabled: true, showSubtechniques: false };
     }),
     gradient: { colors: ["#EF4444", "#F59E0B", "#10B981"], minValue: 0, maxValue: 100 },
-    legendItems: [{ label: "Can fire", color: "#10B981" }, { label: "Unknown", color: "#F59E0B" }, { label: "Cannot fire", color: "#EF4444" }],
+    legendItems: [{ label: "Can fire", color: "#10B981" }, { label: "Likely", color: "#37C3EC" }, { label: "Unknown", color: "#F59E0B" }, { label: "Cannot fire", color: "#EF4444" }],
   };
 }
 function markdown() {
   const r = result!;
   const L = [`# Detection coverage, ${label()}`, "", `Generated by Basyrix Atlas on ${stamp()} from a pasted inventory.`, "",
-    `| | Techniques |`, `| --- | --- |`, `| Can fire | ${r.counts.fires} |`, `| Cannot fire | ${r.counts.cannot} |`, `| Unknown | ${r.counts.unknown} |`, `| No detection | ${r.counts.none} |`, "",
-    `Distinct detections: ${r.q.fires} of ${r.q.total} can fire, ${r.q.cannot} cannot, ${r.q.unknown} unknown.`, "", "## Onboard next", ""];
+    `| | Techniques |`, `| --- | --- |`, `| Can fire | ${r.counts.fires} |`, `| Likely (sources inferred) | ${r.counts.likely} |`, `| Cannot fire | ${r.counts.cannot} |`, `| Unknown | ${r.counts.unknown} |`, `| No detection | ${r.counts.none} |`, "",
+    `Distinct detections: ${r.q.fires} of ${r.q.total} can fire, ${r.q.likely} likely, ${r.q.cannot} cannot, ${r.q.unknown} unknown.`, "", "## Onboard next", ""];
   r.next.forEach((o, i) => L.push(`${i + 1}. \`${o.group.any.join("` or `")}\`: +${o.techniques.size} techniques (${[...o.techniques].sort().join(", ")}), ${o.queries.size} detections`));
   L.push("", "## Detections that cannot fire", "", "| Detection | Techniques | Missing |", "| --- | --- | --- |");
   for (const x of deadRows()) L.push(`| ${x.q.name.replace(/\|/g, "/")} | ${x.q.techniques.join(", ")} | ${x.missing.map((g) => g.any.join(" or ")).join(" and ")} |`);

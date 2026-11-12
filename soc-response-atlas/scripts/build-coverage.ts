@@ -22,10 +22,12 @@ const queries = new Map<string, Query>();
 const techniques: { id: string; name: string; tactics: string[]; priority: string; status: string; q: Record<Siem, string[]> }[] = [];
 
 const norm = (s: string) => s.replace(/\s+/g, " ").trim();
+/** Display name: drop the upstream rule GUID prefix and use the house punctuation. */
+const display = (n: string) => n.replace(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\s*[\u2014\u2013-]\s*/i, "").replace(/\s*[\u2014\u2013]\s*/g, ": ").trim();
 function add(siem: Siem, text: string, name: string, origin: Query["origin"], tech: string, req: Requirement): string {
   const key = `${siem}\u0000${norm(text)}`;
   let q = queries.get(key);
-  if (!q) { q = { id: `${siem[0]}${queries.size + 1}`, siem, name, origin, techniques: [], ...req }; queries.set(key, q); }
+  if (!q) { q = { id: `${siem[0]}${queries.size + 1}`, siem, name: display(name), origin, techniques: [], ...req }; queries.set(key, q); }
   if (!q.techniques.includes(tech)) q.techniques.push(tech);
   return q.id;
 }

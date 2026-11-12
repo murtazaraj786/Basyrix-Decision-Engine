@@ -135,6 +135,7 @@ test("splunk: CIM search, disabled stanza, case-insensitive and literal-safe", (
   assert.match(spl, /_indextime >= relative_time\(now\(\), "-15m"\)/, "match rules only judge events indexed since the last run");
   assert.match(spl, /in\(lower\(process_parent_name\), "winword.exe"/);
   assert.match(conf, /^enableSched = 0$/m);
+  assert.ok(!/is_scheduled/.test(conf), "is_scheduled is a REST parameter, not a savedsearches.conf key");
   assert.match(conf, /^cron_schedule = \*\/15 \* \* \* \*$/m);
   const h = splunk.compile(hostile(), ctx("splunk", "T1059")).files["ATL-001.spl"];
   assert.ok(h.includes('lower(process_parent_name)=="winword.exe\\" or 1==1 | delete"'), "quote escaped, value lower-cased");
@@ -163,10 +164,20 @@ test("elastic: ES|QL rule ships disabled with ATT&CK threat block and dedupe met
   assert.equal(JSON.parse(a.files["ATL-001.ndjson"]).query, rule.query, "ndjson import line matches the rule");
 });
 
+test("elastic: ip-typed ECS fields are compared as strings (TO_LOWER rejects the ip type)", () => {
+  const ip = iocSpecs(reports.find((x) => x.id === "SAMPLE-001")!).specs.find((s) => s.id.endsWith("-IP"))!;
+  const q = elastic.compile(ip, ctx("elastic", ip.technique_id)).files[`${ip.id}.esql`];
+  assert.match(q, /destination_ip = TO_STRING\(destination\.ip\)/);
+  assert.ok(!/TO_LOWER\(destination\.ip\)/.test(q));
+  const spray = elastic.compile(get("ATL-002"), ctx("elastic", "T1110")).files["ATL-002.esql"];
+  assert.match(spray, /BY source_ip/);
+  assert.ok(!("license" in JSON.parse(elastic.compile(get("ATL-001"), ctx("elastic", "T1059")).files["ATL-001.elastic.json"])), "no licence claimed for generated content");
+});
+
 test("elastic: threshold aggregates with COUNT_DISTINCT; hostile values stay literals; regex fails closed", () => {
   const q = elastic.compile(get("ATL-002"), ctx("elastic", "T1110")).files["ATL-002.esql"];
   assert.match(q, /COUNT_DISTINCT\(user_name\)/);
-  assert.match(q, /BY source\.ip/);
+  assert.match(q, /BY source_ip/);
   assert.ok(!q.includes("METADATA"), "aggregating rules carry no per-event metadata");
   const h = elastic.compile(hostile(), ctx("elastic", "T1059")).files["ATL-001.esql"];
   assert.ok(h.includes('TO_LOWER(process.parent.name) == "winword.exe\\" or 1==1 | delete"'));
@@ -224,10 +235,31 @@ base
 | where AccountName !in (watch)`;
   const r = kqlSources(q);
   assert.equal(r.resolved, true);
-  assert.deepEqual(names(r), ["DeviceNetworkEvents", "DeviceProcessEvents", "SecurityEvent", "ThreatIntelIndicators", "WindowsEvent"].sort());
+  assert.deepEqual(names(r), ["DeviceNetworkEvents", "DeviceProcessEvents", "SecurityEvent|WindowsEvent", "ThreatIntelIndicators"].sort());
   assert.ok(!JSON.stringify(r).includes("IdentityInfo"), "left outer join side is optional");
   assert.ok(!JSON.stringify(r).includes("DeviceInfo"), "lookup is a left outer join");
   assert.ok(!JSON.stringify(r).includes("SigninLogs") && !JSON.stringify(r).includes('"Usage"'), "comments and strings are not sources");
+});
+
+test("kql: a fuzzy union needs any one operand; a plain union needs every operand", () => {
+  assert.deepEqual(names(kqlSources("(union isfuzzy=true (SecurityEvent | where EventID == 4688), (WindowsEvent | where EventID == 4688)) | project x")), ["SecurityEvent|WindowsEvent"]);
+  assert.deepEqual(names(kqlSources("union SecurityEvent, WindowsEvent | take 1")), ["SecurityEvent", "WindowsEvent"]);
+});
+
+test("kql: a missing solution parser is unknown, a missing table cannot fire", () => {
+  const I = { names: new Set(["SecurityEvent"]), asimDeployed: false };
+  const parser = kqlSources("OktaSSO | where x == 1");
+  assert.equal(parser.groups[0].kind, "function");
+  assert.equal(check(parser, I).verdict, "unknown", "Usage never lists parser functions");
+  assert.equal(check(parser, { ...I, names: new Set(["OktaSSO"]) }).verdict, "fires", "a parser the analyst lists counts");
+  assert.equal(check(kqlSources("CyfirmaIndicators_CL | take 1"), I).verdict, "cannot");
+  assert.equal(check(kqlSources("DeviceRegistryEvents | take 1"), I).verdict, "cannot");
+});
+
+test("elastic: category-inferred sources are 'likely', never 'fires'", () => {
+  const I = { names: new Set(["logs-system.security-default"]), asimDeployed: false };
+  assert.equal(check(elasticSources('process where host.os.type == "macos"'), I).verdict, "likely");
+  assert.equal(check(elasticSources('any where data_stream.dataset == "system.security"'), I).verdict, "fires", "a dataset names its data stream exactly");
 });
 
 test("kql: ASIM parsers, scalar lets and search * are classified, never guessed", () => {
@@ -251,8 +283,8 @@ test("spl and elastic: index, sourcetype, data model, FROM lists, EQL categories
 });
 
 test("inventory: loose paste formats normalise, and matching is honest about unknowns", () => {
-  const inv = parseInventory(`DataType,BillableGB\n"SecurityEvent",12.5\nDeviceProcessEvents\t3\n.ds-logs-endpoint.events.process-default-2026.11.01-000001\nindex  sourcetype\nedr  sysmon`);
-  for (const n of ["SecurityEvent", "DeviceProcessEvents", "logs-endpoint.events.process-default", "edr", "sysmon"]) assert.ok(inv.includes(n), n);
+  const inv = parseInventory(`DataType,BillableGB\n"SecurityEvent",12.5\nDeviceProcessEvents\t3\n.ds-logs-endpoint.events.process-default-2026.11.01-000001\nindex  sourcetype\nedr  sysmon\nendpoint,XmlWinEventLog:Microsoft-Windows-Sysmon/Operational`);
+  for (const n of ["SecurityEvent", "DeviceProcessEvents", "logs-endpoint.events.process-default", "edr", "sysmon", "XmlWinEventLog:Microsoft-Windows-Sysmon/Operational"]) assert.ok(inv.includes(n), n);
   assert.ok(!inv.includes("DataType") && !inv.includes("12.5"));
   assert.deepEqual(parseInventory('[{"DataType":"SigninLogs"},{"DataType":"AuditLogs"}]'), ["AuditLogs", "SigninLogs"]);
   const I = { names: new Set(inv), asimDeployed: false };

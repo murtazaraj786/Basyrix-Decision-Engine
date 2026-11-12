@@ -29,6 +29,12 @@ const KQL_NOT_SOURCES = new Set([
 ]);
 const ASIM = /^(_?Im_|_?ASim|im[A-Z])/;
 
+// Tables Usage can list. Anything else that is not *_CL may be a solution parser function
+// (OktaSSO, ClarotyEvent, ApacheHTTPServer...): those never appear in Usage, so a missing one
+// is "unknown", not "cannot fire". Wildcards (Device*) are matched against the inventory as-is.
+const KNOWN_TABLES = new Set(`AADManagedIdentitySignInLogs AADNonInteractiveUserSignInLogs AADProvisioningLogs AADRiskyServicePrincipals AADRiskyUsers AADServicePrincipalRiskEvents AADServicePrincipalSignInLogs AADUserRiskEvents ABAPAuditLog ADFSSignInLogs ADOAuditLogs AGWAccessLogs AGWFirewallLogs AGWPerformanceLogs AlertEvidence AlertInfo Anomalies ASimAuditEventLogs ASimAuthenticationEventLogs ASimDnsActivityLogs ASimFileEventLogs ASimNetworkSessionLogs ASimProcessEventLogs ASimRegistryEventLogs ASimUserManagementActivityLogs ASimWebSessionLogs AuditLogs AWSCloudTrail AWSCloudWatch AWSGuardDuty AWSSecurityHubFindings AWSVPCFlow AZFWApplicationRule AZFWDnsQuery AZFWFlowTrace AZFWIdpsSignature AZFWNatRule AZFWNetworkRule AZFWThreatIntel AzureActivity AzureDiagnostics AzureMetrics BehaviorAnalytics BehaviorEntities BehaviorInfo CloudAppEvents CommonSecurityLog ConfidentialWatchlist ContainerLog ContainerLogV2 DataverseActivity DeviceEvents DeviceFileCertificateInfo DeviceFileEvents DeviceImageLoadEvents DeviceInfo DeviceLogonEvents DeviceNetworkEvents DeviceNetworkInfo DeviceProcessEvents DeviceRegistryEvents DeviceTvmSoftwareInventory DeviceTvmSoftwareVulnerabilities DnsEvents DnsInventory EmailAttachmentInfo EmailEvents EmailPostDeliveryEvents EmailUrlInfo Event ExchangeAdminAuditLogs GCPAuditLogs GCPCloudDNS Heartbeat IdentityDirectoryEvents IdentityInfo IdentityLogonEvents IdentityQueryEvents KubeEvents KubePodInventory LAQueryLogs MicrosoftAzureBastionAuditLogs MicrosoftGraphActivityLogs MicrosoftPurviewInformationProtection NetworkAccessTraffic NetworkSessions OfficeActivity Operation PowerBIActivity PowerPlatformAdminActivity ProtectionStatus SecurityAlert SecurityBaseline SecurityEvent SecurityIncident SecurityNestedRecommendation SecurityRecommendation SentinelAudit SentinelHealth SigninLogs StorageBlobLogs Syslog ThreatIntelIndicators ThreatIntelligenceIndicator ThreatIntelObjects Update UrlClickEvents Usage UserAccessAnalytics UserPeerAnalytics VMConnection W3CIISLog Watchlist WindowsEvent WindowsFirewall CopilotActivity OktaV2_CL`.split(/\s+/).map((t) => t.toLowerCase()));
+export const isKnownTable = (n: string) => /_CL$/i.test(n) || n.includes("*") || KNOWN_TABLES.has(n.toLowerCase());
+
 /** Removes comments and string literals (contents only), keeping offsets meaningful for parsing. */
 export function stripKql(q: string): string {
   let out = "";
@@ -84,7 +90,7 @@ function kqlExpr(src: string, lets: Set<string>, out: Group[], notes: Set<string
       if (lets.has(r.name) || KQL_NOT_SOURCES.has(r.name.toLowerCase())) continue;
       if (r.name === "_GetWatchlist") { notes.add("uses a watchlist (_GetWatchlist): an empty watchlist makes the rule inert"); continue; }
       if (ASIM.test(r.name)) kind = "asim";
-      else if (r.call) kind = "function";
+      else if (r.call || !isKnownTable(r.name)) kind = kind === "asim" ? kind : "function";
       names.push(r.name);
     }
     if (names.length) out.push({ any: names, kind });
@@ -105,15 +111,23 @@ function kqlExpr(src: string, lets: Set<string>, out: Group[], notes: Set<string
     i += params[0].length;
     let end = i, d = 0;
     for (; end < s.length; end++) { const c = s[end]; if (c === "(") d++; else if (c === ")") { if (!d) break; d--; } else if ((c === "|" || c === ";") && !d) break; }
+    // isfuzzy=true tolerates missing operands, so any one present operand yields rows: one any-of group.
+    // Without it, a missing operand is a resolution error, so every operand is required.
+    const fuzzy = /isfuzzy\s*=\s*true/i.test(params[0]);
     const refs: KqlRef[] = [];
     for (const part of splitTop(s.slice(i, end), ",")) {
       const t = part.trim();
-      if (t.startsWith("(")) { kqlExpr(t.slice(1, closing(t, 0) > 0 ? closing(t, 0) : t.length), lets, out, notes); continue; }
+      if (t.startsWith("(")) {
+        const sub: Group[] = [];
+        kqlExpr(t.slice(1, closing(t, 0) > 0 ? closing(t, 0) : t.length), lets, sub, notes);
+        if (fuzzy) sub.forEach((g) => g.any.forEach((n) => refs.push({ name: n, call: g.kind !== "table" })));
+        else out.push(...sub);
+        continue;
+      }
       const w = /^([A-Za-z_][\w]*\*?)/.exec(t);
-      if (w) refs.push({ name: w[1], call: /^\w+\s*\(/.test(t) });
+      if (w) { const r = { name: w[1], call: /^\w+\s*\(/.test(t) }; if (fuzzy) refs.push(r); else add([r]); }
     }
-    // An upstream "T | union U" keeps T as the head; union operands are alternatives to each other.
-    add(refs);
+    if (fuzzy) add(refs);
     s = blank(s, m.index, end);
   }
   // join / lookup: right side required, except kinds that keep left rows when the right is empty.
@@ -213,8 +227,8 @@ export function elasticSources(query: string): Requirement {
     for (const v of m[1].replace(/[()]/g, "").split(/,|\bor\b/i)) { const t = v.trim().replace(/^"|"$/g, ""); if (/^[a-z0-9_.]+$/i.test(t)) ds.add(`logs-${t}-*`); }
   if (ds.size) {
     groups.push({ any: [...ds], kind: "pattern" });
-    notes.add("index inferred from the dataset the query filters on");
-    return finish(groups, notes, true);
+    notes.add("data stream taken from the dataset the query filters on");
+    return finish(groups, notes, false);
   }
   // Event category: EQL "<category> where ..." / "sequence [<category> where ...]", or Kibana KQL event.category:x.
   const cats = new Set<string>();
@@ -281,7 +295,7 @@ export function parseInventory(text: string): string[] {
   for (const line of text.split(/\r?\n/)) {
     for (const cell of line.split(/[,\t;|]| {2,}/)) {
       const v = cell.trim().replace(/^"|"$/g, "");
-      if (/^(datamodel:)?[A-Za-z_.][\w.:\-*]*$/.test(v)) out.add(v);
+      if (/^(datamodel:)?[A-Za-z_.][\w.:\-*/]*$/.test(v)) out.add(v);
     }
   }
   return clean(out);
@@ -299,7 +313,10 @@ function clean(set: Set<string>): string[] {
   return [...out].sort();
 }
 
-export type Verdict = "fires" | "cannot" | "unknown";
+/** fires: every source present. likely: present, but the sources were inferred (EQL category).
+ *  cannot: a definite table/index is missing. unknown: not determinable, or only a possible
+ *  parser function is missing (Usage never lists functions). */
+export type Verdict = "fires" | "likely" | "cannot" | "unknown";
 
 /** Whether one requirement is met by the inventory; `missing` lists the unmet groups. */
 export function check(req: Requirement, inv: Inventory): { verdict: Verdict; missing: Group[] } {
@@ -313,5 +330,7 @@ export function check(req: Requirement, inv: Inventory): { verdict: Verdict; mis
     return [...lower].some((n) => n.includes("*") && glob(n, name));
   };
   const missing = req.groups.filter((g) => !g.any.some((n) => has(g, n)));
-  return { verdict: missing.length ? "cannot" : "fires", missing };
+  if (!missing.length) return { verdict: req.inferred ? "likely" : "fires", missing };
+  // A missing function may simply be a deployed parser the inventory cannot show.
+  return { verdict: missing.every((g) => g.kind === "function") ? "unknown" : "cannot", missing };
 }

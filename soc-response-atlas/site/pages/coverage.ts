@@ -59,6 +59,7 @@ export function coveragePage(stats: { sentinel: number; splunk: number; elastic:
       </div>
       <div class="legend">
         <span><span class="dot dot--fires"></span>At least one detection can fire</span>
+        <span><span class="dot dot--likely"></span>Likely: sources inferred</span>
         <span><span class="dot dot--unknown"></span>Sources could not be determined</span>
         <span><span class="dot dot--cannot"></span>Detections exist, none can fire</span>
         <span><span class="dot"></span>No detection for this SIEM yet</span>
@@ -68,7 +69,7 @@ export function coveragePage(stats: { sentinel: number; splunk: number; elastic:
 
     <section class="card" aria-labelledby="c-dead">
       <h3 id="c-dead">Detections that cannot fire</h3>
-      <p class="dim measure" style="margin:var(--s1) 0 var(--s3)">Every query here returns zero rows in your estate by construction. Onboard the source or retire the rule; leaving it enabled hides a gap behind a green status.</p>
+      <p class="dim measure" style="margin:var(--s1) 0 var(--s3)">Every query here names a table or index your inventory does not have, so it returns zero rows however long it runs. Onboard the source or retire the rule; leaving it enabled hides a gap behind a green status.</p>
       <div class="field" style="max-width:400px;margin-bottom:var(--s3)"><label for="cov-filter">Filter</label><input id="cov-filter" class="input" type="search" autocomplete="off" placeholder="Technique, rule or source"></div>
       <div class="table-wrap"><table class="table table--pad"><thead><tr><th>Detection</th><th>Techniques</th><th>Missing</th></tr></thead><tbody id="cov-dead"></tbody></table></div>
       <div class="row" style="margin-top:var(--s3)"><button id="cov-more" class="btn btn--sm" type="button" hidden>Show more</button><span id="cov-dead-count" class="status-line"></span></div>
@@ -84,6 +85,6 @@ export function coveragePage(stats: { sentinel: number; splunk: number; elastic:
     </section>
   </section>
 </div>
-<p class="muted measure" style="margin-top:var(--s5);font-size:13px">How sources are found: KQL is parsed for table heads, union operands (any one is enough), inner joins (required) and left joins (optional); let-bound names, comments and string literals are ignored. SPL contributes index, sourcetype and data model. ES|QL contributes its FROM list; EQL and Kibana queries contribute the dataset they filter on, or failing that the default Elastic integration indexes for their event category (marked inferred). A query with no identifiable source is reported as unknown, never as covered. The full index is <a href="/api/coverage.json">/api/coverage.json</a>.</p>`,
+<p class="muted measure" style="margin-top:var(--s5);font-size:13px">How sources are found: KQL is parsed for table heads, union operands (any one is enough), inner joins (required) and left joins (optional); let-bound names, comments and string literals are ignored. SPL contributes index, sourcetype and data model. ES|QL contributes its FROM list; EQL and Kibana queries contribute the dataset they filter on, or failing that the default Elastic integration indexes for their event category, and a match on those is reported as likely, not as firing. In Sentinel, a name that is neither a known table nor a custom *_CL table may be a solution parser, which Usage never lists, so a missing one is unknown rather than dead. A query with no identifiable source is reported as unknown, never as covered. The full index is <a href="/api/coverage.json">/api/coverage.json</a>.</p>`,
   };
 }

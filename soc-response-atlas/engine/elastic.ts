@@ -101,7 +101,6 @@ export const elastic: Backend = {
       false_positives: spec.false_positives,
       references: [`${atlasBase}/attack/${spec.technique_id}`, ...spec.references],
       author: ["Basyrix Atlas"],
-      license: "Elastic License v2",
       max_signals: 100,
       version: 1,
     };

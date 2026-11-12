@@ -90,7 +90,6 @@ export const splunk: Backend = {
       `dispatch.earliest_time = -${span(periodMin)}`,
       `dispatch.latest_time = now`,
       `enableSched = 0`,
-      `is_scheduled = 1`,
       `counttype = number of events`,
       `relation = greater than`,
       `quantity = 0`,
