@@ -48,18 +48,44 @@ export function secopsEvent(scan: ScanRecord, reason: "scan" | "retrohunt") {
   };
 }
 
-export async function forwardToSecops(env: Env, scan: ScanRecord, reason: "scan" | "retrohunt" = "scan"): Promise<boolean> {
-  if (!env.SECOPS_PORTAL || !env.SECOPS_INGEST_KEY) return false;
+/** The outcome of one delivery attempt, kept per enrollment and destination (store.recordDelivery)
+ * so a fleet admin can see a broken SecOps link or webhook instead of detections vanishing. */
+export interface Delivery {
+  ok: boolean;
+  /** HTTP status from the destination; null when it was never reached. */
+  status: number | null;
+  /** Plain-language reason, shown in the fleet UI. Never contains a secret. */
+  detail: string;
+}
+
+const secopsDetail = (status: number) =>
+  status === 401 ? "SecOps rejected the ingest key" : status >= 500 ? `SecOps error (HTTP ${status})` : `SecOps answered HTTP ${status}`;
+
+async function postToSecops(env: Env, path: string, body: string): Promise<Delivery> {
+  if (!env.SECOPS_PORTAL || !env.SECOPS_INGEST_KEY) return { ok: false, status: null, detail: "SecOps forwarding is not configured on this Worker" };
   try {
-    const res = await env.SECOPS_PORTAL.fetch("https://secops-portal/ingest/torq/dashboard-event", {
+    const res = await env.SECOPS_PORTAL.fetch(`https://secops-portal${path}`, {
       method: "POST",
       headers: { "content-type": "application/json", "x-api-key": env.SECOPS_INGEST_KEY },
-      body: JSON.stringify(secopsEvent(scan, reason)),
+      body,
     });
-    return res.ok;
+    return res.ok ? { ok: true, status: res.status, detail: "Delivered to SecOps" } : { ok: false, status: res.status, detail: secopsDetail(res.status) };
   } catch {
-    return false;
+    return { ok: false, status: null, detail: "Could not reach SecOps" };
   }
+}
+
+export const sendToSecops = (env: Env, scan: ScanRecord, reason: "scan" | "retrohunt" = "scan") =>
+  postToSecops(env, "/ingest/torq/dashboard-event", JSON.stringify(secopsEvent(scan, reason)));
+
+/** Proves the SecOps link (binding reachable, ingest key accepted) without creating an alert. */
+export async function checkSecopsLink(env: Env): Promise<Delivery> {
+  const d = await postToSecops(env, "/ingest/torq/verify", "{}");
+  return d.ok ? { ...d, detail: "SecOps accepted the link" } : d;
+}
+
+export async function forwardToSecops(env: Env, scan: ScanRecord, reason: "scan" | "retrohunt" = "scan"): Promise<boolean> {
+  return (await sendToSecops(env, scan, reason)).ok;
 }
 
 export async function signWebhook(secret: string, timestamp: string, body: string): Promise<string> {
@@ -68,19 +94,24 @@ export async function signWebhook(secret: string, timestamp: string, body: strin
   return `sha256=${[...new Uint8Array(sig)].map((b) => b.toString(16).padStart(2, "0")).join("")}`;
 }
 
-export async function deliverWebhook(url: string, secret: string, payload: unknown, fetcher: typeof fetch = fetch): Promise<boolean> {
+export async function sendWebhook(url: string, secret: string, payload: unknown, fetcher: typeof fetch = fetch): Promise<Delivery> {
   const body = JSON.stringify(payload);
   const ts = String(Math.floor(Date.now() / 1000));
+  const host = (() => { try { return new URL(url).host; } catch { return "the webhook"; } })();
   try {
     const res = await fetcher(url, {
       method: "POST",
       headers: { "content-type": "application/json", "x-spyshield-timestamp": ts, "x-spyshield-signature": await signWebhook(secret, ts, body) },
       body,
     });
-    return res.ok;
+    return res.ok ? { ok: true, status: res.status, detail: `Delivered to ${host}` } : { ok: false, status: res.status, detail: `${host} answered HTTP ${res.status}` };
   } catch {
-    return false;
+    return { ok: false, status: null, detail: `Could not reach ${host}` };
   }
+}
+
+export async function deliverWebhook(url: string, secret: string, payload: unknown, fetcher: typeof fetch = fetch): Promise<boolean> {
+  return (await sendWebhook(url, secret, payload, fetcher)).ok;
 }
 
 /** Only public HTTPS endpoints. Workers can't reach private networks anyway, but rejecting

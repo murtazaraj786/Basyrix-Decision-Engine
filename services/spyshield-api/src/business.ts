@@ -11,8 +11,8 @@ import { detect } from "./detect";
 import { loadIndex } from "./iocs";
 import { matchMalware } from "./malware";
 import { godseye } from "./ops";
-import { deliverWebhook, forwardToSecops, validWebhookUrl } from "./outbound";
-import { allow, createEnrollment, enrollmentByCode, listEnrollments, revokeEnrollment, saveScan } from "./store";
+import { checkSecopsLink, sendToSecops, sendWebhook, validWebhookUrl, type Delivery } from "./outbound";
+import { allow, createEnrollment, enrollmentByCode, enrollmentById, listEnrollments, recordDelivery, revokeEnrollment, saveScan } from "./store";
 import type { Env } from "./env";
 import type { Plan } from "./types";
 import { parseSubmission } from "./validate";
@@ -47,10 +47,12 @@ fleetScan.post("/spyshield/scans", async (c, next) => {
     enrollment_id: enrollment.id,
   });
   if (scan.verdict === "compromised" || scan.verdict === "suspicious") {
+    // Each destination's outcome is recorded, so a broken link shows up in the fleet view.
+    const db = c.env.SPYSHIELD_DB;
     const work: Promise<unknown>[] = [];
-    if (enrollment.forward_secops) work.push(forwardToSecops(c.env, scan));
+    if (enrollment.forward_secops) work.push(sendToSecops(c.env, scan).then((d) => recordDelivery(db, enrollment.id, "secops", d, "scan")));
     if (enrollment.webhook_url && enrollment.webhook_secret) {
-      work.push(deliverWebhook(enrollment.webhook_url, enrollment.webhook_secret, { type: "spyshield.scan", scan: view(scan, "enterprise") }));
+      work.push(sendWebhook(enrollment.webhook_url, enrollment.webhook_secret, { type: "spyshield.scan", scan: view(scan, "enterprise") }).then((d) => recordDelivery(db, enrollment.id, "webhook", d, "scan")));
     }
     try {
       c.executionCtx.waitUntil(Promise.allSettled(work));
@@ -95,6 +97,34 @@ business.delete("/spyshield/enrollments/:id", async (c) => {
   if (!requireEnterprise(c.get("plan"))) return c.json({ detail: "fleet enrollment is part of Basyrix Shield for business" }, 403);
   const ok = await revokeEnrollment(c.env.SPYSHIELD_DB, c.req.param("id"), c.get("auth").tenant_id);
   return ok ? c.json({ revoked: true }) : c.json({ detail: "enrollment not found" }, 404);
+});
+
+/** Fleet admins can test an enrollment's destinations on demand. SecOps gets a link check that
+ * writes nothing (no fake alert in the queue); the webhook gets a signed spyshield.test event.
+ * Both results are recorded like real deliveries. */
+export const TESTS_PER_HOUR = 6;
+business.post("/spyshield/enrollments/:id/test", async (c) => {
+  if (!requireEnterprise(c.get("plan"))) return c.json({ detail: "fleet enrollment is part of Basyrix Shield for business" }, 403);
+  const tenant = c.get("auth").tenant_id;
+  const enr = await enrollmentById(c.env.SPYSHIELD_DB, c.req.param("id"));
+  if (!enr || enr.tenant_id !== tenant || enr.revoked_at) return c.json({ detail: "enrollment not found" }, 404);
+  if (!enr.forward_secops && !enr.webhook_url) return c.json({ detail: "this enrollment sends detections nowhere; nothing to test" }, 400);
+  if (!(await allow(c.env.SPYSHIELD_DB, `test:enr:${enr.id}`, TESTS_PER_HOUR, 3600))) return c.json({ detail: "too many tests for this enrollment, try again within the hour" }, 429);
+  const results: { secops?: Delivery; webhook?: Delivery } = {};
+  if (enr.forward_secops) {
+    results.secops = await checkSecopsLink(c.env);
+    await recordDelivery(c.env.SPYSHIELD_DB, enr.id, "secops", results.secops, "test");
+  }
+  if (enr.webhook_url && enr.webhook_secret) {
+    results.webhook = await sendWebhook(enr.webhook_url, enr.webhook_secret, {
+      type: "spyshield.test",
+      enrollment: { id: enr.id, label: enr.label },
+      sent_at: new Date().toISOString(),
+      note: "Test delivery from Basyrix Shield for Business. Not a detection.",
+    });
+    await recordDelivery(c.env.SPYSHIELD_DB, enr.id, "webhook", results.webhook, "test");
+  }
+  return c.json(results);
 });
 
 business.get("/spyshield/godseye", async (c) => {

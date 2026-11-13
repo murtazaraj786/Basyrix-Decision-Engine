@@ -29,6 +29,13 @@ const SCHEMA = [
     id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, subject TEXT NOT NULL, scan_id TEXT NOT NULL, title TEXT NOT NULL,
     verdict TEXT NOT NULL, created_at TEXT NOT NULL, read_at TEXT)`,
   `CREATE TABLE IF NOT EXISTS rate_limits (key TEXT PRIMARY KEY, window_start TEXT NOT NULL, count INTEGER NOT NULL)`,
+  // Last delivery per enrollment and destination. A new table rather than new columns on
+  // enrollments: both Shield Workers share this database, and CREATE IF NOT EXISTS is safe to run
+  // from either, in any order, while older code that does not know the table keeps working.
+  `CREATE TABLE IF NOT EXISTS enrollment_deliveries (
+    enrollment_id TEXT NOT NULL, destination TEXT NOT NULL, ok INTEGER NOT NULL, status INTEGER, detail TEXT NOT NULL,
+    kind TEXT NOT NULL, at TEXT NOT NULL, last_ok_at TEXT, fail_streak INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (enrollment_id, destination))`,
   ...FAMILY_SCHEMA,
 ];
 
@@ -332,12 +339,60 @@ export async function enrollmentById(db: D1Database, id: string): Promise<(Enrol
   return row ? { ...publicEnrollment(row), webhook_secret: row.webhook_secret } : null;
 }
 
-export async function listEnrollments(db: D1Database, tenantId: string | null): Promise<Enrollment[]> {
+export type DeliveryDestination = "secops" | "webhook";
+export interface DeliveryState {
+  ok: boolean;
+  status: number | null;
+  detail: string;
+  /** What triggered the last attempt. */
+  kind: "scan" | "retrohunt" | "test";
+  at: string;
+  last_ok_at: string | null;
+  /** Consecutive failed attempts; 0 after a success. */
+  fail_streak: number;
+}
+
+export async function listEnrollments(db: D1Database, tenantId: string | null): Promise<(Enrollment & { delivery: Partial<Record<DeliveryDestination, DeliveryState>> })[]> {
   await ensureSchema(db);
   const { results } = tenantId === null
     ? await db.prepare("SELECT * FROM enrollments ORDER BY created_at DESC").all<EnrollmentRow>()
     : await db.prepare("SELECT * FROM enrollments WHERE tenant_id = ? ORDER BY created_at DESC").bind(tenantId).all<EnrollmentRow>();
-  return (results ?? []).map(publicEnrollment);
+  const { results: dels } = tenantId === null
+    ? await db.prepare("SELECT * FROM enrollment_deliveries").all<DeliveryRow>()
+    : await db.prepare("SELECT d.* FROM enrollment_deliveries d JOIN enrollments e ON e.id = d.enrollment_id WHERE e.tenant_id = ?").bind(tenantId).all<DeliveryRow>();
+  const by = new Map<string, Partial<Record<DeliveryDestination, DeliveryState>>>();
+  for (const d of dels ?? []) {
+    const m = by.get(d.enrollment_id) ?? {};
+    m[d.destination] = { ok: Boolean(d.ok), status: d.status, detail: d.detail, kind: d.kind, at: d.at, last_ok_at: d.last_ok_at, fail_streak: d.fail_streak };
+    by.set(d.enrollment_id, m);
+  }
+  return (results ?? []).map((r) => ({ ...publicEnrollment(r), delivery: by.get(r.id) ?? {} }));
+}
+
+interface DeliveryRow extends Omit<DeliveryState, "ok"> { enrollment_id: string; destination: DeliveryDestination; ok: number }
+
+/** Records the latest attempt for one enrollment and destination; keeps the last success time and
+ * a run of consecutive failures so the UI can say "failing since". */
+export async function recordDelivery(
+  db: D1Database,
+  enrollmentId: string,
+  destination: DeliveryDestination,
+  d: { ok: boolean; status: number | null; detail: string },
+  kind: DeliveryState["kind"],
+  now = new Date().toISOString(),
+): Promise<void> {
+  await ensureSchema(db);
+  await db
+    .prepare(
+      `INSERT INTO enrollment_deliveries (enrollment_id, destination, ok, status, detail, kind, at, last_ok_at, fail_streak)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, CASE WHEN ?3 = 1 THEN ?7 END, CASE WHEN ?3 = 1 THEN 0 ELSE 1 END)
+       ON CONFLICT(enrollment_id, destination) DO UPDATE SET
+         ok = excluded.ok, status = excluded.status, detail = excluded.detail, kind = excluded.kind, at = excluded.at,
+         last_ok_at = CASE WHEN excluded.ok = 1 THEN excluded.at ELSE enrollment_deliveries.last_ok_at END,
+         fail_streak = CASE WHEN excluded.ok = 1 THEN 0 ELSE enrollment_deliveries.fail_streak + 1 END`
+    )
+    .bind(enrollmentId, destination, d.ok ? 1 : 0, d.status, d.detail.slice(0, 200), kind, now)
+    .run();
 }
 
 export async function revokeEnrollment(db: D1Database, id: string, tenantId: string | null): Promise<boolean> {

@@ -24,6 +24,8 @@ button{font:inherit}
 .spacer{flex:1}
 .pill{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;border:1px solid var(--border);font-size:12px;color:var(--dim);background:var(--surface2)}
 .pill.pro{color:var(--cyan);border-color:#37C3EC55}.pill.enterprise{color:var(--cyan);border-color:#37C3EC55}
+.pill.ok{color:var(--green);border-color:#10B98155}.pill.bad{color:var(--red);border-color:#EF444455}
+.enr-row{flex-wrap:wrap}.enr-main{flex:1 1 260px;min-width:0}.enr-health{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.enr-actions{display:flex;gap:8px;flex-wrap:wrap}
 .btn{white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;gap:8px;border:0;border-radius:10px;padding:11px 18px;font-weight:700;cursor:pointer;background:var(--cyan);color:#000;text-decoration:none;transition:transform .12s,background .12s}
 .btn:hover{background:#3CCFF2}.btn:active{transform:scale(.98)}
 .btn.ghost{background:transparent;color:var(--text);border:1px solid var(--border)}.btn.ghost:hover{border-color:var(--cyan);color:var(--cyan)}
@@ -108,12 +110,14 @@ footer{border-top:1px solid var(--border);color:var(--muted);font-size:13px;padd
 footer .wrap{display:flex;gap:16px;flex-wrap:wrap;justify-content:space-between}
 .hidden{display:none!important}
 @media(max-width:760px){.grid3,.plans{grid-template-columns:1fr}.kpis{grid-template-columns:repeat(2,1fr)}.verdict{flex-direction:column;text-align:center}.hdr .wrap{padding-right:46px;gap:8px}.brand small{display:none}.hdr .btn.sm{padding:6px 9px;font-size:12px}}
+/* Phones: a signed-in business account adds Business and My scans to the header. Keep every action and drop the words that only repeat it (the emblem still links home; the plan shows on the Plans page). */
+@media(max-width:520px){.brand .brand-name,#planPill{display:none}.hdr .wrap{gap:6px}}
 </style>
 </head>
 <body>
 <header class="hdr"><div class="wrap">
   <button class="appmenu-btn" type="button" data-appmenu-open aria-haspopup="dialog" aria-controls="appmenu" aria-label="All Basyrix apps" title="All Basyrix apps"><i class="bxi bxi-menu"></i></button>
-  <a class="brand" href="#home"><img src="spyshield-web/basyrix-emblem.svg" alt="">Basyrix Shield <small>by Basyrix</small></a>
+  <a class="brand" href="#home" aria-label="Basyrix Shield home"><img src="spyshield-web/basyrix-emblem.svg" alt=""><span class="brand-name">Basyrix Shield</span> <small>by Basyrix</small></a>
   <div class="spacer"></div>
   <span id="planPill" class="pill hidden"></span>
   <a id="navBusiness" class="btn ghost sm hidden" href="#business">Business</a>
@@ -248,7 +252,7 @@ footer .wrap{display:flex;gap:16px;flex-wrap:wrap;justify-content:space-between}
       <div class="cta" style="justify-content:flex-start"><button class="btn" id="enrBtn" type="button">Create code</button></div>
       <div class="msg" id="enrMsg"></div>
       <div id="enrOut"></div>
-      <h3 style="margin:22px 0 10px">Active codes</h3><div class="list" id="enrList"></div>
+      <h3 style="margin:22px 0 10px">Active codes</h3><div class="msg" id="enrTestMsg" role="status" aria-live="polite"></div><div class="list" id="enrList"></div>
     </div>
   </section>
 </main>
@@ -506,9 +510,41 @@ async function loadBusiness() {
     renderEnrollments(enr);
   } catch (e) { $("bKpis").innerHTML = `<div class="msg on err">${esc(e.message)}</div>`; }
 }
+function ago(iso) {
+  const s = Math.max(0, (Date.now() - Date.parse(iso)) / 1000);
+  if (s < 60) return "just now";
+  if (s < 3600) return `${Math.floor(s / 60)} min ago`;
+  if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
+  return `${Math.floor(s / 86400)} d ago`;
+}
+// One pill per destination: delivering (green), failing with the reason (red), or not yet used.
+function deliveryPill(name, d) {
+  if (!d) return `<span class="pill" title="Nothing has been sent yet. Use Send test to check the link.">${name}: no deliveries yet</span>`;
+  const when = `${d.kind === "test" ? "test " : ""}${ago(d.at)}`;
+  if (d.ok) return `<span class="pill ok" title="${esc(d.detail)} (${esc(new Date(d.at).toLocaleString())})"><i class="bxi bxi-ok"></i>${name}: delivered ${when}</span>`;
+  const since = d.last_ok_at ? `last worked ${ago(d.last_ok_at)}` : "never delivered";
+  const why = d.status === 401 ? "key rejected" : d.status ? `HTTP ${d.status}` : /not configured/.test(d.detail) ? "not configured" : "unreachable";
+  return `<span class="pill bad" title="${esc(d.detail)}. ${d.fail_streak} failed in a row, ${since}."><i class="bxi bxi-warning"></i>${name}: ${why}, ${since}</span>`;
+}
 function renderEnrollments(list) {
-  $("enrList").innerHTML = list.filter((e) => !e.revoked_at).map((e) => `<div class="row"><span><b>${esc(e.label)}</b><div class="note" style="margin:0">${e.forward_secops ? '<i class="bxi bxi-arrow-right"></i> SecOps' : ""}${e.webhook_url ? ` · webhook ${esc(new URL(e.webhook_url).host)}` : ""} · created ${new Date(e.created_at).toLocaleDateString()}</div></span><button class="btn ghost sm" data-revoke="${esc(e.id)}" type="button">Revoke</button></div>`).join("") || '<p class="note">No active codes.</p>';
+  $("enrList").innerHTML = list.filter((e) => !e.revoked_at).map((e) => {
+    const health = [e.forward_secops ? deliveryPill("SecOps", e.delivery?.secops) : "", e.webhook_url ? deliveryPill(`Webhook ${esc(new URL(e.webhook_url).host)}`, e.delivery?.webhook) : ""].join("");
+    const canTest = e.forward_secops || e.webhook_url;
+    return `<div class="row enr-row"><div class="enr-main"><b>${esc(e.label)}</b><div class="note" style="margin:0">created ${new Date(e.created_at).toLocaleDateString()}${canTest ? "" : " · sends detections nowhere"}</div>${health ? `<div class="enr-health">${health}</div>` : ""}</div>` +
+      `<div class="enr-actions">${canTest ? `<button class="btn ghost sm" data-test="${esc(e.id)}" type="button">Send test</button>` : ""}<button class="btn ghost sm" data-revoke="${esc(e.id)}" type="button">Revoke</button></div></div>`;
+  }).join("") || '<p class="note">No active codes.</p>';
   $("enrList").querySelectorAll("[data-revoke]").forEach((b) => b.addEventListener("click", async () => { await api(`/spyshield/enrollments/${b.dataset.revoke}`, { method: "DELETE" }); renderEnrollments(await api("/spyshield/enrollments")); }));
+  $("enrList").querySelectorAll("[data-test]").forEach((b) => b.addEventListener("click", async () => {
+    b.disabled = true; b.textContent = "Testing";
+    hide($("enrTestMsg"));
+    try {
+      const r = await api(`/spyshield/enrollments/${b.dataset.test}/test`, { method: "POST", body: "{}" });
+      const parts = [r.secops?.detail, r.webhook?.detail].filter(Boolean);
+      const allOk = [r.secops, r.webhook].filter(Boolean).every((d) => d.ok);
+      show($("enrTestMsg"), parts.join(". ") + ".", allOk ? "info" : "err");
+    } catch (err) { show($("enrTestMsg"), err.message, "err"); }
+    renderEnrollments(await api("/spyshield/enrollments"));
+  }));
 }
 $("enrBtn").addEventListener("click", async () => {
   hide($("enrMsg"));
