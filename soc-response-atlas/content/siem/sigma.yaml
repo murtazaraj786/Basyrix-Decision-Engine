@@ -1,0 +1,39 @@
+# Sigma mapping: canonical source -> Sigma logsource, canonical field -> Sigma
+# taxonomy field. Sigma rules convert to 30+ SIEMs with sigma-cli/pySigma, so this
+# is the route for anything Atlas has no native backend for (QRadar, Chronicle,
+# CrowdStrike LogScale, SentinelOne, ...).
+# Image and ParentImage hold a full path in Sigma where the spec holds a file name,
+# so the backend compiles eq/in on them to endswith "\\name". Hashes is the Sysmon
+# "SHA256=..,MD5=.." list, so hash matches compile to contains "SHA256=<hash>".
+# event.outcome is unmapped on purpose: Sigma has no outcome field for Entra ID, only
+# ResultType, and inventing one would make a rule that never matches.
+siem: sigma
+language: sigma
+logsources:
+  endpoint.process_creation:
+    table: 'category: process_creation, product: windows'
+    fields:
+      process.name: Image
+      process.command_line: CommandLine
+      process.parent.name: ParentImage
+      process.hash.sha256: Hashes
+      process.hash.sha1: Hashes
+      process.hash.md5: Hashes
+      user.name: User
+      host.name: Computer
+  network.connection:
+    table: 'category: network_connection, product: windows'
+    fields:
+      destination.ip: DestinationIp
+      destination.domain: DestinationHostname
+      destination.port: DestinationPort
+      process.name: Image
+      user.name: User
+      host.name: Computer
+  identity.signin:
+    table: 'product: azure, service: signinlogs'
+    fields:
+      user.name: UserPrincipalName
+      source.ip: IPAddress
+      event.code: ResultType
+      app.name: AppDisplayName

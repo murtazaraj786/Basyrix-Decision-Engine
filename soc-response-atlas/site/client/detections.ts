@@ -1,5 +1,6 @@
 import { extractIocs, isPublicIPv4, refang } from "../../engine/ioc.ts";
 import { generateFromReport, type EngineData, type Generated, type RuleResult } from "../../engine/generate.ts";
+import { BACKENDS, SIEM_LABEL, viewFor } from "../../engine/registry.ts";
 import { IOC_TYPES, makeBundle, parseBundle, type SavedReport } from "../../engine/report-bundle.ts";
 import { deleteReport, listReports, putReport } from "./report-store.ts";
 import type { Ioc, ThreatReport } from "../../schemas/threat-intel.ts";
@@ -140,6 +141,17 @@ function searchTechniques() {
 }
 
 // ---------- step 4: generation ----------
+// Target SIEM: one picker for every card (Hick's law), remembered in this browser only.
+let siem = "sentinel";
+try { const v = localStorage.getItem("atlas.siem"); if (v && BACKENDS.some((b) => b.id === v)) siem = v; } catch { /* storage blocked */ }
+function renderSiemPicker() {
+  const box = $("siem-pick"); box.replaceChildren();
+  for (const b of BACKENDS) {
+    const btn = el("button", "seg__btn", SIEM_LABEL[b.id]); btn.type = "button"; btn.setAttribute("aria-pressed", String(b.id === siem));
+    btn.onclick = () => { siem = b.id; try { localStorage.setItem("atlas.siem", siem); } catch { /* storage blocked */ } renderSiemPicker(); if (state.last) renderOutput(state.last); };
+    box.append(btn);
+  }
+}
 let timer = 0;
 let seq = 0;
 function schedule() {
@@ -154,8 +166,8 @@ async function generate() {
     if (mine !== seq) return;
     state.last = out;
     renderOutput(out);
-    const ok = out.rules.filter((r) => r.kql).length;
-    say("gen-status", `${out.rules.length} rule${out.rules.length === 1 ? "" : "s"} generated, ${ok} compiled for Sentinel.`);
+    const n = (b: string) => out.rules.filter((r) => r.outputs[b]).length;
+    say("gen-status", `${out.rules.length} rule${out.rules.length === 1 ? "" : "s"} generated: ${BACKENDS.map((b) => `${n(b.id)} ${SIEM_LABEL[b.id]}`).join(", ")}.`);
   } catch (e) {
     if (mine === seq) say("gen-status", `Generation failed: ${(e as Error).message}`);
   }
@@ -181,8 +193,16 @@ function ruleCard(r: RuleResult): HTMLElement {
     r.problems.forEach((p) => ul.append(el("li", "", p))); n.append(el("p", "pill pill--bad", "Cannot be generated"), ul); card.append(n); return card;
   }
   const views: [string, string, string, string][] = [["Pseudo-code", r.pseudo, `${r.id}.txt`, "text/plain"]];
-  if (r.kql) views.push(["KQL", r.kql, `${r.id}.kql`, "text/plain"]);
-  if (r.arm) views.push(["ARM template", r.arm, `${r.id}.json`, "application/json"]);
+  const target = r.outputs[siem];
+  if (target) for (const [name, content] of Object.entries(target.files)) { const [, label, type] = viewFor(name); views.push([label, content, name, type]); }
+  const parity = el("div", "row parity"); parity.setAttribute("aria-label", "Compiles for");
+  for (const b of BACKENDS) {
+    const okB = !!r.outputs[b.id];
+    const p = pill(`${okB ? "\u2713" : "\u2715"} ${SIEM_LABEL[b.id]}`, okB ? "pill--ok" : "pill--warn");
+    if (!okB && r.unsupported[b.id]) p.title = r.unsupported[b.id];
+    parity.append(p);
+  }
+  card.append(parity);
   const tabs = el("div", "tabs tabs--inline"); tabs.setAttribute("role", "tablist");
   const pre = el("pre", "code code--tall"); pre.tabIndex = 0;
   const statusEl = el("span", "status-line"); statusEl.setAttribute("role", "status");
@@ -199,8 +219,8 @@ function ruleCard(r: RuleResult): HTMLElement {
   const dl = el("button", "btn btn--sm", "Download"); dl.type = "button"; dl.onclick = () => download(cur[2], cur[1], cur[3]);
   actions.append(cp, dl, statusEl);
   const body = el("div", "card__body"); body.append(pre, actions);
-  if (r.unsupported) body.append(el("p", "notice notice--warn", `Not compiled for Sentinel: ${r.unsupported}`));
-  for (const w of r.warnings) body.append(el("p", "muted", w));
+  if (r.unsupported[siem]) body.append(el("p", "notice notice--warn", `Not compiled for ${SIEM_LABEL[siem]}: ${r.unsupported[siem]}. Atlas does not emit a rule it cannot express faithfully.`));
+  for (const w of target?.warnings ?? []) body.append(el("p", "muted", w));
   card.append(tabs, body);
   return card;
 }
@@ -220,7 +240,7 @@ function renderOutput(out: Generated) {
     }
     cov.append(ul);
   }
-  ($("btn-bundle") as HTMLButtonElement).disabled = !out.rules.some((r) => r.kql);
+  ($("btn-bundle") as HTMLButtonElement).disabled = !out.rules.some((r) => Object.keys(r.outputs).length);
 }
 
 // ---------- saved reports ----------
@@ -298,7 +318,7 @@ for (const id of ["r-title", "r-published", "r-url", "r-actor", "r-tlp"]) $(id).
 $("btn-bundle").onclick = () => {
   if (!state.last) return;
   const rep = currentReport();
-  download(`${rep.id}-detections.json`, JSON.stringify({ report: rep, rules: state.last.rules.filter((r) => r.kql).map((r) => ({ id: r.id, title: r.title, technique_id: r.technique_id, pseudo: r.pseudo, kql: r.kql, arm: JSON.parse(r.arm!) })) }, null, 2), "application/json");
+  download(`${rep.id}-detections.json`, JSON.stringify({ report: rep, rules: state.last.rules.filter((r) => Object.keys(r.outputs).length).map((r) => ({ id: r.id, title: r.title, technique_id: r.technique_id, pseudo: r.pseudo, tests: r.tests, siems: Object.fromEntries(Object.entries(r.outputs).map(([k, v]) => [k, v.files])), not_expressible: r.unsupported })) }, null, 2), "application/json");
 };
 $("btn-save").onclick = saveCurrent;
 $("btn-export").onclick = exportAll;
@@ -306,4 +326,5 @@ const fileInput = $("file-import") as HTMLInputElement;
 $("btn-import").onclick = () => fileInput.click();
 fileInput.onchange = () => { const f = fileInput.files?.[0]; if (f) importFile(f); fileInput.value = ""; };
 IOC_TYPES.forEach((t) => { const o = el("option", "", t); o.value = t; $("ioc-type").append(o); });
+renderSiemPicker();
 renderSaved();

@@ -1090,6 +1090,11 @@
     "fingerprint": "66e64db91d251842bd7524b81ccbb14f89ef469db3038a0a897d082b4a56d246"
   },
   {
+    "path": "soc-response-atlas/site/client/coverage.ts",
+    "rule": "transport",
+    "fingerprint": "0c329f688afea02cbcdb0f3917bb3be56bd53939da757e14ce25772784f44c3e"
+  },
+  {
     "path": "soc-response-atlas/site/client/detections.ts",
     "rule": "random",
     "fingerprint": "c6cabb86fa04f0b0a9863d872299466fd71657f207b60d10ccf97b278f0b00ac"

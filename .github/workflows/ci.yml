@@ -297,6 +297,19 @@ jobs:
       - run: npm run test:detections
       - run: npm run build
       - run: npm run typecheck
+      - name: Install Playwright
+        working-directory: app
+        run: |
+          npm ci --ignore-scripts
+          npx playwright install --with-deps chromium
+      - name: Browser test (generator for every SIEM, coverage page, CSP, no third-party requests)
+        env:
+          NODE_PATH: ${{ github.workspace }}/app/node_modules
+        run: |
+          mkdir -p "$RUNNER_TEMP/e2e"
+          node --experimental-strip-types site/serve.ts 4321 > "$RUNNER_TEMP/serve.log" 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:4321/ > /dev/null && break; sleep 1; done
+          node test/e2e.cjs "$RUNNER_TEMP/e2e"
 
 
   frontend-workers:

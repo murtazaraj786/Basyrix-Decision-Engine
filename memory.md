@@ -1,3 +1,7 @@
+## 2026-11-12: Atlas multi-SIEM engine and Coverage
+
+Branch `ccr-dc57d02d-28niig`. The Atlas detection engine compiles one spec to Sentinel, Splunk (CIM SPL + savedsearches.conf), Elastic (ES|QL + Kibana rule) and Sigma (rule + 2.0 correlation); backends are listed in `soc-response-atlas/engine/registry.ts`, Sentinel is primary (authored specs must compile there), others fail closed with a reason. New public page `/coverage` + `/api/coverage.json` (`scripts/build-coverage.ts`, extractor `engine/sources.ts`): paste a table/index/data-stream inventory, get fires / likely (inferred) / cannot / unknown per technique, a ranked onboarding list, Navigator export, Council and Mail hand-offs. Technique pages list each SIEM's required sources and hand off to Council/Auto/Mail. SecOps lab technique chips link to the Atlas parent technique. Generated SPL, ES|QL and Sigma are covered by string-level tests only: none has been run in Splunk, Kibana or sigma-cli yet. No employer or client tenant data is used anywhere in Atlas; sample estates are fictional.
+
 ## 2026-10-18: Mail PQ implementation, release gated
 
 The mail PQ migration is implemented on `feat/mail-pqc-envelopes`, not activated

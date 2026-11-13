@@ -50,6 +50,13 @@ ATT&CK technique → D3FEND mapping → SOC recommendation → KQL → Confluenc
     content isn't gated behind the purple/amber split, it just doesn't
     exist for every technique yet.
   - Plus a red ring for high-priority techniques.
+- **`/coverage`** — paste the tables (Sentinel), indexes and data models (Splunk) or data streams
+  (Elastic) your SIEM ingests; Atlas checks every detection query it has against them and shows
+  which can fire, which cannot (they would validate, run clean and return zero rows forever), and
+  which single data source brings back the most techniques. Browser-only; exports an ATT&CK
+  Navigator layer. See `DETECTION-ENGINE.md` "Coverage".
+- **`/detections`** — one tested spec compiled to Sentinel, Splunk, Elastic and Sigma. See
+  `DETECTION-ENGINE.md`.
 - **`/docs`** — what the static API is, available endpoints, curl examples,
   Confluence export usage, current coverage, and what the paid platform adds
   later.
@@ -88,6 +95,7 @@ database.
 /api/index.json                     -- every technique with a recommendation pack
 /api/matrix-enterprise.json         -- full 15-tactic matrix with coverage status per tile
 /api/search-index.json              -- flattened technique list powering client-side search
+/api/coverage.json                  -- every detection query per SIEM and the data sources it needs
 /api/techniques/T1078.json
 /api/recommendations/T1078.json
 /api/d3fend/T1078.json
