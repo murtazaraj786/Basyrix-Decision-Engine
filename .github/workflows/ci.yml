@@ -241,6 +241,14 @@ jobs:
       - run: npm test
       - name: PQ mail browser compatibility matrix
         run: npx playwright test --config playwright.mail-pqc.config.ts
+      - name: Keep Playwright evidence for failed tests
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: app-playwright-failures
+          path: app/test-results/
+          retention-days: 14
+          if-no-files-found: ignore
 
   spyshield-android:
     name: Basyrix Shield Android app

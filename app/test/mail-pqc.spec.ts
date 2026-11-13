@@ -70,6 +70,21 @@ test('enrolls recoverable keys, encrypts drafts and files before upload, and dec
     await route.fulfill({ json: { id: 'med-pqc-test', content_id: 'file@basyrix.com', filename: 'encrypted', content_type: 'application/octet-stream', size: fileCiphertext.length, kind: 'file', disposition: 'attachment' } });
   });
   await page.route('**/mail/send', route => route.fulfill({ json: { secure_links: [{ address: 'recipient@example.com', url: '/secure.html#pqc-proof', passcode_required: true, expires_at: new Date(Date.now() + 86400000).toISOString() }] } }));
+  // Intermittent in CI only (2026-11-13): the subject filled below read back empty, and only
+  // openComposer() clears it. Record every write to #fSubject with its stack so a failure names the
+  // caller instead of leaving it to guesswork. Test instrumentation only; the page is unchanged.
+  await page.addInitScript(() => {
+    const desc = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!;
+    (window as any).__subjectWrites = [];
+    Object.defineProperty(HTMLInputElement.prototype, 'value', {
+      get() { return desc.get!.call(this); },
+      set(v) {
+        if (this.id === 'fSubject') (window as any).__subjectWrites.push({ at: Math.round(performance.now()), value: String(v), stack: String(new Error().stack).split('\n').slice(2, 7).join(' | ') });
+        desc.set!.call(this, v);
+      },
+      configurable: true,
+    });
+  });
   await page.goto('/mail.html');
   await expect(page.locator('#selMailbox')).toContainText(mailbox.address);
   await page.locator('#btnKeys').click();
@@ -88,7 +103,12 @@ test('enrolls recoverable keys, encrypts drafts and files before upload, and dec
   await page.locator('#fTo').fill('recipient@example.com');
   await page.locator('#fSubject').fill('PRIVATE-SUBJECT-MARKER');
   await page.locator('#editor').fill('PRIVATE-BODY-MARKER');
-  await expect(page.locator('#fSubject')).toHaveValue('PRIVATE-SUBJECT-MARKER');
+  try {
+    await expect(page.locator('#fSubject')).toHaveValue('PRIVATE-SUBJECT-MARKER');
+  } catch (error) {
+    const writes = await page.evaluate(() => (window as any).__subjectWrites);
+    throw new Error(`${(error as Error).message}\nProgrammatic writes to #fSubject (oldest first): ${JSON.stringify(writes, null, 1)}`);
+  }
   expect(pageErrors).toEqual([]);
   await page.locator('#filePicker').setInputFiles({ name: 'PRIVATE-FILENAME.txt', mimeType: 'text/plain', buffer: Buffer.from('PRIVATE-FILE-MARKER') });
   await expect(page.locator('#tray')).not.toContainText('uploading');
