@@ -475,6 +475,11 @@
     "fingerprint": "52a034fc127e7d1e5d508f6f4b7477f19c80a118e7d07e4800049160131136fa"
   },
   {
+    "path": "secops/soc-monitor/worker/src/index.ts",
+    "rule": "webcrypto",
+    "fingerprint": "1cd8d3c217f84dfddfffe97d2c97ec09b358adc10e215313cd2078073aa2c042"
+  },
+  {
     "path": "secops/soc-monitor/worker/src/situation-bridge.ts",
     "rule": "transport",
     "fingerprint": "6e61f9ac4f606c790efe30da904eee0a5f4b14c5fbca675af47f4dcdc3c59ca0"

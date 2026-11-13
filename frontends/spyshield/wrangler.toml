@@ -16,6 +16,12 @@ run_worker_first = true
 binding = "SPYSHIELD_API"
 service = "spyshield-api"
 
+# Shield for Business (fleet enrollment, God's Eye): deploy-shield.yml deploys and provisions it
+# before this frontend, see docs/shield-split.md.
+[[services]]
+binding = "SPYSHIELD_BUSINESS_API"
+service = "spyshield-business-api"
+
 [[services]]
 binding = "AUTH_API"
 service = "auth-api"

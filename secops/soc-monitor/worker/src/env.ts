@@ -9,6 +9,9 @@ export interface Env extends AuthEnv {
   SOC_MONITOR_DB: D1Database;
   /** Shared bridge key -- must match services/secops-api's SOC_MONITOR_INGEST_API_KEY exactly. */
   TORQ_INGEST_API_KEY?: string;
+  /** Staged next ingest key, accepted alongside TORQ_INGEST_API_KEY only while a rotation is in
+   * progress (deploy-shield.yml stages it, moves the senders, promotes it, then deletes it). */
+  TORQ_INGEST_API_KEY_NEXT?: string;
   /** Auth for the generic indicator-ingest endpoint. Legacy name; MISP-specific work is parked. */
   MISP_INGEST_API_KEY?: string;
   /** Set to "1" to let the ingest endpoints accept the well-known local dev key when no real

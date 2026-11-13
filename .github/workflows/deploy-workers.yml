@@ -11,7 +11,6 @@ on:
       - 'services/operate-api/**'
       - 'services/auth-api/**'
       - 'services/mail-api/**'
-      - 'services/spyshield-api/**'
       - 'services/shared/**'
       - 'secops/soc-monitor/worker/**'
       - '.github/workflows/deploy-workers.yml'
@@ -28,15 +27,26 @@ jobs:
     if: ${{ !contains(github.event.head_commit.message, '[skip deploy]') }}
     name: Deploy ${{ matrix.api }}
     runs-on: ubuntu-latest
+    # spyshield-api and spyshield-business-api are also deployed by deploy-shield.yml. Share its groups
+    # so two runs never deploy the same Worker at once. Shield-only changes no longer trigger
+    # this workflow; shared/auth changes still do, keeping Shield ahead of the auth issuer.
+    concurrency:
+      group: ${{ matrix.api == 'spyshield-api' && 'deploy-shield-api' || matrix.api == 'spyshield-business-api' && 'deploy-shield-business-api' || format('deploy-api-{0}', matrix.api) }}
+      cancel-in-progress: false
     strategy:
       fail-fast: false
       matrix:
-        api: [secops-api, council-api, automations-api, mail-api, spyshield-api, operate-api]
+        api: [secops-api, council-api, automations-api, mail-api, spyshield-api, spyshield-business-api, operate-api]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 26.13.0
+      # spyshield-business-api bundles spyshield-api's source.
+      - name: Install spyshield-api (shared source)
+        if: matrix.api == 'spyshield-business-api'
+        working-directory: services/spyshield-api
+        run: npm ci --ignore-scripts
       - name: Install dependencies
         working-directory: services/${{ matrix.api }}
         run: npm ci --ignore-scripts

@@ -177,12 +177,32 @@ app.use("*", cors());
  */
 export const DEV_INGEST_KEY = "replace-with-local-dev-key";
 
-function requireApiKey(expected: string | undefined, provided: string | undefined | null, allowDevKey?: string): boolean {
-  const want = expected ?? (allowDevKey === "1" ? DEV_INGEST_KEY : undefined);
-  if (!want || !provided) return false;
-  // Length-check first so the comparison below can't leak the secret's length by timing alone.
-  return provided.length === want.length && provided === want;
+/** Constant-time string equality: both sides are hashed to fixed-length digests first, so neither
+ * the content nor the length of the secret changes how long the comparison takes. */
+async function timingSafeEqual(a: string, b: string): Promise<boolean> {
+  const enc = new TextEncoder();
+  const [da, db] = await Promise.all([crypto.subtle.digest("SHA-256", enc.encode(a)), crypto.subtle.digest("SHA-256", enc.encode(b))]);
+  const x = new Uint8Array(da), y = new Uint8Array(db);
+  let diff = 0;
+  for (let i = 0; i < x.length; i++) diff |= x[i] ^ y[i];
+  return diff === 0;
 }
+
+/**
+ * True when `provided` matches any configured key. `expected` may hold two keys during a rotation
+ * (the current one and the staged *_NEXT one); every candidate is compared, so which one matched
+ * does not change the timing either.
+ */
+async function requireApiKey(expected: string | undefined | (string | undefined)[], provided: string | undefined | null, allowDevKey?: string): Promise<boolean> {
+  const keys = (Array.isArray(expected) ? expected : [expected]).filter((k): k is string => !!k);
+  if (!keys.length && allowDevKey === "1") keys.push(DEV_INGEST_KEY);
+  if (!keys.length || !provided) return false;
+  const results = await Promise.all(keys.map((k) => timingSafeEqual(provided, k)));
+  return results.some(Boolean);
+}
+
+/** The ingest key and, while a rotation is in progress, the staged next key (docs/secops-ingest-key.md). */
+const ingestKeys = (env: Env) => [env.TORQ_INGEST_API_KEY, env.TORQ_INGEST_API_KEY_NEXT];
 
 app.get("/health", (c) => c.json({ status: "ok", service: "secops-portal" }));
 
@@ -226,8 +246,17 @@ app.get("/dashboard/incidents", async (c) => {
 
 app.get("/dashboard/workflows", async (c) => c.json(await listWorkflowResults(c.env.SOC_MONITOR_DB, tenantFilter(c.get("auth")))));
 
+// Checks an ingest key and writes nothing. Lets a deploy prove a new key is accepted before moving
+// any sender to it, and lets senders check their link without creating a test alert.
+app.post("/ingest/torq/verify", async (c) => {
+  if (!(await requireApiKey(ingestKeys(c.env), c.req.header("x-api-key"), c.env.ALLOW_DEV_INGEST_KEY))) {
+    return c.json({ detail: "Invalid ingest API key" }, 401);
+  }
+  return c.json({ accepted: true });
+});
+
 app.post("/ingest/torq/dashboard-event", async (c) => {
-  if (!requireApiKey(c.env.TORQ_INGEST_API_KEY, c.req.header("x-api-key"), c.env.ALLOW_DEV_INGEST_KEY)) {
+  if (!(await requireApiKey(ingestKeys(c.env), c.req.header("x-api-key"), c.env.ALLOW_DEV_INGEST_KEY))) {
     return c.json({ detail: "Invalid ingest API key" }, 401);
   }
   const payload = (await c.req.json()) as DashboardEvent;
@@ -250,7 +279,7 @@ app.post("/ingest/torq/dashboard-event", async (c) => {
 // endpoint receives real results from services/secops-api's Decision Engine (see its
 // soc-monitor-bridge.ts) -- the auth check and payload shape don't care which control plane sent it.
 app.post("/ingest/torq/workflow-result", async (c) => {
-  if (!requireApiKey(c.env.TORQ_INGEST_API_KEY, c.req.header("x-api-key"), c.env.ALLOW_DEV_INGEST_KEY)) {
+  if (!(await requireApiKey(ingestKeys(c.env), c.req.header("x-api-key"), c.env.ALLOW_DEV_INGEST_KEY))) {
     return c.json({ detail: "Invalid ingest API key" }, 401);
   }
   const payload = (await c.req.json()) as WorkflowResult & { correlation_id?: string };
@@ -290,7 +319,7 @@ app.post("/ingest/simulate", async (c) => {
 // Generic indicator ingest -- no MISP dependency; accepts an indicator from any feed you point at
 // this endpoint. Path/env-var name kept from the FastAPI backend this ports for continuity.
 app.post("/ingest/misp/indicator", async (c) => {
-  if (!requireApiKey(c.env.MISP_INGEST_API_KEY, c.req.header("x-api-key"), c.env.ALLOW_DEV_INGEST_KEY)) {
+  if (!(await requireApiKey(c.env.MISP_INGEST_API_KEY, c.req.header("x-api-key"), c.env.ALLOW_DEV_INGEST_KEY))) {
     return c.json({ detail: "Invalid MISP ingest API key" }, 401);
   }
   const payload = (await c.req.json()) as Indicator;

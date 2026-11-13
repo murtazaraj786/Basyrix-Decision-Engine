@@ -1,0 +1,48 @@
+name = "spyshield-business-api"
+main = "src/index.ts"
+compatibility_date = "2025-04-01"
+compatibility_flags = ["nodejs_compat", "webcrypto_modern_algorithms"]
+# Service-binding only: never reachable on a public workers.dev hostname.
+workers_dev = false
+
+# Basyrix Shield for Business (fleet, God's Eye, webhooks, SecOps forwarding). Reached only through
+# service bindings. Shares the spyshield D1 database with spyshield-api; see docs/shield-split.md.
+
+# Feeds (refreshed IOC sets), scans, fleet enrollments, retro-hunt alerts, rate limits.
+# Created 2026-10-02 (WEUR).
+[[d1_databases]]
+binding = "SPYSHIELD_DB"
+database_name = "spyshield"
+database_id = "fd3b26b2-7e74-4ee8-878d-a1243b2bd50c"
+
+# Shared identity store (services/shared/auth) -- read-only from here, same as every other API.
+[[d1_databases]]
+binding = "AUTH_DB"
+database_name = "auth"
+database_id = "5c1204c5-999b-4f07-946c-b0ce2015d439"
+
+# Enterprise detections are forwarded into the SecOps situation queue through secops-portal's
+# /ingest/torq/dashboard-event endpoint.
+[[services]]
+binding = "SECOPS_PORTAL"
+service = "secops-portal"
+
+
+# Secrets: all provisioned by .github/workflows/deploy-shield.yml, none by hand.
+#   MLDSA_PUBLIC_KEY, MLDSA_KEY_ID -- public verifier values (docs/security/production-mldsa-deployment.json)
+#   JWT_SIGNING_SECRET  -- created once; salts rate-limit keys under ML-DSA-87
+#   SECOPS_INGEST_KEY   -- the SecOps ingest key, rotated across all holders (docs/secops-ingest-key.md)
+
+# Run next to D1 (ENAM) instead of next to the visitor. A request here makes several sequential
+# D1 queries (auth, then data); from a London edge each was a transatlantic round trip. Placed by
+# the database, the request crosses the Atlantic once and the queries are local. The frontend
+# Workers that call this one through service bindings stay at the edge and keep serving assets.
+[placement]
+mode = "smart"
+
+# ML-DSA cutover: provision MLDSA_PUBLIC_KEY + MLDSA_KEY_ID on every consumer,
+# MLDSA_PRIVATE_KEY only on auth-api, then set AUTH_TOKEN_PROFILE=ML-DSA-87.
+# The profile rejects legacy HS256 tokens; never enable before reviewed rollout.
+
+[vars]
+AUTH_TOKEN_PROFILE = "ML-DSA-87"

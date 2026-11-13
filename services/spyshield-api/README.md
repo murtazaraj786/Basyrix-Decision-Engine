@@ -163,7 +163,7 @@ Webhooks: `X-SpyShield-Signature: sha256=HMAC_SHA256(secret, X-SpyShield-Timesta
 cd services/spyshield-api
 npx wrangler d1 create spyshield            # paste the id into wrangler.toml
 npx wrangler secret put JWT_SIGNING_SECRET  # same value as auth-api
-npx wrangler secret put SECOPS_INGEST_KEY   # same as secops-portal's TORQ_INGEST_API_KEY
+npx wrangler secret put SECOPS_INGEST_KEY   # same as secops-portal's TORQ_INGEST_API_KEY; normally set by scripts/rotate-secops-ingest-key.sh (docs/secops-ingest-key.md)
 npx wrangler deploy
 cd ../../frontends/spyshield && npx wrangler deploy
 ```
