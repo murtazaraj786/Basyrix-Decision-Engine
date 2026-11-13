@@ -948,7 +948,13 @@ function openComposer(options) {
   renderEncBar();
   $("overlay").classList.add("open");
   $("composer").classList.add("open");
-  setTimeout(function () { ($("fTo").value ? $("editor") : $("fTo")).focus(); }, 40);
+  // Focus To (or the body once To is filled), but never take focus from a composer field that is
+  // already focused: anything that picked a field inside these 40ms (autofill, a fast typist, an
+  // automated fill) would otherwise see its text land in the wrong field.
+  setTimeout(function () {
+    if ($("composer").contains(document.activeElement)) return;
+    ($("fTo").value ? $("editor") : $("fTo")).focus();
+  }, 40);
 }
 
 /** From offers only mailboxes this account may send as, defaulting to the open one. */

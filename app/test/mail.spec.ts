@@ -90,3 +90,35 @@ for (const legacy of [false, true]) {
     await expect(page.locator('#hTitle')).toHaveText('Passcode interoperability proof');
   });
 }
+
+// The composer focuses To (or the body) 40ms after opening. It must not take focus from a field
+// already chosen in that window: that moved typed text out of Subject and failed mail-pqc.spec.ts
+// intermittently in CI (2026-11-13), when the timer landed between fill()'s focus and its typing.
+test.describe("composer focus", () => {
+  test("opening the composer never steals focus from a field already chosen", async ({ page }) => {
+    await stub(page, []);
+    await page.goto("/mail.html");
+    await expect(page.locator("#list")).toContainText("Second");
+    // Hold the composer's 40ms autofocus timer so it can be released at the exact moment CI hit:
+    // after fill() focused Subject, before it typed.
+    await page.evaluate(() => {
+      const w = window as any, real = window.setTimeout;
+      w.__held = [];
+      (window as any).setTimeout = (fn: () => void, ms?: number, ...rest: unknown[]) => (ms === 40 ? (w.__held.push(fn), 0) : real(fn, ms, ...rest));
+    });
+    await page.locator("#btnCompose").click();
+    await page.locator("#fSubject").focus();
+    expect(await page.evaluate(() => { const held = (window as any).__held; held.forEach((fn: () => void) => fn()); return held.length; })).toBe(1);
+    await page.keyboard.insertText("Quarterly report");
+    await expect(page.locator("#fSubject")).toHaveValue("Quarterly report");
+    await expect(page.locator("#editor")).not.toContainText("Quarterly report");
+  });
+
+  test("still focuses To when the composer opens untouched", async ({ page }) => {
+    await stub(page, []);
+    await page.goto("/mail.html");
+    await expect(page.locator("#list")).toContainText("Second");
+    await page.locator("#btnCompose").click();
+    await expect(page.locator("#fTo")).toBeFocused();
+  });
+});
