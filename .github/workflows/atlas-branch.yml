@@ -1,0 +1,165 @@
+name: Atlas branch CI and preview
+
+# Every push to a feature branch that touches Atlas (or the SecOps lab that links to it) is
+# verified, then deployed to a separate preview Worker, atlas-preview, on workers.dev.
+# The preview Worker has no routes (frontends/atlas/wrangler.toml [env.preview]); the guard
+# step below re-checks that before every deploy, so a branch can never take over
+# atlas.basyrix.com. Production still deploys only from main (deploy-frontends.yml).
+
+on:
+  workflow_dispatch: {}
+  push:
+    branches-ignore: [main]
+    paths:
+      - 'soc-response-atlas/**'
+      - 'frontends/atlas/**'
+      - 'frontends/shared/**'
+      - 'design/**'
+      - 'app/monitor.html'
+      - 'app/test/monitor.spec.ts'
+      - 'scripts/check-design-rules.mjs'
+      - 'scripts/build-icons.mjs'
+      - 'scripts/build-app-menu.mjs'
+      - 'scripts/test/frontend-gate.test.mjs'
+      - '.github/workflows/atlas-branch.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: atlas-branch-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Verify Atlas
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26.13.0
+          cache: npm
+          cache-dependency-path: |
+            soc-response-atlas/package-lock.json
+            app/package-lock.json
+
+      - name: Design rules, icons and app menu
+        run: |
+          node scripts/check-design-rules.mjs
+          node scripts/build-icons.mjs --check
+          node scripts/build-app-menu.mjs --check
+      - name: Atlas Worker access gate
+        run: node --test scripts/test/frontend-gate.test.mjs
+
+      - name: Install Atlas
+        working-directory: soc-response-atlas
+        run: npm ci --ignore-scripts
+      - name: Detection engine and source-extraction tests
+        working-directory: soc-response-atlas
+        run: npm run test:detections
+      - name: Build (static API, detections for every SIEM, coverage index, site)
+        working-directory: soc-response-atlas
+        run: npm run build
+      - name: Typecheck
+        working-directory: soc-response-atlas
+        run: npm run typecheck
+
+      - name: Install Playwright
+        working-directory: app
+        run: |
+          npm ci --ignore-scripts
+          npx playwright install --with-deps chromium
+      - name: Atlas browser test (generator for every SIEM, coverage page, CSP, no third-party requests)
+        working-directory: soc-response-atlas
+        env:
+          NODE_PATH: ${{ github.workspace }}/app/node_modules
+        run: |
+          mkdir -p "$RUNNER_TEMP/e2e"
+          node --experimental-strip-types site/serve.ts 4321 > "$RUNNER_TEMP/serve.log" 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:4321/ > /dev/null && break; sleep 1; done
+          node test/e2e.cjs "$RUNNER_TEMP/e2e"
+      - name: SecOps monitor tests (lab links to Atlas)
+        working-directory: app
+        run: npx playwright test test/monitor.spec.ts --trace off
+      - name: Keep screenshots
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: atlas-e2e-screenshots
+          path: ${{ runner.temp }}/e2e/*.png
+          if-no-files-found: ignore
+
+  preview:
+    name: Deploy atlas-preview (workers.dev)
+    needs: verify
+    if: github.repository == 'murtazaraj786/Basyrix-Decision-Engine'
+    runs-on: ubuntu-latest
+    # One preview Worker: deploys queue rather than cancel, so a deploy is never cut off halfway.
+    concurrency:
+      group: atlas-preview-deploy
+      cancel-in-progress: false
+    environment:
+      name: atlas-preview
+      url: ${{ steps.deploy.outputs.deployment-url }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26.13.0
+          cache: npm
+          cache-dependency-path: soc-response-atlas/package-lock.json
+      - name: Build Atlas
+        working-directory: soc-response-atlas
+        run: |
+          npm ci --ignore-scripts
+          npm run build
+      - name: Guard, the preview Worker owns no production route
+        run: |
+          npm install --no-save --no-audit --no-fund --prefix "$RUNNER_TEMP/wr" wrangler@4.150.0 > /dev/null
+          NODE_PATH="$RUNNER_TEMP/wr/node_modules" node -e '
+            const w = require("wrangler");
+            const c = w.unstable_readConfig({ config: "frontends/atlas/wrangler.toml", env: "preview" });
+            const routes = [...(c.routes ?? []), ...(c.route ? [c.route] : [])];
+            console.log(`name=${c.name} routes=${JSON.stringify(routes)} workers_dev=${c.workers_dev}`);
+            if (c.name !== "atlas-preview" || routes.length || c.workers_dev !== true) {
+              console.error("refusing to deploy: the preview env must be atlas-preview, on workers.dev, with no routes");
+              process.exit(1);
+            }'
+      - name: Deploy
+        id: deploy
+        uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: 4c06be3dd92e053ee2f9415862f8e6ee
+          workingDirectory: frontends/atlas
+          wranglerVersion: '4.150.0'
+          command: deploy --env preview --message ${{ github.sha }}
+      - name: Smoke test the preview
+        env:
+          URL: ${{ steps.deploy.outputs.deployment-url }}
+          OUT: ${{ steps.deploy.outputs.command-output }}
+        run: |
+          base="${URL:-$(printf '%s' "$OUT" | grep -oE 'https://atlas-preview\.[a-z0-9-]+\.workers\.dev' | head -1)}"
+          base="${base%/}"
+          [ -n "$base" ] || { echo "could not find the preview URL in the deploy output"; exit 1; }
+          echo "Preview: $base"
+          # A new workers.dev hostname can take a short while to answer.
+          for i in $(seq 1 30); do [ "$(curl -s -o /dev/null -w '%{http_code}' -L "$base/")" = 200 ] && break; sleep 4; done
+          fail=0
+          check() { got=$(curl -s -o /dev/null -w '%{http_code}' $3 "$base$1"); if printf '%s' "$got" | grep -qE "$2"; then echo "ok   $1 -> $got"; else echo "FAIL $1 -> $got (want $2)"; fail=1; fi; }
+          check /                  '^200$' -L
+          check /coverage          '^200$' -L
+          check /attack/T1059      '^200$' -L
+          check /api/coverage.json '^200$' -L
+          check /detections        '^(30[1278]|401|403)$' ''
+          check /api/detections/index.json '^(30[1278]|401|403)$' ''
+          curl -sf -L "$base/api/coverage.json" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const c=JSON.parse(s);const n=c.queries.length;console.log(`coverage.json: ${n} queries, ${c.techniques.length} techniques`);if(n<100)process.exit(1)})' || fail=1
+          {
+            echo "### Atlas preview"
+            echo ""
+            echo "$base (branch \`${GITHUB_REF_NAME}\`, commit \`${GITHUB_SHA::7}\`)"
+            echo ""
+            echo "Public pages are live. The detection generator needs a session cookie, which is scoped to basyrix.com, so on workers.dev it shows the sign-in redirect; test it on atlas.basyrix.com after merge."
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit $fail
