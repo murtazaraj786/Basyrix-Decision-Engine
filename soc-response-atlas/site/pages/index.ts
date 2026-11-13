@@ -5,9 +5,10 @@ export const indexPage = () => ({
   body: `
 <section class="hero">
   <h1>Turn MITRE ATT&amp;CK into SOC-ready response guidance.</h1>
-  <p class="lead">Search any ATT&amp;CK technique and get D3FEND mappings, investigation steps, containment actions, KQL, and Confluence-ready runbook content. Paste a threat report and generate detections from it.</p>
+  <p class="lead">Search any ATT&amp;CK technique and get D3FEND mappings, investigation steps, containment actions, queries, and Confluence-ready runbook content. Check which detections can actually fire against what your SIEM ingests. Paste a threat report and generate tested detections for Microsoft Sentinel, Splunk, Elastic Security and Sigma from one spec.</p>
   <div class="row">
     <a class="btn btn--primary" href="/attack">Search ATT&amp;CK techniques</a>
+    <a class="btn" href="/coverage">Check your coverage</a>
     <a class="btn" href="/detections">Generate detections</a>
   </div>
 </section>
@@ -31,10 +32,11 @@ export const indexPage = () => ({
   <ul class="checklist" style="margin-top:var(--s3)">
     <li>Public technique pages with D3FEND mappings</li>
     <li>Practical, Microsoft-focused investigation steps</li>
-    <li>KQL, SPL and ES|QL query snippets</li>
+    <li>KQL, SPL and ES|QL query snippets, each with the data sources it needs</li>
+    <li>A coverage check: paste the tables or indexes you ingest and see which detections can fire, which cannot, and the one source that would unlock the most techniques</li>
     <li>Confluence-ready Markdown export</li>
     <li>A static JSON API you can curl directly</li>
-    <li>A detection generator that runs entirely in your browser (needs an account; the rest of Atlas is public)</li>
+    <li>A detection generator that compiles one tested spec to Sentinel (KQL and ARM), Splunk (SPL and savedsearches.conf), Elastic (ES|QL and a Kibana rule) and Sigma, entirely in your browser (needs an account; the rest of Atlas is public)</li>
   </ul>
 </section>`,
 });

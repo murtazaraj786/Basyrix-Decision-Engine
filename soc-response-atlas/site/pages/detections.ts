@@ -4,12 +4,12 @@ export function detectionsPage(engineJson: string) {
   return {
     title: "Detection generator",
     nav: "detections",
-    description: "Turn a threat report into ATT&CK-mapped Sentinel detections, in your browser.",
+    description: "Turn a threat report into ATT&CK-mapped detections for Microsoft Sentinel, Splunk, Elastic Security and Sigma, in your browser.",
     scripts: ["/assets/detections.js"],
     body: `
 <div class="page-head">
   <h1>Detection generator</h1>
-  <p>Paste a blog post, advisory or IOC list. Atlas extracts the indicators, you review them and attach ATT&amp;CK techniques, and it generates Sentinel detections with pseudo-code and tests. Everything runs in this browser: nothing you paste or save is uploaded.</p>
+  <p>Paste a blog post, advisory or IOC list. Atlas extracts the indicators, you review them and attach ATT&amp;CK techniques, and it generates tested detections for Microsoft Sentinel, Splunk, Elastic Security and Sigma from one spec. Where a SIEM cannot express a rule faithfully, Atlas says why instead of emitting a rule that can never fire. Everything runs in this browser: nothing you paste or save is uploaded.</p>
 </div>
 <div class="steps">
   <section class="card" aria-labelledby="s1">
@@ -56,10 +56,13 @@ export function detectionsPage(engineJson: string) {
   <section id="step-output" aria-labelledby="s4" hidden>
     ${num(4, '<span id="s4">Detections</span>')}
     <div class="row" style="margin-bottom:var(--s3)">
+      <div id="siem-pick" class="seg" role="group" aria-label="Target SIEM"></div>
+    </div>
+    <div class="row" style="margin-bottom:var(--s3)">
       <span id="gen-status" class="status-line" role="status" aria-live="polite"></span>
       <button id="btn-bundle" class="btn btn--sm" type="button" style="margin-left:auto" disabled>Download all (JSON)</button>
     </div>
-    <p class="notice notice--warn" style="margin-bottom:var(--s4)">Generated rules ship disabled. Validate each one in a Sentinel workspace you own, and confirm the source table has data, before enabling.</p>
+    <p class="notice notice--warn" style="margin-bottom:var(--s4)">Generated rules ship disabled. Validate each one against data you own, and confirm its source has events (the Coverage page checks this for you), before enabling.</p>
     <div id="notes" class="notice" hidden style="margin-bottom:var(--s4);flex-direction:column"></div>
     <div id="rules" class="rule-list"></div>
     <div id="coverage" class="card" style="margin-top:var(--s5)" hidden></div>

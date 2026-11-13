@@ -589,6 +589,10 @@ test.describe("monitor.html — SecOps Monitor dashboard", () => {
       await expect(body).toContainText("AWS account 000000000000");
       await expect(body.locator(".stage.missed")).toContainText("Why: the detection rules did not match this activity");
       await expect(body.locator(".stage.detected button[data-open='sit-lab']")).toBeVisible();
+      // Technique chips open the Atlas response pack; sub-techniques open their parent technique.
+      await expect(body.locator(".stage.missed a.chip-link")).toHaveAttribute("href", "https://atlas.basyrix.com/attack/T1078");
+      await expect(body.locator(".stage.missed a.chip-link")).toHaveText("T1078.004");
+      await expect(body.locator(".stage.missed .gap a")).toHaveAttribute("href", "https://atlas.basyrix.com/attack/T1078");
       await expect(body.locator(".tile").filter({ hasText: "Your verdict" })).toContainText("Correct");
       await expect(body.locator(".tile").filter({ hasText: "Time to verdict" })).toContainText("1:05");
       await body.locator('#lab-speed [data-speed="20"]').click();

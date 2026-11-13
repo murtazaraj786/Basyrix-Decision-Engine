@@ -30,6 +30,27 @@ const ok = (c, m) => { console.log((c ? "PASS " : "FAIL ") + m); if (!c) failure
   await domainCard.getByRole("tab", { name: "ARM template" }).click();
   const arm = JSON.parse(await domainCard.locator("pre").textContent());
   ok(arm.resources[0].properties.enabled === false && /^[0-9a-f-]{36}$/.test(arm.resources[0].name.match(/[0-9a-f-]{36}/)[0]), "ARM template is valid JSON and ships disabled");
+  // Same rules, other SIEMs: one picker switches every card; parity pills say where each rule compiles.
+  const parity = await domainCard.locator(".parity").textContent();
+  ok(/Microsoft Sentinel/.test(parity) && /Splunk/.test(parity) && /Elastic Security/.test(parity) && /Sigma/.test(parity), "parity pills list all four SIEMs");
+  await p.click("#siem-pick >> text=Splunk");
+  await domainCard.getByRole("tab", { name: "savedsearches.conf" }).click();
+  const conf = await domainCard.locator("pre").textContent();
+  ok(/^enableSched = 0$/m.test(conf) && /tag=network tag=communicate/.test(conf), "Splunk stanza ships disabled over the CIM Network_Traffic tags");
+  const hashCard = p.locator("#rules article", { hasText: "file hash" });
+  ok(/Not compiled for Splunk: splunk cannot map: process\.hash\.sha256/.test(await hashCard.textContent()), "hash rule explains why it is not compiled for Splunk instead of emitting a dead search");
+  await p.click("#siem-pick >> text=Elastic Security");
+  await domainCard.getByRole("tab", { name: "Kibana rule" }).click();
+  const kib = JSON.parse(await domainCard.locator("pre").textContent());
+  ok(kib.enabled === false && kib.type === "esql" && /ENDS_WITH\(TO_LOWER\(destination_domain\), "\.cdn-sync\.sample-actor\.test"\)/.test(kib.query), "Kibana ES|QL rule ships disabled with the subdomain match");
+  await p.click("#siem-pick >> text=Sigma");
+  await domainCard.getByRole("tab", { name: "Sigma rule" }).click();
+  ok(/DestinationHostname\|endswith/.test(await domainCard.locator("pre").textContent()), "Sigma rule uses the Sigma taxonomy");
+  await p.reload({ waitUntil: "networkidle" });
+  ok((await p.getAttribute("#siem-pick >> text=Sigma", "aria-pressed")) === "true", "target SIEM is remembered in this browser");
+  await p.click("#btn-sample");
+  await p.waitForFunction(() => /rules? generated/.test(document.getElementById("gen-status").textContent), null, { timeout: 8000 });
+  await p.click("#siem-pick >> text=Microsoft Sentinel");
   const cov = await p.textContent("#coverage");
   ok(/T1059/.test(cov) && /Covered by ATL-001/.test(cov) && /Gap/.test(cov), "coverage shows T1059 covered by ATL-001 and gaps for the rest");
   await p.screenshot({ path: out + "/det-output-d.png", fullPage: true });
@@ -77,6 +98,26 @@ const ok = (c, m) => { console.log((c ? "PASS " : "FAIL ") + m); if (!c) failure
   await p2.screenshot({ path: out + "/det-saved-m.png", fullPage: false });
   const hs = await p2.evaluate(() => document.documentElement.scrollWidth > innerWidth);
   ok(!hs, "no horizontal scroll at 390px with output visible");
+
+  // /coverage: paste an inventory, get verdicts, a ranked onboarding list and exports.
+  await p.goto(base + "/coverage", { waitUntil: "networkidle" });
+  await p.fill("#cov-input", "DataType,GB\nSecurityEvent,10\nSigninLogs,2\nDeviceProcessEvents,40");
+  await p.click("#cov-run");
+  await p.waitForSelector("#cov-results:not([hidden])");
+  const firesTile = await p.textContent(".stat--ok .stat__value");
+  ok(/^\d+ of \d+$/.test(firesTile.trim()), "coverage reports techniques that can fire: " + firesTile);
+  ok((await p.textContent(".next__src")).trim() === "DeviceEvents", "the top onboarding pick for this estate is DeviceEvents");
+  ok(await p.$$eval('#cov-matrix .tile[data-verdict="fires"]', (n) => n.length) > 0 && await p.$$eval('#cov-matrix .tile[data-verdict="cannot"]', (n) => n.length) > 0, "matrix overlay marks firing and dead techniques");
+  const [nav] = await Promise.all([p.waitForEvent("download"), p.click("#cov-nav")]);
+  const layer = JSON.parse(fs.readFileSync(await nav.path(), "utf8"));
+  ok(layer.domain === "enterprise-attack" && layer.techniques.length > 100, "Navigator layer exports every technique with a verdict");
+  ok(/^https:\/\/council\.basyrix\.com\/\?q=/.test(await p.getAttribute("#cov-council", "href")) && /compose=1/.test(await p.getAttribute("#cov-mail", "href")), "hand-offs prefill Council and Mail");
+  await p.reload({ waitUntil: "networkidle" });
+  await p.waitForSelector("#cov-results:not([hidden])");
+  ok(true, "inventory is restored on reload and re-evaluated");
+  await p.click("#cov-siem >> text=Elastic Security");
+  ok(await p.isHidden("#cov-asim-wrap"), "ASIM option is Sentinel-only");
+  await p.screenshot({ path: out + "/cov-elastic-d.png", fullPage: false });
 
   ok(reqs.length === 0, "no third-party network requests (" + reqs.join(",") + ")");
   ok(errs.length === 0 && errs2.length === 0, "no console/page/CSP errors " + JSON.stringify(errs.concat(errs2)));

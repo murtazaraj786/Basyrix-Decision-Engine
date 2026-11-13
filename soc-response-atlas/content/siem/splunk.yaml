@@ -1,0 +1,40 @@
+# Splunk (SPL) mapping onto the Common Information Model (CIM).
+# `table` is the base search: CIM tags, so the rule works with any add-on that
+# is CIM-compliant (Sysmon, Defender, CrowdStrike, Entra ID, firewalls) rather
+# than one index name. Narrow it to your index (index=edr tag=process ...) for speed.
+# `requires` is the CIM data model the tags feed, used by the Coverage page.
+# A value is a CIM field name or an SPL eval expression.
+# Deliberately unmapped (the build fails closed for that spec on Splunk):
+#  - process hashes: CIM process_hash holds "SHA256=..,MD5=.." on some add-ons and a bare
+#    hash on others. Map it here for the add-on you run.
+#  - network.connection process.name: Network_Traffic has no process field.
+siem: splunk
+language: spl
+logsources:
+  endpoint.process_creation:
+    table: 'tag=process tag=report'
+    requires: 'datamodel:Endpoint'
+    fields:
+      process.name: process_name
+      process.command_line: process
+      process.parent.name: parent_process_name
+      user.name: user
+      host.name: dest
+  network.connection:
+    table: 'tag=network tag=communicate'
+    requires: 'datamodel:Network_Traffic'
+    fields:
+      destination.ip: dest_ip
+      destination.domain: 'lower(dest)'
+      destination.port: dest_port
+      user.name: user
+      host.name: src
+  identity.signin:
+    table: 'tag=authentication'
+    requires: 'datamodel:Authentication'
+    fields:
+      user.name: 'lower(user)'
+      source.ip: src
+      event.outcome: 'if(action=="success", "success", "failure")'
+      event.code: 'tostring(signature_id)'
+      app.name: app

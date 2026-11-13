@@ -21,7 +21,8 @@ export const docsPage = (c: { sentinel: number; elastic: number; neither: number
     <li>/api/d3fend/{id}.json: D3FEND defensive mappings only</li>
     <li>/api/mappings/{id}.json: ATT&amp;CK ${arrow} D3FEND ${arrow} SOC action mapping table</li>
     <li>/api/confluence/{id}.md: Confluence-ready runbook Markdown</li>
-    <li>/api/detections/index.json: compiled detections, with pseudo-code, KQL and ARM templates per rule</li>
+    <li>/api/coverage.json: every distinct detection query per SIEM and the data sources it needs (powers <a href="/coverage">Coverage</a>)</li>
+    <li>/api/detections/index.json: compiled detections per SIEM (Sentinel KQL and ARM, Splunk SPL and savedsearches.conf, Elastic ES|QL and Kibana rule, Sigma), with pseudo-code and test results (needs an account)</li>
   </ul>
   <pre class="code">curl https://atlas.basyrix.com/api/recommendations/T1078.json
 curl https://atlas.basyrix.com/api/confluence/T1078.md</pre>
@@ -32,7 +33,11 @@ curl https://atlas.basyrix.com/api/confluence/T1078.md</pre>
 </section>
 <section class="stack">
   <h2>Detection generator</h2>
-  <p class="dim measure">The <a href="/detections">detection generator</a> takes a blog post, advisory or IOC list, extracts indicators, and lets you review them and attach ATT&amp;CK techniques. It then generates Sentinel detections with pseudo-code and tests. It runs entirely in your browser: nothing you paste is uploaded. Browsing Atlas is public, but the generator and the <code>/api/detections</code> files need an account: create one from the sign-in page and an admin approves it. Saved reports are stored in this browser only, and can be exported and imported as a file. Generated rules are disabled by default; validate them in a workspace you own before enabling.</p>
+  <p class="dim measure">The <a href="/detections">detection generator</a> takes a blog post, advisory or IOC list, extracts indicators, and lets you review them and attach ATT&amp;CK techniques. It then generates tested detections from one spec for Microsoft Sentinel, Splunk, Elastic Security and Sigma (which converts to most other SIEMs). When a SIEM cannot express a rule faithfully, the rule is not emitted for that SIEM and the reason is shown. It runs entirely in your browser: nothing you paste is uploaded. Browsing Atlas is public, but the generator and the <code>/api/detections</code> files need an account: create one from the sign-in page and an admin approves it. Saved reports are stored in this browser only, and can be exported and imported as a file. Generated rules are disabled by default; validate them in a workspace you own before enabling.</p>
+</section>
+<section class="stack">
+  <h2>Coverage</h2>
+  <p class="dim measure"><a href="/coverage">Coverage</a> checks every Atlas detection query against the tables, indexes or data streams you paste, in your browser. Each query is marked can fire, likely (sources inferred from an Elastic event category), cannot fire (a named table or index is missing) or unknown (sources not determinable, or a Sentinel parser function you have not listed). It ranks the single data sources that would bring the most techniques back and exports an ATT&amp;CK Navigator layer. Source extraction is static and conservative: it never reports a query as covered when it cannot tell.</p>
 </section>
 <section class="stack">
   <h2>What's covered</h2>

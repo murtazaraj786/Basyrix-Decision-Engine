@@ -17,3 +17,17 @@ run_worker_first = true
 [[services]]
 binding = "AUTH_API"
 service = "auth-api"
+
+# Branch preview: a separate Worker (atlas-preview) on workers.dev only, so a feature-branch
+# deploy can never touch atlas.basyrix.com. Deployed by .github/workflows/atlas-branch.yml.
+# routes is inheritable and would otherwise claim the production hostname, so it is emptied here;
+# services is not inheritable, so the auth binding is repeated.
+[env.preview]
+name = "atlas-preview"
+routes = []
+workers_dev = true
+preview_urls = false
+
+[[env.preview.services]]
+binding = "AUTH_API"
+service = "auth-api"

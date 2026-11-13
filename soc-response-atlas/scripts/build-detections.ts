@@ -10,11 +10,10 @@ import { validateSpec } from "../engine/validate.ts";
 import { runTests } from "../engine/evaluate.ts";
 import { renderPseudo } from "../engine/pseudo.ts";
 import { iocSpecs } from "../engine/ioc.ts";
-import { UnsupportedError, type Backend } from "../engine/backends.ts";
-import { sentinel } from "../engine/sentinel.ts";
+import { UnsupportedError } from "../engine/backends.ts";
+import { BACKENDS, PRIMARY } from "../engine/registry.ts";
 import { ruleGuid } from "../engine/guid.ts";
 
-const BACKENDS: Backend[] = [sentinel];
 const ATLAS_BASE = process.env.ATLAS_BASE ?? "https://atlas.basyrix.com";
 const PUBLIC = join(ROOT, "public/api/detections");
 const PRIVATE = join(ROOT, ".private/detections");
@@ -37,6 +36,7 @@ for (const r of reports) {
 const errors: string[] = [];
 const index: unknown[] = [];
 const seen = new Set<string>();
+const unsupportedNotes: string[] = [];
 
 for (const { spec, tlp, sample } of items) {
   if (seen.has(spec.id)) { errors.push(`${spec.id}: duplicate id`); continue; }
@@ -60,7 +60,8 @@ for (const { spec, tlp, sample } of items) {
     } catch (e) {
       if (!(e instanceof UnsupportedError)) throw e;
       compiled[b.id] = { status: "unsupported", reason: e.message };
-      if (spec.provenance.kind === "authored") errors.push(`${spec.id}: ${b.id}: ${e.message}`);
+      if (spec.provenance.kind === "authored" && b.id === PRIMARY) errors.push(`${spec.id}: ${b.id}: ${e.message}`);
+      else unsupportedNotes.push(`${spec.id} on ${b.id}: ${e.message}`);
     }
   }
   if (tlp === "CLEAR") index.push({
@@ -94,5 +95,6 @@ await writeFile(join(PUBLIC, "index.json"), JSON.stringify({ count: index.length
 const priv = items.filter((i) => i.tlp !== "CLEAR").length;
 console.log(`detections: ${items.length} specs (${authored.length} authored, ${items.length - authored.length} IOC-generated), ${priv} private (TLP != CLEAR)`);
 for (const c of coverage) console.log(`  ${c.id}: ${c.generated.length} generated, gaps: ${c.ttps.filter((t) => t.gap).map((t) => t.technique_id).join(", ") || "none"}${c.notes.length ? ` | ${c.notes.length} note(s)` : ""}`);
+if (unsupportedNotes.length) console.log(`  not expressible (reported, no rule emitted):\n    ${unsupportedNotes.join("\n    ")}`);
 if (errors.length) { console.error(`\n${errors.length} error(s):\n- ` + errors.join("\n- ")); process.exit(1); }
 console.log("ok");
