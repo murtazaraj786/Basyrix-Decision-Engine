@@ -27,11 +27,11 @@ jobs:
     if: ${{ !contains(github.event.head_commit.message, '[skip deploy]') }}
     name: Deploy ${{ matrix.api }}
     runs-on: ubuntu-latest
-    # spyshield-api is also deployed by deploy-shield.yml (Shield-only changes). Share its group
+    # spyshield-api and spyshield-business-api are also deployed by deploy-shield.yml. Share its groups
     # so two runs never deploy the same Worker at once. Shield-only changes no longer trigger
     # this workflow; shared/auth changes still do, keeping Shield ahead of the auth issuer.
     concurrency:
-      group: ${{ matrix.api == 'spyshield-api' && 'deploy-shield-api' || format('deploy-api-{0}', matrix.api) }}
+      group: ${{ matrix.api == 'spyshield-api' && 'deploy-shield-api' || matrix.api == 'spyshield-business-api' && 'deploy-shield-business-api' || format('deploy-api-{0}', matrix.api) }}
       cancel-in-progress: false
     strategy:
       fail-fast: false

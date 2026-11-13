@@ -2039,5 +2039,5 @@ and broadened it: "build software to do what they do at scale", "Data rails but 
 - Validated with actionlint and path review only; push-to-main triggers have not been exercised yet.
 - Business split (owner chose two Workers): `services/spyshield-business-api` exists and is tested but
   unrouted; `spyshield-api` still serves everything. Routes live in `spyshield-api/src/business.ts`,
-  shared by both. `deploy-shield.yml` now deploys it, provisions its secrets (needs the `SECOPS_INGEST_KEY` repo secret) and then routes /spyshield/enrollments and /godseye to it on spyshield.basyrix.com. God's Eye and SecOps frontends and enrolled-device scans still use spyshield-api. See `docs/shield-split.md`.
+  shared by both. `deploy-shield.yml` now deploys it, provisions its secrets (the SecOps ingest key is minted and rotated across all four holders by `scripts/rotate-secops-ingest-key.sh`, see `docs/secops-ingest-key.md`; no repo secret) and then routes /spyshield/enrollments and /godseye to it on spyshield.basyrix.com. God's Eye and SecOps frontends and enrolled-device scans still use spyshield-api. See `docs/shield-split.md`.
 - Run 394 (main, #73) failed only on the unrelated `mail-pqc.spec.ts` Playwright test; run 396 passed.

@@ -13,7 +13,12 @@ name: Deploy Shield
 #     too. A change to another app's page does not; Shield picks that up on its next deploy.
 
 on:
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      rotate_ingest_key:
+        description: "Rotate the SecOps ingest key on all four holders (secops-portal, secops-api, spyshield-api, spyshield-business-api)"
+        type: boolean
+        default: false
   push:
     branches: [main]
     paths:
@@ -126,13 +131,9 @@ jobs:
       # key id already recorded in docs/security/production-mldsa-deployment.json (the same values
       # the other consumers hold); the private key is never given to this Worker. JWT_SIGNING_SECRET
       # is created once, only if missing: under the ML-DSA-87 profile it salts rate-limit keys and
-      # does not verify sessions. SECOPS_INGEST_KEY cannot be read back from secops-portal, so it
-      # comes from the SECOPS_INGEST_KEY repository secret; the job fails (and the frontend is
-      # not routed to this Worker) rather than ship fleet forwarding that cannot authenticate.
+      # does not verify sessions. The SecOps ingest key is handled by the next step.
       - name: Provision secrets
         working-directory: services/spyshield-business-api
-        env:
-          SECOPS_INGEST_KEY_FROM_REPO: ${{ secrets.SECOPS_INGEST_KEY }}
         run: |
           set -euo pipefail
           umask 077
@@ -151,15 +152,21 @@ jobs:
             echo "::add-mask::$jwt"
             node -e 'const f=process.argv[1];const o=JSON.parse(require("fs").readFileSync(f,"utf8"));o.JWT_SIGNING_SECRET=process.argv[2];require("fs").writeFileSync(f,JSON.stringify(o))' "$file" "$jwt"
           fi
-          if [ -n "$SECOPS_INGEST_KEY_FROM_REPO" ]; then
-            echo "::add-mask::$SECOPS_INGEST_KEY_FROM_REPO"
-            node -e 'const f=process.argv[1];const o=JSON.parse(require("fs").readFileSync(f,"utf8"));o.SECOPS_INGEST_KEY=process.argv[2];require("fs").writeFileSync(f,JSON.stringify(o))' "$file" "$SECOPS_INGEST_KEY_FROM_REPO"
-          elif [[ " $existing " != *" SECOPS_INGEST_KEY "* ]]; then
-            echo "::error::SECOPS_INGEST_KEY is not set on the Worker and no SECOPS_INGEST_KEY repository secret exists. Add the repository secret (the value of secops-portal's TORQ_INGEST_API_KEY) and re-run; the frontend was not routed to this Worker."
-            exit 1
-          fi
           npx wrangler secret bulk "$file"
-          npx wrangler secret list --format json | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const n=JSON.parse(s).map(x=>x.name);for(const k of ["MLDSA_PUBLIC_KEY","MLDSA_KEY_ID","JWT_SIGNING_SECRET","SECOPS_INGEST_KEY"]) if(!n.includes(k)){console.error("missing "+k);process.exit(1)} console.log("All four secrets present:",n.join(", "))})'
+      # The SecOps ingest key cannot be read back from Cloudflare, so instead of copying it this step
+      # mints a new one and moves every holder to it in an order that never rejects a sender (stage
+      # on the portal, prove it is accepted, move senders, promote, prove again). It runs only when a
+      # holder is missing the key, an earlier rotation was interrupted, or a manual run asks for it.
+      # If the portal never accepts the staged key, nothing else changes and the frontend is not
+      # routed. See scripts/rotate-secops-ingest-key.sh and docs/shield-split.md.
+      - name: SecOps ingest key
+        env:
+          FORCE: ${{ github.event_name == 'workflow_dispatch' && inputs.rotate_ingest_key }}
+        run: |
+          if [ "$FORCE" = "true" ]; then bash scripts/rotate-secops-ingest-key.sh; else bash scripts/rotate-secops-ingest-key.sh --if-needed; fi
+      - name: Check the business Worker's secrets
+        working-directory: services/spyshield-business-api
+        run: npx wrangler secret list --format json | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const n=JSON.parse(s).map(x=>x.name);for(const k of ["MLDSA_PUBLIC_KEY","MLDSA_KEY_ID","JWT_SIGNING_SECRET","SECOPS_INGEST_KEY"]) if(!n.includes(k)){console.error("missing "+k);process.exit(1)} console.log("All four secrets present:",n.join(", "))})'
 
   deploy-web:
     needs: [changes, deploy-api, deploy-business]

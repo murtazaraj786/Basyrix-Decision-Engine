@@ -457,6 +457,50 @@ describe("machine ingest auth is fail-closed", () => {
   });
 });
 
+describe("ingest key rotation and verify", () => {
+  const verify = (env: Env, key?: string) =>
+    app.request("/ingest/torq/verify", { method: "POST", headers: key === undefined ? {} : { "x-api-key": key } }, env);
+  const post = (env: Env, key: string) =>
+    app.request("/ingest/torq/dashboard-event", { method: "POST", headers: { "content-type": "application/json", "x-api-key": key }, body: JSON.stringify({ event_id: "e-r", timestamp: "2026-01-01T00:00:00.000Z", customer_id: "c", category: "threat", title: "t", severity: "high", confidence: 0.9, source_systems: [], status: "open", summary: "s", linked_records: {} }) }, env);
+
+  it("verify accepts the ingest key, rejects others, and writes nothing", async () => {
+    const db = new FakeD1();
+    const env = await TEST_ENV(db);
+    const ok = await verify(env, "secret-torq");
+    expect(ok.status).toBe(200);
+    expect(await ok.json()).toEqual({ accepted: true });
+    expect((await verify(env, "secret-torq-x")).status).toBe(401);
+    expect((await verify(env, "secret-mis")).status).toBe(401);
+    expect((await verify(env)).status).toBe(401);
+    expect(db.dashboardEvents.length).toBe(0);
+  });
+
+  it("verify needs no session (machine path) and never takes the MISP key", async () => {
+    const env = await TEST_ENV(new FakeD1());
+    expect((await verify(env, "secret-misp")).status).toBe(401);
+  });
+
+  it("accepts both the current and the staged next key during a rotation", async () => {
+    const env = await TEST_ENV(new FakeD1(), { TORQ_INGEST_API_KEY_NEXT: "next-key" } as Partial<Env>);
+    expect((await verify(env, "secret-torq")).status).toBe(200);
+    expect((await verify(env, "next-key")).status).toBe(200);
+    expect((await post(env, "next-key")).status).toBe(200);
+    expect((await verify(env, "neither")).status).toBe(401);
+  });
+
+  it("after promotion only the new key works", async () => {
+    const env = await TEST_ENV(new FakeD1(), { TORQ_INGEST_API_KEY: "next-key" } as Partial<Env>);
+    expect((await verify(env, "next-key")).status).toBe(200);
+    expect((await verify(env, "secret-torq")).status).toBe(401);
+  });
+
+  it("a staged next key alone never re-enables the dev key", async () => {
+    const env = await TEST_ENV(new FakeD1(), { TORQ_INGEST_API_KEY: undefined, TORQ_INGEST_API_KEY_NEXT: "next-key", ALLOW_DEV_INGEST_KEY: "1" } as Partial<Env>);
+    expect((await verify(env, DEV_INGEST_KEY)).status).toBe(401);
+    expect((await verify(env, "next-key")).status).toBe(200);
+  });
+});
+
 describe("POST /ingest/misp/indicator", () => {
   it("requires MISP_INGEST_API_KEY, not TORQ_INGEST_API_KEY", async () => {
     const db = new FakeD1();

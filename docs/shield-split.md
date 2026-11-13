@@ -5,7 +5,7 @@ Basyrix Shield now has two backends so a change to one ships without the other.
 | Worker | Owns | Deploy |
 | --- | --- | --- |
 | `spyshield-api` | Consumer Shield: scanner, malware (AV) checks, public link checker, alerts, account data deletion, Family Shield and location (GPS), threat-intel feeds and the daily cron | `deploy-shield.yml` on `services/spyshield-api/**`; also `deploy-workers.yml` when shared auth code changes (ML-DSA ordering) |
-| `spyshield-business-api` | Shield for Business: fleet enrollment, enrolled-device scan submission, webhooks, SecOps forwarding, God's Eye | Manual `deploy-shield.yml` run (input `deploy_business_api`) until the cutover below |
+| `spyshield-business-api` | Shield for Business: fleet enrollment, enrolled-device scan submission, webhooks, SecOps forwarding, God's Eye | `deploy-shield.yml` on `services/spyshield-business-api/**` or `services/spyshield-api/**`; also `deploy-workers.yml` (same concurrency group) |
 
 ## How the code is shared
 
@@ -28,20 +28,21 @@ Merging to `main` runs `deploy-shield.yml`, in this order:
    - `JWT_SIGNING_SECRET`: created once, only if missing. Under the ML-DSA-87 profile it salts rate-limit
      keys and does not verify sessions, so it need not match the other Workers (and `set-jwt-secret.yml`
      must not be used: it rotates every Worker's value and signs everyone out).
-   - `SECOPS_INGEST_KEY`: cannot be read back from `secops-portal`, so it comes from the
-     **`SECOPS_INGEST_KEY` repository secret** (the value of `secops-portal`'s `TORQ_INGEST_API_KEY`).
-     If neither the repository secret nor an existing Worker secret exists, the job fails and the
-     frontend is not routed.
+   - `SECOPS_INGEST_KEY`: secrets cannot be read back from Cloudflare, so it is not copied. When a holder
+     is missing it (as on this Worker's first deploy), the job mints a new key and moves all four holders
+     (`secops-portal`, `secops-api`, `spyshield-api`, this Worker) to it in an order that never rejects a
+     sender. See `docs/secops-ingest-key.md`. If the portal never accepts the new key, nothing else
+     changes, the job fails and the frontend is not routed.
 3. `deploy-web`: the Shield frontend, which now sends `/spyshield/enrollments` and `/spyshield/godseye`
    to the business Worker. Runs only after steps 1 and 2 did not fail.
 
 `deploy-workers.yml` also carries `spyshield-business-api` in its matrix, so it deploys before `auth-api`
 issues, like every other verifier.
 
-## One-time owner step
+## Owner steps
 
-Add the `SECOPS_INGEST_KEY` repository secret before merging. That is the only thing the workflow cannot
-create itself.
+None. Every secret this Worker needs is created by the workflow. The ingest-key step also writes secrets on
+`secops-portal` and `secops-api`, so this deploy is not Shield-only when it rotates.
 
 ## Still on the consumer Worker (deliberately)
 

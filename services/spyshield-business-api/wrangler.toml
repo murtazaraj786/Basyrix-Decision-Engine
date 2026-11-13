@@ -28,9 +28,10 @@ binding = "SECOPS_PORTAL"
 service = "secops-portal"
 
 
-# Secrets (wrangler secret put <NAME>):
-#   JWT_SIGNING_SECRET  -- must match auth-api's
-#   SECOPS_INGEST_KEY   -- must match secops-portal's TORQ_INGEST_API_KEY
+# Secrets: all provisioned by .github/workflows/deploy-shield.yml, none by hand.
+#   MLDSA_PUBLIC_KEY, MLDSA_KEY_ID -- public verifier values (docs/security/production-mldsa-deployment.json)
+#   JWT_SIGNING_SECRET  -- created once; salts rate-limit keys under ML-DSA-87
+#   SECOPS_INGEST_KEY   -- the SecOps ingest key, rotated across all holders (docs/secops-ingest-key.md)
 
 # Run next to D1 (ENAM) instead of next to the visitor. A request here makes several sequential
 # D1 queries (auth, then data); from a London edge each was a transatlantic round trip. Placed by

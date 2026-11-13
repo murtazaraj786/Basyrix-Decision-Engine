@@ -150,7 +150,7 @@ through `/ingest/simulate` -> `/dashboard/threats`, persisted in D1 -- not in-me
 ## Secrets
 
 ```bash
-npx wrangler secret put TORQ_INGEST_API_KEY
+npx wrangler secret put TORQ_INGEST_API_KEY   # normally set by scripts/rotate-secops-ingest-key.sh, see docs/secops-ingest-key.md
 # must match services/secops-api's SOC_MONITOR_INGEST_API_KEY exactly
 npx wrangler secret put MISP_INGEST_API_KEY
 # auth for the generic indicator-ingest endpoint -- any value, no MISP dependency
