@@ -1,0 +1,53 @@
+name: Cloudflare edge rules
+
+# Keeps the basyrix.com WAF custom rule that lets machine endpoints through the bot challenge
+# (scripts/cloudflare-edge-rules.mjs), then proves it from this runner: the SecOps ingest verify
+# path must reach the portal (401 for the deliberately wrong key below, not a challenge) and Atlas's
+# static API must answer 200. No secret other than the Cloudflare token is used; no key is sent.
+
+# Manual only. On the Free plan (as of 2026-11-13) Bot Fight Mode challenges these paths anyway and
+# cannot be skipped, so run this after moving the zone to Pro or above. Needs a token with Zone >
+# Firewall Services: Edit in CLOUDFLARE_EDGE_TOKEN (the deploy token cannot edit WAF rules).
+on:
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloudflare-edge-rules
+  cancel-in-progress: false
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26.13.0
+      - name: Test
+        run: node --test scripts/test/cloudflare-edge-rules.test.mjs
+      - name: Apply the machine-endpoints rule
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_EDGE_TOKEN }}
+          CF_ZONE_ID: 12fdd5e9a8d0fbd2871e47570ce2c705
+        run: node scripts/cloudflare-edge-rules.mjs
+      - name: Prove it from this runner
+        run: |
+          probe() { # url method expected-status [args]
+            local u=$1 m=$2 want=$3; shift 3; local got mit
+            got=$(curl -sS -o /dev/null -D h.txt --max-time 20 -X "$m" "$@" "$u" -w '%{http_code}' || echo 000)
+            mit=$(grep -i '^cf-mitigated:' h.txt | tr -d '\r' || true)
+            echo "$m $u -> $got ${mit:+($mit)}"
+            [ "$got" = "$want" ] && [ -z "$mit" ]
+          }
+          ok=0
+          for i in $(seq 1 12); do
+            if probe https://secops.basyrix.com/ingest/torq/verify POST 401 -H "x-api-key: deliberately-wrong" \
+              && probe https://atlas.basyrix.com/api/index.json GET 200; then ok=1; break; fi
+            sleep 10
+          done
+          probe https://secops.basyrix.com/health GET 403 || echo "(other paths keep the browser challenge, as intended)"
+          [ $ok = 1 ] || { echo "::error::machine endpoints are still challenged; see the zone line above (free-plan Bot Fight Mode cannot be skipped by a custom rule)"; exit 1; }
+          echo "Machine endpoints pass the edge; the browser challenge still covers everything else."

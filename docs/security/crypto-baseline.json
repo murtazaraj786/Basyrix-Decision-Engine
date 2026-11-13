@@ -972,7 +972,7 @@
   {
     "path": "services/spyshield-api/src/outbound.ts",
     "rule": "transport",
-    "fingerprint": "b2aec69a43191285e883c9f18e4f5097fcc3c0025b41ec5f560c8e6f0073265a"
+    "fingerprint": "622e86c6aa9caea4cf5fa8464869e1bae1f0204e72062d5a1b1c8bd35ab1ef65"
   },
   {
     "path": "services/spyshield-api/src/outbound.ts",
@@ -982,7 +982,7 @@
   {
     "path": "services/spyshield-api/src/store.ts",
     "rule": "platform-storage",
-    "fingerprint": "27b6d7ebd8728371dccce41583e3775dac3407c731332a0dccd4645a2daacd33"
+    "fingerprint": "e4544b0b743141a0551d5d25c07b201077e233dbbf68ae498ad1fe4be4b461f5"
   },
   {
     "path": "services/spyshield-api/src/store.ts",

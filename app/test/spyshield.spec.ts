@@ -167,3 +167,61 @@ test.describe("spyshield.html — consumer scanner", () => {
     await expect(page.locator("#apkLink")).not.toHaveAttribute("href");
   });
 });
+
+test.describe("Shield for Business delivery health", () => {
+  const HOUR = 3600_000;
+  const iso = (msAgo: number) => new Date(Date.now() - msAgo).toISOString();
+  async function mockBusiness(page: Page) {
+    let tested = false;
+    await page.route("**/spyshield/me", (r) => r.fulfill({ json: { plan: "enterprise", roles: ["customer"] } }));
+    await page.route("**/spyshield/public/status", (r) => r.fulfill({ json: { indicators: 11480, feeds: [] } }));
+    await page.route("**/spyshield/godseye**", (r) => r.fulfill({ json: { totals: { scans: 12, compromised: 1, suspicious: 2 }, intel: { indicators: 11480 }, recent: [] } }));
+    await page.route("**/spyshield/scans", (r) => r.fulfill({ json: [] }));
+    await page.route("**/spyshield/enrollments/enr_a/test", (r) => {
+      tested = true;
+      return r.fulfill({ json: { secops: { ok: true, status: 200, detail: "SecOps accepted the link" }, webhook: { ok: false, status: 503, detail: "siem.example.com answered HTTP 503" } } });
+    });
+    await page.route("**/spyshield/enrollments", (r) =>
+      r.fulfill({
+        json: [
+          {
+            id: "enr_a", tenant_id: "t", label: "CFO iPhone", webhook_url: "https://siem.example.com/hook", forward_secops: true, created_by: "u", created_at: iso(48 * HOUR), revoked_at: null,
+            delivery: {
+              secops: { ok: !tested ? false : true, status: !tested ? 401 : 200, detail: !tested ? "SecOps rejected the ingest key" : "SecOps accepted the link", kind: !tested ? "scan" : "test", at: iso(tested ? 0 : 2 * HOUR), last_ok_at: tested ? iso(0) : null, fail_streak: tested ? 0 : 3 },
+              webhook: { ok: true, status: 200, detail: "Delivered to siem.example.com", kind: "scan", at: iso(5 * HOUR), last_ok_at: iso(5 * HOUR), fail_streak: 0 },
+            },
+          },
+          { id: "enr_b", tenant_id: "t", label: "Board iPad", webhook_url: null, forward_secops: true, created_by: "u", created_at: iso(HOUR), revoked_at: null, delivery: {} },
+          { id: "enr_c", tenant_id: "t", label: "Kiosk", webhook_url: null, forward_secops: false, created_by: "u", created_at: iso(HOUR), revoked_at: null, delivery: {} },
+        ],
+      })
+    );
+  }
+
+  test("shows each destination's health and runs a test with feedback", async ({ page }) => {
+    await mockBusiness(page);
+    await page.goto("/spyshield.html#business");
+    await page.locator('[data-btab="enroll"]').click();
+    const cfo = page.locator(".enr-row", { hasText: "CFO iPhone" });
+    await expect(cfo.locator(".pill.bad")).toContainText("SecOps: key rejected, never delivered");
+    await expect(cfo.locator(".pill.ok")).toContainText("Webhook siem.example.com: delivered 5 h ago");
+    await expect(page.locator(".enr-row", { hasText: "Board iPad" }).locator(".pill")).toContainText("SecOps: no deliveries yet");
+    const kiosk = page.locator(".enr-row", { hasText: "Kiosk" });
+    await expect(kiosk).toContainText("sends detections nowhere");
+    await expect(kiosk.locator("[data-test]")).toHaveCount(0);
+
+    await cfo.locator('[data-test="enr_a"]').click();
+    await expect(page.locator("#enrTestMsg")).toContainText("SecOps accepted the link. siem.example.com answered HTTP 503.");
+    await expect(page.locator("#enrTestMsg")).toHaveClass(/err/);
+    await expect(page.locator(".enr-row", { hasText: "CFO iPhone" }).locator(".pill.ok").first()).toContainText("SecOps: delivered test just now");
+  });
+
+  test("fits a phone screen", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await mockBusiness(page);
+    await page.goto("/spyshield.html#business");
+    await page.locator('[data-btab="enroll"]').click();
+    await expect(page.locator(".enr-row").first()).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  });
+});

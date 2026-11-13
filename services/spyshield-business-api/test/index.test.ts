@@ -87,4 +87,14 @@ describe("spyshield-business-api", () => {
     expect((await req(`/spyshield/enrollments/${enr.id}`, "ent", { method: "DELETE" })).status).toBe(200);
     expect((await post("/spyshield/scans", null, PREDATOR_SCAN, { "x-spyshield-enrollment": enr.code })).status).toBe(401);
   });
+
+  it("serves the delivery test and shows the result in the enrollment list", async () => {
+    const enr = await (await post("/spyshield/enrollments", "ent", { label: "CFO iPhone" })).json();
+    const r = await (await post(`/spyshield/enrollments/${enr.id}/test`, "ent", {})).json();
+    expect(r.secops).toMatchObject({ ok: true, detail: "SecOps accepted the link" });
+    expect(secopsCalls).toHaveLength(1);
+    expect((await post(`/spyshield/enrollments/${enr.id}/test`, "other", {})).status).toBe(404);
+    const list = await (await req("/spyshield/enrollments", "ent")).json();
+    expect(list[0].delivery.secops).toMatchObject({ ok: true, kind: "test", fail_streak: 0 });
+  });
 });

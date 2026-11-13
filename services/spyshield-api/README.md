@@ -151,11 +151,18 @@ POST /spyshield/scans                        session/API key, or X-SpyShield-Enr
 GET  /spyshield/scans[/:id]   DELETE /spyshield/scans/:id
 GET  /spyshield/alerts        POST /spyshield/alerts/:id/read
 GET|POST /spyshield/enrollments  DELETE /spyshield/enrollments/:id        business
+POST /spyshield/enrollments/:id/test                                      business, 6/hour: checks SecOps (writes nothing), sends a signed spyshield.test webhook
 GET  /spyshield/godseye?days=30[&scope=tenant]                            business / admin
 GET  /spyshield/feeds  POST /spyshield/feeds/refresh[?feed=id]  POST /spyshield/retrohunt   admin
 ```
 
 Webhooks: `X-SpyShield-Signature: sha256=HMAC_SHA256(secret, X-SpyShield-Timestamp + "." + body)`.
+
+Delivery health: every SecOps forward and webhook delivery (from a fleet scan, a retro-hunt or a test) is
+recorded per enrollment and destination in `enrollment_deliveries`: last outcome, HTTP status, a plain
+reason, last success and the run of consecutive failures. `GET /spyshield/enrollments` returns it as
+`delivery.secops` / `delivery.webhook`, and the Business tab shows it, so a rejected ingest key or a dead
+SIEM endpoint is visible instead of detections disappearing.
 
 ## Deploy (first time)
 

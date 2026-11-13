@@ -501,6 +501,39 @@ describe("ingest key rotation and verify", () => {
   });
 });
 
+describe("workers.dev hostname answers only the ingest key check", () => {
+  const W = "https://secops-portal.basyrix.workers.dev";
+  const at = (env: Env, path: string, init: RequestInit = {}) => app.request(`${W}${path}`, init, env);
+
+  it("serves POST /ingest/torq/verify with the normal key semantics", async () => {
+    const env = await TEST_ENV(new FakeD1());
+    expect((await at(env, "/ingest/torq/verify", { method: "POST", headers: { "x-api-key": "secret-torq" } })).status).toBe(200);
+    expect((await at(env, "/ingest/torq/verify", { method: "POST", headers: { "x-api-key": "wrong" } })).status).toBe(401);
+  });
+
+  it("404s every other path and method there, even with a valid key", async () => {
+    const db = new FakeD1();
+    const env = await TEST_ENV(db);
+    const key = { "x-api-key": "secret-torq", "content-type": "application/json" };
+    for (const [path, init] of [
+      ["/health", {}],
+      ["/ingest/torq/verify", {}],
+      ["/dashboard/summary", {}],
+      ["/situations", {}],
+      ["/ingest/torq/dashboard-event", { method: "POST", headers: key, body: JSON.stringify({ event_id: "x", customer_id: "c", category: "threat", title: "t", severity: "high", confidence: 1, source_systems: [], status: "open", summary: "s", linked_records: {} }) }],
+      ["/ingest/torq/verify", { method: "OPTIONS" }],
+    ] as [string, RequestInit][]) {
+      expect((await at(env, path, init)).status, `${init.method ?? "GET"} ${path}`).toBe(404);
+    }
+    expect(db.dashboardEvents.length).toBe(0);
+  });
+
+  it("leaves the normal hostname untouched", async () => {
+    const env = await TEST_ENV(new FakeD1());
+    expect((await app.request("https://secops.basyrix.com/health", {}, env)).status).toBe(200);
+  });
+});
+
 describe("POST /ingest/misp/indicator", () => {
   it("requires MISP_INGEST_API_KEY, not TORQ_INGEST_API_KEY", async () => {
     const db = new FakeD1();

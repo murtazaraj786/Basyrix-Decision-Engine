@@ -2,6 +2,11 @@ name = "secops-portal"
 main = "src/index.ts"
 compatibility_date = "2025-04-01"
 compatibility_flags = ["nodejs_compat", "webcrypto_modern_algorithms"]
+# workers.dev serves only POST /ingest/torq/verify (host guard in src/index.ts) so deploys can prove a
+# new ingest key from a GitHub runner past basyrix.com's Bot Fight Mode. Set explicitly: the default
+# used to expose every route there, outside the zone's WAF. Preview URLs stay off.
+workers_dev = true
+preview_urls = false
 
 # Standalone serverless Worker port of the SecOps dashboard backend's real (DB-backed) endpoints --
 # no Docker, no Containers. See ../backend/README (or the repo root memory.md's 2026-07-23

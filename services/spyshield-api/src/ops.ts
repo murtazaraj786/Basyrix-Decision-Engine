@@ -7,11 +7,12 @@ import type { Env } from "./env";
 import { discoverFeeds, FEEDS, MVT_INDEX_URL, type FeedDefinition } from "./feed-catalog";
 import { loadIndex, saveFeed } from "./iocs";
 import { matchMalware, refreshMalwareFeeds } from "./malware";
-import { deliverWebhook, forwardToSecops } from "./outbound";
+import { sendToSecops, sendWebhook } from "./outbound";
 import { parseStixBundle } from "./stix";
 import {
   addAlert,
   enrollmentById,
+  recordDelivery,
   ensureSchema,
   expireArtifacts,
   markRetroChecked,
@@ -113,9 +114,10 @@ export async function retrohunt(env: Env, batch = 200, fetcher: typeof fetch = f
     if (scan.enrollment_id) {
       const enr = await enrollmentById(env.SPYSHIELD_DB, scan.enrollment_id);
       if (enr && !enr.revoked_at) {
-        if (enr.forward_secops) await forwardToSecops(env, updated, "retrohunt");
+        if (enr.forward_secops) await recordDelivery(env.SPYSHIELD_DB, enr.id, "secops", await sendToSecops(env, updated, "retrohunt"), "retrohunt");
         if (enr.webhook_url && enr.webhook_secret) {
-          await deliverWebhook(enr.webhook_url, enr.webhook_secret, { type: "spyshield.retrohunt", scan_id: scan.id, verdict: fresh.verdict, findings: added }, fetcher);
+          const d = await sendWebhook(enr.webhook_url, enr.webhook_secret, { type: "spyshield.retrohunt", scan_id: scan.id, verdict: fresh.verdict, findings: added }, fetcher);
+          await recordDelivery(env.SPYSHIELD_DB, enr.id, "webhook", d, "retrohunt");
         }
       }
     }

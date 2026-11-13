@@ -20,8 +20,9 @@ when no key is set. `POST /ingest/torq/verify` checks a key and writes nothing.
 moment where a sender is rejected:
 
 1. Stage it on the portal as `TORQ_INGEST_API_KEY_NEXT` (the portal now accepts old and new).
-2. Prove the portal accepts it: `POST /ingest/torq/verify`, retried for up to 10 minutes while a portal
-   deploy lands. On timeout the staged key is removed and **no sender is touched**.
+2. Prove the portal accepts it: `POST /ingest/torq/verify` on the portal's workers.dev hostname
+   (`secops-portal.basyrix.workers.dev`), retried for up to 10 minutes while a portal deploy lands. On
+   timeout the staged key is removed and **no sender is touched**.
 3. Move `secops-api`, `spyshield-api` and `spyshield-business-api` to the new key.
 4. Promote it to `TORQ_INGEST_API_KEY`, prove it again, delete `TORQ_INGEST_API_KEY_NEXT`.
 
@@ -38,6 +39,13 @@ Limits:
   rejected between steps 1 and 3 of the rerun (seconds), so "no gap" holds for a clean run only.
 - The script cannot read secret values, so `--if-needed` trusts that holders which have the secret hold
   the same value. If you suspect drift, rotate on demand.
-- Step 2 calls `secops.basyrix.com` from the GitHub runner. If that host ever blocks runners, the
-  rotation aborts safely and the Shield for Business deploy fails rather than routing traffic to a
-  Worker that cannot forward to SecOps.
+- Why workers.dev: basyrix.com is on Cloudflare's Free plan with Bot Fight Mode on, which challenges
+  GitHub runners (and any other non-browser caller) and cannot be exempted per path on Free. The first
+  production run (2026-11-13) aborted safely on exactly that: every check got `cf-mitigated: challenge`.
+  The portal's workers.dev hostname answers only `POST /ingest/torq/verify` (a host guard in
+  `secops/soc-monitor/worker/src/index.ts` returns 404 for everything else there), so it is not a way
+  around the zone's WAF or bot protection.
+- The same challenge blocks external machine callers of `secops.basyrix.com/ingest/*` (a SIEM/SOAR) and
+  curl users of `atlas.basyrix.com/api/*`. `scripts/cloudflare-edge-rules.mjs` (manual workflow
+  **Cloudflare edge rules**) holds the skip rule that fixes both, but it only takes effect once the zone
+  is on Pro or above, where Bot Fight Mode becomes Super Bot Fight Mode and can be skipped.
