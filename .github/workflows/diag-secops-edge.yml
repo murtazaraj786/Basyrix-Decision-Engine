@@ -1,0 +1,28 @@
+name: Diagnose SecOps edge (temporary)
+# Temporary: shows how secops.basyrix.com's edge answers a GitHub runner on the ingest verify path.
+# Sends a deliberately wrong key; no secrets are used. Delete after diagnosis.
+on:
+  push:
+    branches: [ccr-dc57d02d-28niig]
+    paths: ['.github/workflows/diag-secops-edge.yml']
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Probe
+        run: |
+          probe() { # label method url extra-args...
+            local label=$1 m=$2 u=$3; shift 3
+            echo "== $label: $m $u"
+            curl -sS -o body.txt -D headers.txt --max-time 20 -X "$m" "$@" "$u" -w 'status=%{http_code}\n' || echo "curl exit $?"
+            grep -iE '^(server|cf-ray|cf-mitigated|content-type|cf-cache-status|x-frame-options|location):' headers.txt || true
+            echo "body: $(head -c 300 body.txt | tr '\n' ' ')"
+          }
+          probe "health GET" GET https://secops.basyrix.com/health
+          probe "verify, curl UA" POST https://secops.basyrix.com/ingest/torq/verify -H "x-api-key: deliberately-wrong"
+          probe "verify, browser UA" POST https://secops.basyrix.com/ingest/torq/verify -H "x-api-key: deliberately-wrong" -H "user-agent: Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36"
+          probe "verify, json body" POST https://secops.basyrix.com/ingest/torq/verify -H "x-api-key: deliberately-wrong" -H "content-type: application/json" --data '{}'
+          probe "dashboard-event, wrong key" POST https://secops.basyrix.com/ingest/torq/dashboard-event -H "x-api-key: deliberately-wrong" -H "content-type: application/json" --data '{}'
+          probe "atlas home" GET https://atlas.basyrix.com/
