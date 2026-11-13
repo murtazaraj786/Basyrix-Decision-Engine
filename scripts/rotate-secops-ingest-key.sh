@@ -20,20 +20,22 @@
 #   --if-needed  rotate only when a holder is missing its secret or a previous run left *_NEXT
 #                behind (interrupted rotation); otherwise do nothing.
 # Env: CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID
-#      SECOPS_VERIFY_URL (default https://secops.basyrix.com/ingest/torq/verify)
+#      SECOPS_VERIFY_URL (default https://secops-portal.basyrix.workers.dev/ingest/torq/verify: the portal's
+#        workers.dev hostname, which answers only this check. secops.basyrix.com is behind Bot Fight
+#        Mode, which challenges GitHub runners and cannot be skipped on the Free plan.)
 #      CF_API_BASE (default https://api.cloudflare.com/client/v4), VERIFY_TIMEOUT_S (default 600)
 set -euo pipefail
 
 : "${CLOUDFLARE_API_TOKEN:?}" "${CLOUDFLARE_ACCOUNT_ID:?}"
 API="${CF_API_BASE:-https://api.cloudflare.com/client/v4}/accounts/${CLOUDFLARE_ACCOUNT_ID}/workers/scripts"
-VERIFY_URL="${SECOPS_VERIFY_URL:-https://secops.basyrix.com/ingest/torq/verify}"
+VERIFY_URL="${SECOPS_VERIFY_URL:-https://secops-portal.basyrix.workers.dev/ingest/torq/verify}"
 TIMEOUT="${VERIFY_TIMEOUT_S:-600}"
 PORTAL=secops-portal
 SENDERS=("secops-api:SOC_MONITOR_INGEST_API_KEY" "spyshield-api:SECOPS_INGEST_KEY" "spyshield-business-api:SECOPS_INGEST_KEY")
 
 cf() { # method path [json-body-file]
   local out
-  out="$(curl --silent --show-error --fail-with-body -X "$1" -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
+  out="$(curl --silent --show-error --fail-with-body --max-time 30 -X "$1" -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
     ${3:+-H "content-type: application/json" --data-binary "@$3"} "${API}/$2")" || { echo "Cloudflare API $1 $2 failed: $(printf '%s' "$out" | head -c 400)" >&2; return 1; }
   printf '%s' "$out"
 }
@@ -49,7 +51,7 @@ del() { cf DELETE "$1/secrets/$2" > /dev/null; }
 verify() { # key-env-var -> 0 when the portal answers 200 within TIMEOUT
   local end=$((SECONDS + TIMEOUT)) code
   while :; do
-    code="$(curl --silent --output /dev/null --write-out '%{http_code}' -X POST -H "x-api-key: ${!1}" "$VERIFY_URL" || true)"
+    code="$(curl --silent --output /dev/null --max-time 15 --write-out '%{http_code}' -X POST -H "x-api-key: ${!1}" "$VERIFY_URL" || true)"
     [ "$code" = 200 ] && return 0
     [ $SECONDS -ge $end ] && { echo "portal did not accept the key within ${TIMEOUT}s (last status ${code})" >&2; return 1; }
     sleep 10

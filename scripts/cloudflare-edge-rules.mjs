@@ -8,6 +8,10 @@
 // blocked on these paths. Every /ingest route still requires its key; /api is public static data
 // (Atlas's /api/detections is gated inside the Worker, after the edge).
 //
+// Plan note: on the Free plan, Bot Fight Mode challenges these paths regardless and no custom rule can
+// exempt them; the rule takes effect on Pro and above (Super Bot Fight Mode is skippable). The SecOps
+// key rotation does not depend on this rule (it verifies on the portal's workers.dev hostname).
+//
 // Idempotent: creates the rule, or updates it in place, and keeps it first in the custom-rules phase.
 // Usage: node scripts/cloudflare-edge-rules.mjs [--dry-run]
 // Env: CLOUDFLARE_API_TOKEN (needs Zone > WAF/Firewall Services: Edit), CF_ZONE_ID, CF_API_BASE (tests)

@@ -5,14 +5,11 @@ name: Cloudflare edge rules
 # path must reach the portal (401 for the deliberately wrong key below, not a challenge) and Atlas's
 # static API must answer 200. No secret other than the Cloudflare token is used; no key is sent.
 
+# Manual only. On the Free plan (as of 2026-11-13) Bot Fight Mode challenges these paths anyway and
+# cannot be skipped, so run this after moving the zone to Pro or above. Needs a token with Zone >
+# Firewall Services: Edit in CLOUDFLARE_EDGE_TOKEN (the deploy token cannot edit WAF rules).
 on:
   workflow_dispatch: {}
-  push:
-    branches: [main, ccr-dc57d02d-28niig]
-    paths:
-      - 'scripts/cloudflare-edge-rules.mjs'
-      - 'scripts/test/cloudflare-edge-rules.test.mjs'
-      - '.github/workflows/cloudflare-edge-rules.yml'
 
 permissions:
   contents: read
@@ -33,7 +30,7 @@ jobs:
         run: node --test scripts/test/cloudflare-edge-rules.test.mjs
       - name: Apply the machine-endpoints rule
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_EDGE_TOKEN }}
           CF_ZONE_ID: 12fdd5e9a8d0fbd2871e47570ce2c705
         run: node scripts/cloudflare-edge-rules.mjs
       - name: Prove it from this runner

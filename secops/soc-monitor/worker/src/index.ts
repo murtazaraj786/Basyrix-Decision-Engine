@@ -149,6 +149,20 @@ async function syncFeeds(db: D1Database, env: Pick<Env, "FEED_DAILY_WRITE_BUDGET
 
 const app = new Hono<{ Bindings: Env; Variables: { auth: AuthContext } }>();
 
+/**
+ * The workers.dev hostname exists for one reason: deploys prove a new SecOps ingest key from a
+ * GitHub runner, and basyrix.com's Bot Fight Mode (Free plan, not skippable) challenges runners.
+ * There it answers only the key check, which writes nothing; every other path is 404, so the
+ * hostname is never a way around the zone's WAF and bot protection. docs/secops-ingest-key.md.
+ */
+export const WORKERS_DEV_ALLOWED = { method: "POST", path: "/ingest/torq/verify" } as const;
+app.use("*", async (c, next) => {
+  if (new URL(c.req.url).hostname.endsWith(".workers.dev") && !(c.req.method === WORKERS_DEV_ALLOWED.method && c.req.path === WORKERS_DEV_ALLOWED.path)) {
+    return c.json({ detail: "Not found" }, 404);
+  }
+  await next();
+});
+
 // The dashboard frontend (secops/soc-monitor/frontend/, deployed separately as a static Pages
 // site) calls this Worker cross-origin, so a wildcard origin is deliberate.
 //
