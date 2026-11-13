@@ -10,7 +10,7 @@
     "test:watch": "vitest"
   },
   "dependencies": {
-    "hono": "4.13.13",
+    "hono": "4.13.18",
     "postal-mime": "4.2.0"
   },
   "devDependencies": {
