@@ -17,6 +17,10 @@ export default defineConfig({
   },
   use: {
     baseURL: "http://localhost:4173",
+    // In CI keep a trace and a screenshot for any failed test (uploaded by ci.yml), so an
+    // intermittent failure can be read after the fact instead of guessed at.
+    trace: process.env.CI ? "retain-on-failure" : "off",
+    screenshot: process.env.CI ? "only-on-failure" : "off",
   },
   projects: [
     {
