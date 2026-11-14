@@ -1,0 +1,13 @@
+{
+ "generated_by": "services/contract-tests/vectors/generate.mjs from services/automations-api/src/store.ts and services/shared/migrate.ts",
+ "name": "automations",
+ "version": "3e8612cf:4",
+ "statements": [
+  "CREATE TABLE IF NOT EXISTS saved_workflows (\n    id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL DEFAULT 'system', name TEXT NOT NULL, trigger_event TEXT NOT NULL,\n    workflow TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)",
+  "CREATE TABLE IF NOT EXISTS workflow_runs (\n    id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL DEFAULT 'system', workflow_id TEXT NOT NULL, ts TEXT NOT NULL,\n    halted INTEGER NOT NULL, summary TEXT NOT NULL)",
+  "ALTER TABLE saved_workflows ADD COLUMN tenant_id TEXT NOT NULL DEFAULT 'system'",
+  "ALTER TABLE workflow_runs ADD COLUMN tenant_id TEXT NOT NULL DEFAULT 'system'",
+  "CREATE TABLE IF NOT EXISTS _schema_versions (name TEXT PRIMARY KEY, version TEXT NOT NULL, applied_at TEXT NOT NULL)",
+  "INSERT OR REPLACE INTO _schema_versions (name, version, applied_at) VALUES (?, ?, ?)"
+ ]
+}

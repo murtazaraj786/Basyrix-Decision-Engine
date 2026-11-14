@@ -1,0 +1,43 @@
+name = "automations-api-rs"
+main = "build/index.js"
+compatibility_date = "2025-04-01"
+compatibility_flags = ["nodejs_compat", "webcrypto_modern_algorithms"]
+
+# The Rust build of services/automations-api (docs/rust-migration.md, phase 1). It is deployed
+# beside the TypeScript Worker under this name and reads and writes the same two databases, so
+# cutover is flipping the service binding in the frontend Workers and rollback is flipping it
+# back. Everything below `[build]` must stay identical to services/automations-api/wrangler.toml:
+# the contract suite (services/contract-tests) fails if the two drift.
+[build]
+command = "worker-build --release"
+
+# Persistence layer for app/automation.html (the Hyper-Automation designer): saved workflow
+# definitions and their run history.
+[[d1_databases]]
+binding = "AUTOMATIONS_DB"
+database_name = "automations"
+database_id = "85c8e259-6582-45cc-8895-1f67cd5ee333"
+
+# Shared identity store. auth-api owns its schema and its writes; this Worker verifies session
+# cookies and API keys against it locally. Unlike the TypeScript Worker it never runs the auth
+# migration (see rust/basyrix-auth/src/store.rs). The one write it makes is the last_used_at
+# stamp on an accepted API key.
+[[d1_databases]]
+binding = "AUTH_DB"
+database_name = "auth"
+database_id = "5c1204c5-999b-4f07-946c-b0ce2015d439"
+
+# Secrets and key material, set with `wrangler secret put <NAME>` (not committed here). The Worker
+# name is new, so none of these exist until they are provisioned for automations-api-rs:
+#   MLDSA_PUBLIC_KEY, MLDSA_KEY_ID   the same values every verifying Worker holds
+#   JWT_SIGNING_SECRET               only read while AUTH_TOKEN_PROFILE is unset
+# Without them every request that presents a session cookie answers 500 (by design: a Worker
+# that cannot verify sessions must not treat signed-in users as guests).
+
+# Run next to D1 (ENAM) instead of next to the visitor: a request makes several sequential D1
+# queries (auth, then data).
+[placement]
+mode = "smart"
+
+[vars]
+AUTH_TOKEN_PROFILE = "ML-DSA-87"
