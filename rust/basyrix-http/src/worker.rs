@@ -146,6 +146,23 @@ impl Db for D1 {
         JsFuture::from(promise).await.map_err(|e| fault("D1 run", e))?;
         Ok(())
     }
+
+    async fn execute(&self, sql: &str, binds: &[Bind]) -> Result<i64, Fault> {
+        let promise = self.statement(sql, binds)?.inner().run().map_err(|e| fault("D1 run", e))?;
+        let result = JsFuture::from(promise).await.map_err(|e| fault("D1 run", e))?;
+        let meta = Reflect::get(&result, &JsValue::from_str("meta")).unwrap_or(JsValue::UNDEFINED);
+        if meta.is_null() || meta.is_undefined() {
+            return Ok(0);
+        }
+        let changes = Reflect::get(&meta, &JsValue::from_str("changes")).unwrap_or(JsValue::UNDEFINED);
+        Ok(changes.as_f64().map_or(0, |n| n as i64))
+    }
+
+    async fn batch(&self, sql: &str, rows: &[Vec<Bind>]) -> Result<(), Fault> {
+        let statements = rows.iter().map(|binds| self.statement(sql, binds)).collect::<Result<Vec<_>, _>>()?;
+        self.0.batch(statements).await.map_err(|e| Fault::new(format!("D1 batch: {e}")))?;
+        Ok(())
+    }
 }
 
 /// A binding or variable from `env` as a string; `None` when it is not set.

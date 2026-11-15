@@ -1,0 +1,44 @@
+[package]
+name = "spyshield-api"
+description = "Basyrix Shield detection backend: the Rust build of services/spyshield-api, and the library spyshield-business-api mounts."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[features]
+default = ["entry"]
+# The Worker entry points (fetch, scheduled). spyshield-business-api depends on this crate with
+# the feature off and exports its own.
+entry = []
+# Host-side doubles for the runtime, the network and D1 (a real SQLite), for tests.
+testing = ["basyrix-auth/testing", "basyrix-http/testing", "dep:hmac", "dep:regex", "dep:rusqlite", "dep:sha2", "dep:url"]
+
+[dependencies]
+basyrix-auth = { workspace = true }
+basyrix-http = { workspace = true }
+hmac = { workspace = true, optional = true }
+regex = { workspace = true, optional = true }
+rusqlite = { workspace = true, optional = true }
+sha2 = { workspace = true, optional = true }
+url = { workspace = true, optional = true }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+js-sys = { workspace = true }
+wasm-bindgen = { workspace = true }
+wasm-bindgen-futures = { workspace = true }
+web-sys = { workspace = true }
+worker = { workspace = true }
+
+[dev-dependencies]
+# Itself, with the test doubles on: integration tests build the library without cfg(test).
+spyshield-api = { path = ".", features = ["testing"] }
+basyrix-auth = { workspace = true, features = ["testing"] }
+basyrix-http = { workspace = true, features = ["testing"] }
+pollster = { workspace = true }
+serde_json = { workspace = true }
+
+[lints]
+workspace = true

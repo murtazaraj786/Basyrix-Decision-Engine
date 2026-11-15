@@ -20,12 +20,12 @@ function freePort() {
   });
 }
 
-async function waitForHealth(base, child, logPath, timeoutMs) {
+async function waitForHealth(base, child, logPath, timeoutMs, healthPath) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     if (child.exitCode !== null) throw new Error(`wrangler dev exited early (code ${child.exitCode}); see ${logPath}`);
     try {
-      const res = await fetch(`${base}/health`, { signal: AbortSignal.timeout(2000) });
+      const res = await fetch(`${base}${healthPath}`, { signal: AbortSignal.timeout(2000) });
       await res.arrayBuffer();
       if (res.status === 200) return;
     } catch {
@@ -33,10 +33,10 @@ async function waitForHealth(base, child, logPath, timeoutMs) {
     }
     await new Promise((r) => setTimeout(r, 250));
   }
-  throw new Error(`wrangler dev did not answer /health within ${timeoutMs} ms; see ${logPath}`);
+  throw new Error(`wrangler dev did not answer ${healthPath} within ${timeoutMs} ms; see ${logPath}`);
 }
 
-export async function startServer({ configPath, persistDir, logPath, cwd }) {
+export async function startServer({ configPath, persistDir, logPath, cwd, healthPath = "/health" }) {
   const port = await freePort();
   const inspectorPort = await freePort();
   const log = createWriteStream(logPath, { flags: "a" });
@@ -62,7 +62,7 @@ export async function startServer({ configPath, persistDir, logPath, cwd }) {
   child.stderr.pipe(log);
   const base = `http://127.0.0.1:${port}`;
   try {
-    await waitForHealth(base, child, logPath, 120_000);
+    await waitForHealth(base, child, logPath, 120_000, healthPath);
   } catch (error) {
     await stopChild(child);
     throw error;

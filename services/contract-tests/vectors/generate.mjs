@@ -6,7 +6,10 @@
 //   rust/automations-api/tests/vectors/schema.json   the schema statements and fingerprint from
 //                                                    services/automations-api/src/store.ts
 //
-//   node vectors/generate.mjs           rewrite both files (new random keys, so every token changes)
+//   rust/spyshield-api/tests/vectors/*.json          Basyrix Shield pure logic (detection, parsers,
+//                                                    plans, validation, schema): see spyshield.mjs
+//
+//   node vectors/generate.mjs           rewrite the files (new random keys, so every token changes)
 //   node vectors/generate.mjs --check   regenerate the deterministic parts (permissions, digests,
 //                                       schema) and fail if the committed files differ
 //
@@ -18,10 +21,12 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { loadSharedAuth } from "../lib/auth-bundle.mjs";
+import { spyshieldVectors } from "./spyshield.mjs";
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 const authPath = join(repoRoot, "rust", "basyrix-auth", "tests", "vectors", "auth.json");
 const schemaPath = join(repoRoot, "rust", "automations-api", "tests", "vectors", "schema.json");
+const spyshieldDir = join(repoRoot, "rust", "spyshield-api", "tests", "vectors");
 const check = process.argv.includes("--check");
 const workDir = mkdtempSync(join(tmpdir(), "basyrix-vectors-"));
 
@@ -91,6 +96,10 @@ try {
     statements: db.log.map((entry) => entry.sql),
   };
 
+  // ------------------------------------------------------------------ deterministic: Basyrix Shield
+  const spyshield = await spyshieldVectors(repoRoot, workDir);
+  const spyshieldText = (name) => JSON.stringify(spyshield[name], null, 1) + "\n";
+
   if (check) {
     const committedAuth = JSON.parse(readFileSync(authPath, "utf8"));
     const committedSchema = JSON.parse(readFileSync(schemaPath, "utf8"));
@@ -99,6 +108,11 @@ try {
     if (!same(committedAuth.permissions, permissions)) stale.push("auth.json permissions");
     if (!same(committedAuth.digests, digests)) stale.push("auth.json digests");
     if (!same(committedSchema, schema)) stale.push("schema.json");
+    for (const name of Object.keys(spyshield)) {
+      let committed = "";
+      try { committed = readFileSync(join(spyshieldDir, name), "utf8"); } catch { /* missing counts as stale */ }
+      if (committed.replaceAll("\r\n", "\n") !== spyshieldText(name)) stale.push(`spyshield ${name}`);
+    }
     if (stale.length) {
       console.error(`Vectors are stale (the TypeScript changed): ${stale.join(", ")}. Run: node vectors/generate.mjs, then port the change to Rust.`);
       process.exit(1);
@@ -171,6 +185,8 @@ try {
     permissions, digests, hs256, mldsa87,
   }, null, 1) + "\n");
   writeFileSync(schemaPath, JSON.stringify(schema, null, 1) + "\n");
+  mkdirSync(spyshieldDir, { recursive: true });
+  for (const name of Object.keys(spyshield)) writeFileSync(join(spyshieldDir, name), spyshieldText(name));
   console.log(`wrote ${authPath}\nwrote ${schemaPath}`);
 } finally {
   rmSync(workDir, { recursive: true, force: true });

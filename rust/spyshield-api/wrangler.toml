@@ -1,0 +1,51 @@
+name = "spyshield-api-rs"
+main = "build/index.js"
+compatibility_date = "2025-04-01"
+compatibility_flags = ["nodejs_compat", "webcrypto_modern_algorithms"]
+
+# The Rust build of services/spyshield-api (docs/rust-migration.md, phase 2). It is deployed
+# beside the TypeScript Worker under this name and reads and writes the same two databases, so
+# cutover is flipping the service binding in the Shield frontend and rollback is flipping it back.
+#
+# No [triggers] here on purpose: the daily cron (feed refresh, retro-hunt, artifact expiry) stays
+# on the TypeScript Worker until cutover, or both would run it. The scheduled handler is built in;
+# cutover moves the `crons = ["17 3 * * *"]` line from services/spyshield-api/wrangler.toml to here.
+
+[build]
+command = "worker-build --release"
+
+# Feeds (refreshed IOC sets), scans, fleet enrollments, retro-hunt alerts, rate limits.
+[[d1_databases]]
+binding = "SPYSHIELD_DB"
+database_name = "spyshield"
+database_id = "fd3b26b2-7e74-4ee8-878d-a1243b2bd50c"
+
+# Shared identity store. auth-api owns its schema and its writes; this Worker verifies session
+# cookies and API keys against it locally (rust/basyrix-auth). The one write it makes is the
+# last_used_at stamp on an accepted API key.
+[[d1_databases]]
+binding = "AUTH_DB"
+database_name = "auth"
+database_id = "5c1204c5-999b-4f07-946c-b0ce2015d439"
+
+# Enterprise detections are forwarded into the SecOps situation queue through secops-portal's
+# /ingest/torq/dashboard-event endpoint.
+[[services]]
+binding = "SECOPS_PORTAL"
+service = "secops-portal"
+
+# Secrets, set with `wrangler secret put <NAME>` (not committed here). The Worker name is new, so
+# none of these exist until they are provisioned for it:
+#   MLDSA_PUBLIC_KEY, MLDSA_KEY_ID   the same values every verifying Worker holds
+#   JWT_SIGNING_SECRET               salts rate-limit keys; must match the TypeScript Worker's,
+#                                    or the two keep separate link-check counters per visitor
+#   SECOPS_INGEST_KEY                the SecOps ingest key (docs/secops-ingest-key.md)
+# Without the ML-DSA values every request that presents a session cookie answers 500 (by design).
+
+# Run next to D1 (ENAM) instead of next to the visitor: a request makes several sequential D1
+# queries (auth, then data).
+[placement]
+mode = "smart"
+
+[vars]
+AUTH_TOKEN_PROFILE = "ML-DSA-87"

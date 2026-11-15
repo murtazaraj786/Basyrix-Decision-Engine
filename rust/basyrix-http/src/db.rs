@@ -35,4 +35,17 @@ pub trait Db {
     async fn all(&self, sql: &str, binds: &[Bind]) -> Result<Vec<Object>, Fault>;
     /// `prepare(sql).bind(...).run()`.
     async fn run(&self, sql: &str, binds: &[Bind]) -> Result<(), Fault>;
+    /// `prepare(sql).bind(...).run()`, returning `Number(result.meta?.changes ?? 0)`.
+    async fn execute(&self, sql: &str, binds: &[Bind]) -> Result<i64, Fault> {
+        let _ = (sql, binds);
+        Err(Fault::new("this database double does not report changes"))
+    }
+    /// `db.batch(rows.map((binds) => statement.bind(...binds)))`: one statement, many rows, in
+    /// one transaction.
+    async fn batch(&self, sql: &str, rows: &[Vec<Bind>]) -> Result<(), Fault> {
+        for binds in rows {
+            self.run(sql, binds).await?;
+        }
+        Ok(())
+    }
 }

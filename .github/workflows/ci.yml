@@ -133,6 +133,7 @@ jobs:
           cache: npm
           cache-dependency-path: |
             services/automations-api/package-lock.json
+            services/spyshield-api/package-lock.json
             services/contract-tests/package-lock.json
       - name: Install Rust toolchain
         run: |
@@ -163,33 +164,45 @@ jobs:
         run: cargo test --workspace --locked
       - name: Install worker-build
         run: command -v worker-build >/dev/null || cargo install worker-build --version "$WORKER_BUILD_VERSION" --locked
-      - name: Build automations-api-rs
-        working-directory: rust/automations-api
-        run: worker-build --release
-      - name: WASM bundle size
-        working-directory: rust/automations-api/build
+      - name: Build the Rust Workers
+        working-directory: rust
         run: |
-          raw=$(stat -c %s index_bg.wasm)
-          gz=$(gzip -9 -c index_bg.wasm | wc -c)
-          echo "index_bg.wasm: $raw bytes, $gz bytes gzipped" | tee -a "$GITHUB_STEP_SUMMARY"
-          # Workers accept 10 MB compressed on the Paid plan. This guard is far below that and
-          # exists to make a sudden jump (a dependency pulling in a pure-Rust crypto stack) visible.
-          test "$gz" -lt 1048576
-      - name: Install the TypeScript Worker and the contract suite
+          for worker in automations-api spyshield-api spyshield-business-api; do
+            (cd "$worker" && worker-build --release)
+          done
+      - name: WASM bundle size
+        working-directory: rust
+        run: |
+          for worker in automations-api spyshield-api spyshield-business-api; do
+            raw=$(stat -c %s "$worker/build/index_bg.wasm")
+            gz=$(gzip -9 -c "$worker/build/index_bg.wasm" | wc -c)
+            echo "$worker index_bg.wasm: $raw bytes, $gz bytes gzipped" | tee -a "$GITHUB_STEP_SUMMARY"
+            # Workers accept 10 MB compressed on the Paid plan. This guard is far below that and
+            # exists to make a sudden jump (a dependency pulling in a pure-Rust crypto stack)
+            # visible. The Shield Workers embed the 11,000-indicator snapshot (about 0.5 MB).
+            test "$gz" -lt 1048576
+          done
+      - name: Install the TypeScript Workers and the contract suite
         run: |
           npm ci --ignore-scripts --prefix services/automations-api
+          npm ci --ignore-scripts --prefix services/spyshield-api
           npm ci --ignore-scripts --prefix services/contract-tests
       - name: Vectors still match the TypeScript sources
         working-directory: services/contract-tests
         run: node vectors/generate.mjs --check
-      - name: Contract suite against the TypeScript and Rust Workers
+      - name: Contract suite against the TypeScript and Rust Workers (automations-api)
         working-directory: services/contract-tests
         run: node automations/run.mjs --target both --transcript "$RUNNER_TEMP/automations-contract-transcript.json"
+      - name: Contract suite against the TypeScript and Rust Workers (Basyrix Shield)
+        working-directory: services/contract-tests
+        run: node spyshield/run.mjs --target both --transcript "$RUNNER_TEMP/spyshield-contract-transcript.json"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: automations-contract-transcript
-          path: ${{ runner.temp }}/automations-contract-transcript.json
+          name: contract-transcripts
+          path: |
+            ${{ runner.temp }}/automations-contract-transcript.json
+            ${{ runner.temp }}/spyshield-contract-transcript.json
           if-no-files-found: ignore
           retention-days: 14
 

@@ -177,6 +177,86 @@ request), a role named after an `Object.prototype` member such as `constructor` 
 throws), and `/health` on a Worker deployed without its D1 bindings (TypeScript answers, Rust
 resolves the bindings first and answers 500).
 
+## Phase 2, first part: the Shield port
+
+Built on 2026-11-15, not deployed. Both Shield Workers have a Rust build that answers the same
+bytes as the TypeScript on local workerd. The rest of phase 2 (the EDR backend and the desktop
+agents) is not started.
+
+| Piece | Where | What it is |
+| --- | --- | --- |
+| Worker | `rust/spyshield-api/` | `spyshield-api-rs`: detection, feeds, malware table, plans, scans, alerts, Family Shield, fleet, God's Eye, admin routes, and the daily cron handler |
+| Worker | `rust/spyshield-business-api/` | `spyshield-business-api-rs`: 19 lines that serve `spyshield_api::routes` as the business Worker, so the two cannot drift |
+| Vectors | `rust/spyshield-api/tests/vectors/`, written by `services/contract-tests/vectors/spyshield.mjs` | The TypeScript's output for detection (a scan carrying every indicator of every bundled feed, twice), STIX, the feed catalog, the abuse.ch parsers, validation, plans, webhook URL checks, SecOps events, signatures and every schema statement |
+| Contract suite | `services/contract-tests/spyshield/` | `node spyshield/run.mjs`: both Workers, TypeScript then Rust, each on its own empty spyshield database; then each reads the database the other wrote |
+| CI | `ci.yml` job `rust` | Builds all three Rust Workers, checks each bundle size, runs both contract suites |
+
+Results on this machine (same toolchain as above, Node 26.13.0):
+
+- Contract suite: 38 checks pass. 240 recorded responses are identical between TypeScript and Rust
+  (status, every header except `date`, body with ids and timestamps normalised), including the CORS
+  preflight, Hono's 500 for a `null` body, rate limits, delivery health after `waitUntil`, and the
+  whole Family Shield flow. The schema both create (`sqlite_master` text), stored scans,
+  enrollments, deliveries and rate-limit rows are identical too.
+- `cargo test --workspace`: 119 tests pass. Shield adds 6 vector suites and 15 route tests over a
+  real SQLite (`rusqlite`, dev-only). The route tests cover the cases of
+  `services/spyshield-api/test/{index,family,malware}.test.ts` that need a clock or a network the
+  contract suite cannot give them: invite expiry, timed sharing running out, a stale fix losing its
+  coordinates, the feed and malware refreshes, the daily cron, artifact expiry and a retro-hunt
+  that alerts a fleet's destinations. They are written against the Rust harness, not ported line
+  for line. `test/detect.test.ts` is covered by the vectors (every bundled indicator is scanned);
+  `test/parsers.test.ts` tests the in-browser extraction, which is not part of the Worker.
+- WASM: `spyshield-api` is 1,343,573 bytes (525,549 gzipped) and `spyshield-business-api`
+  1,361,330 (531,580 gzipped), against a 10 MB limit. The indicator snapshot is most of it.
+
+How Shield stays identical, beyond the rules above:
+
+- **JavaScript built-ins whose behaviour callers can see are still JavaScript's.** `new URL`, the
+  link pattern (`RegExp`, flags `gi`), `Number()`, `toLowerCase`/`toUpperCase`, `Math` for the
+  geofence distance, `JSON.parse` error messages and `crypto.getRandomValues` are called through
+  `wasm-bindgen` (`rust/spyshield-api/src/worker.rs`). Host tests use doubles (`url`, `regex`),
+  and the vectors hold those doubles to what the TypeScript produced.
+- **Schema statements are issued with the same text at the same call points**, with no version
+  marker, because the TypeScript has none: either Worker can meet a database the other created.
+- **`waitUntil` work is returned, not run inline.** The router hands back what the TypeScript
+  passes to `ctx.waitUntil` (SecOps forwarding, fleet deliveries) and the entry point schedules it.
+- **Each implementation gets its own spyshield database in the suite**, unlike the pilot: rate
+  limits and "one circle per person" would otherwise make the second run differ for reasons that
+  have nothing to do with the port. The cross-read step covers shared data.
+
+Not reproduced: a JSON string holding an unpaired UTF-16 surrogate, or JSON nested deeper than 256
+levels, is treated as unreadable (a Rust string cannot hold the first). A request body like that is
+handled as "not JSON". Concurrent `waitUntil` deliveries (SecOps and webhook) run one after the
+other; they write different rows.
+
+Not covered by the contract suite, because it would leave the machine: the feed refreshes
+(`POST /spyshield/feeds/refresh` against GitHub and abuse.ch), a retro-hunt that finds something,
+a webhook that is delivered, and a SecOps link that answers. The Rust host tests cover the logic of
+all four against a stubbed network, which means the code in `src/worker.rs` that makes the real
+calls is only partly exercised:
+
+- Outbound `fetch` and the webhook's HMAC both run on workerd in the suite (the Worker logs
+  `fetch https://hooks.contract.invalid/...: internal error`, which is the DNS failure, and no HMAC
+  fault), so signing completes and the request is attempted. The signature's value from Web Crypto
+  has not been compared with the TypeScript's on workerd; the host vector checks the algorithm.
+- A successful outbound response (status and body read back), the `SECOPS_PORTAL` binding answering
+  2xx, and the text of a real feed error in `failed[].error` have not run anywhere but production
+  TypeScript. Check them on the deployed Worker before cutover: one `POST
+  /spyshield/enrollments/:id/test` against a real webhook and one `POST /spyshield/feeds/refresh`.
+
+### Before the Shield Workers take traffic
+
+1. Add them to `deploy-rust.yml` (not done: that deploys two new Workers with production D1
+   bindings, which is the owner's call), and provision `MLDSA_PUBLIC_KEY`, `MLDSA_KEY_ID`,
+   `SECOPS_INGEST_KEY` and the same `JWT_SIGNING_SECRET` the TypeScript Workers hold. A different
+   signing secret gives the two builds separate link-check counters per visitor.
+2. Measure CPU and cold start on the deployed Worker: a 1.3 MB module is instantiated per isolate,
+   and the indicator index is built on first use.
+3. Flip the service bindings in the Shield frontend. Move the `[triggers]` cron line from
+   `services/spyshield-api/wrangler.toml` to `rust/spyshield-api/wrangler.toml` in the same change:
+   the Rust config has none on purpose, or both Workers would run the daily refresh.
+4. Then the EDR backend (`docs/shield-edr.md`), written in Rust from the start.
+
 ## Risks: settled, open, unverified
 
 | Risk | State | Evidence |
@@ -187,7 +267,7 @@ resolves the bindings first and answers 500).
 | Token compatibility, TypeScript to Rust | Settled for verification | Host vectors (HS256 and ML-DSA-87 tokens, API-key and handle digests, 22 role sets, grant expansion and intersection, all produced by the TypeScript) and the contract suite, which seeds with the current TypeScript auth code on every run, so a token-format change that Rust has not followed fails CI |
 | Token compatibility, Rust to TypeScript | Open | Nothing in Rust issues tokens yet. Phase 6 |
 | Shared D1 and schema marker | Settled | See above. Rows written by either Worker read back byte for byte from the other |
-| Bundle size and cold start | Size settled for the pilot, cold start **unverified** | 124 KB gzipped against a 10 MB limit. `spyshield-api`'s indicator snapshot is still to check in phase 2 |
+| Bundle size and cold start | Size settled, cold start **unverified** | 124 KB gzipped for the pilot and 526 KB for `spyshield-api` with its indicator snapshot, against a 10 MB limit |
 | Bindings without a confirmed Rust API | Open | Not needed by the pilot. workers-rs 0.9 covered everything used here; raw rows needed `D1PreparedStatement::inner()` |
 | Mail cryptography | Open | Phase 6 |
 | Engine independence rule | Open | Decision 4 |
@@ -226,8 +306,8 @@ cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo clippy --workspace --target wasm32-unknown-unknown -- -D warnings
 cargo test --workspace
-cd automations-api && worker-build --release
-cd ../../services/contract-tests && npm ci && node automations/run.mjs
+for w in automations-api spyshield-api spyshield-business-api; do (cd $w && worker-build --release); done
+cd ../services/contract-tests && npm ci && node automations/run.mjs && node spyshield/run.mjs
 ```
 
 - Needs Rust 1.100 with the `wasm32-unknown-unknown` target and `cargo install worker-build
@@ -239,6 +319,7 @@ cd ../../services/contract-tests && npm ci && node automations/run.mjs
 - The contract suite keeps its D1 files, derived wrangler configs and signing keys in a temp
   directory outside the repo and removes it afterwards. The ML-DSA private key it generates never
   leaves the process.
+- The Shield suite also needs `npm ci` in `services/spyshield-api` (the TypeScript Worker's Hono).
 - When `services/shared/auth` or the automations store changes: port the change, run
   `node vectors/generate.mjs` in `services/contract-tests`, then the suite. CI runs
   `generate.mjs --check` and fails while the committed vectors lag the TypeScript.

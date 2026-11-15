@@ -1,0 +1,355 @@
+// The Basyrix Shield HTTP contract. Each scenario runs against the TypeScript Worker and the Rust
+// Worker, each on its own empty spyshield database, and every recorded response (status, headers,
+// body) must be identical between the two. Statuses asserted here pin the cases that matter most;
+// the transcript comparison in run.mjs covers everything else.
+//
+// Nothing here leaves the machine on purpose: SecOps is an unbound service in local dev, webhooks
+// point at a .invalid host, and the feed refreshes that pull from the internet are not exercised
+// (the Rust host tests cover them against a stubbed network).
+import assert from "node:assert/strict";
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const json = (cred, body) => ({ headers: { ...(cred?.headers ?? {}), "content-type": "application/json" }, body: typeof body === "string" ? body : JSON.stringify(body) });
+const PEGASUS = "weather4free.com";
+const INFECTED = { platform: "ios", source: "sysdiagnose", device: { os_version: "26.7.1", model: "iPhone" }, artifacts: { domains: [`Sub.${PEGASUS}.`], processes: [{ name: "bh" }] } };
+const CLEAN = { platform: "ios", source: "manual", device: { os_version: "26.7.1" }, artifacts: {} };
+const ANDROID = {
+  platform: "android", source: "android_app", device: { model: "Pixel 9", label: "Field phone" },
+  artifacts: {
+    packages: [{ id: "com.android.updater.core", label: "System Update", installer: null, launcher: false, permissions: ["android.permission.READ_SMS", "android.permission.RECORD_AUDIO", "android.permission.CAMERA", "android.permission.ACCESS_FINE_LOCATION"] }],
+    accessibility_services: ["com.android.updater.core/.A11y"], posture: { rooted: true, adb_enabled: true }, urls: ["http://1.2.3.4/a", `https://${PEGASUS}/x`],
+  },
+};
+
+/** Sends each row and checks its status: [label, method, path, options, status]. */
+async function each(t, rows) {
+  for (const [label, method, path, opts, status] of rows) {
+    const res = await t.call(label, method, path, opts);
+    assert.equal(res.status, status, `[${label}] ${method} ${path}: ${res.text.slice(0, 300)}`);
+  }
+}
+
+/** Records a response whose body carries one-time secrets, with those blanked. */
+async function redacted(t, label, method, path, opts, secrets) {
+  const res = await t.quiet(method, path, opts);
+  const body = JSON.parse(res.text);
+  let text = res.text;
+  for (const name of secrets) if (typeof body[name] === "string") text = text.split(body[name]).join(`<${name}>`);
+  // content-length would differ by nothing, but the secret's own length is random-free: keep headers.
+  t.note(label, { status: res.status, headers: res.headers, body: t.normalize(text) });
+  return { status: res.status, body };
+}
+
+const consumer = [
+  {
+    name: "routing, health and account auth", async run(t) {
+      const { keys } = t.fx;
+      await each(t, [
+        ["health", "GET", "/spyshield/health", undefined, 200],
+        ["health head", "HEAD", "/spyshield/health", undefined, 200],
+        ["health post", "POST", "/spyshield/health", undefined, 401],
+        ["outside the prefix", "GET", "/elsewhere", undefined, 404],
+        ["root", "GET", "/", undefined, 404],
+        ["prefix only, anonymous", "GET", "/spyshield", undefined, 401],
+        ["unknown path, anonymous", "GET", "/spyshield/nope", undefined, 401],
+        ["unknown path, signed in", "GET", "/spyshield/nope", keys.free, 404],
+        ["trailing slash", "GET", "/spyshield/me/", keys.free, 404],
+        ["encoded segment", "GET", "/spyshield/scans/a%2Fb", keys.free, 404],
+        ["bad key", "GET", "/spyshield/me", { headers: { "x-api-key": "nope" } }, 401],
+        ["bad cookie", "GET", "/spyshield/me", { headers: { cookie: "session=garbage" } }, 401],
+        ["no shield role", "GET", "/spyshield/me", keys.atlas, 403],
+        ["options", "OPTIONS", "/spyshield/scans", undefined, 404],
+        ["options under family", "OPTIONS", "/spyshield/family/circles", undefined, 500],
+        ["me free", "GET", "/spyshield/me", keys.free, 200],
+        ["me pro", "GET", "/spyshield/me", keys.pro, 200],
+        ["me business", "GET", "/spyshield/me", keys.bizA, 200],
+        ["me admin", "GET", "/spyshield/me", keys.admin, 200],
+        ["me session", "GET", "/spyshield/me", t.fx.sessions.free, 200],
+        ["me head", "HEAD", "/spyshield/me", keys.free, 200],
+      ]);
+    },
+  },
+  {
+    name: "public status, link checker and CORS", async run(t) {
+      const origin = { headers: { origin: "https://basyrix.com" } };
+      const stranger = { headers: { origin: "https://evil.example" } };
+      const check = (body, cred) => json(cred, body);
+      await each(t, [
+        ["status", "GET", "/spyshield/public/status", undefined, 200],
+        ["status from the home page", "GET", "/spyshield/public/status", origin, 200],
+        ["status from www", "GET", "/spyshield/public/status", { headers: { origin: "https://www.basyrix.com" } }, 200],
+        ["status from elsewhere", "GET", "/spyshield/public/status", stranger, 200],
+        ["status head", "HEAD", "/spyshield/public/status", origin, 200],
+        ["preflight", "OPTIONS", "/spyshield/public/check-link", origin, 204],
+        ["preflight refused", "OPTIONS", "/spyshield/public/check-link", stranger, 403],
+        ["preflight without origin", "OPTIONS", "/spyshield/public/anything", undefined, 403],
+        ["unknown public path", "GET", "/spyshield/public/nope", origin, 401],
+        ["known spyware link", "POST", "/spyshield/public/check-link", check({ url: `https://${PEGASUS}/x` }), 200],
+        ["bare domain in text", "POST", "/spyshield/public/check-link", check({ text: `have a look at ${PEGASUS.toUpperCase()} and www.example.org, also bit.ly/abc.` }), 200],
+        ["suspicious shapes", "POST", "/spyshield/public/check-link", check({ url: "http://1.2.3.4/a", text: "https://safe.example@evil.example/ a.b.c.d.e.example.com" }), 200],
+        ["harmless link", "POST", "/spyshield/public/check-link", check({ url: "https://example.com/ok" }), 200],
+        ["unicode text", "POST", "/spyshield/public/check-link", check({ text: "ünïcode.example.com/ß <https://in.brackets.example/x> İstanbul.example" }), 200],
+        ["duplicates", "POST", "/spyshield/public/check-link", check({ text: "https://one.example https://one.example HTTPS://ONE.example" }), 200],
+        ["non-string fields", "POST", "/spyshield/public/check-link", check({ url: 5, text: ["x.example"] }), 400],
+        ["no link", "POST", "/spyshield/public/check-link", check({ text: "no links here" }), 400],
+        ["empty object", "POST", "/spyshield/public/check-link", check({}), 400],
+        ["not JSON", "POST", "/spyshield/public/check-link", check("not json"), 400],
+        ["array body", "POST", "/spyshield/public/check-link", check("[]"), 400],
+        ["null body throws", "POST", "/spyshield/public/check-link", check("null"), 500],
+        ["null body throws, with CORS", "POST", "/spyshield/public/check-link", { ...check("null"), headers: { ...origin.headers, "content-type": "application/json" } }, 500],
+        ["pro detail", "POST", "/spyshield/public/check-link", check({ url: `https://${PEGASUS}/x` }, t.fx.keys.pro), 200],
+        ["bad credentials fall back to free", "POST", "/spyshield/public/check-link", check({ url: `https://${PEGASUS}/x` }, { headers: { "x-api-key": "nope" } }), 200],
+        ["from the home page", "POST", "/spyshield/public/check-link", { ...check({ url: PEGASUS }), headers: { ...origin.headers, "content-type": "application/json" } }, 200],
+      ]);
+    },
+  },
+  {
+    name: "the link checker is rate limited per client", async run(t) {
+      const from = (ip) => ({ ...json(undefined, {}), headers: { "content-type": "application/json", "cf-connecting-ip": ip } });
+      for (let i = 0; i < 60; i++) assert.equal((await t.quiet("POST", "/spyshield/public/check-link", from("203.0.113.9"))).status, 400);
+      await each(t, [
+        ["sixty-first", "POST", "/spyshield/public/check-link", from("203.0.113.9"), 429],
+        ["another client", "POST", "/spyshield/public/check-link", from("203.0.113.10"), 400],
+      ]);
+    },
+  },
+  {
+    name: "scans, history, plans and alerts", async run(t) {
+      const { keys } = t.fx;
+      await each(t, [
+        ["wrong platform", "POST", "/spyshield/scans", json(keys.free, { platform: "windows" }), 400],
+        ["not JSON", "POST", "/spyshield/scans", json(keys.free, "not json"), 400],
+        ["null", "POST", "/spyshield/scans", json(keys.free, "null"), 400],
+        ["anonymous", "POST", "/spyshield/scans", json(undefined, INFECTED), 401],
+        ["empty enrollment header is not a fleet scan", "POST", "/spyshield/scans", { ...json(undefined, INFECTED), headers: { "x-spyshield-enrollment": "" } }, 401],
+        ["history starts empty", "GET", "/spyshield/scans", keys.free, 200],
+      ]);
+      const mine = [];
+      for (const [who, label, body] of [["free", "free infected", INFECTED], ["free", "free android", ANDROID], ["pro", "pro infected", INFECTED], ["pro", "pro android", ANDROID], ["pro", "pro clean", CLEAN], ["bizA", "business infected", INFECTED]]) {
+        const res = await t.call(label, "POST", "/spyshield/scans", json(keys[who], body));
+        assert.equal(res.status, 200, res.text);
+        if (who === "free") mine.push(JSON.parse(res.text).id);
+      }
+      for (let i = 0; i < 3; i++) await t.quiet("POST", "/spyshield/scans", json(keys.free, CLEAN));
+      await each(t, [
+        ["free history is three deep", "GET", "/spyshield/scans", keys.free, 200],
+        ["pro history", "GET", "/spyshield/scans", keys.pro, 200],
+        ["business history", "GET", "/spyshield/scans", keys.bizA, 200],
+        ["another business sees none", "GET", "/spyshield/scans", keys.bizB, 200],
+        ["one scan", "GET", `/spyshield/scans/${mine[0]}`, keys.free, 200],
+        // A key's subject is the key, not its owner: the person's session has a separate history.
+        ["a key's scan is not its owner's", "GET", `/spyshield/scans/${mine[0]}`, t.fx.sessions.free, 404],
+        ["someone else's scan", "GET", `/spyshield/scans/${mine[0]}`, keys.pro, 404],
+        ["someone else's delete", "DELETE", `/spyshield/scans/${mine[0]}`, keys.pro, 404],
+        ["delete", "DELETE", `/spyshield/scans/${mine[0]}`, keys.free, 200],
+        ["delete again", "DELETE", `/spyshield/scans/${mine[0]}`, keys.free, 404],
+        ["gone", "GET", `/spyshield/scans/${mine[0]}`, keys.free, 404],
+        ["alerts", "GET", "/spyshield/alerts", keys.free, 200],
+        ["unknown alert", "POST", "/spyshield/alerts/nope/read", keys.free, 404],
+        ["an API key cannot erase an account", "POST", "/spyshield/account/delete", keys.free, 401],
+        ["account delete", "POST", "/spyshield/account/delete", t.fx.sessions.free, 200],
+        ["nothing left", "GET", "/spyshield/scans", keys.free, 200],
+      ]);
+    },
+  },
+  {
+    name: "platform admin", async run(t) {
+      const { keys } = t.fx;
+      await each(t, [
+        ["feeds refused", "GET", "/spyshield/feeds", keys.bizA, 403],
+        ["refresh refused", "POST", "/spyshield/feeds/refresh", keys.pro, 403],
+        ["retrohunt refused", "POST", "/spyshield/retrohunt", keys.bizA, 403],
+        ["feeds", "GET", "/spyshield/feeds", keys.admin, 200],
+        ["refresh of an unknown feed pulls nothing", "POST", "/spyshield/feeds/refresh?feed=no-such-feed", keys.admin, 200],
+        ["retrohunt", "POST", "/spyshield/retrohunt", keys.admin, 200],
+        ["retrohunt again", "POST", "/spyshield/retrohunt", keys.admin, 200],
+      ]);
+    },
+  },
+  {
+    name: "Family Shield", async run(t) {
+      const { ana, ben, benKey } = t.fx.family[t.target];
+      const fam = "/spyshield/family";
+      await each(t, [
+        ["API keys cannot reach it", "GET", `${fam}/circles`, benKey, 401],
+        ["anonymous", "GET", `${fam}/circles`, undefined, 401],
+        ["prefix only", "GET", fam, ana, 404],
+        ["unknown path", "GET", `${fam}/nope`, ana, 404],
+        ["no circles yet", "GET", `${fam}/circles`, ana, 200],
+        ["name required", "POST", `${fam}/circles`, json(ana, {}), 400],
+        ["name too long", "POST", `${fam}/circles`, json(ana, { name: "x".repeat(41) }), 400],
+        ["array body", "POST", `${fam}/circles`, json(ana, "[]"), 400],
+      ]);
+      const made = await t.call("create circle", "POST", `${fam}/circles`, json(ana, { name: " Home\u0007  base ", display_name: "Ana" }));
+      assert.equal(made.status, 201, made.text);
+      const id = JSON.parse(made.text).id;
+      await each(t, [
+        ["one circle each", "POST", `${fam}/circles`, json(ana, { name: "Second" }), 409],
+        ["not a member", "GET", `${fam}/circles/${id}/map`, ben, 404],
+        ["not a member, invites", "POST", `${fam}/circles/${id}/invites`, ben, 404],
+      ]);
+      const invite = await redacted(t, "invite", "POST", `${fam}/circles/${id}/invites`, ana, ["code"]);
+      assert.equal(invite.status, 201);
+      const accept = (body) => json(ben, body);
+      await each(t, [
+        ["consent is required", "POST", `${fam}/invites/accept`, accept({ code: invite.body.code, display_name: "Ben" }), 400],
+        ["consent must be true", "POST", `${fam}/invites/accept`, accept({ code: invite.body.code, display_name: "Ben", consent: "true" }), 400],
+        ["malformed code", "POST", `${fam}/invites/accept`, accept({ code: "short", display_name: "Ben", consent: true }), 400],
+        ["unknown code", "POST", `${fam}/invites/accept`, accept({ code: "ZZZZZZZZ", display_name: "Ben", consent: true }), 404],
+        ["accept", "POST", `${fam}/invites/accept`, accept({ code: ` ${invite.body.code.toLowerCase()} `, display_name: "Ben", consent: true }), 201],
+        ["single use", "POST", `${fam}/invites/accept`, accept({ code: invite.body.code, display_name: "Ben", consent: true }), 404],
+        ["members are not guardians", "POST", `${fam}/circles/${id}/invites`, ben, 403],
+        ["not sharing: nothing stored", "POST", `${fam}/location`, json(ben, { lat: 51.5, lon: -0.12 }), 409],
+        ["bad coordinates", "POST", `${fam}/location`, json(ben, { lat: 91, lon: 0 }), 400],
+        ["bad battery", "POST", `${fam}/location`, json(ben, { lat: 1, lon: 1, battery: "low" }), 400],
+        ["place needs a guardian", "POST", `${fam}/circles/${id}/places`, json(ben, { name: "School", lat: 51.5, lon: -0.12, radius_m: 150 }), 403],
+        ["place radius", "POST", `${fam}/circles/${id}/places`, json(ana, { name: "School", lat: 51.5, lon: -0.12, radius_m: 20 }), 400],
+      ]);
+      const place = await t.call("place", "POST", `${fam}/circles/${id}/places`, json(ana, { name: "School", lat: 51.5, lon: -0.12, radius_m: 150.5 }));
+      assert.equal(place.status, 201, place.text);
+      await each(t, [
+        ["enabled must be boolean", "POST", `${fam}/circles/${id}/me/sharing`, json(ben, { enabled: "yes" }), 400],
+        ["bad duration", "POST", `${fam}/circles/${id}/me/sharing`, json(ben, { enabled: true, duration_minutes: 0 }), 400],
+        ["start sharing", "POST", `${fam}/circles/${id}/me/sharing`, json(ben, { enabled: true, duration_minutes: 90.5 }), 200],
+        ["visibility", "GET", `${fam}/me/visibility`, ben, 200],
+        ["arrive with a low battery", "POST", `${fam}/location`, json(ben, { lat: 51.5, lon: -0.12, accuracy: 12.5, battery: 9.6 }), 200],
+        ["same place, still low", "POST", `${fam}/location`, json(ben, { lat: 51.5001, lon: -0.12, battery: 9 }), 200],
+        ["leave", "POST", `${fam}/location`, json(ben, { lat: 52.5, lon: -0.12 }), 200],
+        ["map", "GET", `${fam}/circles/${id}/map`, ana, 200],
+        ["share protection", "POST", `${fam}/circles/${id}/me/protection-sharing`, json(ben, { enabled: true }), 200],
+        ["an infected scan", "POST", "/spyshield/scans", json(ben, INFECTED), 200],
+        ["map says needs attention", "GET", `${fam}/circles/${id}/map`, ana, 200],
+        ["check in", "POST", `${fam}/circles/${id}/checkin`, json(ana, { note: "  home\n safe " }), 201],
+      ]);
+      const sos = await t.call("sos", "POST", `${fam}/circles/${id}/sos`, json(ben, { note: "help" }));
+      assert.equal(sos.status, 201, sos.text);
+      const sosId = JSON.parse(sos.text).id;
+      await each(t, [
+        ["acknowledge", "POST", `${fam}/circles/${id}/events/${sosId}/ack`, ana, 200],
+        ["acknowledge again", "POST", `${fam}/circles/${id}/events/${sosId}/ack`, ana, 404],
+        ["events", "GET", `${fam}/circles/${id}/events`, ana, 200],
+        ["events as the other member", "GET", `${fam}/circles/${id}/events?limit=3`, ben, 200],
+        ["events with a bad limit", "GET", `${fam}/circles/${id}/events?limit=abc`, ana, 200],
+        ["circles", "GET", `${fam}/circles`, ana, 200],
+        ["erase my location", "DELETE", `${fam}/me/location`, ben, 200],
+        ["map after erasing", "GET", `${fam}/circles/${id}/map`, ana, 200],
+        ["delete place", "DELETE", `${fam}/circles/${id}/places/${JSON.parse(place.text).id}`, ana, 200],
+        ["delete place again", "DELETE", `${fam}/circles/${id}/places/${JSON.parse(place.text).id}`, ana, 404],
+        ["unknown member", "DELETE", `${fam}/circles/${id}/members/nope`, ana, 404],
+        ["leave the circle", "DELETE", `${fam}/circles/${id}/me`, ben, 200],
+        ["left", "GET", `${fam}/circles`, ben, 200],
+        ["last one out", "DELETE", `${fam}/circles/${id}/me`, ana, 200],
+        ["circle is gone", "GET", `${fam}/circles`, ana, 200],
+      ]);
+    },
+  },
+];
+
+/** Served by both Workers: spyshield-api mounts the business routes too. */
+const business = [
+  {
+    name: "fleet enrollment, device scans, delivery and God's Eye", async run(t) {
+      const { keys } = t.fx;
+      await each(t, [
+        ["health", "GET", "/spyshield/health", undefined, 200],
+        ["list refused", "GET", "/spyshield/enrollments", keys.pro, 403],
+        ["create refused", "POST", "/spyshield/enrollments", json(keys.pro, { label: "x" }), 403],
+        ["godseye refused", "GET", "/spyshield/godseye", keys.free, 403],
+        ["anonymous", "GET", "/spyshield/enrollments", undefined, 401],
+        ["label required", "POST", "/spyshield/enrollments", json(keys.bizA, {}), 400],
+        ["label blank", "POST", "/spyshield/enrollments", json(keys.bizA, { label: "   " }), 400],
+        ["label too long", "POST", "/spyshield/enrollments", json(keys.bizA, { label: "x".repeat(129) }), 400],
+        ["not JSON", "POST", "/spyshield/enrollments", json(keys.bizA, "not json"), 400],
+        ["null body throws", "POST", "/spyshield/enrollments", json(keys.bizA, "null"), 500],
+        ["private webhook", "POST", "/spyshield/enrollments", json(keys.bizA, { label: "x", webhook_url: "https://10.0.0.5/" }), 400],
+        ["plain http webhook", "POST", "/spyshield/enrollments", json(keys.bizA, { label: "x", webhook_url: "http://hooks.example.com/" }), 400],
+        ["webhook not a string", "POST", "/spyshield/enrollments", json(keys.bizA, { label: "x", webhook_url: 7 }), 400],
+        ["empty list", "GET", "/spyshield/enrollments", keys.bizA, 200],
+      ]);
+      const secrets = ["code", "webhook_secret"];
+      const fleet = await redacted(t, "create", "POST", "/spyshield/enrollments", json(keys.bizA, { label: "  Exec phones ", webhook_url: "https://hooks.contract.invalid/shield?x=1" }), secrets);
+      const silent = await redacted(t, "create with no destination", "POST", "/spyshield/enrollments", json(keys.bizA, { label: "Lab", webhook_url: "", forward_secops: false }), secrets);
+      assert.equal(fleet.status, 201);
+      assert.equal(silent.status, 201);
+      const device = (code, body) => ({ ...json(undefined, body), headers: { "content-type": "application/json", "x-spyshield-enrollment": code } });
+      await each(t, [
+        ["list", "GET", "/spyshield/enrollments", keys.bizA, 200],
+        ["another tenant's list", "GET", "/spyshield/enrollments", keys.bizB, 200],
+        ["unknown code", "POST", "/spyshield/scans", device("wrong", INFECTED), 401],
+        ["bad submission", "POST", "/spyshield/scans", device(fleet.body.code, { platform: "windows" }), 400],
+        ["clean device", "POST", "/spyshield/scans", device(fleet.body.code, CLEAN), 200],
+        ["infected device", "POST", "/spyshield/scans", device(fleet.body.code, INFECTED), 200],
+        ["device with its own label", "POST", "/spyshield/scans", device(silent.body.code, ANDROID), 200],
+      ]);
+      // Deliveries run after the response: wait until both outcomes are on record.
+      for (let i = 0; i < 100; i++) {
+        const rows = JSON.parse((await t.quiet("GET", "/spyshield/enrollments", keys.bizA)).text);
+        const delivery = rows.find((row) => row.id === fleet.body.id)?.delivery ?? {};
+        if (delivery.secops && delivery.webhook) break;
+        await sleep(200);
+      }
+      await each(t, [
+        ["list with delivery health", "GET", "/spyshield/enrollments", keys.bizA, 200],
+        ["test another tenant's", "POST", `/spyshield/enrollments/${fleet.body.id}/test`, keys.bizB, 404],
+        ["test unknown", "POST", "/spyshield/enrollments/nope/test", keys.bizA, 404],
+        ["test with nowhere to send", "POST", `/spyshield/enrollments/${silent.body.id}/test`, keys.bizA, 400],
+        ["test", "POST", `/spyshield/enrollments/${fleet.body.id}/test`, keys.bizA, 200],
+        ["list after a failed test", "GET", "/spyshield/enrollments", keys.bizA, 200],
+        ["godseye", "GET", "/spyshield/godseye", keys.bizA, 200],
+        ["godseye week", "GET", "/spyshield/godseye?days=7", keys.bizA, 200],
+        ["godseye odd windows", "GET", "/spyshield/godseye?days=0.5&scope=tenant", keys.bizA, 200],
+        ["godseye bad window", "GET", "/spyshield/godseye?days=abc", keys.bizA, 200],
+        ["godseye huge window", "GET", "/spyshield/godseye?days=9999", keys.bizA, 200],
+        ["godseye other tenant", "GET", "/spyshield/godseye", keys.bizB, 200],
+        ["godseye operator", "GET", "/spyshield/godseye", keys.admin, 200],
+        ["godseye operator, own tenant", "GET", "/spyshield/godseye?scope=tenant", keys.admin, 200],
+        ["revoke another tenant's", "DELETE", `/spyshield/enrollments/${fleet.body.id}`, keys.bizB, 404],
+        ["revoke", "DELETE", `/spyshield/enrollments/${fleet.body.id}`, keys.bizA, 200],
+        ["revoke again", "DELETE", `/spyshield/enrollments/${fleet.body.id}`, keys.bizA, 404],
+        ["revoked code", "POST", "/spyshield/scans", device(fleet.body.code, INFECTED), 401],
+        ["test revoked", "POST", `/spyshield/enrollments/${fleet.body.id}/test`, keys.bizA, 404],
+        ["list after revoking", "GET", "/spyshield/enrollments", keys.bizA, 200],
+      ]);
+    },
+  },
+];
+
+/** What the business Worker must not serve. */
+const businessOnly = [
+  {
+    name: "the business Worker serves no consumer route", async run(t) {
+      const { keys } = t.fx;
+      await each(t, [
+        ["me", "GET", "/spyshield/me", keys.bizA, 404],
+        ["scans without a code", "POST", "/spyshield/scans", json(keys.bizA, CLEAN), 404],
+        ["history", "GET", "/spyshield/scans", keys.bizA, 404],
+        ["public status needs an account here", "GET", "/spyshield/public/status", undefined, 401],
+        ["public status signed in", "GET", "/spyshield/public/status", keys.bizA, 404],
+        ["no CORS preflight", "OPTIONS", "/spyshield/public/check-link", { headers: { origin: "https://basyrix.com" } }, 404],
+        ["family", "GET", "/spyshield/family/circles", t.fx.sessions.free, 404],
+        ["feeds", "GET", "/spyshield/feeds", keys.admin, 404],
+      ]);
+    },
+  },
+];
+
+/** Reads of a database the other implementation wrote. */
+const crossread = [
+  {
+    name: "what the other implementation stored reads the same", async run(t) {
+      const { keys } = t.fx;
+      await each(t, [
+        ["pro history", "GET", "/spyshield/scans", keys.pro, 200],
+        ["business history", "GET", "/spyshield/scans", keys.bizA, 200],
+        ["enrollments", "GET", "/spyshield/enrollments", keys.bizA, 200],
+        ["godseye", "GET", "/spyshield/godseye", keys.bizA, 200],
+        ["feeds", "GET", "/spyshield/feeds", keys.admin, 200],
+        ["status", "GET", "/spyshield/public/status", undefined, 200],
+      ]);
+      const list = JSON.parse((await t.quiet("GET", "/spyshield/scans", keys.pro)).text);
+      for (const [index, scan] of list.entries()) assert.equal((await t.call(`scan ${index}`, "GET", `/spyshield/scans/${scan.id}`, keys.pro)).status, 200);
+    },
+  },
+];
+
+export const SUITES = { consumer: [...consumer, ...business], business: [...business, ...businessOnly], crossread };
