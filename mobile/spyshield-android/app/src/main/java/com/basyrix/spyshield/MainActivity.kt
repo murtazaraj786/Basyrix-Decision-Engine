@@ -139,6 +139,7 @@ class MainActivity : Activity() {
         val status = text(if (api.enrollment != null) "Reporting to your company's security team." else "Signed in.", 14f, cDim)
         val progress = ProgressBar(this).apply { visibility = View.GONE; isIndeterminate = true }
         root.addView(progress)
+        button("Device protection", cSurface, cText) { startActivity(Intent(this, com.basyrix.spyshield.edr.DeviceActivity::class.java)) }
         primary("Scan this phone") { v ->
             v.isEnabled = false
             progress.visibility = View.VISIBLE

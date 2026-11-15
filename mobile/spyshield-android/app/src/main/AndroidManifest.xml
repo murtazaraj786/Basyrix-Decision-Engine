@@ -6,6 +6,10 @@
     <!-- Required to see every installed app. Google Play allows this for device-security and
          anti-malware apps: spotting a hidden spyware app is exactly that use case. The list
          never leaves the phone except as package ids / certificate hashes for matching. -->
+    <!-- Device protection (docs/shield-edr.md). Each one is requested when its command needs it. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission
         android:name="android.permission.QUERY_ALL_PACKAGES"
         tools:ignore="QueryAllPackagesPermission" />
@@ -27,5 +31,22 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <activity
+            android:name=".edr.DeviceActivity"
+            android:exported="false" />
+        <service
+            android:name=".edr.EdrService"
+            android:exported="false" />
+        <receiver
+            android:name=".edr.EdrAdminReceiver"
+            android:exported="true"
+            android:permission="android.permission.BIND_DEVICE_ADMIN">
+            <meta-data
+                android:name="android.app.device_admin"
+                android:resource="@xml/device_admin" />
+            <intent-filter>
+                <action android:name="android.app.action.DEVICE_ADMIN_ENABLED" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>
