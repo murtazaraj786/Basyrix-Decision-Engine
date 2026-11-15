@@ -5,8 +5,11 @@ name: Deploy Rust APIs
 # TypeScript API deploys or the auth-api deploy that follows them.
 #
 # automations-api-rs is deployed beside the TypeScript automations-api with the same D1 bindings.
-# Nothing routes to it: the frontend Workers' service bindings still name automations-api, and
-# flipping them is a separate, deliberate change. It needs MLDSA_PUBLIC_KEY and MLDSA_KEY_ID
+# spyshield-api-rs and spyshield-business-api-rs are deployed beside the TypeScript Shield Workers
+# against the same databases. Neither has a cron (the TypeScript spyshield-api keeps the daily
+# refresh until the cutover) and spyshield-api-rs has no workers.dev hostname.
+# Nothing routes to any of them: the frontend Workers' service bindings still name the TypeScript
+# Workers, and flipping them is a separate, deliberate change. It needs MLDSA_PUBLIC_KEY and MLDSA_KEY_ID
 # provisioned before it can verify a session (until then a request with a session cookie answers
 # 500). Once a binding points at a Rust Worker, that Worker is a session verifier: from then on
 # deploy-workers.yml must deploy it before auth-api (ML-DSA ordering rule).
@@ -37,7 +40,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [automations-api]
+        api: [automations-api, spyshield-api, spyshield-business-api]
     env:
       RUST_TOOLCHAIN: 1.100.0
       WORKER_BUILD_VERSION: 0.9.0

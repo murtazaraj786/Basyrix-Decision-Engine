@@ -1,4 +1,6 @@
 name = "spyshield-api-rs"
+# Reached through its service bindings and custom domain only: never on a public workers.dev hostname.
+workers_dev = false
 main = "build/index.js"
 compatibility_date = "2025-04-01"
 compatibility_flags = ["nodejs_compat", "webcrypto_modern_algorithms"]
