@@ -83,6 +83,11 @@ pub trait Net {
     async fn secops_post(&self, path: &str, body: &str) -> Result<u16, String>;
     /// Lowercase hex HMAC-SHA-256 of `data` under the UTF-8 bytes of `secret`.
     async fn hmac_sha256_hex(&self, secret: &str, data: &str) -> Result<String, Fault>;
+    /// One Web Crypto `deriveBits` call: PBKDF2-HMAC-SHA-256, 256 bits, `input` as the raw key.
+    /// The EDR step-up chains these exactly as `deriveBits` in services/shared/auth/crypto.ts does.
+    async fn pbkdf2_sha256(&self, input: &[u8], salt: &[u8], iterations: u32) -> Result<Vec<u8>, Fault>;
+    /// HMAC-SHA-1 (TOTP, RFC 6238).
+    async fn hmac_sha1(&self, key: &[u8], data: &[u8]) -> Result<Vec<u8>, Fault>;
 }
 
 /// What one isolate remembers between requests, as the TypeScript's module-level variables do.
@@ -94,6 +99,8 @@ pub struct Isolate {
     pub malware_ready: Cell<bool>,
     /// `cached` in iocs.ts.
     pub index: RefCell<Option<Rc<IocIndex>>>,
+    /// The EDR tables exist (`crate::edr::EDR_SCHEMA`).
+    pub edr_ready: Cell<bool>,
 }
 
 /// Everything a request is served with.

@@ -21,6 +21,8 @@ use crate::routes::{self, Body, Service};
 extern "C" {
     #[wasm_bindgen(js_namespace = ["crypto", "subtle"], js_name = importKey, catch)]
     fn import_key(format: &str, data: &Uint8Array, algorithm: &JsValue, extractable: bool, usages: &Array) -> Result<Promise, JsValue>;
+    #[wasm_bindgen(js_namespace = ["crypto", "subtle"], js_name = deriveBits, catch)]
+    fn derive_bits(algorithm: &JsValue, key: &JsValue, length: u32) -> Result<Promise, JsValue>;
     #[wasm_bindgen(js_namespace = ["crypto", "subtle"], js_name = sign, catch)]
     fn sign(algorithm: &JsValue, key: &JsValue, data: &Uint8Array) -> Result<Promise, JsValue>;
     #[wasm_bindgen(js_namespace = crypto, js_name = getRandomValues, catch)]
@@ -192,6 +194,42 @@ impl Net for WorkerNet {
         let signature = settle("HMAC sign", sign(&"HMAC".into(), &key, &Uint8Array::from(data.as_bytes()))).await?;
         Ok(basyrix_auth::encoding::to_hex(&Uint8Array::new(&signature).to_vec()))
     }
+
+    async fn pbkdf2_sha256(&self, input: &[u8], salt: &[u8], iterations: u32) -> Result<Vec<u8>, Fault> {
+        let set = |target: &Object, key: &str, value: &JsValue| {
+            Reflect::set(target, &key.into(), value).map(|_| ()).map_err(|e| fault("PBKDF2", e))
+        };
+        let usages: Array = std::iter::once(JsValue::from_str("deriveBits")).collect();
+        let key = JsFuture::from(
+            import_key("raw", &Uint8Array::from(input), &"PBKDF2".into(), false, &usages).map_err(|e| fault("PBKDF2 importKey", e))?,
+        )
+        .await
+        .map_err(|e| fault("PBKDF2 importKey", e))?;
+        let algorithm = Object::new();
+        set(&algorithm, "name", &"PBKDF2".into())?;
+        set(&algorithm, "hash", &"SHA-256".into())?;
+        set(&algorithm, "salt", &Uint8Array::from(salt).into())?;
+        set(&algorithm, "iterations", &JsValue::from_f64(f64::from(iterations)))?;
+        let bits = JsFuture::from(derive_bits(&algorithm, &key, 256).map_err(|e| fault("PBKDF2 deriveBits", e))?)
+            .await
+            .map_err(|e| fault("PBKDF2 deriveBits", e))?;
+        Ok(Uint8Array::new(&bits).to_vec())
+    }
+
+    async fn hmac_sha1(&self, key: &[u8], data: &[u8]) -> Result<Vec<u8>, Fault> {
+        let algorithm = Object::new();
+        Reflect::set(&algorithm, &"name".into(), &"HMAC".into()).map_err(|e| fault("HMAC-SHA-1", e))?;
+        Reflect::set(&algorithm, &"hash".into(), &"SHA-1".into()).map_err(|e| fault("HMAC-SHA-1", e))?;
+        let usages: Array = std::iter::once(JsValue::from_str("sign")).collect();
+        let imported =
+            JsFuture::from(import_key("raw", &Uint8Array::from(key), &algorithm, false, &usages).map_err(|e| fault("HMAC-SHA-1", e))?)
+                .await
+                .map_err(|e| fault("HMAC-SHA-1", e))?;
+        let signature = JsFuture::from(sign(&"HMAC".into(), &imported, &Uint8Array::from(data)).map_err(|e| fault("HMAC-SHA-1", e))?)
+            .await
+            .map_err(|e| fault("HMAC-SHA-1", e))?;
+        Ok(Uint8Array::new(&signature).to_vec())
+    }
 }
 
 thread_local! {
@@ -259,8 +297,17 @@ impl Body for RequestBody<'_> {
 }
 
 /// The request headers the routes read.
-const HEADERS: [&str; 8] =
-    ["origin", "cookie", "x-api-key", "authorization", "x-correlation-id", "x-spyshield-enrollment", "content-length", "cf-connecting-ip"];
+const HEADERS: [&str; 9] = [
+    "origin",
+    "cookie",
+    "x-api-key",
+    "authorization",
+    "x-correlation-id",
+    "x-spyshield-enrollment",
+    "content-length",
+    "cf-connecting-ip",
+    "x-shield-device",
+];
 
 /// The fetch handler of both Workers.
 pub async fn fetch(service: Service, mut request: worker::Request, env: Env, ctx: Context) -> worker::Result<Response> {

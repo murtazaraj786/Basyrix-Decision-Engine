@@ -210,6 +210,30 @@ impl Net for TestNet {
         mac.update(data.as_bytes());
         Ok(basyrix_auth::encoding::to_hex(&mac.finalize().into_bytes()))
     }
+
+    async fn pbkdf2_sha256(&self, input: &[u8], salt: &[u8], iterations: u32) -> Result<Vec<u8>, Fault> {
+        // RFC 8018, one 32-byte block: what Web Crypto's deriveBits(..., 256) returns.
+        let prf = |data: &[u8]| {
+            let mut mac = Hmac::<Sha256>::new_from_slice(input).expect("HMAC key");
+            mac.update(data);
+            mac.finalize().into_bytes().to_vec()
+        };
+        let mut block = salt.to_vec();
+        block.extend_from_slice(&1u32.to_be_bytes());
+        let mut u = prf(&block);
+        let mut out = u.clone();
+        for _ in 1..iterations {
+            u = prf(&u);
+            out.iter_mut().zip(&u).for_each(|(o, x)| *o ^= x);
+        }
+        Ok(out)
+    }
+
+    async fn hmac_sha1(&self, key: &[u8], data: &[u8]) -> Result<Vec<u8>, Fault> {
+        let mut mac = Hmac::<sha1::Sha1>::new_from_slice(key).map_err(|e| Fault::new(e.to_string()))?;
+        mac.update(data);
+        Ok(mac.finalize().into_bytes().to_vec())
+    }
 }
 
 /// D1 over an in-memory SQLite.

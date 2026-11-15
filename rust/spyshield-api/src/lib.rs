@@ -9,6 +9,7 @@
 
 pub mod catalog;
 pub mod detect;
+pub mod edr;
 pub mod entitlements;
 pub mod family;
 pub mod iocs;

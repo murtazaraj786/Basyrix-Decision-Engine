@@ -13,6 +13,7 @@ use basyrix_http::{hono, Fault, Reply, Runtime};
 use crate::detect::heuristics::link_heuristics;
 use crate::detect::ioc::match_iocs;
 use crate::detect::{detect, is_malware_only, verdict_of};
+use crate::edr;
 use crate::entitlements::{all_entitlements, apply_plan, entitlements, history_limit, plan_for};
 use crate::family;
 use crate::iocs::load_index;
@@ -282,6 +283,30 @@ async fn route<H: Host, B: Body>(
         return Ok(Reply::not_found());
     };
 
+    // Endpoint agents (docs/shield-edr.md): a device token, never an account. Rust only, so it
+    // sits ahead of account auth like the fleet scan.
+    if let Some(sub) = rest.strip_prefix("/agent/").filter(|_| consumer) {
+        let segments: Vec<&str> = sub.split('/').collect();
+        if segments.iter().any(|segment| segment.is_empty()) {
+            return Ok(Reply::not_found());
+        }
+        if too_large(js, request) {
+            return detail(413, "request too large");
+        }
+        let parsed = if routed == "POST" { read_json(body, js).await } else { None };
+        let token = header("x-shield-device");
+        let code = header("x-spyshield-enrollment");
+        let call = edr::AgentCall {
+            method: routed,
+            segments: &segments,
+            token: token.as_deref(),
+            enrollment_code: code.as_deref(),
+            body: parsed.filter(|value| matches!(value, Val::Obj(_))).unwrap_or_else(|| Val::Obj(Vec::new())),
+            country: request.country,
+        };
+        return edr::agent(h, &call, after).await;
+    }
+
     // accountAuth: everything else needs an account with the spyshield surface. OPTIONS passes.
     let auth = if method == "OPTIONS" {
         None
@@ -319,6 +344,17 @@ async fn route<H: Host, B: Body>(
         return Ok(Reply::not_found());
     }
     let param = |raw: &str| hono::param(js, raw);
+
+    if consumer && segments.first() == Some(&"devices") {
+        let parsed = if matches!(routed, "POST" | "PUT") { read_json(body, js).await } else { None };
+        let call = edr::Call {
+            method: routed,
+            segments: &segments,
+            auth: &auth,
+            body: parsed.filter(|value| matches!(value, Val::Obj(_))).unwrap_or_else(|| Val::Obj(Vec::new())),
+        };
+        return edr::serve(h, &call).await;
+    }
 
     match (routed, segments.as_slice()) {
         ("GET", ["me"]) if consumer => json(
@@ -412,6 +448,9 @@ async fn route<H: Host, B: Body>(
             }
             let (scans, alerts) = delete_subject_data(h, &auth.subject).await?;
             let circles_left = family::delete_family_data(h, &auth.subject).await?;
+            // EDR devices too (docs/shield-edr.md, safeguard 10). The response keeps the
+            // TypeScript's shape while both Workers serve this route.
+            edr::delete_edr_data(h, &auth.subject).await?;
             let count = |n: i64| Val::Num(n.to_string());
             json(
                 200,

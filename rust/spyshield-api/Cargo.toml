@@ -14,7 +14,7 @@ default = ["entry"]
 # the feature off and exports its own.
 entry = []
 # Host-side doubles for the runtime, the network and D1 (a real SQLite), for tests.
-testing = ["basyrix-auth/testing", "basyrix-http/testing", "dep:hmac", "dep:regex", "dep:rusqlite", "dep:sha2", "dep:url"]
+testing = ["basyrix-auth/testing", "basyrix-http/testing", "dep:hmac", "dep:regex", "dep:rusqlite", "dep:sha1", "dep:sha2", "dep:url"]
 
 [dependencies]
 basyrix-auth = { workspace = true }
@@ -22,6 +22,7 @@ basyrix-http = { workspace = true }
 hmac = { workspace = true, optional = true }
 regex = { workspace = true, optional = true }
 rusqlite = { workspace = true, optional = true }
+sha1 = { workspace = true, optional = true }
 sha2 = { workspace = true, optional = true }
 url = { workspace = true, optional = true }
 
