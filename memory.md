@@ -2041,3 +2041,32 @@ and broadened it: "build software to do what they do at scale", "Data rails but 
   unrouted; `spyshield-api` still serves everything. Routes live in `spyshield-api/src/business.ts`,
   shared by both. `deploy-shield.yml` now deploys it, provisions its secrets (the SecOps ingest key is minted and rotated across all four holders by `scripts/rotate-secops-ingest-key.sh`, see `docs/secops-ingest-key.md`; no repo secret) and then routes /spyshield/enrollments and /godseye to it on spyshield.basyrix.com. God's Eye and SecOps frontends and enrolled-device scans still use spyshield-api. See `docs/shield-split.md`.
 - Run 394 (main, #73) failed only on the unrelated `mail-pqc.spec.ts` Playwright test; run 396 passed.
+
+## Rust migration decided, Shield EDR queued behind it (2026-11-14)
+
+- Owner decision: every backend Worker moves from TypeScript to Rust (`workers-rs`). Plan, phase order,
+  risks and open decisions: `docs/rust-migration.md`. Nothing is ported yet.
+- Owner also asked for Shield endpoint agents and EDR for family and business, on Android and desktop.
+  This reverses the 2026-10-08 "no desktop agent yet" line. The EDR backend and the desktop agents are
+  phase 2 of the Rust plan, written in Rust from the start; the Android agent stays Kotlin.
+- Do not add new backend code in TypeScript.
+
+## Rust migration: phase 0 and the automations-api pilot built (2026-11-14)
+
+- Built on branch `rust-migration`, working tree only: not committed, not deployed, no binding flipped.
+  Status, evidence and the cutover checklist: `docs/rust-migration.md`.
+- `rust/` is a Cargo workspace: `basyrix-http`, `basyrix-auth`, `automations-api` (Worker name
+  `automations-api-rs`, same D1 databases and vars as the TypeScript one). workers-rs 0.9.0.
+- `services/contract-tests` runs one HTTP scenario suite against both Workers on the same local D1
+  (`node automations/run.mjs`). 73 checks pass and 465 recorded responses are identical. It seeds
+  identities with the TypeScript `services/shared/auth`, so it is also the token-compatibility gate.
+- Rules the port follows: request JSON is parsed and re-serialised by JavaScript and carried as text,
+  never a Rust model; crypto goes through Web Crypto, never a Rust implementation; Hono's defaults
+  (404 and 500 bodies, HEAD and OPTIONS handling, path decoding) are part of the contract.
+- The Rust Worker does not migrate the auth database (auth-api owns it). It reproduces the automations
+  schema fingerprint exactly so the two Workers do not re-migrate each other.
+- Unverified: CPU and cold start on real Workers, and the new CI job (`rust` in `ci.yml`) and
+  deploy workflow (`deploy-rust.yml`), which have not run. `automations-api-rs` needs `MLDSA_PUBLIC_KEY`
+  and `MLDSA_KEY_ID` before it can verify a session.
+- Local setup on this machine: `CARGO_TARGET_DIR` must point outside OneDrive; `worker-build` needed
+  MinGW (`gcc`, `as`, `dlltool`) on PATH to install.

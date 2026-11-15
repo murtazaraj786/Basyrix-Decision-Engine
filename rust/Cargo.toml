@@ -1,0 +1,43 @@
+# Basyrix backend Workers in Rust (docs/rust-migration.md). One crate per Worker, shared crates
+# for what every Worker needs. Build output goes wherever CARGO_TARGET_DIR points; on a checkout
+# that lives under a file-sync folder, point it outside the folder before building.
+[workspace]
+resolver = "2"
+members = ["basyrix-http", "basyrix-auth", "automations-api", "spyshield-api", "spyshield-business-api"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[workspace.dependencies]
+basyrix-http = { path = "basyrix-http" }
+basyrix-auth = { path = "basyrix-auth" }
+futures-util = { version = "0.3.34", default-features = false }
+js-sys = "0.3.107"
+serde = "1.0"
+serde_json = { version = "1.0.154", features = ["raw_value"] }
+wasm-bindgen = "0.2.130"
+wasm-bindgen-futures = "0.4.80"
+web-sys = { version = "0.3.107", features = ["Url"] }
+worker = { version = "0.9.0", features = ["d1"] }
+# Test-only: pure-Rust primitives so host tests can check tokens the TypeScript issuer produced.
+# Production code never links these; Workers call Web Crypto (see basyrix-auth/src/worker.rs).
+hmac = "0.13.0"
+ml-dsa = "0.1.2"
+pollster = "1.0.1"
+# Test-only, for spyshield-api: a real SQLite behind the D1 seam, and stand-ins for the URL parser
+# and the one regular expression the Workers run in JavaScript.
+regex = "1"
+rusqlite = { version = "0.37", features = ["bundled"] }
+url = "2"
+sha2 = "0.11.1"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"

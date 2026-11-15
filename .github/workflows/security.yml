@@ -337,7 +337,7 @@ jobs:
       fail-fast: false
       max-parallel: 4
       matrix:
-        project: ["app", "frontends/godseye", "frontends/labs", "marketing", "secops/sandbox", "secops/soc-monitor/frontend", "secops/soc-monitor/worker", "services/aiops-api", "services/auth-api", "services/automations-api", "services/council-api", "services/dataops-api", "services/finops-api", "services/govops-api", "services/legacy-monolith-api", "services/mail-api", "services/operate-api", "services/secops-api", "services/spyshield-api", "services/spyshield-business-api", "services/threatops-api", "soc-response-atlas"]
+        project: ["app", "frontends/godseye", "frontends/labs", "marketing", "secops/sandbox", "secops/soc-monitor/frontend", "secops/soc-monitor/worker", "services/aiops-api", "services/auth-api", "services/automations-api", "services/contract-tests", "services/council-api", "services/dataops-api", "services/finops-api", "services/govops-api", "services/legacy-monolith-api", "services/mail-api", "services/operate-api", "services/secops-api", "services/spyshield-api", "services/spyshield-business-api", "services/threatops-api", "soc-response-atlas"]
     defaults:
       run:
         working-directory: ${{ matrix.project }}

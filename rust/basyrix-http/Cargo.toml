@@ -1,0 +1,27 @@
+[package]
+name = "basyrix-http"
+description = "What every Basyrix Worker shares below auth: replies, Hono-compatible paths, and the seams to the JS runtime and D1."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[features]
+# Host-side doubles for the runtime seam, for other crates' tests.
+testing = ["serde_json/preserve_order"]
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+[dev-dependencies]
+serde_json = { workspace = true, features = ["preserve_order"] }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+js-sys = { workspace = true }
+wasm-bindgen = { workspace = true }
+wasm-bindgen-futures = { workspace = true }
+web-sys = { workspace = true }
+worker = { workspace = true }
+
+[lints]
+workspace = true

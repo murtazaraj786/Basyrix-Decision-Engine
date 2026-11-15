@@ -22,6 +22,13 @@ Thumbs.db
 
 # Cloudflare
 .wrangler/
+# Local Worker secrets for `wrangler dev`. Never committed.
+.dev.vars
+.dev.vars.*
+
+# Rust (rust/): build output. Set CARGO_TARGET_DIR outside a synced folder for local builds.
+rust/target/
+rust/*/build/
 
 # Never commit credentials or connection files
 *.pem

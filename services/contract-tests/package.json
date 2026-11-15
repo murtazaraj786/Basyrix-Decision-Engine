@@ -1,0 +1,23 @@
+{
+  "name": "basyrix-contract-tests",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "HTTP contract scenarios that judge the TypeScript and Rust builds of a Worker against the same local D1.",
+  "scripts": {
+    "automations": "node automations/run.mjs",
+    "automations:ts": "node automations/run.mjs --target ts",
+    "automations:rust": "node automations/run.mjs --target rust",
+    "spyshield": "node spyshield/run.mjs",
+    "spyshield:ts": "node spyshield/run.mjs --target ts",
+    "spyshield:rust": "node spyshield/run.mjs --target rust"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "smol-toml": "1.9.1",
+    "wrangler": "4.158.0"
+  },
+  "engines": {
+    "node": ">=24.13.0 <27"
+  }
+}
