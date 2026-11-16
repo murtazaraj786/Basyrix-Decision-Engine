@@ -1,0 +1,51 @@
+name: Record SecOps product media
+on:
+  push:
+    branches: [codex/secops-siem-control-plane]
+    paths: ['app/monitor.html', '.github/workflows/record-secops-media.yml']
+permissions:
+  contents: read
+concurrency:
+  group: record-secops-product-media
+  cancel-in-progress: false
+jobs:
+  record:
+    if: contains(github.event.head_commit.message, '[record product media]')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26.13.0
+      - name: Install capture dependencies
+        run: |
+          npm ci --ignore-scripts --prefix app
+          cd app
+          npx playwright install --with-deps chromium
+      - name: Record the real SecOps UI with fictional fixtures
+        run: |
+          command -v ffmpeg
+          node scripts/capture-product-media.mjs secops-monitor
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: secops-product-media
+          path: |
+            marketing/public/product/secops-monitor.webm
+            marketing/public/product/secops-monitor.mp4
+            marketing/public/product/secops-monitor.jpg
+          retention-days: 14
+      - name: Save only the regenerated product assets to the current feature branch
+        env:
+          SOURCE_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          current="$(git ls-remote origin refs/heads/codex/secops-siem-control-plane | cut -f1)"
+          test "$current" = "$SOURCE_SHA"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add marketing/public/product/secops-monitor.webm marketing/public/product/secops-monitor.mp4 marketing/public/product/secops-monitor.jpg
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m 'chore(media): re-record SecOps navigation from the current product'
+          git push origin HEAD:codex/secops-siem-control-plane

@@ -77,7 +77,7 @@ fn redact(v: &Value, depth: usize) -> Value {
     }
 }
 fn external_id(v: &Value) -> Result<Option<String>, String> {
-    for path in ["id", "EventId", "SystemAlertId", "AlertId", "_id", "event.id"] {
+    for path in ["id", "SystemAlertId", "AlertId", "_id", "_ItemId", "event.id"] {
         let mut found = Some(v);
         for part in path.split('.') {
             found = found.and_then(|v| v.get(part));

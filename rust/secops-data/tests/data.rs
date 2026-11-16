@@ -207,9 +207,17 @@ fn vendor_push_adapters_normalize_supported_shapes() {
 #[test]
 fn adapter_preserves_splunk_wrapper_time_and_rejects_ambiguous_ids() {
     let rt = TestRuntime::at(EPOCH_MS);
-    let record = secops_data::normalize::record("splunk",&json!({"time":1767225599,"event":{"id":"s1","host":"device"}}),&rt).unwrap();
-    assert_eq!(record.time,1767225599000);
-    assert!(secops_data::normalize::record("generic",&json!({"id":"x".repeat(129)}),&rt).is_err());
-    assert!(secops_data::normalize::record("generic",&json!({"id":"bad\u{0000}id"}),&rt).is_err());
-    assert!(secops_data::normalize::record("defender",&json!({"id":"def1","title":"Alert"}),&rt).unwrap().alert);
+    let record = secops_data::normalize::record("splunk", &json!({"time":1767225599,"event":{"id":"s1","host":"device"}}), &rt).unwrap();
+    assert_eq!(record.time, 1767225599000);
+    assert!(secops_data::normalize::record("generic", &json!({"id":"x".repeat(129)}), &rt).is_err());
+    assert!(secops_data::normalize::record("generic", &json!({"id":"bad\u{0000}id"}), &rt).is_err());
+    assert!(secops_data::normalize::record("defender", &json!({"id":"def1","title":"Alert"}), &rt).unwrap().alert);
+}
+
+#[test]
+fn event_type_numbers_are_not_used_as_unique_source_identifiers() {
+    let h = Harness::new();
+    let events = json!([{"EventId":4688,"Computer":"alpha"},{"EventId":4688,"Computer":"beta"}]);
+    assert_eq!(h.ingest("a", events).0, 202);
+    assert_eq!(h.query("a", "Logs").1["rows"].as_array().unwrap().len(), 2);
 }

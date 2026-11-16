@@ -19,7 +19,7 @@ Machine URL: https://secops-data-rs.basyrix.workers.dev/siem/v1/ingest/generic.
 Only ingestion and health are exposed there. Query/source/account routes return 404. Keep keys in
 collector secret stores. Never disable zone protection to make a collector work.
 
-Provide stable source event ids. The backend hashes tenant, source and external id, keeping the
+Provide stable source event ids in id, SystemAlertId, AlertId, _id, _ItemId or event.id. EventId event-type numbers are not unique record identifiers. The backend hashes tenant, source and external id, keeping the
 first received evidence. Without an id, content hashing offers best-effort retry deduplication;
 property ordering can change that fallback. Accepted counts include duplicate submissions.
 Tenant/customer fields in payloads cannot override authenticated tenant ownership.
