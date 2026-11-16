@@ -70,14 +70,15 @@ def management(browser):
     ctx.close()
 
 
-def composer(browser, mode, text, attachment=False):
+def composer(browser, mode, text, attachment=False, change_policy=False):
     ctx = browser.new_context()
     policy = {**DEFAULT, "mode": mode}
     fixture = """<!doctype html><html><body><form><textarea id='prompt-textarea'></textarea><input id='file' type='file'><button data-testid='send-button' type='submit'>Send</button></form><script>
 window.sent=0;window.uploads=0;window.evidence=[];
 document.querySelector('form').addEventListener('submit', e => {e.preventDefault();window.sent++});
 document.querySelector('#file').addEventListener('change', () => window.uploads++);
-window.chrome={runtime:{sendMessage:async m => {if(m.type==='policy')return {configured:true,protection:{version:1,policy:POLICY},stale:false};window.evidence.push(m);return {accepted:true}}}};
+window.protectionPolicy=POLICY;window.policyVersion=1;
+window.chrome={runtime:{sendMessage:async m => {if(m.type==='policy')return {configured:true,protection:{version:window.policyVersion,policy:window.protectionPolicy},stale:false};window.evidence.push(m);return {accepted:true}}}};
 </script></body></html>""".replace("POLICY", json.dumps(policy))
     ctx.route("https://chatgpt.com/**", lambda r: r.fulfill(content_type="text/html", body=fixture))
     page = ctx.new_page()
@@ -95,12 +96,15 @@ window.chrome={runtime:{sendMessage:async m => {if(m.type==='policy')return {con
     if mode == "block" or mode == "warn":
         assert page.evaluate(f"window.{key}") == 0, f"{mode} leaked {key} before intervention"
         if mode == "warn":
+            if change_policy:
+                page.evaluate("window.protectionPolicy={...window.protectionPolicy,mode:'block'};window.policyVersion=2;window.dispatchEvent(new Event('focus'))")
+                page.wait_for_timeout(100)
             # The dialog's closed shadow root is intentionally not inspected by page scripts.
             # Its keyboard trap moves from Return to Continue once.
             page.keyboard.press("Tab")
             page.keyboard.press("Enter")
             page.wait_for_timeout(100)
-            assert page.evaluate(f"window.{key}") == 1, "Warn override did not allow exactly one operation"
+            assert page.evaluate(f"window.{key}") == (0 if change_policy else 1), "Warn override ignored content/policy boundaries"
     else:
         assert page.evaluate(f"window.{key}") == 1
     evidence = page.evaluate("window.evidence")
@@ -116,5 +120,7 @@ with sync_playwright() as p:
     for mode in ("monitor", "warn", "block"):
         composer(browser, mode, "api_key=example-secret-value-123456")
         composer(browser, mode, "api_key=example-secret-value-123456", attachment=True)
+    composer(browser, "warn", "api_key=example-secret-value-123456", change_policy=True)
+    composer(browser, "warn", "api_key=example-secret-value-123456", attachment=True, change_policy=True)
     browser.close()
 print("Shield browser checks passed: responsive management, policy updates, prompt and pre-upload file enforcement, warn override and content minimization.")

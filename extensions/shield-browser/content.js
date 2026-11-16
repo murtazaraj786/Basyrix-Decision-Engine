@@ -18,6 +18,7 @@
     catch { if (current.configured) current.stale = true; }
   }
   refresh(); const timer = setInterval(refresh, 30000);
+  addEventListener("focus", refresh);
   addEventListener("pagehide", () => clearInterval(timer), { once: true });
   function report(result, surface) {
     chrome.runtime.sendMessage({ type: "event", metadata: { action: result.action, classifiers: result.classifiers, policy_version: current.protection?.version || 0, surface } }).catch(() => {});
@@ -82,7 +83,11 @@
       report(result, "file");
       if (result.action === "monitor") return release();
       if (result.action === "warn" && result.reason !== "policy_unavailable") {
-        show(result, () => { report({ ...result, action: "override" }, "file"); release(); });
+        const decisionVersion = current.protection.version;
+        show(result, () => {
+          if (current.protection?.version !== decisionVersion || current.stale || Date.now() - refreshedAt > 90000) { refresh(); return; }
+          report({ ...result, action: "override" }, "file"); release();
+        });
       } else {
         input.value = ""; fileStates.delete(input); show(result, null);
       }
@@ -109,7 +114,7 @@
       if (event.type === "submit" && bypass.clicked) { bypass = null; return; }
     }
     bypass = null;
-    if (event.type === "submit" && submitted && submitted.text === text && submitted.files === fileRevision() && Date.now() < submitted.until) { submitted = null; return; }
+    if (event.type === "submit" && submitted && submitted.text === text && submitted.files === fileRevision() && submitted.version === current.protection?.version && Date.now() < submitted.until) { submitted = null; return; }
     let surface = "prompt", result;
     if (!ready) result = { action: "block", classifiers: [], reason: "policy_unavailable" };
     else if (!current.configured) return;
@@ -126,17 +131,17 @@
         }
       }
     }
-    if (result.action === "allow") { report(result, surface); submitted = { text, files: fileRevision(), until: Date.now() + 1000 }; return; }
+    if (result.action === "allow") { report(result, surface); submitted = { text, files: fileRevision(), version: current.protection?.version, until: Date.now() + 1000 }; return; }
     report(result, surface);
-    if (result.action === "monitor") { submitted = { text, files: fileRevision(), until: Date.now() + 1000 }; return; }
+    if (result.action === "monitor") { submitted = { text, files: fileRevision(), version: current.protection?.version, until: Date.now() + 1000 }; return; }
     event.preventDefault(); event.stopImmediatePropagation();
     // An unavailable policy or incomplete inspection never permits a warning override.
     const canContinue = result.action === "warn" && !["policy_unavailable", "inspection_pending"].includes(result.reason) && trigger;
-    const files = fileRevision();
+    const files = fileRevision(), decisionVersion = current.protection?.version;
     show(result, canContinue ? () => {
-      if (files !== fileRevision() || text !== (composer.value ?? composer.innerText ?? composer.textContent ?? "")) { refresh(); return; }
+      if (current.protection?.version !== decisionVersion || current.stale || Date.now() - refreshedAt > 90000 || files !== fileRevision() || text !== (composer.value ?? composer.innerText ?? composer.textContent ?? "")) { refresh(); return; }
       report({ ...result, action: "override" }, surface);
-      bypass = { text, files, clicked: false, version: current.protection.version, until: Date.now() + 1000 }; trigger.click();
+      bypass = { text, files, clicked: false, version: decisionVersion, until: Date.now() + 1000 }; trigger.click();
     } : null);
   }
   addEventListener("submit", intercept, true);

@@ -670,6 +670,46 @@
     "fingerprint": "edd177eaa94d358896a158d4398f1cbd3288ba7c6a352117d12fbbae554d0ecd"
   },
   {
+    "path": "services/contract-tests/automations/run.mjs",
+    "rule": "random",
+    "fingerprint": "76037ac5a348db04424919b31c01b2ede0bfb18f721f64fed595ff4122dd0c5b"
+  },
+  {
+    "path": "services/contract-tests/automations/run.mjs",
+    "rule": "webcrypto",
+    "fingerprint": "515d177cf22098d09be6bb7d05199433dcf5a0ddb4f96ac77659659ee7bbb00f"
+  },
+  {
+    "path": "services/contract-tests/automations/seed.mjs",
+    "rule": "random",
+    "fingerprint": "4446bfb6cb6234818089254fb1aa35fa0870a61d7005e6a240248370dca44f4a"
+  },
+  {
+    "path": "services/contract-tests/lib/server.mjs",
+    "rule": "transport",
+    "fingerprint": "f662d7a0c678eb71e39b96fdb5fba5ec94923ac3630fc27573a828bbcb8701ee"
+  },
+  {
+    "path": "services/contract-tests/spyshield/run.mjs",
+    "rule": "random",
+    "fingerprint": "082493570ac6d47a2ddc47a400c190cd61d2b71dd7b354df866f30c3d5fd8916"
+  },
+  {
+    "path": "services/contract-tests/spyshield/run.mjs",
+    "rule": "webcrypto",
+    "fingerprint": "232fd43271ea11040c048074c0a3d257c57154a373153dbc9d72056c7cc9f3a3"
+  },
+  {
+    "path": "services/contract-tests/vectors/generate.mjs",
+    "rule": "random",
+    "fingerprint": "4b914bd3edf713739f10f3f206e992c0b41d6ca8ec7c47605e9b5488b71c0b14"
+  },
+  {
+    "path": "services/contract-tests/vectors/generate.mjs",
+    "rule": "webcrypto",
+    "fingerprint": "9053c76df59160338c13acda32eee93a753d4faac72be4f3d154004f66b854ed"
+  },
+  {
     "path": "services/council-api/src/chat.ts",
     "rule": "platform-storage",
     "fingerprint": "e7fbaaff5d246406abe63e91c0d61c68fe6c5f19c7ca11171b4cf6f4f9fea4c6"
