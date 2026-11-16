@@ -187,5 +187,36 @@
       ".github/workflows/security.yml",
       ".github/workflows/release-android.yml"
     ]
+  },
+  {
+    "id": "shield-endpoint-preview",
+    "algorithm": "256-bit OS/Web Crypto device tokens with SHA-256 lookup; Windows DPAPI CurrentUser; platform TLS through reqwest; no custom primitives",
+    "owner": "Shield",
+    "control": "Application / browser profile / Windows account / provider",
+    "hndl": "Bearer credential and endpoint metadata exposure; TLS is not asserted post-quantum",
+    "status": "Preview only; owner/tenant tests and trusted-context storage checks pass; live deployment and Windows response checks outstanding",
+    "next": "Validate managed distribution, signed updates, OS keystore behavior, machine-route TLS and coordinated verifier/ingest-key rotation before activation",
+    "sources": [
+      "rust/spyshield-api/src/endpoint.rs",
+      "agents/shield-desktop/src/main.rs",
+      "extensions/shield-browser/background.js",
+      "docs/shield-endpoint-preview.md"
+    ]
+  },
+  {
+    "id": "rust-contract-test-keys",
+    "algorithm": "Ephemeral Web Crypto ML-DSA-87 keys, random fixture sessions and local HTTP health probes",
+    "owner": "Engineering tests",
+    "control": "Local/CI test harness only",
+    "hndl": "No production credentials or customer data; private fixture keys are temporary test inputs",
+    "status": "Reviewed contract runners and vector generator; generated keys are local to their temporary test directories and never activate a production issuer",
+    "next": "Keep test key generation separate from production provisioning and maintain contract-suite isolation",
+    "sources": [
+      "services/contract-tests/automations/run.mjs",
+      "services/contract-tests/automations/seed.mjs",
+      "services/contract-tests/lib/server.mjs",
+      "services/contract-tests/spyshield/run.mjs",
+      "services/contract-tests/vectors/generate.mjs"
+    ]
   }
 ]

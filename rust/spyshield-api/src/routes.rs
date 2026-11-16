@@ -67,6 +67,8 @@ pub struct Request<'a> {
 /// Work the TypeScript hands to `ctx.waitUntil`: it outlives the response and never fails it.
 #[derive(Clone, Debug, PartialEq)]
 pub enum After {
+    /// Retry the durable endpoint/AI detection outbox.
+    Endpoint,
     /// `forwardToSecops(env, scan)` for an enterprise account's own scan (not recorded).
     Secops(ScanRecord),
     /// A fleet device's detection: each destination's outcome is recorded.
@@ -206,6 +208,9 @@ pub async fn handle<H: Host, B: Body>(h: &H, service: Service, request: &Request
 pub async fn run_after<H: Host>(h: &H, after: Vec<After>) {
     for work in after {
         match work {
+            After::Endpoint => {
+                let _ = crate::endpoint::flush(h).await;
+            }
             After::Secops(scan) => {
                 send_to_secops(h, &scan, "scan").await;
             }
@@ -272,6 +277,13 @@ async fn route<H: Host, B: Body>(
     if consumer && routed == "POST" && path == "/spyshield/public/check-link" {
         return check_link(h, request, &sent, body).await;
     }
+    if let Some(sub) = path.strip_prefix("/spyshield").filter(|sub| sub.starts_with("/agent/")) {
+        let reply = crate::endpoint::agent(h, request, sub, body).await?;
+        if reply.status < 300 {
+            after.push(After::Endpoint);
+        }
+        return Ok(reply);
+    }
     // Fleet devices submit with an enrollment code instead of a user session.
     if routed == "POST" && path == "/spyshield/scans" {
         if let Some(code) = header("x-spyshield-enrollment").filter(|code| !code.is_empty()) {
@@ -311,6 +323,9 @@ async fn route<H: Host, B: Body>(
         return family::serve(h, &call).await;
     }
     let Some(auth) = auth else { return Ok(Reply::not_found()) };
+    if rest == "/devices" || rest.starts_with("/devices/") || rest == "/security/policy" {
+        return crate::endpoint::account(h, &auth, request, rest, body).await;
+    }
     let plan = plan_for(&auth.roles);
     let scope = scope_for(&auth, plan);
     let enterprise = plan == "enterprise";
@@ -412,6 +427,7 @@ async fn route<H: Host, B: Body>(
             }
             let (scans, alerts) = delete_subject_data(h, &auth.subject).await?;
             let circles_left = family::delete_family_data(h, &auth.subject).await?;
+            crate::endpoint::delete_owner(h, &auth.tenant_id, &auth.subject).await?;
             let count = |n: i64| Val::Num(n.to_string());
             json(
                 200,

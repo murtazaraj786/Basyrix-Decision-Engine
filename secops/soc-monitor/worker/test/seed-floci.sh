@@ -13,6 +13,9 @@ trap 'rm -rf "$seed_dir"' EXIT
 awsf s3api create-bucket --bucket basyrix-public-cspm
 awsf s3api create-bucket --bucket basyrix-clean-cspm
 awsf s3api create-bucket --bucket basyrix-trail-cspm
+# Only the deliberately vulnerable emulator fixture opts out. New Floci/AWS buckets default
+# to blocking public policies; the clean control below remains fully blocked.
+awsf s3api put-public-access-block --bucket basyrix-public-cspm --public-access-block-configuration BlockPublicAcls=false,IgnorePublicAcls=false,BlockPublicPolicy=false,RestrictPublicBuckets=false
 cat >"$seed_dir/public.json" <<'JSON'
 {"Version":"2012-10-17","Statement":[{"Sid":"PublicRead","Effect":"Allow","Principal":"*","Action":"s3:GetObject","Resource":"arn:aws:s3:::basyrix-public-cspm/*"}]}
 JSON

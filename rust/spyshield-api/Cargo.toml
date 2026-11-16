@@ -17,6 +17,7 @@ entry = []
 testing = ["basyrix-auth/testing", "basyrix-http/testing", "dep:hmac", "dep:regex", "dep:rusqlite", "dep:sha2", "dep:url"]
 
 [dependencies]
+serde_json = { workspace = true }
 basyrix-auth = { workspace = true }
 basyrix-http = { workspace = true }
 hmac = { workspace = true, optional = true }
@@ -42,3 +43,4 @@ serde_json = { workspace = true }
 
 [lints]
 workspace = true
+

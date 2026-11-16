@@ -8,7 +8,10 @@ const site = createFrontendWorker({
   page: "/spyshield.html",
   aliases: ["/spyshield.html", "/scan", "/check"],
   // Keep the original fleet aggregate/demo view alongside the full application.
-  pages: { "/fleet-map": "/spyshield-godseye.html" },
+  pages: { "/fleet-map": "/spyshield-godseye.html", "/protection": "/spyshield-protection.html" },
+  protectedRoutes: [
+    { exact: ["/protection", "/spyshield-protection", "/spyshield-protection.html"], surface: "spyshield", need: "read", page: true, label: "Endpoint and AI protection" },
+  ],
   redirects: {
     "/godseye": "https://godseye.basyrix.com/",
     "/secops": "https://secops.basyrix.com/",
@@ -17,6 +20,8 @@ const site = createFrontendWorker({
     "/delete-account": "https://spyshield.basyrix.com/spyshield-delete-account",
   },
   apiRoutes: [
+    // The endpoint preview is opt-in. Keep scan traffic on the existing APIs during Rust rollout.
+    { binding: "SPYSHIELD_ENDPOINT_API", prefixes: ["/spyshield/devices", "/spyshield/agent", "/spyshield/security"] },
     // First match wins: Shield for Business has its own Worker. Enrolled devices post scans to
     // /spyshield/scans with an enrollment code; that still goes to the consumer Worker below.
     { binding: "SPYSHIELD_BUSINESS_API", prefixes: ["/spyshield/enrollments", "/spyshield/godseye"] },
@@ -55,6 +60,11 @@ export async function serveDownload(request, env) {
 
 export default {
   async fetch(request, env, ctx) {
+    // Once the preview binding is activated, account erasure must cover the new device tables too.
+    if (new URL(request.url).pathname === "/spyshield/account/delete" && env.SPYSHIELD_ENDPOINT_API) {
+      return env.SPYSHIELD_ENDPOINT_API.fetch(request);
+    }
     return (await serveDownload(request, env)) ?? site.fetch(request, env, ctx);
   },
 };
+

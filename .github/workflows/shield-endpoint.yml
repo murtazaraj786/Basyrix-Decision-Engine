@@ -1,0 +1,72 @@
+name: Shield endpoint and browser
+on:
+  workflow_dispatch: {}
+  pull_request:
+    paths: ['agents/shield-desktop/**', 'extensions/shield-browser/**', 'rust/**', 'app/spyshield-protection.html', 'scripts/test/shield-protection*', '.github/workflows/shield-endpoint.yml']
+  push:
+    branches: [main]
+    paths: ['agents/shield-desktop/**', 'extensions/shield-browser/**', 'rust/**', 'app/spyshield-protection.html', 'scripts/test/shield-protection*', '.github/workflows/shield-endpoint.yml']
+permissions:
+  contents: read
+concurrency:
+  group: shield-endpoint-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  desktop:
+    name: Desktop sensor (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: agents/shield-desktop
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup toolchain install 1.100.0 --profile minimal --component rustfmt --component clippy
+      - run: cargo +1.100.0 fmt --check
+      - run: cargo +1.100.0 clippy --locked --all-targets -- -D warnings
+      - run: cargo +1.100.0 test --locked
+      # Tests and CI NEVER invoke live lock, isolation or alarm actions.
+      - run: cargo +1.100.0 run --locked -- dry-run
+      - run: cargo +1.100.0 build --locked --release
+        if: runner.os == 'Windows'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: runner.os == 'Windows'
+        with:
+          name: shield-desktop-unsigned-windows-preview
+          path: agents/shield-desktop/target/release/shield-desktop.exe
+          retention-days: 14
+  browser:
+    name: Browser policy and management UI
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26.13.0
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: '3.12'
+      - run: node --test extensions/shield-browser/test/*.cjs scripts/test/shield-protection-gate.test.mjs
+      - run: python -m pip install playwright==1.62.0
+      - run: python -m playwright install --with-deps chromium --only-shell
+      - run: python scripts/test/shield-protection-browser.py
+        env:
+          SHIELD_TEST_ARTIFACTS: shield-browser-evidence
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: shield-browser-evidence
+          path: shield-browser-evidence/
+          retention-days: 14
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: shield-browser-unpacked-preview
+          path: |
+            extensions/shield-browser/*.js
+            extensions/shield-browser/*.json
+            extensions/shield-browser/*.html
+            extensions/shield-browser/*.css
+          retention-days: 14
