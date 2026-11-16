@@ -323,7 +323,7 @@ async fn route<H: Host, B: Body>(
         return family::serve(h, &call).await;
     }
     let Some(auth) = auth else { return Ok(Reply::not_found()) };
-    if rest == "/devices" || rest.starts_with("/devices/") || rest == "/security/policy" {
+    if rest == "/devices" || rest.starts_with("/devices/") || matches!(rest, "/security/policy" | "/security/overview") {
         return crate::endpoint::account(h, &auth, request, rest, body).await;
     }
     let plan = plan_for(&auth.roles);

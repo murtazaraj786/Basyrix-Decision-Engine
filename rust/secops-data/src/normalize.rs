@@ -76,6 +76,27 @@ fn redact(v: &Value, depth: usize) -> Value {
         _ => v.clone(),
     }
 }
+fn external_id(v: &Value) -> Result<Option<String>, String> {
+    for path in ["id", "EventId", "SystemAlertId", "AlertId", "_id", "event.id"] {
+        let mut found = Some(v);
+        for part in path.split('.') {
+            found = found.and_then(|v| v.get(part));
+        }
+        let id = match found {
+            Some(Value::String(s)) => s.clone(),
+            Some(Value::Number(n)) => n.to_string(),
+            _ => continue,
+        };
+        if id.is_empty() {
+            continue;
+        }
+        if id.len() > 128 || id.chars().any(char::is_control) {
+            return Err("Source event ids must be at most 128 bytes without control characters".into());
+        }
+        return Ok(Some(id));
+    }
+    Ok(None)
+}
 pub fn record<R: Runtime>(source: &str, input: &Value, rt: &R) -> Result<Record, String> {
     if !input.is_object() || input.to_string().len() > 16384 {
         return Err("Each event must be an object of at most 16 KiB".into());
@@ -88,7 +109,10 @@ pub fn record<R: Runtime>(source: &str, input: &Value, rt: &R) -> Result<Record,
         input
     };
     let clean = redact(v, 0);
-    let stamp = get(v, &["TimeGenerated", "@timestamp", "timestamp", "time", "createdDateTime", "createdTime"], 64);
+    let mut stamp = get(v, &["TimeGenerated", "@timestamp", "timestamp", "time", "createdDateTime", "createdTime"], 64);
+    if stamp.is_empty() && source == "splunk" {
+        stamp = get(input, &["time"], 64);
+    }
     let now = rt.now_ms() as i64;
     let time = if stamp.is_empty() {
         now
@@ -99,8 +123,10 @@ pub fn record<R: Runtime>(source: &str, input: &Value, rt: &R) -> Result<Record,
         }
         parsed as i64
     };
-    let id = get(input, &["id", "EventId", "SystemAlertId", "AlertId", "_id", "event.id"], 128);
-    let id = if id.is_empty() { get(v, &["id", "EventId", "SystemAlertId", "AlertId", "event.id"], 128) } else { id };
+    let id = match external_id(input)? {
+        Some(id) => Some(id),
+        None => external_id(v)?,
+    };
     let severity = get(v, &["Severity", "severity", "AlertSeverity", "severityLevel", "event.severity"], 32).to_ascii_lowercase();
     let severity = match severity.as_str() {
         "critical" | "4" => "critical",
@@ -111,13 +137,15 @@ pub fn record<R: Runtime>(source: &str, input: &Value, rt: &R) -> Result<Record,
         _ => return Err("Unknown severity; normalize it to informational, low, medium, high or critical".into()),
     };
     let record_type = get(v, &["RecordType", "Type", "event.kind", "type"], 64);
-    let alert = v.get("alert").and_then(Value::as_bool).unwrap_or(false)
+    let alert = source == "defender"
+        || v.get("alert").and_then(Value::as_bool).unwrap_or(false)
         || record_type.eq_ignore_ascii_case("alert")
+        || record_type.eq_ignore_ascii_case("signal")
         || v.get("SystemAlertId").is_some()
         || v.get("AlertId").is_some()
         || v.get("AlertName").is_some();
     Ok(Record {
-        external_id: if id.is_empty() { None } else { Some(id) },
+        external_id: id,
         time,
         record_type: if record_type.is_empty() { "log".into() } else { record_type },
         computer: get(&clean, &["Computer", "DeviceName", "host.name", "host", "deviceDnsName", "computer"], 128),
