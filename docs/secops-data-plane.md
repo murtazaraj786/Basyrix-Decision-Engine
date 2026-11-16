@@ -55,7 +55,7 @@ Case-insensitive string operations use SQLite ASCII lower-case behavior.
 Unsupported: SQL, arbitrary functions/identifiers, joins, has, regex, let, dynamic-field KQL.
 Unsupported pipeline reordering is rejected instead of silently changing semantics.
 
-Every query intersects tenant scope and the API time window. Search: last seven days; at most
+Every query intersects tenant scope and the API time window. A one-minute input tolerance accommodates transport delay and small clock differences; execution is clamped to the server's past-seven-day/present bounds and the actual bounds are returned. Search: last seven days; at most
 1,000 rows and a 2 MiB row-data budget, with truncation clearly marked. Queries accept at most 64 bound values. Narrow filters/range for more useful results.
 This is not a historical export API. Query budget: 60/minute/tenant. Ingestion budget:
 10,000 events/day/tenant including duplicate attempts. Validation precedes D1's atomic batch.

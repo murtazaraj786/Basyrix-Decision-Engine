@@ -236,11 +236,21 @@ pub struct Query {
     pub binds: Vec<Bind>,
     pub limit: usize,
     pub columns: Vec<String>,
+    pub start_ms: i64,
+    pub end_ms: i64,
 }
 /// Explicit API time bounds are mandatory and intersect all KQL predicates. Tenant scope cannot
 /// be removed by a pipeline, a projection, an aggregate, or a string containing SQL.
 pub fn compile(text: &str, tenant: &str, now: i64, start: i64, end: i64) -> Result<Query, String> {
-    if start >= end || end > now + 60_000 || start < now - 7 * 86_400_000 {
+    let earliest = now - 7 * 86_400_000;
+    if start >= end || end > now + 60_000 || start < earliest - 60_000 {
+        return Err("Choose a valid search window within the last 7 days".into());
+    }
+    // Network delay and small client clock differences must not make the seven-day picker fail.
+    // Tolerance applies to validation only; the executed interval stays inside the server bounds.
+    let start = start.max(earliest);
+    let end = end.min(now);
+    if start >= end {
         return Err("Choose a valid search window within the last 7 days".into());
     }
     let mut p = Parser { tokens: tokens(text)?, at: 0, binds: vec![Bind::text(tenant), Bind::int(start), Bind::int(end)], now };
@@ -360,5 +370,7 @@ pub fn compile(text: &str, tenant: &str, now: i64, start: i64, end: i64) -> Resu
         binds: p.binds,
         limit,
         columns,
+        start_ms: start,
+        end_ms: end,
     })
 }

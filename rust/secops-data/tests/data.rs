@@ -248,3 +248,15 @@ fn query_parameter_and_result_byte_budgets_fail_visibly() {
     assert!(result["rows"].as_array().unwrap().len() < 200);
     assert!(result.to_string().len() < 2_200_000);
 }
+
+#[test]
+fn seven_day_picker_tolerates_transport_delay_without_expanding_query_scope() {
+    let client = EPOCH_MS as i64;
+    let server = client + 250;
+    let q = kql::compile("Logs", "tenant-a", server, client - 7 * 86_400_000, client).unwrap();
+    assert_eq!(q.start_ms, server - 7 * 86_400_000);
+    assert_eq!(q.end_ms, client);
+    let q = kql::compile("Logs", "tenant-a", server, client - 3_600_000, server + 5_000).unwrap();
+    assert_eq!(q.end_ms, server);
+    assert!(kql::compile("Logs", "tenant-a", server, client - 8 * 86_400_000, client).is_err());
+}

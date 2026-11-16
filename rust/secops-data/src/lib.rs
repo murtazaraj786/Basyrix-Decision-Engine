@@ -159,7 +159,7 @@ impl<D: Db, A: Db, C: Crypto, R: Runtime> App<'_, D, A, C, R> {
                 Ok(reply(
                     200,
                     json!({"columns":compiled.columns,"rows":rows.iter().map(value).collect::<Vec<_>>(),
-                    "truncated":truncated,"elapsed_ms":self.rt.now_ms()-began,"window":{"start_ms":start,"end_ms":end},
+                    "truncated":truncated,"elapsed_ms":self.rt.now_ms()-began,"window":{"start_ms":compiled.start_ms,"end_ms":compiled.end_ms},
                     "dialect":"bounded-kql-v1","time_format":"UTC epoch milliseconds"}),
                 ))
             }
