@@ -21,6 +21,7 @@ jobs:
         working-directory: rust
         run: |
           cargo +1.100.0 fmt --all
+          cargo +1.100.0 fmt --manifest-path ../agents/shield-desktop/Cargo.toml
           node --input-type=module - <<'JS'
           import fs from 'node:fs';import {execFileSync} from 'node:child_process';
           const files=execFileSync('git',['diff','--name-only'],{encoding:'utf8'}).trim().split('\n').filter(p=>p.endsWith('.rs'));

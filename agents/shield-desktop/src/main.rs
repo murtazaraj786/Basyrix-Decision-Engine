@@ -206,6 +206,28 @@ fn collect(
     detections.extend(process_delta(previous, &next, observed));
     Ok((next, detections))
 }
+fn collect_sysmon(state: &mut State) -> Result<(), String> {
+    let room = 1000_usize.saturating_sub(state.queue.len());
+    if room < 2 {
+        return Ok(());
+    }
+    let input = json!({"cursor":state.sysmon_cursor,"capacity":(room/2).min(100)}).to_string();
+    let raw = powershell(include_str!("sysmon.ps1"),Some(&input)).map_err(|_| "Sysmon reader unavailable. Verify that Sysmon is installed, enabled, and readable.")?;
+    let result: Value = serde_json::from_str(&raw).map_err(|_| "Invalid Sysmon reader response")?;
+    let reset = result["reset"].as_bool().unwrap_or(false);
+    let after = if reset { 0 } else { state.sysmon_cursor };
+    let records = result["records"].as_array().ok_or("Missing Sysmon records")?;
+    let (cursor,events) = shield_desktop::sysmon::parse(records,after)?;
+    if events.len() > room {
+        return Err("Sysmon batch exceeds local evidence capacity".into());
+    }
+    state.queue.extend(events);
+    state.sysmon_cursor = cursor;
+    if reset {
+        eprintln!("Sysmon event log was reset. Continuing from the available five-minute window.");
+    }
+    Ok(())
+}
 fn collect_connections(state: &mut State) -> Result<(), String> {
     let raw=powershell("$ErrorActionPreference='Stop'; @{at=[DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ss.fffZ');connections=@(Get-NetTCPConnection -State Established -ErrorAction SilentlyContinue | Select-Object OwningProcess,LocalPort,RemoteAddress,RemotePort)}|ConvertTo-Json -Depth 4 -Compress",None).map_err(str::to_owned)?;
     let snapshot: Value =
@@ -324,16 +346,17 @@ fn run() -> Result<(), String> {
     }
     if args.first().map(String::as_str) != Some("run") {
         return Err(
-            "Usage: shield-desktop enroll | run [--allow-response] [--allow-isolation] | dry-run"
+            "Usage: shield-desktop enroll | run [--sysmon] [--allow-response] [--allow-isolation] | dry-run"
                 .into(),
         );
     }
+    let sysmon = args.iter().any(|s| s == "--sysmon");
     let response = args.iter().any(|s| s == "--allow-response");
     let isolation = args.iter().any(|s| s == "--allow-isolation");
     if args
         .iter()
         .skip(1)
-        .any(|s| !["--allow-response", "--allow-isolation"].contains(&s.as_str()))
+        .any(|s| !["--allow-response", "--allow-isolation", "--sysmon"].contains(&s.as_str()))
     {
         return Err("Unknown run option".into());
     }
@@ -358,9 +381,17 @@ fn run() -> Result<(), String> {
     }
     println!("Basyrix Shield is monitoring this device. Capabilities: {}. Close this console to stop. No remote shell, file collection or location tracking.",caps.join(", "));
     loop {
-        if state.queue.len() < 800 {
+        let mut telemetry_ok = false;
+        if sysmon && state.queue.len() < 800 {
+            match collect_sysmon(&mut state) {
+                Ok(()) => telemetry_ok = true,
+                Err(error) => eprintln!("{error}"),
+            }
+        }
+        if !sysmon && state.queue.len() < 800 {
             match collect(&state.processes) {
                 Ok((processes, events)) => {
+                    telemetry_ok = true;
                     state.processes = processes;
                     let room = 1000_usize.saturating_sub(state.queue.len());
                     state.queue.extend(events.into_iter().take(room));
@@ -368,10 +399,15 @@ fn run() -> Result<(), String> {
                 Err(error) => eprintln!("{error}"),
             }
         }
-        if state.queue.len() < 800 {
+        if !sysmon && state.queue.len() < 800 {
             if let Err(error) = collect_connections(&mut state) {
                 eprintln!("{error}");
             }
+        }
+        let health = if telemetry_ok { "online" } else { "degraded" };
+        if state.telemetry_health != health && state.queue.len() < 1000 {
+            state.queue.push(event("agent_health",json!({"state":health})));
+            state.telemetry_health = health.into();
         }
         save(&state_path, &state)?;
         match post(

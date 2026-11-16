@@ -17,9 +17,9 @@ struct Harness {
 impl Harness {
     fn new() -> Self {
         let mut auth = FakeAuthDb::default();
-        auth.api_key("a", "a", "tenant-a", &["soc"], None, None);
-        auth.api_key("b", "b", "tenant-b", &["soc"], None, None);
-        auth.api_key("reader", "reader", "tenant-a", &["soc"], None, Some(&["secops:read"]));
+        auth.api_key("a", "a", "tenant-a", &["enterprise_customer"], None, None);
+        auth.api_key("b", "b", "tenant-b", &["enterprise_customer"], None, None);
+        auth.api_key("reader", "reader", "tenant-a", &["enterprise_customer"], None, Some(&["secops:read"]));
         auth.api_key("shield", "shield", "tenant-a", &["shield_atlas"], None, None);
         Self { db: SqliteDb::default(), auth, rt: TestRuntime::at(EPOCH_MS) }
     }

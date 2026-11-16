@@ -20,6 +20,8 @@ def management(browser):
         method = req.request.method
         if path == "/protection":
             return req.fulfill(content_type="text/html", body=(ROOT / "app/spyshield-protection.html").read_text())
+        if path == "/spyshield/security/overview":
+            return req.fulfill(json={"devices": {"enrolled": len(devices), "connected": len(devices)}, "last_24_hours": []})
         if path == "/spyshield/me":
             return req.fulfill(json={"roles": ["tenant_admin"], "plan": "enterprise"})
         if path == "/spyshield/devices" and method == "POST":

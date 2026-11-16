@@ -1,6 +1,14 @@
 name: Deploy Shield endpoint preview
-# Explicit activation only. Normal Rust/API/frontend deploy workflows are unchanged.
+# Can run explicitly or before the Shield frontend, which now tracks the endpoint binding.
 on:
+  workflow_call:
+    inputs:
+      activate_frontend:
+        type: boolean
+        default: false
+    secrets:
+      CLOUDFLARE_API_TOKEN:
+        required: true
   workflow_dispatch:
     inputs:
       activate_frontend:
@@ -15,6 +23,9 @@ concurrency:
 jobs:
   preview:
     runs-on: ubuntu-latest
+    concurrency:
+      group: secops-ingest-key-rotation
+      cancel-in-progress: false
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: 4c06be3dd92e053ee2f9415862f8e6ee
@@ -65,14 +76,7 @@ jobs:
           test "$code" = 401
           code="$(curl --silent --show-error --max-time 30 --output /dev/null --write-out '%{http_code}' "$base/spyshield/devices")"
           test "$code" = 404
-      - name: Activate only the new frontend routes
+      - name: Activate the tracked endpoint binding
         if: inputs.activate_frontend
         working-directory: frontends/spyshield
-        run: |
-          node --input-type=module - <<'JS'
-          import fs from 'node:fs';
-          const base=fs.readFileSync('wrangler.toml','utf8');
-          if(base.includes('SPYSHIELD_ENDPOINT_API'))throw Error('Review the existing endpoint binding before activation');
-          fs.writeFileSync('wrangler.endpoint-preview.toml',base+'\n[[services]]\nbinding = "SPYSHIELD_ENDPOINT_API"\nservice = "spyshield-api-rs"\n');
-          JS
-          npx --yes wrangler@4.158.0 deploy --config wrangler.endpoint-preview.toml
+        run: npx --yes wrangler@4.158.0 deploy

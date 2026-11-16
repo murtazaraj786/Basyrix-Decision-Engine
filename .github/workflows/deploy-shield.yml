@@ -24,6 +24,11 @@ on:
     paths:
       - 'services/spyshield-api/**'
       - 'services/spyshield-business-api/**'
+      - 'rust/spyshield-api/**'
+      - 'rust/basyrix-auth/**'
+      - 'rust/basyrix-http/**'
+      - 'rust/Cargo*'
+      - '.github/workflows/deploy-shield-endpoint-preview.yml'
       - 'frontends/spyshield/**'
       - 'frontends/shared/**'
       - 'app/spyshield*'
@@ -74,7 +79,7 @@ jobs:
           echo "$files"
           api=false; web=false; biz=false
           if echo "$files" | grep -Eq '^(services/spyshield-api/|\.github/workflows/deploy-shield\.yml$)'; then api=true; fi
-          if echo "$files" | grep -Eq '^(frontends/spyshield/|frontends/shared/|app/|\.github/workflows/deploy-shield\.yml$)'; then web=true; fi
+          if echo "$files" | grep -Eq '^(rust/|frontends/spyshield/|frontends/shared/|app/|\.github/workflows/deploy-shield-endpoint-preview\.yml$|\.github/workflows/deploy-shield\.yml$)'; then web=true; fi
           # The business Worker bundles spyshield-api's source, and the frontend routes to it.
           if echo "$files" | grep -Eq '^(services/spyshield-api/|services/spyshield-business-api/|frontends/spyshield/|\.github/workflows/deploy-shield\.yml$)'; then biz=true; fi
           echo "api=$api" >> "$GITHUB_OUTPUT"; echo "web=$web" >> "$GITHUB_OUTPUT"; echo "biz=$biz" >> "$GITHUB_OUTPUT"
@@ -110,7 +115,7 @@ jobs:
     name: Deploy and provision spyshield-business-api
     runs-on: ubuntu-latest
     concurrency:
-      group: deploy-shield-business-api
+      group: secops-ingest-key-rotation
       cancel-in-progress: false
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -168,11 +173,17 @@ jobs:
         working-directory: services/spyshield-business-api
         run: npx wrangler secret list --format json | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const n=JSON.parse(s).map(x=>x.name);for(const k of ["MLDSA_PUBLIC_KEY","MLDSA_KEY_ID","JWT_SIGNING_SECRET","SECOPS_INGEST_KEY"]) if(!n.includes(k)){console.error("missing "+k);process.exit(1)} console.log("All four secrets present:",n.join(", "))})'
 
-  deploy-web:
+  deploy-endpoint:
     needs: [changes, deploy-api, deploy-business]
+    if: ${{ always() && needs.changes.outputs.web == 'true' && needs.deploy-api.result != 'failure' && needs.deploy-api.result != 'cancelled' && needs.deploy-business.result != 'failure' && needs.deploy-business.result != 'cancelled' }}
+    uses: ./.github/workflows/deploy-shield-endpoint-preview.yml
+    secrets: inherit
+
+  deploy-web:
+    needs: [changes, deploy-api, deploy-business, deploy-endpoint]
     # Run when the frontend changed, even if earlier jobs were skipped, but never after a failure:
     # the frontend routes to the business Worker, which must be deployed and provisioned first.
-    if: ${{ always() && needs.changes.outputs.web == 'true' && needs.deploy-api.result != 'failure' && needs.deploy-api.result != 'cancelled' && needs.deploy-business.result != 'failure' && needs.deploy-business.result != 'cancelled' }}
+    if: ${{ always() && needs.changes.outputs.web == 'true' && needs.deploy-api.result != 'failure' && needs.deploy-api.result != 'cancelled' && needs.deploy-business.result != 'failure' && needs.deploy-business.result != 'cancelled' && needs.deploy-endpoint.result == 'success' }}
     name: Deploy spyshield frontend
     runs-on: ubuntu-latest
     steps:

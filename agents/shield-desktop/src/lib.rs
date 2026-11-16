@@ -1,5 +1,7 @@
 //! Visible, Windows-first sensor. No arbitrary shell or remote file operations.
 //! Network and command executors are separate so tests never change the host.
+pub mod sysmon;
+
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
@@ -37,6 +39,10 @@ impl Executor for DryRun {
 
 #[derive(Serialize, Deserialize, Debug, Default)]
 pub struct State {
+    #[serde(default)]
+    pub sysmon_cursor: u64,
+    #[serde(default)]
+    pub telemetry_health: String,
     pub queue: Vec<Value>,
     #[serde(default)]
     pub connections: std::collections::BTreeSet<String>,

@@ -1,7 +1,7 @@
 # Shield endpoint and AI protection preview
 
 Implemented on 2026-11-16. This is a development preview, not a production EDR certification or a
-claim of complete operating-system or AI-application coverage. No production binding was changed.
+claim of complete operating-system or AI-application coverage. The tracked configuration prepares persistent activation after reviewed deployment.
 
 ## What exists
 
@@ -33,7 +33,9 @@ Build on Windows with `cargo build --locked --release` in `agents/shield-desktop
    the backend never executes arbitrary shell text. The UI shows only advertised capabilities.
 
 `dry-run` is available on Windows and Linux and performs no host operations or network requests. CI
-uses it exclusively. macOS/Linux live operation, Windows service/tray packaging and signed installers
+uses it exclusively. Optional --sysmon reads existing Sysmon process/network/tampering records with a persisted cursor, capturing short-lived processes recorded between snapshots. It does not install Sysmon, enable events or change audit policy. First read: up to five minutes; each pass: at most 100 records. Log rollover, outages and queue pressure can still lose coverage. Remote-thread, high-access LSASS and process-tampering signals join the existing rules. Treat them as investigation signals.
+
+macOS/Linux live operation, Windows service/tray packaging and signed installers
 are not implemented in this preview. Lock/alarm actions are best-effort Windows requests, not proof
 of a locked user session or audible playback.
 
@@ -98,8 +100,7 @@ company-owned devices remain organization records. Coordinate organization reten
 
 Delivered/non-forwarded evidence expires after 30 days during outbox maintenance. Undelivered
 detections are retained and retried; they are not silently deleted to satisfy the retention limit.
-Maintenance runs after device requests. Configure a dedicated retry/retention scheduler before
-production so an entirely offline fleet does not depend on new check-ins to resume delivery.
+Maintenance runs after device requests and on a dedicated minute cron. ENDPOINT_MAINTENANCE_ONLY prevents that cron from running the legacy daily feed job.
 
 ## Activation and rollback
 
@@ -108,7 +109,7 @@ routes only `/spyshield/devices`, `/spyshield/agent`, `/spyshield/security` and 
 Rust preview binding. Without that binding the new API returns a visible setup error; legacy scans
 keep their existing route.
 
-The manual `Deploy Shield endpoint preview` workflow builds/tests the new Worker, provisions the current public verifier, includes it in coordinated ingest-key rotation and proves the restricted machine route. `activate_frontend` defaults to false; enabling it binds only the new management routes. Ordinary deploys do not activate this preview. A normal later frontend deploy removes that temporary preview binding, so promote the reviewed binding into its tracked configuration only at the release decision.
+The manual `Deploy Shield endpoint preview` workflow builds/tests the new Worker, provisions the current public verifier, includes it in coordinated ingest-key rotation and proves the restricted machine route. `activate_frontend` defaults to false; enabling it binds only the new management routes. The standard Shield deploy provisions the Rust backend before its frontend and preserves the binding in tracked configuration. The real Windows response checklist still applies before enabling local response options.
 
 Before activation:
 
