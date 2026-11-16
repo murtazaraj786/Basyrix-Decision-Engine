@@ -7,6 +7,17 @@ use spyshield_api::routes::{handle, run_after, Body, Request, Service};
 use spyshield_api::testing::{session_cookie, TestHost};
 
 const SECRET: &str = "endpoint-test-session-secret-at-least-32-characters";
+#[test]
+fn machine_hostname_exposes_only_the_authenticated_device_channel() {
+    use spyshield_api::endpoint::machine_surface;
+    let host = "spyshield-api-rs.basyrix.workers.dev";
+    assert!(machine_surface(host, "/spyshield/agent/checkin", "POST"));
+    assert!(machine_surface(host, "/spyshield/health", "GET"));
+    assert!(!machine_surface(host, "/spyshield/devices", "GET"));
+    assert!(!machine_surface(host, "/spyshield/security/policy", "PUT"));
+    assert!(!machine_surface(host, "/spyshield/agent/checkin", "GET"));
+    assert!(machine_surface("spyshield.basyrix.com", "/spyshield/devices", "GET"));
+}
 struct Text(String);
 impl Body for Text {
     async fn text(&mut self) -> Result<String, Fault> {

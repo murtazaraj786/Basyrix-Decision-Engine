@@ -11,8 +11,8 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-const HOST: &str = "spyshield.basyrix.com";
-const API: &str = "https://spyshield.basyrix.com/spyshield";
+const HOST: &str = "spyshield-api-rs.basyrix.workers.dev";
+const API: &str = "https://spyshield-api-rs.basyrix.workers.dev/spyshield";
 fn now() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)

@@ -88,6 +88,8 @@ pub trait Net {
 /// What one isolate remembers between requests, as the TypeScript's module-level variables do.
 #[derive(Default)]
 pub struct Isolate {
+    /// Endpoint tables are additive and initialized only when the preview is used.
+    pub endpoint_ready: Cell<bool>,
     /// `ready` in store.ts: the schema statements have run.
     pub schema_ready: Cell<bool>,
     /// `schemaReady` in malware.ts.

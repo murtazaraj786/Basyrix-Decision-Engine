@@ -1,5 +1,5 @@
 "use strict";
-const API = "https://spyshield.basyrix.com";
+const API = "https://spyshield-api-rs.basyrix.workers.dev";
 let syncing = null;
 const ALLOWED = new Set(["https://chatgpt.com", "https://claude.ai", "https://gemini.google.com"]);
 const CLASSES = new Set(["credential", "private_key", "email", "payment_card", "custom_keyword"]);

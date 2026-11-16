@@ -4,7 +4,7 @@ on:
   pull_request:
     paths: ['agents/shield-desktop/**', 'extensions/shield-browser/**', 'rust/**', 'app/spyshield-protection.html', 'scripts/test/shield-protection*', '.github/workflows/shield-endpoint.yml']
   push:
-    branches: [main, codex/shield-endpoint-ai-security]
+    branches: [main]
     paths: ['agents/shield-desktop/**', 'extensions/shield-browser/**', 'rust/**', 'app/spyshield-protection.html', 'scripts/test/shield-protection*', '.github/workflows/shield-endpoint.yml']
 permissions:
   contents: read

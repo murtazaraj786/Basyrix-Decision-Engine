@@ -5,8 +5,7 @@ Phase 2 of `docs/rust-migration.md`: the Rust build of `services/spyshield-api` 
 
 ## Status
 
-The Shield port is built and verified locally (2026-11-15). Nothing is deployed. The rest of
-phase 2 (the EDR backend, `docs/shield-edr.md`, and the desktop agents) is not started.
+The Shield port is built and verified locally (2026-11-15). Nothing is deployed. An endpoint control-plane, Windows sensor and browser AI-policy preview was added on 2026-11-16. See `docs/shield-endpoint-preview.md`; live activation and Windows response validation are outstanding.
 
 | Slice | State |
 | --- | --- |

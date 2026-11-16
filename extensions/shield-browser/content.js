@@ -9,6 +9,7 @@
   };
   const adapter = adapters[app];
   let current = { configured: false }, ready = false, refreshedAt = 0, warning = null, bypass = null;
+  let submitted = null;
   const fileStates = new Map();
   const approvedFileEvents = new WeakSet();
   function fileRevision() { return [...fileStates.keys()].filter(i => i.isConnected).map(i => [...(i.files || [])].map(f => [f.name, f.size, f.lastModified]).join(":")).join("|"); }
@@ -103,8 +104,12 @@
     const text = composer.value ?? composer.innerText ?? composer.textContent ?? "";
     // Continue-once is bound to this exact composer content and policy revision, expires in 1s,
     // and exists only for the synthetic click below. Editing invalidates it.
-    if (bypass && bypass.text === text && bypass.files === fileRevision() && bypass.version === current.protection?.version && Date.now() < bypass.until) { bypass = null; return; }
+    if (bypass && bypass.text === text && bypass.files === fileRevision() && bypass.version === current.protection?.version && Date.now() < bypass.until) {
+      if (event.type === "click" && !bypass.clicked) { bypass.clicked = true; return; }
+      if (event.type === "submit" && bypass.clicked) { bypass = null; return; }
+    }
     bypass = null;
+    if (event.type === "submit" && submitted && submitted.text === text && submitted.files === fileRevision() && Date.now() < submitted.until) { submitted = null; return; }
     let surface = "prompt", result;
     if (!ready) result = { action: "block", classifiers: [], reason: "policy_unavailable" };
     else if (!current.configured) return;
@@ -121,9 +126,9 @@
         }
       }
     }
-    if (result.action === "allow") { report(result, surface); return; }
+    if (result.action === "allow") { report(result, surface); submitted = { text, files: fileRevision(), until: Date.now() + 1000 }; return; }
     report(result, surface);
-    if (result.action === "monitor") return;
+    if (result.action === "monitor") { submitted = { text, files: fileRevision(), until: Date.now() + 1000 }; return; }
     event.preventDefault(); event.stopImmediatePropagation();
     // An unavailable policy or incomplete inspection never permits a warning override.
     const canContinue = result.action === "warn" && !["policy_unavailable", "inspection_pending"].includes(result.reason) && trigger;
@@ -131,7 +136,7 @@
     show(result, canContinue ? () => {
       if (files !== fileRevision() || text !== (composer.value ?? composer.innerText ?? composer.textContent ?? "")) { refresh(); return; }
       report({ ...result, action: "override" }, surface);
-      bypass = { text, files, version: current.protection.version, until: Date.now() + 1000 }; trigger.click();
+      bypass = { text, files, clicked: false, version: current.protection.version, until: Date.now() + 1000 }; trigger.click();
     } : null);
   }
   addEventListener("submit", intercept, true);

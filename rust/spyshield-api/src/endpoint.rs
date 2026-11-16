@@ -10,6 +10,13 @@ use crate::store::{allow, ensure_schema, sha256_hex, text};
 
 pub const POLL_SECONDS: u64 = 60;
 pub const COMMAND_SECONDS: u64 = 600;
+/// Machine clients use a narrowly exposed workers.dev host so zone Bot Fight Mode does not
+/// turn API calls into HTML challenges. Account management remains behind the signed-in frontend.
+pub fn machine_surface(host: &str, path: &str, method: &str) -> bool {
+    !host.ends_with(".workers.dev")
+        || (matches!(method, "GET" | "HEAD") && path == "/spyshield/health")
+        || (method == "POST" && ["/spyshield/agent/checkin", "/spyshield/agent/result", "/spyshield/agent/events"].contains(&path))
+}
 const MAX_BODY: usize = 65_536;
 const COMMANDS: &[&str] = &["locate", "scream", "lock", "isolate", "release", "scan"];
 const CLASSIFIERS: &[&str] = &["credential", "private_key", "email", "payment_card", "custom_keyword"];
@@ -24,10 +31,14 @@ const SCHEMA: &[&str] = &[
 ];
 
 pub async fn schema<H: Host>(h: &H) -> Result<(), Fault> {
+    if h.isolate().endpoint_ready.get() {
+        return Ok(());
+    }
     ensure_schema(h).await?;
     for sql in SCHEMA {
         h.db().run(sql, &[]).await?;
     }
+    h.isolate().endpoint_ready.set(true);
     Ok(())
 }
 fn t(value: impl Into<String>) -> Bind {

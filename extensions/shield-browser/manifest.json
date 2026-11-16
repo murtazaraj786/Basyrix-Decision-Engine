@@ -5,7 +5,7 @@
   "description": "Apply your Shield policies to supported AI composers. Prompts are classified locally.",
   "minimum_chrome_version": "120",
   "permissions": ["storage", "alarms"],
-  "host_permissions": ["https://spyshield.basyrix.com/*"],
+  "host_permissions": ["https://spyshield-api-rs.basyrix.workers.dev/*"],
   "background": {"service_worker": "background.js"},
   "action": {"default_popup": "options.html", "default_title": "Basyrix Shield protection"},
   "options_page": "options.html",

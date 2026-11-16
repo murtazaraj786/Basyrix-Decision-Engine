@@ -2070,3 +2070,12 @@ and broadened it: "build software to do what they do at scale", "Data rails but 
   and `MLDSA_KEY_ID` before it can verify a session.
 - Local setup on this machine: `CARGO_TARGET_DIR` must point outside OneDrive; `worker-build` needed
   MinGW (`gcc`, `as`, `dlltool`) on PATH to install.
+
+## Shield endpoint/browser preview (2026-11-16)
+
+- Built on `codex/shield-endpoint-ai-security`, PR #82. No production binding or live endpoint response was changed. New backend code stays in Rust.
+- New endpoint module, authenticated management page, visible Windows process/TCP sensor, Chrome/Edge AI-composer policies, metadata-only evidence and durable SecOps outbox.
+- Commands: scan, optional lock/alarm, administrator opt-in isolation/release. Ten-minute expiry and 60-second polling correct the earlier five-minute/fifteen-minute mismatch. Device tokens do not become account credentials.
+- Browser prompts and attachment contents are classified locally. Input/change events are held before immediate upload; supported app selectors require live validation.
+- Exact coverage, activation and release gates: `docs/shield-endpoint-preview.md`. This is a preview, not a claim of full EDR/Harmonic parity. Lost mode, Android commands, macOS/Linux live agents, MCP tool enforcement, semantic/prompt-injection coverage, signed updating and real Windows response verification remain outstanding.
+- The Python dependency lock now uses OpenTelemetry API 1.45.2 with package hashes; the local audit reports no known vulnerabilities. Crypto inventory includes Rust/PowerShell and records the new token/TLS/OS-account trust boundary.

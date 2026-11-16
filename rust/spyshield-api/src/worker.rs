@@ -274,6 +274,10 @@ const HEADERS: [&str; 9] = [
 /// The fetch handler of both Workers.
 pub async fn fetch(service: Service, mut request: worker::Request, env: Env, ctx: Context) -> worker::Result<Response> {
     let method = raw_method(&request);
+    let parsed = request.url()?;
+    if !crate::endpoint::machine_surface(parsed.host_str().unwrap_or(""), parsed.path(), &method) {
+        return Response::error("Not Found", 404);
+    }
     let host = match WorkerHost::new(&env) {
         Ok(host) => Rc::new(host),
         Err(fault) => {

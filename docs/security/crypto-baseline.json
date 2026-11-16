@@ -1,5 +1,20 @@
 [
   {
+    "path": "agents/shield-desktop/src/lib.rs",
+    "rule": "random",
+    "fingerprint": "f37c2a358c31fe60a863a6b9fb280d91cec88ee25785ae552327f16f03178ed0"
+  },
+  {
+    "path": "agents/shield-desktop/src/main.rs",
+    "rule": "os-credential-protection",
+    "fingerprint": "16a3cfa394d56470834b00a13aa23b207775be2ea42d49153a5ecf8b3c34e082"
+  },
+  {
+    "path": "agents/shield-desktop/src/main.rs",
+    "rule": "transport",
+    "fingerprint": "7cd9d7cb81d00fcec319aebc238d848527ccbc49729a33b8ba22f77bb3a5618e"
+  },
+  {
     "path": "app/automation.html",
     "rule": "transport",
     "fingerprint": "e902310716766b76d56a95c6e01849e80c51e310360723023b57182dd0f6691b"
@@ -110,6 +125,11 @@
     "fingerprint": "a44fd5c027efce5f715052603b73f03a1aec24911abd6faba721f4e672318f8e"
   },
   {
+    "path": "app/spyshield-protection.html",
+    "rule": "transport",
+    "fingerprint": "96454e03c4665f5f466a59c4eb31e44f65bad9a1175f76705ad5a4dd592bbfaa"
+  },
+  {
     "path": "app/spyshield-sw.js",
     "rule": "transport",
     "fingerprint": "e563c0019f3779f445a80ef2efc4535b1d7a331c3671c4a8245dda3c7294f631"
@@ -128,6 +148,16 @@
     "path": "design/app-menu/app-menu.html",
     "rule": "transport",
     "fingerprint": "7c1e02f659583f5bd2c94afb7d47b2d9d11c0b2e2b8e0399c287a433467d67ec"
+  },
+  {
+    "path": "extensions/shield-browser/background.js",
+    "rule": "random",
+    "fingerprint": "5e2b43bab79301d3a9ae1798f372dbd806719b86491e35aeb2c1cc729911b9b8"
+  },
+  {
+    "path": "extensions/shield-browser/background.js",
+    "rule": "transport",
+    "fingerprint": "b997bede57cd97dbd2dc3bc0b1ae4fac0df4c77e558d93b1cdb58546f6dda3c9"
   },
   {
     "path": "frontends/godseye/src/gateway.ts",
@@ -162,7 +192,7 @@
   {
     "path": "frontends/spyshield/src/index.js",
     "rule": "transport",
-    "fingerprint": "6d5d0427aa5009021344aad49254883c27a3ad5534a8e487b5620375a9e85f32"
+    "fingerprint": "05ce0a14241bf074661083077338a4417ed6518d589615b276263a0e1e5fa479"
   },
   {
     "path": "integrations/gods-eye-view/bootstrap.js",
@@ -208,6 +238,96 @@
     "path": "mobile/spyshield-android/app/src/main/java/com/basyrix/spyshield/Collector.kt",
     "rule": "native-crypto",
     "fingerprint": "8b7fd0664f9d725e5719ed23267def27a7d89ba36949ecd35bd5dbb3d193058b"
+  },
+  {
+    "path": "rust/automations-api/src/lib.rs",
+    "rule": "transport",
+    "fingerprint": "c20098db72f48fcd77c4a4b3575b9cf6b45bbe0660cbb2a5ac9d53cddb686ef6"
+  },
+  {
+    "path": "rust/basyrix-http/src/runtime.rs",
+    "rule": "random",
+    "fingerprint": "4eb9c8e2f9af548a5ca6997c9bf0e9b4fef1c20b14194fadf80ee648797e127f"
+  },
+  {
+    "path": "rust/basyrix-http/src/worker.rs",
+    "rule": "platform-storage",
+    "fingerprint": "5ec179c301f88595198e261bf9be3168cefc373d8d10df8551687eb31b5be247"
+  },
+  {
+    "path": "rust/spyshield-api/src/endpoint.rs",
+    "rule": "random",
+    "fingerprint": "56a4502a41aa3ebfeac627d7e1a07acdece6d35dc31aad110b31982acc4590fd"
+  },
+  {
+    "path": "rust/spyshield-api/src/endpoint.rs",
+    "rule": "transport",
+    "fingerprint": "b960703cf7a44dfbcd46d6e6df297a2cda06aae8e8dcc50a2813d9218ba0b51f"
+  },
+  {
+    "path": "rust/spyshield-api/src/family.rs",
+    "rule": "random",
+    "fingerprint": "b0c37f6ce32e1167842f8dd09cb0f5271ed363d4018c67761bb834f4bf6d5912"
+  },
+  {
+    "path": "rust/spyshield-api/src/js.rs",
+    "rule": "random",
+    "fingerprint": "fd83ed85b0e26bcd2a26bf27de9385b9789e4a88a2b968578002eb31f297f42e"
+  },
+  {
+    "path": "rust/spyshield-api/src/js.rs",
+    "rule": "transport",
+    "fingerprint": "9e5806e5f09e65560ccd661be0ea6f72d6d6c643f37df50e7a015bf12bab1284"
+  },
+  {
+    "path": "rust/spyshield-api/src/lib.rs",
+    "rule": "transport",
+    "fingerprint": "902219995ff257b3b34727a53a156314cce357b77aced8147b2e98c6f7cf36fa"
+  },
+  {
+    "path": "rust/spyshield-api/src/malware.rs",
+    "rule": "transport",
+    "fingerprint": "a40e6b4948ca2185435cd2fa951219ef3cec2489d5b2adb0a3cd2c6acd57464d"
+  },
+  {
+    "path": "rust/spyshield-api/src/ops.rs",
+    "rule": "transport",
+    "fingerprint": "f3d9afc3cd6b8a8ca3ccb86486c116301218e1aefee79d96c44888fce5c63626"
+  },
+  {
+    "path": "rust/spyshield-api/src/outbound.rs",
+    "rule": "transport",
+    "fingerprint": "87ce1396b8aedc2ce7dfa44ad1e41f5d73a645a0d4e947edc26095f88c964eb3"
+  },
+  {
+    "path": "rust/spyshield-api/src/store.rs",
+    "rule": "random",
+    "fingerprint": "15fcc299dccca0a39b858e6846a4f831e6f9242d101ed20ef4a4d23f4a0e2eed"
+  },
+  {
+    "path": "rust/spyshield-api/src/testing.rs",
+    "rule": "random",
+    "fingerprint": "45bf92059664995e3b9bd0615a2acb5f04e61293b8ccdae5c35669d2c9589981"
+  },
+  {
+    "path": "rust/spyshield-api/src/testing.rs",
+    "rule": "transport",
+    "fingerprint": "1b6fe0c7829290aad8ba0345d00250553786b0d64507a569480201697f530333"
+  },
+  {
+    "path": "rust/spyshield-api/src/worker.rs",
+    "rule": "random",
+    "fingerprint": "45bf92059664995e3b9bd0615a2acb5f04e61293b8ccdae5c35669d2c9589981"
+  },
+  {
+    "path": "rust/spyshield-api/src/worker.rs",
+    "rule": "transport",
+    "fingerprint": "b4815948d386a12d20b0353bc0e2acf7dbbb12e7c884af22fb5a27df506ca3eb"
+  },
+  {
+    "path": "rust/spyshield-business-api/src/lib.rs",
+    "rule": "transport",
+    "fingerprint": "3ee1080e8cff0e25e2074e6e365cbd8a526928ae3ac438c84bba48fc06cb08ce"
   },
   {
     "path": "scripts/build-basemap.mjs",
