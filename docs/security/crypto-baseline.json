@@ -105,6 +105,11 @@
     "fingerprint": "961749459a218bcc2dc6cbf88c808069e9807e431c478cfd6b2133b63566815c"
   },
   {
+    "path": "app/secops-search.html",
+    "rule": "transport",
+    "fingerprint": "d8e761ce511f7f09f10d60e6ceed2b0cca510469691cad4d81cba4a9760519aa"
+  },
+  {
     "path": "app/secure.html",
     "rule": "transport",
     "fingerprint": "96a35ee7d4d67daf65b184243e45de3282fa71a1f9bb72f29d9734dc22b356d4"
@@ -253,6 +258,11 @@
     "path": "rust/basyrix-http/src/worker.rs",
     "rule": "platform-storage",
     "fingerprint": "5ec179c301f88595198e261bf9be3168cefc373d8d10df8551687eb31b5be247"
+  },
+  {
+    "path": "rust/secops-data/src/worker.rs",
+    "rule": "transport",
+    "fingerprint": "3037f22060048d0899461741dde7bd18793176a4872ea16976669731a65c7102"
   },
   {
     "path": "rust/spyshield-api/src/endpoint.rs",

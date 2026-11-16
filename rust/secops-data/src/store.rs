@@ -19,31 +19,37 @@ pub async fn schema<D: Db>(db: &D) -> Result<(), Fault> {
     }
     Ok(())
 }
-pub async fn budget<D: Db>(db: &D,tenant: &str,kind: &str,window: i64,amount: i64,maximum: i64) -> Result<bool,Fault> {
+pub async fn budget<D: Db>(db: &D, tenant: &str, kind: &str, window: i64, amount: i64, maximum: i64) -> Result<bool, Fault> {
+    if amount < 1 || amount > maximum {
+        return Ok(false);
+    }
     Ok(db.first("INSERT INTO siem_budget(tenant_id,kind,window,used) VALUES(?,?,?,?) ON CONFLICT(tenant_id,kind,window) DO UPDATE SET used=siem_budget.used+excluded.used WHERE siem_budget.used+excluded.used<=? RETURNING used",
         &[Bind::text(tenant),Bind::text(kind),Bind::int(window),Bind::int(amount),Bind::int(maximum)]).await?.is_some())
 }
 #[allow(async_fn_in_trait)]
 pub trait Portal {
-    async fn alert(&self, event: &Value) -> Result<Value,String>;
+    async fn alert(&self, event: &Value) -> Result<Value, String>;
 }
-fn get(row: &Value,key: &str) -> String {
+fn get(row: &Value, key: &str) -> String {
     row[key].as_str().unwrap_or_default().to_owned()
 }
-pub async fn maintenance<D: Db,P: Portal>(db: &D,portal: &P,now: i64) -> Result<(),Fault> {
+pub async fn maintenance<D: Db, P: Portal>(db: &D, portal: &P, now: i64) -> Result<(), Fault> {
     schema(db).await?;
     // Pending alerts survive retention until delivery, even if all connectors are offline.
     db.run("DELETE FROM siem_logs WHERE id IN (SELECT id FROM siem_logs WHERE ingested_ms<? AND (alert=0 OR delivered_ms IS NOT NULL) LIMIT 1000)",
         &[Bind::int(now-30*86_400_000)]).await?;
-    db.run("DELETE FROM siem_audit WHERE id IN (SELECT id FROM siem_audit WHERE at_ms<? LIMIT 1000)",
-        &[Bind::int(now-90*86_400_000)]).await?;
-    db.run("DELETE FROM siem_budget WHERE (kind='query' AND window<?) OR (kind!='query' AND window<?)",
-        &[Bind::int(now/60_000-1440),Bind::int(now/86_400_000-2)]).await?;
+    db.run("DELETE FROM siem_audit WHERE id IN (SELECT id FROM siem_audit WHERE at_ms<? LIMIT 1000)", &[Bind::int(now - 90 * 86_400_000)])
+        .await?;
+    db.run(
+        "DELETE FROM siem_budget WHERE (kind='query' AND window<?) OR (kind!='query' AND window<?)",
+        &[Bind::int(now / 60_000 - 1440), Bind::int(now / 86_400_000 - 2)],
+    )
+    .await?;
     let rows = db.all("UPDATE siem_logs SET next_attempt_ms=?,attempts=attempts+1 WHERE id IN (SELECT id FROM siem_logs WHERE alert=1 AND delivered_ms IS NULL AND (next_attempt_ms IS NULL OR next_attempt_ms<=?) ORDER BY ingested_ms LIMIT 20) RETURNING *,strftime('%Y-%m-%dT%H:%M:%fZ',time_ms/1000.0,'unixepoch') AS generated_iso",
         &[Bind::int(now+60_000),Bind::int(now)]).await?;
     for row in rows {
         let row = crate::value(&row);
-        let id = get(&row,"id");
+        let id = get(&row, "id");
         // Tenant and customer are derived from the authenticated ingestion identity, never payload.
         let event = json!({
             "event_id":format!("siem-{id}"),"tenant_id":row["tenant_id"],"customer_id":row["tenant_id"],
@@ -55,13 +61,19 @@ pub async fn maintenance<D: Db,P: Portal>(db: &D,portal: &P,now: i64) -> Result<
         });
         match portal.alert(&event).await {
             Ok(response) => {
-                db.run("UPDATE siem_logs SET delivered_ms=?,situation_id=? WHERE id=?",
-                    &[Bind::int(now),Bind::text(response["situation_id"].as_str().unwrap_or("")),Bind::text(&id)]).await?;
+                db.run(
+                    "UPDATE siem_logs SET delivered_ms=?,situation_id=? WHERE id=?",
+                    &[Bind::int(now), Bind::text(response["situation_id"].as_str().unwrap_or("")), Bind::text(&id)],
+                )
+                .await?;
             }
             Err(_) => {
                 let attempts = row["attempts"].as_u64().unwrap_or(1).min(10) as u32;
-                db.run("UPDATE siem_logs SET next_attempt_ms=? WHERE id=?",
-                    &[Bind::int(now+60_000*2_i64.pow(attempts)),Bind::text(&id)]).await?;
+                db.run(
+                    "UPDATE siem_logs SET next_attempt_ms=? WHERE id=?",
+                    &[Bind::int(now + 60_000 * 2_i64.pow(attempts)), Bind::text(&id)],
+                )
+                .await?;
             }
         }
     }

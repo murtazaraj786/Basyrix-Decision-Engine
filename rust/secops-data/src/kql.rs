@@ -3,8 +3,18 @@
 use basyrix_http::Bind;
 
 pub const COLUMNS: &[&str] = &[
-    "TimeGenerated", "EventId", "Source", "RecordType", "Computer", "Account", "SourceIP",
-    "DestinationIP", "Title", "Severity", "Message", "RawData",
+    "TimeGenerated",
+    "EventId",
+    "Source",
+    "RecordType",
+    "Computer",
+    "Account",
+    "SourceIP",
+    "DestinationIP",
+    "Title",
+    "Severity",
+    "Message",
+    "RawData",
 ];
 pub fn column(name: &str) -> Option<&'static str> {
     Some(match name {
@@ -233,12 +243,7 @@ pub fn compile(text: &str, tenant: &str, now: i64, start: i64, end: i64) -> Resu
     if start >= end || end > now + 60_000 || start < now - 7 * 86_400_000 {
         return Err("Choose a valid search window within the last 7 days".into());
     }
-    let mut p = Parser {
-        tokens: tokens(text)?,
-        at: 0,
-        binds: vec![Bind::text(tenant), Bind::int(start), Bind::int(end)],
-        now,
-    };
+    let mut p = Parser { tokens: tokens(text)?, at: 0, binds: vec![Bind::text(tenant), Bind::int(start), Bind::int(end)], now };
     if !["SecurityEvent", "Logs"].contains(&p.word()?.as_str()) {
         return Err("Start with SecurityEvent or Logs".into());
     }
@@ -247,7 +252,7 @@ pub fn compile(text: &str, tenant: &str, now: i64, start: i64, end: i64) -> Resu
     let mut filter = vec!["tenant_id=?".to_owned(), "time_ms>=?".to_owned(), "time_ms<?".to_owned()];
     let mut order = "time_ms DESC,id DESC".to_owned();
     let mut group = String::new();
-    let mut limit = 500_usize;
+    let mut limit = 1000_usize;
     let mut terminal = false;
     let mut aggregated = false;
     while p.at < p.tokens.len() {
@@ -329,11 +334,8 @@ pub fn compile(text: &str, tenant: &str, now: i64, start: i64, end: i64) -> Resu
                     p.eat(&Token::Word("desc".into()));
                     "DESC"
                 };
-                order = if aggregated {
-                    format!("\"{name}\" {direction}")
-                } else {
-                    format!("{} {direction},id DESC", column(&name).unwrap())
-                };
+                order =
+                    if aggregated { format!("\"{name}\" {direction}") } else { format!("{} {direction},id DESC", column(&name).unwrap()) };
                 // Do not reorder predicates/projections around sort, which would change KQL semantics.
                 terminal = true;
             }

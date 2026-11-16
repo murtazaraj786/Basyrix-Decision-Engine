@@ -6,8 +6,8 @@ pub mod store;
 #[cfg(target_arch = "wasm32")]
 mod worker;
 
-use basyrix_auth::{authenticate, require_surface_access, Action, AuthContext, Credentials, Kind, Outcome, Surface, TokenEnv};
 use basyrix_auth::token::Crypto;
+use basyrix_auth::{authenticate, require_surface_access, Action, AuthContext, Credentials, Kind, Outcome, Surface, TokenEnv};
 use basyrix_http::{Bind, Db, Fault, Reply, Runtime};
 use serde_json::{json, Value};
 
@@ -54,8 +54,7 @@ impl<D: Db, A: Db, C: Crypto, R: Runtime> App<'_, D, A, C, R> {
         if auth.kind == Kind::Guest {
             return Ok(Reply::detail(401, "sign in or supply a scoped SecOps API key"));
         }
-        let write = matches!(request.method, "POST" | "PUT" | "DELETE")
-            && !matches!(path, "/query" | "/validate");
+        let write = matches!(request.method, "POST" | "PUT" | "DELETE") && !matches!(path, "/query" | "/validate");
         if let Some(denied) = require_surface_access(&auth, Surface::Secops, if write { Action::Write } else { Action::Read }) {
             return Ok(denied);
         }
@@ -80,13 +79,16 @@ impl<D: Db, A: Db, C: Crypto, R: Runtime> App<'_, D, A, C, R> {
         let tenant = &auth.tenant_id;
         let now = self.rt.now_ms() as i64;
         match (request.method, parts.as_slice()) {
-            ("GET", ["schema"]) => Ok(reply(200, json!({
-                "table":"SecurityEvent","aliases":["Logs"],"columns":kql::COLUMNS,
-                "operators":["where","filter","project","sort by","order by","take","limit","summarize count() by","bin(TimeGenerated, duration)"],
-                "comparisons":["==","!=","<","<=",">",">=","contains","contains_cs","startswith","endswith"],
-                "sources":SOURCES,"dialect":"bounded-kql-v1","max_window_days":7,"retention_days":30,
-                "batch_events":100,"max_event_bytes":16384,"daily_event_budget":10000
-            }))),
+            ("GET", ["schema"]) => Ok(reply(
+                200,
+                json!({
+                    "table":"SecurityEvent","aliases":["Logs"],"columns":kql::COLUMNS,
+                    "operators":["where","filter","project","sort by","order by","take","limit","summarize count() by","bin(TimeGenerated, duration)"],
+                    "comparisons":["==","!=","<","<=",">",">=","contains","contains_cs","startswith","endswith"],
+                    "sources":SOURCES,"dialect":"bounded-kql-v1","max_window_days":7,"retention_days":30,
+                    "batch_events":100,"max_event_bytes":16384,"daily_event_budget":10000
+                }),
+            )),
             ("POST", ["ingest", source]) if SOURCES.contains(source) => {
                 let Some(items) = input.get("events").and_then(Value::as_array).filter(|e| !e.is_empty() && e.len() <= 100) else {
                     return Ok(Reply::detail(400, "events must contain 1 to 100 JSON objects"));
@@ -130,12 +132,26 @@ impl<D: Db, A: Db, C: Crypto, R: Runtime> App<'_, D, A, C, R> {
                 let truncated = rows.len() > compiled.limit;
                 rows.truncate(compiled.limit);
                 // Audit stores operator identity/count/duration, never the search text or results.
-                self.db.run("INSERT INTO siem_audit(id,tenant_id,actor,action,target,at_ms,detail) VALUES(?,?,?,?,?,?,?)",
-                    &[Bind::text(self.rt.random_uuid()),Bind::text(tenant),Bind::text(&auth.subject),Bind::text("query"),
-                      Bind::text("SecurityEvent"),Bind::int(now),Bind::text(json!({"rows":rows.len(),"truncated":truncated}).to_string())]).await?;
-                Ok(reply(200, json!({"columns":compiled.columns,"rows":rows.iter().map(value).collect::<Vec<_>>(),
+                self.db
+                    .run(
+                        "INSERT INTO siem_audit(id,tenant_id,actor,action,target,at_ms,detail) VALUES(?,?,?,?,?,?,?)",
+                        &[
+                            Bind::text(self.rt.random_uuid()),
+                            Bind::text(tenant),
+                            Bind::text(&auth.subject),
+                            Bind::text("query"),
+                            Bind::text("SecurityEvent"),
+                            Bind::int(now),
+                            Bind::text(json!({"rows":rows.len(),"truncated":truncated}).to_string()),
+                        ],
+                    )
+                    .await?;
+                Ok(reply(
+                    200,
+                    json!({"columns":compiled.columns,"rows":rows.iter().map(value).collect::<Vec<_>>(),
                     "truncated":truncated,"elapsed_ms":self.rt.now_ms()-began,"window":{"start_ms":start,"end_ms":end},
-                    "dialect":"bounded-kql-v1","time_format":"UTC epoch milliseconds"})))
+                    "dialect":"bounded-kql-v1","time_format":"UTC epoch milliseconds"}),
+                ))
             }
             ("GET", ["sources"]) => {
                 let rows = self.db.all("SELECT source, count(*) AS events, max(ingested_ms) AS last_ingested_ms, sum(alert) AS alerts, sum(CASE WHEN alert=1 AND delivered_ms IS NULL THEN 1 ELSE 0 END) AS pending_alerts FROM siem_logs WHERE tenant_id=? GROUP BY source ORDER BY source",
@@ -146,48 +162,88 @@ impl<D: Db, A: Db, C: Crypto, R: Runtime> App<'_, D, A, C, R> {
                 let Some(id) = text(&input, "event_id", 64) else {
                     return Ok(Reply::detail(400, "event_id is required"));
                 };
-                let changed = self.db.first("UPDATE siem_logs SET alert=1,next_attempt_ms=NULL WHERE tenant_id=? AND id=? RETURNING id,delivered_ms,situation_id",
+                let changed = self.db.first("UPDATE siem_logs SET alert=1 WHERE tenant_id=? AND id=? RETURNING id,delivered_ms,situation_id",
                     &[Bind::text(tenant),Bind::text(id)]).await?;
                 let Some(row) = changed else { return Ok(Reply::not_found()) };
                 self.audit(&auth, "promote", id, now, json!({})).await?;
-                Ok(reply(202, json!({"accepted":true,"event":value(&row),"note":"The alert is delivered to the existing situation queue. No response action is executed."})))
+                Ok(reply(
+                    202,
+                    json!({"accepted":true,"event":value(&row),"note":"The alert is delivered to the existing situation queue. No response action is executed."}),
+                ))
             }
             ("GET", ["saved"]) => {
-                let rows = self.db.all("SELECT id,name,query,created_by,created_ms FROM siem_saved WHERE tenant_id=? ORDER BY created_ms DESC LIMIT 100",
-                    &[Bind::text(tenant)]).await?;
+                let rows = self
+                    .db
+                    .all(
+                        "SELECT id,name,query,created_by,created_ms FROM siem_saved WHERE tenant_id=? ORDER BY created_ms DESC LIMIT 100",
+                        &[Bind::text(tenant)],
+                    )
+                    .await?;
                 Ok(reply(200, json!({"queries":rows.iter().map(value).collect::<Vec<_>>()})))
             }
             ("POST", ["saved"]) => {
-                let (Some(name),Some(query)) = (text(&input,"name",80),input.get("query").and_then(Value::as_str)) else {
+                let (Some(name), Some(query)) = (text(&input, "name", 80), input.get("query").and_then(Value::as_str)) else {
                     return Ok(Reply::detail(400, "name and query are required"));
                 };
-                if let Err(e) = kql::compile(query,tenant,now,now-3_600_000,now) {
+                if let Err(e) = kql::compile(query, tenant, now, now - 3_600_000, now) {
                     return Ok(Reply::detail(400, &e));
                 }
                 let id = self.rt.random_uuid();
                 if !store::budget(self.db, tenant, "save", now / 86_400_000, 1, 100).await? {
                     return Ok(Reply::detail(429, "daily saved query limit reached"));
                 }
-                self.db.run("INSERT INTO siem_saved(id,tenant_id,name,query,created_by,created_ms) VALUES(?,?,?,?,?,?)",
-                    &[Bind::text(&id),Bind::text(tenant),Bind::text(name),Bind::text(query),Bind::text(&auth.subject),Bind::int(now)]).await?;
-                Ok(reply(201,json!({"id":id})))
+                self.db
+                    .run(
+                        "INSERT INTO siem_saved(id,tenant_id,name,query,created_by,created_ms) VALUES(?,?,?,?,?,?)",
+                        &[
+                            Bind::text(&id),
+                            Bind::text(tenant),
+                            Bind::text(name),
+                            Bind::text(query),
+                            Bind::text(&auth.subject),
+                            Bind::int(now),
+                        ],
+                    )
+                    .await?;
+                Ok(reply(201, json!({"id":id})))
             }
             ("DELETE", ["saved", id]) => {
-                let row = self.db.first("DELETE FROM siem_saved WHERE tenant_id=? AND id=? AND created_by=? RETURNING id",
-                    &[Bind::text(tenant),Bind::text(*id),Bind::text(&auth.subject)]).await?;
-                Ok(if row.is_some() { reply(200,json!({"deleted":true})) } else { Reply::not_found() })
+                let row = self
+                    .db
+                    .first(
+                        "DELETE FROM siem_saved WHERE tenant_id=? AND id=? AND created_by=? RETURNING id",
+                        &[Bind::text(tenant), Bind::text(*id), Bind::text(&auth.subject)],
+                    )
+                    .await?;
+                Ok(if row.is_some() { reply(200, json!({"deleted":true})) } else { Reply::not_found() })
             }
             ("GET", ["audit"]) => {
-                let rows = self.db.all("SELECT actor,action,target,at_ms,detail FROM siem_audit WHERE tenant_id=? ORDER BY at_ms DESC LIMIT 100",
-                    &[Bind::text(tenant)]).await?;
-                Ok(reply(200,json!({"audit":rows.iter().map(value).collect::<Vec<_>>()})))
+                let rows = self
+                    .db
+                    .all(
+                        "SELECT actor,action,target,at_ms,detail FROM siem_audit WHERE tenant_id=? ORDER BY at_ms DESC LIMIT 100",
+                        &[Bind::text(tenant)],
+                    )
+                    .await?;
+                Ok(reply(200, json!({"audit":rows.iter().map(value).collect::<Vec<_>>()})))
             }
             _ => Ok(Reply::not_found()),
         }
     }
     async fn audit(&self, auth: &AuthContext, action: &str, target: &str, now: i64, detail: Value) -> Result<(), Fault> {
-        self.db.run("INSERT INTO siem_audit(id,tenant_id,actor,action,target,at_ms,detail) VALUES(?,?,?,?,?,?,?)",
-            &[Bind::text(self.rt.random_uuid()),Bind::text(&auth.tenant_id),Bind::text(&auth.subject),Bind::text(action),
-              Bind::text(target),Bind::int(now),Bind::text(detail.to_string())]).await
+        self.db
+            .run(
+                "INSERT INTO siem_audit(id,tenant_id,actor,action,target,at_ms,detail) VALUES(?,?,?,?,?,?,?)",
+                &[
+                    Bind::text(self.rt.random_uuid()),
+                    Bind::text(&auth.tenant_id),
+                    Bind::text(&auth.subject),
+                    Bind::text(action),
+                    Bind::text(target),
+                    Bind::int(now),
+                    Bind::text(detail.to_string()),
+                ],
+            )
+            .await
     }
 }
