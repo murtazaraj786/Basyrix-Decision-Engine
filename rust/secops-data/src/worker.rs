@@ -5,6 +5,7 @@ use basyrix_auth::worker::{token_env, WebCrypto};
 use basyrix_auth::Credentials;
 use basyrix_http::worker::{env_string, raw_method, respond, WorkerRuntime, D1};
 use basyrix_http::{Fault, Reply, Runtime};
+use futures_util::StreamExt;
 use serde_json::Value;
 use worker::{
     console_error, event, Context, Env, Headers, Method, Request, RequestInit, Response, Result, ScheduleContext, ScheduledEvent,
@@ -33,6 +34,18 @@ impl Portal for Secops {
         response.json().await.map_err(|_| "invalid SecOps response".into())
     }
 }
+async fn bounded_body(request: &mut Request) -> std::result::Result<String, Reply> {
+    let mut stream = request.stream().map_err(|_| Reply::detail(400, "request body is unreadable"))?;
+    let mut bytes = Vec::new();
+    while let Some(chunk) = stream.next().await {
+        let chunk = chunk.map_err(|_| Reply::detail(400, "request body is unreadable"))?;
+        if chunk.len() > 1_048_576_usize.saturating_sub(bytes.len()) {
+            return Err(Reply::detail(413, "ingestion body exceeds 1 MiB"));
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    String::from_utf8(bytes).map_err(|_| Reply::detail(400, "JSON must use UTF-8"))
+}
 async fn serve(request: &mut Request, env: &Env, method: &str) -> std::result::Result<Reply, Fault> {
     let url = request.url().map_err(|_| Fault::new("invalid URL"))?;
     let header = |name: &str| request.headers().get(name).ok().flatten();
@@ -44,7 +57,10 @@ async fn serve(request: &mut Request, env: &Env, method: &str) -> std::result::R
     let auth_db = D1(env.d1("AUTH_DB").map_err(|_| Fault::new("auth database missing"))?);
     let token_env = token_env(env);
     let raw = if method == "POST" || method == "PUT" {
-        request.text().await.map_err(|_| Fault::new("request body unreadable"))?
+        match bounded_body(request).await {
+            Ok(body) => body,
+            Err(reply) => return Ok(reply),
+        }
     } else {
         String::new()
     };

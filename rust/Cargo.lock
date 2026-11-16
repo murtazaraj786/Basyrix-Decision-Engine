@@ -756,6 +756,7 @@ version = "0.1.0"
 dependencies = [
  "basyrix-auth",
  "basyrix-http",
+ "futures-util",
  "pollster",
  "serde_json",
  "spyshield-api",

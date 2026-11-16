@@ -12,7 +12,7 @@ Council reviews and governed workflows remain the response path. Search/import/p
 execute a response action.
 
 POST /siem/v1/ingest/{generic|sentinel|defender|splunk|elastic|shield} accepts {"events":[...]}.
-Up to 100 JSON objects, 16 KiB/event and 1 MiB/request. API keys require secops:write clamped to
+Up to 100 JSON objects, 16 KiB/event and 1 MiB/request. The Worker enforces the limit while reading chunked uploads, before waiting for the sender to finish, and requires UTF-8 JSON. API keys require secops:write clamped to
 their active owner's current grants. The signed-in page also supports a session-based batch import.
 
 Machine URL: https://secops-data-rs.basyrix.workers.dev/siem/v1/ingest/generic.

@@ -2,6 +2,7 @@
 // Real workerd + D1 + public ML-DSA verifier + a local service-bound portal contract.
 // All identities, keys and data are ephemeral fixtures; nothing connects to production.
 import assert from 'node:assert/strict';
+import {request as httpRequest} from 'node:http';
 import {mkdtempSync,writeFileSync,readFileSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
@@ -28,6 +29,20 @@ writeFileSync(stub,[
  '}};'
 ].join('\n'));
 writeFileSync(portal,'name="secops-portal"\nmain='+JSON.stringify(stub)+'\ncompatibility_date="2025-04-01"\n');
+async function oversizedOpenStream(base,headers){
+ return new Promise((resolve,reject)=>{
+   const url=new URL(base);
+   const request=httpRequest({hostname:url.hostname,port:url.port,method:'POST',path:'/siem/v1/ingest/generic',
+     headers:{...headers,'content-type':'application/json','transfer-encoding':'chunked',connection:'close'}},response=>{
+     response.resume();
+     response.on('end',()=>{request.destroy();resolve(response.statusCode);});
+   });
+   request.on('error',reject);
+   request.setTimeout(5000,()=>request.destroy(new Error('Oversized stream was not rejected before EOF')));
+   // Leave the request open. The server must reject before the sender finishes the body.
+   request.write(Buffer.alloc(1_048_577,120));
+ });
+}
 let server;
 let checks=0;
 function equal(actual,expected,label){assert.deepEqual(actual,expected,label);checks++;}
@@ -59,6 +74,7 @@ try {
  equal((await call('POST','/ingest/generic',{'x-api-key':'invalid'},{events:[{id:'bad'}]})).status,401,'invalid key');
  equal((await call('POST','/ingest/generic',{...fx.session,origin:'https://foreign.invalid'},{events:[{id:'bad'}]})).status,403,'cross-origin session import');
  equal((await call('GET','/schema',fx.session)).status,200,'real ML-DSA session verification');
+ equal(await oversizedOpenStream(server.base,fx.a),413,'streamed body rejected before EOF');
  const batch={events:[{id:'fixture-log',Computer:'workstation',Severity:'high',Title:'Fixture signal',message:'untrusted <script> content',alert:true,password:'do-not-store',tenant_id:'foreign'}]};
  equal((await call('POST','/ingest/generic',fx.a,batch)).status,202,'authenticated ingest');
  equal((await call('POST','/ingest/generic',fx.a,batch)).status,202,'idempotent retry');

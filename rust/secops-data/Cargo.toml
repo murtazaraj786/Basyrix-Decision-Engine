@@ -14,6 +14,7 @@ basyrix-http = { workspace = true }
 serde_json = { workspace = true }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
+futures-util = { workspace = true }
 worker = { workspace = true }
 
 [dev-dependencies]
