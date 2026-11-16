@@ -52,7 +52,8 @@ try {
  server=await startServer({configPath:config,additionalConfigs:[portal],persistDir:persist,logPath:join(work,'server.log'),cwd:root,healthPath:'/siem/v1/health'});
  async function call(method,path,headers={},data){
    const r=await rawRequest(server.base,method,'/siem/v1'+path,{headers:{...headers,...(data?{'content-type':'application/json'}:{})},body:data?JSON.stringify(data):undefined});
-   return {status:r.status,body:JSON.parse(r.text)};
+   let body;try{body=JSON.parse(r.text);}catch{body={detail:r.text};}
+   return {status:r.status,body};
  }
  equal((await call('GET','/sources')).status,401,'anonymous sources');
  equal((await call('POST','/ingest/generic',{'x-api-key':'invalid'},{events:[{id:'bad'}]})).status,401,'invalid key');
