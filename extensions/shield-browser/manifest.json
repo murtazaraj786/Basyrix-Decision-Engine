@@ -1,0 +1,19 @@
+{
+  "manifest_version": 3,
+  "name": "Basyrix Shield",
+  "version": "0.1.0",
+  "description": "Apply your Shield policies to supported AI composers. Prompts are classified locally.",
+  "minimum_chrome_version": "120",
+  "permissions": ["storage", "alarms"],
+  "host_permissions": ["https://spyshield.basyrix.com/*"],
+  "background": {"service_worker": "background.js"},
+  "action": {"default_popup": "options.html", "default_title": "Basyrix Shield protection"},
+  "options_page": "options.html",
+  "content_scripts": [{
+    "matches": ["https://chatgpt.com/*", "https://claude.ai/*", "https://gemini.google.com/*"],
+    "js": ["policy.js", "content.js"],
+    "run_at": "document_start",
+    "all_frames": false
+  }],
+  "content_security_policy": {"extension_pages": "script-src 'self'; object-src 'none'"}
+}
