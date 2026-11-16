@@ -318,7 +318,12 @@ pub async fn fetch(service: Service, mut request: worker::Request, env: Env, ctx
 pub async fn scheduled(env: Env) {
     match WorkerHost::new(&env) {
         Ok(host) => {
-            if let Err(fault) = crate::ops::scheduled(&host).await {
+            let result = if env_string(&env, "ENDPOINT_MAINTENANCE_ONLY").as_deref() == Some("1") {
+                crate::endpoint::flush(&host).await
+            } else {
+                crate::ops::scheduled(&host).await
+            };
+            if let Err(fault) = result {
                 console_error!("{fault}");
             }
         }

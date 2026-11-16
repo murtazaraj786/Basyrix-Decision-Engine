@@ -2079,3 +2079,21 @@ and broadened it: "build software to do what they do at scale", "Data rails but 
 - Browser prompts and attachment contents are classified locally. Input/change events are held before immediate upload; supported app selectors require live validation.
 - Exact coverage, activation and release gates: `docs/shield-endpoint-preview.md`. This is a preview, not a claim of full EDR/Harmonic parity. Lost mode, Android commands, macOS/Linux live agents, MCP tool enforcement, semantic/prompt-injection coverage, signed updating and real Windows response verification remain outstanding.
 - The Python dependency lock now uses OpenTelemetry API 1.45.2 with package hashes; the local audit reports no known vulnerabilities. Crypto inventory includes Rust/PowerShell and records the new token/TLS/OS-account trust boundary.
+
+## SecOps searchable logs and Shield telemetry follow-up (2026-11-16)
+
+- PR #83 adds Rust secops-data alongside existing situation/Decision Engine APIs, JSON push
+  ingestion, bounded KQL search at /search, saved hunts, source health, query audit and durable
+  alert promotion. See docs/secops-data-plane.md for limits. This is not full Kusto or a
+  production-scale SIEM claim. Vendor adapters accept JSON push shapes, not live connectors.
+- Optional Windows --sysmon reads existing process/network/tampering events with a persisted
+  cursor and minimized metadata. Sysmon installation/configuration and response VM verification
+  remain separate. Adds three investigation signals. No new live host response was executed.
+- Shield overview excludes other users' personal devices. A minute endpoint retry/retention cron
+  cannot run legacy daily feeds. Ordered deployment prepares persistent frontend bindings.
+- Requested next: integration marketplace, credential/client-id wizards, manifests/SDK, connection
+  testing, checkpointed collectors and health. Initial packs: Entra/Microsoft 365, Defender,
+  AWS CloudTrail, GCP, Mimecast and Okta. These are requested work, not installed connections.
+- Update hero/product pages and marketing documents after coverage is verified; distinguish
+  preview/planned features. Full OS sensors, signed updates, malware prevention, MCP security,
+  enterprise storage and live connector verification remain unestablished by this change.

@@ -3,7 +3,7 @@
 # that lives under a file-sync folder, point it outside the folder before building.
 [workspace]
 resolver = "2"
-members = ["basyrix-http", "basyrix-auth", "automations-api", "spyshield-api", "spyshield-business-api"]
+members = ["basyrix-http", "basyrix-auth", "automations-api", "spyshield-api", "spyshield-business-api", "secops-data"]
 
 [workspace.package]
 version = "0.1.0"

@@ -1,0 +1,47 @@
+name: SecOps data plane
+on:
+  pull_request:
+    paths: ['rust/**', 'app/secops-search.html', 'scripts/test/secops-search*', 'frontends/secops/**', '.github/workflows/secops-data.yml']
+  push:
+    branches: [main]
+    paths: ['rust/**', 'app/secops-search.html', 'scripts/test/secops-search*', 'frontends/secops/**', '.github/workflows/secops-data.yml']
+permissions:
+  contents: read
+jobs:
+  data:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26.13.0
+      - name: Toolchain
+        run: rustup toolchain install 1.100.0 --profile minimal --component rustfmt --component clippy --target wasm32-unknown-unknown
+      - name: Report formatting changes for review
+        working-directory: rust
+        run: |
+          cargo +1.100.0 fmt --all
+          cargo +1.100.0 fmt --manifest-path ../agents/shield-desktop/Cargo.toml
+          node --input-type=module - <<'JS'
+          import fs from 'node:fs';import {execFileSync} from 'node:child_process';
+          const files=execFileSync('git',['diff','--name-only'],{encoding:'utf8'}).trim().split('\n').filter(p=>p.endsWith('.rs'));
+          for(const path of files)console.log('FORMATTED_FILE '+JSON.stringify({path,content:fs.readFileSync('../'+path,'utf8')}));
+          JS
+      - name: Host and WASM checks
+        working-directory: rust
+        run: |
+          cargo +1.100.0 test --locked -p secops-data
+          cargo +1.100.0 clippy --locked -p secops-data --all-targets -- -D warnings
+          cargo +1.100.0 clippy --locked -p secops-data --target wasm32-unknown-unknown -- -D warnings
+      - name: Page route and browser fixtures
+        run: |
+          node --test scripts/test/secops-search-gate.test.mjs
+          python -m pip install playwright==1.62.0
+          python -m playwright install --with-deps chromium --only-shell
+          python scripts/test/secops-search-browser.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: secops-search-evidence
+          path: secops-search-evidence/
+          retention-days: 14

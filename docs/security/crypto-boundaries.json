@@ -216,7 +216,24 @@
       "services/contract-tests/automations/seed.mjs",
       "services/contract-tests/lib/server.mjs",
       "services/contract-tests/spyshield/run.mjs",
-      "services/contract-tests/vectors/generate.mjs"
+      "services/contract-tests/vectors/generate.mjs",
+      "services/contract-tests/secops/run.mjs"
+    ]
+  },
+  {
+    "id": "secops-log-data",
+    "algorithm": "Existing ML-DSA-87 sessions/scoped API keys; Web Crypto SHA-256 for tenant/source event identity; provider-managed D1 storage and service binding",
+    "owner": "Basyrix SecOps",
+    "control": "Tenant scope derives from verified identity; allowlisted parameterized KQL; minimized data, request/record/window/row/tenant budgets; no issuer private key",
+    "hndl": "Sensitive security logs remain sensitive despite selected-key redaction; provider storage, transport and retention assurance not independently attested",
+    "status": "Source/fixture verification; production load, live connectors and external assurance remain unverified",
+    "next": "Real workerd service-bound ingestion contract, reviewed issuer inventory, tenant review, throughput/cost/retention evidence before higher-scale rollout",
+    "sources": [
+      "rust/secops-data/src/lib.rs",
+      "rust/secops-data/src/normalize.rs",
+      "rust/secops-data/src/worker.rs",
+      "rust/secops-data/src/kql.rs",
+      "docs/secops-data-plane.md"
     ]
   }
 ]

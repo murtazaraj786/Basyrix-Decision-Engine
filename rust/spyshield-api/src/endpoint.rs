@@ -163,8 +163,19 @@ pub async fn account<H: Host, B: Body>(h: &H, auth: &AuthContext, req: &Request<
     };
     match (method, parts.as_slice()) {
         ("GET", ["devices"]) => {
-            let rows = h.db().all("SELECT * FROM edr_devices WHERE tenant_id=? AND revoked_at IS NULL AND (owner=? OR (organization=1 AND ?=1)) ORDER BY created_at DESC LIMIT 500", &[t(&auth.tenant_id),t(&auth.subject),Bind::int(i64::from(fleet_admin(auth)))]).await?;
+            let rows = h.db().all("SELECT * FROM edr_devices WHERE tenant_id=? AND revoked_at IS NULL AND ((organization=0 AND owner=?) OR (organization=1 AND ?=1)) ORDER BY created_at DESC LIMIT 500", &[t(&auth.tenant_id),t(&auth.subject),Bind::int(i64::from(fleet_admin(auth)))]).await?;
             Ok(response(200, json!({"devices":rows.iter().map(device_view).collect::<Vec<_>>()})))
+        }
+        ("GET", ["security", "overview"]) => {
+            let binds = &[t(&auth.tenant_id), t(&auth.subject), Bind::int(i64::from(fleet_admin(auth)))];
+            let row = h.db().first("SELECT count(*) AS enrolled,sum(CASE WHEN last_seen IS NOT NULL AND last_seen>? THEN 1 ELSE 0 END) AS connected FROM edr_devices WHERE tenant_id=? AND revoked_at IS NULL AND ((organization=0 AND owner=?) OR (organization=1 AND ?=1))",
+                &[t(h.js().iso_from_ms(h.js().now_ms()-180_000.0)),binds[0].clone(),binds[1].clone(),binds[2].clone()]).await?;
+            let evidence = h.db().all("SELECT e.kind,count(*) AS events,sum(CASE WHEN e.forward=1 AND e.delivered_at IS NULL THEN 1 ELSE 0 END) AS pending FROM edr_events e JOIN edr_devices d ON d.id=e.device_id WHERE d.tenant_id=? AND d.revoked_at IS NULL AND ((d.organization=0 AND d.owner=?) OR (d.organization=1 AND ?=1)) AND e.created_at>? GROUP BY e.kind",
+                &[binds[0].clone(),binds[1].clone(),binds[2].clone(),t(h.js().iso_from_ms(h.js().now_ms()-86_400_000.0))]).await?;
+            Ok(response(
+                200,
+                json!({"devices":row.as_ref().map(row_value),"last_24_hours":evidence.iter().map(row_value).collect::<Vec<_>>()}),
+            ))
         }
         ("POST", ["devices"]) => {
             let Some(label) = string(&input, "label", 128) else {
@@ -453,7 +464,8 @@ fn event_metadata(kind: &str, v: &Value) -> Option<Value> {
             string(v, "observed_at", 32)?;
         }
         "detection" => {
-            if !["encoded_powershell", "remote_mshta", "suspicious_script_host"].contains(&string(v, "rule_id", 64)?)
+            if !["encoded_powershell", "remote_mshta", "suspicious_script_host", "remote_thread", "process_tampering", "lsass_access"]
+                .contains(&string(v, "rule_id", 64)?)
                 || !["medium", "high"].contains(&string(v, "severity", 16)?)
             {
                 return None;

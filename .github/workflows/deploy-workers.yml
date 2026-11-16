@@ -31,7 +31,7 @@ jobs:
     # so two runs never deploy the same Worker at once. Shield-only changes no longer trigger
     # this workflow; shared/auth changes still do, keeping Shield ahead of the auth issuer.
     concurrency:
-      group: ${{ matrix.api == 'spyshield-api' && 'deploy-shield-api' || matrix.api == 'spyshield-business-api' && 'deploy-shield-business-api' || format('deploy-api-{0}', matrix.api) }}
+      group: ${{ matrix.api == 'spyshield-api' && 'deploy-shield-api' || matrix.api == 'spyshield-business-api' && 'secops-ingest-key-rotation' || format('deploy-api-{0}', matrix.api) }}
       cancel-in-progress: false
     strategy:
       fail-fast: false

@@ -10,6 +10,8 @@ cargo build --locked --release
 .\target\release\shield-desktop.exe dry-run
 .\target\release\shield-desktop.exe enroll
 .\target\release\shield-desktop.exe run
+# Optional: read an existing, configured Sysmon event log instead of snapshots
+.\target\release\shield-desktop.exe run --sysmon
 # On a disposable Windows test machine after the release checks:
 .\target\release\shield-desktop.exe run --allow-response --allow-isolation
 ```
@@ -20,3 +22,5 @@ hidden mode, location tracking, wipe, remote shell or file collection. The isola
 IP-based, not process-exclusive. CI runs dry-run only and never locks or isolates a runner.
 
 Linux supports compilation/tests/dry-run only. The standalone Cargo workspace has its own lockfile.
+
+Sysmon mode persists its event-record cursor with queued evidence and reports reader degradation. It does not install/configure Sysmon or change audit policy. New remote-thread, LSASS-access and process-tampering signals require analyst validation; they are not malware verdicts.

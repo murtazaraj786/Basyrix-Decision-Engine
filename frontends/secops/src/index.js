@@ -4,6 +4,10 @@ export default createFrontendWorker({
   requiredSurface: "secops",
   page: "/monitor.html",
   aliases: ["/monitor", "/secops"],
+  pages: { "/search": "/secops-search.html" },
+  protectedRoutes: [
+    { exact: ["/search", "/secops-search", "/secops-search.html"], surface: "secops", need: "read", page: true, label: "SecOps log search" },
+  ],
   redirects: {
     "/automation": "https://auto.basyrix.com/",
     "/automation.html": "https://auto.basyrix.com/",
@@ -17,6 +21,7 @@ export default createFrontendWorker({
     "/atlas.html": "https://atlas.basyrix.com/",
   },
   apiRoutes: [
+    { binding: "SECOPS_DATA", prefixes: ["/siem/v1"] },
     {
       binding: "SECOPS_PORTAL",
       prefixes: [

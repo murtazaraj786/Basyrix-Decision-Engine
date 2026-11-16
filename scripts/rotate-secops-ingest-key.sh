@@ -42,7 +42,7 @@ cf() { # method path [json-body-file]
 names() { cf GET "$1/secrets" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const r=JSON.parse(s);if(!r.success)process.exit(1);console.log(r.result.map(x=>x.name).join(" "))})'; }
 # Rust Shield Workers are optional until their preview/port is deployed. Once present they must
 # participate in EVERY future rotation, including rotations triggered by the TypeScript deploy.
-for candidate in spyshield-api-rs spyshield-business-api-rs; do
+for candidate in spyshield-api-rs spyshield-business-api-rs secops-data-rs; do
   if names "$candidate" >/dev/null 2>&1; then SENDERS+=("$candidate:SECOPS_INGEST_KEY"); fi
 done
 has() { [[ " $(names "$1") " == *" $2 "* ]]; }

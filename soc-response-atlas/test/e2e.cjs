@@ -68,6 +68,7 @@ const ok = (c, m) => { console.log((c ? "PASS " : "FAIL ") + m); if (!c) failure
   await p.click("#btn-save");
   await p.waitForFunction(() => /Saved "/.test(document.getElementById("saved-status").textContent));
   await p.reload({ waitUntil: "networkidle" });
+  await p.waitForFunction(() => document.getElementById("saved-list").textContent.includes("Sample campaign"));
   ok((await p.textContent("#saved-list")).includes("Sample campaign"), "saved report persists across reload (IndexedDB)");
   await p.getByRole("button", { name: "Open" }).first().click();
   await p.waitForFunction(() => /rules? generated/.test(document.getElementById("gen-status").textContent));

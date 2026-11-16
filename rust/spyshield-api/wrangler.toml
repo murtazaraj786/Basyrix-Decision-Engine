@@ -7,9 +7,10 @@ compatibility_flags = ["nodejs_compat", "webcrypto_modern_algorithms"]
 # beside the TypeScript Worker under this name and reads and writes the same two databases, so
 # cutover is flipping the service binding in the Shield frontend and rollback is flipping it back.
 #
-# No [triggers] here on purpose: the daily cron (feed refresh, retro-hunt, artifact expiry) stays
-# on the TypeScript Worker until cutover, or both would run it. The scheduled handler is built in;
-# cutover moves the `crons = ["17 3 * * *"]` line from services/spyshield-api/wrangler.toml to here.
+# The minute cron only retries endpoint delivery and expires minimized endpoint evidence.
+# Daily feed refresh/retrohunt remains exclusively on the existing TypeScript Worker.
+[triggers]
+crons = ["* * * * *"]
 
 [build]
 command = "worker-build --release"
@@ -49,3 +50,4 @@ mode = "smart"
 
 [vars]
 AUTH_TOKEN_PROFILE = "ML-DSA-87"
+ENDPOINT_MAINTENANCE_ONLY = "1"
