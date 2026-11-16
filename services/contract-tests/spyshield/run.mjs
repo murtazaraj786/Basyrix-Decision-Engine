@@ -167,7 +167,8 @@ try {
         assert.deepEqual(b.services, a.services);
         assert.equal(b.workers_dev, a.workers_dev);
         if(service==="consumer") {
-          assert.deepEqual(b.triggers,{crons:["* * * * *"]});
+          assert.deepEqual(Object.keys(b.triggers),["crons"]);
+          assert.deepEqual(b.triggers.crons,["* * * * *"]);
           assert.equal(b.vars.ENDPOINT_MAINTENANCE_ONLY,"1","minute cron must not run daily feeds");
         } else {
           assert.equal(b.triggers,undefined,"business Worker must not duplicate scheduled jobs");

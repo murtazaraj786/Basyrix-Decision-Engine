@@ -19,8 +19,13 @@ async function run<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRe
   const db = await open();
   try {
     return await new Promise<T>((resolve, reject) => {
-      const req = fn(db.transaction(STORE, mode).objectStore(STORE));
-      req.onsuccess = () => resolve(req.result);
+      const transaction = db.transaction(STORE, mode);
+      const req = fn(transaction.objectStore(STORE));
+      // A successful request is not a committed transaction. Reloading after an early
+      // "Saved" message can abort the write, so publish success only after commit.
+      transaction.oncomplete = () => resolve(req.result);
+      transaction.onabort = () => reject(transaction.error ?? new Error("storage transaction aborted"));
+      transaction.onerror = () => reject(transaction.error ?? new Error("storage transaction failed"));
       req.onerror = () => reject(req.error ?? new Error("storage error"));
     });
   } finally { db.close(); }

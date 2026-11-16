@@ -201,14 +201,7 @@ impl<D: Db, A: Db, C: Crypto, R: Runtime> App<'_, D, A, C, R> {
                 self.db
                     .run(
                         "INSERT INTO siem_saved(id,tenant_id,name,query,created_by,created_ms) VALUES(?,?,?,?,?,?)",
-                        &[
-                            Bind::text(&id),
-                            Bind::text(tenant),
-                            Bind::text(name),
-                            Bind::text(query),
-                            Bind::text(&creator),
-                            Bind::int(now),
-                        ],
+                        &[Bind::text(&id), Bind::text(tenant), Bind::text(name), Bind::text(query), Bind::text(&creator), Bind::int(now)],
                     )
                     .await?;
                 Ok(reply(201, json!({"id":id})))
@@ -243,9 +236,9 @@ impl<D: Db, A: Db, C: Crypto, R: Runtime> App<'_, D, A, C, R> {
         }
         // Key labels are human-readable and not unique. Resolve the verified credential's stable
         // record id rather than granting ownership to any other key that reuses its label.
-        let presented = credentials.x_api_key.unwrap_or_else(|| {
-            basyrix_http::text::js_trim(credentials.authorization.and_then(|s| s.get(6..)).unwrap_or(""))
-        });
+        let presented = credentials
+            .x_api_key
+            .unwrap_or_else(|| basyrix_http::text::js_trim(credentials.authorization.and_then(|s| s.get(6..)).unwrap_or("")));
         let hash = self.crypto.sha256_hex(presented).await?;
         let record = basyrix_auth::store::get_api_key_by_hash(self.auth_db, self.rt, &hash)
             .await?

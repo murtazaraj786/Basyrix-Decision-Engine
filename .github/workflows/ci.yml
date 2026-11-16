@@ -406,6 +406,8 @@ jobs:
         run: |
           npm ci --ignore-scripts
           npx playwright install --with-deps chromium
+      - name: IndexedDB commit boundary regression
+        run: node --test scripts/test/atlas-report-store.test.mjs
       - name: Browser test (generator for every SIEM, coverage page, CSP, no third-party requests)
         env:
           NODE_PATH: ${{ github.workspace }}/app/node_modules
