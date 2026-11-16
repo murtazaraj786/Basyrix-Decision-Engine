@@ -86,7 +86,7 @@ impl<D: Db, A: Db, C: Crypto, R: Runtime> App<'_, D, A, C, R> {
                     "operators":["where","filter","project","sort by","order by","take","limit","summarize count() by","bin(TimeGenerated, duration)"],
                     "comparisons":["==","!=","<","<=",">",">=","contains","contains_cs","startswith","endswith"],
                     "sources":SOURCES,"dialect":"bounded-kql-v1","max_window_days":7,"retention_days":30,
-                    "batch_events":100,"max_event_bytes":16384,"daily_event_budget":10000
+                    "batch_events":100,"max_event_bytes":16384,"daily_event_budget":10000,"max_query_parameters":64,"max_result_bytes":2097152
                 }),
             )),
             ("POST", ["ingest", source]) if SOURCES.contains(source) => {
@@ -129,8 +129,18 @@ impl<D: Db, A: Db, C: Crypto, R: Runtime> App<'_, D, A, C, R> {
                 }
                 let began = self.rt.now_ms();
                 let mut rows = self.db.all(&compiled.sql, &compiled.binds).await?;
-                let truncated = rows.len() > compiled.limit;
+                let mut truncated = rows.len() > compiled.limit;
                 rows.truncate(compiled.limit);
+                let mut bytes = 0_usize;
+                let keep = rows
+                    .iter()
+                    .take_while(|row| {
+                        bytes += row.to_json().len();
+                        bytes <= 2_097_152
+                    })
+                    .count();
+                truncated |= keep < rows.len();
+                rows.truncate(keep);
                 // Audit stores operator identity/count/duration, never the search text or results.
                 self.db
                     .run(

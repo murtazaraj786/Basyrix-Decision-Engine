@@ -232,3 +232,19 @@ fn repeated_key_labels_do_not_confer_saved_hunt_ownership() {
     assert_eq!(h.call(Some("second-key"), "DELETE", &path, json!({}), false).0, 404);
     assert_eq!(h.call(Some("a"), "DELETE", &path, json!({}), false).0, 200);
 }
+
+#[test]
+fn query_parameter_and_result_byte_budgets_fail_visibly() {
+    let h = Harness::new();
+    let predicates = (0..70).map(|i| format!("Computer == '{i}'")).collect::<Vec<_>>().join(" or ");
+    assert_eq!(h.query("a", &format!("Logs | where {predicates}")).0, 400);
+    for batch in 0..4 {
+        let events = (0..40).map(|i| json!({"id":format!("{batch}-{i}"),"Message":"x".repeat(11500)})).collect::<Vec<_>>();
+        assert_eq!(h.ingest("a", json!(events)).0, 202);
+    }
+    let (status, result) = h.query("a", "Logs");
+    assert_eq!(status, 200);
+    assert_eq!(result["truncated"], true);
+    assert!(result["rows"].as_array().unwrap().len() < 160);
+    assert!(result.to_string().len() < 2_200_000);
+}

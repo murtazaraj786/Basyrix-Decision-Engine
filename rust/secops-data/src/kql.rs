@@ -352,6 +352,9 @@ pub fn compile(text: &str, tenant: &str, now: i64, start: i64, end: i64) -> Resu
             _ => return Err(format!("Unsupported operator or pipeline order: {operator}")),
         }
     }
+    if p.binds.len() > 64 {
+        return Err("Query exceeds the 64-value parameter budget".into());
+    }
     Ok(Query {
         sql: format!("SELECT {select} FROM siem_logs WHERE {}{group} ORDER BY {order} LIMIT {}", filter.join(" AND "), limit + 1),
         binds: p.binds,
