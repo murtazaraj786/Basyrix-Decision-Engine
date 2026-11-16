@@ -212,12 +212,16 @@ fn collect_sysmon(state: &mut State) -> Result<(), String> {
         return Ok(());
     }
     let input = json!({"cursor":state.sysmon_cursor,"capacity":(room/2).min(100)}).to_string();
-    let raw = powershell(include_str!("sysmon.ps1"),Some(&input)).map_err(|_| "Sysmon reader unavailable. Verify that Sysmon is installed, enabled, and readable.")?;
+    let raw = powershell(include_str!("sysmon.ps1"), Some(&input)).map_err(|_| {
+        "Sysmon reader unavailable. Verify that Sysmon is installed, enabled, and readable."
+    })?;
     let result: Value = serde_json::from_str(&raw).map_err(|_| "Invalid Sysmon reader response")?;
     let reset = result["reset"].as_bool().unwrap_or(false);
     let after = if reset { 0 } else { state.sysmon_cursor };
-    let records = result["records"].as_array().ok_or("Missing Sysmon records")?;
-    let (cursor,events) = shield_desktop::sysmon::parse(records,after)?;
+    let records = result["records"]
+        .as_array()
+        .ok_or("Missing Sysmon records")?;
+    let (cursor, events) = shield_desktop::sysmon::parse(records, after)?;
     if events.len() > room {
         return Err("Sysmon batch exceeds local evidence capacity".into());
     }
@@ -406,7 +410,9 @@ fn run() -> Result<(), String> {
         }
         let health = if telemetry_ok { "online" } else { "degraded" };
         if state.telemetry_health != health && state.queue.len() < 1000 {
-            state.queue.push(event("agent_health",json!({"state":health})));
+            state
+                .queue
+                .push(event("agent_health", json!({"state":health})));
             state.telemetry_health = health.into();
         }
         save(&state_path, &state)?;

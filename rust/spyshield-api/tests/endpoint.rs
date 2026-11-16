@@ -215,13 +215,13 @@ fn revoke_and_account_erasure_invalidate_credentials() {
 #[test]
 fn overview_excludes_other_peoples_personal_devices_even_for_administrators() {
     let mut h = Harness::new();
-    let owner = h.session("private-owner","tenant-a",&["shield_atlas"]);
-    let admin = h.session("fleet-admin","tenant-a",&["tenant_admin"]);
-    let other = h.session("outsider","tenant-b",&["admin"]);
-    h.enroll(&owner,"windows",false);
-    let company = h.enroll(&admin,"windows",true);
-    h.agent(company["device_token"].as_str().unwrap(),"/agent/checkin",json!({"version":"test","capabilities":["scan"]}));
-    assert_eq!(h.account(&owner,"GET","/security/overview",json!({})).1["devices"]["enrolled"],1);
-    assert_eq!(h.account(&admin,"GET","/security/overview",json!({})).1["devices"]["enrolled"],1);
-    assert_eq!(h.account(&other,"GET","/security/overview",json!({})).1["devices"]["enrolled"],0);
+    let owner = h.session("private-owner", "tenant-a", &["shield_atlas"]);
+    let admin = h.session("fleet-admin", "tenant-a", &["tenant_admin"]);
+    let other = h.session("outsider", "tenant-b", &["admin"]);
+    h.enroll(&owner, "windows", false);
+    let company = h.enroll(&admin, "windows", true);
+    h.agent(company["device_token"].as_str().unwrap(), "/agent/checkin", json!({"version":"test","capabilities":["scan"]}));
+    assert_eq!(h.account(&owner, "GET", "/security/overview", json!({})).1["devices"]["enrolled"], 1);
+    assert_eq!(h.account(&admin, "GET", "/security/overview", json!({})).1["devices"]["enrolled"], 1);
+    assert_eq!(h.account(&other, "GET", "/security/overview", json!({})).1["devices"]["enrolled"], 0);
 }

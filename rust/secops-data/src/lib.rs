@@ -162,8 +162,13 @@ impl<D: Db, A: Db, C: Crypto, R: Runtime> App<'_, D, A, C, R> {
                 let Some(id) = text(&input, "event_id", 64) else {
                     return Ok(Reply::detail(400, "event_id is required"));
                 };
-                let changed = self.db.first("UPDATE siem_logs SET alert=1 WHERE tenant_id=? AND id=? RETURNING id,delivered_ms,situation_id",
-                    &[Bind::text(tenant),Bind::text(id)]).await?;
+                let changed = self
+                    .db
+                    .first(
+                        "UPDATE siem_logs SET alert=1 WHERE tenant_id=? AND id=? RETURNING id,delivered_ms,situation_id",
+                        &[Bind::text(tenant), Bind::text(id)],
+                    )
+                    .await?;
                 let Some(row) = changed else { return Ok(Reply::not_found()) };
                 self.audit(&auth, "promote", id, now, json!({})).await?;
                 Ok(reply(

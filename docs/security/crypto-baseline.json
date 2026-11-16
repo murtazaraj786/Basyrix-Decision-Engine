@@ -700,6 +700,16 @@
     "fingerprint": "f662d7a0c678eb71e39b96fdb5fba5ec94923ac3630fc27573a828bbcb8701ee"
   },
   {
+    "path": "services/contract-tests/secops/run.mjs",
+    "rule": "transport",
+    "fingerprint": "e68c072a309d30f0388c9c167f7a9f548e20394a5c6d0a994ec0757d9801078b"
+  },
+  {
+    "path": "services/contract-tests/secops/run.mjs",
+    "rule": "webcrypto",
+    "fingerprint": "8e0fdeb3dd514b0e04f9586bb64578302a3964ca2a7c19aa5df07857f2943552"
+  },
+  {
     "path": "services/contract-tests/spyshield/run.mjs",
     "rule": "random",
     "fingerprint": "082493570ac6d47a2ddc47a400c190cd61d2b71dd7b354df866f30c3d5fd8916"

@@ -167,13 +167,13 @@ jobs:
       - name: Build the Rust Workers
         working-directory: rust
         run: |
-          for worker in automations-api spyshield-api spyshield-business-api; do
+          for worker in automations-api spyshield-api spyshield-business-api secops-data; do
             (cd "$worker" && worker-build --release)
           done
       - name: WASM bundle size
         working-directory: rust
         run: |
-          for worker in automations-api spyshield-api spyshield-business-api; do
+          for worker in automations-api spyshield-api spyshield-business-api secops-data; do
             raw=$(stat -c %s "$worker/build/index_bg.wasm")
             gz=$(gzip -9 -c "$worker/build/index_bg.wasm" | wc -c)
             echo "$worker index_bg.wasm: $raw bytes, $gz bytes gzipped" | tee -a "$GITHUB_STEP_SUMMARY"
@@ -196,6 +196,9 @@ jobs:
       - name: Contract suite against the TypeScript and Rust Workers (Basyrix Shield)
         working-directory: services/contract-tests
         run: node spyshield/run.mjs --target both --transcript "$RUNNER_TEMP/spyshield-contract-transcript.json"
+      - name: SecOps log data plane against real workerd and D1
+        working-directory: services/contract-tests
+        run: node secops/run.mjs
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
