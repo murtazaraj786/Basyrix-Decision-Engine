@@ -187,6 +187,7 @@ impl<D: Db, A: Db, C: Crypto, R: Runtime> App<'_, D, A, C, R> {
                 Ok(reply(200, json!({"queries":rows.iter().map(value).collect::<Vec<_>>()})))
             }
             ("POST", ["saved"]) => {
+                let creator = self.saved_creator(&auth, request.credentials).await?;
                 let (Some(name), Some(query)) = (text(&input, "name", 80), input.get("query").and_then(Value::as_str)) else {
                     return Ok(Reply::detail(400, "name and query are required"));
                 };
@@ -205,7 +206,7 @@ impl<D: Db, A: Db, C: Crypto, R: Runtime> App<'_, D, A, C, R> {
                             Bind::text(tenant),
                             Bind::text(name),
                             Bind::text(query),
-                            Bind::text(&auth.subject),
+                            Bind::text(&creator),
                             Bind::int(now),
                         ],
                     )
@@ -213,11 +214,12 @@ impl<D: Db, A: Db, C: Crypto, R: Runtime> App<'_, D, A, C, R> {
                 Ok(reply(201, json!({"id":id})))
             }
             ("DELETE", ["saved", id]) => {
+                let creator = self.saved_creator(&auth, request.credentials).await?;
                 let row = self
                     .db
                     .first(
                         "DELETE FROM siem_saved WHERE tenant_id=? AND id=? AND created_by=? RETURNING id",
-                        &[Bind::text(tenant), Bind::text(*id), Bind::text(&auth.subject)],
+                        &[Bind::text(tenant), Bind::text(*id), Bind::text(&creator)],
                     )
                     .await?;
                 Ok(if row.is_some() { reply(200, json!({"deleted":true})) } else { Reply::not_found() })
@@ -234,6 +236,22 @@ impl<D: Db, A: Db, C: Crypto, R: Runtime> App<'_, D, A, C, R> {
             }
             _ => Ok(Reply::not_found()),
         }
+    }
+    async fn saved_creator(&self, auth: &AuthContext, credentials: Credentials<'_>) -> Result<String, Fault> {
+        if auth.kind != Kind::ApiKey {
+            return Ok(auth.subject.clone());
+        }
+        // Key labels are human-readable and not unique. Resolve the verified credential's stable
+        // record id rather than granting ownership to any other key that reuses its label.
+        let presented = credentials.x_api_key.unwrap_or_else(|| {
+            basyrix_http::text::js_trim(credentials.authorization.and_then(|s| s.get(6..)).unwrap_or(""))
+        });
+        let hash = self.crypto.sha256_hex(presented).await?;
+        let record = basyrix_auth::store::get_api_key_by_hash(self.auth_db, self.rt, &hash)
+            .await?
+            .filter(|key| !key.revoked)
+            .ok_or_else(|| Fault::new("credential no longer available"))?;
+        Ok(format!("api-key-id:{}", record.id))
     }
     async fn audit(&self, auth: &AuthContext, action: &str, target: &str, now: i64, detail: Value) -> Result<(), Fault> {
         self.db

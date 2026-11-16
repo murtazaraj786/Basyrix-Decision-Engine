@@ -221,3 +221,14 @@ fn event_type_numbers_are_not_used_as_unique_source_identifiers() {
     assert_eq!(h.ingest("a", events).0, 202);
     assert_eq!(h.query("a", "Logs").1["rows"].as_array().unwrap().len(), 2);
 }
+
+#[test]
+fn repeated_key_labels_do_not_confer_saved_hunt_ownership() {
+    let mut h = Harness::new();
+    h.auth.api_key("second-key", "a", "tenant-a", &["enterprise_customer"], None, None);
+    h.auth.api_keys.borrow_mut().last_mut().unwrap().set("id", basyrix_http::Raw::string("distinct-second-key"));
+    let (_, saved) = h.call(Some("a"), "POST", "/siem/v1/saved", json!({"name":"Owned hunt","query":"Logs | take 1"}), false);
+    let path = format!("/siem/v1/saved/{}", saved["id"].as_str().unwrap());
+    assert_eq!(h.call(Some("second-key"), "DELETE", &path, json!({}), false).0, 404);
+    assert_eq!(h.call(Some("a"), "DELETE", &path, json!({}), false).0, 200);
+}
