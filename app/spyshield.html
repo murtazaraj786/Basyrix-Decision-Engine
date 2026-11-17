@@ -302,6 +302,13 @@ function route() {
   if (view === "business") loadBusiness();
 }
 addEventListener("hashchange", route);
+// spyshield.basyrix.com/#signup (the Android app's "Create free account") opens signup directly.
+function openSignupFromLink() {
+  if (location.hash !== "#signup") return;
+  history.replaceState(null, "", location.pathname + "#home");
+  openAuth("signup");
+}
+addEventListener("hashchange", openSignupFromLink);
 document.querySelectorAll("[data-go]").forEach((b) => b.addEventListener("click", () => (location.hash = b.dataset.go)));
 
 // ---------- session ----------
@@ -622,7 +629,7 @@ fetch("/downloads/spyshield-release.json").then((r) => (r.ok ? r.json() : null))
 
 // ---------- boot ----------
 api("/spyshield/public/status").then((s) => { $("tIoc").textContent = s.indicators.toLocaleString(); $("tFeeds").textContent = s.feeds.length; }).catch(() => {});
-refreshMe().then(route);
+refreshMe().then(route).then(openSignupFromLink);
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/spyshield-sw.js").catch(() => {});
 </script>
 <!-- basyrix-appmenu:start (design/app-menu/app-menu.html via scripts/build-app-menu.mjs) -->

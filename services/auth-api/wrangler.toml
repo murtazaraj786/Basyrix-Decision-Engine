@@ -53,7 +53,7 @@ APP_BASE_URL = "https://secops.basyrix.com"
 # Cloudflare Turnstile (signup CAPTCHA, see src/turnstile.ts). The site key is public and is served
 # to the signup forms by GET /auth/signup-config; the secret is a Worker secret. Without the secret
 # both signup routes answer 503 (fail closed). The widget must list basyrix.com and its app hosts.
-# TURNSTILE_SITE_KEY = "<site key from the Turnstile widget>"
+TURNSTILE_SITE_KEY = "0x4AAAAAAGF3JL5esXZM-r1C"
 
 # Secrets (set via `wrangler secret put <NAME>`, not committed here):
 #   TURNSTILE_SECRET_KEY -- the Turnstile widget's secret key.

@@ -89,6 +89,14 @@ async function mockApi(page: Page, opts: { signedIn?: boolean } = {}) {
 }
 
 test.describe("spyshield.html — consumer scanner", () => {
+  test("opens signup straight away from spyshield.basyrix.com/#signup (the Android app's link)", async ({ page }) => {
+    await mockApi(page);
+    await page.goto("/spyshield.html#signup");
+    await expect(page.locator("#authModal")).toHaveClass(/on/);
+    await expect(page.locator("#authGo")).toHaveText("Create account");
+    await expect(page.locator("#aCaptcha")).toBeVisible();
+  });
+
   test("loads with no console/page exceptions and shows live intel counts", async ({ page }) => {
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));
