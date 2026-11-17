@@ -105,6 +105,8 @@ test('shared frontend code reaches every shell without backend redeployment', ()
   assert.equal(p.deploy.shield.web, true);
   assert.equal(p.deploy.secops.web, true);
   assert.equal(p.deploy.apps.length, 8);
+  assert.equal(p.checks.labs, true);
+  assert.equal(p.checks.godseye, true);
   noBackends(p.deploy);
 });
 test('Labs follows the CSPM source it bundles, but unrelated portal changes stay local', () => {

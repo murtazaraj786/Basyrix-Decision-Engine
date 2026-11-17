@@ -23,6 +23,7 @@ export function planChanges(paths, { all = false } = {}) {
   const checks = Object.fromEntries(checkNames.map(name => [name, false]));
   const ciAll = all || has(/^(?:scripts\/ci\/|\.github\/workflows\/(?:ci|changes)\.yml$)/);
   const shared = has(/^services\/shared\//);
+  const sharedFrontend = has(/^frontends\/shared\//);
   const sharedWeb = shared || has(/^(?:frontends\/shared\/|app\/(?:login\.html|access-denied\.html|_headers|\.assetsignore|[^/]+\.(?:png|ico|svg))$)/);
   const selectedApps = apps.filter(app => sharedWeb || has(new RegExp(`^frontends/${app}/`)) || (pages[app] && has(pages[app])));
   // A new shared asset cannot be silently omitted. Test/config files do not deploy.
@@ -52,8 +53,8 @@ export function planChanges(paths, { all = false } = {}) {
   checks.android = has(/^mobile\/spyshield-android\//);
   checks.marketing = has(/^marketing\//);
   checks.atlas = sharedWeb || has(/^(?:soc-response-atlas\/|frontends\/atlas\/|design\/|scripts\/test\/atlas-report-store)/);
-  checks.labs = shared || cspm || has(/^frontends\/labs\//);
-  checks.godseye = shared || has(/^(?:frontends\/godseye\/|integrations\/gods-eye-view\/)/);
+  checks.labs = shared || sharedFrontend || cspm || has(/^frontends\/labs\//);
+  checks.godseye = shared || sharedFrontend || has(/^(?:frontends\/godseye\/|integrations\/gods-eye-view\/)/);
   checks.python = has(/^secops\/soc-monitor\/(?:backend\/|[^/]*requirements[^/]*$)/);
   checks.desktop = has(/^(?:agents\/shield-desktop\/|rust\/spyshield-api\/src\/endpoint\.rs$|\.github\/workflows\/shield-endpoint\.yml$)/);
   checks.browser = sharedWeb || has(/^(?:extensions\/shield-browser\/|app\/spyshield-protection\.html$|frontends\/spyshield\/|rust\/spyshield-api\/src\/endpoint\.rs$|scripts\/test\/shield-protection|\.github\/workflows\/shield-endpoint\.yml$)/);
