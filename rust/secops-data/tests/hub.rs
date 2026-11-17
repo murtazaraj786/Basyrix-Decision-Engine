@@ -500,3 +500,82 @@ fn a_revoked_connection_owner_cannot_continue_background_collection() {
     assert_eq!(h.raw_connection(id)["status"], "paused");
     assert!(h.services.calls.borrow().is_empty());
 }
+#[test]
+fn native_kql_uses_the_owned_fixed_workspace_and_never_ingests_results() {
+    let mut h = TestHub::new();
+    let a = h.session("a", "ta", &["enterprise_customer"]);
+    let b = h.session("b", "tb", &["enterprise_customer"]);
+    let c = h.connection(&a, "azure-sentinel");
+    let cid = c["id"].as_str().unwrap();
+    h.call(Some(&a), "POST", &format!("/hub/v1/connections/{cid}/test"), json!({}));
+    let raw = h.raw_connection(cid);
+    let mut config: Value = serde_json::from_str(raw["config"].as_str().unwrap()).unwrap();
+    config["workspace_id"] = json!("44444444-4444-4444-4444-444444444444");
+    block_on(h.db.run("UPDATE hub_connections SET config=? WHERE id=?", &[Bind::text(config.to_string()), Bind::text(cid)])).unwrap();
+    let input = json!({"connection_id":cid,"query":"SecurityEvent | where Computer has 'workstation' | take 1","start_ms":h.rt.now_ms() as i64-3600000,"end_ms":h.rt.now_ms() as i64,"workspace_id":"attacker-supplied","tenant_id":"tb"});
+    assert_eq!(h.call(Some(&b), "POST", "/hub/v1/query/azure", input.clone()).0, 404);
+    let url = "https://api.loganalytics.azure.com/v1/workspaces/44444444-4444-4444-4444-444444444444/query";
+    h.services.responses.borrow_mut().insert(url.into(),HttpResponse{status:200,headers:vec![],body:json!({"tables":[{"name":"PrimaryResult","columns":[{"name":"Computer","type":"string"},{"name":"Count","type":"long"}],"rows":[["workstation",7]]}]}).to_string()});
+    let (status, result) = h.call(Some(&a), "POST", "/hub/v1/query/azure", input.clone());
+    assert_eq!(status, 200, "{result}");
+    assert_eq!(result["dialect"], "azure-native-kql");
+    assert_eq!(result["rows"][0]["Computer"], "workstation");
+    assert_eq!(result["rows"][0]["Count"], 7);
+    let calls = h.services.calls.borrow();
+    let query = calls.iter().find(|r| r.url == url).unwrap();
+    let body: Value = serde_json::from_str(&query.body).unwrap();
+    assert_eq!(body["query"], input["query"]);
+    assert!(body["timespan"].as_str().unwrap().contains('/'));
+    assert!(body["workspaces"].is_null());
+    drop(calls);
+    assert_eq!(secops_data::value(&block_on(h.db.first("SELECT count(*) AS n FROM siem_logs", &[])).unwrap().unwrap())["n"], 0);
+    let mut command = input.clone();
+    command["query"] = json!(".show databases");
+    assert_eq!(h.call(Some(&a), "POST", "/hub/v1/query/azure", command).0, 400);
+    let mut old = input;
+    old["start_ms"] = json!(h.rt.now_ms() as i64 - 604800001);
+    assert_eq!(h.call(Some(&a), "POST", "/hub/v1/query/azure", old).0, 400);
+}
+#[test]
+fn scheduled_detections_require_test_review_and_do_not_match_their_own_alerts() {
+    let mut h = TestHub::new();
+    let a = h.session("a", "ta", &["enterprise_customer"]);
+    let b = h.session("b", "tb", &["enterprise_customer"]);
+    let body = json!({"name":"Suspicious event","query":"Logs | where Severity == \"high\" | take 100","frequency_ms":300000,"lookback_ms":3600000,"threshold":1,"severity":"high"});
+    let created = h.call(Some(&a), "POST", "/hub/v1/detections", body.clone());
+    assert_eq!(created.0, 201, "{}", created.1);
+    let id = created.1["id"].as_str().unwrap();
+    let endpoint = format!("/hub/v1/detections/{id}");
+    assert_eq!(h.call(Some(&b), "POST", &format!("{endpoint}/test"), json!({})).0, 404);
+    assert_eq!(h.call(Some(&a), "POST", &format!("{endpoint}/enabled"), json!({"revision":1,"enabled":true})).0, 409);
+    let source = json!({"tenant_id":"ta","id":"source","provider":"webhook"});
+    let event = json!({"id":"e1","timestamp":iso_from_ms(h.rt.now_ms()-60000.0),"title":"Suspicious","severity":"high"});
+    block_on(h.hub().ingest_batch(&source, &[event])).unwrap();
+    assert_eq!(h.call(Some(&a), "POST", &format!("{endpoint}/test"), json!({})).1["matches"], 1);
+    assert_eq!(
+        secops_data::value(&block_on(h.db.first("SELECT count(*) AS n FROM siem_logs WHERE alert=1", &[])).unwrap().unwrap())["n"],
+        0
+    );
+    assert_eq!(h.call(Some(&a), "POST", &format!("{endpoint}/enabled"), json!({"revision":1,"enabled":true})).0, 200);
+    block_on(h.hub().detect_due()).unwrap();
+    block_on(h.hub().detect_due()).unwrap();
+    assert_eq!(
+        secops_data::value(&block_on(h.db.first("SELECT count(*) AS n FROM siem_logs WHERE alert=1", &[])).unwrap().unwrap())["n"],
+        1
+    );
+    // Even a broad query counts only source evidence, not its emitted alert.
+    assert_eq!(h.call(Some(&a), "POST", &format!("{endpoint}/test"), json!({})).1["matches"], 1);
+    h.auth.users.clear();
+    h.auth.user("a", "ta", &["shield_atlas"], "active");
+    h.rt.advance(300001.0);
+    block_on(h.hub().detect_due()).unwrap();
+    assert_eq!(
+        secops_data::value(&block_on(h.db.first("SELECT status FROM hub_detections WHERE id=?", &[Bind::text(id)])).unwrap().unwrap())
+            ["status"],
+        "paused"
+    );
+    h.auth.user("b", "tb", &["enterprise_customer"], "active");
+    let mut invalid = body;
+    invalid["query"] = json!("Logs | summarize count()");
+    assert_eq!(h.call(Some(&b), "POST", "/hub/v1/detections", invalid).0, 400);
+}

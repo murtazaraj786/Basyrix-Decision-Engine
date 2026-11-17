@@ -7,6 +7,7 @@ Paid Atlas role `atlas_pro` is admin-granted only: customer Azure connection, di
 canonicalization, validate/what-if, expiring explicit confirmation and recorded status. Download files
 remain available to generation-entitled accounts. Shared menu includes Atlas, Connections and
 Marketplace; marketing has public catalog/community/creator/release and product pages.
+SecOps also adds customer-connected Azure native KQL and tested, explicitly enabled local scheduled detections.
 See `docs/community-atlas-rollout.md` for exact coverage, quotas, secret provisioning and release gates.
 Do not claim deployment, live provider certification, full Kusto or EDR parity from source tests.
 PR #84 merged as 98748dcfe9eca3a005e81c03ca3760784fba9f6f; first platform deploy and CI passed.

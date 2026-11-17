@@ -38,12 +38,45 @@ Late provider delivery outside that window can be missed. Polling is bounded to 
 per cron pass and 100 events per page. Provider quotas, high-volume estates and historic imports need
 separate capacity work. The existing 10,000 events/day/tenant budget still applies, including retries.
 
+## Scheduled local detections
+
+Enterprise operators can create disabled rules from local event queries, test without creating alerts,
+then explicitly enable them. Rules are immutable queries; replace a rule to change its logic. Each
+rule has a revision, frequency (5m/15m/1h), lookback (up to seven days), minimum matching event rows,
+severity, owner, status and latest evaluation code. Aggregates/projections without EventId are refused.
+
+Cron evaluates up to ten due rules per five-minute pass using tenant-bound compiled SQL. A lease
+coordinates normal execution; an emitted alert's stable ID contains rule, revision and aligned window.
+Checkpoint advance follows durable ingestion. Retry deduplication keeps one alert per revision/window.
+Scheduled-detection alerts are excluded from inputs to prevent self-triggering. Revoked owners pause.
+
+This is bounded pilot scheduling, not a historical catch-up engine: outages can skip prior windows,
+long lookbacks overlap and can repeat evidence in successive windows, and the existing alert
+correlator/approval policies govern response. Testing returns at most twenty matching event IDs.
+Queries are saved privately to the owner's workspace; keep secrets out of detection text.
+
+## Native Azure KQL
+
+Enterprise SecOps accounts can choose a tested Azure connection with a workspace GUID in Log search.
+Queries go to Azure Monitor's Logs API using the customer's app, `https://api.loganalytics.io/.default`
+scope and Log Analytics query read permissions. The Kusto engine runs in Azure; the local D1 dialect
+remains a subset. Cross-resource KQL follows the app's Azure RBAC, so scope that application narrowly.
+No credentials enter the browser, and query results are not ingested or promoted automatically.
+The selected window is at most seven days, the transport cap is 2 MiB and the UI returns at most
+1,000 rows. Queries can incur customer Azure charges. Native queries are session-only, enterprise
+gated and limited to 60 per tenant/minute; audit records store identity/connection rather than query
+text or results. Azure outages/partial results and truncation are surfaced explicitly.
+
+Reference: https://learn.microsoft.com/rest/api/logsquery/query/execute
+
 ## Trust and deployment boundaries
 
 All backend decisions are Rust. A small workerd adapter calls fetch and native Web Crypto for
 AES-GCM, provider MAC/signature protocols and entropy. `HUB_SEAL_KEY` is a 256-bit Worker secret.
 Credential AAD includes tenant, owner, connection and revision; API responses never return saved
 credentials. A previous key can be supplied during a deliberate migration, not as a bypass.
+
+The platform release now owns marketing deployment too: it waits for the selected SecOps backend before publishing public pages. Atlas frontend deployment also waits for that backend.
 
 Production deployment provisions the seal key once, refusing a new key if encrypted connection rows
 already exist without one. Operators must escrow the key through their approved recovery process

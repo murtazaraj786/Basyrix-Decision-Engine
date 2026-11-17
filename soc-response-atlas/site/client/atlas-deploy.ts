@@ -101,6 +101,6 @@ export function setupAtlasDeployment(templates: () => unknown[]) {
   }).catch(() => { $('deploy-access').textContent='Sign in with an approved paid Atlas account to deploy. Downloads are available from each generated rule.'; });
   // Context is informational only. Nothing is generated or deployed on arrival.
   const source = new URLSearchParams(location.search).get('source');
-  if (source) $('deploy-access').title=`Opened from ${source.slice(0,80)}`;
+  if (source) { const context=$('atlas-context');context.textContent=`Opened from ${source.slice(0,80)}. Review the evidence in that app and paste only the indicators needed for your rule. Nothing is generated or deployed automatically.`;context.hidden=false; }
   return {invalidate};
 }

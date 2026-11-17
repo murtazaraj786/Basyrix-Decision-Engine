@@ -12,7 +12,7 @@ export default defineConfig({
   testDir: "./test",
   webServer: {
     command: "node ../scripts/test/serve-app.mjs",
-    url: "http://127.0.0.1:4173",
+    url: "http://127.0.0.1:4173/index.html",
     reuseExistingServer: !process.env.CI,
   },
   use: {

@@ -122,7 +122,7 @@
   {
     "path": "app/secops-search.html",
     "rule": "transport",
-    "fingerprint": "d8e761ce511f7f09f10d60e6ceed2b0cca510469691cad4d81cba4a9760519aa"
+    "fingerprint": "06bc30a90c4803dda7eb1a5e66404f5f6b35872c190914c6e8cabcf0109c338f"
   },
   {
     "path": "app/secure.html",

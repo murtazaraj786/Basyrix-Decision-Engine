@@ -48,7 +48,7 @@ export function planChanges(paths, { all = false } = {}) {
   checks.portal = shared || has(/^secops\/soc-monitor\/worker\//);
   checks.cspm = cspm;
   checks.dashboard = has(/^secops\/soc-monitor\/frontend\//);
-  checks.pages = sharedWeb || has(/^app\//);
+  checks.pages = sharedWeb || has(/^(?:app\/|scripts\/test\/serve-app\.mjs$)/);
   checks.mailPqc = sharedWeb || has(/^app\/(?:mail|secure|playwright|package|test\/.*(?:mail|pqc))/);
   checks.android = has(/^mobile\/spyshield-android\//);
   checks.marketing = has(/^(?:marketing\/|integrations\/catalog\.json$)/);
@@ -70,6 +70,7 @@ export function planChanges(paths, { all = false } = {}) {
   const provisioning = has(/^(?:scripts\/rotate-secops-ingest-key\.sh$|docs\/security\/production-mldsa-deployment\.json$)/);
   const deploy = {
     apis: activeApis.filter(api => deployAll || shared || has(new RegExp(`^services/${api}/`))),
+    marketing: deployAll || has(/^(?:marketing\/|integrations\/catalog\.json$)/) || workflow('deploy-marketing'),
     portal: deployAll || shared || has(/^secops\/soc-monitor\/worker\//),
     auth: deployAll || shared || has(/^services\/auth-api\//),
     apps: apps.filter(app => !['spyshield', 'secops'].includes(app) && (web(app) || workflow('deploy-frontends'))),

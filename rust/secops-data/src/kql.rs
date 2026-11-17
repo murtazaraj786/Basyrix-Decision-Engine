@@ -242,6 +242,12 @@ pub struct Query {
 /// Explicit API time bounds are mandatory and intersect all KQL predicates. Tenant scope cannot
 /// be removed by a pipeline, a projection, an aggregate, or a string containing SQL.
 pub fn compile(text: &str, tenant: &str, now: i64, start: i64, end: i64) -> Result<Query, String> {
+    compile_inner(text, tenant, now, start, end, false)
+}
+pub fn compile_detection(text: &str, tenant: &str, now: i64, start: i64, end: i64) -> Result<Query, String> {
+    compile_inner(text, tenant, now, start, end, true)
+}
+fn compile_inner(text: &str, tenant: &str, now: i64, start: i64, end: i64, detection: bool) -> Result<Query, String> {
     let earliest = now - 7 * 86_400_000;
     if start >= end || end > now + 60_000 || start < earliest - 60_000 {
         return Err("Choose a valid search window within the last 7 days".into());
@@ -260,6 +266,9 @@ pub fn compile(text: &str, tenant: &str, now: i64, start: i64, end: i64) -> Resu
     let mut select = COLUMNS.iter().map(|s| format!("{} AS \"{s}\"", column(s).unwrap())).collect::<Vec<_>>().join(",");
     let mut columns = COLUMNS.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
     let mut filter = vec!["tenant_id=?".to_owned(), "time_ms>=?".to_owned(), "time_ms<?".to_owned()];
+    if detection {
+        filter.push("source NOT LIKE 'connector:scheduled-detection:%'".to_owned());
+    }
     let mut order = "time_ms DESC,id DESC".to_owned();
     let mut group = String::new();
     let mut limit = 1000_usize;

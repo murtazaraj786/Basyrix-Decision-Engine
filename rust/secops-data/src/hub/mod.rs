@@ -4,8 +4,10 @@ pub mod azure;
 pub mod catalog;
 pub mod community;
 pub mod connectors;
+mod detections;
 #[cfg(target_arch = "wasm32")]
 pub mod platform;
+mod query;
 
 use crate::{value, App, Request};
 use basyrix_auth::token::Crypto;
@@ -94,6 +96,8 @@ pub async fn schema<D: Db>(db: &D) -> Result<(), Fault> {
         "CREATE TABLE IF NOT EXISTS hub_runs(id TEXT PRIMARY KEY,tenant_id TEXT NOT NULL,connection_id TEXT NOT NULL,status TEXT NOT NULL,accepted INTEGER NOT NULL,code TEXT NOT NULL,created_ms INTEGER NOT NULL)",
         "CREATE INDEX IF NOT EXISTS hub_runs_tenant ON hub_runs(tenant_id,created_ms DESC)",
         "CREATE TABLE IF NOT EXISTS hub_deployments(id TEXT PRIMARY KEY,tenant_id TEXT NOT NULL,actor TEXT NOT NULL,connection_id TEXT NOT NULL,connection_revision INTEGER NOT NULL,digest TEXT NOT NULL,payload TEXT NOT NULL,state TEXT NOT NULL,changes TEXT NOT NULL DEFAULT '{}',expires_ms INTEGER NOT NULL,created_ms INTEGER NOT NULL,updated_ms INTEGER NOT NULL,request_key TEXT NOT NULL,UNIQUE(tenant_id,actor,request_key))",
+        "CREATE TABLE IF NOT EXISTS hub_detections(id TEXT PRIMARY KEY,tenant_id TEXT NOT NULL,owner TEXT NOT NULL,name TEXT NOT NULL,query TEXT NOT NULL,frequency_ms INTEGER NOT NULL,lookback_ms INTEGER NOT NULL,threshold INTEGER NOT NULL,severity TEXT NOT NULL,status TEXT NOT NULL DEFAULT 'paused',tested INTEGER NOT NULL DEFAULT 0,revision INTEGER NOT NULL DEFAULT 1,last_window INTEGER NOT NULL DEFAULT 0,last_code TEXT NOT NULL DEFAULT '',due_ms INTEGER NOT NULL,lease_until INTEGER NOT NULL DEFAULT 0,lease_token TEXT NOT NULL DEFAULT '',created_ms INTEGER NOT NULL)",
+        "CREATE INDEX IF NOT EXISTS hub_detections_due ON hub_detections(status,due_ms,lease_until)",
         "CREATE TABLE IF NOT EXISTS hub_audit(id TEXT PRIMARY KEY,tenant_id TEXT NOT NULL,actor TEXT NOT NULL,action TEXT NOT NULL,target TEXT NOT NULL,at_ms INTEGER NOT NULL)",
     ] {db.run(sql,&[]).await?;}
     Ok(())
@@ -119,12 +123,12 @@ impl<D: Db, A: Db, C: Crypto, R: Runtime, S: Services> Hub<'_, D, A, C, R, S> {
         if raw.len() > 262144 {
             return Ok(Reply::detail(413, "hub request exceeds 256 KiB"));
         }
-        schema(self.app.db).await?;
         let path = req.path.strip_prefix("/hub/v1").unwrap_or("");
         let parts = path.trim_matches('/').split('/').filter(|s| !s.is_empty()).collect::<Vec<_>>();
         if req.method == "GET" && parts.as_slice() == ["catalog"] {
             return Ok(output(200, catalog::catalog()));
         }
+        schema(self.app.db).await?;
         if req.method == "GET" && matches!(parts.as_slice(), ["marketplace"] | ["creators", _] | ["items", _] | ["items", _, "versions", _])
         {
             return self.public(&parts, query).await;
@@ -167,6 +171,24 @@ impl<D: Db, A: Db, C: Crypto, R: Runtime, S: Services> Hub<'_, D, A, C, R, S> {
                 return Ok(r);
             }
             return self.connections(&a, req.method, &parts, &input).await;
+        }
+        if parts.first() == Some(&"detections") {
+            if !enterprise(&a) {
+                return Ok(Reply::detail(403, "scheduled detections require an enterprise entitlement"));
+            }
+            if let Some(r) = require_surface_access(&a, Surface::Secops, if req.method == "GET" { Action::Read } else { Action::Write }) {
+                return Ok(r);
+            }
+            return self.detections(&a, req.method, &parts, &input).await;
+        }
+        if parts.as_slice() == ["query", "azure"] && req.method == "POST" {
+            if !enterprise(&a) {
+                return Ok(Reply::detail(403, "connected Azure queries require an enterprise entitlement"));
+            }
+            if let Some(r) = require_surface_access(&a, Surface::Secops, Action::Read) {
+                return Ok(r);
+            }
+            return self.azure_query(&a, &input).await;
         }
         if matches!(parts.first(), Some(&"atlas")) {
             if !paid(&a) {

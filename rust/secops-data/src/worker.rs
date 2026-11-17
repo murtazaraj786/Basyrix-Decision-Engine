@@ -149,6 +149,9 @@ async fn scheduled(_event: ScheduledEvent, env: Env, _ctx: ScheduleContext) {
             app: App { db: &data, auth_db: &auth, crypto: &WebCrypto, rt: &WorkerRuntime, token_env: &key },
             services: &services,
         };
+        if let Err(fault) = hub.detect_due().await {
+            console_error!("{fault}");
+        }
         if let Err(fault) = hub.collect_due().await {
             console_error!("{fault}");
         }

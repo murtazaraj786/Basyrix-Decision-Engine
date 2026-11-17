@@ -215,3 +215,9 @@ test('Hub assets stay on SecOps and catalog changes rebuild its actual consumers
  }
  const p=planChanges(['integrations/catalog.json']); assert.equal(p.checks.rust,true);assert.equal(p.checks.marketing,true);assert.equal(p.deploy.secops.backend,true);assert.equal(p.deploy.shield.endpoint,false);
 });
+
+test('marketing has one release owner and waits for the selected SecOps backend',()=>{
+ const marketing=planChanges(['marketing/app/community/page.tsx']);assert.equal(marketing.deploy.marketing,true);assert.equal(marketing.deploy.secops.backend,false);
+ const catalog=planChanges(['integrations/catalog.json']);assert.equal(catalog.deploy.marketing,true);assert.equal(catalog.deploy.secops.backend,true);
+ const docs=planChanges(['docs/community-atlas-rollout.md']);assert.equal(docs.deploy.marketing,false);
+});

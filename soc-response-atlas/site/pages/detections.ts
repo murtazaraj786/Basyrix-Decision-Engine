@@ -10,6 +10,7 @@ export function detectionsPage(engineJson: string) {
 <div class="page-head">
   <h1>Detection generator</h1>
   <p>Paste a blog post, advisory or IOC list. Atlas extracts the indicators, you review them and attach ATT&amp;CK techniques, and it generates tested detections for Microsoft Sentinel, Splunk, Elastic Security and Sigma from one spec. Where a SIEM cannot express a rule faithfully, Atlas says why instead of emitting a rule that can never fire. Report parsing, generation and saved reports stay in this browser. Paid deployment sends only your selected ARM templates to Basyrix and your connected Azure subscription for validation and deployment.</p>
+  <p id="atlas-context" class="notice" hidden></p>
 </div>
 <div class="steps">
   <section class="card" aria-labelledby="s1">
