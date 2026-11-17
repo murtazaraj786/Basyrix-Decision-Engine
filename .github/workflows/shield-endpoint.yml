@@ -1,18 +1,19 @@
 name: Shield endpoint and browser
 on:
-  workflow_dispatch: {}
-  pull_request:
-    paths: ['agents/shield-desktop/**', 'extensions/shield-browser/**', 'rust/**', 'app/spyshield-protection.html', 'scripts/test/shield-protection*', '.github/workflows/shield-endpoint.yml']
-  push:
-    branches: [main]
-    paths: ['agents/shield-desktop/**', 'extensions/shield-browser/**', 'rust/**', 'app/spyshield-protection.html', 'scripts/test/shield-protection*', '.github/workflows/shield-endpoint.yml']
+  workflow_call:
+    inputs:
+      desktop:
+        type: boolean
+        default: false
+      browser:
+        type: boolean
+        default: false
+
 permissions:
   contents: read
-concurrency:
-  group: shield-endpoint-${{ github.ref }}
-  cancel-in-progress: true
 jobs:
   desktop:
+    if: inputs.desktop
     name: Desktop sensor (${{ matrix.os }})
     strategy:
       fail-fast: false
@@ -46,6 +47,7 @@ jobs:
           path: agents/shield-desktop/target/release/shield-desktop.exe
           retention-days: 14
   browser:
+    if: inputs.browser
     name: Browser policy and management UI
     runs-on: ubuntu-latest
     steps:
@@ -77,3 +79,4 @@ jobs:
             extensions/shield-browser/*.html
             extensions/shield-browser/*.css
           retention-days: 14
+

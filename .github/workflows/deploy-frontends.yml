@@ -3,38 +3,24 @@ name: Deploy Apps
 # Frontend deployment: Workers + shared app static assets.
 
 on:
-  workflow_dispatch: {}
-  push:
-    branches: [main]
-    paths:
-      - 'frontends/**'
-      - '!frontends/spyshield/**'
-      - 'app/**'
-      - '!app/spyshield*'
-      - '!app/spyshield-web/**'
-      - 'integrations/gods-eye-view/**'
-      - 'secops/soc-monitor/worker/src/cspm/**'
-      - 'secops/soc-monitor/worker/package*.json'
-      - 'soc-response-atlas/**'
-      - '.github/workflows/deploy-frontends.yml'
+  workflow_call:
+    inputs:
+      apps:
+        type: string
+        required: true
 
 permissions:
   contents: read
 
-concurrency:
-  group: deploy-apps
-  cancel-in-progress: true
 
 jobs:
   deploy:
-    if: ${{ !contains(github.event.head_commit.message, '[skip deploy]') }}
     name: Deploy ${{ matrix.app }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        # spyshield is deployed by deploy-shield.yml; secops by deploy-secops-data.yml
-        app: [auto, council, deceng, atlas, mail, labs, godseye, operate]
+        app: ${{ fromJSON(inputs.apps) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -86,11 +72,9 @@ jobs:
           case "$APP" in
             auto) files='["https://auto.basyrix.com/","https://auto.basyrix.com/automation","https://auto.basyrix.com/automation.html"]' ;;
             council) files='["https://council.basyrix.com/","https://council.basyrix.com/council","https://council.basyrix.com/council.html"]' ;;
-            secops) files='["https://secops.basyrix.com/","https://secops.basyrix.com/secops","https://secops.basyrix.com/monitor","https://secops.basyrix.com/monitor.html"]' ;;
             deceng) files='["https://deceng.basyrix.com/","https://deceng.basyrix.com/deceng","https://deceng.basyrix.com/fabric","https://deceng.basyrix.com/fabric.html"]' ;;
             atlas) files='["https://atlas.basyrix.com/","https://atlas.basyrix.com/atlas"]' ;;
             mail) files='["https://mail.basyrix.com/","https://mail.basyrix.com/mail.html"]' ;;
-            spyshield) files='["https://spyshield.basyrix.com/","https://spyshield.basyrix.com/spyshield.html","https://spyshield.basyrix.com/spyshield-godseye.html"]' ;;
             godseye) files='["https://godseye.basyrix.com/","https://spyshield.basyrix.com/godseye"]' ;;
             operate) files='["https://operate.basyrix.com/","https://operate.basyrix.com/operate.html"]' ;;
             labs) files='["https://labs.basyrix.com/","https://labs.basyrix.com/labs","https://labs.basyrix.com/labs.html"]' ;;
@@ -101,3 +85,4 @@ jobs:
             --header "content-type: application/json" \
             --data "{\"files\":${files}}" \
             "https://api.cloudflare.com/client/v4/zones/${ZONE_ID}/purge_cache"
+

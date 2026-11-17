@@ -6,39 +6,7 @@ on:
   workflow_dispatch: {}
   push:
     branches: [main]
-    paths:
-      - 'marketing/**'
-      - 'services/**'
-      - 'rust/**'
-      - 'secops/soc-monitor/worker/**'
-      - 'secops/soc-monitor/frontend/**'
-      - 'app/**'
-      - 'soc-response-atlas/**'
-      - 'frontends/**'
-      - 'integrations/gods-eye-view/**'
-      - 'mobile/**'
-      - 'home/**'
-      - 'design/**'
-      - 'scripts/check-design-rules.mjs'
-      - '.github/workflows/ci.yml'
-      - '.github/workflows/deploy-frontends.yml'
   pull_request:
-    paths:
-      - 'marketing/**'
-      - 'services/**'
-      - 'rust/**'
-      - 'secops/soc-monitor/worker/**'
-      - 'secops/soc-monitor/frontend/**'
-      - 'app/**'
-      - 'soc-response-atlas/**'
-      - 'frontends/**'
-      - 'integrations/gods-eye-view/**'
-      - 'mobile/**'
-      - 'home/**'
-      - 'design/**'
-      - 'scripts/check-design-rules.mjs'
-      - '.github/workflows/ci.yml'
-      - '.github/workflows/deploy-frontends.yml'
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -46,9 +14,41 @@ concurrency:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
+  changes:
+    uses: ./.github/workflows/changes.yml
+
+  workflow-checks:
+    name: CI wiring
+    needs: changes
+    if: fromJSON(needs.changes.outputs.plan).checks.workflows
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Validate workflow syntax, expressions and reusable dependencies
+        run: |
+          curl --fail --silent --show-error --location --retry 3 --max-time 60 \
+            https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz \
+            --output "$RUNNER_TEMP/actionlint.tar.gz"
+          echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  $RUNNER_TEMP/actionlint.tar.gz" | sha256sum --check
+          tar -xzf "$RUNNER_TEMP/actionlint.tar.gz" -C "$RUNNER_TEMP" actionlint
+          "$RUNNER_TEMP/actionlint" -shellcheck='' .github/workflows/*.yml
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26.13.0
+      - name: Exercise deployment checkpoint selection without deploying
+        run: node scripts/ci/plan.mjs
+        env:
+          PLAN_DEPLOY: 'true'
+          GH_TOKEN: ${{ github.token }}
+
   design-rules:
+    needs: changes
+    if: fromJSON(needs.changes.outputs.plan).checks.design
     name: Design rules (CLAUDE.md)
     runs-on: ubuntu-latest
     steps:
@@ -62,25 +62,14 @@ jobs:
       - run: node --test scripts/test/frontend-gate.test.mjs
 
   worker-services:
+    needs: changes
+    if: fromJSON(needs.changes.outputs.plan).services[0] != null
     name: Worker service / ${{ matrix.service }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        service:
-          - auth-api
-          - mail-api
-          - secops-api
-          - dataops-api
-          - govops-api
-          - aiops-api
-          - finops-api
-          - council-api
-          - automations-api
-          - operate-api
-          - threatops-api
-          - spyshield-api
-          - spyshield-business-api
+        service: ${{ fromJSON(needs.changes.outputs.plan).services }}
     defaults:
       run:
         working-directory: services/${{ matrix.service }}
@@ -119,6 +108,8 @@ jobs:
   # the TypeScript Worker and the Rust Worker on one local D1 and requires identical transcripts,
   # so a change to either side that the other has not followed fails here.
   rust:
+    needs: changes
+    if: fromJSON(needs.changes.outputs.plan).checks.rust
     name: Rust Workers (fmt, clippy, tests, contract suite)
     runs-on: ubuntu-latest
     env:
@@ -210,6 +201,8 @@ jobs:
           retention-days: 14
 
   secops-dashboard-worker:
+    needs: changes
+    if: fromJSON(needs.changes.outputs.plan).checks.portal
     name: SecOps dashboard Worker
     runs-on: ubuntu-latest
     defaults:
@@ -227,6 +220,8 @@ jobs:
       - run: npm test
 
   cspm-floci-aws:
+    needs: changes
+    if: fromJSON(needs.changes.outputs.plan).checks.cspm
     name: AWS CSPM against Floci
     runs-on: ubuntu-latest
     services:
@@ -258,6 +253,8 @@ jobs:
         working-directory: secops/soc-monitor/worker
 
   cspm-floci-multicloud:
+    needs: changes
+    if: fromJSON(needs.changes.outputs.plan).checks.cspm
     name: ${{ matrix.provider }} CSPM against Floci
     runs-on: ubuntu-latest
     strategy:
@@ -303,6 +300,8 @@ jobs:
           npx vitest run test/cspm-multicloud.integration.test.ts
 
   secops-dashboard-frontend:
+    needs: changes
+    if: fromJSON(needs.changes.outputs.plan).checks.dashboard
     name: SecOps dashboard frontend
     runs-on: ubuntu-latest
     defaults:
@@ -320,6 +319,8 @@ jobs:
       - run: npm run build
 
   app-frontend:
+    needs: changes
+    if: fromJSON(needs.changes.outputs.plan).checks.pages
     name: Hyper Automation / Council frontend
     runs-on: ubuntu-latest
     defaults:
@@ -333,9 +334,22 @@ jobs:
           cache: npm
           cache-dependency-path: app/package-lock.json
       - run: npm ci --ignore-scripts
-      - run: npx playwright install --with-deps chromium firefox webkit
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: app-browsers-${{ runner.os }}-${{ hashFiles('app/package-lock.json') }}-mail${{ fromJSON(needs.changes.outputs.plan).checks.mailPqc }}
+          restore-keys: app-browsers-${{ runner.os }}-${{ hashFiles('app/package-lock.json') }}-
+      - name: Install browsers required by selected tests
+        env:
+          MAIL_MATRIX: ${{ fromJSON(needs.changes.outputs.plan).checks.mailPqc }}
+        run: |
+          browsers=(chromium)
+          if [ "$MAIL_MATRIX" = "true" ]; then browsers+=(firefox webkit); fi
+          # Always run the installer: a partial cache may lack an engine or OS libraries.
+          npx playwright install --with-deps "${browsers[@]}"
       - run: npm test
       - name: PQ mail browser compatibility matrix
+        if: fromJSON(needs.changes.outputs.plan).checks.mailPqc
         run: npx playwright test --config playwright.mail-pqc.config.ts
       - name: Keep Playwright evidence for failed tests
         if: failure()
@@ -347,6 +361,8 @@ jobs:
           if-no-files-found: ignore
 
   spyshield-android:
+    needs: changes
+    if: fromJSON(needs.changes.outputs.plan).checks.android
     name: Basyrix Shield Android app
     runs-on: ubuntu-latest
     defaults:
@@ -367,6 +383,8 @@ jobs:
           path: mobile/spyshield-android/app/build/outputs/apk/debug/app-debug.apk
 
   marketing:
+    needs: changes
+    if: fromJSON(needs.changes.outputs.plan).checks.marketing
     name: Marketing site (basyrix.com)
     runs-on: ubuntu-latest
     defaults:
@@ -385,6 +403,8 @@ jobs:
         run: npm test
 
   soc-response-atlas:
+    needs: changes
+    if: fromJSON(needs.changes.outputs.plan).checks.atlas
     name: SOC Response Atlas
     runs-on: ubuntu-latest
     defaults:
@@ -420,31 +440,25 @@ jobs:
 
 
   frontend-workers:
+    needs: changes
+    if: fromJSON(needs.changes.outputs.plan).frontends[0] != null
     name: Frontend Worker / ${{ matrix.app }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        app: [auto, council, secops, deceng, atlas, mail, spyshield, operate]
+        app: ${{ fromJSON(needs.changes.outputs.plan).frontends }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 26.13.0
-      # atlas's [assets] directory points at the real Astro build output (soc-response-atlas/dist),
-      # not a committed directory -- without building it first, `wrangler deploy --dry-run` fails
-      # with "The directory specified by the assets.directory field ... does not exist" every time,
-      # same build step deploy-frontends.yml already runs before its own atlas deploy.
-      - name: Build Atlas (ATT&CK/D3FEND static site and detections)
-        if: matrix.app == 'atlas'
-        working-directory: soc-response-atlas
-        run: |
-          npm ci --ignore-scripts
-          npm run build
       - name: Compile frontend locally
         run: npx --yes --ignore-scripts esbuild@0.28.2 frontends/${{ matrix.app }}/src/index.js --bundle --format=esm --platform=neutral --external:cloudflare:* --outfile=/tmp/${{ matrix.app }}.js
 
   cloud-labs:
+    needs: changes
+    if: fromJSON(needs.changes.outputs.plan).checks.labs
     name: Cloud labs Worker and four Floci emulators
     runs-on: ubuntu-latest
     services:
@@ -518,6 +532,8 @@ jobs:
         working-directory: frontends/labs
 
   godseye:
+    needs: changes
+    if: fromJSON(needs.changes.outputs.plan).checks.godseye
     name: God's Eye full application
     runs-on: ubuntu-latest
     steps:
@@ -538,6 +554,8 @@ jobs:
         run: docker build -t basyrix-godseye integrations/gods-eye-view
 
   python-backend:
+    needs: changes
+    if: fromJSON(needs.changes.outputs.plan).checks.python
     name: Python backend container and smoke tests
     runs-on: ubuntu-latest
     steps:
@@ -548,3 +566,29 @@ jobs:
         run: docker build --file secops/soc-monitor/backend/Dockerfile --tag basyrix-backend-check secops/soc-monitor
       - name: Exercise backend on Python 3.15
         run: docker run --rm --env PYTHONPATH=/app/backend --entrypoint python basyrix-backend-check -m unittest discover -s backend/test -v
+
+
+  endpoint:
+    needs: changes
+    if: fromJSON(needs.changes.outputs.plan).checks.desktop || fromJSON(needs.changes.outputs.plan).checks.browser
+    uses: ./.github/workflows/shield-endpoint.yml
+    with:
+      desktop: ${{ fromJSON(needs.changes.outputs.plan).checks.desktop }}
+      browser: ${{ fromJSON(needs.changes.outputs.plan).checks.browser }}
+
+  search:
+    needs: changes
+    if: fromJSON(needs.changes.outputs.plan).checks.search
+    uses: ./.github/workflows/secops-data.yml
+
+  result:
+    name: CI result
+    if: always()
+    needs: [changes, workflow-checks, design-rules, worker-services, rust, secops-dashboard-worker, cspm-floci-aws, cspm-floci-multicloud, secops-dashboard-frontend, app-frontend, spyshield-android, marketing, soc-response-atlas, frontend-workers, cloud-labs, godseye, python-backend, endpoint, search]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require every selected check to pass
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          node -e 'const jobs=JSON.parse(process.env.RESULTS);if(jobs.changes.result!=="success"||Object.values(jobs).some(j=>["failure","cancelled"].includes(j.result)))process.exit(1)'

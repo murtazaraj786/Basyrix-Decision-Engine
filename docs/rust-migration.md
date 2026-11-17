@@ -122,7 +122,7 @@ one shared `basyrix-engine` crate (phase 3). Decision 1 is done on this machine.
 | Pilot Worker | `rust/automations-api/` | `automations-api-rs`: same routes, same two D1 databases, same compat settings and vars as `services/automations-api` |
 | Vectors | `rust/*/tests/vectors/`, written by `services/contract-tests/vectors/generate.mjs` | Tokens, digests, permission decisions and the schema fingerprint produced by the TypeScript code, which the Rust tests must reproduce |
 | CI | `ci.yml` job `rust` | fmt, clippy (host and wasm32), tests, `worker-build`, vector check, contract suite against both Workers |
-| Deploy | `deploy-rust.yml` | Deploys `automations-api-rs` when `rust/**` changes on main. Its own workflow, so a Rust change never re-runs the TypeScript API deploys. Routes nothing to it |
+| Deploy | `deploy-rust.yml` | Reusable automations pilot owner, selected by `Deploy platform` for automations/shared Rust/build changes. SecOps/Shield Rust changes do not deploy it. Routes nothing to it |
 
 Results on this machine (Windows, Rust 1.100.0, workers-rs 0.9.0, wrangler 4.158.0, workerd
 1.20261104.1, Node 24.13.1):
@@ -246,8 +246,8 @@ calls is only partly exercised:
 
 ### Before the Shield Workers take traffic
 
-1. Add them to `deploy-rust.yml` (not done: that deploys two new Workers with production D1
-   bindings, which is the owner's call), and provision `MLDSA_PUBLIC_KEY`, `MLDSA_KEY_ID`,
+1. The Rust endpoint preview now has its own reusable Shield deploy owner; the Rust business
+   port remains unrouted. Any further cutover must deliberately select its owner and provision `MLDSA_PUBLIC_KEY`, `MLDSA_KEY_ID`,
    `SECOPS_INGEST_KEY` and the same `JWT_SIGNING_SECRET` the TypeScript Workers hold. A different
    signing secret gives the two builds separate link-check counters per visitor.
 2. Measure CPU and cold start on the deployed Worker: a 1.3 MB module is instantiated per isolate,
@@ -295,7 +295,8 @@ Also unverified:
 3. Measure CPU and cold start on the deployed Worker with real sessions.
 4. Flip the `automations-api` service binding in the frontend Workers, and in the same change make
    `deploy-workers.yml` deploy `automations-api-rs` before `deploy-auth` (ML-DSA ordering rule:
-   verifiers before the issuer). Today `deploy-rust.yml` is independent of that ordering.
+   verifiers before the issuer). The platform orchestrator already waits for selected Rust
+   deployments; include the pilot in shared-auth selection once its binding is routed.
 5. After two clean weeks, delete `services/automations-api` and its CI matrix entry and rename.
 
 ## Working on the Rust side
@@ -325,3 +326,4 @@ cd ../services/contract-tests && npm ci && node automations/run.mjs && node spys
   `generate.mjs --check` and fails while the committed vectors lag the TypeScript.
 - To add a service: give it a folder beside `services/contract-tests/automations/` with its own
   seed, scenarios and runner. `lib/` (server, D1 access, config derivation, transcript) is shared.
+
