@@ -109,7 +109,13 @@ routes only `/spyshield/devices`, `/spyshield/agent`, `/spyshield/security` and 
 Rust preview binding. Without that binding the new API returns a visible setup error; legacy scans
 keep their existing route.
 
-The manual `Deploy Shield endpoint preview` workflow builds/tests the new Worker, provisions the current public verifier, includes it in coordinated ingest-key rotation and proves the restricted machine route. `activate_frontend` defaults to false; enabling it binds only the new management routes. The standard Shield deploy provisions the Rust backend before its frontend and preserves the binding in tracked configuration. The real Windows response checklist still applies before enabling local response options.
+`Deploy platform` selects the reusable endpoint deployment for Rust endpoint/build changes.
+It builds/tests the Worker, provisions the current public verifier, includes it in coordinated
+ingest-key rotation and proves the restricted machine route. Shield frontend deployment remains
+in its sole owner and waits for selected backend jobs. A frontend-only release preserves the
+tracked endpoint binding without rebuilding or provisioning the backend. Manual full releases
+use `Deploy platform` from main. See `docs/ci-and-deployments.md`. The real Windows response
+checklist still applies before enabling local response options.
 
 Before activation:
 
@@ -171,3 +177,4 @@ gateway enforcement, semantic classification/prompt-injection coverage and indep
 References: [Chrome webRequest](https://developer.chrome.com/docs/extensions/reference/api/webRequest),
 [Windows firewall rules](https://learn.microsoft.com/en-us/powershell/module/netsecurity/new-netfirewallrule),
 [DPAPI ProtectedData](https://learn.microsoft.com/en-us/dotnet/api/system.security.cryptography.protecteddata).
+

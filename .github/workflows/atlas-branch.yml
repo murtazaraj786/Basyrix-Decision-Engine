@@ -1,6 +1,6 @@
 name: Atlas branch CI and preview
 
-# Every push to a feature branch that touches Atlas (or the SecOps lab that links to it) is
+# An explicitly requested Atlas branch preview is
 # verified, then deployed to a separate preview Worker, atlas-preview, on workers.dev.
 # The preview Worker has no routes (frontends/atlas/wrangler.toml [env.preview]); the guard
 # step below re-checks that before every deploy, so a branch can never take over
@@ -8,20 +8,6 @@ name: Atlas branch CI and preview
 
 on:
   workflow_dispatch: {}
-  push:
-    branches-ignore: [main]
-    paths:
-      - 'soc-response-atlas/**'
-      - 'frontends/atlas/**'
-      - 'frontends/shared/**'
-      - 'design/**'
-      - 'app/monitor.html'
-      - 'app/test/monitor.spec.ts'
-      - 'scripts/check-design-rules.mjs'
-      - 'scripts/build-icons.mjs'
-      - 'scripts/build-app-menu.mjs'
-      - 'scripts/test/frontend-gate.test.mjs'
-      - '.github/workflows/atlas-branch.yml'
 
 permissions:
   contents: read
@@ -163,3 +149,4 @@ jobs:
             echo "Public pages are live. The detection generator needs a session cookie, which is scoped to basyrix.com, so on workers.dev it shows the sign-in redirect; test it on atlas.basyrix.com after merge."
           } >> "$GITHUB_STEP_SUMMARY"
           exit $fail
+

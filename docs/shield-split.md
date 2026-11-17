@@ -4,8 +4,8 @@ Basyrix Shield now has two backends so a change to one ships without the other.
 
 | Worker | Owns | Deploy |
 | --- | --- | --- |
-| `spyshield-api` | Consumer Shield: scanner, malware (AV) checks, public link checker, alerts, account data deletion, Family Shield and location (GPS), threat-intel feeds and the daily cron | `deploy-shield.yml` on `services/spyshield-api/**`; also `deploy-workers.yml` when shared auth code changes (ML-DSA ordering) |
-| `spyshield-business-api` | Shield for Business: fleet enrollment, enrolled-device scan submission, webhooks, SecOps forwarding, God's Eye | `deploy-shield.yml` on `services/spyshield-business-api/**` or `services/spyshield-api/**`; also `deploy-workers.yml` (same concurrency group) |
+| `spyshield-api` | Consumer Shield: scanner, malware (AV) checks, public link checker, alerts, account data deletion, Family Shield and location (GPS), threat-intel feeds and the daily cron | `Deploy platform` selects reusable `deploy-shield.yml` for its source or shared auth changes |
+| `spyshield-business-api` | Shield for Business: fleet enrollment, enrolled-device scan submission, webhooks, SecOps forwarding, God's Eye | The same reusable owner, for business/main Shield source or shared auth changes |
 
 ## How the code is shared
 
@@ -17,7 +17,8 @@ no cron: feed refresh and retro-hunt stay with `spyshield-api`.
 
 ## How it deploys now
 
-Merging to `main` runs `deploy-shield.yml`, in this order:
+Merging affected changes to `main` runs `Deploy platform`, which calls reusable
+`deploy-shield.yml` in this order:
 
 1. `deploy-api`: `spyshield-api`, when its code changed.
 2. `deploy-business`: deploys `spyshield-business-api` and provisions its secrets, idempotently and without
@@ -33,11 +34,14 @@ Merging to `main` runs `deploy-shield.yml`, in this order:
      (`secops-portal`, `secops-api`, `spyshield-api`, this Worker) to it in an order that never rejects a
      sender. See `docs/secops-ingest-key.md`. If the portal never accepts the new key, nothing else
      changes, the job fails and the frontend is not routed.
-3. `deploy-web`: the Shield frontend, which now sends `/spyshield/enrollments` and `/spyshield/godseye`
-   to the business Worker. Runs only after steps 1 and 2 did not fail.
+3. `deploy-endpoint`: the Rust endpoint backend, only for its backend/build changes.
+4. `deploy-web`: the Shield frontend, which now sends `/spyshield/enrollments` and `/spyshield/godseye`
+   to the business Worker. Runs only after selected backend steps did not fail.
+   UI-only changes skip backend rebuilds and secret provisioning.
 
-`deploy-workers.yml` also carries `spyshield-business-api` in its matrix, so it deploys before `auth-api`
-issues, like every other verifier.
+`deploy-workers.yml` is now the single platform orchestrator. It waits for Shield and
+all selected verifier owners before `auth-api` issues. The Shield Workers have no
+second deployment matrix. See `docs/ci-and-deployments.md`.
 
 ## Owner steps
 
@@ -57,3 +61,4 @@ None. Every secret this Worker needs is created by the workflow. The ingest-key 
 Not exercised: the secrets step and the routing have only been checked with actionlint and a local routing
 test; the first merge is the first real run. Because `deploy-business` is fail-closed, a bad first run
 leaves the frontend unrouted rather than broken.
+

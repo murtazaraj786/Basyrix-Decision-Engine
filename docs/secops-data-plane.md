@@ -82,10 +82,13 @@ D1 is a bounded pilot storage choice, not a scalable security data lake.
 
 ## Deployment and rollback
 
-Deploy SecOps data and search builds/tests Rust, deploys the Worker, provisions the current public
+The platform orchestrator selects the reusable SecOps owner independently for backend and
+frontend changes. A backend release builds/tests Rust, deploys the Worker, provisions the current public
 ML-DSA verifier, includes it in coordinated ingest-key rotation, checks invalid machine credentials,
-then deploys the tracked frontend binding. SecOps no longer races the general frontend matrix.
-Rotation jobs share a concurrency group with Shield provisioning.
+then deploys the tracked frontend binding when selected. UI-only changes skip backend builds,
+secret provisioning and key rotation. SecOps no longer races the general frontend matrix.
+The platform serializes Shield and SecOps provisioning before either can compete for the
+ingest-key lock. See `docs/ci-and-deployments.md`.
 
 Shield deploy provisions the endpoint Worker before its persistent frontend binding. Its minute
 cron retries endpoint delivery and retention only; daily feed jobs remain on the TypeScript Worker.
@@ -110,3 +113,4 @@ preview, external setup and planned features. This PR does not establish a compl
 signed agent distribution, MCP security, malware prevention or live vendor connections.
 
 Reference: https://learn.microsoft.com/en-us/kusto/query/where-operator
+

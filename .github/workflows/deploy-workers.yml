@@ -1,52 +1,37 @@
-name: Deploy APIs
+name: Deploy platform
 
+# One production owner per Worker. Child workflows are reusable, never independent push deploys.
 on:
-  workflow_dispatch: {}
   push:
     branches: [main]
-    paths:
-      - 'services/secops-api/**'
-      - 'services/council-api/**'
-      - 'services/automations-api/**'
-      - 'services/operate-api/**'
-      - 'services/auth-api/**'
-      - 'services/mail-api/**'
-      - 'services/shared/**'
-      - 'secops/soc-monitor/worker/**'
-      - '.github/workflows/deploy-workers.yml'
-
+  workflow_dispatch: {}
 permissions:
   contents: read
-
+  actions: read
 concurrency:
-  group: deploy-apis
-  cancel-in-progress: true
-
+  group: deploy-platform
+  cancel-in-progress: false
 jobs:
+  changes:
+    if: github.ref == 'refs/heads/main' && !contains(github.event.head_commit.message, '[skip deploy]')
+    uses: ./.github/workflows/changes.yml
+    with:
+      deployment: true
+
   deploy-api:
-    if: ${{ !contains(github.event.head_commit.message, '[skip deploy]') }}
+    needs: changes
+    if: fromJSON(needs.changes.outputs.plan).deploy.apis[0] != null
     name: Deploy ${{ matrix.api }}
     runs-on: ubuntu-latest
-    # spyshield-api and spyshield-business-api are also deployed by deploy-shield.yml. Share its groups
-    # so two runs never deploy the same Worker at once. Shield-only changes no longer trigger
-    # this workflow; shared/auth changes still do, keeping Shield ahead of the auth issuer.
-    concurrency:
-      group: ${{ matrix.api == 'spyshield-api' && 'deploy-shield-api' || matrix.api == 'spyshield-business-api' && 'secops-ingest-key-rotation' || format('deploy-api-{0}', matrix.api) }}
-      cancel-in-progress: false
     strategy:
       fail-fast: false
       matrix:
-        api: [secops-api, council-api, automations-api, mail-api, spyshield-api, spyshield-business-api, operate-api]
+        api: ${{ fromJSON(needs.changes.outputs.plan).deploy.apis }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 26.13.0
-      # spyshield-business-api bundles spyshield-api's source.
-      - name: Install spyshield-api (shared source)
-        if: matrix.api == 'spyshield-business-api'
-        working-directory: services/spyshield-api
-        run: npm ci --ignore-scripts
       - name: Install dependencies
         working-directory: services/${{ matrix.api }}
         run: npm ci --ignore-scripts
@@ -59,7 +44,8 @@ jobs:
           command: deploy
 
   deploy-secops:
-    if: ${{ !contains(github.event.head_commit.message, '[skip deploy]') }}
+    needs: changes
+    if: fromJSON(needs.changes.outputs.plan).deploy.portal
     name: Deploy secops-portal
     runs-on: ubuntu-latest
     steps:
@@ -79,8 +65,8 @@ jobs:
           command: deploy
 
   deploy-auth:
-    needs: [deploy-api, deploy-secops]
-    if: ${{ !contains(github.event.head_commit.message, '[skip deploy]') }}
+    needs: [changes, deploy-api, deploy-secops, shield, secops, apps, rust]
+    if: always() && needs.changes.result == 'success' && !failure() && !cancelled() && fromJSON(needs.changes.outputs.plan).deploy.auth
     name: Deploy auth-api after verifiers
     runs-on: ubuntu-latest
     steps:
@@ -98,3 +84,37 @@ jobs:
           accountId: 4c06be3dd92e053ee2f9415862f8e6ee
           workingDirectory: services/auth-api
           command: deploy
+
+
+  shield:
+    needs: [changes, deploy-api, deploy-secops]
+    if: always() && needs.changes.result == 'success' && !failure() && !cancelled() && (fromJSON(needs.changes.outputs.plan).deploy.shield.api || fromJSON(needs.changes.outputs.plan).deploy.shield.biz || fromJSON(needs.changes.outputs.plan).deploy.shield.endpoint || fromJSON(needs.changes.outputs.plan).deploy.shield.web)
+    uses: ./.github/workflows/deploy-shield.yml
+    with:
+      plan: ${{ toJSON(fromJSON(needs.changes.outputs.plan).deploy.shield) }}
+    secrets: inherit
+
+  secops:
+    # One waiting key-rotation job at a time. GitHub concurrency replaces pending jobs,
+    # even with cancel-in-progress:false; independent workflows used to evict each other.
+    needs: [changes, shield]
+    if: always() && needs.changes.result == 'success' && !failure() && !cancelled() && (fromJSON(needs.changes.outputs.plan).deploy.secops.backend || fromJSON(needs.changes.outputs.plan).deploy.secops.web)
+    uses: ./.github/workflows/deploy-secops-data.yml
+    with:
+      backend: ${{ fromJSON(needs.changes.outputs.plan).deploy.secops.backend }}
+      web: ${{ fromJSON(needs.changes.outputs.plan).deploy.secops.web }}
+    secrets: inherit
+
+  apps:
+    needs: changes
+    if: fromJSON(needs.changes.outputs.plan).deploy.apps[0] != null
+    uses: ./.github/workflows/deploy-frontends.yml
+    with:
+      apps: ${{ toJSON(fromJSON(needs.changes.outputs.plan).deploy.apps) }}
+    secrets: inherit
+
+  rust:
+    needs: changes
+    if: fromJSON(needs.changes.outputs.plan).deploy.rust
+    uses: ./.github/workflows/deploy-rust.yml
+    secrets: inherit

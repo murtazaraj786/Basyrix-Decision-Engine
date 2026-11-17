@@ -2097,3 +2097,23 @@ and broadened it: "build software to do what they do at scale", "Data rails but 
 - Update hero/product pages and marketing documents after coverage is verified; distinguish
   preview/planned features. Full OS sensors, signed updates, malware prevention, MCP security,
   enterprise storage and live connector verification remain unestablished by this change.
+
+
+## CI and deployment selection (2026-11-17)
+
+- Replaces deploy-all matrices with dependency selection in `scripts/ci/plan.mjs`. `CI`
+  starts on every PR/main push and retains an always-reported `CI result` gate. Source
+  checks remain, including shared-auth and TypeScript/Rust compatibility fan-out.
+- Removes duplicate Shield CI; endpoint and SecOps browser workflows are reusable CI
+  jobs. Rust formatting/host/WASM checks run in the main Rust job; no CI job mutates
+  source with cargo fmt before testing. Atlas branch preview is manual.
+- `Deploy platform` is the single automatic API/app/Rust deployment entry point. Its
+  reusable owners select UI/backend independently; portal then Shield then SecOps
+  provisioning avoids competing pending ingest-key jobs. Issuer waits for verifiers.
+- Deployment diff uses the last successful push release, including outstanding changes
+  after failed/cancelled/skipped runs; stale revisions skip. First transition and manual
+  main dispatch conservatively release all existing owners. No new parked API deploys.
+- Removes the obsolete Atlas Pages/duplicate Home workflow. Marketing/Home releases,
+  security audits, key maintenance and Android release remain separate.
+- Local routing regression scenarios and actionlint pass. Production behavior requires
+  a main release after merge. Details: `docs/ci-and-deployments.md`.

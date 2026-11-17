@@ -1,95 +1,24 @@
 name: Deploy Shield
 
-# Deploys only Basyrix Shield (spyshield.basyrix.com): the spyshield-api Worker and the
-# spyshield frontend Worker. Family protection, the scanner, malware checks and the Shield pages
-# ship from here without touching any other app.
-#
-# Ownership:
-#   - spyshield-api: deployed here when services/spyshield-api/** changes. deploy-workers.yml
-#     still deploys it (keeps it in its matrix) when shared auth code changes, so the ML-DSA rule
-#     holds: every verifying Worker, Shield included, is deployed before auth-api issues.
-#   - spyshield frontend: deployed ONLY here (it is not in deploy-frontends.yml). It serves the
-#     whole app/ directory, so shared chrome (login, access-denied, headers, icons) triggers it
-#     too. A change to another app's page does not; Shield picks that up on its next deploy.
+# Sole owner of Shield APIs and frontend, selected by Deploy platform.
+# Backend and UI selection are independent; new bindings still wait for selected backends.
 
 on:
-  workflow_dispatch:
+  workflow_call:
     inputs:
-      rotate_ingest_key:
-        description: "Rotate the SecOps ingest key on all four holders (secops-portal, secops-api, spyshield-api, spyshield-business-api)"
-        type: boolean
-        default: false
-  push:
-    branches: [main]
-    paths:
-      - 'services/spyshield-api/**'
-      - 'services/spyshield-business-api/**'
-      - 'rust/spyshield-api/**'
-      - 'rust/basyrix-auth/**'
-      - 'rust/basyrix-http/**'
-      - 'rust/Cargo*'
-      - '.github/workflows/deploy-shield-endpoint-preview.yml'
-      - 'frontends/spyshield/**'
-      - 'frontends/shared/**'
-      - 'app/spyshield*'
-      - 'app/spyshield-web/**'
-      - 'app/downloads/**'
-      # Shared chrome served on the Shield host
-      - 'app/login.html'
-      - 'app/access-denied.html'
-      - 'app/_headers'
-      - 'app/*.png'
-      - 'app/*.ico'
-      - 'app/*.svg'
-      - '.github/workflows/deploy-shield.yml'
+      plan:
+        type: string
+        required: true
 
 permissions:
   contents: read
 
-# Both jobs deploy Workers that other workflows can also deploy (spyshield-api from
-# deploy-workers.yml). Never cancel a deploy half way, queue the next one instead.
-concurrency:
-  group: deploy-shield
-  cancel-in-progress: false
 
 jobs:
-  changes:
-    if: ${{ !contains(github.event.head_commit.message, '[skip deploy]') }}
-    name: What changed
-    runs-on: ubuntu-latest
-    outputs:
-      api: ${{ steps.diff.outputs.api }}
-      web: ${{ steps.diff.outputs.web }}
-      biz: ${{ steps.diff.outputs.biz }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-      - id: diff
-        env:
-          EVENT: ${{ github.event_name }}
-          BEFORE: ${{ github.event.before }}
-        run: |
-          # Manual runs, a new branch (all-zero before) or an unknown base deploy both: never skip silently.
-          if [ "$EVENT" = "workflow_dispatch" ] || ! git cat-file -e "${BEFORE}^{commit}" 2>/dev/null; then
-            echo "api=true" >> "$GITHUB_OUTPUT"; echo "web=true" >> "$GITHUB_OUTPUT"; echo "biz=true" >> "$GITHUB_OUTPUT"; exit 0
-          fi
-          # The whole push, not just its last commit: the paths filter matches any commit in it.
-          files="$(git diff --name-only "$BEFORE" "$GITHUB_SHA")"
-          echo "$files"
-          api=false; web=false; biz=false
-          if echo "$files" | grep -Eq '^(services/spyshield-api/|\.github/workflows/deploy-shield\.yml$)'; then api=true; fi
-          if echo "$files" | grep -Eq '^(rust/|frontends/spyshield/|frontends/shared/|app/|\.github/workflows/deploy-shield-endpoint-preview\.yml$|\.github/workflows/deploy-shield\.yml$)'; then web=true; fi
-          # The business Worker bundles spyshield-api's source, and the frontend routes to it.
-          if echo "$files" | grep -Eq '^(services/spyshield-api/|services/spyshield-business-api/|frontends/spyshield/|\.github/workflows/deploy-shield\.yml$)'; then biz=true; fi
-          echo "api=$api" >> "$GITHUB_OUTPUT"; echo "web=$web" >> "$GITHUB_OUTPUT"; echo "biz=$biz" >> "$GITHUB_OUTPUT"
-
   deploy-api:
-    needs: changes
-    if: ${{ needs.changes.outputs.api == 'true' }}
+    if: ${{ fromJSON(inputs.plan).api }}
     name: Deploy spyshield-api
     runs-on: ubuntu-latest
-    # Same group as deploy-workers.yml's spyshield-api job: no two runs deploy it at once.
     concurrency:
       group: deploy-shield-api
       cancel-in-progress: false
@@ -110,8 +39,8 @@ jobs:
           command: deploy
 
   deploy-business:
-    needs: [changes, deploy-api]
-    if: ${{ always() && needs.changes.outputs.biz == 'true' && needs.deploy-api.result != 'failure' && needs.deploy-api.result != 'cancelled' }}
+    needs: deploy-api
+    if: ${{ always() && fromJSON(inputs.plan).biz && needs.deploy-api.result != 'failure' && needs.deploy-api.result != 'cancelled' }}
     name: Deploy and provision spyshield-business-api
     runs-on: ubuntu-latest
     concurrency:
@@ -166,7 +95,7 @@ jobs:
       # routed. See scripts/rotate-secops-ingest-key.sh and docs/shield-split.md.
       - name: SecOps ingest key
         env:
-          FORCE: ${{ github.event_name == 'workflow_dispatch' && inputs.rotate_ingest_key }}
+          FORCE: 'false'
         run: |
           if [ "$FORCE" = "true" ]; then bash scripts/rotate-secops-ingest-key.sh; else bash scripts/rotate-secops-ingest-key.sh --if-needed; fi
       - name: Check the business Worker's secrets
@@ -174,16 +103,16 @@ jobs:
         run: npx wrangler secret list --format json | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const n=JSON.parse(s).map(x=>x.name);for(const k of ["MLDSA_PUBLIC_KEY","MLDSA_KEY_ID","JWT_SIGNING_SECRET","SECOPS_INGEST_KEY"]) if(!n.includes(k)){console.error("missing "+k);process.exit(1)} console.log("All four secrets present:",n.join(", "))})'
 
   deploy-endpoint:
-    needs: [changes, deploy-api, deploy-business]
-    if: ${{ always() && needs.changes.outputs.web == 'true' && needs.deploy-api.result != 'failure' && needs.deploy-api.result != 'cancelled' && needs.deploy-business.result != 'failure' && needs.deploy-business.result != 'cancelled' }}
+    needs: [deploy-api, deploy-business]
+    if: ${{ always() && fromJSON(inputs.plan).endpoint && needs.deploy-api.result != 'failure' && needs.deploy-api.result != 'cancelled' && needs.deploy-business.result != 'failure' && needs.deploy-business.result != 'cancelled' }}
     uses: ./.github/workflows/deploy-shield-endpoint-preview.yml
     secrets: inherit
 
   deploy-web:
-    needs: [changes, deploy-api, deploy-business, deploy-endpoint]
+    needs: [deploy-api, deploy-business, deploy-endpoint]
     # Run when the frontend changed, even if earlier jobs were skipped, but never after a failure:
     # the frontend routes to the business Worker, which must be deployed and provisioned first.
-    if: ${{ always() && needs.changes.outputs.web == 'true' && needs.deploy-api.result != 'failure' && needs.deploy-api.result != 'cancelled' && needs.deploy-business.result != 'failure' && needs.deploy-business.result != 'cancelled' && needs.deploy-endpoint.result == 'success' }}
+    if: ${{ always() && fromJSON(inputs.plan).web && needs.deploy-api.result != 'failure' && needs.deploy-api.result != 'cancelled' && needs.deploy-business.result != 'failure' && needs.deploy-business.result != 'cancelled' && needs.deploy-endpoint.result != 'failure' && needs.deploy-endpoint.result != 'cancelled' }}
     name: Deploy spyshield frontend
     runs-on: ubuntu-latest
     steps:
@@ -210,3 +139,4 @@ jobs:
             --header "content-type: application/json" \
             --data '{"files":["https://spyshield.basyrix.com/","https://spyshield.basyrix.com/spyshield.html","https://spyshield.basyrix.com/spyshield-godseye.html"]}' \
             "https://api.cloudflare.com/client/v4/zones/${ZONE_ID}/purge_cache"
+

@@ -1,0 +1,192 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { planChanges, changedPaths, releaseRange, services, apps } from '../ci/plan.mjs';
+
+const selected = plan => Object.entries(plan.checks).filter(([, value]) => value).map(([key]) => key);
+const noBackends = deploy => {
+  assert.deepEqual(deploy.apis, []);
+  for (const key of ['portal', 'auth', 'rust']) assert.equal(deploy[key], false, key);
+  for (const key of ['api', 'biz', 'endpoint']) assert.equal(deploy.shield[key], false, key);
+  assert.equal(deploy.secops.backend, false);
+};
+test('documentation changes have a passing lightweight gate and no deployments', () => {
+  const p = planChanges(['memory.md', 'docs/secops-data-plane.md']);
+  assert.deepEqual(selected(p), []);
+  assert.deepEqual(p.services, []);
+  assert.deepEqual(p.frontends, []);
+  noBackends(p.deploy);
+  assert.deepEqual(p.deploy.apps, []);
+  assert.equal(p.deploy.shield.web, false);
+  assert.equal(p.deploy.secops.web, false);
+});
+test('SecOps search UI deploys only its shell, without Rust or endpoint builds', () => {
+  const p = planChanges(['app/secops-search.html']);
+  assert.deepEqual(selected(p), ['design', 'pages', 'search']);
+  assert.deepEqual(p.frontends, ['secops']);
+  assert.deepEqual(p.deploy.apps, []);
+  assert.equal(p.deploy.secops.web, true);
+  assert.equal(p.deploy.shield.web, false);
+  noBackends(p.deploy);
+});
+test('Shield page changes never rebuild backend Workers or Android', () => {
+  const p = planChanges(['app/spyshield-protection.html']);
+  assert.deepEqual(selected(p), ['design', 'pages', 'browser']);
+  assert.equal(p.deploy.shield.web, true);
+  assert.equal(p.deploy.secops.web, false);
+  noBackends(p.deploy);
+});
+test('agent-only and extension-only changes select their own contracts', () => {
+  const agent = planChanges(['agents/shield-desktop/src/main.rs']);
+  assert.deepEqual(selected(agent), ['desktop']);
+  noBackends(agent.deploy);
+  const browser = planChanges(['extensions/shield-browser/content.js']);
+  assert.deepEqual(selected(browser), ['browser']);
+  noBackends(browser.deploy);
+});
+test('Rust SecOps changes do not deploy automations, Shield or desktop sensors', () => {
+  const p = planChanges(['rust/secops-data/src/query.rs']);
+  assert.deepEqual(selected(p), ['rust']);
+  assert.equal(p.deploy.secops.backend, true);
+  assert.equal(p.deploy.secops.web, false);
+  assert.equal(p.deploy.rust, false);
+  assert.equal(p.deploy.shield.endpoint, false);
+  assert.deepEqual(p.deploy.apis, []);
+});
+test('shared Cargo and Rust libraries deploy all affected Rust Workers only', () => {
+  for (const path of ['rust/Cargo.lock', 'rust/basyrix-auth/src/lib.rs', 'rust/basyrix-http/src/lib.rs']) {
+    const p = planChanges([path]);
+    assert.equal(p.deploy.rust, true, path);
+    assert.equal(p.deploy.shield.endpoint, true, path);
+    assert.equal(p.deploy.secops.backend, true, path);
+    assert.equal(p.deploy.shield.api, false, path);
+    assert.equal(p.deploy.shield.web, false, path);
+    assert.equal(p.checks.desktop, false, path);
+  }
+});
+test('shared auth includes every existing verifier before issuer deployment', () => {
+  const p = planChanges(['services/shared/auth/permissions.ts']);
+  assert.deepEqual(p.services, services);
+  assert.equal(p.deploy.auth, true);
+  assert.equal(p.deploy.portal, true);
+  assert.equal(p.deploy.shield.api, true);
+  assert.equal(p.deploy.shield.biz, true);
+  assert.equal(p.deploy.shield.web, true);
+  assert.equal(p.deploy.secops.web, true);
+  assert.deepEqual([...p.deploy.apps].sort(), apps.filter(a => !['secops', 'spyshield'].includes(a)).sort());
+  assert.equal(p.checks.rust, true); // TS/Rust compatibility contracts still run.
+});
+test('single active API change does not redeploy other APIs or the auth issuer', () => {
+  const p = planChanges(['services/council-api/src/index.ts']);
+  assert.deepEqual(p.services, ['council-api']);
+  assert.deepEqual(p.deploy.apis, ['council-api']);
+  assert.equal(p.deploy.auth, false);
+  assert.equal(p.deploy.portal, false);
+  assert.equal(p.deploy.shield.api, false);
+});
+test('parked service is verified without silently becoming a production Worker', () => {
+  const p = planChanges(['services/dataops-api/src/index.ts']);
+  assert.deepEqual(p.services, ['dataops-api']);
+  noBackends(p.deploy);
+});
+test('business Worker follows the Shield source it imports', () => {
+  const p = planChanges(['services/spyshield-api/src/business.ts']);
+  assert.deepEqual(p.services, ['spyshield-api', 'spyshield-business-api']);
+  assert.equal(p.deploy.shield.api, true);
+  assert.equal(p.deploy.shield.biz, true);
+  assert.equal(p.deploy.shield.endpoint, false);
+  assert.equal(p.deploy.shield.web, false);
+});
+test('shared frontend code reaches every shell without backend redeployment', () => {
+  const p = planChanges(['frontends/shared/frontend.js']);
+  assert.equal(p.deploy.shield.web, true);
+  assert.equal(p.deploy.secops.web, true);
+  assert.equal(p.deploy.apps.length, 8);
+  noBackends(p.deploy);
+});
+test('Labs follows the CSPM source it bundles, but unrelated portal changes stay local', () => {
+  const p = planChanges(['secops/soc-monitor/worker/src/cspm/aws.ts']);
+  assert.equal(p.checks.cspm, true);
+  assert.equal(p.checks.labs, true);
+  assert.deepEqual(p.deploy.apps, ['labs']);
+  assert.equal(p.deploy.portal, true);
+  const portal = planChanges(['secops/soc-monitor/worker/src/routes/alerts.ts']);
+  assert.equal(portal.checks.labs, false);
+  assert.equal(portal.checks.cspm, false);
+  assert.deepEqual(portal.deploy.apps, []);
+});
+test('Atlas source and design build inputs deploy Atlas, without Containers', () => {
+  for (const path of ['soc-response-atlas/site/index.ts', 'design/tokens.css']) {
+    const p = planChanges([path]);
+    assert.deepEqual(p.deploy.apps, ['atlas']);
+    assert.equal(p.checks.atlas, true);
+    assert.equal(p.checks.godseye, false);
+  }
+});
+test('browser test changes do not release static assets; unknown assets safely fan out', () => {
+  const tests = planChanges(['app/test/spyshield.spec.ts', 'app/package-lock.json']);
+  assert.equal(tests.checks.pages, true);
+  assert.deepEqual(tests.deploy.apps, []);
+  assert.equal(tests.deploy.shield.web, false);
+  const asset = planChanges(['app/new-shared-widget.js']);
+  assert.equal(asset.deploy.apps.length, 8);
+  assert.equal(asset.deploy.secops.web, true);
+  assert.equal(asset.deploy.shield.web, true);
+  noBackends(asset.deploy);
+});
+test('manual and unknown-base fallback select all checks and existing deploy owners', () => {
+  const p = planChanges([], { all: true });
+  assert.equal(Object.values(p.checks).every(Boolean), true);
+  assert.deepEqual(p.services, services);
+  assert.equal(p.deploy.apps.length, 8);
+  assert.equal(p.deploy.shield.api && p.deploy.shield.biz && p.deploy.shield.endpoint && p.deploy.shield.web, true);
+  assert.equal(p.deploy.secops.backend && p.deploy.secops.web, true);
+});
+test('workflow selection changes are verified using the complete suite', () => {
+  for (const path of ['scripts/ci/plan.mjs', '.github/workflows/ci.yml', '.github/workflows/changes.yml']) {
+    const p = planChanges([path]);
+    assert.equal(Object.values(p.checks).every(Boolean), true, path);
+    assert.deepEqual(p.services, services);
+  }
+});
+test('whole-push diff includes earlier commits and deleted or renamed paths', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'basyrix-ci-plan-'));
+  const previous = process.cwd();
+  const git = args => execFileSync('git', args, { cwd: dir, encoding: 'utf8' }).trim();
+  const commit = message => { git(['add', '.']); git(['-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', 'commit', '-m', message]); return git(['rev-parse', 'HEAD']); };
+  try {
+    git(['init', '--initial-branch=main']);
+    writeFileSync(join(dir, 'old.txt'), 'base'); const base = commit('base');
+    writeFileSync(join(dir, 'first.txt'), 'first'); commit('first');
+    git(['mv', 'old.txt', 'renamed.txt']); const head = commit('second');
+    process.chdir(dir);
+    assert.deepEqual(changedPaths(base, head).sort(), ['first.txt', 'old.txt', 'renamed.txt']);
+    assert.equal(changedPaths('0'.repeat(40), head), null);
+    assert.equal(changedPaths('HEAD', head), null);
+    // Another base-branch commit must not be mistaken for this PR's changes.
+    git(['checkout', '-b', 'base-advanced', base]);
+    writeFileSync(join(dir, 'unrelated.txt'), 'base advanced'); const advanced = commit('base advanced');
+    assert.deepEqual(changedPaths(advanced, head, { pullRequest: true }).sort(), ['first.txt', 'old.txt', 'renamed.txt']);
+  } finally { process.chdir(previous); rmSync(dir, { recursive: true, force: true }); }
+});
+test('failed, cancelled and skipped releases cannot advance the deployment checkpoint', () => {
+  const shas = [1, 2, 3, 4, 5].map(n => n.toString(16).padStart(40, '0'));
+  const runs = [
+    { head_sha: shas[3], conclusion: 'cancelled' },
+    { head_sha: shas[2], conclusion: 'failure' },
+    { head_sha: shas[1], conclusion: 'success', head_commit: { message: '[skip deploy] docs' } },
+    { head_sha: shas[0], conclusion: 'success' },
+  ].map(run => ({ head_branch: 'main', event: 'push', ...run }));
+  const result = releaseRange(shas[4], runs, (a, b) => a <= b);
+  assert.deepEqual(result, { stale: false, base: shas[0] });
+  assert.deepEqual(releaseRange(shas[0], runs, (a, b) => a <= b), { stale: true, base: shas[0] });
+  assert.deepEqual(releaseRange(shas[4], [], () => false), { stale: false, base: null });
+});
+test('production and validation routing stays serializable as one output line', () => {
+  const p = planChanges(['app/secops-search.html', 'services/council-api/src/index.ts']);
+  assert.deepEqual(JSON.parse(JSON.stringify(p)), p);
+  assert.equal(JSON.stringify(p).includes('\n'), false);
+});
