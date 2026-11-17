@@ -152,7 +152,7 @@
   },
   {
     "id": "worker-external",
-    "algorithm": "Runtime-managed fetch TLS; Graph OAuth; AI and intelligence providers",
+    "algorithm": "Runtime-managed fetch TLS; Graph OAuth; AI and intelligence providers; Cloudflare Turnstile siteverify",
     "owner": "Platform / integration owners",
     "control": "Workers runtime / external provider",
     "hndl": "High for retained API content and credentials",
@@ -160,7 +160,8 @@
     "next": "Provider attestation or trusted transport telemetry per destination; no silent downgrade",
     "sources": [
       "services/mail-api/src/providers/graph.ts",
-      "services/council-api/src/index.ts"
+      "services/council-api/src/index.ts",
+      "services/auth-api/src/turnstile.ts"
     ]
   },
   {
@@ -237,4 +238,3 @@
     ]
   }
 ]
-
