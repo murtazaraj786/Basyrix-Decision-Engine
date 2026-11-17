@@ -1,0 +1,75 @@
+name: Deploy Shield endpoint preview
+# Called only for endpoint backend/build changes; frontend ownership stays in Deploy Shield.
+on:
+  workflow_call:
+    secrets:
+      CLOUDFLARE_API_TOKEN:
+        required: true
+
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    concurrency:
+      group: secops-ingest-key-rotation
+      cancel-in-progress: false
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: 4c06be3dd92e053ee2f9415862f8e6ee
+      RUST_TOOLCHAIN: 1.100.0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26.13.0
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ~/.cargo/bin/worker-build
+            rust/target
+          key: deploy-rust-${{ runner.os }}-1.100.0-wb0.9.0-${{ hashFiles('rust/Cargo.lock') }}
+          restore-keys: deploy-rust-${{ runner.os }}-1.100.0-wb0.9.0-
+      - name: Verify and build the Rust preview
+        working-directory: rust
+        run: |
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --component clippy --target wasm32-unknown-unknown
+          rustup default "$RUST_TOOLCHAIN"
+          cargo test --locked -p spyshield-api
+          cargo clippy --locked -p spyshield-api --all-targets -- -D warnings
+          command -v worker-build >/dev/null || cargo install worker-build --version 0.9.0 --locked
+      - name: Deploy the new Worker beside the existing APIs
+        working-directory: rust/spyshield-api
+        run: npx --yes wrangler@4.158.0 deploy
+      - name: Provision current public verifier and a local rate-limit salt
+        working-directory: rust/spyshield-api
+        run: |
+          set -euo pipefail
+          umask 077
+          file="$RUNNER_TEMP/shield-preview-secrets.json"
+          trap 'rm -f "$file"' EXIT
+          npx --yes wrangler@4.158.0 secret list --format json > "$RUNNER_TEMP/shield-preview-secret-names.json"
+          node --input-type=module - "$file" "$RUNNER_TEMP/shield-preview-secret-names.json" <<'JS'
+          import fs from 'node:fs';
+          import { randomBytes } from 'node:crypto';
+          const record=JSON.parse(fs.readFileSync('../../docs/security/production-mldsa-deployment.json','utf8'));
+          if(record.profile!=='ML-DSA-87'||!record.publicSpki||!record.keyId)throw Error('Missing current verifier record');
+          const names=JSON.parse(fs.readFileSync(process.argv[3],'utf8')).map(s=>s.name);
+          const output={MLDSA_PUBLIC_KEY:record.publicSpki,MLDSA_KEY_ID:record.keyId};
+          if(!names.includes('JWT_SIGNING_SECRET'))output.JWT_SIGNING_SECRET=randomBytes(32).toString('hex');
+          fs.writeFileSync(process.argv[2],JSON.stringify(output),{mode:0o600});
+          JS
+          npx --yes wrangler@4.158.0 secret bulk "$file"
+      - name: Include the Rust sender in coordinated SecOps key rotation
+        run: bash scripts/rotate-secops-ingest-key.sh --if-needed
+      - name: Prove the machine hostname is restricted
+        run: |
+          set -euo pipefail
+          base=https://spyshield-api-rs.basyrix.workers.dev
+          invalid=0000000000000000000000000000000000000000000000000000000000000000
+          code="$(curl --silent --show-error --max-time 30 --output /dev/null --write-out '%{http_code}' --request POST --header "x-shield-device: $invalid" --header 'content-type: application/json' --data '{}' "$base/spyshield/agent/checkin")"
+          test "$code" = 401
+          code="$(curl --silent --show-error --max-time 30 --output /dev/null --write-out '%{http_code}' "$base/spyshield/devices")"
+          test "$code" = 404

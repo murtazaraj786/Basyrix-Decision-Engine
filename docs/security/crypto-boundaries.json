@@ -146,7 +146,7 @@
     "status": "Workers routes/custom domains observed; SSL Full; AOP disabled with no certificates; COTS access unresolved (401/code 1450)",
     "next": "Identify any self-managed origin; prepare compatible ML-DSA trust and strict-mode canary if applicable; COTS feature eligibility and certificate access unverified",
     "sources": [
-      ".github/workflows/deploy-cloudflare.yml",
+      ".github/workflows/deploy-home.yml",
       ".github/workflows/deploy-workers.yml"
     ]
   },
@@ -187,5 +187,54 @@
       ".github/workflows/security.yml",
       ".github/workflows/release-android.yml"
     ]
+  },
+  {
+    "id": "shield-endpoint-preview",
+    "algorithm": "256-bit OS/Web Crypto device tokens with SHA-256 lookup; Windows DPAPI CurrentUser; platform TLS through reqwest; no custom primitives",
+    "owner": "Shield",
+    "control": "Application / browser profile / Windows account / provider",
+    "hndl": "Bearer credential and endpoint metadata exposure; TLS is not asserted post-quantum",
+    "status": "Preview only; owner/tenant tests and trusted-context storage checks pass; live deployment and Windows response checks outstanding",
+    "next": "Validate managed distribution, signed updates, OS keystore behavior, machine-route TLS and coordinated verifier/ingest-key rotation before activation",
+    "sources": [
+      "rust/spyshield-api/src/endpoint.rs",
+      "agents/shield-desktop/src/main.rs",
+      "extensions/shield-browser/background.js",
+      "docs/shield-endpoint-preview.md"
+    ]
+  },
+  {
+    "id": "rust-contract-test-keys",
+    "algorithm": "Ephemeral Web Crypto ML-DSA-87 keys, random fixture sessions and local HTTP health probes",
+    "owner": "Engineering tests",
+    "control": "Local/CI test harness only",
+    "hndl": "No production credentials or customer data; private fixture keys are temporary test inputs",
+    "status": "Reviewed contract runners and vector generator; generated keys are local to their temporary test directories and never activate a production issuer",
+    "next": "Keep test key generation separate from production provisioning and maintain contract-suite isolation",
+    "sources": [
+      "services/contract-tests/automations/run.mjs",
+      "services/contract-tests/automations/seed.mjs",
+      "services/contract-tests/lib/server.mjs",
+      "services/contract-tests/spyshield/run.mjs",
+      "services/contract-tests/vectors/generate.mjs",
+      "services/contract-tests/secops/run.mjs"
+    ]
+  },
+  {
+    "id": "secops-log-data",
+    "algorithm": "Existing ML-DSA-87 sessions/scoped API keys; Web Crypto SHA-256 for tenant/source event identity; provider-managed D1 storage and service binding",
+    "owner": "Basyrix SecOps",
+    "control": "Tenant scope derives from verified identity; allowlisted parameterized KQL; minimized data, request/record/window/row/tenant budgets; no issuer private key",
+    "hndl": "Sensitive security logs remain sensitive despite selected-key redaction; provider storage, transport and retention assurance not independently attested",
+    "status": "Source/fixture verification; production load, live connectors and external assurance remain unverified",
+    "next": "Real workerd service-bound ingestion contract, reviewed issuer inventory, tenant review, throughput/cost/retention evidence before higher-scale rollout",
+    "sources": [
+      "rust/secops-data/src/lib.rs",
+      "rust/secops-data/src/normalize.rs",
+      "rust/secops-data/src/worker.rs",
+      "rust/secops-data/src/kql.rs",
+      "docs/secops-data-plane.md"
+    ]
   }
 ]
+

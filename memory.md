@@ -2074,3 +2074,50 @@ and broadened it: "build software to do what they do at scale", "Data rails but 
   and `MLDSA_KEY_ID` before it can verify a session.
 - Local setup on this machine: `CARGO_TARGET_DIR` must point outside OneDrive; `worker-build` needed
   MinGW (`gcc`, `as`, `dlltool`) on PATH to install.
+
+## Shield endpoint/browser preview (2026-11-16)
+
+- Built on `codex/shield-endpoint-ai-security`, PR #82. No production binding or live endpoint response was changed. New backend code stays in Rust.
+- New endpoint module, authenticated management page, visible Windows process/TCP sensor, Chrome/Edge AI-composer policies, metadata-only evidence and durable SecOps outbox.
+- Commands: scan, optional lock/alarm, administrator opt-in isolation/release. Ten-minute expiry and 60-second polling correct the earlier five-minute/fifteen-minute mismatch. Device tokens do not become account credentials.
+- Browser prompts and attachment contents are classified locally. Input/change events are held before immediate upload; supported app selectors require live validation.
+- Exact coverage, activation and release gates: `docs/shield-endpoint-preview.md`. This is a preview, not a claim of full EDR/Harmonic parity. Lost mode, Android commands, macOS/Linux live agents, MCP tool enforcement, semantic/prompt-injection coverage, signed updating and real Windows response verification remain outstanding.
+- The Python dependency lock now uses OpenTelemetry API 1.45.2 with package hashes; the local audit reports no known vulnerabilities. Crypto inventory includes Rust/PowerShell and records the new token/TLS/OS-account trust boundary.
+
+## SecOps searchable logs and Shield telemetry follow-up (2026-11-16)
+
+- PR #83 adds Rust secops-data alongside existing situation/Decision Engine APIs, JSON push
+  ingestion, bounded KQL search at /search, saved hunts, source health, query audit and durable
+  alert promotion. See docs/secops-data-plane.md for limits. This is not full Kusto or a
+  production-scale SIEM claim. Vendor adapters accept JSON push shapes, not live connectors.
+- Optional Windows --sysmon reads existing process/network/tampering events with a persisted
+  cursor and minimized metadata. Sysmon installation/configuration and response VM verification
+  remain separate. Adds three investigation signals. No new live host response was executed.
+- Shield overview excludes other users' personal devices. A minute endpoint retry/retention cron
+  cannot run legacy daily feeds. Ordered deployment prepares persistent frontend bindings.
+- Requested next: integration marketplace, credential/client-id wizards, manifests/SDK, connection
+  testing, checkpointed collectors and health. Initial packs: Entra/Microsoft 365, Defender,
+  AWS CloudTrail, GCP, Mimecast and Okta. These are requested work, not installed connections.
+- Update hero/product pages and marketing documents after coverage is verified; distinguish
+  preview/planned features. Full OS sensors, signed updates, malware prevention, MCP security,
+  enterprise storage and live connector verification remain unestablished by this change.
+
+
+## CI and deployment selection (2026-11-17)
+
+- Replaces deploy-all matrices with dependency selection in `scripts/ci/plan.mjs`. `CI`
+  starts on every PR/main push and retains an always-reported `CI result` gate. Source
+  checks remain, including shared-auth and TypeScript/Rust compatibility fan-out.
+- Removes duplicate Shield CI; endpoint and SecOps browser workflows are reusable CI
+  jobs. Rust formatting/host/WASM checks run in the main Rust job; no CI job mutates
+  source with cargo fmt before testing. Atlas branch preview is manual.
+- `Deploy platform` is the single automatic API/app/Rust deployment entry point. Its
+  reusable owners select UI/backend independently; portal then Shield then SecOps
+  provisioning avoids competing pending ingest-key jobs. Issuer waits for verifiers.
+- Deployment diff uses the last successful push release, including outstanding changes
+  after failed/cancelled/skipped runs; stale revisions skip. First transition and manual
+  main dispatch conservatively release all existing owners. No new parked API deploys.
+- Removes the obsolete Atlas Pages/duplicate Home workflow. Marketing/Home releases,
+  security audits, key maintenance and Android release remain separate.
+- Local routing regression scenarios and actionlint pass. Production behavior requires
+  a main release after merge. Details: `docs/ci-and-deployments.md`.

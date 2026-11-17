@@ -1,0 +1,92 @@
+name: Deploy SecOps data and search
+on:
+  workflow_call:
+    inputs:
+      backend:
+        type: boolean
+        required: true
+      web:
+        type: boolean
+        required: true
+
+permissions:
+  contents: read
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    concurrency:
+      group: ${{ inputs.backend && 'secops-ingest-key-rotation' || 'deploy-secops-web' }}
+      cancel-in-progress: false
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: 4c06be3dd92e053ee2f9415862f8e6ee
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26.13.0
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ~/.cargo/bin/worker-build
+            rust/target
+          key: deploy-rust-${{ runner.os }}-1.100.0-wb0.9.0-${{ hashFiles('rust/Cargo.lock') }}
+          restore-keys: deploy-rust-${{ runner.os }}-1.100.0-wb0.9.0-
+        if: inputs.backend
+      - name: Verify Rust and install Worker builder
+        if: inputs.backend
+        working-directory: rust
+        run: |
+          rustup toolchain install 1.100.0 --profile minimal --component clippy --target wasm32-unknown-unknown
+          rustup default 1.100.0
+          cargo test --locked -p secops-data
+          cargo clippy --locked -p secops-data --target wasm32-unknown-unknown -- -D warnings
+          command -v worker-build >/dev/null || cargo install worker-build --version 0.9.0 --locked
+      - name: Deploy the additive data plane
+        if: inputs.backend
+        working-directory: rust/secops-data
+        run: npx --yes wrangler@4.158.0 deploy
+      - name: Provision the current public verifier
+        if: inputs.backend
+        working-directory: rust/secops-data
+        run: |
+          set -euo pipefail
+          umask 077
+          file="$RUNNER_TEMP/secops-data-verifier.json"
+          trap 'rm -f "$file"' EXIT
+          node --input-type=module - "$file" <<'JS'
+          import fs from 'node:fs';
+          const record=JSON.parse(fs.readFileSync('../../docs/security/production-mldsa-deployment.json','utf8'));
+          if(record.profile!=='ML-DSA-87'||!record.publicSpki||!record.keyId)throw Error('Current public verifier missing');
+          fs.writeFileSync(process.argv[2],JSON.stringify({MLDSA_PUBLIC_KEY:record.publicSpki,MLDSA_KEY_ID:record.keyId}),{mode:0o600});
+          JS
+          npx --yes wrangler@4.158.0 secret bulk "$file"
+      - name: Include the data plane in coordinated SecOps key rotation
+        if: inputs.backend
+        run: bash scripts/rotate-secops-ingest-key.sh --if-needed
+      - name: Prove unauthenticated machine requests are restricted
+        if: inputs.backend
+        run: |
+          set -euo pipefail
+          base=https://secops-data-rs.basyrix.workers.dev/siem/v1
+          code="$(curl --silent --show-error --max-time 30 --output /dev/null --write-out '%{http_code}' --request POST --header 'x-api-key: invalid-canary' --header 'content-type: application/json' --data '{"events":[{"id":"invalid-canary"}]}' "$base/ingest/generic")"
+          test "$code" = 401
+          code="$(curl --silent --show-error --max-time 30 --output /dev/null --write-out '%{http_code}' "$base/sources")"
+          test "$code" = 404
+      - name: Deploy SecOps frontend after its data plane is ready
+        if: inputs.web
+        working-directory: frontends/secops
+        run: npx --yes wrangler@4.158.0 deploy
+      - name: Purge SecOps page cache
+        if: inputs.web
+        env:
+          ZONE_ID: 12fdd5e9a8d0fbd2871e47570ce2c705
+        run: |
+          curl --fail-with-body --silent --show-error --request POST \
+            --header "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
+            --header 'content-type: application/json' \
+            --data '{"files":["https://secops.basyrix.com/","https://secops.basyrix.com/search","https://secops.basyrix.com/secops-search","https://secops.basyrix.com/secops-search.html"]}' \
+            "https://api.cloudflare.com/client/v4/zones/${ZONE_ID}/purge_cache"
+

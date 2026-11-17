@@ -30,3 +30,8 @@ service = "auth-api"
 [[r2_buckets]]
 binding = "DOWNLOADS"
 bucket_name = "spyshield-downloads"
+
+# The Shield deploy workflow provisions this Worker before the frontend is deployed.
+[[services]]
+binding = "SPYSHIELD_ENDPOINT_API"
+service = "spyshield-api-rs"

@@ -40,6 +40,11 @@ cf() { # method path [json-body-file]
   printf '%s' "$out"
 }
 names() { cf GET "$1/secrets" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const r=JSON.parse(s);if(!r.success)process.exit(1);console.log(r.result.map(x=>x.name).join(" "))})'; }
+# Rust Shield Workers are optional until their preview/port is deployed. Once present they must
+# participate in EVERY future rotation, including rotations triggered by the TypeScript deploy.
+for candidate in spyshield-api-rs spyshield-business-api-rs secops-data-rs; do
+  if names "$candidate" >/dev/null 2>&1; then SENDERS+=("$candidate:SECOPS_INGEST_KEY"); fi
+done
 has() { [[ " $(names "$1") " == *" $2 "* ]]; }
 put() { # worker name value(from env var named in $3)
   local f; f="$(mktemp)"; chmod 600 "$f"
@@ -63,7 +68,7 @@ if [ "${1:-}" = "--if-needed" ]; then
   has "$PORTAL" TORQ_INGEST_API_KEY || reasons+=("$PORTAL has no TORQ_INGEST_API_KEY")
   has "$PORTAL" TORQ_INGEST_API_KEY_NEXT && reasons+=("a previous rotation was interrupted ($PORTAL still has TORQ_INGEST_API_KEY_NEXT)")
   for s in "${SENDERS[@]}"; do has "${s%%:*}" "${s#*:}" || reasons+=("${s%%:*} has no ${s#*:}"); done
-  if [ ${#reasons[@]} -eq 0 ]; then echo "All four holders have the ingest key; no rotation needed."; exit 0; fi
+  if [ ${#reasons[@]} -eq 0 ]; then echo "All configured holders have the ingest key; no rotation needed."; exit 0; fi
   printf 'Rotating because: %s\n' "${reasons[@]}"
 fi
 
@@ -85,4 +90,4 @@ echo "4/4 promoting on $PORTAL"
 put "$PORTAL" TORQ_INGEST_API_KEY NEW_KEY
 verify NEW_KEY
 del "$PORTAL" TORQ_INGEST_API_KEY_NEXT
-echo "Done: the new ingest key is live on all four Workers and the staged copy is removed."
+echo "Done: the new ingest key is live on all configured Workers and the staged copy is removed."

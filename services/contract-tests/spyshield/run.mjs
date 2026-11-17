@@ -157,12 +157,22 @@ try {
   if (targets.length === 2) {
     for (const service of Object.keys(DIRS)) {
       const [ts, rust] = [source(service, "ts").toml, source(service, "rust").toml];
-      check("both", `${DIRS[service]} wrangler.toml: same compat settings, D1 bindings, placement and vars`, () => assert.deepEqual(deployShape(rust), deployShape(ts)));
-      check("both", `${DIRS[service]} wrangler.toml: same service bindings and workers.dev setting, and no cron on the Rust Worker`, () => {
+      check("both", `${DIRS[service]} wrangler.toml: same compat settings, D1 bindings, placement and vars`, () => {
+        const a=deployShape(ts), b=deployShape(rust);
+        if(service==="consumer"){assert.equal(b.vars.ENDPOINT_MAINTENANCE_ONLY,"1");delete b.vars.ENDPOINT_MAINTENANCE_ONLY;}
+        assert.deepEqual(b,a);
+      });
+      check("both", `${DIRS[service]} wrangler.toml: same service bindings and workers.dev setting, and isolated endpoint-only scheduling`, () => {
         const [a, b] = [readToml(ts), readToml(rust)];
         assert.deepEqual(b.services, a.services);
         assert.equal(b.workers_dev, a.workers_dev);
-        assert.equal(b.triggers, undefined, "both Workers would run the daily cron");
+        if(service==="consumer") {
+          assert.deepEqual(Object.keys(b.triggers),["crons"]);
+          assert.deepEqual(b.triggers.crons,["* * * * *"]);
+          assert.equal(b.vars.ENDPOINT_MAINTENANCE_ONLY,"1","minute cron must not run daily feeds");
+        } else {
+          assert.equal(b.triggers,undefined,"business Worker must not duplicate scheduled jobs");
+        }
       });
     }
   }

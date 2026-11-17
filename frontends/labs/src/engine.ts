@@ -26,7 +26,7 @@ const endpoint = (provider: Provider) => `http://floci.internal:${PORTS[provider
 
 async function call(fetcher: LabFetch, provider: Provider, method: string, tail: string, body?: object | string, allowedStatuses: number[] = []): Promise<any> {
   const payload = body === undefined ? undefined : typeof body === "string" ? body : JSON.stringify(body);
-  const contentType = provider === "aws" && tail === "/" ? "application/x-www-form-urlencoded" : provider === "aws" && tail.includes("versioning") ? "application/xml" : "application/json";
+  const contentType = provider === "aws" && tail === "/" ? "application/x-www-form-urlencoded" : provider === "aws" && (tail.includes("versioning") || tail.includes("publicAccessBlock")) ? "application/xml" : "application/json";
   // Floci Azure reads the input stream immediately. Preserve the known payload length
   // across Request forwarding so transports do not switch these small bodies to chunked encoding.
   const response = await fetcher(new Request(endpoint(provider) + tail, { method, headers: payload === undefined ? {} : { "content-type": contentType, "content-length": String(new TextEncoder().encode(payload).byteLength) }, body: payload }));
@@ -61,6 +61,9 @@ const ociPolicies = (fetcher: LabFetch) => call(fetcher, "oci", "GET", `/2016091
 export async function seedLab(provider: Provider, fetcher: LabFetch): Promise<void> {
   if (provider === "aws") {
     await call(fetcher, provider, "PUT", `/${bucket}`);
+    // New Floci/AWS buckets block public policies by default. This intentionally vulnerable
+    // disposable training bucket must opt out before the public-policy exercise is seeded.
+    await call(fetcher, provider, "PUT", `/${bucket}?publicAccessBlock`, '<PublicAccessBlockConfiguration><BlockPublicAcls>false</BlockPublicAcls><IgnorePublicAcls>false</IgnorePublicAcls><BlockPublicPolicy>false</BlockPublicPolicy><RestrictPublicBuckets>false</RestrictPublicBuckets></PublicAccessBlockConfiguration>');
     await call(fetcher, provider, "PUT", `/${bucket}?policy`, publicPolicy);
     await call(fetcher, provider, "PUT", `/${bucket}?versioning`, '<VersioningConfiguration><Status>Suspended</Status></VersioningConfiguration>');
     let group = await awsGroup(fetcher);

@@ -8,10 +8,11 @@ import { pathToFileURL } from 'node:url';
 // literals in source can contain credentials. Review changes using git diff.
 export const rules = [
   ['webcrypto', /(?:crypto\.)?subtle\s*\./, 'Algorithm-dependent; inspect primitive and key handling'],
-  ['random', /(?:crypto\.)?getRandomValues\s*\(|\brandomUUID\s*\(|\bSecureRandom\b/, 'Entropy and output length require review'],
+  ['random', /(?:crypto\.)?getRandomValues\s*\(|\brandomUUID\s*\(|\brandom_bytes\s*\(|\bnew_v4\s*\(|\bSecureRandom\b/, 'Entropy and output length require review'],
   ['native-crypto', /\b(?:createHmac|createHash|generateKeyPair|pbkdf2|scrypt|MessageDigest\.getInstance|Cipher\.getInstance|Signature\.getInstance)\s*\(/, 'Algorithm-dependent'],
   ['classical-public-key', /\b(?:RSA-OAEP|RSASSA|RS256|ES256|ECDH|ECDSA|Ed25519|X25519|SMIME|S\/MIME|OpenPGP)\b/, 'Classical public key; provider/library migration needed'],
-  ['transport', /\bfetch\s*\(|\b(?:https|tls)\s*\.\s*(?:request|connect|get)\s*\(|\brequests\.(?:get|post|request)\s*\(/, 'TLS negotiation unknown from source'],
+  ['transport', /\bfetch\s*\(|\breqwest::|\bsecops_post\s*\(|\b(?:https|tls)\s*\.\s*(?:request|connect|get)\s*\(|\brequests\.(?:get|post|request)\s*\(/, 'TLS negotiation unknown from source'],
+  ['os-credential-protection', /ProtectedData\]::(?:Protect|Unprotect)/, 'Windows DPAPI CurrentUser boundary; OS account compromise remains in scope'],
   ['tls-bypass', /rejectUnauthorized\s*:\s*false|verify\s*=\s*False|NODE_TLS_REJECT_UNAUTHORIZED/, 'Certificate validation bypass; inspect scope'],
   ['platform-storage', /\b(?:D1Database|R2Bucket|KVNamespace|DurableObjectNamespace)\b/, 'Provider encryption and backup policy unverified'],
 ];
@@ -49,7 +50,7 @@ function main() {
   const update = process.argv.includes('--update-baseline');
   if (update && process.argv.includes('--check')) throw new Error('Choose --check or --update-baseline');
   const paths = execFileSync('git', ['ls-files', '-z'], { encoding: 'utf8' }).split('\0').filter(Boolean);
-  const sources = paths.filter(p => /\.(?:ts|tsx|js|mjs|html|py|kt|java|sh|ya?ml|toml)$/.test(p) &&
+  const sources = paths.filter(p => /\.(?:ts|tsx|js|mjs|html|py|kt|java|sh|ps1|rs|ya?ml|toml)$/.test(p) &&
     !/(?:^|\/)(?:vendor|node_modules|test|tests)\//.test(p) && !/\.(?:test|spec)\./.test(p) &&
     !p.startsWith('scripts/crypto-inventory.mjs'))
     .map(path => ({ path, text: readFileSync(path, 'utf8') }));

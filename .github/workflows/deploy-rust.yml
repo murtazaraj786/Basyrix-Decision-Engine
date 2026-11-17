@@ -1,43 +1,18 @@
 name: Deploy Rust APIs
 
-# Deploys the Rust builds of the backend Workers (docs/rust-migration.md). Its own workflow, like
-# deploy-shield.yml, so a change under rust/ deploys only the Rust Workers and never re-runs the
-# TypeScript API deploys or the auth-api deploy that follows them.
-#
-# automations-api-rs is deployed beside the TypeScript automations-api with the same D1 bindings.
-# Nothing routes to it: the frontend Workers' service bindings still name automations-api, and
-# flipping them is a separate, deliberate change. It needs MLDSA_PUBLIC_KEY and MLDSA_KEY_ID
-# provisioned before it can verify a session (until then a request with a session cookie answers
-# 500). Once a binding points at a Rust Worker, that Worker is a session verifier: from then on
-# deploy-workers.yml must deploy it before auth-api (ML-DSA ordering rule).
+# Automations pilot only; routed Shield/SecOps Workers have their own reusable owners.
 
 on:
-  workflow_dispatch: {}
-  push:
-    branches: [main]
-    paths:
-      - 'rust/**'
-      - '.github/workflows/deploy-rust.yml'
+  workflow_call:
 
 permissions:
   contents: read
 
-concurrency:
-  group: deploy-rust-apis
-  cancel-in-progress: true
 
 jobs:
   deploy-rust-api:
-    if: ${{ !contains(github.event.head_commit.message, '[skip deploy]') }}
-    name: Deploy ${{ matrix.api }}-rs
+    name: Deploy automations-api-rs
     runs-on: ubuntu-latest
-    concurrency:
-      group: deploy-api-${{ matrix.api }}-rs
-      cancel-in-progress: false
-    strategy:
-      fail-fast: false
-      matrix:
-        api: [automations-api]
     env:
       RUST_TOOLCHAIN: 1.100.0
       WORKER_BUILD_VERSION: 0.9.0
@@ -46,11 +21,20 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 26.13.0
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ~/.cargo/bin/worker-build
+            rust/target
+          key: deploy-rust-${{ runner.os }}-1.100.0-wb0.9.0-${{ hashFiles('rust/Cargo.lock') }}
+          restore-keys: deploy-rust-${{ runner.os }}-1.100.0-wb0.9.0-
       - name: Install Rust toolchain and worker-build
         run: |
           rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --target wasm32-unknown-unknown
           rustup default "$RUST_TOOLCHAIN"
-          cargo install worker-build --version "$WORKER_BUILD_VERSION" --locked
+          command -v worker-build >/dev/null || cargo install worker-build --version "$WORKER_BUILD_VERSION" --locked
       # wrangler runs the [build] command in wrangler.toml (worker-build --release) before uploading.
       - name: Deploy
         uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
@@ -58,5 +42,6 @@ jobs:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: 4c06be3dd92e053ee2f9415862f8e6ee
           wranglerVersion: "4.158.0"
-          workingDirectory: rust/${{ matrix.api }}
+          workingDirectory: rust/automations-api
           command: deploy
+

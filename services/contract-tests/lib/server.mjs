@@ -36,7 +36,7 @@ async function waitForHealth(base, child, logPath, timeoutMs, healthPath) {
   throw new Error(`wrangler dev did not answer ${healthPath} within ${timeoutMs} ms; see ${logPath}`);
 }
 
-export async function startServer({ configPath, persistDir, logPath, cwd, healthPath = "/health" }) {
+export async function startServer({ configPath, persistDir, logPath, cwd, healthPath = "/health", additionalConfigs = [] }) {
   const port = await freePort();
   const inspectorPort = await freePort();
   const log = createWriteStream(logPath, { flags: "a" });
@@ -45,6 +45,7 @@ export async function startServer({ configPath, persistDir, logPath, cwd, health
     [
       wranglerBin, "dev",
       "--config", configPath,
+      ...additionalConfigs.flatMap((config) => ["--config", config]),
       "--ip", "127.0.0.1",
       "--port", String(port),
       "--inspector-port", String(inspectorPort),

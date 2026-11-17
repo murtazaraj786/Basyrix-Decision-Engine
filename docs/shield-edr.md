@@ -1,7 +1,6 @@
 # Shield endpoint agents and EDR: design for sign-off
 
-Status: approved by the owner 2026-11-14, with the recommended option for each decision at the end. No
-code exists yet. This is the design review that `docs/family-shield.md`
+Status: approved by the owner 2026-11-14, with the recommended option for each decision at the end. A Windows/browser preview now exists; see `docs/shield-endpoint-preview.md` for its exact scope and release gates. This is the design review that `docs/family-shield.md`
 ("Planned: lost and stolen phone response") requires before anything is built. The backend is written in
 Rust from the start, on top of the Rust `spyshield-api` (phase 2 of `docs/rust-migration.md`), and waits
 for that port to be green.

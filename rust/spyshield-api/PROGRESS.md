@@ -5,8 +5,7 @@ Phase 2 of `docs/rust-migration.md`: the Rust build of `services/spyshield-api` 
 
 ## Status
 
-The Shield port is built and verified locally (2026-11-15). Nothing is deployed. The rest of
-phase 2 (the EDR backend, `docs/shield-edr.md`, and the desktop agents) is not started.
+The Shield port is built and verified locally (2026-11-15). Nothing is deployed. An endpoint control-plane, Windows sensor and browser AI-policy preview was added on 2026-11-16. The follow-up adds optional Sysmon cursors/signals, owner-scoped fleet overview, dedicated endpoint-only maintenance and ordered persistent frontend activation. See `docs/shield-endpoint-preview.md`; live activation and Windows response validation are outstanding.
 
 | Slice | State |
 | --- | --- |
@@ -26,7 +25,7 @@ phase 2 (the EDR backend, `docs/shield-edr.md`, and the desktop agents) is not s
 
 Left for the owner, in order (details in `docs/rust-migration.md`, "Before the Shield Workers take
 traffic"): add both Workers to `deploy-rust.yml` and provision their secrets; measure CPU and cold
-start; flip the service bindings and move the cron line; then start the EDR backend.
+start; flip the service bindings and move the cron line; endpoint development continues independently using the preview routes. Do not treat these gates as completed response or production throughput verification.
 
 Not compared with the TypeScript on workerd (host tests only, stubbed network): feed refresh,
 malware refresh, a retro-hunt with hits, a delivered webhook, an accepted SecOps link. On workerd
