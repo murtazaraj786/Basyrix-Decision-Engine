@@ -273,7 +273,7 @@ h1{font-size:clamp(30px,4.5vw,52px);letter-spacing:-.045em;line-height:1.06;marg
   </nav>
   <div class="appmenu-foot">
     <span class="appmenu-who" id="appmenu-who" hidden></span>
-    <a href="/settings" data-basyrix-settings><i class="bxi bxi-settings"></i> Settings</a>
+    <a href="/settings" id="appmenu-settings" data-basyrix-settings hidden><i class="bxi bxi-settings"></i> Settings</a>
     <button type="button" id="appmenu-logout" hidden><i class="bxi bxi-login"></i> Log out</button>
     <a href="/login.html" id="appmenu-login" hidden><i class="bxi bxi-login"></i> Log in</a>
   </div>
@@ -329,15 +329,14 @@ h1{font-size:clamp(30px,4.5vw,52px);letter-spacing:-.045em;line-height:1.06;marg
         document.getElementById("appmenu-logout").hidden = !signedIn;
         document.getElementById("appmenu-login").hidden = signedIn;
         if (!signedIn) return;
-        // Shield-only and Atlas-only accounts (approved or still pending) have no settings, so no
-        // settings link anywhere (the menu item, header buttons, the floating wheel). The
-        // /settings route refuses them as well; this only keeps the UI from offering a dead end.
+        // Settings, like Log in / Log out, stays hidden until the identity is known, and only
+        // appears for accounts that have a settings page: Shield-only and Atlas-only accounts
+        // (approved or still pending) never see it. The /settings route refuses them as well.
+        // Pages with their own header Settings button are apps those accounts cannot open.
         // BASIC_ONLY_ROLES mirrors services/shared/auth/permissions.ts.
         var BASIC_ONLY_ROLES = ["pending", "spyshield", "spyshield_pro", "shield_atlas", "soc", "guest"];
         var roles = me.roles || [];
-        if (!roles.some(function (role) { return BASIC_ONLY_ROLES.indexOf(role) === -1; })) {
-          document.querySelectorAll("[data-basyrix-settings], .basyrix-profile-wheel").forEach(function (el) { el.hidden = true; el.style.display = "none"; });
-        }
+        document.getElementById("appmenu-settings").hidden = !roles.some(function (role) { return BASIC_ONLY_ROLES.indexOf(role) === -1; });
         return fetch("/auth/profile", { credentials: "include" })
           .then(function (r) { return r.ok ? r.json() : null; })
           .catch(function () { return null; })
@@ -350,14 +349,6 @@ h1{font-size:clamp(30px,4.5vw,52px);letter-spacing:-.045em;line-height:1.06;marg
           });
       });
   }
-  // Pages with a Settings control outside the menu (a header button or the floating wheel) look
-  // the identity up on load, so those controls are already hidden for Shield/Atlas-only accounts.
-  // Pages without one (Atlas) make no request until the menu is opened.
-  function settingsOutsideMenu() {
-    return Array.prototype.some.call(document.querySelectorAll("[data-basyrix-settings], .basyrix-profile-wheel"), function (el) { return !menu.contains(el); });
-  }
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { if (settingsOutsideMenu()) loadWho(); });
-  else if (settingsOutsideMenu()) loadWho();
   document.getElementById("appmenu-logout").addEventListener("click", function () {
     fetch("/auth/logout", { method: "POST", credentials: "include" }).catch(function () {}).then(function () { location.href = "/login.html"; });
   });
