@@ -32,6 +32,12 @@ export interface User {
    * manager invites). Until mfa_enabled_at is also set, POST /login issues only an enrollment
    * token, never a session, and MFA can't be turned off again. Existing accounts are unaffected. */
   mfa_required: boolean;
+  /** Set on self-service signups (POST /signup, POST /signup/spyshield). While true, POST /login
+   * refuses to sign the account in until the address is proved with the emailed link (or a
+   * password reset link, which proves the same inbox). Existing and invited accounts default to
+   * false, the same opt-in shape as mfa_required, so turning this on changed nobody already here. */
+  email_verify_required: boolean;
+  email_verified_at: string | null;
 }
 
 export interface MfaRecoveryCode {
@@ -113,6 +119,11 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS password_reset_tokens (
     id TEXT PRIMARY KEY, user_id TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE,
     created_at TEXT NOT NULL, expires_at TEXT NOT NULL, used_at TEXT)`,
+  // Same shape and lifecycle as password_reset_tokens: only the SHA-256 of the emailed token is
+  // stored, a new token voids the older one, and a token is claimed by a conditional UPDATE.
+  `CREATE TABLE IF NOT EXISTS email_verification_tokens (
+    id TEXT PRIMARY KEY, user_id TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE,
+    created_at TEXT NOT NULL, expires_at TEXT NOT NULL, used_at TEXT)`,
   `CREATE TABLE IF NOT EXISTS tenant_settings (
     tenant_id TEXT PRIMARY KEY, settings TEXT NOT NULL, updated_at TEXT NOT NULL, updated_by TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS mfa_recovery_codes (
@@ -182,6 +193,8 @@ const ADDED_COLUMNS: [string, string, string][] = [
   ["users", "mfa_enabled_at", "ALTER TABLE users ADD COLUMN mfa_enabled_at TEXT"],
   ["users", "mfa_required", "ALTER TABLE users ADD COLUMN mfa_required INTEGER NOT NULL DEFAULT 0"],
   ["users", "mfa_last_counter", "ALTER TABLE users ADD COLUMN mfa_last_counter INTEGER"],
+  ["users", "email_verify_required", "ALTER TABLE users ADD COLUMN email_verify_required INTEGER NOT NULL DEFAULT 0"],
+  ["users", "email_verified_at", "ALTER TABLE users ADD COLUMN email_verified_at TEXT"],
   ["api_keys", "created_by_user_id", "ALTER TABLE api_keys ADD COLUMN created_by_user_id TEXT"],
   ["api_keys", "scopes", "ALTER TABLE api_keys ADD COLUMN scopes TEXT"],
   ["api_keys", "expires_at", "ALTER TABLE api_keys ADD COLUMN expires_at TEXT"],
@@ -213,6 +226,8 @@ type UserRow = {
   mfa_secret?: string | null;
   mfa_enabled_at?: string | null;
   mfa_required?: number | null;
+  email_verify_required?: number | null;
+  email_verified_at?: string | null;
 };
 type MfaRecoveryCodeRow = { id: string; user_id: string; code_hash: string; used_at: string | null; created_at: string };
 type SessionRow = { signed_token?: string | null; id: string; user_id: string; tenant_id: string; roles: string; created_at: string; expires_at: string; revoked_at: string | null };
@@ -259,6 +274,8 @@ function parseUser(row: UserRow): User {
     mfa_secret: row.mfa_secret ?? null,
     mfa_enabled_at: row.mfa_enabled_at ?? null,
     mfa_required: Boolean(row.mfa_required),
+    email_verify_required: Boolean(row.email_verify_required),
+    email_verified_at: row.email_verified_at ?? null,
   };
 }
 
@@ -335,7 +352,7 @@ export async function deleteUserAccount(
  * account. Keep in step with the key namespaces in services/auth-api/src/index.ts. */
 export function loginAttemptKeysFor(user: { id: string; email: string }): string[] {
   const email = user.email.trim().toLowerCase();
-  return [email, `reset:${email}`, `invite:${email}`, `invite-by:${user.id}`, `reauth:${user.id}`, `mail-key-approval:${user.id}`];
+  return [email, `reset:${email}`, `invite:${email}`, `invite-by:${user.id}`, `reauth:${user.id}`, `mail-key-approval:${user.id}`, `verify:${email}`];
 }
 
 /** `DELETE FROM login_attempts WHERE email IN (…)` in chunks that stay well under D1's 100 bound
@@ -374,6 +391,7 @@ async function purgeUser(
     stmt("DELETE FROM sessions WHERE user_id = ?", userId),
     stmt("DELETE FROM api_keys WHERE created_by_user_id = ?", userId),
     stmt("DELETE FROM password_reset_tokens WHERE user_id = ?", userId),
+    stmt("DELETE FROM email_verification_tokens WHERE user_id = ?", userId),
     stmt("DELETE FROM mfa_recovery_codes WHERE user_id = ?", userId),
     ...chunkedKeyDeletes(loginAttemptKeysFor(user), (sql, keys) => stmt(sql, ...keys)),
     // Last: once this row is gone the guard is false, so it must not precede anything it protects.
@@ -457,6 +475,7 @@ export async function deleteTenantCascade(
       )
       .bind(deletionId, tenantId, actor.user_id, actor.tenant_id, deletedAt, tenantId, tenantId),
     guarded(`DELETE FROM password_reset_tokens WHERE user_id IN ${members}`, tenantId),
+    guarded(`DELETE FROM email_verification_tokens WHERE user_id IN ${members}`, tenantId),
     guarded(`DELETE FROM mfa_recovery_codes WHERE user_id IN ${members}`, tenantId),
     guarded("DELETE FROM sessions WHERE tenant_id = ?", tenantId),
     guarded("DELETE FROM api_keys WHERE tenant_id = ?", tenantId),
@@ -508,6 +527,7 @@ export async function createUser(
     approved_by?: string | null;
     approved_at?: string | null;
     mfa_required?: boolean;
+    email_verify_required?: boolean;
   }
 ): Promise<User> {
   await ensureSchema(db);
@@ -528,12 +548,14 @@ export async function createUser(
     mfa_secret: null,
     mfa_enabled_at: null,
     mfa_required: input.mfa_required ?? false,
+    email_verify_required: input.email_verify_required ?? false,
+    email_verified_at: null,
   };
-  // mfa_required is deliberately the last column, so positional test fakes that predate it keep
-  // reading the earlier binds unchanged.
+  // mfa_required and email_verify_required are deliberately the last columns, so positional test
+  // fakes that predate them keep reading the earlier binds unchanged.
   await db
     .prepare(
-      "INSERT INTO users (id, tenant_id, email, password_hash, roles, status, requested_role, approved_at, approved_by, created_at, mfa_required) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+      "INSERT INTO users (id, tenant_id, email, password_hash, roles, status, requested_role, approved_at, approved_by, created_at, mfa_required, email_verify_required) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
     )
     .bind(
       user.id,
@@ -546,7 +568,8 @@ export async function createUser(
       user.approved_at,
       user.approved_by,
       user.created_at,
-      user.mfa_required ? 1 : 0
+      user.mfa_required ? 1 : 0,
+      user.email_verify_required ? 1 : 0
     )
     .run();
   return user;
@@ -731,7 +754,8 @@ export async function resetPasswordWithToken(
   if (!token || token.used_at || token.expires_at <= now) return null;
 
   const user = await getUserById(db, token.user_id);
-  if (!user || user.status !== "active") return null;
+  // Pending (signed up, not yet approved) accounts can sign in, so they can reset a password too.
+  if (!user || user.status === "disabled") return null;
   const password_hash = await input.passwordHash();
 
   // Claim the token with a conditional UPDATE and go on only if this request is the one that
@@ -748,8 +772,10 @@ export async function resetPasswordWithToken(
   await db.batch([
     db.prepare("UPDATE users SET password_hash = ?, mfa_required = ? WHERE id = ?").bind(password_hash, requiresMfaSetup ? 1 : 0, user.id),
     db.prepare("UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL").bind(now, user.id),
+    // The link arrived in this inbox, which is exactly what email verification proves.
+    db.prepare("UPDATE users SET email_verify_required = 0, email_verified_at = COALESCE(email_verified_at, ?) WHERE id = ?").bind(now, user.id),
   ]);
-  return { ...user, password_hash, mfa_required: requiresMfaSetup };
+  return { ...user, password_hash, mfa_required: requiresMfaSetup, email_verify_required: false, email_verified_at: user.email_verified_at ?? now };
 }
 
 /**
@@ -798,6 +824,56 @@ export async function revokeOtherSessions(db: D1Database, userId: string, keepSe
     .bind(new Date().toISOString(), userId, keepSessionId)
     .run();
   return count;
+}
+
+/** Keeps at most `max` live sessions for a user, revoking the oldest beyond that. Called each time
+ * a session is minted, so a credential shared around (or a script logging in in a loop) cannot
+ * pile up live sessions: the 24 an automated test held on one account on 2026-11-14 is the case
+ * this exists for. Returns how many were revoked. */
+export async function revokeExcessSessions(db: D1Database, userId: string, max: number): Promise<number> {
+  await ensureSchema(db);
+  const { results } = await db
+    .prepare("SELECT id FROM sessions WHERE user_id = ? AND revoked_at IS NULL AND expires_at > ? ORDER BY created_at DESC")
+    .bind(userId, new Date().toISOString())
+    .all<{ id: string }>();
+  const excess = (results ?? []).slice(max).map((row) => row.id);
+  if (excess.length === 0) return 0;
+  const now = new Date().toISOString();
+  await db.batch(excess.map((id) => db.prepare("UPDATE sessions SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL").bind(now, id)));
+  return excess.length;
+}
+
+/** Issues a single-use email verification token (the hash only is stored). Voids any earlier
+ * token for the same user in the same batch, so only the latest link works. */
+export async function createEmailVerificationToken(
+  db: D1Database,
+  input: { user_id: string; token_hash: string; ttlSeconds: number }
+): Promise<void> {
+  await ensureSchema(db);
+  const now = new Date();
+  await db.batch([
+    db.prepare("UPDATE email_verification_tokens SET used_at = ? WHERE user_id = ? AND used_at IS NULL").bind(now.toISOString(), input.user_id),
+    db
+      .prepare("INSERT INTO email_verification_tokens (id, user_id, token_hash, created_at, expires_at, used_at) VALUES (?, ?, ?, ?, ?, NULL)")
+      .bind(crypto.randomUUID(), input.user_id, input.token_hash, now.toISOString(), new Date(now.getTime() + input.ttlSeconds * 1000).toISOString()),
+  ]);
+}
+
+/** Redeems a verification token. Claimed with a conditional UPDATE (like reset tokens) so a link
+ * works once. Returns the verified user, or null for an unknown, used or expired token. */
+export async function verifyEmailWithToken(db: D1Database, tokenHash: string): Promise<User | null> {
+  await ensureSchema(db);
+  const now = new Date().toISOString();
+  const token = await db.prepare("SELECT * FROM email_verification_tokens WHERE token_hash = ?").bind(tokenHash).first<PasswordResetTokenRow>();
+  if (!token || token.used_at || token.expires_at <= now) return null;
+  const claim = await db
+    .prepare("UPDATE email_verification_tokens SET used_at = ? WHERE id = ? AND used_at IS NULL AND expires_at > ?")
+    .bind(now, token.id, now)
+    .run();
+  if ((claim.meta?.changes ?? 0) !== 1) return null;
+  await db.prepare("UPDATE users SET email_verify_required = 0, email_verified_at = COALESCE(email_verified_at, ?) WHERE id = ?").bind(now, token.user_id).run();
+  const user = await getUserById(db, token.user_id);
+  return user && user.status !== "disabled" ? user : null;
 }
 
 export async function getSession(db: D1Database, id: string): Promise<Session | null> {

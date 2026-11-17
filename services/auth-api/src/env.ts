@@ -1,7 +1,11 @@
 import type { AuthEnv } from "../../shared/auth";
 import type { MailerEnv } from "./mailer";
+import type { TurnstileEnv } from "./turnstile";
 
-export interface Env extends AuthEnv, MailerEnv {
+export interface Env extends AuthEnv, MailerEnv, TurnstileEnv {
+  /** Base URL for verification links sent to Basyrix Shield signups. Defaults to
+   * https://spyshield.basyrix.com. */
+  SHIELD_BASE_URL?: string;
   /** Test/staging escape hatch: when set to "true", reset-request responses include the plaintext
    * reset token. Leave unset in production until email delivery is wired. */
   DEBUG_RETURN_PASSWORD_RESET_TOKEN?: string;

@@ -111,6 +111,7 @@ fn matrix(role: &str) -> &'static [(Surface, Access)] {
         "atlas" => &[(Secops, R), (Automation, R), (Deceng, R), (Atlas, W)],
         "soc" => &[(Atlas, W)],
         "guest" => &[(Atlas, R)],
+        "pending" => &[(Atlas, R), (Spyshield, W)],
         _ => &[],
     }
 }

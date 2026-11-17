@@ -329,6 +329,15 @@ h1{font-size:clamp(30px,4.5vw,52px);letter-spacing:-.045em;line-height:1.06;marg
         document.getElementById("appmenu-logout").hidden = !signedIn;
         document.getElementById("appmenu-login").hidden = signedIn;
         if (!signedIn) return;
+        // Shield-only and Atlas-only accounts (approved or still pending) have no settings, so no
+        // settings link anywhere (the menu item, header buttons, the floating wheel). The
+        // /settings route refuses them as well; this only keeps the UI from offering a dead end.
+        // BASIC_ONLY_ROLES mirrors services/shared/auth/permissions.ts.
+        var BASIC_ONLY_ROLES = ["pending", "spyshield", "spyshield_pro", "shield_atlas", "soc", "guest"];
+        var roles = me.roles || [];
+        if (!roles.some(function (role) { return BASIC_ONLY_ROLES.indexOf(role) === -1; })) {
+          document.querySelectorAll("[data-basyrix-settings], .basyrix-profile-wheel").forEach(function (el) { el.hidden = true; el.style.display = "none"; });
+        }
         return fetch("/auth/profile", { credentials: "include" })
           .then(function (r) { return r.ok ? r.json() : null; })
           .catch(function () { return null; })
@@ -341,6 +350,8 @@ h1{font-size:clamp(30px,4.5vw,52px);letter-spacing:-.045em;line-height:1.06;marg
           });
       });
   }
+  // Run once on load too, so the settings links are already hidden for pending accounts.
+  loadWho();
   document.getElementById("appmenu-logout").addEventListener("click", function () {
     fetch("/auth/logout", { method: "POST", credentials: "include" }).catch(function () {}).then(function () { location.href = "/login.html"; });
   });

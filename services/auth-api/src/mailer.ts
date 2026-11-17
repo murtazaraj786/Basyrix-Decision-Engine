@@ -161,3 +161,66 @@ export async function sendInviteEmail(env: MailerEnv, input: { to: string; token
     return { sent: false, reason: error instanceof Error ? error.message : String(error) };
   }
 }
+
+/** Where a verification link lands: the login page of the app the person signed up on (Shield
+ * signups go back to spyshield.basyrix.com, everything else to APP_BASE_URL). The page posts the
+ * token to POST /auth/verify-email; nothing is verified by merely loading the URL, so a mail
+ * scanner that prefetches links cannot verify an address on someone's behalf. */
+export function verificationLink(baseUrl: string, token: string, email: string): string {
+  const base = baseUrl.replace(/\/+$/, "");
+  return `${base}/login?verify_token=${encodeURIComponent(token)}&email=${encodeURIComponent(email)}`;
+}
+
+function verificationText(link: string, ttlHours: number): string {
+  return [
+    "Confirm the email address for your new Basyrix account.",
+    "",
+    "Confirm your email:",
+    link,
+    "",
+    `This link expires in ${ttlHours} hours and can only be used once.`,
+    "After you confirm, you can sign in with basic access (Basyrix Shield scans and Atlas). An administrator reviews new accounts before anything else is switched on.",
+    "If you didn't create this account, ignore this email. Nobody can sign in to it until the address is confirmed.",
+  ].join("\n");
+}
+
+function verificationHtml(link: string, ttlHours: number): string {
+  return `<!doctype html>
+<html><body style="margin:0;padding:24px;background:#0A0C10;color:#E2E8F0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif">
+  <div style="max-width:480px;margin:0 auto;background:#161B26;border:1px solid #1E2D40;border-radius:8px;padding:28px">
+    <div style="font-weight:700;font-size:15px;color:#37C3EC;margin-bottom:16px">BASYRIX</div>
+    <h1 style="font-size:17px;margin:0 0 8px">Confirm your email</h1>
+    <p style="color:#94A3B8;font-size:13px;line-height:1.6;margin:0 0 20px">
+      Confirm this address to finish creating your Basyrix account.
+    </p>
+    <a href="${link}" style="display:inline-block;padding:12px 16px;border-radius:6px;background:#37C3EC;color:#000;font-weight:700;font-size:13px;text-decoration:none">Confirm email</a>
+    <p style="color:#8391A7;font-size:12px;line-height:1.6;margin:20px 0 0">
+      This link expires in ${ttlHours} hours and can only be used once.<br>
+      After you confirm, you can sign in with basic access (Basyrix Shield scans and Atlas). An administrator reviews new accounts before anything else is switched on.<br>
+      If you didn't create this account, ignore this email.
+    </p>
+  </div>
+</body></html>`;
+}
+
+/** Never throws, like sendPasswordResetEmail. */
+export async function sendVerificationEmail(
+  env: MailerEnv,
+  input: { to: string; token: string; ttlSeconds: number; baseUrl?: string }
+): Promise<MailResult> {
+  if (!env.EMAIL) return { sent: false, reason: "EMAIL binding not configured" };
+  const ttlHours = Math.max(1, Math.round(input.ttlSeconds / 3600));
+  const link = verificationLink(input.baseUrl ?? env.APP_BASE_URL ?? DEFAULT_BASE_URL, input.token, input.to);
+  try {
+    await env.EMAIL.send({
+      from: env.EMAIL_FROM ?? DEFAULT_FROM,
+      to: input.to,
+      subject: "Confirm your Basyrix email",
+      text: verificationText(link, ttlHours),
+      html: verificationHtml(link, ttlHours),
+    });
+    return { sent: true };
+  } catch (error) {
+    return { sent: false, reason: error instanceof Error ? error.message : String(error) };
+  }
+}

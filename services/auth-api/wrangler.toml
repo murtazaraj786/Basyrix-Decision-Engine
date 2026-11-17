@@ -50,7 +50,13 @@ APP_BASE_URL = "https://secops.basyrix.com"
 # step from Email Sending domain onboarding. Forward failures are logged, never fatal.
 # FORWARD_TO_ADDRESS = "you@example.com"
 
+# Cloudflare Turnstile (signup CAPTCHA, see src/turnstile.ts). The site key is public and is served
+# to the signup forms by GET /auth/signup-config; the secret is a Worker secret. Without the secret
+# both signup routes answer 503 (fail closed). The widget must list basyrix.com and its app hosts.
+# TURNSTILE_SITE_KEY = "<site key from the Turnstile widget>"
+
 # Secrets (set via `wrangler secret put <NAME>`, not committed here):
+#   TURNSTILE_SECRET_KEY -- the Turnstile widget's secret key.
 #   JWT_SIGNING_SECRET — HMAC key for signing/verifying session JWTs. Must be set identically on
 #                         every backend Worker that binds AUTH_DB (auth-api, secops-api, and any
 #                         other service wired to services/shared/auth), or sessions signed by one

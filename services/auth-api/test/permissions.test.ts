@@ -212,3 +212,39 @@ describe("legacy customer role", () => {
     expect([...BUSINESS_ROLES].sort()).toEqual(["admin", "customer", "enterprise_customer", "tenant_admin"]);
   });
 });
+
+describe("pending and basic-only accounts", () => {
+  it("gives a pending account Shield and read-only Atlas, and nothing else (no mail)", async () => {
+    const { canAccess: can } = await import("../../shared/auth");
+    expect(can(["pending"], "spyshield", "write")).toBe(true);
+    expect(can(["pending"], "atlas", "read")).toBe(true);
+    expect(can(["pending"], "atlas", "write")).toBe(false);
+    for (const surface of ["mail", "secops", "council", "automation", "deceng", "operate"] as const) {
+      expect(can(["pending"], surface, "read"), surface).toBe(false);
+    }
+  });
+
+  it("treats only roles confined to Shield and Atlas as having no settings page", async () => {
+    const { BASIC_ONLY_ROLES, hasSettingsPage } = await import("../../shared/auth");
+    for (const role of BASIC_ONLY_ROLES) {
+      const surfaces = new Set(grantsForRoles([role]).map((g) => g.split(":")[0]));
+      for (const surface of surfaces) expect(["spyshield", "atlas"], `${role} -> ${surface}`).toContain(surface);
+      expect(hasSettingsPage([role]), role).toBe(false);
+    }
+    expect(hasSettingsPage(["shield_atlas", "spyshield"])).toBe(false);
+    expect(hasSettingsPage(["atlas"])).toBe(true); // also reads SecOps, Automation, Decision Engine
+    expect(hasSettingsPage(["shield_atlas", "enterprise_customer"])).toBe(true);
+  });
+
+  it("keeps the frontend copies of BASIC_ONLY_ROLES identical", async () => {
+    const { BASIC_ONLY_ROLES } = await import("../../shared/auth");
+    const { readFileSync } = await import("node:fs");
+    const expected = JSON.stringify(BASIC_ONLY_ROLES);
+    for (const file of ["../../frontends/shared/frontend.js", "../../design/app-menu/app-menu.html"]) {
+      const text = readFileSync(new URL(file, `file://${process.cwd()}/`), "utf8");
+      const match = text.match(/BASIC_ONLY_ROLES = (\[[^\]]*\])/);
+      expect(match, file).toBeTruthy();
+      expect(JSON.stringify(JSON.parse(match![1])), file).toBe(expected);
+    }
+  });
+});
