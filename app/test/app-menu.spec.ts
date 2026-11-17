@@ -14,8 +14,10 @@ const PAGES: [string, string][] = [
   ["spyshield.html", "Basyrix Shield"],
   ["spyshield-godseye.html", "God's Eye"],
   ["labs.html", "Labs"],
+  ["marketplace.html", "Community marketplace"],
+  ["connectors.html", "Connections"],
 ];
-const APPS = ["Business Operations", "SecOps", "Decision Engine", "Hyper-Automation", "Council", "Mail", "Basyrix Shield", "God's Eye", "Labs", "Response Atlas"];
+const APPS = ["Business Operations", "SecOps", "Decision Engine", "Hyper-Automation", "Council", "Mail", "Basyrix Shield", "God's Eye", "Labs", "Response Atlas", "Community marketplace", "Connections"];
 
 for (const [file, current] of PAGES) {
   for (const width of [1440, 390]) {

@@ -12,6 +12,7 @@ const ok = (c, m) => { console.log((c ? "PASS " : "FAIL ") + m); if (!c) failure
   p.on("pageerror", (e) => errs.push("pageerror: " + e)); p.on("console", (m) => m.type() === "error" && errs.push("console: " + m.text()));
   p.on("dialog", async (d) => { if (d.type() === "confirm") await d.accept(); else { dialog = true; await d.dismiss(); } });
   const reqs = []; p.on("request", (r) => { if (!r.url().startsWith(base) && !r.url().startsWith("blob:") && !r.url().startsWith("data:")) reqs.push(r.url()); });
+  await p.route("**/hub/v1/me", r=>r.fulfill({json:{atlas_deploy:false}}));
   await p.goto(base + "/detections", { waitUntil: "networkidle" });
 
   await p.click("#btn-sample");

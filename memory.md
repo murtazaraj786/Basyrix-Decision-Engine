@@ -1,3 +1,18 @@
+## 2026-11-17: Community, customer connectors and paid Atlas deployment
+
+Feature branch `codex/community-platform`, draft PR #86. Adds the Rust Hub inside `secops-data`,
+100 curated recipes (not 100 live-tested native collectors), connector setup/polling and an external
+SDK, profiles/creator pages, immutable releases, forks, favourites, private drafts and pinned installs.
+Paid Atlas role `atlas_pro` is admin-granted only: customer Azure connection, disabled-rule ARM
+canonicalization, validate/what-if, expiring explicit confirmation and recorded status. Download files
+remain available to generation-entitled accounts. Shared menu includes Atlas, Connections and
+Marketplace; marketing has public catalog/community/creator/release and product pages.
+SecOps also adds customer-connected Azure native KQL and tested, explicitly enabled local scheduled detections.
+See `docs/community-atlas-rollout.md` for exact coverage, quotas, secret provisioning and release gates.
+Do not claim deployment, live provider certification, full Kusto or EDR parity from source tests.
+PR #84 merged as 98748dcfe9eca3a005e81c03ca3760784fba9f6f; first platform deploy and CI passed.
+Repository security now reports unpatched picomatch advisory GHSA-fc5q-39xc-vjpf; audit remains enforced.
+
 ## 2026-11-17: Signup hardening (CAPTCHA, email verification, pending = basic access)
 
 After an automated test created 21 accounts on 2026-11-14 (cleaned up), both self-service signups (`POST /auth/signup`, `POST /auth/signup/spyshield`) now: check Cloudflare Turnstile server-side (fails closed: 503 without `TURNSTILE_SECRET_KEY`), spend a per-network budget shared by both routes (3/hour, 10/day; IPv6 bucketed by /64), create the account `pending` with `email_verify_required`, and email a confirmation link (`/login?verify_token=`, redeemed by POST /auth/verify-email, resend at POST /auth/verify-email/resend). Login refuses unconfirmed accounts. Pending accounts can sign in but the middleware clamps them to the `pending` role: Shield basic plan + read-only Atlas, no mail, no Family Shield, no API keys, settings, users or workspaces; approval (PATCH /users/:id status active) grants the requested role (`spyshield` for Shield signups). Sessions: 30 new per network per hour, max 10 live per account (3 while pending). Accounts holding only Shield/Atlas roles (`BASIC_ONLY_ROLES`) have no Settings page or links. The bootstrap first user is exempt from CAPTCHA and verification. Cloudflare (2026-11-17, owner approved): Turnstile widget "Basyrix signup" (managed, domain basyrix.com) created; its secret is the auth-api Worker secret TURNSTILE_SECRET_KEY and its site key is TURNSTILE_SITE_KEY in wrangler.toml. Zone basyrix.com (Free plan) now has a rate-limit rule (POST to the auth signup/login/verify/reset paths: 6 per 10s per IP, block 10s) and a WAF custom rule blocking /auth/signup, /auth/signup/spyshield and /auth/verify-email/resend from known bots or without a Basyrix page Origin. The Android app no longer signs up natively: it opens spyshield.basyrix.com/#signup. Zone rules do not cover *.workers.dev hostnames.

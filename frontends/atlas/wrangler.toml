@@ -31,3 +31,7 @@ preview_urls = false
 [[env.preview.services]]
 binding = "AUTH_API"
 service = "auth-api"
+
+[[services]]
+binding = "SECOPS_DATA"
+service = "secops-data-rs"

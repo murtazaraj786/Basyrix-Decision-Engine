@@ -510,29 +510,30 @@ export default function EnterpriseHome() {
         </div>
         <div className="hero-beam" aria-hidden="true" />
         <div className="hero-copy">
-          <a className="hero-announce" href="#mobile-security">Basyrix Shield for Business: mobile threat defense for your team <span><Icon name="arrow-right" /></span></a>
+          <Link className="hero-announce" href="/marketplace">Connect your stack and build with the Basyrix community <span><Icon name="arrow-right" /></span></Link>
           <h1 id="hero-heading" aria-label="Decide faster. Govern everything.">
             <span className="hero-title-line"><i><ScanText text="Decide faster." delay={250} /></i></span>
             <span className="hero-title-line hero-title-line-muted"><i><ScanText text="Govern" delay={700} /> <DecryptWord words={["every alert.", "every agent.", "every cloud.", "every action.", "everything."]} delay={2100} /></i></span>
           </h1>
           <p className="hero-lede">
-            The Basyrix Decision Engine sits at the core of your stack. SecOps is your
-            custom SIEM, Hyper-Automation and Policy Council are your SOAR and AI
-            governance, and every action across SecOps, FinOps, DataOps and
-            GovernanceOps comes back explainable and policy-driven.
+            Bring logs, alerts, endpoint evidence and AI data controls into one workspace.
+            Search and triage with SecOps, govern response with the Decision Engine,
+            and turn investigation findings into deployable rules with Atlas.
+            Keep your existing SIEM connected while you build the control plane around it.
           </p>
           <div className="hero-actions">
             <a className="button button-primary" href="#platform">Explore the platform <span><Icon name="arrow-right" /></span></a>
             <a className="button button-secondary" href="#engines">View decision engines <span><Icon name="arrow-down" /></span></a>
           </div>
           <div className="hero-proof">
-            <span><b>09</b> SecOps workflows</span>
-            <span><b>04</b> Decision engines</span>
+            <span><b>100</b> Curated integration recipes</span>
+            <span><b>08</b> Built-in connection types</span>
             <span><b>01</b> Governed control plane</span>
           </div>
         </div>
         <JarvisStage />
       </section>
+      <section className="section" style={{padding:"48px 6%"}} aria-label="Explore security products"><h2>One workspace, connected work.</h2><p><Link href="/shield">Shield device and AI protection</Link> · <Link href="/secops">SecOps ingestion, search and triage</Link> · <Link href="/atlas">Atlas rule generation and Azure deployment</Link> · <Link href="/community">Community releases and creator pages</Link></p><p>Endpoint and browser controls are previews. The SecOps data plane has pilot limits and a documented KQL subset. Product pages explain availability and deployment requirements.</p></section>
       <div className="scroll-cue" aria-hidden="true"><span>Scroll to explore</span><i><Icon name="arrow-down" /></i></div>
 
       <section className="standards-strip" data-reveal aria-label="Standards and control frameworks">

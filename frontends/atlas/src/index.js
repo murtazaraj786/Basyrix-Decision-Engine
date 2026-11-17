@@ -23,7 +23,7 @@ export default createFrontendWorker({
     "/login.html": "https://secops.basyrix.com/login.html",
     "/access-denied.html": "https://secops.basyrix.com/access-denied.html",
   },
-  apiRoutes: [{ binding: "AUTH_API", prefixes: ["/auth"] }],
+  apiRoutes: [{ binding: "AUTH_API", prefixes: ["/auth"] }, { binding: "SECOPS_DATA", prefixes: ["/hub/v1"] }],
   // Browsing Atlas (the ATT&CK matrix, technique pages and /api) is public: the anonymous guest
   // identity holds atlas:read. The detection generator is the one part that needs an account, and
   // an account is whoever holds atlas:write (everyone who has signed up and been approved, but not

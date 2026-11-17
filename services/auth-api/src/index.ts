@@ -164,7 +164,7 @@ function genericPasswordResetResponse(c: Context<{ Bindings: Env }>, resetToken?
 // Signup now offers one role, so everything else a manager may hand out is listed here. `customer`
 // stays although signup no longer offers it, so managers can still edit the accounts that hold it;
 // `demo`, `atlas` and `soc` are no longer self-service but are still valid roles to grant.
-const ADMIN_ASSIGNABLE_ROLES = [...ASSIGNABLE_ROLES, "demo", "atlas", "soc", "customer", "enterprise_customer", "mail", "spyshield", "spyshield_pro", "operate", "operate_approver", "tenant_admin", "admin"] as const;
+const ADMIN_ASSIGNABLE_ROLES = [...ASSIGNABLE_ROLES, "demo", "atlas", "soc", "customer", "enterprise_customer", "mail", "spyshield", "spyshield_pro", "atlas_pro", "operate", "operate_approver", "tenant_admin", "admin"] as const;
 
 /** Granting these confers authority over other people's accounts, so each has a floor:
  * `admin` (platform-wide reach) may only be granted by an existing platform admin, and

@@ -203,6 +203,7 @@ export default function SpyShieldHome() {
           <a href="#pricing">Pricing</a>
           <a href="#coming-soon">Coming soon</a>
           <Link href="/enterprise">For business</Link>
+          <Link href="/community">Community</Link>
         </nav>
         <details className="mobile-menu">
           <summary aria-label="Open navigation">
@@ -223,6 +224,7 @@ export default function SpyShieldHome() {
 
       <SpyShieldSection hero afterMarquee={<HowItWorks />} afterFeatures={<Audience />} />
 
+      <section className="section" style={{padding:"48px 6%"}}><h2>Phone checks are part of a bigger picture.</h2><p>Explore <Link href="/shield">Shield endpoint and AI browser previews</Link>, investigate connected logs and alerts with <Link href="/secops">SecOps</Link>, and build or deploy detection rules with <Link href="/atlas">Atlas</Link>.</p><p><Link href="/marketplace">Browse 100 integration recipes</Link> or <Link href="/community">share your own community release</Link>.</p></section>
       <ComingSoon />
       <Faq />
 
@@ -235,7 +237,7 @@ export default function SpyShieldHome() {
           <span><b>Basyrix Shield</b><a href={SPYSHIELD}>Check my phone</a><a href={`${SPYSHIELD}/downloads/spyshield.apk`}>Android app</a><a href="#link-check">Check a link</a><a href="#pricing">Pricing</a></span>
           <span><b>Help</b><a href="#faq">Questions</a><a href="https://www.accessnow.org/help/">Access Now helpline</a><a href={`${SPYSHIELD}/spyshield-delete-account`}>Delete my account</a></span>
           <span><b>Trust</b><a href={`${SPYSHIELD}/spyshield-privacy`}>Privacy policy</a><a href="#how">How we check</a><a href="mailto:spyshield@basyrix.com">Contact</a></span>
-          <span><b>Business</b><Link href="/enterprise#mobile-security">Basyrix Shield for Business</Link><Link href="/enterprise">Enterprise security platform</Link><a href={`${SPYSHIELD}/spyshield-godseye?demo`}>God&apos;s Eye demo</a></span>
+          <span><b>Business</b><Link href="/enterprise#mobile-security">Basyrix Shield for Business</Link><Link href="/enterprise">Enterprise security platform</Link><Link href="/secops">SecOps</Link><Link href="/atlas">Response Atlas</Link><Link href="/marketplace">Marketplace</Link><Link href="/community">Community</Link><a href={`${SPYSHIELD}/spyshield-godseye?demo`}>God&apos;s Eye demo</a></span>
         </div>
         <div className="footer-bottom">
           <span>© 2026 Basyrix.</span>

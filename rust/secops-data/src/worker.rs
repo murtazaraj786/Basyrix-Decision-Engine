@@ -65,6 +65,26 @@ async fn serve(request: &mut Request, env: &Env, method: &str) -> std::result::R
         String::new()
     };
     let app = App { db: &db, auth_db: &auth_db, crypto: &WebCrypto, rt: &WorkerRuntime, token_env: &token_env };
+    if url.path().starts_with("/hub/v1/") || url.path() == "/hub/v1" {
+        return crate::hub::Hub { app, services: &crate::hub::platform::WorkerServices(env.clone()) }
+            .handle(
+                &Incoming {
+                    method,
+                    path: url.path(),
+                    credentials: Credentials {
+                        cookie: cookie.as_deref(),
+                        x_api_key: key.as_deref(),
+                        authorization: bearer.as_deref(),
+                        correlation_id: None,
+                    },
+                    cross_origin: origin.is_some_and(|o| o != url.origin().ascii_serialization()),
+                    machine_host: url.host_str().is_some_and(|h| h.ends_with(".workers.dev")),
+                },
+                url.query().unwrap_or(""),
+                &raw,
+            )
+            .await;
+    }
     app.handle(
         &Incoming {
             method,
@@ -102,10 +122,40 @@ async fn fetch(mut request: Request, env: Env, ctx: Context) -> Result<Response>
             }
         });
     }
-    respond(reply, method == "HEAD")
+    let public_hub = request.url().ok().is_some_and(|u| {
+        method == "GET"
+            && (u.path() == "/hub/v1/catalog"
+                || u.path() == "/hub/v1/marketplace"
+                || u.path().starts_with("/hub/v1/creators/")
+                || u.path().starts_with("/hub/v1/items/"))
+    });
+    let mut response = respond(reply, method == "HEAD")?;
+    if public_hub {
+        response.headers_mut().set("access-control-allow-origin", "*")?;
+        response.headers_mut().set("cache-control", "public, max-age=30")?;
+    } else {
+        response.headers_mut().set("cache-control", "no-store")?;
+    }
+    Ok(response)
 }
 #[event(scheduled)]
 async fn scheduled(_event: ScheduledEvent, env: Env, _ctx: ScheduleContext) {
+    if let (Ok(db), Ok(auth_db)) = (env.d1("SOC_MONITOR_DB"), env.d1("AUTH_DB")) {
+        let key = token_env(&env);
+        let data = D1(db);
+        let auth = D1(auth_db);
+        let services = crate::hub::platform::WorkerServices(env.clone());
+        let hub = crate::hub::Hub {
+            app: App { db: &data, auth_db: &auth, crypto: &WebCrypto, rt: &WorkerRuntime, token_env: &key },
+            services: &services,
+        };
+        if let Err(fault) = hub.detect_due().await {
+            console_error!("{fault}");
+        }
+        if let Err(fault) = hub.collect_due().await {
+            console_error!("{fault}");
+        }
+    }
     if let Ok(db) = env.d1("SOC_MONITOR_DB") {
         if let Err(fault) = maintenance(&D1(db), &Secops(env), WorkerRuntime.now_ms() as i64).await {
             console_error!("{fault}");

@@ -4,8 +4,10 @@ export default createFrontendWorker({
   requiredSurface: "secops",
   page: "/monitor.html",
   aliases: ["/monitor", "/secops"],
-  pages: { "/search": "/secops-search.html" },
+  pages: { "/search": "/secops-search.html", "/marketplace": "/marketplace.html", "/connectors": "/connectors.html" },
   protectedRoutes: [
+    { exact: ["/marketplace", "/marketplace.html"], surface: "atlas", need: "write", page: true, label: "Community workspace" },
+    { exact: ["/connectors", "/connectors.html"], surface: "secops", need: "write", page: true, label: "Connector management" },
     { exact: ["/search", "/secops-search", "/secops-search.html"], surface: "secops", need: "read", page: true, label: "SecOps log search" },
   ],
   redirects: {
@@ -21,6 +23,7 @@ export default createFrontendWorker({
     "/atlas.html": "https://atlas.basyrix.com/",
   },
   apiRoutes: [
+    { binding: "SECOPS_DATA", prefixes: ["/hub/v1"] },
     { binding: "SECOPS_DATA", prefixes: ["/siem/v1"] },
     {
       binding: "SECOPS_PORTAL",

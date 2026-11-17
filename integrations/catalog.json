@@ -1,0 +1,2405 @@
+{
+  "schema_version": "1.0",
+  "curation": "Basyrix curated 100; not a market-share ranking or a claim of 100 live-verified collectors.",
+  "items": [
+    {
+      "id": "entra-signins",
+      "name": "Microsoft Entra sign-ins",
+      "category": "Identity",
+      "vendor": "Microsoft",
+      "mode": "native",
+      "docs": "https://learn.microsoft.com/graph/api/signin-list",
+      "description": "Microsoft Entra sign-ins setup and event mapping for the Basyrix workspace.",
+      "trust": "curated",
+      "collection": "Built-in collector; customer connection test required",
+      "manifest": {
+        "schema_version": "1.0",
+        "name": "Microsoft Entra sign-ins",
+        "license": "Apache-2.0",
+        "kind": "integration",
+        "permissions": [
+          "read:provider-events",
+          "write:tenant-logs"
+        ],
+        "execution": "built-in",
+        "provider": "entra-signins"
+      },
+      "kind": "integration"
+    },
+    {
+      "id": "microsoft-365",
+      "name": "Microsoft 365 audit",
+      "category": "Email",
+      "vendor": "Microsoft",
+      "mode": "native",
+      "docs": "https://learn.microsoft.com/office/office-365-management-api/office-365-management-activity-api-reference",
+      "description": "Microsoft 365 audit setup and event mapping for the Basyrix workspace.",
+      "trust": "curated",
+      "collection": "Built-in collector; customer connection test required",
+      "manifest": {
+        "schema_version": "1.0",
+        "name": "Microsoft 365 audit",
+        "license": "Apache-2.0",
+        "kind": "integration",
+        "permissions": [
+          "read:provider-events",
+          "write:tenant-logs"
+        ],
+        "execution": "built-in",
+        "provider": "microsoft-365"
+      },
+      "kind": "integration"
+    },
+    {
+      "id": "defender",
+      "name": "Microsoft Defender alerts",
+      "category": "Endpoint",
+      "vendor": "Microsoft",
+      "mode": "native",
+      "docs": "https://learn.microsoft.com/graph/api/security-list-alerts_v2",
+      "description": "Microsoft Defender alerts setup and event mapping for the Basyrix workspace.",
+      "trust": "curated",
+      "collection": "Built-in collector; customer connection test required",
+      "manifest": {
+        "schema_version": "1.0",
+        "name": "Microsoft Defender alerts",
+        "license": "Apache-2.0",
+        "kind": "integration",
+        "permissions": [
+          "read:provider-events",
+          "write:tenant-logs"
+        ],
+        "execution": "built-in",
+        "provider": "defender"
+      },
+      "kind": "integration"
+    },
+    {
+      "id": "azure-sentinel",
+      "name": "Microsoft Sentinel and Atlas deployment",
+      "category": "SIEM",
+      "vendor": "Microsoft",
+      "mode": "native",
+      "docs": "https://learn.microsoft.com/azure/sentinel/",
+      "description": "Microsoft Sentinel and Atlas deployment setup and event mapping for the Basyrix workspace.",
+      "trust": "curated",
+      "collection": "Built-in collector; customer connection test required",
+      "manifest": {
+        "schema_version": "1.0",
+        "name": "Microsoft Sentinel and Atlas deployment",
+        "license": "Apache-2.0",
+        "kind": "integration",
+        "permissions": [
+          "read:provider-events",
+          "write:tenant-logs"
+        ],
+        "execution": "built-in",
+        "provider": "azure-sentinel"
+      },
+      "kind": "integration"
+    },
+    {
+      "id": "aws-cloudtrail",
+      "name": "AWS CloudTrail management events",
+      "category": "Cloud",
+      "vendor": "Amazon Web Services",
+      "mode": "native",
+      "docs": "https://docs.aws.amazon.com/awscloudtrail/latest/APIReference/API_LookupEvents.html",
+      "description": "AWS CloudTrail management events setup and event mapping for the Basyrix workspace.",
+      "trust": "curated",
+      "collection": "Built-in collector; customer connection test required",
+      "manifest": {
+        "schema_version": "1.0",
+        "name": "AWS CloudTrail management events",
+        "license": "Apache-2.0",
+        "kind": "integration",
+        "permissions": [
+          "read:provider-events",
+          "write:tenant-logs"
+        ],
+        "execution": "built-in",
+        "provider": "aws-cloudtrail"
+      },
+      "kind": "integration"
+    },
+    {
+      "id": "gcp-logging",
+      "name": "Google Cloud audit logs",
+      "category": "Cloud",
+      "vendor": "Google",
+      "mode": "native",
+      "docs": "https://cloud.google.com/logging/docs/reference/v2/rest/v2/entries/list",
+      "description": "Google Cloud audit logs setup and event mapping for the Basyrix workspace.",
+      "trust": "curated",
+      "collection": "Built-in collector; customer connection test required",
+      "manifest": {
+        "schema_version": "1.0",
+        "name": "Google Cloud audit logs",
+        "license": "Apache-2.0",
+        "kind": "integration",
+        "permissions": [
+          "read:provider-events",
+          "write:tenant-logs"
+        ],
+        "execution": "built-in",
+        "provider": "gcp-logging"
+      },
+      "kind": "integration"
+    },
+    {
+      "id": "mimecast",
+      "name": "Mimecast SIEM logs",
+      "category": "Email",
+      "vendor": "Mimecast",
+      "mode": "native",
+      "docs": "https://integrations.mimecast.com/documentation/endpoint-reference/logs-and-statistics/get-siem-logs/",
+      "description": "Mimecast SIEM logs setup and event mapping for the Basyrix workspace.",
+      "trust": "curated",
+      "collection": "Built-in collector; customer connection test required",
+      "manifest": {
+        "schema_version": "1.0",
+        "name": "Mimecast SIEM logs",
+        "license": "Apache-2.0",
+        "kind": "integration",
+        "permissions": [
+          "read:provider-events",
+          "write:tenant-logs"
+        ],
+        "execution": "built-in",
+        "provider": "mimecast"
+      },
+      "kind": "integration"
+    },
+    {
+      "id": "okta",
+      "name": "Okta System Log",
+      "category": "Identity",
+      "vendor": "Okta",
+      "mode": "native",
+      "docs": "https://developer.okta.com/docs/reference/api/system-log/",
+      "description": "Okta System Log setup and event mapping for the Basyrix workspace.",
+      "trust": "curated",
+      "collection": "Built-in collector; customer connection test required",
+      "manifest": {
+        "schema_version": "1.0",
+        "name": "Okta System Log",
+        "license": "Apache-2.0",
+        "kind": "integration",
+        "permissions": [
+          "read:provider-events",
+          "write:tenant-logs"
+        ],
+        "execution": "built-in",
+        "provider": "okta"
+      },
+      "kind": "integration"
+    },
+    {
+      "id": "splunk",
+      "name": "Splunk",
+      "category": "SIEM",
+      "vendor": "Splunk",
+      "mode": "webhook",
+      "docs": "https://docs.splunk.com/Documentation/Splunk/latest/RESTREF/RESTsearch",
+      "description": "Splunk setup and event mapping for the Basyrix workspace.",
+      "trust": "curated",
+      "collection": "Customer webhook forwarding",
+      "manifest": {
+        "schema_version": "1.0",
+        "name": "Splunk",
+        "license": "Apache-2.0",
+        "kind": "integration",
+        "permissions": [
+          "read:provider-events",
+          "write:tenant-logs"
+        ],
+        "execution": "webhook",
+        "provider": "splunk"
+      },
+      "kind": "integration"
+    },
+    {
+      "id": "elastic",
+      "name": "Elastic Security",
+      "category": "SIEM",
+      "vendor": "Elastic",
+      "mode": "webhook",
+      "docs": "https://elastic.co/guide/en/security/current/index.html",
+      "description": "Elastic Security setup and event mapping for the Basyrix workspace.",
+      "trust": "curated",
+      "collection": "Customer webhook forwarding",
+      "manifest": {
+        "schema_version": "1.0",
+        "name": "Elastic Security",
+        "license": "Apache-2.0",
+        "kind": "integration",
+        "permissions": [
+          "read:provider-events",
+          "write:tenant-logs"
+        ],
+        "execution": "webhook",
+        "provider": "elastic"
+      },
+      "kind": "integration"
+    },
+    {
+      "id": "crowdstrike",
+      "name": "CrowdStrike Falcon",
+      "category": "Endpoint",
+      "vendor": "CrowdStrike",
+      "mode": "sdk",
+      "docs": "https://developer.crowdstrike.com",
+      "description": "CrowdStrike Falcon setup and event mapping for the Basyrix workspace.",
+      "trust": "curated",
+      "collection": "External collector via the open SDK",
+      "manifest": {
+        "schema_version": "1.0",
+        "name": "CrowdStrike Falcon",
+        "license": "Apache-2.0",
+        "kind": "integration",
+        "permissions": [
+          "read:provider-events",
+          "write:tenant-logs"
+        ],
+        "execution": "external-sdk",
+        "provider": "crowdstrike"
+      },
+      "kind": "integration"
+    },
+    {
+      "id": "sentinelone",
+      "name": "SentinelOne",
+      "category": "Endpoint",
+      "vendor": "SentinelOne",
+      "mode": "sdk",
+      "docs": "https://sentinelone.com/",
+      "description": "SentinelOne setup and event mapping for the Basyrix workspace.",
+      "trust": "curated",
+      "collection": "External collector via the open SDK",
+      "manifest": {
+        "schema_version": "1.0",
+        "name": "SentinelOne",
+        "license": "Apache-2.0",
+        "kind": "integration",
+        "permissions": [
+          "read:provider-events",
+          "write:tenant-logs"
+        ],
+        "execution": "external-sdk",
+        "provider": "sentinelone"
+      },
+      "kind": "integration"
+    },
+    {
+      "id": "palo-alto-cortex",
+      "name": "Palo Alto Cortex XDR",
+      "category": "Endpoint",
+      "vendor": "Palo Alto Networks",
+      "mode": "sdk",
+      "docs": "https://docs-cortex.paloaltonetworks.com/",
+      "description": "Palo Alto Cortex XDR setup and event mapping for the Basyrix workspace.",
+      "trust": "curated",
+      "collection": "External collector via the open SDK",
+      "manifest": {
+        "schema_version": "1.0",
+        "name": "Palo Alto Cortex XDR",
+        "license": "Apache-2.0",
+        "kind": "integration",
+        "permissions": [
+          "read:provider-events",
+          "write:tenant-logs"
+        ],
+        "execution": "external-sdk",
+        "provider": "palo-alto-cortex"
+      },
+      "kind": "integration"
+    },
+    {
+      "id": "sophos-central",
+      "name": "Sophos Central",
+      "category": "Endpoint",
+      "vendor": "Sophos",
+      "mode": "sdk",
+      "docs": "https://developer.sophos.com/",
+      "description": "Sophos Central setup and event mapping for the Basyrix workspace.",
+      "trust": "curated",
+      "collection": "External collector via the open SDK",
+      "manifest": {
+        "schema_version": "1.0",
+        "name": "Sophos Central",
+        "license": "Apache-2.0",
+        "kind": "integration",
+        "permissions": [
+          "read:provider-events",
+          "write:tenant-logs"
+        ],
+        "execution": "external-sdk",
+        "provider": "sophos-central"
+      },
+      "kind": "integration"
+    },
+    {
+      "id": "trend-micro",
+      "name": "Trend Micro Vision One",
+      "category": "Endpoint",
+      "vendor": "Trend Micro",
+      "mode": "sdk",
+      "docs": "https://automation.trendmicro.com/",
+      "description": "Trend Micro Vision One setup and event mapping for the Basyrix workspace.",
+      "trust": "curated",
+      "collection": "External collector via the open SDK",
+      "manifest": {
+        "schema_version": "1.0",
+        "name": "Trend Micro Vision One",
+        "license": "Apache-2.0",
+        "kind": "integration",
+        "permissions": [
+          "read:provider-events",
+          "write:tenant-logs"
+        ],
+        "execution": "external-sdk",
+        "provider": "trend-micro"
+      },
+      "kind": "integration"
+    },
+    {
+      "id": "jamf-protect",
+      "name": "Jamf Protect",
+      "category": "Endpoint",
+      "vendor": "Jamf",
+      "mode": "sdk",
+      "docs": "https://learn.jamf.com/",
+      "description": "Jamf Protect setup and event mapping for the Basyrix workspace.",
+      "trust": "curated",
+      "collection": "External collector via the open SDK",
+      "manifest": {
+        "schema_version": "1.0",
+        "name": "Jamf Protect",
+        "license": "Apache-2.0",
+        "kind": "integration",
+        "permissions": [
+          "read:provider-events",
+          "write:tenant-logs"
+        ],
+        "execution": "external-sdk",
+        "provider": "jamf-protect"
+      },
+      "kind": "integration"
+    },
+    {
+      "id": "vmware-carbon-black",
+      "name": "Carbon Black",
+      "category": "Endpoint",
+      "vendor": "Broadcom",
+      "mode": "sdk",
+      "docs": "https://developer.carbonblack.com/",
+      "description": "Carbon Black setup and event mapping for the Basyrix workspace.",
+      "trust": "curated",
+      "collection": "External collector via the open SDK",
+      "manifest": {
+        "schema_version": "1.0",
+        "name": "Carbon Black",
+        "license": "Apache-2.0",
+        "kind": "integration",
+        "permissions": [
+          "read:provider-events",
+          "write:tenant-logs"
+        ],
+        "execution": "external-sdk",
+        "provider": "vmware-carbon-black"
+      },
+      "kind": "integration"
+    },
+    {
+      "id": "trellix",
+      "name": "Trellix",
+      "category": "Endpoint",
+      "vendor": "Trellix",
+      "mode": "sdk",
+      "docs": "https://docs.trellix.com/",
+      "description": "Trellix setup and event mapping for the Basyrix workspace.",
+      "trust": "curated",
+      "collection": "External collector via the open SDK",
+      "manifest": {
+        "schema_version": "1.0",
+        "name": "Trellix",
+        "license": "Apache-2.0",
+        "kind": "integration",
+        "permissions": [
+          "read:provider-events",
+          "write:tenant-logs"
+        ],
+        "execution": "external-sdk",
+        "provider": "trellix"
+      },
+      "kind": "integration"
+    },
+    {
+      "id": "eset-protect",
+      "name": "ESET PROTECT",
+      "category": "Endpoint",
+      "vendor": "ESET",
+      "mode": "sdk",
+      "docs": "https://help.eset.com/",
+      "description": "ESET PROTECT setup and event mapping for the Basyrix workspace.",
+      "trust": "curated",
+      "collection": "External collector via the open SDK",
+      "manifest": {
+        "schema_version": "1.0",
+        "name": "ESET PROTECT",
+        "license": "Apache-2.0",
+        "kind": "integration",
+        "permissions": [
+          "read:provider-events",
+          "write:tenant-logs"
+        ],
+        "execution": "external-sdk",
+        "provider": "eset-protect"
+      },
+      "kind": "integration"
+    },
+    {
+      "id": "bitdefender",
+      "name": "Bitdefender GravityZone",
+      "category": "Endpoint",
+      "vendor": "Bitdefender",
+      "mode": "sdk",
+      "docs": "https://bitdefender.com/business/support/en/",
+      "description": "Bitdefender GravityZone setup and event mapping for the Basyrix workspace.",
+      "trust": "curated",
+      "collection": "External collector via the open SDK",
+      "manifest": {
+        "schema_version": "1.0",
+        "name": "Bitdefender GravityZone",
+        "license": "Apache-2.0",
+        "kind": "integration",
+        "permissions": [
+          "read:provider-events",
+          "write:tenant-logs"
+        ],
+        "execution": "external-sdk",
+        "provider": "bitdefender"
+      },
+      "kind": "integration"
+    },
+    {
+      "id": "aws-guardduty",
+      "name": "AWS GuardDuty",
+      "category": "Cloud",
+      "vendor": "Amazon Web Services",
+      "mode": "webhook",
+      "docs": "https://docs.aws.amazon.com/guardduty/",
+      "description": "AWS GuardDuty setup and event mapping for the Basyrix workspace.",
+      "trust": "curated",
+      "collection": "Customer webhook forwarding",
+      "manifest": {
+        "schema_version": "1.0",
+        "name": "AWS GuardDuty",
+        "license": "Apache-2.0",
+        "kind": "integration",
+        "permissions": [
+          "read:provider-events",
+          "write:tenant-logs"
+        ],
+        "execution": "webhook",
+        "provider": "aws-guardduty"
+      },
+      "kind": "integration"
+    },
+    {
+      "id": "aws-security-hub",
+      "name": "AWS Security Hub",
+      "category": "Cloud",
+      "vendor": "Amazon Web Services",
+      "mode": "webhook",
+      "docs": "https://docs.aws.amazon.com/securityhub/",
+      "description": "AWS Security Hub setup and event mapping for the Basyrix workspace.",
+      "trust": "curated",
+      "collection": "Customer webhook forwarding",
+      "manifest": {
+        "schema_version": "1.0",
+        "name": "AWS Security Hub",
+        "license": "Apache-2.0",
+        "kind": "integration",
+        "permissions": [
+          "read:provider-events",
+          "write:tenant-logs"
+        ],
+        "execution": "webhook",
+        "provider": "aws-security-hub"
+      },
+      "kind": "integration"
+    },
+    {
+      "id": "aws-config",
+      "name": "AWS Config",
+      "category": "Cloud",
+      "vendor": "Amazon Web Services",
+      "mode": "sdk",
+      "docs": "https://docs.aws.amazon.com/config/",
+      "description": "AWS Config setup and event mapping for the Basyrix workspace.",
+      "trust": "curated",
+      "collection": "External collector via the open SDK",
+      "manifest": {
+        "schema_version": "1.0",
+        "name": "AWS Config",
+        "license": "Apache-2.0",
+        "kind": "integration",
+        "permissions": [
+          "read:provider-events",
+          "write:tenant-logs"
+        ],
+        "execution": "external-sdk",
+        "provider": "aws-config"
+      },
+      "kind": "integration"
+    },
+    {
+      "id": "aws-vpc-flow",
+      "name": "AWS VPC flow logs",
+      "category": "Network",
+      "vendor": "Amazon Web Services",
+      "mode": "webhook",
+      "docs": "https://docs.aws.amazon.com/vpc/latest/userguide/flow-logs.html",
+      "description": "AWS VPC flow logs setup and event mapping for the Basyrix workspace.",
+      "trust": "curated",
+      "collection": "Customer webhook forwarding",
+      "manifest": {
+        "schema_version": "1.0",
+        "name": "AWS VPC flow logs",
+        "license": "Apache-2.0",
+        "kind": "integration",
+        "permissions": [
+          "read:provider-events",
+          "write:tenant-logs"
+        ],
+        "execution": "webhook",
+        "provider": "aws-vpc-flow"
+      },
+      "kind": "integration"
+    },
+    {
+      "id": "aws-waf",
+      "name": "AWS WAF",
+      "category": "Network",
+      "vendor": "Amazon Web Services",
+      "mode": "webhook",
+      "docs": "https://docs.aws.amazon.com/waf/",
+      "description": "AWS WAF setup and event mapping for the Basyrix workspace.",
+      "trust": "curated",
+      "collection": "Customer webhook forwarding",
+      "manifest": {
+        "schema_version": "1.0",
+        "name": "AWS WAF",
+        "license": "Apache-2.0",
+        "kind": "integration",
+        "permissions": [
+          "read:provider-events",
+          "write:tenant-logs"
+        ],
+        "execution": "webhook",
+        "provider": "aws-waf"
+      },
+      "kind": "integration"
+    },
+    {
+      "id": "aws-cloudwatch",
+      "name": "Amazon CloudWatch",
+      "category": "Cloud",
+      "vendor": "Amazon Web Services",
+      "mode": "sdk",
+      "docs": "https://docs.aws.amazon.com/cloudwatch/",
+      "description": "Amazon CloudWatch setup and event mapping for the Basyrix workspace.",
+      "trust": "curated",
+      "collection": "External collector via the open SDK",
+      "manifest": {
+        "schema_version": "1.0",
+        "name": "Amazon CloudWatch",
+        "license": "Apache-2.0",
+        "kind": "integration",
+        "permissions": [
+          "read:provider-events",
+          "write:tenant-logs"
+        ],
+        "execution": "external-sdk",
+        "provider": "aws-cloudwatch"
+      },
+      "kind": "integration"
+    },
+    {
+      "id": "azure-activity",
+      "name": "Azure Activity Log",
+      "category": "Cloud",
+      "vendor": "Microsoft",
+      "mode": "webhook",
+      "docs": "https://learn.microsoft.com/azure/azure-monitor/essentials/activity-log",
+      "description": "Azure Activity Log setup and event mapping for the Basyrix workspace.",
+      "trust": "curated",
+      "collection": "Customer webhook forwarding",
+      "manifest": {
+        "schema_version": "1.0",
+        "name": "Azure Activity Log",
+        "license": "Apache-2.0",
+        "kind": "integration",
+        "permissions": [
+          "read:provider-events",
+          "write:tenant-logs"
+        ],
+        "execution": "webhook",
+        "provider": "azure-activity"
+      },
+      "kind": "integration"
+    },
+    {
+      "id": "defender-cloud",
+      "name": "Microsoft Defender for Cloud",
+      "category": "Cloud",
+      "vendor": "Microsoft",
+      "mode": "webhook",
+      "docs": "https://learn.microsoft.com/azure/defender-for-cloud/",
+      "description": "Microsoft Defender for Cloud setup and event mapping for the Basyrix workspace.",
+      "trust": "curated",
+      "collection": "Customer webhook forwarding",
+      "manifest": {
+        "schema_version": "1.0",
+        "name": "Microsoft Defender for Cloud",
+        "license": "Apache-2.0",
+        "kind": "integration",
+        "permissions": [
+          "read:provider-events",
+          "write:tenant-logs"
+        ],
+        "execution": "webhook",
+        "provider": "defender-cloud"
+      },
+      "kind": "integration"
+    },
+    {
+      "id": "azure-firewall",
+      "name": "Azure Firewall",
+      "category": "Network",
+      "vendor": "Microsoft",
+      "mode": "webhook",
+      "docs": "https://learn.microsoft.com/azure/firewall/",
+      "description": "Azure Firewall setup and event mapping for the Basyrix workspace.",
+      "trust": "curated",
+      "collection": "Customer webhook forwarding",
+      "manifest": {
+        "schema_version": "1.0",
+        "name": "Azure Firewall",
+        "license": "Apache-2.0",
+        "kind": "integration",
+        "permissions": [
+          "read:provider-events",
+          "write:tenant-logs"
+        ],
+        "execution": "webhook",
+        "provider": "azure-firewall"
+      },
+      "kind": "integration"
+    },
+    {
+      "id": "azure-front-door",
+      "name": "Azure Front Door and WAF",
+      "category": "Network",
+      "vendor": "Microsoft",
+      "mode": "webhook",
+      "docs": "https://learn.microsoft.com/azure/frontdoor/",
+      "description": "Azure Front Door and WAF setup and event mapping for the Basyrix workspace.",
+      "trust": "curated",
+      "collection": "Customer webhook forwarding",
+      "manifest": {
+        "schema_version": "1.0",
+        "name": "Azure Front Door and WAF",
+        "license": "Apache-2.0",
+        "kind": "integration",
+        "permissions": [
+          "read:provider-events",
+          "write:tenant-logs"
+        ],
+        "execution": "webhook",
+        "provider": "azure-front-door"
+      },
+      "kind": "integration"
+    },
+    {
+      "id": "azure-key-vault",
+      "name": "Azure Key Vault",
+      "category": "Cloud",
+      "vendor": "Microsoft",
+      "mode": "webhook",
+      "docs": "https://learn.microsoft.com/azure/key-vault/",
+      "description": "Azure Key Vault setup and event mapping for the Basyrix workspace.",
+      "trust": "curated",
+      "collection": "Customer webhook forwarding",
+      "manifest": {
+        "schema_version": "1.0",
+        "name": "Azure Key Vault",
+        "license": "Apache-2.0",
+        "kind": "integration",
+        "permissions": [
+          "read:provider-events",
+          "write:tenant-logs"
+        ],
+        "execution": "webhook",
+        "provider": "azure-key-vault"
+      },
+      "kind": "integration"
+    },
+    {
+      "id": "azure-storage",
+      "name": "Azure Storage logs",
+      "category": "Cloud",
+      "vendor": "Microsoft",
+      "mode": "webhook",
+      "docs": "https://learn.microsoft.com/azure/storage/",
+      "description": "Azure Storage logs setup and event mapping for the Basyrix workspace.",
+      "trust": "curated",
+      "collection": "Customer webhook forwarding",
+      "manifest": {
+        "schema_version": "1.0",
+        "name": "Azure Storage logs",
+        "license": "Apache-2.0",
+        "kind": "integration",
+        "permissions": [
+          "read:provider-events",
+          "write:tenant-logs"
+        ],
+        "execution": "webhook",
+        "provider": "azure-storage"
+      },
+      "kind": "integration"
+    },
+    {
+      "id": "gcp-security-command-center",
+      "name": "Google Security Command Center",
+      "category": "Cloud",
+      "vendor": "Google",
+      "mode": "sdk",
+      "docs": "https://cloud.google.com/security-command-center/docs",
+      "description": "Google Security Command Center setup and event mapping for the Basyrix workspace.",
+      "trust": "curated",
+      "collection": "External collector via the open SDK",
+      "manifest": {
+        "schema_version": "1.0",
+        "name": "Google Security Command Center",
+        "license": "Apache-2.0",
+        "kind": "integration",
+        "permissions": [
+          "read:provider-events",
+          "write:tenant-logs"
+        ],
+        "execution": "external-sdk",
+        "provider": "gcp-security-command-center"
+      },
+      "kind": "integration"
+    },
+    {
+      "id": "gcp-pubsub",
+      "name": "Google Pub/Sub",
+      "category": "Cloud",
+      "vendor": "Google",
+      "mode": "webhook",
+      "docs": "https://cloud.google.com/pubsub/docs",
+      "description": "Google Pub/Sub setup and event mapping for the Basyrix workspace.",
+      "trust": "curated",
+      "collection": "Customer webhook forwarding",
+      "manifest": {
+        "schema_version": "1.0",
+        "name": "Google Pub/Sub",
+        "license": "Apache-2.0",
+        "kind": "integration",
+        "permissions": [
+          "read:provider-events",
+          "write:tenant-logs"
+        ],
+        "execution": "webhook",
+        "provider": "gcp-pubsub"
+      },
+      "kind": "integration"
+    },
+    {
+      "id": "gcp-vpc-flow",
+      "name": "Google VPC flow logs",
+      "category": "Network",
+      "vendor": "Google",
+      "mode": "webhook",
+      "docs": "https://cloud.google.com/vpc/docs/flow-logs",
+      "description": "Google VPC flow logs setup and event mapping for the Basyrix workspace.",
+      "trust": "curated",
+      "collection": "Customer webhook forwarding",
+      "manifest": {
+        "schema_version": "1.0",
+        "name": "Google VPC flow logs",
+        "license": "Apache-2.0",
+        "kind": "integration",
+        "permissions": [
+          "read:provider-events",
+          "write:tenant-logs"
+        ],
+        "execution": "webhook",
+        "provider": "gcp-vpc-flow"
+      },
+      "kind": "integration"
+    },
+    {
+      "id": "oci-audit",
+      "name": "Oracle Cloud audit",
+      "category": "Cloud",
+      "vendor": "Oracle",
+      "mode": "sdk",
+      "docs": "https://docs.oracle.com/en-us/iaas/Content/Audit/",
+      "description": "Oracle Cloud audit setup and event mapping for the Basyrix workspace.",
+      "trust": "curated",
+      "collection": "External collector via the open SDK",
+      "manifest": {
+        "schema_version": "1.0",
+        "name": "Oracle Cloud audit",
+        "license": "Apache-2.0",
+        "kind": "integration",
+        "permissions": [
+          "read:provider-events",
+          "write:tenant-logs"
+        ],
+        "execution": "external-sdk",
+        "provider": "oci-audit"
+      },
+      "kind": "integration"
+    },
+    {
+      "id": "cloudflare",
+      "name": "Cloudflare Logpush",
+      "category": "Network",
+      "vendor": "Cloudflare",
+      "mode": "webhook",
+      "docs": "https://developers.cloudflare.com/logs/",
+      "description": "Cloudflare Logpush setup and event mapping for the Basyrix workspace.",
+      "trust": "curated",
+      "collection": "Customer webhook forwarding",
+      "manifest": {
+        "schema_version": "1.0",
+        "name": "Cloudflare Logpush",
+        "license": "Apache-2.0",
+        "kind": "integration",
+        "permissions": [
+          "read:provider-events",
+          "write:tenant-logs"
+        ],
+        "execution": "webhook",
+        "provider": "cloudflare"
+      },
+      "kind": "integration"
+    },
+    {
+      "id": "fastly",
+      "name": "Fastly",
+      "category": "Network",
+      "vendor": "Fastly",
+      "mode": "webhook",
+      "docs": "https://developer.fastly.com/",
+      "description": "Fastly setup and event mapping for the Basyrix workspace.",
+      "trust": "curated",
+      "collection": "Customer webhook forwarding",
+      "manifest": {
+        "schema_version": "1.0",
+        "name": "Fastly",
+        "license": "Apache-2.0",
+        "kind": "integration",
+        "permissions": [
+          "read:provider-events",
+          "write:tenant-logs"
+        ],
+        "execution": "webhook",
+        "provider": "fastly"
+      },
+      "kind": "integration"
+    },
+    {
+      "id": "akamai",
+      "name": "Akamai",
+      "category": "Network",
+      "vendor": "Akamai",
+      "mode": "sdk",
+      "docs": "https://techdocs.akamai.com/",
+      "description": "Akamai setup and event mapping for the Basyrix workspace.",
+      "trust": "curated",
+      "collection": "External collector via the open SDK",
+      "manifest": {
+        "schema_version": "1.0",
+        "name": "Akamai",
+        "license": "Apache-2.0",
+        "kind": "integration",
+        "permissions": [
+          "read:provider-events",
+          "write:tenant-logs"
+        ],
+        "execution": "external-sdk",
+        "provider": "akamai"
+      },
+      "kind": "integration"
+    },
+    {
+      "id": "zscaler",
+      "name": "Zscaler",
+      "category": "Network",
+      "vendor": "Zscaler",
+      "mode": "sdk",
+      "docs": "https://help.zscaler.com/",
+      "description": "Zscaler setup and event mapping for the Basyrix workspace.",
+      "trust": "curated",
+      "collection": "External collector via the open SDK",
+      "manifest": {
+        "schema_version": "1.0",
+        "name": "Zscaler",
+        "license": "Apache-2.0",
+        "kind": "integration",
+        "permissions": [
+          "read:provider-events",
+          "write:tenant-logs"
+        ],
+        "execution": "external-sdk",
+        "provider": "zscaler"
+      },
+      "kind": "integration"
+    },
+    {
+      "id": "netskope",
+      "name": "Netskope",
+      "category": "Network",
+      "vendor": "Netskope",
+      "mode": "sdk",
+      "docs": "https://docs.netskope.com/",
+      "description": "Netskope setup and event mapping for the Basyrix workspace.",
+      "trust": "curated",
+      "collection": "External collector via the open SDK",
+      "manifest": {
+        "schema_version": "1.0",
+        "name": "Netskope",
+        "license": "Apache-2.0",
+        "kind": "integration",
+        "permissions": [
+          "read:provider-events",
+          "write:tenant-logs"
+        ],
+        "execution": "external-sdk",
+        "provider": "netskope"
+      },
+      "kind": "integration"
+    },
+    {
+      "id": "palo-alto-firewall",
+      "name": "Palo Alto firewall",
+      "category": "Network",
+      "vendor": "Palo Alto Networks",
+      "mode": "webhook",
+      "docs": "https://docs.paloaltonetworks.com/",
+      "description": "Palo Alto firewall setup and event mapping for the Basyrix workspace.",
+      "trust": "curated",
+      "collection": "Customer webhook forwarding",
+      "manifest": {
+        "schema_version": "1.0",
+        "name": "Palo Alto firewall",
+        "license": "Apache-2.0",
+        "kind": "integration",
+        "permissions": [
+          "read:provider-events",
+          "write:tenant-logs"
+        ],
+        "execution": "webhook",
+        "provider": "palo-alto-firewall"
+      },
+      "kind": "integration"
+    },
+    {
+      "id": "fortinet",
+      "name": "Fortinet FortiGate",
+      "category": "Network",
+      "vendor": "Fortinet",
+      "mode": "webhook",
+      "docs": "https://docs.fortinet.com/",
+      "description": "Fortinet FortiGate setup and event mapping for the Basyrix workspace.",
+      "trust": "curated",
+      "collection": "Customer webhook forwarding",
+      "manifest": {
+        "schema_version": "1.0",
+        "name": "Fortinet FortiGate",
+        "license": "Apache-2.0",
+        "kind": "integration",
+        "permissions": [
+          "read:provider-events",
+          "write:tenant-logs"
+        ],
+        "execution": "webhook",
+        "provider": "fortinet"
+      },
+      "kind": "integration"
+    },
+    {
+      "id": "checkpoint",
+      "name": "Check Point",
+      "category": "Network",
+      "vendor": "Check Point",
+      "mode": "webhook",
+      "docs": "https://sc1.checkpoint.com/documents/",
+      "description": "Check Point setup and event mapping for the Basyrix workspace.",
+      "trust": "curated",
+      "collection": "Customer webhook forwarding",
+      "manifest": {
+        "schema_version": "1.0",
+        "name": "Check Point",
+        "license": "Apache-2.0",
+        "kind": "integration",
+        "permissions": [
+          "read:provider-events",
+          "write:tenant-logs"
+        ],
+        "execution": "webhook",
+        "provider": "checkpoint"
+      },
+      "kind": "integration"
+    },
+    {
+      "id": "cisco-meraki",
+      "name": "Cisco Meraki",
+      "category": "Network",
+      "vendor": "Cisco",
+      "mode": "sdk",
+      "docs": "https://developer.cisco.com/meraki/",
+      "description": "Cisco Meraki setup and event mapping for the Basyrix workspace.",
+      "trust": "curated",
+      "collection": "External collector via the open SDK",
+      "manifest": {
+        "schema_version": "1.0",
+        "name": "Cisco Meraki",
+        "license": "Apache-2.0",
+        "kind": "integration",
+        "permissions": [
+          "read:provider-events",
+          "write:tenant-logs"
+        ],
+        "execution": "external-sdk",
+        "provider": "cisco-meraki"
+      },
+      "kind": "integration"
+    },
+    {
+      "id": "cisco-umbrella",
+      "name": "Cisco Umbrella",
+      "category": "Network",
+      "vendor": "Cisco",
+      "mode": "sdk",
+      "docs": "https://developer.cisco.com/umbrella/",
+      "description": "Cisco Umbrella setup and event mapping for the Basyrix workspace.",
+      "trust": "curated",
+      "collection": "External collector via the open SDK",
+      "manifest": {
+        "schema_version": "1.0",
+        "name": "Cisco Umbrella",
+        "license": "Apache-2.0",
+        "kind": "integration",
+        "permissions": [
+          "read:provider-events",
+          "write:tenant-logs"
+        ],
+        "execution": "external-sdk",
+        "provider": "cisco-umbrella"
+      },
+      "kind": "integration"
+    },
+    {
+      "id": "cisco-secure-firewall",
+      "name": "Cisco Secure Firewall",
+      "category": "Network",
+      "vendor": "Cisco",
+      "mode": "sdk",
+      "docs": "https://developer.cisco.com/secure-firewall/",
+      "description": "Cisco Secure Firewall setup and event mapping for the Basyrix workspace.",
+      "trust": "curated",
+      "collection": "External collector via the open SDK",
+      "manifest": {
+        "schema_version": "1.0",
+        "name": "Cisco Secure Firewall",
+        "license": "Apache-2.0",
+        "kind": "integration",
+        "permissions": [
+          "read:provider-events",
+          "write:tenant-logs"
+        ],
+        "execution": "external-sdk",
+        "provider": "cisco-secure-firewall"
+      },
+      "kind": "integration"
+    },
+    {
+      "id": "cisco-duo",
+      "name": "Cisco Duo",
+      "category": "Identity",
+      "vendor": "Cisco",
+      "mode": "sdk",
+      "docs": "https://duo.com/docs/adminapi",
+      "description": "Cisco Duo setup and event mapping for the Basyrix workspace.",
+      "trust": "curated",
+      "collection": "External collector via the open SDK",
+      "manifest": {
+        "schema_version": "1.0",
+        "name": "Cisco Duo",
+        "license": "Apache-2.0",
+        "kind": "integration",
+        "permissions": [
+          "read:provider-events",
+          "write:tenant-logs"
+        ],
+        "execution": "external-sdk",
+        "provider": "cisco-duo"
+      },
+      "kind": "integration"
+    },
+    {
+      "id": "ubiquiti",
+      "name": "Ubiquiti UniFi",
+      "category": "Network",
+      "vendor": "Ubiquiti",
+      "mode": "webhook",
+      "docs": "https://help.ui.com/",
+      "description": "Ubiquiti UniFi setup and event mapping for the Basyrix workspace.",
+      "trust": "curated",
+      "collection": "Customer webhook forwarding",
+      "manifest": {
+        "schema_version": "1.0",
+        "name": "Ubiquiti UniFi",
+        "license": "Apache-2.0",
+        "kind": "integration",
+        "permissions": [
+          "read:provider-events",
+          "write:tenant-logs"
+        ],
+        "execution": "webhook",
+        "provider": "ubiquiti"
+      },
+      "kind": "integration"
+    },
+    {
+      "id": "proofpoint",
+      "name": "Proofpoint",
+      "category": "Email",
+      "vendor": "Proofpoint",
+      "mode": "sdk",
+      "docs": "https://help.proofpoint.com/",
+      "description": "Proofpoint setup and event mapping for the Basyrix workspace.",
+      "trust": "curated",
+      "collection": "External collector via the open SDK",
+      "manifest": {
+        "schema_version": "1.0",
+        "name": "Proofpoint",
+        "license": "Apache-2.0",
+        "kind": "integration",
+        "permissions": [
+          "read:provider-events",
+          "write:tenant-logs"
+        ],
+        "execution": "external-sdk",
+        "provider": "proofpoint"
+      },
+      "kind": "integration"
+    },
+    {
+      "id": "abnormal",
+      "name": "Abnormal Security",
+      "category": "Email",
+      "vendor": "Abnormal Security",
+      "mode": "sdk",
+      "docs": "https://abnormalsecurity.com/",
+      "description": "Abnormal Security setup and event mapping for the Basyrix workspace.",
+      "trust": "curated",
+      "collection": "External collector via the open SDK",
+      "manifest": {
+        "schema_version": "1.0",
+        "name": "Abnormal Security",
+        "license": "Apache-2.0",
+        "kind": "integration",
+        "permissions": [
+          "read:provider-events",
+          "write:tenant-logs"
+        ],
+        "execution": "external-sdk",
+        "provider": "abnormal"
+      },
+      "kind": "integration"
+    },
+    {
+      "id": "darktrace",
+      "name": "Darktrace",
+      "category": "Network",
+      "vendor": "Darktrace",
+      "mode": "sdk",
+      "docs": "https://darktrace.com/",
+      "description": "Darktrace setup and event mapping for the Basyrix workspace.",
+      "trust": "curated",
+      "collection": "External collector via the open SDK",
+      "manifest": {
+        "schema_version": "1.0",
+        "name": "Darktrace",
+        "license": "Apache-2.0",
+        "kind": "integration",
+        "permissions": [
+          "read:provider-events",
+          "write:tenant-logs"
+        ],
+        "execution": "external-sdk",
+        "provider": "darktrace"
+      },
+      "kind": "integration"
+    },
+    {
+      "id": "egress",
+      "name": "Egress",
+      "category": "Email",
+      "vendor": "Egress",
+      "mode": "sdk",
+      "docs": "https://egress.com/",
+      "description": "Egress setup and event mapping for the Basyrix workspace.",
+      "trust": "curated",
+      "collection": "External collector via the open SDK",
+      "manifest": {
+        "schema_version": "1.0",
+        "name": "Egress",
+        "license": "Apache-2.0",
+        "kind": "integration",
+        "permissions": [
+          "read:provider-events",
+          "write:tenant-logs"
+        ],
+        "execution": "external-sdk",
+        "provider": "egress"
+      },
+      "kind": "integration"
+    },
+    {
+      "id": "barracuda",
+      "name": "Barracuda",
+      "category": "Email",
+      "vendor": "Barracuda",
+      "mode": "sdk",
+      "docs": "https://campus.barracuda.com/",
+      "description": "Barracuda setup and event mapping for the Basyrix workspace.",
+      "trust": "curated",
+      "collection": "External collector via the open SDK",
+      "manifest": {
+        "schema_version": "1.0",
+        "name": "Barracuda",
+        "license": "Apache-2.0",
+        "kind": "integration",
+        "permissions": [
+          "read:provider-events",
+          "write:tenant-logs"
+        ],
+        "execution": "external-sdk",
+        "provider": "barracuda"
+      },
+      "kind": "integration"
+    },
+    {
+      "id": "google-workspace",
+      "name": "Google Workspace audit",
+      "category": "Identity",
+      "vendor": "Google",
+      "mode": "sdk",
+      "docs": "https://developers.google.com/admin-sdk/reports/",
+      "description": "Google Workspace audit setup and event mapping for the Basyrix workspace.",
+      "trust": "curated",
+      "collection": "External collector via the open SDK",
+      "manifest": {
+        "schema_version": "1.0",
+        "name": "Google Workspace audit",
+        "license": "Apache-2.0",
+        "kind": "integration",
+        "permissions": [
+          "read:provider-events",
+          "write:tenant-logs"
+        ],
+        "execution": "external-sdk",
+        "provider": "google-workspace"
+      },
+      "kind": "integration"
+    },
+    {
+      "id": "jumpcloud",
+      "name": "JumpCloud",
+      "category": "Identity",
+      "vendor": "JumpCloud",
+      "mode": "sdk",
+      "docs": "https://docs.jumpcloud.com/",
+      "description": "JumpCloud setup and event mapping for the Basyrix workspace.",
+      "trust": "curated",
+      "collection": "External collector via the open SDK",
+      "manifest": {
+        "schema_version": "1.0",
+        "name": "JumpCloud",
+        "license": "Apache-2.0",
+        "kind": "integration",
+        "permissions": [
+          "read:provider-events",
+          "write:tenant-logs"
+        ],
+        "execution": "external-sdk",
+        "provider": "jumpcloud"
+      },
+      "kind": "integration"
+    },
+    {
+      "id": "ping-identity",
+      "name": "Ping Identity",
+      "category": "Identity",
+      "vendor": "Ping Identity",
+      "mode": "sdk",
+      "docs": "https://docs.pingidentity.com/",
+      "description": "Ping Identity setup and event mapping for the Basyrix workspace.",
+      "trust": "curated",
+      "collection": "External collector via the open SDK",
+      "manifest": {
+        "schema_version": "1.0",
+        "name": "Ping Identity",
+        "license": "Apache-2.0",
+        "kind": "integration",
+        "permissions": [
+          "read:provider-events",
+          "write:tenant-logs"
+        ],
+        "execution": "external-sdk",
+        "provider": "ping-identity"
+      },
+      "kind": "integration"
+    },
+    {
+      "id": "onelogin",
+      "name": "OneLogin",
+      "category": "Identity",
+      "vendor": "OneLogin",
+      "mode": "sdk",
+      "docs": "https://developers.onelogin.com/",
+      "description": "OneLogin setup and event mapping for the Basyrix workspace.",
+      "trust": "curated",
+      "collection": "External collector via the open SDK",
+      "manifest": {
+        "schema_version": "1.0",
+        "name": "OneLogin",
+        "license": "Apache-2.0",
+        "kind": "integration",
+        "permissions": [
+          "read:provider-events",
+          "write:tenant-logs"
+        ],
+        "execution": "external-sdk",
+        "provider": "onelogin"
+      },
+      "kind": "integration"
+    },
+    {
+      "id": "auth0",
+      "name": "Auth0",
+      "category": "Identity",
+      "vendor": "Okta",
+      "mode": "sdk",
+      "docs": "https://auth0.com/docs/",
+      "description": "Auth0 setup and event mapping for the Basyrix workspace.",
+      "trust": "curated",
+      "collection": "External collector via the open SDK",
+      "manifest": {
+        "schema_version": "1.0",
+        "name": "Auth0",
+        "license": "Apache-2.0",
+        "kind": "integration",
+        "permissions": [
+          "read:provider-events",
+          "write:tenant-logs"
+        ],
+        "execution": "external-sdk",
+        "provider": "auth0"
+      },
+      "kind": "integration"
+    },
+    {
+      "id": "cyberark",
+      "name": "CyberArk",
+      "category": "Identity",
+      "vendor": "CyberArk",
+      "mode": "sdk",
+      "docs": "https://docs.cyberark.com/",
+      "description": "CyberArk setup and event mapping for the Basyrix workspace.",
+      "trust": "curated",
+      "collection": "External collector via the open SDK",
+      "manifest": {
+        "schema_version": "1.0",
+        "name": "CyberArk",
+        "license": "Apache-2.0",
+        "kind": "integration",
+        "permissions": [
+          "read:provider-events",
+          "write:tenant-logs"
+        ],
+        "execution": "external-sdk",
+        "provider": "cyberark"
+      },
+      "kind": "integration"
+    },
+    {
+      "id": "beyondtrust",
+      "name": "BeyondTrust",
+      "category": "Identity",
+      "vendor": "BeyondTrust",
+      "mode": "sdk",
+      "docs": "https://docs.beyondtrust.com/",
+      "description": "BeyondTrust setup and event mapping for the Basyrix workspace.",
+      "trust": "curated",
+      "collection": "External collector via the open SDK",
+      "manifest": {
+        "schema_version": "1.0",
+        "name": "BeyondTrust",
+        "license": "Apache-2.0",
+        "kind": "integration",
+        "permissions": [
+          "read:provider-events",
+          "write:tenant-logs"
+        ],
+        "execution": "external-sdk",
+        "provider": "beyondtrust"
+      },
+      "kind": "integration"
+    },
+    {
+      "id": "delinea",
+      "name": "Delinea",
+      "category": "Identity",
+      "vendor": "Delinea",
+      "mode": "sdk",
+      "docs": "https://docs.delinea.com/",
+      "description": "Delinea setup and event mapping for the Basyrix workspace.",
+      "trust": "curated",
+      "collection": "External collector via the open SDK",
+      "manifest": {
+        "schema_version": "1.0",
+        "name": "Delinea",
+        "license": "Apache-2.0",
+        "kind": "integration",
+        "permissions": [
+          "read:provider-events",
+          "write:tenant-logs"
+        ],
+        "execution": "external-sdk",
+        "provider": "delinea"
+      },
+      "kind": "integration"
+    },
+    {
+      "id": "sailpoint",
+      "name": "SailPoint",
+      "category": "Identity",
+      "vendor": "SailPoint",
+      "mode": "sdk",
+      "docs": "https://developer.sailpoint.com/",
+      "description": "SailPoint setup and event mapping for the Basyrix workspace.",
+      "trust": "curated",
+      "collection": "External collector via the open SDK",
+      "manifest": {
+        "schema_version": "1.0",
+        "name": "SailPoint",
+        "license": "Apache-2.0",
+        "kind": "integration",
+        "permissions": [
+          "read:provider-events",
+          "write:tenant-logs"
+        ],
+        "execution": "external-sdk",
+        "provider": "sailpoint"
+      },
+      "kind": "integration"
+    },
+    {
+      "id": "github",
+      "name": "GitHub audit and security",
+      "category": "Developer",
+      "vendor": "GitHub",
+      "mode": "sdk",
+      "docs": "https://docs.github.com/rest",
+      "description": "GitHub audit and security setup and event mapping for the Basyrix workspace.",
+      "trust": "curated",
+      "collection": "External collector via the open SDK",
+      "manifest": {
+        "schema_version": "1.0",
+        "name": "GitHub audit and security",
+        "license": "Apache-2.0",
+        "kind": "integration",
+        "permissions": [
+          "read:provider-events",
+          "write:tenant-logs"
+        ],
+        "execution": "external-sdk",
+        "provider": "github"
+      },
+      "kind": "integration"
+    },
+    {
+      "id": "gitlab",
+      "name": "GitLab audit and security",
+      "category": "Developer",
+      "vendor": "GitLab",
+      "mode": "sdk",
+      "docs": "https://docs.gitlab.com/api/",
+      "description": "GitLab audit and security setup and event mapping for the Basyrix workspace.",
+      "trust": "curated",
+      "collection": "External collector via the open SDK",
+      "manifest": {
+        "schema_version": "1.0",
+        "name": "GitLab audit and security",
+        "license": "Apache-2.0",
+        "kind": "integration",
+        "permissions": [
+          "read:provider-events",
+          "write:tenant-logs"
+        ],
+        "execution": "external-sdk",
+        "provider": "gitlab"
+      },
+      "kind": "integration"
+    },
+    {
+      "id": "bitbucket",
+      "name": "Bitbucket",
+      "category": "Developer",
+      "vendor": "Atlassian",
+      "mode": "sdk",
+      "docs": "https://developer.atlassian.com/cloud/bitbucket/",
+      "description": "Bitbucket setup and event mapping for the Basyrix workspace.",
+      "trust": "curated",
+      "collection": "External collector via the open SDK",
+      "manifest": {
+        "schema_version": "1.0",
+        "name": "Bitbucket",
+        "license": "Apache-2.0",
+        "kind": "integration",
+        "permissions": [
+          "read:provider-events",
+          "write:tenant-logs"
+        ],
+        "execution": "external-sdk",
+        "provider": "bitbucket"
+      },
+      "kind": "integration"
+    },
+    {
+      "id": "azure-devops",
+      "name": "Azure DevOps",
+      "category": "Developer",
+      "vendor": "Microsoft",
+      "mode": "sdk",
+      "docs": "https://learn.microsoft.com/rest/api/azure/devops/",
+      "description": "Azure DevOps setup and event mapping for the Basyrix workspace.",
+      "trust": "curated",
+      "collection": "External collector via the open SDK",
+      "manifest": {
+        "schema_version": "1.0",
+        "name": "Azure DevOps",
+        "license": "Apache-2.0",
+        "kind": "integration",
+        "permissions": [
+          "read:provider-events",
+          "write:tenant-logs"
+        ],
+        "execution": "external-sdk",
+        "provider": "azure-devops"
+      },
+      "kind": "integration"
+    },
+    {
+      "id": "snyk",
+      "name": "Snyk",
+      "category": "Developer",
+      "vendor": "Snyk",
+      "mode": "sdk",
+      "docs": "https://docs.snyk.io/",
+      "description": "Snyk setup and event mapping for the Basyrix workspace.",
+      "trust": "curated",
+      "collection": "External collector via the open SDK",
+      "manifest": {
+        "schema_version": "1.0",
+        "name": "Snyk",
+        "license": "Apache-2.0",
+        "kind": "integration",
+        "permissions": [
+          "read:provider-events",
+          "write:tenant-logs"
+        ],
+        "execution": "external-sdk",
+        "provider": "snyk"
+      },
+      "kind": "integration"
+    },
+    {
+      "id": "sonarqube",
+      "name": "SonarQube",
+      "category": "Developer",
+      "vendor": "Sonar",
+      "mode": "sdk",
+      "docs": "https://docs.sonarsource.com/",
+      "description": "SonarQube setup and event mapping for the Basyrix workspace.",
+      "trust": "curated",
+      "collection": "External collector via the open SDK",
+      "manifest": {
+        "schema_version": "1.0",
+        "name": "SonarQube",
+        "license": "Apache-2.0",
+        "kind": "integration",
+        "permissions": [
+          "read:provider-events",
+          "write:tenant-logs"
+        ],
+        "execution": "external-sdk",
+        "provider": "sonarqube"
+      },
+      "kind": "integration"
+    },
+    {
+      "id": "jfrog",
+      "name": "JFrog",
+      "category": "Developer",
+      "vendor": "JFrog",
+      "mode": "sdk",
+      "docs": "https://jfrog.com/help/",
+      "description": "JFrog setup and event mapping for the Basyrix workspace.",
+      "trust": "curated",
+      "collection": "External collector via the open SDK",
+      "manifest": {
+        "schema_version": "1.0",
+        "name": "JFrog",
+        "license": "Apache-2.0",
+        "kind": "integration",
+        "permissions": [
+          "read:provider-events",
+          "write:tenant-logs"
+        ],
+        "execution": "external-sdk",
+        "provider": "jfrog"
+      },
+      "kind": "integration"
+    },
+    {
+      "id": "hashicorp-vault",
+      "name": "HashiCorp Vault audit",
+      "category": "Developer",
+      "vendor": "HashiCorp",
+      "mode": "webhook",
+      "docs": "https://developer.hashicorp.com/vault/docs",
+      "description": "HashiCorp Vault audit setup and event mapping for the Basyrix workspace.",
+      "trust": "curated",
+      "collection": "Customer webhook forwarding",
+      "manifest": {
+        "schema_version": "1.0",
+        "name": "HashiCorp Vault audit",
+        "license": "Apache-2.0",
+        "kind": "integration",
+        "permissions": [
+          "read:provider-events",
+          "write:tenant-logs"
+        ],
+        "execution": "webhook",
+        "provider": "hashicorp-vault"
+      },
+      "kind": "integration"
+    },
+    {
+      "id": "kubernetes",
+      "name": "Kubernetes audit",
+      "category": "Cloud",
+      "vendor": "Kubernetes",
+      "mode": "webhook",
+      "docs": "https://kubernetes.io/docs/tasks/debug/debug-cluster/audit/",
+      "description": "Kubernetes audit setup and event mapping for the Basyrix workspace.",
+      "trust": "curated",
+      "collection": "Customer webhook forwarding",
+      "manifest": {
+        "schema_version": "1.0",
+        "name": "Kubernetes audit",
+        "license": "Apache-2.0",
+        "kind": "integration",
+        "permissions": [
+          "read:provider-events",
+          "write:tenant-logs"
+        ],
+        "execution": "webhook",
+        "provider": "kubernetes"
+      },
+      "kind": "integration"
+    },
+    {
+      "id": "falco",
+      "name": "Falco",
+      "category": "Cloud",
+      "vendor": "Falco",
+      "mode": "webhook",
+      "docs": "https://falco.org/docs/",
+      "description": "Falco setup and event mapping for the Basyrix workspace.",
+      "trust": "curated",
+      "collection": "Customer webhook forwarding",
+      "manifest": {
+        "schema_version": "1.0",
+        "name": "Falco",
+        "license": "Apache-2.0",
+        "kind": "integration",
+        "permissions": [
+          "read:provider-events",
+          "write:tenant-logs"
+        ],
+        "execution": "webhook",
+        "provider": "falco"
+      },
+      "kind": "integration"
+    },
+    {
+      "id": "aqua",
+      "name": "Aqua Security",
+      "category": "Cloud",
+      "vendor": "Aqua Security",
+      "mode": "sdk",
+      "docs": "https://docs.aquasec.com/",
+      "description": "Aqua Security setup and event mapping for the Basyrix workspace.",
+      "trust": "curated",
+      "collection": "External collector via the open SDK",
+      "manifest": {
+        "schema_version": "1.0",
+        "name": "Aqua Security",
+        "license": "Apache-2.0",
+        "kind": "integration",
+        "permissions": [
+          "read:provider-events",
+          "write:tenant-logs"
+        ],
+        "execution": "external-sdk",
+        "provider": "aqua"
+      },
+      "kind": "integration"
+    },
+    {
+      "id": "sysdig",
+      "name": "Sysdig",
+      "category": "Cloud",
+      "vendor": "Sysdig",
+      "mode": "sdk",
+      "docs": "https://docs.sysdig.com/",
+      "description": "Sysdig setup and event mapping for the Basyrix workspace.",
+      "trust": "curated",
+      "collection": "External collector via the open SDK",
+      "manifest": {
+        "schema_version": "1.0",
+        "name": "Sysdig",
+        "license": "Apache-2.0",
+        "kind": "integration",
+        "permissions": [
+          "read:provider-events",
+          "write:tenant-logs"
+        ],
+        "execution": "external-sdk",
+        "provider": "sysdig"
+      },
+      "kind": "integration"
+    },
+    {
+      "id": "wiz",
+      "name": "Wiz",
+      "category": "Cloud",
+      "vendor": "Wiz",
+      "mode": "sdk",
+      "docs": "https://wiz.io/",
+      "description": "Wiz setup and event mapping for the Basyrix workspace.",
+      "trust": "curated",
+      "collection": "External collector via the open SDK",
+      "manifest": {
+        "schema_version": "1.0",
+        "name": "Wiz",
+        "license": "Apache-2.0",
+        "kind": "integration",
+        "permissions": [
+          "read:provider-events",
+          "write:tenant-logs"
+        ],
+        "execution": "external-sdk",
+        "provider": "wiz"
+      },
+      "kind": "integration"
+    },
+    {
+      "id": "orca",
+      "name": "Orca Security",
+      "category": "Cloud",
+      "vendor": "Orca Security",
+      "mode": "sdk",
+      "docs": "https://orca.security/",
+      "description": "Orca Security setup and event mapping for the Basyrix workspace.",
+      "trust": "curated",
+      "collection": "External collector via the open SDK",
+      "manifest": {
+        "schema_version": "1.0",
+        "name": "Orca Security",
+        "license": "Apache-2.0",
+        "kind": "integration",
+        "permissions": [
+          "read:provider-events",
+          "write:tenant-logs"
+        ],
+        "execution": "external-sdk",
+        "provider": "orca"
+      },
+      "kind": "integration"
+    },
+    {
+      "id": "tenable",
+      "name": "Tenable",
+      "category": "Vulnerability",
+      "vendor": "Tenable",
+      "mode": "sdk",
+      "docs": "https://developer.tenable.com/",
+      "description": "Tenable setup and event mapping for the Basyrix workspace.",
+      "trust": "curated",
+      "collection": "External collector via the open SDK",
+      "manifest": {
+        "schema_version": "1.0",
+        "name": "Tenable",
+        "license": "Apache-2.0",
+        "kind": "integration",
+        "permissions": [
+          "read:provider-events",
+          "write:tenant-logs"
+        ],
+        "execution": "external-sdk",
+        "provider": "tenable"
+      },
+      "kind": "integration"
+    },
+    {
+      "id": "qualys",
+      "name": "Qualys",
+      "category": "Vulnerability",
+      "vendor": "Qualys",
+      "mode": "sdk",
+      "docs": "https://qualys.com/documentation/",
+      "description": "Qualys setup and event mapping for the Basyrix workspace.",
+      "trust": "curated",
+      "collection": "External collector via the open SDK",
+      "manifest": {
+        "schema_version": "1.0",
+        "name": "Qualys",
+        "license": "Apache-2.0",
+        "kind": "integration",
+        "permissions": [
+          "read:provider-events",
+          "write:tenant-logs"
+        ],
+        "execution": "external-sdk",
+        "provider": "qualys"
+      },
+      "kind": "integration"
+    },
+    {
+      "id": "rapid7",
+      "name": "Rapid7 InsightVM",
+      "category": "Vulnerability",
+      "vendor": "Rapid7",
+      "mode": "sdk",
+      "docs": "https://help.rapid7.com/",
+      "description": "Rapid7 InsightVM setup and event mapping for the Basyrix workspace.",
+      "trust": "curated",
+      "collection": "External collector via the open SDK",
+      "manifest": {
+        "schema_version": "1.0",
+        "name": "Rapid7 InsightVM",
+        "license": "Apache-2.0",
+        "kind": "integration",
+        "permissions": [
+          "read:provider-events",
+          "write:tenant-logs"
+        ],
+        "execution": "external-sdk",
+        "provider": "rapid7"
+      },
+      "kind": "integration"
+    },
+    {
+      "id": "greenbone",
+      "name": "Greenbone",
+      "category": "Vulnerability",
+      "vendor": "Greenbone",
+      "mode": "sdk",
+      "docs": "https://greenbone.github.io/docs/",
+      "description": "Greenbone setup and event mapping for the Basyrix workspace.",
+      "trust": "curated",
+      "collection": "External collector via the open SDK",
+      "manifest": {
+        "schema_version": "1.0",
+        "name": "Greenbone",
+        "license": "Apache-2.0",
+        "kind": "integration",
+        "permissions": [
+          "read:provider-events",
+          "write:tenant-logs"
+        ],
+        "execution": "external-sdk",
+        "provider": "greenbone"
+      },
+      "kind": "integration"
+    },
+    {
+      "id": "servicenow",
+      "name": "ServiceNow",
+      "category": "Response",
+      "vendor": "ServiceNow",
+      "mode": "sdk",
+      "docs": "https://developer.servicenow.com/",
+      "description": "ServiceNow setup and event mapping for the Basyrix workspace.",
+      "trust": "curated",
+      "collection": "External collector via the open SDK",
+      "manifest": {
+        "schema_version": "1.0",
+        "name": "ServiceNow",
+        "license": "Apache-2.0",
+        "kind": "integration",
+        "permissions": [
+          "read:provider-events",
+          "write:tenant-logs"
+        ],
+        "execution": "external-sdk",
+        "provider": "servicenow"
+      },
+      "kind": "integration"
+    },
+    {
+      "id": "jira",
+      "name": "Jira",
+      "category": "Response",
+      "vendor": "Atlassian",
+      "mode": "sdk",
+      "docs": "https://developer.atlassian.com/cloud/jira/platform/",
+      "description": "Jira setup and event mapping for the Basyrix workspace.",
+      "trust": "curated",
+      "collection": "External collector via the open SDK",
+      "manifest": {
+        "schema_version": "1.0",
+        "name": "Jira",
+        "license": "Apache-2.0",
+        "kind": "integration",
+        "permissions": [
+          "read:provider-events",
+          "write:tenant-logs"
+        ],
+        "execution": "external-sdk",
+        "provider": "jira"
+      },
+      "kind": "integration"
+    },
+    {
+      "id": "pagerduty",
+      "name": "PagerDuty",
+      "category": "Response",
+      "vendor": "PagerDuty",
+      "mode": "sdk",
+      "docs": "https://developer.pagerduty.com/",
+      "description": "PagerDuty setup and event mapping for the Basyrix workspace.",
+      "trust": "curated",
+      "collection": "External collector via the open SDK",
+      "manifest": {
+        "schema_version": "1.0",
+        "name": "PagerDuty",
+        "license": "Apache-2.0",
+        "kind": "integration",
+        "permissions": [
+          "read:provider-events",
+          "write:tenant-logs"
+        ],
+        "execution": "external-sdk",
+        "provider": "pagerduty"
+      },
+      "kind": "integration"
+    },
+    {
+      "id": "slack",
+      "name": "Slack audit",
+      "category": "Response",
+      "vendor": "Slack",
+      "mode": "sdk",
+      "docs": "https://api.slack.com/admins/audit-logs",
+      "description": "Slack audit setup and event mapping for the Basyrix workspace.",
+      "trust": "curated",
+      "collection": "External collector via the open SDK",
+      "manifest": {
+        "schema_version": "1.0",
+        "name": "Slack audit",
+        "license": "Apache-2.0",
+        "kind": "integration",
+        "permissions": [
+          "read:provider-events",
+          "write:tenant-logs"
+        ],
+        "execution": "external-sdk",
+        "provider": "slack"
+      },
+      "kind": "integration"
+    },
+    {
+      "id": "teams",
+      "name": "Microsoft Teams",
+      "category": "Response",
+      "vendor": "Microsoft",
+      "mode": "sdk",
+      "docs": "https://learn.microsoft.com/microsoftteams/platform/",
+      "description": "Microsoft Teams setup and event mapping for the Basyrix workspace.",
+      "trust": "curated",
+      "collection": "External collector via the open SDK",
+      "manifest": {
+        "schema_version": "1.0",
+        "name": "Microsoft Teams",
+        "license": "Apache-2.0",
+        "kind": "integration",
+        "permissions": [
+          "read:provider-events",
+          "write:tenant-logs"
+        ],
+        "execution": "external-sdk",
+        "provider": "teams"
+      },
+      "kind": "integration"
+    },
+    {
+      "id": "torq",
+      "name": "Torq",
+      "category": "Response",
+      "vendor": "Torq",
+      "mode": "webhook",
+      "docs": "https://docs.torq.io/",
+      "description": "Torq setup and event mapping for the Basyrix workspace.",
+      "trust": "curated",
+      "collection": "Customer webhook forwarding",
+      "manifest": {
+        "schema_version": "1.0",
+        "name": "Torq",
+        "license": "Apache-2.0",
+        "kind": "integration",
+        "permissions": [
+          "read:provider-events",
+          "write:tenant-logs"
+        ],
+        "execution": "webhook",
+        "provider": "torq"
+      },
+      "kind": "integration"
+    },
+    {
+      "id": "tines",
+      "name": "Tines",
+      "category": "Response",
+      "vendor": "Tines",
+      "mode": "webhook",
+      "docs": "https://tines.com/api/",
+      "description": "Tines setup and event mapping for the Basyrix workspace.",
+      "trust": "curated",
+      "collection": "Customer webhook forwarding",
+      "manifest": {
+        "schema_version": "1.0",
+        "name": "Tines",
+        "license": "Apache-2.0",
+        "kind": "integration",
+        "permissions": [
+          "read:provider-events",
+          "write:tenant-logs"
+        ],
+        "execution": "webhook",
+        "provider": "tines"
+      },
+      "kind": "integration"
+    },
+    {
+      "id": "shuffle",
+      "name": "Shuffle",
+      "category": "Response",
+      "vendor": "Shuffle",
+      "mode": "webhook",
+      "docs": "https://shuffler.io/docs",
+      "description": "Shuffle setup and event mapping for the Basyrix workspace.",
+      "trust": "curated",
+      "collection": "Customer webhook forwarding",
+      "manifest": {
+        "schema_version": "1.0",
+        "name": "Shuffle",
+        "license": "Apache-2.0",
+        "kind": "integration",
+        "permissions": [
+          "read:provider-events",
+          "write:tenant-logs"
+        ],
+        "execution": "webhook",
+        "provider": "shuffle"
+      },
+      "kind": "integration"
+    },
+    {
+      "id": "xsoar",
+      "name": "Cortex XSOAR",
+      "category": "Response",
+      "vendor": "Palo Alto Networks",
+      "mode": "webhook",
+      "docs": "https://docs-cortex.paloaltonetworks.com/",
+      "description": "Cortex XSOAR setup and event mapping for the Basyrix workspace.",
+      "trust": "curated",
+      "collection": "Customer webhook forwarding",
+      "manifest": {
+        "schema_version": "1.0",
+        "name": "Cortex XSOAR",
+        "license": "Apache-2.0",
+        "kind": "integration",
+        "permissions": [
+          "read:provider-events",
+          "write:tenant-logs"
+        ],
+        "execution": "webhook",
+        "provider": "xsoar"
+      },
+      "kind": "integration"
+    },
+    {
+      "id": "virustotal",
+      "name": "VirusTotal",
+      "category": "Threat intelligence",
+      "vendor": "Google",
+      "mode": "sdk",
+      "docs": "https://docs.virustotal.com/",
+      "description": "VirusTotal setup and event mapping for the Basyrix workspace.",
+      "trust": "curated",
+      "collection": "External collector via the open SDK",
+      "manifest": {
+        "schema_version": "1.0",
+        "name": "VirusTotal",
+        "license": "Apache-2.0",
+        "kind": "integration",
+        "permissions": [
+          "read:provider-events",
+          "write:tenant-logs"
+        ],
+        "execution": "external-sdk",
+        "provider": "virustotal"
+      },
+      "kind": "integration"
+    },
+    {
+      "id": "misp",
+      "name": "MISP",
+      "category": "Threat intelligence",
+      "vendor": "MISP",
+      "mode": "sdk",
+      "docs": "https://misp-project.org/documentation/",
+      "description": "MISP setup and event mapping for the Basyrix workspace.",
+      "trust": "curated",
+      "collection": "External collector via the open SDK",
+      "manifest": {
+        "schema_version": "1.0",
+        "name": "MISP",
+        "license": "Apache-2.0",
+        "kind": "integration",
+        "permissions": [
+          "read:provider-events",
+          "write:tenant-logs"
+        ],
+        "execution": "external-sdk",
+        "provider": "misp"
+      },
+      "kind": "integration"
+    },
+    {
+      "id": "opencti",
+      "name": "OpenCTI",
+      "category": "Threat intelligence",
+      "vendor": "Filigran",
+      "mode": "sdk",
+      "docs": "https://docs.opencti.io/",
+      "description": "OpenCTI setup and event mapping for the Basyrix workspace.",
+      "trust": "curated",
+      "collection": "External collector via the open SDK",
+      "manifest": {
+        "schema_version": "1.0",
+        "name": "OpenCTI",
+        "license": "Apache-2.0",
+        "kind": "integration",
+        "permissions": [
+          "read:provider-events",
+          "write:tenant-logs"
+        ],
+        "execution": "external-sdk",
+        "provider": "opencti"
+      },
+      "kind": "integration"
+    },
+    {
+      "id": "alienvault-otx",
+      "name": "AlienVault OTX",
+      "category": "Threat intelligence",
+      "vendor": "LevelBlue",
+      "mode": "sdk",
+      "docs": "https://otx.alienvault.com/",
+      "description": "AlienVault OTX setup and event mapping for the Basyrix workspace.",
+      "trust": "curated",
+      "collection": "External collector via the open SDK",
+      "manifest": {
+        "schema_version": "1.0",
+        "name": "AlienVault OTX",
+        "license": "Apache-2.0",
+        "kind": "integration",
+        "permissions": [
+          "read:provider-events",
+          "write:tenant-logs"
+        ],
+        "execution": "external-sdk",
+        "provider": "alienvault-otx"
+      },
+      "kind": "integration"
+    },
+    {
+      "id": "recorded-future",
+      "name": "Recorded Future",
+      "category": "Threat intelligence",
+      "vendor": "Recorded Future",
+      "mode": "sdk",
+      "docs": "https://recordedfuture.com/",
+      "description": "Recorded Future setup and event mapping for the Basyrix workspace.",
+      "trust": "curated",
+      "collection": "External collector via the open SDK",
+      "manifest": {
+        "schema_version": "1.0",
+        "name": "Recorded Future",
+        "license": "Apache-2.0",
+        "kind": "integration",
+        "permissions": [
+          "read:provider-events",
+          "write:tenant-logs"
+        ],
+        "execution": "external-sdk",
+        "provider": "recorded-future"
+      },
+      "kind": "integration"
+    },
+    {
+      "id": "abusech",
+      "name": "abuse.ch feeds",
+      "category": "Threat intelligence",
+      "vendor": "abuse.ch",
+      "mode": "sdk",
+      "docs": "https://abuse.ch/",
+      "description": "abuse.ch feeds setup and event mapping for the Basyrix workspace.",
+      "trust": "curated",
+      "collection": "External collector via the open SDK",
+      "manifest": {
+        "schema_version": "1.0",
+        "name": "abuse.ch feeds",
+        "license": "Apache-2.0",
+        "kind": "integration",
+        "permissions": [
+          "read:provider-events",
+          "write:tenant-logs"
+        ],
+        "execution": "external-sdk",
+        "provider": "abusech"
+      },
+      "kind": "integration"
+    },
+    {
+      "id": "greynoise",
+      "name": "GreyNoise",
+      "category": "Threat intelligence",
+      "vendor": "GreyNoise",
+      "mode": "sdk",
+      "docs": "https://docs.greynoise.io/",
+      "description": "GreyNoise setup and event mapping for the Basyrix workspace.",
+      "trust": "curated",
+      "collection": "External collector via the open SDK",
+      "manifest": {
+        "schema_version": "1.0",
+        "name": "GreyNoise",
+        "license": "Apache-2.0",
+        "kind": "integration",
+        "permissions": [
+          "read:provider-events",
+          "write:tenant-logs"
+        ],
+        "execution": "external-sdk",
+        "provider": "greynoise"
+      },
+      "kind": "integration"
+    },
+    {
+      "id": "shodan",
+      "name": "Shodan",
+      "category": "Threat intelligence",
+      "vendor": "Shodan",
+      "mode": "sdk",
+      "docs": "https://developer.shodan.io/",
+      "description": "Shodan setup and event mapping for the Basyrix workspace.",
+      "trust": "curated",
+      "collection": "External collector via the open SDK",
+      "manifest": {
+        "schema_version": "1.0",
+        "name": "Shodan",
+        "license": "Apache-2.0",
+        "kind": "integration",
+        "permissions": [
+          "read:provider-events",
+          "write:tenant-logs"
+        ],
+        "execution": "external-sdk",
+        "provider": "shodan"
+      },
+      "kind": "integration"
+    },
+    {
+      "id": "censys",
+      "name": "Censys",
+      "category": "Threat intelligence",
+      "vendor": "Censys",
+      "mode": "sdk",
+      "docs": "https://docs.censys.com/",
+      "description": "Censys setup and event mapping for the Basyrix workspace.",
+      "trust": "curated",
+      "collection": "External collector via the open SDK",
+      "manifest": {
+        "schema_version": "1.0",
+        "name": "Censys",
+        "license": "Apache-2.0",
+        "kind": "integration",
+        "permissions": [
+          "read:provider-events",
+          "write:tenant-logs"
+        ],
+        "execution": "external-sdk",
+        "provider": "censys"
+      },
+      "kind": "integration"
+    },
+    {
+      "id": "sigma",
+      "name": "Sigma detection rules",
+      "category": "Detections",
+      "vendor": "SigmaHQ",
+      "mode": "content",
+      "docs": "https://sigmahq.io/docs/",
+      "description": "Sigma detection rules setup and event mapping for the Basyrix workspace.",
+      "trust": "curated",
+      "collection": "Versioned community content",
+      "manifest": {
+        "schema_version": "1.0",
+        "name": "Sigma detection rules",
+        "license": "Apache-2.0",
+        "kind": "detection",
+        "permissions": [
+          "read:detection-content"
+        ],
+        "execution": "content-only",
+        "provider": "sigma"
+      },
+      "kind": "detection"
+    }
+  ]
+}

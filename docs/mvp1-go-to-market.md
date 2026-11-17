@@ -1,3 +1,20 @@
+## 17 November 2026 product expansion (feature branch)
+
+Basyrix connects device evidence, AI browser policy events, third-party logs and alerts with governed
+SecOps triage and response. Atlas turns investigations into downloadable detection files and, for paid
+roles, customer-authenticated Azure deployments of disabled Sentinel rules. A community marketplace
+adds 100 curated setup recipes and author-owned pages for versioned integrations, detections, hunts,
+parsers, policies, dashboards, playbooks, packs and runbooks. Community installation pins content;
+it never executes unreviewed code.
+
+Commercial packaging: free/public discovery and entitled generation/download; paid Atlas deployment;
+enterprise connector management and SecOps workflows. Existing administrator-granted entitlements
+apply. Payment checkout is not added in this rollout. Endpoint/browser previews, D1 pilot quotas,
+KQL subset limits and live provider/signing prerequisites must remain visible in sales material.
+See [rollout coverage](community-atlas-rollout.md). Features on the draft branch are not production
+availability claims. The full EDR/enterprise data-lake goal still requires measured scale, platform
+coverage and independent operational validation.
+
 # Basyrix MVP 1 — SecOps Decision Engine
 
 Last updated: 2026-07-12

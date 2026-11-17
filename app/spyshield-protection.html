@@ -12,7 +12,7 @@
 <section class="panel" aria-labelledby="fleetTitle"><h2 id="fleetTitle">Protection overview</h2><div id="fleetSummary" class="inline" role="status">Loading fleet status...</div><a href="https://secops.basyrix.com/search">Search security logs in SecOps</a></section>
 <div class="layout"><div>
 <section class="panel"><div class="inline"><h2>Devices</h2><button id="refresh" type="button">Refresh</button></div><div id="devices"><p>No devices loaded.</p></div></section>
-<section id="detail" class="panel" hidden><h2 id="deviceTitle">Device</h2><p id="capabilities"></p><div class="inline"><select id="command" aria-label="Device command"></select><button id="sendCommand" type="button">Send command</button><button id="revoke" type="button" class="danger">Revoke device</button></div><p class="muted">Commands expire after 10 minutes. Only capabilities reported by the installed agent are available. Isolation disconnects other applications and requires a supported administrator installation.</p><h3>Command history</h3><div class="scroller"><table><thead><tr><th>Command</th><th>State</th><th>Issued</th><th>Result</th></tr></thead><tbody id="commands"></tbody></table></div><h3>Device evidence</h3><p class="muted">Prompt content, file content and raw process command lines are not collected.</p><div id="events" class="stack"></div></section>
+<section id="detail" class="panel" hidden><h2 id="deviceTitle">Device</h2><p id="capabilities"></p><div class="inline"><select id="command" aria-label="Device command"></select><button id="sendCommand" type="button">Send command</button><button id="revoke" type="button" class="danger">Revoke device</button></div><p class="muted">Commands expire after 10 minutes. Only capabilities reported by the installed agent are available. Isolation disconnects other applications and requires a supported administrator installation.</p><h3>Command history</h3><div class="scroller"><table><thead><tr><th>Command</th><th>State</th><th>Issued</th><th>Result</th></tr></thead><tbody id="commands"></tbody></table></div><h3>Device evidence</h3><p><a href="https://atlas.basyrix.com/detections?source=shield">Build a detection in Atlas</a>. Review the evidence here, then paste only the indicators needed for your rule.</p><p class="muted">Prompt content, file content and raw process command lines are not collected.</p><div id="events" class="stack"></div></section>
 </div><aside>
 <section class="panel"><h2>Enroll a device</h2><form id="enrollment" class="stack"><label><span>Device name</span><input id="label" maxlength="128" required placeholder="Work laptop"></label><label><span>Platform</span><select id="platform"><option value="windows">Windows</option><option value="browser">Chrome or Edge browser</option></select></label><label class="inline"><input id="organization" type="checkbox" disabled>Company-owned device</label><label class="inline"><input id="consent" type="checkbox" required>I own this device or am authorized to manage it.</label><button class="primary" type="submit">Create device credential</button></form><p>Install the Shield preview agent or extension supplied by your administrator. Browser enrollment and endpoint enrollment use separate credentials.</p></section>
 <section id="tokenPanel" class="panel" hidden><h2>Save this device credential</h2><p>This value is shown once. Enter it in the agent or extension on this device. Revoke the device if the credential is exposed.</p><textarea id="token" readonly rows="3" aria-label="One-time device token" autocomplete="off"></textarea><button id="dismissToken" type="button">I have saved it</button></section>
@@ -35,10 +35,13 @@
 #appmenu .appmenu-head img{width:24px;height:24px}
 #appmenu .appmenu-head b{font-size:13px;font-weight:600}
 #appmenu .appmenu-close{margin-left:auto}
+#appmenu .appmenu-search{margin:16px 16px 0;padding:12px;min-height:44px;border:1px solid var(--border);border-radius:6px;background:var(--bg);color:var(--text);font:14px var(--font-sans);width:calc(100% - 32px)}
+#appmenu .appmenu-empty{padding:16px;color:var(--muted)}
 #appmenu .appmenu-body{display:block;flex:1;overflow-y:auto;padding:16px 12px}
 #appmenu .appmenu-group + .appmenu-group{margin-top:16px}
 #appmenu .appmenu-label{padding:0 8px 8px;font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
 #appmenu .appmenu-item{display:flex !important;align-items:center;gap:12px;min-height:48px;padding:8px;border:1px solid transparent;border-radius:6px;color:var(--text);text-decoration:none}
+#appmenu .appmenu-item[hidden]{display:none !important}
 #appmenu .appmenu-item:hover{background:var(--surface2)}
 #appmenu .appmenu-item:focus-visible{outline:2px solid var(--cyan);outline-offset:-2px}
 #appmenu .appmenu-item[aria-current="page"]{background:var(--surface2);border-color:var(--border)}
@@ -57,6 +60,8 @@
     <img src="/basyrix-logo.png" alt="" width="24" height="24"><b>Basyrix</b>
     <button class="appmenu-btn appmenu-close bxi-plain" type="button" data-appmenu-close aria-label="Close menu"><i class="bxi bxi-close"></i></button>
   </div>
+  <input class="appmenu-search" id="appmenu-search" type="search" aria-label="Find an app or workspace" placeholder="Find an app or workspace (Ctrl+K)" autocomplete="off">
+  <p class="appmenu-empty" id="appmenu-empty" hidden>No matching apps.</p>
   <nav class="appmenu-body" aria-label="All Basyrix apps">
     <div class="appmenu-group">
       <div class="appmenu-label">Operate</div>
@@ -72,13 +77,15 @@
     </div>
     <div class="appmenu-group">
       <div class="appmenu-label">Protect</div>
+      <a class="appmenu-item" data-app="atlas" href="https://atlas.basyrix.com/detections"><i class="bxi bxi-atlas"></i><span><b>Response Atlas</b><small>Generate, download and deploy detection rules</small></span></a>
+      <a class="appmenu-item" data-app="marketplace" href="https://secops.basyrix.com/marketplace"><i class="bxi bxi-canvas"></i><span><b>Community marketplace</b><small>Integrations, detections and creator releases</small></span></a>
+      <a class="appmenu-item" data-app="connectors" href="https://secops.basyrix.com/connectors"><i class="bxi bxi-link"></i><span><b>Connections</b><small>Collect logs and alerts from your security tools</small></span></a>
       <a class="appmenu-item" data-app="spyshield" href="https://spyshield.basyrix.com/"><i class="bxi bxi-shield"></i><span><b>Basyrix Shield</b><small>Check a phone for spyware</small></span></a>
       <a class="appmenu-item" data-app="godseye" href="https://godseye.basyrix.com/"><i class="bxi bxi-globe"></i><span><b>God's Eye</b><small>Where spyware is being found</small></span></a>
     </div>
     <div class="appmenu-group">
       <div class="appmenu-label">Learn</div>
       <a class="appmenu-item" data-app="labs" href="https://labs.basyrix.com/"><i class="bxi bxi-play"></i><span><b>Labs</b><small>Hands-on cloud and security labs</small></span></a>
-      <a class="appmenu-item" data-app="atlas" href="https://atlas.basyrix.com/"><i class="bxi bxi-atlas"></i><span><b>Response Atlas</b><small>SOC response playbooks by technique</small></span></a>
     </div>
   </nav>
   <div class="appmenu-foot">
@@ -95,11 +102,12 @@
 
   // Which app this page is: by host in production, by page file on localhost and previews.
   var HOSTS = { operate: "operate", secops: "secops", deceng: "deceng", auto: "auto", council: "council", mail: "mail", spyshield: "spyshield", godseye: "godseye", labs: "labs", atlas: "atlas" };
-  var PAGES = { "operate.html": "operate", "monitor.html": "secops", "fabric.html": "deceng", "automation.html": "auto", "council.html": "council", "mail.html": "mail", "mail-admin.html": "mail", "spyshield.html": "spyshield", "spyshield-godseye.html": "godseye", "labs.html": "labs" };
+  var PAGES = { "operate.html": "operate", "monitor.html": "secops", "fabric.html": "deceng", "automation.html": "auto", "council.html": "council", "mail.html": "mail", "mail-admin.html": "mail", "spyshield.html": "spyshield", "spyshield-godseye.html": "godseye", "labs.html": "labs", "secops-search.html":"secops", "marketplace.html":"marketplace", "connectors.html":"connectors" };
   var host = location.hostname.split(".")[0];
   var file = location.pathname.split("/").pop();
   var current = location.hostname.endsWith("basyrix.com") ? HOSTS[host] : PAGES[file];
   if (location.hostname.indexOf("spyshield.") === 0 && /fleet-map|godseye/.test(location.pathname)) current = "godseye";
+  if (host === "secops" && /^\/(marketplace|connectors)(?:\.html)?\/?$/.test(location.pathname)) current = location.pathname.split("/")[1].replace(".html", "");
   menu.querySelectorAll(".appmenu-item").forEach(function (a) {
     if (a.dataset.app === current) a.setAttribute("aria-current", "page");
   });
@@ -108,11 +116,28 @@
   function open(event) {
     opener = event && event.currentTarget;
     menu.showModal();
-    var here = menu.querySelector('[aria-current="page"]') || menu.querySelector(".appmenu-item");
-    if (here) here.focus();
+    var search = document.getElementById("appmenu-search");
+    search.value = ""; filterApps(); search.focus();
     loadWho();
   }
   function close() { menu.close(); }
+  function filterApps() {
+    var q = document.getElementById("appmenu-search").value.trim().toLowerCase();
+    var shown = 0;
+    menu.querySelectorAll(".appmenu-group").forEach(function (group) {
+      var visible = 0;
+      group.querySelectorAll(".appmenu-item").forEach(function (item) { item.hidden = q && !item.textContent.toLowerCase().includes(q); if (!item.hidden) visible++; });
+      group.hidden = !visible; shown += visible;
+    });
+    document.getElementById("appmenu-empty").hidden = shown > 0;
+  }
+  document.getElementById("appmenu-search").addEventListener("input", filterApps);
+  document.getElementById("appmenu-search").addEventListener("keydown", function(event) {
+    if (event.key === "ArrowDown") { var first = menu.querySelector('.appmenu-item:not([hidden])'); if(first) {event.preventDefault();first.focus();} }
+  });
+  document.addEventListener("keydown",function(event){
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") { event.preventDefault(); if (menu.open) close(); else open({currentTarget:document.activeElement}); }
+  });
   menu.addEventListener("close", function () { if (opener) opener.focus(); });
   // A click on the backdrop lands on the dialog element itself, outside its content box.
   menu.addEventListener("click", function (event) {
@@ -144,7 +169,7 @@
         // (approved or still pending) never see it. The /settings route refuses them as well.
         // Pages with their own header Settings button are apps those accounts cannot open.
         // BASIC_ONLY_ROLES mirrors services/shared/auth/permissions.ts.
-        var BASIC_ONLY_ROLES = ["pending", "spyshield", "spyshield_pro", "shield_atlas", "soc", "guest"];
+        var BASIC_ONLY_ROLES = ["pending", "spyshield", "spyshield_pro", "shield_atlas", "atlas_pro", "soc", "guest"];
         var roles = me.roles || [];
         document.getElementById("appmenu-settings").hidden = !roles.some(function (role) { return BASIC_ONLY_ROLES.indexOf(role) === -1; });
         return fetch("/auth/profile", { credentials: "include" })

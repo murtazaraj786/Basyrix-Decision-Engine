@@ -195,7 +195,7 @@ textarea{min-height:136px;resize:vertical}.btn{border:0;background:var(--cyan);c
   // who manages people inside their own workspace only -- the API enforces that scoping; these
   // flags just decide what's worth rendering.
   var state = { profile: null, settings: {}, isAdmin: false, hasMail: false, canManageUsers: false, canManageSettings: false, mfaEnabled: false, mfaRequired: false, mfaStep: "idle", users: [], tenants: [] };
-  var MANAGED_ROLES = ["shield_atlas", "enterprise_customer", "customer", "demo", "atlas", "soc", "mail", "operate", "operate_approver", "tenant_admin", "admin"];
+  var MANAGED_ROLES = ["shield_atlas", "atlas_pro", "enterprise_customer", "customer", "demo", "atlas", "soc", "mail", "operate", "operate_approver", "tenant_admin", "admin"];
 
   /**
    * Built-in Cloudflare Workers AI models a council can be composed from.
@@ -1187,7 +1187,7 @@ function clearStaleSessionCookie(response) {
 
 // Roles that reach nothing beyond Basyrix Shield and Atlas: BASIC_ONLY_ROLES in
 // services/shared/auth/permissions.ts (a test keeps the copies identical).
-const BASIC_ONLY_ROLES = ["pending", "spyshield", "spyshield_pro", "shield_atlas", "soc", "guest"];
+const BASIC_ONLY_ROLES = ["pending", "spyshield", "spyshield_pro", "shield_atlas", "atlas_pro", "soc", "guest"];
 function hasSettingsPage(roles) {
   return Array.isArray(roles) && roles.some((role) => !BASIC_ONLY_ROLES.includes(role));
 }
