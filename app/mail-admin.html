@@ -940,8 +940,14 @@ async function loadLicenses() {
           });
       });
   }
-  // Run once on load too, so the settings links are already hidden for pending accounts.
-  loadWho();
+  // Pages with a Settings control outside the menu (a header button or the floating wheel) look
+  // the identity up on load, so those controls are already hidden for Shield/Atlas-only accounts.
+  // Pages without one (Atlas) make no request until the menu is opened.
+  function settingsOutsideMenu() {
+    return Array.prototype.some.call(document.querySelectorAll("[data-basyrix-settings], .basyrix-profile-wheel"), function (el) { return !menu.contains(el); });
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { if (settingsOutsideMenu()) loadWho(); });
+  else if (settingsOutsideMenu()) loadWho();
   document.getElementById("appmenu-logout").addEventListener("click", function () {
     fetch("/auth/logout", { method: "POST", credentials: "include" }).catch(function () {}).then(function () { location.href = "/login.html"; });
   });
