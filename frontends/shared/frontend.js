@@ -1187,7 +1187,7 @@ function clearStaleSessionCookie(response) {
 
 // Roles that reach nothing beyond Basyrix Shield and Atlas: BASIC_ONLY_ROLES in
 // services/shared/auth/permissions.ts (a test keeps the copies identical).
-const BASIC_ONLY_ROLES = ["pending", "spyshield", "spyshield_pro", "shield_atlas", "soc", "guest"];
+const BASIC_ONLY_ROLES = ["pending", "spyshield", "spyshield_pro", "shield_atlas", "atlas_pro", "soc", "guest"];
 function hasSettingsPage(roles) {
   return Array.isArray(roles) && roles.some((role) => !BASIC_ONLY_ROLES.includes(role));
 }

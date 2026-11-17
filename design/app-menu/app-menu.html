@@ -148,7 +148,7 @@
         // (approved or still pending) never see it. The /settings route refuses them as well.
         // Pages with their own header Settings button are apps those accounts cannot open.
         // BASIC_ONLY_ROLES mirrors services/shared/auth/permissions.ts.
-        var BASIC_ONLY_ROLES = ["pending", "spyshield", "spyshield_pro", "shield_atlas", "soc", "guest"];
+        var BASIC_ONLY_ROLES = ["pending", "spyshield", "spyshield_pro", "shield_atlas", "atlas_pro", "soc", "guest"];
         var roles = me.roles || [];
         document.getElementById("appmenu-settings").hidden = !roles.some(function (role) { return BASIC_ONLY_ROLES.indexOf(role) === -1; });
         return fetch("/auth/profile", { credentials: "include" })

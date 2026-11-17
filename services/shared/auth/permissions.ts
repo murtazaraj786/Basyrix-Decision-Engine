@@ -140,7 +140,7 @@ const MATRIX: Record<string, Partial<Record<Surface, Access>>> = {
  * Settings page (no menu link, and /settings refuses it): there is nothing there for it to change.
  * Mirrored as BASIC_ONLY_ROLES in frontends/shared/frontend.js and design/app-menu/app-menu.html;
  * auth-api's permissions test pins all three together. */
-export const BASIC_ONLY_ROLES = ["pending", "spyshield", "spyshield_pro", "shield_atlas", "soc", "guest"] as const;
+export const BASIC_ONLY_ROLES = ["pending", "spyshield", "spyshield_pro", "shield_atlas", "atlas_pro", "soc", "guest"] as const;
 
 export function hasSettingsPage(roles: string[]): boolean {
   return roles.some((role) => !(BASIC_ONLY_ROLES as readonly string[]).includes(role));
