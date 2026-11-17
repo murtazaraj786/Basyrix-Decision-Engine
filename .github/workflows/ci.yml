@@ -321,7 +321,7 @@ jobs:
   app-frontend:
     needs: changes
     if: fromJSON(needs.changes.outputs.plan).checks.pages
-    name: Hyper Automation / Council frontend
+    name: App pages (Playwright)
     runs-on: ubuntu-latest
     defaults:
       run:
