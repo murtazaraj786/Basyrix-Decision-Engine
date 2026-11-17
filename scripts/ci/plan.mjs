@@ -107,6 +107,19 @@ export function releaseRange(head, runs, isAncestor) {
   return { stale: false, base: null };
 }
 
+export function readReleaseRuns(repository, execute = execFileSync) {
+  try {
+    // Full run records include repository/link metadata and can exceed Node's buffer limit.
+    // Project only checkpoint fields in gh, before capturing stdout.
+    const fields = '{workflow_runs:[.workflow_runs[]|{conclusion,head_branch,event,head_sha,head_commit:{message:.head_commit.message}}]}';
+    const data = JSON.parse(execute('gh', ['api', `repos/${repository}/actions/workflows/deploy-workers.yml/runs?branch=main&event=push&status=success&per_page=100`, '--jq', fields], { encoding: 'utf8', maxBuffer: 2 * 1024 * 1024 }));
+    if (!Array.isArray(data.workflow_runs)) throw new Error('Invalid Actions response');
+    return data.workflow_runs;
+  } catch {
+    throw new Error('Cannot read deployment checkpoint from Actions; release selection stopped.');
+  }
+}
+
 export function run(env = process.env) {
   const event = JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, 'utf8'));
   const deployment = env.PLAN_DEPLOY === 'true';
@@ -114,8 +127,7 @@ export function run(env = process.env) {
   let all = env.GITHUB_EVENT_NAME === 'workflow_dispatch';
   let stale = false;
   if (deployment && !all) {
-    const data = JSON.parse(execFileSync('gh', ['api', `repos/${env.GITHUB_REPOSITORY}/actions/workflows/deploy-workers.yml/runs?branch=main&event=push&status=success&per_page=100`], { encoding: 'utf8' }));
-    const range = releaseRange(env.GITHUB_SHA, data.workflow_runs, (ancestor, descendant) => {
+    const range = releaseRange(env.GITHUB_SHA, readReleaseRuns(env.GITHUB_REPOSITORY), (ancestor, descendant) => {
       try { git(['merge-base', '--is-ancestor', ancestor, descendant]); return true; } catch { return false; }
     });
     base = range.base; stale = range.stale;

@@ -4,7 +4,7 @@ import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { planChanges, changedPaths, releaseRange, services, apps } from '../ci/plan.mjs';
+import { planChanges, changedPaths, releaseRange, readReleaseRuns, services, apps } from '../ci/plan.mjs';
 
 const selected = plan => Object.entries(plan.checks).filter(([, value]) => value).map(([key]) => key);
 const noBackends = deploy => {
@@ -189,4 +189,20 @@ test('production and validation routing stays serializable as one output line', 
   const p = planChanges(['app/secops-search.html', 'services/council-api/src/index.ts']);
   assert.deepEqual(JSON.parse(JSON.stringify(p)), p);
   assert.equal(JSON.stringify(p).includes('\n'), false);
+});
+test('busy Actions histories are projected before capture and API failures stop selection', () => {
+  const run = { conclusion: 'success', head_branch: 'main', event: 'push', head_sha: '1'.repeat(40), head_commit: { message: 'released' } };
+  const runs = readReleaseRuns('example/private', (command, args) => {
+    assert.equal(command, 'gh');
+    assert.ok(args.includes('--jq'));
+    assert.match(args[1], /status=success&per_page=100$/);
+    // GitHub's full metadata response on this repository exceeds 1 MiB.
+    // The API projection still retains the fields needed for safe recovery.
+    assert.match(args.at(-1), /head_commit:\{message:/);
+    return JSON.stringify({ workflow_runs: Array(100).fill(run) });
+  });
+  assert.equal(runs.length, 100);
+  assert.deepEqual(runs[0], run);
+  for (const output of ['{}', 'not json']) assert.throws(() => readReleaseRuns('example/private', () => output), /release selection stopped/);
+  assert.throws(() => readReleaseRuns('example/private', () => { throw new Error('provider transport'); }), /release selection stopped/);
 });
