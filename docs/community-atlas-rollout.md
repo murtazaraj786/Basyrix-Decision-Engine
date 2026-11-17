@@ -96,6 +96,8 @@ Azure validate and what-if must finish before confirmation. Confirmations expire
 are consumed atomically. A network uncertainty is reconciled using the deterministic Azure deployment
 name; Atlas does not automatically replay submission. Downloaded ARM files contain no credentials.
 
+Moderators have an admin-only review queue for public releases and reports. A decision requires the exact immutable version and digest, records its reason, and cannot mark a newer release reviewed after a concurrent publish. Private drafts are excluded. Favourites are available from the workspace.
+
 No Azure resources are deployed by CI or browser tests. Customer admin consent, Azure RBAC and live
 provider checks remain prerequisites. Windows signing/live response and full EDR coverage are separate
 release gates; this rollout does not certify them. The local log query engine remains a documented

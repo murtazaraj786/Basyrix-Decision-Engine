@@ -8,9 +8,9 @@ for(const width of [1440,390]){
   await page.setViewportSize({width,height:900});const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));
   await page.route('**/auth/me',r=>r.fulfill({json:{kind:'session'}}));await page.route('**/auth/profile',r=>r.fulfill({json:{user:{email:'qa@example.invalid'}}}));
   await page.route('**/hub/v1/**',async r=>{const path=new URL(r.request().url()).pathname;const body=path.endsWith('/catalog')?catalog:path.endsWith('/me')?{paid:true,enterprise:true,atlas_deploy:true,profile:null}:path.endsWith('/connections')?{connections:[]}:path.endsWith('/marketplace')?{items:[],next_offset:null}:{items:[]};await r.fulfill({json:body});});
-  await page.goto('/marketplace.html');await expect(page.locator('#cards article')).toHaveCount(100);
+  await page.goto('/marketplace.html');await expect(page.locator('#cards article')).toHaveCount(24);await page.getByRole('button',{name:'Show more recipes'}).click();await expect(page.locator('#cards article')).toHaveCount(48);
   mkdirSync('hub-evidence',{recursive:true});await page.screenshot({path:`hub-evidence/marketplace-${width}.png`,fullPage:true});
-  await page.getByRole('searchbox',{name:'Search marketplace'}).fill('Okta');await expect(page.locator('#cards article')).toHaveCount(1);
+  await page.getByRole('searchbox',{name:'Search marketplace'}).fill('Okta System Log');await expect(page.locator('#cards article')).toHaveCount(1);
   await page.getByRole('button',{name:'View setup',exact:true}).click();
   await expect(page.locator('#detail')).toBeVisible();await expect(page.locator('#detail-body')).toContainText('Okta');await page.getByRole('button',{name:'Close details'}).click();
   await page.getByRole('tab',{name:'Community',exact:true}).click();await expect(page.locator('#cards')).toContainText('No public releases');

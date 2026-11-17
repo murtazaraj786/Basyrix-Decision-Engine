@@ -24,7 +24,7 @@ live in the main Rust job. CI never formats files before testing them.
 | Shared frontend module/chrome | Every frontend consumer; no backend release |
 | CSPM scanner | Portal and Labs checks/deployments, including emulator contracts |
 | Atlas source/design build inputs | Atlas checks and shell release |
-| Marketing | Marketing validation and its existing separate marketing release |
+| Marketing/catalog | Marketing validation and a selected platform release; catalog also builds the SecOps data Worker |
 | Documentation | Selection, final gate and existing security checks; no platform release |
 
 Page tests still exercise the full app regression suite when app files change. The slower
@@ -65,7 +65,7 @@ production dispatches are skipped. `[skip deploy]` postpones platform deployment
 later release; it does not erase the changes from the checkpoint range. Main deployment
 selection does not use GitHub's truncated changed-file list.
 
-Marketing and Home keep their narrowly scoped workflows. Atlas branch preview is manual,
+Marketing is a reusable release owned by Deploy platform and waits for the selected SecOps backend, as does Atlas frontend deployment. Home keeps its narrowly scoped workflow. Atlas branch preview is manual,
 so a PR does not also repeat Atlas checks/deployment on every branch push. The obsolete
 Atlas Pages/duplicate Home deployment workflow was removed. Domain setup, security audits,
 key maintenance, Android release and live Labs verification remain available.

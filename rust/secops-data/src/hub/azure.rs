@@ -303,7 +303,7 @@ impl<D: Db, A: Db, C: Crypto, R: Runtime, S: Services> Hub<'_, D, A, C, R, S> {
                 }
                 // Only one caller can consume the validation. A network uncertainty leaves the
                 // deterministic Azure deployment name available for read-only reconciliation.
-                let changed=self.app.db.first("UPDATE hub_deployments SET state='submitting',updated_ms=? WHERE id=? AND tenant_id=? AND actor=? AND state='validated' AND expires_ms>=? RETURNING id",&[Bind::int(now),Bind::text(*id),Bind::text(&a.tenant_id),Bind::text(&a.subject),Bind::int(now)]).await?;
+                let changed=self.app.db.first("UPDATE hub_deployments SET state='submitting',updated_ms=? WHERE id=? AND tenant_id=? AND actor=? AND state='validated' AND expires_ms>=? AND EXISTS(SELECT 1 FROM hub_connections c WHERE c.id=hub_deployments.connection_id AND c.revision=hub_deployments.connection_revision AND c.status IN ('ready','enabled')) RETURNING id",&[Bind::int(now),Bind::text(*id),Bind::text(&a.tenant_id),Bind::text(&a.subject),Bind::int(now)]).await?;
                 if changed.is_none() {
                     return Ok(Reply::detail(409, "confirmation was already consumed or validation is missing"));
                 }

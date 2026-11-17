@@ -579,3 +579,28 @@ fn scheduled_detections_require_test_review_and_do_not_match_their_own_alerts() 
     invalid["query"] = json!("Logs | summarize count()");
     assert_eq!(h.call(Some(&b), "POST", "/hub/v1/detections", invalid).0, 400);
 }
+#[test]
+fn moderation_is_admin_only_and_binds_the_review_to_an_immutable_release() {
+    let mut h = TestHub::new();
+    let author = h.session("author", "ta", &["shield_atlas"]);
+    let moderator = h.session("reviewer", "platform", &["admin"]);
+    let draft = h.draft(&author, "review-target");
+    let id = draft["id"].as_str().unwrap();
+    let v1 = h.publish(&author, &draft, "1.0.0").1;
+    assert_eq!(h.call(Some(&author), "GET", "/hub/v1/moderation", json!({})).0, 404);
+    let endpoint = format!("/hub/v1/moderation/{id}");
+    assert_eq!(h.call(Some(&moderator), "GET", &endpoint, json!({})).1["item"]["digest"], v1["digest"]);
+    let review = json!({"status":"reviewed","version":"1.0.0","digest":v1["digest"],"reason":"Inspected permissions and query for this exact release"});
+    assert_eq!(h.call(Some(&author), "POST", &endpoint, review.clone()).0, 404);
+    assert_eq!(h.call(Some(&moderator), "POST", &endpoint, review.clone()).0, 200);
+    assert_eq!(h.call(None, "GET", &format!("/hub/v1/items/{id}"), json!({})).1["item"]["status"], "reviewed");
+    let current = h.call(Some(&author), "GET", "/hub/v1/drafts", json!({})).1["items"][0].clone();
+    let v2 = h.publish(&author, &current, "2.0.0");
+    assert_eq!(v2.0, 201);
+    assert_eq!(h.call(Some(&moderator), "POST", &endpoint, review).0, 409);
+    assert_eq!(h.call(None, "GET", &format!("/hub/v1/items/{id}"), json!({})).1["item"]["status"], "community");
+    let records = block_on(h.db.all("SELECT reason,version,applied FROM hub_moderation", &[])).unwrap();
+    assert_eq!(records.len(), 1);
+    assert_eq!(secops_data::value(&records[0])["version"], "1.0.0");
+    assert_eq!(secops_data::value(&records[0])["applied"], 1);
+}

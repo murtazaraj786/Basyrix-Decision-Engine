@@ -332,6 +332,28 @@ impl<D: Db, A: Db, C: Crypto, R: Runtime, S: Services> Hub<'_, D, A, C, R, S> {
                     .await?;
                 Ok(output(202, json!({"reported":true})))
             }
+            ("GET", ["moderation"]) if a.roles.iter().any(|r| r == "admin") => {
+                let rows=self.app.db.all("SELECT i.id,i.name,i.kind,i.status,i.latest_version,p.handle AS creator,v.digest,(SELECT count(*) FROM hub_reports r WHERE r.item_id=i.id AND r.status='open') AS reports FROM hub_items i JOIN hub_profiles p ON p.subject=i.author JOIN hub_versions v ON v.item_id=i.id AND v.version=i.latest_version WHERE i.visibility='public' ORDER BY reports DESC,i.updated_ms DESC LIMIT 100",&[]).await?;
+                Ok(output(200, json!({"items":rows.iter().map(value).collect::<Vec<_>>()})))
+            }
+            ("GET", ["moderation", id]) if a.roles.iter().any(|r| r == "admin") => {
+                let Some(item)=self.app.db.first("SELECT i.id,i.name,i.summary,i.status,i.latest_version,v.digest,v.manifest FROM hub_items i JOIN hub_versions v ON v.item_id=i.id AND v.version=i.latest_version WHERE i.id=? AND i.visibility='public'",&[Bind::text(*id)]).await? else{return Ok(Reply::not_found())};
+                let reports = self
+                    .app
+                    .db
+                    .all(
+                        "SELECT id,reason,created_ms FROM hub_reports WHERE item_id=? AND status='open' ORDER BY created_ms DESC LIMIT 100",
+                        &[Bind::text(*id)],
+                    )
+                    .await?;
+                let history=self.app.db.all("SELECT version,digest,status,reason,applied,at_ms FROM hub_moderation WHERE item_id=? ORDER BY at_ms DESC LIMIT 100",&[Bind::text(*id)]).await?;
+                let mut item = value(&item);
+                item["manifest"] = serde_json::from_str(item["manifest"].as_str().unwrap_or("{}")).unwrap_or(json!({}));
+                Ok(output(
+                    200,
+                    json!({"item":item,"reports":reports.iter().map(value).collect::<Vec<_>>(),"history":history.iter().map(value).collect::<Vec<_>>()}),
+                ))
+            }
             ("POST", ["moderation", id]) if a.roles.iter().any(|r| r == "admin") => {
                 let status = match input["status"].as_str() {
                     Some("reviewed") => "reviewed",
@@ -339,18 +361,36 @@ impl<D: Db, A: Db, C: Crypto, R: Runtime, S: Services> Hub<'_, D, A, C, R, S> {
                     Some("community") => "community",
                     _ => return Ok(Reply::detail(400, "choose reviewed, community or removed")),
                 };
-                if field(input, "reason", 1000).is_none() {
-                    return Ok(Reply::detail(400, "moderation reason is required"));
-                }
+                let Some(reason) = field(input, "reason", 1000) else { return Ok(Reply::detail(400, "moderation reason is required")) };
+                let (Some(version), Some(digest)) = (field(input, "version", 48), field(input, "digest", 64)) else {
+                    return Ok(Reply::detail(400, "review an exact release version and digest"));
+                };
+                if self.app.db.first("SELECT i.id FROM hub_items i JOIN hub_versions v ON v.item_id=i.id AND v.version=i.latest_version WHERE i.id=? AND i.visibility='public' AND v.version=? AND v.digest=?",&[Bind::text(*id),Bind::text(version),Bind::text(digest)]).await?.is_none(){return Ok(Reply::detail(409,"public release changed; reload it before reviewing"));}
+                let decision = self.app.rt.random_uuid();
                 self.app
                     .db
                     .run(
-                        "UPDATE hub_items SET status=?,updated_ms=?,revision=revision+1 WHERE id=?",
-                        &[Bind::text(status), Bind::int(now), Bind::text(*id)],
+                        "INSERT INTO hub_moderation(id,item_id,version,digest,actor,status,reason,at_ms) VALUES(?,?,?,?,?,?,?,?)",
+                        &[
+                            Bind::text(&decision),
+                            Bind::text(*id),
+                            Bind::text(version),
+                            Bind::text(digest),
+                            Bind::text(&a.subject),
+                            Bind::text(status),
+                            Bind::text(reason),
+                            Bind::int(now),
+                        ],
                     )
                     .await?;
+                let changed=self.app.db.first("UPDATE hub_items SET status=?,updated_ms=?,revision=revision+1 WHERE id=? AND visibility='public' AND latest_version=? AND EXISTS(SELECT 1 FROM hub_versions v WHERE v.item_id=hub_items.id AND v.version=? AND v.digest=?) RETURNING id",&[Bind::text(status),Bind::int(now),Bind::text(*id),Bind::text(version),Bind::text(version),Bind::text(digest)]).await?;
+                if changed.is_none() {
+                    return Ok(Reply::detail(409, "release changed during review; decision was not applied"));
+                }
+                self.app.db.run("UPDATE hub_moderation SET applied=1 WHERE id=?", &[Bind::text(&decision)]).await?;
+                self.app.db.run("UPDATE hub_reports SET status='closed' WHERE item_id=?", &[Bind::text(*id)]).await?;
                 self.audit(a, &format!("moderation.{status}"), id).await?;
-                Ok(output(200, json!({"status":status})))
+                Ok(output(200, json!({"status":status,"version":version,"digest":digest})))
             }
             _ => Ok(Reply::not_found()),
         }

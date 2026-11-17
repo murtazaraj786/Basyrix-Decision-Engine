@@ -53,7 +53,16 @@ export function setupAtlasDeployment(templates: () => unknown[]) {
     const id = chosen(); const files = templates(); if (!files.length) throw Error('Generate at least one Sentinel ARM rule first.');
     invalidate(); status('Preparing the immutable template...');
     prepared = await api('atlas/prepare','POST',{connection_id:decodeURIComponent(id), request_key:crypto.randomUUID(),templates:files});
-    $('deploy-target').textContent = JSON.stringify({target:prepared.target, rules:prepared.template.resources.map((r:Json) => r.properties.displayName), enabled:false, digest:prepared.deployment.digest, expires:new Date(prepared.expires_ms).toISOString()},null,2);
+    const target=$('deploy-target');target.replaceChildren();
+    const scope=document.createElement('dl');scope.className='form-grid';
+    for(const [label,v] of [['Subscription',prepared.target.subscription_id],['Resource group',prepared.target.resource_group],['Workspace',prepared.target.workspace],['Rules',`${prepared.template.resources.length} scheduled rules, all disabled`]]){
+      const field=document.createElement('div');field.append(textNode('dt',label),textNode('dd',String(v)));field.lastElementChild!.setAttribute('style','margin:4px 0 0;overflow-wrap:anywhere');scope.append(field);
+    }
+    target.append(scope);
+    const rules=document.createElement('ul');rules.className='dim';rules.style.overflowWrap='anywhere';
+    for(const r of prepared.template.resources)rules.append(textNode('li',r.properties.displayName));target.append(rules);
+    const evidence=document.createElement('details');evidence.append(textNode('summary','Template fingerprint and confirmation expiry'));
+    const fingerprint=textNode('p',`SHA-256 ${prepared.deployment.digest}`);fingerprint.className='mono';fingerprint.style.overflowWrap='anywhere';evidence.append(fingerprint,textNode('p',`Confirm before ${new Date(prepared.expires_ms).toLocaleString()}`));target.append(evidence);
     $('deploy-preview').hidden = true; $('deploy-review').hidden = false;
     status('Review the exact target, then validate it with Azure. Preparing does not deploy.');
   });
@@ -65,7 +74,11 @@ export function setupAtlasDeployment(templates: () => unknown[]) {
       const result = await api(`atlas/deployments/${encodeURIComponent(current.deployment.id)}/validate`,'POST',{});
       if (version !== generation) return;
       if (result.state === 'validated') {
-        $('deploy-preview').textContent = JSON.stringify(result.preview,null,2); $('deploy-preview').hidden = false; consent.disabled = false;
+        const preview=$('deploy-preview');preview.replaceChildren(textNode('h3','Azure change preview'));
+        const changes=result.preview?.changes;if(!Array.isArray(changes))throw Error('Azure did not return a completed change preview. Prepare and validate again.');
+        if(!changes.length)preview.append(textNode('p','Azure reports no resource differences.'));
+        for(const change of changes){const row=document.createElement('div');row.className='ttp';row.append(textNode('strong',String(change.change_type||'Change')));const resource=textNode('p',String(change.resource_id||''));resource.className='mono';resource.style.overflowWrap='anywhere';row.append(resource);preview.append(row);}
+        preview.hidden = false; consent.disabled = false;
         status('Azure validation and what-if completed. Review these changes and explicitly authorize deployment.'); return;
       }
       status(`Azure is processing ${result.phase || 'validation'}. No deployment has been submitted.`);

@@ -91,9 +91,9 @@ export function detectionsPage(engineJson: string) {
           <button id="deploy-revoke" class="btn" type="button">Remove connection</button>
         </div>
         <div id="deploy-review" hidden style="margin-top:var(--s4)">
-          <h3>Target and immutable template</h3><pre id="deploy-target" class="code" tabindex="0"></pre>
+          <h3>Target and immutable template</h3><div id="deploy-target" class="stack" style="margin-bottom:var(--s3)"></div>
           <div class="row"><button id="deploy-download" class="btn" type="button">Download ARM for repository</button><button id="deploy-validate" class="btn" type="button">Validate and preview Azure changes</button></div>
-          <pre id="deploy-preview" class="code" tabindex="0" hidden style="margin-top:var(--s3)"></pre>
+          <div id="deploy-preview" class="stack" hidden style="margin-top:var(--s3)"></div>
           <label class="row" style="margin-top:var(--s3)"><input id="deploy-consent" type="checkbox" disabled> I reviewed the target and Azure changes and authorize this deployment of disabled rules.</label>
           <button id="deploy-confirm" class="btn btn--primary" type="button" disabled style="margin-top:var(--s3)">Deploy disabled rules</button>
         </div>
