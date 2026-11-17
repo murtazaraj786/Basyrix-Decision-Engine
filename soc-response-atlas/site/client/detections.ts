@@ -1,3 +1,4 @@
+import { setupAtlasDeployment } from "./atlas-deploy.ts";
 import { extractIocs, isPublicIPv4, refang } from "../../engine/ioc.ts";
 import { generateFromReport, type EngineData, type Generated, type RuleResult } from "../../engine/generate.ts";
 import { BACKENDS, SIEM_LABEL, viewFor } from "../../engine/registry.ts";
@@ -216,7 +217,7 @@ function ruleCard(r: RuleResult): HTMLElement {
   tabs.append(...buttons); pre.textContent = cur[1];
   const actions = el("div", "row"); actions.style.marginTop = "var(--s3)";
   const cp = el("button", "btn btn--sm", "Copy"); cp.type = "button"; cp.onclick = () => copy(cur[1], statusEl);
-  const dl = el("button", "btn btn--sm", "Download"); dl.type = "button"; dl.onclick = () => download(cur[2], cur[1], cur[3]);
+  const dl = el("button", "btn btn--sm", "Download selected file"); dl.type = "button"; dl.onclick = () => download(cur[2], cur[1], cur[3]);
   actions.append(cp, dl, statusEl);
   const body = el("div", "card__body"); body.append(pre, actions);
   if (r.unsupported[siem]) body.append(el("p", "notice notice--warn", `Not compiled for ${SIEM_LABEL[siem]}: ${r.unsupported[siem]}. Atlas does not emit a rule it cannot express faithfully.`));
@@ -224,7 +225,9 @@ function ruleCard(r: RuleResult): HTMLElement {
   card.append(tabs, body);
   return card;
 }
+const deployment = setupAtlasDeployment(() => state.last?.rules.flatMap(r => Object.entries(r.outputs.sentinel?.files ?? {}).filter(([name]) => name.endsWith(".json")).map(([, content]) => JSON.parse(content))) ?? []);
 function renderOutput(out: Generated) {
+  deployment.invalidate();
   const rules = $("rules"); rules.replaceChildren(...out.rules.map(ruleCard));
   if (!out.rules.length) rules.append(el("p", "muted", "No rules yet. Include at least one IP, domain or hash indicator. Hash indicators also need a technique, either on the indicator or from the techniques you add."));
   const notes = $("notes"); notes.replaceChildren(); notes.hidden = !out.notes.length;

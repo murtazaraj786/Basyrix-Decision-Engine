@@ -757,9 +757,12 @@ dependencies = [
  "basyrix-auth",
  "basyrix-http",
  "futures-util",
+ "js-sys",
  "pollster",
  "serde_json",
  "spyshield-api",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
  "worker",
 ]
 

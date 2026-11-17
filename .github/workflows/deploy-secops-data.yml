@@ -48,6 +48,9 @@ jobs:
         if: inputs.backend
         working-directory: rust/secops-data
         run: npx --yes wrangler@4.158.0 deploy
+      - name: Provision the connector encryption key once
+        if: inputs.backend
+        run: node scripts/provision-hub-key.mjs
       - name: Provision the current public verifier
         if: inputs.backend
         working-directory: rust/secops-data

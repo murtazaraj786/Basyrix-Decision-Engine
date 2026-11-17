@@ -815,6 +815,8 @@ async function loadLicenses() {
 #appmenu .appmenu-head img{width:24px;height:24px}
 #appmenu .appmenu-head b{font-size:13px;font-weight:600}
 #appmenu .appmenu-close{margin-left:auto}
+#appmenu .appmenu-search{margin:16px 16px 0;padding:12px;min-height:44px;border:1px solid var(--border);border-radius:6px;background:var(--bg);color:var(--text);font:14px var(--font-sans);width:calc(100% - 32px)}
+#appmenu .appmenu-empty{padding:16px;color:var(--muted)}
 #appmenu .appmenu-body{display:block;flex:1;overflow-y:auto;padding:16px 12px}
 #appmenu .appmenu-group + .appmenu-group{margin-top:16px}
 #appmenu .appmenu-label{padding:0 8px 8px;font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
@@ -837,6 +839,8 @@ async function loadLicenses() {
     <img src="/basyrix-logo.png" alt="" width="24" height="24"><b>Basyrix</b>
     <button class="appmenu-btn appmenu-close bxi-plain" type="button" data-appmenu-close aria-label="Close menu"><i class="bxi bxi-close"></i></button>
   </div>
+  <input class="appmenu-search" id="appmenu-search" type="search" aria-label="Find an app or workspace" placeholder="Find an app or workspace (Ctrl+K)" autocomplete="off">
+  <p class="appmenu-empty" id="appmenu-empty" hidden>No matching apps.</p>
   <nav class="appmenu-body" aria-label="All Basyrix apps">
     <div class="appmenu-group">
       <div class="appmenu-label">Operate</div>
@@ -852,13 +856,15 @@ async function loadLicenses() {
     </div>
     <div class="appmenu-group">
       <div class="appmenu-label">Protect</div>
+      <a class="appmenu-item" data-app="atlas" href="https://atlas.basyrix.com/detections"><i class="bxi bxi-atlas"></i><span><b>Response Atlas</b><small>Generate, download and deploy detection rules</small></span></a>
+      <a class="appmenu-item" data-app="marketplace" href="https://secops.basyrix.com/marketplace"><i class="bxi bxi-canvas"></i><span><b>Community marketplace</b><small>Integrations, detections and creator releases</small></span></a>
+      <a class="appmenu-item" data-app="connectors" href="https://secops.basyrix.com/connectors"><i class="bxi bxi-link"></i><span><b>Connections</b><small>Collect logs and alerts from your security tools</small></span></a>
       <a class="appmenu-item" data-app="spyshield" href="https://spyshield.basyrix.com/"><i class="bxi bxi-shield"></i><span><b>Basyrix Shield</b><small>Check a phone for spyware</small></span></a>
       <a class="appmenu-item" data-app="godseye" href="https://godseye.basyrix.com/"><i class="bxi bxi-globe"></i><span><b>God's Eye</b><small>Where spyware is being found</small></span></a>
     </div>
     <div class="appmenu-group">
       <div class="appmenu-label">Learn</div>
       <a class="appmenu-item" data-app="labs" href="https://labs.basyrix.com/"><i class="bxi bxi-play"></i><span><b>Labs</b><small>Hands-on cloud and security labs</small></span></a>
-      <a class="appmenu-item" data-app="atlas" href="https://atlas.basyrix.com/"><i class="bxi bxi-atlas"></i><span><b>Response Atlas</b><small>SOC response playbooks by technique</small></span></a>
     </div>
   </nav>
   <div class="appmenu-foot">
@@ -875,11 +881,12 @@ async function loadLicenses() {
 
   // Which app this page is: by host in production, by page file on localhost and previews.
   var HOSTS = { operate: "operate", secops: "secops", deceng: "deceng", auto: "auto", council: "council", mail: "mail", spyshield: "spyshield", godseye: "godseye", labs: "labs", atlas: "atlas" };
-  var PAGES = { "operate.html": "operate", "monitor.html": "secops", "fabric.html": "deceng", "automation.html": "auto", "council.html": "council", "mail.html": "mail", "mail-admin.html": "mail", "spyshield.html": "spyshield", "spyshield-godseye.html": "godseye", "labs.html": "labs" };
+  var PAGES = { "operate.html": "operate", "monitor.html": "secops", "fabric.html": "deceng", "automation.html": "auto", "council.html": "council", "mail.html": "mail", "mail-admin.html": "mail", "spyshield.html": "spyshield", "spyshield-godseye.html": "godseye", "labs.html": "labs", "secops-search.html":"secops", "marketplace.html":"marketplace", "connectors.html":"connectors" };
   var host = location.hostname.split(".")[0];
   var file = location.pathname.split("/").pop();
   var current = location.hostname.endsWith("basyrix.com") ? HOSTS[host] : PAGES[file];
   if (location.hostname.indexOf("spyshield.") === 0 && /fleet-map|godseye/.test(location.pathname)) current = "godseye";
+  if (host === "secops" && /^\/(marketplace|connectors)(?:\.html)?\/?$/.test(location.pathname)) current = location.pathname.split("/")[1].replace(".html", "");
   menu.querySelectorAll(".appmenu-item").forEach(function (a) {
     if (a.dataset.app === current) a.setAttribute("aria-current", "page");
   });
@@ -888,11 +895,28 @@ async function loadLicenses() {
   function open(event) {
     opener = event && event.currentTarget;
     menu.showModal();
-    var here = menu.querySelector('[aria-current="page"]') || menu.querySelector(".appmenu-item");
-    if (here) here.focus();
+    var search = document.getElementById("appmenu-search");
+    search.value = ""; filterApps(); search.focus();
     loadWho();
   }
   function close() { menu.close(); }
+  function filterApps() {
+    var q = document.getElementById("appmenu-search").value.trim().toLowerCase();
+    var shown = 0;
+    menu.querySelectorAll(".appmenu-group").forEach(function (group) {
+      var visible = 0;
+      group.querySelectorAll(".appmenu-item").forEach(function (item) { item.hidden = q && !item.textContent.toLowerCase().includes(q); if (!item.hidden) visible++; });
+      group.hidden = !visible; shown += visible;
+    });
+    document.getElementById("appmenu-empty").hidden = shown > 0;
+  }
+  document.getElementById("appmenu-search").addEventListener("input", filterApps);
+  document.getElementById("appmenu-search").addEventListener("keydown", function(event) {
+    if (event.key === "ArrowDown") { var first = menu.querySelector('.appmenu-item:not([hidden])'); if(first) {event.preventDefault();first.focus();} }
+  });
+  document.addEventListener("keydown",function(event){
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") { event.preventDefault(); if (menu.open) close(); else open({currentTarget:document.activeElement}); }
+  });
   menu.addEventListener("close", function () { if (opener) opener.focus(); });
   // A click on the backdrop lands on the dialog element itself, outside its content box.
   menu.addEventListener("click", function (event) {

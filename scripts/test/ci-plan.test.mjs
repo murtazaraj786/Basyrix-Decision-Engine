@@ -208,3 +208,10 @@ test('busy Actions histories are projected before capture and API failures stop 
   for (const output of ['{}', 'not json']) assert.throws(() => readReleaseRuns('example/private', () => output), /release selection stopped/);
   assert.throws(() => readReleaseRuns('example/private', () => { throw new Error('provider transport'); }), /release selection stopped/);
 });
+
+test('Hub assets stay on SecOps and catalog changes rebuild its actual consumers', () => {
+ for (const path of ['app/marketplace.html','app/connectors.html','app/basyrix-hub.mjs']) {
+  const p=planChanges([path]); assert.deepEqual(p.frontends,['secops']); assert.equal(p.deploy.secops.web,true); assert.deepEqual(p.deploy.apps,[]);
+ }
+ const p=planChanges(['integrations/catalog.json']); assert.equal(p.checks.rust,true);assert.equal(p.checks.marketing,true);assert.equal(p.deploy.secops.backend,true);assert.equal(p.deploy.shield.endpoint,false);
+});

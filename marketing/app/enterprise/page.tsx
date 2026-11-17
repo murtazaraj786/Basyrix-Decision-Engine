@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import EnterpriseHome from "./enterprise-home";
 
 export const metadata: Metadata = {
-  title: "Basyrix Enterprise Security: AI-native decision infrastructure",
+  title: "Basyrix | Enterprise security control plane",
   description:
-    "Basyrix turns fragmented signals across SecOps, FinOps, DataOps and GovernanceOps into explainable, policy-driven action, with Basyrix Shield for Business protecting your team's phones.",
+    "Connect logs, alerts, endpoint evidence and AI data controls with SecOps, Shield, Atlas, governed response and a community integration marketplace.",
 };
 
 export default function Enterprise() {

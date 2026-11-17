@@ -9,7 +9,7 @@ export function detectionsPage(engineJson: string) {
     body: `
 <div class="page-head">
   <h1>Detection generator</h1>
-  <p>Paste a blog post, advisory or IOC list. Atlas extracts the indicators, you review them and attach ATT&amp;CK techniques, and it generates tested detections for Microsoft Sentinel, Splunk, Elastic Security and Sigma from one spec. Where a SIEM cannot express a rule faithfully, Atlas says why instead of emitting a rule that can never fire. Everything runs in this browser: nothing you paste or save is uploaded.</p>
+  <p>Paste a blog post, advisory or IOC list. Atlas extracts the indicators, you review them and attach ATT&amp;CK techniques, and it generates tested detections for Microsoft Sentinel, Splunk, Elastic Security and Sigma from one spec. Where a SIEM cannot express a rule faithfully, Atlas says why instead of emitting a rule that can never fire. Report parsing, generation and saved reports stay in this browser. Paid deployment sends only your selected ARM templates to Basyrix and your connected Azure subscription for validation and deployment.</p>
 </div>
 <div class="steps">
   <section class="card" aria-labelledby="s1">
@@ -65,6 +65,41 @@ export function detectionsPage(engineJson: string) {
     <p class="notice notice--warn" style="margin-bottom:var(--s4)">Generated rules ship disabled. Validate each one against data you own, and confirm its source has events (the Coverage page checks this for you), before enabling.</p>
     <div id="notes" class="notice" hidden style="margin-bottom:var(--s4);flex-direction:column"></div>
     <div id="rules" class="rule-list"></div>
+    <section id="atlas-deploy" class="card" aria-labelledby="deploy-title" style="margin-top:var(--s5)">
+      <h2 id="deploy-title">Deploy to Microsoft Sentinel</h2>
+      <p class="dim">Download each rule's ARM file for your repository, or use a paid Atlas connection to validate and deploy the generated Sentinel rules. Rules stay disabled until you enable them in Sentinel.</p>
+      <p id="deploy-access" class="status-line" role="status">Checking deployment access...</p>
+      <div id="deploy-controls" hidden>
+        <div class="field"><label for="deploy-connection">Azure connection</label><select id="deploy-connection" class="select"></select></div>
+        <details style="margin:var(--s4) 0"><summary>Add your Azure connection</summary>
+          <p class="dim">Use a customer-owned Entra application with admin consent. Assign Microsoft Sentinel Contributor and permission to validate, what-if and create resource-group deployments at the chosen scope. Keep credentials limited to this workspace. Credentials are encrypted on the server and never included in downloads.</p>
+          <form id="deploy-connect-form" class="form-grid" style="margin-top:var(--s3)">
+            <div class="field"><label for="az-label">Connection name</label><input id="az-label" class="input" required maxlength="100" autocomplete="off"></div>
+            <div class="field"><label for="az-tenant">Entra tenant ID</label><input id="az-tenant" class="input" required autocomplete="off"></div>
+            <div class="field"><label for="az-client">Application client ID</label><input id="az-client" class="input" required autocomplete="off"></div>
+            <div class="field"><label for="az-secret">Client secret</label><input id="az-secret" class="input" type="password" required autocomplete="new-password"></div>
+            <div class="field"><label for="az-subscription">Subscription ID</label><input id="az-subscription" class="input" required autocomplete="off"></div>
+            <div class="field"><label for="az-group">Resource group</label><input id="az-group" class="input" required autocomplete="off"></div>
+            <div class="field"><label for="az-workspace">Sentinel workspace name</label><input id="az-workspace" class="input" required autocomplete="off"></div>
+            <div class="field"><button class="btn" type="submit">Save connection</button></div>
+          </form>
+        </details>
+        <div class="row" style="margin-top:var(--s4)">
+          <button id="deploy-test" class="btn" type="button">Test connection</button>
+          <button id="deploy-prepare" class="btn btn--primary" type="button">Review deployment</button>
+          <button id="deploy-revoke" class="btn" type="button">Remove connection</button>
+        </div>
+        <div id="deploy-review" hidden style="margin-top:var(--s4)">
+          <h3>Target and immutable template</h3><pre id="deploy-target" class="code" tabindex="0"></pre>
+          <div class="row"><button id="deploy-download" class="btn" type="button">Download ARM for repository</button><button id="deploy-validate" class="btn" type="button">Validate and preview Azure changes</button></div>
+          <pre id="deploy-preview" class="code" tabindex="0" hidden style="margin-top:var(--s3)"></pre>
+          <label class="row" style="margin-top:var(--s3)"><input id="deploy-consent" type="checkbox" disabled> I reviewed the target and Azure changes and authorize this deployment of disabled rules.</label>
+          <button id="deploy-confirm" class="btn btn--primary" type="button" disabled style="margin-top:var(--s3)">Deploy disabled rules</button>
+        </div>
+        <p id="deploy-status" class="status-line" role="status" aria-live="polite"></p>
+        <details style="margin-top:var(--s4)"><summary>Deployment history</summary><button id="deploy-refresh" class="btn btn--sm" type="button">Refresh history</button><div id="deploy-history" class="stack"></div></details>
+      </div>
+    </section>
     <div id="coverage" class="card" style="margin-top:var(--s5)" hidden></div>
   </section>
 

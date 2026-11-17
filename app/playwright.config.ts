@@ -5,18 +5,18 @@ import { defineConfig, devices } from "@playwright/test";
 // managed cache to avoid a redundant download; point at it when present.
 // Elsewhere (e.g. GitHub Actions), fall back to Playwright's own browser,
 // installed via `npx playwright install --with-deps chromium`.
-const sandboxChromium = "/opt/pw-browsers/chromium";
+const sandboxChromium = process.env.BASYRIX_CHROMIUM || "/opt/pw-browsers/chromium";
 const executablePath = existsSync(sandboxChromium) ? sandboxChromium : undefined;
 
 export default defineConfig({
   testDir: "./test",
   webServer: {
-    command: "npx --yes http-server . -p 4173 -c-1",
-    port: 4173,
+    command: "node ../scripts/test/serve-app.mjs",
+    url: "http://127.0.0.1:4173",
     reuseExistingServer: !process.env.CI,
   },
   use: {
-    baseURL: "http://localhost:4173",
+    baseURL: "http://127.0.0.1:4173",
     // In CI keep a trace and a screenshot for any failed test (uploaded by ci.yml), so an
     // intermittent failure can be read after the fact instead of guessed at.
     trace: process.env.CI ? "retain-on-failure" : "off",

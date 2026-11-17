@@ -106,8 +106,8 @@ jobs:
     secrets: inherit
 
   apps:
-    needs: changes
-    if: fromJSON(needs.changes.outputs.plan).deploy.apps[0] != null
+    needs: [changes, secops]
+    if: always() && needs.changes.result == 'success' && !failure() && !cancelled() && fromJSON(needs.changes.outputs.plan).deploy.apps[0] != null
     uses: ./.github/workflows/deploy-frontends.yml
     with:
       apps: ${{ toJSON(fromJSON(needs.changes.outputs.plan).deploy.apps) }}

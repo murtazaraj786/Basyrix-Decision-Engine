@@ -1,3 +1,17 @@
+## 2026-11-17: Community, customer connectors and paid Atlas deployment
+
+Feature branch `codex/community-platform`, draft PR #86. Adds the Rust Hub inside `secops-data`,
+100 curated recipes (not 100 live-tested native collectors), connector setup/polling and an external
+SDK, profiles/creator pages, immutable releases, forks, favourites, private drafts and pinned installs.
+Paid Atlas role `atlas_pro` is admin-granted only: customer Azure connection, disabled-rule ARM
+canonicalization, validate/what-if, expiring explicit confirmation and recorded status. Download files
+remain available to generation-entitled accounts. Shared menu includes Atlas, Connections and
+Marketplace; marketing has public catalog/community/creator/release and product pages.
+See `docs/community-atlas-rollout.md` for exact coverage, quotas, secret provisioning and release gates.
+Do not claim deployment, live provider certification, full Kusto or EDR parity from source tests.
+PR #84 merged as 98748dcfe9eca3a005e81c03ca3760784fba9f6f; first platform deploy and CI passed.
+Repository security now reports unpatched picomatch advisory GHSA-fc5q-39xc-vjpf; audit remains enforced.
+
 ## 2026-11-12: Atlas multi-SIEM engine and Coverage
 
 Branch `ccr-dc57d02d-28niig`. The Atlas detection engine compiles one spec to Sentinel, Splunk (CIM SPL + savedsearches.conf), Elastic (ES|QL + Kibana rule) and Sigma (rule + 2.0 correlation); backends are listed in `soc-response-atlas/engine/registry.ts`, Sentinel is primary (authored specs must compile there), others fail closed with a reason. New public page `/coverage` + `/api/coverage.json` (`scripts/build-coverage.ts`, extractor `engine/sources.ts`): paste a table/index/data-stream inventory, get fires / likely (inferred) / cannot / unknown per technique, a ranked onboarding list, Navigator export, Council and Mail hand-offs. Technique pages list each SIEM's required sources and hand off to Council/Auto/Mail. SecOps lab technique chips link to the Atlas parent technique. Generated SPL, ES|QL and Sigma are covered by string-level tests only: none has been run in Splunk, Kibana or sigma-cli yet. No employer or client tenant data is used anywhere in Atlas; sample estates are fictional.

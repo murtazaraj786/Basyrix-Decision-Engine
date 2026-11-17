@@ -96,6 +96,9 @@ const MATRIX: Record<string, Partial<Record<Surface, Access>>> = {
   // from spyshield-api itself -- see planFor() in services/spyshield-api/src/entitlements.ts. It has
   // no entry for secops, council, automation, deceng, operate or mail, so none of those are reachable.
   shield_atlas: { atlas: "write", spyshield: "write" },
+  // Paid Atlas deployment/export entitlement; assigned by an administrator or billing hook,
+  // never accepted from signup or a client-supplied plan flag.
+  atlas_pro: { atlas: "write" },
   // Every security product a customer can be sold, and Shield's enterprise plan. Granted by an admin
   // or tenant_admin through PATCH /users/:id, never by signup (absent from ASSIGNABLE_ROLES).
   // Two surfaces are deliberately left out and granted per person, combined with this role:

@@ -20,6 +20,16 @@
     "fingerprint": "e902310716766b76d56a95c6e01849e80c51e310360723023b57182dd0f6691b"
   },
   {
+    "path": "app/basyrix-hub.mjs",
+    "rule": "transport",
+    "fingerprint": "547716c377ae40bb750238da8401b017d10a390bd9272c868bb90d0e4ad5c51a"
+  },
+  {
+    "path": "app/connectors.html",
+    "rule": "transport",
+    "fingerprint": "132a8fa9627e708050a49240580769f5380d8582223ae917a9e5f0d0b2775f66"
+  },
+  {
     "path": "app/council.html",
     "rule": "transport",
     "fingerprint": "67cf961c224a5cc509a2c451c95a59f09128d12aeb14f7147b980a7f019a34ca"
@@ -93,6 +103,11 @@
     "path": "app/mail.html",
     "rule": "webcrypto",
     "fingerprint": "20bec69265bf187f68175ff93b1e9c8b4a36e64ff37986c0e59d79f0ac551663"
+  },
+  {
+    "path": "app/marketplace.html",
+    "rule": "transport",
+    "fingerprint": "672b20c0a61525f27252e0e3dea2eb2d343b648800a8964d44e11eebbbcca4af"
   },
   {
     "path": "app/monitor.html",
@@ -215,6 +230,11 @@
     "fingerprint": "69e6af8f18767d8c77837420323d37096aa8578560e2a9dd25caf3338ffdf751"
   },
   {
+    "path": "marketing/app/public-community.tsx",
+    "rule": "transport",
+    "fingerprint": "8d5440aaa58f033c2d0f41b90b54ed71d8a15ebf30dcbf75525a77b369baa187"
+  },
+  {
     "path": "marketing/app/spyshield-section.tsx",
     "rule": "transport",
     "fingerprint": "964a035f60f9242c378d00b6fa377e5257b9590918b12ac4c527e8486c1f122a"
@@ -258,6 +278,26 @@
     "path": "rust/basyrix-http/src/worker.rs",
     "rule": "platform-storage",
     "fingerprint": "5ec179c301f88595198e261bf9be3168cefc373d8d10df8551687eb31b5be247"
+  },
+  {
+    "path": "rust/secops-data/src/hub/platform.rs",
+    "rule": "classical-public-key",
+    "fingerprint": "9355126a2739c6f57fa4d398803bcd41ac0364b46f84e3f788d9b680f741c655"
+  },
+  {
+    "path": "rust/secops-data/src/hub/platform.rs",
+    "rule": "random",
+    "fingerprint": "ed96a0756864d504519d9901aa0fc208e5d0ec0fbaff5fd025cb58bf22ce8956"
+  },
+  {
+    "path": "rust/secops-data/src/hub/platform.rs",
+    "rule": "transport",
+    "fingerprint": "e4640a024a173212c687d0236b89f6f0f541b397836384e5ebb5784dc1ebaa2c"
+  },
+  {
+    "path": "rust/secops-data/src/hub/platform.rs",
+    "rule": "webcrypto",
+    "fingerprint": "422a13dc4a27d12feea9735bde2c396669f92515cfc0e8e31774c9c7860d9384"
   },
   {
     "path": "rust/secops-data/src/worker.rs",
@@ -1273,6 +1313,16 @@
     "path": "soc-response-atlas/scripts/ingest-report.ts",
     "rule": "transport",
     "fingerprint": "66e64db91d251842bd7524b81ccbb14f89ef469db3038a0a897d082b4a56d246"
+  },
+  {
+    "path": "soc-response-atlas/site/client/atlas-deploy.ts",
+    "rule": "random",
+    "fingerprint": "1083f8fdff49fa1d8bb1b39f6ef6e4a7ba7c20b971291dfb6c85bc28ebadcde3"
+  },
+  {
+    "path": "soc-response-atlas/site/client/atlas-deploy.ts",
+    "rule": "transport",
+    "fingerprint": "08fe783430a53ea8620923de6bc9e5143af3c76bf5abff2e05eee16f9445c3bb"
   },
   {
     "path": "soc-response-atlas/site/client/coverage.ts",

@@ -8,7 +8,7 @@ const activeApis = ['secops-api', 'council-api', 'automations-api', 'mail-api', 
 const pages = {
   auto: /^app\/automation\.html$/,
   council: /^app\/council\.html$/,
-  secops: /^app\/(?:monitor|secops-search)\.html$/,
+  secops: /^app\/(?:(?:monitor|secops-search|marketplace|connectors)\.html|basyrix-hub\.mjs)$/,
   deceng: /^app\/fabric\.html$/,
   mail: /^app\/(?:mail(?:-admin)?\.html|secure\.html|mail-crypto\.js)$/,
   spyshield: /^app\/(?:spyshield[^/]*|spyshield-web\/.*|downloads\/.*)$/,
@@ -42,16 +42,16 @@ export function planChanges(paths, { all = false } = {}) {
     (service === 'mail-api' && has(/^scripts\/(?:build-mail-crypto|prove-mail-pqc)\.mjs$/)));
   const rustShared = has(/^rust\/(?:basyrix-(?:auth|http)\/|Cargo(?:\.toml|\.lock)$|rust-toolchain[^/]*$|\.cargo\/)/);
   const endpoint = rustShared || has(/^rust\/spyshield-api\//);
-  const secops = rustShared || has(/^rust\/secops-data\//);
+  const secops = rustShared || has(/^(?:rust\/secops-data\/|integrations\/catalog\.json$)/);
   checks.design = sharedWeb || has(/^(?:app\/|frontends\/|marketing\/|design\/|soc-response-atlas\/|secops\/soc-monitor\/frontend\/|scripts\/(?:build-icons|build-app-menu|check-design-rules)\.mjs|scripts\/test\/frontend-gate\.test\.mjs)/);
-  checks.rust = shared || has(/^(?:rust\/|services\/(?:auth-api|automations-api|spyshield-api|spyshield-business-api|contract-tests)\/)/);
+  checks.rust = shared || has(/^(?:integrations\/catalog\.json$|rust\/|services\/(?:auth-api|automations-api|spyshield-api|spyshield-business-api|contract-tests)\/)/);
   checks.portal = shared || has(/^secops\/soc-monitor\/worker\//);
   checks.cspm = cspm;
   checks.dashboard = has(/^secops\/soc-monitor\/frontend\//);
   checks.pages = sharedWeb || has(/^app\//);
   checks.mailPqc = sharedWeb || has(/^app\/(?:mail|secure|playwright|package|test\/.*(?:mail|pqc))/);
   checks.android = has(/^mobile\/spyshield-android\//);
-  checks.marketing = has(/^marketing\//);
+  checks.marketing = has(/^(?:marketing\/|integrations\/catalog\.json$)/);
   checks.atlas = sharedWeb || has(/^(?:soc-response-atlas\/|frontends\/atlas\/|design\/|scripts\/test\/atlas-report-store)/);
   checks.labs = shared || sharedFrontend || cspm || has(/^frontends\/labs\//);
   checks.godseye = shared || sharedFrontend || has(/^(?:frontends\/godseye\/|integrations\/gods-eye-view\/)/);

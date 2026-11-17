@@ -235,6 +235,33 @@
       "rust/secops-data/src/kql.rs",
       "docs/secops-data-plane.md"
     ]
+  },
+  {
+    "id": "hub-connection-vault",
+    "algorithm": "AES-256-GCM with 96-bit random IV and tenant/owner/connection/revision AAD; Web Crypto",
+    "owner": "SecOps data Worker",
+    "control": "Application key in Worker secrets, current/previous key reads, server-only credential operations",
+    "hndl": "Provider credentials decryptable if Worker key is compromised; key recovery and provider encryption need operational controls",
+    "status": "Source reviewed; independent AES primitive/AAD/tamper tests pass; live key escrow and rotation unverified",
+    "next": "Provision HUB_SEAL_KEY, escrow through approved operator process, exercise old-key migration and vendor credential revocation before production onboarding",
+    "sources": [
+      "rust/secops-data/src/hub/platform.rs",
+      "rust/secops-data/src/hub/connectors.rs",
+      "scripts/provision-hub-key.mjs"
+    ]
+  },
+  {
+    "id": "hub-provider-auth",
+    "algorithm": "HTTPS OAuth client secrets; GCP RS256 service-account assertions; AWS SigV4 HMAC-SHA256; legacy Mimecast HMAC-SHA1; Okta SSWS tokens",
+    "owner": "Customer identity/cloud administrators and vendor APIs",
+    "control": "Fixed provider endpoints, no redirect following, secret envelopes, scoped permissions and cursor validation",
+    "hndl": "Vendor RSA and TLS remain classical dependencies; legacy HMAC-SHA1 is used only for required provider MAC authentication, not signatures",
+    "status": "Provider protocol source reviewed; independent GCP signature and Mimecast MAC tests pass; live accounts and TLS posture unverified",
+    "next": "Validate each customer connection and retention settings; replace legacy credentials with vendor-supported federation/API2 when implemented",
+    "sources": [
+      "rust/secops-data/src/hub/platform.rs",
+      "rust/secops-data/src/hub/azure.rs",
+      "app/basyrix-hub.mjs"
+    ]
   }
 ]
-

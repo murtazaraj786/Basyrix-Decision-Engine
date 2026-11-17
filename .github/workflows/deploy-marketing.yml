@@ -16,6 +16,7 @@ on:
     branches: [main]
     paths:
       - 'marketing/**'
+      - 'integrations/catalog.json'
       - '.github/workflows/deploy-marketing.yml'
 
 permissions:

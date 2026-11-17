@@ -1,5 +1,6 @@
 //! SecOps data plane. Additive tables in the existing SecOps database; no replacement of its
 //! situations, Council or governed response APIs. Large-scale storage is a separate release gate.
+pub mod hub;
 pub mod kql;
 pub mod normalize;
 pub mod store;
