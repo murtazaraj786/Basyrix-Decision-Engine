@@ -24,6 +24,8 @@ export interface UserRow {
   mfa_enabled_at: string | null;
   mfa_required?: number;
   mfa_last_counter?: number | null;
+  email_verify_required?: number;
+  email_verified_at?: string | null;
 }
 
 export interface SettingsAuditRow {
@@ -249,7 +251,7 @@ class FakeStatement {
     }
 
     if (/^INSERT INTO users/i.test(sql)) {
-      const [id, tenant_id, email, password_hash, roles, status, requested_role, approved_at, approved_by, created_at, mfa_required] = this.binds as [
+      const [id, tenant_id, email, password_hash, roles, status, requested_role, approved_at, approved_by, created_at, mfa_required, email_verify_required] = this.binds as [
         string,
         string,
         string,
@@ -260,6 +262,7 @@ class FakeStatement {
         string | null,
         string | null,
         string,
+        number | undefined,
         number | undefined,
       ];
       // mfa_secret/mfa_enabled_at aren't part of this INSERT's column list (SQLite defaults
@@ -279,6 +282,8 @@ class FakeStatement {
         mfa_secret: null,
         mfa_enabled_at: null,
         mfa_required: mfa_required ?? 0,
+        email_verify_required: email_verify_required ?? 0,
+        email_verified_at: null,
       });
       return { success: true };
     }
@@ -473,6 +478,47 @@ class FakeStatement {
       return { success: true, meta: { changes: before - this.db.loginAttempts.length } };
     }
 
+    // Email verification tokens: same lifecycle as password reset tokens, own table.
+    if (/^UPDATE email_verification_tokens SET used_at = \? WHERE user_id = \? AND used_at IS NULL/i.test(sql)) {
+      const [used_at, user_id] = this.binds as [string, string];
+      for (const row of this.db.emailVerificationTokens.filter((t) => t.user_id === user_id && !t.used_at)) row.used_at = used_at;
+      return { success: true };
+    }
+    if (/^INSERT INTO email_verification_tokens/i.test(sql)) {
+      const [id, user_id, token_hash, created_at, expires_at] = this.binds as [string, string, string, string, string];
+      this.db.emailVerificationTokens.push({ id, user_id, token_hash, created_at, expires_at, used_at: null });
+      return { success: true };
+    }
+    if (/^UPDATE email_verification_tokens SET used_at = \? WHERE id = \? AND used_at IS NULL AND expires_at > \?/i.test(sql)) {
+      const [used_at, id, now] = this.binds as [string, string, string];
+      const row = this.db.emailVerificationTokens.find((t) => t.id === id && !t.used_at && t.expires_at > now);
+      if (row) row.used_at = used_at;
+      return { success: true, meta: { changes: row ? 1 : 0 } };
+    }
+    if (/^DELETE FROM email_verification_tokens WHERE user_id = \?$/i.test(sql)) {
+      const before = this.db.emailVerificationTokens.length;
+      this.db.emailVerificationTokens = this.db.emailVerificationTokens.filter((t) => t.user_id !== this.binds[0]);
+      return { success: true, meta: { changes: before - this.db.emailVerificationTokens.length } };
+    }
+    if (/^DELETE FROM email_verification_tokens WHERE user_id IN \(SELECT id FROM users WHERE tenant_id = \?\)$/i.test(sql)) {
+      const ids = new Set(this.db.users.filter((u) => u.tenant_id === this.binds[0]).map((u) => u.id));
+      const before = this.db.emailVerificationTokens.length;
+      this.db.emailVerificationTokens = this.db.emailVerificationTokens.filter((t) => !ids.has(t.user_id));
+      return { success: true, meta: { changes: before - this.db.emailVerificationTokens.length } };
+    }
+    if (/^UPDATE users SET email_verify_required = 0, email_verified_at = COALESCE\(email_verified_at, \?\) WHERE id = \?/i.test(sql)) {
+      const [at, id] = this.binds as [string, string];
+      const row = this.db.users.find((u) => u.id === id);
+      if (row) { row.email_verify_required = 0; row.email_verified_at = row.email_verified_at ?? at; }
+      return { success: true, meta: { changes: row ? 1 : 0 } };
+    }
+    if (/^UPDATE sessions SET revoked_at = \? WHERE id = \? AND revoked_at IS NULL$/i.test(sql)) {
+      const [at, id] = this.binds as [string, string];
+      const row = this.db.sessions.find((r) => r.id === id && !r.revoked_at);
+      if (row) row.revoked_at = at;
+      return { success: true, meta: { changes: row ? 1 : 0 } };
+    }
+
     if (/^UPDATE password_reset_tokens SET used_at = \? WHERE user_id = \? AND used_at IS NULL/i.test(sql)) {
       const [used_at, user_id] = this.binds as [string, string];
       for (const row of this.db.passwordResetTokens.filter((t) => t.user_id === user_id && !t.used_at)) row.used_at = used_at;
@@ -616,6 +662,10 @@ class FakeStatement {
     }
     if (/^SELECT \* FROM login_attempts WHERE email = \?/i.test(sql)) {
       const row = this.db.loginAttempts.find((a) => a.email === this.binds[0]);
+      return (row as unknown as T) ?? null;
+    }
+    if (/^SELECT \* FROM email_verification_tokens WHERE token_hash = \?/i.test(sql)) {
+      const row = this.db.emailVerificationTokens.find((t) => t.token_hash === this.binds[0]);
       return (row as unknown as T) ?? null;
     }
     if (/^SELECT \* FROM password_reset_tokens WHERE token_hash = \?/i.test(sql)) {
@@ -772,6 +822,15 @@ class FakeStatement {
       const results = this.db.inboundEmailAttachments.filter((a) => a.email_id === this.binds[0]);
       return { results: results as unknown as T[] };
     }
+    if (/^SELECT id FROM sessions WHERE user_id = \? AND revoked_at IS NULL AND expires_at > \? ORDER BY created_at DESC$/i.test(sql)) {
+      const [userId, now] = this.binds as [string, string];
+      // Insertion order breaks created_at ties (several sessions minted in the same millisecond).
+      const rows = this.db.sessions
+        .map((r, i) => ({ r, i }))
+        .filter(({ r }) => r.user_id === userId && !r.revoked_at && r.expires_at > now)
+        .sort((a, b) => (b.r.created_at === a.r.created_at ? b.i - a.i : b.r.created_at.localeCompare(a.r.created_at)));
+      return { results: rows.map(({ r }) => ({ id: r.id })) as unknown as T[] };
+    }
     throw new Error(`FakeD1: unsupported statement for .all(): ${sql}`);
   }
 }
@@ -783,6 +842,7 @@ export class FakeD1 {
   apiKeys: ApiKeyRow[] = [];
   loginAttempts: LoginAttemptRow[] = [];
   passwordResetTokens: PasswordResetTokenRow[] = [];
+  emailVerificationTokens: PasswordResetTokenRow[] = [];
   tenantSettings: TenantSettingsRow[] = [];
   inboundEmail: InboundEmailRow[] = [];
   inboundEmailAttachments: InboundEmailAttachmentRow[] = [];

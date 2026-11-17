@@ -34,9 +34,23 @@ async function mockApi(page: Page, opts: { signedIn?: boolean } = {}) {
   const submitted: any[] = [];
   await page.route("**/spyshield/public/status", (r) => r.fulfill({ json: { indicators: 11480, feeds: new Array(19).fill({}) } }));
   await page.route("**/spyshield/me", (r) => (signedIn ? r.fulfill({ json: { plan: "free", roles: ["spyshield"] } }) : r.fulfill({ status: 401, json: { detail: "sign in" } })));
+  const signups: any[] = [];
+  // Cloudflare Turnstile: the site key from auth-api, and a stand-in widget that solves at once.
+  await page.route("**/auth/signup-config", (r) => r.fulfill({ json: { turnstile_site_key: "test-site-key" } }));
+  await page.route("https://challenges.cloudflare.com/turnstile/v0/api.js*", (r) =>
+    r.fulfill({
+      contentType: "application/javascript",
+      body: "window.turnstile={render:function(el,o){setTimeout(function(){o.callback('test-turnstile-token')},0);return 'w1'},reset:function(){}};",
+    })
+  );
+  // Signup creates a pending account and emails a link; no session until the email is confirmed.
   await page.route("**/auth/signup/spyshield", (r) => {
+    signups.push(r.request().postDataJSON());
+    return r.fulfill({ status: 202, json: { user: { roles: ["pending"] }, approval_required: true, email_verification_required: true } });
+  });
+  await page.route("**/auth/login", (r) => {
     signedIn = true;
-    return r.fulfill({ json: { user: { roles: ["spyshield"] } } });
+    return r.fulfill({ json: { user: { roles: ["pending"] } } });
   });
   await page.route("**/spyshield/public/check-link", (r) =>
     r.fulfill({
@@ -71,10 +85,18 @@ async function mockApi(page: Page, opts: { signedIn?: boolean } = {}) {
       },
     });
   });
-  return { submitted };
+  return { submitted, signups };
 }
 
 test.describe("spyshield.html — consumer scanner", () => {
+  test("opens signup straight away from spyshield.basyrix.com/#signup (the Android app's link)", async ({ page }) => {
+    await mockApi(page);
+    await page.goto("/spyshield.html#signup");
+    await expect(page.locator("#authModal")).toHaveClass(/on/);
+    await expect(page.locator("#authGo")).toHaveText("Create account");
+    await expect(page.locator("#aCaptcha")).toBeVisible();
+  });
+
   test("loads with no console/page exceptions and shows live intel counts", async ({ page }) => {
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));
@@ -98,8 +120,8 @@ test.describe("spyshield.html — consumer scanner", () => {
     await expect(page.locator("#linkResult")).toContainText("NSO Group");
   });
 
-  test("parses a sysdiagnose in the browser, asks for a free account, then shows the verdict", async ({ page }) => {
-    const { submitted } = await mockApi(page);
+  test("parses a sysdiagnose in the browser, asks for a free account, confirms the email, then shows the verdict", async ({ page }) => {
+    const { submitted, signups } = await mockApi(page);
     await page.goto("/spyshield.html#scan-ios");
     const archive = gzipSync(
       tar({
@@ -112,6 +134,15 @@ test.describe("spyshield.html — consumer scanner", () => {
 
     await expect(page.locator("#authModal")).toHaveClass(/on/);
     await page.fill("#aEmail", "worried@example.com");
+    await page.fill("#aPass", "correct horse battery");
+    await expect(page.locator("#aCaptcha")).toBeVisible();
+    await page.click("#authGo");
+
+    // Signup sends the CAPTCHA token, then asks the person to confirm their email and sign in.
+    await expect(page.locator("#authMsg")).toContainText("Check your inbox");
+    expect(signups[0].turnstile_token).toBe("test-turnstile-token");
+    expect(submitted).toHaveLength(0);
+    await expect(page.locator("#aEmail")).toHaveValue("worried@example.com");
     await page.fill("#aPass", "correct horse battery");
     await page.click("#authGo");
 

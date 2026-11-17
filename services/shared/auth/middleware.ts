@@ -102,8 +102,12 @@ export async function authenticate<E extends AuthEnv = AuthEnv>(c: MinimalContex
     // Sessions are revocable, but user access can also change after login. Re-check the user row
     // every time so pending/disabled accounts and role changes take effect immediately.
     if (!user) return c.json({ detail: "session user no longer exists" }, 401);
-    if (user.status !== "active") {
-      return c.json({ detail: user.status === "pending" ? "account pending admin approval" : "account disabled" }, 403);
+    if (user.status === "disabled") return c.json({ detail: "account disabled" }, 403);
+    // A pending (not yet approved) account signs in, but only ever as the `pending` role: Shield's
+    // basic plan and read-only Atlas, nothing else (see MATRIX in permissions.ts). Clamped here,
+    // whatever the roles column says, so a stray role on an unapproved row can never widen access.
+    if (user.status === "pending") {
+      return { tenant_id: user.tenant_id, roles: ["pending"], subject: user.id, correlation_id, kind: "session" };
     }
 
     return { tenant_id: user.tenant_id, roles: user.roles, subject: user.id, correlation_id, kind: "session" };

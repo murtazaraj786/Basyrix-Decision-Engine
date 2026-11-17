@@ -45,6 +45,11 @@ import {
   revokeApiKey,
   revokeApiKeysForUser,
   revokeOtherSessions,
+  revokeExcessSessions,
+  createEmailVerificationToken,
+  verifyEmailWithToken,
+  canAccess,
+  isPendingApproval,
   recordSettingsChange,
   listSettingsAudit,
   isCrossTenant,
@@ -74,7 +79,8 @@ import {
   consumeMfaRecoveryCode,
 } from "../../shared/auth";
 import type { Env } from "./env";
-import { sendPasswordResetEmail, sendInviteEmail, inviteLink } from "./mailer";
+import { sendPasswordResetEmail, sendInviteEmail, sendVerificationEmail, inviteLink } from "./mailer";
+import { verifyTurnstile } from "./turnstile";
 import {
   recordInboundEmail,
   recordInboundEmailAttachment,
@@ -90,6 +96,9 @@ import {
 const app = new Hono<{ Bindings: Env }>().basePath("/auth");
 
 const SESSION_TTL_SECONDS = 60 * 60 * 24 * 7; // 7 days
+const SESSIONS_MAX_PER_NETWORK_HOUR = 30;
+const MAX_LIVE_SESSIONS = 10;
+const MAX_LIVE_SESSIONS_PENDING = 3;
 const PASSWORD_RESET_TTL_SECONDS = 60 * 30; // 30 minutes
 // Longer than a reset: an invite is sent by someone else and may sit in an inbox over a weekend.
 const INVITE_TTL_SECONDS = 60 * 60 * 72; // 72 hours
@@ -358,16 +367,116 @@ function isPlainSettings(value: unknown): value is Record<string, unknown> {
 
 app.get("/health", (c) => c.json({ service: "auth-api", status: "ok" }));
 
+// ---- Self-service signup ------------------------------------------------------------------------
+//
+// Both public signup routes (the workspace signup and the Basyrix Shield one) share one gate,
+// tightened after an automated run created 21 accounts on 2026-11-14:
+//
+//  1. Cloudflare Turnstile (CAPTCHA), checked server-side. Fails closed when unconfigured.
+//  2. A per-network signup budget shared by both routes, so alternating between them buys nothing.
+//     IPv6 is bucketed by /64: a single host is routinely handed a whole /64, so a per-address limit
+//     there is no limit at all.
+//  3. The account is created `pending` with email verification required. It cannot sign in until
+//     the emailed link is followed, and once it can, the middleware clamps it to the `pending` role:
+//     Shield's basic plan and read-only Atlas. No mail, no other app, no API keys, no settings, no
+//     user or workspace management, until an admin approves it (PATCH /users/:id).
+//
+// The very first account on an empty deployment is the exception (it bootstraps the platform
+// admin): there is nobody to approve it and no mail domain may be set up yet.
+const SIGNUP_MAX_PER_NETWORK_HOUR = 3;
+const SIGNUP_MAX_PER_NETWORK_DAY = 10;
+const EMAIL_VERIFICATION_TTL_SECONDS = 60 * 60 * 24; // 24 hours
+const VERIFY_RESEND_MAX = 3;
+const VERIFY_RESEND_WINDOW_SECONDS = 60 * 60;
+const DEFAULT_SHIELD_BASE_URL = "https://spyshield.basyrix.com";
+
+function clientIp(c: Context<{ Bindings: Env }>): string {
+  return c.req.header("cf-connecting-ip") ?? "unknown";
+}
+
+/** The network a request comes from, for rate limits: the IPv4 address, or the /64 of an IPv6 one. */
+export function networkBucket(ip: string): string {
+  if (!ip.includes(":")) return ip;
+  const [head, tail = ""] = ip.toLowerCase().split("::");
+  const left = head ? head.split(":") : [];
+  const right = tail ? tail.split(":") : [];
+  const groups = ip.includes("::") ? [...left, ...Array(Math.max(0, 8 - left.length - right.length)).fill("0"), ...right] : left;
+  return `${groups.slice(0, 4).map((g) => g.replace(/^0+(?=.)/, "")).join(":")}::/64`;
+}
+
+/** Counts against a budget and answers 429 once it is spent. Same login_attempts table and
+ * semantics as the login limiter: `max` requests per window, then locked for the window. */
+async function spendBudget(c: Context<{ Bindings: Env }>, key: string, max: number, windowSeconds: number, detail: string): Promise<Response | null> {
+  const prior = await getLoginAttempt(c.env.AUTH_DB, key);
+  if (prior?.locked_until && Date.parse(prior.locked_until) > Date.now()) {
+    c.header("Retry-After", String(secondsUntil(prior.locked_until)));
+    return c.json({ detail }, 429);
+  }
+  await recordFailedLoginAttempt(c.env.AUTH_DB, { email: key, maxAttempts: max, lockoutSeconds: windowSeconds });
+  return null;
+}
+
+/** CAPTCHA and the per-network budget. The budget is spent only after the CAPTCHA passes, so a
+ * flood of unsolved requests cannot lock a shared office network out of signing up. */
+async function signupGate(c: Context<{ Bindings: Env }>, turnstileToken: unknown, action: string): Promise<Response | null> {
+  const ip = clientIp(c);
+  const captcha = await verifyTurnstile(c.env, turnstileToken, ip === "unknown" ? undefined : ip, action);
+  if (!captcha.ok) return c.json({ detail: captcha.detail, captcha_required: true }, captcha.status);
+  const network = networkBucket(ip);
+  const limited = "too many accounts created from this network, try again later";
+  return (
+    (await spendBudget(c, `signup-ip:${network}`, SIGNUP_MAX_PER_NETWORK_HOUR, 60 * 60, limited)) ??
+    (await spendBudget(c, `signup-ip-day:${network}`, SIGNUP_MAX_PER_NETWORK_DAY, 60 * 60 * 24, limited))
+  );
+}
+
+/** Mints a verification token and emails it. Returns whether the mail went out; the token itself
+ * is only ever returned to the caller under DEBUG_RETURN_PASSWORD_RESET_TOKEN (tests/staging). */
+async function issueEmailVerification(c: Context<{ Bindings: Env }>, user: { id: string; email: string }, baseUrl: string): Promise<{ sent: boolean; token?: string }> {
+  const token = generatePasswordResetToken();
+  await createEmailVerificationToken(c.env.AUTH_DB, { user_id: user.id, token_hash: await hashSecret(token), ttlSeconds: EMAIL_VERIFICATION_TTL_SECONDS });
+  const result = await sendVerificationEmail(c.env, { to: user.email, token, ttlSeconds: EMAIL_VERIFICATION_TTL_SECONDS, baseUrl });
+  if (!result.sent) console.error("email verification not sent:", result.reason);
+  return { sent: result.sent, token: c.env.DEBUG_RETURN_PASSWORD_RESET_TOKEN === "true" ? token : undefined };
+}
+
+function shieldBaseUrl(env: Env): string {
+  return env.SHIELD_BASE_URL ?? DEFAULT_SHIELD_BASE_URL;
+}
+
+function appBaseUrl(env: Env): string {
+  return env.APP_BASE_URL ?? "https://secops.basyrix.com";
+}
+
+function pendingSignupResponse(c: Context<{ Bindings: Env }>, user: Parameters<typeof publicUser>[0], tenant: unknown, verification: { sent: boolean; token?: string }) {
+  return c.json(
+    {
+      user: publicUser(user),
+      tenant,
+      approval_required: true,
+      email_verification_required: true,
+      verification_email_sent: verification.sent,
+      detail: "check your email to confirm your address, then sign in. You get Basyrix Shield and Atlas straight away; an admin reviews the account before anything else is switched on.",
+      ...(verification.token ? { verification_token: verification.token } : {}),
+    },
+    202
+  );
+}
+
+/** What a signup form needs before it can render: the public Turnstile site key. */
+app.get("/signup-config", (c) => c.json({ turnstile_site_key: c.env.TURNSTILE_SITE_KEY ?? null }));
+
 // Every self-service signup creates a brand-new tenant, so "sign up" and "create a workspace" are
 // the same action, same as most SaaS onboarding. Adding someone to an *existing* tenant is a
 // manager action instead -- see POST /users.
 app.post("/signup", async (c) => {
   const body = await c.req.json().catch(() => ({}));
-  const { email, password, tenant_name, role } = body as {
+  const { email, password, tenant_name, role, turnstile_token } = body as {
     email?: unknown;
     password?: unknown;
     tenant_name?: unknown;
     role?: unknown;
+    turnstile_token?: unknown;
   };
 
   if (!isValidEmail(email)) return c.json({ detail: "a valid email is required" }, 400);
@@ -381,8 +490,12 @@ app.post("/signup", async (c) => {
 
   // Bootstrap: the very first account on a fresh deployment becomes the platform admin, so the
   // operator can get in without a manual D1 edit. Every later self-service signup is pending until
-  // an existing admin approves it -- no exceptions for soc/demo/customer/atlas roles.
+  // an existing admin approves it -- no exceptions.
   const isFirstUser = (await countUsers(c.env.AUTH_DB)) === 0;
+  if (!isFirstUser) {
+    const gated = await signupGate(c, turnstile_token, "signup");
+    if (gated) return gated;
+  }
   // No role chosen means the customer offer: Atlas and Shield (see shield_atlas in permissions.ts).
   const requestedRole = isAssignableRole(role) ? role : "shield_atlas";
   const roles = isFirstUser ? ["admin"] : ["pending"];
@@ -403,6 +516,7 @@ app.post("/signup", async (c) => {
       // Every workspace account enrolls MFA at its first password login (see POST /login). The
       // bootstrap admin included: its signup session is the only one it gets without a second factor.
       mfa_required: true,
+      email_verify_required: !isFirstUser,
     });
   } catch (error) {
     // Signup is two writes -- the tenant, then its first user -- and D1 gives us no transaction we
@@ -419,15 +533,7 @@ app.post("/signup", async (c) => {
   }
 
   if (!isFirstUser) {
-    return c.json(
-      {
-        user: publicUser(user),
-        tenant,
-        approval_required: true,
-        detail: "account created and pending admin approval",
-      },
-      202
-    );
+    return pendingSignupResponse(c, user, tenant, await issueEmailVerification(c, user, appBaseUrl(c.env)));
   }
 
   const session = await createSession(c.env.AUTH_DB, { user_id: user.id, tenant_id: tenant.id, roles: user.roles, ttlSeconds: SESSION_TTL_SECONDS });
@@ -440,38 +546,21 @@ app.post("/signup", async (c) => {
   return c.json({ user: publicUser(user), tenant });
 });
 
-// Basyrix Shield (the public mobile-spyware scanner) needs consumer accounts that work the moment
-// they're created -- someone who thinks their phone is compromised can't wait for an admin to
-// approve them. This is therefore the one signup path that skips approval, and it is safe to do
-// so only because of what it grants: the `spyshield` role, which reaches the spyshield surface and
-// nothing else (see services/shared/auth/permissions.ts). It never takes a role from the request
-// body, never bootstraps the first admin, and always creates a fresh single-user tenant so a
-// consumer's scans are isolated from every other account's.
-//
-// Limited per client IP because it mints active accounts without a human in the loop. Same
-// login_attempts table as the other limiters, in its own `spyshield-signup:` namespace.
-const SPYSHIELD_SIGNUP_MAX_PER_WINDOW = 5;
-const SPYSHIELD_SIGNUP_WINDOW_SECONDS = 60 * 60;
-
+// Basyrix Shield (the public mobile-spyware scanner) signup. Same gate as POST /signup (CAPTCHA,
+// per-network budget, email verification, pending until approved): a pending account still gets
+// Shield's basic scanner the moment its email is confirmed, which is what someone worried about
+// their phone needs, while everything beyond it waits for an admin. Never takes a role from the
+// request body, never bootstraps the first admin, and always creates a fresh single-user tenant so a
+// consumer's scans are isolated from every other account's. Approval grants `spyshield`.
 app.post("/signup/spyshield", async (c) => {
   const body = await c.req.json().catch(() => ({}));
-  const { email, password } = body as { email?: unknown; password?: unknown };
+  const { email, password, turnstile_token } = body as { email?: unknown; password?: unknown; turnstile_token?: unknown };
   if (!isValidEmail(email)) return c.json({ detail: "a valid email is required" }, 400);
   if (!isValidPassword(password)) return c.json({ detail: `password must be between 8 and ${MAX_PASSWORD_LENGTH} characters` }, 400);
   if (!tokenKeyConfigured(c.env, true)) return c.json({ detail: "server is not configured for auth (missing JWT_SIGNING_SECRET or ML-DSA issuer keys)" }, 500);
 
-  const ip = c.req.header("cf-connecting-ip") ?? "unknown";
-  const limitKey = `spyshield-signup:${ip}`;
-  const prior = await getLoginAttempt(c.env.AUTH_DB, limitKey);
-  if (prior?.locked_until && Date.parse(prior.locked_until) > Date.now()) {
-    c.header("Retry-After", String(secondsUntil(prior.locked_until)));
-    return c.json({ detail: "too many accounts created from this network, try again later" }, 429);
-  }
-  await recordFailedLoginAttempt(c.env.AUTH_DB, {
-    email: limitKey,
-    maxAttempts: SPYSHIELD_SIGNUP_MAX_PER_WINDOW,
-    lockoutSeconds: SPYSHIELD_SIGNUP_WINDOW_SECONDS,
-  });
+  const gated = await signupGate(c, turnstile_token, "spyshield-signup");
+  if (gated) return gated;
 
   const tenant = await createTenant(c.env.AUTH_DB, `${email} (Basyrix Shield)`);
   let user;
@@ -480,10 +569,11 @@ app.post("/signup/spyshield", async (c) => {
       tenant_id: tenant.id,
       email,
       password_hash: await hashPassword(password),
-      roles: ["spyshield"],
-      status: "active",
-      requested_role: null,
-      approved_by: "spyshield-self-service",
+      roles: ["pending"],
+      status: "pending",
+      requested_role: "spyshield",
+      approved_by: null,
+      email_verify_required: true,
     });
   } catch (error) {
     // Same two-write rollback as POST /signup -- never strand an empty tenant.
@@ -492,7 +582,36 @@ app.post("/signup/spyshield", async (c) => {
     throw error;
   }
 
-  return issueSessionResponse(c, user);
+  return pendingSignupResponse(c, user, tenant, await issueEmailVerification(c, user, shieldBaseUrl(c.env)));
+});
+
+/** Redeems the emailed link. Deliberately a POST from the login page, never a GET on the link
+ * itself, so a mail scanner prefetching URLs cannot verify an address. Does not sign in: the
+ * person signs in with their password next, which keeps the link from being a login credential. */
+app.post("/verify-email", async (c) => {
+  const body = (await c.req.json().catch(() => ({}))) as { token?: unknown };
+  if (typeof body.token !== "string" || !body.token || body.token.length > 512) return c.json({ detail: "verification link is invalid or expired" }, 400);
+  const user = await verifyEmailWithToken(c.env.AUTH_DB, await hashSecret(body.token));
+  if (!user) return c.json({ detail: "verification link is invalid or expired; sign in to get a new one" }, 400);
+  return c.json({ verified: true, email: user.email, approval_required: user.status === "pending" });
+});
+
+/** Sends a fresh verification link. Answers the same way whether or not the address has an
+ * unverified account (no enumeration), behind the CAPTCHA and a per-address budget. */
+app.post("/verify-email/resend", async (c) => {
+  const body = (await c.req.json().catch(() => ({}))) as { email?: unknown; turnstile_token?: unknown };
+  if (!isValidEmail(body.email)) return c.json({ detail: "a valid email is required" }, 400);
+  const ip = clientIp(c);
+  const captcha = await verifyTurnstile(c.env, body.turnstile_token, ip === "unknown" ? undefined : ip, "verify-resend");
+  if (!captcha.ok) return c.json({ detail: captcha.detail, captcha_required: true }, captcha.status);
+  const generic = { detail: "If that address has an account waiting for confirmation, a new link is on its way." };
+  const limited = await spendBudget(c, `verify:${rateLimitKey(body.email)}`, VERIFY_RESEND_MAX, VERIFY_RESEND_WINDOW_SECONDS, "too many confirmation emails requested; try again later");
+  if (limited) return limited;
+  const user = await getUserByEmail(c.env.AUTH_DB, body.email);
+  if (!user || !user.email_verify_required || user.status === "disabled") return c.json(generic, 202);
+  const baseUrl = user.requested_role === "spyshield" ? shieldBaseUrl(c.env) : appBaseUrl(c.env);
+  const issued = await issueEmailVerification(c, user, baseUrl);
+  return c.json({ ...generic, ...(issued.token ? { verification_token: issued.token } : {}) }, 202);
 });
 
 /** Shared by POST /login (non-MFA accounts) and POST /login/mfa (after a correct code) -- the
@@ -503,8 +622,15 @@ async function issueSessionResponse(
   user: { id: string; email: string; tenant_id: string; roles: string[] },
   options: { extra?: Record<string, unknown>; revokeOtherSessions?: boolean } = {}
 ) {
+  // New sessions per network per hour. Generous enough for an office behind one NAT signing in
+  // through the day, far below what a credential-stuffing or account-farming run needs.
+  const limited = await spendBudget(c, `session-ip:${networkBucket(clientIp(c))}`, SESSIONS_MAX_PER_NETWORK_HOUR, 60 * 60, "too many sign-ins from this network; try again later");
+  if (limited) return limited;
   const session = await createSession(c.env.AUTH_DB, { user_id: user.id, tenant_id: user.tenant_id, roles: user.roles, ttlSeconds: SESSION_TTL_SECONDS });
   if (options.revokeOtherSessions) await revokeOtherSessions(c.env.AUTH_DB, user.id, session.id);
+  // Live sessions per account: the oldest beyond the cap are revoked. Tighter for an account still
+  // waiting on approval, which has no reason to be signed in on many devices at once.
+  await revokeExcessSessions(c.env.AUTH_DB, user.id, isPendingApproval(user.roles) ? MAX_LIVE_SESSIONS_PENDING : MAX_LIVE_SESSIONS);
   const token = await signSessionCookie(c.env.AUTH_DB,
     { sub: user.id, tenant_id: user.tenant_id, roles: user.roles, sid: session.id, exp: Math.floor(Date.now() / 1000) + SESSION_TTL_SECONDS },
     tokenKey(c.env)
@@ -543,8 +669,10 @@ app.post("/login", async (c) => {
     }
     return c.json({ detail: "invalid email or password", attempts_remaining: Math.max(0, LOGIN_MAX_FAILED_ATTEMPTS - attempt.failed_count) }, 401);
   }
-  if (user.status !== "active") {
-    return c.json({ detail: user.status === "pending" ? "account pending admin approval" : "account disabled" }, 403);
+  if (user.status === "disabled") return c.json({ detail: "account disabled" }, 403);
+  // The password was right, so saying why sign-in stops here leaks nothing a guesser didn't have.
+  if (user.email_verify_required) {
+    return c.json({ detail: "confirm your email address before signing in; check your inbox for the link", email_verification_required: true }, 403);
   }
 
   // Opportunistic upgrade for accounts still on a weaker iteration count (40k from the brief
@@ -593,7 +721,7 @@ async function userForEnrollment(c: Context<{ Bindings: Env }>, token: unknown) 
   const user = claims ? await getUserById(c.env.AUTH_DB, claims.sub) : null;
   // The password must still be the one the token was issued for: a reset since then voids it.
   const samePassword = Boolean(user && claims?.credential && claims.credential === (await credentialFingerprint(user.password_hash)));
-  if (!user || !samePassword || user.status !== "active" || !user.mfa_required || user.mfa_enabled_at) {
+  if (!user || !samePassword || user.status === "disabled" || user.email_verify_required || !user.mfa_required || user.mfa_enabled_at) {
     return c.json({ detail: "MFA setup link is invalid or expired -- log in again" }, 401);
   }
   return user;
@@ -665,7 +793,7 @@ app.post("/login/mfa", async (c) => {
   // Re-check mfa_enabled_at (not just that the token verified): it could have been disabled in the
   // few minutes between POST /login and this call, and status could have changed too.
   const samePassword = Boolean(user && challenge.credential && challenge.credential === await credentialFingerprint(user.password_hash));
-  if (!user || !samePassword || !user.mfa_enabled_at || !user.mfa_secret || user.status !== "active") {
+  if (!user || !samePassword || !user.mfa_enabled_at || !user.mfa_secret || user.status === "disabled" || user.email_verify_required) {
     return c.json({ detail: "MFA challenge is invalid or expired -- log in again" }, 401);
   }
 
@@ -726,7 +854,7 @@ app.post("/password-reset/request", async (c) => {
   });
 
   const user = await getUserByEmail(c.env.AUTH_DB, email);
-  if (!user || user.status !== "active") return genericPasswordResetResponse(c);
+  if (!user || user.status === "disabled") return genericPasswordResetResponse(c);
 
   const resetToken = generatePasswordResetToken();
   await createPasswordResetToken(c.env.AUTH_DB, {
@@ -909,6 +1037,8 @@ app.post('/mail-key-approval', async (c) => {
   const auth = await authenticate(c);
   if (auth instanceof Response) return auth;
   if (auth.kind !== 'session') return c.json({ detail: 'Sign in to approve mail key enrollment.' }, 403);
+  // Mail is never reachable before approval, and is granted per person afterwards (the `mail` role).
+  if (!canAccess(auth.roles, 'mail', 'write')) return c.json({ detail: 'your account does not have access to mail' }, 403);
   const body = await c.req.json().catch(() => ({}));
   if (typeof body.challenge_id !== 'string' || !/^[a-f0-9-]{36}$/.test(body.challenge_id)) return c.json({ detail: 'Invalid mail enrollment challenge.' }, 400);
   const user = await getUserById(c.env.AUTH_DB, auth.subject);

@@ -125,7 +125,30 @@ const MATRIX: Record<string, Partial<Record<Surface, Access>>> = {
   atlas: { secops: "read", automation: "read", deceng: "read", atlas: "write" },
   soc: { atlas: "write" },
   guest: { atlas: "read" },
+  // A signed-up account an admin has not approved yet (status "pending"; the middleware clamps such
+  // sessions to exactly this role). Shield's basic plan (spyshield-api's planFor() maps it to
+  // "free") and the public Atlas reference, read-only. No mail, no SecOps, Council, Automation,
+  // Decision Engine or Operate, and auth-api refuses it API keys, workspace settings and user
+  // management. Approval (PATCH /users/:id status "active") replaces it with the requested role.
+  pending: { atlas: "read", spyshield: "write" },
 };
+
+/** Roles that reach nothing beyond Basyrix Shield and Atlas. An account holding only these has no
+ * Settings page (no menu link, and /settings refuses it): there is nothing there for it to change.
+ * Mirrored as BASIC_ONLY_ROLES in frontends/shared/frontend.js and design/app-menu/app-menu.html;
+ * auth-api's permissions test pins all three together. */
+export const BASIC_ONLY_ROLES = ["pending", "spyshield", "spyshield_pro", "shield_atlas", "soc", "guest"] as const;
+
+export function hasSettingsPage(roles: string[]): boolean {
+  return roles.some((role) => !(BASIC_ONLY_ROLES as readonly string[]).includes(role));
+}
+
+/** True for an account still waiting on admin approval. auth-api and Shield use it to refuse the
+ * things a basic account must not do even on surfaces it can reach (API keys, settings, Family
+ * Shield). */
+export function isPendingApproval(roles: string[]): boolean {
+  return roles.includes("pending");
+}
 
 /**
  * Single actions a role holds beyond its MATRIX read/write level. The matrix stays on the coarse

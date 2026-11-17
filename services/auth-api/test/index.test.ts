@@ -3,6 +3,7 @@ import handler, { app } from "../src/index";
 import { FakeD1, FakeR2 } from "./fake-d1";
 import type { Env } from "../src/env";
 import { verifyPassword, totpCode, qrRows, hashSecret as hashSecretForTest } from "../../shared/auth";
+import { TEST_TURNSTILE_PASS, TEST_TURNSTILE_SECRET } from "./setup";
 
 /** Hand-rolled at an arbitrary iteration count, same "pbkdf2:<iterations>:<salt>:<hash>" format
  * hashPassword() produces -- used to simulate a legacy hash from before PBKDF2_ITERATIONS was
@@ -21,6 +22,7 @@ const TEST_ENV = (db: FakeD1, overrides: Partial<Env> = {}): Env =>
     AUTH_DB: db as unknown as D1Database,
     JWT_SIGNING_SECRET: SECRET,
     MAIL_ATTACHMENTS: new FakeR2() as unknown as R2Bucket,
+    TURNSTILE_SECRET_KEY: TEST_TURNSTILE_SECRET,
     ...overrides,
   }) as Env;
 
@@ -31,16 +33,27 @@ function sessionCookieFrom(res: Response): string {
   return match;
 }
 
-async function signup(db: FakeD1, email = "analyst@example.com", password = "correct horse battery", role?: string) {
+// Each helper signup comes from its own address, so the per-network signup budget only bites in the
+// tests that are about it.
+let signupNetwork = 0;
+const nextNetwork = () => `198.18.${Math.floor(++signupNetwork / 250)}.${signupNetwork % 250}`;
+
+/** Signs up past the CAPTCHA, and (unless `confirm` is false) confirms the email the way following
+ * the emailed link would, so tests about something else get an account that can sign in. */
+async function signup(db: FakeD1, email = "analyst@example.com", password = "correct horse battery", role?: string, confirm = true) {
   const res = await app.request(
     "/auth/signup",
     {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(role ? { email, password, role } : { email, password }),
+      headers: { "Content-Type": "application/json", "CF-Connecting-IP": nextNetwork() },
+      body: JSON.stringify({ email, password, turnstile_token: TEST_TURNSTILE_PASS, ...(role ? { role } : {}) }),
     },
     TEST_ENV(db)
   );
+  if (confirm) {
+    const row = db.users.find((u) => u.email === email);
+    if (row) row.email_verify_required = 0;
+  }
   const rawCookie = res.headers.get("set-cookie") ?? "";
   return { res, cookie: rawCookie.includes("session=") ? sessionCookieFrom(res) : "", body: await res.clone().json() };
 }
@@ -275,7 +288,7 @@ describe("POST /signup", () => {
     await signup(db, "dupe@example.com");
     const res = await app.request(
       "/auth/signup",
-      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "dupe@example.com", password: "another password" }) },
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "dupe@example.com", password: "another password", turnstile_token: TEST_TURNSTILE_PASS }) },
       TEST_ENV(db)
     );
     expect(res.status).toBe(409);
@@ -306,18 +319,38 @@ describe("POST /login", () => {
     expect(sessionCookieFrom(res)).toMatch(/^session=/);
   });
 
-  it("rejects a pending account before checking out a session", async () => {
+  it("signs a pending account in as the basic `pending` role only", async () => {
     const db = new FakeD1();
     await signup(db, "admin@example.com", "correct horse battery");
     await signup(db, "pending@example.com", "correct horse battery", "shield_atlas");
+    // Even a stray role on the unapproved row must not widen what the session can reach.
+    db.users.find((u) => u.email === "pending@example.com")!.roles = JSON.stringify(["pending", "admin"]);
 
+    const { cookie } = await login(db, "pending@example.com");
+    const me = await (await app.request("/auth/me", { headers: { cookie } }, TEST_ENV(db))).json();
+    expect(me.roles).toEqual(["pending"]);
+    const asPending = (method: string, path: string, body?: unknown) =>
+      app.request(`/auth${path}`, { method, headers: { cookie, "Content-Type": "application/json" }, ...(body ? { body: JSON.stringify(body) } : {}) }, TEST_ENV(db));
+    // No API keys, settings, users, workspaces or mail before approval.
+    expect((await asPending("POST", "/api-keys", { label: "bot" })).status).toBe(403);
+    expect((await asPending("GET", "/settings")).status).toBe(403);
+    expect((await asPending("PATCH", "/settings", { settings: { x: 1 } })).status).toBe(403);
+    expect((await asPending("GET", "/users")).status).toBe(403);
+    expect((await asPending("GET", "/tenants")).status).toBe(403);
+    expect((await asPending("POST", "/mail-key-approval", { challenge_id: "00000000-0000-0000-0000-000000000000" })).status).toBe(403);
+  });
+
+  it("refuses to sign in a signup that has not confirmed its email", async () => {
+    const db = new FakeD1();
+    await signup(db, "admin@example.com", "correct horse battery");
+    await signup(db, "unconfirmed@example.com", "correct horse battery", undefined, false);
     const res = await app.request(
       "/auth/login",
-      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "pending@example.com", password: "correct horse battery" }) },
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "unconfirmed@example.com", password: "correct horse battery" }) },
       TEST_ENV(db)
     );
     expect(res.status).toBe(403);
-    expect((await res.json()).detail).toBe("account pending admin approval");
+    expect((await res.json()).email_verification_required).toBe(true);
     expect(res.headers.get("set-cookie")).toBeNull();
   });
 
@@ -464,7 +497,8 @@ describe("POST /login", () => {
       TEST_ENV(db)
     ));
     expect(good.status).toBe(200);
-    expect(db.loginAttempts).toHaveLength(0);
+    // Only the per-network session budget remains; the per-account failure count is gone.
+    expect(db.loginAttempts.filter((a) => !a.email.startsWith("session-ip:") && !a.email.startsWith("signup-ip"))).toHaveLength(0);
   });
 });
 
@@ -2239,10 +2273,12 @@ describe("mandatory MFA for new accounts", () => {
     expect(first.mfa_enrollment_required).toBe(true);
   });
 
-  it("leaves Basyrix Shield consumer accounts and pre-existing accounts alone", async () => {
+  it("leaves Basyrix Shield consumer accounts alone once their email is confirmed", async () => {
     const db = new FakeD1();
-    const shield = await post(db, "/auth/signup/spyshield", { email: "worried@example.com", password: "correct horse battery" });
-    expect(sessionCookieFrom(shield)).toMatch(/^session=/);
+    const shield = await post(db, "/auth/signup/spyshield", { email: "worried@example.com", password: "correct horse battery", turnstile_token: TEST_TURNSTILE_PASS });
+    expect(shield.status).toBe(202);
+    expect(shield.headers.get("set-cookie")).toBeNull();
+    db.users.find((u) => u.email === "worried@example.com")!.email_verify_required = 0;
     const again = await post(db, "/auth/login", { email: "worried@example.com", password: "correct horse battery" });
     expect(sessionCookieFrom(again)).toMatch(/^session=/);
   });

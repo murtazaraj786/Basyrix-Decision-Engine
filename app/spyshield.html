@@ -269,6 +269,7 @@ footer .wrap{display:flex;gap:16px;flex-wrap:wrap;justify-content:space-between}
   <div style="display:flex;gap:6px"><input type="password" id="aPass" autocomplete="new-password" minlength="8" style="flex:1;min-width:0"><button class="btn ghost sm" id="aPassGen" type="button">Generate</button><button class="btn ghost sm hidden" id="aPassCopy" type="button">Copy</button></div>
   <p class="sub hidden" id="aPassNote" style="margin-top:6px;font-size:12px">Generated in this browser and never stored by it. Save it in your password manager now, we only keep a hash and can't show it to you again.</p>
   <div id="mfaRow" class="hidden"><label class="f" for="aMfa">Authenticator code</label><input type="text" id="aMfa" inputmode="numeric" autocomplete="one-time-code"></div>
+  <div id="aCaptcha" class="hidden" style="min-height:65px;margin-top:12px;display:flex;justify-content:center" aria-label="Security check"></div>
   <div class="msg" id="authMsg"></div>
   <div class="cta" style="justify-content:space-between"><button class="btn ghost" id="authCancel" type="button">Cancel</button><button class="btn" id="authGo" type="button">Create account</button></div>
 </div></div>
@@ -302,6 +303,13 @@ function route() {
   if (view === "business") loadBusiness();
 }
 addEventListener("hashchange", route);
+// spyshield.basyrix.com/#signup (the Android app's "Create free account") opens signup directly.
+function openSignupFromLink() {
+  if (location.hash !== "#signup") return;
+  history.replaceState(null, "", location.pathname + "#home");
+  openAuth("signup");
+}
+addEventListener("hashchange", openSignupFromLink);
 document.querySelectorAll("[data-go]").forEach((b) => b.addEventListener("click", () => (location.hash = b.dataset.go)));
 
 // ---------- session ----------
@@ -329,7 +337,43 @@ function openAuth(mode, pending = null) {
   $("aPassGen").classList.toggle("hidden", mode !== "signup");
   resetPasswordField();
   $("mfaRow").classList.add("hidden"); hide($("authMsg"));
+  $("aCaptcha").classList.toggle("hidden", mode !== "signup");
+  if (mode === "signup") renderCaptcha();
   $("authModal").classList.add("on"); $("aEmail").focus();
+}
+
+// Cloudflare Turnstile on signup: site key from auth-api, script loaded on first use, one token per
+// attempt (reset after each).
+const captcha = { token: "", widget: undefined, loading: null };
+function renderCaptcha() {
+  if (captcha.widget !== undefined) return;
+  captcha.loading ??= (async () => {
+    const cfg = await fetch("/auth/signup-config").then((r) => r.json()).catch(() => ({}));
+    if (!cfg.turnstile_site_key) throw new Error("Sign up is unavailable right now. Try again later.");
+    await new Promise((resolve, reject) => {
+      const s = document.createElement("script");
+      s.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+      s.async = true; s.onload = resolve; s.onerror = () => reject(new Error("Couldn't load the security check. Reload and try again."));
+      document.head.appendChild(s);
+    });
+    return cfg.turnstile_site_key;
+  })();
+  captcha.loading.then((sitekey) => {
+    if (captcha.widget !== undefined) return;
+    captcha.widget = window.turnstile.render("#aCaptcha", {
+      sitekey, action: "spyshield-signup", theme: "dark",
+      callback: (t) => { captcha.token = t; },
+      "expired-callback": () => { captcha.token = ""; },
+      "error-callback": () => { captcha.token = ""; },
+    });
+  }).catch((e) => { captcha.loading = null; show($("authMsg"), e.message, "err"); });
+}
+function takeCaptcha() {
+  const t = captcha.token;
+  if (!t) throw new Error("Complete the security check first.");
+  captcha.token = "";
+  if (window.turnstile && captcha.widget !== undefined) window.turnstile.reset(captcha.widget);
+  return t;
 }
 document.querySelectorAll("[data-atab]").forEach((b) => b.addEventListener("click", () => openAuth(b.dataset.atab, state.pending)));
 
@@ -373,9 +417,22 @@ $("authGo").addEventListener("click", async () => {
   $("authGo").disabled = true;
   try {
     if (state.mfaToken) await api("/auth/login/mfa", { method: "POST", body: JSON.stringify({ mfa_token: state.mfaToken, code: $("aMfa").value.trim() }) });
-    else if (state.mode === "signup") await api("/auth/signup/spyshield", { method: "POST", body: JSON.stringify({ email, password }) });
+    else if (state.mode === "signup") {
+      // No session yet: the account signs in once its email is confirmed.
+      await api("/auth/signup/spyshield", { method: "POST", body: JSON.stringify({ email, password, turnstile_token: takeCaptcha() }) });
+      const pending = state.pending;
+      openAuth("login", pending);
+      $("aEmail").value = email;
+      show($("authMsg"), `Check your inbox: we sent a link to ${email}. Confirm it, then sign in here.`);
+      return;
+    }
     else {
-      const r = await api("/auth/login", { method: "POST", body: JSON.stringify({ email, password }) });
+      const r = await api("/auth/login", { method: "POST", body: JSON.stringify({ email, password }) }).catch((e) => {
+        if (e.body?.email_verification_required) {
+          throw new Error("Confirm your email first: open the link we sent you. No email? Request a new one on the sign-in page (spyshield.basyrix.com/login).");
+        }
+        throw e;
+      });
       if (r?.mfa_required) { state.mfaToken = r.mfa_token; $("mfaRow").classList.remove("hidden"); show($("authMsg"), "Enter the code from your authenticator app."); return; }
       // Workspace accounts set up their mandatory MFA on the main sign-in page, not here.
       if (r?.mfa_enrollment_required) { show($("authMsg"), "Your account needs multi-factor authentication set up first. Sign in at secops.basyrix.com/login to set it up, then try again.", "err"); return; }
@@ -573,7 +630,7 @@ fetch("/downloads/spyshield-release.json").then((r) => (r.ok ? r.json() : null))
 
 // ---------- boot ----------
 api("/spyshield/public/status").then((s) => { $("tIoc").textContent = s.indicators.toLocaleString(); $("tFeeds").textContent = s.feeds.length; }).catch(() => {});
-refreshMe().then(route);
+refreshMe().then(route).then(openSignupFromLink);
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/spyshield-sw.js").catch(() => {});
 </script>
 <!-- basyrix-appmenu:start (design/app-menu/app-menu.html via scripts/build-app-menu.mjs) -->
@@ -641,7 +698,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/spyshield-s
   </nav>
   <div class="appmenu-foot">
     <span class="appmenu-who" id="appmenu-who" hidden></span>
-    <a href="/settings" data-basyrix-settings><i class="bxi bxi-settings"></i> Settings</a>
+    <a href="/settings" id="appmenu-settings" data-basyrix-settings hidden><i class="bxi bxi-settings"></i> Settings</a>
     <button type="button" id="appmenu-logout" hidden><i class="bxi bxi-login"></i> Log out</button>
     <a href="/login.html" id="appmenu-login" hidden><i class="bxi bxi-login"></i> Log in</a>
   </div>
@@ -697,6 +754,14 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/spyshield-s
         document.getElementById("appmenu-logout").hidden = !signedIn;
         document.getElementById("appmenu-login").hidden = signedIn;
         if (!signedIn) return;
+        // Settings, like Log in / Log out, stays hidden until the identity is known, and only
+        // appears for accounts that have a settings page: Shield-only and Atlas-only accounts
+        // (approved or still pending) never see it. The /settings route refuses them as well.
+        // Pages with their own header Settings button are apps those accounts cannot open.
+        // BASIC_ONLY_ROLES mirrors services/shared/auth/permissions.ts.
+        var BASIC_ONLY_ROLES = ["pending", "spyshield", "spyshield_pro", "shield_atlas", "soc", "guest"];
+        var roles = me.roles || [];
+        document.getElementById("appmenu-settings").hidden = !roles.some(function (role) { return BASIC_ONLY_ROLES.indexOf(role) === -1; });
         return fetch("/auth/profile", { credentials: "include" })
           .then(function (r) { return r.ok ? r.json() : null; })
           .catch(function () { return null; })

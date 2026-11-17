@@ -89,12 +89,20 @@ class MainActivity : Activity() {
         val pass = input("Password (8+ characters)", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
         val code = input("Authenticator code", InputType.TYPE_CLASS_NUMBER).apply { visibility = if (mfaToken != null) View.VISIBLE else View.GONE }
         val msg = text("", 14f, cDim)
-        primary(if (mfaToken != null) "Verify" else if (mode == "signup") "Create free account" else "Sign in") {
+        if (mode == "signup" && mfaToken == null) {
+            // Accounts are created on the web: the CAPTCHA and the emailed confirmation link live there.
+            email.visibility = View.GONE
+            pass.visibility = View.GONE
+            text("Create your free account in the browser, confirm the link we email you, then come back here and sign in.", 14f, cDim)
+            primary("Create free account") {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(api.signupUrl)))
+                showAuth("login")
+            }
+        } else primary(if (mfaToken != null) "Verify" else "Sign in") {
             msg.text = "Please wait…"
             background(msg, {
                 when {
                     mfaToken != null -> { api.loginMfa(mfaToken, code.text.toString().trim()); null }
-                    mode == "signup" -> { api.signup(email.text.toString().trim(), pass.text.toString()); null }
                     else -> api.login(email.text.toString().trim(), pass.text.toString())
                 }
             }) { token -> if (token != null) showAuth("login", token) else showHome() }

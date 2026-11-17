@@ -2,13 +2,19 @@ import { describe, expect, it } from "vitest";
 import { app } from "../src/index";
 import { FakeD1, FakeR2 } from "./fake-d1";
 import type { Env } from "../src/env";
+import { TEST_TURNSTILE_PASS, TEST_TURNSTILE_SECRET } from "./setup";
 
 const SECRET = "test-signing-secret-at-least-32-chars-long";
-const ENV = (db: FakeD1): Env => ({ AUTH_DB: db as unknown as D1Database, JWT_SIGNING_SECRET: SECRET, MAIL_ATTACHMENTS: new FakeR2() as unknown as R2Bucket }) as Env;
+const ENV = (db: FakeD1): Env => ({ AUTH_DB: db as unknown as D1Database, JWT_SIGNING_SECRET: SECRET, MAIL_ATTACHMENTS: new FakeR2() as unknown as R2Bucket, TURNSTILE_SECRET_KEY: TEST_TURNSTILE_SECRET }) as Env;
 const json = { "Content-Type": "application/json" };
 
 async function consumer(db: FakeD1, email = "c@example.com") {
-  const res = await app.request("/auth/signup/spyshield", { method: "POST", headers: { ...json, "CF-Connecting-IP": email }, body: JSON.stringify({ email, password: "correct horse battery" }) }, ENV(db));
+  // A Shield signup, its email confirmed, signed in: the basic account people actually delete.
+  await app.request("/auth/signup/spyshield", { method: "POST", headers: { ...json, "CF-Connecting-IP": email }, body: JSON.stringify({ email, password: "correct horse battery", turnstile_token: TEST_TURNSTILE_PASS }) }, ENV(db));
+  const row = db.users.find((u) => u.email === email);
+  if (!row) return "";
+  row.email_verify_required = 0;
+  const res = await app.request("/auth/login", { method: "POST", headers: { ...json, "CF-Connecting-IP": email }, body: JSON.stringify({ email, password: "correct horse battery" }) }, ENV(db));
   return (res.headers.get("set-cookie") ?? "").split(";")[0];
 }
 const del = (db: FakeD1, cookie: string, password: string) =>

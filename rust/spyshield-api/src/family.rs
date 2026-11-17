@@ -329,6 +329,9 @@ pub async fn serve<H: Host>(h: &H, call: &Call<'_>) -> Result<Reply, Fault> {
     if auth.kind != Kind::Session {
         return detail(401, "sign in to use Family Shield (API keys cannot reach it)");
     }
+    if auth.roles.iter().any(|role| role == "pending") {
+        return detail(403, "Family Shield is available once an admin approves your account");
+    }
     ensure_schema(h).await?;
 
     let subject = auth.subject.as_str();
