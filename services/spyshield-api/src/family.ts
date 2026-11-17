@@ -26,6 +26,7 @@
 import { Hono, type Context } from "hono";
 import type { AuthContext } from "../../shared/auth";
 import type { Env } from "./env";
+import { isPendingApproval } from "../../shared/auth/permissions";
 import { allow, ensureSchema, sha256Hex } from "./store";
 
 export const LIMITS = {
@@ -161,6 +162,9 @@ export async function deleteFamilyData(db: D1Database, subject: string): Promise
 family.use("*", async (c, next) => {
   const auth = c.get("auth");
   if (auth.kind !== "session") return c.json({ detail: "sign in to use Family Shield (API keys cannot reach it)" }, 401);
+  // Family Shield shares locations between people, so it waits for admin approval like every other
+  // feature beyond the basic scanner.
+  if (isPendingApproval(auth.roles)) return c.json({ detail: "Family Shield is available once an admin approves your account" }, 403);
   await ensureSchema(c.env.SPYSHIELD_DB);
   await next();
 });

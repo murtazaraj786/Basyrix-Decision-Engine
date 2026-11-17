@@ -53,6 +53,7 @@ input:focus{border-color:var(--cyan)}
 .banner.info{background:#37C3EC10;color:var(--cyan);border:1px solid #37C3EC33}
 .hint{font-size:10.5px;color:var(--muted);margin-top:14px;text-align:center;line-height:1.5}
 .hint a{color:var(--cyan);text-decoration:none}
+.captcha{min-height:65px;display:flex;justify-content:center}
 </style>
 </head>
 <body>
@@ -154,8 +155,15 @@ input:focus{border-color:var(--cyan)}
       <label for="signup-tenant">Workspace name (optional)</label>
       <input type="text" id="signup-tenant" placeholder="Acme Security" autocomplete="organization">
     </div>
-    <p class="hint">New accounts get Atlas and basic Basyrix Shield (scans and reports) once an admin approves them. Business and enterprise access is arranged separately.</p>
-    <button class="btn" id="signup-submit" type="submit">Request access</button>
+    <div class="captcha" id="signup-captcha" aria-label="Security check"></div>
+    <p class="hint">We email you a link to confirm your address. Once confirmed you can sign in to Atlas and basic Basyrix Shield (scans and reports). An admin reviews every new account before anything else is switched on.</p>
+    <button class="btn" id="signup-submit" type="submit">Create account</button>
+  </form>
+
+  <form id="form-resend" class="hidden">
+    <p class="hint">Didn't get the confirmation email? Check spam, or send a new link.</p>
+    <div class="captcha" id="resend-captcha" aria-label="Security check"></div>
+    <button class="btn" id="resend-submit" type="submit">Send a new link</button>
   </form>
 
   <div class="hint">Sessions work across auto/council/secops/deceng.basyrix.com, one login, every dashboard.</div>
@@ -179,6 +187,8 @@ function switchTab(mode) {
   document.getElementById("form-login").classList.toggle("hidden", !isLogin);
   document.getElementById("form-signup").classList.toggle("hidden", !isSignup);
   document.getElementById("form-reset").classList.toggle("hidden", !isReset);
+  document.getElementById("form-resend").classList.add("hidden");
+  if (isSignup) renderCaptcha("signup-captcha", "signup");
   document.getElementById("reset-request-part").classList.remove("hidden-block");
   document.getElementById("reset-token-part").classList.remove("hidden-block");
   document.getElementById("reset-confirm-submit").textContent = "Set new password";
@@ -306,6 +316,10 @@ document.getElementById("form-login").addEventListener("submit", async (e) => {
       }),
     });
     const body = await res.json().catch(() => ({}));
+    if (!res.ok && body.email_verification_required) {
+      showResend(document.getElementById("login-email").value.trim());
+      throw new Error(body.detail);
+    }
     if (!res.ok) throw new Error(body.detail || "login failed");
     if (body.mfa_required) {
       pendingMfaToken = body.mfa_token;
@@ -390,7 +404,7 @@ function renderQrCode(container, qr) {
 }
 
 function hideAllForms() {
-  ["tabs", "form-login", "form-signup", "form-reset", "form-mfa", "form-mfa-enroll", "form-mfa-recovery"].forEach((id) =>
+  ["tabs", "form-login", "form-signup", "form-reset", "form-resend", "form-mfa", "form-mfa-enroll", "form-mfa-recovery"].forEach((id) =>
     document.getElementById(id).classList.add("hidden")
   );
 }
@@ -536,6 +550,75 @@ document.getElementById("reset-confirm-submit").addEventListener("click", async 
   }
 });
 
+// Cloudflare Turnstile. The site key comes from auth-api, the script is loaded only when a form that
+// needs it is shown, and each token is single-use, so the widget is reset after every attempt.
+const captcha = { tokens: {}, widgets: {}, loading: null };
+function loadTurnstile() {
+  if (captcha.loading) return captcha.loading;
+  captcha.loading = (async () => {
+    const cfg = await fetch("/auth/signup-config").then((r) => r.json()).catch(() => ({}));
+    if (!cfg.turnstile_site_key) throw new Error("Sign up is unavailable right now. Try again later.");
+    await new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+      script.async = true;
+      script.onload = resolve;
+      script.onerror = () => reject(new Error("Couldn't load the security check. Check your connection and reload."));
+      document.head.appendChild(script);
+    });
+    return cfg.turnstile_site_key;
+  })();
+  captcha.loading.catch(() => { captcha.loading = null; });
+  return captcha.loading;
+}
+async function renderCaptcha(elementId, action) {
+  try {
+    const sitekey = await loadTurnstile();
+    if (captcha.widgets[action] !== undefined) return;
+    captcha.widgets[action] = window.turnstile.render("#" + elementId, {
+      sitekey, action, theme: "dark",
+      callback: (token) => { captcha.tokens[action] = token; },
+      "expired-callback": () => { captcha.tokens[action] = ""; },
+      "error-callback": () => { captcha.tokens[action] = ""; },
+    });
+  } catch (err) {
+    banner(err.message, "error");
+  }
+}
+function takeCaptcha(action) {
+  const token = captcha.tokens[action];
+  if (!token) throw new Error("Complete the security check first.");
+  captcha.tokens[action] = "";
+  if (window.turnstile && captcha.widgets[action] !== undefined) window.turnstile.reset(captcha.widgets[action]);
+  return token;
+}
+function showResend(email) {
+  document.getElementById("form-resend").classList.remove("hidden");
+  document.getElementById("form-resend").dataset.email = email;
+  renderCaptcha("resend-captcha", "verify-resend");
+}
+
+document.getElementById("form-resend").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const btn = document.getElementById("resend-submit");
+  btn.disabled = true;
+  try {
+    const email = document.getElementById("form-resend").dataset.email || document.getElementById("login-email").value.trim();
+    const res = await fetch("/auth/verify-email/resend", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email, turnstile_token: takeCaptcha("verify-resend") }),
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(body.detail || "couldn't send a new link");
+    banner(body.detail || "A new link is on its way.", "info");
+  } catch (err) {
+    banner(err.message, "error");
+  } finally {
+    btn.disabled = false;
+  }
+});
+
 document.getElementById("form-signup").addEventListener("submit", async (e) => {
   e.preventDefault();
   clearBanner();
@@ -551,14 +634,19 @@ document.getElementById("form-signup").addEventListener("submit", async (e) => {
         email: document.getElementById("signup-email").value.trim(),
         password: document.getElementById("signup-password").value,
         role: "shield_atlas",
+        turnstile_token: takeCaptcha("signup"),
         ...(tenantName ? { tenant_name: tenantName } : {}),
       }),
     });
     const body = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(body.detail || "sign up failed");
-    if (body.approval_required) {
+    if (body.email_verification_required || body.approval_required) {
       clearPasswordField("signup-password");
-      banner(body.detail || "Account created and pending admin approval.", "info");
+      const email = document.getElementById("signup-email").value.trim();
+      switchTab("login");
+      document.getElementById("login-email").value = email;
+      banner("Check your inbox: we sent a link to " + email + ". Confirm it, then sign in here.", "info");
+      showResend(email);
       document.getElementById("signup-submit").disabled = false;
       return;
     }
@@ -573,13 +661,30 @@ const params = new URLSearchParams(location.search);
 const inviteEmail = params.get("email");
 // The invite/reset token is a bearer credential: take it out of the address bar (and so out of
 // browser history and any later Referer) as soon as it has been read into the form.
-if (params.get("invite_token") || params.get("reset_token")) {
+if (params.get("invite_token") || params.get("reset_token") || params.get("verify_token")) {
   const clean = new URLSearchParams(params);
   clean.delete("invite_token");
   clean.delete("reset_token");
+  clean.delete("verify_token");
   history.replaceState(null, "", location.pathname + (clean.toString() ? "?" + clean : ""));
 }
 if (params.get("mode") === "signup") switchTab("signup");
+// The emailed confirmation link. Redeemed by this POST, never by loading the URL, so a mail scanner
+// that prefetches links can't confirm an address for someone else.
+if (params.get("verify_token")) {
+  if (inviteEmail) document.getElementById("login-email").value = inviteEmail;
+  banner("Confirming your email...", "info");
+  fetch("/auth/verify-email", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: params.get("verify_token") }) })
+    .then(async (res) => {
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body.detail || "That link is invalid or has expired.");
+      banner("Email confirmed. Sign in to start using Basyrix Shield and Atlas. An admin reviews new accounts before anything else is switched on.", "info");
+    })
+    .catch((err) => {
+      banner(err.message, "error");
+      showResend(inviteEmail || "");
+    });
+}
 if (params.get("invite_token")) {
   enterInviteMode(inviteEmail);
   document.getElementById("reset-token").value = params.get("invite_token");

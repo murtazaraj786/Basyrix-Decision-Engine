@@ -9,7 +9,7 @@ import java.net.URL
 /**
  * Talks to spyshield-api through spyshield.basyrix.com. Two ways to be authorised:
  *
- * - A personal account: the Basyrix session cookie from /auth/login or /auth/signup/spyshield.
+ * - A personal account: the Basyrix session cookie from /auth/login (accounts are created on the web).
  * - A business enrollment code (X-SpyShield-Enrollment): the phone reports into its company's
  *   SecOps console without anyone signing in on it.
  *
@@ -56,10 +56,10 @@ class Api(context: Context, private val baseUrl: String = BuildConfig.BASE_URL) 
         session = cookie ?: throw ApiError(500, "Signed in but no session was returned")
     }
 
-    fun signup(email: String, password: String) {
-        val (_, cookie) = call("POST", "/auth/signup/spyshield", JSONObject().put("email", email).put("password", password), auth = false)
-        session = cookie ?: throw ApiError(500, "Account created but no session was returned")
-    }
+    /** Signup happens on the web (spyshield.basyrix.com/#signup): it needs the Cloudflare Turnstile
+     * CAPTCHA and an emailed confirmation link, and the server refuses signups that don't come from a
+     * Basyrix page. The app signs in once the account exists and its email is confirmed. */
+    val signupUrl get() = "$baseUrl/#signup"
 
     fun me(): JSONObject = call("GET", "/spyshield/me").first
 

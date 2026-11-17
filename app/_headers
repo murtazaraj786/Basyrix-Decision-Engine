@@ -37,14 +37,15 @@
   Referrer-Policy: strict-origin-when-cross-origin
   Content-Security-Policy: default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'
 
-# Login / access-denied: no third-party anything, so the tightest policy of the lot.
+# Login / access-denied: the tightest policy of the lot. The one third party is Cloudflare
+# Turnstile (the signup CAPTCHA): its script and its challenge iframe, from challenges.cloudflare.com.
 # no-referrer because invite/reset links put a bearer token in this page's query string (the page
 # also sets it via <meta>, which covers the extensionless /login path too).
 /login.html
   X-Content-Type-Options: nosniff
   X-Frame-Options: DENY
   Referrer-Policy: no-referrer
-  Content-Security-Policy: default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'
+  Content-Security-Policy: default-src 'self'; script-src 'unsafe-inline' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'
 
 # Hyper-Automation designer — self-contained except for same-origin calls to the
 # Decision Engine API (proxied by functions/[[path]].ts to the secops-api Worker)

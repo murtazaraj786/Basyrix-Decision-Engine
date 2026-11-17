@@ -52,7 +52,7 @@
   {
     "path": "app/login.html",
     "rule": "transport",
-    "fingerprint": "6d547dfca6dab10f7e5aeca477e3e4358c780f98d48f9cac4b561fcf8795994d"
+    "fingerprint": "02670cb17d5a0f20ff6a50e05bb02ee33dc404210646d8bb5f718f534f7ade42"
   },
   {
     "path": "app/mail-admin.html",
@@ -162,7 +162,7 @@
   {
     "path": "app/spyshield.html",
     "rule": "transport",
-    "fingerprint": "32fce2619c3634eabbc82457ea84aea57adb23f5f8308ce619c06c5ce066b399"
+    "fingerprint": "46fc3fadaa0dc9f7cb98ab21a94483f11a5853e6e9e5bfb35f815b7cc83cd5af"
   },
   {
     "path": "design/app-menu/app-menu.html",
@@ -705,6 +705,16 @@
     "fingerprint": "a7bf620b26f94405daf4c9971f71f3f7f86b0e2a2818d69c6a023fd18e4077be"
   },
   {
+    "path": "services/auth-api/src/turnstile.ts",
+    "rule": "random",
+    "fingerprint": "aa4904ae3864d232d7e1df89f19d957442cc2bb81a74e4b4b59ccb6ec7a6ab11"
+  },
+  {
+    "path": "services/auth-api/src/turnstile.ts",
+    "rule": "transport",
+    "fingerprint": "1efa2b5f1567d038fde79bb7eebd5ef7f0c71f5a9244b594385794ed2f8b94c7"
+  },
+  {
     "path": "services/automations-api/src/env.ts",
     "rule": "platform-storage",
     "fingerprint": "8030e3fa67d6054c32cde9d113b57b72ec6af65b66f6e4f7d192423c30830f8d"
@@ -1142,12 +1152,12 @@
   {
     "path": "services/shared/auth/store.ts",
     "rule": "platform-storage",
-    "fingerprint": "763916a28b828cb44ba7bd6679d54769377cc7cacc442039a507d2812c6ec525"
+    "fingerprint": "60cadaf8e4134ffcb574845882c3b064c40266693b58679e35f839bba101de44"
   },
   {
     "path": "services/shared/auth/store.ts",
     "rule": "random",
-    "fingerprint": "c4df823e45f4864314c946da738bd7cb8321ebf026ca234443752b209f08f572"
+    "fingerprint": "fe3f0a2c74868dce9dd9312bb2af4755b3cda8cd3e92c4e0b098849189c9b646"
   },
   {
     "path": "services/shared/auth/token-keys.ts",

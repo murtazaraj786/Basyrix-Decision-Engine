@@ -1185,6 +1185,13 @@ function clearStaleSessionCookie(response) {
   return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
 }
 
+// Roles that reach nothing beyond Basyrix Shield and Atlas: BASIC_ONLY_ROLES in
+// services/shared/auth/permissions.ts (a test keeps the copies identical).
+const BASIC_ONLY_ROLES = ["pending", "spyshield", "spyshield_pro", "shield_atlas", "soc", "guest"];
+function hasSettingsPage(roles) {
+  return Array.isArray(roles) && roles.some((role) => !BASIC_ONLY_ROLES.includes(role));
+}
+
 function accessDeniedRedirect(request, auth, surface) {
   const code = auth?.kind === "guest" ? "401" : "403";
   const current = new URL(request.url);
@@ -1273,6 +1280,8 @@ export function createFrontendWorker(config) {
           const denied = accessDeniedRedirect(request, auth, "profile");
           return staleCredential ? clearStaleSessionCookie(denied) : denied;
         }
+        // Shield-only and Atlas-only accounts (approved or still pending) have no settings page.
+        if (!hasSettingsPage(auth.roles)) return accessDeniedRedirect(request, auth, "profile");
         return settingsPageResponse();
       }
 

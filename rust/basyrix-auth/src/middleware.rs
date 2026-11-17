@@ -118,14 +118,15 @@ pub async fn authenticate<D: Db, C: Crypto, R: Runtime>(
         }
         // Re-read on every request, so pending or disabled accounts and role changes apply at once.
         let Some(user) = user else { return rejected(401, "session user no longer exists") };
-        match user.status {
-            UserStatus::Active => {}
-            UserStatus::Pending => return rejected(403, "account pending admin approval"),
+        // A pending account signs in as the `pending` role only (see middleware.ts).
+        let roles = match user.status {
+            UserStatus::Active => user.roles,
+            UserStatus::Pending => vec!["pending".to_string()],
             UserStatus::Disabled => return rejected(403, "account disabled"),
-        }
+        };
         return Ok(Outcome::Identity(AuthContext {
             tenant_id: user.tenant_id,
-            roles: user.roles,
+            roles,
             subject: user.id,
             correlation_id,
             kind: Kind::Session,

@@ -3,10 +3,11 @@ import { app } from "../src/index";
 import { FakeD1, FakeR2 } from "./fake-d1";
 import type { Env } from "../src/env";
 import { totpCode, deleteManagedUser, deleteTenantCascade } from "../../shared/auth";
+import { TEST_TURNSTILE_PASS, TEST_TURNSTILE_SECRET } from "./setup";
 
 const SECRET = "test-signing-secret-at-least-32-chars-long";
 const PASSWORD = "correct horse battery";
-const ENV = (db: FakeD1): Env => ({ AUTH_DB: db as unknown as D1Database, JWT_SIGNING_SECRET: SECRET, MAIL_ATTACHMENTS: new FakeR2() as unknown as R2Bucket }) as Env;
+const ENV = (db: FakeD1): Env => ({ AUTH_DB: db as unknown as D1Database, JWT_SIGNING_SECRET: SECRET, MAIL_ATTACHMENTS: new FakeR2() as unknown as R2Bucket, TURNSTILE_SECRET_KEY: TEST_TURNSTILE_SECRET }) as Env;
 const json = { "Content-Type": "application/json" };
 
 function cookieFrom(res: Response): string {
@@ -15,8 +16,11 @@ function cookieFrom(res: Response): string {
   return raw;
 }
 
+let signups = 0;
 async function signup(db: FakeD1, email: string) {
-  const res = await app.request("/auth/signup", { method: "POST", headers: json, body: JSON.stringify({ email, password: PASSWORD }) }, ENV(db));
+  const res = await app.request("/auth/signup", { method: "POST", headers: { ...json, "CF-Connecting-IP": `198.18.0.${++signups}` }, body: JSON.stringify({ email, password: PASSWORD, turnstile_token: TEST_TURNSTILE_PASS }) }, ENV(db));
+  const row = db.users.find((u) => u.email === email);
+  if (row) row.email_verify_required = 0; // as if the emailed link was followed
   return (await res.json()) as { user: { id: string; tenant_id: string }; tenant: { id: string; name: string } };
 }
 
@@ -255,7 +259,8 @@ describe("rate-limit rows don't outlive the account", () => {
       db.loginAttempts.push({ email, failed_count: 1, locked_until: null, updated_at: "now" });
     }
     expect((await call(db, "POST", `/tenants/${p.acme}/delete`, p.bossCookie, { password: PASSWORD, confirm_name: "Acme" })).status).toBe(200);
-    expect(db.loginAttempts.map((a) => a.email)).toEqual(["owner@globex.example"]);
+    // Per-network signup and session budgets are not anyone's account data; they stay.
+    expect(db.loginAttempts.map((a) => a.email).filter((e) => !/^(signup-ip|signup-ip-day|session-ip):/.test(e))).toEqual(["owner@globex.example"]);
   });
 });
 
@@ -275,8 +280,9 @@ describe("large workspaces", () => {
     expect(db.users.filter((u) => u.tenant_id === p.acme)).toEqual([]);
     expect(db.loginAttempts.filter((a) => a.email.includes("@acme.example"))).toEqual([]);
     expect(db.loginAttempts.filter((a) => a.email.startsWith('mail-key-approval:bulk-'))).toEqual([]);
-    // 62 members x 6 keys = 372 keys -> 5 chunked statements, plus 8 fixed ones.
-    expect(Math.max(...batchSizes)).toBe(13);
+    // 62 members x 7 keys = 434 keys -> 5 chunked statements, plus 9 fixed ones (the ninth clears
+    // email verification tokens).
+    expect(Math.max(...batchSizes)).toBe(14);
   });
 });
 
