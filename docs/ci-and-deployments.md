@@ -28,7 +28,9 @@ live in the main Rust job. CI never formats files before testing them.
 | Documentation | Selection, final gate and existing security checks; no platform release |
 
 Page tests still exercise the full app regression suite when app files change. The slower
-three-browser PQ mail matrix runs for mail and shared browser dependencies. New/unmapped
+three-browser PQ mail matrix runs for mail and shared browser dependencies. Browser downloads
+are cached by OS, dependency lock and matrix selection; every run still installs/verifies
+the selected engines and OS libraries, including after a partial cache restore. New/unmapped
 app assets conservatively release all frontend consumers; test/config files do not deploy.
 Changes to CI or the selector run the full verification suite to validate the wiring itself.
 Register new services and shared dependencies in the selector, with a regression scenario.

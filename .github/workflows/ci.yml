@@ -334,7 +334,19 @@ jobs:
           cache: npm
           cache-dependency-path: app/package-lock.json
       - run: npm ci --ignore-scripts
-      - run: npx playwright install --with-deps chromium firefox webkit
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: app-browsers-${{ runner.os }}-${{ hashFiles('app/package-lock.json') }}-mail${{ fromJSON(needs.changes.outputs.plan).checks.mailPqc }}
+          restore-keys: app-browsers-${{ runner.os }}-${{ hashFiles('app/package-lock.json') }}-
+      - name: Install browsers required by selected tests
+        env:
+          MAIL_MATRIX: ${{ fromJSON(needs.changes.outputs.plan).checks.mailPqc }}
+        run: |
+          browsers=(chromium)
+          if [ "$MAIL_MATRIX" = "true" ]; then browsers+=(firefox webkit); fi
+          # Always run the installer: a partial cache may lack an engine or OS libraries.
+          npx playwright install --with-deps "${browsers[@]}"
       - run: npm test
       - name: PQ mail browser compatibility matrix
         if: fromJSON(needs.changes.outputs.plan).checks.mailPqc
