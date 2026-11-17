@@ -105,7 +105,9 @@ export const scenarios = [
       expectResponse(await t.call("row user changed", "GET", "/automations", cookie(S.rowUserChanged)), 401, JSON_TYPE, detail("session identity mismatch"));
       expectResponse(await t.call("user moved tenant", "GET", "/automations", cookie(S.moved)), 401, JSON_TYPE, detail("session identity mismatch"));
       expectResponse(await t.call("user deleted", "GET", "/automations", cookie(S.ghost)), 401, JSON_TYPE, detail("session user no longer exists"));
-      expectResponse(await t.call("pending", "GET", "/automations", cookie(S.pending)), 403, JSON_TYPE, detail("account pending admin approval"));
+      // A pending account signs in clamped to the `pending` role (Shield basic and read-only Atlas),
+      // whatever its roles column says, so Automation answers "no access" rather than "pending".
+      expectResponse(await t.call("pending", "GET", "/automations", cookie(S.pending)), 403, JSON_TYPE, noRole("read"));
       expectResponse(await t.call("disabled", "GET", "/automations", cookie(S.disabled)), 403, JSON_TYPE, detail("account disabled"));
       expectResponse(await t.call("envelope missing", "GET", "/automations", cookie(S.envelopeStripped)), 401, JSON_TYPE, INVALID);
       expectResponse(await t.call("guessed secret half", "GET", "/automations", cookie(S.guessedHandle)), 401, JSON_TYPE, INVALID);
@@ -661,7 +663,7 @@ export const scenarios = [
       expectResponse(await get("expired claims", H.expiredClaims), 401, JSON_TYPE, INVALID);
       expectResponse(await get("row tenant changed", H.rowTenantChanged), 401, JSON_TYPE, detail("session identity mismatch"));
       expectResponse(await get("user deleted", H.ghost), 401, JSON_TYPE, detail("session user no longer exists"));
-      expectResponse(await get("pending", H.pending), 403, JSON_TYPE, detail("account pending admin approval"));
+      expectResponse(await get("pending", H.pending), 403, JSON_TYPE, noRole("read"));
       expectResponse(await get("disabled", H.disabled), 403, JSON_TYPE, detail("account disabled"));
       expectResponse(await get("signed with another secret", H.wrongSecret), 401, JSON_TYPE, INVALID);
       expectResponse(await get("tampered signature", H.tampered), 401, JSON_TYPE, INVALID);
