@@ -3,14 +3,14 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<title>Basyrix | God's Eye</title>
+<title>Basyrix | Fleet detections</title>
 <meta name="theme-color" content="#05070A">
 <link rel="icon" href="favicon.ico" sizes="48x48">
 <link rel="icon" type="image/svg+xml" href="favicon.svg">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.6.0/dist/maplibre-gl.css">
 <!--
-  God's Eye: Basyrix Shield's live, global view of where mercenary spyware is being found.
+  Fleet detections: Basyrix Shield's live, global view of where mercenary spyware is being found.
   Visual language (tactical HUD, NVG/FLIR/CRT vision modes) inspired by the open-source GODSEYE
   projects: github.com/awne8886/godseye (MIT) and github.com/VrushankPatel/godseye (Apache-2.0).
   Written fresh for Basyrix on MapLibre; no code copied.
@@ -100,7 +100,7 @@ a.back:hover{color:var(--cyan)}
 <div class="hud" id="top">
   <div class="panel">
     <button class="appmenu-btn" type="button" data-appmenu-open aria-haspopup="dialog" aria-controls="appmenu" aria-label="All Basyrix apps" title="All Basyrix apps"><i class="bxi bxi-menu"></i></button>
-    <a class="brand" href="/" title="Back to Basyrix Shield"><img src="basyrix-logo.png" alt="">GOD'S EYE</a>
+    <a class="brand" href="/" title="Back to Basyrix Shield"><img src="basyrix-logo.png" alt="">FLEET DETECTIONS</a>
     <span class="live"><i></i>LIVE</span>
     <span class="clock" id="clock">--:--:-- UTC</span>
     <span class="tag" id="scope">-</span>
@@ -220,8 +220,8 @@ async function load() {
   if (state.demo) return render(demoData(state.days));
   try {
     const res = await fetch(`/spyshield/godseye?days=${state.days}`, { credentials: "include" });
-    if (res.status === 401) return gate("SIGN IN REQUIRED", "God's Eye is part of Basyrix Shield for Business. Sign in with a business account.", '<a class="btn" href="/">SIGN IN</a><button class="btn ghost" data-demo type="button">VIEW DEMO</button><a class="btn ghost" href="https://basyrix.com/enterprise#mobile-security">FOR BUSINESS</a>');
-    if (res.status === 403) return gate("BUSINESS ONLY", "God's Eye shows where spyware is being found across your fleet. It's included in Basyrix Shield for Business.", '<a class="btn" href="https://basyrix.com/enterprise#mobile-security">FOR BUSINESS</a><button class="btn ghost" data-demo type="button">VIEW DEMO</button>');
+    if (res.status === 401) return gate("SIGN IN REQUIRED", "Fleet detections is part of Basyrix Shield for Business. Sign in with a business account.", '<a class="btn" href="/">SIGN IN</a><button class="btn ghost" data-demo type="button">VIEW DEMO</button><a class="btn ghost" href="https://basyrix.com/enterprise#mobile-security">FOR BUSINESS</a>');
+    if (res.status === 403) return gate("BUSINESS ONLY", "Fleet detections shows where spyware is being found across your fleet. It's included in Basyrix Shield for Business.", '<a class="btn" href="https://basyrix.com/enterprise#mobile-security">FOR BUSINESS</a><button class="btn ghost" data-demo type="button">VIEW DEMO</button>');
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     $("gate").classList.remove("on");
     render(await res.json());
