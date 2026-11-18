@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { readFileSync, writeFileSync, mkdirSync, mkdtempSync, copyFileSync, rmSync } from "node:fs";
+import { readFileSync, writeFileSync, mkdirSync, mkdtempSync, copyFileSync, cpSync, existsSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 
@@ -22,6 +22,10 @@ const upstream = mkdtempSync(join(tmpdir(), "basyrix-upstream-audit-"));
 try {
   copyFileSync("integrations/gods-eye-view/upstream-package.json", join(upstream, "package.json"));
   copyFileSync("integrations/gods-eye-view/upstream-package-lock.json", join(upstream, "package-lock.json"));
+  const ownedMatcher = "integrations/gods-eye-view/vendor/path-patterns";
+  if (existsSync(ownedMatcher)) {
+    cpSync(ownedMatcher, join(upstream, ".basyrix/vendor/path-patterns"), { recursive: true });
+  }
   check(upstream, "integrations/gods-eye-view/upstream");
 } finally { rmSync(upstream, { recursive: true, force: true }); }
 writeFileSync(join(out, "npm-summary.json"), JSON.stringify(rows, null, 2));
@@ -39,3 +43,4 @@ function check(root, label = root.replace(/\/$/, "")) {
   console.log(`${label}: ${JSON.stringify(report.metadata.vulnerabilities)}; blocked=${blocked.length}`);
   if (blocked.length || run.status !== 0 || run.error) failures++;
 }
+

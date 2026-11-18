@@ -21,10 +21,14 @@
     "@vitejs/plugin-react": "6.1.2",
     "typescript": "7.0.2",
     "vite": "8.3.4",
-    "@types/geojson": "7946.0.16"
+    "@types/geojson": "7946.0.16",
+    "picomatch": "file:../../../integrations/gods-eye-view/vendor/path-patterns"
   },
   "engines": {
     "node": ">=26.13.0 <27"
   },
-  "packageManager": "npm@12.2.0"
+  "packageManager": "npm@12.2.0",
+  "overrides": {
+    "picomatch": "$picomatch"
+  }
 }

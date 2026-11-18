@@ -72,7 +72,8 @@
     "sharp": "0.35.5",
     "vite": "8.3.4",
     "vite-plugin-cesium": "1.2.23",
-    "ws": "8.22.0"
+    "ws": "8.22.0",
+    "picomatch": "file:.basyrix/vendor/path-patterns"
   },
   "exports": {
     "./infrastructure": "./src/data/infrastructure.js",
@@ -270,5 +271,8 @@
     "./tools/panel": "./src/tools/panel.js",
     "./tools/services": "./src/tools/services.js",
     "./view": "./src/view/index.js"
+  },
+  "overrides": {
+    "picomatch": "$picomatch"
   }
 }

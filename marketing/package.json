@@ -40,7 +40,8 @@
     "typescript": "6.0.3",
     "vinext": "1.1.0",
     "vite": "8.3.4",
-    "wrangler": "4.158.0"
+    "wrangler": "4.158.0",
+    "picomatch": "file:../integrations/gods-eye-view/vendor/path-patterns"
   },
   "type": "module",
   "displayName": "Basyrix",
@@ -61,7 +62,8 @@
     },
     "@typescript-eslint/typescript-estree": {
       "minimatch": "11.0.1"
-    }
+    },
+    "picomatch": "$picomatch"
   },
   "packageManager": "npm@12.2.0",
   "workspaces": [

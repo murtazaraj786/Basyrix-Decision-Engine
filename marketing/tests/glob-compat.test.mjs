@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, symlinkSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { createRequire } from 'node:module';
@@ -37,3 +37,20 @@ test('deeply nested brace input cannot exhaust the matcher stack', { timeout: 50
   assert.throws(() => glob.sync(pattern, { cwd: tmpdir() }), /exceeds 4096/);
   assert.throws(() => glob.sync('{'.repeat(33) + 'a,b' + '}'.repeat(33)), /nesting exceeds 32/);
 });
+
+test('owned traversal handles hidden entries, symlink loops, exclusions and cancellation', async () => {
+  const cwd = mkdtempSync(join(tmpdir(), 'basyrix-walk-'));
+  try {
+    mkdirSync(join(cwd, 'src/sub'), { recursive: true });
+    for (const file of ['src/a.ts', 'src/.hidden.ts', 'src/sub/b.js']) writeFileSync(join(cwd, file), '');
+    symlinkSync(join(cwd, 'src'), join(cwd, 'src/sub/loop'), 'dir');
+    assert.deepEqual(glob.sync('src/**/*.{ts,js}', { cwd }), ['src/a.ts', 'src/sub/b.js']);
+    assert.deepEqual(await glob('src/**/*.{ts,js}', { cwd, dot: true, ignore: ['**/b.js'] }), ['src/.hidden.ts', 'src/a.ts']);
+    assert.deepEqual(glob.sync('src/**/*', { cwd, deep: 0 }), ['src/a.ts']);
+    assert.deepEqual(glob.sync('src/**/*', { cwd, followSymbolicLinks: false }), ['src/a.ts', 'src/sub/b.js']);
+    assert.deepEqual(glob.sync('src/*.ts', { cwd, absolute: true }), [join(cwd, 'src/a.ts')]);
+    const controller = new AbortController(); controller.abort();
+    assert.throws(() => glob.sync('src/**', { cwd, signal: controller.signal }), /abort/i);
+  } finally { rmSync(cwd, { recursive: true, force: true }); }
+});
+
