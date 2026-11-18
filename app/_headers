@@ -122,3 +122,16 @@
 /mail-crypto.js
   X-Content-Type-Options: nosniff
   Cache-Control: no-cache
+
+# Personal GPS requires a top-level Shield page and stays on the device.
+/walk
+  Cache-Control: no-store
+  X-Frame-Options: DENY
+  Referrer-Policy: no-referrer
+  Permissions-Policy: geolocation=(self)
+
+/walk.html
+  Cache-Control: no-store
+  X-Frame-Options: DENY
+  Referrer-Policy: no-referrer
+  Permissions-Policy: geolocation=(self)

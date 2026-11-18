@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Basyrix Shield | Walk GPS</title>
+  <style>
+    /* basyrix-tokens:start (design/tokens.css, do not edit here) */:root{--bg:#0A0C10;--surface:#0F1117;--surface2:#161B26;--surface3:#1E2433;--border:#1E2D40;--cyan:#37C3EC;--brand-ice:#C9F7FF;--brand-cyan:#3CCFF2;--brand-blue:#2A7BE0;--brand-navy:#0F45A6;--icon-paint:linear-gradient(180deg,#3CCFF2 0%,#2A7BE0 100%);--green:#10B981;--amber:#F59E0B;--red:#EF4444;--text:#E2E8F0;--muted:#8391A7;--dim:#94A3B8;--font-sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;--font-mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;--radius:8px}/* basyrix-tokens:end */
+    :root { color-scheme: dark; font: 16px var(--font-sans); background: var(--bg); color: var(--text); }
+    body { margin: 0; }
+    main { max-width: 38rem; margin: 0 auto; padding: 2rem 1.25rem; }
+    a { color: var(--cyan); }
+    p, dt { color: var(--dim); line-height: 1.5; }
+    .readings { border: 1px solid var(--border); border-radius: .75rem; padding: 1.25rem; background: var(--surface); }
+    .readings div + div { margin-top: 1rem; }
+    dd { margin: .25rem 0 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+    button { min-height: 44px; border: 1px solid var(--cyan); border-radius: .5rem; background: var(--cyan); color: var(--bg); padding: .6rem 1rem; font: inherit; font-weight: 650; cursor: pointer; }
+    button:focus-visible, a:focus-visible { outline: 2px solid var(--amber); outline-offset: 4px; }
+  </style>
+</head>
+<body>
+  <main>
+    <a href="https://spyshield.basyrix.com/">Back to Shield</a>
+    <h1>Walk GPS</h1>
+    <p>See your position and straight-line distance from your starting point. Location stays on this page and clears when you stop, switch tabs, or leave the page.</p>
+    <button id="tracking" type="button">Start GPS</button>
+    <p id="status" role="status">GPS is off.</p>
+    <dl class="readings" id="readings" hidden>
+      <div><dt>Position (latitude, longitude)</dt><dd id="position"></dd></div>
+      <div><dt>Estimated accuracy</dt><dd id="accuracy"></dd></div>
+      <div><dt>Distance from start</dt><dd id="distance"></dd></div>
+    </dl>
+  </main>
+  <script>
+    const button = document.querySelector("#tracking");
+    const status = document.querySelector("#status");
+    const readings = document.querySelector("#readings");
+    const position = document.querySelector("#position");
+    const accuracy = document.querySelector("#accuracy");
+    const distance = document.querySelector("#distance");
+    let watch = null;
+    let start = null;
+    let session = 0;
+
+    function metersBetween(a, b) {
+      const rad = Math.PI / 180;
+      const latitude = Math.sin((b.latitude - a.latitude) * rad / 2);
+      const longitude = Math.sin((b.longitude - a.longitude) * rad / 2);
+      const h = latitude ** 2 + Math.cos(a.latitude * rad) * Math.cos(b.latitude * rad) * longitude ** 2;
+      return 12742000 * Math.asin(Math.sqrt(Math.min(1, h)));
+    }
+
+    function stop(message = "GPS is off.") {
+      ++session;
+      if (watch !== null) navigator.geolocation.clearWatch(watch);
+      watch = null;
+      start = null;
+      readings.hidden = true;
+      position.textContent = accuracy.textContent = distance.textContent = "";
+      button.textContent = "Start GPS";
+      status.textContent = message;
+    }
+
+    button.addEventListener("click", () => {
+      if (watch !== null) { stop(); return; }
+      if (!navigator.geolocation) {
+        status.textContent = "GPS is unavailable in this browser.";
+        return;
+      }
+      const current = ++session;
+      button.textContent = "Stop GPS";
+      status.textContent = "Waiting for your location…";
+      watch = navigator.geolocation.watchPosition(({ coords }) => {
+        if (current !== session) return;
+        start ??= coords;
+        position.textContent = coords.latitude.toFixed(5) + ", " + coords.longitude.toFixed(5);
+        accuracy.textContent = "±" + Math.round(coords.accuracy) + " m";
+        distance.textContent = Math.round(metersBetween(start, coords)) + " m";
+        readings.hidden = false;
+        status.textContent = "GPS is on.";
+      }, ({ code }) => {
+        if (current !== session) return;
+        if (code === 1) stop("Location permission was denied.");
+        else status.textContent = start ? "Waiting for a fresh GPS fix. Showing the last reading." : "Waiting for a GPS fix. Move somewhere with a clearer signal.";
+      }, { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 });
+    });
+    window.addEventListener("pagehide", () => stop());
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden && watch !== null) stop();
+    });
+  </script>
+</body>
+</html>

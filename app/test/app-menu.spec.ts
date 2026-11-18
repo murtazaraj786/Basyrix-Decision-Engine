@@ -12,12 +12,12 @@ const PAGES: [string, string][] = [
   ["mail.html", "Mail"],
   ["mail-admin.html", "Mail"],
   ["spyshield.html", "Basyrix Shield"],
-  ["spyshield-godseye.html", "God's Eye"],
+  ["spyshield-godseye.html", "Basyrix Shield"],
   ["labs.html", "Labs"],
   ["marketplace.html", "Community marketplace"],
   ["connectors.html", "Connections"],
 ];
-const APPS = ["Business Operations", "SecOps", "Decision Engine", "Hyper-Automation", "Council", "Mail", "Basyrix Shield", "God's Eye", "Labs", "Response Atlas", "Community marketplace", "Connections"];
+const APPS = ["Business Operations", "SecOps", "Decision Engine", "Hyper-Automation", "Council", "Mail", "Basyrix Shield", "Attack map", "Labs", "Response Atlas", "Community marketplace", "Connections"];
 
 for (const [file, current] of PAGES) {
   for (const width of [1440, 390]) {

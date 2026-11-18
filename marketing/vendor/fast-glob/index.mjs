@@ -2,7 +2,7 @@
 // Owned filesystem traversal and bounded matching: no tinyglobby/fdir dependency.
 import * as nativeFs from 'node:fs';
 import { isAbsolute, resolve, relative, dirname, sep } from 'node:path';
-import match from '../../../integrations/gods-eye-view/vendor/path-patterns/index.cjs';
+import match from '../../../integrations/path-patterns/index.cjs';
 
 const supported = new Set(['cwd', 'onlyDirectories', 'onlyFiles', 'absolute', 'dot', 'ignore', 'followSymbolicLinks', 'caseSensitiveMatch', 'braceExpansion', 'extglob', 'globstar', 'deep', 'fs', 'signal']);
 const posix = value => value.split(sep).join('/');

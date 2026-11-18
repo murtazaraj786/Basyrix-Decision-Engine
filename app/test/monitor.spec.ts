@@ -474,8 +474,9 @@ test.describe("monitor.html — SecOps Monitor dashboard", () => {
     } }));
     await page.route(/\/situations(\?.*)?$/, (route) => route.fulfill({ json: [SIT] }));
     await page.route(/\/situations\/sit-f$/, (route) => route.fulfill({ json: { ...SIT, evidence: { alerts: [], indicators: [], workflow_results: [], council_reviews: [] } } }));
-    await page.goto("/monitor.html");
-    await page.locator('.mode-tab[data-tab="map"]').click();
+    await page.goto("/monitor.html#attack-map");
+    await expect(page.locator("#page-title")).toHaveText("Attack map");
+    await expect(page.locator("#flow-note")).toContainText("Source → Destination");
     await expect(page.locator("#flow-note")).toContainText("London, GB");
     const row = page.locator('#flow-list .flow-row[data-open="sit-f"]');
     await expect(row).toContainText("fin-ws-114 → 45.61.136.7 (New York, United States)");
@@ -500,7 +501,7 @@ test.describe("monitor.html — SecOps Monitor dashboard", () => {
       await expect(body).toContainText("Phones scanned");
       await expect(body).toContainText("Predator");
       await expect(body).toContainText("compromised");
-      await expect(page.locator("#page-title")).toHaveText("God's Eye");
+      await expect(page.locator("#page-title")).toHaveText("Fleet detections");
     });
 
     test("enrolls a phone without leaving SecOps", async ({ page }) => {

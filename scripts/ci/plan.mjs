@@ -22,7 +22,7 @@ export function planChanges(paths, { all = false } = {}) {
   const has = pattern => all || paths.some(path => pattern.test(path));
   const checks = Object.fromEntries(checkNames.map(name => [name, false]));
   const ciAll = all || has(/^(?:scripts\/ci\/|\.github\/workflows\/(?:ci|changes)\.yml$)/);
-  const patternTooling = has(/^integrations\/gods-eye-view\/vendor\/path-patterns\//);
+  const patternTooling = has(/^integrations\/path-patterns\//);
   const shared = has(/^services\/shared\//);
   const sharedFrontend = has(/^frontends\/shared\//);
   const sharedWeb = shared || has(/^(?:frontends\/shared\/|app\/(?:login\.html|access-denied\.html|_headers|\.assetsignore|[^/]+\.(?:png|ico|svg))$)/);
@@ -35,7 +35,6 @@ export function planChanges(paths, { all = false } = {}) {
   if (has(/^soc-response-atlas\//) && !selectedApps.includes('atlas')) selectedApps.push('atlas');
   const cspm = has(/^secops\/soc-monitor\/worker\/(?:src\/cspm\/|test\/(?:.*cspm|seed-floci)|package(?:-lock)?\.json)/);
   if (cspm && !selectedApps.includes('labs')) selectedApps.push('labs');
-  if (has(/^integrations\/gods-eye-view\//) && !selectedApps.includes('godseye')) selectedApps.push('godseye');
   // These files are actual build inputs, as well as generated app assets.
   if (has(/^design\//) && !selectedApps.includes('atlas')) selectedApps.push('atlas');
   const selectedServices = services.filter(service => shared || patternTooling || has(new RegExp(`^services/${service}/`)) ||
@@ -55,7 +54,7 @@ export function planChanges(paths, { all = false } = {}) {
   checks.marketing = patternTooling || has(/^(?:marketing\/|integrations\/catalog\.json$)/);
   checks.atlas = sharedWeb || has(/^(?:soc-response-atlas\/|frontends\/atlas\/|design\/|scripts\/test\/atlas-report-store)/);
   checks.labs = shared || sharedFrontend || cspm || patternTooling || has(/^frontends\/labs\//);
-  checks.godseye = shared || sharedFrontend || patternTooling || has(/^(?:frontends\/godseye\/|integrations\/gods-eye-view\/)/);
+  checks.godseye = shared || sharedFrontend || patternTooling || has(/^frontends\/godseye\//);
   checks.python = has(/^secops\/soc-monitor\/(?:backend\/|[^/]*requirements[^/]*$)/);
   checks.desktop = has(/^(?:agents\/shield-desktop\/|rust\/spyshield-api\/src\/endpoint\.rs$|\.github\/workflows\/shield-endpoint\.yml$)/);
   checks.browser = sharedWeb || has(/^(?:extensions\/shield-browser\/|app\/spyshield-protection\.html$|frontends\/spyshield\/|rust\/spyshield-api\/src\/endpoint\.rs$|scripts\/test\/shield-protection|\.github\/workflows\/shield-endpoint\.yml$)/);

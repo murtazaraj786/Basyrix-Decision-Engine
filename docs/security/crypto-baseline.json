@@ -180,14 +180,9 @@
     "fingerprint": "b997bede57cd97dbd2dc3bc0b1ae4fac0df4c77e558d93b1cdb58546f6dda3c9"
   },
   {
-    "path": "frontends/godseye/src/gateway.ts",
-    "rule": "platform-storage",
-    "fingerprint": "1e0f477effeac79b1c702cdbc432770fdef762768ed3fbe027b8b14e59542930"
-  },
-  {
-    "path": "frontends/godseye/src/gateway.ts",
+    "path": "frontends/godseye/index.js",
     "rule": "transport",
-    "fingerprint": "94a9906478b70267c438c32e7edd3c136b45ca20b1e3e25b54d166f050590d9b"
+    "fingerprint": "2bf782ab6286a9b330368a755badaaf8d5c78db273dc43b15e92a2de79fa6406"
   },
   {
     "path": "frontends/labs/src/index.ts",
@@ -213,21 +208,6 @@
     "path": "frontends/spyshield/src/index.js",
     "rule": "transport",
     "fingerprint": "05ce0a14241bf074661083077338a4417ed6518d589615b276263a0e1e5fa479"
-  },
-  {
-    "path": "integrations/gods-eye-view/bootstrap.js",
-    "rule": "transport",
-    "fingerprint": "b32c89815e90c920c86c1566a1017fb5afdc8f87616ff224c0b9278a4a86973c"
-  },
-  {
-    "path": "integrations/gods-eye-view/client.js",
-    "rule": "transport",
-    "fingerprint": "95bfc237bc569b2e106d385738f00a8dd918fddbd9cb7ee402c00c057f2c8b07"
-  },
-  {
-    "path": "integrations/gods-eye-view/vite.config.mjs",
-    "rule": "transport",
-    "fingerprint": "69e6af8f18767d8c77837420323d37096aa8578560e2a9dd25caf3338ffdf751"
   },
   {
     "path": "marketing/app/public-community.tsx",

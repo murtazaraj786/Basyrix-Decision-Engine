@@ -1,35 +1,13 @@
 name = "godseye"
-main = "src/index.ts"
+main = "index.js"
 compatibility_date = "2026-10-10"
-compatibility_flags = ["nodejs_compat"]
 
 routes = [{ pattern = "godseye.basyrix.com", custom_domain = true }]
-
-[assets]
-directory = "../../app"
-binding = "ASSETS"
-not_found_handling = "none"
-run_worker_first = true
-
-[[services]]
-binding = "AUTH_API"
-service = "auth-api"
-
-[[services]]
-binding = "SPYSHIELD_API"
-service = "spyshield-api"
-
-[[containers]]
-class_name = "GodsEye"
-image = "../../integrations/gods-eye-view/Dockerfile"
-image_build_context = "../../integrations/gods-eye-view"
-instance_type = "standard-2"
-max_instances = 10
-
-[[durable_objects.bindings]]
-name = "GODSEYE"
-class_name = "GodsEye"
 
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["GodsEye"]
+
+[[migrations]]
+tag = "v2"
+deleted_classes = ["GodsEye"]

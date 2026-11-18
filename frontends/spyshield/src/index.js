@@ -13,7 +13,7 @@ const site = createFrontendWorker({
     { exact: ["/protection", "/spyshield-protection", "/spyshield-protection.html"], surface: "spyshield", need: "read", page: true, label: "Endpoint and AI protection" },
   ],
   redirects: {
-    "/godseye": "https://godseye.basyrix.com/",
+    "/godseye": "https://secops.basyrix.com/#attack-map",
     "/secops": "https://secops.basyrix.com/",
     "/council": "https://council.basyrix.com/",
     "/privacy": "https://spyshield.basyrix.com/spyshield-privacy",

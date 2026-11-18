@@ -231,14 +231,16 @@ footer .wrap{display:flex;gap:16px;flex-wrap:wrap;justify-content:space-between}
       <div class="card featured"><h3>Pro</h3><p>For journalists, activists, executives, anyone at risk.</p><ul><li>Anti-malware: apps, links and network contacts checked against MalwareBazaar, ThreatFox and URLhaus, updated daily</li><li>All 19 spyware families: Predator, KingsPawn, Candiru, Triangulation…</li><li>Suspicious-behaviour checks</li><li>Full evidence and removal steps</li><li>Automatic re-checks when new indicators are published</li><li>Unlimited history</li></ul><div class="cta" style="justify-content:flex-start"><a class="btn sm" id="upgradeBtn" href="mailto:spyshield@basyrix.com?subject=Basyrix%20Shield%20Pro">Upgrade to Pro</a></div></div>
       <div class="card"><h3>Family <span class="note">coming soon</span></h3><p>Every device at home, and the people who might wander.</p><ul><li>Everything in Pro, for the whole family</li><li>Parental controls: screen time, app approval, content filters</li><li>Detection and response on every family device</li><li>Basyrix Shield Tag: a coin-sized LTE GPS tracker</li><li>Safe-place alerts</li></ul><div class="cta" style="justify-content:flex-start"><a class="btn ghost sm" href="mailto:spyshield@basyrix.com?subject=Tell%20me%20when%20Basyrix%20Shield%20Family%20launches">Tell me when it launches</a></div></div>
     </div>
-    <p class="note" style="margin-top:14px">Protecting a company's phones? <a href="https://basyrix.com/enterprise#mobile-security">Basyrix Shield for Business</a> enrols your fleet, sends detections into your security tools and shows them on the God's Eye map.</p>
+    <p class="note" style="margin-top:14px">Protecting a company's phones? <a href="https://basyrix.com/enterprise#mobile-security">Basyrix Shield for Business</a> enrols your fleet, sends detections into your security tools and shows them on the fleet detections map.</p>
   </section>
+
+  <p class="note"><a href="/walk">Walk GPS</a> · Track your own position during a walk.</p>
 
   <!-- BUSINESS -->
   <section id="v-business" class="view">
     <div class="section-title">Basyrix Shield for Business</div>
     <p><a href="/protection">Endpoint and AI protection</a>: manage device agents, browser policies and their evidence.</p>
-    <div class="upsell" style="border-color:#37C3EC55;background:#37C3EC0d"><div><b><i class="bxi bxi-signal"></i> God's Eye</b><div class="note">Live globe of where spyware is being found across your fleet, with night-vision, thermal and CRT modes.</div></div><a class="btn sm" href="/spyshield-godseye.html">Open God's Eye</a></div>
+    <div class="upsell" style="border-color:#37C3EC55;background:#37C3EC0d"><div><b><i class="bxi bxi-signal"></i> Fleet detections</b><div class="note">See where spyware is being found across your fleet.</div></div><a class="btn sm" href="/fleet-map">Open fleet map</a></div>
     <div class="tabs"><button class="on" data-btab="overview" type="button">Overview</button><button data-btab="devices" type="button">Devices</button><button data-btab="enroll" type="button">Enroll a phone</button></div>
     <div id="b-overview">
       <div class="kpis" id="bKpis"></div>
@@ -696,7 +698,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/spyshield-s
       <a class="appmenu-item" data-app="marketplace" href="https://secops.basyrix.com/marketplace"><i class="bxi bxi-canvas"></i><span><b>Community marketplace</b><small>Integrations, detections and creator releases</small></span></a>
       <a class="appmenu-item" data-app="connectors" href="https://secops.basyrix.com/connectors"><i class="bxi bxi-link"></i><span><b>Connections</b><small>Collect logs and alerts from your security tools</small></span></a>
       <a class="appmenu-item" data-app="spyshield" href="https://spyshield.basyrix.com/"><i class="bxi bxi-shield"></i><span><b>Basyrix Shield</b><small>Check a phone for spyware</small></span></a>
-      <a class="appmenu-item" data-app="godseye" href="https://godseye.basyrix.com/"><i class="bxi bxi-globe"></i><span><b>God's Eye</b><small>Where spyware is being found</small></span></a>
+      <a class="appmenu-item" data-app="godseye" href="https://secops.basyrix.com/#attack-map"><i class="bxi bxi-globe"></i><span><b>Attack map</b><small>Trace alert sources and destinations</small></span></a>
     </div>
     <div class="appmenu-group">
       <div class="appmenu-label">Learn</div>
@@ -717,11 +719,11 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/spyshield-s
 
   // Which app this page is: by host in production, by page file on localhost and previews.
   var HOSTS = { operate: "operate", secops: "secops", deceng: "deceng", auto: "auto", council: "council", mail: "mail", spyshield: "spyshield", godseye: "godseye", labs: "labs", atlas: "atlas" };
-  var PAGES = { "operate.html": "operate", "monitor.html": "secops", "fabric.html": "deceng", "automation.html": "auto", "council.html": "council", "mail.html": "mail", "mail-admin.html": "mail", "spyshield.html": "spyshield", "spyshield-godseye.html": "godseye", "labs.html": "labs", "secops-search.html":"secops", "marketplace.html":"marketplace", "connectors.html":"connectors" };
+  var PAGES = { "operate.html": "operate", "monitor.html": "secops", "fabric.html": "deceng", "automation.html": "auto", "council.html": "council", "mail.html": "mail", "mail-admin.html": "mail", "spyshield.html": "spyshield", "spyshield-godseye.html": "spyshield", "labs.html": "labs", "secops-search.html":"secops", "marketplace.html":"marketplace", "connectors.html":"connectors" };
   var host = location.hostname.split(".")[0];
   var file = location.pathname.split("/").pop();
   var current = location.hostname.endsWith("basyrix.com") ? HOSTS[host] : PAGES[file];
-  if (location.hostname.indexOf("spyshield.") === 0 && /fleet-map|godseye/.test(location.pathname)) current = "godseye";
+  if (location.hostname.indexOf("spyshield.") === 0 && /fleet-map|godseye/.test(location.pathname)) current = "spyshield";
   if (host === "secops" && /^\/(marketplace|connectors)(?:\.html)?\/?$/.test(location.pathname)) current = location.pathname.split("/")[1].replace(".html", "");
   menu.querySelectorAll(".appmenu-item").forEach(function (a) {
     if (a.dataset.app === current) a.setAttribute("aria-current", "page");
