@@ -43,4 +43,3 @@ function check(root, label = root.replace(/\/$/, "")) {
   console.log(`${label}: ${JSON.stringify(report.metadata.vulnerabilities)}; blocked=${blocked.length}`);
   if (blocked.length || run.status !== 0 || run.error) failures++;
 }
-

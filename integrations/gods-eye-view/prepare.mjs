@@ -49,4 +49,3 @@ if (!newsText.includes(newsMarker)) throw new Error("Upstream news middleware ch
 if (!newsText.includes("Basyrix uses GDELT")) writeFileSync(news, newsText.replace(newsMarker, "throw new Error('Basyrix uses GDELT');\n    " + newsMarker));
 
 rmSync(join(target, "public/events/bhote-koshi-2026"), { recursive: true, force: true });
-

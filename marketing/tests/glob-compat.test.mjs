@@ -53,4 +53,3 @@ test('owned traversal handles hidden entries, symlink loops, exclusions and canc
     assert.throws(() => glob.sync('src/**', { cwd, signal: controller.signal }), /abort/i);
   } finally { rmSync(cwd, { recursive: true, force: true }); }
 });
-

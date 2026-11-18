@@ -229,4 +229,3 @@ test('marketing has one release owner and waits for the selected SecOps backend'
  const catalog=planChanges(['integrations/catalog.json']);assert.equal(catalog.deploy.marketing,true);assert.equal(catalog.deploy.secops.backend,true);
  const docs=planChanges(['docs/community-atlas-rollout.md']);assert.equal(docs.deploy.marketing,false);
 });
-
