@@ -68,7 +68,7 @@ const FAQ: { q: string; a: string; link?: { href: string; label: string } }[] = 
   },
   {
     q: "Can my company use Basyrix Shield?",
-    a: "Yes. Basyrix Shield for Business enrols company phones with one code, sends detections into your security tools through Basyrix SecOps or signed webhooks, and shows your whole fleet on the God's Eye map.",
+    a: "Yes. Basyrix Shield for Business enrols company phones with one code, sends detections into your security tools through Basyrix SecOps or signed webhooks, and shows your whole fleet on the fleet detections map.",
     link: { href: "/enterprise#mobile-security", label: "Basyrix Shield for Business" },
   },
   {
@@ -237,7 +237,7 @@ export default function SpyShieldHome() {
           <span><b>Basyrix Shield</b><a href={SPYSHIELD}>Check my phone</a><a href={`${SPYSHIELD}/downloads/spyshield.apk`}>Android app</a><a href="#link-check">Check a link</a><a href="#pricing">Pricing</a></span>
           <span><b>Help</b><a href="#faq">Questions</a><a href="https://www.accessnow.org/help/">Access Now helpline</a><a href={`${SPYSHIELD}/spyshield-delete-account`}>Delete my account</a></span>
           <span><b>Trust</b><a href={`${SPYSHIELD}/spyshield-privacy`}>Privacy policy</a><a href="#how">How we check</a><a href="mailto:spyshield@basyrix.com">Contact</a></span>
-          <span><b>Business</b><Link href="/enterprise#mobile-security">Basyrix Shield for Business</Link><Link href="/enterprise">Enterprise security platform</Link><Link href="/secops">SecOps</Link><Link href="/atlas">Response Atlas</Link><Link href="/marketplace">Marketplace</Link><Link href="/community">Community</Link><a href={`${SPYSHIELD}/spyshield-godseye?demo`}>God&apos;s Eye demo</a></span>
+          <span><b>Business</b><Link href="/enterprise#mobile-security">Basyrix Shield for Business</Link><Link href="/enterprise">Enterprise security platform</Link><Link href="/secops">SecOps</Link><Link href="/atlas">Response Atlas</Link><Link href="/marketplace">Marketplace</Link><Link href="/community">Community</Link><a href={`${SPYSHIELD}/spyshield-godseye?demo`}>fleet detections demo</a></span>
         </div>
         <div className="footer-bottom">
           <span>© 2026 Basyrix.</span>

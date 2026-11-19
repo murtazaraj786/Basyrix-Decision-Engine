@@ -73,11 +73,12 @@ async function chatCompletions(
 ): Promise<string> {
   const response = await fetch(url, {
     method: "POST",
+    redirect: "error",
     headers: { "content-type": "application/json", ...headers },
     body: JSON.stringify(body),
   });
   if (!response.ok) {
-    throw new ReasonerError(`${label} failed: HTTP ${response.status} ${(await response.text()).slice(0, 200)}`);
+    throw new ReasonerError(`${label} failed: HTTP ${response.status}`);
   }
   const payload = await response.json<any>();
   const content = payload.choices?.[0]?.message?.content;
@@ -210,6 +211,7 @@ async function callProvider(
     if (!env.ANTHROPIC_API_KEY) throw new ReasonerError("anthropic provider needs ANTHROPIC_API_KEY");
     const response = await fetch("https://api.anthropic.com/v1/messages", {
       method: "POST",
+    redirect: "error",
       headers: {
         "content-type": "application/json",
         "x-api-key": env.ANTHROPIC_API_KEY,
@@ -223,7 +225,7 @@ async function callProvider(
       }),
     });
     if (!response.ok) {
-      throw new ReasonerError(`anthropic call to ${member.model} failed: HTTP ${response.status} ${(await response.text()).slice(0, 200)}`);
+      throw new ReasonerError(`anthropic call to ${member.model} failed: HTTP ${response.status}`);
     }
     const payload = await response.json<any>();
     const block = Array.isArray(payload.content) ? payload.content.find((b: any) => b?.type === "text") : undefined;

@@ -1,6 +1,0 @@
-.upstream
-node_modules
-.env
-.env.*
-*.log
-qa-artifacts

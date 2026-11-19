@@ -26,7 +26,6 @@ const BASE = `http://localhost:${PORT}`;
 const W = 1440;
 const H = 900;
 const sandboxChromium = process.env.GODSEYE_CHROMIUM || "/opt/pw-browsers/chromium";
-const fullGodseyeBase = process.env.GODSEYE_BASE_URL;
 
 // ── demo data ────────────────────────────────────────────────────────────────
 const now = Date.now();
@@ -136,7 +135,7 @@ const BASHIR = {
   ignored_common_entities: ["domain:northwind.co"],
 };
 
-// God's Eye inside SecOps: a 1,200-phone fleet, a handful of real spyware families.
+// Shield fleet map demo data.
 const GODSEYE = {
   scope: "tenant", window_days: 30,
   totals: { scans: 1214, compromised: 3, suspicious: 11, at_risk: 96, clean: 1104, ios: 742, android: 472 },
@@ -292,25 +291,6 @@ const SCENES = {
       await glide(page, page.locator('.mode-tab[data-tab="bashir"]'));
       await page.locator("#bx-body .camp-graph").first().waitFor();
       await sleep(2600);
-      await glide(page, page.locator('.mode-tab[data-tab="godseye"]'));
-      await page.locator("#ge-map canvas").waitFor({ timeout: 10000 }).catch(() => {});
-      await sleep(6000);
-      await glide(page, page.locator('.mode-tab[data-tab="overview"]'));
-      await sleep(4200);
-    },
-  },
-  "policy-council": {
-    path: "/council.html",
-    stub: stubCouncil,
-    async run(page) {
-      await page.locator("#query-input").waitFor();
-      await page.mouse.move(700, 450);
-      await sleep(600);
-      await typeSlow(page, page.locator("#query-input"), "fin-ws-114 is beaconing to cdn-update.live every 60s. Isolate it, or is this a false positive?");
-      await sleep(400);
-      await glide(page, page.locator("#deliberate-btn"));
-      await page.locator(".scores").waitFor({ timeout: 10000 });
-      await sleep(1200);
       await page.mouse.wheel(0, 380);
       await sleep(1600);
       await page.mouse.wheel(0, 520);
@@ -321,34 +301,10 @@ const SCENES = {
     },
   },
   "godseye": {
-    base: fullGodseyeBase,
-    path: fullGodseyeBase ? "/?welcome=0" : "/spyshield-godseye.html?demo",
-    stub: fullGodseyeBase ? async (page) => {
-      await page.route("**/basyrix/config", r => r.fulfill({ json: { googleApiKey: "", cesiumToken: "", connections: [] } }));
-      await page.route("**/basyrix/fleet?*", r => r.fulfill({ json: GODSEYE }));
-    } : stubGodseye,
+    path: "/spyshield-godseye.html?demo",
+    stub: stubGodseye,
     network: true,
-    prepare: fullGodseyeBase ? async (page) => {
-      await page.waitForFunction(() => /Ready\./.test(document.querySelector("#bx-command-result")?.textContent), null, { timeout: 120000 });
-      await page.locator("#loading-screen.hidden").waitFor({ timeout: 120000 });
-    } : undefined,
     async run(page) {
-      if (fullGodseyeBase) {
-        await page.waitForFunction(() => /Ready\./.test(document.querySelector("#bx-command-result")?.textContent), null, { timeout: 120000 });
-        await page.locator("#loading-screen.hidden").waitFor({ timeout: 120000 });
-        await page.keyboard.press("Escape");
-        await sleep(1000);
-        await page.locator("#basyrix-console summary").click();
-        await sleep(1500);
-        await poster(page);
-        await page.locator("#bx-query").fill("FLIR");
-        await page.locator("#bx-command button[type=submit]").click();
-        await sleep(2200);
-        await page.locator("#bx-query").fill("normal");
-        await page.locator("#bx-command button[type=submit]").click();
-        await sleep(2000);
-        return;
-      }
       await sleep(6500);
       await poster(page);
       await sleep(3500);
@@ -393,10 +349,9 @@ async function capture(browser, name, scene) {
   // Software rendering can stall between interactions. Keep this product
   // preview short while preserving the recorded frames and their order.
   const span = frames.at(-1).t - frames[0].t + 0.6;
-  const timeScale = fullGodseyeBase && name === "godseye" ? Math.min(1, 18 / span) : 1;
   const list = frames.map((f, i) => {
     const next = frames[i + 1]?.t ?? f.t + 0.6;
-    return `file '${f.file}'\nduration ${Math.max((next - f.t) * timeScale, 1 / 60).toFixed(4)}`;
+    return `file '${f.file}'\nduration ${Math.max(next - f.t, 1 / 60).toFixed(4)}`;
   }).join("\n") + `\nfile '${frames.at(-1).file}'\n`;
   writeFileSync(join(dir, "list.txt"), list);
   const mp4 = join(OUT, `${name}.mp4`);
@@ -417,7 +372,7 @@ try {
   for (let i = 0; i < 60; i++) {
     try { await fetch(BASE + "/fabric.html"); break; } catch { await sleep(250); }
   }
-  const browser = await chromium.launch({ ...(existsSync(sandboxChromium) ? { executablePath: sandboxChromium } : {}), ...(fullGodseyeBase ? { args: ["--no-sandbox", "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] } : {}) });
+  const browser = await chromium.launch({ ...(existsSync(sandboxChromium) ? { executablePath: sandboxChromium } : {}) });
   for (const [name, scene] of Object.entries(SCENES)) {
     if (wanted.length && !wanted.includes(name)) continue;
     await capture(browser, name, scene);

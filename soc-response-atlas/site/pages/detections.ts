@@ -72,7 +72,8 @@ export function detectionsPage(engineJson: string) {
       <p id="deploy-access" class="status-line" role="status">Checking deployment access...</p>
       <div id="deploy-controls" hidden>
         <div class="field"><label for="deploy-connection">Azure connection</label><select id="deploy-connection" class="select"></select></div>
-        <details style="margin:var(--s4) 0"><summary>Add your Azure connection</summary>
+        <p><a href="https://secops.basyrix.com/connectors?provider=azure-sentinel">Open workspace Connections</a></p>
+        <details style="margin:var(--s4) 0"><summary>Add your Azure connection in Atlas</summary>
           <p class="dim">Use a customer-owned Entra application with admin consent. Assign Microsoft Sentinel Contributor and permission to validate, what-if and create resource-group deployments at the chosen scope. Keep credentials limited to this workspace. Credentials are encrypted on the server and never included in downloads.</p>
           <form id="deploy-connect-form" class="form-grid" style="margin-top:var(--s3)">
             <div class="field"><label for="az-label">Connection name</label><input id="az-label" class="input" required maxlength="100" autocomplete="off"></div>

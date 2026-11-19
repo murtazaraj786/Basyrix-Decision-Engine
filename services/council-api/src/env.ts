@@ -1,6 +1,7 @@
 import type { AuthEnv } from "../../shared/auth";
 
 export interface Env extends AuthEnv {
+  SETUP_VAULT_KEY?: string;
   /** D1-backed record of every deliberation (responses, rankings, synthesis, gate decision) and every workspace. */
   COUNCIL_DB: D1Database;
   /** Workers AI binding, used when a member's resolved provider is "workers_ai". */

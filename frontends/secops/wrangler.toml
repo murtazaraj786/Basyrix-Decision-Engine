@@ -27,12 +27,6 @@ service = "secops-api"
 binding = "AUTH_API"
 service = "auth-api"
 
-# God's Eye view in monitor.html reads the Shield for Business fleet aggregate (GET
-# /spyshield/godseye). spyshield-api enforces the business plan itself.
-[[services]]
-binding = "SPYSHIELD_API"
-service = "spyshield-api"
-
 # Additive Rust log data plane. deploy-secops-data.yml provisions it before this frontend.
 [[services]]
 binding = "SECOPS_DATA"

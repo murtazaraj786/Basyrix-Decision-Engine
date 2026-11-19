@@ -692,16 +692,16 @@ export default function EnterpriseHome() {
         <div className="ent-shield-capture" data-reveal>
           <ProductCapture
             clip="godseye"
-            title="God's Eye"
-            href="https://spyshield.basyrix.com/spyshield-godseye?demo"
-            alt="Basyrix Shield God's Eye: a live globe of spyware detections across a phone fleet, with family breakdown and detection feed"
+            title="Fleet detections"
+            href="https://spyshield.basyrix.com/fleet-map?demo"
+            alt="Basyrix Shield Fleet detections: a live globe of spyware detections across a phone fleet, with family breakdown and detection feed"
           />
         </div>
         <div className="ent-shield-grid">
           {[
             { live: true, tag: "Fleet", title: "Enrol company phones", body: "One enrolment code per team. Phones scan with the Basyrix Shield app and report into your tenant, with spyware and anti-malware checks on every scan." },
             { live: true, tag: "Integrations", title: "SecOps and webhooks", body: "Compromised and suspicious phones land in the Basyrix SecOps situation queue, and in your SIEM or SOAR through signed webhooks." },
-            { live: true, tag: "Visibility", title: "God's Eye", body: "A live map of where spyware and malware are being found across your fleet, with re-checks when new indicators are published." },
+            { live: true, tag: "Visibility", title: "Fleet detections", body: "A live map of where spyware and malware are being found across your fleet, with re-checks when new indicators are published." },
             { live: false, tag: "Endpoint", title: "EDR", body: "Detection and response for phones and laptops: continuous monitoring and automated containment, governed by Basyrix decision policies." },
           ].map((c) => (
             <article key={c.title} className={c.live ? "sh-product is-live" : "sh-product"} data-reveal>
@@ -714,7 +714,7 @@ export default function EnterpriseHome() {
         </div>
         <div className="hero-actions ent-shield-actions" data-reveal>
           <a className="button button-primary" href="mailto:hello@basyrix.com?subject=Basyrix%20Shield%20for%20Business">Talk to us about your fleet <span><Icon name="arrow-right" /></span></a>
-          <a className="button button-secondary" href="https://spyshield.basyrix.com/spyshield-godseye?demo">See the God&apos;s Eye demo <span><Icon name="external" /></span></a>
+          <a className="button button-secondary" href="https://spyshield.basyrix.com/fleet-map?demo">See the fleet detections demo <span><Icon name="external" /></span></a>
         </div>
       </section>
 
@@ -812,7 +812,7 @@ export default function EnterpriseHome() {
         </div>
         <div className="footer-links">
           <span><b>Platform</b><a href="#platform">How it works</a><a href="#engines">Decision engines</a><a href="#security">Trust &amp; security</a></span>
-          <span><b>Mobile security</b><a href="#mobile-security">Basyrix Shield for Business</a><a href="https://spyshield.basyrix.com/spyshield-godseye?demo">God&apos;s Eye demo</a><Link href="/">Basyrix Shield for you</Link></span>
+          <span><b>Mobile security</b><a href="#mobile-security">Basyrix Shield for Business</a><a href="https://spyshield.basyrix.com/fleet-map?demo">fleet detections demo</a><Link href="/">Basyrix Shield for you</Link></span>
           <span><b>Engines</b><a href="#engines">SecOps</a><a href="#engines">FinOps</a><a href="#engines">DataOps</a><a href="#engines">GovernanceOps</a></span>
           <span><b>Company</b><a href="#company">Our thesis</a><a href="#contact">Design partners</a><a href="mailto:hello@basyrix.com">Contact</a></span>
         </div>

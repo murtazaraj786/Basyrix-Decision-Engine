@@ -1,3 +1,5 @@
+import { ensureSchema } from "../../shared/auth/store";
+import { SETUP_PROVIDERS, saveSetupCredential, scrubSetupSettings, setupOwner, type SetupProvider } from "../../shared/auth/setup-vault";
 import { Hono, type Context } from "hono";
 import PostalMime from "postal-mime";
 import { addressOf, decodeMimeWords, parseFromHeader } from "../../shared/mail-headers";
@@ -1484,6 +1486,42 @@ app.delete("/users/:id", async (c) => {
   return c.json({ deleted: true, id: existing.id });
 });
 
+app.get("/setup-credentials", async (c) => {
+  const auth = await requireSettingsManager(c);
+  if (auth instanceof Response) return auth;
+  await ensureSchema(c.env.AUTH_DB);
+  const rows = await c.env.AUTH_DB.prepare(
+    "SELECT provider FROM setup_credentials WHERE tenant_id = ? AND (owner = ? OR (owner = '' AND provider = 'torq'))",
+  ).bind(auth.tenant_id, auth.subject).all<{ provider: string }>();
+  return c.json({ configured: rows.results.map((row) => row.provider) }, 200, { "Cache-Control": "no-store" });
+});
+
+app.on(["PUT", "DELETE"], "/setup-credentials/:provider", async (c) => {
+  const auth = await requireSettingsManager(c);
+  if (auth instanceof Response) return auth;
+  const origin = c.req.header("origin");
+  if (origin && origin !== new URL(c.req.url).origin) return c.json({ detail: "Cross-origin credential changes are forbidden" }, 403);
+  const provider = c.req.param("provider") as SetupProvider;
+  if (!SETUP_PROVIDERS.includes(provider)) return c.json({ detail: "Unknown credential provider" }, 404);
+  const owner = setupOwner(provider, auth.subject);
+  await ensureSchema(c.env.AUTH_DB);
+  if (c.req.method === "DELETE") {
+    await c.env.AUTH_DB.prepare("DELETE FROM setup_credentials WHERE tenant_id = ? AND owner = ? AND provider = ?")
+      .bind(auth.tenant_id, owner, provider).run();
+    return c.body(null, 204);
+  }
+  const body = await c.req.json().catch(() => null);
+  if (typeof body?.value !== "string" || !body.value.trim() || body.value.length > 4096 || /[\r\n]/.test(body.value)) {
+    return c.json({ detail: "Enter a valid credential" }, 400);
+  }
+  try {
+    await saveSetupCredential(c.env.AUTH_DB, c.env.SETUP_VAULT_KEY, auth.tenant_id, owner, provider, body.value.trim());
+  } catch {
+    return c.json({ detail: "Encrypted credential storage is unavailable" }, 503);
+  }
+  return c.body(null, 204);
+});
+
 app.get("/settings", async (c) => {
   const auth = await requireSettingsManager(c);
   if (auth instanceof Response) return auth;
@@ -1514,6 +1552,7 @@ app.patch("/settings", async (c) => {
   const body = await c.req.json().catch(() => ({}));
   const { tenant_id, settings } = body as { tenant_id?: unknown; settings?: unknown };
   if (!isPlainSettings(settings)) return c.json({ detail: "settings object is required" }, 400);
+  if (scrubSetupSettings(settings).removed) return c.json({ detail: "Use the encrypted credential fields in Connections. Raw settings cannot contain credentials." }, 400);
 
   const tenantId = isCrossTenant(auth.roles) && typeof tenant_id === "string" ? tenant_id : auth.tenant_id;
   const updated = await updateTenantSettings(c.env.AUTH_DB, {

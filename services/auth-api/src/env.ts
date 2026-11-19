@@ -3,6 +3,7 @@ import type { MailerEnv } from "./mailer";
 import type { TurnstileEnv } from "./turnstile";
 
 export interface Env extends AuthEnv, MailerEnv, TurnstileEnv {
+  SETUP_VAULT_KEY?: string;
   /** Base URL for verification links sent to Basyrix Shield signups. Defaults to
    * https://spyshield.basyrix.com. */
   SHIELD_BASE_URL?: string;

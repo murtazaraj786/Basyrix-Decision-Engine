@@ -65,7 +65,7 @@ async function platform(db: FakeD1) {
   const bossCookie = await login(db, "boss@acme.example");
   const staffCookie = await login(db, "staff@acme.example");
   const globexCookie = await login(db, "owner@globex.example");
-  expect((await call(db, "PATCH", "/settings", staffCookie, { settings: { council: { byok: "secret" } } })).status).toBe(200);
+  expect((await call(db, "PATCH", "/settings", staffCookie, { settings: { council: { members: [] } } })).status).toBe(200);
   expect((await call(db, "POST", "/api-keys", staffCookie, { label: "ci" })).status).toBe(200);
   return { admin, adminCookie, boss, bossCookie, staff, staffCookie, globex, globexCookie, acme };
 }
@@ -127,6 +127,10 @@ describe("POST /tenants/:id/delete", () => {
   it("lets a tenant_admin delete their whole workspace with password and typed name", async () => {
     const db = new FakeD1();
     const p = await platform(db);
+    db.setupCredentials.push(
+      { tenant_id: p.acme, owner: "", provider: "torq", envelope: "encrypted-acme" },
+      { tenant_id: p.globex.tenant.id, owner: "", provider: "torq", envelope: "encrypted-globex" },
+    );
     const before = { globexUsers: db.users.filter((u) => u.tenant_id === p.globex.tenant.id).length };
 
     const res = await call(db, "POST", `/tenants/${p.acme}/delete`, p.bossCookie, { password: PASSWORD, confirm_name: "Acme" });
@@ -140,6 +144,7 @@ describe("POST /tenants/:id/delete", () => {
     expect(db.sessions.some((s) => s.tenant_id === p.acme)).toBe(false);
     expect(db.apiKeys.some((k) => k.tenant_id === p.acme)).toBe(false);
     expect(db.tenantSettings.some((s) => s.tenant_id === p.acme)).toBe(false);
+    expect(db.setupCredentials.map(({ tenant_id }) => tenant_id)).toEqual([p.globex.tenant.id]);
     expect(db.mfaRecoveryCodes.some((c) => c.user_id === p.boss.user.id || c.user_id === p.staff.user.id)).toBe(false);
     for (const cookie of [p.bossCookie, p.staffCookie]) expect((await call(db, "GET", "/me", cookie)).status).toBe(401);
 
@@ -280,9 +285,8 @@ describe("large workspaces", () => {
     expect(db.users.filter((u) => u.tenant_id === p.acme)).toEqual([]);
     expect(db.loginAttempts.filter((a) => a.email.includes("@acme.example"))).toEqual([]);
     expect(db.loginAttempts.filter((a) => a.email.startsWith('mail-key-approval:bulk-'))).toEqual([]);
-    // 62 members x 7 keys = 434 keys -> 5 chunked statements, plus 9 fixed ones (the ninth clears
-    // email verification tokens).
-    expect(Math.max(...batchSizes)).toBe(14);
+    // 62 members x 7 keys = 434 keys -> 5 chunked statements, plus 10 fixed ones including the credential vault.
+    expect(Math.max(...batchSizes)).toBe(15);
   });
 });
 

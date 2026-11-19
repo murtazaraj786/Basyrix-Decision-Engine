@@ -3,14 +3,14 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<title>Basyrix | God's Eye</title>
+<title>Basyrix | Fleet detections</title>
 <meta name="theme-color" content="#05070A">
 <link rel="icon" href="favicon.ico" sizes="48x48">
 <link rel="icon" type="image/svg+xml" href="favicon.svg">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.6.0/dist/maplibre-gl.css">
 <!--
-  God's Eye: Basyrix Shield's live, global view of where mercenary spyware is being found.
+  Fleet detections: Basyrix Shield's live, global view of where mercenary spyware is being found.
   Visual language (tactical HUD, NVG/FLIR/CRT vision modes) inspired by the open-source GODSEYE
   projects: github.com/awne8886/godseye (MIT) and github.com/VrushankPatel/godseye (Apache-2.0).
   Written fresh for Basyrix on MapLibre; no code copied.
@@ -100,7 +100,7 @@ a.back:hover{color:var(--cyan)}
 <div class="hud" id="top">
   <div class="panel">
     <button class="appmenu-btn" type="button" data-appmenu-open aria-haspopup="dialog" aria-controls="appmenu" aria-label="All Basyrix apps" title="All Basyrix apps"><i class="bxi bxi-menu"></i></button>
-    <a class="brand" href="/" title="Back to Basyrix Shield"><img src="basyrix-logo.png" alt="">GOD'S EYE</a>
+    <a class="brand" href="/" title="Back to Basyrix Shield"><img src="basyrix-logo.png" alt="">FLEET DETECTIONS</a>
     <span class="live"><i></i>LIVE</span>
     <span class="clock" id="clock">--:--:-- UTC</span>
     <span class="tag" id="scope">-</span>
@@ -220,8 +220,8 @@ async function load() {
   if (state.demo) return render(demoData(state.days));
   try {
     const res = await fetch(`/spyshield/godseye?days=${state.days}`, { credentials: "include" });
-    if (res.status === 401) return gate("SIGN IN REQUIRED", "God's Eye is part of Basyrix Shield for Business. Sign in with a business account.", '<a class="btn" href="/">SIGN IN</a><button class="btn ghost" data-demo type="button">VIEW DEMO</button><a class="btn ghost" href="https://basyrix.com/enterprise#mobile-security">FOR BUSINESS</a>');
-    if (res.status === 403) return gate("BUSINESS ONLY", "God's Eye shows where spyware is being found across your fleet. It's included in Basyrix Shield for Business.", '<a class="btn" href="https://basyrix.com/enterprise#mobile-security">FOR BUSINESS</a><button class="btn ghost" data-demo type="button">VIEW DEMO</button>');
+    if (res.status === 401) return gate("SIGN IN REQUIRED", "Fleet detections is part of Basyrix Shield for Business. Sign in with a business account.", '<a class="btn" href="/">SIGN IN</a><button class="btn ghost" data-demo type="button">VIEW DEMO</button><a class="btn ghost" href="https://basyrix.com/enterprise#mobile-security">FOR BUSINESS</a>');
+    if (res.status === 403) return gate("BUSINESS ONLY", "Fleet detections shows where spyware is being found across your fleet. It's included in Basyrix Shield for Business.", '<a class="btn" href="https://basyrix.com/enterprise#mobile-security">FOR BUSINESS</a><button class="btn ghost" data-demo type="button">VIEW DEMO</button>');
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     $("gate").classList.remove("on");
     render(await res.json());
@@ -434,7 +434,7 @@ load();
       <a class="appmenu-item" data-app="marketplace" href="https://secops.basyrix.com/marketplace"><i class="bxi bxi-canvas"></i><span><b>Community marketplace</b><small>Integrations, detections and creator releases</small></span></a>
       <a class="appmenu-item" data-app="connectors" href="https://secops.basyrix.com/connectors"><i class="bxi bxi-link"></i><span><b>Connections</b><small>Collect logs and alerts from your security tools</small></span></a>
       <a class="appmenu-item" data-app="spyshield" href="https://spyshield.basyrix.com/"><i class="bxi bxi-shield"></i><span><b>Basyrix Shield</b><small>Check a phone for spyware</small></span></a>
-      <a class="appmenu-item" data-app="godseye" href="https://godseye.basyrix.com/"><i class="bxi bxi-globe"></i><span><b>God's Eye</b><small>Where spyware is being found</small></span></a>
+      <a class="appmenu-item" data-app="godseye" href="https://secops.basyrix.com/#attack-map"><i class="bxi bxi-globe"></i><span><b>Attack map</b><small>Trace alert sources and destinations</small></span></a>
     </div>
     <div class="appmenu-group">
       <div class="appmenu-label">Learn</div>
@@ -455,11 +455,11 @@ load();
 
   // Which app this page is: by host in production, by page file on localhost and previews.
   var HOSTS = { operate: "operate", secops: "secops", deceng: "deceng", auto: "auto", council: "council", mail: "mail", spyshield: "spyshield", godseye: "godseye", labs: "labs", atlas: "atlas" };
-  var PAGES = { "operate.html": "operate", "monitor.html": "secops", "fabric.html": "deceng", "automation.html": "auto", "council.html": "council", "mail.html": "mail", "mail-admin.html": "mail", "spyshield.html": "spyshield", "spyshield-godseye.html": "godseye", "labs.html": "labs", "secops-search.html":"secops", "marketplace.html":"marketplace", "connectors.html":"connectors" };
+  var PAGES = { "operate.html": "operate", "monitor.html": "secops", "fabric.html": "deceng", "automation.html": "auto", "council.html": "council", "mail.html": "mail", "mail-admin.html": "mail", "spyshield.html": "spyshield", "spyshield-godseye.html": "spyshield", "labs.html": "labs", "secops-search.html":"secops", "marketplace.html":"marketplace", "connectors.html":"connectors" };
   var host = location.hostname.split(".")[0];
   var file = location.pathname.split("/").pop();
   var current = location.hostname.endsWith("basyrix.com") ? HOSTS[host] : PAGES[file];
-  if (location.hostname.indexOf("spyshield.") === 0 && /fleet-map|godseye/.test(location.pathname)) current = "godseye";
+  if (location.hostname.indexOf("spyshield.") === 0 && /fleet-map|godseye/.test(location.pathname)) current = "spyshield";
   if (host === "secops" && /^\/(marketplace|connectors)(?:\.html)?\/?$/.test(location.pathname)) current = location.pathname.split("/")[1].replace(".html", "");
   menu.querySelectorAll(".appmenu-item").forEach(function (a) {
     if (a.dataset.app === current) a.setAttribute("aria-current", "page");

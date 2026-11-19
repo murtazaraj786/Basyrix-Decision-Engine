@@ -10,8 +10,7 @@ test('audit gate blocks every severity and scanner failures, without exceptions'
   const cwd = mkdtempSync(join(tmpdir(), 'basyrix-audit-'));
   try {
     mkdirSync(join(cwd, 'bin'));
-    mkdirSync(join(cwd, 'integrations/gods-eye-view'), { recursive: true });
-    for (const file of ['package.json', 'integrations/gods-eye-view/upstream-package.json', 'integrations/gods-eye-view/upstream-package-lock.json']) writeFileSync(join(cwd, file), '{}');
+    writeFileSync(join(cwd, 'package.json'), '{}');
     execFileSync('git', ['init', '--quiet'], { cwd });
     execFileSync('git', ['add', '.'], { cwd });
     const npm = join(cwd, 'bin/npm');

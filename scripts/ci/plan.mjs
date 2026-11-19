@@ -15,6 +15,47 @@ const pages = {
   operate: /^app\/operate\.html$/,
   labs: /^app\/labs\.html$/,
 };
+const pageSuites = {
+  'app-menu': /^(?:app\/(?:automation|connectors|council|fabric|labs|mail(?:-admin)?|marketplace|monitor|operate|spyshield(?:-godseye)?)\.html|design\/app-menu\/)/,
+  automation: /^app\/automation\.html$/,
+  'connector-settings': /^(?:frontends\/(?:secops\/src|shared)\/|services\/shared\/auth\/permissions\.ts$)/,
+  council: /^app\/council\.html$/,
+  fabric: /^app\/(?:fabric|index)\.html$/,
+  hub: /^app\/(?:connectors\.html|marketplace\.html|secops-search\.html|basyrix-hub\.mjs)$/,
+  index: /^app\/(?:automation|fabric|index)\.html$/,
+  'labs-console': /^(?:app\/labs\.html|frontends\/labs\/src\/console)/,
+  labs: /^app\/labs\.html$/,
+  login: /^app\/login\.html$/,
+  mail: /^app\/(?:mail\.html|secure\.html|mail-crypto\.js)$/,
+  'mail-admin': /^app\/mail-admin\.html$/,
+  monitor: /^app\/(?:monitor\.html|basemap\/)/,
+  'monitor-cspm': /^app\/monitor\.html$/,
+  'settings-delete': /^(?:frontends\/(?:secops\/src|shared)\/|services\/shared\/auth\/permissions\.ts$)/,
+  spyshield: /^app\/spyshield\.html$/,
+  'spyshield-godseye': /^app\/(?:spyshield-godseye\.html|spyshield-web\/|basemap\/)/,
+  walk: /^app\/walk\.html$/,
+};
+
+function selectPageSpecs(paths, full) {
+  if (full) return null;
+  const selected = new Set();
+  for (const path of paths) {
+    const direct = /^app\/test\/([\w-]+)\.spec\.ts$/.exec(path);
+    if (direct) {
+      if (direct[1] !== 'mail-pqc') selected.add(direct[1]);
+      continue;
+    }
+    let matched = false;
+    for (const [suite, pattern] of Object.entries(pageSuites)) {
+      if (pattern.test(path)) { selected.add(suite); matched = true; }
+    }
+    if (path === 'app/playwright.mail-pqc.config.ts' || path.startsWith('app/hub-evidence/')) continue;
+    // Treat an unclassified app file or helper as shared so new coverage is picked up.
+    if (path.startsWith('app/') && !matched) return null;
+  }
+  return [...selected].sort().map(name => name + '.spec.ts');
+}
+
 const checkNames = ['design', 'rust', 'portal', 'cspm', 'dashboard', 'pages', 'mailPqc', 'android', 'marketing', 'atlas', 'labs', 'godseye', 'python', 'desktop', 'browser', 'search', 'workflows'];
 
 // Keep deployment ownership here: parked TS services are tested but never newly deployed.
@@ -22,7 +63,7 @@ export function planChanges(paths, { all = false } = {}) {
   const has = pattern => all || paths.some(path => pattern.test(path));
   const checks = Object.fromEntries(checkNames.map(name => [name, false]));
   const ciAll = all || has(/^(?:scripts\/ci\/|\.github\/workflows\/(?:ci|changes)\.yml$)/);
-  const patternTooling = has(/^integrations\/gods-eye-view\/vendor\/path-patterns\//);
+  const patternTooling = has(/^integrations\/path-patterns\//);
   const shared = has(/^services\/shared\//);
   const sharedFrontend = has(/^frontends\/shared\//);
   const sharedWeb = shared || has(/^(?:frontends\/shared\/|app\/(?:login\.html|access-denied\.html|_headers|\.assetsignore|[^/]+\.(?:png|ico|svg))$)/);
@@ -35,7 +76,6 @@ export function planChanges(paths, { all = false } = {}) {
   if (has(/^soc-response-atlas\//) && !selectedApps.includes('atlas')) selectedApps.push('atlas');
   const cspm = has(/^secops\/soc-monitor\/worker\/(?:src\/cspm\/|test\/(?:.*cspm|seed-floci)|package(?:-lock)?\.json)/);
   if (cspm && !selectedApps.includes('labs')) selectedApps.push('labs');
-  if (has(/^integrations\/gods-eye-view\//) && !selectedApps.includes('godseye')) selectedApps.push('godseye');
   // These files are actual build inputs, as well as generated app assets.
   if (has(/^design\//) && !selectedApps.includes('atlas')) selectedApps.push('atlas');
   const selectedServices = services.filter(service => shared || patternTooling || has(new RegExp(`^services/${service}/`)) ||
@@ -49,13 +89,18 @@ export function planChanges(paths, { all = false } = {}) {
   checks.portal = shared || patternTooling || has(/^secops\/soc-monitor\/worker\//);
   checks.cspm = cspm || patternTooling;
   checks.dashboard = patternTooling || has(/^secops\/soc-monitor\/frontend\//);
-  checks.pages = sharedWeb || has(/^(?:app\/|scripts\/test\/serve-app\.mjs$)/);
-  checks.mailPqc = sharedWeb || has(/^app\/(?:mail|secure|playwright|package|test\/.*(?:mail|pqc))/);
+  const browserInputs = has(/^(?:app\/(?:playwright\.config\.ts|package(?:-lock)?\.json)$|scripts\/test\/serve-app\.mjs$)/);
+  const pageSpecs = selectPageSpecs(paths, ciAll || browserInputs);
+  const fullMenu = pageSpecs === null || has(/^(?:design\/app-menu\/|app\/test\/app-menu\.spec\.ts$)/);
+  const menuPages = fullMenu ? null : paths.filter(path => path.startsWith('app/') && pageSuites['app-menu'].test(path))
+    .map(path => path.slice('app/'.length));
+  checks.pages = pageSpecs === null || pageSpecs.length > 0;
+  checks.mailPqc = ciAll || browserInputs || has(/^app\/(?:mail\.html|secure\.html|mail-crypto\.js|playwright\.mail-pqc\.config\.ts|test\/mail-pqc\.spec\.ts)$/);
   checks.android = has(/^mobile\/spyshield-android\//);
   checks.marketing = patternTooling || has(/^(?:marketing\/|integrations\/catalog\.json$)/);
   checks.atlas = sharedWeb || has(/^(?:soc-response-atlas\/|frontends\/atlas\/|design\/|scripts\/test\/atlas-report-store)/);
   checks.labs = shared || sharedFrontend || cspm || patternTooling || has(/^frontends\/labs\//);
-  checks.godseye = shared || sharedFrontend || patternTooling || has(/^(?:frontends\/godseye\/|integrations\/gods-eye-view\/)/);
+  checks.godseye = shared || sharedFrontend || patternTooling || has(/^frontends\/godseye\//);
   checks.python = has(/^secops\/soc-monitor\/(?:backend\/|[^/]*requirements[^/]*$)/);
   checks.desktop = has(/^(?:agents\/shield-desktop\/|rust\/spyshield-api\/src\/endpoint\.rs$|\.github\/workflows\/shield-endpoint\.yml$)/);
   checks.browser = sharedWeb || has(/^(?:extensions\/shield-browser\/|app\/spyshield-protection\.html$|frontends\/spyshield\/|rust\/spyshield-api\/src\/endpoint\.rs$|scripts\/test\/shield-protection|\.github\/workflows\/shield-endpoint\.yml$)/);
@@ -86,7 +131,7 @@ export function planChanges(paths, { all = false } = {}) {
   };
   // Auth is issued only after its matching verifiers; shared auth is bundled into these shells.
   if (shared) deploy.apps = apps.filter(app => !['spyshield', 'secops'].includes(app));
-  return { checks, services: ciAll ? [...services] : selectedServices, frontends: frontendChecks, deploy };
+  return { checks, pageSpecs, menuPages, services: ciAll ? [...services] : selectedServices, frontends: frontendChecks, deploy };
 }
 
 const git = args => execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();

@@ -112,7 +112,7 @@
   {
     "path": "app/monitor.html",
     "rule": "transport",
-    "fingerprint": "adf3c7e516fb6bba35bed4bebf1ec290d3ba764ff8bf4dcd01679c405f022361"
+    "fingerprint": "6b0cf125753c26939f4390e2a26e11a902c766fa91ce1de55deb47d1125971b6"
   },
   {
     "path": "app/operate.html",
@@ -180,14 +180,9 @@
     "fingerprint": "b997bede57cd97dbd2dc3bc0b1ae4fac0df4c77e558d93b1cdb58546f6dda3c9"
   },
   {
-    "path": "frontends/godseye/src/gateway.ts",
-    "rule": "platform-storage",
-    "fingerprint": "1e0f477effeac79b1c702cdbc432770fdef762768ed3fbe027b8b14e59542930"
-  },
-  {
-    "path": "frontends/godseye/src/gateway.ts",
+    "path": "frontends/godseye/index.js",
     "rule": "transport",
-    "fingerprint": "94a9906478b70267c438c32e7edd3c136b45ca20b1e3e25b54d166f050590d9b"
+    "fingerprint": "2bf782ab6286a9b330368a755badaaf8d5c78db273dc43b15e92a2de79fa6406"
   },
   {
     "path": "frontends/labs/src/index.ts",
@@ -207,27 +202,12 @@
   {
     "path": "frontends/shared/frontend.js",
     "rule": "transport",
-    "fingerprint": "c4e9800acdb6116114ff24862cbc692019b5f52f92233d03c5519c8d83b4d7db"
+    "fingerprint": "74c054d6979c747b3c78e762e10fe87e973987c77ef30196da3ea6150f7df338"
   },
   {
     "path": "frontends/spyshield/src/index.js",
     "rule": "transport",
     "fingerprint": "05ce0a14241bf074661083077338a4417ed6518d589615b276263a0e1e5fa479"
-  },
-  {
-    "path": "integrations/gods-eye-view/bootstrap.js",
-    "rule": "transport",
-    "fingerprint": "b32c89815e90c920c86c1566a1017fb5afdc8f87616ff224c0b9278a4a86973c"
-  },
-  {
-    "path": "integrations/gods-eye-view/client.js",
-    "rule": "transport",
-    "fingerprint": "95bfc237bc569b2e106d385738f00a8dd918fddbd9cb7ee402c00c057f2c8b07"
-  },
-  {
-    "path": "integrations/gods-eye-view/vite.config.mjs",
-    "rule": "transport",
-    "fingerprint": "69e6af8f18767d8c77837420323d37096aa8578560e2a9dd25caf3338ffdf751"
   },
   {
     "path": "marketing/app/public-community.tsx",
@@ -1150,9 +1130,24 @@
     "fingerprint": "8fd342348c8bcd2effa8c1f836c74beae27ee85d582f295b4c4c988c3a0c748a"
   },
   {
+    "path": "services/shared/auth/setup-vault.ts",
+    "rule": "platform-storage",
+    "fingerprint": "218e938dae8df379da466fc8a5d883903d7f2bdb2b6104948c888f0f369a3e7e"
+  },
+  {
+    "path": "services/shared/auth/setup-vault.ts",
+    "rule": "random",
+    "fingerprint": "81fecbbd8529bd919930f3592c76b7c80cf55fa086f6409441108b0a603addb1"
+  },
+  {
+    "path": "services/shared/auth/setup-vault.ts",
+    "rule": "webcrypto",
+    "fingerprint": "2d78e897485e75b6339b95a0e0584ccdd9eda4453f79bb2899faa203f97c72ed"
+  },
+  {
     "path": "services/shared/auth/store.ts",
     "rule": "platform-storage",
-    "fingerprint": "60cadaf8e4134ffcb574845882c3b064c40266693b58679e35f839bba101de44"
+    "fingerprint": "e4d71329960d1bc2fa3563b18a89b73ea6cb9190996dc4f2d1ca67118774e992"
   },
   {
     "path": "services/shared/auth/store.ts",

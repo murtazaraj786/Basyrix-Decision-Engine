@@ -89,10 +89,10 @@ function wantsHtml(request) {
   return accept.includes("text/html") || accept.includes("*/*");
 }
 
-function settingsPageResponse() {
+function settingsPageResponse(connectorSettings, connectionSetup = false) {
   const html = `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Basyrix | Settings</title>
+<title>Basyrix | ${connectionSetup ? "Connection setup" : "Settings"}</title>
 <link rel="icon" href="/favicon.ico" sizes="48x48">
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -121,12 +121,15 @@ textarea{min-height:136px;resize:vertical}.btn{border:0;background:var(--cyan);c
 .model-note{display:block;color:var(--muted);font-size:11px;line-height:1.45}
 @media(max-width:1100px){.hdr-nav .nav-link{display:none}}
 @media(max-width:760px){.shell{padding:16px 16px 48px}.hdr{padding:0 16px;gap:12px}.product-name{display:none}.nav{flex-direction:row;overflow-x:auto}.nav-label{display:none}.nav button{flex-shrink:0;height:44px}.grid{grid-template-columns:1fr}.top{flex-direction:column}.row{grid-template-columns:1fr}.kv{grid-template-columns:1fr}}
-</style></head><body><header class="hdr"><a class="logo" href="/" aria-label="Back to the app"><img src="/basyrix-logo.png" alt="Basyrix" width="24" height="24"><span class="product-name">Settings</span></a><nav class="hdr-nav" aria-label="Basyrix apps"><a class="nav-link" href="https://secops.basyrix.com/">SecOps</a><a class="nav-link" href="https://auto.basyrix.com/">Hyper-Automation</a><a class="nav-link" href="https://deceng.basyrix.com/">Decision Engine</a><a class="nav-link" href="https://council.basyrix.com/">Council</a><a class="nav-link" href="https://atlas.basyrix.com/">Atlas</a><a class="pill" href="/">Back to app</a><button class="pill" type="button" id="logoutBtn">Log out</button></nav></header><div class="shell">
+</style></head><body><header class="hdr"><a class="logo" href="/" aria-label="Back to the app"><img src="/basyrix-logo.png" alt="Basyrix" width="24" height="24"><span class="product-name">${connectionSetup ? "Connections" : "Settings"}</span></a><nav class="hdr-nav" aria-label="Basyrix apps"><a class="nav-link" href="https://secops.basyrix.com/">SecOps</a><a class="nav-link" href="https://auto.basyrix.com/">Hyper-Automation</a><a class="nav-link" href="https://deceng.basyrix.com/">Decision Engine</a><a class="nav-link" href="https://council.basyrix.com/">Council</a><a class="nav-link" href="https://atlas.basyrix.com/">Atlas</a><a class="pill" href="/">Back to app</a><button class="pill" type="button" id="logoutBtn">Log out</button></nav></header><div class="shell">
 
-<div class="top"><div><h1 class="title">Settings</h1><div class="sub">One place for every Basyrix app: your account, your organisation, and the AI and automation the apps use.</div></div></div>
+<div class="top"><div><h1 class="title">${connectionSetup ? "Connection setup" : "Settings"}</h1>${connectionSetup ? '<p class="sub"><a class="pill" href="https://secops.basyrix.com/connectors">All connections</a></p>' : ""}</div></div>
 <div id="msg" class="msg hidden"></div><div class="grid"><nav class="nav" aria-label="Settings sections">
-<div class="nav-label">Account</div><button type="button" data-tab="profile" class="on">Profile</button><button type="button" data-tab="mail" id="navMail" hidden>Mail</button><button type="button" data-tab="mfa">Multi-factor auth</button><div class="nav-label">Organisation</div><button type="button" data-tab="approvals">Users</button><button type="button" data-tab="tenants">Workspaces</button><button type="button" data-tab="customers">Customers</button><button type="button" data-tab="environments">Environments</button><div class="nav-label">AI and automation</div><button type="button" data-tab="council">AI models</button><button type="button" data-tab="automation">Automation tools</button>
-</nav><main>
+${connectionSetup ? `<button type="button" data-tab="environments">Decision Engine</button>
+<button type="button" data-tab="customers">Customer profile</button>
+<button type="button" data-tab="automation">Hyper-Automation</button>
+<button type="button" data-tab="council">Council and Chat</button>` : `<div class="nav-label">Account</div><button type="button" data-tab="profile" class="on">Profile</button><button type="button" data-tab="mail" id="navMail" hidden>Mail</button><button type="button" data-tab="mfa">Multi-factor auth</button><div class="nav-label">Organisation</div><button type="button" data-tab="approvals">Users</button><button type="button" data-tab="tenants">Workspaces</button>${connectorSettings ? '<button type="button" data-tab="connection-settings">Connections</button>' : ""}<a class="pill" href="/connections/setup">Connection setup</a>
+`}</nav><main>
 <section id="profile" class="panel"><h2>Profile</h2><div id="profileBody" class="muted">Loading profile...</div></section>
 <section id="mail" class="panel hidden">
 <h2>Mail</h2>
@@ -170,9 +173,16 @@ textarea{min-height:136px;resize:vertical}.btn{border:0;background:var(--cyan);c
 <section id="approvals" class="panel hidden"><h2>User management</h2><p class="muted" id="approvalScope">All new accounts stay pending until an admin activates them. Set someone's role to change what they can reach.</p><div id="addUser" class="hidden" style="margin:12px 0 16px;padding-bottom:12px;border-bottom:1px solid var(--border)"><h2>Invite a user</h2><p class="muted">Emails them a one-time link to choose their own password. Their account is approved with the role you pick, but nothing can sign into it until they follow the link -- no password ever passes through you.</p><label for="newUserEmail">Email</label><input id="newUserEmail" type="email" autocomplete="off"><label for="newUserRole">Role</label><select id="newUserRole"></select><div id="newUserTenantWrap" class="hidden"><label for="newUserTenant">Workspace</label><select id="newUserTenant"></select></div><div class="actions"><button class="btn" type="button" id="createUserBtn">Send invite</button></div><div id="inviteLinkBox" class="hidden"><p class="msg notice">The invite email could not be sent. Give this one-time link to <b id="inviteLinkEmail"></b> yourself, over a channel you trust -- anyone holding it can set this account's password. It expires in <span id="inviteLinkTtl"></span> hours.</p><div class="actions" style="margin-top:0"><input id="inviteLinkValue" type="text" readonly><button class="btn secondary" type="button" id="inviteLinkCopy">Copy link</button><button class="btn secondary" type="button" id="inviteLinkDismiss">Done</button></div></div></div><div id="approvalList" class="empty">Loading users...</div></section>
 <section id="tenants" class="panel hidden"><h2>Workspaces</h2><p class="muted">Every tenant on the platform, with how many accounts belong to it. An empty workspace can be removed in one click. Deleting one that still has users removes every account, credential and setting in it, and needs your password and its exact name.</p><div id="tenantList" class="empty">Loading workspaces...</div></section>
 <section id="customers" class="panel hidden"><h2>Customer profile</h2><p class="muted">Tenant/customer-level metadata shared by all app surfaces.</p><label for="customerJson">Customer profile JSON</label><textarea id="customerJson"></textarea><div class="actions"><button class="btn" type="button" data-save="customer_profile">Save customer profile</button></div></section>
-<section id="environments" class="panel hidden"><h2>Environments</h2><p class="muted">Store environment names, URLs, tenant IDs, and deployment labels in one place.</p><label for="environmentsJson">Environments JSON</label><textarea id="environmentsJson"></textarea><div class="actions"><button class="btn" type="button" data-save="environments">Save environments</button></div></section>
-<section id="automation" class="panel hidden"><h2>Automation tools</h2><p class="muted">Torq and other automation integration config belongs here, not inside individual apps.</p><label for="automationJson">Automation tools JSON</label><textarea id="automationJson"></textarea><div class="actions"><button class="btn" type="button" data-save="automation_tools">Save automation tools</button></div></section>
-<section id="council" class="panel hidden"><h2>AI models</h2>
+<section id="environments" class="panel hidden"><h2>Decision Engine environments</h2><p class="muted">Store environment names, URLs, tenant IDs, and deployment labels in one place.</p><label for="environmentsJson">Environments JSON</label><textarea id="environmentsJson"></textarea><div class="actions"><button class="btn" type="button" data-save="environments">Save environments</button></div></section>
+${connectorSettings ? `<section id="connection-settings" class="panel hidden">
+<h2>Advanced connection settings</h2>
+<p class="muted">Disable collection or Azure access, rotate credentials, or delete a connection. Setup, testing and collection history are in <a class="pill" href="/connectors">Connections</a>.</p>
+<div id="connector-admin" aria-live="polite"></div>
+</section>` : ""}
+<section id="automation" class="panel hidden"><h2>Automation tools</h2><p class="muted">Store your workspace Torq credential separately from automation configuration.</p><label for="keyTorq">Torq credential</label><input id="keyTorq" type="password" autocomplete="new-password">
+<div class="actions"><button class="btn" type="button" id="saveTorqKey">Save Torq credential</button><button class="btn secondary" type="button" id="clearTorqKey">Remove Torq credential</button></div>
+<label for="automationJson">Automation tools JSON</label><textarea id="automationJson"></textarea><div class="actions"><button class="btn" type="button" data-save="automation_tools">Save automation tools</button></div></section>
+<section id="council" class="panel hidden"><h2>Council and Chat models</h2>
 <p class="muted">The models that make up your Council. This is the single place they're chosen: the Council designer, Council reviews in SecOps and Ask Bashir all use the panel set here. Bashir adds your team's earlier decisions to what the models see; it never acts on their answer without an analyst and a policy gate.</p>
 <label>Built-in Cloudflare models</label>
 <p class="muted">No API key needed, these run on Workers AI. Pick at least two: a council of differing models disagrees usefully, while copies of one model mostly agree with themselves and inflate the consensus score without adding scrutiny.</p>
@@ -182,8 +192,8 @@ textarea{min-height:136px;resize:vertical}.btn{border:0;background:var(--cyan);c
 <div class="actions"><button class="btn" type="button" id="saveCouncilModels">Save Council models</button><button class="btn secondary" type="button" id="resetCouncilModels">Reset to defaults</button><button class="btn secondary" type="button" id="allCouncilModels">Use every hosted model</button></div>
 <p class="muted">Every model on the list sits on the Council with "Use every hosted model". Each one answers every chat turn and every deliberation stage, so turns take as long as the slowest model and cost scales with the count. In chat, a model that times out is answered by GLM 4.7 Flash in its seat.</p>
 <h2 style="margin-top:22px">Bring your own key</h2>
-<p class="muted">Optional. Keys are stored only in this browser for this app origin and sent with Council requests; they let you add models from these providers instead of, or alongside, the built-in ones. Leave blank to use the built-in Cloudflare models, configured server keys, or deterministic mock mode.</p>
-<label for="keyAnthropic">Anthropic API key</label><input id="keyAnthropic" type="password" placeholder="sk-ant-..." autocomplete="off"><label for="keyOpenai">OpenAI API key</label><input id="keyOpenai" type="password" placeholder="sk-..." autocomplete="off"><label for="keyOpenrouter">OpenRouter API key</label><input id="keyOpenrouter" type="password" placeholder="sk-or-..." autocomplete="off"><div class="actions"><button class="btn" type="button" id="saveProviderKeys">Save provider keys</button><button class="btn secondary" type="button" id="clearProviderKeys">Clear keys</button></div>
+<p class="muted">Optional. Re-enter any keys previously saved in this browser to bind them to the current workspace. Keys are encrypted on the server for your account and workspace, and are never shown again; they let you add models from these providers instead of, or alongside, the built-in ones. Leave blank to use the built-in Cloudflare models, configured server keys, or deterministic mock mode.</p>
+<label for="keyAnthropic">Anthropic API key</label><input id="keyAnthropic" type="password" placeholder="sk-ant-..." autocomplete="off"><label for="keyOpenai">OpenAI API key</label><input id="keyOpenai" type="password" placeholder="sk-..." autocomplete="off"><label for="keyOpenrouter">OpenRouter API key</label><input id="keyOpenrouter" type="password" placeholder="sk-or-..." autocomplete="off"><div class="actions"><button class="btn" type="button" id="saveProviderKeys">Save provider keys</button><button class="btn secondary" type="button" id="clearProviderKeys">Remove provider keys</button></div>
 <label for="councilJson">Advanced: raw Council config JSON</label>
 <p class="muted">The stored object, including any BYOK members the checkboxes above can't express. Editing here overwrites what's set above.</p>
 <textarea id="councilJson"></textarea><div class="actions"><button class="btn" type="button" data-save="council">Save raw JSON</button></div></section>
@@ -194,6 +204,8 @@ textarea{min-height:136px;resize:vertical}.btn{border:0;background:var(--cyan);c
   // isAdmin is the *platform* operator (cross-tenant). canManageUsers also covers tenant_admin,
   // who manages people inside their own workspace only -- the API enforces that scoping; these
   // flags just decide what's worth rendering.
+  var connectionSetup = ${connectionSetup};
+  var setupSections = ["environments", "customers", "automation", "council"];
   var state = { profile: null, settings: {}, isAdmin: false, hasMail: false, canManageUsers: false, canManageSettings: false, mfaEnabled: false, mfaRequired: false, mfaStep: "idle", users: [], tenants: [] };
   var MANAGED_ROLES = ["shield_atlas", "atlas_pro", "enterprise_customer", "customer", "demo", "atlas", "soc", "mail", "operate", "operate_approver", "tenant_admin", "admin"];
 
@@ -291,11 +303,73 @@ textarea{min-height:136px;resize:vertical}.btn{border:0;background:var(--cyan);c
     return body;
   }
   function setTab(name, updateHash) {
+    if (connectionSetup !== setupSections.includes(name)) return;
     hideMessage();
     document.querySelectorAll(".nav button").forEach(function(button) { button.classList.toggle("on", button.dataset.tab === name); });
     document.querySelectorAll("main section").forEach(function(section) { section.classList.toggle("hidden", section.id !== name); });
     if (updateHash !== false) history.replaceState(null, "", "#" + name);
+    if (name === "connection-settings") loadConnectorSettings();
   }
+  async function connectorRequest(path, options) {
+    var response = await fetch("/hub/v1" + path, Object.assign({
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+    }, options));
+    var data = await response.json().catch(function() { return {}; });
+    if (!response.ok) throw new Error(data.detail || "Connection request failed (" + response.status + ").");
+    return data;
+  }
+
+  async function loadConnectorSettings() {
+    var list = document.getElementById("connector-admin");
+    if (!list) return;
+    list.textContent = "Loading connections…";
+    try {
+      var data = await connectorRequest("/connections");
+      list.textContent = "";
+      if (!data.connections.length) list.textContent = "No connections in this workspace.";
+      for (var connection of data.connections) renderConnectorSettings(list, connection);
+    } catch (error) {
+      list.textContent = error.message;
+    }
+  }
+
+  function renderConnectorSettings(list, connection) {
+    var path = "/connections/" + encodeURIComponent(connection.id);
+    var row = el("div", { class: "row" });
+    row.append(el("span", null, connection.label + " · " + connection.status));
+    var actions = el("div", { class: "actions" });
+    function action(label, prompt, options, className, suffix) {
+      var button = el("button", { class: className, type: "button" }, label);
+      button.onclick = async function() {
+        if (prompt && !confirm(prompt)) return;
+        for (var item of actions.querySelectorAll("button")) item.disabled = true;
+        try {
+          await connectorRequest(path + suffix, options);
+          await loadConnectorSettings();
+          show(label === "Delete" ? "Connection deleted." : "Connection disabled.");
+        } catch (error) {
+          show(error.message, "error");
+          for (var item of actions.querySelectorAll("button")) item.disabled = false;
+        }
+      };
+      actions.append(button);
+    }
+    if (connection.status === "enabled" || connection.status === "ready") {
+      action("Disable", "", {
+        method: "POST",
+        body: JSON.stringify({ enabled: false, revision: connection.revision }),
+      }, "btn warn", "/enabled");
+    }
+    if (connection.provider !== "webhook") {
+      actions.append(el("a", { class: "pill", href: "/connectors?rotate=" + encodeURIComponent(connection.id) }, "Rotate credentials"));
+    }
+    action("Delete", "Delete " + connection.label + " and its credentials? Collected evidence follows the workspace retention policy.",
+      { method: "DELETE" }, "btn danger", "");
+    row.append(actions);
+    list.append(row);
+  }
+
   function renderProfile() {
     var target = document.getElementById("profileBody");
     target.textContent = "";
@@ -520,26 +594,39 @@ textarea{min-height:136px;resize:vertical}.btn{border:0;background:var(--cyan);c
       button.disabled = false;
     }
   }
-  function setOrClear(key, value) {
-    if (value) localStorage.setItem(key, value);
-    else localStorage.removeItem(key);
+  var providerInputs = { anthropic: "keyAnthropic", openai: "keyOpenai", openrouter: "keyOpenrouter", torq: "keyTorq" };
+
+  async function loadProviderKeys() {
+    try {
+      var data = await api("/setup-credentials");
+      for (var provider of Object.keys(providerInputs)) {
+        document.getElementById(providerInputs[provider]).placeholder =
+          data.configured.includes(provider) ? "Saved · enter a new value to replace" : "Enter credential";
+      }
+    } catch (error) {
+      if (connectionSetup) show(error.message, "error");
+    }
   }
-  function loadProviderKeys() {
-    document.getElementById("keyAnthropic").value = localStorage.getItem("basyrix_key_anthropic") || "";
-    document.getElementById("keyOpenai").value = localStorage.getItem("basyrix_key_openai") || "";
-    document.getElementById("keyOpenrouter").value = localStorage.getItem("basyrix_key_openrouter") || "";
+
+  async function changeProviderKeys(providers, remove) {
+    try {
+      for (var provider of providers) {
+        var input = document.getElementById(providerInputs[provider]);
+        var value = input.value.trim();
+        if (!remove && !value) continue;
+        await api("/setup-credentials/" + provider, remove
+          ? { method: "DELETE" }
+          : { method: "PUT", body: JSON.stringify({ value: value }) });
+        input.value = "";
+        if (provider !== "torq") localStorage.removeItem("basyrix_key_" + provider);
+      }
+      await loadProviderKeys();
+      show(remove ? "Credentials removed." : "Credentials saved securely.");
+    } catch (error) {
+      show(error.message, "error");
+    }
   }
-  function saveProviderKeys() {
-    setOrClear("basyrix_key_anthropic", document.getElementById("keyAnthropic").value.trim());
-    setOrClear("basyrix_key_openai", document.getElementById("keyOpenai").value.trim());
-    setOrClear("basyrix_key_openrouter", document.getElementById("keyOpenrouter").value.trim());
-    show("Provider keys saved in this browser.");
-  }
-  function clearProviderKeys() {
-    ["basyrix_key_anthropic", "basyrix_key_openai", "basyrix_key_openrouter"].forEach(function(key) { localStorage.removeItem(key); });
-    loadProviderKeys();
-    show("Provider keys cleared from this browser.");
-  }
+
   function needsPasswordSetup() {
     return !!(state.profile && state.profile.user && state.profile.user.password_setup_required);
   }
@@ -963,8 +1050,10 @@ textarea{min-height:136px;resize:vertical}.btn{border:0;background:var(--cyan);c
     document.querySelectorAll("#cfModelList input[type=checkbox]").forEach(function(box) { box.checked = true; });
     saveCouncilModels(checkedCouncilModels(), document.getElementById("chairmanModel").value);
   });
-  document.getElementById("saveProviderKeys").addEventListener("click", saveProviderKeys);
-  document.getElementById("clearProviderKeys").addEventListener("click", clearProviderKeys);
+  document.getElementById("saveTorqKey").addEventListener("click", function() { changeProviderKeys(["torq"], false); });
+  document.getElementById("clearTorqKey").addEventListener("click", function() { changeProviderKeys(["torq"], true); });
+  document.getElementById("saveProviderKeys").addEventListener("click", function() { changeProviderKeys(["anthropic", "openai", "openrouter"], false); });
+  document.getElementById("clearProviderKeys").addEventListener("click", function() { changeProviderKeys(["anthropic", "openai", "openrouter"], true); });
 
   // The /auth/logout endpoint existed but nothing in any UI called it -- there was no way to sign
   // out short of clearing cookies by hand. Logging out server-side matters here rather than just
@@ -979,8 +1068,7 @@ textarea{min-height:136px;resize:vertical}.btn{border:0;background:var(--cyan);c
       // settings screen they may no longer be authorised for.
       show(error.message, "error");
     } finally {
-      // Provider keys are per-browser, not per-session -- clearing them on logout stops the next
-      // person at a shared machine inheriting someone else's BYOK credentials.
+      // Remove any browser key left by an older version when signing out.
       ["basyrix_key_anthropic", "basyrix_key_openai", "basyrix_key_openrouter"].forEach(function(key) { localStorage.removeItem(key); });
       location.href = "/login.html";
     }
@@ -1103,7 +1191,8 @@ textarea{min-height:136px;resize:vertical}.btn{border:0;background:var(--cyan);c
       // per-person grant. (No backticks in here -- this comment is inside a template literal.)
       state.hasMail = state.isAdmin || roles.indexOf("mail") !== -1;
       if (state.hasMail) {
-        document.getElementById("navMail").hidden = false;
+        var navMail = document.getElementById("navMail");
+        if (navMail) navMail.hidden = false;
         if (state.isAdmin) {
           document.getElementById("mailAdminLink").hidden = false;
           document.getElementById("mailAdminNote").hidden = false;
@@ -1125,7 +1214,12 @@ textarea{min-height:136px;resize:vertical}.btn{border:0;background:var(--cyan);c
     }
     // Open the requested section straight away; its data fills in as it arrives.
     var initialTab = location.hash.slice(1);
-    if (document.getElementById(initialTab)) setTab(initialTab, false);
+    if (!connectionSetup && setupSections.includes(initialTab)) {
+      location.replace("/connections/setup#" + initialTab);
+      return;
+    }
+    if (connectionSetup) setTab(setupSections.includes(initialTab) ? initialTab : "environments", false);
+    else if (document.getElementById(initialTab)) setTab(initialTab, false);
     // Settings, users and workspaces don't depend on each other, so they load together rather than
     // one after another (three round trips became one).
     var settingsLoad = api("/settings").then(function (settings) {
@@ -1135,9 +1229,10 @@ textarea{min-height:136px;resize:vertical}.btn{border:0;background:var(--cyan);c
       state.settings = {};
     }).then(function () {
       renderSettings();
-      loadProviderKeys();
+      if (connectionSetup) loadProviderKeys();
     });
-    await Promise.all([settingsLoad, loadUsers(), loadTenants()]);
+    if (connectionSetup) await settingsLoad;
+    else await Promise.all([settingsLoad, loadUsers(), loadTenants()]);
   }
   init();
 })();
@@ -1263,7 +1358,7 @@ export function createFrontendWorker(config) {
   const aliases = new Set(["/", config.page, ...(config.aliases || [])]);
   const redirects = config.redirects || {};
   // Extra pretty paths that serve a different page than config.page, query string intact
-  // (e.g. spyshield.basyrix.com/godseye?demo). Each page enforces its own access via its API.
+  // (e.g. spyshield.basyrix.com/fleet-map?demo). Each page enforces its own access via its API.
   const pages = config.pages || {};
   const apiRoutes = config.apiRoutes || [];
   const protectedRoutes = config.protectedRoutes || [];
@@ -1273,7 +1368,8 @@ export function createFrontendWorker(config) {
       const url = new URL(request.url);
       const { pathname } = url;
 
-      if (pathname === "/settings" || pathname === "/settings.html" || pathname === "/profile" || pathname === "/profile.html") {
+      const connectionSetup = pathname === "/connections/setup" || pathname === "/connections/setup/";
+      if (connectionSetup || pathname === "/settings" || pathname === "/settings.html" || pathname === "/profile" || pathname === "/profile.html") {
         const { auth, error, staleCredential } = await resolveIdentity(request, env);
         if (error) return error;
         if (auth?.kind !== "session") {
@@ -1282,7 +1378,7 @@ export function createFrontendWorker(config) {
         }
         // Shield-only and Atlas-only accounts (approved or still pending) have no settings page.
         if (!hasSettingsPage(auth.roles)) return accessDeniedRedirect(request, auth, "profile");
-        return settingsPageResponse();
+        return settingsPageResponse(config.connectorSettings && !connectionSetup, connectionSetup);
       }
 
       if (redirects[pathname]) return Response.redirect(redirects[pathname], 302);

@@ -17,7 +17,7 @@ header{flex-wrap:wrap}header nav{margin-left:auto;display:flex;gap:16px;align-it
 <div class="workspace"><aside class="panel sidebar search-panel"><h2>Workspace</h2><a href="#ingestion">Connect a log source</a><h3>Hunt templates</h3><div id="templates"></div><h3>SecurityEvent</h3><p class="help">Insert a field into the query.</p><div id="schema"></div></aside>
 <div>
 <section class="panel search-panel" aria-labelledby="searchTitle"><div class="section-head"><h2 id="searchTitle">Log search</h2><span class="pill">KQL subset</span></div><form id="queryForm">
-<div class="toolbar"><label class="grow"><span>Query engine</span><select id="queryEngine"><option value="local">Local SecOps logs (KQL subset)</option></select></label><span id="engineNote" class="help">Connect an Azure workspace in Connections to run native KQL with its own permissions.</span></div>
+<div class="toolbar"><label class="grow"><span>Query engine</span><select id="queryEngine"><option value="local">Local SecOps logs (KQL subset)</option></select></label><a href="/connectors?provider=azure-sentinel">Connect an Azure workspace</a><span id="engineNote" class="help">Native KQL uses the permissions of the selected Azure workspace.</span></div>
 <div class="toolbar"><label class="grow"><span>Saved hunt</span><select id="saved"><option value="">Choose a saved hunt</option></select></label><label><span>Time range</span><select id="range"><option value="3600000">Last hour</option><option value="21600000">Last 6 hours</option><option value="86400000" selected>Last 24 hours</option><option value="604800000">Last 7 days</option></select></label><button id="deleteSaved" type="button" disabled>Delete saved hunt</button></div>
 <label for="query" class="muted">Kusto Query Language subset. Ctrl+Enter or Command+Enter to run.</label><textarea id="query" class="editor" spellcheck="false" maxlength="8192" aria-label="KQL query">SecurityEvent
 | where Severity == "high"
@@ -96,7 +96,7 @@ header{flex-wrap:wrap}header nav{margin-left:auto;display:flex;gap:16px;align-it
       <a class="appmenu-item" data-app="marketplace" href="https://secops.basyrix.com/marketplace"><i class="bxi bxi-canvas"></i><span><b>Community marketplace</b><small>Integrations, detections and creator releases</small></span></a>
       <a class="appmenu-item" data-app="connectors" href="https://secops.basyrix.com/connectors"><i class="bxi bxi-link"></i><span><b>Connections</b><small>Collect logs and alerts from your security tools</small></span></a>
       <a class="appmenu-item" data-app="spyshield" href="https://spyshield.basyrix.com/"><i class="bxi bxi-shield"></i><span><b>Basyrix Shield</b><small>Check a phone for spyware</small></span></a>
-      <a class="appmenu-item" data-app="godseye" href="https://godseye.basyrix.com/"><i class="bxi bxi-globe"></i><span><b>God's Eye</b><small>Where spyware is being found</small></span></a>
+      <a class="appmenu-item" data-app="godseye" href="https://secops.basyrix.com/#attack-map"><i class="bxi bxi-globe"></i><span><b>Attack map</b><small>Trace alert sources and destinations</small></span></a>
     </div>
     <div class="appmenu-group">
       <div class="appmenu-label">Learn</div>
@@ -117,11 +117,11 @@ header{flex-wrap:wrap}header nav{margin-left:auto;display:flex;gap:16px;align-it
 
   // Which app this page is: by host in production, by page file on localhost and previews.
   var HOSTS = { operate: "operate", secops: "secops", deceng: "deceng", auto: "auto", council: "council", mail: "mail", spyshield: "spyshield", godseye: "godseye", labs: "labs", atlas: "atlas" };
-  var PAGES = { "operate.html": "operate", "monitor.html": "secops", "fabric.html": "deceng", "automation.html": "auto", "council.html": "council", "mail.html": "mail", "mail-admin.html": "mail", "spyshield.html": "spyshield", "spyshield-godseye.html": "godseye", "labs.html": "labs", "secops-search.html":"secops", "marketplace.html":"marketplace", "connectors.html":"connectors" };
+  var PAGES = { "operate.html": "operate", "monitor.html": "secops", "fabric.html": "deceng", "automation.html": "auto", "council.html": "council", "mail.html": "mail", "mail-admin.html": "mail", "spyshield.html": "spyshield", "spyshield-godseye.html": "spyshield", "labs.html": "labs", "secops-search.html":"secops", "marketplace.html":"marketplace", "connectors.html":"connectors" };
   var host = location.hostname.split(".")[0];
   var file = location.pathname.split("/").pop();
   var current = location.hostname.endsWith("basyrix.com") ? HOSTS[host] : PAGES[file];
-  if (location.hostname.indexOf("spyshield.") === 0 && /fleet-map|godseye/.test(location.pathname)) current = "godseye";
+  if (location.hostname.indexOf("spyshield.") === 0 && /fleet-map|godseye/.test(location.pathname)) current = "spyshield";
   if (host === "secops" && /^\/(marketplace|connectors)(?:\.html)?\/?$/.test(location.pathname)) current = location.pathname.split("/")[1].replace(".html", "");
   menu.querySelectorAll(".appmenu-item").forEach(function (a) {
     if (a.dataset.app === current) a.setAttribute("aria-current", "page");

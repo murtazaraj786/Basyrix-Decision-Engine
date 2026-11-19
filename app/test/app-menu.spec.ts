@@ -12,18 +12,21 @@ const PAGES: [string, string][] = [
   ["mail.html", "Mail"],
   ["mail-admin.html", "Mail"],
   ["spyshield.html", "Basyrix Shield"],
-  ["spyshield-godseye.html", "God's Eye"],
+  ["spyshield-godseye.html", "Basyrix Shield"],
   ["labs.html", "Labs"],
   ["marketplace.html", "Community marketplace"],
   ["connectors.html", "Connections"],
 ];
-const APPS = ["Business Operations", "SecOps", "Decision Engine", "Hyper-Automation", "Council", "Mail", "Basyrix Shield", "God's Eye", "Labs", "Response Atlas", "Community marketplace", "Connections"];
+const APPS = ["Business Operations", "SecOps", "Decision Engine", "Hyper-Automation", "Council", "Mail", "Basyrix Shield", "Attack map", "Labs", "Response Atlas", "Community marketplace", "Connections"];
+
+const selectedPages: string[] | null = JSON.parse(process.env.APP_MENU_PAGES || "null");
 
 for (const [file, current] of PAGES) {
+  if (selectedPages && !selectedPages.includes(file)) continue;
   for (const width of [1440, 390]) {
     test(`${file} at ${width}px: the app menu opens, lists every app and marks ${current}`, async ({ page }) => {
-      // The God's Eye globe renders WebGL in software here, which makes every action slow.
-      if (file === "spyshield-godseye.html") test.slow();
+      // This tests navigation. Avoid starting a third-party WebGL renderer in headless Chromium.
+      if (file === "spyshield-godseye.html") await page.route("https://unpkg.com/maplibre-gl@*/**", (route) => route.abort());
       await page.setViewportSize({ width, height: 900 });
       await page.goto("/" + file);
       // God's Eye shows a sign-in gate over the page when signed out; the gate carries its own button.

@@ -1,8 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import app from "../src/index";
 import { FakeD1 } from "./fake-d1";
 import { FakeAuthD1 } from "./fake-auth-d1";
-import { createApiKey, hashApiKey } from "../../shared/auth";
+import { createApiKey, createSession, createUser, hashApiKey, signSession } from "../../shared/auth";
+import { saveSetupCredential } from "../../shared/auth/setup-vault";
 import type { Env } from "../src/env";
 
 const CUSTOMER_KEY = "tenant-a-key";
@@ -406,4 +407,42 @@ describe("workspaces", () => {
     expect(body.workspace.tasks.length).toBeGreaterThan(0);
     expect(body.session.session_id).toBeDefined();
   });
+});
+
+it("uses only the signed-in member's workspace key for Chat", async () => {
+  const env = await TEST_ENV(new FakeD1());
+  env.SETUP_VAULT_KEY = "ab".repeat(32);
+  env.BASYRIX_REASONER_MODE = "live";
+  const user = await createUser(env.AUTH_DB, {
+    tenant_id: "tenant-a", email: "member@example.test", password_hash: "test", roles: ["customer"],
+  });
+  const session = await createSession(env.AUTH_DB, {
+    user_id: user.id, tenant_id: user.tenant_id, roles: user.roles, ttlSeconds: 120,
+  });
+  const token = await signSession({
+    sub: user.id, tenant_id: user.tenant_id, sid: session.id, roles: user.roles,
+    exp: Math.floor(Date.now() / 1000) + 120,
+  }, env.JWT_SIGNING_SECRET!);
+  await saveSetupCredential(env.AUTH_DB, env.SETUP_VAULT_KEY, "tenant-b", user.id, "openai", "other-workspace-key");
+  await saveSetupCredential(env.AUTH_DB, env.SETUP_VAULT_KEY, user.tenant_id, "another-user", "openai", "other-user-key");
+  await saveSetupCredential(env.AUTH_DB, env.SETUP_VAULT_KEY, user.tenant_id, user.id, "openai", "own-private-key");
+
+  const provider = vi.spyOn(globalThis, "fetch").mockImplementation(async (_url, options) => {
+    expect(new Headers(options?.headers).get("authorization")).toBe("Bearer own-private-key");
+    expect(options?.redirect).toBe("error");
+    return Response.json({ choices: [{ message: { content: "workspace answer" } }] });
+  });
+  try {
+    const response = await app.request("/council/chat", {
+      method: "POST", headers: { "content-type": "application/json", cookie: "session=" + token },
+      body: JSON.stringify({ message: "hello", members: [{ id: "model", provider: "openai", model: "test" }] }),
+    }, env);
+    const output = await response.text();
+    expect(response.status).toBe(200);
+    expect(provider).toHaveBeenCalledTimes(1);
+    expect(output).toContain("workspace answer");
+    expect(output).not.toContain("own-private-key");
+  } finally {
+    provider.mockRestore();
+  }
 });

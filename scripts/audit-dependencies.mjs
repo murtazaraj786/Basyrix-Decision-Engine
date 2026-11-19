@@ -1,7 +1,6 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { readFileSync, writeFileSync, mkdirSync, mkdtempSync, copyFileSync, cpSync, existsSync, rmSync } from "node:fs";
+import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { tmpdir } from "node:os";
 
 const files = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard"], { encoding: "utf8" }).trim().split("\n");
 const roots = [...new Set(files.filter(p => p.split("/").at(-1) === "package.json" && !p.includes("node_modules/") && !p.includes(".upstream/")).map(p => p.slice(0, -"package.json".length)))];
@@ -15,19 +14,9 @@ mkdirSync(out, { recursive: true });
 let failures = 0;
 const rows = [];
 for (const root of roots) {
-  if (root === "integrations/gods-eye-view/" || workspaceRoots.has(root)) continue;
+  if (workspaceRoots.has(root)) continue;
   check(root);
 }
-const upstream = mkdtempSync(join(tmpdir(), "basyrix-upstream-audit-"));
-try {
-  copyFileSync("integrations/gods-eye-view/upstream-package.json", join(upstream, "package.json"));
-  copyFileSync("integrations/gods-eye-view/upstream-package-lock.json", join(upstream, "package-lock.json"));
-  const ownedMatcher = "integrations/gods-eye-view/vendor/path-patterns";
-  if (existsSync(ownedMatcher)) {
-    cpSync(ownedMatcher, join(upstream, ".basyrix/vendor/path-patterns"), { recursive: true });
-  }
-  check(upstream, "integrations/gods-eye-view/upstream");
-} finally { rmSync(upstream, { recursive: true, force: true }); }
 writeFileSync(join(out, "npm-summary.json"), JSON.stringify(rows, null, 2));
 process.exitCode = failures ? 1 : 0;
 

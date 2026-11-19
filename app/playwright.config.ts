@@ -10,6 +10,9 @@ const executablePath = existsSync(sandboxChromium) ? sandboxChromium : undefined
 
 export default defineConfig({
   testDir: "./test",
+  // The dedicated matrix covers PQ Mail across Chromium, Firefox and WebKit in CI.
+  testIgnore: process.env.APP_PAGES_CI ? "mail-pqc.spec.ts" : undefined,
+  testMatch: process.env.APP_PAGE_SPECS ? JSON.parse(process.env.APP_PAGE_SPECS) ?? undefined : undefined,
   webServer: {
     command: "node ../scripts/test/serve-app.mjs",
     url: "http://127.0.0.1:4173/index.html",

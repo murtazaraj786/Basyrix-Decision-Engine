@@ -44,7 +44,7 @@ kbd{display:inline-flex;align-items:center;justify-content:center;min-width:20px
 .rail{display:flex;flex-direction:column;gap:16px;padding:16px 12px;border-right:1px solid var(--border);background:var(--bg);overflow-y:auto}
 .rail-group{display:flex;flex-direction:column;gap:4px}
 .rail-label{font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;padding:0 8px 4px}
-.mode-tab{display:flex;align-items:center;gap:12px;width:100%;height:32px;padding:0 8px;border-radius:6px;background:transparent;border:1px solid transparent;color:var(--dim);font:500 13px var(--font-sans);cursor:pointer;text-align:left;white-space:nowrap}
+.mode-tab{text-decoration:none;display:flex;align-items:center;gap:12px;width:100%;height:32px;padding:0 8px;border-radius:6px;background:transparent;border:1px solid transparent;color:var(--dim);font:500 13px var(--font-sans);cursor:pointer;text-align:left;white-space:nowrap}
 .mode-tab .bxi{font-size:16px}
 .mode-tab:hover{background:var(--surface);color:var(--text)}
 .mode-tab.on{background:var(--surface2);border-color:var(--border);color:var(--text)}
@@ -403,13 +403,6 @@ tr:hover td{background:var(--surface2)}
 .flow-key{display:inline-block;width:24px;height:2px;border-radius:1px}
 .flow-home{display:inline-block;width:10px;height:10px;border-radius:50%;border:2px solid var(--cyan)}
 .flow-list{margin-top:16px}
-.ge-map{width:100%;height:min(48vh,440px);border:1px solid var(--border);border-radius:8px;overflow:hidden;background:var(--bg)}
-.ge-form{display:flex;gap:8px;margin-bottom:12px}
-.ge-form input{flex:1;min-width:0;height:32px;background:var(--bg);border:1px solid var(--border);border-radius:6px;color:var(--text);font:13px var(--font-sans);padding:0 12px}
-.ge-form input:focus{outline:none;border-color:var(--cyan)}
-.ge-code{border:1px solid var(--border);border-radius:6px;background:var(--surface2);padding:12px;margin-bottom:12px;font-size:12px;color:var(--dim);line-height:1.6}
-.ge-code b{color:var(--text);display:block}
-.ge-code .mono{color:var(--text);font-size:13px;margin:4px 0;word-break:break-all}
 .flow-row{display:grid;grid-template-columns:auto minmax(0,1fr) minmax(0,1.4fr) auto;gap:12px;align-items:center;width:100%;padding:12px 16px;background:transparent;border:none;border-top:1px solid var(--border);color:var(--text);font:inherit;font-size:12px;text-align:left;cursor:pointer}
 .flow-row:hover{background:var(--surface2)}
 .flow-row .path{font-family:var(--font-mono);color:var(--dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -527,9 +520,13 @@ tr:hover td{background:var(--surface2)}
         <div class="rail-label">Investigate</div>
         <a href="/search" style="display:flex;align-items:center;gap:8px;min-height:44px;padding:8px 12px;color:var(--text);text-decoration:none"><i class="bxi bxi-table"></i>Log search</a>
         <button class="mode-tab" data-tab="indicators"><i class="bxi bxi-signal"></i>Indicators</button>
-        <button class="mode-tab" data-tab="godseye"><i class="bxi bxi-phone"></i>God's Eye</button>
-        <button class="mode-tab" data-tab="map"><i class="bxi bxi-globe"></i>Threat map</button>
-        <button class="mode-tab" data-tab="globe"><i class="bxi bxi-globe"></i>3D globe</button>
+        <button class="mode-tab" data-tab="map"><i class="bxi bxi-globe"></i>Attack map</button>
+        <button class="mode-tab" data-tab="globe"><i class="bxi bxi-globe"></i>Indicator globe</button>
+      </div>
+      <div class="rail-group">
+        <div class="rail-label">Workspace</div>
+        <a class="mode-tab" href="/connectors"><i class="bxi bxi-link"></i>Connections</a>
+        <a class="mode-tab" href="/marketplace"><i class="bxi bxi-canvas"></i>Marketplace</a>
       </div>
       <div class="rail-group">
         <div class="rail-label">Detections</div>
@@ -623,11 +620,6 @@ tr:hover td{background:var(--surface2)}
       <div id="lab-body"><div class="loading-note">Loading…</div></div>
     </div>
 
-    <!-- God's Eye: Shield for Business mobile fleet, read from spyshield-api through this app. -->
-    <div class="pane" id="pane-godseye">
-      <div id="ge-body"><div class="loading-note">Loading…</div></div>
-    </div>
-
     <!-- 3D Globe -->
     <div class="pane" id="pane-globe">
       <div class="geo-stats" id="globe-stats"></div>
@@ -659,7 +651,7 @@ tr:hover td{background:var(--surface2)}
     <div class="pane" id="pane-map">
       <div class="flow-head">
         <div class="seg" id="map-mode" role="group" aria-label="What to plot">
-          <button type="button" data-mode="flows" class="on">Situations</button>
+          <button type="button" data-mode="flows" class="on">Attack flows</button>
           <button type="button" data-mode="indicators">Indicators</button>
         </div>
         <div class="flow-note" id="flow-note"></div>
@@ -911,15 +903,14 @@ function sevLabel(level, dotOnly) {
 }
 
 /* ---------- views ---------- */
-const TABS = ["overview", "situations", "bashir", "indicators", "godseye", "map", "globe", "threats", "vulnerabilities", "incidents", "workflows", "reviews", "baselines", "cspm", "lab"];
+const TABS = ["overview", "situations", "bashir", "indicators", "map", "globe", "threats", "vulnerabilities", "incidents", "workflows", "reviews", "baselines", "cspm", "lab"];
 const PANE_META = {
   overview: ["Overview", "How much of the alert load reaches a person, and what needs a decision now."],
   situations: ["Situations", "Related alerts grouped into one record per real event. Pick one to see the evidence, run the policy gate and act."],
   bashir: ["Bashir", "What your team has already seen: campaigns that link situations, entities that keep coming back, and the verdicts Bashir learns from."],
   indicators: ["Indicators", "Threat-intel indicators from feeds and analysts. Select several to plot them or ask Council."],
-  godseye: ["God's Eye", "Spyware found across your enrolled phones by Basyrix Shield for Business."],
-  map: ["Threat map", "Where open situations come from and where they go. External addresses are geolocated server-side; your network is placed from your connection."],
-  globe: ["3D globe", "The same indicators on a globe, for briefings."],
+  map: ["Attack map", "Where open situations come from and where they go. External addresses are geolocated server-side; your network is placed from your connection."],
+  globe: ["Indicator globe", "The same indicators on a globe, for briefings."],
   threats: ["Threats", "Threat detections reported by connected tools."],
   vulnerabilities: ["Vulnerabilities", "Vulnerability findings reported by connected tools."],
   incidents: ["Incidents", "Incidents opened by connected tools."],
@@ -935,7 +926,6 @@ const LOADERS = {
   lab: loadLab,
   overview: loadOverview,
   situations: loadSituations,
-  godseye: loadGodseye,
   bashir: loadBashir,
   globe: loadGlobeTab,
   map: loadMapTab,
@@ -966,7 +956,7 @@ function switchTab(tab) {
     loadPromises[tab] = LOADERS[tab]().catch((e) => banner("Couldn't load " + title.toLowerCase() + " (" + e.message + ").", "error"));
   }
 }
-document.querySelectorAll(".mode-tab").forEach((btn) => btn.addEventListener("click", () => switchTab(btn.dataset.tab)));
+document.querySelectorAll(".mode-tab[data-tab]").forEach((btn) => btn.addEventListener("click", () => switchTab(btn.dataset.tab)));
 
 /* ---------- 3D globe + 2D map ---------- */
 // REGION_COORDS / stableHash / hashUnit lived here to synthesise a plausible-looking coordinate for
@@ -1196,7 +1186,7 @@ function renderEnrichBar(prefix) {
  * Sequential and cancellable on purpose. Fanning out would multiply an already-unbounded cost
  * against a service with no rate limit, and it would hide how much is being spent; going one at a
  * time makes each verdict land visibly and lets the analyst stop after the first two. Each call is
- * its own request, so BYOK keys from localStorage ride along exactly as they do elsewhere.
+ * its own request, with personal provider credentials resolved server-side.
  */
 async function enrichSelection(prefix, options) {
   const force = Boolean(options && options.force);
@@ -1229,7 +1219,7 @@ async function enrichSelection(prefix, options) {
       const review = await api("/indicators/" + encodeURIComponent(id) + "/council-review", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ force: force, api_keys: councilApiKeys() }),
+        body: JSON.stringify({ force: force }),
         signal: enrichAbort.signal,
       });
       applyEnrichment(id, review);
@@ -1246,14 +1236,7 @@ async function enrichSelection(prefix, options) {
   renderGeoAll(prefix);
 }
 
-/** BYOK keys, same localStorage names the Council designer and settings page use. */
-function councilApiKeys() {
-  return {
-    anthropic: localStorage.getItem("basyrix_key_anthropic") || undefined,
-    openai: localStorage.getItem("basyrix_key_openai") || undefined,
-    openrouter: localStorage.getItem("basyrix_key_openrouter") || undefined,
-  };
-}
+
 
 /** Add indicators to the selection (ignoring ones already there) and locate the new ones. */
 async function addGeoIndicators(prefix, ids) {
@@ -1711,6 +1694,19 @@ function addFlowLayers() {
   const fc = flowFeatures();
   mapInstance.addSource("flow-lines", { type: "geojson", data: fc.lines, lineMetrics: true });
   mapInstance.addSource("flow-ends", { type: "geojson", data: fc.points });
+  // The chevron is local so direction stays readable even without map glyphs.
+  const icon = document.createElement("canvas");
+  icon.width = icon.height = 20;
+  const ctx = icon.getContext("2d");
+  ctx.strokeStyle = "#E2E8F0";
+  ctx.lineWidth = 2.5;
+  ctx.lineCap = ctx.lineJoin = "round";
+  ctx.beginPath();
+  ctx.moveTo(7, 5);
+  ctx.lineTo(13, 10);
+  ctx.lineTo(7, 15);
+  ctx.stroke();
+  mapInstance.addImage("flow-direction", ctx.getImageData(0, 0, 20, 20), { pixelRatio: 1 });
   // line-gradient can't read feature properties, so one layer per severity.
   for (const [sev, color] of Object.entries(FLOW_SEV)) {
     mapInstance.addLayer({
@@ -1730,6 +1726,10 @@ function addFlowLayers() {
       "circle-stroke-color": ["case", ["get", "home"], "#37C3EC", "#0A0C10"],
       "circle-stroke-width": ["case", ["get", "home"], 2.5, 1.5],
     },
+  });
+  mapInstance.addLayer({
+    id: "flow-direction", type: "symbol", source: "flow-lines",
+    layout: { "symbol-placement": "line-center", "icon-image": "flow-direction", "icon-rotation-alignment": "map" },
   });
   const layers = Object.keys(FLOW_SEV).map((s) => "flow-" + s).concat("flow-ends");
   for (const id of layers) {
@@ -1791,7 +1791,7 @@ function renderFlowList() {
   }
   const flows = flowData.flows.slice().sort((a, b) => FLOW_RANK[b.severity] - FLOW_RANK[a.severity] || b.alerts - a.alerts);
   const off = flowData.unplaced + flowData.internal_only;
-  note.innerHTML = Object.entries(FLOW_SEV).map(([k, c]) => '<span class="k"><span class="flow-key" style="background:linear-gradient(90deg,' + fade(c, 0.15) + ',' + c + ')"></span>' + k[0].toUpperCase() + k.slice(1) + '</span>').join("") +
+  note.innerHTML = '<span class="k">Source → Destination</span>' + Object.entries(FLOW_SEV).map(([k, c]) => '<span class="k"><span class="flow-key" style="background:linear-gradient(90deg,' + fade(c, 0.15) + ',' + c + ')"></span>' + k[0].toUpperCase() + k.slice(1) + '</span>').join("") +
     '<span class="k"><span class="flow-home"></span>' + (flowData.home ? 'Your network (' + escapeHtml(flowData.home.label) + ', approximate)' : 'Your network') + '</span>';
   if (!flows.length) {
     list.innerHTML = '<div class="empty-note">' + (flowData.situations
@@ -1816,7 +1816,7 @@ function applyMapMode() {
   document.getElementById("flow-note").hidden = mapMode !== "flows";
   if (!mapInstance || !mapInstance.getLayer("flow-ends")) return;
   const show = (ids, on) => ids.forEach((id) => mapInstance.getLayer(id) && mapInstance.setLayoutProperty(id, "visibility", on ? "visible" : "none"));
-  show(Object.keys(FLOW_SEV).map((k) => "flow-" + k).concat("flow-ends"), mapMode === "flows");
+  show(Object.keys(FLOW_SEV).map((k) => "flow-" + k).concat("flow-ends", "flow-direction"), mapMode === "flows");
   show(["secops-events-glow", "secops-events-circles"], mapMode === "indicators");
   frameFlows();
 }
@@ -2052,179 +2052,6 @@ document.getElementById("refresh-btn").addEventListener("click", () => {
   loaded.clear();
   const active = document.querySelector(".mode-tab.on").dataset.tab;
   switchTab(active);
-});
-
-/* ---------- God's Eye (Shield for Business mobile fleet) ---------- */
-// The same aggregate the God's Eye console reads, from spyshield-api through this app's own proxy.
-// Shield scans that find spyware are also forwarded into the situation queue, so a compromised
-// phone shows up here as fleet context and in Situations as work.
-// God's Eye inside SecOps: the fleet aggregate from spyshield-api (proxied by this app), on the
-// same self-hosted basemap as the threat map, with phone enrollment in place so nothing here
-// sends you to another site to get started.
-const ge = { days: 30, scope: "tenant", country: null, data: null, map: null, countries: null, names: {} };
-
-async function loadGodseye() {
-  const el = document.getElementById("ge-body");
-  let d;
-  try {
-    const res = await fetch("/spyshield/godseye?days=" + ge.days + (ge.scope === "tenant" ? "&scope=tenant" : ""), { credentials: "include" });
-    if (res.status === 401 || res.status === 403) {
-      el.innerHTML = '<div class="panel"><div class="sp-empty"><i class="bxi bxi-phone"></i>God\'s Eye shows where spyware is being found across your company phones. It needs Basyrix Shield for Business on this workspace.<div style="display:flex;gap:8px;justify-content:center;margin-top:16px"><a class="btn btn-primary" href="https://basyrix.com/enterprise#mobile-security">Shield for Business</a><a class="btn btn-ghost" href="https://spyshield.basyrix.com/godseye?demo">View the demo</a></div></div></div>';
-      return;
-    }
-    if (!res.ok) throw new Error("HTTP " + res.status);
-    d = await res.json();
-  } catch (e) {
-    el.innerHTML = '<div class="empty-note">Couldn\'t reach Basyrix Shield (' + escapeHtml(e.message) + ').</div>';
-    return;
-  }
-  clearBanner();
-  ge.data = d;
-  if (!el.querySelector("#ge-map")) {
-    el.innerHTML =
-      '<div class="flow-head">' +
-        '<div class="seg" id="ge-days" role="group" aria-label="Time window">' + [7, 30, 90].map((n) => '<button type="button" data-days="' + n + '">' + n + ' days</button>').join("") + '</div>' +
-        '<div class="seg" id="ge-scope" role="group" aria-label="Whose phones"><button type="button" data-scope="tenant">Your fleet</button><button type="button" data-scope="global">All Shield users</button></div>' +
-        '<span class="flow-note" id="ge-scope-note"></span>' +
-        '<a class="link-btn" style="margin-left:auto" href="https://spyshield.basyrix.com/godseye" target="_blank" rel="noopener">Full-screen globe <i class="bxi bxi-external"></i></a>' +
-      '</div>' +
-      '<div class="tiles" id="ge-tiles"></div>' +
-      '<div id="ge-map" class="ge-map" aria-label="Where spyware is found"></div>' +
-      '<div class="ov-grid" style="margin-top:16px">' +
-        '<section class="panel"><div class="panel-h">Latest detections<span class="sub" id="ge-det-sub"></span><span class="end" id="ge-filter"></span></div><ul class="tl" style="padding:0 16px" id="ge-recent"></ul></section>' +
-        '<div style="display:flex;flex-direction:column;gap:16px">' +
-          '<section class="panel"><div class="panel-h">Spyware families</div><div class="panel-b" id="ge-fams"></div></section>' +
-          '<section class="panel" id="ge-enroll"><div class="panel-h">Enroll a phone<span class="sub">scans go straight to this workspace</span></div><div class="panel-b" id="ge-enroll-b"></div></section>' +
-        '</div>' +
-      '</div>';
-    initGodseyeMap();
-    loadEnrollments();
-  }
-  renderGodseye();
-}
-
-// The outline file is simplified and skips small states; the browser knows every region name.
-function geCountry(iso) {
-  if (!iso || iso === "XX") return "Unknown country";
-  if (ge.names[iso]) return ge.names[iso];
-  try { return new Intl.DisplayNames(["en"], { type: "region" }).of(iso) || iso; } catch { return iso; }
-}
-
-function renderGodseye() {
-  const d = ge.data;
-  const t = d.totals || {};
-  document.querySelectorAll("#ge-days button").forEach((b) => b.classList.toggle("on", Number(b.dataset.days) === ge.days));
-  document.querySelectorAll("#ge-scope button").forEach((b) => b.classList.toggle("on", b.dataset.scope === ge.scope));
-  document.getElementById("ge-scope-note").textContent = ge.scope === "global" && d.scope !== "global" ? "The platform-wide view needs an admin account; showing your fleet." : d.scope === "global" ? "Country-level counts only. No device or person is identifiable." : "";
-  const tiles = [["Phones scanned", t.scans], ["Compromised", t.compromised], ["Suspicious", t.suspicious], ["Clean", t.clean], ["iPhone", t.ios], ["Android", t.android]];
-  document.getElementById("ge-tiles").innerHTML = tiles.map(([k, v], i) => '<div class="tile"><div class="tile-label">' + k + '</div><div class="tile-value' + (i === 1 && v ? " bad" : i === 2 && v ? " warn" : "") + '">' + fmtNum(v ?? 0) + '</div></div>').join("");
-  const recent = (d.recent || []).filter((r) => !ge.country || r.country === ge.country);
-  document.getElementById("ge-det-sub").textContent = "last " + (d.window_days || ge.days) + " days" + (ge.country ? " in " + geCountry(ge.country) : "");
-  document.getElementById("ge-filter").innerHTML = ge.country ? '<button type="button" class="link-btn" id="ge-clear">Show all countries</button>' : "";
-  document.getElementById("ge-recent").innerHTML = recent.slice(0, 12).map((r) =>
-    '<li><span class="t" title="' + escapeHtml(fmtTime(r.ts)) + '">' + ago(r.ts) + '</span><span><span class="what"><span class="sev ' + (r.verdict === "compromised" ? "sev-critical" : "sev-high") + '">' + escapeHtml(r.verdict || "suspicious") + '</span> ' + escapeHtml((r.families || [])[0] || "Unattributed indicator") + '</span><div class="why">' + escapeHtml(r.device || (r.platform === "ios" ? "iPhone" : "Android phone")) + ' · ' + escapeHtml(geCountry(r.country)) + '</div></span></li>'
-  ).join("") || '<li><span class="t">-</span><span class="why">' + (t.scans ? "No detections in this window." : "No phone in this fleet has sent a scan in the last " + ge.days + " days. Enroll a phone on the right; its scans appear here, and anything it finds opens a situation in the queue.") + '</span></li>';
-  const fams = (d.families || []).slice(0, 6);
-  const maxFam = Math.max(1, ...fams.map((f) => f.hits));
-  document.getElementById("ge-fams").innerHTML = fams.map((f) =>
-    '<div class="ledger-row"><span>' + escapeHtml(f.family) + '</span><div class="fn-track"><div class="fn-fill" style="width:' + Math.round((f.hits / maxFam) * 100) + '%"></div></div><span class="fn-num">' + fmtNum(f.hits) + '</span></div>'
-  ).join("") || '<div class="empty-note">None seen in this window.</div>';
-  paintGodseyeMap();
-}
-
-async function initGodseyeMap() {
-  const box = document.getElementById("ge-map");
-  try { ge.countries = await (await fetch("/spyshield-web/countries.geojson")).json(); } catch { ge.countries = { type: "FeatureCollection", features: [] }; }
-  ge.names = Object.fromEntries(ge.countries.features.map((f) => [f.properties.iso, f.properties.name]));
-
-  await loadLib("maplibre").catch(() => {});
-  if (!canUseInteractiveMap()) { box.innerHTML = '<div class="empty-note">The map needs WebGL, which this browser has turned off. The lists below show the same data.</div>'; renderGodseye(); return; }
-  ge.map = new maplibregl.Map({ container: box, style: await basyrixMapStyle(), center: [15, 25], zoom: 1.2, maxZoom: 6, attributionControl: { compact: true } });
-  ge.map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
-  window.addEventListener("resize", () => ge.map && ge.map.resize());
-  ge.map.on("load", () => {
-    ge.map.addSource("ge-countries", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
-    ge.map.addSource("ge-hot", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
-    ge.map.addLayer({ id: "ge-fill", type: "fill", source: "ge-countries", paint: {
-      "fill-color": ["case", [">", ["get", "compromised"], 0], "#EF4444", [">", ["get", "suspicious"], 0], "#F59E0B", "#37C3EC"],
-      "fill-opacity": ["case", ["==", ["get", "iso"], ge.country || ""], 0.4, [">", ["+", ["get", "compromised"], ["get", "suspicious"]], 0], 0.18, [">", ["get", "scans"], 0], 0.06, 0],
-    } });
-    ge.map.addLayer({ id: "ge-dots", type: "circle", source: "ge-hot", paint: {
-      "circle-radius": ["interpolate", ["linear"], ["get", "hits"], 1, 5, 50, 14],
-      "circle-color": ["case", [">", ["get", "compromised"], 0], "#EF4444", "#F59E0B"],
-      "circle-stroke-color": "#0A0C10", "circle-stroke-width": 1.5,
-    } });
-    const pick = (e) => {
-      const f = e.features && e.features[0];
-      if (!f) return;
-      ge.country = ge.country === f.properties.iso ? null : f.properties.iso;
-      renderGodseye();
-    };
-    ge.map.on("click", "ge-fill", pick);
-    ge.map.on("click", "ge-dots", pick);
-    for (const id of ["ge-fill", "ge-dots"]) {
-      ge.map.on("mouseenter", id, () => { ge.map.getCanvas().style.cursor = "pointer"; });
-      ge.map.on("mouseleave", id, () => { ge.map.getCanvas().style.cursor = ""; });
-    }
-    paintGodseyeMap();
-  });
-}
-
-function paintGodseyeMap() {
-  if (!ge.map || !ge.map.getSource("ge-countries") || !ge.countries) return;
-  const rows = Object.fromEntries((ge.data.countries || []).map((r) => [r.country, r]));
-  ge.map.getSource("ge-countries").setData({ type: "FeatureCollection", features: ge.countries.features.map((f) => {
-    const r = rows[f.properties.iso] || {};
-    return { ...f, properties: { ...f.properties, scans: r.scans || 0, compromised: r.compromised || 0, suspicious: r.suspicious || 0 } };
-  }) });
-  ge.map.getSource("ge-hot").setData({ type: "FeatureCollection", features: ge.countries.features.filter((f) => { const r = rows[f.properties.iso]; return r && (r.compromised || r.suspicious); }).map((f) => {
-    const r = rows[f.properties.iso];
-    return { type: "Feature", geometry: { type: "Point", coordinates: [f.properties.lx, f.properties.ly] }, properties: { iso: f.properties.iso, compromised: r.compromised, hits: r.compromised + r.suspicious } };
-  }) });
-  ge.map.setPaintProperty("ge-fill", "fill-opacity", ["case", ["==", ["get", "iso"], ge.country || ""], 0.4, [">", ["+", ["get", "compromised"], ["get", "suspicious"]], 0], 0.18, [">", ["get", "scans"], 0], 0.06, 0]);
-}
-
-async function loadEnrollments(created) {
-  const el = document.getElementById("ge-enroll-b");
-  let list = [];
-  try { list = (await api("/spyshield/enrollments")).filter((e) => !e.revoked_at); }
-  catch (e) { el.innerHTML = '<div class="empty-note">Enrollment isn\'t reachable from this deployment yet (' + escapeHtml(e.message) + ').</div>'; return; }
-  el.innerHTML =
-    (created ? '<div class="ge-code"><b>Copy this code now. It is shown once.</b><div class="mono">' + escapeHtml(created.code) + '</div>Enter it in the Basyrix Shield app on the phone.</div>' : '') +
-    '<form id="ge-enroll-form" class="ge-form"><input type="text" id="ge-enroll-label" placeholder="Phone or person, e.g. CFO iPhone" maxlength="80" required aria-label="Phone or person"><button type="submit" class="btn btn-primary btn-sm">Create code</button></form>' +
-    (list.length ? '<table><thead><tr><th>Phone</th><th>Created</th><th></th></tr></thead><tbody>' + list.map((e) =>
-      '<tr><td>' + escapeHtml(e.label) + '</td><td style="color:var(--muted)">' + escapeHtml(new Date(e.created_at).toLocaleDateString()) + '</td><td style="text-align:right"><button type="button" class="btn btn-ghost btn-sm" data-revoke="' + escapeHtml(e.id) + '">Revoke</button></td></tr>'
-    ).join("") + '</tbody></table>' : '<div class="empty-note" style="padding:12px 0 0;text-align:left">No phones enrolled yet.</div>');
-}
-
-document.getElementById("ge-body").addEventListener("click", async (e) => {
-  const day = e.target.closest("#ge-days [data-days]");
-  if (day) { ge.days = Number(day.dataset.days); ge.country = null; loadGodseye(); return; }
-  const sc = e.target.closest("#ge-scope [data-scope]");
-  if (sc) { ge.scope = sc.dataset.scope; ge.country = null; loadGodseye(); return; }
-  if (e.target.closest("#ge-clear")) { ge.country = null; renderGodseye(); return; }
-  const rv = e.target.closest("[data-revoke]");
-  if (rv) {
-    if (!confirm("Revoke this code? The phone stops sending scans to this workspace.")) return;
-    rv.disabled = true;
-    try { await api("/spyshield/enrollments/" + encodeURIComponent(rv.dataset.revoke), { method: "DELETE" }); loadEnrollments(); }
-    catch (err) { banner("Couldn't revoke the code (" + err.message + ").", "error"); rv.disabled = false; }
-  }
-});
-document.getElementById("ge-body").addEventListener("submit", async (e) => {
-  if (e.target.id !== "ge-enroll-form") return;
-  e.preventDefault();
-  const label = document.getElementById("ge-enroll-label").value.trim();
-  if (!label) return;
-  const btn = e.target.querySelector("button");
-  btn.disabled = true; btn.innerHTML = '<span class="spin"></span> Creating';
-  try {
-    const out = await api("/spyshield/enrollments", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ label, forward_secops: true }) });
-    loadEnrollments(out);
-  } catch (err) {
-    banner("Couldn't create the code (" + err.message + ").", "error");
-    btn.disabled = false; btn.textContent = "Create code";
-  }
 });
 
 /* ---------- threats / vulnerabilities / incidents ---------- */
@@ -3014,7 +2841,7 @@ async function askBashir(id, question, form) {
   btn.disabled = true; input.disabled = true;
   btn.innerHTML = '<span class="spin"></span> Council is reasoning';
   try {
-    const out = await api("/situations/" + encodeURIComponent(id) + "/ask", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ question, api_keys: councilApiKeys() }) });
+    const out = await api("/situations/" + encodeURIComponent(id) + "/ask", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ question }) });
     bashirAnswers.set(id, out);
     if (selectedSituation === id) { renderBashir(id); refreshLaneOnly(id); }
   } catch (e) {
@@ -3282,6 +3109,14 @@ loaded.add("overview");
 loadPromises.overview = loadOverview().catch((e) => banner("Couldn't reach the SecOps Monitor API (" + e.message + "). Is secops-portal deployed and bound?", "error"));
 // Deep link from another app (an emailed summary links here as #situation=<id>).
 const deepSituation = /^#situation=(.+)$/.exec(location.hash);
+function openAttackMapLink() {
+  if (location.hash !== "#attack-map") return;
+  mapMode = "flows";
+  applyMapMode();
+  switchTab("map");
+}
+window.addEventListener("hashchange", openAttackMapLink);
+openAttackMapLink();
 if (deepSituation) openSituation(decodeURIComponent(deepSituation[1])).catch(() => {});
 </script>
 <!-- basyrix-appmenu:start (design/app-menu/app-menu.html via scripts/build-app-menu.mjs) -->
@@ -3347,7 +3182,7 @@ if (deepSituation) openSituation(decodeURIComponent(deepSituation[1])).catch(() 
       <a class="appmenu-item" data-app="marketplace" href="https://secops.basyrix.com/marketplace"><i class="bxi bxi-canvas"></i><span><b>Community marketplace</b><small>Integrations, detections and creator releases</small></span></a>
       <a class="appmenu-item" data-app="connectors" href="https://secops.basyrix.com/connectors"><i class="bxi bxi-link"></i><span><b>Connections</b><small>Collect logs and alerts from your security tools</small></span></a>
       <a class="appmenu-item" data-app="spyshield" href="https://spyshield.basyrix.com/"><i class="bxi bxi-shield"></i><span><b>Basyrix Shield</b><small>Check a phone for spyware</small></span></a>
-      <a class="appmenu-item" data-app="godseye" href="https://godseye.basyrix.com/"><i class="bxi bxi-globe"></i><span><b>God's Eye</b><small>Where spyware is being found</small></span></a>
+      <a class="appmenu-item" data-app="godseye" href="https://secops.basyrix.com/#attack-map"><i class="bxi bxi-globe"></i><span><b>Attack map</b><small>Trace alert sources and destinations</small></span></a>
     </div>
     <div class="appmenu-group">
       <div class="appmenu-label">Learn</div>
@@ -3368,11 +3203,11 @@ if (deepSituation) openSituation(decodeURIComponent(deepSituation[1])).catch(() 
 
   // Which app this page is: by host in production, by page file on localhost and previews.
   var HOSTS = { operate: "operate", secops: "secops", deceng: "deceng", auto: "auto", council: "council", mail: "mail", spyshield: "spyshield", godseye: "godseye", labs: "labs", atlas: "atlas" };
-  var PAGES = { "operate.html": "operate", "monitor.html": "secops", "fabric.html": "deceng", "automation.html": "auto", "council.html": "council", "mail.html": "mail", "mail-admin.html": "mail", "spyshield.html": "spyshield", "spyshield-godseye.html": "godseye", "labs.html": "labs", "secops-search.html":"secops", "marketplace.html":"marketplace", "connectors.html":"connectors" };
+  var PAGES = { "operate.html": "operate", "monitor.html": "secops", "fabric.html": "deceng", "automation.html": "auto", "council.html": "council", "mail.html": "mail", "mail-admin.html": "mail", "spyshield.html": "spyshield", "spyshield-godseye.html": "spyshield", "labs.html": "labs", "secops-search.html":"secops", "marketplace.html":"marketplace", "connectors.html":"connectors" };
   var host = location.hostname.split(".")[0];
   var file = location.pathname.split("/").pop();
   var current = location.hostname.endsWith("basyrix.com") ? HOSTS[host] : PAGES[file];
-  if (location.hostname.indexOf("spyshield.") === 0 && /fleet-map|godseye/.test(location.pathname)) current = "godseye";
+  if (location.hostname.indexOf("spyshield.") === 0 && /fleet-map|godseye/.test(location.pathname)) current = "spyshield";
   if (host === "secops" && /^\/(marketplace|connectors)(?:\.html)?\/?$/.test(location.pathname)) current = location.pathname.split("/")[1].replace(".html", "");
   menu.querySelectorAll(".appmenu-item").forEach(function (a) {
     if (a.dataset.app === current) a.setAttribute("aria-current", "page");

@@ -1,3 +1,4 @@
+import { scrubSetupSettings } from "./setup-vault";
 import { migrateOnce, schemaFingerprint } from "../migrate";
 export class AuthStoreError extends Error {}
 
@@ -124,14 +125,15 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS email_verification_tokens (
     id TEXT PRIMARY KEY, user_id TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE,
     created_at TEXT NOT NULL, expires_at TEXT NOT NULL, used_at TEXT)`,
+  `CREATE TABLE IF NOT EXISTS setup_credentials (
+    tenant_id TEXT NOT NULL, owner TEXT NOT NULL, provider TEXT NOT NULL, envelope TEXT NOT NULL,
+    PRIMARY KEY (tenant_id, owner, provider))`,
   `CREATE TABLE IF NOT EXISTS tenant_settings (
     tenant_id TEXT PRIMARY KEY, settings TEXT NOT NULL, updated_at TEXT NOT NULL, updated_by TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS mfa_recovery_codes (
     id TEXT PRIMARY KEY, user_id TEXT NOT NULL, code_hash TEXT NOT NULL UNIQUE,
     used_at TEXT, created_at TEXT NOT NULL)`,
-  // Deliberately records only *which* settings keys changed, never their values -- tenant_settings
-  // holds Council BYOK provider keys and Torq credentials, and an audit trail that copied them
-  // would duplicate the secret it exists to protect.
+  // Deliberately records which settings keys changed, never their values.
   `CREATE TABLE IF NOT EXISTS settings_audit (
     id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, actor_user_id TEXT NOT NULL,
     actor_tenant_id TEXT NOT NULL, cross_tenant INTEGER NOT NULL,
@@ -166,7 +168,7 @@ async function ensureColumn(db: D1Database, table: string, column: string, ddl: 
   await db.prepare(ddl).run();
 }
 
-async function ensureSchema(db: D1Database): Promise<void> {
+export async function ensureSchema(db: D1Database): Promise<void> {
   if (schemaReady) return;
   if (!schemaInit) {
     schemaInit = migrate(db).then(
@@ -390,6 +392,7 @@ async function purgeUser(
   const statements = [
     stmt("DELETE FROM sessions WHERE user_id = ?", userId),
     stmt("DELETE FROM api_keys WHERE created_by_user_id = ?", userId),
+    stmt("DELETE FROM setup_credentials WHERE owner = ?", userId),
     stmt("DELETE FROM password_reset_tokens WHERE user_id = ?", userId),
     stmt("DELETE FROM email_verification_tokens WHERE user_id = ?", userId),
     stmt("DELETE FROM mfa_recovery_codes WHERE user_id = ?", userId),
@@ -480,6 +483,7 @@ export async function deleteTenantCascade(
     guarded("DELETE FROM sessions WHERE tenant_id = ?", tenantId),
     guarded("DELETE FROM api_keys WHERE tenant_id = ?", tenantId),
     guarded("DELETE FROM tenant_settings WHERE tenant_id = ?", tenantId),
+    guarded("DELETE FROM setup_credentials WHERE tenant_id = ?", tenantId),
     ...chunkedKeyDeletes((results ?? []).flatMap(loginAttemptKeysFor), (sql, keys) => guarded(sql, ...keys)),
     guarded("DELETE FROM users WHERE tenant_id = ?", tenantId),
     guarded("DELETE FROM tenants WHERE id = ?", tenantId),
@@ -998,7 +1002,7 @@ export interface SettingsAuditEntry {
 /**
  * One row per settings write. The case that matters is a platform operator editing *another*
  * tenant's settings -- `PATCH /settings` accepts a body `tenant_id`, so an admin can overwrite any
- * tenant's Council BYOK keys, Torq config and environments, and until now that left no trace at
+ * tenant's Council configuration, Torq settings and environments, and until now that left no trace at
  * all. Values are never stored; only the key names that changed.
  */
 export async function recordSettingsChange(
@@ -1041,7 +1045,15 @@ export async function listSettingsAudit(db: D1Database, tenant_id: string | null
 export async function getTenantSettings(db: D1Database, tenant_id: string): Promise<TenantSettings> {
   await ensureSchema(db);
   const row = await db.prepare("SELECT * FROM tenant_settings WHERE tenant_id = ?").bind(tenant_id).first<TenantSettingsRow>();
-  return row ? parseTenantSettings(row) : { tenant_id, settings: {}, updated_at: "", updated_by: "" };
+  if (!row) return { tenant_id, settings: {}, updated_at: "", updated_by: "" };
+  const result = parseTenantSettings(row);
+  const { clean, removed } = scrubSetupSettings(result.settings);
+  if (removed) {
+    // Only replace the exact legacy value we read. A concurrent settings save wins.
+    await db.prepare("UPDATE tenant_settings SET settings = ? WHERE tenant_id = ? AND settings = ?")
+      .bind(JSON.stringify(clean), tenant_id, row.settings).run();
+  }
+  return { ...result, settings: clean as Record<string, unknown> };
 }
 
 export async function updateTenantSettings(

@@ -252,6 +252,20 @@
     ]
   },
   {
+    "id": "setup-credential-vault",
+    "algorithm": "AES-256-GCM with random 96-bit IV and tenant/user-or-workspace/provider AAD",
+    "owner": "Auth and Council Workers",
+    "control": "Dedicated Worker secret, write-only credential API, tenant and owner scoping, no provider redirects",
+    "hndl": "Compromise of the Worker secret permits decryption of vault rows",
+    "status": "Implemented and covered by local tests. Live secret provisioning unverified",
+    "next": "Provision and escrow SETUP_VAULT_KEY before use. Replace credentials previously stored in browser or raw settings",
+    "sources": [
+      "services/shared/auth/setup-vault.ts",
+      "services/auth-api/src/index.ts",
+      "services/council-api/src/index.ts"
+    ]
+  },
+  {
     "id": "hub-provider-auth",
     "algorithm": "HTTPS OAuth client secrets; GCP RS256 service-account assertions; AWS SigV4 HMAC-SHA256; legacy Mimecast HMAC-SHA1; Okta SSWS tokens",
     "owner": "Customer identity/cloud administrators and vendor APIs",

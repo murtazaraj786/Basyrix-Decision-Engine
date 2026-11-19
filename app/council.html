@@ -271,7 +271,7 @@ label.fl{display:block;font-size:11px;font-weight:600;color:var(--muted);text-tr
       </div>
       <div class="rail-foot">
         <span class="live"><span class="live-dot" id="live-dot"></span><span id="live-text">Connecting</span></span>
-        <a class="link-btn" id="settings-btn" href="/settings#council"><i class="bxi bxi-settings"></i> Providers</a>
+        <a class="link-btn" id="settings-btn" href="/connections/setup#council"><i class="bxi bxi-settings"></i> Providers</a>
       </div>
     </nav>
 
@@ -307,7 +307,7 @@ label.fl{display:block;font-size:11px;font-weight:600;color:var(--muted);text-tr
               <div class="panel-h">Council members</div>
               <div class="panel-b">
                 <div id="member-list"></div>
-                <p class="side-note" style="margin-top:12px">Set the panel once in <a href="/settings#council">Profile Settings <i class="bxi bxi-arrow-right"></i> Council models</a>, so this page and SecOps reviews use the same models.</p>
+                <p class="side-note" style="margin-top:12px">Set the panel once in <a href="/connections/setup#council">Connection setup <i class="bxi bxi-arrow-right"></i> Council models</a>, so this page and SecOps reviews use the same models.</p>
               </div>
             </section>
             <section class="panel">
@@ -378,7 +378,7 @@ label.fl{display:block;font-size:11px;font-weight:600;color:var(--muted);text-tr
 <script>
 
 /**
- * Council composition is configuration, not a per-page control, so it lives in Profile Settings
+ * Council composition is configuration, not a per-page control, so it lives in Connection setup
  * (one tenant-wide record) rather than in this page's localStorage. It used to be edited here with
  * free-text model boxes, which meant a deliberation run from this page and one triggered from
  * SecOps enrichment could quietly use different models -- and a typo'd model id only failed at
@@ -395,7 +395,7 @@ const DEFAULT_CHAIRMAN_MODEL = "@cf/deepseek-ai/deepseek-v4-pro-0813";
 let members = DEFAULT_MEMBERS.slice();
 let chairman = { id: "chairman", provider: "workers_ai", model: DEFAULT_CHAIRMAN_MODEL };
 
-/** Pulls the configured council from Profile Settings. Failure is not fatal -- the defaults above
+/** Pulls the configured council from Connection setup. Failure is not fatal -- the defaults above
  * still make a valid council, and the panel says which is in use. */
 async function loadCouncilConfig() {
   try {
@@ -418,13 +418,7 @@ function load(key, fallback) {
   try { const v = JSON.parse(localStorage.getItem(key)); return v ?? fallback; } catch { return fallback; }
 }
 function save(key, value) { localStorage.setItem(key, JSON.stringify(value)); }
-function apiKeys() {
-  return {
-    anthropic: localStorage.getItem("basyrix_key_anthropic") || undefined,
-    openai: localStorage.getItem("basyrix_key_openai") || undefined,
-    openrouter: localStorage.getItem("basyrix_key_openrouter") || undefined,
-  };
-}
+
 function youName() { return localStorage.getItem("basyrix_council_you") || "you"; }
 
 function banner(msg, kind) {
@@ -612,8 +606,8 @@ function renderMembers() {
   note.className = "hint";
   note.style.marginTop = "4px";
   note.textContent = councilSource === "settings"
-    ? members.length + " members from Profile Settings."
-    : members.length + " default members, nothing configured in Profile Settings yet.";
+    ? members.length + " members from Connection setup."
+    : members.length + " default members, nothing configured in Connection setup yet.";
   list.appendChild(note);
 }
 
@@ -747,7 +741,7 @@ async function runDeliberation() {
   try {
     const record = await api("/council/deliberate", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ query, members, chairman, gate_policy_ref: "governance.council.auto_publish_v1", api_keys: apiKeys() }),
+      body: JSON.stringify({ query, members, chairman, gate_policy_ref: "governance.council.auto_publish_v1" }),
     });
     renderResult(record);
   } catch (e) {
@@ -767,7 +761,7 @@ async function runDecompose() {
   try {
     const result = await api("/workspaces/main/decompose", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ goal, members, chairman, api_keys: apiKeys() }),
+      body: JSON.stringify({ goal, members, chairman }),
     });
     renderResult(result.session);
     renderWorkspace(result.workspace);
@@ -886,7 +880,7 @@ async function sendChatMessage() {
     const thread = await api("/council/chat", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ message, members, api_keys: apiKeys() }),
+      body: JSON.stringify({ message, members }),
     });
     input.value = "";
     renderChatThread(thread);
@@ -1023,7 +1017,7 @@ loadChatThread();
       <a class="appmenu-item" data-app="marketplace" href="https://secops.basyrix.com/marketplace"><i class="bxi bxi-canvas"></i><span><b>Community marketplace</b><small>Integrations, detections and creator releases</small></span></a>
       <a class="appmenu-item" data-app="connectors" href="https://secops.basyrix.com/connectors"><i class="bxi bxi-link"></i><span><b>Connections</b><small>Collect logs and alerts from your security tools</small></span></a>
       <a class="appmenu-item" data-app="spyshield" href="https://spyshield.basyrix.com/"><i class="bxi bxi-shield"></i><span><b>Basyrix Shield</b><small>Check a phone for spyware</small></span></a>
-      <a class="appmenu-item" data-app="godseye" href="https://godseye.basyrix.com/"><i class="bxi bxi-globe"></i><span><b>God's Eye</b><small>Where spyware is being found</small></span></a>
+      <a class="appmenu-item" data-app="godseye" href="https://secops.basyrix.com/#attack-map"><i class="bxi bxi-globe"></i><span><b>Attack map</b><small>Trace alert sources and destinations</small></span></a>
     </div>
     <div class="appmenu-group">
       <div class="appmenu-label">Learn</div>
@@ -1044,11 +1038,11 @@ loadChatThread();
 
   // Which app this page is: by host in production, by page file on localhost and previews.
   var HOSTS = { operate: "operate", secops: "secops", deceng: "deceng", auto: "auto", council: "council", mail: "mail", spyshield: "spyshield", godseye: "godseye", labs: "labs", atlas: "atlas" };
-  var PAGES = { "operate.html": "operate", "monitor.html": "secops", "fabric.html": "deceng", "automation.html": "auto", "council.html": "council", "mail.html": "mail", "mail-admin.html": "mail", "spyshield.html": "spyshield", "spyshield-godseye.html": "godseye", "labs.html": "labs", "secops-search.html":"secops", "marketplace.html":"marketplace", "connectors.html":"connectors" };
+  var PAGES = { "operate.html": "operate", "monitor.html": "secops", "fabric.html": "deceng", "automation.html": "auto", "council.html": "council", "mail.html": "mail", "mail-admin.html": "mail", "spyshield.html": "spyshield", "spyshield-godseye.html": "spyshield", "labs.html": "labs", "secops-search.html":"secops", "marketplace.html":"marketplace", "connectors.html":"connectors" };
   var host = location.hostname.split(".")[0];
   var file = location.pathname.split("/").pop();
   var current = location.hostname.endsWith("basyrix.com") ? HOSTS[host] : PAGES[file];
-  if (location.hostname.indexOf("spyshield.") === 0 && /fleet-map|godseye/.test(location.pathname)) current = "godseye";
+  if (location.hostname.indexOf("spyshield.") === 0 && /fleet-map|godseye/.test(location.pathname)) current = "spyshield";
   if (host === "secops" && /^\/(marketplace|connectors)(?:\.html)?\/?$/.test(location.pathname)) current = location.pathname.split("/")[1].replace(".html", "");
   menu.querySelectorAll(".appmenu-item").forEach(function (a) {
     if (a.dataset.app === current) a.setAttribute("aria-current", "page");

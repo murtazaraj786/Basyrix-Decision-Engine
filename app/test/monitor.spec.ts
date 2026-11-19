@@ -474,8 +474,9 @@ test.describe("monitor.html — SecOps Monitor dashboard", () => {
     } }));
     await page.route(/\/situations(\?.*)?$/, (route) => route.fulfill({ json: [SIT] }));
     await page.route(/\/situations\/sit-f$/, (route) => route.fulfill({ json: { ...SIT, evidence: { alerts: [], indicators: [], workflow_results: [], council_reviews: [] } } }));
-    await page.goto("/monitor.html");
-    await page.locator('.mode-tab[data-tab="map"]').click();
+    await page.goto("/monitor.html#attack-map");
+    await expect(page.locator("#page-title")).toHaveText("Attack map");
+    await expect(page.locator("#flow-note")).toContainText("Source → Destination");
     await expect(page.locator("#flow-note")).toContainText("London, GB");
     const row = page.locator('#flow-list .flow-row[data-open="sit-f"]');
     await expect(row).toContainText("fin-ws-114 → 45.61.136.7 (New York, United States)");
@@ -484,51 +485,12 @@ test.describe("monitor.html — SecOps Monitor dashboard", () => {
     await expect(page.locator("#page-title")).toHaveText("Situations");
   });
 
-  // God's Eye inside SecOps reads the Shield for Business fleet aggregate through this app's proxy.
-  test.describe("God's Eye", () => {
-    test("renders the fleet aggregate", async ({ page }) => {
-      await page.route(/\/spyshield\/godseye/, (route) => route.fulfill({ json: {
-        scope: "tenant", window_days: 30,
-        totals: { scans: 40, compromised: 1, suspicious: 2, clean: 37, ios: 25, android: 15 },
-        countries: [{ country: "GB", scans: 40, compromised: 1, suspicious: 2 }],
-        families: [{ family: "Predator", hits: 1 }],
-        recent: [{ ts: new Date().toISOString(), country: "GB", platform: "ios", verdict: "compromised", families: ["Predator"] }],
-      } }));
-      await page.goto("/monitor.html");
-      await page.locator('.mode-tab[data-tab="godseye"]').click();
-      const body = page.locator("#ge-body");
-      await expect(body).toContainText("Phones scanned");
-      await expect(body).toContainText("Predator");
-      await expect(body).toContainText("compromised");
-      await expect(page.locator("#page-title")).toHaveText("God's Eye");
-    });
-
-    test("enrolls a phone without leaving SecOps", async ({ page }) => {
-      const posted: unknown[] = [];
-      await page.route(/\/spyshield\/godseye/, (route) => route.fulfill({ json: { scope: "tenant", window_days: 30, totals: { scans: 0 }, countries: [], families: [], recent: [] } }));
-      await page.route(/\/spyshield\/enrollments$/, async (route) => {
-        if (route.request().method() === "POST") { posted.push(route.request().postDataJSON()); return route.fulfill({ status: 201, json: { id: "e1", label: "CFO iPhone", code: "ss_enr_test", created_at: new Date().toISOString() } }); }
-        return route.fulfill({ json: posted.length ? [{ id: "e1", label: "CFO iPhone", created_at: new Date().toISOString(), revoked_at: null }] : [] });
-      });
-      await page.goto("/monitor.html");
-      await page.locator('.mode-tab[data-tab="godseye"]').click();
-      const body = page.locator("#ge-body");
-      await expect(body).toContainText("No phone in this fleet has sent a scan");
-      await expect(body).toContainText("No phones enrolled yet");
-      await page.fill("#ge-enroll-label", "CFO iPhone");
-      await page.locator("#ge-enroll-form button").click();
-      await expect(body.locator(".ge-code")).toContainText("ss_enr_test");
-      expect(posted).toEqual([{ label: "CFO iPhone", forward_secops: true }]);
-      await expect(body.locator('[data-revoke="e1"]')).toBeVisible();
-    });
-
-    test("explains the business plan when the workspace doesn't have it", async ({ page }) => {
-      await page.route(/\/spyshield\/godseye/, (route) => route.fulfill({ status: 403, json: { detail: "God's Eye is part of Basyrix Shield for business" } }));
-      await page.goto("/monitor.html");
-      await page.locator('.mode-tab[data-tab="godseye"]').click();
-      await expect(page.locator("#ge-body")).toContainText("Shield for Business");
-    });
+  test("shows workspace connection links without a fleet tab", async ({ page }) => {
+    await page.goto("/monitor.html");
+    await expect(page.locator('.rail-group').getByRole("link", { name: "Connections" })).toHaveAttribute("href", "/connectors");
+    await expect(page.getByRole("button", { name: "Fleet detections" })).toHaveCount(0);
   });
+
   // Production had no alerts at all, which made the queue and Bashir look broken. An empty
   // workspace now says why and offers marked sample situations.
   test.describe("empty workspace", () => {

@@ -320,7 +320,7 @@ jobs:
 
   app-frontend:
     needs: changes
-    if: fromJSON(needs.changes.outputs.plan).checks.pages
+    if: fromJSON(needs.changes.outputs.plan).checks.pages || fromJSON(needs.changes.outputs.plan).checks.mailPqc
     name: App pages (Playwright)
     runs-on: ubuntu-latest
     defaults:
@@ -339,15 +339,22 @@ jobs:
           path: ~/.cache/ms-playwright
           key: app-browsers-${{ runner.os }}-${{ hashFiles('app/package-lock.json') }}-mail${{ fromJSON(needs.changes.outputs.plan).checks.mailPqc }}
           restore-keys: app-browsers-${{ runner.os }}-${{ hashFiles('app/package-lock.json') }}-
-      - name: Install browsers required by selected tests
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Run selected app specs
+        if: fromJSON(needs.changes.outputs.plan).checks.pages
         env:
-          MAIL_MATRIX: ${{ fromJSON(needs.changes.outputs.plan).checks.mailPqc }}
+          APP_PAGES_CI: '1'
+          APP_PAGE_SPECS: ${{ toJSON(fromJSON(needs.changes.outputs.plan).pageSpecs) }}
+          APP_MENU_PAGES: ${{ toJSON(fromJSON(needs.changes.outputs.plan).menuPages) }}
         run: |
-          browsers=(chromium)
-          if [ "$MAIL_MATRIX" = "true" ]; then browsers+=(firefox webkit); fi
-          # Always run the installer: a partial cache may lack an engine or OS libraries.
-          npx playwright install --with-deps "${browsers[@]}"
-      - run: npm test
+          # A deleted spec can be the only path in the plan. Run the full suite in that case.
+          remaining="$(jq -r '.[]?' <<< "$APP_PAGE_SPECS" | while IFS= read -r spec; do if [[ -f "test/$spec" ]]; then printf '%s\n' "$spec"; fi; done)"
+          if [[ -z "$remaining" ]]; then unset APP_PAGE_SPECS APP_MENU_PAGES; fi
+          npm test
+      - name: Install additional PQ Mail browsers
+        if: fromJSON(needs.changes.outputs.plan).checks.mailPqc
+        run: npx playwright install --with-deps firefox webkit
       - name: PQ mail browser compatibility matrix
         if: fromJSON(needs.changes.outputs.plan).checks.mailPqc
         run: npx playwright test --config playwright.mail-pqc.config.ts
@@ -550,24 +557,11 @@ jobs:
   godseye:
     needs: changes
     if: fromJSON(needs.changes.outputs.plan).checks.godseye
-    name: God's Eye full application
+    name: Retired God’s Eye hostname
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 26.13.0
-      - run: npm ci --ignore-scripts
-        working-directory: frontends/godseye
-      - run: npm run typecheck && npm test
-        working-directory: frontends/godseye
-      - run: node integrations/gods-eye-view/prepare.mjs
-      - run: npm ci --ignore-scripts && npm run build -- --config .basyrix/vite.config.mjs
-        working-directory: integrations/gods-eye-view/.upstream
-        env:
-          PUPPETEER_SKIP_DOWNLOAD: 'true'
-      - name: Build hosted Container
-        run: docker build -t basyrix-godseye integrations/gods-eye-view
+      - run: node --test frontends/godseye/index.test.mjs
 
   python-backend:
     needs: changes

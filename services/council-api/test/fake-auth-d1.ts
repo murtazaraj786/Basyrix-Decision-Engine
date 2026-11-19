@@ -69,6 +69,11 @@ class FakeStatement {
       this.db.tenants.push({ id, name, created_at });
       return { success: true };
     }
+    if (/^INSERT INTO setup_credentials/i.test(sql)) {
+      const [tenant_id, owner, provider, envelope] = this.binds as [string, string, string, string];
+      this.db.setupCredentials.push({ tenant_id, owner, provider, envelope });
+      return { success: true };
+    }
     if (/^INSERT INTO users/i.test(sql)) {
       const [id, tenant_id, email, password_hash, roles, statusOrCreatedAt, requested_role, approved_at, approved_by, created_at] = this.binds as [
         string,
@@ -183,6 +188,10 @@ class FakeStatement {
 
   async all<T = Record<string, unknown>>(): Promise<{ results: T[] }> {
     const sql = this.sql.trim();
+    if (/^SELECT provider, envelope FROM setup_credentials/i.test(sql)) {
+      const [tenant, owner] = this.binds;
+      return { results: this.db.setupCredentials.filter((row) => row.tenant_id === tenant && row.owner === owner) as T[] };
+    }
     if (/^PRAGMA table_info\(sessions\)/i.test(sql)) return { results: [{ name: "signed_token" }] as unknown as T[] };
     if (/^PRAGMA table_info\(users\)/i.test(sql)) {
       return {
@@ -232,6 +241,7 @@ class FakeStatement {
 }
 
 export class FakeAuthD1 {
+  setupCredentials: Array<{ tenant_id: string; owner: string; provider: string; envelope: string }> = [];
   tenants: TenantRow[] = [];
   users: UserRow[] = [];
   sessions: SessionRow[] = [];

@@ -3,7 +3,7 @@ import { resolve, dirname, relative } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
 
-export const matcherPath = 'integrations/gods-eye-view/vendor/path-patterns';
+export const matcherPath = 'integrations/path-patterns';
 export function checkOwnedDependencies(root, { installed = false } = {}) {
   const problems = [], canonical = resolve(root, matcherPath);
   const owned = JSON.parse(readFileSync(resolve(canonical, 'package.json'), 'utf8'));
@@ -14,15 +14,14 @@ export function checkOwnedDependencies(root, { installed = false } = {}) {
       if (['.git', 'node_modules', '.upstream', '.sites-runtime', 'dist'].includes(entry.name)) continue;
       const path = resolve(directory, entry.name);
       if (entry.isDirectory()) { walk(path); continue; }
-      if (!['package-lock.json', 'upstream-package-lock.json'].includes(entry.name)) continue;
-      const upstream = entry.name.startsWith('upstream-');
+      if (entry.name !== 'package-lock.json') continue;
       const label = relative(root, path), lock = JSON.parse(readFileSync(path, 'utf8'));
-      const consumer = upstream ? resolve(directory, '.upstream') : directory;
-      const expected = upstream ? resolve(consumer, '.basyrix/vendor/path-patterns') : canonical;
+      const consumer = directory;
+      const expected = canonical;
       const nodes = Object.entries(lock.packages ?? {}).filter(([name]) => name.endsWith('/picomatch'));
       if (!nodes.length) continue;
       consumers++;
-      const manifest = JSON.parse(readFileSync(resolve(directory, upstream ? 'upstream-package.json' : 'package.json'), 'utf8'));
+      const manifest = JSON.parse(readFileSync(resolve(directory, 'package.json'), 'utf8'));
       if (manifest.overrides?.picomatch !== '$picomatch' || manifest.devDependencies?.picomatch !== `file:${relative(consumer, expected)}`) problems.push(`${label}: missing explicit owned override`);
       for (const [name, node] of nodes) {
         if (!node.link || !node.resolved || resolve(consumer, node.resolved) !== expected) problems.push(`${label}: ${name} must link to the owned matcher; registry copies are forbidden`);
