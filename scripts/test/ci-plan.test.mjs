@@ -229,3 +229,19 @@ test('marketing has one release owner and waits for the selected SecOps backend'
  const catalog=planChanges(['integrations/catalog.json']);assert.equal(catalog.deploy.marketing,true);assert.equal(catalog.deploy.secops.backend,true);
  const docs=planChanges(['docs/community-atlas-rollout.md']);assert.equal(docs.deploy.marketing,false);
 });
+
+test('browser selection uses affected specs and isolates the PQ Mail matrix', () => {
+  const council = planChanges(['app/council.html', 'services/shared/auth/setup-vault.ts']);
+  assert.deepEqual(council.pageSpecs, ['app-menu.spec.ts', 'council.spec.ts']);
+  assert.equal(council.checks.mailPqc, false);
+  assert.deepEqual(council.menuPages, ['council.html']);
+  assert.equal(planChanges(['app/test/app-menu.spec.ts']).menuPages, null);
+  assert.deepEqual(planChanges(['frontends/shared/frontend.js']).pageSpecs, ['connector-settings.spec.ts', 'settings-delete.spec.ts']);
+  assert.deepEqual(planChanges(['services/shared/auth/setup-vault.ts']).pageSpecs, []);
+  assert.deepEqual(planChanges(['app/hub-evidence/connectors-1440.png']).pageSpecs, []);
+  assert.deepEqual(planChanges(['app/test/walk.spec.ts']).pageSpecs, ['walk.spec.ts']);
+  assert.equal(planChanges(['app/some-new-shared-file.js']).pageSpecs, null);
+  const mail = planChanges(['app/test/mail-pqc.spec.ts']);
+  assert.equal(mail.checks.pages, false);
+  assert.equal(mail.checks.mailPqc, true);
+});

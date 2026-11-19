@@ -320,7 +320,7 @@ jobs:
 
   app-frontend:
     needs: changes
-    if: fromJSON(needs.changes.outputs.plan).checks.pages
+    if: fromJSON(needs.changes.outputs.plan).checks.pages || fromJSON(needs.changes.outputs.plan).checks.mailPqc
     name: App pages (Playwright)
     runs-on: ubuntu-latest
     defaults:
@@ -339,15 +339,22 @@ jobs:
           path: ~/.cache/ms-playwright
           key: app-browsers-${{ runner.os }}-${{ hashFiles('app/package-lock.json') }}-mail${{ fromJSON(needs.changes.outputs.plan).checks.mailPqc }}
           restore-keys: app-browsers-${{ runner.os }}-${{ hashFiles('app/package-lock.json') }}-
-      - name: Install browsers required by selected tests
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Run selected app specs
+        if: fromJSON(needs.changes.outputs.plan).checks.pages
         env:
-          MAIL_MATRIX: ${{ fromJSON(needs.changes.outputs.plan).checks.mailPqc }}
+          APP_PAGES_CI: '1'
+          APP_PAGE_SPECS: ${{ toJSON(fromJSON(needs.changes.outputs.plan).pageSpecs) }}
+          APP_MENU_PAGES: ${{ toJSON(fromJSON(needs.changes.outputs.plan).menuPages) }}
         run: |
-          browsers=(chromium)
-          if [ "$MAIL_MATRIX" = "true" ]; then browsers+=(firefox webkit); fi
-          # Always run the installer: a partial cache may lack an engine or OS libraries.
-          npx playwright install --with-deps "${browsers[@]}"
-      - run: npm test
+          # A deleted spec can be the only path in the plan. Run the full suite in that case.
+          remaining="$(jq -r '.[]?' <<< "$APP_PAGE_SPECS" | while IFS= read -r spec; do if [[ -f "test/$spec" ]]; then printf '%s\n' "$spec"; fi; done)"
+          if [[ -z "$remaining" ]]; then unset APP_PAGE_SPECS APP_MENU_PAGES; fi
+          npm test
+      - name: Install additional PQ Mail browsers
+        if: fromJSON(needs.changes.outputs.plan).checks.mailPqc
+        run: npx playwright install --with-deps firefox webkit
       - name: PQ mail browser compatibility matrix
         if: fromJSON(needs.changes.outputs.plan).checks.mailPqc
         run: npx playwright test --config playwright.mail-pqc.config.ts

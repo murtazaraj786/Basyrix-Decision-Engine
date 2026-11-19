@@ -19,7 +19,10 @@ const PAGES: [string, string][] = [
 ];
 const APPS = ["Business Operations", "SecOps", "Decision Engine", "Hyper-Automation", "Council", "Mail", "Basyrix Shield", "Attack map", "Labs", "Response Atlas", "Community marketplace", "Connections"];
 
+const selectedPages: string[] | null = JSON.parse(process.env.APP_MENU_PAGES || "null");
+
 for (const [file, current] of PAGES) {
+  if (selectedPages && !selectedPages.includes(file)) continue;
   for (const width of [1440, 390]) {
     test(`${file} at ${width}px: the app menu opens, lists every app and marks ${current}`, async ({ page }) => {
       // The God's Eye globe renders WebGL in software here, which makes every action slow.
