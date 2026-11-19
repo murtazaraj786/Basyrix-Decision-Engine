@@ -22,6 +22,7 @@ export function planChanges(paths, { all = false } = {}) {
   const has = pattern => all || paths.some(path => pattern.test(path));
   const checks = Object.fromEntries(checkNames.map(name => [name, false]));
   const ciAll = all || has(/^(?:scripts\/ci\/|\.github\/workflows\/(?:ci|changes)\.yml$)/);
+  const patternTooling = has(/^integrations\/gods-eye-view\/vendor\/path-patterns\//);
   const shared = has(/^services\/shared\//);
   const sharedFrontend = has(/^frontends\/shared\//);
   const sharedWeb = shared || has(/^(?:frontends\/shared\/|app\/(?:login\.html|access-denied\.html|_headers|\.assetsignore|[^/]+\.(?:png|ico|svg))$)/);
@@ -37,7 +38,7 @@ export function planChanges(paths, { all = false } = {}) {
   if (has(/^integrations\/gods-eye-view\//) && !selectedApps.includes('godseye')) selectedApps.push('godseye');
   // These files are actual build inputs, as well as generated app assets.
   if (has(/^design\//) && !selectedApps.includes('atlas')) selectedApps.push('atlas');
-  const selectedServices = services.filter(service => shared || has(new RegExp(`^services/${service}/`)) ||
+  const selectedServices = services.filter(service => shared || patternTooling || has(new RegExp(`^services/${service}/`)) ||
     (service === 'spyshield-business-api' && has(/^services\/spyshield-api\//)) ||
     (service === 'mail-api' && has(/^scripts\/(?:build-mail-crypto|prove-mail-pqc)\.mjs$/)));
   const rustShared = has(/^rust\/(?:basyrix-(?:auth|http)\/|Cargo(?:\.toml|\.lock)$|rust-toolchain[^/]*$|\.cargo\/)/);
@@ -45,16 +46,16 @@ export function planChanges(paths, { all = false } = {}) {
   const secops = rustShared || has(/^(?:rust\/secops-data\/|integrations\/catalog\.json$)/);
   checks.design = sharedWeb || has(/^(?:app\/|frontends\/|marketing\/|design\/|soc-response-atlas\/|secops\/soc-monitor\/frontend\/|scripts\/(?:build-icons|build-app-menu|check-design-rules)\.mjs|scripts\/test\/frontend-gate\.test\.mjs)/);
   checks.rust = shared || has(/^(?:integrations\/catalog\.json$|rust\/|services\/(?:auth-api|automations-api|spyshield-api|spyshield-business-api|contract-tests)\/)/);
-  checks.portal = shared || has(/^secops\/soc-monitor\/worker\//);
-  checks.cspm = cspm;
-  checks.dashboard = has(/^secops\/soc-monitor\/frontend\//);
+  checks.portal = shared || patternTooling || has(/^secops\/soc-monitor\/worker\//);
+  checks.cspm = cspm || patternTooling;
+  checks.dashboard = patternTooling || has(/^secops\/soc-monitor\/frontend\//);
   checks.pages = sharedWeb || has(/^(?:app\/|scripts\/test\/serve-app\.mjs$)/);
   checks.mailPqc = sharedWeb || has(/^app\/(?:mail|secure|playwright|package|test\/.*(?:mail|pqc))/);
   checks.android = has(/^mobile\/spyshield-android\//);
-  checks.marketing = has(/^(?:marketing\/|integrations\/catalog\.json$)/);
+  checks.marketing = patternTooling || has(/^(?:marketing\/|integrations\/catalog\.json$)/);
   checks.atlas = sharedWeb || has(/^(?:soc-response-atlas\/|frontends\/atlas\/|design\/|scripts\/test\/atlas-report-store)/);
-  checks.labs = shared || sharedFrontend || cspm || has(/^frontends\/labs\//);
-  checks.godseye = shared || sharedFrontend || has(/^(?:frontends\/godseye\/|integrations\/gods-eye-view\/)/);
+  checks.labs = shared || sharedFrontend || cspm || patternTooling || has(/^frontends\/labs\//);
+  checks.godseye = shared || sharedFrontend || patternTooling || has(/^(?:frontends\/godseye\/|integrations\/gods-eye-view\/)/);
   checks.python = has(/^secops\/soc-monitor\/(?:backend\/|[^/]*requirements[^/]*$)/);
   checks.desktop = has(/^(?:agents\/shield-desktop\/|rust\/spyshield-api\/src\/endpoint\.rs$|\.github\/workflows\/shield-endpoint\.yml$)/);
   checks.browser = sharedWeb || has(/^(?:extensions\/shield-browser\/|app\/spyshield-protection\.html$|frontends\/spyshield\/|rust\/spyshield-api\/src\/endpoint\.rs$|scripts\/test\/shield-protection|\.github\/workflows\/shield-endpoint\.yml$)/);
@@ -70,7 +71,7 @@ export function planChanges(paths, { all = false } = {}) {
   const provisioning = has(/^(?:scripts\/rotate-secops-ingest-key\.sh$|docs\/security\/production-mldsa-deployment\.json$)/);
   const deploy = {
     apis: activeApis.filter(api => deployAll || shared || has(new RegExp(`^services/${api}/`))),
-    marketing: deployAll || has(/^(?:marketing\/|integrations\/catalog\.json$)/) || workflow('deploy-marketing'),
+    marketing: deployAll || patternTooling || has(/^(?:marketing\/|integrations\/catalog\.json$)/) || workflow('deploy-marketing'),
     portal: deployAll || shared || has(/^secops\/soc-monitor\/worker\//),
     auth: deployAll || shared || has(/^services\/auth-api\//),
     apps: apps.filter(app => !['spyshield', 'secops'].includes(app) && (web(app) || workflow('deploy-frontends'))),

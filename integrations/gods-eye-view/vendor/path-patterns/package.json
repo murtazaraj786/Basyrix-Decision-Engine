@@ -1,0 +1,8 @@
+{
+  "name": "@basyrix/path-patterns",
+  "version": "1.0.0",
+  "private": true,
+  "main": "index.cjs",
+  "description": "Owned bounded path matcher; picomatch compatibility for Basyrix build tools",
+  "license": "UNLICENSED"
+}

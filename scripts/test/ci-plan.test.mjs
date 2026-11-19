@@ -147,6 +147,14 @@ test('manual and unknown-base fallback select all checks and existing deploy own
   assert.equal(p.deploy.shield.api && p.deploy.shield.biz && p.deploy.shield.endpoint && p.deploy.shield.web, true);
   assert.equal(p.deploy.secops.backend && p.deploy.secops.web, true);
 });
+test('owned matching changes test build consumers without deploying every API', () => {
+  const p = planChanges(['integrations/gods-eye-view/vendor/path-patterns/index.cjs']);
+  assert.deepEqual(p.services, services);
+  for (const check of ['marketing', 'labs', 'godseye', 'portal', 'cspm', 'dashboard']) assert.equal(p.checks[check], true, check);
+  for (const check of ['pages', 'android', 'rust', 'atlas']) assert.equal(p.checks[check], false, check);
+  assert.deepEqual(p.deploy.apis, []);
+  assert.equal(p.deploy.marketing, true);
+});
 test('workflow selection changes are verified using the complete suite', () => {
   for (const path of ['scripts/ci/plan.mjs', '.github/workflows/ci.yml', '.github/workflows/changes.yml']) {
     const p = planChanges([path]);

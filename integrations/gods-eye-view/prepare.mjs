@@ -21,6 +21,8 @@ if (current !== lock.commit) {
 cpSync(join(root, "upstream-package.json"), join(target, "package.json"));
 cpSync(join(root, "upstream-package-lock.json"), join(target, "package-lock.json"));
 mkdirSync(join(target, ".basyrix"), { recursive: true });
+// Keep the owned matcher inside the final image, including npm's local symlink.
+cpSync(join(root, "vendor/path-patterns"), join(target, ".basyrix/vendor/path-patterns"), { recursive: true });
 for (const file of ["vite.config.mjs", "client.js", "theme.css", "bootstrap.js", "maps.js", "commands.js", "symbols.js"]) cpSync(join(root, file), join(target, ".basyrix", file));
 console.log(`God's Eye View ${lock.version}, pinned at ${lock.commit}`);
 
