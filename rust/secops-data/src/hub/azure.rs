@@ -177,6 +177,9 @@ impl<D: Db, A: Db, C: Crypto, R: Runtime, S: Services> Hub<'_, D, A, C, R, S> {
                 if !self.owner_active(&connection, true).await? || record["connection_revision"] != connection["revision"] {
                     return Ok(Reply::detail(409, "Azure connection or entitlement changed; prepare again"));
                 }
+                if method == "POST" && !matches!(connection["status"].as_str(), Some("ready" | "enabled")) {
+                    return Ok(Reply::detail(409, "Azure connection is disabled; test it before preparing again"));
+                }
                 let config: Value = serde_json::from_str(connection["config"].as_str().unwrap_or("{}")).unwrap_or(json!({}));
                 let secrets = self.secrets(&connection).await?;
                 let token = self.microsoft_token(&config, &secrets, "https://management.azure.com/.default").await?;

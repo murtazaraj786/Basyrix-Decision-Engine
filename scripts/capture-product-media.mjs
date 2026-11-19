@@ -135,7 +135,7 @@ const BASHIR = {
   ignored_common_entities: ["domain:northwind.co"],
 };
 
-// God's Eye inside SecOps: a 1,200-phone fleet, a handful of real spyware families.
+// Shield fleet map demo data.
 const GODSEYE = {
   scope: "tenant", window_days: 30,
   totals: { scans: 1214, compromised: 3, suspicious: 11, at_risk: 96, clean: 1104, ios: 742, android: 472 },
@@ -291,25 +291,6 @@ const SCENES = {
       await glide(page, page.locator('.mode-tab[data-tab="bashir"]'));
       await page.locator("#bx-body .camp-graph").first().waitFor();
       await sleep(2600);
-      await glide(page, page.locator('.mode-tab[data-tab="godseye"]'));
-      await page.locator("#ge-map canvas").waitFor({ timeout: 10000 }).catch(() => {});
-      await sleep(6000);
-      await glide(page, page.locator('.mode-tab[data-tab="overview"]'));
-      await sleep(4200);
-    },
-  },
-  "policy-council": {
-    path: "/council.html",
-    stub: stubCouncil,
-    async run(page) {
-      await page.locator("#query-input").waitFor();
-      await page.mouse.move(700, 450);
-      await sleep(600);
-      await typeSlow(page, page.locator("#query-input"), "fin-ws-114 is beaconing to cdn-update.live every 60s. Isolate it, or is this a false positive?");
-      await sleep(400);
-      await glide(page, page.locator("#deliberate-btn"));
-      await page.locator(".scores").waitFor({ timeout: 10000 });
-      await sleep(1200);
       await page.mouse.wheel(0, 380);
       await sleep(1600);
       await page.mouse.wheel(0, 520);

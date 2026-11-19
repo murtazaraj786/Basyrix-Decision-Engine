@@ -89,7 +89,7 @@ function wantsHtml(request) {
   return accept.includes("text/html") || accept.includes("*/*");
 }
 
-function settingsPageResponse() {
+function settingsPageResponse(connectorSettings) {
   const html = `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Basyrix | Settings</title>
@@ -125,7 +125,7 @@ textarea{min-height:136px;resize:vertical}.btn{border:0;background:var(--cyan);c
 
 <div class="top"><div><h1 class="title">Settings</h1><div class="sub">One place for every Basyrix app: your account, your organisation, and the AI and automation the apps use.</div></div></div>
 <div id="msg" class="msg hidden"></div><div class="grid"><nav class="nav" aria-label="Settings sections">
-<div class="nav-label">Account</div><button type="button" data-tab="profile" class="on">Profile</button><button type="button" data-tab="mail" id="navMail" hidden>Mail</button><button type="button" data-tab="mfa">Multi-factor auth</button><div class="nav-label">Organisation</div><button type="button" data-tab="approvals">Users</button><button type="button" data-tab="tenants">Workspaces</button><button type="button" data-tab="customers">Customers</button><button type="button" data-tab="environments">Environments</button><div class="nav-label">AI and automation</div><button type="button" data-tab="council">AI models</button><button type="button" data-tab="automation">Automation tools</button>
+<div class="nav-label">Account</div><button type="button" data-tab="profile" class="on">Profile</button><button type="button" data-tab="mail" id="navMail" hidden>Mail</button><button type="button" data-tab="mfa">Multi-factor auth</button><div class="nav-label">Organisation</div><button type="button" data-tab="approvals">Users</button><button type="button" data-tab="tenants">Workspaces</button><button type="button" data-tab="customers">Customers</button><button type="button" data-tab="environments">Environments</button>${connectorSettings ? '<button type="button" data-tab="connection-settings">Connections</button>' : ""}<div class="nav-label">AI and automation</div><button type="button" data-tab="council">AI models</button><button type="button" data-tab="automation">Automation tools</button>
 </nav><main>
 <section id="profile" class="panel"><h2>Profile</h2><div id="profileBody" class="muted">Loading profile...</div></section>
 <section id="mail" class="panel hidden">
@@ -171,6 +171,11 @@ textarea{min-height:136px;resize:vertical}.btn{border:0;background:var(--cyan);c
 <section id="tenants" class="panel hidden"><h2>Workspaces</h2><p class="muted">Every tenant on the platform, with how many accounts belong to it. An empty workspace can be removed in one click. Deleting one that still has users removes every account, credential and setting in it, and needs your password and its exact name.</p><div id="tenantList" class="empty">Loading workspaces...</div></section>
 <section id="customers" class="panel hidden"><h2>Customer profile</h2><p class="muted">Tenant/customer-level metadata shared by all app surfaces.</p><label for="customerJson">Customer profile JSON</label><textarea id="customerJson"></textarea><div class="actions"><button class="btn" type="button" data-save="customer_profile">Save customer profile</button></div></section>
 <section id="environments" class="panel hidden"><h2>Environments</h2><p class="muted">Store environment names, URLs, tenant IDs, and deployment labels in one place.</p><label for="environmentsJson">Environments JSON</label><textarea id="environmentsJson"></textarea><div class="actions"><button class="btn" type="button" data-save="environments">Save environments</button></div></section>
+${connectorSettings ? `<section id="connection-settings" class="panel hidden">
+<h2>Advanced connection settings</h2>
+<p class="muted">Disable collection or Azure access, rotate credentials, or delete a connection. Setup, testing and collection history are in <a class="pill" href="/connectors">Connections</a>.</p>
+<div id="connector-admin" aria-live="polite"></div>
+</section>` : ""}
 <section id="automation" class="panel hidden"><h2>Automation tools</h2><p class="muted">Torq and other automation integration config belongs here, not inside individual apps.</p><label for="automationJson">Automation tools JSON</label><textarea id="automationJson"></textarea><div class="actions"><button class="btn" type="button" data-save="automation_tools">Save automation tools</button></div></section>
 <section id="council" class="panel hidden"><h2>AI models</h2>
 <p class="muted">The models that make up your Council. This is the single place they're chosen: the Council designer, Council reviews in SecOps and Ask Bashir all use the panel set here. Bashir adds your team's earlier decisions to what the models see; it never acts on their answer without an analyst and a policy gate.</p>
@@ -295,7 +300,68 @@ textarea{min-height:136px;resize:vertical}.btn{border:0;background:var(--cyan);c
     document.querySelectorAll(".nav button").forEach(function(button) { button.classList.toggle("on", button.dataset.tab === name); });
     document.querySelectorAll("main section").forEach(function(section) { section.classList.toggle("hidden", section.id !== name); });
     if (updateHash !== false) history.replaceState(null, "", "#" + name);
+    if (name === "connection-settings") loadConnectorSettings();
   }
+  async function connectorRequest(path, options) {
+    var response = await fetch("/hub/v1" + path, Object.assign({
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+    }, options));
+    var data = await response.json().catch(function() { return {}; });
+    if (!response.ok) throw new Error(data.detail || "Connection request failed (" + response.status + ").");
+    return data;
+  }
+
+  async function loadConnectorSettings() {
+    var list = document.getElementById("connector-admin");
+    if (!list) return;
+    list.textContent = "Loading connections…";
+    try {
+      var data = await connectorRequest("/connections");
+      list.textContent = "";
+      if (!data.connections.length) list.textContent = "No connections in this workspace.";
+      for (var connection of data.connections) renderConnectorSettings(list, connection);
+    } catch (error) {
+      list.textContent = error.message;
+    }
+  }
+
+  function renderConnectorSettings(list, connection) {
+    var path = "/connections/" + encodeURIComponent(connection.id);
+    var row = el("div", { class: "row" });
+    row.append(el("span", null, connection.label + " · " + connection.status));
+    var actions = el("div", { class: "actions" });
+    function action(label, prompt, options, className, suffix) {
+      var button = el("button", { class: className, type: "button" }, label);
+      button.onclick = async function() {
+        if (prompt && !confirm(prompt)) return;
+        for (var item of actions.querySelectorAll("button")) item.disabled = true;
+        try {
+          await connectorRequest(path + suffix, options);
+          await loadConnectorSettings();
+          show(label === "Delete" ? "Connection deleted." : "Connection disabled.");
+        } catch (error) {
+          show(error.message, "error");
+          for (var item of actions.querySelectorAll("button")) item.disabled = false;
+        }
+      };
+      actions.append(button);
+    }
+    if (connection.status === "enabled" || connection.status === "ready") {
+      action("Disable", "", {
+        method: "POST",
+        body: JSON.stringify({ enabled: false, revision: connection.revision }),
+      }, "btn warn", "/enabled");
+    }
+    if (connection.provider !== "webhook") {
+      actions.append(el("a", { class: "pill", href: "/connectors?rotate=" + encodeURIComponent(connection.id) }, "Rotate credentials"));
+    }
+    action("Delete", "Delete " + connection.label + " and its credentials? Collected evidence follows the workspace retention policy.",
+      { method: "DELETE" }, "btn danger", "");
+    row.append(actions);
+    list.append(row);
+  }
+
   function renderProfile() {
     var target = document.getElementById("profileBody");
     target.textContent = "";
@@ -1263,7 +1329,7 @@ export function createFrontendWorker(config) {
   const aliases = new Set(["/", config.page, ...(config.aliases || [])]);
   const redirects = config.redirects || {};
   // Extra pretty paths that serve a different page than config.page, query string intact
-  // (e.g. spyshield.basyrix.com/godseye?demo). Each page enforces its own access via its API.
+  // (e.g. spyshield.basyrix.com/fleet-map?demo). Each page enforces its own access via its API.
   const pages = config.pages || {};
   const apiRoutes = config.apiRoutes || [];
   const protectedRoutes = config.protectedRoutes || [];
@@ -1282,7 +1348,7 @@ export function createFrontendWorker(config) {
         }
         // Shield-only and Atlas-only accounts (approved or still pending) have no settings page.
         if (!hasSettingsPage(auth.roles)) return accessDeniedRedirect(request, auth, "profile");
-        return settingsPageResponse();
+        return settingsPageResponse(config.connectorSettings);
       }
 
       if (redirects[pathname]) return Response.redirect(redirects[pathname], 302);

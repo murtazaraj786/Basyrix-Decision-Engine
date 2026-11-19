@@ -390,6 +390,13 @@ fn azure_deployment_requires_validation_and_consumes_confirmation_once() {
     assert_eq!(h.call(Some(&a), "POST", &confirm, json!({"digest":d["digest"],"confirm":true})).0, 409);
     assert_eq!(h.services.calls.borrow().iter().filter(|r| r.method == "PUT").count(), 1);
     assert_eq!(h.call(Some(&a), "GET", &format!("/hub/v1/atlas/deployments/{id}"), json!({})).1["state"], "succeeded");
+    assert_eq!(
+        h.call(Some(&a), "POST", &format!("/hub/v1/connections/{cid}/enabled"), json!({"enabled":false,"revision":c["revision"]})).0,
+        200
+    );
+    let before = h.services.calls.borrow().len();
+    assert_eq!(h.call(Some(&a), "POST", &format!("/hub/v1/atlas/deployments/{id}/validate"), json!({})).0, 409);
+    assert_eq!(h.services.calls.borrow().len(), before);
 }
 #[test]
 fn atlas_confirmation_expires_and_scope_changes_cannot_reuse_a_request_key() {

@@ -112,7 +112,7 @@
   {
     "path": "app/monitor.html",
     "rule": "transport",
-    "fingerprint": "adf3c7e516fb6bba35bed4bebf1ec290d3ba764ff8bf4dcd01679c405f022361"
+    "fingerprint": "6b0cf125753c26939f4390e2a26e11a902c766fa91ce1de55deb47d1125971b6"
   },
   {
     "path": "app/operate.html",
@@ -202,7 +202,7 @@
   {
     "path": "frontends/shared/frontend.js",
     "rule": "transport",
-    "fingerprint": "c4e9800acdb6116114ff24862cbc692019b5f52f92233d03c5519c8d83b4d7db"
+    "fingerprint": "74c054d6979c747b3c78e762e10fe87e973987c77ef30196da3ea6150f7df338"
   },
   {
     "path": "frontends/spyshield/src/index.js",
