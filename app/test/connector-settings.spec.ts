@@ -42,3 +42,31 @@ test("connection settings disable and delete through the workspace API", async (
   await expect(page.getByText("No connections in this workspace.")).toBeVisible();
   expect(mutations).toEqual([{ enabled: false, revision: 3 }, "deleted"]);
 });
+
+test("app setup uses the existing workspace settings and origin-local provider keys", async ({ page }) => {
+  const identity = { kind: "session", subject: "operator", roles: ["admin"], tenant_id: "workspace" };
+  const setup = await worker.fetch(new Request("https://secops.basyrix.com/connections/setup"), {
+    AUTH_API: { fetch: async () => Response.json(identity) },
+  });
+  expect(setup.status).toBe(200);
+  let settings = { environments: { production: {} }, automation_tools: {}, council: {} };
+  await page.route("**/connections/setup", async (route) => route.fulfill({ contentType: "text/html", body: await setup.text() }));
+  await page.route("**/auth/profile", (route) => route.fulfill({ json: { user: identity } }));
+  await page.route("**/auth/settings", (route) => {
+    if (route.request().method() === "PATCH") settings = route.request().postDataJSON().settings;
+    return route.fulfill({ json: { settings } });
+  });
+
+  await page.goto("/connections/setup#automation");
+  await expect(page.getByRole("heading", { name: "Automation tools" })).toBeVisible();
+  await page.getByLabel("Automation tools JSON").fill('{"torq":{"enabled":true}}');
+  await page.locator('[data-save="automation_tools"]').click();
+  await expect.poll(() => settings.automation_tools).toEqual({ torq: { enabled: true } });
+  expect(settings.environments).toEqual({ production: {} });
+
+  await page.getByRole("button", { name: "Council and Chat" }).click();
+  await page.getByLabel("OpenAI API key").fill("test-key");
+  await page.locator("#saveProviderKeys").click();
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("basyrix_key_openai"))).toBe("test-key");
+  expect(JSON.stringify(settings)).not.toContain("test-key");
+});

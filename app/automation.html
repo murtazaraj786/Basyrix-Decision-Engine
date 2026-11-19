@@ -384,7 +384,7 @@ html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--text);fon
     <div id="pane-eng" style="display:none">
       <div class="eng-panel">
         <div style="font-size:11px;color:var(--muted)">Engine adapters, Engine Call steps dispatch through these connectors.</div>
-        <div class="eng-grid" id="eng-grid"></div>
+        <a class="link-btn" href="/connections/setup#automation">Set up automation tools</a><div class="eng-grid" id="eng-grid"></div>
       </div>
     </div>
   </div>
@@ -993,7 +993,7 @@ function switchTab(t, el) {
 // ── Engines ────────────────────────────────────────────────────────────────
 function renderEngines() {
   const g = document.getElementById('eng-grid'); if(!g) return;
-  g.innerHTML = ENGINES.map(e=>`<div class="eng-card${e.st==='connected'?' connected':''}" onclick="toast('${e.name}: ${e.st}. Credentials are configured in Settings, Automation tools.')"><div class="eng-logo">${e.ico}</div><div class="eng-name">${e.name}</div><div class="eng-stat${e.st==='connected'?' ok':''}">&#9679; ${e.st}</div></div>`).join('');
+  g.innerHTML = ENGINES.map(e=>`<div class="eng-card${e.st==='connected'?' connected':''}" onclick="toast('${e.name}: ${e.st}. Open Set up automation tools to configure credentials.')"><div class="eng-logo">${e.ico}</div><div class="eng-name">${e.name}</div><div class="eng-stat${e.st==='connected'?' ok':''}">&#9679; ${e.st}</div></div>`).join('');
 }
 
 // ── Run (live) ─────────────────────────────────────────────────────────────

@@ -271,7 +271,7 @@ label.fl{display:block;font-size:11px;font-weight:600;color:var(--muted);text-tr
       </div>
       <div class="rail-foot">
         <span class="live"><span class="live-dot" id="live-dot"></span><span id="live-text">Connecting</span></span>
-        <a class="link-btn" id="settings-btn" href="/settings#council"><i class="bxi bxi-settings"></i> Providers</a>
+        <a class="link-btn" id="settings-btn" href="/connections/setup#council"><i class="bxi bxi-settings"></i> Providers</a>
       </div>
     </nav>
 
@@ -307,7 +307,7 @@ label.fl{display:block;font-size:11px;font-weight:600;color:var(--muted);text-tr
               <div class="panel-h">Council members</div>
               <div class="panel-b">
                 <div id="member-list"></div>
-                <p class="side-note" style="margin-top:12px">Set the panel once in <a href="/settings#council">Profile Settings <i class="bxi bxi-arrow-right"></i> Council models</a>, so this page and SecOps reviews use the same models.</p>
+                <p class="side-note" style="margin-top:12px">Set the panel once in <a href="/connections/setup#council">Connection setup <i class="bxi bxi-arrow-right"></i> Council models</a>, so this page and SecOps reviews use the same models.</p>
               </div>
             </section>
             <section class="panel">
@@ -378,7 +378,7 @@ label.fl{display:block;font-size:11px;font-weight:600;color:var(--muted);text-tr
 <script>
 
 /**
- * Council composition is configuration, not a per-page control, so it lives in Profile Settings
+ * Council composition is configuration, not a per-page control, so it lives in Connection setup
  * (one tenant-wide record) rather than in this page's localStorage. It used to be edited here with
  * free-text model boxes, which meant a deliberation run from this page and one triggered from
  * SecOps enrichment could quietly use different models -- and a typo'd model id only failed at
@@ -395,7 +395,7 @@ const DEFAULT_CHAIRMAN_MODEL = "@cf/deepseek-ai/deepseek-v4-pro-0813";
 let members = DEFAULT_MEMBERS.slice();
 let chairman = { id: "chairman", provider: "workers_ai", model: DEFAULT_CHAIRMAN_MODEL };
 
-/** Pulls the configured council from Profile Settings. Failure is not fatal -- the defaults above
+/** Pulls the configured council from Connection setup. Failure is not fatal -- the defaults above
  * still make a valid council, and the panel says which is in use. */
 async function loadCouncilConfig() {
   try {
@@ -612,8 +612,8 @@ function renderMembers() {
   note.className = "hint";
   note.style.marginTop = "4px";
   note.textContent = councilSource === "settings"
-    ? members.length + " members from Profile Settings."
-    : members.length + " default members, nothing configured in Profile Settings yet.";
+    ? members.length + " members from Connection setup."
+    : members.length + " default members, nothing configured in Connection setup yet.";
   list.appendChild(note);
 }
 

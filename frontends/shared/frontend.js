@@ -89,10 +89,10 @@ function wantsHtml(request) {
   return accept.includes("text/html") || accept.includes("*/*");
 }
 
-function settingsPageResponse(connectorSettings) {
+function settingsPageResponse(connectorSettings, connectionSetup = false) {
   const html = `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Basyrix | Settings</title>
+<title>Basyrix | ${connectionSetup ? "Connection setup" : "Settings"}</title>
 <link rel="icon" href="/favicon.ico" sizes="48x48">
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -121,12 +121,15 @@ textarea{min-height:136px;resize:vertical}.btn{border:0;background:var(--cyan);c
 .model-note{display:block;color:var(--muted);font-size:11px;line-height:1.45}
 @media(max-width:1100px){.hdr-nav .nav-link{display:none}}
 @media(max-width:760px){.shell{padding:16px 16px 48px}.hdr{padding:0 16px;gap:12px}.product-name{display:none}.nav{flex-direction:row;overflow-x:auto}.nav-label{display:none}.nav button{flex-shrink:0;height:44px}.grid{grid-template-columns:1fr}.top{flex-direction:column}.row{grid-template-columns:1fr}.kv{grid-template-columns:1fr}}
-</style></head><body><header class="hdr"><a class="logo" href="/" aria-label="Back to the app"><img src="/basyrix-logo.png" alt="Basyrix" width="24" height="24"><span class="product-name">Settings</span></a><nav class="hdr-nav" aria-label="Basyrix apps"><a class="nav-link" href="https://secops.basyrix.com/">SecOps</a><a class="nav-link" href="https://auto.basyrix.com/">Hyper-Automation</a><a class="nav-link" href="https://deceng.basyrix.com/">Decision Engine</a><a class="nav-link" href="https://council.basyrix.com/">Council</a><a class="nav-link" href="https://atlas.basyrix.com/">Atlas</a><a class="pill" href="/">Back to app</a><button class="pill" type="button" id="logoutBtn">Log out</button></nav></header><div class="shell">
+</style></head><body><header class="hdr"><a class="logo" href="/" aria-label="Back to the app"><img src="/basyrix-logo.png" alt="Basyrix" width="24" height="24"><span class="product-name">${connectionSetup ? "Connections" : "Settings"}</span></a><nav class="hdr-nav" aria-label="Basyrix apps"><a class="nav-link" href="https://secops.basyrix.com/">SecOps</a><a class="nav-link" href="https://auto.basyrix.com/">Hyper-Automation</a><a class="nav-link" href="https://deceng.basyrix.com/">Decision Engine</a><a class="nav-link" href="https://council.basyrix.com/">Council</a><a class="nav-link" href="https://atlas.basyrix.com/">Atlas</a><a class="pill" href="/">Back to app</a><button class="pill" type="button" id="logoutBtn">Log out</button></nav></header><div class="shell">
 
-<div class="top"><div><h1 class="title">Settings</h1><div class="sub">One place for every Basyrix app: your account, your organisation, and the AI and automation the apps use.</div></div></div>
+<div class="top"><div><h1 class="title">${connectionSetup ? "Connection setup" : "Settings"}</h1>${connectionSetup ? '<p class="sub"><a class="pill" href="https://secops.basyrix.com/connectors">All connections</a></p>' : ""}</div></div>
 <div id="msg" class="msg hidden"></div><div class="grid"><nav class="nav" aria-label="Settings sections">
-<div class="nav-label">Account</div><button type="button" data-tab="profile" class="on">Profile</button><button type="button" data-tab="mail" id="navMail" hidden>Mail</button><button type="button" data-tab="mfa">Multi-factor auth</button><div class="nav-label">Organisation</div><button type="button" data-tab="approvals">Users</button><button type="button" data-tab="tenants">Workspaces</button><button type="button" data-tab="customers">Customers</button><button type="button" data-tab="environments">Environments</button>${connectorSettings ? '<button type="button" data-tab="connection-settings">Connections</button>' : ""}<div class="nav-label">AI and automation</div><button type="button" data-tab="council">AI models</button><button type="button" data-tab="automation">Automation tools</button>
-</nav><main>
+${connectionSetup ? `<button type="button" data-tab="environments">Decision Engine</button>
+<button type="button" data-tab="customers">Customer profile</button>
+<button type="button" data-tab="automation">Hyper-Automation</button>
+<button type="button" data-tab="council">Council and Chat</button>` : `<div class="nav-label">Account</div><button type="button" data-tab="profile" class="on">Profile</button><button type="button" data-tab="mail" id="navMail" hidden>Mail</button><button type="button" data-tab="mfa">Multi-factor auth</button><div class="nav-label">Organisation</div><button type="button" data-tab="approvals">Users</button><button type="button" data-tab="tenants">Workspaces</button>${connectorSettings ? '<button type="button" data-tab="connection-settings">Connections</button>' : ""}<a class="pill" href="/connections/setup">Connection setup</a>
+`}</nav><main>
 <section id="profile" class="panel"><h2>Profile</h2><div id="profileBody" class="muted">Loading profile...</div></section>
 <section id="mail" class="panel hidden">
 <h2>Mail</h2>
@@ -170,14 +173,14 @@ textarea{min-height:136px;resize:vertical}.btn{border:0;background:var(--cyan);c
 <section id="approvals" class="panel hidden"><h2>User management</h2><p class="muted" id="approvalScope">All new accounts stay pending until an admin activates them. Set someone's role to change what they can reach.</p><div id="addUser" class="hidden" style="margin:12px 0 16px;padding-bottom:12px;border-bottom:1px solid var(--border)"><h2>Invite a user</h2><p class="muted">Emails them a one-time link to choose their own password. Their account is approved with the role you pick, but nothing can sign into it until they follow the link -- no password ever passes through you.</p><label for="newUserEmail">Email</label><input id="newUserEmail" type="email" autocomplete="off"><label for="newUserRole">Role</label><select id="newUserRole"></select><div id="newUserTenantWrap" class="hidden"><label for="newUserTenant">Workspace</label><select id="newUserTenant"></select></div><div class="actions"><button class="btn" type="button" id="createUserBtn">Send invite</button></div><div id="inviteLinkBox" class="hidden"><p class="msg notice">The invite email could not be sent. Give this one-time link to <b id="inviteLinkEmail"></b> yourself, over a channel you trust -- anyone holding it can set this account's password. It expires in <span id="inviteLinkTtl"></span> hours.</p><div class="actions" style="margin-top:0"><input id="inviteLinkValue" type="text" readonly><button class="btn secondary" type="button" id="inviteLinkCopy">Copy link</button><button class="btn secondary" type="button" id="inviteLinkDismiss">Done</button></div></div></div><div id="approvalList" class="empty">Loading users...</div></section>
 <section id="tenants" class="panel hidden"><h2>Workspaces</h2><p class="muted">Every tenant on the platform, with how many accounts belong to it. An empty workspace can be removed in one click. Deleting one that still has users removes every account, credential and setting in it, and needs your password and its exact name.</p><div id="tenantList" class="empty">Loading workspaces...</div></section>
 <section id="customers" class="panel hidden"><h2>Customer profile</h2><p class="muted">Tenant/customer-level metadata shared by all app surfaces.</p><label for="customerJson">Customer profile JSON</label><textarea id="customerJson"></textarea><div class="actions"><button class="btn" type="button" data-save="customer_profile">Save customer profile</button></div></section>
-<section id="environments" class="panel hidden"><h2>Environments</h2><p class="muted">Store environment names, URLs, tenant IDs, and deployment labels in one place.</p><label for="environmentsJson">Environments JSON</label><textarea id="environmentsJson"></textarea><div class="actions"><button class="btn" type="button" data-save="environments">Save environments</button></div></section>
+<section id="environments" class="panel hidden"><h2>Decision Engine environments</h2><p class="muted">Store environment names, URLs, tenant IDs, and deployment labels in one place.</p><label for="environmentsJson">Environments JSON</label><textarea id="environmentsJson"></textarea><div class="actions"><button class="btn" type="button" data-save="environments">Save environments</button></div></section>
 ${connectorSettings ? `<section id="connection-settings" class="panel hidden">
 <h2>Advanced connection settings</h2>
 <p class="muted">Disable collection or Azure access, rotate credentials, or delete a connection. Setup, testing and collection history are in <a class="pill" href="/connectors">Connections</a>.</p>
 <div id="connector-admin" aria-live="polite"></div>
 </section>` : ""}
-<section id="automation" class="panel hidden"><h2>Automation tools</h2><p class="muted">Torq and other automation integration config belongs here, not inside individual apps.</p><label for="automationJson">Automation tools JSON</label><textarea id="automationJson"></textarea><div class="actions"><button class="btn" type="button" data-save="automation_tools">Save automation tools</button></div></section>
-<section id="council" class="panel hidden"><h2>AI models</h2>
+<section id="automation" class="panel hidden"><h2>Automation tools</h2><p class="muted">Configure Torq and other tools used by Hyper-Automation.</p><label for="automationJson">Automation tools JSON</label><textarea id="automationJson"></textarea><div class="actions"><button class="btn" type="button" data-save="automation_tools">Save automation tools</button></div></section>
+<section id="council" class="panel hidden"><h2>Council and Chat models</h2>
 <p class="muted">The models that make up your Council. This is the single place they're chosen: the Council designer, Council reviews in SecOps and Ask Bashir all use the panel set here. Bashir adds your team's earlier decisions to what the models see; it never acts on their answer without an analyst and a policy gate.</p>
 <label>Built-in Cloudflare models</label>
 <p class="muted">No API key needed, these run on Workers AI. Pick at least two: a council of differing models disagrees usefully, while copies of one model mostly agree with themselves and inflate the consensus score without adding scrutiny.</p>
@@ -199,6 +202,8 @@ ${connectorSettings ? `<section id="connection-settings" class="panel hidden">
   // isAdmin is the *platform* operator (cross-tenant). canManageUsers also covers tenant_admin,
   // who manages people inside their own workspace only -- the API enforces that scoping; these
   // flags just decide what's worth rendering.
+  var connectionSetup = ${connectionSetup};
+  var setupSections = ["environments", "customers", "automation", "council"];
   var state = { profile: null, settings: {}, isAdmin: false, hasMail: false, canManageUsers: false, canManageSettings: false, mfaEnabled: false, mfaRequired: false, mfaStep: "idle", users: [], tenants: [] };
   var MANAGED_ROLES = ["shield_atlas", "atlas_pro", "enterprise_customer", "customer", "demo", "atlas", "soc", "mail", "operate", "operate_approver", "tenant_admin", "admin"];
 
@@ -296,6 +301,7 @@ ${connectorSettings ? `<section id="connection-settings" class="panel hidden">
     return body;
   }
   function setTab(name, updateHash) {
+    if (connectionSetup !== setupSections.includes(name)) return;
     hideMessage();
     document.querySelectorAll(".nav button").forEach(function(button) { button.classList.toggle("on", button.dataset.tab === name); });
     document.querySelectorAll("main section").forEach(function(section) { section.classList.toggle("hidden", section.id !== name); });
@@ -1169,7 +1175,8 @@ ${connectorSettings ? `<section id="connection-settings" class="panel hidden">
       // per-person grant. (No backticks in here -- this comment is inside a template literal.)
       state.hasMail = state.isAdmin || roles.indexOf("mail") !== -1;
       if (state.hasMail) {
-        document.getElementById("navMail").hidden = false;
+        var navMail = document.getElementById("navMail");
+        if (navMail) navMail.hidden = false;
         if (state.isAdmin) {
           document.getElementById("mailAdminLink").hidden = false;
           document.getElementById("mailAdminNote").hidden = false;
@@ -1191,7 +1198,12 @@ ${connectorSettings ? `<section id="connection-settings" class="panel hidden">
     }
     // Open the requested section straight away; its data fills in as it arrives.
     var initialTab = location.hash.slice(1);
-    if (document.getElementById(initialTab)) setTab(initialTab, false);
+    if (!connectionSetup && setupSections.includes(initialTab)) {
+      location.replace("/connections/setup#" + initialTab);
+      return;
+    }
+    if (connectionSetup) setTab(setupSections.includes(initialTab) ? initialTab : "environments", false);
+    else if (document.getElementById(initialTab)) setTab(initialTab, false);
     // Settings, users and workspaces don't depend on each other, so they load together rather than
     // one after another (three round trips became one).
     var settingsLoad = api("/settings").then(function (settings) {
@@ -1203,7 +1215,8 @@ ${connectorSettings ? `<section id="connection-settings" class="panel hidden">
       renderSettings();
       loadProviderKeys();
     });
-    await Promise.all([settingsLoad, loadUsers(), loadTenants()]);
+    if (connectionSetup) await settingsLoad;
+    else await Promise.all([settingsLoad, loadUsers(), loadTenants()]);
   }
   init();
 })();
@@ -1339,7 +1352,8 @@ export function createFrontendWorker(config) {
       const url = new URL(request.url);
       const { pathname } = url;
 
-      if (pathname === "/settings" || pathname === "/settings.html" || pathname === "/profile" || pathname === "/profile.html") {
+      const connectionSetup = pathname === "/connections/setup" || pathname === "/connections/setup/";
+      if (connectionSetup || pathname === "/settings" || pathname === "/settings.html" || pathname === "/profile" || pathname === "/profile.html") {
         const { auth, error, staleCredential } = await resolveIdentity(request, env);
         if (error) return error;
         if (auth?.kind !== "session") {
@@ -1348,7 +1362,7 @@ export function createFrontendWorker(config) {
         }
         // Shield-only and Atlas-only accounts (approved or still pending) have no settings page.
         if (!hasSettingsPage(auth.roles)) return accessDeniedRedirect(request, auth, "profile");
-        return settingsPageResponse(config.connectorSettings);
+        return settingsPageResponse(config.connectorSettings && !connectionSetup, connectionSetup);
       }
 
       if (redirects[pathname]) return Response.redirect(redirects[pathname], 302);
