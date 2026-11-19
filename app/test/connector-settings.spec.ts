@@ -43,7 +43,7 @@ test("connection settings disable and delete through the workspace API", async (
   expect(mutations).toEqual([{ enabled: false, revision: 3 }, "deleted"]);
 });
 
-test("app setup uses the existing workspace settings and origin-local provider keys", async ({ page }) => {
+test("app setup saves credentials to the vault without retaining browser keys", async ({ page }) => {
   const identity = { kind: "session", subject: "operator", roles: ["admin"], tenant_id: "workspace" };
   const setup = await worker.fetch(new Request("https://secops.basyrix.com/connections/setup"), {
     AUTH_API: { fetch: async () => Response.json(identity) },
@@ -57,6 +57,12 @@ test("app setup uses the existing workspace settings and origin-local provider k
     return route.fulfill({ json: { settings } });
   });
 
+  let savedCredential: unknown;
+  await page.route("**/auth/setup-credentials", (route) => route.fulfill({ json: { configured: savedCredential ? ["openai"] : [] } }));
+  await page.route("**/auth/setup-credentials/openai", (route) => {
+    savedCredential = route.request().postDataJSON();
+    return route.fulfill({ status: 204 });
+  });
   await page.goto("/connections/setup#automation");
   await expect(page.getByRole("heading", { name: "Automation tools" })).toBeVisible();
   await page.getByLabel("Automation tools JSON").fill('{"torq":{"enabled":true}}');
@@ -67,6 +73,8 @@ test("app setup uses the existing workspace settings and origin-local provider k
   await page.getByRole("button", { name: "Council and Chat" }).click();
   await page.getByLabel("OpenAI API key").fill("test-key");
   await page.locator("#saveProviderKeys").click();
-  await expect.poll(() => page.evaluate(() => localStorage.getItem("basyrix_key_openai"))).toBe("test-key");
+  await expect.poll(() => savedCredential).toEqual({ value: "test-key" });
+  await expect(page.getByLabel("OpenAI API key")).toHaveValue("");
+  expect(await page.evaluate(() => localStorage.getItem("basyrix_key_openai"))).toBeNull();
   expect(JSON.stringify(settings)).not.toContain("test-key");
 });

@@ -41,17 +41,17 @@ test.describe("council.html — Basyrix Council designer", () => {
     await expect(page.locator("#member-list .m-model")).toHaveCount(0);
   });
 
-  test("falls back to sensible defaults and points at Settings when nothing is configured", async ({ page }) => {
+  test("falls back to sensible defaults and points at Connections when nothing is configured", async ({ page }) => {
     await page.goto("/council.html");
     // No backend here, so /auth/settings 404s -- the page must still show a usable council rather
     // than an empty one, and say which it is using.
     await expect(page.locator("#member-list")).toContainText(/default members/i);
     // Scoped to the composition panel: the header also links to Settings, so an unscoped locator
     // matches two elements and trips strict mode.
-    await expect(page.locator('.col-right a[href="/settings#council"]')).toBeVisible();
+    await expect(page.locator('.col-right a[href="/connections/setup#council"]')).toBeVisible();
   });
 
-  test("uses the council configured in Settings when one exists", async ({ page }) => {
+  test("uses the council configured in Connections when one exists", async ({ page }) => {
     await page.route(/\/auth\/settings$/, async (route) => {
       await route.fulfill({
         json: {
@@ -73,7 +73,7 @@ test.describe("council.html — Basyrix Council designer", () => {
     await expect(page.locator("#member-list")).toContainText("nemotron-3-120b-a12b");
     await expect(page.locator("#member-list")).toContainText("qwen3-30b-a3b-fp8");
     await expect(rows.last()).toContainText("gemma-4-26b-a4b-it");
-    await expect(page.locator("#member-list")).toContainText(/from Profile Settings/i);
+    await expect(page.locator("#member-list")).toContainText(/from Connection setup/i);
   });
 
   test("Ask the Council attempts a live deliberation and surfaces the failure without a backend", async ({ page }) => {
@@ -84,10 +84,10 @@ test.describe("council.html — Basyrix Council designer", () => {
     await expect(banner).toContainText(/Deliberation failed/i, { timeout: 5000 });
   });
 
-  test("provider settings opens the unified Profile Council settings tab", async ({ page }) => {
+  test("provider settings opens the Council setup in Connections", async ({ page }) => {
     await page.goto("/council.html");
     const providers = page.locator("#settings-btn");
-    await expect(providers).toHaveAttribute("href", "/settings#council");
+    await expect(providers).toHaveAttribute("href", "/connections/setup#council");
     await expect(providers).toContainText("Providers");
     await expect(page.locator("#settings-veil")).toHaveCount(0);
   });

@@ -182,6 +182,24 @@ class FakeStatement {
       return { success: true, meta: { changes: tenant ? 1 : 0 } };
     }
 
+    if (/^INSERT INTO setup_credentials/i.test(sql)) {
+      const [tenant_id, owner, provider, envelope] = this.binds as [string, string, string, string];
+      this.db.setupCredentials = this.db.setupCredentials.filter((row) =>
+        row.tenant_id !== tenant_id || row.owner !== owner || row.provider !== provider);
+      this.db.setupCredentials.push({ tenant_id, owner, provider, envelope });
+      return { success: true };
+    }
+    if (/^DELETE FROM setup_credentials WHERE tenant_id = \? AND owner = \? AND provider = \?$/i.test(sql)) {
+      const [tenant, owner, provider] = this.binds;
+      this.db.setupCredentials = this.db.setupCredentials.filter((row) =>
+        row.tenant_id !== tenant || row.owner !== owner || row.provider !== provider);
+      return { success: true };
+    }
+    if (/^DELETE FROM setup_credentials WHERE owner = \?$/i.test(sql)) {
+      this.db.setupCredentials = this.db.setupCredentials.filter((row) => row.owner !== this.binds[0]);
+      return { success: true };
+    }
+
     // deleteUserAccount(): one statement per table, all keyed by the user id.
     {
       const del = sql.match(/^DELETE FROM (sessions|api_keys|password_reset_tokens|mfa_recovery_codes|users) WHERE (user_id|created_by_user_id|id) = \?$/i);
@@ -209,9 +227,9 @@ class FakeStatement {
         (this.db as unknown as Record<string, unknown>)[table] = kept;
         return { success: true, meta: { changes: rows.length - kept.length } };
       }
-      const byTenant = sql.match(/^DELETE FROM (sessions|api_keys|tenant_settings|users) WHERE tenant_id = \?$/i);
+      const byTenant = sql.match(/^DELETE FROM (sessions|api_keys|tenant_settings|setup_credentials|users) WHERE tenant_id = \?$/i);
       if (byTenant) {
-        const table = { sessions: "sessions", api_keys: "apiKeys", tenant_settings: "tenantSettings", users: "users" }[byTenant[1].toLowerCase()]!;
+        const table = { sessions: "sessions", api_keys: "apiKeys", tenant_settings: "tenantSettings", setup_credentials: "setupCredentials", users: "users" }[byTenant[1].toLowerCase()]!;
         const rows = (this.db as unknown as Record<string, Array<{ tenant_id: string }>>)[table];
         const kept = rows.filter((r) => r.tenant_id !== this.binds[0]);
         (this.db as unknown as Record<string, unknown>)[table] = kept;
@@ -558,6 +576,13 @@ class FakeStatement {
       return { success: true };
     }
 
+    if (/^UPDATE tenant_settings SET settings = \? WHERE tenant_id = \? AND settings = \?$/i.test(sql)) {
+      const [settings, tenant, previous] = this.binds as [string, string, string];
+      const row = this.db.tenantSettings.find((item) => item.tenant_id === tenant && item.settings === previous);
+      if (row) row.settings = settings;
+      return { success: true };
+    }
+
     if (/^UPDATE tenant_settings SET settings = \?, updated_at = \?, updated_by = \? WHERE tenant_id = \?/i.test(sql)) {
       const [settings, updated_at, updated_by, tenant_id] = this.binds as [string, string, string, string];
       const row = this.db.tenantSettings.find((s) => s.tenant_id === tenant_id);
@@ -706,6 +731,13 @@ class FakeStatement {
 
   async all<T = Record<string, unknown>>(): Promise<{ results: T[] }> {
     const sql = this.sql.trim();
+    if (/^SELECT provider FROM setup_credentials/i.test(sql)) {
+      const [tenant, owner] = this.binds;
+      const results = this.db.setupCredentials
+        .filter((row) => row.tenant_id === tenant && (row.owner === owner || (row.owner === "" && row.provider === "torq")))
+        .map(({ provider }) => ({ provider }));
+      return { results } as { results: T[] };
+    }
 
     if (/^SELECT id, email FROM users WHERE tenant_id = \?/i.test(sql)) {
       return { results: this.db.users.filter((u) => u.tenant_id === this.binds[0]).map((u) => ({ id: u.id, email: u.email })) as unknown as T[] };
@@ -844,6 +876,7 @@ export class FakeD1 {
   passwordResetTokens: PasswordResetTokenRow[] = [];
   emailVerificationTokens: PasswordResetTokenRow[] = [];
   tenantSettings: TenantSettingsRow[] = [];
+  setupCredentials: Array<{ tenant_id: string; owner: string; provider: string; envelope: string }> = [];
   inboundEmail: InboundEmailRow[] = [];
   inboundEmailAttachments: InboundEmailAttachmentRow[] = [];
   mfaRecoveryCodes: MfaRecoveryCodeRow[] = [];

@@ -418,13 +418,7 @@ function load(key, fallback) {
   try { const v = JSON.parse(localStorage.getItem(key)); return v ?? fallback; } catch { return fallback; }
 }
 function save(key, value) { localStorage.setItem(key, JSON.stringify(value)); }
-function apiKeys() {
-  return {
-    anthropic: localStorage.getItem("basyrix_key_anthropic") || undefined,
-    openai: localStorage.getItem("basyrix_key_openai") || undefined,
-    openrouter: localStorage.getItem("basyrix_key_openrouter") || undefined,
-  };
-}
+
 function youName() { return localStorage.getItem("basyrix_council_you") || "you"; }
 
 function banner(msg, kind) {
@@ -747,7 +741,7 @@ async function runDeliberation() {
   try {
     const record = await api("/council/deliberate", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ query, members, chairman, gate_policy_ref: "governance.council.auto_publish_v1", api_keys: apiKeys() }),
+      body: JSON.stringify({ query, members, chairman, gate_policy_ref: "governance.council.auto_publish_v1" }),
     });
     renderResult(record);
   } catch (e) {
@@ -767,7 +761,7 @@ async function runDecompose() {
   try {
     const result = await api("/workspaces/main/decompose", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ goal, members, chairman, api_keys: apiKeys() }),
+      body: JSON.stringify({ goal, members, chairman }),
     });
     renderResult(result.session);
     renderWorkspace(result.workspace);
@@ -886,7 +880,7 @@ async function sendChatMessage() {
     const thread = await api("/council/chat", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ message, members, api_keys: apiKeys() }),
+      body: JSON.stringify({ message, members }),
     });
     input.value = "";
     renderChatThread(thread);

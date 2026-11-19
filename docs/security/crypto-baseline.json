@@ -1130,9 +1130,24 @@
     "fingerprint": "8fd342348c8bcd2effa8c1f836c74beae27ee85d582f295b4c4c988c3a0c748a"
   },
   {
+    "path": "services/shared/auth/setup-vault.ts",
+    "rule": "platform-storage",
+    "fingerprint": "218e938dae8df379da466fc8a5d883903d7f2bdb2b6104948c888f0f369a3e7e"
+  },
+  {
+    "path": "services/shared/auth/setup-vault.ts",
+    "rule": "random",
+    "fingerprint": "81fecbbd8529bd919930f3592c76b7c80cf55fa086f6409441108b0a603addb1"
+  },
+  {
+    "path": "services/shared/auth/setup-vault.ts",
+    "rule": "webcrypto",
+    "fingerprint": "2d78e897485e75b6339b95a0e0584ccdd9eda4453f79bb2899faa203f97c72ed"
+  },
+  {
     "path": "services/shared/auth/store.ts",
     "rule": "platform-storage",
-    "fingerprint": "60cadaf8e4134ffcb574845882c3b064c40266693b58679e35f839bba101de44"
+    "fingerprint": "e4d71329960d1bc2fa3563b18a89b73ea6cb9190996dc4f2d1ca67118774e992"
   },
   {
     "path": "services/shared/auth/store.ts",

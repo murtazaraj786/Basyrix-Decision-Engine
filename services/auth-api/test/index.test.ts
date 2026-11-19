@@ -1527,13 +1527,24 @@ describe("Settings audit (Phase 5)", () => {
 
     await app.request(
       "/auth/settings",
+      { method: "PATCH", headers: { cookie, "Content-Type": "application/json" }, body: JSON.stringify({ settings: { council: { members: [] } } }) },
+      env
+    );
+    const rejected = await app.request(
+      "/auth/settings",
       { method: "PATCH", headers: { cookie, "Content-Type": "application/json" }, body: JSON.stringify({ settings: { council: { anthropic: "sk-secret-value" } } }) },
       env
     );
+    expect(rejected.status).toBe(400);
+    expect(await rejected.text()).not.toContain("sk-secret-value");
+    db.tenantSettings[0].settings = JSON.stringify({ council: { anthropic: "legacy-secret-value", members: [] } });
+    const read = await app.request("/auth/settings", { headers: { cookie } }, env);
+    expect((await read.json<{ settings: unknown }>()).settings).toEqual({ council: { members: [] } });
+    expect(db.tenantSettings[0].settings).not.toContain("legacy-secret-value");
     // An admin reaching into a different tenant -- the case the audit exists for.
     await app.request(
       "/auth/settings",
-      { method: "PATCH", headers: { cookie, "Content-Type": "application/json" }, body: JSON.stringify({ tenant_id: "someone-elses-tenant", settings: { automation_tools: { torq: "x" } } }) },
+      { method: "PATCH", headers: { cookie, "Content-Type": "application/json" }, body: JSON.stringify({ tenant_id: "someone-elses-tenant", settings: { automation_tools: { torq: { enabled: true } } } }) },
       env
     );
 
@@ -2281,5 +2292,35 @@ describe("mandatory MFA for new accounts", () => {
     db.users.find((u) => u.email === "worried@example.com")!.email_verify_required = 0;
     const again = await post(db, "/auth/login", { email: "worried@example.com", password: "correct horse battery" });
     expect(sessionCookieFrom(again)).toMatch(/^session=/);
+  });
+});
+
+describe("Setup credential vault", () => {
+  it("keeps credentials write-only and binds ciphertext to the workspace, owner and provider", async () => {
+    const db = new FakeD1();
+    const { cookie } = await signup(db, "operator@example.com");
+    const key = "12".repeat(32);
+    const env = TEST_ENV(db, { SETUP_VAULT_KEY: key });
+    const submit = (provider: string, value: string, origin?: string) => app.request(
+      "/auth/setup-credentials/" + provider,
+      { method: "PUT", headers: { cookie, "content-type": "application/json", ...(origin ? { origin } : {}) },
+        body: JSON.stringify({ value }) },
+      env,
+    );
+    expect((await submit("openai", "test-private-value", "https://other.example")).status).toBe(403);
+    expect((await submit("openai", "test-private-value")).status).toBe(204);
+    expect((await submit("torq", "test-workspace-value")).status).toBe(204);
+    const list = await app.request("/auth/setup-credentials", { headers: { cookie } }, env);
+    const response = await list.json<{ configured: string[] }>();
+    expect(response.configured.sort()).toEqual(["openai", "torq"]);
+    expect(db.setupCredentials.every(({ envelope }) => !envelope.includes("test-"))).toBe(true);
+    const { openSetupCredential } = await import("../../shared/auth/setup-vault");
+    const row = db.setupCredentials.find(({ provider }) => provider === "openai")!;
+    await expect(openSetupCredential(key, row.tenant_id, row.owner, "openai", row.envelope)).resolves.toBe("test-private-value");
+    await expect(openSetupCredential(key, "another-tenant", row.owner, "openai", row.envelope)).rejects.toThrow();
+    await expect(openSetupCredential(key, row.tenant_id, "another-user", "openai", row.envelope)).rejects.toThrow();
+    await expect(openSetupCredential(key, row.tenant_id, row.owner, "anthropic", row.envelope)).rejects.toThrow();
+    expect((await app.request("/auth/setup-credentials/openai", { method: "DELETE", headers: { cookie } }, env)).status).toBe(204);
+    expect(db.setupCredentials.map(({ provider }) => provider)).toEqual(["torq"]);
   });
 });

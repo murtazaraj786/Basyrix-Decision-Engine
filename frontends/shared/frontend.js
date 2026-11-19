@@ -179,7 +179,9 @@ ${connectorSettings ? `<section id="connection-settings" class="panel hidden">
 <p class="muted">Disable collection or Azure access, rotate credentials, or delete a connection. Setup, testing and collection history are in <a class="pill" href="/connectors">Connections</a>.</p>
 <div id="connector-admin" aria-live="polite"></div>
 </section>` : ""}
-<section id="automation" class="panel hidden"><h2>Automation tools</h2><p class="muted">Configure Torq and other tools used by Hyper-Automation.</p><label for="automationJson">Automation tools JSON</label><textarea id="automationJson"></textarea><div class="actions"><button class="btn" type="button" data-save="automation_tools">Save automation tools</button></div></section>
+<section id="automation" class="panel hidden"><h2>Automation tools</h2><p class="muted">Store your workspace Torq credential separately from automation configuration.</p><label for="keyTorq">Torq credential</label><input id="keyTorq" type="password" autocomplete="new-password">
+<div class="actions"><button class="btn" type="button" id="saveTorqKey">Save Torq credential</button><button class="btn secondary" type="button" id="clearTorqKey">Remove Torq credential</button></div>
+<label for="automationJson">Automation tools JSON</label><textarea id="automationJson"></textarea><div class="actions"><button class="btn" type="button" data-save="automation_tools">Save automation tools</button></div></section>
 <section id="council" class="panel hidden"><h2>Council and Chat models</h2>
 <p class="muted">The models that make up your Council. This is the single place they're chosen: the Council designer, Council reviews in SecOps and Ask Bashir all use the panel set here. Bashir adds your team's earlier decisions to what the models see; it never acts on their answer without an analyst and a policy gate.</p>
 <label>Built-in Cloudflare models</label>
@@ -190,8 +192,8 @@ ${connectorSettings ? `<section id="connection-settings" class="panel hidden">
 <div class="actions"><button class="btn" type="button" id="saveCouncilModels">Save Council models</button><button class="btn secondary" type="button" id="resetCouncilModels">Reset to defaults</button><button class="btn secondary" type="button" id="allCouncilModels">Use every hosted model</button></div>
 <p class="muted">Every model on the list sits on the Council with "Use every hosted model". Each one answers every chat turn and every deliberation stage, so turns take as long as the slowest model and cost scales with the count. In chat, a model that times out is answered by GLM 4.7 Flash in its seat.</p>
 <h2 style="margin-top:22px">Bring your own key</h2>
-<p class="muted">Optional. Keys are stored only in this browser for this app origin and sent with Council requests; they let you add models from these providers instead of, or alongside, the built-in ones. Leave blank to use the built-in Cloudflare models, configured server keys, or deterministic mock mode.</p>
-<label for="keyAnthropic">Anthropic API key</label><input id="keyAnthropic" type="password" placeholder="sk-ant-..." autocomplete="off"><label for="keyOpenai">OpenAI API key</label><input id="keyOpenai" type="password" placeholder="sk-..." autocomplete="off"><label for="keyOpenrouter">OpenRouter API key</label><input id="keyOpenrouter" type="password" placeholder="sk-or-..." autocomplete="off"><div class="actions"><button class="btn" type="button" id="saveProviderKeys">Save provider keys</button><button class="btn secondary" type="button" id="clearProviderKeys">Clear keys</button></div>
+<p class="muted">Optional. Re-enter any keys previously saved in this browser to bind them to the current workspace. Keys are encrypted on the server for your account and workspace, and are never shown again; they let you add models from these providers instead of, or alongside, the built-in ones. Leave blank to use the built-in Cloudflare models, configured server keys, or deterministic mock mode.</p>
+<label for="keyAnthropic">Anthropic API key</label><input id="keyAnthropic" type="password" placeholder="sk-ant-..." autocomplete="off"><label for="keyOpenai">OpenAI API key</label><input id="keyOpenai" type="password" placeholder="sk-..." autocomplete="off"><label for="keyOpenrouter">OpenRouter API key</label><input id="keyOpenrouter" type="password" placeholder="sk-or-..." autocomplete="off"><div class="actions"><button class="btn" type="button" id="saveProviderKeys">Save provider keys</button><button class="btn secondary" type="button" id="clearProviderKeys">Remove provider keys</button></div>
 <label for="councilJson">Advanced: raw Council config JSON</label>
 <p class="muted">The stored object, including any BYOK members the checkboxes above can't express. Editing here overwrites what's set above.</p>
 <textarea id="councilJson"></textarea><div class="actions"><button class="btn" type="button" data-save="council">Save raw JSON</button></div></section>
@@ -592,26 +594,39 @@ ${connectorSettings ? `<section id="connection-settings" class="panel hidden">
       button.disabled = false;
     }
   }
-  function setOrClear(key, value) {
-    if (value) localStorage.setItem(key, value);
-    else localStorage.removeItem(key);
+  var providerInputs = { anthropic: "keyAnthropic", openai: "keyOpenai", openrouter: "keyOpenrouter", torq: "keyTorq" };
+
+  async function loadProviderKeys() {
+    try {
+      var data = await api("/setup-credentials");
+      for (var provider of Object.keys(providerInputs)) {
+        document.getElementById(providerInputs[provider]).placeholder =
+          data.configured.includes(provider) ? "Saved · enter a new value to replace" : "Enter credential";
+      }
+    } catch (error) {
+      if (connectionSetup) show(error.message, "error");
+    }
   }
-  function loadProviderKeys() {
-    document.getElementById("keyAnthropic").value = localStorage.getItem("basyrix_key_anthropic") || "";
-    document.getElementById("keyOpenai").value = localStorage.getItem("basyrix_key_openai") || "";
-    document.getElementById("keyOpenrouter").value = localStorage.getItem("basyrix_key_openrouter") || "";
+
+  async function changeProviderKeys(providers, remove) {
+    try {
+      for (var provider of providers) {
+        var input = document.getElementById(providerInputs[provider]);
+        var value = input.value.trim();
+        if (!remove && !value) continue;
+        await api("/setup-credentials/" + provider, remove
+          ? { method: "DELETE" }
+          : { method: "PUT", body: JSON.stringify({ value: value }) });
+        input.value = "";
+        if (provider !== "torq") localStorage.removeItem("basyrix_key_" + provider);
+      }
+      await loadProviderKeys();
+      show(remove ? "Credentials removed." : "Credentials saved securely.");
+    } catch (error) {
+      show(error.message, "error");
+    }
   }
-  function saveProviderKeys() {
-    setOrClear("basyrix_key_anthropic", document.getElementById("keyAnthropic").value.trim());
-    setOrClear("basyrix_key_openai", document.getElementById("keyOpenai").value.trim());
-    setOrClear("basyrix_key_openrouter", document.getElementById("keyOpenrouter").value.trim());
-    show("Provider keys saved in this browser.");
-  }
-  function clearProviderKeys() {
-    ["basyrix_key_anthropic", "basyrix_key_openai", "basyrix_key_openrouter"].forEach(function(key) { localStorage.removeItem(key); });
-    loadProviderKeys();
-    show("Provider keys cleared from this browser.");
-  }
+
   function needsPasswordSetup() {
     return !!(state.profile && state.profile.user && state.profile.user.password_setup_required);
   }
@@ -1035,8 +1050,10 @@ ${connectorSettings ? `<section id="connection-settings" class="panel hidden">
     document.querySelectorAll("#cfModelList input[type=checkbox]").forEach(function(box) { box.checked = true; });
     saveCouncilModels(checkedCouncilModels(), document.getElementById("chairmanModel").value);
   });
-  document.getElementById("saveProviderKeys").addEventListener("click", saveProviderKeys);
-  document.getElementById("clearProviderKeys").addEventListener("click", clearProviderKeys);
+  document.getElementById("saveTorqKey").addEventListener("click", function() { changeProviderKeys(["torq"], false); });
+  document.getElementById("clearTorqKey").addEventListener("click", function() { changeProviderKeys(["torq"], true); });
+  document.getElementById("saveProviderKeys").addEventListener("click", function() { changeProviderKeys(["anthropic", "openai", "openrouter"], false); });
+  document.getElementById("clearProviderKeys").addEventListener("click", function() { changeProviderKeys(["anthropic", "openai", "openrouter"], true); });
 
   // The /auth/logout endpoint existed but nothing in any UI called it -- there was no way to sign
   // out short of clearing cookies by hand. Logging out server-side matters here rather than just
@@ -1051,8 +1068,7 @@ ${connectorSettings ? `<section id="connection-settings" class="panel hidden">
       // settings screen they may no longer be authorised for.
       show(error.message, "error");
     } finally {
-      // Provider keys are per-browser, not per-session -- clearing them on logout stops the next
-      // person at a shared machine inheriting someone else's BYOK credentials.
+      // Remove any browser key left by an older version when signing out.
       ["basyrix_key_anthropic", "basyrix_key_openai", "basyrix_key_openrouter"].forEach(function(key) { localStorage.removeItem(key); });
       location.href = "/login.html";
     }
@@ -1213,7 +1229,7 @@ ${connectorSettings ? `<section id="connection-settings" class="panel hidden">
       state.settings = {};
     }).then(function () {
       renderSettings();
-      loadProviderKeys();
+      if (connectionSetup) loadProviderKeys();
     });
     if (connectionSetup) await settingsLoad;
     else await Promise.all([settingsLoad, loadUsers(), loadTenants()]);

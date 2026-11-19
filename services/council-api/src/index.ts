@@ -1,3 +1,5 @@
+import { HTTPException } from "hono/http-exception";
+import { openSetupCredential, type SetupProvider } from "../../shared/auth/setup-vault";
 import { Hono, type Context } from "hono";
 import { runCouncil, writeSession, getSession, CouncilError, type RunCouncilOptions } from "./council";
 import { getOrCreateMainChatThread, postChatMessage, clearChatThread, deleteChatMessage, ChatError } from "./chat";
@@ -31,7 +33,7 @@ function workspaceParam(c: Context<AppEnv>): string {
 
 /**
  * Lets a caller bring its own API key(s) for a single request instead of relying on this
- * deployment's `wrangler secret` values — the request body's `api_keys` (e.g.
+ * deployment's `wrangler secret` values. For API-key clients the request body's `api_keys` (e.g.
  * `{ anthropic, openai, openrouter }`) overlay onto env for that call only. Never persisted:
  * D1 only ever stores the resulting DeliberationRecord (members/responses/rankings/synthesis),
  * never the env used to produce it.
@@ -44,6 +46,25 @@ function withApiKeyOverrides(env: Env, apiKeys: unknown): Env {
   if (typeof keys.openai === "string" && keys.openai) overrides.OPENAI_API_KEY = keys.openai;
   if (typeof keys.openrouter === "string" && keys.openrouter) overrides.OPENROUTER_API_KEY = keys.openrouter;
   return { ...env, ...overrides };
+}
+
+async function reasonerEnv(c: Context<AppEnv>, overrides: unknown): Promise<Env> {
+  const env = c.env;
+  const auth = c.get("auth");
+  if (auth.kind !== "session") return withApiKeyOverrides(env, overrides);
+  try {
+    const rows = await env.AUTH_DB.prepare(
+      "SELECT provider, envelope FROM setup_credentials WHERE tenant_id = ? AND owner = ?",
+    ).bind(auth.tenant_id, auth.subject).all<{ provider: SetupProvider; envelope: string }>();
+    const keys: Record<string, string> = {};
+    for (const row of rows.results) {
+      if (row.provider === "torq") continue;
+      keys[row.provider] = await openSetupCredential(env.SETUP_VAULT_KEY, auth.tenant_id, auth.subject, row.provider, row.envelope);
+    }
+    return withApiKeyOverrides(env, keys);
+  } catch {
+    throw new HTTPException(503, { message: "Encrypted provider credentials are unavailable" });
+  }
 }
 
 app.get("/health", (c) => c.json({ service: "council-api", status: "ok" }));
@@ -79,7 +100,7 @@ app.post("/council/deliberate", async (c) => {
     query: body.query,
     policies: POLICIES,
     gatePolicyRef: body.gate_policy_ref,
-    env: withApiKeyOverrides(c.env, body.api_keys),
+    env: await reasonerEnv(c, body.api_keys),
   };
   try {
     const record = await runCouncil(options);
@@ -123,7 +144,7 @@ app.post("/council/chat", async (c) => {
     const thread = await postChatMessage(c.env.COUNCIL_DB, mainThread.thread_id, {
       message: body.message,
       members: Array.isArray(body.members) && body.members.length > 0 ? body.members : DEFAULT_MEMBERS,
-      env: withApiKeyOverrides(c.env, body.api_keys),
+      env: await reasonerEnv(c, body.api_keys),
     }, c.get("auth").tenant_id);
     return c.json(thread);
   } catch (error) {
@@ -243,8 +264,8 @@ app.post("/workspaces/:id/decompose", async (c) => {
       goal: body.goal,
       members: Array.isArray(body.members) && body.members.length > 0 ? body.members : DEFAULT_MEMBERS,
       chairman: body.chairman ?? DEFAULT_CHAIRMAN,
-      env: withApiKeyOverrides(c.env, body.api_keys),
-    }, tenantFilter(c.get("auth")));
+      env: await reasonerEnv(c, body.api_keys),
+    }, c.get("auth").tenant_id);
     return c.json(result);
   } catch (error) {
     if (error instanceof WorkspaceError) return c.json({ detail: error.message }, 404);

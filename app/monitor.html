@@ -1186,7 +1186,7 @@ function renderEnrichBar(prefix) {
  * Sequential and cancellable on purpose. Fanning out would multiply an already-unbounded cost
  * against a service with no rate limit, and it would hide how much is being spent; going one at a
  * time makes each verdict land visibly and lets the analyst stop after the first two. Each call is
- * its own request, so BYOK keys from localStorage ride along exactly as they do elsewhere.
+ * its own request, with personal provider credentials resolved server-side.
  */
 async function enrichSelection(prefix, options) {
   const force = Boolean(options && options.force);
@@ -1219,7 +1219,7 @@ async function enrichSelection(prefix, options) {
       const review = await api("/indicators/" + encodeURIComponent(id) + "/council-review", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ force: force, api_keys: councilApiKeys() }),
+        body: JSON.stringify({ force: force }),
         signal: enrichAbort.signal,
       });
       applyEnrichment(id, review);
@@ -1236,14 +1236,7 @@ async function enrichSelection(prefix, options) {
   renderGeoAll(prefix);
 }
 
-/** BYOK keys, same localStorage names the Council designer and settings page use. */
-function councilApiKeys() {
-  return {
-    anthropic: localStorage.getItem("basyrix_key_anthropic") || undefined,
-    openai: localStorage.getItem("basyrix_key_openai") || undefined,
-    openrouter: localStorage.getItem("basyrix_key_openrouter") || undefined,
-  };
-}
+
 
 /** Add indicators to the selection (ignoring ones already there) and locate the new ones. */
 async function addGeoIndicators(prefix, ids) {
@@ -2848,7 +2841,7 @@ async function askBashir(id, question, form) {
   btn.disabled = true; input.disabled = true;
   btn.innerHTML = '<span class="spin"></span> Council is reasoning';
   try {
-    const out = await api("/situations/" + encodeURIComponent(id) + "/ask", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ question, api_keys: councilApiKeys() }) });
+    const out = await api("/situations/" + encodeURIComponent(id) + "/ask", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ question }) });
     bashirAnswers.set(id, out);
     if (selectedSituation === id) { renderBashir(id); refreshLaneOnly(id); }
   } catch (e) {
