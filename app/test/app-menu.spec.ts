@@ -25,8 +25,8 @@ for (const [file, current] of PAGES) {
   if (selectedPages && !selectedPages.includes(file)) continue;
   for (const width of [1440, 390]) {
     test(`${file} at ${width}px: the app menu opens, lists every app and marks ${current}`, async ({ page }) => {
-      // The God's Eye globe renders WebGL in software here, which makes every action slow.
-      if (file === "spyshield-godseye.html") test.slow();
+      // This tests navigation. Avoid starting a third-party WebGL renderer in headless Chromium.
+      if (file === "spyshield-godseye.html") await page.route("https://unpkg.com/maplibre-gl@*/**", (route) => route.abort());
       await page.setViewportSize({ width, height: 900 });
       await page.goto("/" + file);
       // God's Eye shows a sign-in gate over the page when signed out; the gate carries its own button.
