@@ -171,11 +171,19 @@ jobs:
             gh release create "$tag" $files --title "Basyrix Shield agents $NAME (preview)" --notes "$notes" --prerelease --target "$GITHUB_SHA"
           fi
 
-      - name: Check the published metadata
+      # Read the metadata back from R2 itself. The public URL is behind Cloudflare's bot protection,
+      # which answers scripted requests from CI runners with 403, so it can't be the check here.
+      - name: Read the published metadata back from R2
+        uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: 4c06be3dd92e053ee2f9415862f8e6ee
+          wranglerVersion: '4.150.0'
+          workingDirectory: dist
+          command: r2 object get spyshield-downloads/downloads/agents/shield-agents-release.json --file=published.json --remote
+
+      - name: Check the published metadata matches this build
         run: |
           set -euo pipefail
-          sleep 5
-          got="$(curl -fsSL https://spyshield.basyrix.com/downloads/agents/shield-agents-release.json)"
-          echo "$got"
-          want="$(cut -d' ' -f1 dist/basyrix-shield-windows-x64.exe.sha256)"
-          echo "$got" | grep -q "$want" || { echo "::error::published metadata does not list the Windows build just made"; exit 1; }
+          cat dist/published.json
+          cmp dist/published.json dist/shield-agents-release.json || { echo "::error::R2 holds different release metadata from the build just made"; exit 1; }
