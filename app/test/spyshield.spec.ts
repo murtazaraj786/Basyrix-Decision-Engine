@@ -89,6 +89,30 @@ async function mockApi(page: Page, opts: { signedIn?: boolean } = {}) {
 }
 
 test.describe("spyshield.html — consumer scanner", () => {
+  test("computer agents: release hashes for everyone, setup for approved accounts, a reason for pending ones", async ({ page }) => {
+    const release = { version: "0.1.0", windows: { file: "basyrix-shield-windows-x64.exe", size: 4718592, sha256: "a".repeat(64) }, browser: { file: "basyrix-shield-browser.zip", size: 25592, sha256: "b".repeat(64) } };
+    let me: any = null;
+    await mockApi(page);
+    await page.route("**/downloads/agents/shield-agents-release.json", (r) => r.fulfill({ json: release }));
+    await page.route("**/spyshield/me", (r) => (me ? r.fulfill({ json: me }) : r.fulfill({ status: 401, json: { detail: "sign in" } })));
+    await page.goto("/spyshield.html#scan");
+    await page.click("text=Your computer and browser");
+    await expect(page.locator("#v-computer")).toHaveClass(/on/);
+    await expect(page.locator('[data-agent="windows"]')).toContainText("Preview 0.1.0");
+    await expect(page.locator('[data-agent="windows"]')).toContainText("a".repeat(64));
+    await expect(page.locator("#agentCta")).toContainText("Create free account");
+    await expect(page.locator("#agentCta a")).toHaveCount(0);
+
+    me = { roles: ["spyshield"], plan: "free" };
+    await page.goto("/spyshield.html?signed-in#computer");
+    await expect(page.locator("#agentCta a")).toHaveAttribute("href", "/protection#agents");
+
+    me = { roles: ["pending"], plan: "free" };
+    await page.goto("/spyshield.html?pending#computer");
+    await expect(page.locator("#agentHelp")).toContainText("once an admin approves your account");
+    await expect(page.locator("#agentCta a")).toHaveCount(0);
+  });
+
   test("opens signup straight away from spyshield.basyrix.com/#signup (the Android app's link)", async ({ page }) => {
     await mockApi(page);
     await page.goto("/spyshield.html#signup");

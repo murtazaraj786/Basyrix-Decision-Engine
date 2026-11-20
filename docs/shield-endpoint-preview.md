@@ -19,6 +19,25 @@ The browser mode is deterministic DLP for AI use. It does not call an LLM, claim
 or detect all prompt injection. SecOps can use its existing investigation assistance on the resulting
 events. The extension and endpoint are enrolled separately; their credentials are never shared.
 
+## Downloads
+
+`.github/workflows/release-shield-agents.yml` (run it from Actions with a version, or push tag
+`shield-agents-v<version>`) tests and builds the Windows agent on `windows-latest`, packages the
+browser extension as a reproducible zip, and publishes both to R2 (`spyshield-downloads`, under
+`downloads/agents/`) with `shield-agents-release.json` (version, size and SHA-256 of each file). The
+release version must equal `agents/shield-desktop/Cargo.toml` and
+`extensions/shield-browser/manifest.json`, or nothing is published.
+
+`frontends/spyshield/src/index.js` serves the metadata publicly and the two files only to signed-in
+accounts an admin has approved (signed-out visitors go to sign-in and back to `/protection#agents`;
+pending accounts get 403). The endpoint API refuses pending accounts too. Users find the agents on
+the Shield page (Scan, then "Your computer and browser") and on `/protection`, where creating a device
+credential shows the install steps for that platform: download, check the SHA-256, `enroll` and
+`run` for Windows; load unpacked and connect for the browser.
+
+Both are unsigned previews: there is no Authenticode certificate and the extension is not in the
+Chrome Web Store, so Windows SmartScreen and Chrome warn before installing.
+
 ## Desktop commands and privileges
 
 Build on Windows with `cargo build --locked --release` in `agents/shield-desktop`.

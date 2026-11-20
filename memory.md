@@ -1,3 +1,7 @@
+## 2026-11-20: Shield agent downloads
+
+Windows agent and browser extension are published by `release-shield-agents.yml` to R2 `downloads/agents/` and offered on the Shield page ("Your computer and browser") and `/protection` (per-platform install steps after a device credential is created). Metadata is public; the files need a signed-in, approved account. Pending accounts are refused by the endpoint API as well. Unsigned previews: needs a code-signing certificate and a Chrome Web Store listing before general release. No release has been run yet.
+
 ## 2026-11-20: SOC monitor leftovers removed; SecOps backend lives in services/secops-portal
 
 Owner asked to scrap the SOC monitor and keep only the sandbox. The live SecOps backend Worker (still named `secops-portal`, still bound by the secops, labs, spyshield and secops-data Workers) moved from `secops/soc-monitor/worker` to `services/secops-portal`. The unused FastAPI backend, the React dashboard, schemas, infrastructure, dev scripts and planning files were deleted along with their CI jobs (`python-backend`, `secops-dashboard-frontend`) and the Python dependency audit. Docs that describe the live Worker moved to `docs/secops-portal/`. `secops/sandbox` is untouched. Older entries below that mention `secops/soc-monitor` describe that history.

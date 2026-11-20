@@ -459,6 +459,12 @@ jobs:
           node-version: 26.13.0
       - name: Compile frontend locally
         run: npx --yes --ignore-scripts esbuild@0.28.2 frontends/${{ matrix.app }}/src/index.js --bundle --format=esm --platform=neutral --external:cloudflare:* --outfile=/tmp/${{ matrix.app }}.js
+      - name: Frontend Worker tests (node:test)
+        env:
+          APP: ${{ matrix.app }}
+        run: |
+          set -euo pipefail
+          if compgen -G "frontends/$APP/test/*.test.mjs" > /dev/null; then node --test frontends/$APP/test/*.test.mjs; else echo "no tests for $APP"; fi
 
   cloud-labs:
     needs: changes

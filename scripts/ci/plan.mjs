@@ -32,6 +32,7 @@ const pageSuites = {
   'monitor-cspm': /^app\/monitor\.html$/,
   'settings-delete': /^(?:frontends\/(?:secops\/src|shared)\/|services\/shared\/auth\/permissions\.ts$)/,
   spyshield: /^app\/spyshield\.html$/,
+  'spyshield-protection': /^app\/(?:spyshield-protection\.html|spyshield\.html)$/,
   'spyshield-godseye': /^app\/(?:spyshield-godseye\.html|spyshield-web\/|basemap\/)/,
   walk: /^app\/walk\.html$/,
 };

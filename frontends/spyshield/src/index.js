@@ -58,13 +58,65 @@ export async function serveDownload(request, env) {
   return new Response(request.method === "HEAD" ? null : obj.body, { headers });
 }
 
+// Shield preview agents (uploaded by .github/workflows/release-shield-agents.yml). The metadata is
+// public so the page can show versions and checksums before sign-in; the files themselves are only
+// served to signed-in accounts an admin has approved, since they are unsigned previews that talk to
+// a customer's own Shield workspace. Only these exact keys are served.
+const AGENT_METADATA = "/downloads/agents/shield-agents-release.json";
+const AGENT_FILES = {
+  "/downloads/agents/basyrix-shield-windows-x64.exe": { type: "application/vnd.microsoft.portable-executable", name: "basyrix-shield-windows-x64.exe" },
+  "/downloads/agents/basyrix-shield-browser.zip": { type: "application/zip", name: "basyrix-shield-browser.zip" },
+};
+
+/** The caller's identity via auth-api, or null when it is not a signed-in session. */
+async function sessionIdentity(request, env) {
+  if (!env.AUTH_API || typeof env.AUTH_API.fetch !== "function") return null;
+  const me = new URL("/auth/me", request.url);
+  const response = await env.AUTH_API.fetch(new Request(me.toString(), { method: "GET", headers: request.headers }));
+  if (!response.ok) return null;
+  const auth = await response.json().catch(() => null);
+  return auth && auth.kind === "session" ? auth : null;
+}
+
+export async function serveAgentDownload(request, env) {
+  const url = new URL(request.url);
+  const file = AGENT_FILES[url.pathname];
+  if (url.pathname !== AGENT_METADATA && !file) return null;
+  if (request.method !== "GET" && request.method !== "HEAD") return new Response("method not allowed", { status: 405 });
+  if (file) {
+    const auth = await sessionIdentity(request, env);
+    if (!auth) {
+      // A download link followed while signed out: sign in, then land where the agents are offered.
+      const login = new URL("/login.html", url.origin);
+      login.searchParams.set("redirect", "/protection#agents");
+      return Response.redirect(login.toString(), 302);
+    }
+    if (Array.isArray(auth.roles) && auth.roles.includes("pending")) {
+      return Response.json({ detail: "the Shield agents are available once an admin approves your account" }, { status: 403, headers: { "cache-control": "no-store" } });
+    }
+  }
+  const obj = env.DOWNLOADS ? await env.DOWNLOADS.get(url.pathname.slice(1)) : null;
+  if (!obj) {
+    return Response.json({ detail: "no Shield agent release has been published yet" }, { status: 404, headers: { "cache-control": "no-store" } });
+  }
+  const headers = new Headers({
+    "content-type": file ? file.type : "application/json",
+    // Files are per-account (signed-in only), so no shared cache may keep them.
+    "cache-control": file ? "private, no-store" : "public, max-age=300",
+    "x-content-type-options": "nosniff",
+    etag: obj.httpEtag,
+  });
+  if (file) headers.set("content-disposition", `attachment; filename="${file.name}"`);
+  return new Response(request.method === "HEAD" ? null : obj.body, { headers });
+}
+
 export default {
   async fetch(request, env, ctx) {
     // Once the preview binding is activated, account erasure must cover the new device tables too.
     if (new URL(request.url).pathname === "/spyshield/account/delete" && env.SPYSHIELD_ENDPOINT_API) {
       return env.SPYSHIELD_ENDPOINT_API.fetch(request);
     }
-    return (await serveDownload(request, env)) ?? site.fetch(request, env, ctx);
+    return (await serveAgentDownload(request, env)) ?? (await serveDownload(request, env)) ?? site.fetch(request, env, ctx);
   },
 };
 

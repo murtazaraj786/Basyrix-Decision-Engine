@@ -147,7 +147,7 @@
   {
     "path": "app/spyshield-protection.html",
     "rule": "transport",
-    "fingerprint": "96454e03c4665f5f466a59c4eb31e44f65bad9a1175f76705ad5a4dd592bbfaa"
+    "fingerprint": "46b27d53858a0f4d7244d80f2125167e643bad4c421db337c3494bbfafc286cf"
   },
   {
     "path": "app/spyshield-sw.js",
@@ -162,7 +162,7 @@
   {
     "path": "app/spyshield.html",
     "rule": "transport",
-    "fingerprint": "46fc3fadaa0dc9f7cb98ab21a94483f11a5853e6e9e5bfb35f815b7cc83cd5af"
+    "fingerprint": "1a1c66d7df4f9171fc2d8a2b4e636c3284082f18c9fd85b5989ed0922aed7f3f"
   },
   {
     "path": "design/app-menu/app-menu.html",
@@ -207,7 +207,7 @@
   {
     "path": "frontends/spyshield/src/index.js",
     "rule": "transport",
-    "fingerprint": "05ce0a14241bf074661083077338a4417ed6518d589615b276263a0e1e5fa479"
+    "fingerprint": "ef594efb84e5bccbb4b9380633b8072d0e4c06b687f82b9974364c7c313c899d"
   },
   {
     "path": "marketing/app/public-community.tsx",

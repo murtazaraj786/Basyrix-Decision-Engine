@@ -141,6 +141,11 @@ pub async fn account<H: Host, B: Body>(h: &H, auth: &AuthContext, req: &Request<
     if auth.kind != Kind::Session {
         return Ok(Reply::detail(401, "sign in to manage endpoint protection"));
     }
+    // Endpoint and AI protection goes beyond the basic scanner, so like Family Shield it waits for
+    // an admin to approve the account (the middleware clamps unapproved sessions to `pending`).
+    if auth.roles.iter().any(|role| role == "pending") {
+        return Ok(Reply::detail(403, "endpoint protection is available once an admin approves your account"));
+    }
     // Mutating cookie-authenticated requests reject cross-origin browser submissions. Native clients
     // have no Origin; their session still needs verification by the account middleware.
     if req.method != "GET" && req.method != "HEAD" {

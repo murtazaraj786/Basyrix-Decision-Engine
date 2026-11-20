@@ -1,0 +1,181 @@
+name: Release Shield agents
+
+# Builds, tests, checksums and publishes the Basyrix Shield preview agents:
+#
+#   - Windows desktop agent (agents/shield-desktop) as basyrix-shield-windows-x64.exe
+#   - Chrome/Edge browser extension (extensions/shield-browser) as basyrix-shield-browser.zip
+#
+# Both are UNSIGNED previews: there is no Authenticode certificate and the extension is not in the
+# Chrome Web Store yet. The Shield page says so next to every download and shows the SHA-256 of each
+# file, so people can check what they got against what was built here.
+#
+# Files go to R2 (bucket spyshield-downloads) under downloads/agents/. spyshield.basyrix.com serves
+# the release metadata publicly and the files only to signed-in, approved accounts (see
+# frontends/spyshield/src/index.js). Each run is also attached to a GitHub release for the record.
+#
+# The release version must already be the version in agents/shield-desktop/Cargo.toml and
+# extensions/shield-browser/manifest.json: the workflow refuses to publish a build whose embedded
+# version differs from the one on the download page. Bump both, merge, then run this with that
+# version (Actions -> "Release Shield agents" -> Run workflow), or push tag shield-agents-v1.2.3.
+#
+# Needs CLOUDFLARE_API_TOKEN (already present) with R2 "Object Read & Write" on the bucket.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version, e.g. 0.1.0 (must match Cargo.toml and manifest.json)'
+        required: true
+        type: string
+  push:
+    tags: ['shield-agents-v*']
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: release-shield-agents
+  cancel-in-progress: false
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      name: ${{ steps.ver.outputs.name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Work out and check the version
+        id: ver
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          REF_NAME: ${{ github.ref_name }}
+          REF_TYPE: ${{ github.ref_type }}
+        run: |
+          set -euo pipefail
+          if [ "$REF_TYPE" = "tag" ]; then name="${REF_NAME#shield-agents-v}"; else name="$INPUT_VERSION"; fi
+          if ! printf '%s' "$name" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "::error::version '$name' must look like 1.2.3"; exit 1
+          fi
+          cargo_version="$(sed -n 's/^version = "\(.*\)"/\1/p' agents/shield-desktop/Cargo.toml | head -1)"
+          manifest_version="$(node -p 'require("./extensions/shield-browser/manifest.json").version')"
+          [ "$cargo_version" = "$name" ] || { echo "::error::agents/shield-desktop/Cargo.toml is $cargo_version, not $name"; exit 1; }
+          [ "$manifest_version" = "$name" ] || { echo "::error::extensions/shield-browser/manifest.json is $manifest_version, not $name"; exit 1; }
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+
+  windows:
+    needs: version
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: agents/shield-desktop
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup toolchain install 1.100.0 --profile minimal --component clippy
+      - run: cargo +1.100.0 clippy --locked --all-targets -- -D warnings
+      - run: cargo +1.100.0 test --locked
+      # Never exercises live lock, isolation or alarm actions.
+      - run: cargo +1.100.0 run --locked -- dry-run
+      - run: cargo +1.100.0 build --locked --release
+      - name: Stage
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p ../../dist
+          cp target/release/shield-desktop.exe ../../dist/basyrix-shield-windows-x64.exe
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: shield-agent-windows
+          path: dist/basyrix-shield-windows-x64.exe
+          retention-days: 7
+
+  browser:
+    needs: version
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26.13.0
+      - run: node --test extensions/shield-browser/test/*.cjs
+      - name: Package the extension
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          # Only what Chrome loads: no tests, no README. Fixed timestamps and order give the same
+          # zip (and checksum) for the same source.
+          cd extensions/shield-browser
+          files="$(git ls-files | grep -v '^test/' | grep -v '^README.md$' | sort)"
+          touch -d '2020-01-01T00:00:00Z' $files
+          zip -X -q ../../dist/basyrix-shield-browser.zip $files
+          unzip -l ../../dist/basyrix-shield-browser.zip
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: shield-agent-browser
+          path: dist/basyrix-shield-browser.zip
+          retention-days: 7
+
+  publish:
+    needs: [version, windows, browser]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Fetch this run's builds
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" -n shield-agent-windows -D dist
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" -n shield-agent-browser -D dist
+          ls -l dist
+      - name: Checksums and release metadata
+        env:
+          NAME: ${{ needs.version.outputs.name }}
+        run: |
+          set -euo pipefail
+          cd dist
+          sha256sum basyrix-shield-windows-x64.exe > basyrix-shield-windows-x64.exe.sha256
+          sha256sum basyrix-shield-browser.zip > basyrix-shield-browser.zip.sha256
+          entry() { printf '{"file":"%s","size":%s,"sha256":"%s"}' "$1" "$(stat -c%s "$1")" "$(cut -d' ' -f1 "$1.sha256")"; }
+          cat > shield-agents-release.json <<JSON
+          {"version":"$NAME","signed":false,"preview":true,"windows":$(entry basyrix-shield-windows-x64.exe),"browser":$(entry basyrix-shield-browser.zip),"git_sha":"$GITHUB_SHA","published_at":"$(date -u +%FT%TZ)"}
+          JSON
+          node -e 'JSON.parse(require("fs").readFileSync("shield-agents-release.json","utf8"))'
+          cat shield-agents-release.json
+
+      - name: Publish to spyshield.basyrix.com/downloads/agents (R2)
+        uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: 4c06be3dd92e053ee2f9415862f8e6ee
+          wranglerVersion: '4.150.0'
+          workingDirectory: dist
+          # Metadata last, so the page never advertises a checksum for a file still uploading.
+          command: |
+            r2 object put spyshield-downloads/downloads/agents/basyrix-shield-windows-x64.exe --file=basyrix-shield-windows-x64.exe --content-type=application/vnd.microsoft.portable-executable --remote
+            r2 object put spyshield-downloads/downloads/agents/basyrix-shield-browser.zip --file=basyrix-shield-browser.zip --content-type=application/zip --remote
+            r2 object put spyshield-downloads/downloads/agents/shield-agents-release.json --file=shield-agents-release.json --content-type=application/json --remote
+
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NAME: ${{ needs.version.outputs.name }}
+        run: |
+          set -euo pipefail
+          tag="shield-agents-v$NAME"
+          notes="Basyrix Shield preview agents $NAME (unsigned). Windows SHA-256: $(cut -d' ' -f1 dist/basyrix-shield-windows-x64.exe.sha256). Browser extension SHA-256: $(cut -d' ' -f1 dist/basyrix-shield-browser.zip.sha256). Signed-in Shield accounts download them at https://spyshield.basyrix.com/protection"
+          files="dist/basyrix-shield-windows-x64.exe dist/basyrix-shield-windows-x64.exe.sha256 dist/basyrix-shield-browser.zip dist/basyrix-shield-browser.zip.sha256"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" $files --clobber
+          else
+            gh release create "$tag" $files --title "Basyrix Shield agents $NAME (preview)" --notes "$notes" --prerelease --target "$GITHUB_SHA"
+          fi
+
+      - name: Check the published metadata
+        run: |
+          set -euo pipefail
+          sleep 5
+          got="$(curl -fsSL https://spyshield.basyrix.com/downloads/agents/shield-agents-release.json)"
+          echo "$got"
+          want="$(cut -d' ' -f1 dist/basyrix-shield-windows-x64.exe.sha256)"
+          echo "$got" | grep -q "$want" || { echo "::error::published metadata does not list the Windows build just made"; exit 1; }
