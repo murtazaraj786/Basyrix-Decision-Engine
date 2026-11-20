@@ -4,6 +4,7 @@ import { estimateCost, PRICING_OPTIONS, validateEstimate, type PricingEnv } from
 import { CONSOLE_HOST, allowedConsolePath, consoleHeaders, consoleHtml, consoleTarget, type ConsoleOperation } from "./console";
 import { Container } from "@cloudflare/containers";
 import { createFrontendWorker } from "../../shared/frontend.js";
+import { withAccessPerimeter } from "../../shared/access-perimeter.js";
 import { canAccess } from "../../../services/shared/auth/permissions";
 import { EXERCISES, PLAYGROUNDS, exercise, type Provider } from "./catalog";
 import { PORTS, assessLab, inspectLab, labExists, repairLab, seedLab, type LabFetch } from "./engine";
@@ -336,7 +337,9 @@ async function api(request: Request, env: Env): Promise<Response> {
   }
 }
 
-export default {
+// Internal app (labs.basyrix.com and the sandbox console host): behind Basyrix Zero Trust
+// (shared/access-perimeter.js), then its own session. ACCESS_AUD lists both Access applications.
+export default withAccessPerimeter({
   async fetch(request: Request, env: Env): Promise<Response> {
     if (new URL(request.url).hostname === CONSOLE_HOST) {
       try { return await consoleApi(request, env); } catch (error) { return fail(error instanceof Error ? error.message : "Console request failed", 502); }
@@ -346,4 +349,4 @@ export default {
     try { return await api(request, env); }
     catch (error) { return fail(error instanceof Error ? error.message : "Lab request failed", error instanceof LabError ? error.status : 502); }
   },
-};
+});

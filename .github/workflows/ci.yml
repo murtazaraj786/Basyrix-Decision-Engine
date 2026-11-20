@@ -59,7 +59,7 @@ jobs:
       - run: node scripts/build-icons.mjs --check
       - run: node scripts/build-app-menu.mjs --check
       - run: node scripts/check-design-rules.mjs
-      - run: node --test scripts/test/frontend-gate.test.mjs scripts/test/hub-sdk.test.mjs scripts/test/hub-crypto.test.mjs
+      - run: node --test scripts/test/frontend-gate.test.mjs scripts/test/hub-sdk.test.mjs scripts/test/hub-crypto.test.mjs scripts/test/access-perimeter.test.mjs
 
   worker-services:
     needs: changes
