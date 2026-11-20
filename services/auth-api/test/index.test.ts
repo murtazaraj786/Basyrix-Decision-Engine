@@ -23,6 +23,9 @@ const TEST_ENV = (db: FakeD1, overrides: Partial<Env> = {}): Env =>
     JWT_SIGNING_SECRET: SECRET,
     MAIL_ATTACHMENTS: new FakeR2() as unknown as R2Bucket,
     TURNSTILE_SECRET_KEY: TEST_TURNSTILE_SECRET,
+    // Fixtures sign up many accounts at example.com; the per-domain budget has its own tests.
+    SIGNUP_MAX_PER_DOMAIN_DAY: "1000",
+    SIGNUP_MAX_PER_DOMAIN_MONTH: "1000",
     ...overrides,
   }) as Env;
 

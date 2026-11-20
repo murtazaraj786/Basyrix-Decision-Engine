@@ -3,6 +3,10 @@ main = "src/index.ts"
 compatibility_date = "2025-04-01"
 compatibility_flags = ["nodejs_compat", "webcrypto_modern_algorithms"]
 
+# Reached only through service bindings from the frontend Workers. A public *.workers.dev hostname
+# would skip the basyrix.com zone's WAF and rate-limit rules (see memory.md, 2026-11-17), so it is off.
+workers_dev = false
+
 # Its own dedicated D1 -- until 2026-07-22 this pointed at "basyrix-audit", the
 # same database services/legacy-monolith-api/wrangler.toml still uses, an
 # accidental holdover from before the per-engine naming convention existed.

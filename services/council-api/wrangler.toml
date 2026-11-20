@@ -3,6 +3,10 @@ main = "src/index.ts"
 compatibility_date = "2025-04-01"
 compatibility_flags = ["nodejs_compat", "webcrypto_modern_algorithms"]
 
+# Reached only through service bindings from the frontend Workers. A public *.workers.dev hostname
+# would skip the basyrix.com zone's WAF and rate-limit rules (see memory.md, 2026-11-17), so it is off.
+workers_dev = false
+
 [[d1_databases]]
 binding = "COUNCIL_DB"
 database_name = "council"

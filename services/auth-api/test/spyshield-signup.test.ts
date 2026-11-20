@@ -17,6 +17,9 @@ const TEST_ENV = (db: FakeD1, overrides: Partial<Env> = {}): Env =>
     JWT_SIGNING_SECRET: SECRET,
     MAIL_ATTACHMENTS: new FakeR2() as unknown as R2Bucket,
     TURNSTILE_SECRET_KEY: TEST_TURNSTILE_SECRET,
+    // Fixtures sign up many accounts at example.com; the per-domain budget has its own tests.
+    SIGNUP_MAX_PER_DOMAIN_DAY: "1000",
+    SIGNUP_MAX_PER_DOMAIN_MONTH: "1000",
     ...overrides,
   }) as Env;
 
@@ -123,6 +126,48 @@ describe("POST /signup/spyshield", () => {
     expect(limited.headers.get("retry-after")).toBeTruthy();
     // A different network is unaffected.
     expect((await spyshieldSignup(db, { email: "other@example.com", password: PASSWORD }, "2407:1c00:6300:3f71::1")).status).toBe(202);
+  });
+
+  it("limits signups per email domain however many networks they come from", async () => {
+    const db = new FakeD1();
+    await post(db, "/signup", { email: "op@example.com", password: PASSWORD }); // bootstrap, not counted
+    const limits = { SIGNUP_MAX_PER_DOMAIN_DAY: undefined, SIGNUP_MAX_PER_DOMAIN_MONTH: undefined };
+    const statuses = [];
+    for (let i = 0; i < 5; i++) {
+      statuses.push((await spyshieldSignup(db, { email: `atk${i}@rotating.example`, password: PASSWORD }, `198.51.100.${i + 1}`, limits)).status);
+    }
+    expect(statuses).toEqual([202, 202, 202, 429, 429]);
+    // Another company's domain is unaffected, and shared webmail is not domain-capped.
+    expect((await spyshieldSignup(db, { email: "a@other.example", password: PASSWORD }, "198.51.100.50", limits)).status).toBe(202);
+    for (let i = 0; i < 5; i++) {
+      expect((await spyshieldSignup(db, { email: `person${i}@gmail.com`, password: PASSWORD }, `198.51.100.${60 + i}`, limits)).status).toBe(202);
+    }
+  });
+
+  it("folds +tags, capitals and Gmail dots into one mailbox budget", async () => {
+    const db = new FakeD1();
+    await post(db, "/signup", { email: "op@example.com", password: PASSWORD });
+    const aliases = ["Jane.Doe@gmail.com", "janedoe+1@gmail.com", "j.a.n.e.doe+x@googlemail.com", "JANEDOE+2@gmail.com"];
+    const statuses = [];
+    for (const [i, email] of aliases.entries()) statuses.push((await spyshieldSignup(db, { email, password: PASSWORD }, `192.0.2.${i + 1}`)).status);
+    expect(statuses).toEqual([202, 202, 202, 429]);
+    // Stored lower-cased.
+    expect(db.users.map((u) => u.email)).toContain("jane.doe@gmail.com");
+  });
+
+  it("refuses blocked, disposable and undeliverable email domains without spending any budget", async () => {
+    const db = new FakeD1();
+    await post(db, "/signup", { email: "op@example.com", password: PASSWORD });
+    const env = { SIGNUP_BLOCKED_DOMAINS: "pentest-auto-002419.org,*pentest-auto*" };
+    for (const email of ["atk1@pentest-auto-002419.org", "x@mail.pentest-auto-002419.org", "y@pentest-auto-777.net", "z@mailinator.com", "q@nomail.example", "r@nullmx.example"]) {
+      const res = await spyshieldSignup(db, { email, password: PASSWORD }, "203.0.113.9", env);
+      expect(res.status, email).toBe(400);
+      expect((await res.json()).detail).toMatch(/not accepted/);
+    }
+    expect(db.users.filter((u) => u.email !== "op@example.com")).toHaveLength(0);
+    expect(db.loginAttempts.filter((a) => a.email.startsWith("signup-"))).toHaveLength(0);
+    // The workspace signup route shares the gate.
+    expect((await post(db, "/signup", { email: "w@pentest-auto-002419.org", password: PASSWORD, turnstile_token: TEST_TURNSTILE_PASS }, { "CF-Connecting-IP": "203.0.113.10" }, env)).status).toBe(400);
   });
 
   it("resends a confirmation link without revealing whether the address exists", async () => {

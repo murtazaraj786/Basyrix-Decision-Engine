@@ -5,7 +5,7 @@ import type { Env } from "../src/env";
 import { TEST_TURNSTILE_PASS, TEST_TURNSTILE_SECRET } from "./setup";
 
 const SECRET = "test-signing-secret-at-least-32-chars-long";
-const ENV = (db: FakeD1): Env => ({ AUTH_DB: db as unknown as D1Database, JWT_SIGNING_SECRET: SECRET, MAIL_ATTACHMENTS: new FakeR2() as unknown as R2Bucket, TURNSTILE_SECRET_KEY: TEST_TURNSTILE_SECRET }) as Env;
+const ENV = (db: FakeD1): Env => ({ AUTH_DB: db as unknown as D1Database, JWT_SIGNING_SECRET: SECRET, MAIL_ATTACHMENTS: new FakeR2() as unknown as R2Bucket, TURNSTILE_SECRET_KEY: TEST_TURNSTILE_SECRET, SIGNUP_MAX_PER_DOMAIN_DAY: "1000", SIGNUP_MAX_PER_DOMAIN_MONTH: "1000" }) as Env;
 const json = { "Content-Type": "application/json" };
 
 async function consumer(db: FakeD1, email = "c@example.com") {
