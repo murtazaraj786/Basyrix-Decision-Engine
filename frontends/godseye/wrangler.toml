@@ -1,4 +1,8 @@
 name = "godseye"
+
+# Public traffic uses the basyrix.com route in this file. workers.dev stays off so the zone's WAF and rate
+# limits cannot be skipped through the default hostname (memory.md, 2026-11-20).
+workers_dev = false
 main = "index.js"
 compatibility_date = "2026-10-10"
 
