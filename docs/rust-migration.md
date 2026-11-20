@@ -20,7 +20,7 @@ Measured on `main` at `d6a5c8c`. Lines are source and test lines in each directo
 | `services/threatops-api` | 3,654 | 1,902 | Workers AI, cron | |
 | `services/operate-api` | 3,555 | 620 | | |
 | `services/council-api` | 1,758 | 1,856 | Workers AI, Browser Rendering | |
-| `secops/soc-monitor/worker` | 6,584 | 4,118 | services, cron | Bashir, situations, AWS signing, XML |
+| `services/secops-portal` | 6,584 | 4,118 | services, cron | Bashir, situations, AWS signing, XML |
 | `services/mail-api` | 5,394 | 1,533 | R2, send_email, inbound email | HPKE with ML-KEM |
 | `services/auth-api` | 2,008 | 4,889 | R2, send_email, inbound email | Issues every session |
 | `services/legacy-monolith-api` | 1,242 | 0 | Workers AI | No tests |
@@ -62,7 +62,7 @@ lines, mostly static assets and proxying, two of them using Cloudflare Container
 | 2. Shield | `spyshield-api`, `spyshield-business-api`, then the EDR backend written in Rust from the start, and the Rust desktop agents | Gets to the EDR build soonest |
 | 3. Engines | `basyrix-engine`, then aiops, dataops, finops, govops | One port serves four Workers |
 | 4. Mid-size | `threatops-api`, `operate-api`, `council-api` | Independent of each other |
-| 5. SecOps | `secops-api`, `secops/soc-monitor/worker` | Largest, and the MVP 1 product: moves only when the pattern is proven |
+| 5. SecOps | `secops-api`, `services/secops-portal` | Largest, and the MVP 1 product: moves only when the pattern is proven |
 | 6. Identity and mail | `mail-api`, then `auth-api` last | Highest risk: a fault here signs everyone out or loses mail |
 
 Each phase is its own set of PRs and can stop without leaving the system half-working, because

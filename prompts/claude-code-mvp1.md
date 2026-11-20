@@ -7,9 +7,8 @@ Read these files first:
 - `memory.md`
 - `docs/mvp1-go-to-market.md`
 - `services/secops-api/README.md`
-- `secops/soc-monitor/TODO.md`
-- `secops/soc-monitor/docs/planning/central-analyst-workbench-plan.md`
-- `secops/soc-monitor/backend/app/main.py`
+- `docs/secops-portal/central-analyst-workbench-plan.md`
+- `services/secops-portal/src/index.ts`
 - `services/secops-api/src/data.ts`
 - `app/automation.html`
 

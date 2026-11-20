@@ -36,8 +36,11 @@ impl Harness {
         Self { host }
     }
     fn session(&mut self, user: &str, tenant: &str, roles: &[&str]) -> String {
+        self.session_with_status(user, tenant, roles, "active")
+    }
+    fn session_with_status(&mut self, user: &str, tenant: &str, roles: &[&str], status: &str) -> String {
         let sid = format!("sid-{user}");
-        self.host.auth_db.user(user, tenant, roles, "active");
+        self.host.auth_db.user(user, tenant, roles, status);
         self.host.auth_db.sessions.push(row(&[
             ("id", sid.clone().into()),
             ("user_id", user.into()),
@@ -92,6 +95,18 @@ fn enrollment_needs_session_consent_and_fleet_role() {
     let (_, list) = h.account(&a, "GET", "/devices", json!({}));
     assert!(list["devices"][0].get("token_hash").is_none());
     assert_eq!(h.call("GET", "/devices", &[("x-shield-device", d["device_token"].as_str().unwrap())], json!({})).0, 401);
+}
+
+#[test]
+fn accounts_awaiting_approval_cannot_use_endpoint_protection() {
+    let mut h = Harness::new();
+    // A stray role on an unapproved row must not open the endpoint surface either.
+    let p = h.session_with_status("p", "tenant-p", &["pending", "shield_atlas"], "pending");
+    let (status, v) = h.account(&p, "POST", "/devices", json!({"label":"x","platform":"windows","consent":true}));
+    assert_eq!(status, 403, "{v}");
+    assert!(v["detail"].as_str().unwrap().contains("approves your account"));
+    assert_eq!(h.account(&p, "GET", "/devices", json!({})).0, 403);
+    assert_eq!(h.account(&p, "GET", "/security/overview", json!({})).0, 403);
 }
 
 #[test]

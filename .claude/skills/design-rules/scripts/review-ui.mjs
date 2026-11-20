@@ -7,7 +7,7 @@ import { readFileSync, readdirSync, statSync, existsSync } from "node:fs";
 import { join, relative } from "node:path";
 
 const root = new URL("../../../../", import.meta.url).pathname;
-const SCAN_ROOTS = ["app", "home", "frontends", "marketing/app", "soc-response-atlas/src", "secops/soc-monitor/frontend/src"];
+const SCAN_ROOTS = ["app", "home", "frontends", "marketing/app", "soc-response-atlas/src"];
 const SCAN_EXT = /\.(html|css|js|mjs|ts|tsx|astro)$/;
 const SKIP_DIR = new Set(["node_modules", "test", "tests", "dist", ".next", "downloads"]);
 

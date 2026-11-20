@@ -42,7 +42,7 @@ h1{font-size:clamp(28px,6vw,44px);line-height:1.1;letter-spacing:-.02em;font-wei
 h1 em{font-style:normal;color:var(--cyan)}
 .lead{color:var(--dim);max-width:620px;margin:14px auto 0;font-size:17px}
 .cta{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:24px}
-.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:34px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:34px}.grid2{grid-template-columns:1fr 1fr}
 .card{background:var(--surface2);border:1px solid var(--border);border-radius:14px;padding:18px}
 .card-ico{display:block;font:600 11px var(--font-mono);letter-spacing:.14em;color:var(--cyan);margin-bottom:8px}.card h3{font-size:16px;margin-bottom:6px}.card p{color:var(--dim);font-size:14px}
 .tile{cursor:pointer;transition:border-color .15s,transform .15s;text-align:left;color:var(--text);width:100%}
@@ -158,6 +158,19 @@ footer .wrap{display:flex;gap:16px;flex-wrap:wrap;justify-content:space-between}
       <button class="card tile" type="button" data-go="scan-android"><div class="ico"><i class="bxi bxi-android"></i></div><h3>Android</h3><p>Install the Basyrix Shield app, or upload a bug report.</p></button>
       <button class="card tile" type="button" data-go="link"><div class="ico"><i class="bxi bxi-link"></i></div><h3>A link or message</h3><p>Got a strange text with a link? Check it before you tap.</p></button>
     </div>
+    <button class="card tile" type="button" data-go="computer" style="margin-top:14px"><div class="ico"><i class="bxi bxi-shield"></i></div><h3>Your computer and browser <span class="pill">Preview</span></h3><p>Keep watching a Windows PC for spyware behaviour, and stop sensitive data leaking into ChatGPT, Claude or Gemini.</p></button>
+  </section>
+
+  <!-- COMPUTER AGENTS -->
+  <section id="v-computer" class="view">
+    <div class="section-title">Protect your computer and browser</div>
+    <p class="sub">Two preview agents report into your Shield account, next to your phone scans. They are not code-signed yet, so Windows and Chrome warn before installing: check each file's SHA-256 first.</p>
+    <div class="grid3 grid2" id="agentCards">
+      <div class="card"><h3>Windows agent</h3><p>Watches processes and network connections on Windows 10 or 11 and flags spyware behaviour. Runs in a visible window: closing it stops protection.</p><div class="note" data-agent="windows">Loading release...</div></div>
+      <div class="card"><h3>Chrome and Edge extension</h3><p>Checks what you type into ChatGPT, Claude and Gemini on this device, and warns or blocks before passwords, keys or card numbers are sent. Prompts never leave the browser.</p><div class="note" data-agent="browser">Loading release...</div></div>
+    </div>
+    <div class="cta" style="justify-content:flex-start;margin-top:18px" id="agentCta"></div>
+    <p class="note" id="agentHelp">Each device gets its own one-time credential from Endpoint and AI protection, which then shows the exact install steps for that device.</p>
   </section>
 
   <!-- iOS -->
@@ -294,7 +307,7 @@ function show(el, text, kind = "info") { el.textContent = text; el.className = `
 function hide(el) { el.className = "msg"; }
 
 // ---------- routing ----------
-const VIEWS = ["home", "scan", "scan-ios", "scan-android", "link", "result", "history", "plans", "business"];
+const VIEWS = ["home", "scan", "scan-ios", "scan-android", "computer", "link", "result", "history", "plans", "business"];
 function route() {
   const [name, arg] = (location.hash.slice(1) || "home").split("/");
   const view = VIEWS.includes(name) ? name : "home";
@@ -303,6 +316,7 @@ function route() {
   if (view === "history") loadHistory();
   if (view === "result" && arg) loadResult(arg);
   if (view === "business") loadBusiness();
+  if (view === "computer") loadComputer();
 }
 addEventListener("hashchange", route);
 // spyshield.basyrix.com/#signup (the Android app's "Create free account") opens signup directly.
@@ -614,6 +628,34 @@ $("enrBtn").addEventListener("click", async () => {
     renderEnrollments(await api("/spyshield/enrollments"));
   } catch (e) { show($("enrMsg"), e.message, "err"); }
 });
+
+// ---------- computer agents (Windows agent, browser extension) ----------
+// Release metadata is public; the files are served only to signed-in, approved accounts, and each
+// device is connected from /protection, which creates its credential and shows install steps.
+async function loadComputer() {
+  let rel = null;
+  try { const r = await fetch("/downloads/agents/shield-agents-release.json"); rel = r.ok ? await r.json() : null; } catch {}
+  for (const el of document.querySelectorAll("[data-agent]")) {
+    const f = rel && rel[el.dataset.agent];
+    el.innerHTML = f
+      ? `Preview ${esc(rel.version)} · ${esc(f.size >= 1048576 ? (f.size / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(f.size / 1024)) + " KB")}<br>SHA-256 <code style="font-family:var(--font-mono);word-break:break-all">${esc(f.sha256)}</code>`
+      : "No release published yet. Check back soon.";
+  }
+  const cta = $("agentCta"); cta.replaceChildren();
+  const pending = Boolean(state.me?.roles?.includes("pending"));
+  if (!state.me) {
+    const b = Object.assign(document.createElement("button"), { className: "btn", type: "button", textContent: "Create free account" });
+    b.onclick = () => openAuth("signup");
+    const s = Object.assign(document.createElement("button"), { className: "btn ghost", type: "button", textContent: "Sign in" });
+    s.onclick = () => openAuth("login");
+    cta.append(b, s);
+    $("agentHelp").textContent = "Sign in to download the agents and connect your devices.";
+  } else if (pending) {
+    $("agentHelp").textContent = "The agents are available once an admin approves your account. Phone scans already work.";
+  } else {
+    cta.append(Object.assign(document.createElement("a"), { className: "btn", href: "/protection#agents", textContent: "Set up a device" }));
+  }
+}
 
 // ---------- android release ----------
 fetch("/downloads/spyshield-release.json").then((r) => (r.ok ? r.json() : null)).then((rel) => {

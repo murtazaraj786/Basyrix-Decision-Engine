@@ -965,7 +965,7 @@ document.querySelectorAll(".mode-tab[data-tab]").forEach((btn) => btn.addEventLi
 
 // Indicator positions are no longer invented client-side. They come from GET /indicators/:id/geo,
 // which resolves the indicator's host to an IP (DNS-over-HTTPS) and geolocates it through a real
-// provider, server-side and cached -- see secops/soc-monitor/worker/src/geo.ts. Nothing is plotted
+// provider, server-side and cached -- see services/secops-portal/src/geo.ts. Nothing is plotted
 // until you pick an indicator, because plotting every one of them at a made-up coordinate was both
 // unreadable and misleading.
 // Selection is a set, not a single indicator: an analyst comparing infrastructure needs to see
@@ -1645,7 +1645,7 @@ bindGeoControls("map");
 
 /* ---------- situation flows on the threat map ---------- */
 // GET /situations/flows: each open situation as source -> destination arcs, derived from its
-// alerts (secops/soc-monitor/worker/src/flows.ts). The line brightens toward the destination, so
+// alerts (services/secops-portal/src/flows.ts). The line brightens toward the destination, so
 // direction reads without arrowheads. Indicators stay available as the second mode.
 let flowData = null;
 let mapMode = "flows";
@@ -2959,7 +2959,7 @@ document.getElementById("bx-body").addEventListener("click", (e) => {
 
 
 /* ---------- Lab ---------- */
-// Simulated agents and scenarios (secops/soc-monitor/worker/src/lab.ts). The server advances a run
+// Simulated agents and scenarios (services/secops-portal/src/lab.ts). The server advances a run
 // whenever /lab or /situations is read, so this view polls while something is running and stops
 // when nothing is.
 const lab = { speed: 5, noise: true, timer: null, data: null };

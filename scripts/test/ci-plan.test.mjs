@@ -110,12 +110,12 @@ test('shared frontend code reaches every shell without backend redeployment', ()
   noBackends(p.deploy);
 });
 test('Labs follows the CSPM source it bundles, but unrelated portal changes stay local', () => {
-  const p = planChanges(['secops/soc-monitor/worker/src/cspm/aws.ts']);
+  const p = planChanges(['services/secops-portal/src/cspm/aws.ts']);
   assert.equal(p.checks.cspm, true);
   assert.equal(p.checks.labs, true);
   assert.deepEqual(p.deploy.apps, ['labs']);
   assert.equal(p.deploy.portal, true);
-  const portal = planChanges(['secops/soc-monitor/worker/src/routes/alerts.ts']);
+  const portal = planChanges(['services/secops-portal/src/routes/alerts.ts']);
   assert.equal(portal.checks.labs, false);
   assert.equal(portal.checks.cspm, false);
   assert.deepEqual(portal.deploy.apps, []);
@@ -150,7 +150,7 @@ test('manual and unknown-base fallback select all checks and existing deploy own
 test('owned matching changes test build consumers without deploying every API', () => {
   const p = planChanges(['integrations/path-patterns/index.cjs']);
   assert.deepEqual(p.services, services);
-  for (const check of ['marketing', 'labs', 'godseye', 'portal', 'cspm', 'dashboard']) assert.equal(p.checks[check], true, check);
+  for (const check of ['marketing', 'labs', 'godseye', 'portal', 'cspm']) assert.equal(p.checks[check], true, check);
   for (const check of ['pages', 'android', 'rust', 'atlas']) assert.equal(p.checks[check], false, check);
   assert.deepEqual(p.deploy.apis, []);
   assert.equal(p.deploy.marketing, true);

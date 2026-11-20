@@ -207,14 +207,14 @@ jobs:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: secops/soc-monitor/worker
+        working-directory: services/secops-portal
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 26.13.0
           cache: npm
-          cache-dependency-path: secops/soc-monitor/worker/package-lock.json
+          cache-dependency-path: services/secops-portal/package-lock.json
       - run: npm ci --ignore-scripts
       - run: npm run typecheck
       - run: npm test
@@ -240,17 +240,17 @@ jobs:
         with:
           node-version: 26.13.0
           cache: npm
-          cache-dependency-path: secops/soc-monitor/worker/package-lock.json
+          cache-dependency-path: services/secops-portal/package-lock.json
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
           python-version: '3.12'
       - run: python3 -m pip install awscli
       - run: bash test/seed-floci.sh
-        working-directory: secops/soc-monitor/worker
+        working-directory: services/secops-portal
       - run: npm ci --ignore-scripts
-        working-directory: secops/soc-monitor/worker
+        working-directory: services/secops-portal
       - run: npx vitest run test/cspm-floci.integration.test.ts
-        working-directory: secops/soc-monitor/worker
+        working-directory: services/secops-portal
 
   cspm-floci-multicloud:
     needs: changes
@@ -278,16 +278,16 @@ jobs:
         with:
           node-version: 26.13.0
           cache: npm
-          cache-dependency-path: secops/soc-monitor/worker/package-lock.json
+          cache-dependency-path: services/secops-portal/package-lock.json
       - run: npm ci --ignore-scripts
-        working-directory: secops/soc-monitor/worker
+        working-directory: services/secops-portal
       - name: Seed emulator
-        working-directory: secops/soc-monitor/worker
+        working-directory: services/secops-portal
         env:
           FLOCI_URL: http://localhost:${{ matrix.port }}
         run: bash test/seed-floci-multicloud.sh ${{ matrix.provider }}
       - name: Run provider scan
-        working-directory: secops/soc-monitor/worker
+        working-directory: services/secops-portal
         env:
           PROVIDER: ${{ matrix.provider }}
           FLOCI_URL: http://localhost:${{ matrix.port }}
@@ -298,25 +298,6 @@ jobs:
             oci) export FLOCI_OCI_URL="$FLOCI_URL" ;;
           esac
           npx vitest run test/cspm-multicloud.integration.test.ts
-
-  secops-dashboard-frontend:
-    needs: changes
-    if: fromJSON(needs.changes.outputs.plan).checks.dashboard
-    name: SecOps dashboard frontend
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: secops/soc-monitor/frontend
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 26.13.0
-          cache: npm
-          cache-dependency-path: secops/soc-monitor/frontend/package-lock.json
-      - run: npm ci --ignore-scripts
-      - run: npm run typecheck
-      - run: npm run build
 
   app-frontend:
     needs: changes
@@ -478,6 +459,12 @@ jobs:
           node-version: 26.13.0
       - name: Compile frontend locally
         run: npx --yes --ignore-scripts esbuild@0.28.2 frontends/${{ matrix.app }}/src/index.js --bundle --format=esm --platform=neutral --external:cloudflare:* --outfile=/tmp/${{ matrix.app }}.js
+      - name: Frontend Worker tests (node:test)
+        env:
+          APP: ${{ matrix.app }}
+        run: |
+          set -euo pipefail
+          if compgen -G "frontends/$APP/test/*.test.mjs" > /dev/null; then node --test frontends/$APP/test/*.test.mjs; else echo "no tests for $APP"; fi
 
   cloud-labs:
     needs: changes
@@ -521,10 +508,10 @@ jobs:
           node-version: 26.13.0
           cache: npm
           cache-dependency-path: |
-            secops/soc-monitor/worker/package-lock.json
+            services/secops-portal/package-lock.json
             frontends/labs/package-lock.json
       - run: npm ci --ignore-scripts
-        working-directory: secops/soc-monitor/worker
+        working-directory: services/secops-portal
       - run: npm ci --ignore-scripts
         working-directory: frontends/labs
       - run: npm run typecheck
@@ -563,21 +550,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: node --test frontends/godseye/index.test.mjs
 
-  python-backend:
-    needs: changes
-    if: fromJSON(needs.changes.outputs.plan).checks.python
-    name: Python backend container and smoke tests
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Build hash-locked backend container
-        run: docker build --file secops/soc-monitor/backend/Dockerfile --tag basyrix-backend-check secops/soc-monitor
-      - name: Exercise backend on Python 3.15
-        run: docker run --rm --env PYTHONPATH=/app/backend --entrypoint python basyrix-backend-check -m unittest discover -s backend/test -v
-
-
   endpoint:
     needs: changes
     if: fromJSON(needs.changes.outputs.plan).checks.desktop || fromJSON(needs.changes.outputs.plan).checks.browser
@@ -594,7 +566,7 @@ jobs:
   result:
     name: CI result
     if: always()
-    needs: [changes, workflow-checks, design-rules, worker-services, rust, secops-dashboard-worker, cspm-floci-aws, cspm-floci-multicloud, secops-dashboard-frontend, app-frontend, spyshield-android, marketing, soc-response-atlas, frontend-workers, cloud-labs, godseye, python-backend, endpoint, search]
+    needs: [changes, workflow-checks, design-rules, worker-services, rust, secops-dashboard-worker, cspm-floci-aws, cspm-floci-multicloud, app-frontend, spyshield-android, marketing, soc-response-atlas, frontend-workers, cloud-labs, godseye, endpoint, search]
     runs-on: ubuntu-latest
     steps:
       - name: Require every selected check to pass

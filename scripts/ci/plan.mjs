@@ -32,6 +32,7 @@ const pageSuites = {
   'monitor-cspm': /^app\/monitor\.html$/,
   'settings-delete': /^(?:frontends\/(?:secops\/src|shared)\/|services\/shared\/auth\/permissions\.ts$)/,
   spyshield: /^app\/spyshield\.html$/,
+  'spyshield-protection': /^app\/(?:spyshield-protection\.html|spyshield\.html)$/,
   'spyshield-godseye': /^app\/(?:spyshield-godseye\.html|spyshield-web\/|basemap\/)/,
   walk: /^app\/walk\.html$/,
 };
@@ -56,7 +57,7 @@ function selectPageSpecs(paths, full) {
   return [...selected].sort().map(name => name + '.spec.ts');
 }
 
-const checkNames = ['design', 'rust', 'portal', 'cspm', 'dashboard', 'pages', 'mailPqc', 'android', 'marketing', 'atlas', 'labs', 'godseye', 'python', 'desktop', 'browser', 'search', 'workflows'];
+const checkNames = ['design', 'rust', 'portal', 'cspm', 'pages', 'mailPqc', 'android', 'marketing', 'atlas', 'labs', 'godseye', 'desktop', 'browser', 'search', 'workflows'];
 
 // Keep deployment ownership here: parked TS services are tested but never newly deployed.
 export function planChanges(paths, { all = false } = {}) {
@@ -74,7 +75,7 @@ export function planChanges(paths, { all = false } = {}) {
     !Object.values(pages).some(pattern => pattern.test(path)));
   if (unknownAsset) for (const app of apps) if (!selectedApps.includes(app)) selectedApps.push(app);
   if (has(/^soc-response-atlas\//) && !selectedApps.includes('atlas')) selectedApps.push('atlas');
-  const cspm = has(/^secops\/soc-monitor\/worker\/(?:src\/cspm\/|test\/(?:.*cspm|seed-floci)|package(?:-lock)?\.json)/);
+  const cspm = has(/^services\/secops-portal\/(?:src\/cspm\/|test\/(?:.*cspm|seed-floci)|package(?:-lock)?\.json)/);
   if (cspm && !selectedApps.includes('labs')) selectedApps.push('labs');
   // These files are actual build inputs, as well as generated app assets.
   if (has(/^design\//) && !selectedApps.includes('atlas')) selectedApps.push('atlas');
@@ -84,11 +85,10 @@ export function planChanges(paths, { all = false } = {}) {
   const rustShared = has(/^rust\/(?:basyrix-(?:auth|http)\/|Cargo(?:\.toml|\.lock)$|rust-toolchain[^/]*$|\.cargo\/)/);
   const endpoint = rustShared || has(/^rust\/spyshield-api\//);
   const secops = rustShared || has(/^(?:rust\/secops-data\/|integrations\/catalog\.json$)/);
-  checks.design = sharedWeb || has(/^(?:app\/|frontends\/|marketing\/|design\/|soc-response-atlas\/|secops\/soc-monitor\/frontend\/|scripts\/(?:build-icons|build-app-menu|check-design-rules)\.mjs|scripts\/test\/frontend-gate\.test\.mjs)/);
+  checks.design = sharedWeb || has(/^(?:app\/|frontends\/|marketing\/|design\/|soc-response-atlas\/|scripts\/(?:build-icons|build-app-menu|check-design-rules)\.mjs|scripts\/test\/frontend-gate\.test\.mjs)/);
   checks.rust = shared || has(/^(?:integrations\/catalog\.json$|rust\/|services\/(?:auth-api|automations-api|spyshield-api|spyshield-business-api|contract-tests)\/)/);
-  checks.portal = shared || patternTooling || has(/^secops\/soc-monitor\/worker\//);
+  checks.portal = shared || patternTooling || has(/^services\/secops-portal\//);
   checks.cspm = cspm || patternTooling;
-  checks.dashboard = patternTooling || has(/^secops\/soc-monitor\/frontend\//);
   const browserInputs = has(/^(?:app\/(?:playwright\.config\.ts|package(?:-lock)?\.json)$|scripts\/test\/serve-app\.mjs$)/);
   const pageSpecs = selectPageSpecs(paths, ciAll || browserInputs);
   const fullMenu = pageSpecs === null || has(/^(?:design\/app-menu\/|app\/test\/app-menu\.spec\.ts$)/);
@@ -101,7 +101,6 @@ export function planChanges(paths, { all = false } = {}) {
   checks.atlas = sharedWeb || has(/^(?:soc-response-atlas\/|frontends\/atlas\/|design\/|scripts\/test\/atlas-report-store)/);
   checks.labs = shared || sharedFrontend || cspm || patternTooling || has(/^frontends\/labs\//);
   checks.godseye = shared || sharedFrontend || patternTooling || has(/^frontends\/godseye\//);
-  checks.python = has(/^secops\/soc-monitor\/(?:backend\/|[^/]*requirements[^/]*$)/);
   checks.desktop = has(/^(?:agents\/shield-desktop\/|rust\/spyshield-api\/src\/endpoint\.rs$|\.github\/workflows\/shield-endpoint\.yml$)/);
   checks.browser = sharedWeb || has(/^(?:extensions\/shield-browser\/|app\/spyshield-protection\.html$|frontends\/spyshield\/|rust\/spyshield-api\/src\/endpoint\.rs$|scripts\/test\/shield-protection|\.github\/workflows\/shield-endpoint\.yml$)/);
   checks.search = sharedWeb || has(/^(?:app\/secops-search\.html$|frontends\/secops\/|scripts\/test\/secops-search|\.github\/workflows\/secops-data\.yml$)/);
@@ -117,7 +116,7 @@ export function planChanges(paths, { all = false } = {}) {
   const deploy = {
     apis: activeApis.filter(api => deployAll || shared || has(new RegExp(`^services/${api}/`))),
     marketing: deployAll || patternTooling || has(/^(?:marketing\/|integrations\/catalog\.json$)/) || workflow('deploy-marketing'),
-    portal: deployAll || shared || has(/^secops\/soc-monitor\/worker\//),
+    portal: deployAll || shared || has(/^services\/secops-portal\//),
     auth: deployAll || shared || has(/^services\/auth-api\//),
     apps: apps.filter(app => !['spyshield', 'secops'].includes(app) && (web(app) || workflow('deploy-frontends'))),
     rust: deployAll || rustShared || has(/^rust\/automations-api\//) || workflow('deploy-rust'),

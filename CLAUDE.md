@@ -18,7 +18,7 @@ These rules apply to **every Basyrix surface**. Nothing ships that breaks them, 
 | Basyrix Shield scanner, privacy, delete-account | `app/spyshield*.html` | spyshield.basyrix.com |
 | Full God's Eye View | `integrations/gods-eye-view/` + `frontends/godseye/` | godseye.basyrix.com |
 | God's Eye fleet fallback (Shield for Business) | `app/spyshield-godseye.html` | spyshield.basyrix.com/fleet-map |
-| SecOps monitor | `app/monitor.html` (+ `secops/soc-monitor/frontend` React build) | secops.basyrix.com |
+| SecOps monitor | `app/monitor.html` (backend Worker `services/secops-portal`) | secops.basyrix.com |
 | Cloud and security engineering labs | `app/labs.html` + `frontends/labs/` | labs.basyrix.com |
 | Embedded official Floci console (upstream interface requested by owner) | `frontends/labs/src/console.ts` + Container UI | sandbox.basyrix.com |
 | Decision Engine | `app/fabric.html` | deceng.basyrix.com |
@@ -43,7 +43,7 @@ These rules apply to **every Basyrix surface**. Nothing ships that breaks them, 
 - Type: the system sans stack (`--font-sans`) and system mono stack (`--font-mono`). No web fonts. The marketing site alone keeps its condensed display face for headlines.
 - Radius 8px for cards and panels, 6px for inputs and buttons.
 
-The `app/` CSP allows inline styles only, so each page inlines the block verbatim between the `basyrix-tokens:start` / `basyrix-tokens:end` markers. To change a token, edit `design/tokens.css`, paste the new line into every marked block, then run the check. Page-specific aliases (for example `--panel` in fabric and God's Eye) go in a second `:root` after the marker and must point at shared tokens. The marketing site (`marketing/app/globals.css` `:root`), Atlas (`soc-response-atlas/site/`, which prepends `design/tokens.css`, `design/icons.css` and the shared app menu to its stylesheet at build time, so it cannot drift) and the soc-monitor React build (`secops/soc-monitor/frontend/src/styles.css`) mirror the same values.
+The `app/` CSP allows inline styles only, so each page inlines the block verbatim between the `basyrix-tokens:start` / `basyrix-tokens:end` markers. To change a token, edit `design/tokens.css`, paste the new line into every marked block, then run the check. Page-specific aliases (for example `--panel` in fabric and God's Eye) go in a second `:root` after the marker and must point at shared tokens. The marketing site (`marketing/app/globals.css` `:root`) and Atlas (`soc-response-atlas/site/`, which prepends `design/tokens.css`, `design/icons.css` and the shared app menu to its stylesheet at build time, so it cannot drift) mirror the same values.
 
 ### 20 things that make an app look vibecoded: never ship these
 
@@ -133,6 +133,6 @@ Decorative animation is not banned. The ban covers the specific patterns in the 
 ### Before you merge UI work
 
 - `node scripts/build-icons.mjs --check`, `node scripts/build-app-menu.mjs --check` and `node scripts/check-design-rules.mjs` pass.
-- `app`: `npm test` (Playwright). `marketing`: `npm run lint && npm test`. `soc-response-atlas`: `npm run build`. `secops/soc-monitor/frontend`: `npm run build`.
+- `app`: `npm test` (Playwright). `marketing`: `npm run lint && npm test`. `soc-response-atlas`: `npm run build`.
 - Check the changed pages at 1440px and 390px. Nothing should be invisible on first paint, and nothing should scroll horizontally on mobile.
 - If you changed a product UI that appears on the marketing site, re-record its clip.

@@ -56,16 +56,6 @@ secops/
     infra/                      Azure Bicep + CAPE lab scripts
     scripts/                    PowerShell deploy/validate/teardown
     docs/                       Runbooks, integration contract, threat intel blueprint
-  soc-monitor/                ← SecOps dashboard / Threat Intel Platform (legacy path, Basyrix-themed)
-    backend/app/main.py         FastAPI — MISP sync, Torq/Cyble ingest, SQLite/Azure SQL store
-    backend/requirements.txt
-    frontend/src/App.tsx        React 7-tab dashboard (SecOps Command, Threat Intel, Vulnerability,
-                                IOC Feed, Workflow Health, Cases, Sandbox)
-    frontend/src/components/    SecOps map/globe visualisations
-    frontend/src/styles.css     Basyrix dark theme
-    schemas/                    JSON schemas for findings, indicators, workflow results, assets
-    docs/, integrations/,
-    infrastructure/, scripts/
 soc-response-atlas/               ← SOC Response Atlas — free, static-first MITRE ATT&CK / D3FEND
                                      SOC response workbench. Separate product from the Fabric DSL
                                      engines/Council/Automations above: static site, YAML
@@ -107,8 +97,8 @@ Every action, from any engine, passes through a gate. A workflow that skips the 
 ```
 secops/sandbox/     → sample intake, IOC extraction, multi-engine triage
                        engines: localMockEngine (dev), Lookyloo (URLs), CAPE (malware detonation), Assemblyline
-secops/soc-monitor/ → SecOps dashboard: MISP/Torq ingest, threat intel, command view, live globe threat map
-                       publishes findings and indicators back into the Decision Engine audit trail
+services/secops-portal/ → SecOps dashboard backend (Worker secops-portal): situations, feeds, CSPM, lab,
+                       threat map; publishes findings and indicators back into the Decision Engine audit trail
 ```
 
 ### Security baselines
@@ -146,7 +136,7 @@ Both UIs are Basyrix-themed (dark palette: `--bg:#0A0C10`, `--cyan:#00D9FF`, `--
 - `services/secops-api/` — the real SecOps engine: DSL compiler, fail-closed policy gate, D1 audit trail, 11 policies / 11 workflows (identity compromise, brute-force, phishing, ransomware, DLP, lateral movement, privilege escalation, C2 beacon, MFA push-bombing, Intune baseline drift, MDE protection regression), plus the security baselines layer below
 - `services/threatops-api/` — the ThreatOps engine: same DSL/gate/audit machinery plus a customer asset inventory + findings/risk-scoring store, 4 policies / 4 workflows (leaked credential, ransomware victim listing, IAB access listing, leaked cloud credential). GitHub/Pastebin clearnet connectors run on a 6-hour cron; see its README and `spec/03-threatops-engine.md`
 - `secops/sandbox/` — SecOps triage workbench, pluggable sandbox engine registry, Azure CAPE infra (parked, future work)
-- `secops/soc-monitor/` — serverless SecOps threat-intel Worker, React 7-tab SecOps dashboard, 2D/3D globe. `secops-api` pushes real workflow results to it with tenant/correlation metadata (`soc-monitor-bridge.ts`, legacy filename) — indicators-in and full investigation linkage remain open, see `memory.md`.
+- `services/secops-portal/` — the SecOps dashboard backend Worker (`secops-portal`) behind `app/monitor.html` at secops.basyrix.com. `secops-api` pushes real workflow results to it with tenant/correlation metadata (`soc-monitor-bridge.ts`, legacy filename) — indicators-in and full investigation linkage remain open, see `memory.md`.
 
 Not yet built: Entra ID auth, adapter auth handshake for external connectors (Power Automate / n8n / Tines), multi-tenant policy inheritance, indicators feeding back into the SecOps engine's gate, and full investigation-ID linkage.
 

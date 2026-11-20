@@ -135,7 +135,7 @@
     },
     {
       "name": "secops-portal",
-      "source": "secops/soc-monitor/worker/wrangler.toml",
+      "source": "services/secops-portal/wrangler.toml",
       "httpStatus": 200,
       "status": "read",
       "signingSecretBindingPresent": true,

@@ -24,7 +24,7 @@ const TOKEN_PAGES = [
 ];
 
 // Every shipped UI surface the banned-pattern scan covers.
-const SCAN_ROOTS = ["app", "home", "frontends", "marketing/app", "soc-response-atlas/site", "secops/soc-monitor/frontend/src"];
+const SCAN_ROOTS = ["app", "home", "frontends", "marketing/app", "soc-response-atlas/site"];
 const SCAN_EXT = /\.(html|css|js|mjs|ts|tsx|astro)$/;
 const SKIP_DIR = new Set(["node_modules", "test", "dist", ".next", "downloads"]);
 

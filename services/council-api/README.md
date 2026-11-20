@@ -120,7 +120,7 @@ silently passes" invariant applies here too.
 
 ## SecOps integration
 
-`secops/soc-monitor/worker` now calls `POST /council/deliberate` via its
+`services/secops-portal` now calls `POST /council/deliberate` via its
 `POST /indicators/:id/council-review` endpoint. The call is server-to-server
 (Worker→Worker), so no CORS header is needed on council-api. The indicator's
 type, value, source, threat level, confidence, region, and last-seen timestamp

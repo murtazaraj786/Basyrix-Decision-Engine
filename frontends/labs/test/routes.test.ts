@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { EXERCISES } from "../src/catalog";
-import { sqliteD1 } from "../../../secops/soc-monitor/worker/test/sqlite-d1";
+import { sqliteD1 } from "../../../services/secops-portal/test/sqlite-d1";
 
 const mocks = vi.hoisted(() => ({ exists: vi.fn(), seed: vi.fn(), repair: vi.fn(), assess: vi.fn(), inspect: vi.fn(), destroy: vi.fn(), cloud: vi.fn(), playgroundSeed: vi.fn() }));
 vi.mock("@cloudflare/containers", () => ({ Container: class {} }));

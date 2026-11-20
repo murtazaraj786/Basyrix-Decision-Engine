@@ -94,7 +94,7 @@
     "status": "Existing versioned storage preserved",
     "next": "Attest dedicated key generation, rotation and backup protection",
     "sources": [
-      "secops/soc-monitor/worker/src/cspm/store.ts"
+      "services/secops-portal/src/cspm/store.ts"
     ]
   },
   {
@@ -106,10 +106,10 @@
     "status": "Classical provider contracts",
     "next": "Track supported credential and signature migration; test each integration",
     "sources": [
-      "secops/soc-monitor/worker/src/cspm/gcp.ts",
-      "secops/soc-monitor/worker/src/cspm/oci.ts",
-      "secops/soc-monitor/worker/src/cspm/azure.ts",
-      "secops/soc-monitor/worker/src/cspm/aws.ts"
+      "services/secops-portal/src/cspm/gcp.ts",
+      "services/secops-portal/src/cspm/oci.ts",
+      "services/secops-portal/src/cspm/azure.ts",
+      "services/secops-portal/src/cspm/aws.ts"
     ]
   },
   {

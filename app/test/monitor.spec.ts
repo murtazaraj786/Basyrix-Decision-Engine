@@ -21,7 +21,7 @@ test.describe("monitor.html — SecOps Monitor dashboard", () => {
     expect(errors, `console/page errors: ${errors.join("; ")}`).toHaveLength(0);
   });
 
-  // This static-file test server has no soc-monitor backend behind it (that only exists via
+  // This static-file test server has no secops-portal backend behind it (that only exists via
   // functions/[[path]].ts -> SOC_MONITOR_API in a real Pages deploy), so the initial
   // GET /dashboard/summary and GET /integrations/misp/status calls both 404 -- this asserts the
   // page surfaces that failure instead of silently showing empty state as if it were real.

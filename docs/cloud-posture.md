@@ -41,7 +41,7 @@ Local integration test:
 
 ```sh
 docker run -d --name basyrix-floci-cspm -p 4566:4566 floci/floci:latest
-cd secops/soc-monitor/worker
+cd services/secops-portal
 FLOCI_URL=http://localhost:4566 bash test/seed-floci.sh
 FLOCI_URL=http://localhost:4566 npx vitest run test/cspm-floci.integration.test.ts
 ```

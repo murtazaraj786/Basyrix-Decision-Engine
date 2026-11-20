@@ -1,13 +1,13 @@
 /** Seed, repair, and assess disposable Floci accounts with the production CSPM checks. */
-import { AwsApi, list } from "../../../secops/soc-monitor/worker/src/cspm/aws";
-import { runAwsChecks } from "../../../secops/soc-monitor/worker/src/cspm/checks-aws";
-import { GcpApi } from "../../../secops/soc-monitor/worker/src/cspm/gcp";
-import { GCP_CHECKS } from "../../../secops/soc-monitor/worker/src/cspm/checks-gcp";
-import { AzureApi } from "../../../secops/soc-monitor/worker/src/cspm/azure";
-import { AZURE_CHECKS } from "../../../secops/soc-monitor/worker/src/cspm/checks-azure";
-import { OciApi } from "../../../secops/soc-monitor/worker/src/cspm/oci";
-import { OCI_CHECKS } from "../../../secops/soc-monitor/worker/src/cspm/checks-oci";
-import { runChecks } from "../../../secops/soc-monitor/worker/src/cspm/rest";
+import { AwsApi, list } from "../../../services/secops-portal/src/cspm/aws";
+import { runAwsChecks } from "../../../services/secops-portal/src/cspm/checks-aws";
+import { GcpApi } from "../../../services/secops-portal/src/cspm/gcp";
+import { GCP_CHECKS } from "../../../services/secops-portal/src/cspm/checks-gcp";
+import { AzureApi } from "../../../services/secops-portal/src/cspm/azure";
+import { AZURE_CHECKS } from "../../../services/secops-portal/src/cspm/checks-azure";
+import { OciApi } from "../../../services/secops-portal/src/cspm/oci";
+import { OCI_CHECKS } from "../../../services/secops-portal/src/cspm/checks-oci";
+import { runChecks } from "../../../services/secops-portal/src/cspm/rest";
 import type { Exercise, Provider } from "./catalog";
 
 export type LabFetch = (request: Request) => Promise<Response>;

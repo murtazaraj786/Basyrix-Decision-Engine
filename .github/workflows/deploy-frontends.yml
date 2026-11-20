@@ -34,7 +34,7 @@ jobs:
           npm run build
       - name: Install shared CSPM scanner dependencies
         if: matrix.app == 'labs'
-        working-directory: secops/soc-monitor/worker
+        working-directory: services/secops-portal
         run: npm ci --ignore-scripts
       - name: Install labs Worker dependencies
         if: matrix.app == 'labs'
