@@ -19,10 +19,3 @@ service = "council-api"
 [[services]]
 binding = "AUTH_API"
 service = "auth-api"
-
-[vars]
-# Basyrix Zero Trust perimeter (frontends/shared/access-perimeter.js, docs/security/zero-trust.md).
-# Public identifiers, not secrets: the team domain and this host's Access application AUD tag.
-ACCESS_TEAM_DOMAIN = "basyrix.cloudflareaccess.com"
-ACCESS_AUD = "770a600bd43fc588d076383bc476496a22e1ee3fdac254c2e74e23630cda083e"
-ACCESS_REQUIRED = "true"

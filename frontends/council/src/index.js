@@ -1,8 +1,6 @@
 import { createFrontendWorker } from "../../shared/frontend.js";
-import { withAccessPerimeter } from "../../shared/access-perimeter.js";
 
-// Internal app: behind Basyrix Zero Trust (shared/access-perimeter.js), then its own session.
-export default withAccessPerimeter(createFrontendWorker({
+export default createFrontendWorker({
   requiredSurface: "council",
   page: "/council.html",
   aliases: ["/council"],
@@ -23,4 +21,4 @@ export default withAccessPerimeter(createFrontendWorker({
     { binding: "COUNCIL_API", prefixes: ["/workspaces"], startsWith: ["/council/"] },
     { binding: "AUTH_API", prefixes: ["/auth"] },
   ],
-}));
+});

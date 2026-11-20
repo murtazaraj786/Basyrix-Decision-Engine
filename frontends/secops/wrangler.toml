@@ -31,10 +31,3 @@ service = "auth-api"
 [[services]]
 binding = "SECOPS_DATA"
 service = "secops-data-rs"
-
-[vars]
-# Basyrix Zero Trust perimeter (frontends/shared/access-perimeter.js, docs/security/zero-trust.md).
-# Public identifiers, not secrets: the team domain and this host's Access application AUD tag.
-ACCESS_TEAM_DOMAIN = "basyrix.cloudflareaccess.com"
-ACCESS_AUD = "169ff2f21ff8c527eca229d208fb0ab3630917f069a42af526754aaaaf6006cc"
-ACCESS_REQUIRED = "true"

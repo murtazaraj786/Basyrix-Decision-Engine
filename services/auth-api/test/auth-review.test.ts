@@ -3,12 +3,13 @@ import { app } from '../src/index';
 import { FakeD1, FakeR2 } from './fake-d1';
 import type { Env } from '../src/env';
 import { hashPassword, hashSecret, totpCode } from '../../shared/auth';
+import { TEST_TURNSTILE_PASS, TEST_TURNSTILE_SECRET } from './setup';
 
 const password = 'correct horse battery';
 const signingSecret = 'test-signing-secret-at-least-32-chars-long';
 async function account(email = 'auth-review@example.com') {
   const db = new FakeD1();
-  const env = { AUTH_DB: db, MAIL_ATTACHMENTS: new FakeR2(), JWT_SIGNING_SECRET: signingSecret } as unknown as Env;
+  const env = { AUTH_DB: db, MAIL_ATTACHMENTS: new FakeR2(), JWT_SIGNING_SECRET: signingSecret, TURNSTILE_SECRET_KEY: TEST_TURNSTILE_SECRET } as unknown as Env;
   const signup = await app.request('/auth/signup', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email, password }) }, env);
   expect(signup.status).toBe(200);
   const cookie = signup.headers.get('set-cookie')!.split(';')[0];
@@ -92,7 +93,7 @@ describe('authentication review regressions', () => {
     a.db.users[0].password_hash = 'access-only:no-password-set';
     a.db.users[0].mfa_required = 0;
     a.env.DEBUG_RETURN_PASSWORD_RESET_TOKEN = 'true';
-    const { reset_token } = await (await a.post('/password-reset/request', { email: a.email })).json();
+    const { reset_token } = await (await a.post('/password-reset/request', { email: a.email, turnstile_token: TEST_TURNSTILE_PASS })).json();
     expect((await a.post('/password-reset/confirm', { token: reset_token, password: 'new custom authentication password' })).status).toBe(200);
     const login = await a.post('/login', { email: a.email, password: 'new custom authentication password' });
     expect((await login.json()).mfa_enrollment_required).toBe(true);
@@ -141,13 +142,15 @@ describe('authentication review regressions', () => {
   it('cannot reset the MFA failure budget by repeating the correct password step', async () => {
     const a = await mfaAccount();
     for (let attempt = 1; attempt <= 5; attempt++) {
-      const firstFactor = await a.post('/login', { email: a.email, password });
+      // Wrong MFA codes share the wrong-password budget, so from the third round on the password
+      // step also needs a solved CAPTCHA.
+      const firstFactor = await a.post('/login', { email: a.email, password, turnstile_token: TEST_TURNSTILE_PASS });
       expect(firstFactor.status).toBe(200);
       const { mfa_token } = await firstFactor.json();
       const secondFactor = await a.post('/login/mfa', { mfa_token, code: 'not-a-valid-recovery-code' });
       expect(secondFactor.status).toBe(attempt === 5 ? 429 : 401);
     }
-    expect((await a.post('/login', { email: a.email, password })).status).toBe(429);
+    expect((await a.post('/login', { email: a.email, password, turnstile_token: TEST_TURNSTILE_PASS })).status).toBe(429);
   });
   it('invalidates an in-flight MFA challenge when the password hash changes', async () => {
     const a = await mfaAccount();

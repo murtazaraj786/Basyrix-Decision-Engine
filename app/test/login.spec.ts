@@ -58,6 +58,43 @@ test.describe("login.html signup with CAPTCHA and email confirmation", () => {
     expect(calls.find((c) => c.path === "verify-email/resend")!.body).toEqual({ email: "new@example.com", turnstile_token: "test-turnstile-token" });
   });
 
+  test("shows a security check only after wrong passwords, and sends its token on the next try", async ({ page }) => {
+    await mockAuth(page);
+    const logins: any[] = [];
+    await page.unroute("**/auth/login");
+    await page.route("**/auth/login", (r) => {
+      const body = r.request().postDataJSON();
+      logins.push(body);
+      if (logins.length === 1) return r.fulfill({ status: 401, json: { detail: "invalid email or password", attempts_remaining: 3, captcha_required: true } });
+      return r.fulfill({ status: 401, json: { detail: "invalid email or password", attempts_remaining: 2, captcha_required: true } });
+    });
+    await page.goto("/login.html");
+    await expect(page.locator("#login-captcha")).toBeHidden();
+    await page.fill("#login-email", "someone@example.com");
+    await page.fill("#login-password", "wrong");
+    await page.click("#login-submit");
+    await expect(page.locator("#login-captcha")).toHaveText("Security check");
+    expect(logins[0].turnstile_token).toBeUndefined();
+    await page.click("#login-submit");
+    await expect.poll(() => logins.length).toBe(2);
+    expect(logins[1].turnstile_token).toBe("test-turnstile-token");
+  });
+
+  test("sends a security-check token with a password-reset request", async ({ page }) => {
+    await mockAuth(page);
+    let resetBody: any;
+    await page.route("**/auth/password-reset/request", (r) => {
+      resetBody = r.request().postDataJSON();
+      return r.fulfill({ status: 202, json: { detail: "If an active account exists for that email, password reset instructions have been issued." } });
+    });
+    await page.goto("/login.html?mode=reset");
+    await expect(page.locator("#reset-captcha")).toHaveText("Security check");
+    await page.fill("#reset-email", "someone@example.com");
+    await page.click("#reset-request-submit");
+    await expect(page.locator("#banner")).toContainText("reset instructions");
+    expect(resetBody).toEqual({ email: "someone@example.com", turnstile_token: "test-turnstile-token" });
+  });
+
   test("fits a phone screen", async ({ page }) => {
     await mockAuth(page);
     await page.setViewportSize({ width: 390, height: 844 });

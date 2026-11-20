@@ -459,7 +459,7 @@ describe("POST /login", () => {
     for (let i = 0; i < 4; i++) {
       const res = await app.request(
         "/auth/login",
-        { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "locked@example.com", password: "wrong password" }) },
+        { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "locked@example.com", password: "wrong password", turnstile_token: TEST_TURNSTILE_PASS }) },
         TEST_ENV(db)
       );
       expect(res.status).toBe(401);
@@ -468,7 +468,7 @@ describe("POST /login", () => {
 
     const locked = await app.request(
       "/auth/login",
-      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "locked@example.com", password: "wrong password" }) },
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "locked@example.com", password: "wrong password", turnstile_token: TEST_TURNSTILE_PASS }) },
       TEST_ENV(db)
     );
     expect(locked.status).toBe(429);
@@ -476,10 +476,32 @@ describe("POST /login", () => {
 
     const stillLocked = await app.request(
       "/auth/login",
-      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "locked@example.com", password: "correct horse battery" }) },
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "locked@example.com", password: "correct horse battery", turnstile_token: TEST_TURNSTILE_PASS }) },
       TEST_ENV(db)
     );
     expect(stillLocked.status).toBe(429);
+  });
+
+  it("asks for a CAPTCHA after two wrong passwords, the same for unknown addresses", async () => {
+    const db = new FakeD1();
+    await signup(db, "guessed@example.com", "correct horse battery");
+    const attempt = (email: string, password: string, token?: string) =>
+      app.request("/auth/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, password, ...(token ? { turnstile_token: token } : {}) }) }, TEST_ENV(db));
+    for (const email of ["guessed@example.com", "nobody-here@example.com"]) {
+      expect((await (await attempt(email, "wrong one")).json()).captcha_required).toBeUndefined();
+      const second = await attempt(email, "wrong two");
+      expect(second.status).toBe(401);
+      expect((await second.json()).captcha_required).toBe(true);
+      // Without a solved token the attempt is refused before the password is checked, and not counted.
+      const unsolved = await attempt(email, "correct horse battery");
+      expect(unsolved.status).toBe(400);
+      expect((await unsolved.json()).captcha_required).toBe(true);
+      expect((await attempt(email, "correct horse battery", "forged-token")).status).toBe(400);
+    }
+    expect(db.loginAttempts.find((a) => a.email === "guessed@example.com")?.failed_count).toBe(2);
+    // A solved check lets the right password through to the next step. (The counter clears only once
+    // sign-in completes, MFA included, so it is not cleared here.)
+    expect((await attempt("guessed@example.com", "correct horse battery", TEST_TURNSTILE_PASS)).status).toBe(200);
   });
 
   it("clears failed-login state after a successful login", async () => {
@@ -1259,13 +1281,32 @@ describe("MFA enrollment and login", () => {
 });
 
 describe("Password reset", () => {
+  it("refuses a password-reset request without a solved CAPTCHA, the same for every address", async () => {
+    const db = new FakeD1();
+    await signup(db, "reset-captcha@example.com", "correct horse battery");
+    const mail: unknown[] = [];
+    for (const email of ["reset-captcha@example.com", "unknown-reset-captcha@example.com"]) {
+      for (const token of [undefined, "forged-token"]) {
+        const res = await app.request(
+          "/auth/password-reset/request",
+          { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, ...(token ? { turnstile_token: token } : {}) }) },
+          TEST_ENV(db, { EMAIL: { send: async (m: unknown) => void mail.push(m) } as unknown as Env["EMAIL"] })
+        );
+        expect(res.status).toBe(400);
+        expect((await res.json()).captcha_required).toBe(true);
+      }
+    }
+    expect(mail).toHaveLength(0);
+    expect(db.loginAttempts.filter((a) => a.email.startsWith("reset:"))).toHaveLength(0);
+  });
+
   it("issues a reset token only through the debug test flag and does not enumerate unknown emails", async () => {
     const db = new FakeD1();
     await signup(db, "reset@example.com", "correct horse battery");
 
     const known = await app.request(
       "/auth/password-reset/request",
-      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "reset@example.com" }) },
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ turnstile_token: TEST_TURNSTILE_PASS, email: "reset@example.com" }) },
       TEST_ENV(db, { DEBUG_RETURN_PASSWORD_RESET_TOKEN: "true" })
     );
     expect(known.status).toBe(202);
@@ -1273,7 +1314,7 @@ describe("Password reset", () => {
 
     const unknown = await app.request(
       "/auth/password-reset/request",
-      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "unknown-reset@example.com" }) },
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ turnstile_token: TEST_TURNSTILE_PASS, email: "unknown-reset@example.com" }) },
       TEST_ENV(db, { DEBUG_RETURN_PASSWORD_RESET_TOKEN: "true" })
     );
     expect(unknown.status).toBe(202);
@@ -1293,7 +1334,7 @@ describe("Password reset", () => {
 
     const request = await app.request(
       "/auth/password-reset/request",
-      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "change-password@example.com" }) },
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ turnstile_token: TEST_TURNSTILE_PASS, email: "change-password@example.com" }) },
       TEST_ENV(db, { DEBUG_RETURN_PASSWORD_RESET_TOKEN: "true" })
     );
     const { reset_token } = await request.json();
@@ -1343,7 +1384,7 @@ describe("Password reset", () => {
 
     const res = await app.request(
       "/auth/password-reset/request",
-      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "pending-reset@example.com" }) },
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ turnstile_token: TEST_TURNSTILE_PASS, email: "pending-reset@example.com" }) },
       TEST_ENV(db, { DEBUG_RETURN_PASSWORD_RESET_TOKEN: "true" })
     );
     expect(res.status).toBe(202);
@@ -1451,7 +1492,7 @@ describe("Abuse limiting and session hardening (Phase 2b)", () => {
   async function requestReset(db: FakeD1, email: string) {
     return app.request(
       "/auth/password-reset/request",
-      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email }) },
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ turnstile_token: TEST_TURNSTILE_PASS, email }) },
       TEST_ENV(db)
     );
   }
@@ -2253,7 +2294,7 @@ describe("mandatory MFA for new accounts", () => {
     const { enrollment_token } = await (await post(db, "/auth/login", { email: "new@example.com", password: "correct horse battery" })).json();
 
     // ...the real owner resets their password...
-    await post(db, "/auth/password-reset/request", { email: "new@example.com" });
+    await post(db, "/auth/password-reset/request", { email: "new@example.com", turnstile_token: TEST_TURNSTILE_PASS });
     const userId = db.users.find((u) => u.email === "new@example.com")!.id;
     const resetToken = db.passwordResetTokens.find((t) => t.user_id === userId && !t.used_at)!;
     // The plaintext token isn't recoverable from its hash, so mint a known one the same way.

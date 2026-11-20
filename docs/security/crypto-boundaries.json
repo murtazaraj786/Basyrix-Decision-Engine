@@ -278,19 +278,5 @@
       "rust/secops-data/src/hub/azure.rs",
       "app/basyrix-hub.mjs"
     ]
-  },
-  {
-    "id": "zero-trust-perimeter",
-    "algorithm": "Cloudflare Access JWT, RS256 (RSASSA-PKCS1-v1_5 SHA-256), verified against the team JWKS",
-    "owner": "Platform",
-    "control": "Cloudflare Access issues; Workers verify (WebCrypto)",
-    "hndl": "Authorisation to reach internal apps, not confidentiality; classical signature, not quantum-safe",
-    "status": "Perimeter only on seven internal frontends; never creates or upgrades a Basyrix session, which stays ML-DSA-87",
-    "next": "Track Cloudflare Access support for post-quantum token signatures; keep alg pinned to RS256 and AUD per host",
-    "sources": [
-      "frontends/shared/access-perimeter.js",
-      "scripts/test/access-perimeter.test.mjs",
-      "docs/security/zero-trust.md"
-    ]
   }
 ]

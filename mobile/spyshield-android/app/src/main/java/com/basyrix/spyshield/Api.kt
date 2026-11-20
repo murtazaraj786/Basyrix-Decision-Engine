@@ -87,6 +87,11 @@ class Api(context: Context, private val baseUrl: String = BuildConfig.BASE_URL) 
             val json = runCatching { if (text.trimStart().startsWith("[")) JSONObject().put("items", JSONArray(text)) else JSONObject(text) }.getOrDefault(JSONObject())
             if (status >= 400) {
                 if (status == 401 && auth && enrollment == null) session = null
+                // After repeated wrong passwords the server asks for a Cloudflare security check, which
+                // only the web sign-in can show. Signing in there once clears it.
+                if (json.optBoolean("captcha_required")) {
+                    throw ApiError(status, "Too many wrong passwords. Sign in once at spyshield.basyrix.com/login (it shows a quick security check), then try again here.")
+                }
                 throw ApiError(status, json.optString("detail", "Request failed ($status)"))
             }
             val cookie = conn.headerFields.entries.filter { it.key.equals("set-cookie", ignoreCase = true) }

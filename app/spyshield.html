@@ -285,6 +285,7 @@ footer .wrap{display:flex;gap:16px;flex-wrap:wrap;justify-content:space-between}
   <p class="sub hidden" id="aPassNote" style="margin-top:6px;font-size:12px">Generated in this browser and never stored by it. Save it in your password manager now, we only keep a hash and can't show it to you again.</p>
   <div id="mfaRow" class="hidden"><label class="f" for="aMfa">Authenticator code</label><input type="text" id="aMfa" inputmode="numeric" autocomplete="one-time-code"></div>
   <div id="aCaptcha" class="hidden" style="min-height:65px;margin-top:12px;display:flex;justify-content:center" aria-label="Security check"></div>
+  <div id="aLoginCaptcha" class="hidden" style="min-height:65px;margin-top:12px;display:flex;justify-content:center" aria-label="Security check"></div>
   <div class="msg" id="authMsg"></div>
   <div class="cta" style="justify-content:space-between"><button class="btn ghost" id="authCancel" type="button">Cancel</button><button class="btn" id="authGo" type="button">Create account</button></div>
 </div></div>
@@ -354,18 +355,20 @@ function openAuth(mode, pending = null) {
   resetPasswordField();
   $("mfaRow").classList.add("hidden"); hide($("authMsg"));
   $("aCaptcha").classList.toggle("hidden", mode !== "signup");
-  if (mode === "signup") renderCaptcha();
+  // The login check appears only once auth-api asks for it (captcha_required, after wrong passwords).
+  $("aLoginCaptcha").classList.toggle("hidden", mode !== "login" || !$("aLoginCaptcha").hasChildNodes());
+  if (mode === "signup") renderCaptcha("aCaptcha", "spyshield-signup");
   $("authModal").classList.add("on"); $("aEmail").focus();
 }
 
-// Cloudflare Turnstile on signup: site key from auth-api, script loaded on first use, one token per
-// attempt (reset after each).
-const captcha = { token: "", widget: undefined, loading: null };
-function renderCaptcha() {
-  if (captcha.widget !== undefined) return;
+// Cloudflare Turnstile: on signup always, on login after repeated wrong passwords. Site key from
+// auth-api, script loaded on first use, one widget per action, one token per attempt (reset after each).
+const captcha = { tokens: {}, widgets: {}, loading: null };
+function renderCaptcha(elementId, action) {
+  if (captcha.widgets[action] !== undefined) return;
   captcha.loading ??= (async () => {
     const cfg = await fetch("/auth/signup-config").then((r) => r.json()).catch(() => ({}));
-    if (!cfg.turnstile_site_key) throw new Error("Sign up is unavailable right now. Try again later.");
+    if (!cfg.turnstile_site_key) throw new Error("The security check is unavailable right now. Try again later.");
     await new Promise((resolve, reject) => {
       const s = document.createElement("script");
       s.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
@@ -375,20 +378,20 @@ function renderCaptcha() {
     return cfg.turnstile_site_key;
   })();
   captcha.loading.then((sitekey) => {
-    if (captcha.widget !== undefined) return;
-    captcha.widget = window.turnstile.render("#aCaptcha", {
-      sitekey, action: "spyshield-signup", theme: "dark",
-      callback: (t) => { captcha.token = t; },
-      "expired-callback": () => { captcha.token = ""; },
-      "error-callback": () => { captcha.token = ""; },
+    if (captcha.widgets[action] !== undefined) return;
+    captcha.widgets[action] = window.turnstile.render("#" + elementId, {
+      sitekey, action, theme: "dark",
+      callback: (t) => { captcha.tokens[action] = t; },
+      "expired-callback": () => { captcha.tokens[action] = ""; },
+      "error-callback": () => { captcha.tokens[action] = ""; },
     });
   }).catch((e) => { captcha.loading = null; show($("authMsg"), e.message, "err"); });
 }
-function takeCaptcha() {
-  const t = captcha.token;
+function takeCaptcha(action) {
+  const t = captcha.tokens[action];
   if (!t) throw new Error("Complete the security check first.");
-  captcha.token = "";
-  if (window.turnstile && captcha.widget !== undefined) window.turnstile.reset(captcha.widget);
+  captcha.tokens[action] = "";
+  if (window.turnstile && captcha.widgets[action] !== undefined) window.turnstile.reset(captcha.widgets[action]);
   return t;
 }
 document.querySelectorAll("[data-atab]").forEach((b) => b.addEventListener("click", () => openAuth(b.dataset.atab, state.pending)));
@@ -435,7 +438,7 @@ $("authGo").addEventListener("click", async () => {
     if (state.mfaToken) await api("/auth/login/mfa", { method: "POST", body: JSON.stringify({ mfa_token: state.mfaToken, code: $("aMfa").value.trim() }) });
     else if (state.mode === "signup") {
       // No session yet: the account signs in once its email is confirmed.
-      await api("/auth/signup/spyshield", { method: "POST", body: JSON.stringify({ email, password, turnstile_token: takeCaptcha() }) });
+      await api("/auth/signup/spyshield", { method: "POST", body: JSON.stringify({ email, password, turnstile_token: takeCaptcha("spyshield-signup") }) });
       const pending = state.pending;
       openAuth("login", pending);
       $("aEmail").value = email;
@@ -443,7 +446,9 @@ $("authGo").addEventListener("click", async () => {
       return;
     }
     else {
-      const r = await api("/auth/login", { method: "POST", body: JSON.stringify({ email, password }) }).catch((e) => {
+      const loginBody = { email, password, ...(captcha.widgets.login !== undefined ? { turnstile_token: takeCaptcha("login") } : {}) };
+      const r = await api("/auth/login", { method: "POST", body: JSON.stringify(loginBody) }).catch((e) => {
+        if (e.body?.captcha_required) { $("aLoginCaptcha").classList.remove("hidden"); renderCaptcha("aLoginCaptcha", "login"); }
         if (e.body?.email_verification_required) {
           throw new Error("Confirm your email first: open the link we sent you. No email? Request a new one on the sign-in page (spyshield.basyrix.com/login).");
         }
