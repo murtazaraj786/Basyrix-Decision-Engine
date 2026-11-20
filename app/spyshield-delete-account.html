@@ -58,7 +58,11 @@ document.getElementById("f").addEventListener("submit", async (e) => {
   const btn = document.getElementById("go"); btn.disabled = true;
   try {
     // Sign in first so deletion is tied to a fresh, password-proven session.
-    const login = await call("/auth/login", { email, password });
+    const login = await call("/auth/login", { email, password }).catch((err) => {
+      // After repeated wrong passwords auth-api asks for a security check, which lives on the sign-in page.
+      if (err.body?.captcha_required) throw new Error("Too many wrong passwords. Sign in once at spyshield.basyrix.com (it shows a quick security check), then come back here.");
+      throw err;
+    });
     // Workspace accounts set up their mandatory MFA on the main sign-in page, not here.
     if (login.mfa_enrollment_required) throw new Error("Your account needs multi-factor authentication set up first. Sign in at secops.basyrix.com/login to set it up, then try again.");
     if (login.mfa_required) {

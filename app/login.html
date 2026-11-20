@@ -53,7 +53,7 @@ input:focus{border-color:var(--cyan)}
 .banner.info{background:#37C3EC10;color:var(--cyan);border:1px solid #37C3EC33}
 .hint{font-size:10.5px;color:var(--muted);margin-top:14px;text-align:center;line-height:1.5}
 .hint a{color:var(--cyan);text-decoration:none}
-.captcha{min-height:65px;display:flex;justify-content:center}
+.captcha{min-height:65px;display:flex;justify-content:center}.captcha.hidden-block{display:none}
 </style>
 </head>
 <body>
@@ -79,6 +79,7 @@ input:focus{border-color:var(--cyan)}
       <label for="login-password">Password</label>
       <input type="password" id="login-password" autocomplete="current-password" required>
     </div>
+    <div class="captcha hidden-block" id="login-captcha" aria-label="Security check"></div>
     <button class="btn" id="login-submit" type="submit">Log in</button>
   </form>
 
@@ -119,6 +120,7 @@ input:focus{border-color:var(--cyan)}
         <label for="reset-email">Email</label>
         <input type="email" id="reset-email" autocomplete="email">
       </div>
+      <div class="captcha" id="reset-captcha" aria-label="Security check"></div>
       <button class="btn" id="reset-request-submit" type="button">Send reset instructions</button>
     </div>
     <div id="reset-token-part">
@@ -189,6 +191,7 @@ function switchTab(mode) {
   document.getElementById("form-reset").classList.toggle("hidden", !isReset);
   document.getElementById("form-resend").classList.add("hidden");
   if (isSignup) renderCaptcha("signup-captcha", "signup");
+  if (isReset) renderCaptcha("reset-captcha", "password-reset");
   document.getElementById("reset-request-part").classList.remove("hidden-block");
   document.getElementById("reset-token-part").classList.remove("hidden-block");
   document.getElementById("reset-confirm-submit").textContent = "Set new password";
@@ -313,9 +316,12 @@ document.getElementById("form-login").addEventListener("submit", async (e) => {
       body: JSON.stringify({
         email: document.getElementById("login-email").value.trim(),
         password: document.getElementById("login-password").value,
+        // Only after repeated wrong passwords does auth-api ask for the check (captcha_required).
+        ...(captcha.widgets.login !== undefined ? { turnstile_token: takeCaptcha("login") } : {}),
       }),
     });
     const body = await res.json().catch(() => ({}));
+    if (!res.ok && body.captcha_required) showLoginCaptcha();
     if (!res.ok && body.email_verification_required) {
       showResend(document.getElementById("login-email").value.trim());
       throw new Error(body.detail);
@@ -507,7 +513,7 @@ document.getElementById("reset-request-submit").addEventListener("click", async 
       method: "POST",
       headers: { "Content-Type": "application/json" },
       credentials: "include",
-      body: JSON.stringify({ email: document.getElementById("reset-email").value.trim() }),
+      body: JSON.stringify({ email: document.getElementById("reset-email").value.trim(), turnstile_token: takeCaptcha("password-reset") }),
     });
     const body = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(body.detail || "reset request failed");
@@ -591,6 +597,10 @@ function takeCaptcha(action) {
   captcha.tokens[action] = "";
   if (window.turnstile && captcha.widgets[action] !== undefined) window.turnstile.reset(captcha.widgets[action]);
   return token;
+}
+function showLoginCaptcha() {
+  document.getElementById("login-captcha").classList.remove("hidden-block");
+  renderCaptcha("login-captcha", "login");
 }
 function showResend(email) {
   document.getElementById("form-resend").classList.remove("hidden");

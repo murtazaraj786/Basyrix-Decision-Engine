@@ -167,6 +167,8 @@ alternative issuer login route and no replacement break-glass path.
 
 Both self-service signup routes pass one gate (`signupGate` in `services/auth-api/src/index.ts`): Turnstile, then the email-domain checks in `src/signup-guard.ts` (built-in disposable list plus `SIGNUP_BLOCKED_DOMAINS`, and a DNS check that the domain can receive mail), then budgets per network (3/hour, 10/day), per email domain (3/day, 10/30 days, not applied to shared webmail providers) and per mailbox (3/day, aliases folded). Blocked and undeliverable domains share one generic 400. To onboard a whole company, invite people from Settings instead.
 
+Cloudflare Turnstile (`src/turnstile.ts`, fails closed without `TURNSTILE_SECRET_KEY`) guards every route a script could abuse without a password: both signups, the confirmation resend, and every password-reset request (checked before the address is looked at, so it reveals nothing about accounts). Login asks for it only after 2 wrong passwords for an address (`captcha_required` in the 401, then the next attempt must carry a solved token; same rule for unknown addresses), so a person who types the right password never sees it. Wrong MFA codes share that counter. The Android app cannot show the widget and tells the person to sign in once on the web.
+
 Accounts created by `POST /signup` (bootstrap admin included) or by a manager's invite
 (`POST /users`) carry `users.mfa_required = 1`. Until such an account has MFA on, a correct
 password at `POST /auth/login` returns `{mfa_enrollment_required: true, enrollment_token}` and

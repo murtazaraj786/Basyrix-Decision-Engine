@@ -106,6 +106,10 @@ const PASSWORD_RESET_TTL_SECONDS = 60 * 30; // 30 minutes
 // Longer than a reset: an invite is sent by someone else and may sit in an inbox over a weekend.
 const INVITE_TTL_SECONDS = 60 * 60 * 72; // 72 hours
 const LOGIN_MAX_FAILED_ATTEMPTS = 5;
+/** After this many wrong passwords for an address, the next login attempt must carry a solved
+ * Turnstile token. A person who types their password right never sees a CAPTCHA; a guessing run
+ * against one address has to solve one per guess for the rest of the window before the lockout. */
+const LOGIN_CAPTCHA_AFTER_FAILURES = 2;
 const LOGIN_LOCKOUT_SECONDS = 60 * 15; // 15 minutes
 /** Password re-checks before deleting users or workspaces -- same budget as login, own key. */
 const REAUTH_MAX_FAILED_ATTEMPTS = 5;
@@ -675,7 +679,7 @@ async function issueSessionResponse(
 
 app.post("/login", async (c) => {
   const body = await c.req.json().catch(() => ({}));
-  const { email, password } = body as { email?: unknown; password?: unknown };
+  const { email, password, turnstile_token } = body as { email?: unknown; password?: unknown; turnstile_token?: unknown };
   if (!isValidEmail(email) || typeof password !== "string" || password.length > MAX_PASSWORD_LENGTH) {
     return c.json({ detail: "email and password are required" }, 400);
   }
@@ -686,6 +690,12 @@ app.post("/login", async (c) => {
   if (existingAttempt?.locked_until && Date.parse(existingAttempt.locked_until) > Date.now()) {
     c.header("Retry-After", String(secondsUntil(existingAttempt.locked_until)));
     return c.json({ detail: "too many failed login attempts; try again later" }, 429);
+  }
+  // Same rule whether or not the address has an account, so the CAPTCHA reveals nothing about it.
+  if (!existingAttempt?.locked_until && (existingAttempt?.failed_count ?? 0) >= LOGIN_CAPTCHA_AFTER_FAILURES) {
+    const ip = clientIp(c);
+    const captcha = await verifyTurnstile(c.env, turnstile_token, ip === "unknown" ? undefined : ip, "login");
+    if (!captcha.ok) return c.json({ detail: captcha.status === 503 ? captcha.detail : "too many wrong passwords: complete the security check to try again", captcha_required: true }, captcha.status);
   }
 
   const user = await getUserByEmail(c.env.AUTH_DB, email);
@@ -701,7 +711,11 @@ app.post("/login", async (c) => {
       c.header("Retry-After", String(secondsUntil(attempt.locked_until)));
       return c.json({ detail: "too many failed login attempts; try again later" }, 429);
     }
-    return c.json({ detail: "invalid email or password", attempts_remaining: Math.max(0, LOGIN_MAX_FAILED_ATTEMPTS - attempt.failed_count) }, 401);
+    return c.json({
+      detail: "invalid email or password",
+      attempts_remaining: Math.max(0, LOGIN_MAX_FAILED_ATTEMPTS - attempt.failed_count),
+      ...(attempt.failed_count >= LOGIN_CAPTCHA_AFTER_FAILURES ? { captcha_required: true } : {}),
+    }, 401);
   }
   if (user.status === "disabled") return c.json({ detail: "account disabled" }, 403);
   // The password was right, so saying why sign-in stops here leaks nothing a guesser didn't have.
@@ -865,7 +879,13 @@ app.post("/login/mfa", async (c) => {
 
 app.post("/password-reset/request", async (c) => {
   const body = await c.req.json().catch(() => ({}));
-  const { email } = body as { email?: unknown };
+  const { email, turnstile_token } = body as { email?: unknown; turnstile_token?: unknown };
+  // Turnstile first, for every caller and every address: a reset sends mail, so a script must not
+  // be able to aim it at addresses for free (the 2026-11-19 probe tried exactly this). Checked
+  // before the address is looked at, so the answer says nothing about whether an account exists.
+  const ip = clientIp(c);
+  const captcha = await verifyTurnstile(c.env, turnstile_token, ip === "unknown" ? undefined : ip, "password-reset");
+  if (!captcha.ok) return c.json({ detail: captcha.detail, captcha_required: true }, captcha.status);
   if (!isValidEmail(email)) return genericPasswordResetResponse(c);
 
   // Rate limited because every call mints a token and sends mail: unlimited, it's an inbox-bombing
