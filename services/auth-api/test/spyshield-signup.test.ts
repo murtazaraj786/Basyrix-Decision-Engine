@@ -139,10 +139,13 @@ describe("POST /signup/spyshield", () => {
     expect(statuses).toEqual([202, 202, 202, 429, 429]);
     // Another company's domain is unaffected, and shared webmail is not domain-capped.
     expect((await spyshieldSignup(db, { email: "a@other.example", password: PASSWORD }, "198.51.100.50", limits)).status).toBe(202);
-    for (let i = 0; i < 5; i++) {
-      expect((await spyshieldSignup(db, { email: `person${i}@gmail.com`, password: PASSWORD }, `198.51.100.${60 + i}`, limits)).status).toBe(202);
+    // Free webmail is never domain-capped: Shield and Atlas are public, and their users sign up from it.
+    for (const [d, domain] of ["gmail.com", "hotmail.com", "hotmail.co.uk", "outlook.com", "yahoo.com", "icloud.com", "proton.me"].entries()) {
+      for (let i = 0; i < 4; i++) {
+        expect((await spyshieldSignup(db, { email: `person${i}@${domain}`, password: PASSWORD }, `198.51.${100 + d}.${i + 1}`, limits)).status, domain).toBe(202);
+      }
     }
-  });
+  }, 30_000);
 
   it("folds +tags, capitals and Gmail dots into one mailbox budget", async () => {
     const db = new FakeD1();
