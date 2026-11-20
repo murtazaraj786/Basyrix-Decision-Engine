@@ -7,7 +7,7 @@ import { TEST_TURNSTILE_PASS, TEST_TURNSTILE_SECRET } from "./setup";
 
 const SECRET = "test-signing-secret-at-least-32-chars-long";
 const PASSWORD = "correct horse battery";
-const ENV = (db: FakeD1): Env => ({ AUTH_DB: db as unknown as D1Database, JWT_SIGNING_SECRET: SECRET, MAIL_ATTACHMENTS: new FakeR2() as unknown as R2Bucket, TURNSTILE_SECRET_KEY: TEST_TURNSTILE_SECRET }) as Env;
+const ENV = (db: FakeD1): Env => ({ AUTH_DB: db as unknown as D1Database, JWT_SIGNING_SECRET: SECRET, MAIL_ATTACHMENTS: new FakeR2() as unknown as R2Bucket, TURNSTILE_SECRET_KEY: TEST_TURNSTILE_SECRET, SIGNUP_MAX_PER_DOMAIN_DAY: "1000", SIGNUP_MAX_PER_DOMAIN_MONTH: "1000" }) as Env;
 const json = { "Content-Type": "application/json" };
 
 function cookieFrom(res: Response): string {
@@ -264,8 +264,9 @@ describe("rate-limit rows don't outlive the account", () => {
       db.loginAttempts.push({ email, failed_count: 1, locked_until: null, updated_at: "now" });
     }
     expect((await call(db, "POST", `/tenants/${p.acme}/delete`, p.bossCookie, { password: PASSWORD, confirm_name: "Acme" })).status).toBe(200);
-    // Per-network signup and session budgets are not anyone's account data; they stay.
-    expect(db.loginAttempts.map((a) => a.email).filter((e) => !/^(signup-ip|signup-ip-day|session-ip):/.test(e))).toEqual(["owner@globex.example"]);
+    // Per-network and per-domain signup budgets and session budgets are not anyone's account data;
+    // they stay, so deleting accounts cannot reset them. Globex's owner is untouched.
+    expect(db.loginAttempts.map((a) => a.email).filter((e) => !/^(signup-ip|signup-ip-day|signup-domain-day|signup-domain-month|session-ip):/.test(e)).sort()).toEqual(["owner@globex.example", "signup-mailbox:owner@globex.example"]);
   });
 });
 
@@ -285,8 +286,8 @@ describe("large workspaces", () => {
     expect(db.users.filter((u) => u.tenant_id === p.acme)).toEqual([]);
     expect(db.loginAttempts.filter((a) => a.email.includes("@acme.example"))).toEqual([]);
     expect(db.loginAttempts.filter((a) => a.email.startsWith('mail-key-approval:bulk-'))).toEqual([]);
-    // 62 members x 7 keys = 434 keys -> 5 chunked statements, plus 10 fixed ones including the credential vault.
-    expect(Math.max(...batchSizes)).toBe(15);
+    // 62 members x 8 keys = 496 keys -> 6 chunked statements, plus 10 fixed ones including the credential vault.
+    expect(Math.max(...batchSizes)).toBe(16);
   });
 });
 

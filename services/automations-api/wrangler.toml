@@ -3,6 +3,10 @@ main = "src/index.ts"
 compatibility_date = "2025-04-01"
 compatibility_flags = ["nodejs_compat", "webcrypto_modern_algorithms"]
 
+# Reached only through service bindings from the frontend Workers. A public *.workers.dev hostname
+# would skip the basyrix.com zone's WAF and rate-limit rules (see memory.md, 2026-11-17), so it is off.
+workers_dev = false
+
 # Persistence layer for app/automation.html (the Hyper-Automation designer): saved workflow
 # definitions and their run history. Does not compile or execute Fabric DSL itself -- that stays
 # secops-api's job via /workflows/compile and /runs. This service only stores and retrieves what

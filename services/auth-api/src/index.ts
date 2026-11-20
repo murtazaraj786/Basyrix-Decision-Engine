@@ -83,6 +83,7 @@ import {
 import type { Env } from "./env";
 import { sendPasswordResetEmail, sendInviteEmail, sendVerificationEmail, inviteLink } from "./mailer";
 import { verifyTurnstile } from "./turnstile";
+import { domainAcceptsMail, intVar, isBlockedDomain, parseAddress } from "./signup-guard";
 import {
   recordInboundEmail,
   recordInboundEmailAttachment,
@@ -387,6 +388,12 @@ app.get("/health", (c) => c.json({ service: "auth-api", status: "ok" }));
 // admin): there is nobody to approve it and no mail domain may be set up yet.
 const SIGNUP_MAX_PER_NETWORK_HOUR = 3;
 const SIGNUP_MAX_PER_NETWORK_DAY = 10;
+// A company domain that is not a shared webmail provider: a handful of colleagues a day is normal,
+// twenty random mailboxes at one domain is a script. Overridable per deploy (SIGNUP_MAX_PER_DOMAIN_*);
+// a larger team is added by a manager invite (POST /users), which no budget limits.
+const SIGNUP_MAX_PER_DOMAIN_DAY = 3;
+const SIGNUP_MAX_PER_DOMAIN_MONTH = 10;
+const SIGNUP_MAX_PER_MAILBOX_DAY = 3;
 const EMAIL_VERIFICATION_TTL_SECONDS = 60 * 60 * 24; // 24 hours
 const VERIFY_RESEND_MAX = 3;
 const VERIFY_RESEND_WINDOW_SECONDS = 60 * 60;
@@ -418,17 +425,39 @@ async function spendBudget(c: Context<{ Bindings: Env }>, key: string, max: numb
   return null;
 }
 
-/** CAPTCHA and the per-network budget. The budget is spent only after the CAPTCHA passes, so a
- * flood of unsolved requests cannot lock a shared office network out of signing up. */
-async function signupGate(c: Context<{ Bindings: Env }>, turnstileToken: unknown, action: string): Promise<Response | null> {
+/** CAPTCHA, the email-domain checks, then the budgets: per network, per email domain and per
+ * mailbox (see src/signup-guard.ts). Budgets are spent only after the CAPTCHA and the domain checks
+ * pass, so a flood of unsolved or junk requests cannot lock a shared office network or a real
+ * company domain out of signing up. Blocked and undeliverable domains get one generic message, so
+ * the response does not teach a script which check it tripped. */
+async function signupGate(c: Context<{ Bindings: Env }>, turnstileToken: unknown, action: string, email: string): Promise<Response | null> {
   const ip = clientIp(c);
   const captcha = await verifyTurnstile(c.env, turnstileToken, ip === "unknown" ? undefined : ip, action);
   if (!captcha.ok) return c.json({ detail: captcha.detail, captcha_required: true }, captcha.status);
+
+  const parsed = parseAddress(email);
+  const refused = () => c.json({ detail: "sign up with an email address you can receive mail at; this one is not accepted" }, 400);
+  if (isBlockedDomain(parsed.domain, c.env.SIGNUP_BLOCKED_DOMAINS)) {
+    console.warn(`signup refused: blocked domain ${parsed.domain}`);
+    return refused();
+  }
+  if (c.env.SIGNUP_CHECK_MAIL_DNS !== "false" && (await domainAcceptsMail(parsed.domain)) === "no") {
+    console.warn(`signup refused: domain cannot receive mail ${parsed.domain}`);
+    return refused();
+  }
+
   const network = networkBucket(ip);
   const limited = "too many accounts created from this network, try again later";
+  const domainLimited = "too many accounts created for this email domain, try again later or ask your administrator to invite you";
   return (
     (await spendBudget(c, `signup-ip:${network}`, SIGNUP_MAX_PER_NETWORK_HOUR, 60 * 60, limited)) ??
-    (await spendBudget(c, `signup-ip-day:${network}`, SIGNUP_MAX_PER_NETWORK_DAY, 60 * 60 * 24, limited))
+    (await spendBudget(c, `signup-ip-day:${network}`, SIGNUP_MAX_PER_NETWORK_DAY, 60 * 60 * 24, limited)) ??
+    (parsed.domainLimited
+      ? (await spendBudget(c, `signup-domain-day:${parsed.domain}`, intVar(c.env.SIGNUP_MAX_PER_DOMAIN_DAY, SIGNUP_MAX_PER_DOMAIN_DAY), 60 * 60 * 24, domainLimited)) ??
+        (await spendBudget(c, `signup-domain-month:${parsed.domain}`, intVar(c.env.SIGNUP_MAX_PER_DOMAIN_MONTH, SIGNUP_MAX_PER_DOMAIN_MONTH), 60 * 60 * 24 * 30, domainLimited))
+      : null) ??
+    // One signup attempt per real inbox per day, whatever +tag, dots or capitals it is dressed in.
+    (await spendBudget(c, `signup-mailbox:${parsed.mailbox}`, SIGNUP_MAX_PER_MAILBOX_DAY, 60 * 60 * 24, "an account was already requested for this email address today; check your inbox for the confirmation link"))
   );
 }
 
@@ -473,7 +502,7 @@ app.get("/signup-config", (c) => c.json({ turnstile_site_key: c.env.TURNSTILE_SI
 // manager action instead -- see POST /users.
 app.post("/signup", async (c) => {
   const body = await c.req.json().catch(() => ({}));
-  const { email, password, tenant_name, role, turnstile_token } = body as {
+  const { email: rawEmail, password, tenant_name, role, turnstile_token } = body as {
     email?: unknown;
     password?: unknown;
     tenant_name?: unknown;
@@ -481,7 +510,9 @@ app.post("/signup", async (c) => {
     turnstile_token?: unknown;
   };
 
-  if (!isValidEmail(email)) return c.json({ detail: "a valid email is required" }, 400);
+  if (!isValidEmail(rawEmail)) return c.json({ detail: "a valid email is required" }, 400);
+  // Stored lower-cased and trimmed, so "Victim@x" cannot be registered beside "victim@x".
+  const email = rawEmail.trim().toLowerCase();
   if (!isValidPassword(password)) return c.json({ detail: `password must be between 8 and ${MAX_PASSWORD_LENGTH} characters` }, 400);
   if (typeof tenant_name === "string" && tenant_name.length > MAX_NAME_LENGTH) return c.json({ detail: "tenant_name is too long" }, 400);
   // isAssignableRole rejects "admin" by construction -- self-service admin signup would let anyone
@@ -495,7 +526,7 @@ app.post("/signup", async (c) => {
   // an existing admin approves it -- no exceptions.
   const isFirstUser = (await countUsers(c.env.AUTH_DB)) === 0;
   if (!isFirstUser) {
-    const gated = await signupGate(c, turnstile_token, "signup");
+    const gated = await signupGate(c, turnstile_token, "signup", email);
     if (gated) return gated;
   }
   // No role chosen means the customer offer: Atlas and Shield (see shield_atlas in permissions.ts).
@@ -556,12 +587,13 @@ app.post("/signup", async (c) => {
 // consumer's scans are isolated from every other account's. Approval grants `spyshield`.
 app.post("/signup/spyshield", async (c) => {
   const body = await c.req.json().catch(() => ({}));
-  const { email, password, turnstile_token } = body as { email?: unknown; password?: unknown; turnstile_token?: unknown };
-  if (!isValidEmail(email)) return c.json({ detail: "a valid email is required" }, 400);
+  const { email: rawEmail, password, turnstile_token } = body as { email?: unknown; password?: unknown; turnstile_token?: unknown };
+  if (!isValidEmail(rawEmail)) return c.json({ detail: "a valid email is required" }, 400);
+  const email = rawEmail.trim().toLowerCase();
   if (!isValidPassword(password)) return c.json({ detail: `password must be between 8 and ${MAX_PASSWORD_LENGTH} characters` }, 400);
   if (!tokenKeyConfigured(c.env, true)) return c.json({ detail: "server is not configured for auth (missing JWT_SIGNING_SECRET or ML-DSA issuer keys)" }, 500);
 
-  const gated = await signupGate(c, turnstile_token, "spyshield-signup");
+  const gated = await signupGate(c, turnstile_token, "spyshield-signup", email);
   if (gated) return gated;
 
   const tenant = await createTenant(c.env.AUTH_DB, `${email} (Basyrix Shield)`);

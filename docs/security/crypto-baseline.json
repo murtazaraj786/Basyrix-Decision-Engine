@@ -200,6 +200,21 @@
     "fingerprint": "d58c5793417843b7bd3c24a6c20e15c18efc48ef3c87182100d39101feac988b"
   },
   {
+    "path": "frontends/shared/access-perimeter.js",
+    "rule": "classical-public-key",
+    "fingerprint": "9325b9a401774ef8af08197bc6bab97335572b2d9607ef99474f5224fc5201f3"
+  },
+  {
+    "path": "frontends/shared/access-perimeter.js",
+    "rule": "transport",
+    "fingerprint": "e0ee17e9ec92bb8e2033c90ce1af51f70c3c1d2929ae35151a35ed1e6a215346"
+  },
+  {
+    "path": "frontends/shared/access-perimeter.js",
+    "rule": "webcrypto",
+    "fingerprint": "5718738f3c9aa3c9bf175120af98272b1cb909d7c935834cd57c4a9c8e4b1f29"
+  },
+  {
     "path": "frontends/shared/frontend.js",
     "rule": "transport",
     "fingerprint": "74c054d6979c747b3c78e762e10fe87e973987c77ef30196da3ea6150f7df338"
@@ -558,6 +573,11 @@
     "path": "services/auth-api/src/index.ts",
     "rule": "transport",
     "fingerprint": "a7bf620b26f94405daf4c9971f71f3f7f86b0e2a2818d69c6a023fd18e4077be"
+  },
+  {
+    "path": "services/auth-api/src/signup-guard.ts",
+    "rule": "transport",
+    "fingerprint": "7a9b0afb928b937804ef817a84b1ffb58ade3b55825e0290ac4ce214302f6049"
   },
   {
     "path": "services/auth-api/src/turnstile.ts",

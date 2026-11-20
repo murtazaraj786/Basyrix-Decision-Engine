@@ -1,6 +1,11 @@
 import { createFrontendWorker } from "../../shared/frontend.js";
+import { withAccessPerimeter } from "../../shared/access-perimeter.js";
 
-export default createFrontendWorker({
+// Internal app: behind Basyrix Zero Trust (shared/access-perimeter.js), then its own session.
+// The secure-message page and its envelope API stay reachable without Access, because their
+// recipients are outside Basyrix. The mail.basyrix.com Access application needs a Bypass policy on
+// the same paths: /secure.html and /mail/secure/*.
+export default withAccessPerimeter(createFrontendWorker({
   requiredSurface: "mail",
   page: "/mail.html",
   apiRoutes: [
@@ -18,4 +23,4 @@ export default createFrontendWorker({
   // Basyrix account needs. The page holds nothing sensitive on its own -- it fetches the sealed
   // envelope from /mail/secure/:token, which enforces the link's expiry and open count, and the
   // ciphertext it returns is one the server cannot read either.
-});
+}), { bypass: ["/secure", "/mail/secure"] });

@@ -354,7 +354,20 @@ export async function deleteUserAccount(
  * account. Keep in step with the key namespaces in services/auth-api/src/index.ts. */
 export function loginAttemptKeysFor(user: { id: string; email: string }): string[] {
   const email = user.email.trim().toLowerCase();
-  return [email, `reset:${email}`, `invite:${email}`, `invite-by:${user.id}`, `reauth:${user.id}`, `mail-key-approval:${user.id}`, `verify:${email}`];
+  return [email, `reset:${email}`, `invite:${email}`, `invite-by:${user.id}`, `reauth:${user.id}`, `mail-key-approval:${user.id}`, `verify:${email}`, `signup-mailbox:${signupMailbox(email)}`];
+}
+
+/** The inbox an address really delivers to, for the per-mailbox signup budget: lower-cased, no
+ * `+tag`, and Gmail's ignored dots removed (googlemail.com is gmail.com). One definition, used by
+ * auth-api's signup gate and by the deletion purge above. */
+export function signupMailbox(raw: string): string {
+  const address = raw.trim().toLowerCase();
+  const at = address.lastIndexOf("@");
+  let local = address.slice(0, at).split("+")[0];
+  let domain = address.slice(at + 1).replace(/\.$/, "");
+  if (domain === "googlemail.com") domain = "gmail.com";
+  if (domain === "gmail.com") local = local.replace(/\./g, "");
+  return `${local}@${domain}`;
 }
 
 /** `DELETE FROM login_attempts WHERE email IN (…)` in chunks that stay well under D1's 100 bound

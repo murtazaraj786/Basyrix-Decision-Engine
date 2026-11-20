@@ -1,6 +1,11 @@
 import { createFrontendWorker } from "../../shared/frontend.js";
+import { withAccessPerimeter } from "../../shared/access-perimeter.js";
 
-export default createFrontendWorker({
+// Internal app: behind Basyrix Zero Trust (shared/access-perimeter.js), then its own session.
+// The two machine ingest routes (Torq, MISP) skip Access: SOAR and feed callers have no browser,
+// and secops-portal checks their ingest API key itself (isMachineIngestPath). The secops.basyrix.com
+// Access setup carries a matching Bypass application on the same paths.
+export default withAccessPerimeter(createFrontendWorker({
   requiredSurface: "secops",
   page: "/monitor.html",
   connectorSettings: true,
@@ -52,4 +57,4 @@ export default createFrontendWorker({
     { binding: "SECOPS_API", prefixes: ["/baselines"] },
     { binding: "AUTH_API", prefixes: ["/auth"] },
   ],
-});
+}), { bypass: ["/ingest/torq", "/ingest/misp/indicator"] });

@@ -163,6 +163,10 @@ alternative issuer login route and no replacement break-glass path.
 
 #### Mandatory for new workspace accounts
 
+### Signup abuse limits
+
+Both self-service signup routes pass one gate (`signupGate` in `services/auth-api/src/index.ts`): Turnstile, then the email-domain checks in `src/signup-guard.ts` (built-in disposable list plus `SIGNUP_BLOCKED_DOMAINS`, and a DNS check that the domain can receive mail), then budgets per network (3/hour, 10/day), per email domain (3/day, 10/30 days, not applied to shared webmail providers) and per mailbox (3/day, aliases folded). Blocked and undeliverable domains share one generic 400. To onboard a whole company, invite people from Settings instead.
+
 Accounts created by `POST /signup` (bootstrap admin included) or by a manager's invite
 (`POST /users`) carry `users.mfa_required = 1`. Until such an account has MFA on, a correct
 password at `POST /auth/login` returns `{mfa_enrollment_required: true, enrollment_token}` and

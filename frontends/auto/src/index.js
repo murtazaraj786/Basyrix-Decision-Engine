@@ -1,6 +1,8 @@
 import { createFrontendWorker } from "../../shared/frontend.js";
+import { withAccessPerimeter } from "../../shared/access-perimeter.js";
 
-export default createFrontendWorker({
+// Internal app: behind Basyrix Zero Trust (shared/access-perimeter.js), then its own session.
+export default withAccessPerimeter(createFrontendWorker({
   requiredSurface: "automation",
   page: "/automation.html",
   aliases: ["/automation"],
@@ -21,4 +23,4 @@ export default createFrontendWorker({
     { binding: "SECOPS_API", prefixes: ["/runs", "/workflows", "/compliance", "/policies", "/decisions", "/audit", "/health", "/reasoners"] },
     { binding: "AUTH_API", prefixes: ["/auth"] },
   ],
-});
+}));

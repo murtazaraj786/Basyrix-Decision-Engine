@@ -19,3 +19,10 @@ service = "auth-api"
 [[services]]
 binding = "MAIL_API"
 service = "mail-api"
+
+[vars]
+# Basyrix Zero Trust perimeter (frontends/shared/access-perimeter.js, docs/security/zero-trust.md).
+# Public identifiers, not secrets: the team domain and this host's Access application AUD tag.
+ACCESS_TEAM_DOMAIN = "basyrix.cloudflareaccess.com"
+ACCESS_AUD = "4004014a82c6a2624061281ae158502be6205bb8f97ef7b0c6cc5418db44ce77"
+ACCESS_REQUIRED = "true"

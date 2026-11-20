@@ -3,6 +3,10 @@ main = "build/index.js"
 compatibility_date = "2025-04-01"
 compatibility_flags = ["nodejs_compat", "webcrypto_modern_algorithms"]
 
+# Reached only through service bindings from the frontend Workers. A public *.workers.dev hostname
+# would skip the basyrix.com zone's WAF and rate-limit rules (see memory.md, 2026-11-17), so it is off.
+workers_dev = false
+
 # The Rust build of services/automations-api (docs/rust-migration.md, phase 1). It is deployed
 # beside the TypeScript Worker under this name and reads and writes the same two databases, so
 # cutover is flipping the service binding in the frontend Workers and rollback is flipping it

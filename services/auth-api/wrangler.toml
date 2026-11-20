@@ -3,6 +3,10 @@ main = "src/index.ts"
 compatibility_date = "2025-04-01"
 compatibility_flags = ["nodejs_compat", "webcrypto_modern_algorithms"]
 
+# Reached only through service bindings from the frontend Workers. A public *.workers.dev hostname
+# would skip the basyrix.com zone's WAF and rate-limit rules (see memory.md, 2026-11-17), so it is off.
+workers_dev = false
+
 # Password hashing is the only CPU-heavy thing this Worker does, and its cost is bounded by this
 # limit, not by the algorithm (see PBKDF2_ITERATIONS in services/shared/auth/crypto.ts). Stated
 # explicitly rather than relying on the plan default, because "the account is on Workers Paid" was
@@ -54,6 +58,11 @@ APP_BASE_URL = "https://secops.basyrix.com"
 # to the signup forms by GET /auth/signup-config; the secret is a Worker secret. Without the secret
 # both signup routes answer 503 (fail closed). The widget must list basyrix.com and its app hosts.
 TURNSTILE_SITE_KEY = "0x4AAAAAAGF3JL5esXZM-r1C"
+
+# Email domains self-service signup refuses (src/signup-guard.ts), on top of the built-in
+# disposable-mail list. A plain entry also covers its subdomains; `*` is a wildcard. The first two
+# are the domain an unauthorised automated run used on 2026-11-14 and again on 2026-11-19.
+SIGNUP_BLOCKED_DOMAINS = "pentest-auto-002419.org,*pentest-auto*"
 
 # Secrets (set via `wrangler secret put <NAME>`, not committed here):
 #   TURNSTILE_SECRET_KEY -- the Turnstile widget's secret key.
