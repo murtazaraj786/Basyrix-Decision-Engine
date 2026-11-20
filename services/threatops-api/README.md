@@ -213,7 +213,7 @@ but not built rather than letting a README imply more than exists:
   `SOURCE_TYPES` in `threat-intel.ts` already enumerates that surface and
   `licensed_ti_feed` documents the intended path once it's ready (buying
   vetted dark-web coverage from a vendor — Flashpoint, Recorded Future, KELA,
-  SpyCloud and similar — the same pattern `secops/soc-monitor` already uses
+  SpyCloud and similar — the same pattern `services/secops-portal` already uses
   for URLhaus/ThreatFox rather than re-implementing malware collection).
 - **AI classification is not called from this service.** `POST
   /findings/ingest` still expects the `ai` field pre-populated — connectors
@@ -227,7 +227,7 @@ but not built rather than letting a README imply more than exists:
   works; nothing calls it automatically when a `credential_leak` finding
   matching an `employee_email` asset is ingested yet.
 - **No SOC Monitor bridge.** `secops-api` pushes its `RunResult`s to
-  `secops/soc-monitor`'s dashboard best-effort; this service doesn't yet,
+  `services/secops-portal`'s dashboard best-effort; this service doesn't yet,
   since soc-monitor's schemas weren't verified to have a threat-intel-shaped
   ingest surface (ransomware listings, credential leaks, risk tiers) —
   building a bridge against an unverified shape risks silently mismatching

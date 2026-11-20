@@ -206,7 +206,7 @@ and reputation building per venue, Telegram/Discord channel access requires
 manual infiltration and constant channel churn tracking, and getting this
 wrong risks both operational safety and legal exposure. Building it now,
 ahead of real legal authorization and dedicated collection infrastructure,
-isn't the right call. This is also why `secops/soc-monitor` already pulls
+isn't the right call. This is also why `services/secops-portal` already pulls
 URLhaus and ThreatFox as vetted feeds instead of re-implementing malware
 sample collection: this engine's `SOURCE_TYPES` (in `threat-intel.ts`)
 includes `licensed_ti_feed` as the intended default once that groundwork

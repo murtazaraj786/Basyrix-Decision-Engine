@@ -1,6 +1,6 @@
 ---
 name: design-rules
-description: Check and apply the Basyrix design system and UI rules (tokens, icon set, the 20 "vibecoded" bans, the 20 UX laws, motion, product media) before any UI change ships. Use this whenever you touch a Basyrix surface (app/*.html, home/, frontends/, marketing/app, soc-response-atlas, secops/soc-monitor/frontend), change colours, fonts, icons, copy, page titles, animation or layout, add a page or component, or are asked to review, audit or "check the design rules", even if the user doesn't name the rules.
+description: Check and apply the Basyrix design system and UI rules (tokens, icon set, the 20 "vibecoded" bans, the 20 UX laws, motion, product media) before any UI change ships. Use this whenever you touch a Basyrix surface (app/*.html, home/, frontends/, marketing/app, soc-response-atlas), change colours, fonts, icons, copy, page titles, animation or layout, add a page or component, or are asked to review, audit or "check the design rules", even if the user doesn't name the rules.
 ---
 
 # Basyrix design rules
@@ -15,8 +15,7 @@ The rules exist because these products sell security to analysts. A page that lo
   - `app/` pages inline the token and icon blocks between markers.
   - Marketing uses `marketing/app/globals.css` and `icons.tsx`.
   - Atlas is a custom static build (`soc-response-atlas/site/`): one stylesheet, no framework; icons are the shared `.bxi` classes.
-  - The soc-monitor React build uses `src/styles.css`.
-- Use tokens (`var(--cyan)`, `var(--surface2)`, `var(--muted)`...), never raw hex. To change a token, edit `design/tokens.css`. Then paste the new line into every `basyrix-tokens` block and into the three mirrors (marketing, Atlas, soc-monitor). The check script compares `app/` and `home/` only. It does not check the mirrors, so they drift silently if you skip them.
+- Use tokens (`var(--cyan)`, `var(--surface2)`, `var(--muted)`...), never raw hex. To change a token, edit `design/tokens.css`. Then paste the new line into every `basyrix-tokens` block and into the two mirrors (marketing, Atlas). The check script compares `app/` and `home/` only. It does not check the mirrors, so they drift silently if you skip them.
 - To change an icon, edit `design/icons/icons.json` and run `node scripts/build-icons.mjs`. Never edit a generated copy by hand: `--check` will fail and your edit will be overwritten.
 
 ## 2. While editing: the rules the scripts don't catch
@@ -61,7 +60,6 @@ Then run the build or test for each surface you touched:
 - `app/`: `cd app && npm ci && npm test` (Playwright).
 - `marketing/`: `npm run lint && npm test`.
 - `soc-response-atlas/`: `npm run build`.
-- `secops/soc-monitor/frontend/`: `npm run build`.
 
 Finally:
 
@@ -76,7 +74,7 @@ When you review or finish UI work, report results by rule number, so the reader 
 Design rules: icons OK, rules OK (15 pages)
 Manual review: #16 app/council.html title "Basyrix Council" -> "Basyrix | Council"
 Viewports: 1440 ok, 390 ok (fabric.html, council.html)
-Not run: soc-monitor build (not touched)
+Not run: Atlas build (not touched)
 ```
 
 List what you didn't run and why. Never present a partial check as a pass.

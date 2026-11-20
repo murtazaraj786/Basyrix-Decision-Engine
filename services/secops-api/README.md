@@ -122,8 +122,7 @@ context it was given to the audit trail. See the connector roadmap in
 ## SecOps bridge
 
 After every `POST /runs`, `src/soc-monitor-bridge.ts` flattens the `RunResult`
-into the `WorkflowResult` shape `secops/soc-monitor/backend/app/models/schemas.py`
-already defines, and pushes it to `SOC_MONITOR_INGEST_URL` +
+into the `WorkflowResult` shape `services/secops-portal` accepts, and pushes it to `SOC_MONITOR_INGEST_URL` +
 `/ingest/torq/workflow-result` (fire-and-forget via `waitUntil`, never fails or
 slows down the run). No-op if `SOC_MONITOR_INGEST_URL` isn't set — which is the
 current default, since soc-monitor's own deployment isn't live yet. This is

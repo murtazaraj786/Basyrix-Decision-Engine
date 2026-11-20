@@ -43,7 +43,7 @@ Limits:
   GitHub runners (and any other non-browser caller) and cannot be exempted per path on Free. The first
   production run (2026-11-13) aborted safely on exactly that: every check got `cf-mitigated: challenge`.
   The portal's workers.dev hostname answers only `POST /ingest/torq/verify` (a host guard in
-  `secops/soc-monitor/worker/src/index.ts` returns 404 for everything else there), so it is not a way
+  `services/secops-portal/src/index.ts` returns 404 for everything else there), so it is not a way
   around the zone's WAF or bot protection.
 - The same challenge blocks external machine callers of `secops.basyrix.com/ingest/*` (a SIEM/SOAR) and
   curl users of `atlas.basyrix.com/api/*`. `scripts/cloudflare-edge-rules.mjs` (manual workflow

@@ -9,7 +9,7 @@ verifies against it locally rather than calling out on each request.
 
 No `services/*/wrangler.toml` declares `routes`, and none sets `workers_dev = false`, so every
 backend Worker is published at `<name>.<subdomain>.workers.dev` and is directly reachable by
-anyone. The repo's own config depends on this — `secops/soc-monitor/worker/wrangler.toml` points
+anyone. The repo's own config depends on this — `services/secops-portal/wrangler.toml` points
 `COUNCIL_API_URL` at `https://council-api.basyrix.workers.dev`.
 
 **Consequence:** whatever the matrix grants the `guest` role is granted to the open internet.

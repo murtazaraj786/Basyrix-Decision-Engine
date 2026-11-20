@@ -520,131 +520,6 @@
     "fingerprint": "818fb82805a0ae6d224444b3ee98bca7b3c0879b21db81aa5343baaf2ee4c1fc"
   },
   {
-    "path": "secops/soc-monitor/frontend/src/App.tsx",
-    "rule": "transport",
-    "fingerprint": "1c80545ae0d9d212752e31e96f10be983504d4977694d6a331230a070d6e0a83"
-  },
-  {
-    "path": "secops/soc-monitor/worker/src/council-client.ts",
-    "rule": "platform-storage",
-    "fingerprint": "92c611feac9eb9c606ee3ea4022dc348fcdd552d23a056ca5bb197e565131bcb"
-  },
-  {
-    "path": "secops/soc-monitor/worker/src/council-client.ts",
-    "rule": "transport",
-    "fingerprint": "d56bc1557f03eb14c6687f2eed84e6ddc9043298c08258be8276fd2c0480e192"
-  },
-  {
-    "path": "secops/soc-monitor/worker/src/cspm/azure.ts",
-    "rule": "transport",
-    "fingerprint": "67edf6a056c2830d08ed59179d0498b4a6d84951e36b7794bb6f45684cecd9a2"
-  },
-  {
-    "path": "secops/soc-monitor/worker/src/cspm/gcp.ts",
-    "rule": "classical-public-key",
-    "fingerprint": "c1d4997063eb4fe7108766c74daf32ed211b0b5cb94c2220df60523c976c4674"
-  },
-  {
-    "path": "secops/soc-monitor/worker/src/cspm/gcp.ts",
-    "rule": "transport",
-    "fingerprint": "d55eea61d4e72520fe9a20623f299f743388c505537eb036e544a09b25c91412"
-  },
-  {
-    "path": "secops/soc-monitor/worker/src/cspm/gcp.ts",
-    "rule": "webcrypto",
-    "fingerprint": "497fbb7cf5285c37dc6a0b09d09fffd96da338d2a974343a4d8028bed9ea0c2b"
-  },
-  {
-    "path": "secops/soc-monitor/worker/src/cspm/oci.ts",
-    "rule": "classical-public-key",
-    "fingerprint": "5f8e3c86de9d59bb435711451122556a7440f351c0a74ff6186e748baee344f6"
-  },
-  {
-    "path": "secops/soc-monitor/worker/src/cspm/oci.ts",
-    "rule": "webcrypto",
-    "fingerprint": "5f8e3c86de9d59bb435711451122556a7440f351c0a74ff6186e748baee344f6"
-  },
-  {
-    "path": "secops/soc-monitor/worker/src/cspm/routes.ts",
-    "rule": "random",
-    "fingerprint": "c3e5e0947dd86ae20af8c1a80fa7a630027dafb4a25fe69ad95e1ac78a32daf4"
-  },
-  {
-    "path": "secops/soc-monitor/worker/src/cspm/routes.ts",
-    "rule": "webcrypto",
-    "fingerprint": "3345977b48c92c769f8c86263352052a7846609e1a1db3951ad78ac690e5bd8b"
-  },
-  {
-    "path": "secops/soc-monitor/worker/src/cspm/store.ts",
-    "rule": "platform-storage",
-    "fingerprint": "d0590ace3bb4d5204b982fa7d72d2d192773bd1ef57be9135a435c11885ea5df"
-  },
-  {
-    "path": "secops/soc-monitor/worker/src/cspm/store.ts",
-    "rule": "random",
-    "fingerprint": "81fecbbd8529bd919930f3592c76b7c80cf55fa086f6409441108b0a603addb1"
-  },
-  {
-    "path": "secops/soc-monitor/worker/src/cspm/store.ts",
-    "rule": "webcrypto",
-    "fingerprint": "f3b1dea1e7ee77e8de94aaedb685810cab37e0c058590e86bac45181e8f15972"
-  },
-  {
-    "path": "secops/soc-monitor/worker/src/env.ts",
-    "rule": "platform-storage",
-    "fingerprint": "6e372f9c8aae81e7e3589af3e5bdc225b0fa3e795ef3c443f64e3f1ec28a26e7"
-  },
-  {
-    "path": "secops/soc-monitor/worker/src/env.ts",
-    "rule": "transport",
-    "fingerprint": "1ef831bb89064b99e9b9420abd693e1f69bef7c80b0376c3a1b62d9aab81f507"
-  },
-  {
-    "path": "secops/soc-monitor/worker/src/feeds.ts",
-    "rule": "transport",
-    "fingerprint": "63467f118e81f8761232855c423c2ca251dd1cb60f134051ce730243ad56b601"
-  },
-  {
-    "path": "secops/soc-monitor/worker/src/geo.ts",
-    "rule": "platform-storage",
-    "fingerprint": "3af865a52ef534d17a9a9e64722b6eed2c9376dc18d85da227847efe0ca5a2cc"
-  },
-  {
-    "path": "secops/soc-monitor/worker/src/index.ts",
-    "rule": "platform-storage",
-    "fingerprint": "a1237c116a14e5c06f39ff38f9019f42b4814e6ab9fbdab2e005715aab8a9a61"
-  },
-  {
-    "path": "secops/soc-monitor/worker/src/index.ts",
-    "rule": "random",
-    "fingerprint": "6ea7b4b72715ce6df7456414c10289668521971363fcd335a38cc68744865d1d"
-  },
-  {
-    "path": "secops/soc-monitor/worker/src/index.ts",
-    "rule": "transport",
-    "fingerprint": "52a034fc127e7d1e5d508f6f4b7477f19c80a118e7d07e4800049160131136fa"
-  },
-  {
-    "path": "secops/soc-monitor/worker/src/index.ts",
-    "rule": "webcrypto",
-    "fingerprint": "1cd8d3c217f84dfddfffe97d2c97ec09b358adc10e215313cd2078073aa2c042"
-  },
-  {
-    "path": "secops/soc-monitor/worker/src/situation-bridge.ts",
-    "rule": "transport",
-    "fingerprint": "6e61f9ac4f606c790efe30da904eee0a5f4b14c5fbca675af47f4dcdc3c59ca0"
-  },
-  {
-    "path": "secops/soc-monitor/worker/src/situations.ts",
-    "rule": "random",
-    "fingerprint": "36802de1580d5a2eb194f8c8687a4c641862413884fe11f0010a762f22eec645"
-  },
-  {
-    "path": "secops/soc-monitor/worker/src/store.ts",
-    "rule": "platform-storage",
-    "fingerprint": "41bc789017ad6d65062cbb60f68c9dea72a45ddc25bcfba6ce85822af884c24c"
-  },
-  {
     "path": "services/aiops-api/src/engine.ts",
     "rule": "platform-storage",
     "fingerprint": "91eb281897cc523ba1f96a4c64328492ff1e9acacc67005ec57364f791c48931"
@@ -1098,6 +973,126 @@
     "path": "services/secops-api/src/soc-monitor-bridge.ts",
     "rule": "transport",
     "fingerprint": "705b09f9da1c81487ce7bdacf4e09f9424fa5918e914af7598350e3a91c62247"
+  },
+  {
+    "path": "services/secops-portal/src/council-client.ts",
+    "rule": "platform-storage",
+    "fingerprint": "92c611feac9eb9c606ee3ea4022dc348fcdd552d23a056ca5bb197e565131bcb"
+  },
+  {
+    "path": "services/secops-portal/src/council-client.ts",
+    "rule": "transport",
+    "fingerprint": "d56bc1557f03eb14c6687f2eed84e6ddc9043298c08258be8276fd2c0480e192"
+  },
+  {
+    "path": "services/secops-portal/src/cspm/azure.ts",
+    "rule": "transport",
+    "fingerprint": "67edf6a056c2830d08ed59179d0498b4a6d84951e36b7794bb6f45684cecd9a2"
+  },
+  {
+    "path": "services/secops-portal/src/cspm/gcp.ts",
+    "rule": "classical-public-key",
+    "fingerprint": "c1d4997063eb4fe7108766c74daf32ed211b0b5cb94c2220df60523c976c4674"
+  },
+  {
+    "path": "services/secops-portal/src/cspm/gcp.ts",
+    "rule": "transport",
+    "fingerprint": "d55eea61d4e72520fe9a20623f299f743388c505537eb036e544a09b25c91412"
+  },
+  {
+    "path": "services/secops-portal/src/cspm/gcp.ts",
+    "rule": "webcrypto",
+    "fingerprint": "497fbb7cf5285c37dc6a0b09d09fffd96da338d2a974343a4d8028bed9ea0c2b"
+  },
+  {
+    "path": "services/secops-portal/src/cspm/oci.ts",
+    "rule": "classical-public-key",
+    "fingerprint": "5f8e3c86de9d59bb435711451122556a7440f351c0a74ff6186e748baee344f6"
+  },
+  {
+    "path": "services/secops-portal/src/cspm/oci.ts",
+    "rule": "webcrypto",
+    "fingerprint": "5f8e3c86de9d59bb435711451122556a7440f351c0a74ff6186e748baee344f6"
+  },
+  {
+    "path": "services/secops-portal/src/cspm/routes.ts",
+    "rule": "random",
+    "fingerprint": "c3e5e0947dd86ae20af8c1a80fa7a630027dafb4a25fe69ad95e1ac78a32daf4"
+  },
+  {
+    "path": "services/secops-portal/src/cspm/routes.ts",
+    "rule": "webcrypto",
+    "fingerprint": "3345977b48c92c769f8c86263352052a7846609e1a1db3951ad78ac690e5bd8b"
+  },
+  {
+    "path": "services/secops-portal/src/cspm/store.ts",
+    "rule": "platform-storage",
+    "fingerprint": "d0590ace3bb4d5204b982fa7d72d2d192773bd1ef57be9135a435c11885ea5df"
+  },
+  {
+    "path": "services/secops-portal/src/cspm/store.ts",
+    "rule": "random",
+    "fingerprint": "81fecbbd8529bd919930f3592c76b7c80cf55fa086f6409441108b0a603addb1"
+  },
+  {
+    "path": "services/secops-portal/src/cspm/store.ts",
+    "rule": "webcrypto",
+    "fingerprint": "f3b1dea1e7ee77e8de94aaedb685810cab37e0c058590e86bac45181e8f15972"
+  },
+  {
+    "path": "services/secops-portal/src/env.ts",
+    "rule": "platform-storage",
+    "fingerprint": "6e372f9c8aae81e7e3589af3e5bdc225b0fa3e795ef3c443f64e3f1ec28a26e7"
+  },
+  {
+    "path": "services/secops-portal/src/env.ts",
+    "rule": "transport",
+    "fingerprint": "1ef831bb89064b99e9b9420abd693e1f69bef7c80b0376c3a1b62d9aab81f507"
+  },
+  {
+    "path": "services/secops-portal/src/feeds.ts",
+    "rule": "transport",
+    "fingerprint": "63467f118e81f8761232855c423c2ca251dd1cb60f134051ce730243ad56b601"
+  },
+  {
+    "path": "services/secops-portal/src/geo.ts",
+    "rule": "platform-storage",
+    "fingerprint": "3af865a52ef534d17a9a9e64722b6eed2c9376dc18d85da227847efe0ca5a2cc"
+  },
+  {
+    "path": "services/secops-portal/src/index.ts",
+    "rule": "platform-storage",
+    "fingerprint": "a1237c116a14e5c06f39ff38f9019f42b4814e6ab9fbdab2e005715aab8a9a61"
+  },
+  {
+    "path": "services/secops-portal/src/index.ts",
+    "rule": "random",
+    "fingerprint": "6ea7b4b72715ce6df7456414c10289668521971363fcd335a38cc68744865d1d"
+  },
+  {
+    "path": "services/secops-portal/src/index.ts",
+    "rule": "transport",
+    "fingerprint": "52a034fc127e7d1e5d508f6f4b7477f19c80a118e7d07e4800049160131136fa"
+  },
+  {
+    "path": "services/secops-portal/src/index.ts",
+    "rule": "webcrypto",
+    "fingerprint": "1cd8d3c217f84dfddfffe97d2c97ec09b358adc10e215313cd2078073aa2c042"
+  },
+  {
+    "path": "services/secops-portal/src/situation-bridge.ts",
+    "rule": "transport",
+    "fingerprint": "6e61f9ac4f606c790efe30da904eee0a5f4b14c5fbca675af47f4dcdc3c59ca0"
+  },
+  {
+    "path": "services/secops-portal/src/situations.ts",
+    "rule": "random",
+    "fingerprint": "36802de1580d5a2eb194f8c8687a4c641862413884fe11f0010a762f22eec645"
+  },
+  {
+    "path": "services/secops-portal/src/store.ts",
+    "rule": "platform-storage",
+    "fingerprint": "41bc789017ad6d65062cbb60f68c9dea72a45ddc25bcfba6ce85822af884c24c"
   },
   {
     "path": "services/shared/auth/crypto.ts",

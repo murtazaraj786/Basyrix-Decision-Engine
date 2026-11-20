@@ -36,8 +36,8 @@ These come from `memory.md`. The plan follows them and does not reopen them.
 | Breach-index lookups | `dehashed-scan.ts`, `leakcheck-scan.ts` | Exists (employee credentials, not machine secrets) |
 | CVE enrichment | `threatops-api/src/enrichment/{nvd,cisa-kev,cve-enrichment}.ts` | Exists: NVD + CISA KEV lookups |
 | Leak → Entra sign-in correlation | `threatops-api/src/correlation/entra-signin.ts` | Exists, on-demand only |
-| Feed indicators (URLhaus/ThreatFox, MISP) | `secops/soc-monitor/worker/src/feeds.ts` | Exists, shared `system` tenant |
-| Situations, bridge to decision engine | `secops/soc-monitor/worker/src/situations.ts`, `situation-bridge.ts` | Exists |
+| Feed indicators (URLhaus/ThreatFox, MISP) | `services/secops-portal/src/feeds.ts` | Exists, shared `system` tenant |
+| Situations, bridge to decision engine | `services/secops-portal/src/situations.ts`, `situation-bridge.ts` | Exists |
 | Cloud posture, IaC, CI/CD posture, SBOM/dependency TI | none | **Not built** |
 
 ## 2. Target architecture

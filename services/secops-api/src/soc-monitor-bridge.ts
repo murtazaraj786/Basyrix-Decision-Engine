@@ -1,7 +1,7 @@
 import type { CompiledWorkflow, RunResult } from "./engine";
 import type { Env } from "./env";
 
-/** Matches secops/soc-monitor/backend/app/models/schemas.py's WorkflowResult fields, with MVP1
+/** Matches the WorkflowResult accepted by secops-portal's POST /ingest/torq/workflow-result (services/secops-portal/src/index.ts), with MVP1
  * tenant/correlation metadata added for the serverless Worker bridge and future investigation joins. */
 export interface SocMonitorWorkflowResult {
   id: string;

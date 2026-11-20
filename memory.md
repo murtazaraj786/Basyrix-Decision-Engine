@@ -1,3 +1,7 @@
+## 2026-11-20: SOC monitor leftovers removed; SecOps backend lives in services/secops-portal
+
+Owner asked to scrap the SOC monitor and keep only the sandbox. The live SecOps backend Worker (still named `secops-portal`, still bound by the secops, labs, spyshield and secops-data Workers) moved from `secops/soc-monitor/worker` to `services/secops-portal`. The unused FastAPI backend, the React dashboard, schemas, infrastructure, dev scripts and planning files were deleted along with their CI jobs (`python-backend`, `secops-dashboard-frontend`) and the Python dependency audit. Docs that describe the live Worker moved to `docs/secops-portal/`. `secops/sandbox` is untouched. Older entries below that mention `secops/soc-monitor` describe that history.
+
 ## 2026-11-17: Community, customer connectors and paid Atlas deployment
 
 Feature branch `codex/community-platform`, draft PR #86. Adds the Rust Hub inside `secops-data`,

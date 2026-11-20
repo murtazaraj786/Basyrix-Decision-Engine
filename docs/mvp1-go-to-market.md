@@ -204,7 +204,7 @@ The product must report customer-facing outcomes:
 ### P0 — Golden path and production boundary
 
 - [x] Define one canonical `OperationalSituation` schema linking alerts, entities, IOCs, assets, sandbox jobs, workflows, AI decisions, cases, and audit records.
-      (2026-09-15: `secops/soc-monitor/worker/src/situations.ts` -- tenant-scoped, `id` doubles as
+      (2026-09-15: `services/secops-portal/src/situations.ts` -- tenant-scoped, `id` doubles as
       `correlation_id`, links alerts/indicators/workflow results/Council reviews/decision audit ids/
       case, with explainable `grouping_reasons`. Persisted in the portal's `situations` D1 table.
       Assets and sandbox jobs are not yet linked because neither is stored anywhere yet.)
@@ -216,7 +216,7 @@ The product must report customer-facing outcomes:
       secops-api pushes links itself on arrival. Still open: no indicators-in bridge, and no case
       record yet.)
 - [x] Add a bounded AI context-packet builder for a selected alert/situation.
-      (2026-09-15: `secops/soc-monitor/worker/src/situation-bridge.ts` `buildContextPacket` --
+      (2026-09-15: `services/secops-portal/src/situation-bridge.ts` `buildContextPacket` --
       capped lists, clipped text, `source_ids`/`bounds`/`truncated` recorded; served at
       `GET /situations/:id/context-packet` and used for Council situation reviews.)
 - [ ] Implement AI alert summary, prioritisation, KQL suggestion, and next-action recommendation.

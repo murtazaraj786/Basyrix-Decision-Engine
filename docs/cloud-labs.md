@@ -20,7 +20,7 @@ resource IDs, check IDs, details, remediation, and CIS references. The saved ass
 available after the session ends.
 
 The catalogue lives in `frontends/labs/src/catalog.ts`. The training engine imports the checks
-from `secops/soc-monitor/worker/src/cspm/`; it executes the checks selected by the exercise through
+from `services/secops-portal/src/cspm/`; it executes the checks selected by the exercise through
 `fetchImpl` into the session's Container. Production CSPM scans still execute their full check set.
 
 ## Session lifecycle
@@ -80,7 +80,7 @@ compartment make the guided narrow policy refer to existing resources.
 
 ## Verification and deployment
 
-Install dependencies in both `secops/soc-monitor/worker` and `frontends/labs`; the latter bundles
+Install dependencies in both `services/secops-portal` and `frontends/labs`; the latter bundles
 the same scanner modules used by SecOps. Run `npm run typecheck`, `npm test`, and
 `npm run dry-run` in `frontends/labs`. The dry run verifies all four Container and Durable Object
 bindings without deploying them. Run `npm run test:floci` to create fresh disposable local emulators

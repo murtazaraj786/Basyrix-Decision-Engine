@@ -5,7 +5,6 @@ import { pathToFileURL } from 'node:url';
 
 export function discoverAuthWorkers(root = '.') {
   const candidates = readdirSync(`${root}/services`, { withFileTypes: true }).filter(x => x.isDirectory()).map(x => `services/${x.name}/wrangler.toml`);
-  candidates.push('secops/soc-monitor/worker/wrangler.toml');
   return candidates.flatMap(path => {
     let text; try { text = readFileSync(`${root}/${path}`, 'utf8'); } catch { return []; }
     if (!/^binding\s*=\s*"AUTH_DB"\s*$/m.test(text)) return [];

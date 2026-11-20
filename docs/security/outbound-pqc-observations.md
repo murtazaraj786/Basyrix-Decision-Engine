@@ -17,7 +17,7 @@ None of the initial endpoints accepted a separate TLS 1.3 offer restricted to
 SecP256r1MLKEM768 and SecP384r1MLKEM1024. This is not a determination of FIPS
 module validation or Cloudflare's precise allowed-group policy.
 
-The nine configured scheduled feeds are in `secops/soc-monitor/worker/src/index.ts`
+The nine configured scheduled feeds are in `services/secops-portal/src/index.ts`
 and `feeds.ts`; these are real outbound dependencies without paid app accounts.
 Google 3D imagery is an explicit exception to the self-hosted basemap default:
 `integrations/gods-eye-view/README.md` and `frontends/godseye/src/gateway.ts` describe
