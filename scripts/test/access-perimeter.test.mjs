@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { generateKeyPairSync, createSign } from "node:crypto";
 import { withAccessPerimeter, verifyAccessToken, resetAccessKeyCache } from "../../frontends/shared/access-perimeter.js";
 import mailWorker from "../../frontends/mail/src/index.js";
+import secopsWorker from "../../frontends/secops/src/index.js";
 
 const TEAM = "basyrix.cloudflareaccess.com";
 const AUD = "aud-internal-apps";
@@ -95,4 +96,16 @@ test("Mail keeps secure-message links reachable for outside recipients, and noth
   for (const path of ["/", "/mail.html", "/mail/folders", "/auth/me", "/securex", "/mail/securex"]) {
     assert.equal((await mailWorker.fetch(at(path), mailEnv)).status, 403, path);
   }
+});
+
+test("SecOps lets only the key-gated machine ingest routes skip Access", async () => {
+  const seen = [];
+  const secopsEnv = { ...env, ASSETS: { fetch: async () => new Response("asset") }, SECOPS_PORTAL: { fetch: async (r) => (seen.push(new URL(r.url).pathname), Response.json({ ok: true })) } };
+  const post = (path) => new Request(`https://secops.basyrix.com${path}`, { method: "POST" });
+  assert.equal((await secopsWorker.fetch(post("/ingest/torq/dashboard-event"), secopsEnv)).status, 200);
+  assert.equal((await secopsWorker.fetch(post("/ingest/misp/indicator"), secopsEnv)).status, 200);
+  for (const path of ["/ingest/simulate", "/ingest/cloudtrail", "/ingest/feeds/sync", "/ingest/misp/simulate", "/", "/auth/login"]) {
+    assert.equal((await secopsWorker.fetch(post(path), secopsEnv)).status, 403, path);
+  }
+  assert.deepEqual(seen, ["/ingest/torq/dashboard-event", "/ingest/misp/indicator"]);
 });

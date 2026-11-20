@@ -62,3 +62,10 @@ class_name = "OciLab"
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["AwsLab", "GcpLab", "AzureLab", "OciLab"]
+
+[vars]
+# Basyrix Zero Trust perimeter (frontends/shared/access-perimeter.js, docs/security/zero-trust.md).
+# Public identifiers, not secrets: the team domain and this host's Access application AUD tag.
+ACCESS_TEAM_DOMAIN = "basyrix.cloudflareaccess.com"
+ACCESS_AUD = "a4420fc598d15a212c8fccc8150cd1964d2fe199f0e3860c067a69ba03da7bde,da99d382970542f4c32749ba4143eecf94464ac5a49aaa2a53e06102026c7a01"
+ACCESS_REQUIRED = "true"

@@ -12,7 +12,7 @@ Access is a perimeter, not a login. Behind it, every app still requires its own 
 
 | App | Host | Bypass paths |
 | --- | --- | --- |
-| SecOps | secops.basyrix.com | none |
+| SecOps | secops.basyrix.com | `/ingest/torq/*`, `/ingest/misp/indicator` (machine callers; secops-portal checks their ingest key) |
 | Decision Engine | deceng.basyrix.com | none |
 | Council | council.basyrix.com | none |
 | Hyper-Automation | auto.basyrix.com | none |
@@ -33,7 +33,20 @@ Public, not behind Access: atlas.basyrix.com, spyshield.basyrix.com, basyrix.com
    This matters because every Worker also answers on its `*.workers.dev` hostname, which Access
    never sees. Fails closed: no token, a bad token or unreachable signing keys all get 403.
 
-## Switching it on
+## Live configuration (created 2026-11-20)
+
+Team domain `basyrix.cloudflareaccess.com`, login by email one-time PIN. Access group
+**Basyrix internal staff** (the two platform admins) is the only Allow policy, "Basyrix staff only",
+24h session. Ten self-hosted applications: one per host above, plus two Bypass applications for the
+Mail secure-link paths and the SecOps machine ingest paths. Each frontend's `wrangler.toml` carries
+its AUD tag with `ACCESS_REQUIRED = "true"`.
+
+Seats: Zero Trust counts a seat for each person who signs in through Access (or enrolls WARP).
+Public sites, Bypass paths and service tokens use none, so customers and Shield users never consume
+seats. Today that is 2 of the 50 on the free plan. Machine clients that ever need an Access-protected
+path should use an Access service token, which also uses no seat.
+
+## Switching it on (reference)
 
 The code is deployed in pass-through mode until two vars are set, so deploying it changes nothing on
 its own.
