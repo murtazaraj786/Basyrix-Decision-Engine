@@ -64,7 +64,7 @@ RSA verifier, issuer variables and UI link. Existing custom password/session/MFA
 key authentication remains. Older Access entries below are historical, not setup
 instructions. See docs/security/authentication-review.md for rollout status.
 
-Last updated: 2026-10-05. Persistent source of truth for any assistant or engineer continuing work on this repository.
+Last updated: 2026-11-24 (newest entries are at the top of this file; the header line was stale until this date). Persistent source of truth for any assistant or engineer continuing work on this repository.
 
 ## Product direction
 

@@ -31,7 +31,7 @@ Ranked by likelihood times impact.
 
 - **Evidence (verified by grep on 2026-11-24).**
   - `marketing/app/atlas/page.tsx:4` says Atlas generates "disabled detections for Sentinel, Splunk, Elastic and Sigma". The `memory.md` entry from 2026-11-12 says the Splunk, Elastic and Sigma output is "covered by string-level tests only: none has been run in Splunk, Kibana or sigma-cli yet". The public page does not say so.
-  - `app/mail.html:1059` tells the user that "Verified mail identities use ML-KEM-1024 and ML-DSA-87". The memory file says the PQ profile is "implemented, not activated in production" and `MAIL_PQC_ENABLED` stays false. Check whether this branch is reachable.
+  - `app/mail.html:1059` tells the user that "Verified mail identities use ML-KEM-1024 and ML-DSA-87". Checked 2026-11-24: this branch runs only when `state.encMode === "portal"`, which requires `caps.pqc.enabled` (`app/mail.html:906`). That is false while `MAIL_PQC_ENABLED` is unset, so the copy is not shown in production. It is a latent claim that must be reviewed before the flag is turned on.
   - The enterprise EDR card (`marketing/app/enterprise/enterprise-home.tsx:705`) is correctly marked `live: false`.
   - The repo has caught its own overclaims before (2026-08 incident entries), which helps, but the public copy is where a buyer will test the claims.
 - **Why it hurts.** In security sales, one overclaim that a buyer's engineer can disprove in an afternoon ends the deal. Buyers will test whatever is claimed.
@@ -102,7 +102,8 @@ Shield (consumer and family anti-spyware) becomes the first product if, within 6
 
 1. Answer the four questions below. The employment question decides whether the Sentinel wedge can use real telemetry at all.
 2. Update the `Last updated` line in `memory.md` (currently 2026-10-05) and the stale `AUDIT.md` (July, refers to other repos). Mark the outdated "not deployed" and "not set" statements with dates.
-3. Qualify the Atlas page copy (`marketing/app/atlas/page.tsx:4`) so it says the Splunk, Elastic and Sigma output has not been run in those tools. Check whether the PQ claim at `app/mail.html:1059` is reachable while `MAIL_PQC_ENABLED` is false, and fix the copy if it is.
+3. Done 2026-11-24: the Atlas page copy (`marketing/app/atlas/page.tsx`, metadata and body) now says Splunk, Elastic and Sigma files are "checked as text but not yet run in those tools". Marketing lint (0 errors) and tests (8/8) pass, and the design-rules check passes. The PQ copy at `app/mail.html:1059` is gated, see section 1.5.
+4. Done 2026-11-24: `memory.md` header date updated, and `AUDIT.md` marked stale.
 
 ## 4. Questions for the owner
 

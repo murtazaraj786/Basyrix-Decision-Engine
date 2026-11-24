@@ -1,5 +1,7 @@
 # Build Audit — 2026-07-05
 
+> **Stale (checked 2026-11-24).** This is a July snapshot covering four repos, three of which are outside this repository (Torq.io-Hyper-Automation, purview-manager, IntuneBaseline). Its CI findings (`package-lock.json`, `@types/supertest`, the dotnet test project) have not been re-verified against the current tree. Current state: `memory.md` and `docs/plans/premortem-2026-11.md`.
+
 Consolidated build audit across four repositories: **Basyrix-Decision-Engine**, **Torq.io-Hyper-Automation**, **purview-manager**, **IntuneBaseline**. Report-only: every result below comes from an actually-executed command; nothing was fixed.
 
 Environment: Linux container, Node 22.22.2 (CI targets Node 20), Python 3.11 (CI targets 3.12), .NET SDK 8.0.422 (installed for this audit — not pre-provisioned).
