@@ -2,29 +2,28 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { loadWorkerArtifact } from "../scripts/worker-artifact.mjs";
 
-const developmentPreviewMeta =
-  /<meta(?=[^>]*\bname=["']codex-preview["'])(?=[^>]*\bcontent=["']development["'])[^>]*>/i;
-
-test("renders development preview metadata", async () => {
+test("the production Worker serves the Shield, platform, product and builder pages", async () => {
   const worker = await loadWorkerArtifact();
+  const pages = [
+    ["/", "Check your phone", "#link-check", "Start a free check"],
+    ["/enterprise", "Follow the evidence.", "secops-monitor.jpg", "id=\"mobile-security\""],
+    ["/shield", "See the device.", "registry_run_key_set"],
+    ["/secops", "Search across logs.", "Workers AI"],
+    ["/atlas", "Read the report.", "T1547"],
+    ["/marketplace", "Your security stack.", "Open workspace"],
+    ["/community", "Build something useful.", "Open workspace"],
+    ["/marketplace/okta", "Okta", "Open workspace"],
+  ];
   try {
-  const response = await worker.dispatchFetch("http://localhost/", {
-    headers: { accept: "text/html" },
-  });
-  assert.equal(response.status, 200);
-  assert.match(
-    response.headers.get("content-type") ?? "",
-    /^text\/html\b/i,
-  );
-  assert.match(await response.text(), developmentPreviewMeta);
-  } finally { await worker.dispose(); }
-});
-
-test('public product and community routes render honest entry points', async () => {
- const worker=await loadWorkerArtifact();
- try{
-  for(const [path,label] of [['/marketplace','Your security stack.'],['/community','Build something useful.'],['/atlas','From a threat report'],['/secops','Investigate the signal.'],['/shield','Protect the device.'],['/marketplace/okta','Okta']]){
-   const response=await worker.dispatchFetch(`http://localhost${path}`,{headers:{accept:'text/html'}});assert.equal(response.status,200,path);const html=await response.text();assert.ok(html.includes(label),`${path} renders its heading`);assert.ok(html.includes('Open workspace'),path);
+    for (const [path, ...expected] of pages) {
+      const response = await worker.dispatchFetch(`http://localhost${path}`, { headers: { accept: "text/html" } });
+      assert.equal(response.status, 200, path);
+      assert.match(response.headers.get("content-type") ?? "", /^text\/html\b/i);
+      const html = await response.text();
+      for (const phrase of expected) assert.ok(html.includes(phrase), `${path} renders ${phrase}`);
+      assert.doesNotMatch(html, /<meta[^>]+name=["']codex-preview["']/i);
+    }
+  } finally {
+    await worker.dispose();
   }
- }finally{await worker.dispose();}
 });

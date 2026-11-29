@@ -1,5 +1,19 @@
-import Link from 'next/link';
-import type {Metadata} from 'next';
-import {HubLayout} from '../hub-layout';
-export const metadata:Metadata={title:'Basyrix | Atlas',description:'Extract indicators, map ATT&CK techniques and generate disabled detections for Sentinel, Splunk, Elastic and Sigma. Keep the files in your repository, or use paid Atlas deployment with your own Azure connection.'};
-export default function Product(){return <HubLayout><div className="hub-hero"><h1>From a threat report to a rule you can deploy.</h1><p>Extract indicators, map ATT&CK techniques and generate disabled detections for Sentinel, Splunk, Elastic and Sigma. Keep the files in your repository, or use paid Atlas deployment with your own Azure connection.</p><div className="hub-actions"><a className="hub-action hub-primary" href="https://atlas.basyrix.com/detections">Open detection generator</a><Link className="hub-action" href="/marketplace">Explore integrations</Link><Link className="hub-action" href="/community">Build with the community</Link></div></div><div className="hub-grid"><article className="hub-card"><h2 style={{fontSize:22}}>Generate and download</h2><p>Report parsing and generation run in your browser. Review the indicators and techniques, inspect generated tests and download the selected rule file for your own repository.</p></article><article className="hub-card"><h2 style={{fontSize:22}}>Deploy using your Azure account</h2><p>Paid Atlas and enterprise roles can connect a customer-owned Entra application. Atlas fixes the subscription, resource group and workspace, validates the template and previews Azure changes before explicit approval.</p></article><article className="hub-card"><h2 style={{fontSize:22}}>Keep control of the result</h2><p>Only scheduled Sentinel rules are accepted by the deployment service, and they stay disabled. Every attempt has a template digest, expiring confirmation and recorded status. A new template or connection revision needs a new review.</p></article></div><section className="hub-section"><h2>Availability and scope</h2><p className="hub-note">Browsing and entitled rule generation are separate from paid deployment. Administrators grant the paid Atlas role through existing account management. Deployment uploads the selected templates; saved report text stays local. Azure permissions, admin consent and a live customer connection are required.</p></section></HubLayout>}
+import type { Metadata } from "next";
+import { ProductOverview } from "../product-overview";
+
+export const metadata: Metadata = { title: "Basyrix | Atlas", description: "Map a threat report to ATT&CK and review detection rules for Sentinel, Splunk, Elastic and Sigma." };
+
+export default function Atlas() {
+  return <ProductOverview product={{
+    name: "Atlas", heading: "Read the report.", emphasis: "Write the detection.",
+    intro: "Explore ATT&CK techniques and their defensive recommendations. Bring a threat report into the generator to produce reviewable rules for your own stack.",
+    action: ["Explore Atlas", "https://atlas.basyrix.com/"], secondary: ["Open detection generator", "https://atlas.basyrix.com/detections"],
+    example: { caption: "ATT&CK · Example technique", lines: ["T1547", "", "Boot or Logon Autostart Execution", "", "Tactics     Persistence", "            Privilege Escalation"], explanation: "Open a technique to review defensive recommendations and the evidence your team can collect." },
+    details: [
+      ["Map the report", "Parse indicators and identify techniques in the browser. The Atlas catalog connects ATT&CK techniques with defensive measures and investigation guidance."],
+      ["Review the output", "Inspect the generated detection, check its tests and download a rule for Sentinel, Splunk, Elastic or Sigma into your repository."],
+      ["Deploy to Sentinel", "With paid deployment, connect your own Azure application, validate a template and preview its changes. An analyst approves the selected workspace and the scheduled rule starts disabled."],
+    ],
+    availability: "The technique catalog is public. Detection generation and downloads require the appropriate entitlement. Sentinel deployment also requires a paid Atlas or enterprise role, Azure consent and a scoped customer connection.",
+  }} />;
+}

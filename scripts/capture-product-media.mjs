@@ -81,7 +81,7 @@ async function stubMonitor(page) {
     return r.fulfill({ json: {
       question: r.request().postDataJSON().question,
       answer: "Yes. This matches sit-81 from last week, which your team confirmed as token theft: same Tor exit 185.220.101.42, same OIDC token reused within minutes. Revoke j.okafor's sessions now, then reset credentials and review Graph API access from that token.",
-      rationale: "Two of three members cited the shared exit node and token id.", consensus_score: 0.88, verification_score: 0.93, review_id: "rev-41",
+      provider: "workers_ai", model: "@cf/meta/llama-3.3-70b-instruct-fp8-fast", rationale: null, consensus_score: null, verification_score: null, review_id: "rev-41",
       used: { precedents: ["sit-81", "sit-77", "sit-64", "sit-59"], outlook: BASHIR_SIT.outlook },
       proposal: { policy_ref: "governance.identity.auto_isolate_v2", action: "Revoke the session token", why: "Analysts marked 3 of 4 similar situations true positive. The gate checks the triage before anything runs." },
       guardrail: BASHIR_SIT.guardrail,

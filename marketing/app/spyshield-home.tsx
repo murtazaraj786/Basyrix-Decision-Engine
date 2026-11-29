@@ -48,7 +48,7 @@ const FAQ: { q: string; a: string; link?: { href: string; label: string } }[] = 
   },
   {
     q: "What does Pro's anti-malware check?",
-    a: "Apps, links and network contacts from your scans are checked against known-malware databases updated every day (MalwareBazaar, ThreatFox and URLhaus), on top of the spyware checks. Like every scan, it finds known threats and suspicious behaviour, not everything. It isn't always-on, real-time protection yet. That arrives with detection and response in the Family plan.",
+    a: "Pro compares app, link and network indicators from a scan with the malware indicators available to Shield. The result includes matches an analyst or device owner can review.",
   },
   {
     q: "What can Basyrix Shield see on my phone?",
@@ -81,7 +81,7 @@ function HowItWorks() {
   return (
     <div className="sh-block" id="how">
       <div className="sh-head" data-reveal>
-        <p className="section-kicker"><span>01</span> How it works</p>
+        <p className="section-kicker">How it works</p>
         <h2>Three steps. About ten minutes.</h2>
       </div>
       <ol className="sh-steps">
@@ -101,8 +101,8 @@ function Audience() {
   return (
     <div className="sh-block" id="who">
       <div className="sh-head" data-reveal>
-        <p className="section-kicker"><span>02</span> Who it&apos;s for</p>
-        <h2>Spyware doesn&apos;t only target spies.</h2>
+        <p className="section-kicker">Who it&apos;s for</p>
+        <h2>Who uses a phone check?</h2>
       </div>
       <div className="sh-audience">
         {AUDIENCE.map((a) => (
@@ -121,8 +121,7 @@ function Faq() {
   return (
     <section className="sh-faq" id="faq" aria-labelledby="faq-heading">
       <div className="sh-head" data-reveal>
-        <p className="section-kicker"><span>03</span> Questions</p>
-        <h2 id="faq-heading">The honest answers.</h2>
+        <h2 id="faq-heading">Questions about your scan</h2>
       </div>
       <div className="sh-faq-list" data-reveal>
         {FAQ.map((f) => (
@@ -210,13 +209,13 @@ export default function SpyShieldHome() {
             <span /><span /><span />
           </summary>
           <nav aria-label="Mobile navigation">
-            <a href="#how"><span>01</span> How it works</a>
-            <a href="#features"><span>02</span> What it finds</a>
-            <a href="#link-check"><span>03</span> Check a link</a>
-            <a href="#pricing"><span>04</span> Pricing</a>
-            <a href="#coming-soon"><span>05</span> Coming soon</a>
-            <a href="#faq"><span>06</span> Questions</a>
-            <Link href="/enterprise"><span>07</span> For business</Link>
+            <a href="#how">How it works</a>
+            <a href="#features">What it finds</a>
+            <a href="#link-check">Check a link</a>
+            <a href="#pricing">Pricing</a>
+            <a href="#coming-soon">Coming soon</a>
+            <a href="#faq">Questions</a>
+            <Link href="/enterprise">For business</Link>
           </nav>
         </details>
         <a className="nav-cta" href={SPYSHIELD}>Check my phone <span><Icon name="external" /></span></a>
@@ -224,7 +223,10 @@ export default function SpyShieldHome() {
 
       <SpyShieldSection hero afterMarquee={<HowItWorks />} afterFeatures={<Audience />} />
 
-      <section className="section" style={{padding:"48px 6%"}}><h2>Phone checks are part of a bigger picture.</h2><p>Explore <Link href="/shield">Shield endpoint and AI browser previews</Link>, investigate connected logs and alerts with <Link href="/secops">SecOps</Link>, and build or deploy detection rules with <Link href="/atlas">Atlas</Link>.</p><p><Link href="/marketplace">Browse 100 integration recipes</Link> or <Link href="/community">share your own community release</Link>.</p></section>
+      <section className="shield-team">
+        <div><h2>Checking company devices?</h2><p>Start with a fleet view, follow device evidence into SecOps or use Atlas to develop a detection.</p></div>
+        <div><Link href="/shield">Shield for teams</Link><Link href="/secops">Investigate in SecOps</Link><Link href="/atlas">Explore Atlas</Link></div>
+      </section>
       <ComingSoon />
       <Faq />
 

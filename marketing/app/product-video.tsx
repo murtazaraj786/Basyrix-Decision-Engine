@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, type HTMLAttributes } from "react";
+import { useEffect, useRef, type VideoHTMLAttributes } from "react";
 
 // Looping product clips recorded from the real apps by scripts/capture-product-media.mjs.
 // They play only while on screen, and never for people who asked for reduced motion:
@@ -13,7 +13,7 @@ type Props = {
   eager?: boolean;
   /** Set false when a parent cycles clips on `onEnded`. */
   loop?: boolean;
-} & Omit<HTMLAttributes<HTMLVideoElement>, "children">;
+} & Omit<VideoHTMLAttributes<HTMLVideoElement>, "children">;
 
 export function ProductVideo({ name, alt, eager = false, loop = true, ...rest }: Props) {
   const ref = useRef<HTMLVideoElement>(null);

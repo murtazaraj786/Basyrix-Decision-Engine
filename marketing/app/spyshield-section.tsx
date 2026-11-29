@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Icon } from "./icons";
 import { mountShieldScene } from "./hero-motion";
-import { DecryptWord, ScanText } from "./hero-type";
 
 const SPYSHIELD = "https://spyshield.basyrix.com";
 
@@ -311,15 +310,13 @@ type SectionProps = {
 };
 
 export default function SpyShieldSection({ hero = false, afterMarquee, afterFeatures }: SectionProps) {
-  const [indicators, setIndicators] = useState(11530);
-  const [malware, setMalware] = useState(0);
+  const [indicators, setIndicators] = useState<number | null>(null);
 
   useEffect(() => {
     fetch(`${SPYSHIELD}/spyshield/public/status`)
       .then((r) => (r.ok ? r.json() : null))
       .then((s) => {
-        if (s?.indicators) setIndicators(s.indicators);
-        if (s?.malware_indicators) setMalware(s.malware_indicators);
+        if (Number.isSafeInteger(s?.indicators) && s.indicators > 0) setIndicators(s.indicators);
       })
       .catch(() => {});
   }, []);
@@ -329,31 +326,22 @@ export default function SpyShieldSection({ hero = false, afterMarquee, afterFeat
       <div className="ss-hero">
         <div className="ss-copy" data-reveal>
           {hero ? (
-            <h1 id="spyshield-heading" className="ss-title" aria-label="Is someone watching your phone?"><ScanText text="Is someone" delay={250} /> <DecryptWord words={["reading", "tracking", "recording", "watching"]} delay={2100} /><br /><em><ScanText text="your phone?" delay={650} /></em></h1>
+            <h1 id="spyshield-heading" className="ss-title">Check your phone<br/><em>for spyware.</em></h1>
           ) : (
-            <h2 id="spyshield-heading" className="ss-title">Is someone watching<br /><em>your phone?</em></h2>
+            <h2 id="spyshield-heading" className="ss-title">Check your phone for spyware.</h2>
           )}
-          <p className="ss-lede">
-            Basyrix Shield checks iPhones and Android phones for known indicators and
-            suspicious behaviour linked to Pegasus, Predator, stalkerware and other
-            spyware, and Pro adds anti-malware. The Pegasus check is free, for everyone.
-          </p>
+          <p className="ss-lede">Basyrix Shield checks iPhone diagnostics and Android app evidence for traces of Pegasus and other spyware. See what the scan found and what you can do next.</p>
           <div className="hero-actions">
-            <a className="button button-primary" href={SPYSHIELD}>Check my phone free <span><Icon name="arrow-right" /></span></a>
-            <a className="button button-secondary" href={`${SPYSHIELD}/downloads/spyshield.apk`}>Get the Android app <span><Icon name="arrow-down" /></span></a>
+            <a className="button button-primary" href={SPYSHIELD}>Start a free check <span><Icon name="arrow-right" /></span></a>
+            <a className="button button-secondary" href="#link-check">Check a suspicious link</a>
           </div>
-          <div className="ss-stats">
-            <div><b>{indicators.toLocaleString()}</b><span>spyware indicators</span></div>
-            {malware > 0 ? (
-              <div><b>{malware.toLocaleString()}</b><span>malware indicators</span></div>
-            ) : (
-              <div><b>19</b><span>spyware families</span></div>
-            )}
-            <div><b>0</b><span>messages or photos read</span></div>
-          </div>
-          <p className="ss-sources">Evidence from Amnesty International, Citizen Lab, Kaspersky, Google and Lookout.</p>
+          <dl className="shield-methods">
+            <div><dt>iPhone</dt><dd>Open a diagnostics file in your browser.</dd></div>
+            <div><dt>Android</dt><dd><a href={`${SPYSHIELD}/downloads/spyshield.apk`}>Download the Android app</a> to check installed apps.</dd></div>
+          </dl>
+          {indicators !== null && <p className="ss-sources">{indicators.toLocaleString()} spyware indicators in the current Shield catalog.</p>}
         </div>
-        <ScanDemo indicators={indicators} />
+        <ScanDemo indicators={indicators ?? 11530} />
       </div>
 
       <div className="ss-marquee" aria-label="Spyware families Basyrix Shield detects">

@@ -1,5 +1,19 @@
-import Link from 'next/link';
-import type {Metadata} from 'next';
-import {HubLayout} from '../hub-layout';
-export const metadata:Metadata={title:'Basyrix | Secops',description:'Collect logs and alerts from your security tools, search the evidence and move a situation through triage, policy, approval and response. SecOps can sit alongside your existing SIEM as the shared control plane.'};
-export default function Product(){return <HubLayout><div className="hub-hero"><h1>Investigate the signal. Govern the response.</h1><p>Collect logs and alerts from your security tools, search the evidence and move a situation through triage, policy, approval and response. SecOps can sit alongside your existing SIEM as the shared control plane.</p><div className="hub-actions"><a className="hub-action hub-primary" href="https://secops.basyrix.com/search">Open SecOps</a><Link className="hub-action" href="/marketplace">Explore integrations</Link><Link className="hub-action" href="/community">Build with the community</Link></div></div><div className="hub-grid"><article className="hub-card"><h2 style={{fontSize:22}}>Collect from your stack</h2><p>Configure Entra, Microsoft 365, Defender, CloudTrail management events, Google Cloud Logging, legacy Mimecast SIEM and Okta collectors. Bring other platforms through a scoped webhook or an external SDK collector.</p></article><article className="hub-card"><h2 style={{fontSize:22}}>Search and investigate</h2><p>Search tenant-scoped logs with a documented KQL-compatible subset, or run native KQL on a connected Azure workspace using its own app permissions. Test and schedule local event detections, follow evidence into the situation queue and use Atlas to turn a finding into a disabled Sentinel rule.</p></article><article className="hub-card"><h2 style={{fontSize:22}}>Decide with evidence</h2><p>Group alerts, evaluate policy and hand work to Hyper-Automation and Council. Keep approval and audit records attached to response actions.</p></article></div><section className="hub-section"><h2>Availability and scope</h2><p className="hub-note">The D1 data plane is a bounded pilot: 10,000 ingested events per tenant per day and up to seven days per query. Local query support is a KQL subset, not the full Azure Kusto engine. Validate provider connections against your own account before relying on collection.</p></section></HubLayout>}
+import type { Metadata } from "next";
+import { ProductOverview } from "../product-overview";
+
+export const metadata: Metadata = { title: "Basyrix | SecOps", description: "Search endpoint and cloud evidence, investigate a situation with Bashir and review its proposed response." };
+
+export default function SecOps() {
+  return <ProductOverview product={{
+    name: "SecOps", heading: "Search across logs.", emphasis: "Reconstruct the case.",
+    intro: "Start with a host, an alert or a phrase. Search tenant-scoped evidence from connected systems and carry the findings into a situation your team can review.",
+    action: ["Open log search", "https://secops.basyrix.com/search"], secondary: ["Find a connector", "/marketplace"],
+    example: { caption: "Local log search · Example host hunt", lines: ["Logs", '| where Computer =~ "host-07.example.org"', "| project TimeGenerated, Source, Severity, Title", "| order by TimeGenerated desc", "| take 100"], explanation: "Follow the same fully qualified host across Shield and Defender records within the selected time range." },
+    details: [
+      ["Collect from your stack", "Configure Microsoft, AWS, Google Cloud, Mimecast and Okta sources. Send other evidence through a scoped webhook or a collector built with the SDK."],
+      ["Investigate a situation", "Group alerts, check the timeline and ask Bashir a question about the evidence. Cloudflare Workers AI answers with context from the current case and earlier cases in your tenant."],
+      ["Review and respond", "Test a local detection, record an analyst verdict and send a proposed action through the policy gate. SecOps links the decision and workflow outcome to the situation."],
+    ],
+    availability: "The local data plane is a pilot with a daily limit of 10,000 ingested events per tenant and a seven-day range per query. Local search supports a KQL subset. A connected Azure workspace supports native KQL under its own permissions.",
+  }} />;
+}

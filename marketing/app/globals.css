@@ -3535,3 +3535,25 @@ h1 {
 @media (prefers-reduced-motion: reduce) {
   .jv-tool { animation: none; transition: none; }
 }
+
+/* Shield home pairs the phone check with the platform-specific intake steps. */
+.sh-page { background: var(--ink); }
+.sh-page::before { display: none; }
+.sh-page .ss-is-hero { padding-top: clamp(32px, 5vw, 72px); }
+.sh-page .ss-hero { align-items: center; gap: clamp(32px, 6vw, 88px); }
+.sh-page .ss-copy .ss-title { font-size: clamp(52px, 6.3vw, 96px); line-height: .98; }
+.sh-page .ss-demo { border: 1px solid var(--line); background: var(--panel); border-radius: 8px; padding: 24px 12px; overflow: hidden; }
+.sh-page .ss-demo-note { color: var(--muted); text-align: center; }
+.shield-methods { margin: 32px 0 0; max-width: 560px; }
+.shield-methods div { display: grid; grid-template-columns: 80px 1fr; gap: 16px; border-top: 1px solid var(--line); padding: 12px 0; }
+.shield-methods dt { color: var(--white); font-weight: 650; }
+.shield-methods dd { margin: 0; color: var(--text); }
+.shield-methods a, .shield-team a { color: var(--cyan); text-decoration: underline; text-underline-offset: 4px; }
+.shield-team { display: grid; grid-template-columns: 1.4fr 1fr; gap: 40px; align-items: center; max-width: 1328px; margin: 0 auto 64px; padding: 36px; border-block: 1px solid var(--line); background: var(--panel); }
+.shield-team h2 { color: var(--white); font-size: clamp(28px, 3vw, 44px); line-height: 1.1; margin: 0 0 12px; }
+.shield-team p { max-width: 58ch; color: var(--text); line-height: 1.65; }
+.shield-team a { display: flex; align-items: center; min-height: 44px; }
+@media (max-width: 760px) {
+  .shield-team { grid-template-columns: 1fr; gap: 16px; margin-inline: 16px; padding: 24px; }
+  .shield-methods div { grid-template-columns: 64px 1fr; gap: 8px; }
+}
