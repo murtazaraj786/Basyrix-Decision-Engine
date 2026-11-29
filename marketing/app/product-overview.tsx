@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { HubLayout } from "./hub-layout";
 
 type Product = {
@@ -13,7 +14,7 @@ type Product = {
   availability: string;
 };
 
-export function ProductOverview({ product }: { product: Product }) {
+export function ProductOverview({ product, children }: { product: Product; children?: ReactNode }) {
   const { name, heading, emphasis, intro, action, secondary, example, details, availability } = product;
   return (
     <HubLayout>
@@ -30,6 +31,7 @@ export function ProductOverview({ product }: { product: Product }) {
       <section className="product-details" aria-label={name + " capabilities"}>
         {details.map(([title, body]) => <article key={title}><h2>{title}</h2><p>{body}</p></article>)}
       </section>
+      {children}
       <aside className="product-availability"><h2>Availability</h2><p>{availability}</p></aside>
     </HubLayout>
   );

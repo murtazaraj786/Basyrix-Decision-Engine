@@ -105,3 +105,8 @@
   .hub-search > * { width: 100%; }
   .hub-footer span { width: 100%; }
 }
+
+.shield-downloads { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 32px; margin-top: 32px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; }
+.shield-downloads p + p { margin-top: 12px; }
+.shield-downloads .hub-action { flex-shrink: 0; }
+@media (max-width: 760px) { .shield-downloads { align-items: flex-start; flex-direction: column; padding: 24px; } }

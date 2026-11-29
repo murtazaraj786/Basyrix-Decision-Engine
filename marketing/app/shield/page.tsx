@@ -15,5 +15,14 @@ export default function Shield() {
       ["Managed browser preview", "Apply configured controls on supported AI sites and review policy events. The browser reports the classifier and action while keeping the submitted content off the timeline."],
     ],
     availability: "Windows endpoint and managed browser protection are previews. Windows deployment requires Sysmon for these detections. Release signing and live response validation remain part of the rollout.",
-  }} />;
+  }}>
+    <section className="shield-downloads" aria-labelledby="downloads-heading">
+      <div>
+        <h2 id="downloads-heading">Download Shield agents</h2>
+        <p>Get the Windows endpoint sensor and browser extension, with their current version, SHA-256 checksums and installation steps.</p>
+        <p>These agents are unsigned previews. An approved Shield account is required for downloads.</p>
+      </div>
+      <a className="hub-action hub-primary" href="https://spyshield.basyrix.com/protection#agents">Open agent downloads</a>
+    </section>
+  </ProductOverview>;
 }
