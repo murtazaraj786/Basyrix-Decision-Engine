@@ -26,7 +26,6 @@ const NAV: [string, string, string][] = [
   ["coverage", "/coverage", "Coverage"],
   ["detections", "/detections", "Detections"],
   ["docs", "/docs", "Docs"],
-  ["api", "/api/index.json", "API"],
 ];
 
 export interface PageOpts {

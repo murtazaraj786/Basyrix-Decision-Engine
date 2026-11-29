@@ -214,6 +214,37 @@ fn events_reject_content_dedupe_and_retry_secops_with_stable_id() {
 }
 
 #[test]
+fn only_company_detections_forward_and_only_dns_labels_supply_a_host() {
+    let mut h = Harness::new();
+    let cookie = h.session("a", "tenant-a", &["tenant_admin"]);
+    h.host.net.secops.set(Some(200));
+    for (label, organization) in [("Personal name", false), ("Work laptop", true), ("WS42.example.test", true)] {
+        let (status, device) =
+            h.account(&cookie, "POST", "/devices", json!({"label":label,"platform":"windows","organization":organization,"consent":true}));
+        assert_eq!(status, 201);
+        let mut metadata = json!({"rule_id":"registry_run_key_set","severity":"medium","pid":42,"image":"setup.exe"});
+        if label == "WS42.example.test" {
+            metadata["observed_at"] = json!("2027-01-15T07:58:00.000Z");
+        }
+        let event = json!({"event_id":"observed","kind":"detection","metadata":metadata});
+        let token = device["device_token"].as_str().unwrap();
+        assert_eq!(h.agent(token, "/agent/events", json!({"events":[event]})).0, 202);
+        let id = device["id"].as_str().unwrap();
+        assert_eq!(h.account(&cookie, "GET", &format!("/devices/{id}/events"), json!({})).1["events"][0]["kind"], "detection");
+    }
+    let requests = h.host.net.secops_sent.borrow();
+    assert_eq!(requests.len(), 2);
+    for (request, expected_host) in requests.iter().zip([None, Some("WS42.example.test")]) {
+        let alert: Value = serde_json::from_str(&request.1).unwrap();
+        assert_eq!(alert["tenant_id"], "tenant-a");
+        assert_eq!(alert["linked_records"]["Computer"].as_str(), expected_host);
+        assert_eq!(alert["timestamp"], if expected_host.is_some() { "2027-01-15T07:58:00.000Z" } else { "2027-01-15T08:00:00.000Z" });
+        assert_eq!(alert["linked_records"]["metadata"]["rule_id"], "registry_run_key_set");
+        assert!(!request.1.contains("Work laptop"));
+    }
+}
+
+#[test]
 fn revoke_and_account_erasure_invalidate_credentials() {
     let mut h = Harness::new();
     let a = h.session("a", "tenant-a", &["shield_atlas"]);

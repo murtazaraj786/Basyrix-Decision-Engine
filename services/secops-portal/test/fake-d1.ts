@@ -397,18 +397,20 @@ class FakeStatement {
         .sort((a, b) => b.created_at.localeCompare(a.created_at));
       return { results: results as unknown as T[] };
     }
-    if (/^SELECT \* FROM council_reviews WHERE indicator_id = \?(?: AND tenant_id = \?)? ORDER BY created_at DESC/i.test(sql)) {
+    if (/^SELECT \* FROM council_reviews WHERE indicator_id = \?(?: AND tenant_id = \?)?(?: AND subject_kind IS NOT 'bashir')? ORDER BY created_at DESC/i.test(sql)) {
       let bindIndex = 0;
       const wanted = this.binds[bindIndex++];
       const tenantId = sql.includes("tenant_id = ?") ? this.binds[bindIndex++] : null;
       const results = this.db.councilReviews
         .filter((r) => r.indicator_id === wanted && (tenantId === null || r.tenant_id === tenantId))
+        .filter((r) => !sql.includes("IS NOT 'bashir'") || r.subject_kind !== "bashir")
         .sort((a, b) => b.created_at.localeCompare(a.created_at));
       return { results: results as unknown as T[] };
     }
-    if (/^SELECT \* FROM council_reviews( WHERE tenant_id = \?)? ORDER BY created_at DESC/i.test(sql)) {
+    if (/^SELECT \* FROM council_reviews WHERE (?:tenant_id = \? AND )?subject_kind IS NOT 'bashir' ORDER BY created_at DESC/i.test(sql)) {
       const tenantId = sql.includes("tenant_id = ?") ? this.binds[0] : null;
       const results = [...this.db.councilReviews]
+        .filter((r) => r.subject_kind !== "bashir")
         .filter((r) => tenantId === null || r.tenant_id === tenantId)
         .sort((a, b) => b.created_at.localeCompare(a.created_at));
       return { results: results as unknown as T[] };

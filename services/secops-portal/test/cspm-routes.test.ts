@@ -78,6 +78,7 @@ describe("CSPM routes with real SQLite", () => {
 describe("feed status with real SQLite", () => {
   it("distinguishes a spending pause from a feed error", async () => {
     const { db, env } = await setup();
+    await recordFeedSync(db, "MalwareBazaar", 10, "MalwareBazaar fetch failed: HTTP 410");
     await recordFeedSync(db, "URLhaus", 100, "daily write budget reached; the rest syncs tomorrow");
     const read = async () => (await app.request("/integrations/feeds/status", { headers: auth("key-a") }, env)).json() as Promise<any>;
     expect(await read()).toMatchObject({ last_error: null, last_sync_upserts: 100, sync_note: expect.stringContaining("midnight UTC") });

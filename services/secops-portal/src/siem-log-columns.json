@@ -1,0 +1,21 @@
+[
+  "id TEXT PRIMARY KEY",
+  "tenant_id TEXT NOT NULL",
+  "source TEXT NOT NULL",
+  "time_ms INTEGER NOT NULL",
+  "record_type TEXT NOT NULL",
+  "computer TEXT NOT NULL",
+  "account TEXT NOT NULL",
+  "source_ip TEXT NOT NULL",
+  "destination_ip TEXT NOT NULL",
+  "title TEXT NOT NULL",
+  "severity TEXT NOT NULL",
+  "message TEXT NOT NULL",
+  "data_json TEXT NOT NULL",
+  "ingested_ms INTEGER NOT NULL",
+  "alert INTEGER NOT NULL DEFAULT 0",
+  "delivered_ms INTEGER",
+  "situation_id TEXT",
+  "attempts INTEGER NOT NULL DEFAULT 0",
+  "next_attempt_ms INTEGER"
+]

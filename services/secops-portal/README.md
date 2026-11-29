@@ -40,9 +40,12 @@ well (`{"status": "queued"}`, no real logic) and stay that way here.
 
 ## Real threat intel feeds
 
-`src/feeds.ts` refreshes ThreatFox, Feodo Tracker, MalwareBazaar, OpenPhish, URLhaus,
+`src/feeds.ts` refreshes ThreatFox, Feodo Tracker, SI-CERT, OpenPhish, URLhaus,
 IPsum, Emerging Threats, Tor exits, and Spamhaus DROP every six hours. Rich feeds are capped
-at 10,000 indicators each; plain IP and CIDR lists use compact list storage.
+at 10,000 indicators each. Plain IP and CIDR lists use compact list storage.
+SI-CERT supplies SHA-256 references without family names or sample timestamps. The timestamps
+on these entries record when the list was observed. Existing MalwareBazaar records retain their
+source and age out under the original 90-day policy. [SI-CERT feed information](https://www.cert.si/informacije-za-zascito-sistemov/)
 `POST /ingest/feeds/sync` triggers a sync on demand with authenticated ingest access.
 
 Workers Paid D1 uses usage-based writes. `FEED_DAILY_WRITE_BUDGET` is an application spending
@@ -180,3 +183,7 @@ npm run deploy
 
 No Docker, no Containers, works on the Free plan. Wired into CI:
 `.github/workflows/deploy-workers.yml`'s `deploy-soc-monitor` job.
+
+### Ask Bashir
+
+The authenticated `POST /situations/:id/ask` route sends the analyst's question, bounded situation evidence and team history to the portal's Cloudflare Workers AI binding. It calls `@cf/meta/llama-3.3-70b-instruct-fp8-fast` directly. If the binding is unavailable, the request returns an error. The situation timeline records the model and evidence references. Proposed actions still require the existing policy gate. The separate Council review uses the configured Council panel.

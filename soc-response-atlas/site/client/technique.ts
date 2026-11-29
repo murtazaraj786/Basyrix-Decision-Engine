@@ -33,7 +33,3 @@ async function copy(text: string, what: string) {
   setTimeout(() => { if (statusEl) statusEl.textContent = ""; }, 3000);
 }
 document.getElementById("copy-md-btn")?.addEventListener("click", () => copy(document.getElementById("confluence-md")?.textContent ?? "", "Markdown"));
-document.getElementById("copy-api-url-btn")?.addEventListener("click", (e) => {
-  const url = (e.currentTarget as HTMLElement).dataset.url ?? "";
-  copy(new URL(url, location.origin).toString(), "API URL");
-});

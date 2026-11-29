@@ -84,9 +84,10 @@ export function planChanges(paths, { all = false } = {}) {
     (service === 'mail-api' && has(/^scripts\/(?:build-mail-crypto|prove-mail-pqc)\.mjs$/)));
   const rustShared = has(/^rust\/(?:basyrix-(?:auth|http)\/|Cargo(?:\.toml|\.lock)$|rust-toolchain[^/]*$|\.cargo\/)/);
   const endpoint = rustShared || has(/^rust\/spyshield-api\//);
-  const secops = rustShared || has(/^(?:rust\/secops-data\/|integrations\/catalog\.json$)/);
+  const siemSchema = has(/^services\/secops-portal\/src\/siem-log-columns\.json$/);
+  const secops = rustShared || siemSchema || has(/^(?:rust\/secops-data\/|integrations\/catalog\.json$)/);
   checks.design = sharedWeb || has(/^(?:app\/|frontends\/|marketing\/|design\/|soc-response-atlas\/|scripts\/(?:build-icons|build-app-menu|check-design-rules)\.mjs|scripts\/test\/frontend-gate\.test\.mjs)/);
-  checks.rust = shared || has(/^(?:integrations\/catalog\.json$|rust\/|services\/(?:auth-api|automations-api|spyshield-api|spyshield-business-api|contract-tests)\/)/);
+  checks.rust = shared || siemSchema || has(/^(?:integrations\/catalog\.json$|rust\/|services\/(?:auth-api|automations-api|spyshield-api|spyshield-business-api|contract-tests)\/)/);
   checks.portal = shared || patternTooling || has(/^services\/secops-portal\//);
   checks.cspm = cspm || patternTooling;
   const browserInputs = has(/^(?:app\/(?:playwright\.config\.ts|package(?:-lock)?\.json)$|scripts\/test\/serve-app\.mjs$)/);

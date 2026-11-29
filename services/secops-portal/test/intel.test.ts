@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { entityQuery, ipInCidr, matchesEntity } from "../src/intel";
 import { addFeedWrites, bulkUpsertIndicators, feedWritesToday, findIndicatorsForEntities, pruneFeedIndicators, resetSchemaCacheForTests, saveIntelList, type Indicator } from "../src/store";
-import { fetchFeodoTracker, fetchIpsum, fetchMalwareBazaar, fetchOpenPhish, fetchSpamhausDrop } from "../src/feeds";
+import { fetchFeodoTracker, fetchIpsum, fetchSiCertHashes, fetchOpenPhish, fetchSpamhausDrop } from "../src/feeds";
 import { sqliteD1 } from "./sqlite-d1";
 
 const ind = (over: Partial<Indicator> & Pick<Indicator, "value" | "indicator_type" | "source">): Indicator => ({
@@ -131,9 +131,15 @@ describe("new feed parsers", () => {
     serve("https://phish.example/login\n\nnot a url\nhttp://x.test/\n");
     expect((await fetchOpenPhish()).map((i) => i.value)).toEqual(["https://phish.example/login", "http://x.test/"]);
   });
-  it("MalwareBazaar: sha256 with the signature as family", async () => {
-    serve(['#header', '"2026-10-09 12:18:24", "dc6877cec9ef8cc706929bb0edbac4de2c45ee5cfe869308f027801f84fa9852", "b3", "7c", "abuse_ch", "f", "elf", "app", "Mirai", "n/a"'].join("\n"));
-    expect((await fetchMalwareBazaar())[0]).toMatchObject({ indicator_type: "sha256_hash", feed_source: "Mirai", value: "dc6877cec9ef8cc706929bb0edbac4de2c45ee5cfe869308f027801f84fa9852" });
+  it("imports distinct SI-CERT hashes and rejects empty or malformed updates", async () => {
+    const hash = "ab".repeat(32);
+    serve(`# SHA-256\r\n${hash}\r\n${hash.toUpperCase()}\r\n`);
+    expect(await fetchSiCertHashes()).toMatchObject([{ indicator_type: "sha256_hash", source: "SI-CERT", value: hash }]);
+    expect(fetch).toHaveBeenCalledWith("https://www.cert.si/misp/sha256/list.txt");
+    for (const body of ["", "<html>Unavailable</html>", hash + "\ntruncated"]) {
+      serve(body);
+      await expect(fetchSiCertHashes()).rejects.toThrow(/empty or invalid SHA-256/);
+    }
   });
   it("IPsum: first column of each line", async () => {
     serve("# comment\n1.2.3.4\t7\n5.6.7.8\t3\nnope\n");

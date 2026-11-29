@@ -92,10 +92,10 @@ fn tokens(text: &str) -> Result<Vec<Token>, String> {
             out.push(Token::Symbol(c));
         } else if ['=', '!', '<', '>'].contains(&c) {
             let mut value = c.to_string();
-            if chars.peek() == Some(&'=') {
+            if chars.peek() == Some(&'=') || matches!(c, '=' | '!') && chars.peek() == Some(&'~') {
                 value.push(chars.next().unwrap());
             }
-            if !["==", "!=", "<", ">", "<=", ">="].contains(&value.as_str()) {
+            if !["==", "!=", "=~", "!~", "<", ">", "<=", ">="].contains(&value.as_str()) {
                 return Err("Use a supported comparison operator".into());
             }
             out.push(Token::Operator(value));
@@ -176,6 +176,24 @@ impl Parser {
         self.binds.push(bind);
         Ok("?".into())
     }
+    fn literal(&mut self) -> Result<String, String> {
+        let Some(Token::String(value)) = self.tokens.get(self.at).cloned() else {
+            return Err("Expected quoted text".into());
+        };
+        self.at += 1;
+        Ok(value)
+    }
+    fn search(&mut self) -> Result<String, String> {
+        let needle = self.literal()?;
+        if needle.trim().is_empty() {
+            return Err("Search needs nonempty text".into());
+        }
+        self.binds.push(Bind::text(needle));
+        // Bind the literal once, including when several fields are searched. A match cannot span fields.
+        let fields = ["source", "record_type", "computer", "account", "source_ip", "destination_ip", "title", "severity", "message"];
+        let matches = fields.map(|field| format!("instr(lower({field}), needle) > 0")).join(" OR ");
+        Ok(format!("EXISTS (SELECT 1 FROM (SELECT lower(?) AS needle) WHERE {matches})"))
+    }
     fn predicate(&mut self, depth: usize) -> Result<String, String> {
         if depth > 12 {
             return Err("Predicate nesting exceeds 12 levels".into());
@@ -205,16 +223,22 @@ impl Parser {
         let op = self.tokens.get(self.at).cloned().ok_or("Expected a comparison")?;
         self.at += 1;
         match op {
+            Token::Operator(op) if op == "=~" || op == "!~" => {
+                if time {
+                    return Err("Case-insensitive equality requires a text column".into());
+                }
+                let value = self.literal()?;
+                self.binds.push(Bind::text(value));
+                let sql = if op == "=~" { "=" } else { "!=" };
+                Ok(format!("{col} COLLATE NOCASE {sql} ?"))
+            }
             Token::Operator(op) => {
                 let sql = if op == "==" { "=" } else { &op };
                 let value = self.value(time)?;
                 Ok(format!("{col} {sql} {value}"))
             }
             Token::Word(op) if !time && ["contains", "contains_cs", "startswith", "endswith"].contains(&op.as_str()) => {
-                let Some(Token::String(value)) = self.tokens.get(self.at).cloned() else {
-                    return Err("String comparisons require quoted text".into());
-                };
-                self.at += 1;
+                let value = self.literal()?;
                 self.binds.push(Bind::text(value));
                 Ok(match op.as_str() {
                     "contains" => format!("instr(lower({col}), lower(?)) > 0"),
@@ -226,7 +250,7 @@ impl Parser {
                     }
                 })
             }
-            _ => Err("Supported comparisons: == != < <= > >= contains contains_cs startswith endswith".into()),
+            _ => Err("Supported comparisons: == != =~ !~ < <= > >= contains contains_cs startswith endswith".into()),
         }
     }
 }
@@ -278,6 +302,7 @@ fn compile_inner(text: &str, tenant: &str, now: i64, start: i64, end: i64, detec
         p.symbol('|')?;
         let operator = p.word()?;
         match operator.as_str() {
+            "search" if !terminal => filter.push(p.search()?),
             "where" | "filter" if !terminal => filter.push(p.predicate(0)?),
             "project" if !terminal => {
                 let mut fields = Vec::new();

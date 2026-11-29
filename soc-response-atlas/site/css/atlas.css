@@ -116,7 +116,6 @@ ul,ol{margin:0;padding-left:var(--s5)}
 .code{margin:0;padding:var(--s3) var(--s4);overflow:auto;border:1px solid var(--border);border-radius:var(--radius);background:var(--surface);color:var(--dim);font-size:13px;line-height:1.5;white-space:pre}
 .code--tall{max-height:384px}
 .code--cyan{color:var(--cyan)}
-.api-list{list-style:none;padding:0;font-family:var(--font-mono);font-size:14px;display:grid;gap:var(--s2)}
 
 /* Forms */
 .field{display:flex;flex-direction:column;gap:var(--s1);min-width:0}

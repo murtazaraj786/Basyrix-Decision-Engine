@@ -1,39 +1,20 @@
-import { arrow } from "../shell.ts";
-
 export const docsPage = (c: { sentinel: number; elastic: number; neither: number; total: number }) => ({
   title: "Docs",
   nav: "docs",
-  description: "How the Atlas static API and detection generator work.",
+  description: "How to use the Atlas runbooks, coverage check and detection generator.",
   body: `
 <div class="page-head">
   <h1>Docs</h1>
-  <p>Atlas has no backend and no database. Every technique's data is generated at build time from a YAML source pack into plain static JSON and Markdown files under <code>/api</code>. The site calls the exact same files an external caller can <code>curl</code> directly.</p>
+  <p>Browse a technique, check which data sources its detections need, or export a runbook for your team.</p>
 </div>
 <div class="stack stack--lg">
-<section class="stack">
-  <h2>Available files, per technique</h2>
-  <ul class="api-list">
-    <li>/api/index.json: list of every technique with a recommendation pack</li>
-    <li>/api/matrix-enterprise.json: the full 15-tactic ATT&amp;CK matrix with coverage status</li>
-    <li>/api/search-index.json: flattened technique list used to power client-side search</li>
-    <li>/api/techniques/{id}.json: technique metadata (name, tactics, platforms, summary)</li>
-    <li>/api/recommendations/{id}.json: the full SOC response pack</li>
-    <li>/api/d3fend/{id}.json: D3FEND defensive mappings only</li>
-    <li>/api/mappings/{id}.json: ATT&amp;CK ${arrow} D3FEND ${arrow} SOC action mapping table</li>
-    <li>/api/confluence/{id}.md: Confluence-ready runbook Markdown</li>
-    <li>/api/coverage.json: every distinct detection query per SIEM and the data sources it needs (powers <a href="/coverage">Coverage</a>)</li>
-    <li>/api/detections/index.json: compiled detections per SIEM (Sentinel KQL and ARM, Splunk SPL and savedsearches.conf, Elastic ES|QL and Kibana rule, Sigma), with pseudo-code and test results (needs an account)</li>
-  </ul>
-  <pre class="code">curl https://atlas.basyrix.com/api/recommendations/T1078.json
-curl https://atlas.basyrix.com/api/confluence/T1078.md</pre>
-</section>
 <section class="stack">
   <h2>Confluence export</h2>
   <p class="dim measure">Each technique's Confluence Export tab has Copy, View and Download buttons for the generated Markdown. Paste it into a Confluence page: headings, tables and the KQL code block carry over cleanly.</p>
 </section>
 <section class="stack">
   <h2>Detection generator</h2>
-  <p class="dim measure">The <a href="/detections">detection generator</a> takes a blog post, advisory or IOC list, extracts indicators, and lets you review them and attach ATT&amp;CK techniques. It then generates tested detections from one spec for Microsoft Sentinel, Splunk, Elastic Security and Sigma (which converts to most other SIEMs). When a SIEM cannot express a rule faithfully, the rule is not emitted for that SIEM and the reason is shown. It runs entirely in your browser: nothing you paste is uploaded. Browsing Atlas is public, but the generator and the <code>/api/detections</code> files need an account: create one from the sign-in page and an admin approves it. Saved reports are stored in this browser only, and can be exported and imported as a file. Generated rules are disabled by default; validate them in a workspace you own before enabling.</p>
+  <p class="dim measure">The <a href="/detections">detection generator</a> takes a blog post, advisory or IOC list, extracts indicators, and lets you review them and attach ATT&amp;CK techniques. It then generates tested detections from one spec for Microsoft Sentinel, Splunk, Elastic Security and Sigma (which converts to most other SIEMs). When a SIEM cannot express a rule faithfully, the rule is not emitted for that SIEM and the reason is shown. It runs entirely in your browser: nothing you paste is uploaded. Browsing Atlas is public, but the generator and its compiled rule downloads need an account: create one from the sign-in page and an admin approves it. Saved reports are stored in this browser only, and can be exported and imported as a file. Generated rules are disabled by default; validate them in a workspace you own before enabling.</p>
 </section>
 <section class="stack">
   <h2>Coverage</h2>

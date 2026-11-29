@@ -57,9 +57,7 @@ ATT&CK technique → D3FEND mapping → SOC recommendation → KQL → Confluenc
   Navigator layer. See `DETECTION-ENGINE.md` "Coverage".
 - **`/detections`** — one tested spec compiled to Sentinel, Splunk, Elastic and Sigma. See
   `DETECTION-ENGINE.md`.
-- **`/docs`** — what the static API is, available endpoints, curl examples,
-  Confluence export usage, current coverage, and what the paid platform adds
-  later.
+- **`/docs`** — Confluence export, detection generation and coverage guidance.
 
 A real find worth noting: the original seed list used `T1562` "Impair
 Defenses", which MITRE has since **revoked** and superseded with `T1685`

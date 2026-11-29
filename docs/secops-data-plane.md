@@ -33,6 +33,15 @@ Known secret/prompt field names are redacted recursively. Free-text messages can
 secrets/personal data: minimize at the source. RawData is sanitized bounded JSON, not original
 forensic bytes. Preserve original evidence separately when required. UI values use textContent.
 
+Company Windows detections forwarded by Shield are indexed as `shield-endpoint` when the portal
+receives them. Each row carries its existing situation ID, enrollment device ID, rule, process ID
+and image name. The event time is the Shield server receipt time. Previously delivered alerts are
+not backfilled. The original Shield device timeline remains available for personal devices.
+A company enrollment label in DNS name format supplies `Computer`. Use the device's full DNS
+name at enrollment for a host pivot. Defender imports and the existing Graph connector also populate
+`Computer` from a single unambiguous device DNS name in alerts_v2 evidence. A multi-device alert
+with no top-level host retains its evidence in RawData.
+
 ## Query API and dialect
 
 POST /siem/v1/query: query, start_ms, end_ms (UTC milliseconds). Default: past hour.
@@ -48,10 +57,13 @@ Tables: SecurityEvent or Logs.
 Columns: TimeGenerated (UTC epoch milliseconds), EventId, Source, RecordType, Computer, Account,
 SourceIP, DestinationIP, Title, Severity, Message, RawData.
 
-Supported: where/filter, and/or/parentheses, comparisons == != < <= > >=, contains, contains_cs,
+Supported: search "text" for a literal substring in normalized text fields, where/filter, and/or/parentheses, comparisons == != < <= > >=, case-insensitive text equality =~ and !~, contains, contains_cs,
 startswith, endswith, ago(1h), project, sort/order by one result column, final take/limit,
 summarize count() optionally grouped by columns or bin(TimeGenerated, duration).
 Case-insensitive string operations use SQLite ASCII lower-case behavior.
+Use `Logs | search "setup.exe"` to find that text across the normalized fields. Select **Inspect**
+and **Search this host** to prepare an exact host query across local sources. RawData is available
+through an explicit `where RawData contains "text"` filter.
 Unsupported: SQL, arbitrary functions/identifiers, joins, has, regex, let, dynamic-field KQL.
 Unsupported pipeline reordering is rejected instead of silently changing semantics.
 

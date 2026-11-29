@@ -84,8 +84,8 @@ impl<D: Db, A: Db, C: Crypto, R: Runtime> App<'_, D, A, C, R> {
                 200,
                 json!({
                     "table":"SecurityEvent","aliases":["Logs"],"columns":kql::COLUMNS,
-                    "operators":["where","filter","project","sort by","order by","take","limit","summarize count() by","bin(TimeGenerated, duration)"],
-                    "comparisons":["==","!=","<","<=",">",">=","contains","contains_cs","startswith","endswith"],
+                    "operators":["search","where","filter","project","sort by","order by","take","limit","summarize count() by","bin(TimeGenerated, duration)"],
+                    "comparisons":["==","!=","=~","!~","<","<=",">",">=","contains","contains_cs","startswith","endswith"],
                     "sources":SOURCES,"dialect":"bounded-kql-v1","max_window_days":7,"retention_days":30,
                     "batch_events":100,"max_event_bytes":16384,"daily_event_budget":10000,"max_query_parameters":64,"max_result_bytes":2097152
                 }),
