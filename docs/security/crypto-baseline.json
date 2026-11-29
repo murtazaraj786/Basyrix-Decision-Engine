@@ -1097,7 +1097,12 @@
   {
     "path": "services/secops-portal/src/store.ts",
     "rule": "platform-storage",
-    "fingerprint": "41bc789017ad6d65062cbb60f68c9dea72a45ddc25bcfba6ce85822af884c24c"
+    "fingerprint": "cb6b067859b113dce17b67dd8ebe4c01ec869b734f30a59f8e64b3d83ec046ec"
+  },
+  {
+    "path": "services/secops-portal/src/store.ts",
+    "rule": "webcrypto",
+    "fingerprint": "28b5b9dec33bebab0cc5ea552f7fcd34ab51d80601bfb386fbc923df6dbc2696"
   },
   {
     "path": "services/shared/auth/crypto.ts",

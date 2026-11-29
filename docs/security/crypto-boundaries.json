@@ -225,7 +225,7 @@
     "id": "secops-log-data",
     "algorithm": "Existing ML-DSA-87 sessions/scoped API keys; Web Crypto SHA-256 for tenant/source event identity; provider-managed D1 storage and service binding",
     "owner": "Basyrix SecOps",
-    "control": "Tenant scope derives from verified identity; allowlisted parameterized KQL; minimized data, request/record/window/row/tenant budgets; no issuer private key",
+    "control": "Tenant scope derives from verified identity. Shield fleet detections use a SHA-256 row identifier scoped by tenant and source in the shared D1 log store. Search uses allowlisted, parameterized KQL.",
     "hndl": "Sensitive security logs remain sensitive despite selected-key redaction; provider storage, transport and retention assurance not independently attested",
     "status": "Source/fixture verification; production load, live connectors and external assurance remain unverified",
     "next": "Real workerd service-bound ingestion contract, reviewed issuer inventory, tenant review, throughput/cost/retention evidence before higher-scale rollout",
@@ -234,6 +234,7 @@
       "rust/secops-data/src/normalize.rs",
       "rust/secops-data/src/worker.rs",
       "rust/secops-data/src/kql.rs",
+      "services/secops-portal/src/store.ts",
       "docs/secops-data-plane.md"
     ]
   },
