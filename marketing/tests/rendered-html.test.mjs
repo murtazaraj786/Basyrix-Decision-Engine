@@ -21,6 +21,10 @@ test("the production Worker serves the Shield, platform, product and builder pag
       assert.match(response.headers.get("content-type") ?? "", /^text\/html\b/i);
       const html = await response.text();
       for (const phrase of expected) assert.ok(html.includes(phrase), `${path} renders ${phrase}`);
+      if (path === "/enterprise") {
+        assert.ok(html.includes("https://spyshield.basyrix.com/fleet-map?demo"));
+        assert.ok(!html.includes("https://godseye.basyrix.com"));
+      }
       assert.doesNotMatch(html, /<meta[^>]+name=["']codex-preview["']/i);
     }
   } finally {
