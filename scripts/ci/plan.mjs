@@ -63,7 +63,8 @@ const checkNames = ['design', 'rust', 'portal', 'cspm', 'pages', 'mailPqc', 'and
 export function planChanges(paths, { all = false } = {}) {
   const has = pattern => all || paths.some(path => pattern.test(path));
   const checks = Object.fromEntries(checkNames.map(name => [name, false]));
-  const ciAll = all || has(/^(?:scripts\/ci\/|\.github\/workflows\/(?:ci|changes)\.yml$)/);
+  // Planner edits run the wiring checks and planner tests alongside the affected product suites.
+  const ciAll = all || has(/^\.github\/workflows\/(?:ci|changes)\.yml$/);
   const patternTooling = has(/^integrations\/path-patterns\//);
   const shared = has(/^services\/shared\//);
   const sharedFrontend = has(/^frontends\/shared\//);

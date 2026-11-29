@@ -14,7 +14,7 @@ live in the main Rust job. CI never formats files before testing them.
 | --- | --- |
 | SecOps search page | Design, page/browser/route checks and SecOps shell; no backend or desktop build |
 | Shield protection page | Design, page/browser/route checks and Shield shell; no backend or Android build |
-| Desktop agent | Linux/Windows checks and unsigned preview artifact; no platform deployment |
+| Desktop agent | Linux/Windows checks. Run `CI` manually to build the unsigned Windows preview artifact. |
 | Browser extension | Policy, credential and management-page contracts; unpacked extension artifact |
 | One TypeScript API | Its tests/typecheck and its deploy, if it is already an active Worker |
 | Shield API source | Both TypeScript Shield Workers, because business imports the main API source; Rust compatibility contracts |
@@ -32,7 +32,9 @@ three-browser PQ mail matrix runs for mail and shared browser dependencies. Brow
 are cached by OS, dependency lock and matrix selection; every run still installs/verifies
 the selected engines and OS libraries, including after a partial cache restore. New/unmapped
 app assets conservatively release all frontend consumers; test/config files do not deploy.
-Changes to CI or the selector run the full verification suite to validate the wiring itself.
+Changes to `ci.yml` or `changes.yml` run the full verification suite to validate the wiring.
+Selector edits run planner tests and CI wiring checks alongside the suites selected for the
+other changed files. Run `CI` manually for the full suite.
 Register new services and shared dependencies in the selector, with a regression scenario.
 Parked TypeScript services remain tested and are not automatically deployed.
 

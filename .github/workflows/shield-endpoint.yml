@@ -2,6 +2,9 @@ name: Shield endpoint and browser
 on:
   workflow_call:
     inputs:
+      package_preview:
+        type: boolean
+        default: false
       desktop:
         type: boolean
         default: false
@@ -39,9 +42,9 @@ jobs:
       # Tests and CI NEVER invoke live lock, isolation or alarm actions.
       - run: cargo +1.100.0 run --locked -- dry-run
       - run: cargo +1.100.0 build --locked --release
-        if: runner.os == 'Windows'
+        if: runner.os == 'Windows' && inputs.package_preview
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: runner.os == 'Windows'
+        if: runner.os == 'Windows' && inputs.package_preview
         with:
           name: shield-desktop-unsigned-windows-preview
           path: agents/shield-desktop/target/release/shield-desktop.exe
