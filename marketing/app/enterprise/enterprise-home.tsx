@@ -31,7 +31,7 @@ export default function EnterpriseHome() {
       </section>
       <section className="platform-notes">
         <article id="mobile-security"><h2>Shield for Business</h2><p>Enrol company phones, review fleet detections and send findings into SecOps or a signed webhook. The Windows sensor preview adds endpoint evidence for investigations.</p>
-          <Link href="/shield">Explore Shield</Link> <a href="https://spyshield.basyrix.com/fleet-map?demo">Try the fleet demo</a></article>
+          <Link href="/shield">Explore Shield</Link> <a href="https://spyshield.basyrix.com/protection#agents">Get the endpoint agents</a> <a href="https://spyshield.basyrix.com/fleet-map?demo">Try the fleet demo</a></article>
         <article id="security"><h2>Review before response</h2><p>A situation keeps the underlying alerts, analyst feedback and policy decisions together. A proposed response can pass through the policy gate and an approval before a workflow runs.</p>
           <a href="https://deceng.basyrix.com/fabric">Explore Decision Engine</a></article>
       </section>

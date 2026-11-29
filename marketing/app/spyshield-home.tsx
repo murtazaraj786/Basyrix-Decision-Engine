@@ -225,7 +225,7 @@ export default function SpyShieldHome() {
 
       <section className="shield-team">
         <div><h2>Checking company devices?</h2><p>Start with a fleet view, follow device evidence into SecOps or use Atlas to develop a detection.</p></div>
-        <div><Link href="/shield">Shield for teams</Link><Link href="/secops">Investigate in SecOps</Link><Link href="/atlas">Explore Atlas</Link></div>
+        <div><Link href="/shield">Shield for teams</Link><a href={`${SPYSHIELD}/protection#agents`}>Get Windows and browser agents</a><Link href="/secops">Investigate in SecOps</Link><Link href="/atlas">Explore Atlas</Link></div>
       </section>
       <ComingSoon />
       <Faq />
