@@ -557,6 +557,7 @@ jobs:
     with:
       desktop: ${{ fromJSON(needs.changes.outputs.plan).checks.desktop }}
       browser: ${{ fromJSON(needs.changes.outputs.plan).checks.browser }}
+      package_preview: ${{ github.event_name == 'workflow_dispatch' }}
 
   search:
     needs: changes
