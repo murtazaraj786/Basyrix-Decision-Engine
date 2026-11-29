@@ -5,9 +5,6 @@ export const metadata: Metadata = {
   title: "Basyrix Shield",
   description:
     "Basyrix Shield checks iPhone and Android for known indicators and suspicious behaviour linked to Pegasus, Predator and stalkerware, with anti-malware on Pro.",
-  other: {
-    "codex-preview": "development",
-  },
   icons: {
     icon: [
       { url: "/favicon.ico", sizes: "48x48" },
