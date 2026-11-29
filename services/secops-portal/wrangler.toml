@@ -30,6 +30,9 @@ database_id = "5c1204c5-999b-4f07-946c-b0ce2015d439"
 
 # Refreshes the indicators table from URLhaus + ThreatFox every 6 hours (see src/feeds.ts) --
 # real threat intel, replacing the Cyble/MISP-only narrative that was never actually wired up.
+[ai]
+binding = "AI"
+
 [triggers]
 crons = ["0 */6 * * *"]
 

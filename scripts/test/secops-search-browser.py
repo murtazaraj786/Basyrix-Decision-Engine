@@ -1,5 +1,6 @@
 """Real headless browser fixtures. No customer connections or response actions."""
 import json
+import os
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
@@ -58,6 +59,14 @@ def exercise(browser, width):
     page.get_by_role("link", name="Open situation").wait_for()
     assert promoted == [{"event_id": "e" * 64}]
     page.get_by_role("button", name="Close", exact=True).click()
+    page.get_by_role("button", name="Inspect", exact=True).click()
+    page.get_by_role("button", name="Search this host", exact=True).click()
+    assert page.locator("#query").input_value() == 'Logs\n| where Computer =~ ' + json.dumps(hostile) + '\n| order by TimeGenerated desc\n| take 100'
+    assert len(queries) == 1
+    if not page.locator("#huntTools").evaluate("el => el.open"):
+        page.get_by_text("Hunt tools", exact=True).click()
+    page.get_by_role("button", name="Shield and Defender alerts", exact=True).click()
+    assert "connector:defender:" in page.locator("#query").input_value()
     page.get_by_label("Saved hunt name").fill("PowerShell hunt")
     page.get_by_role("button", name="Save hunt", exact=True).click()
     page.get_by_text("Hunt saved to this tenant workspace.").wait_for()
@@ -82,7 +91,7 @@ def exercise(browser, width):
     context.close()
 
 with sync_playwright() as p:
-    browser = p.chromium.launch(headless=True)
+    browser = p.chromium.launch(headless=True, executable_path=os.environ.get("CHROMIUM_PATH"))
     for width in (1440, 390):
         exercise(browser, width)
     browser.close()

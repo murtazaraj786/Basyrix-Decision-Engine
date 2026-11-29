@@ -414,15 +414,14 @@ describe("GET /metrics/relief", () => {
 });
 
 describe("Ask Bashir and the Bashir hand-offs", () => {
-  it("answers the analyst's question through Council with Bashir's memory, and proposes a gated action", async () => {
-    let sent: Record<string, unknown> | null = null;
-    const COUNCIL_API = {
-      async fetch(request: Request): Promise<Response> {
-        sent = (await request.json()) as Record<string, unknown>;
-        return Response.json(councilResponse("Same pattern as last week's confirmed token theft. Revoke the session."));
-      },
-    };
-    const e = await env(new FakeD1(), { COUNCIL_API });
+  it("answers through Workers AI with tenant history and proposes a gated action", async () => {
+    const calls: Array<{ model: string; input: { messages: Array<{ content: string }> } }> = [];
+    const AI = { async run(model: string, input: { messages: Array<{ content: string }> }) {
+      calls.push({ model, input });
+      return { response: "Same pattern as last week's confirmed token theft. Revoke the session." };
+    } } as unknown as Env["AI"];
+    const council = fakeSecOpsApi(() => ({ body: councilResponse() }));
+    const e = await env(new FakeD1(), { AI, COUNCIL_API: council.binding });
     // An earlier situation on the same user, closed and labelled by an analyst.
     const earlier = await ingest(e, alert({ event_id: "evt-old", title: "Token replay for alice" }));
     await app.request(`/situations/${earlier.situation_id}/status`, { method: "POST", headers: A, body: JSON.stringify({ status: "closed" }) }, e);
@@ -430,19 +429,41 @@ describe("Ask Bashir and the Bashir hand-offs", () => {
     const { situation_id } = await ingest(e, alert({ event_id: "evt-new", timestamp: at(30) }));
     expect(situation_id).not.toBe(earlier.situation_id);
 
-    const res = await app.request(`/situations/${situation_id}/ask`, { method: "POST", headers: A, body: JSON.stringify({ question: "Have we seen this before?" }) }, e);
+    const res = await app.request(`/situations/${situation_id}/ask`, { method: "POST", headers: A, body: JSON.stringify({ question: "Have we seen this before?", api_keys: { anthropic: "canary-key" } }) }, e);
     expect(res.status).toBe(200);
     const out = (await res.json()) as Record<string, any>;
     expect(out.answer).toContain("Revoke the session");
     expect(out.used.precedents).toContain(earlier.situation_id);
     expect(out.proposal).toMatchObject({ policy_ref: "governance.identity.auto_isolate_v2" });
     expect(out.guardrail).toMatch(/never acts/);
-    const q = String(sent!.query);
+    expect(calls).toHaveLength(1);
+    expect(calls[0].model).toBe("@cf/meta/llama-3.3-70b-instruct-fp8-fast");
+    expect(out).toMatchObject({ provider: "workers_ai", model: calls[0].model, consensus_score: null });
+    expect(council.calls).toHaveLength(0);
+    expect(JSON.stringify(calls)).not.toContain("canary-key");
+    const q = calls[0].input.messages[1].content;
     expect(q).toContain("The analyst asks: Have we seen this before?");
     expect(q).toContain("analyst verdict true positive");
 
     const detail = (await (await app.request(`/situations/${situation_id}`, { headers: A }, e)).json()) as Record<string, any>;
-    expect(detail.council_review_ids).toEqual([out.review_id]);
+    expect(detail.council_review_ids).toEqual([]);
+    expect(await (await app.request("/council-reviews", { headers: A }, e)).json()).toEqual([]);
+    expect(detail.evidence.council_reviews[0]).toMatchObject({
+      subject_kind: "bashir", session_id: null, raw: { provider: "workers_ai", model: calls[0].model },
+    });
+  });
+
+  it("keeps questions on Cloudflare when the binding is missing or unavailable", async () => {
+    const council = fakeSecOpsApi(() => ({ body: councilResponse() }));
+    const e = await env(new FakeD1(), { COUNCIL_API: council.binding });
+    const { situation_id } = await ingest(e, alert());
+    const ask = () => app.request(`/situations/${situation_id}/ask`, {
+      method: "POST", headers: A, body: JSON.stringify({ question: "Which evidence supports this?" }),
+    }, e);
+    expect((await ask()).status).toBe(501);
+    e.AI = { async run() { throw new Error("offline"); } } as unknown as Env["AI"];
+    expect((await ask()).status).toBe(502);
+    expect(council.calls).toHaveLength(0);
   });
 
   it("rejects an empty question without spending a deliberation", async () => {

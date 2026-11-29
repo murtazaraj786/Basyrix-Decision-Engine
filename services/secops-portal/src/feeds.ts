@@ -139,7 +139,7 @@ export async function fetchThreatFoxRecent(): Promise<Indicator[]> {
 
 const FEODO_JSON = "https://feodotracker.abuse.ch/downloads/ipblocklist.json";
 const OPENPHISH_TXT = "https://openphish.com/feed.txt";
-const MALWAREBAZAAR_CSV = "https://bazaar.abuse.ch/export/csv/recent/";
+const SICERT_SHA256 = "https://www.cert.si/misp/sha256/list.txt";
 const TOR_EXITS_TXT = "https://check.torproject.org/torbulkexitlist";
 const ET_COMPROMISED_TXT = "https://rules.emergingthreats.net/blockrules/compromised-ips.txt";
 const IPSUM_L3_TXT = "https://raw.githubusercontent.com/stamparm/ipsum/master/levels/3.txt";
@@ -207,18 +207,18 @@ export async function fetchOpenPhish(): Promise<Indicator[]> {
     .map((u) => stamp(u, { indicator_type: "url", threat_level: "high", confidence: 0.85, source: "OpenPhish", feed_source: "Phishing" }, now));
 }
 
-/** abuse.ch MalwareBazaar: recent malware samples (48h) by SHA-256, with the family signature. */
-export async function fetchMalwareBazaar(): Promise<Indicator[]> {
+/** SI-CERT's public MISP reference list. Each line is a file hash, without family or observation time. */
+export async function fetchSiCertHashes(): Promise<Indicator[]> {
+  const lines = listLines(await fetchText(SICERT_SHA256, "SI-CERT"));
+  if (!lines.length || lines.some(line => !/^[a-f0-9]{64}$/i.test(line))) {
+    throw new Error("SI-CERT returned an empty or invalid SHA-256 list");
+  }
+  const hashes = new Set(lines.map(line => line.toLowerCase()));
   const now = new Date().toISOString();
-  const rows = listLines(await fetchText(MALWAREBAZAAR_CSV, "MalwareBazaar")).map((line) => parseCsvLine(line).map((f) => f.trim()));
-  return rows
-    .filter((f) => f.length >= 9 && /^[0-9a-f]{64}$/i.test(f[1]))
-    .map((f) => {
-      const family = f[8] && f[8] !== "n/a" ? f[8] : null;
-      const seen = toIso(f[0]);
-      return stamp(f[1].toLowerCase(), { indicator_type: "sha256_hash", threat_level: family ? "high" : "medium", confidence: 0.9, source: "MalwareBazaar", feed_source: family ?? "Malware sample", first_seen: seen, last_seen: seen }, now);
-    })
-    .slice(0, MAX_INDICATORS_PER_FEED);
+  return [...hashes].slice(0, MAX_INDICATORS_PER_FEED).map(hash =>
+    stamp(hash, { indicator_type: "sha256_hash", threat_level: "medium", confidence: 0.8,
+      source: "SI-CERT", feed_source: "SI-CERT MISP reference list" }, now)
+  );
 }
 
 /** Tor exit nodes. Context, not malice: a sign-in from one is worth knowing about. */

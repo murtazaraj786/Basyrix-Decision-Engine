@@ -190,7 +190,7 @@ export function buildSituationTriageQuery(packet: ContextPacket, memory: string[
     for (const w of packet.workflow_results) lines.push(`- ${w.workflow}: ${w.status}, ${w.decisions} decisions, ${w.actions} actions${w.errors.length ? `, errors: ${w.errors.join(" | ")}` : ""}`);
   }
   if (packet.council_reviews.length > 0) {
-    lines.push(`Earlier Council reviews:`);
+    lines.push(`Earlier situation reviews:`);
     for (const r of packet.council_reviews) lines.push(`- ${r.created_at}: ${r.synthesis ?? "(no synthesis)"}`);
   }
   // Team memory from Bashir (bashir.ts councilBrief), when there is any.

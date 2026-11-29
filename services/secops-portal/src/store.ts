@@ -1,3 +1,4 @@
+import siemLogColumns from "./siem-log-columns.json";
 import { migrateOnce, schemaFingerprint } from "../../shared/migrate";
 /**
  * Persistence for the SecOps serverless Worker -- a standalone Hono + D1 port of
@@ -84,6 +85,7 @@ export interface DashboardSummary {
 }
 
 const SCHEMA = [
+  `CREATE TABLE IF NOT EXISTS siem_logs(${siemLogColumns.join(",")})`,
   `CREATE TABLE IF NOT EXISTS workflow_results (
     id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL DEFAULT 'system', workflow_name TEXT NOT NULL, source_event_id TEXT,
     status TEXT NOT NULL, started_at TEXT NOT NULL, completed_at TEXT,
@@ -290,6 +292,28 @@ function toDashboardEvent(row: DashboardEventRow): DashboardEvent {
     summary: row.summary,
     linked_records: JSON.parse(row.linked_records),
   };
+}
+
+/** Index a delivered fleet detection with its existing situation. The SIEM outbox must never
+ * send it back through correlation. Other dashboard sources and browser submissions stay separate. */
+export async function indexShieldDetection(db: D1Database, event: DashboardEvent, tenantId: string, situationId: string): Promise<void> {
+  if (event.source_systems?.length !== 1 || event.source_systems[0] !== "shield-endpoint") return;
+  const { device_id, shield_event_id, metadata, Computer } = event.linked_records ?? {};
+  if (typeof device_id !== "string" || typeof shield_event_id !== "string" ||
+      event.event_id !== `shield-endpoint-${shield_event_id}` || !metadata || typeof metadata !== "object") return;
+  const { rule_id, image, pid } = metadata as Record<string, unknown>;
+  if (typeof rule_id !== "string" || typeof image !== "string" || typeof pid !== "number") return;
+  const evidence = { device_id, shield_event_id, rule_id, image, pid };
+  const computer = typeof Computer === "string" ? Computer : "";
+  const now = Date.now();
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${tenantId}\0shield-endpoint\0${shield_event_id}`));
+  const id = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, "0")).join("");
+  await db.prepare(
+    `INSERT INTO siem_logs (id,tenant_id,source,time_ms,record_type,computer,account,source_ip,destination_ip,
+      title,severity,message,data_json,ingested_ms,alert,delivered_ms,situation_id)
+     VALUES (?,?,'shield-endpoint',?,'detection',?,'','','',?,?,?,?,?,1,?,?)
+     ON CONFLICT(id) DO NOTHING`
+  ).bind(id, tenantId, Date.parse(event.timestamp), computer, rule_id, event.severity, image, JSON.stringify(evidence), now, now, situationId).run();
 }
 
 export async function upsertDashboardEvent(db: D1Database, input: DashboardEvent, tenantId = input.tenant_id ?? "system"): Promise<boolean> {
@@ -592,7 +616,9 @@ export async function recordCouncilReview(db: D1Database, input: Omit<CouncilRev
   return { ...input, tenant_id: tenantId, subject_kind: input.subject_kind ?? "indicator", created_at };
 }
 
-export async function listCouncilReviews(db: D1Database, indicatorId?: string, tenantId: string | null = "system"): Promise<CouncilReview[]> {
+export async function listCouncilReviews(
+  db: D1Database, indicatorId?: string, tenantId: string | null = "system", includeBashir = false
+): Promise<CouncilReview[]> {
   await ensureSchema(db);
   const clauses: string[] = [];
   const binds: unknown[] = [];
@@ -604,6 +630,7 @@ export async function listCouncilReviews(db: D1Database, indicatorId?: string, t
     clauses.push("tenant_id = ?");
     binds.push(tenantId);
   }
+  if (!includeBashir) clauses.push("subject_kind IS NOT 'bashir'");
   const where = clauses.length > 0 ? ` WHERE ${clauses.join(" AND ")}` : "";
   const limit = indicatorId ? "" : " LIMIT 200";
   const { results } = await db.prepare(`SELECT * FROM council_reviews${where} ORDER BY created_at DESC${limit}`).bind(...binds).all<CouncilReviewRow>();

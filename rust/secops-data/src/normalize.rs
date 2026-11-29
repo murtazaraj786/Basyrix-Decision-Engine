@@ -97,6 +97,27 @@ fn external_id(v: &Value) -> Result<Option<String>, String> {
     }
     Ok(None)
 }
+fn computer(source: &str, event: &Value) -> String {
+    let top_level = get(event, &["Computer", "DeviceName", "host.name", "host", "deviceDnsName", "computer"], 128);
+    if !top_level.is_empty() || source != "defender" {
+        return top_level;
+    }
+    // Graph alerts_v2 can implicate several machines. A single Computer column can
+    // represent one unambiguous DNS name. The complete evidence stays in sanitized RawData.
+    let mut names = event["evidence"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|item| item["@odata.type"] == "#microsoft.graph.security.deviceEvidence")
+        .map(|item| get(item, &["deviceDnsName"], 128))
+        .filter(|name| !name.is_empty());
+    let first = names.next().unwrap_or_default();
+    if names.all(|name| first.eq_ignore_ascii_case(&name)) {
+        first
+    } else {
+        String::new()
+    }
+}
 pub fn record<R: Runtime>(source: &str, input: &Value, rt: &R) -> Result<Record, String> {
     if !input.is_object() || input.to_string().len() > 16384 {
         return Err("Each event must be an object of at most 16 KiB".into());
@@ -148,7 +169,7 @@ pub fn record<R: Runtime>(source: &str, input: &Value, rt: &R) -> Result<Record,
         external_id: id,
         time,
         record_type: if record_type.is_empty() { "log".into() } else { record_type },
-        computer: get(&clean, &["Computer", "DeviceName", "host.name", "host", "deviceDnsName", "computer"], 128),
+        computer: computer(source, &clean),
         account: get(&clean, &["Account", "AccountName", "UserPrincipalName", "user.name", "user", "accountName"], 128),
         source_ip: get(&clean, &["SourceIP", "source.ip", "src_ip", "IpAddress", "sourceAddress"], 64),
         destination_ip: get(&clean, &["DestinationIP", "destination.ip", "dest_ip", "destinationAddress"], 64),

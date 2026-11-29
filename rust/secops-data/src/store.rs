@@ -2,12 +2,20 @@
 use basyrix_http::{Bind, Db, Fault};
 use serde_json::{json, Value};
 
+// Either Worker can receive the first event on an empty SecOps database.
+static LOG_SCHEMA: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
+    let columns: Vec<&str> = serde_json::from_str(include_str!("../../../services/secops-portal/src/siem-log-columns.json"))
+        .expect("checked-in SIEM column definitions");
+    format!("CREATE TABLE IF NOT EXISTS siem_logs({})", columns.join(","))
+});
+
 pub const INSERT_LOG: &str = "INSERT OR IGNORE INTO siem_logs(id,tenant_id,source,time_ms,record_type,computer,account,source_ip,destination_ip,title,severity,message,data_json,ingested_ms,alert) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)";
 pub async fn schema<D: Db>(db: &D) -> Result<(), Fault> {
     for sql in [
-        "CREATE TABLE IF NOT EXISTS siem_logs(id TEXT PRIMARY KEY,tenant_id TEXT NOT NULL,source TEXT NOT NULL,time_ms INTEGER NOT NULL,record_type TEXT NOT NULL,computer TEXT NOT NULL,account TEXT NOT NULL,source_ip TEXT NOT NULL,destination_ip TEXT NOT NULL,title TEXT NOT NULL,severity TEXT NOT NULL,message TEXT NOT NULL,data_json TEXT NOT NULL,ingested_ms INTEGER NOT NULL,alert INTEGER NOT NULL DEFAULT 0,delivered_ms INTEGER,situation_id TEXT,attempts INTEGER NOT NULL DEFAULT 0,next_attempt_ms INTEGER)",
+        LOG_SCHEMA.as_str(),
         "CREATE INDEX IF NOT EXISTS siem_logs_tenant_time ON siem_logs(tenant_id,time_ms DESC)",
         "CREATE INDEX IF NOT EXISTS siem_logs_tenant_source ON siem_logs(tenant_id,source,time_ms DESC)",
+        "CREATE INDEX IF NOT EXISTS siem_logs_host_time ON siem_logs(tenant_id,computer COLLATE NOCASE,time_ms DESC)",
         "CREATE INDEX IF NOT EXISTS siem_logs_outbox ON siem_logs(alert,delivered_ms,next_attempt_ms) WHERE alert=1 AND delivered_ms IS NULL",
         "CREATE TABLE IF NOT EXISTS siem_budget(tenant_id TEXT NOT NULL,kind TEXT NOT NULL,window INTEGER NOT NULL,used INTEGER NOT NULL,PRIMARY KEY(tenant_id,kind,window))",
         "CREATE TABLE IF NOT EXISTS siem_saved(id TEXT PRIMARY KEY,tenant_id TEXT NOT NULL,name TEXT NOT NULL,query TEXT NOT NULL,created_by TEXT NOT NULL,created_ms INTEGER NOT NULL)",

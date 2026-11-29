@@ -2615,7 +2615,7 @@ function renderLane(s, ev) {
   return '<div class="lane">' +
     laneStep("trigger", "Trigger", "done", alerts + " alert" + (alerts === 1 ? "" : "s") + (dupes ? ", " + dupes + " dup" : "")) +
     laneStep("reason", "Reason", reviews.length || (s.council_review_ids || []).length ? "done" : "",
-      review && review.consensus_score != null ? "Council " + Math.round(review.consensus_score * 100) + "%" : (s.council_review_ids || []).length ? "Council reviewed" : "Not reviewed") +
+      review && review.subject_kind === "bashir" ? "Bashir answer" : review && review.consensus_score != null ? "Council " + Math.round(review.consensus_score * 100) + "%" : (s.council_review_ids || []).length ? "Reviewed" : "Not reviewed") +
     laneStep("gate", "Gate", dec ? (dec.result === "allow" ? "done" : "blocked") : audits.length ? "done" : "",
       dec ? String(dec.result || "?").toUpperCase() : audits.length ? audits.length + " decision" + (audits.length === 1 ? "" : "s") : "Not evaluated") +
     laneStep("action", "Action", runs.length ? "done" : "", runs.length ? runs.length + " run" + (runs.length === 1 ? "" : "s") : "Nothing run") +
@@ -2662,7 +2662,7 @@ async function renderSituationPanel() {
     document.getElementById("sp-lane").innerHTML = renderLane(d, ev) + renderVerdict(d);
     const items = [];
     for (const a of ev.alerts || []) items.push([a.timestamp, sevLabel(a.severity) + ' ' + escapeHtml(a.title) + ((d.duplicate_alert_ids || []).includes(a.event_id) ? '<span class="tag">duplicate</span>' : ''), escapeHtml(a.summary || "")]);
-    for (const r of ev.council_reviews || []) items.push([r.created_at, '<i class="bxi bxi-council"></i> Council review' + (r.consensus_score != null ? ' <span class="tag">consensus ' + Math.round(r.consensus_score * 100) + '%</span>' : ''), escapeHtml(r.synthesis || "(no synthesis)")]);
+    for (const r of ev.council_reviews || []) items.push([r.created_at, '<i class="bxi bxi-council"></i> ' + (r.subject_kind === "bashir" ? "Bashir answer" : "Council review") + (r.consensus_score != null ? ' <span class="tag">consensus ' + Math.round(r.consensus_score * 100) + '%</span>' : ''), escapeHtml(r.synthesis || "(no synthesis)")]);
     for (const w of ev.workflow_results || []) items.push([w.completed_at || w.started_at, '<i class="bxi bxi-automation"></i> ' + escapeHtml(w.workflow_name) + ' <span class="tag">' + escapeHtml(w.status) + '</span>', (w.decisions || []).length + ' decisions, ' + (w.actions_taken || []).length + ' actions' + ((w.errors || []).length ? ', <span style="color:var(--red)">' + w.errors.length + ' errors</span>' : '')]);
     items.sort((a, b) => String(b[0]).localeCompare(String(a[0])));
     document.getElementById("sit-evidence-" + s.id).innerHTML = items.length
@@ -2809,8 +2809,8 @@ function renderBashir(id) {
   const a = bashirAnswers.get(id);
   const proposal = (a && a.proposal) || r.proposal;
   const answer = a
-    ? '<div class="bx-answer"><div class="bx-q-echo">' + escapeHtml(a.question) + '</div><div class="bx-a-text">' + escapeHtml(a.answer || "Council returned no answer.") + '</div>' +
-      '<div class="bx-why">Council ' + (a.consensus_score != null ? Math.round(a.consensus_score * 100) + '% agreement' : 'agreement n/a') + (a.verification_score != null ? ' · ' + Math.round(a.verification_score * 100) + '% verified' : '') + ' · used ' + (a.used && a.used.precedents ? a.used.precedents.length : 0) + ' similar situations and this case\'s evidence</div></div>'
+    ? '<div class="bx-answer"><div class="bx-q-echo">' + escapeHtml(a.question) + '</div><div class="bx-a-text">' + escapeHtml(a.answer || "Bashir returned no answer.") + '</div>' +
+      '<div class="bx-why">Cloudflare Workers AI · used ' + (a.used && a.used.precedents ? a.used.precedents.length : 0) + ' similar situations and this case\'s evidence</div></div>'
     : '';
   const prop = proposal
     ? '<div class="bx-proposal"><div><div class="bx-prop-t">' + escapeHtml(proposal.action) + '</div><div class="bx-why"><span class="mono">' + escapeHtml(proposal.policy_ref) + '</span> · ' + escapeHtml(proposal.why) + '</div></div>' +
@@ -2839,18 +2839,18 @@ function renderBashir(id) {
 async function askBashir(id, question, form) {
   const btn = form.querySelector("button[type=submit]"), input = form.querySelector("input");
   btn.disabled = true; input.disabled = true;
-  btn.innerHTML = '<span class="spin"></span> Council is reasoning';
+  btn.innerHTML = '<span class="spin"></span> Bashir is reviewing the evidence';
   try {
     const out = await api("/situations/" + encodeURIComponent(id) + "/ask", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ question }) });
     bashirAnswers.set(id, out);
     if (selectedSituation === id) { renderBashir(id); refreshLaneOnly(id); }
   } catch (e) {
-    banner("Bashir couldn't get an answer (" + e.message + "). Council models are set in Settings.", "error");
+    banner("Bashir couldn't get an answer (" + e.message + ").", "error");
     btn.disabled = false; input.disabled = false; btn.innerHTML = '<i class="bxi bxi-ai bxi-plain"></i> Ask';
   }
 }
 
-// The ask adds a Council review, so the lane's Reason step and the timeline change too.
+// The ask adds a review, so the lane's Reason step and the timeline change too.
 async function refreshLaneOnly(id) {
   try {
     const d = await api("/situations/" + encodeURIComponent(id));

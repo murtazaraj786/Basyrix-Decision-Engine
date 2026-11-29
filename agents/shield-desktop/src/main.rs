@@ -196,7 +196,7 @@ fn collect(
             {
                 detections.push(event(
                     "detection",
-                    json!({"rule_id":rule,"severity":severity,"pid":pid,"image":process.image}),
+                    json!({"rule_id":rule,"severity":severity,"pid":pid,"image":process.image,"observed_at":observed}),
                 ));
             }
         }

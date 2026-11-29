@@ -23,8 +23,7 @@ function sourcesBlock(sources: Record<string, Src[]>): string {
 
 export function techniquePage(pack: RecommendationPack, confluenceMd: string, sources: Record<string, Src[]> = {}) {
   const id = pack.technique_id;
-  const apiFiles = [`/api/techniques/${id}.json`, `/api/recommendations/${id}.json`, `/api/d3fend/${id}.json`, `/api/mappings/${id}.json`, `/api/confluence/${id}.md`];
-  const tabs: [string, string][] = [["overview", "Overview"], ["d3fend", "D3FEND"], ["mapping", "Mapping"], ["recommendations", "Recommendations"], ["confluence", "Confluence export"], ["api", "Static API preview"]];
+  const tabs: [string, string][] = [["overview", "Overview"], ["d3fend", "D3FEND"], ["mapping", "Mapping"], ["recommendations", "Recommendations"], ["confluence", "Confluence export"]];
   const tabBar = tabs.map(([k, label], i) => `<button class="tab" role="tab" id="tab-btn-${k}" aria-controls="tab-${k}" aria-selected="${i === 0}" tabindex="${i === 0 ? 0 : -1}" data-tab="${k}">${label}</button>`).join("");
   const table = (head: string[], rows: string[][]) => `<div class="table-wrap"><table class="table"><thead><tr>${head.map((h) => `<th>${h}</th>`).join("")}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
   return {
@@ -77,18 +76,9 @@ export function techniquePage(pack: RecommendationPack, confluenceMd: string, so
     <button class="btn btn--sm" id="copy-md-btn" type="button">Copy Markdown</button>
     <a class="btn btn--sm" href="/api/confluence/${esc(id)}.md">View Markdown</a>
     <a class="btn btn--sm" href="/api/confluence/${esc(id)}.md" download>Download Markdown</a>
-    <button class="btn btn--sm" id="copy-api-url-btn" type="button" data-url="/api/confluence/${esc(id)}.md">Copy API URL</button>
     <span id="copy-status" class="status-line" role="status" aria-live="polite"></span>
   </div>
   <pre id="confluence-md" class="code code--tall">${esc(confluenceMd)}</pre>
-</section>
-
-<section id="tab-api" role="tabpanel" aria-labelledby="tab-btn-api" class="stack" hidden>
-  <ul class="api-list">${apiFiles.map((f) => `<li><a href="${f}">${f}</a></li>`).join("")}</ul>
-  <p class="dim">Example:</p>
-  <pre class="code">curl https://atlas.basyrix.com/api/recommendations/${esc(id)}.json</pre>
-  <p class="dim">Response:</p>
-  <pre class="code code--tall">${esc(JSON.stringify(pack, null, 2))}</pre>
 </section>`,
   };
 }

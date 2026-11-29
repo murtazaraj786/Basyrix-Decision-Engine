@@ -24,7 +24,7 @@ export const indexPage = () => ({
 </section>
 <section class="section">
   <h2>Example: T1078, Valid Accounts</h2>
-  <p class="dim measure">Adversaries may obtain and abuse credentials of existing accounts. Start here to see the full response pack, D3FEND mappings, and static API output for this technique.</p>
+  <p class="dim measure">Adversaries may obtain and abuse credentials of existing accounts. Start here to see the response pack and D3FEND mappings for this technique.</p>
   <p style="margin-top:var(--s4)"><a href="/attack/T1078">Open T1078 ${arrow}</a></p>
 </section>
 <section class="section">
@@ -35,7 +35,6 @@ export const indexPage = () => ({
     <li>KQL, SPL and ES|QL query snippets, each with the data sources it needs</li>
     <li>A coverage check: paste the tables or indexes you ingest and see which detections can fire, which cannot, and the one source that would unlock the most techniques</li>
     <li>Confluence-ready Markdown export</li>
-    <li>A static JSON API you can curl directly</li>
     <li>A detection generator that compiles one tested spec to Sentinel (KQL and ARM), Splunk (SPL and savedsearches.conf), Elastic (ES|QL and a Kibana rule) and Sigma, entirely in your browser (needs an account; the rest of Atlas is public)</li>
   </ul>
 </section>`,

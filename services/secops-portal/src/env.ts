@@ -1,6 +1,8 @@
 import type { AuthEnv } from "../../shared/auth";
 
 export interface Env extends AuthEnv {
+  /** SecOps-owned Workers AI binding, used only for Ask Bashir. */
+  AI?: Pick<Ai, "run">;
   /** Dedicated AES-GCM key for CSPM credentials; JWT_SIGNING_SECRET is HKDF fallback. */
   CSPM_ENCRYPTION_KEY?: string;
   /** Local Floci integration only. Production connection forms cannot choose an arbitrary URL. */

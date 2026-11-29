@@ -8,6 +8,33 @@ fn number(value: &Value) -> Option<u32> {
         .and_then(|n| u32::try_from(n).ok())
         .or_else(|| value.as_str()?.parse().ok())
 }
+// Sysmon 13 reports the registry value as the last component of TargetObject.
+// Keep both the value name and its contents on the endpoint.
+fn is_logon_run_value(target: &str) -> bool {
+    let target = target.to_ascii_lowercase();
+    let path = if let Some(path) = target.strip_prefix(r"hklm\") {
+        path
+    } else if let Some((sid, path)) = target
+        .strip_prefix(r"hku\")
+        .and_then(|s| s.split_once('\\'))
+    {
+        if !sid.starts_with("s-1-") {
+            return false;
+        }
+        path
+    } else {
+        return false;
+    };
+    let Some((key, value)) = path.rsplit_once('\\') else {
+        return false;
+    };
+    let key = key.strip_prefix(r"software\").and_then(|s| {
+        s.strip_prefix(r"wow6432node\")
+            .unwrap_or(s)
+            .strip_prefix(r"microsoft\windows\currentversion\")
+    });
+    !value.is_empty() && matches!(key, Some("run" | "runonce"))
+}
 pub fn parse(records: &[Value], after: u64) -> Result<(u64, Vec<Value>), String> {
     let mut cursor = after;
     let mut output = Vec::new();
@@ -51,7 +78,7 @@ pub fn parse(records: &[Value], after: u64) -> Result<(u64, Vec<Value>), String>
                     {
                         output.push(event(
                             "detection",
-                            json!({"rule_id":rule,"severity":severity,"pid":pid,"image":image}),
+                            json!({"rule_id":rule,"severity":severity,"pid":pid,"image":image,"observed_at":at}),
                         ));
                     }
                 }
@@ -71,6 +98,18 @@ pub fn parse(records: &[Value], after: u64) -> Result<(u64, Vec<Value>), String>
                     return Err("Invalid Sysmon network port".into());
                 }
                 output.push(event("network_connection",json!({"pid":pid,"local_port":local,"remote_ip":ip.to_string(),"remote_port":remote,"observed_at":at})));
+            }
+            13 => {
+                if data["TargetObject"]
+                    .as_str()
+                    .is_some_and(is_logon_run_value)
+                {
+                    let pid = pid.ok_or("Missing detection process id")?;
+                    output.push(event(
+                        "detection",
+                        json!({"rule_id":"registry_run_key_set","severity":"medium","pid":pid,"image":image,"observed_at":at}),
+                    ));
+                }
             }
             8 | 10 | 25 => {
                 let rule = match kind {
@@ -94,7 +133,7 @@ pub fn parse(records: &[Value], after: u64) -> Result<(u64, Vec<Value>), String>
                     let pid = pid.ok_or("Missing detection process id")?;
                     output.push(event(
                         "detection",
-                        json!({"rule_id":rule,"severity":severity,"pid":pid,"image":image}),
+                        json!({"rule_id":rule,"severity":severity,"pid":pid,"image":image,"observed_at":at}),
                     ));
                 }
             }
@@ -121,6 +160,33 @@ mod tests {
             .contains("SECRET_PAYLOAD"));
         assert_eq!(events[1]["metadata"]["rule_id"], "encoded_powershell");
         assert!(parse(&records, cursor).unwrap().1.is_empty());
+    }
+    #[test]
+    fn run_key_writes_emit_only_minimized_detection_metadata() {
+        let base = r"Microsoft\Windows\CurrentVersion";
+        for (target, matches) in [
+            (format!(r"HKLM\Software\{base}\Run\Updater"), true),
+            (
+                format!(r"HKU\S-1-5-21-123\Software\Wow6432Node\{base}\RUNONCE\Updater"),
+                true,
+            ),
+            (format!(r"HKLM\Software\{base}\RunOnceElse\Updater"), false),
+            (format!(r"HKLM\Software\{base}\Run\subkey\Updater"), false),
+            (format!(r"HKLM\Software\{base}\Run\"), false),
+            (format!(r"HKLM\Other\{base}\Run\Updater"), false),
+        ] {
+            let record = json!({"record_id":24,"event_id":13,"at":"2026-11-27T12:00:00Z",
+                "data":{"TargetObject":target,"Details":"private data","ProcessId":"42","Image":r"C:\Tools\setup.exe"}});
+            let (cursor, events) = parse(&[record], 20).unwrap();
+            assert_eq!(cursor, 24);
+            assert_eq!(events.len(), usize::from(matches));
+            if matches {
+                assert_eq!(
+                    events[0]["metadata"],
+                    json!({"rule_id":"registry_run_key_set","severity":"medium","pid":42,"image":"setup.exe","observed_at":"2026-11-27T12:00:00Z"})
+                );
+            }
+        }
     }
     #[test]
     fn sysmon_network_and_memory_signals_are_minimized() {

@@ -414,6 +414,15 @@ pub async fn agent<H: Host, B: Body>(h: &H, req: &Request<'_>, path: &str, body:
                 let Some(meta) = event_metadata(kind, &event["metadata"]) else {
                     return Ok(Reply::detail(400, "invalid event metadata; raw content is not accepted"));
                 };
+                if kind == "detection" && meta.get("observed_at").is_some() {
+                    let Some(at) = string(&meta, "observed_at", 24) else {
+                        return Ok(Reply::detail(400, "invalid detection timestamp"));
+                    };
+                    let ms = h.js().parse_date(at);
+                    if !ms.is_finite() || h.js().iso_from_ms(ms) != at || ms > h.js().now_ms() + 300_000.0 {
+                        return Ok(Reply::detail(400, "expected a UTC detection timestamp within clock tolerance"));
+                    }
+                }
                 validated.push((event_id, kind, meta));
             }
             for (event_id, kind, meta) in &validated {
@@ -433,7 +442,7 @@ fn event_metadata(kind: &str, v: &Value) -> Option<Value> {
         "ai_submission" => &["app", "action", "classifiers", "policy_version", "surface"],
         "process_start" | "process_exit" => &["pid", "ppid", "image", "observed_at"],
         "network_connection" => &["pid", "local_port", "remote_ip", "remote_port", "observed_at"],
-        "detection" => &["rule_id", "severity", "pid", "image"],
+        "detection" => &["rule_id", "severity", "pid", "image", "observed_at"],
         _ => &["state"],
     };
     if object.keys().any(|s| !allowed.contains(&s.as_str())) {
@@ -469,8 +478,16 @@ fn event_metadata(kind: &str, v: &Value) -> Option<Value> {
             string(v, "observed_at", 32)?;
         }
         "detection" => {
-            if !["encoded_powershell", "remote_mshta", "suspicious_script_host", "remote_thread", "process_tampering", "lsass_access"]
-                .contains(&string(v, "rule_id", 64)?)
+            if ![
+                "encoded_powershell",
+                "remote_mshta",
+                "suspicious_script_host",
+                "remote_thread",
+                "process_tampering",
+                "lsass_access",
+                "registry_run_key_set",
+            ]
+            .contains(&string(v, "rule_id", 64)?)
                 || !["medium", "high"].contains(&string(v, "severity", 16)?)
             {
                 return None;
@@ -487,6 +504,19 @@ fn event_metadata(kind: &str, v: &Value) -> Option<Value> {
     Some(v.clone())
 }
 
+// Only a DNS-form enrollment label supplies a host pivot. Never export a free-form device nickname.
+fn enrollment_hostname(label: &str) -> bool {
+    label.contains('.')
+        && label.split('.').all(|part| {
+            !part.is_empty()
+                && part.len() <= 63
+                && !part.starts_with('-')
+                && !part.ends_with('-')
+                && part.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+        })
+        && label.parse::<std::net::IpAddr>().is_err()
+}
+
 /// Durable delivery: failed SecOps requests remain in D1 with exponential retry, never silently lost.
 /// Called after device requests and by the daily maintenance handler. Bounded to 20 per pass.
 pub async fn flush<H: Host>(h: &H) -> Result<(), Fault> {
@@ -499,11 +529,29 @@ pub async fn flush<H: Host>(h: &H) -> Result<(), Fault> {
     }
     // Atomic retry lease prevents concurrent device requests sending the same outbox event.
     let lease = h.js().iso_from_ms(h.js().now_ms() + 60_000.0);
-    let rows=h.db().all("UPDATE edr_events SET next_attempt=?,attempts=attempts+1 WHERE id IN (SELECT id FROM edr_events WHERE forward=1 AND delivered_at IS NULL AND (next_attempt IS NULL OR next_attempt<=?) ORDER BY created_at LIMIT 20) RETURNING *",&[t(lease),t(&now)]).await?;
+    let rows=h.db().all("UPDATE edr_events SET next_attempt=?,attempts=attempts+1 WHERE id IN (SELECT id FROM edr_events WHERE forward=1 AND delivered_at IS NULL AND (next_attempt IS NULL OR next_attempt<=?) ORDER BY created_at LIMIT 20) RETURNING *, (SELECT label FROM edr_devices d WHERE d.id=edr_events.device_id AND d.organization=1) AS device_label",&[t(lease),t(&now)]).await?;
     for row in rows {
         let meta: Value = serde_json::from_str(&field(&row, "metadata")).unwrap_or(json!({}));
         let id = field(&row, "id");
-        let event = json!({"event_id":format!("shield-endpoint-{id}"),"tenant_id":field(&row,"tenant_id"),"customer_id":field(&row,"tenant_id"),"timestamp":field(&row,"created_at"),"category":"threat","title":if field(&row,"kind")=="ai_submission" {"Shield: sensitive AI submission"} else {"Shield: endpoint detection"},"severity":meta.get("severity").and_then(Value::as_str).unwrap_or("medium"),"confidence":0.6,"source_systems":["shield-endpoint"],"status":"active","summary":"Review the device timeline and policy evidence before taking action.","linked_records":{"device_id":field(&row,"device_id"),"shield_event_id":id,"metadata":meta}});
+        let detection = field(&row, "kind") == "detection";
+        let mut links = json!({"device_id":field(&row,"device_id"), "shield_event_id":id, "metadata":meta});
+        let label = field(&row, "device_label");
+        if detection && enrollment_hostname(&label) {
+            links["Computer"] = json!(label);
+        }
+        let title = if detection {
+            format!("Shield endpoint detection: {}", meta["rule_id"].as_str().unwrap_or("unknown").replace('_', " "))
+        } else {
+            "Shield: sensitive AI submission".to_owned()
+        };
+        let received_at = field(&row, "created_at");
+        let observed_at = meta["observed_at"].as_str().filter(|_| detection).unwrap_or(&received_at);
+        let event = json!({
+            "event_id":format!("shield-endpoint-{id}"), "tenant_id":field(&row,"tenant_id"), "customer_id":field(&row,"tenant_id"),
+            "timestamp":observed_at, "category":"threat", "title":title,
+            "severity":meta["severity"].as_str().unwrap_or("medium"), "confidence":0.6, "source_systems":["shield-endpoint"],
+            "status":"active", "summary":"Review the device timeline and policy evidence before taking action.", "linked_records":links
+        });
         let delivered =
             h.net().secops_post("/ingest/torq/dashboard-event", &event.to_string()).await.is_ok_and(|s| (200..300).contains(&s));
         if delivered {

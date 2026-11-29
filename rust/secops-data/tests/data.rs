@@ -98,6 +98,28 @@ fn bounded_kql_executes_predicates_projection_grouping_and_literal_injection_saf
     assert_eq!(h.query("a", "Logs | where Computer contains '%'").1["rows"], json!([]));
 }
 #[test]
+fn endpoint_hunts_match_literals_across_sources_without_broadening_scope() {
+    let h = Harness::new();
+    let device = |name| json!({"@odata.type":"#microsoft.graph.security.deviceEvidence","deviceDnsName":name});
+    let evidence = vec![device("HOST.EXAMPLE"), device("host.example")];
+    let defender = json!({"events":[{"id":"d","title":"Autorun edit","evidence":evidence},
+        {"id":"many","evidence":[device("host.example"),device("other.example")]}]});
+    assert_eq!(h.call(Some("a"), "POST", "/siem/v1/ingest/defender", defender, true).0, 202);
+    let events = json!([{"id":"s","Computer":"host.example","Message":"AUTORUN 100%_"},
+        {"id":"extra","Computer":"host.example.net","Message":"separate"}]);
+    h.ingest("a", events.clone());
+    h.ingest("b", events);
+    let (status, rows) = h.query("reader", r#"Logs | search "autorun" | where Computer =~ "host.example" | project Title, Computer"#);
+    assert_eq!(status, 200);
+    assert_eq!(rows["rows"].as_array().unwrap().len(), 2);
+    assert_eq!(h.query("a", r#"Logs | search "%_" | where Computer !~ "other.example""#).1["rows"].as_array().unwrap().len(), 1);
+    assert_eq!(h.query("a", r#"Logs | where Computer == "" | project Computer"#).1["rows"], json!([{"Computer":""}]));
+    assert_eq!(h.query("a", r#"Logs | search "deviceEvidence""#).1["rows"], json!([]));
+    assert_eq!(h.query("a", r#"Logs | search """#).0, 400);
+    assert_eq!(h.query("a", r#"Logs | where TimeGenerated =~ "now""#).0, 400);
+    assert_eq!(h.query("a", "Logs | where Title =~ 123").0, 400);
+}
+#[test]
 fn unsupported_syntax_and_pipeline_reordering_are_visible_errors() {
     for q in [
         "Logs | join Logs",

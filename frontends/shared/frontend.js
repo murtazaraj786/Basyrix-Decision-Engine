@@ -183,7 +183,7 @@ ${connectorSettings ? `<section id="connection-settings" class="panel hidden">
 <div class="actions"><button class="btn" type="button" id="saveTorqKey">Save Torq credential</button><button class="btn secondary" type="button" id="clearTorqKey">Remove Torq credential</button></div>
 <label for="automationJson">Automation tools JSON</label><textarea id="automationJson"></textarea><div class="actions"><button class="btn" type="button" data-save="automation_tools">Save automation tools</button></div></section>
 <section id="council" class="panel hidden"><h2>Council and Chat models</h2>
-<p class="muted">The models that make up your Council. This is the single place they're chosen: the Council designer, Council reviews in SecOps and Ask Bashir all use the panel set here. Bashir adds your team's earlier decisions to what the models see; it never acts on their answer without an analyst and a policy gate.</p>
+<p class="muted">The models that make up your Council. This is the single place they're chosen: the Council designer and Council reviews in SecOps use the panel set here. Ask Bashir uses Cloudflare Workers AI. An analyst can send a proposed action through the policy gate.</p>
 <label>Built-in Cloudflare models</label>
 <p class="muted">No API key needed, these run on Workers AI. Pick at least two: a council of differing models disagrees usefully, while copies of one model mostly agree with themselves and inflate the consensus score without adding scrutiny.</p>
 <div id="cfModelList"></div>

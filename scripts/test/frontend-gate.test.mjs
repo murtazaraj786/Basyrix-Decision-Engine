@@ -113,3 +113,17 @@ test("a broken identity service fails closed rather than serving the generator",
   assert.equal(res.status, 500);
   assert.equal(assetCalls.length, 0);
 });
+
+test("Atlas forwards its entitlement and deployment requests only to the data service", async () => {
+  const { env } = setup("atlas");
+  const calls = [];
+  env.SECOPS_DATA = { fetch: async req => { calls.push(new URL(req.url).pathname); return Response.json({}); } };
+  env.ASSETS = { fetch: async () => new Response(null, { status: 404 }) };
+  for (const path of ["/hub/v1/me", "/hub/v1/atlas/deployments"]) {
+    assert.equal((await worker.fetch(get(path), env)).status, 200);
+  }
+  for (const path of ["/hub/v1/connections", "/hub/v1/query/azure", "/hub/v1/audit", "/hub/v1/atlas-other"]) {
+    assert.equal((await worker.fetch(get(path, {accept:"application/json"}), env)).status, 404);
+  }
+  assert.deepEqual(calls, ["/hub/v1/me", "/hub/v1/atlas/deployments"]);
+});
