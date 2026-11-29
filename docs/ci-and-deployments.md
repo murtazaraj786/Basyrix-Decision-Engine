@@ -1,9 +1,10 @@
 # CI and production deployments
 
-`CI` is the merge gate. It starts on every PR and main push, then selects checks with
-`scripts/ci/plan.mjs`. Documentation-only changes finish with the small selection job and
-`CI result`; they do not leave required checks waiting on a path-filtered workflow.
+Start work on a feature branch and open a pull request before merging into `main`.
+`CI` runs on pull requests and selects checks with `scripts/ci/plan.mjs`.
+Documentation-only changes finish with the selection job and `CI result`.
 `CI result` fails if selection or any selected job fails or is cancelled.
+After merge, production deployment and repository security follow their own triggers.
 
 The former Shield CI duplicated API tests, frontend compilation, design rules, Playwright
 and Android builds. Those checks now run once in CI. Endpoint and SecOps search browser
@@ -32,9 +33,9 @@ three-browser PQ mail matrix runs for mail and shared browser dependencies. Brow
 are cached by OS, dependency lock and matrix selection; every run still installs/verifies
 the selected engines and OS libraries, including after a partial cache restore. New/unmapped
 app assets conservatively release all frontend consumers; test/config files do not deploy.
-Changes to `ci.yml` or `changes.yml` run the full verification suite to validate the wiring.
-Selector edits run planner tests and CI wiring checks alongside the suites selected for the
-other changed files. Run `CI` manually for the full suite.
+Changes to `ci.yml`, `changes.yml`, or the selector run planner tests and CI wiring checks
+alongside the suites selected for the other changed files. Run `CI` manually on the feature
+branch for full-suite verification.
 Register new services and shared dependencies in the selector, with a regression scenario.
 Parked TypeScript services remain tested and are not automatically deployed.
 
