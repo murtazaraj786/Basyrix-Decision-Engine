@@ -1,0 +1,3 @@
+fadf8906fe9d6cebe6942e00c8491a1718710f07ba1a8e9a787d3bd35b5c5d4b  basyrix-shield-windows-x64.exe
+b41923e3bf272c7849b0360b966c7bf45025ebb763cab63a2c53b9cc1e4aedd3  basyrix-shield-browser.crx
+5e73bb15986b7feb2793a35b84ba65a6e7018d9dc07443c34e5db252488f503c  basyrix-shield-preview-cert.pem
