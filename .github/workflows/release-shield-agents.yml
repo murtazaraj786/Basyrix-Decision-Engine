@@ -1,25 +1,42 @@
-name: Publish self-signed Shield preview
+name: Publish Shield preview downloads
 on:
   workflow_dispatch:
 permissions:
-  contents: write
+  contents: read
 jobs:
-  release:
+  publish:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - name: Verify release files
-        working-directory: release-preview
-        run: sha256sum -c SHA256SUMS.txt
-      - name: Publish preview
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Verify staged downloads
         run: |
-          gh release create shield-agents-v0.1.0-selfsigned-preview \
-            release-preview/basyrix-shield-windows-x64.exe \
-            release-preview/basyrix-shield-browser.crx \
-            release-preview/basyrix-shield-preview-cert.pem \
-            release-preview/SHA256SUMS.txt \
-            --target 0cd3a3362f59517ef106efebf73e2212dd9f4a04 \
-            --title "Shield agents 0.1.0 self-signed preview" \
-            --notes-file release-preview/notes.md --prerelease
+          python3 - <<'PY'
+          import hashlib,json
+          from pathlib import Path
+          root=Path("release-preview")
+          meta=json.loads((root/"shield-agents-release.json").read_text())
+          for kind in ("windows","browser"):
+              item=meta[kind]
+              data=(root/item["file"]).read_bytes()
+              assert len(data)==item["size"] and hashlib.sha256(data).hexdigest()==item["sha256"]
+          PY
+      - name: Publish downloads and metadata
+        uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: 4c06be3dd92e053ee2f9415862f8e6ee
+          wranglerVersion: '4.150.0'
+          workingDirectory: release-preview
+          command: |
+            r2 object put spyshield-downloads/downloads/agents/basyrix-shield-windows-x64.exe --file=basyrix-shield-windows-x64.exe --content-type=application/vnd.microsoft.portable-executable --remote
+            r2 object put spyshield-downloads/downloads/agents/basyrix-shield-browser.zip --file=basyrix-shield-browser.zip --content-type=application/zip --remote
+            r2 object put spyshield-downloads/downloads/agents/shield-agents-release.json --file=shield-agents-release.json --content-type=application/json --remote
+      - name: Read back metadata
+        uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: 4c06be3dd92e053ee2f9415862f8e6ee
+          wranglerVersion: '4.150.0'
+          workingDirectory: release-preview
+          command: r2 object get spyshield-downloads/downloads/agents/shield-agents-release.json --file=published.json --remote
+      - run: cmp release-preview/published.json release-preview/shield-agents-release.json
