@@ -7,7 +7,7 @@ export default function Shield() {
   return <ProductOverview product={{
     name: "Shield", heading: "See the device.", emphasis: "Follow its evidence.",
     intro: "Check phones for spyware and collect Windows endpoint detections with Shield. Enrol company devices to investigate their findings in SecOps, with or without a Defender connection.",
-    action: ["Open Shield protection", "https://spyshield.basyrix.com/spyshield-protection"], secondary: ["Check a personal phone", "/"],
+    action: ["Open Shield protection", "https://spyshield.basyrix.com/protection"], secondary: ["Check a personal phone", "/"],
     example: { caption: "Windows sensor · Example detection", lines: ["registry_run_key_set", "", "Source     shield-endpoint", "Severity   medium", "Image      updater.exe", "PID        4280"], explanation: "The sensor flags a write to a Run or RunOnce registry value. An analyst can check which process made the change." },
     details: [
       ["Phone checks", "Check iPhone diagnostics in the browser or review installed apps on Android with consent. Shield looks for known spyware indicators and suspicious behaviour."],

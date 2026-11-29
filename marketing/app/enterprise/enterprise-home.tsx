@@ -11,8 +11,8 @@ const products = [
   { name: "Community", href: "/community", text: "Publish a versioned hunt, parser or playbook, or use a release another team has shared." },
   { name: "Cloud labs", href: "https://labs.basyrix.com/", text: "Practise cloud and security engineering in a dedicated lab workspace." },
   { name: "Mail", href: "https://mail.basyrix.com/", text: "Open the team mailbox and manage secure messages." },
-  { name: "God’s Eye View", href: "https://godseye.basyrix.com/", text: "Explore the geographic view of security signals and drill into a finding." },
-  { name: "Business Operations", href: "https://operate.basyrix.com/operate", text: "Open the operations workspace for FinOps, DataOps and governance work." },
+  { name: "Shield fleet map", href: "https://spyshield.basyrix.com/fleet-map?demo", text: "Explore a sample fleet and inspect the device detections behind each location." },
+  { name: "Business Operations", href: "https://operate.basyrix.com/", text: "Open the operations workspace for FinOps, DataOps and governance work." },
 ];
 
 export default function EnterpriseHome() {
