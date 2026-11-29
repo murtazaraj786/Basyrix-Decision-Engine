@@ -63,8 +63,6 @@ const checkNames = ['design', 'rust', 'portal', 'cspm', 'pages', 'mailPqc', 'and
 export function planChanges(paths, { all = false } = {}) {
   const has = pattern => all || paths.some(path => pattern.test(path));
   const checks = Object.fromEntries(checkNames.map(name => [name, false]));
-  // Planner edits run the wiring checks and planner tests alongside the affected product suites.
-  const ciAll = all || has(/^\.github\/workflows\/(?:ci|changes)\.yml$/);
   const patternTooling = has(/^integrations\/path-patterns\//);
   const shared = has(/^services\/shared\//);
   const sharedFrontend = has(/^frontends\/shared\//);
@@ -92,12 +90,12 @@ export function planChanges(paths, { all = false } = {}) {
   checks.portal = shared || patternTooling || has(/^services\/secops-portal\//);
   checks.cspm = cspm || patternTooling;
   const browserInputs = has(/^(?:app\/(?:playwright\.config\.ts|package(?:-lock)?\.json)$|scripts\/test\/serve-app\.mjs$)/);
-  const pageSpecs = selectPageSpecs(paths, ciAll || browserInputs);
+  const pageSpecs = selectPageSpecs(paths, all || browserInputs);
   const fullMenu = pageSpecs === null || has(/^(?:design\/app-menu\/|app\/test\/app-menu\.spec\.ts$)/);
   const menuPages = fullMenu ? null : paths.filter(path => path.startsWith('app/') && pageSuites['app-menu'].test(path))
     .map(path => path.slice('app/'.length));
   checks.pages = pageSpecs === null || pageSpecs.length > 0;
-  checks.mailPqc = ciAll || browserInputs || has(/^app\/(?:mail\.html|secure\.html|mail-crypto\.js|playwright\.mail-pqc\.config\.ts|test\/mail-pqc\.spec\.ts)$/);
+  checks.mailPqc = all || browserInputs || has(/^app\/(?:mail\.html|secure\.html|mail-crypto\.js|playwright\.mail-pqc\.config\.ts|test\/mail-pqc\.spec\.ts)$/);
   checks.android = has(/^mobile\/spyshield-android\//);
   checks.marketing = patternTooling || has(/^(?:marketing\/|integrations\/catalog\.json$)/);
   checks.atlas = sharedWeb || has(/^(?:soc-response-atlas\/|frontends\/atlas\/|design\/|scripts\/test\/atlas-report-store)/);
@@ -107,8 +105,8 @@ export function planChanges(paths, { all = false } = {}) {
   checks.browser = sharedWeb || has(/^(?:extensions\/shield-browser\/|app\/spyshield-protection\.html$|frontends\/spyshield\/|rust\/spyshield-api\/src\/endpoint\.rs$|scripts\/test\/shield-protection|\.github\/workflows\/shield-endpoint\.yml$)/);
   checks.search = sharedWeb || has(/^(?:app\/secops-search\.html$|frontends\/secops\/|scripts\/test\/secops-search|\.github\/workflows\/secops-data\.yml$)/);
   checks.workflows = has(/^(?:\.github\/workflows\/|scripts\/ci\/|scripts\/test\/ci-plan\.test\.mjs$)/);
-  if (ciAll) for (const key of checkNames) checks[key] = true;
-  const frontendChecks = ciAll ? apps.filter(app => !['labs', 'godseye'].includes(app)) : selectedApps.filter(app => !['labs', 'godseye'].includes(app));
+  if (all) for (const key of checkNames) checks[key] = true;
+  const frontendChecks = all ? apps.filter(app => !['labs', 'godseye'].includes(app)) : selectedApps.filter(app => !['labs', 'godseye'].includes(app));
   const workflow = name => has(new RegExp(`^\\.github/workflows/${name}\\.yml$`));
   const deployAll = all || workflow('deploy-workers');
   const web = app => deployAll || selectedApps.includes(app);
@@ -132,7 +130,7 @@ export function planChanges(paths, { all = false } = {}) {
   };
   // Auth is issued only after its matching verifiers; shared auth is bundled into these shells.
   if (shared) deploy.apps = apps.filter(app => !['spyshield', 'secops'].includes(app));
-  return { checks, pageSpecs, menuPages, services: ciAll ? [...services] : selectedServices, frontends: frontendChecks, deploy };
+  return { checks, pageSpecs, menuPages, services: all ? [...services] : selectedServices, frontends: frontendChecks, deploy };
 }
 
 const git = args => execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();

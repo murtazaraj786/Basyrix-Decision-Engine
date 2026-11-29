@@ -155,26 +155,20 @@ test('owned matching changes test build consumers without deploying every API', 
   assert.deepEqual(p.deploy.apis, []);
   assert.equal(p.deploy.marketing, true);
 });
-test('planner edits run wiring and affected product checks', () => {
-  const planner = 'scripts/ci/plan.mjs';
-  const plannerOnly = planChanges([planner]);
-  assert.deepEqual(selected(plannerOnly), ['workflows']);
-  assert.deepEqual(plannerOnly.services, []);
-  assert.deepEqual(plannerOnly.frontends, []);
-  noBackends(plannerOnly.deploy);
-
+test('CI workflow and planner edits run wiring and affected product checks', () => {
   const source = 'agents/shield-desktop/src/main.rs';
   const affected = planChanges([source]);
-  assert.deepEqual(planChanges([planner, source]), {
-    ...affected,
-    checks: { ...affected.checks, workflows: true },
-  });
-});
-test('CI workflow wiring changes are verified using the complete suite', () => {
-  for (const path of ['.github/workflows/ci.yml', '.github/workflows/changes.yml']) {
-    const p = planChanges([path]);
-    assert.equal(Object.values(p.checks).every(Boolean), true, path);
-    assert.deepEqual(p.services, services);
+
+  for (const path of ['scripts/ci/plan.mjs', '.github/workflows/ci.yml', '.github/workflows/changes.yml']) {
+    const wiringOnly = planChanges([path]);
+    assert.deepEqual(selected(wiringOnly), ['workflows'], path);
+    assert.deepEqual(wiringOnly.services, [], path);
+    assert.deepEqual(wiringOnly.frontends, [], path);
+    noBackends(wiringOnly.deploy);
+    assert.deepEqual(planChanges([path, source]), {
+      ...affected,
+      checks: { ...affected.checks, workflows: true },
+    }, path);
   }
 });
 test('whole-push diff includes earlier commits and deleted or renamed paths', () => {
