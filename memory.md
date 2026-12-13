@@ -2154,3 +2154,14 @@ and broadened it: "build software to do what they do at scale", "Data rails but 
   security audits, key maintenance and Android release remain separate.
 - Local routing regression scenarios and actionlint pass. Production behavior requires
   a main release after merge. Details: `docs/ci-and-deployments.md`.
+
+## Basyrix Access: IAM blueprint, governance, audit and SecOps identity posture (2026-12-13)
+
+- New Rust crate `rust/access-api` (Worker `access-api-rs`, `/access/v1`), built on branch
+  `claude/busy-pascal-ly7bct`. Modelled on the MIT MSP Access Blueprint (format-compatible) and extended
+  with server-side versions, four-eyes publishing, hash-chained audit, access reviews, staff access
+  requests, JML proposals and SecOps identity posture. Details and gaps: `docs/access.md`.
+- Verified: 24 host tests (SQLite behind the D1 seam), clippy `-D warnings` on host and wasm32, release
+  WASM about 0.6 MB gzipped. Not verified: workerd/D1 behaviour, CPU, the CI job run. `wrangler.toml` reuses the
+  operate D1 id; it is not in `deploy-rust.yml` and has no secrets provisioned. No UI page exists.
+- Do not describe posture as live Entra monitoring: it assesses a pushed snapshot.

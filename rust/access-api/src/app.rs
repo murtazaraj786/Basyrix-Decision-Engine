@@ -1,0 +1,728 @@
+//! HTTP surface of Basyrix Access, mounted at `/access/v1`. Tenant scoping is always the caller's
+//! own tenant. Every state change lands in the hash-chained audit log. Nothing here provisions
+//! access in another system: outputs are reviewed plans, templates and proposals.
+use crate::audit::{self, Event, GENESIS};
+use crate::model::*;
+use crate::store::{i, n, s, schema, t, val};
+use crate::{arm, catalog, connectors, diff, policy, posture, report, scope, validate};
+use basyrix_auth::permissions::grants_for_roles;
+use basyrix_auth::token::Crypto;
+use basyrix_auth::{authenticate, require_surface_access, Action, Credentials, Kind, Outcome, Surface, TokenEnv};
+use basyrix_http::{Db, Fault, Object, Reply, Runtime};
+use serde_json::{json, Value};
+
+pub const PREFIX: &str = "/access/v1";
+const DAY: i64 = 86_400_000;
+const MAX_BODY: usize = 1_048_576;
+
+pub struct Request<'a> {
+    pub method: &'a str,
+    pub path: &'a str,
+    pub query: &'a str,
+    pub credentials: Credentials<'a>,
+    pub cross_origin: bool,
+}
+pub struct App<'a, D, A, C, R> {
+    pub db: &'a D,
+    pub auth_db: &'a A,
+    pub crypto: &'a C,
+    pub rt: &'a R,
+    pub token_env: &'a TokenEnv,
+}
+fn ok(status: u16, v: Value) -> Reply {
+    Reply::json(status, v.to_string())
+}
+fn bad(status: u16, d: &str) -> Reply {
+    Reply::detail(status, d)
+}
+fn q<'a>(query: &'a str, key: &str) -> Option<&'a str> {
+    query.split('&').find_map(|kv| kv.strip_prefix(key)?.strip_prefix('=')).filter(|v| !v.is_empty())
+}
+fn text<'a>(v: &'a Value, k: &str, max: usize) -> Option<&'a str> {
+    v.get(k)?.as_str().map(str::trim).filter(|x| !x.is_empty() && x.len() <= max && !x.chars().any(char::is_control))
+}
+fn strings(v: &Value, k: &str) -> Vec<String> {
+    v.get(k).and_then(Value::as_array).map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_owned)).collect()).unwrap_or_default()
+}
+
+impl<D: Db, A: Db, C: Crypto, R: Runtime> App<'_, D, A, C, R> {
+    async fn audit(&self, tenant: &str, actor: &str, action: &str, target: &str, detail: &str) -> Result<(), Fault> {
+        for _ in 0..3 {
+            let last = self.db.first("SELECT seq,hash FROM acc_audit WHERE tenant_id=? ORDER BY seq DESC LIMIT 1", &[t(tenant)]).await?;
+            let (seq, prev) = last.map_or((1, GENESIS.to_owned()), |r| (n(&r, "seq") + 1, s(&r, "hash")));
+            let at = self.rt.now_ms() as i64;
+            let hash = audit::hash(self.crypto, tenant, &Event { seq, at_ms: at, actor, action, target, detail, prev: &prev }).await?;
+            let done = self
+                .db
+                .execute(
+                    "INSERT OR IGNORE INTO acc_audit(tenant_id,seq,at_ms,actor,action,target,detail,prev,hash) VALUES(?,?,?,?,?,?,?,?,?)",
+                    &[t(tenant), i(seq), i(at), t(actor), t(action), t(target), t(detail), t(&prev), t(&hash)],
+                )
+                .await?;
+            if done == 1 {
+                return Ok(());
+            }
+        }
+        Err(Fault::new("audit chain contention"))
+    }
+    async fn version(&self, tenant: &str, id: &str, nth: Option<i64>) -> Result<Option<Object>, Fault> {
+        match nth {
+            Some(v) => {
+                self.db.first("SELECT * FROM acc_versions WHERE tenant_id=? AND blueprint_id=? AND n=?", &[t(tenant), t(id), i(v)]).await
+            }
+            None => {
+                self.db
+                    .first("SELECT * FROM acc_versions WHERE tenant_id=? AND blueprint_id=? ORDER BY n DESC LIMIT 1", &[t(tenant), t(id)])
+                    .await
+            }
+        }
+    }
+    async fn blueprint_row(&self, tenant: &str, id: &str) -> Result<Option<Object>, Fault> {
+        self.db.first("SELECT * FROM acc_blueprints WHERE tenant_id=? AND id=?", &[t(tenant), t(id)]).await
+    }
+    /// The approved version in force: the document, its version number and the blueprint id.
+    async fn published(&self, tenant: &str, id: Option<&str>) -> Result<Option<(String, i64, Blueprint)>, Fault> {
+        let row = match id {
+            Some(id) => self.blueprint_row(tenant, id).await?,
+            None => {
+                self.db
+                    .first(
+                        "SELECT * FROM acc_blueprints WHERE tenant_id=? AND published_n IS NOT NULL ORDER BY created_ms DESC LIMIT 1",
+                        &[t(tenant)],
+                    )
+                    .await?
+            }
+        };
+        let Some(row) = row else { return Ok(None) };
+        let nth = n(&row, "published_n");
+        if nth == 0 {
+            return Ok(None);
+        }
+        let bid = s(&row, "id");
+        let Some(v) = self.version(tenant, &bid, Some(nth)).await? else { return Ok(None) };
+        Ok(serde_json::from_str(&s(&v, "doc")).ok().map(|b| (bid, nth, b)))
+    }
+    fn parse_bp(input: &Value) -> Result<Blueprint, Reply> {
+        let raw = input.get("blueprint").ok_or_else(|| bad(400, "blueprint is required"))?;
+        serde_json::from_value::<Blueprint>(raw.clone()).map_err(|e| bad(400, &format!("blueprint is not valid: {e}")))
+    }
+
+    pub async fn handle(&self, req: &Request<'_>, raw: &str) -> Result<Reply, Fault> {
+        let path = req.path.strip_prefix(PREFIX).unwrap_or("");
+        if path == "/health" && req.method == "GET" {
+            return Ok(ok(200, json!({"service":"access-api","status":"ok"})));
+        }
+        let parts: Vec<&str> = path.trim_matches('/').split('/').collect();
+        let auth = match authenticate(self.auth_db, self.crypto, self.rt, self.token_env, req.credentials).await? {
+            Outcome::Rejected(r) => return Ok(r),
+            Outcome::Identity(a) => a,
+        };
+        if auth.kind == Kind::Guest {
+            return Ok(bad(401, "sign in or supply a scoped Operate API key"));
+        }
+        let approves = req.method == "POST"
+            && matches!(
+                parts.as_slice(),
+                ["blueprints", _, "approve" | "reject"] | ["reviews", _, "decide" | "close"] | ["requests", _, "decide"]
+            );
+        let reads = req.method == "GET" || (req.method == "POST" && matches!(parts.as_slice(), ["validate"] | ["iam", "jml"]));
+        let need = if approves {
+            Action::Approve
+        } else if reads {
+            Action::Read
+        } else {
+            Action::Write
+        };
+        if let Some(denied) = require_surface_access(&auth, Surface::Operate, need) {
+            return Ok(denied);
+        }
+        if req.cross_origin && auth.kind == Kind::Session && req.method != "GET" {
+            return Ok(bad(403, "cross-origin requests are not allowed"));
+        }
+        if raw.len() > MAX_BODY {
+            return Ok(bad(413, "body exceeds 1 MiB"));
+        }
+        let input: Value = if raw.is_empty() {
+            json!({})
+        } else {
+            match serde_json::from_str::<Value>(raw) {
+                Ok(v) if v.is_object() => v,
+                _ => return Ok(bad(400, "expected a JSON object")),
+            }
+        };
+        schema(self.db).await?;
+        let (tenant, actor) = (auth.tenant_id.as_str(), auth.subject.as_str());
+        let now = self.rt.now_ms() as i64;
+        self.db
+            .run("UPDATE acc_requests SET status='expired' WHERE tenant_id=? AND status='approved' AND expires_ms<?", &[t(tenant), i(now)])
+            .await?;
+        let cat = catalog::catalogue();
+        match (req.method, parts.as_slice()) {
+            ("GET", ["connectors"]) => Ok(ok(200, connectors::registry())),
+            ("GET", ["starter"]) => Ok(Reply::json(200, include_str!("../data/starter.json"))),
+            ("GET", ["catalog", "roles"]) => {
+                let needle = q(req.query, "q").unwrap_or("").to_lowercase();
+                let kind = q(req.query, "kind").unwrap_or("gdap");
+                let items: Vec<Value> = if kind == "azure" {
+                    cat.azure.iter().filter(|r| r.name.to_lowercase().contains(&needle)).take(100).map(|r| json!({"name":r.name,"roleDefinitionId":r.role_definition_id,"category":r.category,"status":r.status,"grantsPortalRead":r.grants_portal_read,"reason":r.reason})).collect()
+                } else {
+                    cat.entra.iter().filter(|r| r.name.to_lowercase().contains(&needle)).take(100).map(|r| json!({"name":r.name,"templateId":r.template_id,"privileged":r.privileged,"gdapDocumented":r.gdap_documented})).collect()
+                };
+                Ok(ok(200, json!({"kind":kind,"roles":items})))
+            }
+            ("POST", ["validate"]) => {
+                let bp = match Self::parse_bp(&input) {
+                    Ok(b) => b,
+                    Err(r) => return Ok(r),
+                };
+                let customer = text(&input, "customerId", 128).and_then(|id| bp.customer_profiles.iter().find(|c| c.id == id));
+                let r = report::review(&bp, customer);
+                Ok(ok(200, json!({"findings":r.findings,"counts":validate::counts(&r.findings),"shared_access":r.shared})))
+            }
+            ("POST", ["blueprints"]) => {
+                let bp = match Self::parse_bp(&input) {
+                    Ok(b) => b,
+                    Err(r) => return Ok(r),
+                };
+                let Some(name) = text(&input, "name", 120) else { return Ok(bad(400, "name is required (at most 120 characters)")) };
+                let id = self.rt.random_uuid();
+                self.db
+                    .run(
+                        "INSERT INTO acc_blueprints(id,tenant_id,name,created_by,created_ms,published_n) VALUES(?,?,?,?,?,NULL)",
+                        &[t(&id), t(tenant), t(name), t(actor), i(now)],
+                    )
+                    .await?;
+                self.db.run("INSERT INTO acc_versions(blueprint_id,tenant_id,n,status,doc,editors,created_ms,updated_ms) VALUES(?,?,1,'draft',?,?,?,?)", &[t(&id), t(tenant), t(&serde_json::to_string(&bp).unwrap_or_default()), t(&json!([actor]).to_string()), i(now), i(now)]).await?;
+                self.audit(tenant, actor, "blueprint.create", &id, name).await?;
+                Ok(ok(201, json!({"id":id,"version":1,"status":"draft"})))
+            }
+            ("GET", ["blueprints"]) => {
+                let rows = self.db.all("SELECT b.id,b.name,b.created_by,b.created_ms,b.published_n,(SELECT status FROM acc_versions v WHERE v.blueprint_id=b.id ORDER BY n DESC LIMIT 1) AS latest_status,(SELECT MAX(n) FROM acc_versions v WHERE v.blueprint_id=b.id) AS latest_n FROM acc_blueprints b WHERE b.tenant_id=? ORDER BY b.created_ms DESC LIMIT 200", &[t(tenant)]).await?;
+                Ok(ok(200, json!({"blueprints":rows.iter().map(val).collect::<Vec<_>>()})))
+            }
+            ("GET", ["blueprints", id]) => {
+                let Some(b) = self.blueprint_row(tenant, id).await? else { return Ok(bad(404, "no such blueprint")) };
+                let wanted = q(req.query, "version").and_then(|v| v.parse::<i64>().ok());
+                let Some(v) = self.version(tenant, id, wanted).await? else { return Ok(bad(404, "no such version")) };
+                let versions = self.db.all("SELECT n,status,submitted_by,approved_by,note,created_ms,updated_ms FROM acc_versions WHERE tenant_id=? AND blueprint_id=? ORDER BY n DESC", &[t(tenant), t(id)]).await?;
+                let mut row = val(&v);
+                row["doc"] = serde_json::from_str(&s(&v, "doc")).unwrap_or(Value::Null);
+                Ok(ok(200, json!({"blueprint":val(&b),"version":row,"versions":versions.iter().map(val).collect::<Vec<_>>()})))
+            }
+            ("PUT", ["blueprints", id, "draft"]) => {
+                let bp = match Self::parse_bp(&input) {
+                    Ok(b) => b,
+                    Err(r) => return Ok(r),
+                };
+                if self.blueprint_row(tenant, id).await?.is_none() {
+                    return Ok(bad(404, "no such blueprint"));
+                }
+                let Some(latest) = self.version(tenant, id, None).await? else { return Ok(bad(404, "no such version")) };
+                let doc = serde_json::to_string(&bp).unwrap_or_default();
+                let (status, nth) = (s(&latest, "status"), n(&latest, "n"));
+                if status == "submitted" {
+                    return Ok(bad(409, "this version is awaiting approval; approve or reject it before editing"));
+                }
+                if status == "draft" {
+                    let mut editors: Vec<String> = serde_json::from_str(&s(&latest, "editors")).unwrap_or_default();
+                    if !editors.iter().any(|e| e == actor) {
+                        editors.push(actor.to_owned());
+                    }
+                    self.db
+                        .run(
+                            "UPDATE acc_versions SET doc=?,editors=?,updated_ms=? WHERE blueprint_id=? AND n=?",
+                            &[t(&doc), t(&json!(editors).to_string()), i(now), t(id), i(nth)],
+                        )
+                        .await?;
+                    self.audit(tenant, actor, "blueprint.edit", id, &format!("draft v{nth}")).await?;
+                    return Ok(ok(200, json!({"version":nth,"status":"draft"})));
+                }
+                self.db.run("INSERT INTO acc_versions(blueprint_id,tenant_id,n,status,doc,editors,created_ms,updated_ms) VALUES(?,?,?,'draft',?,?,?,?)", &[t(id), t(tenant), i(nth + 1), t(&doc), t(&json!([actor]).to_string()), i(now), i(now)]).await?;
+                self.audit(tenant, actor, "blueprint.draft", id, &format!("v{}", nth + 1)).await?;
+                Ok(ok(201, json!({"version":nth + 1,"status":"draft"})))
+            }
+            ("POST", ["blueprints", id, "submit"]) => {
+                let Some(v) = self.version(tenant, id, None).await? else { return Ok(bad(404, "no such blueprint")) };
+                if s(&v, "status") != "draft" {
+                    return Ok(bad(409, "only a draft can be submitted"));
+                }
+                let bp: Blueprint = serde_json::from_str(&s(&v, "doc")).unwrap_or_default();
+                let errors: Vec<_> = validate::validate(&bp).into_iter().filter(|f| f.severity == "error").collect();
+                if !errors.is_empty() {
+                    return Ok(ok(422, json!({"detail":"resolve validation errors before submitting","errors":errors})));
+                }
+                let nth = n(&v, "n");
+                self.db
+                    .run(
+                        "UPDATE acc_versions SET status='submitted',submitted_by=?,updated_ms=? WHERE blueprint_id=? AND n=?",
+                        &[t(actor), i(now), t(id), i(nth)],
+                    )
+                    .await?;
+                self.audit(tenant, actor, "blueprint.submit", id, &format!("v{nth}")).await?;
+                Ok(ok(200, json!({"version":nth,"status":"submitted"})))
+            }
+            ("POST", ["blueprints", id, verb @ ("approve" | "reject")]) => {
+                let Some(v) = self.version(tenant, id, None).await? else { return Ok(bad(404, "no such blueprint")) };
+                if s(&v, "status") != "submitted" {
+                    return Ok(bad(409, "only a submitted version can be decided"));
+                }
+                let editors: Vec<String> = serde_json::from_str(&s(&v, "editors")).unwrap_or_default();
+                if editors.iter().any(|e| e == actor) || s(&v, "submitted_by") == actor {
+                    return Ok(bad(403, "approval must come from someone who did not edit or submit this version"));
+                }
+                let note = text(&input, "note", 1000).unwrap_or("");
+                if *verb == "reject" && note.is_empty() {
+                    return Ok(bad(400, "a rejection needs a note"));
+                }
+                let nth = n(&v, "n");
+                if *verb == "approve" {
+                    self.db
+                        .run(
+                            "UPDATE acc_versions SET status='superseded' WHERE tenant_id=? AND blueprint_id=? AND status='approved'",
+                            &[t(tenant), t(id)],
+                        )
+                        .await?;
+                    self.db
+                        .run(
+                            "UPDATE acc_versions SET status='approved',approved_by=?,note=?,updated_ms=? WHERE blueprint_id=? AND n=?",
+                            &[t(actor), t(note), i(now), t(id), i(nth)],
+                        )
+                        .await?;
+                    self.db.run("UPDATE acc_blueprints SET published_n=? WHERE id=? AND tenant_id=?", &[i(nth), t(id), t(tenant)]).await?;
+                } else {
+                    self.db
+                        .run(
+                            "UPDATE acc_versions SET status='rejected',approved_by=?,note=?,updated_ms=? WHERE blueprint_id=? AND n=?",
+                            &[t(actor), t(note), i(now), t(id), i(nth)],
+                        )
+                        .await?;
+                }
+                self.audit(tenant, actor, &format!("blueprint.{verb}"), id, &format!("v{nth} {note}")).await?;
+                Ok(ok(200, json!({"version":nth,"status":if *verb == "approve" {"approved"} else {"rejected"}})))
+            }
+            ("GET", ["blueprints", id, "diff"]) => {
+                let (Some(a), Some(b)) =
+                    (q(req.query, "from").and_then(|v| v.parse().ok()), q(req.query, "to").and_then(|v| v.parse().ok()))
+                else {
+                    return Ok(bad(400, "from and to version numbers are required"));
+                };
+                let (Some(x), Some(y)) = (self.version(tenant, id, Some(a)).await?, self.version(tenant, id, Some(b)).await?) else {
+                    return Ok(bad(404, "no such version"));
+                };
+                let (bx, by): (Blueprint, Blueprint) =
+                    (serde_json::from_str(&s(&x, "doc")).unwrap_or_default(), serde_json::from_str(&s(&y, "doc")).unwrap_or_default());
+                Ok(ok(200, json!({"from":a,"to":b,"changes":diff::diff(&bx, &by)})))
+            }
+            ("GET", ["blueprints", id, view @ ("review" | "export")])
+            | ("GET", ["blueprints", id, "export", view @ ("lighthouse" | "report")]) => {
+                let _ = view;
+                let wanted = q(req.query, "version").and_then(|v| v.parse::<i64>().ok());
+                let Some(v) = self.version(tenant, id, wanted).await? else { return Ok(bad(404, "no such blueprint")) };
+                let bp: Blueprint = serde_json::from_str(&s(&v, "doc")).unwrap_or_default();
+                let customer = match q(req.query, "customer") {
+                    Some(c) => match bp.customer_profiles.iter().find(|x| x.id == c) {
+                        Some(x) => Some(x),
+                        None => return Ok(bad(404, "no such customer profile")),
+                    },
+                    None => None,
+                };
+                let last = parts.last().copied().unwrap_or("");
+                let r = report::review(&bp, customer);
+                match last {
+                    "lighthouse" => {
+                        if let Some(e) = r.findings.iter().find(|f| f.severity == "error") {
+                            return Ok(bad(422, &format!("Resolve validation errors before exporting. {}.", e.title)));
+                        }
+                        let x = arm::lighthouse_template(&r.scoped);
+                        if x.included == 0 {
+                            return Ok(bad(422, "Add a supported Lighthouse authorization before exporting."));
+                        }
+                        self.audit(tenant, actor, "export.lighthouse", id, customer.map_or("all", |c| c.id.as_str())).await?;
+                        Ok(ok(
+                            200,
+                            json!({"template":x.template,"included":x.included,"omitted":x.omitted,"duplicates":x.duplicates,"separate_work":x.separate_work}),
+                        ))
+                    }
+                    "report" => Ok(ok(200, json!({"markdown":report::markdown(&bp, customer)}))),
+                    _ => {
+                        let mappings: Vec<Value> = r
+                            .scoped
+                            .personas
+                            .iter()
+                            .flat_map(|p| scope::mappings_of(p).into_iter().map(move |m| json!({"persona":p.name,"mapping":m})))
+                            .collect();
+                        Ok(ok(
+                            200,
+                            json!({"status":s(&v,"status"),"version":n(&v,"n"),"findings":r.findings,"counts":validate::counts(&r.findings),"shared_access":r.shared,"mappings":mappings,"groups":r.scoped.groups.iter().map(|g| json!({"id":g.id,"name":g.name,"pim":report::pim_text(g)})).collect::<Vec<_>>()}),
+                        ))
+                    }
+                }
+            }
+            ("POST", ["reviews"]) => {
+                let Some(reviewer) = text(&input, "reviewer", 200) else { return Ok(bad(400, "reviewer is required")) };
+                let Some((bid, nth, bp)) = self.published(tenant, text(&input, "blueprintId", 64)).await? else {
+                    return Ok(bad(409, "no approved blueprint to review"));
+                };
+                let editors: Vec<String> = match self.version(tenant, &bid, Some(nth)).await? {
+                    Some(v) => serde_json::from_str(&s(&v, "editors")).unwrap_or_default(),
+                    None => vec![],
+                };
+                if editors.iter().any(|e| e == reviewer) {
+                    return Ok(bad(422, "the reviewer cannot be someone who edited the blueprint under review"));
+                }
+                let customer = match text(&input, "customerId", 128) {
+                    Some(c) => match bp.customer_profiles.iter().find(|x| x.id == c) {
+                        Some(x) => Some(x),
+                        None => return Ok(bad(404, "no such customer profile")),
+                    },
+                    None => None,
+                };
+                let days = input.get("dueDays").and_then(Value::as_i64).unwrap_or(14).clamp(1, 90);
+                let r = report::review(&bp, customer);
+                let id = self.rt.random_uuid();
+                self.db.run("INSERT INTO acc_reviews(id,tenant_id,blueprint_id,version_n,customer_id,reviewer,due_ms,status,created_by,created_ms) VALUES(?,?,?,?,?,?,?,'open',?,?)", &[t(&id), t(tenant), t(&bid), i(nth), t(customer.map_or("", |c| c.id.as_str())), t(reviewer), i(now + days * DAY), t(actor), i(now)]).await?;
+                let names: std::collections::BTreeMap<&str, &str> =
+                    r.scoped.groups.iter().map(|g| (g.id.as_str(), g.name.as_str())).collect();
+                let mut items: Vec<(String, String)> = r
+                    .scoped
+                    .groups
+                    .iter()
+                    .map(|g| (format!("group:{}", g.id), format!("Group {} (PIM: {})", g.name, report::pim_text(g))))
+                    .collect();
+                for p in &r.scoped.personas {
+                    for m in scope::mappings_of(p) {
+                        items.push((
+                            format!("mapping:{}", m.key()),
+                            format!(
+                                "{}: {} {} on {}",
+                                p.name,
+                                m.provider,
+                                m.role,
+                                names.get(m.group_id.as_str()).unwrap_or(&m.group_id.as_str())
+                            ),
+                        ));
+                    }
+                }
+                for (subject, label) in &items {
+                    self.db
+                        .run(
+                            "INSERT INTO acc_review_items(id,review_id,tenant_id,subject,label) VALUES(?,?,?,?,?)",
+                            &[t(&self.rt.random_uuid()), t(&id), t(tenant), t(subject), t(label)],
+                        )
+                        .await?;
+                }
+                self.audit(tenant, actor, "review.open", &id, &format!("{} items, reviewer {reviewer}", items.len())).await?;
+                Ok(ok(201, json!({"id":id,"items":items.len(),"due_ms":now + days * DAY})))
+            }
+            ("GET", ["reviews"]) => {
+                let rows = self.db.all("SELECT r.*,(SELECT COUNT(*) FROM acc_review_items i WHERE i.review_id=r.id) AS items,(SELECT COUNT(*) FROM acc_review_items i WHERE i.review_id=r.id AND i.decision IS NOT NULL) AS decided FROM acc_reviews r WHERE r.tenant_id=? ORDER BY r.created_ms DESC LIMIT 100", &[t(tenant)]).await?;
+                Ok(ok(200, json!({"reviews":rows.iter().map(val).collect::<Vec<_>>()})))
+            }
+            ("GET", ["reviews", id]) => {
+                let Some(r) = self.db.first("SELECT * FROM acc_reviews WHERE tenant_id=? AND id=?", &[t(tenant), t(id)]).await? else {
+                    return Ok(bad(404, "no such review"));
+                };
+                let items = self.db.all("SELECT id,subject,label,decision,note,decided_by,decided_ms FROM acc_review_items WHERE review_id=? ORDER BY subject", &[t(id)]).await?;
+                Ok(ok(
+                    200,
+                    json!({"review":val(&r),"items":items.iter().map(val).collect::<Vec<_>>(),"overdue":s(&r,"status")=="open" && n(&r,"due_ms")<now}),
+                ))
+            }
+            ("POST", ["reviews", id, "decide"]) => {
+                let Some(r) = self.db.first("SELECT * FROM acc_reviews WHERE tenant_id=? AND id=?", &[t(tenant), t(id)]).await? else {
+                    return Ok(bad(404, "no such review"));
+                };
+                if s(&r, "status") != "open" {
+                    return Ok(bad(409, "this review is closed"));
+                }
+                if s(&r, "reviewer") != actor && !auth.roles.iter().any(|x| x == "admin" || x == "tenant_admin") {
+                    return Ok(bad(403, "only the named reviewer can decide items"));
+                }
+                let (Some(item), Some(decision)) = (text(&input, "itemId", 64), text(&input, "decision", 16)) else {
+                    return Ok(bad(400, "itemId and decision are required"));
+                };
+                if !matches!(decision, "keep" | "revoke" | "modify") {
+                    return Ok(bad(400, "decision must be keep, revoke or modify"));
+                }
+                let note = text(&input, "note", 1000).unwrap_or("");
+                if decision != "keep" && note.is_empty() {
+                    return Ok(bad(400, "revoke and modify need a note"));
+                }
+                let done = self.db.execute("UPDATE acc_review_items SET decision=?,note=?,decided_by=?,decided_ms=? WHERE id=? AND review_id=? AND tenant_id=?", &[t(decision), t(note), t(actor), i(now), t(item), t(id), t(tenant)]).await?;
+                if done == 0 {
+                    return Ok(bad(404, "no such review item"));
+                }
+                self.audit(tenant, actor, "review.decide", id, &format!("{item} {decision}")).await?;
+                Ok(ok(200, json!({"item":item,"decision":decision})))
+            }
+            ("POST", ["reviews", id, "close"]) => {
+                let Some(r) = self.db.first("SELECT * FROM acc_reviews WHERE tenant_id=? AND id=?", &[t(tenant), t(id)]).await? else {
+                    return Ok(bad(404, "no such review"));
+                };
+                if s(&r, "status") != "open" {
+                    return Ok(bad(409, "this review is already closed"));
+                }
+                let items = self.db.all("SELECT subject,label,decision,note FROM acc_review_items WHERE review_id=?", &[t(id)]).await?;
+                let pending = items.iter().filter(|x| s(x, "decision").is_empty()).count();
+                if pending > 0 {
+                    return Ok(ok(409, json!({"detail":"every item needs a decision before closing","pending":pending})));
+                }
+                self.db.run("UPDATE acc_reviews SET status='closed',closed_ms=? WHERE id=?", &[i(now), t(id)]).await?;
+                let tasks: Vec<Value> = items
+                    .iter()
+                    .filter(|x| s(x, "decision") != "keep")
+                    .map(|x| json!({"action":s(x,"decision"),"subject":s(x,"subject"),"label":s(x,"label"),"reason":s(x,"note")}))
+                    .collect();
+                self.audit(tenant, actor, "review.close", id, &format!("{} kept, {} actions", items.len() - tasks.len(), tasks.len()))
+                    .await?;
+                Ok(ok(
+                    200,
+                    json!({"closed":true,"kept":items.len() - tasks.len(),"tasks":tasks,"note":"Tasks are proposals. Nothing was changed in Entra, CIPP or Partner Center."}),
+                ))
+            }
+            ("POST", ["requests"]) => {
+                let (Some(persona), Some(cust), Some(staff), Some(just)) = (
+                    text(&input, "personaId", 128),
+                    text(&input, "customerId", 128),
+                    text(&input, "staffRef", 200),
+                    text(&input, "justification", 1000),
+                ) else {
+                    return Ok(bad(400, "personaId, customerId, staffRef and justification are required"));
+                };
+                let country = text(&input, "country", 2).unwrap_or("").to_uppercase();
+                let held = strings(&input, "assurances");
+                let hours = input.get("hours").and_then(Value::as_i64).unwrap_or(8).clamp(1, 168);
+                let Some((bid, _, bp)) = self.published(tenant, text(&input, "blueprintId", 64)).await? else {
+                    return Ok(bad(409, "no approved blueprint"));
+                };
+                let Some(customer) = bp.customer_profiles.iter().find(|c| c.id == cust) else {
+                    return Ok(bad(404, "no such customer profile"));
+                };
+                let Some(p) = bp.personas.iter().find(|p| p.id == persona) else { return Ok(bad(404, "no such persona")) };
+                if !scope::includes_persona(customer, &p.id) {
+                    return Ok(bad(422, "this persona is not approved for that customer"));
+                }
+                if let Some(pid) = &customer.access_policy_id {
+                    let pol = policy::policies(&bp).into_iter().find(|x| &x.id == pid);
+                    if pol.is_some_and(|x| !policy::staff_meets(&country, &held, &x.criteria)) {
+                        self.audit(tenant, actor, "request.denied", cust, &format!("{staff} does not meet the customer policy")).await?;
+                        return Ok(bad(422, "this staff member does not meet the customer's access policy"));
+                    }
+                }
+                let id = self.rt.random_uuid();
+                self.db.run("INSERT INTO acc_requests(id,tenant_id,blueprint_id,persona_id,customer_id,staff_ref,country,assurances,justification,ticket,hours,status,requested_by,requested_ms) VALUES(?,?,?,?,?,?,?,?,?,?,?,'pending',?,?)", &[t(&id), t(tenant), t(&bid), t(persona), t(cust), t(staff), t(&country), t(&json!(held).to_string()), t(just), t(text(&input, "ticket", 128).unwrap_or("")), i(hours), t(actor), i(now)]).await?;
+                self.audit(tenant, actor, "request.create", &id, &format!("{staff} -> {} @ {} for {hours}h", p.name, customer.name))
+                    .await?;
+                Ok(ok(201, json!({"id":id,"status":"pending","hours":hours})))
+            }
+            ("GET", ["requests"]) => {
+                let rows =
+                    self.db.all("SELECT * FROM acc_requests WHERE tenant_id=? ORDER BY requested_ms DESC LIMIT 200", &[t(tenant)]).await?;
+                Ok(ok(200, json!({"requests":rows.iter().map(val).collect::<Vec<_>>()})))
+            }
+            ("POST", ["requests", id, "decide"]) => {
+                let Some(r) = self.db.first("SELECT * FROM acc_requests WHERE tenant_id=? AND id=?", &[t(tenant), t(id)]).await? else {
+                    return Ok(bad(404, "no such request"));
+                };
+                if s(&r, "status") != "pending" {
+                    return Ok(bad(409, "this request has already been decided"));
+                }
+                if s(&r, "requested_by") == actor {
+                    return Ok(bad(403, "you cannot approve your own request"));
+                }
+                let approve = match text(&input, "decision", 8) {
+                    Some("approve") => true,
+                    Some("deny") => false,
+                    _ => return Ok(bad(400, "decision must be approve or deny")),
+                };
+                let exp = now + n(&r, "hours") * 3_600_000;
+                self.db
+                    .run(
+                        "UPDATE acc_requests SET status=?,decided_by=?,decided_ms=?,expires_ms=? WHERE id=?",
+                        &[t(if approve { "approved" } else { "denied" }), t(actor), i(now), i(if approve { exp } else { now }), t(id)],
+                    )
+                    .await?;
+                self.audit(tenant, actor, if approve { "request.approve" } else { "request.deny" }, id, &s(&r, "staff_ref")).await?;
+                Ok(ok(
+                    200,
+                    json!({"status":if approve {"approved"} else {"denied"},"expires_ms":if approve {json!(exp)} else {Value::Null},"note":"The grant is recorded here with an expiry. Activation in Entra PIM or Lighthouse remains a separate step."}),
+                ))
+            }
+            ("POST", ["requests", id, "revoke"]) => {
+                let done = self
+                    .db
+                    .execute(
+                        "UPDATE acc_requests SET status='revoked',expires_ms=? WHERE tenant_id=? AND id=? AND status='approved'",
+                        &[i(now), t(tenant), t(id)],
+                    )
+                    .await?;
+                if done == 0 {
+                    return Ok(bad(404, "no active grant with that id"));
+                }
+                self.audit(tenant, actor, "request.revoke", id, "").await?;
+                Ok(ok(200, json!({"status":"revoked"})))
+            }
+            ("GET", ["iam", "platform-roles"]) => {
+                let roles = [
+                    "admin",
+                    "tenant_admin",
+                    "enterprise_customer",
+                    "customer",
+                    "operate",
+                    "operate_approver",
+                    "mail",
+                    "soc",
+                    "atlas",
+                    "demo",
+                    "guest",
+                ];
+                Ok(ok(
+                    200,
+                    json!({"roles":roles.iter().map(|r| json!({"role":r,"grants":grants_for_roles(&[(*r).to_owned()])})).collect::<Vec<_>>(),"your_grants":grants_for_roles(&auth.roles)}),
+                ))
+            }
+            ("POST", ["iam", "jml"]) => {
+                let kind = text(&input, "kind", 8).unwrap_or("");
+                let Some(staff) = text(&input, "staffRef", 200) else { return Ok(bad(400, "staffRef is required")) };
+                if !matches!(kind, "joiner" | "mover" | "leaver") {
+                    return Ok(bad(400, "kind must be joiner, mover or leaver"));
+                }
+                let case_ref = text(&input, "caseRef", 128).unwrap_or("");
+                if kind == "leaver" {
+                    let rows = self.db.all("SELECT id,customer_id,persona_id,expires_ms FROM acc_requests WHERE tenant_id=? AND staff_ref=? AND status IN ('approved','pending')", &[t(tenant), t(staff)]).await?;
+                    return Ok(ok(
+                        200,
+                        json!({"kind":kind,"case_ref":case_ref,"revoke":rows.iter().map(val).collect::<Vec<_>>(),"manual":["Remove from partner security groups","Remove PIM eligibility","Disable the account in the managing tenant"],"applied":false}),
+                    ));
+                }
+                let Some((_, nth, bp)) = self.published(tenant, text(&input, "blueprintId", 64)).await? else {
+                    return Ok(bad(409, "no approved blueprint"));
+                };
+                let find = |name: &str| bp.personas.iter().find(|p| p.name.eq_ignore_ascii_case(name) || p.id == name);
+                let (to_name, from_name) =
+                    (text(&input, "jobFunction", 200).or_else(|| text(&input, "to", 200)), text(&input, "from", 200));
+                let Some(to) = to_name.and_then(find) else {
+                    return Ok(bad(404, "jobFunction does not match a persona in the approved blueprint"));
+                };
+                let from = from_name.and_then(find);
+                let country = text(&input, "country", 2).unwrap_or("").to_uppercase();
+                let held = strings(&input, "assurances");
+                let only = strings(&input, "customerIds");
+                let mut out = vec![];
+                for c in bp.customer_profiles.iter().filter(|c| only.is_empty() || only.contains(&c.id)) {
+                    let eligible = scope::includes_persona(c, &to.id);
+                    let policy_ok = c
+                        .access_policy_id
+                        .as_ref()
+                        .and_then(|pid| policy::policies(&bp).into_iter().find(|x| &x.id == pid))
+                        .is_none_or(|p| policy::staff_meets(&country, &held, &p.criteria));
+                    let had = from.is_some_and(|f| scope::includes_persona(c, &f.id));
+                    out.push(json!({"customer":c.name,"customerId":c.id,"add":if eligible && policy_ok && !(kind == "mover" && had && from.is_some_and(|f| f.id == to.id)) {json!([{"persona":to.name,"groups":to.group_ids,"mappings":scope::mappings_of(to).iter().map(|m| format!("{} {}", m.provider, m.role)).collect::<Vec<_>>()}])} else {json!([])},
+                        "remove":if kind == "mover" && had { json!(from.map(|f| vec![f.name.clone()])) } else { json!([]) },
+                        "blocked_by_policy":eligible && !policy_ok,"persona_not_approved_for_customer":!eligible}));
+                }
+                Ok(ok(
+                    200,
+                    json!({"kind":kind,"case_ref":case_ref,"blueprint_version":nth,"proposed":out,"applied":false,"note":"Proposal only. Link it to the Business Operations case and raise a request for each customer."}),
+                ))
+            }
+            ("POST", ["posture", "snapshots"]) => {
+                let Some(raw_snap) = input.get("snapshot") else { return Ok(bad(400, "snapshot is required")) };
+                let mut snap: posture::Snapshot = match serde_json::from_value(raw_snap.clone()) {
+                    Ok(v) => v,
+                    Err(e) => return Ok(bad(400, &format!("snapshot is not valid: {e}"))),
+                };
+                if snap.users.len() > 20_000 {
+                    return Ok(bad(413, "snapshot is limited to 20,000 users"));
+                }
+                if snap.expected.is_empty() {
+                    if let Some((_, _, bp)) = self.published(tenant, None).await? {
+                        for c in &bp.customer_profiles {
+                            let sc = scope::resolve(&bp, Some(c));
+                            let roles: Vec<String> =
+                                sc.personas.iter().flat_map(scope::mappings_of).filter(|m| m.provider == "GDAP").map(|m| m.role).collect();
+                            snap.expected.insert(c.name.clone(), roles);
+                        }
+                    }
+                }
+                let findings = posture::assess(&snap);
+                let score = posture::score(&findings);
+                let id = self.rt.random_uuid();
+                self.db
+                    .run(
+                        "INSERT INTO acc_posture(id,tenant_id,taken_ms,score,findings,taken_by) VALUES(?,?,?,?,?,?)",
+                        &[t(&id), t(tenant), i(now), i(score), t(&serde_json::to_string(&findings).unwrap_or_default()), t(actor)],
+                    )
+                    .await?;
+                self.audit(tenant, actor, "posture.snapshot", &id, &format!("score {score}, {} findings", findings.len())).await?;
+                Ok(ok(201, json!({"id":id,"score":score,"findings":findings})))
+            }
+            ("GET", ["posture", view @ ("latest" | "events")]) => {
+                let Some(r) =
+                    self.db.first("SELECT * FROM acc_posture WHERE tenant_id=? ORDER BY taken_ms DESC LIMIT 1", &[t(tenant)]).await?
+                else {
+                    return Ok(bad(404, "no posture snapshot yet"));
+                };
+                let findings: Vec<Value> = serde_json::from_str(&s(&r, "findings")).unwrap_or_default();
+                if *view == "latest" {
+                    return Ok(ok(200, json!({"id":s(&r,"id"),"taken_ms":n(&r,"taken_ms"),"score":n(&r,"score"),"findings":findings})));
+                }
+                let iso = self.rt.now_iso();
+                let evs: Vec<Value> = findings.iter().map(|f| {
+                    let sev = f["severity"].as_str().unwrap_or("low");
+                    json!({"id":format!("access-{tenant}-{}-{}",f["rule"].as_str().unwrap_or(""),f["subject"].as_str().unwrap_or("")),"TimeGenerated":iso,"Severity":sev,"RecordType":"alert","alert":matches!(sev,"critical"|"high"|"medium"),
+                        "Title":f["title"],"Message":f["detail"],"Account":f["subject"],"Rule":f["rule"],"Technique":f["technique"],"Source":"basyrix-access"})
+                }).collect();
+                Ok(ok(200, json!({"events":evs,"deliver_to":"POST /siem/v1/ingest/generic (100 events per batch)"})))
+            }
+            ("GET", ["audit"]) => {
+                let limit = q(req.query, "limit").and_then(|v| v.parse::<i64>().ok()).unwrap_or(100).clamp(1, 500);
+                let rows = self
+                    .db
+                    .all(
+                        "SELECT seq,at_ms,actor,action,target,detail,hash FROM acc_audit WHERE tenant_id=? ORDER BY seq DESC LIMIT ?",
+                        &[t(tenant), i(limit)],
+                    )
+                    .await?;
+                Ok(ok(200, json!({"events":rows.iter().map(val).collect::<Vec<_>>()})))
+            }
+            ("GET", ["audit", "verify"]) => {
+                let rows = self.db.all("SELECT * FROM acc_audit WHERE tenant_id=? ORDER BY seq", &[t(tenant)]).await?;
+                let mut prev = GENESIS.to_owned();
+                for (idx, r) in rows.iter().enumerate() {
+                    let h = audit::hash(
+                        self.crypto,
+                        tenant,
+                        &Event {
+                            seq: n(r, "seq"),
+                            at_ms: n(r, "at_ms"),
+                            actor: &s(r, "actor"),
+                            action: &s(r, "action"),
+                            target: &s(r, "target"),
+                            detail: &s(r, "detail"),
+                            prev: &prev,
+                        },
+                    )
+                    .await?;
+                    if n(r, "seq") != idx as i64 + 1 || s(r, "prev") != prev || s(r, "hash") != h {
+                        return Ok(ok(200, json!({"valid":false,"first_break_seq":n(r,"seq"),"checked":idx})));
+                    }
+                    prev = h;
+                }
+                Ok(ok(200, json!({"valid":true,"events":rows.len(),"head":prev})))
+            }
+            ("GET", ["audit", "export"]) => {
+                let rows = self
+                    .db
+                    .all(
+                        "SELECT seq,at_ms,actor,action,target,detail FROM acc_audit WHERE tenant_id=? ORDER BY seq DESC LIMIT 100",
+                        &[t(tenant)],
+                    )
+                    .await?;
+                let evs: Vec<Value> = rows.iter().map(|r| json!({"id":format!("access-audit-{tenant}-{}",n(r,"seq")),"time":n(r,"at_ms"),"RecordType":"audit","Severity":"informational","Title":s(r,"action"),"Account":s(r,"actor"),"Message":format!("{} {}",s(r,"target"),s(r,"detail")),"Source":"basyrix-access"})).collect();
+                Ok(ok(200, json!({"events":evs})))
+            }
+            _ => Ok(Reply::not_found()),
+        }
+    }
+}

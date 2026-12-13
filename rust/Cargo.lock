@@ -3,6 +3,20 @@
 version = 4
 
 [[package]]
+name = "access-api"
+version = "0.1.0"
+dependencies = [
+ "basyrix-auth",
+ "basyrix-http",
+ "futures-util",
+ "pollster",
+ "serde",
+ "serde_json",
+ "spyshield-api",
+ "worker",
+]
+
+[[package]]
 name = "aho-corasick"
 version = "1.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"

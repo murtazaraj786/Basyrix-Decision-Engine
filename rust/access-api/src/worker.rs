@@ -1,0 +1,68 @@
+//! workerd adapter. Every decision lives in the host-tested library.
+use crate::{App, Request as Incoming};
+use basyrix_auth::worker::{token_env, WebCrypto};
+use basyrix_auth::Credentials;
+use basyrix_http::worker::{raw_method, respond, WorkerRuntime, D1};
+use basyrix_http::{Fault, Reply};
+use futures_util::StreamExt;
+use worker::{console_error, event, Context, Env, Request, Response, Result};
+
+async fn bounded_body(request: &mut Request) -> std::result::Result<String, Reply> {
+    let mut stream = request.stream().map_err(|_| Reply::detail(400, "request body is unreadable"))?;
+    let mut bytes = Vec::new();
+    while let Some(chunk) = stream.next().await {
+        let chunk = chunk.map_err(|_| Reply::detail(400, "request body is unreadable"))?;
+        if chunk.len() > 1_048_576_usize.saturating_sub(bytes.len()) {
+            return Err(Reply::detail(413, "body exceeds 1 MiB"));
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    String::from_utf8(bytes).map_err(|_| Reply::detail(400, "JSON must use UTF-8"))
+}
+async fn serve(request: &mut Request, env: &Env, method: &str) -> std::result::Result<Reply, Fault> {
+    let url = request.url().map_err(|_| Fault::new("invalid URL"))?;
+    let header = |name: &str| request.headers().get(name).ok().flatten();
+    let (cookie, key, bearer, origin) = (header("cookie"), header("x-api-key"), header("authorization"), header("origin"));
+    let db = D1(env.d1("OPERATE_DB").map_err(|_| Fault::new("operate database missing"))?);
+    let auth_db = D1(env.d1("AUTH_DB").map_err(|_| Fault::new("auth database missing"))?);
+    let token_env = token_env(env);
+    let raw = if method == "POST" || method == "PUT" {
+        match bounded_body(request).await {
+            Ok(body) => body,
+            Err(reply) => return Ok(reply),
+        }
+    } else {
+        String::new()
+    };
+    let app = App { db: &db, auth_db: &auth_db, crypto: &WebCrypto, rt: &WorkerRuntime, token_env: &token_env };
+    app.handle(
+        &Incoming {
+            method,
+            path: url.path(),
+            query: url.query().unwrap_or(""),
+            credentials: Credentials {
+                cookie: cookie.as_deref(),
+                x_api_key: key.as_deref(),
+                authorization: bearer.as_deref(),
+                correlation_id: None,
+            },
+            cross_origin: origin.is_some_and(|o| o != url.origin().ascii_serialization()),
+        },
+        &raw,
+    )
+    .await
+}
+#[event(fetch)]
+async fn fetch(mut request: Request, env: Env, _ctx: Context) -> Result<Response> {
+    let method = raw_method(&request);
+    let reply = match serve(&mut request, &env, &method).await {
+        Ok(reply) => reply,
+        Err(fault) => {
+            console_error!("{fault}");
+            Reply::internal_error()
+        }
+    };
+    let mut response = respond(reply, method == "HEAD")?;
+    response.headers_mut().set("cache-control", "no-store")?;
+    Ok(response)
+}

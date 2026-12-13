@@ -1,0 +1,32 @@
+{
+  "apiVersion": "accessblueprint.dev/v1", "kind": "MSPAccessBlueprint",
+  "metadata": {"name": "example-mssp-access", "description": "Fictional MSSP model: service desk, cloud operations and SOC.", "version": "0.1.0"},
+  "settings": {"offerName": "Example Managed Security Service", "offerDescription": "Fictional delegation for customer review.", "managingTenantId": "", "cloud": "public"},
+  "groups": [
+    {"id": "g-desk", "name": "SG-EXAMPLE-ServiceDesk", "description": "Password and user support.", "groupType": "security", "membershipType": "assigned", "roleAssignable": true, "nestedGroupIds": [],
+     "pim": {"enabled": true, "activationHours": 2, "requireApproval": false, "requireMfa": true, "requireJustification": true, "requireTicket": true},
+     "staffEligibility": {"countryCodes": ["GB"], "assuranceIds": []}},
+    {"id": "g-soc-read", "name": "SG-EXAMPLE-SOC-Reader", "description": "Standing read access for the SOC.", "groupType": "security", "membershipType": "assigned", "roleAssignable": true, "nestedGroupIds": [],
+     "pim": {"enabled": false, "activationHours": 1, "requireApproval": false, "requireMfa": true, "requireJustification": true},
+     "staffEligibility": {"countryCodes": ["GB"], "assuranceIds": []}},
+    {"id": "g-soc-resp", "name": "SG-EXAMPLE-SOC-Responder", "description": "Eligible response access.", "groupType": "security", "membershipType": "assigned", "roleAssignable": true, "nestedGroupIds": [],
+     "pim": {"enabled": true, "activationHours": 2, "requireApproval": true, "requireMfa": true, "requireJustification": true, "approverGroupId": "g-approvers"},
+     "staffEligibility": {"countryCodes": ["GB"], "assuranceIds": []}},
+    {"id": "g-approvers", "name": "SG-EXAMPLE-Approvers", "description": "Service managers who approve elevation.", "groupType": "security", "membershipType": "assigned", "roleAssignable": false, "nestedGroupIds": [],
+     "pim": {"enabled": false, "activationHours": 1, "requireApproval": false, "requireMfa": true, "requireJustification": true},
+     "staffEligibility": "nested-only"}
+  ],
+  "personas": [
+    {"id": "p-desk", "name": "Service Desk Analyst", "description": "First-line user support.", "accessLevel": "Operator", "groupIds": ["g-desk"],
+     "gdap": [{"id": "gd-1", "groupId": "g-desk", "role": "Helpdesk Administrator"}], "lighthouse": []},
+    {"id": "p-soc", "name": "SOC Analyst", "description": "Monitoring and response.", "accessLevel": "Operator", "groupIds": ["g-soc-read", "g-soc-resp"],
+     "gdap": [{"id": "gd-2", "groupId": "g-soc-read", "role": "Security Reader"}],
+     "lighthouse": [
+       {"id": "lh-1", "groupId": "g-soc-read", "roleName": "Reader", "roleDefinitionId": "acdd72a7-3385-48ef-bd42-f606fba81ae7", "access": "permanent"},
+       {"id": "lh-2", "groupId": "g-soc-resp", "roleName": "Virtual Machine Contributor", "roleDefinitionId": "9980e02c-c2be-4d73-94e8-173b1dc7cf3c", "access": "eligible", "accessPolicy": {"maximumActivationHours": 2, "requireMfa": true, "requireApproval": true}}
+     ]}
+  ],
+  "customerProfiles": [
+    {"id": "c-contoso", "name": "Contoso Ltd (fictional)", "description": "UK customer.", "accessPolicyId": "policy-uk-staff", "excludedPersonaIds": [], "excludedMappings": []}
+  ]
+}

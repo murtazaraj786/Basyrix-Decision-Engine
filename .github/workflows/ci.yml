@@ -156,13 +156,13 @@ jobs:
       - name: Build the Rust Workers
         working-directory: rust
         run: |
-          for worker in automations-api spyshield-api spyshield-business-api secops-data; do
+          for worker in automations-api spyshield-api spyshield-business-api secops-data access-api; do
             (cd "$worker" && worker-build --release)
           done
       - name: WASM bundle size
         working-directory: rust
         run: |
-          for worker in automations-api spyshield-api spyshield-business-api secops-data; do
+          for worker in automations-api spyshield-api spyshield-business-api secops-data access-api; do
             raw=$(stat -c %s "$worker/build/index_bg.wasm")
             gz=$(gzip -9 -c "$worker/build/index_bg.wasm" | wc -c)
             echo "$worker index_bg.wasm: $raw bytes, $gz bytes gzipped" | tee -a "$GITHUB_STEP_SUMMARY"
