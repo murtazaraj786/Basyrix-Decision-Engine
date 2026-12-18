@@ -1,13 +1,17 @@
+mod common;
 use access_api::{App, Request};
 use basyrix_auth::testing::{FakeAuthDb, HostCrypto};
 use basyrix_auth::{Credentials, TokenEnv};
 use basyrix_http::testing::{TestRuntime, EPOCH_MS};
 use basyrix_http::Db;
+use common::{FakeNet, FakeSecrets};
 use pollster::block_on;
 use serde_json::{json, Value};
 use spyshield_api::testing::SqliteDb;
 
 struct H {
+    net: FakeNet,
+    secrets: FakeSecrets,
     db: SqliteDb,
     auth: FakeAuthDb,
     rt: TestRuntime,
@@ -25,11 +29,19 @@ impl H {
             auth.api_key(k, k, "t1", &[roles], None, None);
         }
         auth.api_key("other", "other", "t2", &["operate"], None, None);
-        H { db: SqliteDb::default(), auth, rt: TestRuntime::at(EPOCH_MS) }
+        H { net: FakeNet::default(), secrets: FakeSecrets::default(), db: SqliteDb::default(), auth, rt: TestRuntime::at(EPOCH_MS) }
     }
     fn call(&self, key: Option<&str>, method: &str, path: &str, query: &str, body: Value) -> (u16, Value) {
         let env = TokenEnv::default();
-        let app = App { db: &self.db, auth_db: &self.auth, crypto: &HostCrypto::default(), rt: &self.rt, token_env: &env };
+        let app = App {
+            db: &self.db,
+            auth_db: &self.auth,
+            crypto: &HostCrypto::default(),
+            rt: &self.rt,
+            token_env: &env,
+            net: &self.net,
+            secrets: &self.secrets,
+        };
         let raw = if body.is_null() { String::new() } else { body.to_string() };
         let r = block_on(app.handle(
             &Request {
@@ -260,8 +272,288 @@ fn catalog_connectors_and_platform_roles() {
         .as_array()
         .unwrap()
         .iter()
-        .any(|c| c["id"] == "cipp" && c["mode"] == "export-only"));
+        .any(|c| c["id"] == "cipp" && c["mode"] == "live read"));
     let (_, p) = h.call(Some("alice"), "GET", "/iam/platform-roles", "", Value::Null);
     assert!(p["your_grants"].as_array().unwrap().iter().any(|g| g == "operate:approve"));
     assert_eq!(h.call(Some("alice"), "GET", "/nothing", "", Value::Null).0, 404);
+}
+
+const TENANT: &str = "11111111-1111-1111-1111-111111111111";
+const CLIENT: &str = "22222222-2222-2222-2222-222222222222";
+const GA: &str = "62e90394-69f5-4237-9190-012177145e10";
+
+impl H {
+    fn graph(&self) {
+        let n = &self.net;
+        n.on(&format!("https://login.microsoftonline.com/{TENANT}/oauth2/v2.0/token"), 200, r#"{"access_token":"tok-123"}"#);
+        n.on("https://graph.microsoft.com/v1.0/users", 200, &json!({"value":[
+            {"id":"u1","userPrincipalName":"root@contoso.test","userType":"Member","accountEnabled":true,"signInActivity":{"lastSuccessfulSignInDateTime":"2025-06-01T00:00:00.000Z"}},
+            {"id":"u2","userPrincipalName":"ext@partner.test","userType":"Guest","accountEnabled":true}]}).to_string());
+        n.on(
+            "https://graph.microsoft.com/v1.0/roleManagement/directory/roleDefinitions",
+            200,
+            &json!({"value":[{"id":"rd1","displayName":"Global Administrator"},{"id":"rd2","displayName":"User Administrator"}]})
+                .to_string(),
+        );
+        n.on(
+            "https://graph.microsoft.com/v1.0/roleManagement/directory/roleAssignments",
+            200,
+            &json!({"value":[{"principalId":"u1","roleDefinitionId":"rd1"}]}).to_string(),
+        );
+        n.on(
+            "https://graph.microsoft.com/v1.0/roleManagement/directory/roleEligibilitySchedules",
+            200,
+            &json!({"value":[{"principalId":"u2","roleDefinitionId":"rd2"}]}).to_string(),
+        );
+        n.on(
+            "https://graph.microsoft.com/v1.0/reports/authenticationMethods/userRegistrationDetails",
+            200,
+            &json!({"value":[{"id":"u1","isMfaRegistered":false},{"id":"u2","isMfaRegistered":true}]}).to_string(),
+        );
+        n.on("https://graph.microsoft.com/v1.0/identity/conditionalAccess/policies", 200, &json!({"value":[
+            {"id":"p1","displayName":"Require MFA","state":"enabledForReportingButNotEnforced","conditions":{"users":{"includeUsers":["All"],"excludeUsers":[]},"clientAppTypes":["all"]},"grantControls":{"builtInControls":["mfa"]}}]}).to_string());
+        n.on("https://graph.microsoft.com/v1.0/tenantRelationships/delegatedAdminRelationships", 200, &json!({"value":[
+            {"id":"r1","status":"active","customer":{"displayName":"Contoso Ltd (fictional)"},"endDateTime":"2026-01-11T00:00:00.000Z","autoExtendDuration":"P180D",
+             "accessDetails":{"unifiedRoles":[{"roleDefinitionId":"729827e3-9c14-49f7-bb1b-9608f156bbb8"},{"roleDefinitionId":GA}]}}],
+            "@odata.nextLink":"https://evil.example.com/steal"}).to_string());
+        n.on("https://graph.microsoft.com/v1.0/applications", 200, &json!({"value":[
+            {"id":"a1","displayName":"Legacy sync","passwordCredentials":[{"endDateTime":"2025-12-01T00:00:00.000Z"}],
+             "requiredResourceAccess":[{"resourceAppId":"00000003-0000-0000-c000-000000000000","resourceAccess":[{"id":"19dbc75e-c2e2-444c-a770-ec69d8559fc7","type":"Role"},{"id":"df021288-bdef-4463-88db-98f22de89214","type":"Role"}]}]}]}).to_string());
+    }
+    fn connect_graph(&self, secret: bool) -> String {
+        if secret {
+            // FakeSecrets is owned by H: tests set it before building the call.
+        }
+        let (s, c) = self.call(Some("alice"), "POST", "/connections", "", json!({"kind":"microsoft-graph","name":"Contoso Entra","config":{"tenantId":TENANT,"clientId":CLIENT,"secretRef":"ACCESS_SECRET_CONTOSO"}}));
+        assert_eq!(s, 201, "{c}");
+        c["id"].as_str().unwrap().to_owned()
+    }
+}
+
+#[test]
+fn connections_validate_input_and_never_hold_secrets() {
+    let h = H::new();
+    let post = |body: Value| h.call(Some("alice"), "POST", "/connections", "", body);
+    assert_eq!(
+        post(json!({"kind":"microsoft-graph","name":"x","config":{"tenantId":TENANT,"clientId":CLIENT,"secretRef":"JWT_SIGNING_SECRET"}}))
+            .0,
+        400,
+        "may not point at the platform's own secrets"
+    );
+    assert_eq!(
+        post(json!({"kind":"microsoft-graph","name":"x","config":{"tenantId":"nope","clientId":CLIENT,"secretRef":"ACCESS_SECRET_A"}})).0,
+        400
+    );
+    assert_eq!(
+        post(json!({"kind":"cipp","name":"x","config":{"baseUrl":"https://127.0.0.1","secretRef":"ACCESS_SECRET_A"}})).0,
+        400,
+        "no internal addresses"
+    );
+    assert_eq!(
+        post(json!({"kind":"cipp","name":"x","config":{"baseUrl":"http://cipp.example.com","secretRef":"ACCESS_SECRET_A"}})).0,
+        400,
+        "https only"
+    );
+    assert_eq!(post(json!({"kind":"azure-lighthouse","name":"x","config":{"tenantId":TENANT,"clientId":CLIENT,"secretRef":"ACCESS_SECRET_A","subscriptions":[]}})).0, 400);
+    assert_eq!(post(json!({"kind":"ftp","name":"x","config":{"secretRef":"ACCESS_SECRET_A"}})).0, 400);
+    let (s, c) = post(
+        json!({"kind":"cipp","name":"CIPP","config":{"baseUrl":"https://Cipp.Example.com/","secretRef":"ACCESS_SECRET_CIPP","apiKey":"smuggled"}}),
+    );
+    assert_eq!(s, 201);
+    assert_eq!(c["config"], json!({"baseUrl":"https://cipp.example.com","secretRef":"ACCESS_SECRET_CIPP"}), "unknown fields are dropped");
+    assert_eq!(c["secret_present"], false);
+    assert_eq!(
+        h.call(Some("other"), "GET", "/connections", "", Value::Null).1["connections"].as_array().unwrap().len(),
+        0,
+        "tenant isolation"
+    );
+    assert_eq!(h.call(Some("carol"), "POST", "/connections", "", json!({})).0, 403, "approver role cannot write");
+}
+#[test]
+fn test_button_explains_a_missing_secret_then_succeeds() {
+    let mut h = H::new();
+    h.graph();
+    let id = h.connect_graph(false);
+    let (_, r) = h.call(Some("alice"), "POST", &format!("/connections/{id}/test"), "", Value::Null);
+    assert_eq!(r["ok"], false);
+    assert!(r["detail"].as_str().unwrap().contains("wrangler secret put ACCESS_SECRET_CONTOSO"));
+    h.secrets.0.insert("ACCESS_SECRET_CONTOSO".into(), "s3cret & more".into());
+    let (_, r) = h.call(Some("alice"), "POST", &format!("/connections/{id}/test"), "", Value::Null);
+    assert_eq!(r["ok"], true, "{r}");
+    let (_, list) = h.call(Some("alice"), "GET", "/connections", "", Value::Null);
+    assert_eq!(
+        (list["connections"][0]["secret_present"].clone(), list["connections"][0]["last_status"].clone()),
+        (json!(true), json!("ok"))
+    );
+    assert!(!list.to_string().contains("s3cret"));
+}
+#[test]
+fn live_collection_finds_m365_and_mssp_risks_safely() {
+    let mut h = H::new();
+    h.graph();
+    h.secrets.0.insert("ACCESS_SECRET_CONTOSO".into(), "s3cret & more".into());
+    h.published();
+    h.connect_graph(true);
+    let (s, r) = h.call(Some("alice"), "POST", "/posture/collect", "", Value::Null);
+    assert_eq!(s, 201, "{r}");
+    let rules: Vec<&str> = r["findings"].as_array().unwrap().iter().map(|f| f["rule"].as_str().unwrap()).collect();
+    for want in ["IAM-003", "IAM-004", "IAM-005", "IAM-010", "IAM-011", "IAM-012", "IAM-021", "IAM-022", "IAM-023", "IAM-030", "IAM-032"] {
+        assert!(rules.contains(&want), "{want} missing from {rules:?}");
+    }
+    let drift = r["findings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|f| f["rule"] == "IAM-024")
+        .expect("Global Administrator is not approved by the blueprint");
+    assert!(drift["detail"].as_str().unwrap().contains("Global Administrator") && !drift["detail"].as_str().unwrap().contains("Helpdesk"));
+    let reqs = h.net.requests();
+    assert!(
+        reqs.iter().all(|q| q.starts_with("GET https://graph.microsoft.com/") || q.starts_with("POST https://login.microsoftonline.com/")),
+        "{reqs:?}"
+    );
+    assert!(!reqs.iter().any(|q| q.contains("evil.example.com")), "never follows a link off the Graph host");
+    let log = h.net.log.borrow();
+    let token_call = log.iter().find(|(m, ..)| m == "POST").unwrap();
+    assert!(
+        token_call.3.as_ref().unwrap().contains("client_secret=s3cret%20%26%20more"),
+        "secret is form-encoded in the token request only"
+    );
+    assert!(log
+        .iter()
+        .filter(|(m, ..)| m == "GET")
+        .all(|(_, _, hd, b)| b.is_none() && hd.iter().any(|(k, v)| k == "authorization" && v == "Bearer tok-123")));
+    assert!(!r.to_string().contains("s3cret") && !r.to_string().contains("tok-123"));
+}
+#[test]
+fn a_denied_endpoint_becomes_a_warning_not_a_failure() {
+    let mut h = H::new();
+    h.graph();
+    h.net.on("https://graph.microsoft.com/v1.0/applications", 403, r#"{"error":{"message":"secret tenant detail"}}"#);
+    h.secrets.0.insert("ACCESS_SECRET_CONTOSO".into(), "x".into());
+    h.connect_graph(true);
+    let (s, r) = h.call(Some("alice"), "POST", "/posture/collect", "", Value::Null);
+    assert_eq!(s, 201);
+    let w = r["warnings"].to_string();
+    assert!(w.contains("applications: HTTP 403") && !w.contains("secret tenant detail"), "{w}");
+    // No usable connection at all is a 502 with the reason, not an empty score of 100.
+    let h2 = H::new();
+    h2.connect_graph(false);
+    let (s, r) = h2.call(Some("alice"), "POST", "/posture/collect", "", Value::Null);
+    assert_eq!(s, 502);
+    assert!(r["warnings"].to_string().contains("secret is not set"));
+}
+#[test]
+fn lighthouse_and_cipp_are_checked_against_the_published_blueprint() {
+    let mut h = H::new();
+    h.published();
+    h.secrets.0.insert("ACCESS_SECRET_LH".into(), "k".into());
+    h.secrets.0.insert("ACCESS_SECRET_CIPP".into(), "k".into());
+    h.net.on(&format!("https://login.microsoftonline.com/{TENANT}/oauth2/v2.0/token"), 200, r#"{"access_token":"arm-tok"}"#);
+    let sub = "33333333-3333-3333-3333-333333333333";
+    h.net.on(&format!("https://management.azure.com/subscriptions/{sub}/providers/Microsoft.ManagedServices/registrationAssignments"), 200, &json!({"value":[{"properties":{"registrationDefinition":{"properties":{
+        "registrationDefinitionName":"Example Managed Security Service",
+        "authorizations":[{"principalId":"p","roleDefinitionId":format!("/subscriptions/{sub}/providers/Microsoft.Authorization/roleDefinitions/acdd72a7-3385-48ef-bd42-f606fba81ae7")},
+                          {"principalId":"p","roleDefinitionId":format!("/subscriptions/{sub}/providers/Microsoft.Authorization/roleDefinitions/b24988ac-6180-42a0-ab88-20f7382dd24c")}],
+        "eligibleAuthorizations":[]}}}}]}).to_string());
+    h.net.on(
+        "https://cipp.example.com/api/ListTenants",
+        200,
+        &json!([{"displayName":"Contoso Ltd (fictional)"},{"displayName":"Unknown Co"}]).to_string(),
+    );
+    assert_eq!(h.call(Some("alice"), "POST", "/connections", "", json!({"kind":"azure-lighthouse","name":"LH","config":{"tenantId":TENANT,"clientId":CLIENT,"secretRef":"ACCESS_SECRET_LH","subscriptions":[{"id":sub,"customer":"Contoso Ltd (fictional)"}]}})).0, 201);
+    assert_eq!(
+        h.call(
+            Some("alice"),
+            "POST",
+            "/connections",
+            "",
+            json!({"kind":"cipp","name":"CIPP","config":{"baseUrl":"https://cipp.example.com","secretRef":"ACCESS_SECRET_CIPP"}})
+        )
+        .0,
+        201
+    );
+    let (s, r) = h.call(Some("alice"), "POST", "/posture/collect", "", Value::Null);
+    assert_eq!(s, 201, "{r}");
+    let f = r["findings"].as_array().unwrap();
+    let lh = f.iter().find(|x| x["rule"] == "IAM-040").expect("Contributor is not in the approved blueprint");
+    assert!(lh["detail"].as_str().unwrap().contains("Contributor") && !lh["detail"].as_str().unwrap().contains("Reader,"));
+    assert!(f.iter().any(|x| x["rule"] == "IAM-026" && x["subject"] == "Unknown Co"));
+    assert!(!f.iter().any(|x| x["rule"] == "IAM-026" && x["subject"] == "Contoso Ltd (fictional)"));
+}
+#[test]
+fn okta_unknown_mfa_is_not_reported_as_missing() {
+    let mut h = H::new();
+    h.secrets.0.insert("ACCESS_SECRET_OKTA".into(), "ssws-token".into());
+    h.net.on(
+        "https://acme.okta.com/api/v1/users",
+        200,
+        &json!([{"id":"o1","status":"ACTIVE","profile":{"login":"admin@acme.test"},"lastLogin":"2025-01-01T00:00:00.000Z"}]).to_string(),
+    );
+    h.net.on("https://acme.okta.com/api/v1/iam/assignees/users", 200, &json!({"value":[{"id":"o1"}]}).to_string());
+    assert_eq!(
+        h.call(
+            Some("alice"),
+            "POST",
+            "/connections",
+            "",
+            json!({"kind":"okta","name":"Okta","config":{"baseUrl":"https://acme.okta.com","secretRef":"ACCESS_SECRET_OKTA"}})
+        )
+        .0,
+        201
+    );
+    let (s, r) = h.call(Some("alice"), "POST", "/posture/collect", "", Value::Null);
+    assert_eq!(s, 201, "{r}");
+    let rules: Vec<&str> = r["findings"].as_array().unwrap().iter().map(|f| f["rule"].as_str().unwrap()).collect();
+    assert!(rules.contains(&"IAM-005"), "dormant administrator");
+    assert!(!rules.contains(&"IAM-003"), "MFA is unknown for Okta, so it is not claimed missing");
+    assert!(h
+        .net
+        .log
+        .borrow()
+        .iter()
+        .any(|(_, u, hd, _)| u.contains("/users") && hd.iter().any(|(k, v)| k == "authorization" && v == "SSWS ssws-token")));
+}
+#[test]
+fn delivery_to_secops_uses_the_callers_credentials() {
+    let h = H::new();
+    h.call(Some("alice"), "POST", "/posture/snapshots", "", json!({"snapshot":{"tenant":"t1","users":[],"gdap":[{"id":"r1","customer":"X","status":"active","roles":["Global Administrator"]}]}}));
+    h.net.on("https://secops-data/siem/v1/ingest/generic", 202, r#"{"accepted":1}"#);
+    let (s, r) = h.call(Some("alice"), "POST", "/posture/deliver", "", Value::Null);
+    assert_eq!(s, 200, "{r}");
+    assert!(r["delivered"].as_i64().unwrap() >= 1);
+    {
+        let log = h.net.log.borrow();
+        let (_, url, headers, body) = log.last().unwrap();
+        assert_eq!(url, "https://secops-data/siem/v1/ingest/generic");
+        assert!(headers.iter().any(|(k, v)| k == "x-api-key" && v == "alice"), "caller's own key is forwarded, not a platform key");
+        assert!(body.as_ref().unwrap().contains("basyrix-access"));
+    }
+    h.net.routes.borrow_mut().clear();
+    h.net.on("https://secops-data/", 403, r#"{"detail":"forbidden"}"#);
+    let (s, r) = h.call(Some("alice"), "POST", "/posture/deliver", "", Value::Null);
+    assert_eq!(s, 502);
+    assert!(r["hint"].as_str().unwrap().contains("SecOps write access"));
+}
+#[test]
+fn uk_is_accepted_as_gb_and_unknown_countries_are_rejected() {
+    let h = H::new();
+    let id = h.published();
+    let body = |c: &str| json!({"blueprintId":id,"personaId":"p-soc","customerId":"c-contoso","staffRef":"jo@msp","country":c,"justification":"j"});
+    assert_eq!(h.call(Some("alice"), "POST", "/requests", "", body("uk")).0, 201);
+    assert_eq!(h.call(Some("alice"), "POST", "/requests", "", body("ZZ")).0, 422);
+    let mut bad = h.starter();
+    bad["accessPolicies"] = json!([{"id":"p","name":"n","criteria":{"countryCodes":["XX"],"assuranceIds":[]}}]);
+    let (_, v) = h.call(Some("alice"), "POST", "/validate", "", json!({"blueprint":bad}));
+    assert!(v["findings"].to_string().contains("Invalid staff country code XX"));
+}
+
+#[test]
+fn me_reports_what_the_caller_may_do() {
+    let h = H::new();
+    let (c, a) = h.call(Some("alice"), "GET", "/me", "", Value::Null);
+    assert_eq!(c, 200);
+    assert_eq!((a["can"]["write"].as_bool(), a["can"]["approve"].as_bool()), (Some(true), Some(true)));
+    let (_, d) = h.call(Some("carol"), "GET", "/me", "", Value::Null);
+    assert_eq!((d["can"]["write"].as_bool(), d["can"]["approve"].as_bool()), (Some(false), Some(true)));
 }

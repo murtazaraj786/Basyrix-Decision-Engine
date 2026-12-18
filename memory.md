@@ -2165,3 +2165,17 @@ and broadened it: "build software to do what they do at scale", "Data rails but 
   WASM about 0.6 MB gzipped. Not verified: workerd/D1 behaviour, CPU, the CI job run. `wrangler.toml` reuses the
   operate D1 id; it is not in `deploy-rust.yml` and has no secrets provisioned. No UI page exists.
 - Do not describe posture as live Entra monitoring: it assesses a pushed snapshot.
+
+### Access update (2026-12-18)
+
+- Added live read-only collectors (Microsoft Graph, Azure Lighthouse, CIPP, Okta), connections that name a
+  Worker secret (`ACCESS_SECRET_*`, never stored), `POST /posture/collect` and `/posture/deliver` (to
+  `secops-data` via the `SECOPS_DATA` binding with the caller's credentials), ISO 3166 country validation,
+  rules IAM-040, IAM-041 and IAM-026, and `GET /me`.
+- New page `app/access.html` (access.basyrix.com, `frontends/access`), app menu entry, CI plan, `deploy-rust.yml`
+  step for `access-api-rs` (apps now wait for rust), Playwright `access.spec.ts`.
+- Verified: 204 workspace tests including 20 API and 13 engine tests, clippy clean on host and wasm32, design rules,
+  icons and app-menu checks, Playwright (access and app-menu) at 1440 and 390, `ci-plan` tests. WASM about 0.65 MB gzipped.
+- Not verified: any live tenant, CIPP and Okta shapes, workerd/D1, the deploy, DNS. Do not call posture "live
+  monitoring" until a connector has run against a real tenant.
+

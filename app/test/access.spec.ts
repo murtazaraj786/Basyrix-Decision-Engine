@@ -1,0 +1,96 @@
+import { expect, test, type Page, type Route } from "@playwright/test";
+
+// Access (access.html) against a stubbed access-api. The stubs return the shapes rust/access-api
+// returns, so these pin the page's behaviour, not the server's rules (those are covered by the
+// Rust tests in rust/access-api/tests).
+
+const NOW = Date.parse("2026-12-18T09:00:00.000Z");
+
+async function stub(page: Page, opts: { write: boolean; approve: boolean; posture?: boolean }) {
+  const sent: Array<{ method: string; path: string; body: unknown }> = [];
+  await page.route("**/auth/**", (r) => r.fulfill({ status: 401, json: { detail: "sign in" } }));
+  await page.route("**/access/v1/**", async (route: Route) => {
+    const req = route.request();
+    const path = new URL(req.url()).pathname.replace("/access/v1", "");
+    if (req.method() !== "GET") sent.push({ method: req.method(), path, body: req.postData() ? req.postDataJSON() : null });
+    const json = (body: unknown, status = 200) => route.fulfill({ status, json: body });
+    if (path === "/me") return json({ you: "api-key:maker", can: { write: opts.write, approve: opts.approve } });
+    if (path === "/posture/latest")
+      return opts.posture === false
+        ? json({ detail: "no posture snapshot yet" }, 404)
+        : json({
+            id: "p1", taken_ms: NOW, score: 62, source: "microsoft-graph Production",
+            findings: [
+              { rule: "IAM-003", severity: "high", title: "Privileged account without MFA", detail: "Global Administrator holder has no registered method.", subject: "ada@example.com", technique: "T1078" },
+              { rule: "IAM-021", severity: "critical", title: "GDAP relationship grants Global Administrator", detail: "A partner holds Global Administrator.", subject: "Example MSSP", technique: "T1199" },
+              { rule: "IAM-030", severity: "low", title: "Unused group", detail: "No persona uses it.", subject: "SG-OLD", technique: "" },
+            ],
+            warnings: ["Conditional Access: HTTP 403. Grant the read permission listed in the connector setup."],
+          });
+    if (path === "/connections") return json({ connections: [{ id: "c1", kind: "microsoft-graph", name: "Production", config: { tenantId: "x" }, secret_present: false, last_run_ms: null, last_status: null, last_detail: null }] });
+    if (path === "/connectors") return json({ connectors: [{ id: "cipp", name: "CIPP", mode: "live read", note: "Tenant list", verification: "Unverified against a live CIPP", steps: ["Create an API client"] }] });
+    if (path === "/blueprints") return json({ blueprints: [{ id: "b1", name: "Example MSSP", created_by: "api-key:maker", created_ms: NOW, published_n: 1, latest_status: "approved", latest_n: 1 }] });
+    if (path === "/requests") return json({ requests: [{ id: "r1", staff_ref: "alice@example.com", customer_id: "c-a", persona_id: "p-soc", hours: 8, status: "pending", requested_by: "api-key:maker", expires_ms: 0 }] });
+    if (path === "/reviews") return json({ reviews: [] });
+    if (path === "/audit") return json({ events: [{ seq: 1, at_ms: NOW, actor: "api-key:maker", action: "blueprint.create", target: "b1", detail: "Example MSSP", hash: "h" }] });
+    if (path === "/audit/verify") return json({ valid: true, events: 1, head: "h" });
+    if (path === "/posture/collect") return json({ id: "p2", score: 70, findings: [], warnings: [], source: "x" });
+    return json({});
+  });
+  return sent;
+}
+
+for (const width of [1440, 390]) {
+  test(`access.html at ${width}px: posture, findings and nothing scrolls sideways`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await stub(page, { write: true, approve: true });
+    await page.goto("/access.html");
+    await expect(page).toHaveTitle("Basyrix | Access");
+    await expect(page.locator("#po-body")).toContainText("GDAP relationship grants Global Administrator");
+    await expect(page.locator("#po-body")).toContainText("Not collected");
+    await expect(page.locator("#count-posture")).toHaveText("2");
+    // Critical sorts above high above low.
+    const first = page.locator("#po-body tbody tr").first();
+    await expect(first).toContainText("IAM-021");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    const tab = page.locator('.tab[data-view="connections"]');
+    expect((await tab.boundingBox())!.height).toBeGreaterThanOrEqual(width < 860 ? 44 : 32);
+    await first.click();
+    await expect(page.locator("#drawer")).toContainText("A partner holds Global Administrator");
+  });
+}
+
+test("a first visit with no snapshot points to connections", async ({ page }) => {
+  await stub(page, { write: true, approve: true, posture: false });
+  await page.goto("/access.html");
+  await expect(page.locator("#po-body")).toContainText("No identity snapshot yet");
+  await page.getByRole("button", { name: "Add a connection" }).click();
+  await expect(page.locator("#view-connections")).toHaveClass(/on/);
+  await expect(page.locator("#cn-body")).toContainText("Missing");
+  expect(new URL(page.url()).searchParams.get("view")).toBe("connections");
+});
+
+test("collect now calls the API and a read-only role cannot", async ({ page }) => {
+  const sent = await stub(page, { write: true, approve: false });
+  await page.goto("/access.html");
+  await page.locator("#po-collect").click();
+  await expect(page.locator("#toast")).toContainText("Collected. Score 70");
+  expect(sent.some((s) => s.method === "POST" && s.path === "/posture/collect")).toBe(true);
+
+  await page.unroute("**/access/v1/**");
+  await stub(page, { write: false, approve: true });
+  await page.goto("/access.html");
+  await expect(page.locator("#po-collect")).toBeDisabled();
+  await page.locator('.tab[data-view="requests"]').click();
+  await expect(page.locator("#rq-body")).toContainText("alice@example.com");
+  // Approving your own request is refused by the API; the button also stays disabled for the requester.
+  await expect(page.getByRole("button", { name: "Approve" })).toBeDisabled();
+});
+
+test("audit chain verifies and says so", async ({ page }) => {
+  await stub(page, { write: true, approve: true });
+  await page.goto("/access.html?view=audit");
+  await expect(page.locator("#au-body")).toContainText("blueprint.create");
+  await page.locator("#au-verify").click();
+  await expect(page.locator("#au-verdict")).toContainText("Chain intact");
+});

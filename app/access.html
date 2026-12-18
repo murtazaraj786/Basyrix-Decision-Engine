@@ -1,0 +1,916 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Basyrix | Access</title>
+<meta name="description" content="Identity and delegated access for Microsoft 365 and MSSP estates: approved access blueprints, access reviews, staff access requests, live identity posture and a tamper-evident audit trail.">
+<link rel="icon" href="favicon.ico" sizes="48x48">
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<style>
+/* basyrix-tokens:start (design/tokens.css, do not edit here) */:root{--bg:#0A0C10;--surface:#0F1117;--surface2:#161B26;--surface3:#1E2433;--border:#1E2D40;--cyan:#37C3EC;--brand-ice:#C9F7FF;--brand-cyan:#3CCFF2;--brand-blue:#2A7BE0;--brand-navy:#0F45A6;--icon-paint:linear-gradient(180deg,#3CCFF2 0%,#2A7BE0 100%);--green:#10B981;--amber:#F59E0B;--red:#EF4444;--text:#E2E8F0;--muted:#8391A7;--dim:#94A3B8;--font-sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;--font-mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;--radius:8px}/* basyrix-tokens:end *//* basyrix-icons:start (design/icons/icons.json via scripts/build-icons.mjs) */.bxi{display:inline-block;width:1em;height:1em;flex-shrink:0;vertical-align:-.14em;background:var(--icon-paint,currentColor);-webkit-mask:var(--bxi) center/contain no-repeat;mask:var(--bxi) center/contain no-repeat}.bxi.bxi-warning,.bxi.bxi-ok,.bxi.bxi-check,.bxi.bxi-close,.bxi.bxi-block,.bxi.bxi-empty,.bxi.bxi-siren,.bxi-plain .bxi,.bxi.bxi-plain,[style*="color"]>.bxi{background:currentColor}.bxi-trigger{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M13 2.5 5.5 13H11l-1 8.5L18.5 11H13z'/%3E%3C/svg%3E")}.bxi-reason{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M3 12h6.5M9.5 12l4-6.5H21M9.5 12l4 6.5H21'/%3E%3Cpath d='M3 10.5h3v3H3z'/%3E%3C/svg%3E")}.bxi-gate{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M12 2.5l8.5 5v9l-8.5 5-8.5-5v-9z'/%3E%3Cpath d='M8 12h8'/%3E%3C/svg%3E")}.bxi-action{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M4 4h16v16H4z'/%3E%3Cpath d='M10 8.5v7l5.5-3.5z'/%3E%3C/svg%3E")}.bxi-audit{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M6 3h9l4 4v14H6z'/%3E%3Cpath d='M15 3v4h4M9 12h7M9 16h7'/%3E%3C/svg%3E")}.bxi-canvas{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M3 4h18v16H3z'/%3E%3Cpath d='M9 4v16M15 4v16'/%3E%3C/svg%3E")}.bxi-dsl{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M8 6l-5 6 5 6M16 6l5 6-5 6M13.5 5l-3 14'/%3E%3C/svg%3E")}.bxi-policy{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M5 3h11l3 3v15H5z'/%3E%3Cpath d='M9 13h6v4.5H9z'/%3E%3Cpath d='M10.5 13v-2a1.5 1.5 0 0 1 3 0v2'/%3E%3C/svg%3E")}.bxi-compliance{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M6 3h9l4 4v14H6z'/%3E%3Cpath d='M15 3v4h4'/%3E%3Cpath d='M9 14l2.5 2.5L16 12'/%3E%3C/svg%3E")}.bxi-baselines{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M12 2.5l8.5 5v9l-8.5 5-8.5-5v-9z'/%3E%3Cpath d='M8.5 12l2.5 2.5 4.5-5'/%3E%3C/svg%3E")}.bxi-automation{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M3 3h6v6H3zM15 15h6v6h-6z'/%3E%3Cpath d='M9 6h4v12h2'/%3E%3C/svg%3E")}.bxi-council{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M12 3a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5zM5 16a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5zM19 16a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5z'/%3E%3Cpath d='M10.7 7.8 6.3 16.2M13.3 7.8l4.4 8.4M7.5 18.5h9'/%3E%3C/svg%3E")}.bxi-secops{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M12 2.5l8.5 5v9l-8.5 5-8.5-5v-9z'/%3E%3Cpath d='M12 9a3 3 0 1 1 0 6 3 3 0 0 1 0-6z'/%3E%3C/svg%3E")}.bxi-atlas{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3z'/%3E%3Cpath d='M9 3v15M15 6v15'/%3E%3C/svg%3E")}.bxi-login{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M14 4h6v16h-6M3 12h11M10 8l4 4-4 4'/%3E%3C/svg%3E")}.bxi-lock{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M5 11h14v10H5z'/%3E%3Cpath d='M8 11V7a4 4 0 0 1 8 0v4'/%3E%3C/svg%3E")}.bxi-cross-engine{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M4 8h15M15 4l4 4-4 4M20 16H5M9 12l-4 4 4 4'/%3E%3C/svg%3E")}.bxi-delete{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7M14 10v7'/%3E%3C/svg%3E")}.bxi-add{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M12 4v16M4 12h16'/%3E%3C/svg%3E")}.bxi-close{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M5 5l14 14M19 5 5 19'/%3E%3C/svg%3E")}.bxi-warning{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M12 3 22 20H2z'/%3E%3Cpath d='M12 9v5M12 16.5v1.5'/%3E%3C/svg%3E")}.bxi-ok{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18z'/%3E%3Cpath d='M8 12.5l2.7 2.7L16 10'/%3E%3C/svg%3E")}.bxi-arrow-right{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M4 12h15M13 6l6 6-6 6'/%3E%3C/svg%3E")}.bxi-arrow-left{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M20 12H5M11 6l-6 6 6 6'/%3E%3C/svg%3E")}.bxi-arrow-up{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M12 20V5M6 11l6-6 6 6'/%3E%3C/svg%3E")}.bxi-arrow-down{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M12 4v15M6 13l6 6 6-6'/%3E%3C/svg%3E")}.bxi-external{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M7 17 17 7M9 7h8v8'/%3E%3C/svg%3E")}.bxi-back{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M15 5l-7 7 7 7'/%3E%3C/svg%3E")}.bxi-check{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M4.5 12.5l5 5L19.5 7'/%3E%3C/svg%3E")}.bxi-settings{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1'/%3E%3Cpath d='M13 4h4v4h-4zM7 10h4v4H7zM15 16h4v4h-4z'/%3E%3C/svg%3E")}.bxi-play{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M7 4.5v15L19 12z'/%3E%3C/svg%3E")}.bxi-pause{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M7 5h3v14H7zM14 5h3v14h-3z'/%3E%3C/svg%3E")}.bxi-refresh{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M20 12a8 8 0 1 1-2.34-5.66L20 8.5'/%3E%3Cpath d='M20 3.5v5h-5'/%3E%3C/svg%3E")}.bxi-ai{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M12 3l2 7 7 2-7 2-2 7-2-7-7-2 7-2z'/%3E%3C/svg%3E")}.bxi-engine{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M6 6h12v12H6z'/%3E%3Cpath d='M9.5 9.5h5v5h-5z'/%3E%3Cpath d='M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3'/%3E%3C/svg%3E")}.bxi-clock{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18z'/%3E%3Cpath d='M12 7v5l3.5 2'/%3E%3C/svg%3E")}.bxi-empty{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18z'/%3E%3Cpath d='M6 18 18 6'/%3E%3C/svg%3E")}.bxi-more{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M4.5 12h1M11.5 12h1M18.5 12h1'/%3E%3C/svg%3E")}.bxi-mail{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M3 5h18v14H3z'/%3E%3Cpath d='M3 5l9 7 9-7'/%3E%3C/svg%3E")}.bxi-attach{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M20 11.5l-8 8a5 5 0 0 1-7-7l8.5-8.5a3.5 3.5 0 0 1 5 5L10 17.5a2 2 0 0 1-3-3l7.5-7.5'/%3E%3C/svg%3E")}.bxi-key{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M7 8a4 4 0 1 1 0 8 4 4 0 0 1 0-8z'/%3E%3Cpath d='M11 12h10M18 12v4M21 12v3'/%3E%3C/svg%3E")}.bxi-unlock{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M5 11h14v10H5z'/%3E%3Cpath d='M8 11V7a4 4 0 0 1 7.7-1.5'/%3E%3C/svg%3E")}.bxi-image{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M3 4h18v16H3z'/%3E%3Cpath d='M3 16l5-5 4 4 3-3 6 6'/%3E%3Cpath d='M15.5 8h1v1h-1z'/%3E%3C/svg%3E")}.bxi-video{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M3 6h13v12H3z'/%3E%3Cpath d='M16 10l5-3v10l-5-3'/%3E%3C/svg%3E")}.bxi-audio{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M9 18V5l11-2v13'/%3E%3Cpath d='M6 15a3 3 0 1 1 0 6 3 3 0 0 1 0-6zM17 13a3 3 0 1 1 0 6 3 3 0 0 1 0-6z'/%3E%3C/svg%3E")}.bxi-send{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M3 11 21 3l-8 18-2-8z'/%3E%3Cpath d='M11 13 21 3'/%3E%3C/svg%3E")}.bxi-inbox{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M3 13l3-9h12l3 9v7H3z'/%3E%3Cpath d='M3 13h5l1.5 3h5L16 13h5'/%3E%3C/svg%3E")}.bxi-edit{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M4 20h4L19 9l-4-4L4 16z'/%3E%3Cpath d='M13 7l4 4'/%3E%3C/svg%3E")}.bxi-block{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18z'/%3E%3Cpath d='M5.6 5.6l12.8 12.8'/%3E%3C/svg%3E")}.bxi-archive{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M3 4h18v5H3z'/%3E%3Cpath d='M5 9v11h14V9M10 13h4'/%3E%3C/svg%3E")}.bxi-folder{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M3 5h7l2 3h9v12H3z'/%3E%3C/svg%3E")}.bxi-reply{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M10 5 4 11l6 6'/%3E%3Cpath d='M4 11h10a6 6 0 0 1 6 6v2'/%3E%3C/svg%3E")}.bxi-forward{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M14 5l6 6-6 6'/%3E%3Cpath d='M20 11H10a6 6 0 0 0-6 6v2'/%3E%3C/svg%3E")}.bxi-eye{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z'/%3E%3Cpath d='M12 9a3 3 0 1 1 0 6 3 3 0 0 1 0-6z'/%3E%3C/svg%3E")}.bxi-phone{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M7 2.5h10v19H7z'/%3E%3Cpath d='M11 18.5h2'/%3E%3C/svg%3E")}.bxi-android{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M5 11h14v9H5z'/%3E%3Cpath d='M7 11a5 5 0 0 1 10 0M8 4.5l1.5 2.5M16 4.5 14.5 7M9 15h.5M14.5 15h.5'/%3E%3C/svg%3E")}.bxi-signal{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M11.5 11.5h1v1h-1z'/%3E%3Cpath d='M8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7M5.5 5.5a9 9 0 0 0 0 13M18.5 5.5a9 9 0 0 1 0 13'/%3E%3C/svg%3E")}.bxi-link{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1'/%3E%3Cpath d='M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1'/%3E%3C/svg%3E")}.bxi-highlight{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M15 3l6 6-9 9H6v-6z'/%3E%3Cpath d='M3 21h18'/%3E%3C/svg%3E")}.bxi-align-left{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M4 6h16M4 10h10M4 14h16M4 18h10'/%3E%3C/svg%3E")}.bxi-align-center{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M4 6h16M7 10h10M4 14h16M7 18h10'/%3E%3C/svg%3E")}.bxi-outdent{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M4 6h16M11 10h9M11 14h9M4 18h16M8 9l-3 3 3 3'/%3E%3C/svg%3E")}.bxi-indent{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M4 6h16M11 10h9M11 14h9M4 18h16M5 9l3 3-3 3'/%3E%3C/svg%3E")}.bxi-table{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M3 4h18v16H3z'/%3E%3Cpath d='M3 10h18M3 15h18M9 4v16'/%3E%3C/svg%3E")}.bxi-emoji{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18z'/%3E%3Cpath d='M8.5 14.5a4.5 4.5 0 0 0 7 0M9 9.5h.5M14.5 9.5h.5'/%3E%3C/svg%3E")}.bxi-clear-format{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M5 5h12M11 5 7 19'/%3E%3Cpath d='M14 14l6 6M20 14l-6 6'/%3E%3C/svg%3E")}.bxi-mark{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M12 6l5 3v6l-5 3-5-3V9z'/%3E%3C/svg%3E")}.bxi-globe{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18z'/%3E%3Cpath d='M3 12h18M12 3c2.5 2.5 3.8 5.5 3.8 9s-1.3 6.5-3.8 9c-2.5-2.5-3.8-5.5-3.8-9S9.5 5.5 12 3z'/%3E%3C/svg%3E")}.bxi-bell{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M6 16V11a6 6 0 0 1 12 0v5l2 2H4z'/%3E%3Cpath d='M10 21h4'/%3E%3C/svg%3E")}.bxi-variable{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M8 4c-2 0-3 1-3 3v2.5L3.5 12 5 14.5V17c0 2 1 3 3 3M16 4c2 0 3 1 3 3v2.5l1.5 2.5-1.5 2.5V17c0 2-1 3-3 3'/%3E%3Cpath d='M9.5 9l5 6M14.5 9l-5 6'/%3E%3C/svg%3E")}.bxi-siren{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M6 19v-6a6 6 0 0 1 12 0v6'/%3E%3Cpath d='M4 19h16v2H4zM12 3v2M4.2 6.2l1.4 1.4M19.8 6.2l-1.4 1.4'/%3E%3Cpath d='M12 11v4'/%3E%3C/svg%3E")}.bxi-menu{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M4 6h16M4 12h16M4 18h16'/%3E%3C/svg%3E")}.bxi-shield{--bxi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M12 2.5 20 6v6c0 4.5-3.4 8.2-8 9.5-4.6-1.3-8-5-8-9.5V6z'/%3E%3Cpath d='M8.5 12l2.5 2.5 4.5-5'/%3E%3C/svg%3E")}/* basyrix-icons:end */
+:root{--hover-border:#2E4460}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:var(--bg);color:var(--text);font-family:var(--font-sans);font-size:13px;line-height:1.5}
+body{overflow:hidden}
+button,input,select,textarea{font:inherit;color:inherit}
+a{color:var(--cyan)}
+#app{display:grid;grid-template-rows:56px 1fr;height:100vh;height:100dvh}
+
+/* Header */
+.hdr{display:flex;align-items:center;gap:16px;padding:0 24px;background:var(--bg);border-bottom:1px solid var(--border)}
+.logo{display:flex;align-items:center;gap:12px;flex-shrink:0;text-decoration:none;color:var(--text)}
+.logo img{width:24px;height:24px;object-fit:contain}
+.product-name{font-size:13px;font-weight:600}
+.hdr-company{font-size:12px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.hdr-nav{display:flex;align-items:center;gap:8px;margin-left:auto}
+.nav-settings{display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;width:32px;height:32px;border:1px solid var(--border);border-radius:6px;color:var(--text);text-decoration:none;font-size:16px}
+.nav-settings:hover{background:var(--surface2);border-color:var(--hover-border)}
+
+/* Shell */
+.shell{display:grid;grid-template-columns:220px 1fr;min-height:0}
+.side{background:var(--surface);border-right:1px solid var(--border);padding:16px 12px;overflow-y:auto}
+.side-label{padding:0 8px 8px;font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.side-group + .side-group{margin-top:16px}
+.tab{display:flex;align-items:center;gap:12px;width:100%;min-height:36px;padding:0 8px;border:1px solid transparent;border-radius:6px;background:transparent;text-align:left;cursor:pointer;font-size:13px}
+.tab .bxi{font-size:16px}
+.tab:hover{background:var(--surface2)}
+.tab[aria-selected="true"]{background:var(--surface2);border-color:var(--border);font-weight:600}
+.tab .count{margin-left:auto;min-width:20px;padding:0 6px;border-radius:10px;background:var(--surface3);color:var(--dim);font-size:11px;text-align:center}
+.main{overflow-y:auto;padding:24px;min-width:0}
+.view{display:none;max-width:1280px}
+.view.on{display:block}
+.view-head{display:flex;align-items:flex-start;gap:16px;flex-wrap:wrap;margin-bottom:24px}
+.view-head h1{font-size:20px;font-weight:600;line-height:1.3}
+.view-head p{color:var(--dim);margin-top:4px;max-width:720px}
+.view-head .actions{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
+
+/* Building blocks */
+.panel{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:16px;min-width:0}
+.panel + .panel{margin-top:16px}
+.grid > .panel + .panel{margin-top:0}
+.panel h2{font-size:14px;font-weight:600;margin-bottom:12px;display:flex;align-items:center;gap:8px}
+.panel h2 .bxi{font-size:16px}
+.panel h2 .meta{margin-left:auto;font-size:12px;font-weight:400;color:var(--muted)}
+.grid{display:grid;gap:16px}
+.g2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.g3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.g4{grid-template-columns:repeat(4,minmax(0,1fr))}
+.stat{display:flex;flex-direction:column;gap:4px}
+.stat b{font-size:24px;font-weight:600;line-height:1.2;font-variant-numeric:tabular-nums}
+.stat span{color:var(--dim);font-size:12px}
+.muted{color:var(--muted)}
+.dim{color:var(--dim)}
+.small{font-size:12px}
+.mono{font-family:var(--font-mono);font-size:12px}
+.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.stack{display:flex;flex-direction:column;gap:12px}
+.spacer{flex:1}
+.empty{padding:24px;text-align:center;color:var(--dim)}
+.empty .bxi{display:block;margin:0 auto 8px;font-size:24px;color:var(--muted)}
+
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:32px;padding:0 12px;border-radius:6px;border:1px solid var(--border);background:transparent;color:var(--text);font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap;text-decoration:none}
+.btn:hover{background:var(--surface2);border-color:var(--hover-border)}
+.btn-primary{background:var(--cyan);border-color:var(--cyan);color:#000}
+.btn-primary:hover{background:#1BA9D9;border-color:#1BA9D9}
+.btn-danger{border-color:#EF444466;color:#FCA5A5}
+.btn-danger:hover{background:#EF44441A;border-color:var(--red)}
+.btn:disabled{background:var(--surface3);border-color:var(--surface3);color:var(--muted);cursor:not-allowed}
+.btn.busy{pointer-events:none;background:var(--surface3);border-color:var(--surface3);color:var(--dim)}
+.btn.busy::after{content:"";width:12px;height:12px;border:2px solid var(--dim);border-right-color:transparent;border-radius:50%;animation:spin .7s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+.pill{display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 8px;border-radius:10px;border:1px solid var(--border);background:var(--surface2);color:var(--dim);font-size:11px;font-weight:600;white-space:nowrap}
+.pill.ok{border-color:#10B98166;color:#6EE7B7}
+.pill.warn{border-color:#F59E0B66;color:#FCD34D}
+.pill.bad{border-color:#EF444466;color:#FCA5A5}
+.pill.info{border-color:#37C3EC66;color:var(--brand-ice)}
+
+label.f{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--dim);min-width:0}
+label.f.check{flex-direction:row;align-items:center;gap:8px;color:var(--text);font-size:13px;min-height:32px}
+.input,select.input,textarea.input{height:32px;padding:0 12px;background:var(--bg);border:1px solid var(--border);border-radius:6px;color:var(--text);font-size:13px;outline:none;width:100%;min-width:0}
+textarea.input{height:auto;min-height:96px;padding:8px 12px;font-family:var(--font-mono);font-size:12px;resize:vertical}
+.input:hover{border-color:var(--hover-border)}
+.input:focus{border-color:var(--cyan)}
+input[type=checkbox]{width:16px;height:16px;accent-color:var(--cyan)}
+.form{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px}
+.form .wide{grid-column:1/-1}
+
+.tbl-wrap{overflow-x:auto;border:1px solid var(--border);border-radius:8px}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th,td{padding:8px 12px;border-bottom:1px solid var(--border);text-align:left;white-space:nowrap;vertical-align:middle}
+th{position:sticky;top:0;background:var(--surface2);font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+tbody tr:last-child td{border-bottom:none}
+td.n,th.n{text-align:right}
+tr.subtotal td{font-weight:600;background:var(--surface)}
+tr.total td{font-weight:600;background:var(--surface2)}
+tr.group td{color:var(--dim)}
+tr.line td:first-child{padding-left:24px}
+tr.unmapped td{color:#FCD34D}
+tr.click{cursor:pointer}
+tr.click:hover td{background:var(--surface2)}
+td.wrap{white-space:normal;min-width:240px}
+.fav{color:#6EE7B7}
+.unfav{color:#FCA5A5}
+
+.list{display:flex;flex-direction:column}
+.item{display:flex;align-items:center;gap:12px;min-height:48px;padding:8px 12px;border-bottom:1px solid var(--border);cursor:pointer;background:transparent;border-left:0;border-right:0;border-top:0;text-align:left;width:100%}
+.item:last-child{border-bottom:none}
+.item:hover{background:var(--surface2)}
+.item .t{flex:1;min-width:0}
+.item .t b{display:block;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.item .t span{display:block;color:var(--dim);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.insight{display:flex;gap:12px;padding:12px 0;border-bottom:1px solid var(--border)}
+.insight:last-child{border-bottom:none}
+.insight .bxi{font-size:16px;margin-top:2px}
+.insight b{display:block;font-weight:600}
+.insight p{color:var(--dim);font-size:12px;margin-top:2px}
+.sev-critical{color:var(--red)}
+.sev-warn{color:var(--amber)}
+.sev-info{color:var(--cyan)}
+
+.subtabs{display:flex;gap:4px;margin-bottom:16px;border-bottom:1px solid var(--border);overflow-x:auto}
+.subtab{height:36px;padding:0 12px;border:0;border-bottom:2px solid transparent;background:transparent;color:var(--dim);font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap}
+.subtab:hover{color:var(--text)}
+.subtab[aria-selected="true"]{color:var(--text);border-bottom-color:var(--cyan)}
+.sub{display:none}
+.sub.on{display:block}
+
+/* Lifecycle lane: Raise, Evidence, Review, Prepare, Done */
+.lane{display:flex;align-items:center;gap:0;margin:4px 0 16px;overflow-x:auto}
+.lane .step{display:flex;align-items:center;gap:8px;padding:0 12px;height:28px;border:1px solid var(--border);border-radius:14px;font-size:12px;color:var(--muted);white-space:nowrap}
+.lane .step.done{color:var(--text);border-color:#10B98166}
+.lane .step.now{color:var(--text);border-color:var(--cyan);background:#37C3EC14;font-weight:600}
+.lane .link{width:16px;height:1px;background:var(--border);flex-shrink:0}
+
+dialog.drawer{position:fixed;inset:0 0 0 auto;margin:0;width:min(640px,100vw);max-width:none;height:100%;max-height:none;padding:0;border:0;border-left:1px solid var(--border);background:var(--surface);color:var(--text)}
+dialog.drawer::backdrop{background:#0A0C10CC}
+dialog.drawer[open]{display:flex;flex-direction:column;animation:drawer-in .16s ease-out}
+@keyframes drawer-in{from{transform:translateX(24px);opacity:0}to{transform:none;opacity:1}}
+.drawer-head{display:flex;align-items:center;gap:12px;min-height:56px;padding:0 16px;border-bottom:1px solid var(--border)}
+.drawer-head h2{font-size:14px;font-weight:600;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.drawer-body{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:16px}
+.drawer-body > *{flex-shrink:0}
+.drawer-foot{display:flex;flex-wrap:wrap;gap:8px;padding:12px 16px;border-top:1px solid var(--border)}
+.kv{display:grid;grid-template-columns:minmax(120px,40%) 1fr;gap:4px 12px;font-size:12px}
+.kv dt{color:var(--dim)}
+.kv dd{word-break:break-word}
+.reasons{display:flex;flex-direction:column;gap:4px;font-size:12px}
+.reasons div{display:flex;gap:8px;align-items:flex-start}
+.reasons .bxi{margin-top:2px}
+.history{display:flex;flex-direction:column;gap:8px;font-size:12px}
+.history div{display:flex;gap:8px}
+.history time{color:var(--muted);flex-shrink:0;width:128px}
+
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:300;max-width:min(560px,calc(100vw - 32px));padding:12px 16px;border-radius:8px;background:var(--surface2);border:1px solid var(--border);color:var(--text);font-size:13px;line-height:1.5;box-shadow:0 12px 32px #0008;white-space:pre-line}
+.toast.error{border-color:#EF444466;color:#FCA5A5}
+.toast.ok{border-color:#10B98166}
+.skeleton{height:12px;border-radius:4px;background:var(--surface2);margin:8px 0}
+
+@media (prefers-reduced-motion:reduce){dialog.drawer[open]{animation:none}.btn.busy::after{animation:none}}
+@media (max-width:1100px){.g4{grid-template-columns:repeat(2,minmax(0,1fr))}.g3{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:860px),(pointer:coarse){
+  .btn,.input,select.input{min-height:44px}
+  .tab{min-height:44px}
+  .subtab{height:44px}
+  .nav-settings{width:44px;height:44px}
+  .item{min-height:56px}
+}
+@media (max-width:860px){
+  .hdr{padding:0 16px;gap:12px}
+  .hdr-company{display:none}
+  #app{grid-template-rows:56px auto 1fr}
+  .shell{display:contents}
+  .side{display:flex;gap:4px;padding:8px 16px;border-right:0;border-bottom:1px solid var(--border);overflow-x:auto;overflow-y:hidden}
+  .side-label{display:none}
+  .side-group{display:contents}
+  .tab{width:auto;flex-shrink:0;white-space:nowrap}
+  .tab .count{margin-left:4px}
+  .main{padding:16px}
+  .g2,.g3{grid-template-columns:minmax(0,1fr)}
+  .g4{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+  .stat b{font-size:20px}
+  .view-head .actions{margin-left:0;width:100%}
+  .history time{width:96px}
+  .toast{bottom:16px}
+}
+.panel .insight:first-child{padding-top:0}
+details summary{cursor:pointer;min-height:32px;display:flex;align-items:center}
+.drawer-foot .f{flex:1 1 240px}
+</style>
+</head>
+<body>
+<div id="app">
+<header class="hdr">
+  <button class="appmenu-btn" type="button" data-appmenu-open aria-haspopup="dialog" aria-controls="appmenu" aria-label="All Basyrix apps" title="All Basyrix apps"><i class="bxi bxi-menu"></i></button>
+  <a class="logo" href="/" aria-label="Access home">
+    <img src="basyrix-logo.png" alt="Basyrix" width="24" height="24">
+    <span class="product-name">Access</span>
+  </a>
+  <span class="hdr-company" id="company">Identity, delegated access and audit for Microsoft 365 and MSSP estates</span>
+  <nav class="hdr-nav" aria-label="Account">
+    <a class="nav-settings" href="/settings" data-basyrix-settings title="Profile and settings" aria-label="Profile and settings"><i class="bxi bxi-settings"></i></a>
+  </nav>
+</header>
+
+<div class="shell">
+  <nav class="side" role="tablist" aria-label="Sections" aria-orientation="vertical">
+    <div class="side-group">
+      <div class="side-label">Protect</div>
+      <button class="tab" role="tab" data-view="posture" aria-selected="true"><i class="bxi bxi-secops"></i>Identity posture<span class="count" id="count-posture" hidden></span></button>
+      <button class="tab" role="tab" data-view="connections" aria-selected="false"><i class="bxi bxi-link"></i>Connections</button>
+    </div>
+    <div class="side-group">
+      <div class="side-label">Govern</div>
+      <button class="tab" role="tab" data-view="blueprints" aria-selected="false"><i class="bxi bxi-policy"></i>Blueprints</button>
+      <button class="tab" role="tab" data-view="reviews" aria-selected="false"><i class="bxi bxi-compliance"></i>Access reviews<span class="count" id="count-reviews" hidden></span></button>
+      <button class="tab" role="tab" data-view="requests" aria-selected="false"><i class="bxi bxi-key"></i>Staff access<span class="count" id="count-requests" hidden></span></button>
+      <button class="tab" role="tab" data-view="jml" aria-selected="false"><i class="bxi bxi-inbox"></i>Joiners and leavers</button>
+    </div>
+    <div class="side-group">
+      <div class="side-label">Prove</div>
+      <button class="tab" role="tab" data-view="audit" aria-selected="false"><i class="bxi bxi-audit"></i>Audit trail</button>
+    </div>
+  </nav>
+
+  <main class="main" id="main">
+    <section class="view on" id="view-posture" aria-labelledby="h-posture">
+      <div class="view-head">
+        <div><h1 id="h-posture">Identity posture</h1><p>Entra ID, Conditional Access, GDAP, Azure Lighthouse, CIPP and Okta checked against your approved blueprint. Findings can be sent to SecOps as alerts.</p></div>
+        <div class="actions">
+          <button class="btn" type="button" id="po-paste"><i class="bxi bxi-add"></i>Paste a snapshot</button>
+          <button class="btn" type="button" id="po-deliver"><i class="bxi bxi-send"></i>Send to SecOps</button>
+          <button class="btn btn-primary bxi-plain" type="button" id="po-collect"><i class="bxi bxi-refresh"></i>Collect now</button>
+        </div>
+      </div>
+      <div id="po-body"></div>
+    </section>
+
+    <section class="view" id="view-connections" aria-labelledby="h-connections">
+      <div class="view-head">
+        <div><h1 id="h-connections">Connections</h1><p>Read-only connections to your identity sources. Secrets are never stored here: each connection names a Worker secret that you set with wrangler.</p></div>
+        <div class="actions"><button class="btn btn-primary bxi-plain" type="button" id="cn-new"><i class="bxi bxi-add"></i>Add connection</button></div>
+      </div>
+      <div id="cn-body"></div>
+    </section>
+
+    <section class="view" id="view-blueprints" aria-labelledby="h-blueprints">
+      <div class="view-head">
+        <div><h1 id="h-blueprints">Blueprints</h1><p>The approved model of who gets what access to which customer. Draft, submit, and approve by someone who did not edit it.</p></div>
+        <div class="actions"><button class="btn btn-primary bxi-plain" type="button" id="bp-new"><i class="bxi bxi-add"></i>New blueprint</button></div>
+      </div>
+      <div id="bp-body"></div>
+    </section>
+
+    <section class="view" id="view-reviews" aria-labelledby="h-reviews">
+      <div class="view-head">
+        <div><h1 id="h-reviews">Access reviews</h1><p>Recertify every group and role mapping. The reviewer cannot be someone who edited the blueprint, and revoke or modify needs a reason.</p></div>
+        <div class="actions"><button class="btn btn-primary bxi-plain" type="button" id="rv-new"><i class="bxi bxi-add"></i>Open a review</button></div>
+      </div>
+      <div id="rv-body"></div>
+    </section>
+
+    <section class="view" id="view-requests" aria-labelledby="h-requests">
+      <div class="view-head">
+        <div><h1 id="h-requests">Staff access</h1><p>Time-limited requests for a staff member to act on a customer. Checked against the customer's staff policy, approved by someone else, and expiring on their own.</p></div>
+        <div class="actions"><button class="btn btn-primary bxi-plain" type="button" id="rq-new"><i class="bxi bxi-add"></i>New request</button></div>
+      </div>
+      <div id="rq-body"></div>
+    </section>
+
+    <section class="view" id="view-jml" aria-labelledby="h-jml">
+      <div class="view-head">
+        <div><h1 id="h-jml">Joiners, movers and leavers</h1><p>Proposed access changes worked out from the approved blueprint. This applies nothing: raise a staff access request for each customer.</p></div>
+      </div>
+      <div class="panel"><h2><i class="bxi bxi-inbox"></i>Proposal</h2>
+        <form class="form" id="jml-form" autocomplete="off">
+          <label class="f">Change<select class="input" id="jml-kind"><option value="joiner">Joiner</option><option value="mover">Mover</option><option value="leaver">Leaver</option></select></label>
+          <label class="f">Staff reference<input class="input" id="jml-staff" required maxlength="200" placeholder="alice@example.com"></label>
+          <label class="f" id="jml-to-w">Job function<input class="input" id="jml-to" maxlength="200" placeholder="Persona name"></label>
+          <label class="f" id="jml-from-w" hidden>Previous job function<input class="input" id="jml-from" maxlength="200"></label>
+          <label class="f">Country<input class="input" id="jml-country" maxlength="3" placeholder="GB"></label>
+          <label class="f">Case reference<input class="input" id="jml-case" maxlength="128" placeholder="HR case number"></label>
+          <div class="wide row"><button class="btn btn-primary bxi-plain" type="submit"><i class="bxi bxi-play"></i>Propose access</button></div>
+        </form>
+      </div>
+      <div id="jml-out" style="margin-top:16px"></div>
+    </section>
+
+    <section class="view" id="view-audit" aria-labelledby="h-audit">
+      <div class="view-head">
+        <div><h1 id="h-audit">Audit trail</h1><p>Every change is chained to the one before it. Verify proves nothing was edited or removed.</p></div>
+        <div class="actions">
+          <button class="btn btn-primary bxi-plain" type="button" id="au-verify"><i class="bxi bxi-check"></i>Verify chain</button>
+        </div>
+      </div>
+      <div id="au-verdict"></div>
+      <div id="au-body"></div>
+    </section>
+  </main>
+</div>
+</div>
+
+<dialog class="drawer" id="drawer" aria-labelledby="drawer-title">
+  <div class="drawer-head"><h2 id="drawer-title"></h2><button class="appmenu-btn bxi-plain" type="button" id="drawer-close" aria-label="Close"><i class="bxi bxi-close"></i></button></div>
+  <div class="drawer-body" id="drawer-body"></div>
+  <div class="drawer-foot" id="drawer-foot"></div>
+</dialog>
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+<script>
+"use strict";
+// Basyrix Access front end. All data comes from access-api (/access/v1/*). DOM is built with
+// textContent only; icons go through ico() so no user value ever reaches innerHTML.
+const API = "/access/v1";
+const S = { me: null, can: { write: false, approve: false }, view: "posture", blueprints: [], published: null, connectors: [] };
+
+function el(tag, attrs, ...kids) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v === null || v === undefined || v === false) continue;
+    if (k === "class") n.className = v;
+    else if (k === "text") n.textContent = v;
+    else if (k.startsWith("on")) n.addEventListener(k.slice(2), v);
+    else if (k === "dataset") Object.assign(n.dataset, v);
+    else n.setAttribute(k, v === true ? "" : v);
+  }
+  for (const kid of kids.flat()) if (kid !== null && kid !== undefined && kid !== false) n.append(kid instanceof Node ? kid : String(kid));
+  return n;
+}
+function ico(name, extra) { return el("i", { class: "bxi bxi-" + name + (extra ? " " + extra : ""), "aria-hidden": "true" }); }
+function clear(n) { while (n.firstChild) n.removeChild(n.firstChild); return n; }
+function $(id) { return document.getElementById(id); }
+function ms(v) { if (!v) return "-"; const d = new Date(Number(v)); return isNaN(d) ? "-" : d.toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }); }
+function who(id) { if (!id) return "-"; if (id === S.me) return "You"; return String(id).replace(/^api-key:/, "key "); }
+let toastTimer = null;
+function toast(msg, kind) {
+  const t = $("toast");
+  t.textContent = msg;
+  t.className = "toast" + (kind ? " " + kind : "");
+  t.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { t.hidden = true; }, kind === "error" ? 9000 : 3500);
+}
+async function api(path, opts) {
+  const o = opts || {};
+  const init = { method: o.method || "GET", credentials: "include", headers: {} };
+  if (o.body !== undefined) { init.headers["Content-Type"] = "application/json"; init.body = JSON.stringify(o.body); }
+  const r = await fetch(API + path, init);
+  if (r.status === 401) { location.href = "/login.html?redirect=" + encodeURIComponent(location.pathname + location.search); throw new Error("Sign in to continue."); }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) { const e = new Error(j.detail || "The request failed (" + r.status + ")."); e.status = r.status; e.body = j; throw e; }
+  return j;
+}
+// Doherty: anything that waits on the network shows a pressed, busy state at once.
+async function busy(btn, fn) {
+  if (btn) btn.classList.add("busy");
+  try { return await fn(); }
+  catch (e) { toast(e.message, "error"); }
+  finally { if (btn) btn.classList.remove("busy"); }
+}
+function pill(text, kind) { return el("span", { class: "pill" + (kind ? " " + kind : ""), text }); }
+function empty(icon, text) { return el("div", { class: "empty" }, ico(icon), text); }
+function table(headers, rows) {
+  const thead = el("thead", {}, el("tr", {}, headers.map((h) => el("th", { text: h }))));
+  return el("div", { class: "tbl-wrap" }, el("table", {}, thead, el("tbody", {}, rows)));
+}
+function btn(label, icon, cls, fn, disabled) {
+  const b = el("button", { class: "btn " + (cls || ""), type: "button", disabled: disabled ? true : null }, icon ? ico(icon) : null, label);
+  if (fn) b.addEventListener("click", () => busy(b, () => fn(b)));
+  return b;
+}
+const SEV = { critical: "bad", high: "bad", medium: "warn", low: "info", error: "bad", warning: "warn", info: "info" };
+function sevPill(s) { return pill(s.charAt(0).toUpperCase() + s.slice(1), SEV[s]); }
+const STATUS = { draft: null, submitted: "info", approved: "ok", rejected: "bad", pending: "warn", denied: "bad", expired: null, revoked: null, open: "warn", closed: "ok" };
+function statusPill(s) { return pill(s.charAt(0).toUpperCase() + s.slice(1), STATUS[s]); }
+function setCount(id, n) { const c = $(id); if (!c) return; c.hidden = !n; c.textContent = n ? String(n) : ""; }
+function guardWrite(...ids) { ids.forEach((id) => { const b = $(id); if (b) { b.disabled = !S.can.write; if (!S.can.write) b.title = "Your role can view and approve, not change"; } }); }
+
+// ---------------------------------------------------------------- navigation
+function show(view) {
+  S.view = view;
+  document.querySelectorAll(".tab").forEach((t) => t.setAttribute("aria-selected", String(t.dataset.view === view)));
+  document.querySelector('.tab[aria-selected="true"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  document.querySelectorAll(".view").forEach((v) => v.classList.toggle("on", v.id === "view-" + view));
+  const url = new URL(location.href); url.searchParams.set("view", view); history.replaceState(null, "", url);
+  $("main").scrollTop = 0;
+  LOADERS[view] && LOADERS[view]();
+}
+document.querySelectorAll(".tab").forEach((t) => t.addEventListener("click", () => show(t.dataset.view)));
+
+// ---------------------------------------------------------------- drawer
+const drawer = $("drawer");
+function openDrawer(title, body, foot) {
+  $("drawer-title").textContent = title;
+  const present = (x) => [].concat(x || []).filter((n) => n !== null && n !== undefined && n !== false);
+  clear($("drawer-body")).append(...present(body));
+  clear($("drawer-foot")).append(...present(foot));
+  $("drawer-foot").hidden = !present(foot).length;
+  if (!drawer.open) drawer.showModal();
+}
+$("drawer-close").addEventListener("click", () => drawer.close());
+drawer.addEventListener("click", (e) => { if (e.target === drawer) drawer.close(); });
+function input(label, attrs) { return el("label", { class: "f" }, label, el("input", Object.assign({ class: "input" }, attrs))); }
+function area(label, attrs) { return el("label", { class: "f" }, label, el("textarea", Object.assign({ class: "input", spellcheck: "false" }, attrs))); }
+function kv(pairs) { return el("dl", { class: "kv" }, pairs.flatMap(([k, v]) => [el("dt", { text: k }), el("dd", {}, v === null || v === undefined || v === "" ? "-" : v)])); }
+function lines(text) { return String(text || "").split(/[\n,]/).map((x) => x.trim()).filter(Boolean); }
+
+// ---------------------------------------------------------------- posture
+async function loadPosture() {
+  const root = clear($("po-body"));
+  let r;
+  try { r = await api("/posture/latest"); }
+  catch (e) {
+    if (e.status !== 404) { root.append(empty("warning", e.message)); return; }
+    root.append(el("div", { class: "panel" }, empty("secops", "No identity snapshot yet. Add a connection and press Collect now, or paste a snapshot."),
+      el("div", { class: "row", style: "justify-content:center" }, btn("Add a connection", "link", "btn-primary bxi-plain", () => show("connections")))));
+    setCount("count-posture", 0);
+    return;
+  }
+  const by = (s) => r.findings.filter((f) => f.severity === s).length;
+  const high = by("critical") + by("high");
+  setCount("count-posture", high);
+  root.append(el("div", { class: "grid g4" },
+    el("div", { class: "panel stat" }, el("b", { text: String(r.score) }), el("span", { text: "Score out of 100" })),
+    el("div", { class: "panel stat" }, el("b", { text: String(by("critical") + by("high")) }), el("span", { text: "Critical and high" })),
+    el("div", { class: "panel stat" }, el("b", { text: String(by("medium")) }), el("span", { text: "Medium" })),
+    el("div", { class: "panel stat" }, el("b", { text: String(by("low")) }), el("span", { text: "Low" }))));
+  root.append(el("p", { class: "muted small", style: "margin:12px 0" }, "Collected " + ms(r.taken_ms) + " from " + (r.source || "a pushed snapshot") + "."));
+  if (r.warnings && r.warnings.length) {
+    root.append(el("div", { class: "panel", style: "margin-bottom:16px" }, el("h2", {}, ico("warning"), "Not collected", el("span", { class: "meta", text: r.warnings.length + " source" + (r.warnings.length === 1 ? "" : "s") })),
+      el("div", { class: "stack" }, r.warnings.map((w) => el("div", { class: "small dim", text: w })))));
+  }
+  if (!r.findings.length) { root.append(el("div", { class: "panel" }, empty("ok", "No findings in this snapshot."))); return; }
+  const order = { critical: 0, high: 1, medium: 2, low: 3 };
+  const sorted = r.findings.slice().sort((a, b) => (order[a.severity] ?? 9) - (order[b.severity] ?? 9));
+  root.append(table(["Severity", "Rule", "Finding", "Subject", "ATT&CK"], sorted.map((f) => {
+    const tr = el("tr", { class: "click", tabindex: "0" },
+      el("td", {}, sevPill(f.severity)), el("td", { class: "mono", text: f.rule }), el("td", { class: "wrap", text: f.title }),
+      el("td", { class: "mono", text: f.subject || "-" }), el("td", { class: "mono", text: f.technique || "-" }));
+    const open = () => openDrawer(f.rule + " " + f.title, [kv([["Severity", sevPill(f.severity)], ["Subject", f.subject], ["Technique", f.technique]]), el("p", { text: f.detail })]);
+    tr.addEventListener("click", open);
+    tr.addEventListener("keydown", (e) => { if (e.key === "Enter") open(); });
+    return tr;
+  })));
+}
+$("po-collect").addEventListener("click", (e) => busy(e.currentTarget, async () => {
+  const r = await api("/posture/collect", { method: "POST", body: {} });
+  toast("Collected. Score " + r.score + ", " + r.findings.length + " finding" + (r.findings.length === 1 ? "" : "s") + (r.warnings.length ? ", " + r.warnings.length + " source warning" + (r.warnings.length === 1 ? "" : "s") : "") + ".", "ok");
+  loadPosture();
+}));
+$("po-deliver").addEventListener("click", (e) => busy(e.currentTarget, async () => {
+  const r = await api("/posture/deliver", { method: "POST", body: {} });
+  toast("Sent " + r.delivered + " event" + (r.delivered === 1 ? "" : "s") + " to SecOps.", "ok");
+}));
+$("po-paste").addEventListener("click", () => {
+  const ta = area("Snapshot JSON", { rows: "14", placeholder: '{"users":[],"policies":[],"gdap":[],"apps":[]}' });
+  const go = btn("Score snapshot", "check", "btn-primary bxi-plain", async () => {
+    let snap; try { snap = JSON.parse(ta.querySelector("textarea").value); } catch (_) { toast("That is not valid JSON.", "error"); return; }
+    const r = await api("/posture/snapshots", { method: "POST", body: { snapshot: snap } });
+    drawer.close(); toast("Scored. " + r.findings.length + " finding" + (r.findings.length === 1 ? "" : "s") + ".", "ok"); loadPosture();
+  }, !S.can.write);
+  openDrawer("Paste a snapshot", [el("p", { class: "dim", text: "Use this for sources without a live connection. The snapshot is checked against the approved blueprint, the same as a collected one." }), ta], [go]);
+});
+
+// ---------------------------------------------------------------- connections
+const KIND_HELP = {
+  "microsoft-graph": "Entra ID users, roles, Conditional Access, GDAP relationships and app secrets",
+  "azure-lighthouse": "Azure delegations to your managing tenant",
+  cipp: "CIPP tenant list",
+  okta: "Okta users and admin roles",
+};
+async function loadConnections() {
+  const root = clear($("cn-body"));
+  guardWrite("cn-new");
+  const [cons, reg] = await Promise.all([api("/connections"), S.connectors.length ? Promise.resolve({ connectors: S.connectors }) : api("/connectors")]).catch((e) => { root.append(empty("warning", e.message)); return [null, null]; });
+  if (!cons) return;
+  S.connectors = reg.connectors || reg;
+  root.append(el("div", { class: "panel" }, el("h2", {}, ico("link"), "Your connections", el("span", { class: "meta", text: cons.connections.length + " of 20" })),
+    cons.connections.length ? table(["Name", "Source", "Secret", "Last run", "Result", ""], cons.connections.map((c) => el("tr", {},
+      el("td", { text: c.name }), el("td", { text: c.kind }),
+      el("td", {}, c.secret_present ? pill("Set", "ok") : pill("Missing", "bad")),
+      el("td", { text: ms(c.last_run_ms) }),
+      el("td", { class: "wrap" }, c.last_status ? [pill(c.last_status, c.last_status === "ok" ? "ok" : "bad"), " ", c.last_detail || ""] : "-"),
+      el("td", {}, el("div", { class: "row" },
+        btn("Test", "play", "", async () => { const r = await api("/connections/" + c.id + "/test", { method: "POST", body: {} }); toast(r.detail || (r.ok ? "Connected." : "Failed."), r.ok ? "ok" : "error"); loadConnections(); }, !S.can.write),
+        btn("Remove", "delete", "btn-danger", async () => { if (!confirm("Remove " + c.name + "? The Worker secret is not touched.")) return; await api("/connections/" + c.id, { method: "DELETE" }); toast("Removed.", "ok"); loadConnections(); }, !S.can.write)))))) : empty("link", "No connections yet. Add one to collect identity data automatically.")));
+  root.append(el("div", { class: "panel" }, el("h2", {}, ico("table"), "What can connect"),
+    el("div", { class: "stack" }, S.connectors.map((c) => el("div", { class: "insight" }, ico("signal"), el("div", {},
+      el("b", {}, c.name, " ", pill(c.mode, c.mode === "live read" ? "info" : null)),
+      el("p", { text: c.note || (c.feeds ? "Feeds: " + c.feeds.join(", ") : "") }),
+      el("p", { class: "muted", text: c.verification || "" }),
+      c.steps ? el("details", {}, el("summary", { class: "small dim", text: "Setup steps" }), el("ol", { class: "small dim", style: "padding-left:20px;margin-top:4px" }, c.steps.map((s) => el("li", { text: s })))) : null))))));
+}
+$("cn-new").addEventListener("click", () => {
+  const kind = el("select", { class: "input", id: "cx-kind" }, Object.keys(KIND_HELP).map((k) => el("option", { value: k, text: k + ": " + KIND_HELP[k] })));
+  const name = input("Name", { id: "cx-name", maxlength: "80", placeholder: "Production tenant" });
+  const secret = input("Worker secret name", { id: "cx-secret", maxlength: "62", placeholder: "ACCESS_SECRET_GRAPH_PROD" });
+  const tenant = input("Directory (tenant) ID", { id: "cx-tenant", placeholder: "00000000-0000-0000-0000-000000000000" });
+  const client = input("Application (client) ID", { id: "cx-client", placeholder: "00000000-0000-0000-0000-000000000000" });
+  const subs = area("Subscriptions (one per line: subscription-id, customer name)", { id: "cx-subs", rows: "4" });
+  const base = input("Base URL", { id: "cx-base", placeholder: "https://cipp.example.com" });
+  const graphOnly = [tenant, client], lhOnly = [subs], urlOnly = [base];
+  const sync = () => {
+    const k = kind.value;
+    graphOnly.forEach((n) => { n.hidden = !(k === "microsoft-graph" || k === "azure-lighthouse"); });
+    lhOnly.forEach((n) => { n.hidden = k !== "azure-lighthouse"; });
+    urlOnly.forEach((n) => { n.hidden = !(k === "cipp" || k === "okta"); });
+  };
+  kind.addEventListener("change", sync); sync();
+  const go = btn("Save connection", "check", "btn-primary bxi-plain", async () => {
+    const v = (id) => $(id).value.trim();
+    const k = kind.value;
+    const config = { secretRef: v("cx-secret") };
+    if (k === "microsoft-graph" || k === "azure-lighthouse") { config.tenantId = v("cx-tenant"); config.clientId = v("cx-client"); }
+    if (k === "azure-lighthouse") config.subscriptions = lines($("cx-subs").value).map((l) => { const [id, ...rest] = l.split(","); return { id: id.trim(), customer: rest.join(",").trim() }; });
+    if (k === "cipp" || k === "okta") config.baseUrl = v("cx-base");
+    const r = await api("/connections", { method: "POST", body: { kind: k, name: v("cx-name"), config } });
+    drawer.close();
+    toast(r.secret_present ? "Saved. The secret is set." : "Saved. Set the secret next: wrangler secret put " + config.secretRef, r.secret_present ? "ok" : null);
+    loadConnections();
+  }, !S.can.write);
+  openDrawer("Add a connection", [
+    el("p", { class: "dim", text: "Create an app registration with read-only permissions, then store its client secret as a Worker secret. Only the secret's name is saved here." }),
+    el("label", { class: "f" }, "Source", kind), name, tenant, client, subs, base, secret,
+    el("p", { class: "muted small", text: "The name must start with ACCESS_SECRET_ and use capitals, digits and underscores. The Setup steps under What can connect list the exact permissions." }),
+  ], [go]);
+});
+
+// ---------------------------------------------------------------- blueprints
+async function loadBlueprints() {
+  const root = clear($("bp-body"));
+  guardWrite("bp-new");
+  let r; try { r = await api("/blueprints"); } catch (e) { root.append(empty("warning", e.message)); return; }
+  S.blueprints = r.blueprints;
+  S.published = r.blueprints.find((b) => b.published_n) || null;
+  if (!r.blueprints.length) { root.append(el("div", { class: "panel" }, empty("policy", "No blueprints yet. Start from the example MSSP model or import an accessblueprint.dev/v1 file."))); return; }
+  root.append(table(["Name", "Approved", "Latest", "Created by", "Created"], r.blueprints.map((b) => {
+    const tr = el("tr", { class: "click", tabindex: "0" }, el("td", { text: b.name }), el("td", {}, b.published_n ? pill("v" + b.published_n, "ok") : pill("None", "warn")),
+      el("td", {}, b.latest_status ? [statusPill(b.latest_status), " v" + b.latest_n] : "-"), el("td", { text: who(b.created_by) }), el("td", { text: ms(b.created_ms) }));
+    tr.addEventListener("click", () => openBlueprint(b.id));
+    tr.addEventListener("keydown", (e) => { if (e.key === "Enter") openBlueprint(b.id); });
+    return tr;
+  })));
+}
+$("bp-new").addEventListener("click", () => {
+  const name = input("Name", { id: "bn-name", maxlength: "120", placeholder: "Managed security service" });
+  const ta = area("Blueprint JSON (leave empty to start from the example)", { id: "bn-doc", rows: "10" });
+  const go = btn("Create draft", "check", "btn-primary bxi-plain", async () => {
+    const raw = $("bn-doc").value.trim();
+    const blueprint = raw ? JSON.parse(raw) : await api("/starter");
+    const r = await api("/blueprints", { method: "POST", body: { name: $("bn-name").value.trim(), blueprint } });
+    drawer.close(); toast("Draft created.", "ok"); loadBlueprints(); openBlueprint(r.id);
+  }, !S.can.write);
+  openDrawer("New blueprint", [name, ta], [go]);
+});
+async function openBlueprint(id) {
+  let r; try { r = await api("/blueprints/" + id); } catch (e) { toast(e.message, "error"); return; }
+  const v = r.version, bp = v.doc || {};
+  const docTa = area("Draft JSON", { id: "bd-doc", rows: "12" });
+  docTa.querySelector("textarea").value = JSON.stringify(bp, null, 2);
+  const val = el("div", { class: "stack" });
+  const check = async () => {
+    const x = await api("/validate", { method: "POST", body: { blueprint: JSON.parse($("bd-doc").value) } });
+    clear(val).append(el("div", { class: "row" }, pill(x.counts.error + " errors", x.counts.error ? "bad" : "ok"), pill(x.counts.warning + " warnings", x.counts.warning ? "warn" : null), pill(x.counts.info + " notes")),
+      ...x.findings.map((f) => el("div", { class: "insight" }, ico(f.severity === "error" ? "block" : "warning"), el("div", {}, el("b", { text: f.title }), el("p", { text: f.detail })))));
+  };
+  const foot = [];
+  const mine = (v.status === "draft");
+  if (mine) {
+    foot.push(btn("Check", "eye", "", check));
+    foot.push(btn("Save draft", "edit", "", async () => { await api("/blueprints/" + id + "/draft", { method: "PUT", body: { blueprint: JSON.parse($("bd-doc").value) } }); toast("Draft saved.", "ok"); }, !S.can.write));
+    foot.push(btn("Submit for approval", "send", "btn-primary bxi-plain", async () => { await api("/blueprints/" + id + "/submit", { method: "POST", body: {} }); drawer.close(); toast("Submitted. Someone else must approve it.", "ok"); loadBlueprints(); }, !S.can.write));
+  }
+  if (v.status === "submitted") {
+    const note = input("Decision note (required to send back)", { id: "bd-note", maxlength: "1000" });
+    foot.push(note);
+    foot.push(btn("Approve", "check", "btn-primary bxi-plain", async () => { await api("/blueprints/" + id + "/approve", { method: "POST", body: { note: $("bd-note").value } }); drawer.close(); toast("Approved and live.", "ok"); loadBlueprints(); }, !S.can.approve || v.submitted_by === S.me));
+    foot.push(btn("Send back", "close", "", async () => { await api("/blueprints/" + id + "/reject", { method: "POST", body: { note: $("bd-note").value } }); drawer.close(); toast("Sent back.", "ok"); loadBlueprints(); }, !S.can.approve || v.submitted_by === S.me));
+  }
+  foot.push(btn("Lighthouse template", "external", "", async () => {
+    const x = await api("/blueprints/" + id + "/export/lighthouse?version=" + v.n);
+    download("lighthouse-" + v.n + ".json", JSON.stringify(x.template, null, 2), "application/json");
+    toast(x.included + " authorization" + (x.included === 1 ? "" : "s") + " included, " + x.omitted + " left out.", "ok");
+  }));
+  foot.push(btn("Report", "audit", "", async () => { const x = await api("/blueprints/" + id + "/export/report?version=" + v.n); download("access-report-" + v.n + ".md", x.markdown, "text/markdown"); }));
+  const hist = el("div", { class: "history" }, r.versions.map((x) => el("div", {}, el("time", { text: ms(x.updated_ms) }), el("span", {}, "v" + x.n + " ", statusPill(x.status), " " + (x.approved_by ? "approved by " + who(x.approved_by) : x.submitted_by ? "submitted by " + who(x.submitted_by) : "")))));
+  const diffBox = el("div");
+  const body = [kv([["Status", statusPill(v.status)], ["Version", "v" + v.n], ["Groups", String((bp.groups || []).length)], ["Personas", String((bp.personas || []).length)], ["Customers", String((bp.customerProfiles || []).length)]]), hist];
+  if (r.versions.length > 1) body.push(btn("Compare latest with previous", "table", "", async () => {
+    const a = r.versions[1].n, b = r.versions[0].n; const x = await api("/blueprints/" + id + "/diff?from=" + a + "&to=" + b);
+    clear(diffBox).append(x.changes.length ? el("div", { class: "reasons" }, x.changes.map((c) => el("div", {}, ico("edit"), typeof c === "string" ? c : (c.summary || JSON.stringify(c))))) : empty("ok", "No differences."));
+  }), diffBox);
+  body.push(docTa, val);
+  openDrawer(r.blueprint.name, body, foot);
+  if (!mine) { docTa.querySelector("textarea").readOnly = true; check().catch(() => {}); }
+}
+function download(name, text, type) {
+  const a = el("a", { href: URL.createObjectURL(new Blob([text], { type })), download: name });
+  document.body.append(a); a.click(); a.remove();
+}
+
+// ---------------------------------------------------------------- reviews
+async function loadReviews() {
+  const root = clear($("rv-body"));
+  guardWrite("rv-new");
+  let r; try { r = await api("/reviews"); } catch (e) { root.append(empty("warning", e.message)); return; }
+  setCount("count-reviews", r.reviews.filter((x) => x.status === "open").length);
+  if (!r.reviews.length) { root.append(el("div", { class: "panel" }, empty("compliance", "No reviews yet. Open one against the approved blueprint."))); return; }
+  root.append(table(["Reviewer", "Customer", "Progress", "Due", "Status"], r.reviews.map((x) => {
+    const tr = el("tr", { class: "click", tabindex: "0" }, el("td", { text: x.reviewer }), el("td", { text: x.customer_id || "All customers" }), el("td", { text: x.decided + " of " + x.items }), el("td", { text: ms(x.due_ms) }), el("td", {}, statusPill(x.status)));
+    tr.addEventListener("click", () => openReview(x.id));
+    tr.addEventListener("keydown", (e) => { if (e.key === "Enter") openReview(x.id); });
+    return tr;
+  })));
+}
+$("rv-new").addEventListener("click", () => {
+  const go = btn("Open review", "check", "btn-primary bxi-plain", async () => {
+    const body = { reviewer: $("rn-who").value.trim(), dueDays: Number($("rn-days").value) || 14 };
+    if ($("rn-cust").value.trim()) body.customerId = $("rn-cust").value.trim();
+    const r = await api("/reviews", { method: "POST", body });
+    drawer.close(); toast("Review opened with " + r.items + " items.", "ok"); loadReviews();
+  }, !S.can.write);
+  openDrawer("Open an access review", [
+    el("p", { class: "dim", text: "Creates one item per group and role mapping in the approved blueprint. The reviewer must not have edited it." }),
+    input("Reviewer", { id: "rn-who", maxlength: "200", placeholder: "api-key:carol or a sign-in name" }),
+    input("Customer ID (optional)", { id: "rn-cust", maxlength: "128" }),
+    input("Days to complete", { id: "rn-days", type: "number", min: "1", max: "90", value: "14" }),
+  ], [go]);
+});
+async function openReview(id) {
+  let r; try { r = await api("/reviews/" + id); } catch (e) { toast(e.message, "error"); return; }
+  const open = r.review.status === "open";
+  const note = input("Reason (required for revoke or modify)", { id: "rd-note", maxlength: "1000" });
+  const decide = (item, decision) => async () => { await api("/reviews/" + id + "/decide", { method: "POST", body: { itemId: item.id, decision, note: $("rd-note").value } }); toast("Recorded.", "ok"); openReview(id); loadReviews(); };
+  const done = r.items.filter((i) => i.decision).length;
+  const rows = r.items.map((i) => el("tr", {}, el("td", { class: "wrap", text: i.label }),
+    el("td", {}, i.decision ? [pill(i.decision, i.decision === "keep" ? "ok" : "warn"), " " + who(i.decided_by)] : "-"),
+    el("td", {}, open && !i.decision ? el("div", { class: "row" }, btn("Keep", "check", "", decide(i, "keep")), btn("Modify", "edit", "", decide(i, "modify")), btn("Revoke", "block", "btn-danger", decide(i, "revoke"))) : (i.note || "-"))));
+  const foot = open ? [btn("Close review", "check", "btn-primary bxi-plain", async () => { await api("/reviews/" + id + "/close", { method: "POST", body: {} }); drawer.close(); toast("Review closed.", "ok"); loadReviews(); }, !S.can.approve)] : [];
+  openDrawer("Review for " + r.review.reviewer, [kv([["Status", statusPill(r.review.status)], ["Progress", done + " of " + r.items.length], ["Due", ms(r.review.due_ms) + (r.overdue ? " (overdue)" : "")]]), open ? note : null, table(["Item", "Decision", ""], rows)], foot);
+}
+
+// ---------------------------------------------------------------- requests
+async function loadRequests() {
+  const root = clear($("rq-body"));
+  guardWrite("rq-new");
+  let r; try { r = await api("/requests"); } catch (e) { root.append(empty("warning", e.message)); return; }
+  setCount("count-requests", r.requests.filter((x) => x.status === "pending").length);
+  if (!r.requests.length) { root.append(el("div", { class: "panel" }, empty("key", "No staff access requests."))); return; }
+  root.append(table(["Staff", "Customer", "Persona", "Hours", "Status", "Expires", ""], r.requests.map((x) => el("tr", {},
+    el("td", { text: x.staff_ref }), el("td", { text: x.customer_id }), el("td", { text: x.persona_id }), el("td", { text: String(x.hours) }), el("td", {}, statusPill(x.status)),
+    el("td", { text: x.status === "approved" ? ms(x.expires_ms) : "-" }),
+    el("td", {}, x.status === "pending" ? el("div", { class: "row" },
+      btn("Approve", "check", "", async () => { await api("/requests/" + x.id + "/decide", { method: "POST", body: { decision: "approve" } }); toast("Approved until it expires.", "ok"); loadRequests(); }, !S.can.approve || x.requested_by === S.me),
+      btn("Deny", "close", "", async () => { await api("/requests/" + x.id + "/decide", { method: "POST", body: { decision: "deny" } }); toast("Denied.", "ok"); loadRequests(); }, !S.can.approve || x.requested_by === S.me))
+      : x.status === "approved" ? btn("Revoke", "block", "btn-danger", async () => { await api("/requests/" + x.id + "/revoke", { method: "POST", body: {} }); toast("Revoked.", "ok"); loadRequests(); }, !S.can.write) : "-")))));
+}
+$("rq-new").addEventListener("click", async () => {
+  let bp = null;
+  try { const l = await api("/blueprints"); const p = l.blueprints.find((b) => b.published_n); if (p) bp = (await api("/blueprints/" + p.id + "?version=" + p.published_n)).version.doc; } catch (_) {}
+  if (!bp) { toast("Approve a blueprint first. Requests are checked against it.", "error"); return; }
+  const sel = (id, label, items) => el("label", { class: "f" }, label, el("select", { class: "input", id }, items.map((i) => el("option", { value: i.id, text: i.name }))));
+  const go = btn("Submit request", "send", "btn-primary bxi-plain", async () => {
+    const v = (id) => $(id).value.trim();
+    const r = await api("/requests", { method: "POST", body: { personaId: v("qn-persona"), customerId: v("qn-cust"), staffRef: v("qn-staff"), justification: v("qn-why"), country: v("qn-country"), assurances: lines(v("qn-assure")), hours: Number(v("qn-hours")) || 8 } });
+    drawer.close(); toast(r.status === "pending" ? "Submitted for approval." : "Request " + r.status + ".", "ok"); loadRequests();
+  }, !S.can.write);
+  openDrawer("New staff access request", [
+    sel("qn-cust", "Customer", bp.customerProfiles || []), sel("qn-persona", "Persona", bp.personas || []),
+    input("Staff member", { id: "qn-staff", maxlength: "200", placeholder: "alice@example.com" }),
+    input("Country of the staff member", { id: "qn-country", maxlength: "3", placeholder: "GB" }),
+    input("Clearances held (comma separated)", { id: "qn-assure", maxlength: "200" }),
+    input("Hours of access", { id: "qn-hours", type: "number", min: "1", max: "168", value: "8" }),
+    area("Justification", { id: "qn-why", rows: "3", maxlength: "1000" }),
+  ], [go]);
+});
+
+// ---------------------------------------------------------------- JML
+$("jml-kind").addEventListener("change", () => { const k = $("jml-kind").value; $("jml-to-w").hidden = k === "leaver"; $("jml-from-w").hidden = k !== "mover"; });
+$("jml-form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const b = e.target.querySelector("button[type=submit]");
+  busy(b, async () => {
+    const kind = $("jml-kind").value;
+    const body = { kind, staffRef: $("jml-staff").value.trim(), caseRef: $("jml-case").value.trim(), country: $("jml-country").value.trim() };
+    if (kind !== "leaver") body.jobFunction = $("jml-to").value.trim();
+    if (kind === "mover") body.from = $("jml-from").value.trim();
+    const r = await api("/iam/jml", { method: "POST", body });
+    const out = clear($("jml-out"));
+    if (kind === "leaver") {
+      out.append(el("div", { class: "panel" }, el("h2", {}, ico("block"), "Revoke"), r.revoke.length ? table(["Customer", "Persona", "Expires"], r.revoke.map((x) => el("tr", {}, el("td", { text: x.customer_id }), el("td", { text: x.persona_id }), el("td", { text: ms(x.expires_ms) })))) : empty("ok", "No open staff access to revoke."),
+        el("h2", { style: "margin-top:16px" }, ico("warning"), "Still manual"), el("div", { class: "reasons" }, r.manual.map((m) => el("div", {}, ico("empty"), m)))));
+      return;
+    }
+    out.append(el("div", { class: "panel" }, el("h2", {}, ico("table"), "Proposed for blueprint v" + r.blueprint_version, el("span", { class: "meta", text: "Nothing has been applied" })),
+      table(["Customer", "Add", "Remove", "Note"], r.proposed.map((c) => el("tr", {}, el("td", { text: c.customer }),
+        el("td", { class: "wrap", text: c.add.map((a) => a.persona + " (" + a.groups.length + " groups)").join(", ") || "-" }),
+        el("td", { class: "wrap", text: (c.remove || []).join(", ") || "-" }),
+        el("td", { class: "wrap" }, c.blocked_by_policy ? pill("Blocked by staff policy", "bad") : c.persona_not_approved_for_customer ? pill("Not approved for this customer") : "-"))))));
+  });
+});
+
+// ---------------------------------------------------------------- audit
+async function loadAudit() {
+  const root = clear($("au-body"));
+  let r; try { r = await api("/audit?limit=200"); } catch (e) { root.append(empty("warning", e.message)); return; }
+  if (!r.events.length) { root.append(el("div", { class: "panel" }, empty("audit", "Nothing recorded yet."))); return; }
+  root.append(table(["#", "When", "Who", "Action", "Target", "Detail"], r.events.map((x) => el("tr", {}, el("td", { class: "mono", text: String(x.seq) }), el("td", { text: ms(x.at_ms) }), el("td", { text: who(x.actor) }), el("td", { class: "mono", text: x.action }), el("td", { class: "mono", text: x.target || "-" }), el("td", { class: "wrap", text: x.detail || "-" })))));
+}
+$("au-verify").addEventListener("click", (e) => busy(e.currentTarget, async () => {
+  const r = await api("/audit/verify");
+  clear($("au-verdict")).append(el("div", { class: "panel", style: "margin-bottom:16px" }, r.valid
+    ? el("div", { class: "insight" }, ico("ok"), el("div", {}, el("b", { text: "Chain intact" }), el("p", { text: r.events + " events checked. Nothing was edited or removed." })))
+    : el("div", { class: "insight" }, ico("block"), el("div", {}, el("b", { text: "Chain broken at event " + r.first_break_seq }), el("p", { text: "An event was edited or removed after it was written. Treat everything from that point as untrusted." })))));
+}));
+
+// ---------------------------------------------------------------- boot
+const LOADERS = { posture: loadPosture, connections: loadConnections, blueprints: loadBlueprints, reviews: loadReviews, requests: loadRequests, audit: loadAudit, jml: () => {} };
+(async function boot() {
+  try {
+    const me = await api("/me");
+    S.me = me.you; S.can = me.can;
+    guardWrite("po-collect", "po-paste", "po-deliver");
+  } catch (e) { toast(e.message, "error"); }
+  const want = new URL(location.href).searchParams.get("view");
+  show(LOADERS[want] ? want : "posture");
+  api("/requests").then((r) => setCount("count-requests", r.requests.filter((x) => x.status === "pending").length)).catch(() => {});
+  api("/reviews").then((r) => setCount("count-reviews", r.reviews.filter((x) => x.status === "open").length)).catch(() => {});
+})();
+</script>
+
+<!-- basyrix-appmenu:start (design/app-menu/app-menu.html via scripts/build-app-menu.mjs) -->
+<style>
+/* One menu for every Basyrix app (design/app-menu/app-menu.html via scripts/build-app-menu.mjs). */
+.appmenu-btn{display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;width:32px;height:32px;padding:0;border:1px solid var(--border);border-radius:6px;background:transparent;color:var(--text);font-size:16px;cursor:pointer}
+.appmenu-btn:hover{background:var(--surface2);border-color:#2E4460}
+.appmenu-btn:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+@media (max-width:860px),(pointer:coarse){.appmenu-btn{width:44px;height:44px}}
+#appmenu{position:fixed;inset:0 auto 0 0;margin:0;width:min(360px,calc(100vw - 48px));max-width:none;height:100%;max-height:none;padding:0;border:0;border-right:1px solid var(--border);background:var(--surface);color:var(--text);font-family:var(--font-sans)}
+#appmenu [hidden]{display:none !important}
+#appmenu::backdrop{background:#0A0C10CC}
+#appmenu[open]{display:flex;flex-direction:column;animation:appmenu-in .16s ease-out}
+@keyframes appmenu-in{from{transform:translateX(-24px);opacity:0}to{transform:none;opacity:1}}
+@media (prefers-reduced-motion:reduce){#appmenu[open]{animation:none}}
+#appmenu .appmenu-head{display:flex;align-items:center;gap:12px;min-height:56px;padding:0 16px;border-bottom:1px solid var(--border)}
+#appmenu .appmenu-head img{width:24px;height:24px}
+#appmenu .appmenu-head b{font-size:13px;font-weight:600}
+#appmenu .appmenu-close{margin-left:auto}
+#appmenu .appmenu-search{margin:16px 16px 0;padding:12px;min-height:44px;border:1px solid var(--border);border-radius:6px;background:var(--bg);color:var(--text);font:14px var(--font-sans);width:calc(100% - 32px)}
+#appmenu .appmenu-empty{padding:16px;color:var(--muted)}
+#appmenu .appmenu-body{display:block;flex:1;overflow-y:auto;padding:16px 12px}
+#appmenu .appmenu-group + .appmenu-group{margin-top:16px}
+#appmenu .appmenu-label{padding:0 8px 8px;font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+#appmenu .appmenu-item{display:flex !important;align-items:center;gap:12px;min-height:48px;padding:8px;border:1px solid transparent;border-radius:6px;color:var(--text);text-decoration:none}
+#appmenu .appmenu-item[hidden]{display:none !important}
+#appmenu .appmenu-item:hover{background:var(--surface2)}
+#appmenu .appmenu-item:focus-visible{outline:2px solid var(--cyan);outline-offset:-2px}
+#appmenu .appmenu-item[aria-current="page"]{background:var(--surface2);border-color:var(--border)}
+#appmenu .appmenu-item .bxi{font-size:20px}
+#appmenu .appmenu-item span{display:flex;flex-direction:column;gap:4px;min-width:0}
+#appmenu .appmenu-item b{font-size:13px;font-weight:600}
+#appmenu .appmenu-item small{font-size:12px;color:var(--dim);line-height:1.4}
+#appmenu .appmenu-foot{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:12px 16px;border-top:1px solid var(--border)}
+#appmenu .appmenu-who{flex-basis:100%;font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#appmenu .appmenu-foot a,#appmenu .appmenu-foot button{display:inline-flex;align-items:center;gap:8px;height:32px;padding:0 12px;border:1px solid var(--border);border-radius:6px;background:transparent;color:var(--text);font:600 12px var(--font-sans);text-decoration:none;cursor:pointer}
+#appmenu .appmenu-foot a:hover,#appmenu .appmenu-foot button:hover{background:var(--surface2);border-color:#2E4460}
+@media (max-width:860px),(pointer:coarse){#appmenu .appmenu-foot a,#appmenu .appmenu-foot button{height:44px}}
+</style>
+<dialog id="appmenu" aria-label="Basyrix apps">
+  <div class="appmenu-head">
+    <img src="/basyrix-logo.png" alt="" width="24" height="24"><b>Basyrix</b>
+    <button class="appmenu-btn appmenu-close bxi-plain" type="button" data-appmenu-close aria-label="Close menu"><i class="bxi bxi-close"></i></button>
+  </div>
+  <input class="appmenu-search" id="appmenu-search" type="search" aria-label="Find an app or workspace" placeholder="Find an app or workspace (Ctrl+K)" autocomplete="off">
+  <p class="appmenu-empty" id="appmenu-empty" hidden>No matching apps.</p>
+  <nav class="appmenu-body" aria-label="All Basyrix apps">
+    <div class="appmenu-group">
+      <div class="appmenu-label">Operate</div>
+      <a class="appmenu-item" data-app="operate" href="https://operate.basyrix.com/"><i class="bxi bxi-table"></i><span><b>Business Operations</b><small>Finance, change control, HR admin and data checks</small></span></a>
+      <a class="appmenu-item" data-app="access" href="https://access.basyrix.com/"><i class="bxi bxi-key"></i><span><b>Access</b><small>Delegated access, reviews and identity posture</small></span></a>
+      <a class="appmenu-item" data-app="secops" href="https://secops.basyrix.com/"><i class="bxi bxi-secops"></i><span><b>SecOps</b><small>Triage situations, evaluate policy, close the loop</small></span></a>
+      <a class="appmenu-item" data-app="deceng" href="https://deceng.basyrix.com/"><i class="bxi bxi-gate"></i><span><b>Decision Engine</b><small>Run a decision through its policy gates</small></span></a>
+      <a class="appmenu-item" data-app="auto" href="https://auto.basyrix.com/"><i class="bxi bxi-automation"></i><span><b>Hyper-Automation</b><small>Build and simulate response workflows</small></span></a>
+      <a class="appmenu-item" data-app="council" href="https://council.basyrix.com/"><i class="bxi bxi-council"></i><span><b>Council</b><small>Ask several models, get one verified answer</small></span></a>
+    </div>
+    <div class="appmenu-group">
+      <div class="appmenu-label">Communicate</div>
+      <a class="appmenu-item" data-app="mail" href="https://mail.basyrix.com/"><i class="bxi bxi-mail"></i><span><b>Mail</b><small>Team mailboxes and secure messages</small></span></a>
+    </div>
+    <div class="appmenu-group">
+      <div class="appmenu-label">Protect</div>
+      <a class="appmenu-item" data-app="atlas" href="https://atlas.basyrix.com/detections"><i class="bxi bxi-atlas"></i><span><b>Response Atlas</b><small>Generate, download and deploy detection rules</small></span></a>
+      <a class="appmenu-item" data-app="marketplace" href="https://secops.basyrix.com/marketplace"><i class="bxi bxi-canvas"></i><span><b>Community marketplace</b><small>Integrations, detections and creator releases</small></span></a>
+      <a class="appmenu-item" data-app="connectors" href="https://secops.basyrix.com/connectors"><i class="bxi bxi-link"></i><span><b>Connections</b><small>Collect logs and alerts from your security tools</small></span></a>
+      <a class="appmenu-item" data-app="spyshield" href="https://spyshield.basyrix.com/"><i class="bxi bxi-shield"></i><span><b>Basyrix Shield</b><small>Check a phone for spyware</small></span></a>
+      <a class="appmenu-item" data-app="godseye" href="https://secops.basyrix.com/#attack-map"><i class="bxi bxi-globe"></i><span><b>Attack map</b><small>Trace alert sources and destinations</small></span></a>
+    </div>
+    <div class="appmenu-group">
+      <div class="appmenu-label">Learn</div>
+      <a class="appmenu-item" data-app="labs" href="https://labs.basyrix.com/"><i class="bxi bxi-play"></i><span><b>Labs</b><small>Hands-on cloud and security labs</small></span></a>
+    </div>
+  </nav>
+  <div class="appmenu-foot">
+    <span class="appmenu-who" id="appmenu-who" hidden></span>
+    <a href="/settings" id="appmenu-settings" data-basyrix-settings hidden><i class="bxi bxi-settings"></i> Settings</a>
+    <button type="button" id="appmenu-logout" hidden><i class="bxi bxi-login"></i> Log out</button>
+    <a href="/login.html" id="appmenu-login" hidden><i class="bxi bxi-login"></i> Log in</a>
+  </div>
+</dialog>
+<script>
+(function () {
+  var menu = document.getElementById("appmenu");
+  if (!menu || typeof menu.showModal !== "function") return;
+
+  // Which app this page is: by host in production, by page file on localhost and previews.
+  var HOSTS = { operate: "operate", access: "access", secops: "secops", deceng: "deceng", auto: "auto", council: "council", mail: "mail", spyshield: "spyshield", godseye: "godseye", labs: "labs", atlas: "atlas" };
+  var PAGES = { "operate.html": "operate", "access.html": "access", "monitor.html": "secops", "fabric.html": "deceng", "automation.html": "auto", "council.html": "council", "mail.html": "mail", "mail-admin.html": "mail", "spyshield.html": "spyshield", "spyshield-godseye.html": "spyshield", "labs.html": "labs", "secops-search.html":"secops", "marketplace.html":"marketplace", "connectors.html":"connectors" };
+  var host = location.hostname.split(".")[0];
+  var file = location.pathname.split("/").pop();
+  var current = location.hostname.endsWith("basyrix.com") ? HOSTS[host] : PAGES[file];
+  if (location.hostname.indexOf("spyshield.") === 0 && /fleet-map|godseye/.test(location.pathname)) current = "spyshield";
+  if (host === "secops" && /^\/(marketplace|connectors)(?:\.html)?\/?$/.test(location.pathname)) current = location.pathname.split("/")[1].replace(".html", "");
+  menu.querySelectorAll(".appmenu-item").forEach(function (a) {
+    if (a.dataset.app === current) a.setAttribute("aria-current", "page");
+  });
+
+  var opener = null;
+  function open(event) {
+    opener = event && event.currentTarget;
+    menu.showModal();
+    var search = document.getElementById("appmenu-search");
+    search.value = ""; filterApps(); search.focus();
+    loadWho();
+  }
+  function close() { menu.close(); }
+  function filterApps() {
+    var q = document.getElementById("appmenu-search").value.trim().toLowerCase();
+    var shown = 0;
+    menu.querySelectorAll(".appmenu-group").forEach(function (group) {
+      var visible = 0;
+      group.querySelectorAll(".appmenu-item").forEach(function (item) { item.hidden = q && !item.textContent.toLowerCase().includes(q); if (!item.hidden) visible++; });
+      group.hidden = !visible; shown += visible;
+    });
+    document.getElementById("appmenu-empty").hidden = shown > 0;
+  }
+  document.getElementById("appmenu-search").addEventListener("input", filterApps);
+  document.getElementById("appmenu-search").addEventListener("keydown", function(event) {
+    if (event.key === "ArrowDown") { var first = menu.querySelector('.appmenu-item:not([hidden])'); if(first) {event.preventDefault();first.focus();} }
+  });
+  document.addEventListener("keydown",function(event){
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") { event.preventDefault(); if (menu.open) close(); else open({currentTarget:document.activeElement}); }
+  });
+  menu.addEventListener("close", function () { if (opener) opener.focus(); });
+  // A click on the backdrop lands on the dialog element itself, outside its content box.
+  menu.addEventListener("click", function (event) {
+    if (event.target !== menu) return;
+    var r = menu.getBoundingClientRect();
+    if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) close();
+  });
+  // Delegated, so a header that is re-rendered after load (the Decision Engine's is) keeps working.
+  document.addEventListener("click", function (event) {
+    var button = event.target.closest && event.target.closest("[data-appmenu-open]");
+    if (button) open({ currentTarget: button });
+  });
+  menu.querySelectorAll("[data-appmenu-close]").forEach(function (b) { b.addEventListener("click", close); });
+
+  // Who is signed in, fetched once when the menu first opens rather than on every page load.
+  var who = null;
+  function loadWho() {
+    if (who) return;
+    who = fetch("/auth/me", { credentials: "include" })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .catch(function () { return null; })
+      .then(function (me) {
+        var signedIn = Boolean(me && me.kind === "session");
+        document.getElementById("appmenu-logout").hidden = !signedIn;
+        document.getElementById("appmenu-login").hidden = signedIn;
+        if (!signedIn) return;
+        // Settings, like Log in / Log out, stays hidden until the identity is known, and only
+        // appears for accounts that have a settings page: Shield-only and Atlas-only accounts
+        // (approved or still pending) never see it. The /settings route refuses them as well.
+        // Pages with their own header Settings button are apps those accounts cannot open.
+        // BASIC_ONLY_ROLES mirrors services/shared/auth/permissions.ts.
+        var BASIC_ONLY_ROLES = ["pending", "spyshield", "spyshield_pro", "shield_atlas", "atlas_pro", "soc", "guest"];
+        var roles = me.roles || [];
+        document.getElementById("appmenu-settings").hidden = !roles.some(function (role) { return BASIC_ONLY_ROLES.indexOf(role) === -1; });
+        return fetch("/auth/profile", { credentials: "include" })
+          .then(function (r) { return r.ok ? r.json() : null; })
+          .catch(function () { return null; })
+          .then(function (profile) {
+            var email = profile && profile.user && profile.user.email;
+            if (!email) return;
+            var label = document.getElementById("appmenu-who");
+            label.textContent = "Signed in as " + email;
+            label.hidden = false;
+          });
+      });
+  }
+  document.getElementById("appmenu-logout").addEventListener("click", function () {
+    fetch("/auth/logout", { method: "POST", credentials: "include" }).catch(function () {}).then(function () { location.href = "/login.html"; });
+  });
+})();
+</script>
+<!-- basyrix-appmenu:end -->
+</body>
+</html>

@@ -3,7 +3,7 @@ import { appendFileSync, readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
 export const services = ['auth-api', 'mail-api', 'secops-api', 'dataops-api', 'govops-api', 'aiops-api', 'finops-api', 'council-api', 'automations-api', 'operate-api', 'threatops-api', 'spyshield-api', 'spyshield-business-api'];
-export const apps = ['auto', 'council', 'secops', 'deceng', 'atlas', 'mail', 'spyshield', 'operate', 'labs', 'godseye'];
+export const apps = ['auto', 'council', 'secops', 'deceng', 'atlas', 'mail', 'spyshield', 'operate', 'access', 'labs', 'godseye'];
 const activeApis = ['secops-api', 'council-api', 'automations-api', 'mail-api', 'operate-api'];
 const pages = {
   auto: /^app\/automation\.html$/,
@@ -13,10 +13,12 @@ const pages = {
   mail: /^app\/(?:mail(?:-admin)?\.html|secure\.html|mail-crypto\.js)$/,
   spyshield: /^app\/(?:spyshield[^/]*|spyshield-web\/.*|downloads\/.*)$/,
   operate: /^app\/operate\.html$/,
+  access: /^app\/access\.html$/,
   labs: /^app\/labs\.html$/,
 };
 const pageSuites = {
-  'app-menu': /^(?:app\/(?:automation|connectors|council|fabric|labs|mail(?:-admin)?|marketplace|monitor|operate|spyshield(?:-godseye)?)\.html|design\/app-menu\/)/,
+  access: /^app\/access\.html$/,
+  'app-menu': /^(?:app\/(?:access|automation|connectors|council|fabric|labs|mail(?:-admin)?|marketplace|monitor|operate|spyshield(?:-godseye)?)\.html|design\/app-menu\/)/,
   automation: /^app\/automation\.html$/,
   'connector-settings': /^(?:frontends\/(?:secops\/src|shared)\/|services\/shared\/auth\/permissions\.ts$)/,
   council: /^app\/council\.html$/,
@@ -119,7 +121,7 @@ export function planChanges(paths, { all = false } = {}) {
     portal: deployAll || shared || has(/^services\/secops-portal\//),
     auth: deployAll || shared || has(/^services\/auth-api\//),
     apps: apps.filter(app => !['spyshield', 'secops'].includes(app) && (web(app) || workflow('deploy-frontends'))),
-    rust: deployAll || rustShared || has(/^rust\/automations-api\//) || workflow('deploy-rust'),
+    rust: deployAll || rustShared || has(/^rust\/(?:automations-api|access-api)\//) || workflow('deploy-rust'),
     shield: {
       api: deployAll || shared || has(/^services\/spyshield-api\//) || shieldWorkflow,
       biz: deployAll || shared || has(/^services\/(?:spyshield-api|spyshield-business-api)\//) || shieldWorkflow || provisioning,

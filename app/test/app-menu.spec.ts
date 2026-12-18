@@ -5,6 +5,7 @@ import { expect, test } from "@playwright/test";
 // they are in, and closes with Escape or the close button.
 const PAGES: [string, string][] = [
   ["operate.html", "Business Operations"],
+  ["access.html", "Access"],
   ["monitor.html", "SecOps"],
   ["fabric.html", "Decision Engine"],
   ["automation.html", "Hyper-Automation"],
@@ -17,7 +18,7 @@ const PAGES: [string, string][] = [
   ["marketplace.html", "Community marketplace"],
   ["connectors.html", "Connections"],
 ];
-const APPS = ["Business Operations", "SecOps", "Decision Engine", "Hyper-Automation", "Council", "Mail", "Basyrix Shield", "Attack map", "Labs", "Response Atlas", "Community marketplace", "Connections"];
+const APPS = ["Business Operations", "Access", "SecOps", "Decision Engine", "Hyper-Automation", "Council", "Mail", "Basyrix Shield", "Attack map", "Labs", "Response Atlas", "Community marketplace", "Connections"];
 
 const selectedPages: string[] | null = JSON.parse(process.env.APP_MENU_PAGES || "null");
 

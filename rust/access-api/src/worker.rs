@@ -1,12 +1,44 @@
 //! workerd adapter. Every decision lives in the host-tested library.
+use crate::net::{Net, Outbound, Resp, Secrets};
 use crate::{App, Request as Incoming};
 use basyrix_auth::worker::{token_env, WebCrypto};
 use basyrix_auth::Credentials;
 use basyrix_http::worker::{raw_method, respond, WorkerRuntime, D1};
 use basyrix_http::{Fault, Reply};
 use futures_util::StreamExt;
-use worker::{console_error, event, Context, Env, Request, Response, Result};
+use worker::{console_error, event, Context, Env, Headers, Method, Request, RequestInit, Response, Result};
 
+struct WorkerNet<'a>(&'a Env);
+impl Net for WorkerNet<'_> {
+    async fn send(&self, o: &Outbound) -> std::result::Result<Resp, Fault> {
+        let headers = Headers::new();
+        for (k, v) in &o.headers {
+            headers.set(k, v).map_err(|_| Fault::new("bad outbound header"))?;
+        }
+        let mut init = RequestInit::new();
+        init.with_method(if o.method == "POST" { Method::Post } else { Method::Get }).with_headers(headers);
+        if let Some(b) = &o.body {
+            init.with_body(Some(b.as_str().into()));
+        }
+        let request = Request::new_with_init(&o.url, &init).map_err(|_| Fault::new("bad outbound request"))?;
+        let mut response = match o.service {
+            Some(name) => self.0.service(name).map_err(|_| Fault::new("service binding missing"))?.fetch_request(request).await,
+            None => worker::Fetch::Request(request).send().await,
+        }
+        .map_err(|_| Fault::new("outbound request failed"))?;
+        let body = response.text().await.map_err(|_| Fault::new("outbound response unreadable"))?;
+        if body.len() > 8 * 1024 * 1024 {
+            return Err(Fault::new("outbound response too large"));
+        }
+        Ok(Resp { status: response.status_code(), body })
+    }
+}
+struct WorkerSecrets<'a>(&'a Env);
+impl Secrets for WorkerSecrets<'_> {
+    fn get(&self, name: &str) -> Option<String> {
+        self.0.secret(name).ok().map(|s| s.to_string())
+    }
+}
 async fn bounded_body(request: &mut Request) -> std::result::Result<String, Reply> {
     let mut stream = request.stream().map_err(|_| Reply::detail(400, "request body is unreadable"))?;
     let mut bytes = Vec::new();
@@ -34,7 +66,9 @@ async fn serve(request: &mut Request, env: &Env, method: &str) -> std::result::R
     } else {
         String::new()
     };
-    let app = App { db: &db, auth_db: &auth_db, crypto: &WebCrypto, rt: &WorkerRuntime, token_env: &token_env };
+    let (net, secrets) = (WorkerNet(env), WorkerSecrets(env));
+    let app =
+        App { db: &db, auth_db: &auth_db, crypto: &WebCrypto, rt: &WorkerRuntime, token_env: &token_env, net: &net, secrets: &secrets };
     app.handle(
         &Incoming {
             method,

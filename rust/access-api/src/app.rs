@@ -3,8 +3,9 @@
 //! access in another system: outputs are reviewed plans, templates and proposals.
 use crate::audit::{self, Event, GENESIS};
 use crate::model::*;
+use crate::net::{safe_base_url, valid_secret_ref, Net, Outbound, Secrets};
 use crate::store::{i, n, s, schema, t, val};
-use crate::{arm, catalog, connectors, diff, policy, posture, report, scope, validate};
+use crate::{arm, catalog, collect, connectors, diff, policy, posture, report, scope, validate};
 use basyrix_auth::permissions::grants_for_roles;
 use basyrix_auth::token::Crypto;
 use basyrix_auth::{authenticate, require_surface_access, Action, Credentials, Kind, Outcome, Surface, TokenEnv};
@@ -22,12 +23,14 @@ pub struct Request<'a> {
     pub credentials: Credentials<'a>,
     pub cross_origin: bool,
 }
-pub struct App<'a, D, A, C, R> {
+pub struct App<'a, D, A, C, R, N, X> {
     pub db: &'a D,
     pub auth_db: &'a A,
     pub crypto: &'a C,
     pub rt: &'a R,
     pub token_env: &'a TokenEnv,
+    pub net: &'a N,
+    pub secrets: &'a X,
 }
 fn ok(status: u16, v: Value) -> Reply {
     Reply::json(status, v.to_string())
@@ -45,7 +48,7 @@ fn strings(v: &Value, k: &str) -> Vec<String> {
     v.get(k).and_then(Value::as_array).map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_owned)).collect()).unwrap_or_default()
 }
 
-impl<D: Db, A: Db, C: Crypto, R: Runtime> App<'_, D, A, C, R> {
+impl<D: Db, A: Db, C: Crypto, R: Runtime, N: Net, X: Secrets> App<'_, D, A, C, R, N, X> {
     async fn audit(&self, tenant: &str, actor: &str, action: &str, target: &str, detail: &str) -> Result<(), Fault> {
         for _ in 0..3 {
             let last = self.db.first("SELECT seq,hash FROM acc_audit WHERE tenant_id=? ORDER BY seq DESC LIMIT 1", &[t(tenant)]).await?;
@@ -107,6 +110,164 @@ impl<D: Db, A: Db, C: Crypto, R: Runtime> App<'_, D, A, C, R> {
         serde_json::from_value::<Blueprint>(raw.clone()).map_err(|e| bad(400, &format!("blueprint is not valid: {e}")))
     }
 
+    fn events_for(&self, tenant: &str, row: &Object) -> Vec<Value> {
+        let findings: Vec<Value> = serde_json::from_str(&s(row, "findings")).unwrap_or_default();
+        let iso = self.rt.now_iso();
+        findings
+            .iter()
+            .map(|f| {
+                let sev = f["severity"].as_str().unwrap_or("low");
+                json!({"id":format!("access-{tenant}-{}-{}",f["rule"].as_str().unwrap_or(""),f["subject"].as_str().unwrap_or("")),"TimeGenerated":iso,"Severity":sev,"RecordType":"alert","alert":matches!(sev,"critical"|"high"|"medium"),
+                    "Title":f["title"],"Message":f["detail"],"Account":f["subject"],"Rule":f["rule"],"Technique":f["technique"],"Source":"basyrix-access"})
+            })
+            .collect()
+    }
+    async fn test_connection(&self, r: &Object) -> (bool, String) {
+        let cfg: Value = serde_json::from_str(&s(r, "config")).unwrap_or(Value::Null);
+        let Some(secret) = cfg["secretRef"].as_str().and_then(|k| self.secrets.get(k)) else {
+            return (
+                false,
+                format!(
+                    "The Worker secret {} is not set. Run: wrangler secret put {}",
+                    cfg["secretRef"].as_str().unwrap_or("ACCESS_SECRET_..."),
+                    cfg["secretRef"].as_str().unwrap_or("ACCESS_SECRET_...")
+                ),
+            );
+        };
+        match s(r, "kind").as_str() {
+            "microsoft-graph" | "azure-lighthouse" => {
+                let scope = if s(r, "kind") == "azure-lighthouse" {
+                    format!("{}/.default", collect::ARM)
+                } else {
+                    format!("{}/.default", collect::GRAPH)
+                };
+                match collect::oauth_token(
+                    self.net,
+                    cfg["tenantId"].as_str().unwrap_or(""),
+                    cfg["clientId"].as_str().unwrap_or(""),
+                    &secret,
+                    &scope,
+                )
+                .await
+                {
+                    Ok(_) => (true, "Token issued. Read access is checked when collecting.".into()),
+                    Err(e) => (false, e),
+                }
+            }
+            _ => {
+                let (path, auth) = if s(r, "kind") == "okta" {
+                    ("/api/v1/users?limit=1", format!("SSWS {secret}"))
+                } else {
+                    ("/api/ListTenants", format!("Bearer {secret}"))
+                };
+                let o = Outbound {
+                    method: "GET",
+                    url: format!("{}{path}", cfg["baseUrl"].as_str().unwrap_or("")),
+                    headers: vec![("authorization".into(), auth), ("accept".into(), "application/json".into())],
+                    body: None,
+                    service: None,
+                };
+                match self.net.send(&o).await {
+                    Ok(x) if x.status == 200 => (true, "Reachable and authorised.".into()),
+                    Ok(x) => (false, format!("The service answered HTTP {}.", x.status)),
+                    Err(_) => (false, "The service could not be reached.".into()),
+                }
+            }
+        }
+    }
+    async fn collect_one(&self, r: &Object) -> Result<collect::Collected, String> {
+        let cfg: Value = serde_json::from_str(&s(r, "config")).unwrap_or(Value::Null);
+        let secret =
+            cfg["secretRef"].as_str().and_then(|k| self.secrets.get(k)).ok_or_else(|| "the Worker secret is not set".to_owned())?;
+        let name = s(r, "name");
+        match s(r, "kind").as_str() {
+            "microsoft-graph" => {
+                let tenant = cfg["tenantId"].as_str().unwrap_or("");
+                let tok = collect::oauth_token(
+                    self.net,
+                    tenant,
+                    cfg["clientId"].as_str().unwrap_or(""),
+                    &secret,
+                    &format!("{}/.default", collect::GRAPH),
+                )
+                .await?;
+                Ok(collect::microsoft_graph(self.net, self.rt, tenant, &tok, &name).await)
+            }
+            "azure-lighthouse" => {
+                let tok = collect::oauth_token(
+                    self.net,
+                    cfg["tenantId"].as_str().unwrap_or(""),
+                    cfg["clientId"].as_str().unwrap_or(""),
+                    &secret,
+                    &format!("{}/.default", collect::ARM),
+                )
+                .await?;
+                let subs: Vec<(String, String)> = cfg["subscriptions"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .map(|x| (x["id"].as_str().unwrap_or("").to_owned(), x["customer"].as_str().unwrap_or("").to_owned()))
+                    .collect();
+                Ok(collect::lighthouse(self.net, &tok, &subs).await)
+            }
+            "cipp" => Ok(collect::cipp(self.net, cfg["baseUrl"].as_str().unwrap_or(""), &secret).await),
+            "okta" => Ok(collect::okta(self.net, self.rt, cfg["baseUrl"].as_str().unwrap_or(""), &secret).await),
+            _ => Err("unknown connection kind".into()),
+        }
+    }
+    /// What the published blueprint approves per customer, so live GDAP and Lighthouse can be checked for drift.
+    async fn fill_expected(&self, tenant: &str, snap: &mut posture::Snapshot) -> Result<(), Fault> {
+        if !snap.expected.is_empty() {
+            return Ok(());
+        }
+        if let Some((_, _, bp)) = self.published(tenant, None).await? {
+            for c in &bp.customer_profiles {
+                let maps: Vec<Mapping> = scope::resolve(&bp, Some(c)).personas.iter().flat_map(scope::mappings_of).collect();
+                snap.expected.insert(c.name.clone(), maps.iter().filter(|m| m.provider == "GDAP").map(|m| m.role.clone()).collect());
+                snap.expected_azure.insert(
+                    c.name.clone(),
+                    maps.iter().filter(|m| m.provider == "Lighthouse").filter_map(|m| m.role_definition_id.clone()).collect(),
+                );
+            }
+        }
+        Ok(())
+    }
+    async fn store_posture(
+        &self,
+        tenant: &str,
+        actor: &str,
+        snap: &posture::Snapshot,
+        warnings: &[String],
+        source: &str,
+    ) -> Result<Value, Fault> {
+        let findings = posture::assess(snap);
+        let score = posture::score(&findings);
+        let (id, now) = (self.rt.random_uuid(), self.rt.now_ms() as i64);
+        self.db
+            .run(
+                "INSERT INTO acc_posture(id,tenant_id,taken_ms,score,findings,taken_by,source,warnings) VALUES(?,?,?,?,?,?,?,?)",
+                &[
+                    t(&id),
+                    t(tenant),
+                    i(now),
+                    i(score),
+                    t(&serde_json::to_string(&findings).unwrap_or_default()),
+                    t(actor),
+                    t(source),
+                    t(&json!(warnings).to_string()),
+                ],
+            )
+            .await?;
+        self.audit(
+            tenant,
+            actor,
+            "posture.snapshot",
+            &id,
+            &format!("{source}: score {score}, {} findings, {} warnings", findings.len(), warnings.len()),
+        )
+        .await?;
+        Ok(json!({"id":id,"score":score,"findings":findings,"warnings":warnings,"source":source}))
+    }
     pub async fn handle(&self, req: &Request<'_>, raw: &str) -> Result<Reply, Fault> {
         let path = req.path.strip_prefix(PREFIX).unwrap_or("");
         if path == "/health" && req.method == "GET" {
@@ -158,6 +319,12 @@ impl<D: Db, A: Db, C: Crypto, R: Runtime> App<'_, D, A, C, R> {
             .await?;
         let cat = catalog::catalogue();
         match (req.method, parts.as_slice()) {
+            ("GET", ["me"]) => Ok(ok(
+                200,
+                json!({"you":actor,"can":{
+                    "write":require_surface_access(&auth, Surface::Operate, Action::Write).is_none(),
+                    "approve":require_surface_access(&auth, Surface::Operate, Action::Approve).is_none()}}),
+            )),
             ("GET", ["connectors"]) => Ok(ok(200, connectors::registry())),
             ("GET", ["starter"]) => Ok(Reply::json(200, include_str!("../data/starter.json"))),
             ("GET", ["catalog", "roles"]) => {
@@ -489,7 +656,7 @@ impl<D: Db, A: Db, C: Crypto, R: Runtime> App<'_, D, A, C, R> {
                 ) else {
                     return Ok(bad(400, "personaId, customerId, staffRef and justification are required"));
                 };
-                let country = text(&input, "country", 2).unwrap_or("").to_uppercase();
+                let country = crate::iso::normalise(text(&input, "country", 3).unwrap_or(""));
                 let held = strings(&input, "assurances");
                 let hours = input.get("hours").and_then(Value::as_i64).unwrap_or(8).clamp(1, 168);
                 let Some((bid, _, bp)) = self.published(tenant, text(&input, "blueprintId", 64)).await? else {
@@ -605,7 +772,7 @@ impl<D: Db, A: Db, C: Crypto, R: Runtime> App<'_, D, A, C, R> {
                     return Ok(bad(404, "jobFunction does not match a persona in the approved blueprint"));
                 };
                 let from = from_name.and_then(find);
-                let country = text(&input, "country", 2).unwrap_or("").to_uppercase();
+                let country = crate::iso::normalise(text(&input, "country", 3).unwrap_or(""));
                 let held = strings(&input, "assurances");
                 let only = strings(&input, "customerIds");
                 let mut out = vec![];
@@ -635,27 +802,193 @@ impl<D: Db, A: Db, C: Crypto, R: Runtime> App<'_, D, A, C, R> {
                 if snap.users.len() > 20_000 {
                     return Ok(bad(413, "snapshot is limited to 20,000 users"));
                 }
-                if snap.expected.is_empty() {
-                    if let Some((_, _, bp)) = self.published(tenant, None).await? {
-                        for c in &bp.customer_profiles {
-                            let sc = scope::resolve(&bp, Some(c));
-                            let roles: Vec<String> =
-                                sc.personas.iter().flat_map(scope::mappings_of).filter(|m| m.provider == "GDAP").map(|m| m.role).collect();
-                            snap.expected.insert(c.name.clone(), roles);
-                        }
-                    }
+                self.fill_expected(tenant, &mut snap).await?;
+                let out = self.store_posture(tenant, actor, &snap, &[], "pushed snapshot").await?;
+                Ok(ok(201, out))
+            }
+            ("POST", ["connections"]) => {
+                let Some(name) = text(&input, "name", 80) else { return Ok(bad(400, "name is required (at most 80 characters)")) };
+                let kind = text(&input, "kind", 32).unwrap_or("");
+                let cfg = input.get("config").cloned().unwrap_or(json!({}));
+                let sref = cfg["secretRef"].as_str().unwrap_or("");
+                if !valid_secret_ref(sref) {
+                    return Ok(bad(400, "config.secretRef must name a Worker secret that starts with ACCESS_SECRET_ (capitals, digits, underscores). Secrets are never stored here."));
                 }
-                let findings = posture::assess(&snap);
-                let score = posture::score(&findings);
+                let clean = match kind {
+                    "microsoft-graph" | "azure-lighthouse" => {
+                        let guid = |k: &str| {
+                            cfg[k].as_str().is_some_and(|v| {
+                                v.len() == 36 && v.split('-').count() == 5 && v.chars().all(|c| c.is_ascii_hexdigit() || c == '-')
+                            })
+                        };
+                        if !guid("tenantId") || !guid("clientId") {
+                            return Ok(bad(400, "config.tenantId and config.clientId must be GUIDs"));
+                        }
+                        let mut c = json!({"tenantId":cfg["tenantId"],"clientId":cfg["clientId"],"secretRef":sref});
+                        if kind == "azure-lighthouse" {
+                            let subs: Vec<Value> = cfg["subscriptions"].as_array().cloned().unwrap_or_default();
+                            let valid = !subs.is_empty()
+                                && subs.len() <= 20
+                                && subs.iter().all(|x| {
+                                    x["id"].as_str().is_some_and(|v| v.len() == 36)
+                                        && x["customer"].as_str().is_some_and(|v| !v.trim().is_empty() && v.len() <= 120)
+                                });
+                            if !valid {
+                                return Ok(bad(400, "config.subscriptions needs 1 to 20 entries of {id (GUID), customer}"));
+                            }
+                            c["subscriptions"] =
+                                json!(subs.iter().map(|x| json!({"id":x["id"],"customer":x["customer"]})).collect::<Vec<_>>());
+                        }
+                        c
+                    }
+                    "cipp" | "okta" => {
+                        let Some(base) = cfg["baseUrl"].as_str().and_then(safe_base_url) else {
+                            return Ok(bad(400, "config.baseUrl must be an https URL on a public DNS name (no IP addresses, ports, paths or internal names)"));
+                        };
+                        json!({"baseUrl":base,"secretRef":sref})
+                    }
+                    _ => return Ok(bad(400, "kind must be microsoft-graph, azure-lighthouse, cipp or okta")),
+                };
+                let count = self
+                    .db
+                    .first("SELECT COUNT(*) AS c FROM acc_connections WHERE tenant_id=?", &[t(tenant)])
+                    .await?
+                    .map_or(0, |r| n(&r, "c"));
+                if count >= 20 {
+                    return Ok(bad(409, "a tenant can have at most 20 connections"));
+                }
                 let id = self.rt.random_uuid();
                 self.db
                     .run(
-                        "INSERT INTO acc_posture(id,tenant_id,taken_ms,score,findings,taken_by) VALUES(?,?,?,?,?,?)",
-                        &[t(&id), t(tenant), i(now), i(score), t(&serde_json::to_string(&findings).unwrap_or_default()), t(actor)],
+                        "INSERT INTO acc_connections(id,tenant_id,kind,name,config,created_by,created_ms) VALUES(?,?,?,?,?,?,?)",
+                        &[t(&id), t(tenant), t(kind), t(name), t(&clean.to_string()), t(actor), i(now)],
                     )
                     .await?;
-                self.audit(tenant, actor, "posture.snapshot", &id, &format!("score {score}, {} findings", findings.len())).await?;
-                Ok(ok(201, json!({"id":id,"score":score,"findings":findings})))
+                self.audit(tenant, actor, "connection.create", &id, &format!("{kind} {name}")).await?;
+                Ok(ok(201, json!({"id":id,"kind":kind,"name":name,"config":clean,"secret_present":self.secrets.get(sref).is_some()})))
+            }
+            ("GET", ["connections"]) => {
+                let rows = self.db.all("SELECT id,kind,name,config,created_by,created_ms,last_run_ms,last_status,last_detail FROM acc_connections WHERE tenant_id=? ORDER BY created_ms", &[t(tenant)]).await?;
+                let list: Vec<Value> = rows
+                    .iter()
+                    .map(|r| {
+                        let mut v = val(r);
+                        let cfg: Value = serde_json::from_str(&s(r, "config")).unwrap_or(Value::Null);
+                        v["secret_present"] = json!(cfg["secretRef"].as_str().is_some_and(|x| self.secrets.get(x).is_some()));
+                        v["config"] = cfg;
+                        v
+                    })
+                    .collect();
+                Ok(ok(200, json!({"connections":list})))
+            }
+            ("DELETE", ["connections", id]) => {
+                let done = self.db.execute("DELETE FROM acc_connections WHERE tenant_id=? AND id=?", &[t(tenant), t(id)]).await?;
+                if done == 0 {
+                    return Ok(bad(404, "no such connection"));
+                }
+                self.audit(tenant, actor, "connection.delete", id, "").await?;
+                Ok(ok(200, json!({"deleted":true})))
+            }
+            ("POST", ["connections", id, "test"]) => {
+                let Some(r) = self.db.first("SELECT * FROM acc_connections WHERE tenant_id=? AND id=?", &[t(tenant), t(id)]).await? else {
+                    return Ok(bad(404, "no such connection"));
+                };
+                let (result, detail) = self.test_connection(&r).await;
+                self.db
+                    .run(
+                        "UPDATE acc_connections SET last_run_ms=?,last_status=?,last_detail=? WHERE id=?",
+                        &[i(now), t(if result { "ok" } else { "failed" }), t(&detail), t(id)],
+                    )
+                    .await?;
+                self.audit(tenant, actor, "connection.test", id, &format!("{} {detail}", if result { "ok" } else { "failed" })).await?;
+                Ok(ok(200, json!({"ok":result,"detail":detail})))
+            }
+            ("POST", ["posture", "collect"]) => {
+                let rows = self.db.all("SELECT * FROM acc_connections WHERE tenant_id=? ORDER BY created_ms", &[t(tenant)]).await?;
+                if rows.is_empty() {
+                    return Ok(bad(409, "add a connection first"));
+                }
+                let (mut snap, mut warnings, mut succeeded) = (posture::Snapshot::default(), vec![], 0);
+                for r in &rows {
+                    let name = s(r, "name");
+                    match self.collect_one(r).await {
+                        Ok(c) => {
+                            warnings.extend(c.warnings.into_iter().map(|w| format!("{name}: {w}")));
+                            collect::merge(&mut snap, c.snapshot);
+                            succeeded += 1;
+                            self.db
+                                .run(
+                                    "UPDATE acc_connections SET last_run_ms=?,last_status='ok',last_detail='collected' WHERE id=?",
+                                    &[i(now), t(&s(r, "id"))],
+                                )
+                                .await?;
+                        }
+                        Err(e) => {
+                            warnings.push(format!("{name}: {e}"));
+                            self.db
+                                .run(
+                                    "UPDATE acc_connections SET last_run_ms=?,last_status='failed',last_detail=? WHERE id=?",
+                                    &[i(now), t(&e), t(&s(r, "id"))],
+                                )
+                                .await?;
+                        }
+                    }
+                }
+                if succeeded == 0 {
+                    return Ok(ok(502, json!({"detail":"no connection could be read","warnings":warnings})));
+                }
+                if snap.tenant.is_empty() {
+                    snap.tenant = tenant.to_owned();
+                }
+                self.fill_expected(tenant, &mut snap).await?;
+                Ok(ok(201, self.store_posture(tenant, actor, &snap, &warnings, "live collection").await?))
+            }
+            ("POST", ["posture", "deliver"]) => {
+                let Some(r) =
+                    self.db.first("SELECT * FROM acc_posture WHERE tenant_id=? ORDER BY taken_ms DESC LIMIT 1", &[t(tenant)]).await?
+                else {
+                    return Ok(bad(404, "no posture snapshot yet"));
+                };
+                let events = self.events_for(tenant, &r);
+                if events.is_empty() {
+                    return Ok(ok(200, json!({"delivered":0,"note":"no findings to deliver"})));
+                }
+                let mut headers = vec![("content-type".to_owned(), "application/json".to_owned())];
+                if let Some(c) = req.credentials.cookie {
+                    headers.push(("cookie".into(), c.to_owned()));
+                }
+                if let Some(k) = req.credentials.x_api_key {
+                    headers.push(("x-api-key".into(), k.to_owned()));
+                }
+                if let Some(a) = req.credentials.authorization {
+                    headers.push(("authorization".into(), a.to_owned()));
+                }
+                let mut delivered = 0;
+                for chunk in events.chunks(100) {
+                    let o = Outbound {
+                        method: "POST",
+                        url: "https://secops-data/siem/v1/ingest/generic".into(),
+                        headers: headers.clone(),
+                        body: Some(json!({"events":chunk}).to_string()),
+                        service: Some("SECOPS_DATA"),
+                    };
+                    match self.net.send(&o).await {
+                        Ok(resp) if resp.status == 202 => delivered += chunk.len(),
+                        Ok(resp) => {
+                            let detail = serde_json::from_str::<Value>(&resp.body)
+                                .ok()
+                                .and_then(|v| v["detail"].as_str().map(str::to_owned))
+                                .unwrap_or_default();
+                            return Ok(ok(
+                                502,
+                                json!({"detail":format!("SecOps refused the events (HTTP {}). {detail}", resp.status),"delivered":delivered,"hint":"Delivery uses your own sign-in, so it needs SecOps write access."}),
+                            ));
+                        }
+                        Err(_) => return Ok(ok(502, json!({"detail":"SecOps is unreachable","delivered":delivered}))),
+                    }
+                }
+                self.audit(tenant, actor, "posture.deliver", &s(&r, "id"), &format!("{delivered} events to SecOps")).await?;
+                Ok(ok(200, json!({"delivered":delivered})))
             }
             ("GET", ["posture", view @ ("latest" | "events")]) => {
                 let Some(r) =
@@ -665,15 +998,16 @@ impl<D: Db, A: Db, C: Crypto, R: Runtime> App<'_, D, A, C, R> {
                 };
                 let findings: Vec<Value> = serde_json::from_str(&s(&r, "findings")).unwrap_or_default();
                 if *view == "latest" {
-                    return Ok(ok(200, json!({"id":s(&r,"id"),"taken_ms":n(&r,"taken_ms"),"score":n(&r,"score"),"findings":findings})));
+                    let warnings: Value = serde_json::from_str(&s(&r, "warnings")).unwrap_or(json!([]));
+                    return Ok(ok(
+                        200,
+                        json!({"id":s(&r,"id"),"taken_ms":n(&r,"taken_ms"),"score":n(&r,"score"),"source":s(&r,"source"),"findings":findings,"warnings":warnings}),
+                    ));
                 }
-                let iso = self.rt.now_iso();
-                let evs: Vec<Value> = findings.iter().map(|f| {
-                    let sev = f["severity"].as_str().unwrap_or("low");
-                    json!({"id":format!("access-{tenant}-{}-{}",f["rule"].as_str().unwrap_or(""),f["subject"].as_str().unwrap_or("")),"TimeGenerated":iso,"Severity":sev,"RecordType":"alert","alert":matches!(sev,"critical"|"high"|"medium"),
-                        "Title":f["title"],"Message":f["detail"],"Account":f["subject"],"Rule":f["rule"],"Technique":f["technique"],"Source":"basyrix-access"})
-                }).collect();
-                Ok(ok(200, json!({"events":evs,"deliver_to":"POST /siem/v1/ingest/generic (100 events per batch)"})))
+                Ok(ok(
+                    200,
+                    json!({"events":self.events_for(tenant, &r),"deliver_to":"POST /access/v1/posture/deliver, or POST /siem/v1/ingest/generic (100 events per batch)"}),
+                ))
             }
             ("GET", ["audit"]) => {
                 let limit = q(req.query, "limit").and_then(|v| v.parse::<i64>().ok()).unwrap_or(100).clamp(1, 500);

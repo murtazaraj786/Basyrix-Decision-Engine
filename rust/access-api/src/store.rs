@@ -12,7 +12,9 @@ pub async fn schema<D: Db>(db: &D) -> Result<(), Fault> {
         "CREATE INDEX IF NOT EXISTS acc_review_items_review ON acc_review_items(review_id)",
         "CREATE TABLE IF NOT EXISTS acc_requests(id TEXT PRIMARY KEY,tenant_id TEXT NOT NULL,blueprint_id TEXT NOT NULL,persona_id TEXT NOT NULL,customer_id TEXT NOT NULL,staff_ref TEXT NOT NULL,country TEXT NOT NULL,assurances TEXT NOT NULL,justification TEXT NOT NULL,ticket TEXT,hours INTEGER NOT NULL,status TEXT NOT NULL,requested_by TEXT NOT NULL,decided_by TEXT,requested_ms INTEGER NOT NULL,decided_ms INTEGER,expires_ms INTEGER)",
         "CREATE INDEX IF NOT EXISTS acc_requests_tenant ON acc_requests(tenant_id,requested_ms DESC)",
-        "CREATE TABLE IF NOT EXISTS acc_posture(id TEXT PRIMARY KEY,tenant_id TEXT NOT NULL,taken_ms INTEGER NOT NULL,score INTEGER NOT NULL,findings TEXT NOT NULL,taken_by TEXT NOT NULL)",
+        "CREATE TABLE IF NOT EXISTS acc_posture(id TEXT PRIMARY KEY,tenant_id TEXT NOT NULL,taken_ms INTEGER NOT NULL,score INTEGER NOT NULL,findings TEXT NOT NULL,taken_by TEXT NOT NULL,source TEXT NOT NULL DEFAULT '',warnings TEXT NOT NULL DEFAULT '[]')",
+        "CREATE TABLE IF NOT EXISTS acc_connections(id TEXT PRIMARY KEY,tenant_id TEXT NOT NULL,kind TEXT NOT NULL,name TEXT NOT NULL,config TEXT NOT NULL,created_by TEXT NOT NULL,created_ms INTEGER NOT NULL,last_run_ms INTEGER,last_status TEXT,last_detail TEXT)",
+        "CREATE INDEX IF NOT EXISTS acc_connections_tenant ON acc_connections(tenant_id,created_ms)",
         "CREATE INDEX IF NOT EXISTS acc_posture_tenant ON acc_posture(tenant_id,taken_ms DESC)",
     ] {
         db.run(sql, &[]).await?;

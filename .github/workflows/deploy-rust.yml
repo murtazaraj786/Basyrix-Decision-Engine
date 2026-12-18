@@ -1,6 +1,6 @@
 name: Deploy Rust APIs
 
-# Automations pilot only; routed Shield/SecOps Workers have their own reusable owners.
+# Automations pilot and Access (IAM blueprint, posture and audit); routed Shield/SecOps Workers have their own reusable owners.
 
 on:
   workflow_call:
@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   deploy-rust-api:
-    name: Deploy automations-api-rs
+    name: Deploy Rust Workers
     runs-on: ubuntu-latest
     env:
       RUST_TOOLCHAIN: 1.100.0
@@ -43,5 +43,14 @@ jobs:
           accountId: 4c06be3dd92e053ee2f9415862f8e6ee
           wranglerVersion: "4.158.0"
           workingDirectory: rust/automations-api
+          command: deploy
+      # Deployed before the Access frontend, which binds to it (deploy-workers orders rust before apps).
+      - name: Deploy access-api-rs
+        uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: 4c06be3dd92e053ee2f9415862f8e6ee
+          wranglerVersion: "4.158.0"
+          workingDirectory: rust/access-api
           command: deploy
 

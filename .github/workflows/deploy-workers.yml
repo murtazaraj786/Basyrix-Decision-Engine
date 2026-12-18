@@ -106,7 +106,8 @@ jobs:
     secrets: inherit
 
   apps:
-    needs: [changes, secops]
+    # rust first: the Access frontend binds to access-api-rs, which must already exist.
+    needs: [changes, secops, rust]
     if: always() && needs.changes.result == 'success' && !failure() && !cancelled() && fromJSON(needs.changes.outputs.plan).deploy.apps[0] != null
     uses: ./.github/workflows/deploy-frontends.yml
     with:

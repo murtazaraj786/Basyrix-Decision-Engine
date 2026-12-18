@@ -15,7 +15,15 @@ database_id = "fc7bcb91-9fe4-4021-b2c0-a5fba1bbcd22"
 binding = "AUTH_DB"
 database_name = "auth"
 database_id = "5c1204c5-999b-4f07-946c-b0ce2015d439"
+# Delivers posture findings to SecOps with the caller's own credentials, so the tenant and the
+# SecOps write permission are SecOps' to decide.
+[[services]]
+binding = "SECOPS_DATA"
+service = "secops-data-rs"
 [placement]
 mode = "smart"
 [vars]
 AUTH_TOKEN_PROFILE = "ML-DSA-87"
+# Connection secrets are Worker secrets named ACCESS_SECRET_<NAME>, one per connection, set with
+# `wrangler secret put ACCESS_SECRET_<NAME>` (not committed here). The connection record stores only
+# the secret's name. Also needed: MLDSA_PUBLIC_KEY and MLDSA_KEY_ID, as for every verifying Worker.

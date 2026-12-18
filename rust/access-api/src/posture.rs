@@ -21,7 +21,8 @@ pub struct User {
     pub upn: String,
     pub kind: String,
     pub enabled: bool,
-    pub mfa_registered: bool,
+    /// `None` = the source could not say. Unknown is never reported as missing.
+    pub mfa_registered: Option<bool>,
     pub last_sign_in_days: Option<i64>,
     pub roles: Vec<RoleHold>,
 }
@@ -53,7 +54,7 @@ pub struct App {
     pub name: String,
     pub secret_expires_in_days: Option<i64>,
     pub permissions: Vec<String>,
-    pub owner_count: u32,
+    pub owner_count: Option<u32>,
 }
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -65,6 +66,19 @@ pub struct Snapshot {
     pub apps: Vec<App>,
     /// customer -> GDAP roles the published blueprint approves.
     pub expected: BTreeMap<String, Vec<String>>,
+    /// customer -> Azure role definition IDs the published blueprint approves.
+    pub expected_azure: BTreeMap<String, Vec<String>>,
+    pub lighthouse: Vec<LhReg>,
+    /// Tenants CIPP manages.
+    pub cipp_tenants: Vec<String>,
+}
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct LhReg {
+    pub subscription: String,
+    pub customer: String,
+    pub offer: String,
+    pub role_definition_ids: Vec<String>,
 }
 
 #[derive(Clone, Debug, Serialize, PartialEq)]
@@ -95,8 +109,9 @@ const PRIVILEGED_FALLBACK: &[&str] = &[
     "Cloud Application Administrator",
 ];
 fn privileged(role: &str) -> bool {
-    catalogue().entra.iter().any(|r| r.privileged && r.name.eq_ignore_ascii_case(role))
-        && PRIVILEGED_FALLBACK.iter().any(|p| p.eq_ignore_ascii_case(role))
+    role.starts_with("Okta ") && role.to_ascii_lowercase().contains("admin")
+        || catalogue().entra.iter().any(|r| r.privileged && r.name.eq_ignore_ascii_case(role))
+            && PRIVILEGED_FALLBACK.iter().any(|p| p.eq_ignore_ascii_case(role))
 }
 
 pub fn assess(s: &Snapshot) -> Vec<Finding> {
@@ -138,7 +153,7 @@ pub fn assess(s: &Snapshot) -> Vec<Finding> {
     for u in &s.users {
         let priv_roles: Vec<&RoleHold> = u.roles.iter().filter(|r| privileged(&r.name)).collect();
         let standing: Vec<&str> = priv_roles.iter().filter(|r| r.assignment != "eligible").map(|r| r.name.as_str()).collect();
-        if u.enabled && !priv_roles.is_empty() && !u.mfa_registered {
+        if u.enabled && !priv_roles.is_empty() && u.mfa_registered == Some(false) {
             push(
                 "IAM-003",
                 "critical",
@@ -335,6 +350,51 @@ pub fn assess(s: &Snapshot) -> Vec<Finding> {
             );
         }
     }
+    let known_azure: BTreeMap<String, BTreeSet<String>> =
+        s.expected_azure.iter().map(|(k, v)| (k.to_lowercase(), v.iter().map(|r| r.to_lowercase()).collect())).collect();
+    for l in &s.lighthouse {
+        if let Some(allowed) = known_azure.get(&l.customer.to_lowercase()) {
+            let extra: Vec<String> = l
+                .role_definition_ids
+                .iter()
+                .filter(|r| !allowed.contains(&r.to_lowercase()))
+                .map(|r| crate::catalog::find_azure(r).map_or(r.clone(), |x| x.name.clone()))
+                .collect();
+            if !extra.is_empty() {
+                push(
+                    "IAM-040",
+                    "high",
+                    "Lighthouse delegation exceeds the approved blueprint",
+                    format!("{} for {} grants {} that the published blueprint does not approve.", l.offer, l.customer, extra.join(", ")),
+                    &l.customer,
+                    "T1199",
+                );
+            }
+        } else if !s.expected_azure.is_empty() {
+            push(
+                "IAM-041",
+                "medium",
+                "Lighthouse delegation has no blueprint",
+                format!("{} in subscription {} is not covered by any customer in the published blueprint.", l.offer, l.subscription),
+                &l.customer,
+                "T1199",
+            );
+        }
+    }
+    if !s.expected.is_empty() {
+        for t in &s.cipp_tenants {
+            if !expected.keys().any(|c| t.to_lowercase().contains(c.as_str()) || c.contains(&t.to_lowercase())) {
+                push(
+                    "IAM-026",
+                    "medium",
+                    "CIPP manages a tenant with no blueprint",
+                    format!("{t} is managed in CIPP but is not a customer in the published blueprint."),
+                    t,
+                    "T1199",
+                );
+            }
+        }
+    }
     for a in &s.apps {
         if a.secret_expires_in_days.is_some_and(|d| d < 0) {
             push(
@@ -359,13 +419,13 @@ pub fn assess(s: &Snapshot) -> Vec<Finding> {
         if !hot.is_empty() {
             push(
                 "IAM-032",
-                if a.owner_count == 0 { "high" } else { "medium" },
+                if a.owner_count == Some(0) { "high" } else { "medium" },
                 "Application holds high-impact permissions",
                 format!(
                     "{} has {}{}.",
                     a.name,
                     hot.iter().map(|p| p.as_str()).collect::<Vec<_>>().join(", "),
-                    if a.owner_count == 0 { " and no owner" } else { "" }
+                    if a.owner_count == Some(0) { " and no owner" } else { "" }
                 ),
                 &a.id,
                 "T1098.001",

@@ -61,6 +61,7 @@ jobs:
             atlas) files='["https://atlas.basyrix.com/","https://atlas.basyrix.com/atlas"]' ;;
             mail) files='["https://mail.basyrix.com/","https://mail.basyrix.com/mail.html"]' ;;
             godseye) files='["https://godseye.basyrix.com/","https://spyshield.basyrix.com/godseye"]' ;;
+            access) files='["https://access.basyrix.com/","https://access.basyrix.com/access.html"]' ;;
             operate) files='["https://operate.basyrix.com/","https://operate.basyrix.com/operate.html"]' ;;
             labs) files='["https://labs.basyrix.com/","https://labs.basyrix.com/labs","https://labs.basyrix.com/labs.html"]' ;;
           esac

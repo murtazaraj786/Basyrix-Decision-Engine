@@ -1,0 +1,26 @@
+name = "access"
+
+# Public traffic uses the basyrix.com route in this file. workers.dev stays off so the zone's WAF and rate
+# limits cannot be skipped through the default hostname (memory.md, 2026-11-20).
+workers_dev = false
+main = "src/index.js"
+compatibility_date = "2025-04-01"
+
+routes = [
+  { pattern = "access.basyrix.com/*", zone_name = "basyrix.com" }
+]
+
+[assets]
+directory = "../../app"
+binding = "ASSETS"
+not_found_handling = "none"
+run_worker_first = true
+
+# The Rust Worker in rust/access-api (deployed by deploy-rust.yml).
+[[services]]
+binding = "ACCESS_API"
+service = "access-api-rs"
+
+[[services]]
+binding = "AUTH_API"
+service = "auth-api"

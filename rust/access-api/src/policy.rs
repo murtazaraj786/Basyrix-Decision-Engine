@@ -62,7 +62,7 @@ pub fn eligibility(g: &Group) -> Option<Option<StaffCriteria>> {
 pub fn criteria_problems(codes: &[String], ids: &[String], known: &[Assurance]) -> Vec<String> {
     let mut out = vec![];
     for c in codes.iter().collect::<BTreeSet<_>>() {
-        if !(c.len() == 2 && c.chars().all(|x| x.is_ascii_uppercase())) {
+        if !crate::iso::valid(c) {
             out.push(format!("Invalid staff country code {}.", if c.is_empty() { "(blank)" } else { c }));
         }
     }
