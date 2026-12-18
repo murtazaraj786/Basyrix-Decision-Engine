@@ -11,11 +11,24 @@ use basyrix_auth::token::Crypto;
 use basyrix_auth::{authenticate, require_surface_access, Action, Credentials, Kind, Outcome, Surface, TokenEnv};
 use basyrix_http::{Db, Fault, Object, Reply, Runtime};
 use serde_json::{json, Value};
+use std::collections::{BTreeMap, BTreeSet};
 
 pub const PREFIX: &str = "/access/v1";
 const DAY: i64 = 86_400_000;
 const MAX_BODY: usize = 1_048_576;
+const MAX_CONNECTIONS: i64 = 100;
 
+struct Collection {
+    results: Vec<Value>,
+    warnings: Vec<String>,
+}
+fn severity_counts(fs: &[Value]) -> Value {
+    let c = |sev: &str| fs.iter().filter(|f| f["severity"] == sev).count();
+    json!({"critical":c("critical"),"high":c("high"),"medium":c("medium"),"low":c("low")})
+}
+fn finding_key(f: &Value) -> String {
+    format!("{}|{}", f["rule"].as_str().unwrap_or(""), f["subject"].as_str().unwrap_or(""))
+}
 pub struct Request<'a> {
     pub method: &'a str,
     pub path: &'a str,
@@ -110,17 +123,78 @@ impl<D: Db, A: Db, C: Crypto, R: Runtime, N: Net, X: Secrets> App<'_, D, A, C, R
         serde_json::from_value::<Blueprint>(raw.clone()).map_err(|e| bad(400, &format!("blueprint is not valid: {e}")))
     }
 
-    fn events_for(&self, tenant: &str, row: &Object) -> Vec<Value> {
-        let findings: Vec<Value> = serde_json::from_str(&s(row, "findings")).unwrap_or_default();
+    /// Findings in the SecOps generic-ingest shape. `customer` is the blueprint customer id ("" for the
+    /// partner-wide view) and `name` its display name.
+    fn events_from(&self, tenant: &str, customer: &str, name: &str, findings: &[Value]) -> Vec<Value> {
         let iso = self.rt.now_iso();
         findings
             .iter()
             .map(|f| {
                 let sev = f["severity"].as_str().unwrap_or("low");
-                json!({"id":format!("access-{tenant}-{}-{}",f["rule"].as_str().unwrap_or(""),f["subject"].as_str().unwrap_or("")),"TimeGenerated":iso,"Severity":sev,"RecordType":"alert","alert":matches!(sev,"critical"|"high"|"medium"),
-                    "Title":f["title"],"Message":f["detail"],"Account":f["subject"],"Rule":f["rule"],"Technique":f["technique"],"Source":"basyrix-access"})
+                json!({"id":format!("access-{tenant}-{customer}-{}-{}",f["rule"].as_str().unwrap_or(""),f["subject"].as_str().unwrap_or("")),"TimeGenerated":iso,"Severity":sev,"RecordType":"alert","alert":matches!(sev,"critical"|"high"|"medium"),
+                    "Title":f["title"],"Message":f["detail"],"Account":f["subject"],"Rule":f["rule"],"Technique":f["technique"],"Customer":name,"Source":"basyrix-access"})
             })
             .collect()
+    }
+    fn events_for(&self, tenant: &str, row: &Object, names: &BTreeMap<String, String>) -> Vec<Value> {
+        let findings: Vec<Value> = serde_json::from_str(&s(row, "findings")).unwrap_or_default();
+        let cust = s(row, "customer_id");
+        self.events_from(tenant, &cust, names.get(&cust).map_or("", String::as_str), &findings)
+    }
+    /// Blueprint customer id to display name, from the approved blueprint (empty when none is approved).
+    async fn customer_names(&self, tenant: &str) -> Result<BTreeMap<String, String>, Fault> {
+        Ok(match self.published(tenant, None).await? {
+            Some((_, _, bp)) => bp.customer_profiles.iter().map(|c| (c.id.clone(), c.name.clone())).collect(),
+            None => BTreeMap::new(),
+        })
+    }
+    /// The newest snapshot of each customer group ("" is the partner-wide view).
+    async fn latest_rows(&self, tenant: &str) -> Result<Vec<Object>, Fault> {
+        let rows = self
+            .db
+            .all(
+                "SELECT p.* FROM acc_posture p WHERE p.tenant_id=? AND p.taken_ms=(SELECT MAX(q.taken_ms) FROM acc_posture q WHERE q.tenant_id=p.tenant_id AND q.customer_id=p.customer_id) ORDER BY p.customer_id",
+                &[t(tenant)],
+            )
+            .await?;
+        let mut seen = BTreeSet::new();
+        Ok(rows.into_iter().filter(|r| seen.insert(s(r, "customer_id"))).collect())
+    }
+    /// One row: the named customer's, else the partner-wide one, else the newest of any.
+    async fn latest_row(&self, tenant: &str, customer: Option<&str>) -> Result<Option<Object>, Fault> {
+        let rows = self.latest_rows(tenant).await?;
+        Ok(match customer {
+            Some(c) => rows.into_iter().find(|r| s(r, "customer_id") == c),
+            None => {
+                let newest = rows.iter().max_by_key(|r| n(r, "taken_ms")).cloned();
+                rows.into_iter().find(|r| s(r, "customer_id").is_empty()).or(newest)
+            }
+        })
+    }
+    /// Delivers events to SecOps in batches of 100. `Err` carries what to tell the caller.
+    async fn send_events(&self, events: &[Value], headers: &[(String, String)]) -> Result<usize, (usize, String)> {
+        let mut delivered = 0;
+        for chunk in events.chunks(100) {
+            let o = Outbound {
+                method: "POST",
+                url: "https://secops-data/siem/v1/ingest/generic".into(),
+                headers: headers.to_vec(),
+                body: Some(json!({"events":chunk}).to_string()),
+                service: Some("SECOPS_DATA"),
+            };
+            match self.net.send(&o).await {
+                Ok(resp) if resp.status == 202 => delivered += chunk.len(),
+                Ok(resp) => {
+                    let detail = serde_json::from_str::<Value>(&resp.body)
+                        .ok()
+                        .and_then(|v| v["detail"].as_str().map(str::to_owned))
+                        .unwrap_or_default();
+                    return Err((delivered, format!("SecOps refused the events (HTTP {}). {detail}", resp.status)));
+                }
+                Err(_) => return Err((delivered, "SecOps is unreachable".into())),
+            }
+        }
+        Ok(delivered)
     }
     async fn test_connection(&self, r: &Object) -> (bool, String) {
         let cfg: Value = serde_json::from_str(&s(r, "config")).unwrap_or(Value::Null);
@@ -191,7 +265,15 @@ impl<D: Db, A: Db, C: Crypto, R: Runtime, N: Net, X: Secrets> App<'_, D, A, C, R
                     &format!("{}/.default", collect::GRAPH),
                 )
                 .await?;
-                Ok(collect::microsoft_graph(self.net, self.rt, tenant, &tok, &name).await)
+                Ok(collect::microsoft_graph(
+                    self.net,
+                    self.rt,
+                    tenant,
+                    &tok,
+                    &name,
+                    cfg["customerId"].as_str().is_some_and(|c| !c.is_empty()),
+                )
+                .await)
             }
             "azure-lighthouse" => {
                 let tok = collect::oauth_token(
@@ -239,13 +321,14 @@ impl<D: Db, A: Db, C: Crypto, R: Runtime, N: Net, X: Secrets> App<'_, D, A, C, R
         snap: &posture::Snapshot,
         warnings: &[String],
         source: &str,
+        customer: &str,
     ) -> Result<Value, Fault> {
         let findings = posture::assess(snap);
         let score = posture::score(&findings);
         let (id, now) = (self.rt.random_uuid(), self.rt.now_ms() as i64);
         self.db
             .run(
-                "INSERT INTO acc_posture(id,tenant_id,taken_ms,score,findings,taken_by,source,warnings) VALUES(?,?,?,?,?,?,?,?)",
+                "INSERT INTO acc_posture(id,tenant_id,taken_ms,score,findings,taken_by,source,warnings,customer_id) VALUES(?,?,?,?,?,?,?,?,?)",
                 &[
                     t(&id),
                     t(tenant),
@@ -255,6 +338,7 @@ impl<D: Db, A: Db, C: Crypto, R: Runtime, N: Net, X: Secrets> App<'_, D, A, C, R
                     t(actor),
                     t(source),
                     t(&json!(warnings).to_string()),
+                    t(customer),
                 ],
             )
             .await?;
@@ -263,10 +347,176 @@ impl<D: Db, A: Db, C: Crypto, R: Runtime, N: Net, X: Secrets> App<'_, D, A, C, R
             actor,
             "posture.snapshot",
             &id,
-            &format!("{source}: score {score}, {} findings, {} warnings", findings.len(), warnings.len()),
+            &format!(
+                "{}{source}: score {score}, {} findings, {} warnings",
+                if customer.is_empty() { String::new() } else { format!("customer {customer}, ") },
+                findings.len(),
+                warnings.len()
+            ),
         )
         .await?;
-        Ok(json!({"id":id,"score":score,"findings":findings,"warnings":warnings,"source":source}))
+        Ok(json!({"id":id,"customer_id":customer,"score":score,"findings":findings,"warnings":warnings,"source":source}))
+    }
+    /// Reads every connection, one snapshot per customer group ("" is the partner-wide view), scores each
+    /// and stores it. Shared by the Collect button and the nightly run.
+    async fn collect_tenant(&self, tenant: &str, actor: &str) -> Result<Collection, Fault> {
+        let now = self.rt.now_ms() as i64;
+        let rows = self.db.all("SELECT * FROM acc_connections WHERE tenant_id=? ORDER BY created_ms", &[t(tenant)]).await?;
+        let mut groups: BTreeMap<String, Vec<&Object>> = BTreeMap::new();
+        for r in &rows {
+            let cfg: Value = serde_json::from_str(&s(r, "config")).unwrap_or(Value::Null);
+            groups.entry(cfg["customerId"].as_str().unwrap_or("").to_owned()).or_default().push(r);
+        }
+        let names = self.customer_names(tenant).await?;
+        let (mut results, mut warnings) = (vec![], vec![]);
+        for (customer, members) in &groups {
+            let label = if customer.is_empty() { String::new() } else { format!("{}: ", names.get(customer).unwrap_or(customer)) };
+            let (mut snap, mut group_warnings, mut succeeded) = (posture::Snapshot::default(), vec![], 0);
+            for r in members {
+                let name = s(r, "name");
+                match self.collect_one(r).await {
+                    Ok(c) => {
+                        group_warnings.extend(c.warnings.into_iter().map(|w| format!("{label}{name}: {w}")));
+                        collect::merge(&mut snap, c.snapshot);
+                        succeeded += 1;
+                        self.db
+                            .run(
+                                "UPDATE acc_connections SET last_run_ms=?,last_status='ok',last_detail='collected' WHERE id=?",
+                                &[i(now), t(&s(r, "id"))],
+                            )
+                            .await?;
+                    }
+                    Err(e) => {
+                        group_warnings.push(format!("{label}{name}: {e}"));
+                        self.db
+                            .run(
+                                "UPDATE acc_connections SET last_run_ms=?,last_status='failed',last_detail=? WHERE id=?",
+                                &[i(now), t(&e), t(&s(r, "id"))],
+                            )
+                            .await?;
+                    }
+                }
+            }
+            if succeeded == 0 {
+                warnings.extend(group_warnings);
+                continue;
+            }
+            if snap.tenant.is_empty() {
+                snap.tenant = tenant.to_owned();
+            }
+            if !customer.is_empty() {
+                if let Some(n) = names.get(customer) {
+                    snap.tenant = n.clone();
+                }
+            }
+            self.fill_expected(tenant, &mut snap).await?;
+            results.push(self.store_posture(tenant, actor, &snap, &group_warnings, "live collection", customer).await?);
+            warnings.extend(group_warnings);
+        }
+        Ok(Collection { results, warnings })
+    }
+    /// One tenant's scheduled run: collect, score, and deliver only what is new since the last snapshot.
+    pub async fn run_tenant(&self, tenant: &str, actor: &str) -> Result<Value, Fault> {
+        schema(self.db).await?;
+        let now = self.rt.now_ms() as i64;
+        let sched = self.db.first("SELECT * FROM acc_schedules WHERE tenant_id=?", &[t(tenant)]).await?;
+        let secret_ref = sched.as_ref().map(|r| s(r, "deliver_secret")).unwrap_or_default();
+        let mut before: BTreeMap<String, (i64, BTreeSet<String>)> = BTreeMap::new();
+        for r in self.latest_rows(tenant).await? {
+            let fs: Vec<Value> = serde_json::from_str(&s(&r, "findings")).unwrap_or_default();
+            before.insert(s(&r, "customer_id"), (n(&r, "score"), fs.iter().map(finding_key).collect()));
+        }
+        let names = self.customer_names(tenant).await?;
+        let coll = self.collect_tenant(tenant, actor).await?;
+        let (mut events, mut new_findings) = (vec![], 0);
+        for r in &coll.results {
+            let cust = r["customer_id"].as_str().unwrap_or("");
+            let findings: Vec<Value> = r["findings"].as_array().cloned().unwrap_or_default();
+            let fresh: Vec<Value> = match before.get(cust) {
+                Some((_, seen)) => findings.iter().filter(|f| !seen.contains(&finding_key(f))).cloned().collect(),
+                // First snapshot of this group: raise only what matters, not the whole backlog.
+                None => findings.iter().filter(|f| matches!(f["severity"].as_str(), Some("critical" | "high"))).cloned().collect(),
+            };
+            new_findings += fresh.len();
+            let label = names.get(cust).map_or("", String::as_str);
+            events.extend(self.events_from(tenant, cust, label, &fresh));
+            if let (Some((was, _)), Some(now_score)) = (before.get(cust), r["score"].as_i64()) {
+                if was - now_score >= 10 {
+                    events.push(json!({"id":format!("access-{tenant}-{cust}-score-{}",now/DAY),"TimeGenerated":self.rt.now_iso(),"Severity":"medium","RecordType":"alert","alert":true,
+                        "Title":"Identity posture score dropped","Message":format!("The score fell from {was} to {now_score}."),"Account":"","Rule":"IAM-SCORE","Technique":"","Customer":label,"Source":"basyrix-access"}));
+                }
+            }
+        }
+        let (mut delivered, mut note) = (0, String::new());
+        if events.is_empty() {
+            note = "nothing new to deliver".into();
+        } else if secret_ref.is_empty() {
+            note = "no SecOps key is set on the schedule, so nothing was delivered".into();
+        } else if let Some(key) = self.secrets.get(&secret_ref) {
+            let headers = vec![("content-type".to_owned(), "application/json".to_owned()), ("x-api-key".to_owned(), key)];
+            match self.send_events(&events, &headers).await {
+                Ok(d) => delivered = d,
+                Err((d, why)) => {
+                    delivered = d;
+                    note = why;
+                }
+            }
+        } else {
+            note = format!("the Worker secret {secret_ref} is not set");
+        }
+        let status = if coll.results.is_empty() {
+            "failed"
+        } else if note.is_empty() || note.starts_with("nothing") {
+            "ok"
+        } else {
+            "partial"
+        };
+        let detail = format!(
+            "{} snapshot(s), {} new finding(s), {delivered} delivered{}{}",
+            coll.results.len(),
+            new_findings,
+            if note.is_empty() { String::new() } else { format!(", {note}") },
+            if coll.warnings.is_empty() { String::new() } else { format!(", {} source warning(s)", coll.warnings.len()) }
+        );
+        self.db
+            .run(
+                "INSERT INTO acc_schedules(tenant_id,enabled,last_run_ms,last_status,last_detail) VALUES(?,0,?,?,?) ON CONFLICT(tenant_id) DO UPDATE SET last_run_ms=excluded.last_run_ms,last_status=excluded.last_status,last_detail=excluded.last_detail",
+                &[t(tenant), i(now), t(status), t(&detail)],
+            )
+            .await?;
+        // Keep the latest snapshot of every group, and half a year of history.
+        self.db
+            .run(
+                "DELETE FROM acc_posture WHERE tenant_id=? AND taken_ms<? AND taken_ms<(SELECT MAX(q.taken_ms) FROM acc_posture q WHERE q.tenant_id=acc_posture.tenant_id AND q.customer_id=acc_posture.customer_id)",
+                &[t(tenant), i(now - 180 * DAY)],
+            )
+            .await?;
+        self.audit(tenant, actor, "schedule.run", status, &detail).await?;
+        Ok(
+            json!({"status":status,"detail":detail,"snapshots":coll.results.len(),"new_findings":new_findings,"delivered":delivered,"warnings":coll.warnings}),
+        )
+    }
+    /// The cron entry point: every enabled tenant that has not run in the last 20 hours, oldest first.
+    pub async fn run_scheduled(&self) -> Result<Vec<Value>, Fault> {
+        schema(self.db).await?;
+        let now = self.rt.now_ms() as i64;
+        let due = self
+            .db
+            .all("SELECT tenant_id,last_run_ms FROM acc_schedules WHERE enabled=1 ORDER BY COALESCE(last_run_ms,0) LIMIT 25", &[])
+            .await?;
+        let mut out = vec![];
+        for r in due {
+            let tenant = s(&r, "tenant_id");
+            let last = n(&r, "last_run_ms");
+            if last > 0 && now - last < 20 * 3_600_000 {
+                continue;
+            }
+            match self.run_tenant(&tenant, "system:schedule").await {
+                Ok(v) => out.push(json!({"tenant":tenant,"result":v})),
+                Err(e) => out.push(json!({"tenant":tenant,"error":e.to_string()})),
+            }
+        }
+        Ok(out)
     }
     pub async fn handle(&self, req: &Request<'_>, raw: &str) -> Result<Reply, Fault> {
         let path = req.path.strip_prefix(PREFIX).unwrap_or("");
@@ -803,7 +1053,8 @@ impl<D: Db, A: Db, C: Crypto, R: Runtime, N: Net, X: Secrets> App<'_, D, A, C, R
                     return Ok(bad(413, "snapshot is limited to 20,000 users"));
                 }
                 self.fill_expected(tenant, &mut snap).await?;
-                let out = self.store_posture(tenant, actor, &snap, &[], "pushed snapshot").await?;
+                let out =
+                    self.store_posture(tenant, actor, &snap, &[], "pushed snapshot", text(&input, "customerId", 128).unwrap_or("")).await?;
                 Ok(ok(201, out))
             }
             ("POST", ["connections"]) => {
@@ -813,6 +1064,9 @@ impl<D: Db, A: Db, C: Crypto, R: Runtime, N: Net, X: Secrets> App<'_, D, A, C, R
                 let sref = cfg["secretRef"].as_str().unwrap_or("");
                 if !valid_secret_ref(sref) {
                     return Ok(bad(400, "config.secretRef must name a Worker secret that starts with ACCESS_SECRET_ (capitals, digits, underscores). Secrets are never stored here."));
+                }
+                if kind != "microsoft-graph" && text(&cfg, "customerId", 128).is_some() {
+                    return Ok(bad(400, "only a Microsoft Graph connection can be tied to one customer"));
                 }
                 let clean = match kind {
                     "microsoft-graph" | "azure-lighthouse" => {
@@ -825,6 +1079,14 @@ impl<D: Db, A: Db, C: Crypto, R: Runtime, N: Net, X: Secrets> App<'_, D, A, C, R
                             return Ok(bad(400, "config.tenantId and config.clientId must be GUIDs"));
                         }
                         let mut c = json!({"tenantId":cfg["tenantId"],"clientId":cfg["clientId"],"secretRef":sref});
+                        if let Some(cid) = text(&cfg, "customerId", 128) {
+                            let names = self.customer_names(tenant).await?;
+                            let Some(cname) = names.get(cid) else {
+                                return Ok(bad(404, "customerId must be a customer in the approved blueprint"));
+                            };
+                            c["customerId"] = json!(cid);
+                            c["customerName"] = json!(cname);
+                        }
                         if kind == "azure-lighthouse" {
                             let subs: Vec<Value> = cfg["subscriptions"].as_array().cloned().unwrap_or_default();
                             let valid = !subs.is_empty()
@@ -854,8 +1116,8 @@ impl<D: Db, A: Db, C: Crypto, R: Runtime, N: Net, X: Secrets> App<'_, D, A, C, R
                     .first("SELECT COUNT(*) AS c FROM acc_connections WHERE tenant_id=?", &[t(tenant)])
                     .await?
                     .map_or(0, |r| n(&r, "c"));
-                if count >= 20 {
-                    return Ok(bad(409, "a tenant can have at most 20 connections"));
+                if count >= MAX_CONNECTIONS {
+                    return Ok(bad(409, "a tenant can have at most 100 connections"));
                 }
                 let id = self.rt.random_uuid();
                 self.db
@@ -881,6 +1143,66 @@ impl<D: Db, A: Db, C: Crypto, R: Runtime, N: Net, X: Secrets> App<'_, D, A, C, R
                     .collect();
                 Ok(ok(200, json!({"connections":list})))
             }
+            ("POST", ["connections", "customers"]) => {
+                let guid = |v: &str| v.len() == 36 && v.split('-').count() == 5 && v.chars().all(|c| c.is_ascii_hexdigit() || c == '-');
+                let (Some(client), Some(sref)) = (text(&input, "clientId", 36), text(&input, "secretRef", 64)) else {
+                    return Ok(bad(400, "clientId and secretRef are required"));
+                };
+                if !guid(client) || !valid_secret_ref(sref) {
+                    return Ok(bad(400, "clientId must be a GUID and secretRef must name an ACCESS_SECRET_ Worker secret"));
+                }
+                let list = input.get("customers").and_then(Value::as_array).cloned().unwrap_or_default();
+                if list.is_empty() || list.len() > 50 {
+                    return Ok(bad(400, "customers needs 1 to 50 entries of {customerId, tenantId}"));
+                }
+                let names = self.customer_names(tenant).await?;
+                if names.is_empty() {
+                    return Ok(bad(409, "approve a blueprint first, so customers can be matched to it"));
+                }
+                let existing = self.db.all("SELECT config FROM acc_connections WHERE tenant_id=?", &[t(tenant)]).await?;
+                let mut tied: BTreeSet<String> = existing
+                    .iter()
+                    .filter_map(|r| serde_json::from_str::<Value>(&s(r, "config")).ok())
+                    .filter_map(|c| c["customerId"].as_str().map(str::to_owned))
+                    .collect();
+                let mut total = existing.len() as i64;
+                let (mut created, mut skipped) = (vec![], vec![]);
+                for e in &list {
+                    let (Some(cid), Some(tid)) = (text(e, "customerId", 128), text(e, "tenantId", 36)) else {
+                        return Ok(bad(400, "every customer needs customerId and tenantId"));
+                    };
+                    let Some(cname) = names.get(cid) else {
+                        skipped.push(json!({"customerId":cid,"why":"not a customer in the approved blueprint"}));
+                        continue;
+                    };
+                    if !guid(tid) {
+                        skipped.push(json!({"customerId":cid,"why":"tenantId is not a GUID"}));
+                        continue;
+                    }
+                    if tied.contains(cid) {
+                        skipped.push(json!({"customerId":cid,"why":"already has a connection"}));
+                        continue;
+                    }
+                    if total >= MAX_CONNECTIONS {
+                        skipped.push(json!({"customerId":cid,"why":"connection limit reached"}));
+                        continue;
+                    }
+                    let id = self.rt.random_uuid();
+                    let cfg = json!({"tenantId":tid,"clientId":client,"secretRef":sref,"customerId":cid,"customerName":cname});
+                    self.db
+                        .run(
+                            "INSERT INTO acc_connections(id,tenant_id,kind,name,config,created_by,created_ms) VALUES(?,?,'microsoft-graph',?,?,?,?)",
+                            &[t(&id), t(tenant), t(cname), t(&cfg.to_string()), t(actor), i(now)],
+                        )
+                        .await?;
+                    tied.insert(cid.to_owned());
+                    total += 1;
+                    created.push(json!({"id":id,"customerId":cid,"name":cname}));
+                }
+                self.audit(tenant, actor, "connection.create.bulk", sref, &format!("{} created, {} skipped", created.len(), skipped.len()))
+                    .await?;
+                Ok(ok(201, json!({"created":created,"skipped":skipped,"secret_present":self.secrets.get(sref).is_some()})))
+            }
             ("DELETE", ["connections", id]) => {
                 let done = self.db.execute("DELETE FROM acc_connections WHERE tenant_id=? AND id=?", &[t(tenant), t(id)]).await?;
                 if done == 0 {
@@ -904,52 +1226,32 @@ impl<D: Db, A: Db, C: Crypto, R: Runtime, N: Net, X: Secrets> App<'_, D, A, C, R
                 Ok(ok(200, json!({"ok":result,"detail":detail})))
             }
             ("POST", ["posture", "collect"]) => {
-                let rows = self.db.all("SELECT * FROM acc_connections WHERE tenant_id=? ORDER BY created_ms", &[t(tenant)]).await?;
-                if rows.is_empty() {
+                let n_conn = self
+                    .db
+                    .first("SELECT COUNT(*) AS c FROM acc_connections WHERE tenant_id=?", &[t(tenant)])
+                    .await?
+                    .map_or(0, |r| n(&r, "c"));
+                if n_conn == 0 {
                     return Ok(bad(409, "add a connection first"));
                 }
-                let (mut snap, mut warnings, mut succeeded) = (posture::Snapshot::default(), vec![], 0);
-                for r in &rows {
-                    let name = s(r, "name");
-                    match self.collect_one(r).await {
-                        Ok(c) => {
-                            warnings.extend(c.warnings.into_iter().map(|w| format!("{name}: {w}")));
-                            collect::merge(&mut snap, c.snapshot);
-                            succeeded += 1;
-                            self.db
-                                .run(
-                                    "UPDATE acc_connections SET last_run_ms=?,last_status='ok',last_detail='collected' WHERE id=?",
-                                    &[i(now), t(&s(r, "id"))],
-                                )
-                                .await?;
-                        }
-                        Err(e) => {
-                            warnings.push(format!("{name}: {e}"));
-                            self.db
-                                .run(
-                                    "UPDATE acc_connections SET last_run_ms=?,last_status='failed',last_detail=? WHERE id=?",
-                                    &[i(now), t(&e), t(&s(r, "id"))],
-                                )
-                                .await?;
-                        }
-                    }
+                let c = self.collect_tenant(tenant, actor).await?;
+                if c.results.is_empty() {
+                    return Ok(ok(502, json!({"detail":"no connection could be read","warnings":c.warnings})));
                 }
-                if succeeded == 0 {
-                    return Ok(ok(502, json!({"detail":"no connection could be read","warnings":warnings})));
-                }
-                if snap.tenant.is_empty() {
-                    snap.tenant = tenant.to_owned();
-                }
-                self.fill_expected(tenant, &mut snap).await?;
-                Ok(ok(201, self.store_posture(tenant, actor, &snap, &warnings, "live collection").await?))
+                let score = c.results.iter().filter_map(|r| r["score"].as_i64()).min().unwrap_or(100);
+                let findings: Vec<Value> = c.results.iter().flat_map(|r| r["findings"].as_array().cloned().unwrap_or_default()).collect();
+                Ok(ok(201, json!({"results":c.results,"score":score,"findings":findings,"warnings":c.warnings})))
             }
             ("POST", ["posture", "deliver"]) => {
-                let Some(r) =
-                    self.db.first("SELECT * FROM acc_posture WHERE tenant_id=? ORDER BY taken_ms DESC LIMIT 1", &[t(tenant)]).await?
-                else {
-                    return Ok(bad(404, "no posture snapshot yet"));
+                let rows = match text(&input, "customerId", 128) {
+                    Some(c) => self.latest_row(tenant, Some(c)).await?.into_iter().collect::<Vec<_>>(),
+                    None => self.latest_rows(tenant).await?,
                 };
-                let events = self.events_for(tenant, &r);
+                if rows.is_empty() {
+                    return Ok(bad(404, "no posture snapshot yet"));
+                }
+                let names = self.customer_names(tenant).await?;
+                let events: Vec<Value> = rows.iter().flat_map(|r| self.events_for(tenant, r, &names)).collect();
                 if events.is_empty() {
                     return Ok(ok(200, json!({"delivered":0,"note":"no findings to deliver"})));
                 }
@@ -963,50 +1265,134 @@ impl<D: Db, A: Db, C: Crypto, R: Runtime, N: Net, X: Secrets> App<'_, D, A, C, R
                 if let Some(a) = req.credentials.authorization {
                     headers.push(("authorization".into(), a.to_owned()));
                 }
-                let mut delivered = 0;
-                for chunk in events.chunks(100) {
-                    let o = Outbound {
-                        method: "POST",
-                        url: "https://secops-data/siem/v1/ingest/generic".into(),
-                        headers: headers.clone(),
-                        body: Some(json!({"events":chunk}).to_string()),
-                        service: Some("SECOPS_DATA"),
-                    };
-                    match self.net.send(&o).await {
-                        Ok(resp) if resp.status == 202 => delivered += chunk.len(),
-                        Ok(resp) => {
-                            let detail = serde_json::from_str::<Value>(&resp.body)
-                                .ok()
-                                .and_then(|v| v["detail"].as_str().map(str::to_owned))
-                                .unwrap_or_default();
-                            return Ok(ok(
-                                502,
-                                json!({"detail":format!("SecOps refused the events (HTTP {}). {detail}", resp.status),"delivered":delivered,"hint":"Delivery uses your own sign-in, so it needs SecOps write access."}),
-                            ));
-                        }
-                        Err(_) => return Ok(ok(502, json!({"detail":"SecOps is unreachable","delivered":delivered}))),
+                match self.send_events(&events, &headers).await {
+                    Ok(delivered) => {
+                        self.audit(tenant, actor, "posture.deliver", &s(&rows[0], "id"), &format!("{delivered} events to SecOps")).await?;
+                        Ok(ok(200, json!({"delivered":delivered})))
+                    }
+                    Err((delivered, why)) => Ok(ok(
+                        502,
+                        json!({"detail":why,"delivered":delivered,"hint":"Delivery uses your own sign-in, so it needs SecOps write access."}),
+                    )),
+                }
+            }
+            ("GET", ["posture", "customers"]) => {
+                let names = self.customer_names(tenant).await?;
+                let rows = self.latest_rows(tenant).await?;
+                let conns = self.db.all("SELECT config FROM acc_connections WHERE tenant_id=?", &[t(tenant)]).await?;
+                let mut out: Vec<Value> = rows
+                    .iter()
+                    .map(|r| {
+                        let fs: Vec<Value> = serde_json::from_str(&s(r, "findings")).unwrap_or_default();
+                        let cust = s(r, "customer_id");
+                        json!({"customer_id":cust,"customer":if cust.is_empty() { "All customers (partner view)".to_owned() } else { names.get(&cust).cloned().unwrap_or(cust.clone()) },
+                            "score":n(r,"score"),"taken_ms":n(r,"taken_ms"),"source":s(r,"source"),"counts":severity_counts(&fs)})
+                    })
+                    .collect();
+                let have: BTreeSet<String> = rows.iter().map(|r| s(r, "customer_id")).collect();
+                for c in conns.iter().filter_map(|r| serde_json::from_str::<Value>(&s(r, "config")).ok()) {
+                    if let Some(cid) = c["customerId"].as_str().filter(|x| !have.contains(*x)) {
+                        out.push(json!({"customer_id":cid,"customer":names.get(cid).cloned().unwrap_or(cid.to_owned()),"score":Value::Null,"taken_ms":Value::Null,"source":"","counts":severity_counts(&[])}));
                     }
                 }
-                self.audit(tenant, actor, "posture.deliver", &s(&r, "id"), &format!("{delivered} events to SecOps")).await?;
-                Ok(ok(200, json!({"delivered":delivered})))
+                out.dedup_by(|a, b| a["customer_id"] == b["customer_id"]);
+                Ok(ok(200, json!({"customers":out})))
+            }
+            ("GET", ["posture", "history"]) => {
+                let cust = q(req.query, "customer").unwrap_or("");
+                let limit = q(req.query, "limit").and_then(|v| v.parse::<i64>().ok()).unwrap_or(30).clamp(1, 200);
+                let rows = self
+                    .db
+                    .all(
+                        "SELECT id,taken_ms,score,findings,taken_by FROM acc_posture WHERE tenant_id=? AND customer_id=? ORDER BY taken_ms DESC LIMIT ?",
+                        &[t(tenant), t(cust), i(limit)],
+                    )
+                    .await?;
+                let list: Vec<Value> = rows
+                    .iter()
+                    .map(|r| {
+                        let fs: Vec<Value> = serde_json::from_str(&s(r, "findings")).unwrap_or_default();
+                        json!({"id":s(r,"id"),"taken_ms":n(r,"taken_ms"),"score":n(r,"score"),"counts":severity_counts(&fs),"by":s(r,"taken_by")})
+                    })
+                    .collect();
+                Ok(ok(200, json!({"customer_id":cust,"history":list})))
+            }
+            ("GET", ["schedule"]) => {
+                let row = self.db.first("SELECT * FROM acc_schedules WHERE tenant_id=?", &[t(tenant)]).await?;
+                let sref = row.as_ref().map(|r| s(r, "deliver_secret")).unwrap_or_default();
+                Ok(ok(
+                    200,
+                    json!({"enabled":row.as_ref().is_some_and(|r| n(r,"enabled")==1),"deliver_secret_ref":sref,
+                        "deliver_secret_present":!sref.is_empty() && self.secrets.get(&sref).is_some(),
+                        "runs":"nightly at 02:17 UTC","last_run_ms":row.as_ref().map(|r| n(r,"last_run_ms")).filter(|x| *x>0),
+                        "last_status":row.as_ref().map(|r| s(r,"last_status")).filter(|x| !x.is_empty()),
+                        "last_detail":row.as_ref().map(|r| s(r,"last_detail")).filter(|x| !x.is_empty())}),
+                ))
+            }
+            ("PUT", ["schedule"]) => {
+                let enabled = input.get("enabled").and_then(Value::as_bool).unwrap_or(false);
+                let sref = text(&input, "deliverSecretRef", 64).unwrap_or("");
+                if !sref.is_empty() && !valid_secret_ref(sref) {
+                    return Ok(bad(400, "deliverSecretRef must name an ACCESS_SECRET_ Worker secret holding a SecOps key"));
+                }
+                if enabled {
+                    let c = self
+                        .db
+                        .first("SELECT COUNT(*) AS c FROM acc_connections WHERE tenant_id=?", &[t(tenant)])
+                        .await?
+                        .map_or(0, |r| n(&r, "c"));
+                    if c == 0 {
+                        return Ok(bad(409, "add a connection before turning on the nightly run"));
+                    }
+                }
+                self.db
+                    .run(
+                        "INSERT INTO acc_schedules(tenant_id,enabled,deliver_secret,updated_by,updated_ms) VALUES(?,?,?,?,?) ON CONFLICT(tenant_id) DO UPDATE SET enabled=excluded.enabled,deliver_secret=excluded.deliver_secret,updated_by=excluded.updated_by,updated_ms=excluded.updated_ms",
+                        &[t(tenant), i(i64::from(enabled)), t(sref), t(actor), i(now)],
+                    )
+                    .await?;
+                self.audit(
+                    tenant,
+                    actor,
+                    "schedule.update",
+                    if enabled { "on" } else { "off" },
+                    if sref.is_empty() { "no SecOps key" } else { sref },
+                )
+                .await?;
+                Ok(ok(
+                    200,
+                    json!({"enabled":enabled,"deliver_secret_ref":sref,"deliver_secret_present":!sref.is_empty() && self.secrets.get(sref).is_some()}),
+                ))
+            }
+            ("POST", ["schedule", "run"]) => {
+                let c = self
+                    .db
+                    .first("SELECT COUNT(*) AS c FROM acc_connections WHERE tenant_id=?", &[t(tenant)])
+                    .await?
+                    .map_or(0, |r| n(&r, "c"));
+                if c == 0 {
+                    return Ok(bad(409, "add a connection first"));
+                }
+                Ok(ok(200, self.run_tenant(tenant, actor).await?))
             }
             ("GET", ["posture", view @ ("latest" | "events")]) => {
-                let Some(r) =
-                    self.db.first("SELECT * FROM acc_posture WHERE tenant_id=? ORDER BY taken_ms DESC LIMIT 1", &[t(tenant)]).await?
-                else {
+                let Some(r) = self.latest_row(tenant, q(req.query, "customer")).await? else {
                     return Ok(bad(404, "no posture snapshot yet"));
                 };
                 let findings: Vec<Value> = serde_json::from_str(&s(&r, "findings")).unwrap_or_default();
                 if *view == "latest" {
                     let warnings: Value = serde_json::from_str(&s(&r, "warnings")).unwrap_or(json!([]));
+                    let names = self.customer_names(tenant).await?;
+                    let cust = s(&r, "customer_id");
                     return Ok(ok(
                         200,
-                        json!({"id":s(&r,"id"),"taken_ms":n(&r,"taken_ms"),"score":n(&r,"score"),"source":s(&r,"source"),"findings":findings,"warnings":warnings}),
+                        json!({"id":s(&r,"id"),"customer_id":cust,"customer":names.get(&cust),"taken_ms":n(&r,"taken_ms"),"score":n(&r,"score"),"source":s(&r,"source"),"findings":findings,"warnings":warnings}),
                     ));
                 }
+                let names = self.customer_names(tenant).await?;
                 Ok(ok(
                     200,
-                    json!({"events":self.events_for(tenant, &r),"deliver_to":"POST /access/v1/posture/deliver, or POST /siem/v1/ingest/generic (100 events per batch)"}),
+                    json!({"events":self.events_for(tenant, &r, &names),"deliver_to":"POST /access/v1/posture/deliver, or POST /siem/v1/ingest/generic (100 events per batch)"}),
                 ))
             }
             ("GET", ["audit"]) => {

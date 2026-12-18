@@ -250,7 +250,7 @@ details summary{cursor:pointer;min-height:32px;display:flex;align-items:center}
     <section class="view" id="view-connections" aria-labelledby="h-connections">
       <div class="view-head">
         <div><h1 id="h-connections">Connections</h1><p>Read-only connections to your identity sources. Secrets are never stored here: each connection names a Worker secret that you set with wrangler.</p></div>
-        <div class="actions"><button class="btn btn-primary bxi-plain" type="button" id="cn-new"><i class="bxi bxi-add"></i>Add connection</button></div>
+        <div class="actions"><button class="btn" type="button" id="cn-customers"><i class="bxi bxi-globe"></i>Add customers</button><button class="btn btn-primary bxi-plain" type="button" id="cn-new"><i class="bxi bxi-add"></i>Add connection</button></div>
       </div>
       <div id="cn-body"></div>
     </section>
@@ -322,7 +322,7 @@ details summary{cursor:pointer;min-height:32px;display:flex;align-items:center}
 // Basyrix Access front end. All data comes from access-api (/access/v1/*). DOM is built with
 // textContent only; icons go through ico() so no user value ever reaches innerHTML.
 const API = "/access/v1";
-const S = { me: null, can: { write: false, approve: false }, view: "posture", blueprints: [], published: null, connectors: [] };
+const S = { me: null, can: { write: false, approve: false }, view: "posture", blueprints: [], published: null, connectors: [], customer: "" };
 
 function el(tag, attrs, ...kids) {
   const n = document.createElement(tag);
@@ -419,17 +419,38 @@ function lines(text) { return String(text || "").split(/[\n,]/).map((x) => x.tri
 async function loadPosture() {
   const root = clear($("po-body"));
   let r;
-  try { r = await api("/posture/latest"); }
+  try { r = await api("/posture/latest" + (S.customer ? "?customer=" + encodeURIComponent(S.customer) : "")); }
   catch (e) {
     if (e.status !== 404) { root.append(empty("warning", e.message)); return; }
+    if (S.customer) { S.customer = ""; return loadPosture(); }
     root.append(el("div", { class: "panel" }, empty("secops", "No identity snapshot yet. Add a connection and press Collect now, or paste a snapshot."),
       el("div", { class: "row", style: "justify-content:center" }, btn("Add a connection", "link", "btn-primary bxi-plain", () => show("connections")))));
     setCount("count-posture", 0);
     return;
   }
+  const [cust, hist] = await Promise.all([
+    api("/posture/customers").catch(() => ({ customers: [] })),
+    api("/posture/history?limit=14&customer=" + encodeURIComponent(r.customer_id || "")).catch(() => ({ history: [] })),
+  ]);
   const by = (s) => r.findings.filter((f) => f.severity === s).length;
   const high = by("critical") + by("high");
-  setCount("count-posture", high);
+  setCount("count-posture", cust.customers.reduce((n, c) => n + (c.counts ? c.counts.critical + c.counts.high : 0), 0) || high);
+  if (cust.customers.length > 1) {
+    root.append(el("div", { class: "panel", style: "margin-bottom:16px" }, el("h2", {}, ico("globe"), "Customers", el("span", { class: "meta", text: cust.customers.length + " scored separately" })),
+      table(["Customer", "Score", "Critical and high", "Last scored"], cust.customers.map((c) => {
+        const sel = (c.customer_id || "") === (r.customer_id || "");
+        const tr = el("tr", { class: "click", tabindex: "0", },
+          el("td", { text: c.customer }), el("td", { class: "mono", text: c.score === null ? "-" : String(c.score) }),
+          el("td", {}, c.counts && (c.counts.critical + c.counts.high) ? pill(String(c.counts.critical + c.counts.high), "bad") : c.score === null ? "-" : pill("0", "ok")),
+          el("td", { text: ms(c.taken_ms) }));
+        if (sel) tr.style.background = "var(--surface2)";
+        const pick = () => { S.customer = c.customer_id || ""; loadPosture(); };
+        tr.addEventListener("click", pick);
+        tr.addEventListener("keydown", (e) => { if (e.key === "Enter") pick(); });
+        return tr;
+      }))));
+  }
+  root.append(el("h2", { style: "font-size:14px;font-weight:600;margin-bottom:12px" }, r.customer || (cust.customers.length > 1 ? "All customers (partner view)" : "Your tenant")));
   root.append(el("div", { class: "grid g4" },
     el("div", { class: "panel stat" }, el("b", { text: String(r.score) }), el("span", { text: "Score out of 100" })),
     el("div", { class: "panel stat" }, el("b", { text: String(by("critical") + by("high")) }), el("span", { text: "Critical and high" })),
@@ -440,22 +461,31 @@ async function loadPosture() {
     root.append(el("div", { class: "panel", style: "margin-bottom:16px" }, el("h2", {}, ico("warning"), "Not collected", el("span", { class: "meta", text: r.warnings.length + " source" + (r.warnings.length === 1 ? "" : "s") })),
       el("div", { class: "stack" }, r.warnings.map((w) => el("div", { class: "small dim", text: w })))));
   }
-  if (!r.findings.length) { root.append(el("div", { class: "panel" }, empty("ok", "No findings in this snapshot."))); return; }
-  const order = { critical: 0, high: 1, medium: 2, low: 3 };
-  const sorted = r.findings.slice().sort((a, b) => (order[a.severity] ?? 9) - (order[b.severity] ?? 9));
-  root.append(table(["Severity", "Rule", "Finding", "Subject", "ATT&CK"], sorted.map((f) => {
-    const tr = el("tr", { class: "click", tabindex: "0" },
-      el("td", {}, sevPill(f.severity)), el("td", { class: "mono", text: f.rule }), el("td", { class: "wrap", text: f.title }),
-      el("td", { class: "mono", text: f.subject || "-" }), el("td", { class: "mono", text: f.technique || "-" }));
-    const open = () => openDrawer(f.rule + " " + f.title, [kv([["Severity", sevPill(f.severity)], ["Subject", f.subject], ["Technique", f.technique]]), el("p", { text: f.detail })]);
-    tr.addEventListener("click", open);
-    tr.addEventListener("keydown", (e) => { if (e.key === "Enter") open(); });
-    return tr;
-  })));
+  if (!r.findings.length) { root.append(el("div", { class: "panel" }, empty("ok", "No findings in this snapshot."))); }
+  else {
+    const order = { critical: 0, high: 1, medium: 2, low: 3 };
+    const sorted = r.findings.slice().sort((a, b) => (order[a.severity] ?? 9) - (order[b.severity] ?? 9));
+    root.append(table(["Severity", "Rule", "Finding", "Subject", "ATT&CK"], sorted.map((f) => {
+      const tr = el("tr", { class: "click", tabindex: "0" },
+        el("td", {}, sevPill(f.severity)), el("td", { class: "mono", text: f.rule }), el("td", { class: "wrap", text: f.title }),
+        el("td", { class: "mono", text: f.subject || "-" }), el("td", { class: "mono", text: f.technique || "-" }));
+      const open = () => openDrawer(f.rule + " " + f.title, [kv([["Severity", sevPill(f.severity)], ["Subject", f.subject], ["Technique", f.technique]]), el("p", { text: f.detail })]);
+      tr.addEventListener("click", open);
+      tr.addEventListener("keydown", (e) => { if (e.key === "Enter") open(); });
+      return tr;
+    })));
+  }
+  if (hist.history.length > 1) {
+    root.append(el("div", { class: "panel", style: "margin-top:16px" }, el("h2", {}, ico("clock"), "Recent scores"),
+      table(["Taken", "Score", "Critical and high", "Medium", "Low", "By"], hist.history.map((h) => el("tr", {},
+        el("td", { text: ms(h.taken_ms) }), el("td", { class: "mono", text: String(h.score) }), el("td", { text: String(h.counts.critical + h.counts.high) }),
+        el("td", { text: String(h.counts.medium) }), el("td", { text: String(h.counts.low) }), el("td", { text: who(h.by) }))))));
+  }
 }
 $("po-collect").addEventListener("click", (e) => busy(e.currentTarget, async () => {
   const r = await api("/posture/collect", { method: "POST", body: {} });
-  toast("Collected. Score " + r.score + ", " + r.findings.length + " finding" + (r.findings.length === 1 ? "" : "s") + (r.warnings.length ? ", " + r.warnings.length + " source warning" + (r.warnings.length === 1 ? "" : "s") : "") + ".", "ok");
+  const k = r.results.length;
+  toast("Collected " + k + " snapshot" + (k === 1 ? "" : "s") + ". " + (k === 1 ? "Score " + r.score : "Lowest score " + r.score) + ", " + r.findings.length + " finding" + (r.findings.length === 1 ? "" : "s") + (r.warnings.length ? ", " + r.warnings.length + " source warning" + (r.warnings.length === 1 ? "" : "s") : "") + ".", "ok");
   loadPosture();
 }));
 $("po-deliver").addEventListener("click", (e) => busy(e.currentTarget, async () => {
@@ -481,13 +511,14 @@ const KIND_HELP = {
 };
 async function loadConnections() {
   const root = clear($("cn-body"));
-  guardWrite("cn-new");
+  guardWrite("cn-new", "cn-customers");
   const [cons, reg] = await Promise.all([api("/connections"), S.connectors.length ? Promise.resolve({ connectors: S.connectors }) : api("/connectors")]).catch((e) => { root.append(empty("warning", e.message)); return [null, null]; });
   if (!cons) return;
   S.connectors = reg.connectors || reg;
-  root.append(el("div", { class: "panel" }, el("h2", {}, ico("link"), "Your connections", el("span", { class: "meta", text: cons.connections.length + " of 20" })),
-    cons.connections.length ? table(["Name", "Source", "Secret", "Last run", "Result", ""], cons.connections.map((c) => el("tr", {},
-      el("td", { text: c.name }), el("td", { text: c.kind }),
+  root.append(await schedulePanel());
+  root.append(el("div", { class: "panel", style: "margin-top:16px" }, el("h2", {}, ico("link"), "Your connections", el("span", { class: "meta", text: cons.connections.length + " of 100" })),
+    cons.connections.length ? table(["Name", "Source", "Customer", "Secret", "Last run", "Result", ""], cons.connections.map((c) => el("tr", {},
+      el("td", { text: c.name }), el("td", { text: c.kind }), el("td", { text: (c.config && c.config.customerName) || "Partner tenant" }),
       el("td", {}, c.secret_present ? pill("Set", "ok") : pill("Missing", "bad")),
       el("td", { text: ms(c.last_run_ms) }),
       el("td", { class: "wrap" }, c.last_status ? [pill(c.last_status, c.last_status === "ok" ? "ok" : "bad"), " ", c.last_detail || ""] : "-"),
@@ -501,6 +532,47 @@ async function loadConnections() {
       el("p", { class: "muted", text: c.verification || "" }),
       c.steps ? el("details", {}, el("summary", { class: "small dim", text: "Setup steps" }), el("ol", { class: "small dim", style: "padding-left:20px;margin-top:4px" }, c.steps.map((s) => el("li", { text: s })))) : null))))));
 }
+async function schedulePanel() {
+  let sc; try { sc = await api("/schedule"); } catch (e) { return empty("warning", e.message); }
+  const on = el("input", { type: "checkbox", id: "sc-on", checked: sc.enabled ? true : null, disabled: !S.can.write ? true : null });
+  const key = input("SecOps key (Worker secret name)", { id: "sc-key", maxlength: "64", placeholder: "ACCESS_SECRET_SECOPS", value: sc.deliver_secret_ref || "" });
+  key.querySelector("input").disabled = !S.can.write;
+  const save = btn("Save", "check", "", async () => {
+    const r = await api("/schedule", { method: "PUT", body: { enabled: $("sc-on").checked, deliverSecretRef: $("sc-key").value.trim() } });
+    toast(r.enabled ? "Nightly run is on." + (r.deliver_secret_present || !r.deliver_secret_ref ? "" : " Set the secret: wrangler secret put " + r.deliver_secret_ref) : "Nightly run is off.", "ok");
+    loadConnections();
+  }, !S.can.write);
+  const run = btn("Run now", "play", "", async () => {
+    const r = await api("/schedule/run", { method: "POST", body: {} });
+    toast(r.detail, r.status === "failed" ? "error" : "ok"); loadConnections();
+  }, !S.can.write);
+  return el("div", { class: "panel", style: "margin-bottom:16px" }, el("h2", {}, ico("clock"), "Nightly run", el("span", { class: "meta", text: sc.runs })),
+    el("p", { class: "dim", text: "Collects every connection, scores each customer separately and sends only new findings to SecOps. A fall of 10 points or more is raised too. Without a SecOps key it still scores and records history." }),
+    el("div", { class: "row", style: "margin:12px 0" }, el("label", { class: "f check" }, on, "Run every night"), key),
+    el("div", { class: "row" }, save, run,
+      sc.last_status ? [pill(sc.last_status.charAt(0).toUpperCase() + sc.last_status.slice(1), sc.last_status === "ok" ? "ok" : sc.last_status === "partial" ? "warn" : "bad"), el("span", { class: "small dim", text: ms(sc.last_run_ms) + ". " + (sc.last_detail || "") })] : el("span", { class: "small muted", text: "Has not run yet." })));
+}
+$("cn-customers").addEventListener("click", async () => {
+  let bp = null;
+  try { const l = await api("/blueprints"); const p = l.blueprints.find((b) => b.published_n); if (p) bp = (await api("/blueprints/" + p.id + "?version=" + p.published_n)).version.doc; } catch (_) {}
+  if (!bp || !(bp.customerProfiles || []).length) { toast("Approve a blueprint with customer profiles first. Customers are matched to it.", "error"); return; }
+  const list = area("One customer per line: customer id, tenant ID", { id: "cc-list", rows: "8", placeholder: "c-contoso, 00000000-0000-0000-0000-000000000000" });
+  list.querySelector("textarea").value = bp.customerProfiles.map((c) => c.id + ", ").join("\n");
+  const go = btn("Create connections", "check", "btn-primary bxi-plain", async () => {
+    const customers = lines($("cc-list").value).map((l) => { const [customerId, tenantId] = l.split(",").map((x) => (x || "").trim()); return { customerId, tenantId }; }).filter((c) => c.tenantId);
+    const r = await api("/connections/customers", { method: "POST", body: { clientId: $("cc-client").value.trim(), secretRef: $("cc-secret").value.trim(), customers } });
+    drawer.close();
+    toast(r.created.length + " connection" + (r.created.length === 1 ? "" : "s") + " created" + (r.skipped.length ? ", " + r.skipped.length + " skipped: " + r.skipped.map((x) => x.customerId + " (" + x.why + ")").join("; ") : "") + (r.secret_present ? "." : ". Set the secret: wrangler secret put " + $("cc-secret").value.trim()), r.skipped.length ? null : "ok");
+    loadConnections();
+  }, !S.can.write);
+  openDrawer("Add customers", [
+    el("p", { class: "dim", text: "Use one multi-tenant app registration that each customer has consented to. Each customer then gets its own connection, its own score and its own findings." }),
+    input("Application (client) ID", { id: "cc-client", placeholder: "00000000-0000-0000-0000-000000000000" }),
+    input("Worker secret name", { id: "cc-secret", maxlength: "62", placeholder: "ACCESS_SECRET_PARTNER_APP" }),
+    list,
+    el("p", { class: "muted small", text: "Customer ids come from the approved blueprint. Lines without a tenant ID are ignored. Customers that already have a connection are skipped." }),
+  ], [go]);
+});
 $("cn-new").addEventListener("click", () => {
   const kind = el("select", { class: "input", id: "cx-kind" }, Object.keys(KIND_HELP).map((k) => el("option", { value: k, text: k + ": " + KIND_HELP[k] })));
   const name = input("Name", { id: "cx-name", maxlength: "80", placeholder: "Production tenant" });

@@ -56,6 +56,22 @@ impl H {
         .unwrap();
         (r.status, serde_json::from_str(&r.body).unwrap_or(json!(r.body)))
     }
+    fn run_scheduled(&self) -> Vec<Value> {
+        let env = TokenEnv::default();
+        let app = App {
+            db: &self.db,
+            auth_db: &self.auth,
+            crypto: &HostCrypto::default(),
+            rt: &self.rt,
+            token_env: &env,
+            net: &self.net,
+            secrets: &self.secrets,
+        };
+        block_on(app.run_scheduled()).unwrap()
+    }
+    fn sql(&self, q: &str) {
+        block_on(self.db.run(q, &[])).unwrap();
+    }
     fn starter(&self) -> Value {
         serde_json::from_str(include_str!("../data/starter.json")).unwrap()
     }
@@ -556,4 +572,151 @@ fn me_reports_what_the_caller_may_do() {
     assert_eq!((a["can"]["write"].as_bool(), a["can"]["approve"].as_bool()), (Some(true), Some(true)));
     let (_, d) = h.call(Some("carol"), "GET", "/me", "", Value::Null);
     assert_eq!((d["can"]["write"].as_bool(), d["can"]["approve"].as_bool()), (Some(false), Some(true)));
+}
+
+const CUST_TENANT: &str = "33333333-3333-3333-3333-333333333333";
+
+#[test]
+fn per_customer_connections_need_the_blueprint_and_become_their_own_snapshot() {
+    let mut h = H::new();
+    let fan = |body: Value| h.call(Some("alice"), "POST", "/connections/customers", "", body);
+    let body = json!({"clientId":CLIENT,"secretRef":"ACCESS_SECRET_PARTNER_APP","customers":[
+        {"customerId":"c-contoso","tenantId":CUST_TENANT},{"customerId":"c-nobody","tenantId":CUST_TENANT}]});
+    assert_eq!(fan(body.clone()).0, 409, "customers are matched to an approved blueprint");
+    h.published();
+    let (s, r) = fan(body.clone());
+    assert_eq!(s, 201, "{r}");
+    assert_eq!(r["created"].as_array().unwrap().len(), 1);
+    assert!(r["skipped"].to_string().contains("not a customer in the approved blueprint"));
+    assert!(fan(body).1["skipped"].to_string().contains("already has a connection"));
+    assert_eq!(fan(json!({"clientId":"x","secretRef":"ACCESS_SECRET_A","customers":[]})).0, 400);
+    // A single connection can be tied to a customer too, but only Graph ones, and only real customers.
+    let tied = |kind: &str, cust: &str| {
+        h.call(Some("alice"), "POST", "/connections", "", json!({"kind":kind,"name":"n","config":{"baseUrl":"https://cipp.example.com","tenantId":TENANT,"clientId":CLIENT,"secretRef":"ACCESS_SECRET_B","customerId":cust}})).0
+    };
+    assert_eq!(tied("cipp", "c-contoso"), 400);
+    assert_eq!(tied("microsoft-graph", "c-nobody"), 404);
+
+    // The partner's own tenant plus the customer's tenant, one shared app secret each.
+    h.secrets.0.insert("ACCESS_SECRET_CONTOSO".into(), "partner".into());
+    h.secrets.0.insert("ACCESS_SECRET_PARTNER_APP".into(), "shared".into());
+    h.connect_graph(true);
+    h.graph();
+    h.net.on(&format!("https://login.microsoftonline.com/{CUST_TENANT}/oauth2/v2.0/token"), 200, r#"{"access_token":"tok-cust"}"#);
+    let (s, c) = h.call(Some("alice"), "POST", "/posture/collect", "", json!({}));
+    assert_eq!(s, 201, "{c}");
+    assert_eq!(c["results"].as_array().unwrap().len(), 2, "one snapshot per customer group");
+    let gdap_reads = h.net.requests().iter().filter(|r| r.contains("delegatedAdminRelationships")).count();
+    assert_eq!(gdap_reads, 1, "GDAP is read from the partner tenant only, not from the customer's");
+
+    let (_, list) = h.call(Some("alice"), "GET", "/posture/customers", "", Value::Null);
+    let names: Vec<&str> = list["customers"].as_array().unwrap().iter().map(|c| c["customer"].as_str().unwrap()).collect();
+    assert!(names.contains(&"Contoso Ltd (fictional)") && names.iter().any(|n| n.contains("partner view")), "{names:?}");
+    let (s, one) = h.call(Some("alice"), "GET", "/posture/latest", "customer=c-contoso", Value::Null);
+    assert_eq!((s, one["customer"].as_str()), (200, Some("Contoso Ltd (fictional)")));
+    let (_, hist) = h.call(Some("alice"), "GET", "/posture/history", "customer=c-contoso", Value::Null);
+    assert_eq!(hist["history"].as_array().unwrap().len(), 1);
+    assert_eq!(h.call(Some("alice"), "GET", "/posture/latest", "customer=c-other", Value::Null).0, 404);
+    // Events name the customer so SecOps can route them.
+    let (_, ev) = h.call(Some("alice"), "GET", "/posture/events", "customer=c-contoso", Value::Null);
+    assert!(ev["events"].as_array().unwrap().iter().all(|e| e["Customer"] == "Contoso Ltd (fictional)"));
+}
+
+#[test]
+fn a_customer_with_a_connection_but_no_snapshot_is_listed_as_not_yet_scored() {
+    let h = H::new();
+    h.published();
+    h.call(
+        Some("alice"),
+        "POST",
+        "/connections/customers",
+        "",
+        json!({"clientId":CLIENT,"secretRef":"ACCESS_SECRET_PARTNER_APP","customers":[{"customerId":"c-contoso","tenantId":CUST_TENANT}]}),
+    );
+    let (_, list) = h.call(Some("alice"), "GET", "/posture/customers", "", Value::Null);
+    let c = &list["customers"][0];
+    assert!(c["score"].is_null() && c["customer_id"] == "c-contoso", "{list}");
+}
+
+#[test]
+fn nightly_run_scores_delivers_only_what_is_new_and_prunes_old_history() {
+    let mut h = H::new();
+    h.secrets.0.insert("ACCESS_SECRET_CONTOSO".into(), "partner".into());
+    h.secrets.0.insert("ACCESS_SECRET_SECOPS".into(), "secops-key".into());
+    h.connect_graph(true);
+    h.graph();
+    h.net.on("https://secops-data/siem/v1/ingest/generic", 202, r#"{"accepted":1}"#);
+    let put = |who, body: Value| h.call(Some(who), "PUT", "/schedule", "", body);
+    assert_eq!(put("carol", json!({"enabled":true})).0, 403, "an approver cannot change what runs");
+    assert_eq!(put("alice", json!({"enabled":true,"deliverSecretRef":"JWT_SIGNING_SECRET"})).0, 400);
+    assert_eq!(put("alice", json!({"enabled":true,"deliverSecretRef":"ACCESS_SECRET_SECOPS"})).0, 200);
+    let (_, sch) = h.call(Some("alice"), "GET", "/schedule", "", Value::Null);
+    assert!(sch["enabled"] == true && sch["deliver_secret_present"] == true && sch["last_run_ms"].is_null(), "{sch}");
+
+    // A healthy earlier snapshot and a much older one that should be pruned.
+    let old = EPOCH_MS as i64 - 200 * 86_400_000;
+    let prev = EPOCH_MS as i64 - 86_400_000;
+    h.sql(&format!("INSERT INTO acc_posture(id,tenant_id,taken_ms,score,findings,taken_by,source,warnings,customer_id) VALUES('old','t1',{old},100,'[]','x','','[]','')"));
+    h.sql(&format!("INSERT INTO acc_posture(id,tenant_id,taken_ms,score,findings,taken_by,source,warnings,customer_id) VALUES('prev','t1',{prev},100,'[]','x','','[]','')"));
+
+    let first = h.run_scheduled();
+    assert_eq!(first.len(), 1, "{first:?}");
+    let r = &first[0]["result"];
+    assert_eq!(r["status"], "ok", "{r}");
+    assert!(r["new_findings"].as_i64().unwrap() > 0 && r["delivered"].as_i64().unwrap() > r["new_findings"].as_i64().unwrap() - 1, "{r}");
+    {
+        let log = h.net.log.borrow();
+        let (_, _, headers, body) = log.iter().rev().find(|(_, u, _, _)| u.contains("secops-data")).unwrap();
+        assert!(headers.iter().any(|(k, v)| k == "x-api-key" && v == "secops-key"), "the schedule's own SecOps key is used");
+        assert!(!headers.iter().any(|(k, _)| k == "cookie"));
+        assert!(body.as_ref().unwrap().contains("Identity posture score dropped"), "a fall of 10 points or more is raised");
+    }
+    let (_, hist) = h.call(Some("alice"), "GET", "/posture/history", "", Value::Null);
+    let ids: Vec<&str> = hist["history"].as_array().unwrap().iter().map(|x| x["id"].as_str().unwrap()).collect();
+    assert!(!ids.contains(&"old") && ids.contains(&"prev"), "history past 180 days is pruned, the rest is kept: {ids:?}");
+
+    // The cron firing twice in a night does nothing the second time.
+    assert!(h.run_scheduled().is_empty());
+    h.rt.advance(21.0 * 3_600_000.0);
+    let again = h.run_scheduled();
+    let r2 = &again[0]["result"];
+    assert_eq!((r2["new_findings"].as_i64(), r2["delivered"].as_i64()), (Some(0), Some(0)), "nothing new, nothing sent: {r2}");
+    let (_, sch) = h.call(Some("alice"), "GET", "/schedule", "", Value::Null);
+    assert_eq!(sch["last_status"], "ok");
+    // Switching it off stops the run.
+    put("alice", json!({"enabled":false}));
+    h.rt.advance(48.0 * 3_600_000.0);
+    assert!(h.run_scheduled().is_empty());
+}
+
+#[test]
+fn nightly_run_without_a_secops_key_scores_but_says_it_delivered_nothing() {
+    let mut h = H::new();
+    h.secrets.0.insert("ACCESS_SECRET_CONTOSO".into(), "partner".into());
+    h.connect_graph(true);
+    h.graph();
+    assert_eq!(h.call(Some("alice"), "PUT", "/schedule", "", json!({"enabled":true})).0, 200);
+    let r = h.run_scheduled();
+    let res = &r[0]["result"];
+    assert_eq!(res["status"], "partial", "{res}");
+    assert_eq!(res["delivered"], 0);
+    assert!(res["detail"].as_str().unwrap().contains("no SecOps key"));
+    assert!(h.call(Some("alice"), "GET", "/posture/latest", "", Value::Null).1["score"].is_i64(), "the snapshot was still stored");
+    // Turning it on with nothing to read is refused.
+    let h2 = H::new();
+    assert_eq!(h2.call(Some("alice"), "PUT", "/schedule", "", json!({"enabled":true})).0, 409);
+}
+
+#[test]
+fn a_manual_run_is_the_same_path_as_the_nightly_one() {
+    let mut h = H::new();
+    h.secrets.0.insert("ACCESS_SECRET_CONTOSO".into(), "partner".into());
+    h.connect_graph(true);
+    h.graph();
+    let (s, r) = h.call(Some("alice"), "POST", "/schedule/run", "", json!({}));
+    assert_eq!(s, 200, "{r}");
+    assert_eq!(r["snapshots"], 1);
+    let (_, a) = h.call(Some("alice"), "GET", "/audit", "limit=5", Value::Null);
+    assert!(a.to_string().contains("schedule.run"));
+    assert_eq!(h.call(Some("alice"), "GET", "/audit/verify", "", Value::Null).1["valid"], true);
 }

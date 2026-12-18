@@ -20,6 +20,9 @@ database_id = "5c1204c5-999b-4f07-946c-b0ce2015d439"
 [[services]]
 binding = "SECOPS_DATA"
 service = "secops-data-rs"
+# Nightly identity-posture run (App::run_scheduled). Tenants opt in on the Connections page.
+[triggers]
+crons = ["17 2 * * *"]
 [placement]
 mode = "smart"
 [vars]

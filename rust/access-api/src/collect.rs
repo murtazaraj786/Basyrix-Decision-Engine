@@ -81,7 +81,16 @@ fn s(v: &Value, k: &str) -> String {
 }
 
 /// Entra users, roles (permanent and eligible), MFA registration, Conditional Access, GDAP and apps.
-pub async fn microsoft_graph<N: Net, R: Runtime>(net: &N, rt: &R, tenant: &str, token: &str, name: &str) -> Collected {
+/// `customer_tenant` is true when the app is consented in a customer's own tenant. GDAP relationships
+/// live in the partner tenant, so they are not read there (they would only produce a 403 warning).
+pub async fn microsoft_graph<N: Net, R: Runtime>(
+    net: &N,
+    rt: &R,
+    tenant: &str,
+    token: &str,
+    name: &str,
+    customer_tenant: bool,
+) -> Collected {
     let mut warnings = vec![];
     let mut snap = Snapshot { tenant: name.to_owned(), ..Default::default() };
     macro_rules! fetch {
@@ -175,7 +184,9 @@ pub async fn microsoft_graph<N: Net, R: Runtime>(net: &N, rt: &R, tenant: &str, 
             }
         })
         .collect();
-    snap.gdap = fetch!("GDAP relationships", "/v1.0/tenantRelationships/delegatedAdminRelationships")
+    let gdap_raw =
+        if customer_tenant { vec![] } else { fetch!("GDAP relationships", "/v1.0/tenantRelationships/delegatedAdminRelationships") };
+    snap.gdap = gdap_raw
         .iter()
         .map(|r| {
             let status = match r["status"].as_str() {

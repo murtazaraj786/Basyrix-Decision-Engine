@@ -32,7 +32,8 @@ enforces it. It is in the shared app menu under Operate.
 `submit`, `approve`, `reject`, `diff`, `review`, `export/lighthouse`, `export/report`), `reviews`
 (`POST`, `GET`, `:id/decide`, `:id/close`), `requests` (`POST`, `GET`, `:id/decide`, `:id/revoke`),
 `iam/platform-roles`, `iam/jml`, `connections` (`POST`, `GET`, `DELETE :id`, `POST :id/test`),
-`posture/collect`, `posture/snapshots`, `posture/latest`, `posture/events`, `posture/deliver`,
+`connections/customers` (bulk, one per customer), `posture/collect`, `posture/snapshots`, `posture/latest`, `posture/events`,
+`posture/customers`, `posture/history`, `posture/deliver`, `schedule` (`GET`, `PUT`), `schedule/run`,
 `audit`, `audit/verify`, `audit/export`.
 
 Permissions: read = GET and `validate`/`iam/jml`; write = create, edit, submit, request, snapshot, connections,
@@ -55,6 +56,31 @@ SSRF controls: Microsoft hosts are fixed; CIPP and Okta base URLs must be https 
 ports, paths or internal names); `nextLink` is only followed on the expected host; errors report status codes,
 never response bodies.
 
+## Per customer
+
+A Microsoft Graph connection can be tied to one blueprint customer (`customerId`). Use one multi-tenant app
+registration that each customer has admin-consented to: `POST /connections/customers` creates one connection per
+customer (up to 50 per call, 100 per tenant) sharing the same client id and Worker secret, each pointing at that
+customer's tenant id. Collection then keeps one snapshot per customer group, plus the partner-wide view
+(connections with no customer: your own tenant, Lighthouse, CIPP, Okta). Each is scored on its own, shown in
+`GET /posture/customers`, trended in `GET /posture/history?customer=` and delivered to SecOps with a `Customer`
+field. GDAP relationships live in the partner tenant, so they are read only on the partner-wide connection.
+
+This is application access inside each customer's tenant, not a GDAP delegated-token (refresh token) flow.
+Delegated-token collection is not implemented.
+
+## Nightly run
+
+`[triggers] crons = ["17 2 * * *"]` runs `App::run_scheduled`: every tenant that switched the schedule on and has
+not run in 20 hours, oldest first, 25 per firing. Per tenant it collects all connections, scores each customer,
+stores the snapshot, and delivers **only findings that are new since that customer's previous snapshot** (on a
+customer's first snapshot only critical and high) plus one alert when the score falls by 10 or more. History past
+180 days is pruned, keeping the latest snapshot of every group. Each run is an audit event by `system:schedule`.
+
+There is no caller to borrow credentials from at night, so delivery uses a SecOps key the tenant stores as a Worker
+secret (`deliverSecretRef`, `ACCESS_SECRET_*`, sent as `x-api-key` to `secops-data`). Without it the run still scores
+and records history, and says it delivered nothing. `POST /schedule/run` runs the same code on demand.
+
 `POST /posture/deliver` sends the latest findings to `secops-data` through the `SECOPS_DATA` service binding
 using the **caller's own** credentials, so SecOps decides tenant and write permission.
 
@@ -62,8 +88,9 @@ using the **caller's own** credentials, so SecOps decides tenant and write permi
 
 - No connector has been run against a live tenant. The Graph and ARM shapes are covered by recorded-shape
   tests; the CIPP and Okta request shapes come from their documentation and are unverified.
-- Collection runs when someone presses Collect now (or calls the API). There is no schedule yet.
-- One connection reads one tenant or consented app. Per-customer GDAP delegated-token collection is not implemented.
+- The nightly run and per-customer collection are covered by host tests with faked network and time, not by a real cron firing or a customer tenant.
+- Per-customer collection uses a consented application in each customer tenant. GDAP delegated-token collection is not implemented. A tenant with more than about 100 connections may need the run split.
+- The Posture table gained a `customer_id` column. It was never deployed before, so there is no migration; an already-created dev table needs the column added.
 - Nothing is provisioned. CIPP and Lighthouse output is a plan to apply. Every JML, review and request outcome says so.
 - Audit events are not forwarded to SecOps by the page; `GET /audit/export` returns them in the ingest shape.
 - Secrets, DNS (`access.basyrix.com`), the `access-api-rs` deploy and the D1 binding are provisioned outside this repo.

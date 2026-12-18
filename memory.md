@@ -2179,3 +2179,13 @@ and broadened it: "build software to do what they do at scale", "Data rails but 
 - Not verified: any live tenant, CIPP and Okta shapes, workerd/D1, the deploy, DNS. Do not call posture "live
   monitoring" until a connector has run against a real tenant.
 
+### Access: nightly run and per-customer posture (2026-12-18)
+
+- `rust/access-api`: cron `17 2 * * *` (`App::run_scheduled`), per-tenant opt-in via `PUT /schedule`, SecOps key as a
+  Worker secret (`deliverSecretRef`). Delivers only new findings plus a 10-point score drop; prunes history past 180 days.
+- Per customer: Graph connections tied to a blueprint customer (`POST /connections/customers` bulk), one scored snapshot
+  per customer plus a partner-wide one, `GET /posture/customers|history`, events carry `Customer`. GDAP is read from the
+  partner tenant only. This is a consented app per customer tenant, not GDAP delegated tokens.
+- Verified: 25 API and 13 engine tests, clippy `-D warnings` on host and wasm32, Playwright (access, app-menu), design rules.
+  Not verified: a real cron firing, workerd/D1, any live tenant. `acc_posture` gained `customer_id` (no migration; never deployed).
+

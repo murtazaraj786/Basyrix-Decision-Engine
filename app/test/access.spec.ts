@@ -6,7 +6,7 @@ import { expect, test, type Page, type Route } from "@playwright/test";
 
 const NOW = Date.parse("2026-12-18T09:00:00.000Z");
 
-async function stub(page: Page, opts: { write: boolean; approve: boolean; posture?: boolean }) {
+async function stub(page: Page, opts: { write: boolean; approve: boolean; posture?: boolean; customers?: boolean }) {
   const sent: Array<{ method: string; path: string; body: unknown }> = [];
   await page.route("**/auth/**", (r) => r.fulfill({ status: 401, json: { detail: "sign in" } }));
   await page.route("**/access/v1/**", async (route: Route) => {
@@ -15,6 +15,8 @@ async function stub(page: Page, opts: { write: boolean; approve: boolean; postur
     if (req.method() !== "GET") sent.push({ method: req.method(), path, body: req.postData() ? req.postDataJSON() : null });
     const json = (body: unknown, status = 200) => route.fulfill({ status, json: body });
     if (path === "/me") return json({ you: "api-key:maker", can: { write: opts.write, approve: opts.approve } });
+    if (path === "/posture/latest" && new URL(req.url()).searchParams.get("customer") === "c-contoso")
+      return json({ id: "p9", customer_id: "c-contoso", customer: "Contoso Ltd (fictional)", taken_ms: NOW, score: 88, source: "microsoft-graph Contoso", findings: [{ rule: "IAM-014", severity: "medium", title: "Guest with a directory role", detail: "A guest holds User Administrator.", subject: "ext@partner.test", technique: "T1078" }], warnings: [] });
     if (path === "/posture/latest")
       return opts.posture === false
         ? json({ detail: "no posture snapshot yet" }, 404)
@@ -34,7 +36,19 @@ async function stub(page: Page, opts: { write: boolean; approve: boolean; postur
     if (path === "/reviews") return json({ reviews: [] });
     if (path === "/audit") return json({ events: [{ seq: 1, at_ms: NOW, actor: "api-key:maker", action: "blueprint.create", target: "b1", detail: "Example MSSP", hash: "h" }] });
     if (path === "/audit/verify") return json({ valid: true, events: 1, head: "h" });
-    if (path === "/posture/collect") return json({ id: "p2", score: 70, findings: [], warnings: [], source: "x" });
+    if (path === "/posture/collect") return json({ results: [{ id: "p2", customer_id: "", score: 70, findings: [], warnings: [], source: "x" }], score: 70, findings: [], warnings: [] });
+    if (path === "/posture/customers")
+      return json({ customers: opts.customers ? [
+        { customer_id: "", customer: "All customers (partner view)", score: 62, taken_ms: NOW, source: "", counts: { critical: 1, high: 1, medium: 0, low: 1 } },
+        { customer_id: "c-contoso", customer: "Contoso Ltd (fictional)", score: 88, taken_ms: NOW, source: "", counts: { critical: 0, high: 0, medium: 1, low: 0 } },
+        { customer_id: "c-fabrikam", customer: "Fabrikam (fictional)", score: null, taken_ms: null, source: "", counts: { critical: 0, high: 0, medium: 0, low: 0 } },
+      ] : [] });
+    if (path === "/posture/history")
+      return json({ history: [{ id: "h2", taken_ms: NOW, score: 62, counts: { critical: 1, high: 1, medium: 0, low: 1 }, by: "system:schedule" }, { id: "h1", taken_ms: NOW - 86_400_000, score: 75, counts: { critical: 0, high: 1, medium: 0, low: 1 }, by: "system:schedule" }] });
+    if (path === "/schedule" && req.method() === "GET") return json({ enabled: true, deliver_secret_ref: "ACCESS_SECRET_SECOPS", deliver_secret_present: true, runs: "nightly at 02:17 UTC", last_run_ms: NOW, last_status: "partial", last_detail: "1 snapshot(s), 2 new finding(s), 0 delivered" });
+    if (path === "/schedule") return json({ enabled: false, deliver_secret_ref: "", deliver_secret_present: false });
+    if (path === "/schedule/run") return json({ status: "ok", detail: "2 snapshot(s), 0 new finding(s), 0 delivered" });
+    if (path === "/connections/customers") return json({ created: [{ id: "n1", customerId: "c-contoso", name: "Contoso" }], skipped: [], secret_present: false }, 201);
     return json({});
   });
   return sent;
@@ -74,8 +88,8 @@ test("collect now calls the API and a read-only role cannot", async ({ page }) =
   const sent = await stub(page, { write: true, approve: false });
   await page.goto("/access.html");
   await page.locator("#po-collect").click();
-  await expect(page.locator("#toast")).toContainText("Collected. Score 70");
   expect(sent.some((s) => s.method === "POST" && s.path === "/posture/collect")).toBe(true);
+  await expect(page.locator("#toast")).toContainText("Collected 1 snapshot");
 
   await page.unroute("**/access/v1/**");
   await stub(page, { write: false, approve: true });
@@ -93,4 +107,32 @@ test("audit chain verifies and says so", async ({ page }) => {
   await expect(page.locator("#au-body")).toContainText("blueprint.create");
   await page.locator("#au-verify").click();
   await expect(page.locator("#au-verdict")).toContainText("Chain intact");
+});
+
+test("customers are scored separately and one can be opened", async ({ page }) => {
+  await stub(page, { write: true, approve: true, customers: true });
+  await page.goto("/access.html");
+  const customers = page.locator("#po-body .panel", { hasText: "scored separately" });
+  await expect(customers).toContainText("Contoso Ltd (fictional)");
+  await expect(customers).toContainText("Fabrikam (fictional)");
+  await expect(page.locator("#po-body")).toContainText("Recent scores");
+  await customers.getByText("Contoso Ltd (fictional)").click();
+  await expect(page.locator("#po-body")).toContainText("Guest with a directory role");
+  await expect(page.locator("#po-body > h2")).toContainText("Contoso Ltd (fictional)");
+});
+
+test("the nightly run panel shows the last run and can run now", async ({ page }) => {
+  const sent = await stub(page, { write: true, approve: true });
+  await page.goto("/access.html?view=connections");
+  const panel = page.locator("#cn-body .panel", { hasText: "Nightly run" });
+  await expect(panel).toContainText("nightly at 02:17 UTC");
+  await expect(panel).toContainText("Partial");
+  await expect(panel.locator("#sc-on")).toBeChecked();
+  await page.setViewportSize({ width: 390, height: 900 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await panel.getByRole("button", { name: "Run now" }).click();
+  await expect(page.locator("#toast")).toContainText("2 snapshot(s)");
+  await panel.getByRole("button", { name: "Save" }).click();
+  expect(sent.some((s) => s.method === "PUT" && s.path === "/schedule" && JSON.stringify(s.body).includes("ACCESS_SECRET_SECOPS"))).toBe(true);
 });

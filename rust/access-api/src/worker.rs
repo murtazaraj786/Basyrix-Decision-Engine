@@ -6,7 +6,10 @@ use basyrix_auth::Credentials;
 use basyrix_http::worker::{raw_method, respond, WorkerRuntime, D1};
 use basyrix_http::{Fault, Reply};
 use futures_util::StreamExt;
-use worker::{console_error, event, Context, Env, Headers, Method, Request, RequestInit, Response, Result};
+use worker::{
+    console_error, console_log, event, Context, Env, Headers, Method, Request, RequestInit, Response, Result, ScheduleContext,
+    ScheduledEvent,
+};
 
 struct WorkerNet<'a>(&'a Env);
 impl Net for WorkerNet<'_> {
@@ -99,4 +102,21 @@ async fn fetch(mut request: Request, env: Env, _ctx: Context) -> Result<Response
     let mut response = respond(reply, method == "HEAD")?;
     response.headers_mut().set("cache-control", "no-store")?;
     Ok(response)
+}
+
+/// Nightly identity-posture run for every tenant that turned the schedule on (see `App::run_scheduled`).
+#[event(scheduled)]
+async fn scheduled(_event: ScheduledEvent, env: Env, _ctx: ScheduleContext) {
+    let (Ok(db), Ok(auth_db)) = (env.d1("OPERATE_DB"), env.d1("AUTH_DB")) else {
+        console_error!("access schedule: database binding missing");
+        return;
+    };
+    let (db, auth_db, token_env) = (D1(db), D1(auth_db), token_env(&env));
+    let (net, secrets) = (WorkerNet(&env), WorkerSecrets(&env));
+    let app =
+        App { db: &db, auth_db: &auth_db, crypto: &WebCrypto, rt: &WorkerRuntime, token_env: &token_env, net: &net, secrets: &secrets };
+    match app.run_scheduled().await {
+        Ok(done) => console_log!("access schedule: {} tenant(s) run", done.len()),
+        Err(fault) => console_error!("{fault}"),
+    }
 }
