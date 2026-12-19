@@ -66,8 +66,31 @@ customer's tenant id. Collection then keeps one snapshot per customer group, plu
 `GET /posture/customers`, trended in `GET /posture/history?customer=` and delivered to SecOps with a `Customer`
 field. GDAP relationships live in the partner tenant, so they are read only on the partner-wide connection.
 
-This is application access inside each customer's tenant, not a GDAP delegated-token (refresh token) flow.
-Delegated-token collection is not implemented.
+That model needs an app registration consented in every customer tenant. The alternative below needs none.
+
+## GDAP delegated sign-in
+
+A `gdap-partner` connection reads every customer through the GDAP roles your own account already holds, with no
+per-customer consent. It follows Microsoft's partner "secure application model":
+
+1. Register one multi-tenant app in the partner tenant with the delegated read permissions listed in the connector
+   setup and the redirect URI `https://access.basyrix.com/access/v1/gdap/callback`. The signing-in account must be in
+   a security group that holds the GDAP roles for each customer.
+2. Set two Worker secrets: `ACCESS_SECRET_<NAME>` (the app secret) and `ACCESS_TOKEN_KEY` (32 random bytes, base64).
+3. Add the partner connection and press **Sign in**. Basyrix starts an authorisation-code flow with PKCE; the state is
+   single use, expires in 10 minutes and only the person who started it can finish it.
+4. **Add customers** with the GDAP option creates one `microsoft-graph-gdap` connection per customer
+   (`POST /connections/gdap-customers`, up to 50 per call, 100 per tenant). Each collection redeems the refresh token
+   against that customer's tenant and reads Graph with the resulting token.
+
+The refresh token is the one deliberate exception to "no secret values in D1": it is stored in `acc_delegated`
+**sealed with AES-256-GCM** under `ACCESS_TOKEN_KEY`, with the tenant and connection as authenticated data, so a
+copied row cannot be opened under another connection. It is never returned by any endpoint. Microsoft rotates it on
+every redemption and the new value is stored, so the nightly run keeps it alive. If it expires or the account loses
+its roles the partner connection shows **failed** and asks for a new sign-in (the Microsoft error text is not
+repeated). **Sign out** deletes it. Rotating `ACCESS_TOKEN_KEY` is not implemented: replacing it means signing in again.
+
+GDAP relationship reads still happen only on your own tenant's connection.
 
 ## Nightly run
 
@@ -81,6 +104,9 @@ There is no caller to borrow credentials from at night, so delivery uses a SecOp
 secret (`deliverSecretRef`, `ACCESS_SECRET_*`, sent as `x-api-key` to `secops-data`). Without it the run still scores
 and records history, and says it delivered nothing. `POST /schedule/run` runs the same code on demand.
 
+`minSeverity` on `PUT /schedule` (`critical`, `high`, `medium` or `low`, default `low`) is the lowest severity the
+nightly run sends. It filters new findings only; the 10-point score-drop alert is always sent.
+
 `POST /posture/deliver` sends the latest findings to `secops-data` through the `SECOPS_DATA` service binding
 using the **caller's own** credentials, so SecOps decides tenant and write permission.
 
@@ -89,8 +115,8 @@ using the **caller's own** credentials, so SecOps decides tenant and write permi
 - No connector has been run against a live tenant. The Graph and ARM shapes are covered by recorded-shape
   tests; the CIPP and Okta request shapes come from their documentation and are unverified.
 - The nightly run and per-customer collection are covered by host tests with faked network and time, not by a real cron firing or a customer tenant.
-- Per-customer collection uses a consented application in each customer tenant. GDAP delegated-token collection is not implemented. A tenant with more than about 100 connections may need the run split.
-- The Posture table gained a `customer_id` column. It was never deployed before, so there is no migration; an already-created dev table needs the column added.
+- Per-customer collection uses a consented application in each customer tenant or the GDAP delegated sign-in. Neither has run against a real customer tenant. The delegated flow is tested with a recorded token endpoint; AES-GCM sealing is tested on the host crate and runs on WebCrypto in the Worker, which workerd has not exercised. A tenant with more than about 100 connections may need the run split.
+- The tables `acc_delegated` and `acc_oauth_state`, the `min_severity` column and the Posture `customer_id` column have no migration. It was never deployed before, so there is no migration; an already-created dev table needs the column added.
 - Nothing is provisioned. CIPP and Lighthouse output is a plan to apply. Every JML, review and request outcome says so.
 - Audit events are not forwarded to SecOps by the page; `GET /audit/export` returns them in the ingest shape.
 - Secrets, DNS (`access.basyrix.com`), the `access-api-rs` deploy and the D1 binding are provisioned outside this repo.

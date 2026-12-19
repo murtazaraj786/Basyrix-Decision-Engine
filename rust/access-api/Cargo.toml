@@ -16,11 +16,15 @@ serde_json = { workspace = true }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 futures-util = { workspace = true }
+js-sys = { workspace = true }
+wasm-bindgen = { workspace = true }
+wasm-bindgen-futures = { workspace = true }
 worker = { workspace = true }
 
 [dev-dependencies]
 basyrix-auth = { workspace = true, features = ["testing"] }
 basyrix-http = { workspace = true, features = ["testing"] }
+aes-gcm = "0.10"
 pollster = { workspace = true }
 spyshield-api = { path = "../spyshield-api", default-features = false, features = ["testing"] }
 

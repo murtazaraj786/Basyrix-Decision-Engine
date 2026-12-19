@@ -18,8 +18,69 @@ pub struct Resp {
 pub trait Net {
     async fn send(&self, o: &Outbound) -> Result<Resp, Fault>;
 }
+#[allow(async_fn_in_trait)]
 pub trait Secrets {
     fn get(&self, name: &str) -> Option<String>;
+    /// True when the Worker has the key used to seal stored delegated refresh tokens (`ACCESS_TOKEN_KEY`).
+    fn can_seal(&self) -> bool;
+    /// AES-256-GCM seal of `plain`, bound to `aad` so a sealed value cannot be moved to another row.
+    /// The output is base64url of nonce then ciphertext and tag.
+    async fn seal(&self, aad: &str, plain: &str) -> Result<String, Fault>;
+    async fn open(&self, aad: &str, sealed: &str) -> Result<String, Fault>;
+}
+const B64: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+pub fn b64url(bytes: &[u8]) -> String {
+    let mut out = String::new();
+    for c in bytes.chunks(3) {
+        let n = (u32::from(c[0]) << 16) | (u32::from(*c.get(1).unwrap_or(&0)) << 8) | u32::from(*c.get(2).unwrap_or(&0));
+        for k in 0..=c.len() {
+            out.push(B64[((n >> (18 - 6 * k)) & 63) as usize] as char);
+        }
+    }
+    out
+}
+/// Accepts the standard or URL-safe alphabet, with or without padding.
+pub fn b64_decode(text: &str) -> Option<Vec<u8>> {
+    let (mut out, mut acc, mut bits) = (vec![], 0u32, 0);
+    for ch in text.trim_end_matches('=').chars() {
+        let v = match ch {
+            'A'..='Z' => ch as u32 - 65,
+            'a'..='z' => ch as u32 - 71,
+            '0'..='9' => ch as u32 + 4,
+            '-' | '+' => 62,
+            '_' | '/' => 63,
+            _ => return None,
+        };
+        acc = (acc << 6) | v;
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            out.push((acc >> bits) as u8);
+            acc &= (1 << bits) - 1;
+        }
+    }
+    Some(out)
+}
+/// Percent-decodes a query value (`+` is a space).
+pub fn urldec(s: &str) -> String {
+    let b = s.as_bytes();
+    let (mut out, mut i) = (Vec::with_capacity(b.len()), 0);
+    while i < b.len() {
+        match b[i] {
+            b'%' if i + 3 <= b.len() => {
+                if let Some(v) = std::str::from_utf8(&b[i + 1..i + 3]).ok().and_then(|h| u8::from_str_radix(h, 16).ok()) {
+                    out.push(v);
+                    i += 3;
+                    continue;
+                }
+                out.push(b'%');
+            }
+            b'+' => out.push(b' '),
+            c => out.push(c),
+        }
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
 }
 /// Secrets are Worker secrets named `ACCESS_SECRET_*`. They are never stored in D1 or returned.
 pub fn valid_secret_ref(r: &str) -> bool {
@@ -74,6 +135,17 @@ pub fn urlenc(s: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn base64_and_percent_round_trip() {
+        for sample in [&b""[..], b"a", b"ab", b"abc", b"\xff\xfe\xfd\x00", &[7u8; 32]] {
+            assert_eq!(b64_decode(&b64url(sample)).unwrap(), sample);
+        }
+        assert_eq!(b64_decode("AQID").unwrap(), [1, 2, 3]);
+        assert_eq!(b64_decode("+/8=").unwrap(), [0xfb, 0xff]);
+        assert!(b64_decode("a b").is_none());
+        assert_eq!(urldec("a%20b+c%2Fd%zz%4"), "a b c/d%zz%4");
+        assert_eq!(urldec(&urlenc("0.AbC-d_e~f/g h")), "0.AbC-d_e~f/g h");
+    }
     #[test]
     fn urls_and_secret_names() {
         assert_eq!(safe_base_url("https://Cipp.Example.com/").as_deref(), Some("https://cipp.example.com"));

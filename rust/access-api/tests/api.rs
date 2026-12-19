@@ -720,3 +720,244 @@ fn a_manual_run_is_the_same_path_as_the_nightly_one() {
     assert!(a.to_string().contains("schedule.run"));
     assert_eq!(h.call(Some("alice"), "GET", "/audit/verify", "", Value::Null).1["valid"], true);
 }
+
+const KEY: [u8; 32] = [7; 32];
+
+/// A partner connection that has completed the delegated sign-in. Returns its id.
+fn signed_in_partner(h: &mut H) -> String {
+    h.secrets.1 = Some(KEY);
+    h.secrets.0.insert("ACCESS_SECRET_PARTNER_APP".into(), "app-secret".into());
+    let (s, c) = h.call(
+        Some("alice"),
+        "POST",
+        "/connections",
+        "",
+        json!({"kind":"gdap-partner","name":"Partner sign-in","config":{"tenantId":TENANT,"clientId":CLIENT,"secretRef":"ACCESS_SECRET_PARTNER_APP"}}),
+    );
+    assert_eq!(s, 201, "{c}");
+    let id = c["id"].as_str().unwrap().to_owned();
+    let (s, a) = h.call(Some("alice"), "POST", &format!("/gdap/{id}/authorize"), "", json!({}));
+    assert_eq!(s, 200, "{a}");
+    let url = a["url"].as_str().unwrap();
+    let state = url.split("state=").nth(1).unwrap().split('&').next().unwrap();
+    h.net.on(
+        &format!("https://login.microsoftonline.com/{TENANT}/oauth2/v2.0/token"),
+        200,
+        r#"{"access_token":"x","refresh_token":"rt-1"}"#,
+    );
+    let (s, page) = h.call(Some("alice"), "GET", "/gdap/callback", &format!("code=abc%2Fdef&state={state}"), Value::Null);
+    assert_eq!(s, 200);
+    assert!(page.as_str().unwrap().contains("Signed in"), "{page}");
+    id
+}
+
+#[test]
+fn delegated_signin_is_sealed_bound_to_its_caller_and_one_use() {
+    let mut h = H::new();
+    h.secrets.0.insert("ACCESS_SECRET_PARTNER_APP".into(), "app-secret".into());
+    let (_, c) = h.call(
+        Some("alice"),
+        "POST",
+        "/connections",
+        "",
+        json!({"kind":"gdap-partner","name":"Partner","config":{"tenantId":TENANT,"clientId":CLIENT,"secretRef":"ACCESS_SECRET_PARTNER_APP"}}),
+    );
+    let id = c["id"].as_str().unwrap().to_owned();
+    let (s, r) = h.call(Some("alice"), "POST", &format!("/gdap/{id}/authorize"), "", json!({}));
+    assert_eq!(s, 409, "no encryption key, no stored sign-in: {r}");
+    assert!(r["detail"].as_str().unwrap().contains("ACCESS_TOKEN_KEY"));
+
+    h.secrets.1 = Some(KEY);
+    assert_eq!(h.call(Some("carol"), "POST", &format!("/gdap/{id}/authorize"), "", json!({})).0, 403, "an approver cannot start a sign-in");
+    let (_, a) = h.call(Some("alice"), "POST", &format!("/gdap/{id}/authorize"), "", json!({}));
+    let url = a["url"].as_str().unwrap().to_owned();
+    for part in [
+        "code_challenge_method=S256",
+        "offline_access",
+        "redirect_uri=https%3A%2F%2Faccess.basyrix.com%2Faccess%2Fv1%2Fgdap%2Fcallback",
+        &format!("/{TENANT}/oauth2/v2.0/authorize"),
+    ] {
+        assert!(url.contains(part), "{part} in {url}");
+    }
+    let state = url.split("state=").nth(1).unwrap().split('&').next().unwrap().to_owned();
+    h.net.on(
+        &format!("https://login.microsoftonline.com/{TENANT}/oauth2/v2.0/token"),
+        200,
+        r#"{"access_token":"x","refresh_token":"rt-1"}"#,
+    );
+    let cb = |who: &str, q: &str| h.call(Some(who), "GET", "/gdap/callback", q, Value::Null);
+    assert_eq!(cb("carol", &format!("code=c&state={state}")).0, 403, "an approver cannot finish one either");
+    let (_, other) = cb("bob", &format!("code=c&state={state}"));
+    assert!(other.as_str().unwrap().contains("started by someone else"), "another user cannot use alice's state: {other}");
+    assert!(cb("alice", "code=c&state=nope").1.as_str().unwrap().contains("not valid"));
+    assert!(cb("alice", "error=access_denied&error_description=secret+text").1.as_str().unwrap().contains("access_denied"));
+    let (_, ok) = cb("alice", &format!("code=abc%2Fdef&state={state}"));
+    assert!(ok.as_str().unwrap().contains("Signed in"), "{ok}");
+    assert!(cb("alice", &format!("code=abc%2Fdef&state={state}")).1.as_str().unwrap().contains("already used"), "state is single use");
+
+    let body = h.net.log.borrow().iter().rev().find(|(_, u, _, _)| u.contains("/token")).and_then(|(_, _, _, b)| b.clone()).unwrap();
+    for part in [
+        "grant_type=authorization_code",
+        "code=abc%2Fdef",
+        "code_verifier=",
+        "client_secret=app-secret",
+        "redirect_uri=https%3A%2F%2Faccess.basyrix.com",
+    ] {
+        assert!(body.contains(part), "{part} in {body}");
+    }
+    // Stored sealed: not the token, and not readable with another binding.
+    let row = block_on(h.db.first("SELECT sealed FROM acc_delegated", &[])).unwrap().unwrap();
+    let text: String = serde_json::from_str(row.get("sealed").unwrap().as_str()).unwrap();
+    assert!(!text.contains("rt-1") && text.len() > 30);
+    assert!(block_on(access_api::net::Secrets::open(&h.secrets, "another-row", &text)).is_err(), "bound to its row");
+    let aad = format!("access-delegated:t1:{id}");
+    assert_eq!(block_on(access_api::net::Secrets::open(&h.secrets, &aad, &text)).unwrap(), "rt-1");
+
+    let (_, list) = h.call(Some("alice"), "GET", "/connections", "", Value::Null);
+    let c = &list["connections"][0];
+    assert!(c["signed_in"] == true && c["signed_in_by"] == "api-key:alice" && list["token_key_set"] == true, "{list}");
+    assert!(!list.to_string().contains("rt-1"), "the token never leaves the Worker");
+    // Signing out deletes it.
+    assert_eq!(h.call(Some("alice"), "POST", &format!("/gdap/{id}/signout"), "", json!({})).0, 200);
+    assert_eq!(h.call(Some("alice"), "GET", "/connections", "", Value::Null).1["connections"][0]["signed_in"], false);
+}
+
+#[test]
+fn delegated_collection_redeems_per_customer_rotates_and_skips_gdap_in_the_customer_tenant() {
+    let mut h = H::new();
+    let partner = signed_in_partner(&mut h);
+    h.published();
+    let fan = |body: Value| h.call(Some("alice"), "POST", "/connections/gdap-customers", "", body);
+    assert_eq!(fan(json!({"partnerId":"nope","customers":[{"customerId":"c-contoso","tenantId":CUST_TENANT}]})).0, 404);
+    let (s, r) = fan(
+        json!({"partnerId":partner,"customers":[{"customerId":"c-contoso","tenantId":CUST_TENANT},{"customerId":"c-x","tenantId":CUST_TENANT}]}),
+    );
+    assert_eq!(s, 201, "{r}");
+    assert_eq!(r["created"].as_array().unwrap().len(), 1);
+    assert!(r["skipped"].to_string().contains("not a customer in the approved blueprint"));
+    assert!(fan(json!({"partnerId":partner,"customers":[{"customerId":"c-contoso","tenantId":CUST_TENANT}]})).1["skipped"]
+        .to_string()
+        .contains("already has a connection"));
+
+    h.graph();
+    h.net.on(
+        &format!("https://login.microsoftonline.com/{CUST_TENANT}/oauth2/v2.0/token"),
+        200,
+        r#"{"access_token":"tok-gdap","refresh_token":"rt-2"}"#,
+    );
+    let (s, c) = h.call(Some("alice"), "POST", "/posture/collect", "", json!({}));
+    assert_eq!(s, 201, "{c}");
+    assert_eq!(c["results"].as_array().unwrap().len(), 1, "the partner sign-in itself is not collected");
+    assert_eq!(c["results"][0]["customer_id"], "c-contoso");
+    let tokens = || -> Vec<String> {
+        h.net
+            .log
+            .borrow()
+            .iter()
+            .filter(|(_, u, _, _)| u.contains(&format!("/{CUST_TENANT}/oauth2/v2.0/token")))
+            .filter_map(|(_, _, _, b)| b.clone())
+            .collect()
+    };
+    assert!(
+        tokens()[0].contains("grant_type=refresh_token")
+            && tokens()[0].contains("refresh_token=rt-1")
+            && tokens()[0].contains("client_secret=app-secret")
+    );
+    assert!(h
+        .net
+        .log
+        .borrow()
+        .iter()
+        .any(|(_, u, hd, _)| u.contains("graph.microsoft.com") && hd.iter().any(|(k, v)| k == "authorization" && v == "Bearer tok-gdap")));
+    assert_eq!(h.net.requests().iter().filter(|r| r.contains("delegatedAdminRelationships")).count(), 0);
+
+    h.call(Some("alice"), "POST", "/posture/collect", "", json!({}));
+    assert!(tokens()[1].contains("refresh_token=rt-2"), "the rotated token is used next time: {}", tokens()[1]);
+
+    // Test button on the customer connection and on the partner.
+    let (_, list) = h.call(Some("alice"), "GET", "/connections", "", Value::Null);
+    let cust = list["connections"].as_array().unwrap().iter().find(|c| c["kind"] == "microsoft-graph-gdap").unwrap();
+    assert_eq!(cust["partner_signed_in"], true);
+    let (_, t1) = h.call(Some("alice"), "POST", &format!("/connections/{}/test", cust["id"].as_str().unwrap()), "", json!({}));
+    assert_eq!(t1["ok"], true, "{t1}");
+    let (_, t2) = h.call(Some("alice"), "POST", &format!("/connections/{partner}/test"), "", json!({}));
+    assert_eq!(t2["ok"], true);
+
+    h.call(Some("alice"), "POST", &format!("/gdap/{partner}/signout"), "", json!({}));
+    let (s, r) = h.call(Some("alice"), "POST", "/posture/collect", "", json!({}));
+    assert_eq!(s, 502);
+    assert!(r["warnings"].to_string().contains("has not signed in yet"), "{r}");
+}
+
+#[test]
+fn an_expired_delegated_signin_asks_for_a_new_one_without_leaking_the_error_text() {
+    let mut h = H::new();
+    let partner = signed_in_partner(&mut h);
+    h.published();
+    h.call(
+        Some("alice"),
+        "POST",
+        "/connections/gdap-customers",
+        "",
+        json!({"partnerId":partner,"customers":[{"customerId":"c-contoso","tenantId":CUST_TENANT}]}),
+    );
+    h.graph();
+    h.net.on(
+        &format!("https://login.microsoftonline.com/{CUST_TENANT}/oauth2/v2.0/token"),
+        400,
+        r#"{"error":"invalid_grant","error_description":"AADSTS700082: The refresh token has expired. Trace ID: abc"}"#,
+    );
+    let (s, r) = h.call(Some("alice"), "POST", "/posture/collect", "", json!({}));
+    assert_eq!(s, 502);
+    let text = r["warnings"].to_string();
+    assert!(text.contains("Sign in again") && !text.contains("AADSTS") && !text.contains("Trace ID"), "{text}");
+    let (_, list) = h.call(Some("alice"), "GET", "/connections", "", Value::Null);
+    let p = list["connections"].as_array().unwrap().iter().find(|c| c["id"] == partner.as_str()).unwrap();
+    assert_eq!(p["last_status"], "failed", "the partner connection shows it needs a new sign-in");
+}
+
+fn nightly(min: &str) -> Vec<String> {
+    let mut h = H::new();
+    h.secrets.0.insert("ACCESS_SECRET_CONTOSO".into(), "partner".into());
+    h.secrets.0.insert("ACCESS_SECRET_SECOPS".into(), "secops-key".into());
+    h.connect_graph(true);
+    h.graph();
+    h.net.on("https://secops-data/siem/v1/ingest/generic", 202, r#"{"accepted":1}"#);
+    let (s, r) =
+        h.call(Some("alice"), "PUT", "/schedule", "", json!({"enabled":true,"deliverSecretRef":"ACCESS_SECRET_SECOPS","minSeverity":min}));
+    assert_eq!(s, 200, "{r}");
+    assert_eq!(r["min_severity"], min);
+    // An earlier clean snapshot, so every finding counts as new.
+    let prev = EPOCH_MS as i64 - 86_400_000;
+    h.sql(&format!("INSERT INTO acc_posture(id,tenant_id,taken_ms,score,findings,taken_by,source,warnings,customer_id) VALUES('prev','t1',{prev},100,'[]','x','','[]','')"));
+    h.run_scheduled();
+    let log = h.net.log.borrow();
+    let body = log
+        .iter()
+        .rev()
+        .find(|(_, u, _, _)| u.contains("secops-data"))
+        .and_then(|(_, _, _, b)| b.clone())
+        .unwrap_or_else(|| r#"{"events":[]}"#.into());
+    let v: Value = serde_json::from_str(&body).unwrap();
+    v["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|e| e["Rule"] != "IAM-SCORE")
+        .map(|e| e["Severity"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+#[test]
+fn the_delivery_threshold_decides_what_the_nightly_run_sends() {
+    let all = nightly("low");
+    let high = nightly("high");
+    let critical = nightly("critical");
+    assert!(all.len() > high.len() && high.len() >= critical.len(), "{all:?} {high:?} {critical:?}");
+    assert!(all.iter().any(|s| s == "medium" || s == "low"), "{all:?}");
+    assert!(high.iter().all(|s| s == "critical" || s == "high"), "{high:?}");
+    assert!(critical.iter().all(|s| s == "critical"), "{critical:?}");
+    let h = H::new();
+    assert_eq!(h.call(Some("alice"), "PUT", "/schedule", "", json!({"enabled":false,"minSeverity":"urgent"})).0, 400);
+    assert_eq!(h.call(Some("alice"), "GET", "/schedule", "", Value::Null).1["min_severity"], "low", "the default sends everything new");
+}

@@ -6,7 +6,7 @@ import { expect, test, type Page, type Route } from "@playwright/test";
 
 const NOW = Date.parse("2026-12-18T09:00:00.000Z");
 
-async function stub(page: Page, opts: { write: boolean; approve: boolean; posture?: boolean; customers?: boolean }) {
+async function stub(page: Page, opts: { write: boolean; approve: boolean; posture?: boolean; customers?: boolean; gdap?: boolean }) {
   const sent: Array<{ method: string; path: string; body: unknown }> = [];
   await page.route("**/auth/**", (r) => r.fulfill({ status: 401, json: { detail: "sign in" } }));
   await page.route("**/access/v1/**", async (route: Route) => {
@@ -29,6 +29,16 @@ async function stub(page: Page, opts: { write: boolean; approve: boolean; postur
             ],
             warnings: ["Conditional Access: HTTP 403. Grant the read permission listed in the connector setup."],
           });
+    if (path === "/connections" && opts.gdap)
+      return json({
+        connections: [
+          { id: "g1", kind: "gdap-partner", name: "Partner sign-in", config: { tenantId: "x" }, secret_present: true, signed_in: false, last_run_ms: null, last_status: null, last_detail: null },
+        ],
+        token_key_set: true,
+        gdap_redirect_uri: "https://access.basyrix.com/access/v1/gdap/callback",
+      });
+    if (path === "/gdap/g1/authorize") return json({ url: "/access.html?view=connections&gdap=ok", redirect_uri: "x" });
+    if (path === "/connections/gdap-customers") return json({ created: [{ id: "n2", customerId: "c-contoso" }], skipped: [] }, 201);
     if (path === "/connections") return json({ connections: [{ id: "c1", kind: "microsoft-graph", name: "Production", config: { tenantId: "x" }, secret_present: false, last_run_ms: null, last_status: null, last_detail: null }] });
     if (path === "/connectors") return json({ connectors: [{ id: "cipp", name: "CIPP", mode: "live read", note: "Tenant list", verification: "Unverified against a live CIPP", steps: ["Create an API client"] }] });
     if (path === "/blueprints") return json({ blueprints: [{ id: "b1", name: "Example MSSP", created_by: "api-key:maker", created_ms: NOW, published_n: 1, latest_status: "approved", latest_n: 1 }] });
@@ -135,4 +145,37 @@ test("the nightly run panel shows the last run and can run now", async ({ page }
   await expect(page.locator("#toast")).toContainText("2 snapshot(s)");
   await panel.getByRole("button", { name: "Save" }).click();
   expect(sent.some((s) => s.method === "PUT" && s.path === "/schedule" && JSON.stringify(s.body).includes("ACCESS_SECRET_SECOPS"))).toBe(true);
+});
+
+test("the nightly threshold is sent with the schedule", async ({ page }) => {
+  const sent = await stub(page, { write: true, approve: true });
+  await page.goto("/access.html?view=connections");
+  const panel = page.locator("#cn-body .panel", { hasText: "Nightly run" });
+  await panel.locator("#sc-min").selectOption("critical");
+  await panel.getByRole("button", { name: "Save" }).click();
+  await expect.poll(() => sent.some((x) => x.method === "PUT" && x.path === "/schedule" && JSON.stringify(x.body).includes('"minSeverity":"critical"'))).toBe(true);
+});
+
+test("a partner sign-in shows its state and starts the Microsoft sign-in", async ({ page }) => {
+  const sent = await stub(page, { write: true, approve: true, gdap: true });
+  await page.goto("/access.html?view=connections");
+  const body = page.locator("#cn-body");
+  await expect(body).toContainText("Not signed in");
+  await expect(body).toContainText("https://access.basyrix.com/access/v1/gdap/callback");
+  await body.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect.poll(() => sent.some((x) => x.method === "POST" && x.path === "/gdap/g1/authorize")).toBe(true);
+  await expect(page.locator("#toast")).toContainText("Signed in");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1440);
+});
+
+test("customers can be added through the GDAP sign-in", async ({ page }) => {
+  const sent = await stub(page, { write: true, approve: true, gdap: true });
+  await page.route("**/access/v1/blueprints/**", (r) => r.fulfill({ json: { version: { doc: { customerProfiles: [{ id: "c-contoso" }] } } } }));
+  await page.goto("/access.html?view=connections");
+  await page.locator("#cn-customers").click();
+  await page.locator("#cc-mode").selectOption("gdap");
+  await expect(page.locator("#cc-client")).toBeHidden();
+  await page.locator("#cc-list").fill("c-contoso, 33333333-3333-3333-3333-333333333333");
+  await page.getByRole("button", { name: "Create connections" }).click();
+  await expect.poll(() => sent.some((x) => x.path === "/connections/gdap-customers" && JSON.stringify(x.body).includes('"partnerId":"g1"'))).toBe(true);
 });

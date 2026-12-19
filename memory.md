@@ -2189,3 +2189,10 @@ and broadened it: "build software to do what they do at scale", "Data rails but 
 - Verified: 25 API and 13 engine tests, clippy `-D warnings` on host and wasm32, Playwright (access, app-menu), design rules.
   Not verified: a real cron firing, workerd/D1, any live tenant. `acc_posture` gained `customer_id` (no migration; never deployed).
 
+### Access: GDAP delegated sign-in and delivery threshold (2026-12-19)
+
+- `rust/access-api`: `gdap-partner` connection (auth code + PKCE, `GET /gdap/callback`), per-customer
+  `microsoft-graph-gdap` connections (`POST /connections/gdap-customers`), refresh token sealed with AES-256-GCM under the
+  `ACCESS_TOKEN_KEY` Worker secret (WebCrypto in the Worker), rotated on each use. `PUT /schedule` takes `minSeverity`.
+- Page: Sign in / Sign out on the partner connection, GDAP mode in Add customers, "Send to SecOps" threshold select.
+- Not verified: a live partner tenant, workerd/D1, a real cron. Key rotation is not implemented. No migration for the new tables/column.

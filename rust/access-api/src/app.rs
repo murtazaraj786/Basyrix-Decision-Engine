@@ -3,7 +3,7 @@
 //! access in another system: outputs are reviewed plans, templates and proposals.
 use crate::audit::{self, Event, GENESIS};
 use crate::model::*;
-use crate::net::{safe_base_url, valid_secret_ref, Net, Outbound, Secrets};
+use crate::net::{b64url, safe_base_url, urldec, urlenc, valid_secret_ref, Net, Outbound, Secrets};
 use crate::store::{i, n, s, schema, t, val};
 use crate::{arm, catalog, collect, connectors, diff, policy, posture, report, scope, validate};
 use basyrix_auth::permissions::grants_for_roles;
@@ -17,6 +17,45 @@ pub const PREFIX: &str = "/access/v1";
 const DAY: i64 = 86_400_000;
 const MAX_BODY: usize = 1_048_576;
 const MAX_CONNECTIONS: i64 = 100;
+/// Where Microsoft returns the partner after sign-in. Register exactly this redirect URI on the application.
+pub const GDAP_REDIRECT: &str = "https://access.basyrix.com/access/v1/gdap/callback";
+fn aad(tenant: &str, connection: &str) -> String {
+    format!("access-delegated:{tenant}:{connection}")
+}
+fn rank(sev: &str) -> u8 {
+    match sev {
+        "critical" => 0,
+        "high" => 1,
+        "medium" => 2,
+        _ => 3,
+    }
+}
+fn esc(t: &str) -> String {
+    t.chars()
+        .map(|c| match c {
+            '<' => "&lt;".into(),
+            '>' => "&gt;".into(),
+            '&' => "&amp;".into(),
+            '"' => "&quot;".into(),
+            c => c.to_string(),
+        })
+        .collect()
+}
+fn hex_bytes(h: &str) -> Vec<u8> {
+    (0..h.len() / 2).filter_map(|i| u8::from_str_radix(&h[2 * i..2 * i + 2], 16).ok()).collect()
+}
+/// The page Microsoft sends the browser back to. It only reports the outcome and returns to the app.
+fn gdap_page(ok: bool, msg: &str) -> Reply {
+    let flag = if ok { "ok" } else { "failed" };
+    Reply {
+        status: 200,
+        content_type: "text/html; charset=utf-8",
+        body: format!(
+            "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>Basyrix | Access</title><meta http-equiv=\"refresh\" content=\"2;url=/?view=connections&amp;gdap={flag}\"></head><body style=\"font-family:system-ui;background:#0A0C10;color:#E2E8F0;padding:32px\"><p>{}</p><p><a style=\"color:#37C3EC\" href=\"/?view=connections&amp;gdap={flag}\">Return to Access</a></p></body></html>",
+            esc(msg)
+        ),
+    }
+}
 
 struct Collection {
     results: Vec<Value>,
@@ -198,6 +237,30 @@ impl<D: Db, A: Db, C: Crypto, R: Runtime, N: Net, X: Secrets> App<'_, D, A, C, R
     }
     async fn test_connection(&self, r: &Object) -> (bool, String) {
         let cfg: Value = serde_json::from_str(&s(r, "config")).unwrap_or(Value::Null);
+        match s(r, "kind").as_str() {
+            "gdap-partner" => {
+                let row = self.db.first("SELECT signed_in_by,updated_ms FROM acc_delegated WHERE connection_id=?", &[t(&s(r, "id"))]).await;
+                return match row {
+                    Ok(Some(d)) => (true, format!("Signed in by {}. Each customer is checked when collecting.", s(&d, "signed_in_by"))),
+                    Ok(None) => {
+                        (false, "Not signed in yet. Press Sign in and approve with a partner account that holds the GDAP roles.".into())
+                    }
+                    Err(_) => (false, "The sign-in record could not be read.".into()),
+                };
+            }
+            "microsoft-graph-gdap" => {
+                return match self
+                    .delegated_token(&s(r, "tenant_id"), cfg["partnerId"].as_str().unwrap_or(""), cfg["tenantId"].as_str().unwrap_or(""))
+                    .await
+                {
+                    Ok(_) => {
+                        (true, "A token was issued for the customer tenant through GDAP. Read access is checked when collecting.".into())
+                    }
+                    Err(e) => (false, e),
+                };
+            }
+            _ => {}
+        }
         let Some(secret) = cfg["secretRef"].as_str().and_then(|k| self.secrets.get(k)) else {
             return (
                 false,
@@ -249,8 +312,70 @@ impl<D: Db, A: Db, C: Crypto, R: Runtime, N: Net, X: Secrets> App<'_, D, A, C, R
             }
         }
     }
+    /// A Graph token for one customer tenant, redeemed from the partner's stored delegated sign-in.
+    async fn delegated_token(&self, tenant: &str, partner: &str, customer_tenant: &str) -> Result<String, String> {
+        let store = |_: Fault| "the sign-in store could not be read".to_owned();
+        let p = self
+            .db
+            .first("SELECT * FROM acc_connections WHERE tenant_id=? AND id=? AND kind='gdap-partner'", &[t(tenant), t(partner)])
+            .await
+            .map_err(store)?
+            .ok_or("the partner connection no longer exists")?;
+        let cfg: Value = serde_json::from_str(&s(&p, "config")).unwrap_or(Value::Null);
+        let secret =
+            cfg["secretRef"].as_str().and_then(|k| self.secrets.get(k)).ok_or("the partner application's Worker secret is not set")?;
+        if !self.secrets.can_seal() {
+            return Err("the Worker secret ACCESS_TOKEN_KEY is not set, so the sign-in cannot be read".into());
+        }
+        let row = self
+            .db
+            .first("SELECT sealed FROM acc_delegated WHERE connection_id=? AND tenant_id=?", &[t(partner), t(tenant)])
+            .await
+            .map_err(store)?
+            .ok_or("the partner has not signed in yet")?;
+        let bind = aad(tenant, partner);
+        let refresh = self
+            .secrets
+            .open(&bind, &s(&row, "sealed"))
+            .await
+            .map_err(|_| "the stored sign-in could not be read (was ACCESS_TOKEN_KEY changed?)".to_owned())?;
+        match collect::refresh_exchange(self.net, customer_tenant, cfg["clientId"].as_str().unwrap_or(""), &secret, &refresh).await {
+            Ok(d) => {
+                if let Some(next) = d.refresh {
+                    // Keep the sign-in alive: Microsoft issues a fresh refresh token on every redemption.
+                    if let Ok(sealed) = self.secrets.seal(&bind, &next).await {
+                        let _ = self
+                            .db
+                            .run(
+                                "UPDATE acc_delegated SET sealed=?,updated_ms=? WHERE connection_id=? AND tenant_id=?",
+                                &[t(&sealed), i(self.rt.now_ms() as i64), t(partner), t(tenant)],
+                            )
+                            .await;
+                    }
+                }
+                Ok(d.access)
+            }
+            Err(e) => {
+                if e.contains("Sign in again") {
+                    let _ = self
+                        .db
+                        .run(
+                            "UPDATE acc_connections SET last_run_ms=?,last_status='failed',last_detail=? WHERE id=?",
+                            &[i(self.rt.now_ms() as i64), t(&e), t(partner)],
+                        )
+                        .await;
+                }
+                Err(e)
+            }
+        }
+    }
     async fn collect_one(&self, r: &Object) -> Result<collect::Collected, String> {
         let cfg: Value = serde_json::from_str(&s(r, "config")).unwrap_or(Value::Null);
+        if s(r, "kind") == "microsoft-graph-gdap" {
+            let customer_tenant = cfg["tenantId"].as_str().unwrap_or("");
+            let tok = self.delegated_token(&s(r, "tenant_id"), cfg["partnerId"].as_str().unwrap_or(""), customer_tenant).await?;
+            return Ok(collect::microsoft_graph(self.net, self.rt, customer_tenant, &tok, &s(r, "name"), true).await);
+        }
         let secret =
             cfg["secretRef"].as_str().and_then(|k| self.secrets.get(k)).ok_or_else(|| "the Worker secret is not set".to_owned())?;
         let name = s(r, "name");
@@ -361,7 +486,10 @@ impl<D: Db, A: Db, C: Crypto, R: Runtime, N: Net, X: Secrets> App<'_, D, A, C, R
     /// and stores it. Shared by the Collect button and the nightly run.
     async fn collect_tenant(&self, tenant: &str, actor: &str) -> Result<Collection, Fault> {
         let now = self.rt.now_ms() as i64;
-        let rows = self.db.all("SELECT * FROM acc_connections WHERE tenant_id=? ORDER BY created_ms", &[t(tenant)]).await?;
+        let rows = self
+            .db
+            .all("SELECT * FROM acc_connections WHERE tenant_id=? AND kind!='gdap-partner' ORDER BY created_ms", &[t(tenant)])
+            .await?;
         let mut groups: BTreeMap<String, Vec<&Object>> = BTreeMap::new();
         for r in &rows {
             let cfg: Value = serde_json::from_str(&s(r, "config")).unwrap_or(Value::Null);
@@ -421,6 +549,7 @@ impl<D: Db, A: Db, C: Crypto, R: Runtime, N: Net, X: Secrets> App<'_, D, A, C, R
         let now = self.rt.now_ms() as i64;
         let sched = self.db.first("SELECT * FROM acc_schedules WHERE tenant_id=?", &[t(tenant)]).await?;
         let secret_ref = sched.as_ref().map(|r| s(r, "deliver_secret")).unwrap_or_default();
+        let floor = rank(&sched.as_ref().map(|r| s(r, "min_severity")).filter(|x| !x.is_empty()).unwrap_or_else(|| "low".into()));
         let mut before: BTreeMap<String, (i64, BTreeSet<String>)> = BTreeMap::new();
         for r in self.latest_rows(tenant).await? {
             let fs: Vec<Value> = serde_json::from_str(&s(&r, "findings")).unwrap_or_default();
@@ -437,6 +566,7 @@ impl<D: Db, A: Db, C: Crypto, R: Runtime, N: Net, X: Secrets> App<'_, D, A, C, R
                 // First snapshot of this group: raise only what matters, not the whole backlog.
                 None => findings.iter().filter(|f| matches!(f["severity"].as_str(), Some("critical" | "high"))).cloned().collect(),
             };
+            let fresh: Vec<Value> = fresh.into_iter().filter(|f| rank(f["severity"].as_str().unwrap_or("low")) <= floor).collect();
             new_findings += fresh.len();
             let label = names.get(cust).map_or("", String::as_str);
             events.extend(self.events_from(tenant, cust, label, &fresh));
@@ -536,7 +666,8 @@ impl<D: Db, A: Db, C: Crypto, R: Runtime, N: Net, X: Secrets> App<'_, D, A, C, R
                 parts.as_slice(),
                 ["blueprints", _, "approve" | "reject"] | ["reviews", _, "decide" | "close"] | ["requests", _, "decide"]
             );
-        let reads = req.method == "GET" || (req.method == "POST" && matches!(parts.as_slice(), ["validate"] | ["iam", "jml"]));
+        let reads = (req.method == "GET" && !matches!(parts.as_slice(), ["gdap", "callback"]))
+            || (req.method == "POST" && matches!(parts.as_slice(), ["validate"] | ["iam", "jml"]));
         let need = if approves {
             Action::Approve
         } else if reads {
@@ -1069,7 +1200,7 @@ impl<D: Db, A: Db, C: Crypto, R: Runtime, N: Net, X: Secrets> App<'_, D, A, C, R
                     return Ok(bad(400, "only a Microsoft Graph connection can be tied to one customer"));
                 }
                 let clean = match kind {
-                    "microsoft-graph" | "azure-lighthouse" => {
+                    "microsoft-graph" | "azure-lighthouse" | "gdap-partner" => {
                         let guid = |k: &str| {
                             cfg[k].as_str().is_some_and(|v| {
                                 v.len() == 36 && v.split('-').count() == 5 && v.chars().all(|c| c.is_ascii_hexdigit() || c == '-')
@@ -1109,7 +1240,7 @@ impl<D: Db, A: Db, C: Crypto, R: Runtime, N: Net, X: Secrets> App<'_, D, A, C, R
                         };
                         json!({"baseUrl":base,"secretRef":sref})
                     }
-                    _ => return Ok(bad(400, "kind must be microsoft-graph, azure-lighthouse, cipp or okta")),
+                    _ => return Ok(bad(400, "kind must be microsoft-graph, azure-lighthouse, gdap-partner, cipp or okta")),
                 };
                 let count = self
                     .db
@@ -1131,17 +1262,216 @@ impl<D: Db, A: Db, C: Crypto, R: Runtime, N: Net, X: Secrets> App<'_, D, A, C, R
             }
             ("GET", ["connections"]) => {
                 let rows = self.db.all("SELECT id,kind,name,config,created_by,created_ms,last_run_ms,last_status,last_detail FROM acc_connections WHERE tenant_id=? ORDER BY created_ms", &[t(tenant)]).await?;
+                let signed =
+                    self.db.all("SELECT connection_id,signed_in_by,updated_ms FROM acc_delegated WHERE tenant_id=?", &[t(tenant)]).await?;
                 let list: Vec<Value> = rows
                     .iter()
                     .map(|r| {
                         let mut v = val(r);
                         let cfg: Value = serde_json::from_str(&s(r, "config")).unwrap_or(Value::Null);
                         v["secret_present"] = json!(cfg["secretRef"].as_str().is_some_and(|x| self.secrets.get(x).is_some()));
+                        let sign = |id: &str| signed.iter().find(|d| s(d, "connection_id") == id);
+                        match s(r, "kind").as_str() {
+                            "gdap-partner" => {
+                                let d = sign(&s(r, "id"));
+                                v["signed_in"] = json!(d.is_some());
+                                v["signed_in_by"] = json!(d.map(|d| s(d, "signed_in_by")));
+                                v["signed_in_ms"] = json!(d.map(|d| n(d, "updated_ms")));
+                            }
+                            "microsoft-graph-gdap" => {
+                                v["partner_signed_in"] = json!(cfg["partnerId"].as_str().is_some_and(|p| sign(p).is_some()))
+                            }
+                            _ => {}
+                        }
                         v["config"] = cfg;
                         v
                     })
                     .collect();
-                Ok(ok(200, json!({"connections":list})))
+                Ok(ok(200, json!({"connections":list,"token_key_set":self.secrets.can_seal(),"gdap_redirect_uri":GDAP_REDIRECT})))
+            }
+            ("POST", ["gdap", id, "authorize"]) => {
+                let Some(r) = self
+                    .db
+                    .first("SELECT * FROM acc_connections WHERE tenant_id=? AND id=? AND kind='gdap-partner'", &[t(tenant), t(id)])
+                    .await?
+                else {
+                    return Ok(bad(404, "no such partner connection"));
+                };
+                if !self.secrets.can_seal() {
+                    return Ok(bad(409, "Set the Worker secret ACCESS_TOKEN_KEY first (32 random bytes, base64). It encrypts the stored sign-in: wrangler secret put ACCESS_TOKEN_KEY"));
+                }
+                let cfg: Value = serde_json::from_str(&s(&r, "config")).unwrap_or(Value::Null);
+                if cfg["secretRef"].as_str().and_then(|k| self.secrets.get(k)).is_none() {
+                    return Ok(bad(409, "Set the application's Worker secret first, then sign in."));
+                }
+                let plain = |u: String| u.replace('-', "");
+                let verifier = format!("{}{}", plain(self.rt.random_uuid()), plain(self.rt.random_uuid()));
+                let state = format!("{}{}", plain(self.rt.random_uuid()), plain(self.rt.random_uuid()));
+                let challenge = b64url(&hex_bytes(&self.crypto.sha256_hex(&verifier).await?));
+                self.db.run("DELETE FROM acc_oauth_state WHERE expires_ms<?", &[i(now)]).await?;
+                self.db
+                    .run(
+                        "INSERT INTO acc_oauth_state(state,tenant_id,connection_id,actor,verifier,expires_ms) VALUES(?,?,?,?,?,?)",
+                        &[t(&state), t(tenant), t(id), t(actor), t(&verifier), i(now + 10 * 60_000)],
+                    )
+                    .await?;
+                let url = format!(
+                    "https://login.microsoftonline.com/{}/oauth2/v2.0/authorize?client_id={}&response_type=code&redirect_uri={}&response_mode=query&scope={}&state={}&code_challenge={}&code_challenge_method=S256&prompt=select_account",
+                    cfg["tenantId"].as_str().unwrap_or(""),
+                    urlenc(cfg["clientId"].as_str().unwrap_or("")),
+                    urlenc(GDAP_REDIRECT),
+                    urlenc(&format!("offline_access {}/.default", collect::GRAPH)),
+                    state,
+                    challenge
+                );
+                self.audit(tenant, actor, "gdap.authorize", id, "sign-in started").await?;
+                Ok(ok(200, json!({"url":url,"redirect_uri":GDAP_REDIRECT})))
+            }
+            ("GET", ["gdap", "callback"]) => {
+                if let Some(e) = q(req.query, "error") {
+                    let code: String = urldec(e).chars().filter(|c| c.is_ascii_alphanumeric() || *c == '_').take(40).collect();
+                    return Ok(gdap_page(false, &format!("Microsoft did not sign you in ({code}).")));
+                }
+                let state = urldec(q(req.query, "state").unwrap_or(""));
+                let Some(row) = self.db.first("SELECT * FROM acc_oauth_state WHERE state=?", &[t(&state)]).await? else {
+                    return Ok(gdap_page(false, "This sign-in link is not valid or was already used."));
+                };
+                if s(&row, "tenant_id") != tenant || s(&row, "actor") != actor {
+                    return Ok(gdap_page(false, "This sign-in was started by someone else."));
+                }
+                // One use only, whatever happens next.
+                self.db.run("DELETE FROM acc_oauth_state WHERE state=?", &[t(&state)]).await?;
+                if n(&row, "expires_ms") < now {
+                    return Ok(gdap_page(false, "The sign-in took too long. Start again."));
+                }
+                let code = urldec(q(req.query, "code").unwrap_or(""));
+                let cid = s(&row, "connection_id");
+                let Some(r) = self
+                    .db
+                    .first("SELECT * FROM acc_connections WHERE tenant_id=? AND id=? AND kind='gdap-partner'", &[t(tenant), t(&cid)])
+                    .await?
+                else {
+                    return Ok(gdap_page(false, "The partner connection no longer exists."));
+                };
+                let cfg: Value = serde_json::from_str(&s(&r, "config")).unwrap_or(Value::Null);
+                let Some(secret) = cfg["secretRef"].as_str().and_then(|k| self.secrets.get(k)) else {
+                    return Ok(gdap_page(false, "The application's Worker secret is not set."));
+                };
+                if code.is_empty() || !self.secrets.can_seal() {
+                    return Ok(gdap_page(false, "Microsoft sent no code, or ACCESS_TOKEN_KEY is not set."));
+                }
+                match collect::code_exchange(
+                    self.net,
+                    cfg["tenantId"].as_str().unwrap_or(""),
+                    cfg["clientId"].as_str().unwrap_or(""),
+                    &secret,
+                    &code,
+                    GDAP_REDIRECT,
+                    &s(&row, "verifier"),
+                )
+                .await
+                {
+                    Err(e) => {
+                        self.audit(tenant, actor, "gdap.signin.failed", &cid, &e).await?;
+                        Ok(gdap_page(false, &e))
+                    }
+                    Ok(refresh) => {
+                        let sealed = self.secrets.seal(&aad(tenant, &cid), &refresh).await?;
+                        self.db
+                            .run(
+                                "INSERT INTO acc_delegated(connection_id,tenant_id,sealed,signed_in_by,updated_ms) VALUES(?,?,?,?,?) ON CONFLICT(connection_id) DO UPDATE SET sealed=excluded.sealed,signed_in_by=excluded.signed_in_by,updated_ms=excluded.updated_ms",
+                                &[t(&cid), t(tenant), t(&sealed), t(actor), i(now)],
+                            )
+                            .await?;
+                        self.db
+                            .run(
+                                "UPDATE acc_connections SET last_run_ms=?,last_status='ok',last_detail='signed in' WHERE id=?",
+                                &[i(now), t(&cid)],
+                            )
+                            .await?;
+                        self.audit(tenant, actor, "gdap.signin", &cid, "delegated sign-in stored (encrypted)").await?;
+                        Ok(gdap_page(true, "Signed in. Returning to Access."))
+                    }
+                }
+            }
+            ("POST", ["gdap", id, "signout"]) => {
+                let done = self.db.execute("DELETE FROM acc_delegated WHERE connection_id=? AND tenant_id=?", &[t(id), t(tenant)]).await?;
+                if done == 0 {
+                    return Ok(bad(404, "that connection has no stored sign-in"));
+                }
+                self.audit(tenant, actor, "gdap.signout", id, "stored sign-in deleted").await?;
+                Ok(ok(200, json!({"signed_out":true})))
+            }
+            ("POST", ["connections", "gdap-customers"]) => {
+                let guid = |v: &str| v.len() == 36 && v.split('-').count() == 5 && v.chars().all(|c| c.is_ascii_hexdigit() || c == '-');
+                let Some(partner) = text(&input, "partnerId", 64) else {
+                    return Ok(bad(400, "partnerId (a gdap-partner connection) is required"));
+                };
+                if self
+                    .db
+                    .first("SELECT id FROM acc_connections WHERE tenant_id=? AND id=? AND kind='gdap-partner'", &[t(tenant), t(partner)])
+                    .await?
+                    .is_none()
+                {
+                    return Ok(bad(404, "no such partner connection"));
+                }
+                let list = input.get("customers").and_then(Value::as_array).cloned().unwrap_or_default();
+                if list.is_empty() || list.len() > 50 {
+                    return Ok(bad(400, "customers needs 1 to 50 entries of {customerId, tenantId}"));
+                }
+                let names = self.customer_names(tenant).await?;
+                if names.is_empty() {
+                    return Ok(bad(409, "approve a blueprint first, so customers can be matched to it"));
+                }
+                let existing = self.db.all("SELECT config FROM acc_connections WHERE tenant_id=?", &[t(tenant)]).await?;
+                let mut tied: BTreeSet<String> = existing
+                    .iter()
+                    .filter_map(|r| serde_json::from_str::<Value>(&s(r, "config")).ok())
+                    .filter_map(|c| c["customerId"].as_str().map(str::to_owned))
+                    .collect();
+                let mut total = existing.len() as i64;
+                let (mut created, mut skipped) = (vec![], vec![]);
+                for e in &list {
+                    let (Some(cid), Some(tid)) = (text(e, "customerId", 128), text(e, "tenantId", 36)) else {
+                        return Ok(bad(400, "every customer needs customerId and tenantId"));
+                    };
+                    let Some(cname) = names.get(cid) else {
+                        skipped.push(json!({"customerId":cid,"why":"not a customer in the approved blueprint"}));
+                        continue;
+                    };
+                    if !guid(tid) {
+                        skipped.push(json!({"customerId":cid,"why":"tenantId is not a GUID"}));
+                        continue;
+                    }
+                    if tied.contains(cid) {
+                        skipped.push(json!({"customerId":cid,"why":"already has a connection"}));
+                        continue;
+                    }
+                    if total >= MAX_CONNECTIONS {
+                        skipped.push(json!({"customerId":cid,"why":"connection limit reached"}));
+                        continue;
+                    }
+                    let id = self.rt.random_uuid();
+                    let cfg = json!({"partnerId":partner,"tenantId":tid,"customerId":cid,"customerName":cname});
+                    self.db
+                        .run(
+                            "INSERT INTO acc_connections(id,tenant_id,kind,name,config,created_by,created_ms) VALUES(?,?,'microsoft-graph-gdap',?,?,?,?)",
+                            &[t(&id), t(tenant), t(cname), t(&cfg.to_string()), t(actor), i(now)],
+                        )
+                        .await?;
+                    tied.insert(cid.to_owned());
+                    total += 1;
+                    created.push(json!({"id":id,"customerId":cid,"name":cname}));
+                }
+                self.audit(
+                    tenant,
+                    actor,
+                    "connection.create.gdap",
+                    partner,
+                    &format!("{} created, {} skipped", created.len(), skipped.len()),
+                )
+                .await?;
+                Ok(ok(201, json!({"created":created,"skipped":skipped})))
             }
             ("POST", ["connections", "customers"]) => {
                 let guid = |v: &str| v.len() == 36 && v.split('-').count() == 5 && v.chars().all(|c| c.is_ascii_hexdigit() || c == '-');
@@ -1205,6 +1535,7 @@ impl<D: Db, A: Db, C: Crypto, R: Runtime, N: Net, X: Secrets> App<'_, D, A, C, R
             }
             ("DELETE", ["connections", id]) => {
                 let done = self.db.execute("DELETE FROM acc_connections WHERE tenant_id=? AND id=?", &[t(tenant), t(id)]).await?;
+                self.db.run("DELETE FROM acc_delegated WHERE connection_id=? AND tenant_id=?", &[t(id), t(tenant)]).await?;
                 if done == 0 {
                     return Ok(bad(404, "no such connection"));
                 }
@@ -1324,13 +1655,17 @@ impl<D: Db, A: Db, C: Crypto, R: Runtime, N: Net, X: Secrets> App<'_, D, A, C, R
                     200,
                     json!({"enabled":row.as_ref().is_some_and(|r| n(r,"enabled")==1),"deliver_secret_ref":sref,
                         "deliver_secret_present":!sref.is_empty() && self.secrets.get(&sref).is_some(),
-                        "runs":"nightly at 02:17 UTC","last_run_ms":row.as_ref().map(|r| n(r,"last_run_ms")).filter(|x| *x>0),
+                        "min_severity":row.as_ref().map(|r| s(r,"min_severity")).filter(|x| !x.is_empty()).unwrap_or("low".into()),"runs":"nightly at 02:17 UTC","last_run_ms":row.as_ref().map(|r| n(r,"last_run_ms")).filter(|x| *x>0),
                         "last_status":row.as_ref().map(|r| s(r,"last_status")).filter(|x| !x.is_empty()),
                         "last_detail":row.as_ref().map(|r| s(r,"last_detail")).filter(|x| !x.is_empty())}),
                 ))
             }
             ("PUT", ["schedule"]) => {
                 let enabled = input.get("enabled").and_then(Value::as_bool).unwrap_or(false);
+                let min = text(&input, "minSeverity", 8).unwrap_or("low");
+                if !matches!(min, "critical" | "high" | "medium" | "low") {
+                    return Ok(bad(400, "minSeverity must be critical, high, medium or low"));
+                }
                 let sref = text(&input, "deliverSecretRef", 64).unwrap_or("");
                 if !sref.is_empty() && !valid_secret_ref(sref) {
                     return Ok(bad(400, "deliverSecretRef must name an ACCESS_SECRET_ Worker secret holding a SecOps key"));
@@ -1347,8 +1682,8 @@ impl<D: Db, A: Db, C: Crypto, R: Runtime, N: Net, X: Secrets> App<'_, D, A, C, R
                 }
                 self.db
                     .run(
-                        "INSERT INTO acc_schedules(tenant_id,enabled,deliver_secret,updated_by,updated_ms) VALUES(?,?,?,?,?) ON CONFLICT(tenant_id) DO UPDATE SET enabled=excluded.enabled,deliver_secret=excluded.deliver_secret,updated_by=excluded.updated_by,updated_ms=excluded.updated_ms",
-                        &[t(tenant), i(i64::from(enabled)), t(sref), t(actor), i(now)],
+                        "INSERT INTO acc_schedules(tenant_id,enabled,deliver_secret,min_severity,updated_by,updated_ms) VALUES(?,?,?,?,?,?) ON CONFLICT(tenant_id) DO UPDATE SET enabled=excluded.enabled,deliver_secret=excluded.deliver_secret,min_severity=excluded.min_severity,updated_by=excluded.updated_by,updated_ms=excluded.updated_ms",
+                        &[t(tenant), i(i64::from(enabled)), t(sref), t(min), t(actor), i(now)],
                     )
                     .await?;
                 self.audit(
@@ -1361,7 +1696,7 @@ impl<D: Db, A: Db, C: Crypto, R: Runtime, N: Net, X: Secrets> App<'_, D, A, C, R
                 .await?;
                 Ok(ok(
                     200,
-                    json!({"enabled":enabled,"deliver_secret_ref":sref,"deliver_secret_present":!sref.is_empty() && self.secrets.get(sref).is_some()}),
+                    json!({"enabled":enabled,"deliver_secret_ref":sref,"min_severity":min,"deliver_secret_present":!sref.is_empty() && self.secrets.get(sref).is_some()}),
                 ))
             }
             ("POST", ["schedule", "run"]) => {

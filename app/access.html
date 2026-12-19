@@ -88,6 +88,7 @@ a{color:var(--cyan)}
 .pill.info{border-color:#37C3EC66;color:var(--brand-ice)}
 
 label.f{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--dim);min-width:0}
+label.f[hidden]{display:none}
 label.f.check{flex-direction:row;align-items:center;gap:8px;color:var(--text);font-size:13px;min-height:32px}
 .input,select.input,textarea.input{height:32px;padding:0 12px;background:var(--bg);border:1px solid var(--border);border-radius:6px;color:var(--text);font-size:13px;outline:none;width:100%;min-width:0}
 textarea.input{height:auto;min-height:96px;padding:8px 12px;font-family:var(--font-mono);font-size:12px;resize:vertical}
@@ -505,6 +506,7 @@ $("po-paste").addEventListener("click", () => {
 // ---------------------------------------------------------------- connections
 const KIND_HELP = {
   "microsoft-graph": "Entra ID users, roles, Conditional Access, GDAP relationships and app secrets",
+  "gdap-partner": "Partner sign-in: reads every customer through your GDAP roles",
   "azure-lighthouse": "Azure delegations to your managing tenant",
   cipp: "CIPP tenant list",
   okta: "Okta users and admin roles",
@@ -516,13 +518,24 @@ async function loadConnections() {
   if (!cons) return;
   S.connectors = reg.connectors || reg;
   root.append(await schedulePanel());
+  if (cons.token_key_set === false) {
+    root.append(el("div", { class: "panel", style: "margin-bottom:16px" }, empty("warning", "GDAP sign-in is not available yet. Run: wrangler secret put ACCESS_TOKEN_KEY with 32 random bytes, base64 encoded. The stored sign-in is encrypted with it.")));
+  }
+  if (cons.connections.some((c) => c.kind === "gdap-partner")) {
+    root.append(el("p", { class: "small dim", style: "margin-bottom:12px", text: "Register this redirect URI on the partner application: " + (cons.gdap_redirect_uri || "") }));
+  }
   root.append(el("div", { class: "panel", style: "margin-top:16px" }, el("h2", {}, ico("link"), "Your connections", el("span", { class: "meta", text: cons.connections.length + " of 100" })),
     cons.connections.length ? table(["Name", "Source", "Customer", "Secret", "Last run", "Result", ""], cons.connections.map((c) => el("tr", {},
       el("td", { text: c.name }), el("td", { text: c.kind }), el("td", { text: (c.config && c.config.customerName) || "Partner tenant" }),
-      el("td", {}, c.secret_present ? pill("Set", "ok") : pill("Missing", "bad")),
+      el("td", {}, c.secret_present === undefined ? "-" : c.secret_present ? pill("Set", "ok") : pill("Missing", "bad"), c.kind === "gdap-partner" ? [" ", c.signed_in ? pill("Signed in", "ok") : pill("Not signed in", "warn")] : c.kind === "microsoft-graph-gdap" ? [" ", c.partner_signed_in ? pill("Via sign-in", "ok") : pill("No sign-in", "warn")] : null),
       el("td", { text: ms(c.last_run_ms) }),
       el("td", { class: "wrap" }, c.last_status ? [pill(c.last_status, c.last_status === "ok" ? "ok" : "bad"), " ", c.last_detail || ""] : "-"),
       el("td", {}, el("div", { class: "row" },
+        c.kind === "gdap-partner" ? btn(c.signed_in ? "Sign in again" : "Sign in", "login", "", async () => {
+          const r = await api("/gdap/" + c.id + "/authorize", { method: "POST", body: {} });
+          location.href = r.url;
+        }, !S.can.write) : null,
+        c.kind === "gdap-partner" && c.signed_in ? btn("Sign out", "unlock", "", async () => { await api("/gdap/" + c.id + "/signout", { method: "POST", body: {} }); toast("Signed out. The stored sign-in is deleted.", "ok"); loadConnections(); }, !S.can.write) : null,
         btn("Test", "play", "", async () => { const r = await api("/connections/" + c.id + "/test", { method: "POST", body: {} }); toast(r.detail || (r.ok ? "Connected." : "Failed."), r.ok ? "ok" : "error"); loadConnections(); }, !S.can.write),
         btn("Remove", "delete", "btn-danger", async () => { if (!confirm("Remove " + c.name + "? The Worker secret is not touched.")) return; await api("/connections/" + c.id, { method: "DELETE" }); toast("Removed.", "ok"); loadConnections(); }, !S.can.write)))))) : empty("link", "No connections yet. Add one to collect identity data automatically.")));
   root.append(el("div", { class: "panel" }, el("h2", {}, ico("table"), "What can connect"),
@@ -537,8 +550,10 @@ async function schedulePanel() {
   const on = el("input", { type: "checkbox", id: "sc-on", checked: sc.enabled ? true : null, disabled: !S.can.write ? true : null });
   const key = input("SecOps key (Worker secret name)", { id: "sc-key", maxlength: "64", placeholder: "ACCESS_SECRET_SECOPS", value: sc.deliver_secret_ref || "" });
   key.querySelector("input").disabled = !S.can.write;
+  const sev = el("select", { class: "input", id: "sc-min", disabled: !S.can.write ? true : null },
+    [["low", "Everything new"], ["medium", "Medium and above"], ["high", "High and above"], ["critical", "Critical only"]].map(([v, t]) => el("option", { value: v, text: t, selected: (sc.min_severity || "low") === v ? true : null })));
   const save = btn("Save", "check", "", async () => {
-    const r = await api("/schedule", { method: "PUT", body: { enabled: $("sc-on").checked, deliverSecretRef: $("sc-key").value.trim() } });
+    const r = await api("/schedule", { method: "PUT", body: { enabled: $("sc-on").checked, deliverSecretRef: $("sc-key").value.trim(), minSeverity: $("sc-min").value } });
     toast(r.enabled ? "Nightly run is on." + (r.deliver_secret_present || !r.deliver_secret_ref ? "" : " Set the secret: wrangler secret put " + r.deliver_secret_ref) : "Nightly run is off.", "ok");
     loadConnections();
   }, !S.can.write);
@@ -548,7 +563,7 @@ async function schedulePanel() {
   }, !S.can.write);
   return el("div", { class: "panel", style: "margin-bottom:16px" }, el("h2", {}, ico("clock"), "Nightly run", el("span", { class: "meta", text: sc.runs })),
     el("p", { class: "dim", text: "Collects every connection, scores each customer separately and sends only new findings to SecOps. A fall of 10 points or more is raised too. Without a SecOps key it still scores and records history." }),
-    el("div", { class: "row", style: "margin:12px 0" }, el("label", { class: "f check" }, on, "Run every night"), key),
+    el("div", { class: "row", style: "margin:12px 0" }, el("label", { class: "f check" }, on, "Run every night"), key, el("label", { class: "f" }, "Send to SecOps", sev)),
     el("div", { class: "row" }, save, run,
       sc.last_status ? [pill(sc.last_status.charAt(0).toUpperCase() + sc.last_status.slice(1), sc.last_status === "ok" ? "ok" : sc.last_status === "partial" ? "warn" : "bad"), el("span", { class: "small dim", text: ms(sc.last_run_ms) + ". " + (sc.last_detail || "") })] : el("span", { class: "small muted", text: "Has not run yet." })));
 }
@@ -558,17 +573,33 @@ $("cn-customers").addEventListener("click", async () => {
   if (!bp || !(bp.customerProfiles || []).length) { toast("Approve a blueprint with customer profiles first. Customers are matched to it.", "error"); return; }
   const list = area("One customer per line: customer id, tenant ID", { id: "cc-list", rows: "8", placeholder: "c-contoso, 00000000-0000-0000-0000-000000000000" });
   list.querySelector("textarea").value = bp.customerProfiles.map((c) => c.id + ", ").join("\n");
+  let partners = [];
+  try { partners = (await api("/connections")).connections.filter((c) => c.kind === "gdap-partner"); } catch (_) {}
+  const mode = el("select", { class: "input", id: "cc-mode" },
+    el("option", { value: "app", text: "Consented application in each customer tenant" }),
+    partners.length ? el("option", { value: "gdap", text: "GDAP sign-in from a partner connection" }) : null);
+  const pick = el("select", { class: "input", id: "cc-partner" }, partners.map((c) => el("option", { value: c.id, text: c.name + (c.signed_in ? "" : " (not signed in)") })));
+  const pickRow = el("label", { class: "f", hidden: true }, "Partner connection", pick);
   const go = btn("Create connections", "check", "btn-primary bxi-plain", async () => {
     const customers = lines($("cc-list").value).map((l) => { const [customerId, tenantId] = l.split(",").map((x) => (x || "").trim()); return { customerId, tenantId }; }).filter((c) => c.tenantId);
+    if ($("cc-mode").value === "gdap") {
+      const g = await api("/connections/gdap-customers", { method: "POST", body: { partnerId: $("cc-partner").value, customers } });
+      drawer.close();
+      toast(g.created.length + " connection" + (g.created.length === 1 ? "" : "s") + " created" + (g.skipped.length ? ", " + g.skipped.length + " skipped: " + g.skipped.map((x) => x.customerId + " (" + x.why + ")").join("; ") : "") + ".", "ok");
+      loadConnections();
+      return;
+    }
     const r = await api("/connections/customers", { method: "POST", body: { clientId: $("cc-client").value.trim(), secretRef: $("cc-secret").value.trim(), customers } });
     drawer.close();
     toast(r.created.length + " connection" + (r.created.length === 1 ? "" : "s") + " created" + (r.skipped.length ? ", " + r.skipped.length + " skipped: " + r.skipped.map((x) => x.customerId + " (" + x.why + ")").join("; ") : "") + (r.secret_present ? "." : ". Set the secret: wrangler secret put " + $("cc-secret").value.trim()), r.skipped.length ? null : "ok");
     loadConnections();
   }, !S.can.write);
+  const appOnly = [input("Application (client) ID", { id: "cc-client", placeholder: "00000000-0000-0000-0000-000000000000" }), input("Worker secret name", { id: "cc-secret", maxlength: "62", placeholder: "ACCESS_SECRET_PARTNER_APP" })];
+  mode.addEventListener("change", () => { const g = mode.value === "gdap"; pickRow.hidden = !g; appOnly.forEach((n) => { n.hidden = g; }); });
   openDrawer("Add customers", [
     el("p", { class: "dim", text: "Use one multi-tenant app registration that each customer has consented to. Each customer then gets its own connection, its own score and its own findings." }),
-    input("Application (client) ID", { id: "cc-client", placeholder: "00000000-0000-0000-0000-000000000000" }),
-    input("Worker secret name", { id: "cc-secret", maxlength: "62", placeholder: "ACCESS_SECRET_PARTNER_APP" }),
+    el("label", { class: "f" }, "How to read each customer", mode), pickRow,
+    appOnly[0], appOnly[1],
     list,
     el("p", { class: "muted small", text: "Customer ids come from the approved blueprint. Lines without a tenant ID are ignored. Customers that already have a connection are skipped." }),
   ], [go]);
@@ -584,7 +615,7 @@ $("cn-new").addEventListener("click", () => {
   const graphOnly = [tenant, client], lhOnly = [subs], urlOnly = [base];
   const sync = () => {
     const k = kind.value;
-    graphOnly.forEach((n) => { n.hidden = !(k === "microsoft-graph" || k === "azure-lighthouse"); });
+    graphOnly.forEach((n) => { n.hidden = !(k === "microsoft-graph" || k === "azure-lighthouse" || k === "gdap-partner"); });
     lhOnly.forEach((n) => { n.hidden = k !== "azure-lighthouse"; });
     urlOnly.forEach((n) => { n.hidden = !(k === "cipp" || k === "okta"); });
   };
@@ -593,7 +624,7 @@ $("cn-new").addEventListener("click", () => {
     const v = (id) => $(id).value.trim();
     const k = kind.value;
     const config = { secretRef: v("cx-secret") };
-    if (k === "microsoft-graph" || k === "azure-lighthouse") { config.tenantId = v("cx-tenant"); config.clientId = v("cx-client"); }
+    if (k === "microsoft-graph" || k === "azure-lighthouse" || k === "gdap-partner") { config.tenantId = v("cx-tenant"); config.clientId = v("cx-client"); }
     if (k === "azure-lighthouse") config.subscriptions = lines($("cx-subs").value).map((l) => { const [id, ...rest] = l.split(","); return { id: id.trim(), customer: rest.join(",").trim() }; });
     if (k === "cipp" || k === "okta") config.baseUrl = v("cx-base");
     const r = await api("/connections", { method: "POST", body: { kind: k, name: v("cx-name"), config } });
@@ -804,7 +835,10 @@ const LOADERS = { posture: loadPosture, connections: loadConnections, blueprints
     S.me = me.you; S.can = me.can;
     guardWrite("po-collect", "po-paste", "po-deliver");
   } catch (e) { toast(e.message, "error"); }
-  const want = new URL(location.href).searchParams.get("view");
+  const qs = new URL(location.href).searchParams;
+  if (qs.get("gdap") === "ok") toast("Signed in. Customers can now be read through your GDAP roles.", "ok");
+  else if (qs.get("gdap") === "failed") toast("The sign-in did not finish. Press Sign in to try again.", "error");
+  const want = qs.get("view");
   show(LOADERS[want] ? want : "posture");
   api("/requests").then((r) => setCount("count-requests", r.requests.filter((x) => x.status === "pending").length)).catch(() => {});
   api("/reviews").then((r) => setCount("count-reviews", r.reviews.filter((x) => x.status === "open").length)).catch(() => {});

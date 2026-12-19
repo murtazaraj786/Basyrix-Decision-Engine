@@ -59,6 +59,95 @@ pub async fn oauth_token<N: Net>(net: &N, tenant: &str, client: &str, secret: &s
         .and_then(|v| v["access_token"].as_str().map(str::to_owned))
         .ok_or_else(|| "token response had no access_token".to_owned())
 }
+/// What a delegated (GDAP) token request produced.
+pub struct Delegated {
+    pub access: String,
+    /// A rotated refresh token to store in place of the old one, when Microsoft returned one.
+    pub refresh: Option<String>,
+}
+fn token_error(status: u16, body: &str) -> String {
+    // Only the error code is reported, never the description, which can echo request detail.
+    let code = serde_json::from_str::<Value>(body).ok().and_then(|v| v["error"].as_str().map(str::to_owned)).unwrap_or_default();
+    let code: String = code.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '_').take(40).collect();
+    match code.as_str() {
+        "invalid_grant" | "interaction_required" | "consent_required" => format!("the partner sign-in has expired, was revoked, or the customer has not consented ({code}). Sign in again on the partner connection"),
+        "invalid_client" | "unauthorized_client" => format!("the application or its secret was refused ({code})"),
+        "" => format!("token request was refused (HTTP {status})"),
+        _ => format!("token request was refused (HTTP {status}, {code})"),
+    }
+}
+async fn form_post<N: Net>(net: &N, tenant: &str, fields: &[(&str, &str)]) -> Result<Value, String> {
+    if tenant.is_empty() || !tenant.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '.') {
+        return Err("tenant id is not valid".into());
+    }
+    let body = fields.iter().map(|(k, v)| format!("{k}={}", urlenc(v))).collect::<Vec<_>>().join("&");
+    let o = Outbound {
+        method: "POST",
+        url: format!("https://login.microsoftonline.com/{tenant}/oauth2/v2.0/token"),
+        headers: vec![("content-type".into(), "application/x-www-form-urlencoded".into())],
+        body: Some(body),
+        service: None,
+    };
+    let r = net.send(&o).await.map_err(|_| "token request failed".to_owned())?;
+    if r.status != 200 {
+        return Err(token_error(r.status, &r.body));
+    }
+    serde_json::from_str(&r.body).map_err(|_| "token response was not JSON".to_owned())
+}
+/// Redeems the partner's refresh token against a customer tenant. Under GDAP this yields a token holding the
+/// roles the customer granted the partner's security groups.
+pub async fn refresh_exchange<N: Net>(
+    net: &N,
+    customer_tenant: &str,
+    client: &str,
+    secret: &str,
+    refresh: &str,
+) -> Result<Delegated, String> {
+    let v = form_post(
+        net,
+        customer_tenant,
+        &[
+            ("client_id", client),
+            ("client_secret", secret),
+            ("grant_type", "refresh_token"),
+            ("refresh_token", refresh),
+            ("scope", &format!("{GRAPH}/.default")),
+        ],
+    )
+    .await?;
+    let access = v["access_token"].as_str().ok_or("token response had no access_token")?.to_owned();
+    Ok(Delegated { access, refresh: v["refresh_token"].as_str().filter(|r| *r != refresh && !r.is_empty()).map(str::to_owned) })
+}
+/// Authorization-code exchange for the partner sign-in. Returns the refresh token.
+pub async fn code_exchange<N: Net>(
+    net: &N,
+    partner_tenant: &str,
+    client: &str,
+    secret: &str,
+    code: &str,
+    redirect: &str,
+    verifier: &str,
+) -> Result<String, String> {
+    let v = form_post(
+        net,
+        partner_tenant,
+        &[
+            ("client_id", client),
+            ("client_secret", secret),
+            ("grant_type", "authorization_code"),
+            ("code", code),
+            ("redirect_uri", redirect),
+            ("code_verifier", verifier),
+            ("scope", &format!("offline_access {GRAPH}/.default")),
+        ],
+    )
+    .await?;
+    v["refresh_token"]
+        .as_str()
+        .filter(|r| !r.is_empty())
+        .map(str::to_owned)
+        .ok_or_else(|| "Microsoft returned no refresh token. Check that offline_access is allowed for the application.".to_owned())
+}
 /// Follows `@odata.nextLink` (Graph) or `nextLink` (ARM) within `host` only.
 async fn pages<N: Net>(net: &N, token: &str, first: String, host: &str) -> Result<Vec<Value>, u16> {
     let (mut url, mut out) = (first, vec![]);

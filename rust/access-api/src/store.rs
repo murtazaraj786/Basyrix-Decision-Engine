@@ -16,7 +16,9 @@ pub async fn schema<D: Db>(db: &D) -> Result<(), Fault> {
         "CREATE TABLE IF NOT EXISTS acc_connections(id TEXT PRIMARY KEY,tenant_id TEXT NOT NULL,kind TEXT NOT NULL,name TEXT NOT NULL,config TEXT NOT NULL,created_by TEXT NOT NULL,created_ms INTEGER NOT NULL,last_run_ms INTEGER,last_status TEXT,last_detail TEXT)",
         "CREATE INDEX IF NOT EXISTS acc_connections_tenant ON acc_connections(tenant_id,created_ms)",
         "CREATE INDEX IF NOT EXISTS acc_posture_tenant ON acc_posture(tenant_id,customer_id,taken_ms DESC)",
-        "CREATE TABLE IF NOT EXISTS acc_schedules(tenant_id TEXT PRIMARY KEY,enabled INTEGER NOT NULL DEFAULT 0,deliver_secret TEXT NOT NULL DEFAULT '',updated_by TEXT NOT NULL DEFAULT '',updated_ms INTEGER NOT NULL DEFAULT 0,last_run_ms INTEGER,last_status TEXT,last_detail TEXT)",
+        "CREATE TABLE IF NOT EXISTS acc_delegated(connection_id TEXT PRIMARY KEY,tenant_id TEXT NOT NULL,sealed TEXT NOT NULL,signed_in_by TEXT NOT NULL,updated_ms INTEGER NOT NULL)",
+        "CREATE TABLE IF NOT EXISTS acc_oauth_state(state TEXT PRIMARY KEY,tenant_id TEXT NOT NULL,connection_id TEXT NOT NULL,actor TEXT NOT NULL,verifier TEXT NOT NULL,expires_ms INTEGER NOT NULL)",
+        "CREATE TABLE IF NOT EXISTS acc_schedules(tenant_id TEXT PRIMARY KEY,enabled INTEGER NOT NULL DEFAULT 0,deliver_secret TEXT NOT NULL DEFAULT '',min_severity TEXT NOT NULL DEFAULT 'low',updated_by TEXT NOT NULL DEFAULT '',updated_ms INTEGER NOT NULL DEFAULT 0,last_run_ms INTEGER,last_status TEXT,last_detail TEXT)",
     ] {
         db.run(sql, &[]).await?;
     }

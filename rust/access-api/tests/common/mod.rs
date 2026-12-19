@@ -32,10 +32,40 @@ impl Net for FakeNet {
         }
     }
 }
+/// Worker secrets by name, plus the optional 32-byte `ACCESS_TOKEN_KEY`. `seal` and `open` use real AES-256-GCM
+/// with the same layout as the Worker (nonce, then ciphertext and tag, base64url), so the format is exercised.
 #[derive(Default)]
-pub struct FakeSecrets(pub BTreeMap<String, String>);
+pub struct FakeSecrets(pub BTreeMap<String, String>, pub Option<[u8; 32]>, pub std::cell::Cell<u64>);
 impl Secrets for FakeSecrets {
     fn get(&self, name: &str) -> Option<String> {
         self.0.get(name).cloned()
+    }
+    fn can_seal(&self) -> bool {
+        self.1.is_some()
+    }
+    async fn seal(&self, aad: &str, plain: &str) -> Result<String, Fault> {
+        use aes_gcm::aead::{Aead, KeyInit, Payload};
+        let key = self.1.ok_or_else(|| Fault::new("no key"))?;
+        let n = self.2.get() + 1;
+        self.2.set(n);
+        let mut nonce = [0u8; 12];
+        nonce[4..].copy_from_slice(&n.to_be_bytes());
+        let ct = aes_gcm::Aes256Gcm::new_from_slice(&key)
+            .unwrap()
+            .encrypt(aes_gcm::Nonce::from_slice(&nonce), Payload { msg: plain.as_bytes(), aad: aad.as_bytes() })
+            .map_err(|_| Fault::new("seal"))?;
+        let mut out = nonce.to_vec();
+        out.extend(ct);
+        Ok(access_api::net::b64url(&out))
+    }
+    async fn open(&self, aad: &str, sealed: &str) -> Result<String, Fault> {
+        use aes_gcm::aead::{Aead, KeyInit, Payload};
+        let key = self.1.ok_or_else(|| Fault::new("no key"))?;
+        let bytes = access_api::net::b64_decode(sealed).filter(|b| b.len() > 28).ok_or_else(|| Fault::new("malformed"))?;
+        let pt = aes_gcm::Aes256Gcm::new_from_slice(&key)
+            .unwrap()
+            .decrypt(aes_gcm::Nonce::from_slice(&bytes[..12]), Payload { msg: &bytes[12..], aad: aad.as_bytes() })
+            .map_err(|_| Fault::new("open"))?;
+        String::from_utf8(pt).map_err(|_| Fault::new("utf8"))
     }
 }
