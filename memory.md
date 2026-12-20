@@ -2196,3 +2196,12 @@ and broadened it: "build software to do what they do at scale", "Data rails but 
   `ACCESS_TOKEN_KEY` Worker secret (WebCrypto in the Worker), rotated on each use. `PUT /schedule` takes `minSeverity`.
 - Page: Sign in / Sign out on the partner connection, GDAP mode in Add customers, "Send to SecOps" threshold select.
 - Not verified: a live partner tenant, workerd/D1, a real cron. Key rotation is not implemented. No migration for the new tables/column.
+
+### Key rotation across Access and the session verifiers (2026-12-20)
+
+- `rust/access-api`: `ACCESS_TOKEN_KEY_PREVIOUS` fallback with seal-on-read, `GET /keys` inventory, `POST /keys/reseal|repoint|rotated`,
+  `acc_key_events`, Keys panel on Connections. Docs: `docs/key-rotation.md`, `docs/plans/access-real-tenant-test-plan.md`.
+- Session verifiers (Rust `basyrix-auth`, TS `services/shared/auth` and `auth-api`) accept `JWT_SIGNING_SECRET_NEXT` or
+  `MLDSA_PUBLIC_KEY_NEXT`+`MLDSA_KEY_ID_NEXT` as a verification-only second key. Verifiers first, issuer last. MFA step tokens use the primary key only.
+- Not verified: the TypeScript change was smoke-run with node only (no tsc/vitest here); nothing ran on a deployed Worker.
+

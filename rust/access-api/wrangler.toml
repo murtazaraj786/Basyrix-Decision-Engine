@@ -29,4 +29,4 @@ mode = "smart"
 AUTH_TOKEN_PROFILE = "ML-DSA-87"
 # Connection secrets are Worker secrets named ACCESS_SECRET_<NAME>, one per connection, set with
 # `wrangler secret put ACCESS_SECRET_<NAME>` (not committed here). The connection record stores only
-# the secret's name. ACCESS_TOKEN_KEY (32 random bytes, base64) seals the GDAP refresh token. Also needed: MLDSA_PUBLIC_KEY and MLDSA_KEY_ID, as for every verifying Worker.
+# the secret's name. ACCESS_TOKEN_KEY (32 random bytes, base64) seals the GDAP refresh token; keep the old one as ACCESS_TOKEN_KEY_PREVIOUS while rotating (docs/key-rotation.md). Also needed: MLDSA_PUBLIC_KEY and MLDSA_KEY_ID, as for every verifying Worker.

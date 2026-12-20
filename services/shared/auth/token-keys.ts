@@ -6,6 +6,11 @@ export interface TokenKeyEnvironment {
   MLDSA_PUBLIC_KEY?: string; // base64 DER SPKI
   MLDSA_PRIVATE_KEY?: string; // base64 DER PKCS#8, issuer only
   MLDSA_KEY_ID?: string;
+  // Rotation overlap, verification only: accepted alongside the primary key while a rotation is
+  // in progress, ignored if incomplete or too short. Remove once every session has been re-issued.
+  JWT_SIGNING_SECRET_NEXT?: string;
+  MLDSA_PUBLIC_KEY_NEXT?: string;
+  MLDSA_KEY_ID_NEXT?: string;
 }
 export interface MlDsaTokenKey {
   algorithm: "ML-DSA-87";
@@ -19,6 +24,18 @@ export function tokenKey(env: TokenKeyEnvironment): TokenKey {
   if (env.AUTH_TOKEN_PROFILE !== "ML-DSA-87") throw new Error("unsupported auth token profile");
   if (!env.MLDSA_PUBLIC_KEY || !env.MLDSA_KEY_ID || !/^[A-Za-z0-9_-]{1,64}$/.test(env.MLDSA_KEY_ID)) throw new Error("ML-DSA auth verification key is not configured");
   return { algorithm: "ML-DSA-87", kid: env.MLDSA_KEY_ID, publicKey: env.MLDSA_PUBLIC_KEY, privateKey: env.MLDSA_PRIVATE_KEY };
+}
+/** The primary key, then the rotation overlap key when it is fully configured and different. */
+export function tokenKeys(env: TokenKeyEnvironment): TokenKey[] {
+  const primary = tokenKey(env);
+  if (typeof primary === "string") {
+    const next = env.JWT_SIGNING_SECRET_NEXT;
+    return next && next.length >= 32 && next !== primary ? [primary, next] : [primary];
+  }
+  const kid = env.MLDSA_KEY_ID_NEXT, pk = env.MLDSA_PUBLIC_KEY_NEXT;
+  if (!kid || !pk || !/^[A-Za-z0-9_-]{1,64}$/.test(kid) || pk.length > 16000 || !/^[A-Za-z0-9+/]+={0,2}$/.test(pk)) return [primary];
+  if (kid === primary.kid && pk === primary.publicKey) return [primary];
+  return [primary, { algorithm: "ML-DSA-87", kid, publicKey: pk }];
 }
 export function tokenKeyConfigured(env: TokenKeyEnvironment, issuer = false): boolean {
   try { const key = tokenKey(env); return typeof key === "string" ? key.length >= 32 : !issuer || !!key.privateKey; }

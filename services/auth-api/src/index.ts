@@ -11,6 +11,7 @@ import {
   signSessionCookie,
   tokenKey,
   tokenKeyConfigured,
+  tokenKeys,
   verifySessionCookie,
   generateApiKey,
   hashApiKey,
@@ -960,8 +961,13 @@ async function currentSessionId(c: Context<{ Bindings: Env }>): Promise<string |
   const cookie = c.req.header("cookie") ?? "";
   const match = cookie.split(";").map((p) => p.trim()).find((p) => p.startsWith("session="));
   if (!match || !tokenKeyConfigured(c.env, true)) return null;
-  const claims = await verifySessionCookie(c.env.AUTH_DB, decodeURIComponent(match.slice("session=".length)), tokenKey(c.env));
-  return claims ? claims.sid : null;
+  const value = decodeURIComponent(match.slice("session=".length));
+  // The primary key, then the rotation overlap key (see shared/auth/token-keys.ts).
+  for (const key of tokenKeys(c.env)) {
+    const claims = await verifySessionCookie(c.env.AUTH_DB, value, key).catch(() => null);
+    if (claims) return claims.sid;
+  }
+  return null;
 }
 
 // Self-service account deletion. Requires a real session *and* the password again, so a stolen

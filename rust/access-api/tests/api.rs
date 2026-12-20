@@ -811,7 +811,7 @@ fn delegated_signin_is_sealed_bound_to_its_caller_and_one_use() {
     assert!(!text.contains("rt-1") && text.len() > 30);
     assert!(block_on(access_api::net::Secrets::open(&h.secrets, "another-row", &text)).is_err(), "bound to its row");
     let aad = format!("access-delegated:t1:{id}");
-    assert_eq!(block_on(access_api::net::Secrets::open(&h.secrets, &aad, &text)).unwrap(), "rt-1");
+    assert_eq!(block_on(access_api::net::Secrets::open(&h.secrets, &aad, &text)).unwrap().plain, "rt-1");
 
     let (_, list) = h.call(Some("alice"), "GET", "/connections", "", Value::Null);
     let c = &list["connections"][0];
@@ -960,4 +960,105 @@ fn the_delivery_threshold_decides_what_the_nightly_run_sends() {
     let h = H::new();
     assert_eq!(h.call(Some("alice"), "PUT", "/schedule", "", json!({"enabled":false,"minSeverity":"urgent"})).0, 400);
     assert_eq!(h.call(Some("alice"), "GET", "/schedule", "", Value::Null).1["min_severity"], "low", "the default sends everything new");
+}
+
+fn b64(key: [u8; 32]) -> String {
+    access_api::net::b64url(&key)
+}
+
+#[test]
+fn the_sign_in_key_rotates_with_a_previous_key_and_a_reseal() {
+    let mut h = H::new();
+    let partner = signed_in_partner(&mut h);
+    let aad = format!("access-delegated:t1:{partner}");
+    let sealed = |h: &H| -> String {
+        let row = block_on(h.db.first("SELECT sealed FROM acc_delegated", &[])).unwrap().unwrap();
+        serde_json::from_str(row.get("sealed").unwrap().as_str()).unwrap()
+    };
+    let open = |h: &H, text: &str| block_on(access_api::net::Secrets::open(&h.secrets, &aad, text));
+    let old = sealed(&h);
+
+    // The key is replaced and the old one kept: the sign-in still opens, and says it is stale.
+    let new_key = [9u8; 32];
+    h.secrets.0.insert("ACCESS_TOKEN_KEY_PREVIOUS".into(), b64(KEY));
+    h.secrets.1 = Some(new_key);
+    let o = open(&h, &old).unwrap();
+    assert!(o.stale && o.plain == "rt-1");
+    let (_, keys) = h.call(Some("alice"), "GET", "/keys", "", Value::Null);
+    let tk = keys["keys"].as_array().unwrap().iter().find(|k| k["name"] == "ACCESS_TOKEN_KEY").unwrap();
+    assert!(tk["previous_present"] == true && tk["sealed_sign_ins"] == 1 && tk["state"] == "unrecorded", "{tk}");
+    assert!(!keys.to_string().contains("rt-1") && !keys.to_string().contains(&b64(new_key)), "no secret value is ever listed");
+
+    assert_eq!(h.call(Some("carol"), "POST", "/keys/reseal", "", json!({})).0, 403, "an approver cannot rotate");
+    let (s, r) = h.call(Some("alice"), "POST", "/keys/reseal", "", json!({}));
+    assert_eq!(s, 200, "{r}");
+    assert!(r["moved"] == 1 && r["failed"].as_array().unwrap().is_empty() && r["previous_safe_to_remove_for_this_tenant"] == true, "{r}");
+    let (_, again) = h.call(Some("alice"), "POST", "/keys/reseal", "", json!({}));
+    assert!(again["moved"] == 0 && again["already_current"] == 1, "{again}");
+
+    // With the previous key gone, the resealed value still opens, and the old one no longer does.
+    h.secrets.0.remove("ACCESS_TOKEN_KEY_PREVIOUS");
+    let o = open(&h, &sealed(&h)).unwrap();
+    assert!(!o.stale && o.plain == "rt-1");
+    assert!(open(&h, &old).is_err());
+
+    // A key replaced without keeping the old one cannot be resealed, and says which sign-in is lost.
+    h.secrets.1 = Some([5u8; 32]);
+    let (_, lost) = h.call(Some("alice"), "POST", "/keys/reseal", "", json!({}));
+    assert!(lost["failed"].as_array().unwrap().len() == 1 && lost["previous_safe_to_remove_for_this_tenant"] == false, "{lost}");
+
+    // Recording the rotation clears "unrecorded".
+    assert_eq!(h.call(Some("alice"), "POST", "/keys/rotated", "", json!({"name":"ACCESS_TOKEN_KEY","note":"quarterly"})).0, 200);
+    let (_, keys) = h.call(Some("alice"), "GET", "/keys", "", Value::Null);
+    assert_eq!(keys["keys"][0]["state"], "ok");
+    assert_eq!(h.call(Some("alice"), "POST", "/keys/rotated", "", json!({"name":"ACCESS_SECRET_NOT_USED"})).0, 404);
+}
+
+#[test]
+fn a_collection_secret_is_replaced_by_switching_to_a_new_one() {
+    let h = H::new();
+    h.connect_graph(true);
+    let mut h = h;
+    h.secrets.0.insert("ACCESS_SECRET_CONTOSO".into(), "old".into());
+    h.secrets.0.insert("ACCESS_SECRET_SECOPS".into(), "k".into());
+    assert_eq!(h.call(Some("alice"), "PUT", "/schedule", "", json!({"enabled":true,"deliverSecretRef":"ACCESS_SECRET_CONTOSO"})).0, 200);
+    let (_, keys) = h.call(Some("alice"), "GET", "/keys", "", Value::Null);
+    let k = keys["keys"].as_array().unwrap().iter().find(|k| k["name"] == "ACCESS_SECRET_CONTOSO").unwrap();
+    assert_eq!(k["state"], "unrecorded");
+    assert_eq!(k["used_by"].as_array().unwrap().len(), 2, "the connection and the nightly delivery: {k}");
+
+    let repoint = |h: &H, from: &str, to: &str| h.call(Some("alice"), "POST", "/keys/repoint", "", json!({"from":from,"to":to}));
+    assert_eq!(repoint(&h, "ACCESS_SECRET_CONTOSO", "ACCESS_SECRET_CONTOSO").0, 400);
+    assert_eq!(repoint(&h, "JWT_SIGNING_SECRET", "ACCESS_SECRET_CONTOSO_2").0, 400, "only ACCESS_SECRET_ names");
+    let (s, r) = repoint(&h, "ACCESS_SECRET_CONTOSO", "ACCESS_SECRET_CONTOSO_2");
+    assert_eq!(s, 409, "the new secret must exist first: {r}");
+    assert_eq!(
+        h.call(Some("carol"), "POST", "/keys/repoint", "", json!({"from":"ACCESS_SECRET_CONTOSO","to":"ACCESS_SECRET_SECOPS"})).0,
+        403
+    );
+    h.secrets.0.insert("ACCESS_SECRET_CONTOSO_2".into(), "new".into());
+    assert_eq!(repoint(&h, "ACCESS_SECRET_NOBODY", "ACCESS_SECRET_CONTOSO_2").0, 404);
+    let (s, r) = repoint(&h, "ACCESS_SECRET_CONTOSO", "ACCESS_SECRET_CONTOSO_2");
+    assert_eq!(s, 200, "{r}");
+    assert!(r["connections"].as_array().unwrap().len() == 1 && r["nightly_delivery"] == true, "{r}");
+
+    // The next collection really uses the new secret.
+    h.graph();
+    h.net.on("https://login.microsoftonline.com/11111111-1111-1111-1111-111111111111/oauth2/v2.0/token", 200, r#"{"access_token":"t"}"#);
+    h.call(Some("alice"), "POST", "/posture/collect", "", json!({}));
+    let body = h.net.log.borrow().iter().rev().find(|(_, u, _, _)| u.contains("/token")).and_then(|(_, _, _, b)| b.clone()).unwrap();
+    assert!(body.contains("client_secret=new") && !body.contains("client_secret=old"), "{body}");
+
+    let (_, keys) = h.call(Some("alice"), "GET", "/keys", "", Value::Null);
+    let find = |n: &str| keys["keys"].as_array().unwrap().iter().find(|k| k["name"] == n).cloned();
+    assert_eq!(find("ACCESS_SECRET_CONTOSO_2").unwrap()["state"], "ok");
+    assert!(find("ACCESS_SECRET_CONTOSO").is_none(), "the retired secret is no longer listed");
+
+    // A key not rotated for over 90 days is due.
+    let old_ms = EPOCH_MS as i64 - 91 * 86_400_000;
+    h.sql(&format!("UPDATE acc_key_events SET at_ms={old_ms} WHERE key_name='ACCESS_SECRET_CONTOSO_2' AND action='rotated'"));
+    let (_, keys) = h.call(Some("alice"), "GET", "/keys", "", Value::Null);
+    assert_eq!(keys["keys"].as_array().unwrap().iter().find(|k| k["name"] == "ACCESS_SECRET_CONTOSO_2").unwrap()["state"], "due");
+    let audit = h.call(Some("alice"), "GET", "/audit", "", Value::Null).1.to_string();
+    assert!(audit.contains("key.repoint") && !audit.contains("client_secret"), "rotations are in the audit trail");
 }

@@ -12,7 +12,7 @@
  * to a least-privilege identity instead is safe by construction, so the flag is gone: every route
  * now decides via requireSurfaceAccess() rather than a global switch.
  */
-import { tokenKey, tokenKeyConfigured, type TokenKeyEnvironment } from "./token-keys";
+import { tokenKeyConfigured, tokenKeys, type TokenKeyEnvironment } from "./token-keys";
 import { verifySessionCookie } from "./session-token";
 import { hashApiKey } from "./crypto";
 import { getSession, getApiKeyByHash, getUserById, touchApiKey } from "./store";
@@ -85,7 +85,11 @@ export async function authenticate<E extends AuthEnv = AuthEnv>(c: MinimalContex
   }
 
   if (cookie !== null && configured) {
-    const claims = await verifySessionCookie(c.env.AUTH_DB, cookie, tokenKey(c.env));
+    // Primary key first; during a rotation the overlap key too. A fault on the overlap key is a
+    // failed match, never an error.
+    const [primaryKey, ...overlap] = tokenKeys(c.env);
+    let claims = await verifySessionCookie(c.env.AUTH_DB, cookie, primaryKey);
+    for (const key of overlap) { if (claims) break; claims = await verifySessionCookie(c.env.AUTH_DB, cookie, key).catch(() => null); }
     if (!claims) return c.json({ detail: "session expired or invalid" }, 401);
     // The session row and the user row are independent reads, so they go to D1 together: one round
     // trip on every authenticated request instead of two. Both are still checked, in the same order.

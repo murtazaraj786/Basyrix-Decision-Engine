@@ -146,6 +146,7 @@ fn mldsa_fixture(v: &Value) -> MlDsaFixture {
             jwt_signing_secret: None,
             mldsa_public_key: Some(public_key),
             mldsa_key_id: Some(kid),
+            ..Default::default()
         },
         handle: text(&m["handle"]).to_owned(),
         envelope: text(&m["signed_token"]).to_owned(),
@@ -211,4 +212,44 @@ fn mldsa_cookie_handle_issued_by_typescript_authenticates() {
     assert_eq!(rejected(format!("session={}", f.envelope)), invalid);
     assert_eq!(rejected(format!("session={}", text(&v["mldsa87"]["hs256_token"]))), invalid);
     assert_eq!(rejected("session=".to_owned()), invalid);
+}
+
+#[test]
+fn a_session_signed_by_the_next_key_authenticates_only_during_the_overlap() {
+    let v = vectors();
+    let f = mldsa_fixture(&v);
+    let rt = TestRuntime::at(f.now_ms);
+    let cookie = format!("session={}", f.handle);
+    let status = |env: &TokenEnv| match block_on(authenticate(
+        &f.db,
+        &crypto(),
+        &rt,
+        env,
+        Credentials { cookie: Some(&cookie), ..Default::default() },
+    ))
+    .unwrap()
+    {
+        Outcome::Identity(_) => 200,
+        Outcome::Rejected(reply) => reply.status,
+    };
+    // The Worker still verifies under the old key; the issuer has moved to the new one.
+    let mut env = TokenEnv {
+        auth_token_profile: Some("ML-DSA-87".into()),
+        mldsa_public_key: Some(text(&v["mldsa87"]["other_public_key"]).to_owned()),
+        mldsa_key_id: Some("old-key".into()),
+        ..Default::default()
+    };
+    assert_eq!(status(&env), 401, "the old key alone cannot verify the new key's sessions");
+    env.next_mldsa_public_key = f.env.mldsa_public_key.clone();
+    env.next_mldsa_key_id = f.env.mldsa_key_id.clone();
+    assert_eq!(status(&env), 200, "the overlap key accepts them");
+    // Once the new key is the primary and the old one is dropped, nothing else changes.
+    assert_eq!(status(&f.env), 200);
+    // A broken overlap key never breaks a session the primary key verifies, and never accepts a bad one.
+    let mut broken = f.env.clone();
+    broken.next_mldsa_public_key = Some("not base64!".into());
+    broken.next_mldsa_key_id = Some("k2".into());
+    assert_eq!(status(&broken), 200);
+    env.next_mldsa_public_key = Some(text(&v["mldsa87"]["other_public_key"]).to_owned());
+    assert_eq!(status(&env), 401, "an overlap key that did not sign it verifies nothing");
 }

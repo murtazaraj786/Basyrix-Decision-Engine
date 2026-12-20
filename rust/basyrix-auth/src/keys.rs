@@ -15,6 +15,12 @@ pub struct TokenEnv {
     pub jwt_signing_secret: Option<String>,
     pub mldsa_public_key: Option<String>,
     pub mldsa_key_id: Option<String>,
+    /// Rotation overlap: a second verification key accepted alongside the first (`*_NEXT`).
+    /// Verification only. Unset in normal operation, and ignored if incomplete or too short, so
+    /// a half-finished rotation can never take the Worker down or weaken the primary key.
+    pub next_jwt_signing_secret: Option<String>,
+    pub next_mldsa_public_key: Option<String>,
+    pub next_mldsa_key_id: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -52,6 +58,25 @@ pub fn token_key(env: &TokenEnv) -> Result<TokenKey, Fault> {
     }
 }
 
+/// Every key a session may verify under: the primary first, then the rotation overlap key if one
+/// is fully configured for the same profile. An unusable overlap key is skipped, never an error.
+pub fn token_keys(env: &TokenEnv) -> Result<Vec<TokenKey>, Fault> {
+    let primary = token_key(env)?;
+    let next = match &primary {
+        TokenKey::Hs256 { secret } => env
+            .next_jwt_signing_secret
+            .as_deref()
+            .filter(|n| js_length(n) >= MIN_SIGNING_SECRET_LENGTH && n != secret)
+            .map(|n| TokenKey::Hs256 { secret: n.to_owned() }),
+        TokenKey::MlDsa87 { kid, public_key } => {
+            let (pk, k) = (env.next_mldsa_public_key.as_deref().unwrap_or(""), env.next_mldsa_key_id.as_deref().unwrap_or(""));
+            (!pk.is_empty() && valid_key_id(k) && (k != kid || pk != public_key) && der(pk).is_ok())
+                .then(|| TokenKey::MlDsa87 { kid: k.to_owned(), public_key: pk.to_owned() })
+        }
+    };
+    Ok(std::iter::once(primary).chain(next).collect())
+}
+
 /// `tokenKeyConfigured(env)` for a verifier: a signing secret of at least 32 characters, or a
 /// complete ML-DSA verification key.
 pub fn token_key_configured(env: &TokenEnv) -> bool {
@@ -86,7 +111,31 @@ mod tests {
             jwt_signing_secret: secret.map(str::to_owned),
             mldsa_public_key: public_key.map(str::to_owned),
             mldsa_key_id: kid.map(str::to_owned),
+            ..Default::default()
         }
+    }
+
+    #[test]
+    fn an_overlap_key_is_added_only_when_complete_and_different() {
+        let mut e = env(None, Some(&"a".repeat(32)), None, None);
+        assert_eq!(token_keys(&e).unwrap().len(), 1);
+        e.next_jwt_signing_secret = Some("short".into());
+        assert_eq!(token_keys(&e).unwrap().len(), 1, "too short is ignored");
+        e.next_jwt_signing_secret = Some("a".repeat(32));
+        assert_eq!(token_keys(&e).unwrap().len(), 1, "the same key is not a second key");
+        e.next_jwt_signing_secret = Some("b".repeat(32));
+        assert_eq!(token_keys(&e).unwrap().len(), 2);
+
+        let mut m = env(Some("ML-DSA-87"), None, Some("AAAA"), Some("k1"));
+        m.next_mldsa_public_key = Some("AAEC".into());
+        assert_eq!(token_keys(&m).unwrap().len(), 1, "a next key without an id is ignored");
+        m.next_mldsa_key_id = Some("k2".into());
+        assert_eq!(token_keys(&m).unwrap().len(), 2);
+        m.next_mldsa_public_key = Some("not base64!".into());
+        assert_eq!(token_keys(&m).unwrap().len(), 1, "an undecodable next key is ignored");
+        // The strict profile never falls back to HS256, overlap included.
+        m.next_jwt_signing_secret = Some("b".repeat(64));
+        assert!(token_keys(&m).unwrap().iter().all(|k| matches!(k, TokenKey::MlDsa87 { .. })));
     }
 
     #[test]

@@ -88,9 +88,19 @@ The refresh token is the one deliberate exception to "no secret values in D1": i
 copied row cannot be opened under another connection. It is never returned by any endpoint. Microsoft rotates it on
 every redemption and the new value is stored, so the nightly run keeps it alive. If it expires or the account loses
 its roles the partner connection shows **failed** and asks for a new sign-in (the Microsoft error text is not
-repeated). **Sign out** deletes it. Rotating `ACCESS_TOKEN_KEY` is not implemented: replacing it means signing in again.
+repeated). **Sign out** deletes it. Rotating it is covered in [key-rotation.md](key-rotation.md): keep the old key as `ACCESS_TOKEN_KEY_PREVIOUS`, then **Re-encrypt sign-ins**.
 
 GDAP relationship reads still happen only on your own tenant's connection.
+
+## Key rotation
+
+`GET /keys` lists every key the service uses by name (never a value) with its state: current, rotation not
+recorded, due after 90 days, missing, or overlap. `POST /keys/reseal` re-encrypts the stored sign-ins under the
+current `ACCESS_TOKEN_KEY` (the old one is read from `ACCESS_TOKEN_KEY_PREVIOUS`). `POST /keys/repoint {from,to}`
+switches every connection and the nightly delivery from one `ACCESS_SECRET_` name to another. `POST /keys/rotated
+{name}` records a rotation. All writes need the `operate` role and are audited. The full runbooks, including the
+Basyrix session key overlap, are in [key-rotation.md](key-rotation.md). The first run on a real tenant is planned in
+[plans/access-real-tenant-test-plan.md](plans/access-real-tenant-test-plan.md).
 
 ## Nightly run
 
@@ -116,7 +126,7 @@ using the **caller's own** credentials, so SecOps decides tenant and write permi
   tests; the CIPP and Okta request shapes come from their documentation and are unverified.
 - The nightly run and per-customer collection are covered by host tests with faked network and time, not by a real cron firing or a customer tenant.
 - Per-customer collection uses a consented application in each customer tenant or the GDAP delegated sign-in. Neither has run against a real customer tenant. The delegated flow is tested with a recorded token endpoint; AES-GCM sealing is tested on the host crate and runs on WebCrypto in the Worker, which workerd has not exercised. A tenant with more than about 100 connections may need the run split.
-- The tables `acc_delegated` and `acc_oauth_state`, the `min_severity` column and the Posture `customer_id` column have no migration. It was never deployed before, so there is no migration; an already-created dev table needs the column added.
+- The tables `acc_delegated`, `acc_oauth_state` and `acc_key_events`, the `min_severity` column and the Posture `customer_id` column have no migration. It was never deployed before, so there is no migration; an already-created dev table needs the column added.
 - Nothing is provisioned. CIPP and Lighthouse output is a plan to apply. Every JML, review and request outcome says so.
 - Audit events are not forwarded to SecOps by the page; `GET /audit/export` returns them in the ingest shape.
 - Secrets, DNS (`access.basyrix.com`), the `access-api-rs` deploy and the D1 binding are provisioned outside this repo.

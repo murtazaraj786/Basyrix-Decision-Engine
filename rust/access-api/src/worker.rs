@@ -1,5 +1,5 @@
 //! workerd adapter. Every decision lives in the host-tested library.
-use crate::net::{Net, Outbound, Resp, Secrets};
+use crate::net::{Net, Opened, Outbound, Resp, Secrets, TOKEN_KEY, TOKEN_KEY_PREVIOUS};
 use crate::{App, Request as Incoming};
 use basyrix_auth::worker::{token_env, WebCrypto};
 use basyrix_auth::Credentials;
@@ -45,10 +45,10 @@ impl Secrets for WorkerSecrets<'_> {
         self.0.secret(name).ok().map(|s| s.to_string())
     }
     fn can_seal(&self) -> bool {
-        self.get("ACCESS_TOKEN_KEY").and_then(|k| crate::net::b64_decode(k.trim())).is_some_and(|k| k.len() == 32)
+        self.get(TOKEN_KEY).and_then(|k| crate::net::b64_decode(k.trim())).is_some_and(|k| k.len() == 32)
     }
     async fn seal(&self, aad: &str, plain: &str) -> std::result::Result<String, Fault> {
-        let key = self.key().await?;
+        let key = self.key(TOKEN_KEY).await?;
         let nonce = Uint8Array::new_with_length(12);
         random_values(&nonce).map_err(|_| Fault::new("random source unavailable"))?;
         let alg = aes_params(&nonce, aad)?;
@@ -57,22 +57,34 @@ impl Secrets for WorkerSecrets<'_> {
         bytes.extend(Uint8Array::new(&out).to_vec());
         Ok(crate::net::b64url(&bytes))
     }
-    async fn open(&self, aad: &str, sealed: &str) -> std::result::Result<String, Fault> {
-        let key = self.key().await?;
+    async fn open(&self, aad: &str, sealed: &str) -> std::result::Result<Opened, Fault> {
         let bytes = crate::net::b64_decode(sealed).filter(|b| b.len() > 28).ok_or_else(|| Fault::new("sealed value is malformed"))?;
         let nonce = Uint8Array::from(&bytes[..12]);
         let alg = aes_params(&nonce, aad)?;
-        let out = settle("AES-GCM decrypt", decrypt(&alg, &key, &Uint8Array::from(&bytes[12..]))).await?;
-        String::from_utf8(Uint8Array::new(&out).to_vec()).map_err(|_| Fault::new("sealed value is not text"))
+        let mut stale = false;
+        for name in [TOKEN_KEY, TOKEN_KEY_PREVIOUS] {
+            if name == TOKEN_KEY_PREVIOUS {
+                if self.get(name).is_none() {
+                    break;
+                }
+                stale = true;
+            }
+            let key = self.key(name).await?;
+            if let Ok(out) = settle("AES-GCM decrypt", decrypt(&alg, &key, &Uint8Array::from(&bytes[12..]))).await {
+                let plain = String::from_utf8(Uint8Array::new(&out).to_vec()).map_err(|_| Fault::new("sealed value is not text"))?;
+                return Ok(Opened { plain, stale });
+            }
+        }
+        Err(Fault::new("AES-GCM decrypt failed"))
     }
 }
 impl WorkerSecrets<'_> {
-    async fn key(&self) -> std::result::Result<JsValue, Fault> {
+    async fn key(&self, name: &str) -> std::result::Result<JsValue, Fault> {
         let raw = self
-            .get("ACCESS_TOKEN_KEY")
+            .get(name)
             .and_then(|k| crate::net::b64_decode(k.trim()))
             .filter(|k| k.len() == 32)
-            .ok_or_else(|| Fault::new("ACCESS_TOKEN_KEY is not set or is not 32 bytes"))?;
+            .ok_or_else(|| Fault::new(format!("{name} is not set or is not 32 bytes")))?;
         let alg = Object::new();
         Reflect::set(&alg, &"name".into(), &"AES-GCM".into()).map_err(|_| Fault::new("AES-GCM parameters"))?;
         settle(

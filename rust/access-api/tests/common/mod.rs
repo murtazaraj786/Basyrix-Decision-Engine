@@ -58,14 +58,20 @@ impl Secrets for FakeSecrets {
         out.extend(ct);
         Ok(access_api::net::b64url(&out))
     }
-    async fn open(&self, aad: &str, sealed: &str) -> Result<String, Fault> {
+    async fn open(&self, aad: &str, sealed: &str) -> Result<access_api::net::Opened, Fault> {
         use aes_gcm::aead::{Aead, KeyInit, Payload};
-        let key = self.1.ok_or_else(|| Fault::new("no key"))?;
         let bytes = access_api::net::b64_decode(sealed).filter(|b| b.len() > 28).ok_or_else(|| Fault::new("malformed"))?;
-        let pt = aes_gcm::Aes256Gcm::new_from_slice(&key)
-            .unwrap()
-            .decrypt(aes_gcm::Nonce::from_slice(&bytes[..12]), Payload { msg: &bytes[12..], aad: aad.as_bytes() })
-            .map_err(|_| Fault::new("open"))?;
-        String::from_utf8(pt).map_err(|_| Fault::new("utf8"))
+        let previous =
+            self.0.get("ACCESS_TOKEN_KEY_PREVIOUS").and_then(|k| access_api::net::b64_decode(k)).and_then(|k| <[u8; 32]>::try_from(k).ok());
+        for (key, stale) in [(self.1, false), (previous, true)] {
+            let Some(key) = key else { continue };
+            if let Ok(pt) = aes_gcm::Aes256Gcm::new_from_slice(&key)
+                .unwrap()
+                .decrypt(aes_gcm::Nonce::from_slice(&bytes[..12]), Payload { msg: &bytes[12..], aad: aad.as_bytes() })
+            {
+                return Ok(access_api::net::Opened { plain: String::from_utf8(pt).map_err(|_| Fault::new("utf8"))?, stale });
+            }
+        }
+        Err(Fault::new("open"))
     }
 }

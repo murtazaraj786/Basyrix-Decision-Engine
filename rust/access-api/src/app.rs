@@ -3,7 +3,7 @@
 //! access in another system: outputs are reviewed plans, templates and proposals.
 use crate::audit::{self, Event, GENESIS};
 use crate::model::*;
-use crate::net::{b64url, safe_base_url, urldec, urlenc, valid_secret_ref, Net, Outbound, Secrets};
+use crate::net::{b64url, safe_base_url, urldec, urlenc, valid_secret_ref, Net, Outbound, Secrets, TOKEN_KEY, TOKEN_KEY_PREVIOUS};
 use crate::store::{i, n, s, schema, t, val};
 use crate::{arm, catalog, collect, connectors, diff, policy, posture, report, scope, validate};
 use basyrix_auth::permissions::grants_for_roles;
@@ -19,6 +19,8 @@ const MAX_BODY: usize = 1_048_576;
 const MAX_CONNECTIONS: i64 = 100;
 /// Where Microsoft returns the partner after sign-in. Register exactly this redirect URI on the application.
 pub const GDAP_REDIRECT: &str = "https://access.basyrix.com/access/v1/gdap/callback";
+/// A key older than this is flagged as due, whether or not Basyrix can see it (the policy lives in docs/key-rotation.md).
+const ROTATE_AFTER_DAYS: i64 = 90;
 fn aad(tenant: &str, connection: &str) -> String {
     format!("access-delegated:{tenant}:{connection}")
 }
@@ -334,11 +336,21 @@ impl<D: Db, A: Db, C: Crypto, R: Runtime, N: Net, X: Secrets> App<'_, D, A, C, R
             .map_err(store)?
             .ok_or("the partner has not signed in yet")?;
         let bind = aad(tenant, partner);
-        let refresh = self
+        let opened = self
             .secrets
             .open(&bind, &s(&row, "sealed"))
             .await
-            .map_err(|_| "the stored sign-in could not be read (was ACCESS_TOKEN_KEY changed?)".to_owned())?;
+            .map_err(|_| "the stored sign-in could not be read (was ACCESS_TOKEN_KEY changed without keeping the old key as ACCESS_TOKEN_KEY_PREVIOUS?)".to_owned())?;
+        let refresh = opened.plain;
+        if opened.stale {
+            // Sealed under the previous key: move it to the current one now, in case Microsoft keeps the same token.
+            if let Ok(sealed) = self.secrets.seal(&bind, &refresh).await {
+                let _ = self
+                    .db
+                    .run("UPDATE acc_delegated SET sealed=? WHERE connection_id=? AND tenant_id=?", &[t(&sealed), t(partner), t(tenant)])
+                    .await;
+            }
+        }
         match collect::refresh_exchange(self.net, customer_tenant, cfg["clientId"].as_str().unwrap_or(""), &secret, &refresh).await {
             Ok(d) => {
                 if let Some(next) = d.refresh {
@@ -1647,6 +1659,190 @@ impl<D: Db, A: Db, C: Crypto, R: Runtime, N: Net, X: Secrets> App<'_, D, A, C, R
                     })
                     .collect();
                 Ok(ok(200, json!({"customer_id":cust,"history":list})))
+            }
+            ("GET", ["keys"]) => {
+                let now = self.rt.now_ms() as i64;
+                let events = self
+                    .db
+                    .all(
+                        "SELECT key_name,MAX(at_ms) AS at_ms FROM acc_key_events WHERE tenant_id=? AND action='rotated' GROUP BY key_name",
+                        &[t(tenant)],
+                    )
+                    .await?;
+                let last: BTreeMap<String, i64> = events.iter().map(|r| (s(r, "key_name"), n(r, "at_ms"))).collect();
+                let conns = self.db.all("SELECT name,config FROM acc_connections WHERE tenant_id=?", &[t(tenant)]).await?;
+                let sched = self.db.first("SELECT deliver_secret FROM acc_schedules WHERE tenant_id=?", &[t(tenant)]).await?;
+                let mut used: BTreeMap<String, Vec<String>> = BTreeMap::new();
+                for c in &conns {
+                    let cfg: Value = serde_json::from_str(&s(c, "config")).unwrap_or(Value::Null);
+                    if let Some(r) = cfg["secretRef"].as_str().filter(|r| !r.is_empty()) {
+                        used.entry(r.to_owned()).or_default().push(s(c, "name"));
+                    }
+                }
+                if let Some(r) = sched.map(|r| s(&r, "deliver_secret")).filter(|r| !r.is_empty()) {
+                    used.entry(r).or_default().push("Nightly run delivery to SecOps".into());
+                }
+                let state = |name: &str, present: bool| -> &'static str {
+                    if !present {
+                        "missing"
+                    } else {
+                        match last.get(name) {
+                            None => "unrecorded",
+                            Some(at) if now - at > ROTATE_AFTER_DAYS * 86_400_000 => "due",
+                            Some(_) => "ok",
+                        }
+                    }
+                };
+                let sealed = self
+                    .db
+                    .first("SELECT COUNT(*) AS c FROM acc_delegated WHERE tenant_id=?", &[t(tenant)])
+                    .await?
+                    .map_or(0, |r| n(&r, "c"));
+                let mut keys = vec![json!({
+                    "name":TOKEN_KEY,"kind":"encryption key","present":self.secrets.can_seal(),
+                    "purpose":"Seals the stored GDAP sign-in. Rotate it with ACCESS_TOKEN_KEY_PREVIOUS, then re-encrypt.",
+                    "previous_present":self.secrets.get(TOKEN_KEY_PREVIOUS).is_some(),"sealed_sign_ins":sealed,
+                    "used_by":[],"last_rotated_ms":last.get(TOKEN_KEY),"state":state(TOKEN_KEY, self.secrets.can_seal()),"managed_here":true})];
+                for (name, by) in &used {
+                    let present = self.secrets.get(name).is_some();
+                    keys.push(json!({"name":name,"kind":"application secret","present":present,
+                        "purpose":"Read by a connection or the nightly delivery. Rotate by adding a new secret and switching to it.",
+                        "used_by":by,"last_rotated_ms":last.get(name),"state":state(name, present),"managed_here":true}));
+                }
+                let env = self.token_env;
+                let (profile, kid) =
+                    (env.auth_token_profile.clone().unwrap_or_else(|| "HS256".into()), env.mldsa_key_id.clone().unwrap_or_default());
+                let overlap = env.next_jwt_signing_secret.is_some() || env.next_mldsa_public_key.is_some();
+                keys.push(json!({"name":"Basyrix session verification key","kind":"platform key","present":true,"profile":profile,"key_id":kid,
+                    "overlap_active":overlap,"purpose":"Verifies Basyrix sign-ins. Issued and rotated at the auth issuer; this Worker accepts a second key while a rotation is in progress.",
+                    "used_by":[],"state":if overlap {"overlap"} else {"ok"},"managed_here":false}));
+                Ok(ok(200, json!({"keys":keys,"rotate_after_days":ROTATE_AFTER_DAYS})))
+            }
+            ("POST", ["keys", "rotated"]) => {
+                let name = text(&input, "name", 64).unwrap_or("");
+                let known = name == TOKEN_KEY
+                    || (valid_secret_ref(name)
+                        && (self
+                            .db
+                            .first(
+                                "SELECT 1 AS x FROM acc_connections WHERE tenant_id=? AND config LIKE ?",
+                                &[t(tenant), t(&format!("%\"{name}\"%"))],
+                            )
+                            .await?
+                            .is_some()
+                            || self
+                                .db
+                                .first("SELECT 1 AS x FROM acc_schedules WHERE tenant_id=? AND deliver_secret=?", &[t(tenant), t(name)])
+                                .await?
+                                .is_some()));
+                if !known {
+                    return Ok(bad(404, "that is not a key this service uses"));
+                }
+                let note = text(&input, "note", 200).unwrap_or("");
+                self.db
+                    .run(
+                        "INSERT INTO acc_key_events(id,tenant_id,key_name,action,by,at_ms,detail) VALUES(?,?,?,?,?,?,?)",
+                        &[t(&self.rt.random_uuid()), t(tenant), t(name), t("rotated"), t(actor), i(now), t(note)],
+                    )
+                    .await?;
+                self.audit(tenant, actor, "key.rotated", name, note).await?;
+                Ok(ok(200, json!({"recorded":true})))
+            }
+            ("POST", ["keys", "reseal"]) => {
+                if !self.secrets.can_seal() {
+                    return Ok(bad(409, "ACCESS_TOKEN_KEY is not set"));
+                }
+                let rows = self.db.all("SELECT connection_id,sealed FROM acc_delegated WHERE tenant_id=?", &[t(tenant)]).await?;
+                let (mut moved, mut current, mut failed) = (0, 0, vec![]);
+                for r in &rows {
+                    let id = s(r, "connection_id");
+                    let bind = aad(tenant, &id);
+                    match self.secrets.open(&bind, &s(r, "sealed")).await {
+                        Ok(o) if !o.stale => current += 1,
+                        Ok(o) => match self.secrets.seal(&bind, &o.plain).await {
+                            Ok(sealed) => {
+                                self.db
+                                    .run(
+                                        "UPDATE acc_delegated SET sealed=? WHERE connection_id=? AND tenant_id=?",
+                                        &[t(&sealed), t(&id), t(tenant)],
+                                    )
+                                    .await?;
+                                moved += 1;
+                            }
+                            Err(_) => failed.push(id),
+                        },
+                        Err(_) => failed.push(id),
+                    }
+                }
+                self.audit(
+                    tenant,
+                    actor,
+                    "key.reseal",
+                    TOKEN_KEY,
+                    &format!("{moved} moved, {current} already current, {} failed", failed.len()),
+                )
+                .await?;
+                // The previous key is shared by every tenant, so only this tenant's rows are vouched for.
+                Ok(ok(
+                    200,
+                    json!({"total":rows.len(),"moved":moved,"already_current":current,"failed":failed,
+                        "previous_safe_to_remove_for_this_tenant":failed.is_empty(),
+                        "note":"ACCESS_TOKEN_KEY_PREVIOUS is shared by every tenant on this Worker. Remove it only after each tenant has re-encrypted."}),
+                ))
+            }
+            ("POST", ["keys", "repoint"]) => {
+                let (from, to) = (text(&input, "from", 64).unwrap_or(""), text(&input, "to", 64).unwrap_or(""));
+                if !valid_secret_ref(from) || !valid_secret_ref(to) || from == to {
+                    return Ok(bad(400, "from and to must be two different ACCESS_SECRET_ Worker secret names"));
+                }
+                if self.secrets.get(to).is_none() {
+                    return Ok(bad(409, &format!("set the new secret first: wrangler secret put {to}")));
+                }
+                let mut moved = vec![];
+                let conns = self.db.all("SELECT id,name,config FROM acc_connections WHERE tenant_id=?", &[t(tenant)]).await?;
+                for c in &conns {
+                    let mut cfg: Value = serde_json::from_str(&s(c, "config")).unwrap_or(Value::Null);
+                    if cfg["secretRef"].as_str() == Some(from) {
+                        cfg["secretRef"] = json!(to);
+                        self.db
+                            .run(
+                                "UPDATE acc_connections SET config=? WHERE tenant_id=? AND id=?",
+                                &[t(&cfg.to_string()), t(tenant), t(&s(c, "id"))],
+                            )
+                            .await?;
+                        moved.push(s(c, "name"));
+                    }
+                }
+                let sched = self
+                    .db
+                    .execute(
+                        "UPDATE acc_schedules SET deliver_secret=? WHERE tenant_id=? AND deliver_secret=?",
+                        &[t(to), t(tenant), t(from)],
+                    )
+                    .await?;
+                if moved.is_empty() && sched == 0 {
+                    return Ok(bad(404, "nothing here uses that secret"));
+                }
+                for (name, action) in [(to, "rotated"), (from, "retired")] {
+                    self.db
+                        .run(
+                            "INSERT INTO acc_key_events(id,tenant_id,key_name,action,by,at_ms,detail) VALUES(?,?,?,?,?,?,?)",
+                            &[t(&self.rt.random_uuid()), t(tenant), t(name), t(action), t(actor), i(now), t(&format!("{from} to {to}"))],
+                        )
+                        .await?;
+                }
+                self.audit(
+                    tenant,
+                    actor,
+                    "key.repoint",
+                    to,
+                    &format!("from {from}, {} connection(s){}", moved.len(), if sched > 0 { " and the nightly delivery" } else { "" }),
+                )
+                .await?;
+                Ok(ok(
+                    200,
+                    json!({"connections":moved,"nightly_delivery":sched>0,"next":format!("Press Test on each, then delete the old secret: wrangler secret delete {from}")}),
+                ))
             }
             ("GET", ["schedule"]) => {
                 let row = self.db.first("SELECT * FROM acc_schedules WHERE tenant_id=?", &[t(tenant)]).await?;

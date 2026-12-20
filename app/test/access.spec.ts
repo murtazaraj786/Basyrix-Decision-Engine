@@ -29,6 +29,18 @@ async function stub(page: Page, opts: { write: boolean; approve: boolean; postur
             ],
             warnings: ["Conditional Access: HTTP 403. Grant the read permission listed in the connector setup."],
           });
+    if (path === "/keys")
+      return json({
+        rotate_after_days: 90,
+        keys: [
+          { name: "ACCESS_TOKEN_KEY", kind: "encryption key", present: true, previous_present: true, sealed_sign_ins: 1, used_by: [], last_rotated_ms: null, state: "unrecorded", managed_here: true },
+          { name: "ACCESS_SECRET_GRAPH_PROD", kind: "application secret", present: true, used_by: ["Production"], last_rotated_ms: NOW - 100 * 86_400_000, state: "due", managed_here: true },
+          { name: "Basyrix session verification key", kind: "platform key", present: true, profile: "ML-DSA-87", key_id: "k1", overlap_active: true, used_by: [], last_rotated_ms: null, state: "overlap", managed_here: false },
+        ],
+      });
+    if (path === "/keys/reseal") return json({ total: 1, moved: 1, already_current: 0, failed: [], previous_safe_to_remove_for_this_tenant: true });
+    if (path === "/keys/rotated") return json({ recorded: true });
+    if (path === "/keys/repoint") return json({ connections: ["Production"], nightly_delivery: false, next: "Press Test." });
     if (path === "/connections" && opts.gdap)
       return json({
         connections: [
@@ -178,4 +190,21 @@ test("customers can be added through the GDAP sign-in", async ({ page }) => {
   await page.locator("#cc-list").fill("c-contoso, 33333333-3333-3333-3333-333333333333");
   await page.getByRole("button", { name: "Create connections" }).click();
   await expect.poll(() => sent.some((x) => x.path === "/connections/gdap-customers" && JSON.stringify(x.body).includes('"partnerId":"g1"'))).toBe(true);
+});
+
+test("the keys panel lists every key, flags the due one and acts on them", async ({ page }) => {
+  const sent = await stub(page, { write: true, approve: true });
+  await page.goto("/access.html?view=connections");
+  const panel = page.locator("#cn-body .panel", { hasText: "rotate every 90 days" });
+  await expect(panel).toContainText("ACCESS_TOKEN_KEY");
+  await expect(panel).toContainText("Due");
+  await expect(panel).toContainText("Overlap active");
+  await expect(panel).toContainText("Previous key kept");
+  await panel.getByRole("button", { name: "Re-encrypt sign-ins" }).click();
+  await expect(page.locator("#toast")).toContainText("1 moved");
+  await panel.getByRole("row", { name: /ACCESS_SECRET_GRAPH_PROD/ }).getByRole("button", { name: "Switch secret" }).click();
+  await page.locator("#kr-to").fill("ACCESS_SECRET_GRAPH_PROD_2");
+  await page.getByRole("button", { name: "Switch", exact: true }).click();
+  await expect.poll(() => sent.some((x) => x.path === "/keys/repoint" && JSON.stringify(x.body).includes("ACCESS_SECRET_GRAPH_PROD_2"))).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1440);
 });

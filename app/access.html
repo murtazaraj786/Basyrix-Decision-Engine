@@ -518,6 +518,7 @@ async function loadConnections() {
   if (!cons) return;
   S.connectors = reg.connectors || reg;
   root.append(await schedulePanel());
+  root.append(await keysPanel());
   if (cons.token_key_set === false) {
     root.append(el("div", { class: "panel", style: "margin-bottom:16px" }, empty("warning", "GDAP sign-in is not available yet. Run: wrangler secret put ACCESS_TOKEN_KEY with 32 random bytes, base64 encoded. The stored sign-in is encrypted with it.")));
   }
@@ -544,6 +545,40 @@ async function loadConnections() {
       el("p", { text: c.note || (c.feeds ? "Feeds: " + c.feeds.join(", ") : "") }),
       el("p", { class: "muted", text: c.verification || "" }),
       c.steps ? el("details", {}, el("summary", { class: "small dim", text: "Setup steps" }), el("ol", { class: "small dim", style: "padding-left:20px;margin-top:4px" }, c.steps.map((s) => el("li", { text: s })))) : null))))));
+}
+const KEY_STATE = { ok: ["Current", "ok"], unrecorded: ["Rotation not recorded", "warn"], due: ["Due", "bad"], missing: ["Missing", "bad"], overlap: ["Overlap active", "info"] };
+async function keysPanel() {
+  let r; try { r = await api("/keys"); } catch (e) { return empty("warning", e.message); }
+  const act = async (fn, msg) => { try { const x = await fn(); toast(typeof msg === "function" ? msg(x) : msg, "ok"); } catch (e) { toast(e.message, "error"); } loadConnections(); };
+  const rows = r.keys.map((k) => {
+    const [label, kind] = KEY_STATE[k.state] || [k.state, null];
+    const buttons = [];
+    if (k.managed_here) {
+      if (k.name === "ACCESS_TOKEN_KEY") {
+        buttons.push(btn("Re-encrypt sign-ins", "refresh", "", () => act(() => api("/keys/reseal", { method: "POST", body: {} }),
+          (x) => x.moved + " moved, " + x.already_current + " already current" + (x.failed.length ? ", " + x.failed.length + " could not be read. Keep ACCESS_TOKEN_KEY_PREVIOUS and sign in again." : ". The previous key can be removed once every tenant has done this.")), !S.can.write));
+      } else {
+        buttons.push(btn("Switch secret", "key", "", () => {
+          const to = input("New Worker secret name", { id: "kr-to", maxlength: "64", placeholder: k.name + "_2" });
+          const go = btn("Switch", "check", "btn-primary bxi-plain", async () => {
+            const x = await api("/keys/repoint", { method: "POST", body: { from: k.name, to: $("kr-to").value.trim() } });
+            drawer.close(); toast("Switched " + x.connections.length + " connection" + (x.connections.length === 1 ? "" : "s") + (x.nightly_delivery ? " and the nightly delivery" : "") + ". " + x.next, "ok"); loadConnections();
+          }, !S.can.write);
+          openDrawer("Switch " + k.name, [el("p", { class: "dim", text: "First run: wrangler secret put <new name>. Everything that reads " + k.name + " then reads the new secret. Test each connection, then delete the old one." }), to], [go]);
+        }, !S.can.write));
+      }
+      buttons.push(btn("Mark rotated", "check", "", () => act(() => api("/keys/rotated", { method: "POST", body: { name: k.name } }), "Recorded."), !S.can.write));
+    }
+    return el("tr", {},
+      el("td", { class: "mono wrap", text: k.name }), el("td", { text: k.kind }),
+      el("td", { class: "wrap", text: (k.used_by && k.used_by.length ? k.used_by.join(", ") : k.kind === "platform key" ? (k.profile + (k.key_id ? " " + k.key_id : "")) : "-") }),
+      el("td", { text: k.last_rotated_ms ? ms(k.last_rotated_ms) : "-" }),
+      el("td", {}, pill(label, kind), k.previous_present ? [" ", pill("Previous key kept", "info")] : null),
+      el("td", {}, el("div", { class: "row" }, buttons)));
+  });
+  return el("div", { class: "panel", style: "margin-bottom:16px" }, el("h2", {}, ico("key"), "Keys", el("span", { class: "meta", text: "rotate every " + r.rotate_after_days + " days" })),
+    el("p", { class: "dim", text: "Every key this service uses, by name. Values are never shown. The session key is issued elsewhere and only reported here." }),
+    table(["Key", "Kind", "Used by", "Last rotated", "State", ""], rows));
 }
 async function schedulePanel() {
   let sc; try { sc = await api("/schedule"); } catch (e) { return empty("warning", e.message); }

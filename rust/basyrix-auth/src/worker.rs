@@ -94,5 +94,8 @@ pub fn token_env(env: &worker::Env) -> TokenEnv {
         jwt_signing_secret: env_string(env, "JWT_SIGNING_SECRET"),
         mldsa_public_key: env_string(env, "MLDSA_PUBLIC_KEY"),
         mldsa_key_id: env_string(env, "MLDSA_KEY_ID"),
+        next_jwt_signing_secret: env_string(env, "JWT_SIGNING_SECRET_NEXT"),
+        next_mldsa_public_key: env_string(env, "MLDSA_PUBLIC_KEY_NEXT"),
+        next_mldsa_key_id: env_string(env, "MLDSA_KEY_ID_NEXT"),
     }
 }

@@ -26,7 +26,15 @@ pub trait Secrets {
     /// AES-256-GCM seal of `plain`, bound to `aad` so a sealed value cannot be moved to another row.
     /// The output is base64url of nonce then ciphertext and tag.
     async fn seal(&self, aad: &str, plain: &str) -> Result<String, Fault>;
-    async fn open(&self, aad: &str, sealed: &str) -> Result<String, Fault>;
+    /// Opens with `ACCESS_TOKEN_KEY`, then with `ACCESS_TOKEN_KEY_PREVIOUS` if one is set. `stale` says the
+    /// previous key was needed, so the value should be sealed again under the current one.
+    async fn open(&self, aad: &str, sealed: &str) -> Result<Opened, Fault>;
+}
+pub const TOKEN_KEY: &str = "ACCESS_TOKEN_KEY";
+pub const TOKEN_KEY_PREVIOUS: &str = "ACCESS_TOKEN_KEY_PREVIOUS";
+pub struct Opened {
+    pub plain: String,
+    pub stale: bool,
 }
 const B64: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 pub fn b64url(bytes: &[u8]) -> String {

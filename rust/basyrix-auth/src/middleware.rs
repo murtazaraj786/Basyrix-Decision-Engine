@@ -11,7 +11,7 @@ use basyrix_http::text::{is_js_line_terminator, is_js_whitespace, js_trim};
 use basyrix_http::{Db, Fault, Reply, Runtime};
 use futures_util::future::join;
 
-use crate::keys::{token_key, token_key_configured, TokenEnv};
+use crate::keys::{token_key_configured, token_keys, TokenEnv};
 use crate::permissions::{grants_for_roles, intersect_grants};
 use crate::store::{get_api_key_by_hash, get_session, get_user_by_id, touch_api_key, UserStatus};
 use crate::token::{verify_session_cookie, Crypto};
@@ -97,8 +97,21 @@ pub async fn authenticate<D: Db, C: Crypto, R: Runtime>(
         if !configured {
             return rejected(500, "server is not configured for auth (missing JWT_SIGNING_SECRET or ML-DSA keys)");
         }
-        let key = token_key(env)?;
-        let Some(claims) = verify_session_cookie(db, crypto, rt, &cookie, &key).await? else {
+        // The primary key first; during a rotation the overlap key too. A fault on the overlap
+        // key is a failed match, never an error: only the primary key's faults are the Worker's.
+        let mut verified = None;
+        for (index, key) in token_keys(env)?.iter().enumerate() {
+            let result = verify_session_cookie(db, crypto, rt, &cookie, key).await;
+            match (index, result) {
+                (_, Ok(Some(claims))) => {
+                    verified = Some(claims);
+                    break;
+                }
+                (0, Err(fault)) => return Err(fault),
+                _ => {}
+            }
+        }
+        let Some(claims) = verified else {
             return rejected(401, "session expired or invalid");
         };
         // Independent reads, sent to D1 together; both are still checked, in the same order.
