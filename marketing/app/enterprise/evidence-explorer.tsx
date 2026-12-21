@@ -9,7 +9,7 @@ export type EvidenceView = {
   src: string;
   alt: string;
   caption: string;
-  clip?: "hyper-automation" | "policy-council";
+  clip?: "hyper-automation" | "policy-council" | "decision-fabric";
 };
 
 export function EvidenceExplorer({ name, label, views }: { name: string; label: string; views: readonly EvidenceView[] }) {
