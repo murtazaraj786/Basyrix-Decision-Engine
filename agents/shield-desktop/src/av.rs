@@ -46,12 +46,7 @@ pub(super) fn run(args: &[String]) -> Result<(), String> {
     if !cfg!(windows) {
         return Err("The Microsoft Defender Antivirus add-on is Windows-only.".into());
     }
-    let system_root = std::env::var_os("SystemRoot").ok_or("Windows SystemRoot is unavailable")?;
-    let executable = std::path::PathBuf::from(system_root)
-        .join("System32")
-        .join("WindowsPowerShell")
-        .join("v1.0")
-        .join("powershell.exe");
+    let executable = defender_executable()?;
     if !executable.is_absolute() || !executable.is_file() {
         return Err("Windows PowerShell is unavailable.".into());
     }
@@ -97,6 +92,21 @@ fn active_protection(status: &serde_json::Value) -> bool {
         && status["AMServiceEnabled"].as_bool() == Some(true)
         && status["AntivirusEnabled"].as_bool() == Some(true)
         && status["RealTimeProtectionEnabled"].as_bool() == Some(true)
+}
+
+#[cfg(windows)]
+fn defender_executable() -> Result<std::path::PathBuf, String> {
+    let system = shield_defender_system_path::system_directory()
+        .map_err(|_| "Cannot resolve the Windows system directory.")?;
+    Ok(system
+        .join("WindowsPowerShell")
+        .join("v1.0")
+        .join("powershell.exe"))
+}
+
+#[cfg(not(windows))]
+fn defender_executable() -> Result<std::path::PathBuf, String> {
+    Err("The Microsoft Defender Antivirus add-on is Windows-only.".into())
 }
 
 #[cfg(test)]
