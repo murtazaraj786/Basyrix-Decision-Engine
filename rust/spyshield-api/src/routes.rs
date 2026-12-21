@@ -197,6 +197,9 @@ pub async fn handle<H: Host, B: Body>(h: &H, service: Service, request: &Request
         Err(fault) => Served { fault: Some(fault), ..Served::of(Reply::internal_error()) },
     };
     served.after = after;
+    if path == "/spyshield/security/edr/findings" || path.starts_with("/spyshield/security/edr/findings/") {
+        served.headers.push(("cache-control", "no-store".to_owned()));
+    }
     if let Some(origin) = allowed {
         served.headers.push(("access-control-allow-origin", origin));
         served.headers.push(("vary", "Origin".to_owned()));
@@ -323,7 +326,11 @@ async fn route<H: Host, B: Body>(
         return family::serve(h, &call).await;
     }
     let Some(auth) = auth else { return Ok(Reply::not_found()) };
-    if rest == "/devices" || rest.starts_with("/devices/") || matches!(rest, "/security/policy" | "/security/overview") {
+    if rest == "/devices"
+        || rest.starts_with("/devices/")
+        || matches!(rest, "/security/policy" | "/security/overview" | "/security/edr/findings")
+        || rest.starts_with("/security/edr/findings/")
+    {
         return crate::endpoint::account(h, &auth, request, rest, body).await;
     }
     let plan = plan_for(&auth.roles);

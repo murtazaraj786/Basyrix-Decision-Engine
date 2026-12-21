@@ -21,12 +21,16 @@ const MAX_BODY: usize = 65_536;
 const COMMANDS: &[&str] = &["locate", "scream", "lock", "isolate", "release", "scan"];
 const CLASSIFIERS: &[&str] = &["credential", "private_key", "email", "payment_card", "custom_keyword"];
 const SCHEMA: &[&str] = &[
+    "CREATE TABLE IF NOT EXISTS edr_enterprise_grants (tenant_id TEXT PRIMARY KEY, enabled INTEGER NOT NULL CHECK(enabled IN (0,1)))",
+    "CREATE TABLE IF NOT EXISTS edr_triage_log (tenant_id TEXT NOT NULL, finding_id TEXT NOT NULL, revision INTEGER NOT NULL, status TEXT NOT NULL CHECK(status IN ('investigating','resolved','dismissed','open')), actor TEXT NOT NULL, changed_at TEXT NOT NULL, PRIMARY KEY (tenant_id, finding_id, revision))",
+
     "CREATE TABLE IF NOT EXISTS edr_devices (id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, owner TEXT NOT NULL, label TEXT NOT NULL, platform TEXT NOT NULL, organization INTEGER NOT NULL, token_hash TEXT NOT NULL UNIQUE, capabilities TEXT NOT NULL DEFAULT '[]', version TEXT, created_at TEXT NOT NULL, last_seen TEXT, revoked_at TEXT)",
     "CREATE INDEX IF NOT EXISTS edr_devices_owner ON edr_devices(tenant_id, owner)",
     "CREATE TABLE IF NOT EXISTS edr_commands (id TEXT PRIMARY KEY, device_id TEXT NOT NULL, tenant_id TEXT NOT NULL, kind TEXT NOT NULL, issued_by TEXT NOT NULL, correlation_id TEXT NOT NULL, created_at TEXT NOT NULL, expires_at TEXT NOT NULL, state TEXT NOT NULL, delivered_at TEXT, completed_at TEXT, result TEXT)",
     "CREATE INDEX IF NOT EXISTS edr_commands_device ON edr_commands(device_id, state, expires_at)",
     "CREATE TABLE IF NOT EXISTS edr_events (id TEXT PRIMARY KEY, device_id TEXT NOT NULL, tenant_id TEXT NOT NULL, event_id TEXT NOT NULL, kind TEXT NOT NULL, metadata TEXT NOT NULL, created_at TEXT NOT NULL, forward INTEGER NOT NULL DEFAULT 0, delivered_at TEXT, attempts INTEGER NOT NULL DEFAULT 0, next_attempt TEXT, UNIQUE(device_id, event_id))",
     "CREATE INDEX IF NOT EXISTS edr_events_tenant ON edr_events(tenant_id, created_at)",
+    "CREATE TRIGGER IF NOT EXISTS edr_delete_triage AFTER DELETE ON edr_events BEGIN DELETE FROM edr_triage_log WHERE tenant_id=OLD.tenant_id AND finding_id=OLD.id; END",
     "CREATE TABLE IF NOT EXISTS edr_policies (scope TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, version INTEGER NOT NULL, document TEXT NOT NULL, updated_by TEXT NOT NULL, updated_at TEXT NOT NULL)",
 ];
 
@@ -167,6 +171,51 @@ pub async fn account<H: Host, B: Body>(h: &H, auth: &AuthContext, req: &Request<
         json!({})
     };
     match (method, parts.as_slice()) {
+        ("GET", ["security", "edr", "findings"]) | ("PUT", ["security", "edr", "findings", _]) => {
+            if !fleet_admin(auth)
+                || h.db()
+                    .first("SELECT tenant_id FROM edr_enterprise_grants WHERE tenant_id=? AND enabled=1", &[t(&auth.tenant_id)])
+                    .await?
+                    .is_none()
+            {
+                return Ok(Reply::detail(403, "enterprise EDR entitlement and fleet administrator access required"));
+            }
+            if method == "GET" {
+                let rows = h.db().all(
+                    "SELECT e.id,e.device_id,e.metadata,e.created_at,d.label,s.status,s.revision,s.changed_at FROM edr_events e JOIN edr_devices d ON d.id=e.device_id AND d.tenant_id=e.tenant_id LEFT JOIN edr_triage_log s ON s.tenant_id=e.tenant_id AND s.finding_id=e.id AND s.revision=(SELECT MAX(l.revision) FROM edr_triage_log l WHERE l.tenant_id=e.tenant_id AND l.finding_id=e.id) WHERE e.tenant_id=? AND d.organization=1 AND d.revoked_at IS NULL AND d.platform='windows' AND e.kind='detection' ORDER BY e.created_at DESC,e.id DESC LIMIT 100",
+                    &[t(&auth.tenant_id)],
+                ).await?;
+                let findings = rows.iter().map(|row| {
+                    let metadata: Value = serde_json::from_str(&field(row,"metadata")).unwrap_or(Value::Null);
+                    let value = row_value(row);
+                    json!({"id":value["id"],"device_id":value["device_id"],"device_label":value["label"],"received_at":value["created_at"],"evidence":metadata,"status":value["status"].as_str().unwrap_or("open"),"revision":value["revision"].as_u64().unwrap_or(0),"changed_at":value["changed_at"]})
+                }).collect::<Vec<_>>();
+                return Ok(response(200, json!({"findings":findings,"limit":100})));
+            }
+            let id = parts[3];
+            let Some(status) = input["status"].as_str().filter(|s| matches!(*s, "investigating" | "resolved" | "dismissed" | "open"))
+            else {
+                return Ok(Reply::detail(400, "invalid triage status"));
+            };
+            let Some(revision) = input["revision"].as_i64().filter(|r| (0..i64::MAX).contains(r)) else {
+                return Ok(Reply::detail(400, "expected current triage revision"));
+            };
+            let current = h.db().first(
+                "SELECT e.id FROM edr_events e JOIN edr_devices d ON d.id=e.device_id AND d.tenant_id=e.tenant_id WHERE e.tenant_id=? AND e.id=? AND d.organization=1 AND d.revoked_at IS NULL AND d.platform='windows' AND e.kind='detection'",
+                &[t(&auth.tenant_id),t(id)],
+            ).await?;
+            if current.is_none() {
+                return Ok(Reply::not_found());
+            }
+            let row = h.db().first(
+                "INSERT INTO edr_triage_log(tenant_id,finding_id,revision,status,actor,changed_at) SELECT ?,?,?,?,?,? WHERE EXISTS (SELECT 1 FROM edr_enterprise_grants WHERE tenant_id=? AND enabled=1) AND EXISTS (SELECT 1 FROM edr_events e JOIN edr_devices d ON d.id=e.device_id AND d.tenant_id=e.tenant_id WHERE e.tenant_id=? AND e.id=? AND d.organization=1 AND d.revoked_at IS NULL AND d.platform='windows' AND e.kind='detection') AND ?=COALESCE((SELECT MAX(revision) FROM edr_triage_log WHERE tenant_id=? AND finding_id=?),0) RETURNING revision",
+                &[t(&auth.tenant_id),t(id),Bind::int(revision+1),t(status),t(&auth.subject),t(h.js().now_iso()),t(&auth.tenant_id),t(&auth.tenant_id),t(id),Bind::int(revision),t(&auth.tenant_id),t(id)],
+            ).await?;
+            if row.is_none() {
+                return Ok(Reply::detail(409, "triage changed; reload the finding"));
+            }
+            Ok(response(200, json!({"id":id,"status":status,"revision":revision+1})))
+        }
         ("GET", ["devices"]) => {
             let rows = h.db().all("SELECT * FROM edr_devices WHERE tenant_id=? AND revoked_at IS NULL AND ((organization=0 AND owner=?) OR (organization=1 AND ?=1)) ORDER BY created_at DESC LIMIT 500", &[t(&auth.tenant_id),t(&auth.subject),Bind::int(i64::from(fleet_admin(auth)))]).await?;
             Ok(response(200, json!({"devices":rows.iter().map(device_view).collect::<Vec<_>>()})))
