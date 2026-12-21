@@ -271,3 +271,48 @@ fn overview_excludes_other_peoples_personal_devices_even_for_administrators() {
     assert_eq!(h.account(&admin, "GET", "/security/overview", json!({})).1["devices"]["enrolled"], 1);
     assert_eq!(h.account(&other, "GET", "/security/overview", json!({})).1["devices"]["enrolled"], 0);
 }
+
+#[test]
+fn enterprise_edr_findings_are_entitled_tenant_scoped_and_revision_checked() {
+    let mut h = Harness::new();
+    let admin = h.session("edr-admin", "tenant-a", &["tenant_admin"]);
+    let member = h.session("edr-member", "tenant-a", &["shield_atlas"]);
+    let outsider = h.session("edr-outsider", "tenant-b", &["tenant_admin"]);
+    let path = "/security/edr/findings";
+    assert_eq!(h.account(&admin, "GET", path, json!(null)).0, 403);
+    h.host.db.conn.execute("INSERT INTO edr_enterprise_grants VALUES ('tenant-a',1),('tenant-b',1)", []).unwrap();
+    assert_eq!(h.account(&member, "GET", path, json!(null)).0, 403);
+    let managed = h.enroll(&admin, "windows", true);
+    let personal = h.enroll(&admin, "windows", false);
+    let evidence = json!({"events":[{"event_id":"event-1","kind":"detection","metadata":{"rule_id":"process_tampering","severity":"high","pid":23,"image":"fixture.exe"}}]});
+    for device in [&managed, &personal] {
+        assert_eq!(h.agent(device["device_token"].as_str().unwrap(), "/agent/events", evidence.clone()).0, 202);
+    }
+    assert_eq!(h.agent(managed["device_token"].as_str().unwrap(), "/agent/events", evidence).0, 202);
+    let (status, result) = h.account(&admin, "GET", path, json!(null));
+    assert_eq!(status, 200);
+    let findings = result["findings"].as_array().unwrap();
+    assert_eq!(findings.len(), 1);
+    assert_eq!(findings[0]["device_id"], managed["id"]);
+    assert_eq!(findings[0]["evidence"]["rule_id"], "process_tampering");
+    assert_eq!(findings[0]["revision"], 0);
+    let finding = format!("{path}/{}", findings[0]["id"].as_str().unwrap());
+    let change = json!({"status":"investigating","revision":0});
+    assert_eq!(h.account(&outsider, "PUT", &finding, change.clone()).0, 404);
+    assert_eq!(h.account(&admin, "PUT", &finding, change.clone()).0, 200);
+    assert_eq!(h.account(&admin, "PUT", &finding, change).0, 409);
+    assert_eq!(h.account(&admin, "PUT", &finding, json!({"status":"resolved","revision":1})).0, 200);
+    let (_, result) = h.account(&admin, "GET", path, json!(null));
+    assert_eq!(result["findings"][0]["status"], "resolved");
+    assert_eq!(result["findings"][0]["revision"], 2);
+    let history: i64 =
+        h.host.db.conn.query_row("SELECT COUNT(*) FROM edr_triage_log WHERE actor='edr-admin'", [], |row| row.get(0)).unwrap();
+    assert_eq!(history, 2);
+    let device_path = format!("/devices/{}", managed["id"].as_str().unwrap());
+    assert_eq!(h.account(&admin, "DELETE", &device_path, json!(null)).0, 200);
+    assert_eq!(h.account(&admin, "GET", path, json!(null)).1["findings"], json!([]));
+    let history: i64 = h.host.db.conn.query_row("SELECT COUNT(*) FROM edr_triage_log", [], |row| row.get(0)).unwrap();
+    assert_eq!(history, 0);
+    h.host.db.conn.execute("UPDATE edr_enterprise_grants SET enabled=0 WHERE tenant_id='tenant-a'", []).unwrap();
+    assert_eq!(h.account(&admin, "GET", path, json!(null)).0, 403);
+}
