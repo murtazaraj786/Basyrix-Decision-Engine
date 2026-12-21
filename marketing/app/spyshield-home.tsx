@@ -1,6 +1,8 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
+import "./shield-front-door.css";
 import SpyShieldSection from "./spyshield-section";
 import { Logo, MotionController } from "./site-chrome";
 import { Icon } from "./icons";
@@ -189,6 +191,93 @@ function ComingSoon() {
   );
 }
 
+const CAPTURES = {
+  iphone: {
+    label: "iPhone",
+    title: "Use the diagnostics your iPhone already makes.",
+    note: "Shield walks you through finding the iOS diagnostics file. It reads the file in your browser; you don’t upload the whole report.",
+    alt: "Basyrix Shield’s iPhone scanner with instructions and an empty diagnostics file chooser",
+    href: `${SPYSHIELD}/#scan-ios`,
+  },
+  android: {
+    label: "Android",
+    title: "Check installed apps, or start with a bug report.",
+    note: "The Android app inspects installed apps and signatures after you agree. You can also use the browser to open an Android bug report.",
+    alt: "Basyrix Shield’s Android scanner showing the app download and an empty bug report chooser",
+    href: `${SPYSHIELD}/#scan-android`,
+  },
+} as const;
+
+function ScannerPreview() {
+  const [phone, setPhone] = useState<keyof typeof CAPTURES>("iphone");
+  const capture = CAPTURES[phone];
+  return (
+    <section className="sh-front-section sh-scanner-preview" id="scanner-preview" aria-labelledby="scanner-preview-heading">
+      <div className="sh-front-copy">
+        <p className="section-kicker">Inside the scanner</p>
+        <h2 id="scanner-preview-heading">See how a check starts.</h2>
+        <div className="sh-front-select" role="group" aria-label="Choose a scanner preview">
+          {Object.entries(CAPTURES).map(([key, { label }]) => (
+            <button type="button" key={key} aria-pressed={phone === key} aria-controls="scanner-capture" onClick={() => setPhone(key as keyof typeof CAPTURES)}>
+              {label}
+            </button>
+          ))}
+        </div>
+        <div className="sh-front-detail" aria-live="polite">
+          <h3>{capture.title}</h3>
+          <p>{capture.note}</p>
+        </div>
+        <a className="sh-front-link" href={capture.href}>Open the {capture.label} check <Icon name="arrow-right" /></a>
+      </div>
+      <figure className="sh-front-frame" id="scanner-capture">
+        <div className="sh-front-frame-label">
+          <span>Basyrix Shield</span>
+          <span>{capture.label} scanner</span>
+        </div>
+        <a aria-label={`Open full-size ${capture.label} scanner screenshot`} href={`/product/shield-${phone}.webp`}>
+          <picture key={phone} className="sh-front-capture">
+            <source media="(max-width: 640px)" srcSet={`/product/shield-${phone}-mobile.webp`} />
+            <img src={`/product/shield-${phone}.webp`} alt={capture.alt} loading="lazy" decoding="async" />
+          </picture>
+        </a>
+        <figcaption>Actual scanner interface. No diagnostics were selected.</figcaption>
+      </figure>
+    </section>
+  );
+}
+
+const PLATFORM_ROUTES = [
+  { title: "Shield for teams", text: "Enrol and review company devices.", href: "/shield" },
+  { title: "Investigate in SecOps", text: "Follow endpoint evidence into an investigation.", href: "/secops" },
+  { title: "Explore Atlas", text: "Turn threat reports into detections you can review.", href: "/atlas" },
+  { title: "Explore Cloud Labs", text: "Practise securing AWS, Azure, GCP and OCI in isolated labs.", href: "/enterprise#cloud-labs" },
+];
+
+function PlatformPreview() {
+  return (
+    <section className="sh-front-section sh-platform-preview" id="platform-preview" aria-labelledby="platform-preview-heading">
+      <div className="sh-front-copy">
+        <p className="section-kicker">Beyond a phone check</p>
+        <h2 id="platform-preview-heading">Explore the Basyrix platform.</h2>
+        <p>See how security teams follow a detection from a device into an investigation, review a proposed response, and practise the same skills in Cloud Labs.</p>
+        <Link className="button button-secondary" href="/enterprise">Explore the platform <span><Icon name="arrow-right" /></span></Link>
+        <a className="sh-front-link" href={`${SPYSHIELD}/protection#agents`}>Get Windows and browser agents <Icon name="arrow-right" /></a>
+      </div>
+      <ul className="sh-platform-routes" aria-label="Basyrix product areas">
+        {PLATFORM_ROUTES.map(({ title, text, href }, index) => (
+          <li key={href}>
+            <Link href={href}>
+              <span className="sh-route-index" aria-hidden="true">0{index + 1}</span>
+              <span><b>{title}</b><span className="sh-route-text">{text}</span></span>
+              <Icon name="arrow-right" />
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 export default function SpyShieldHome() {
   return (
     <main id="top" className="sh-page">
@@ -221,12 +310,9 @@ export default function SpyShieldHome() {
         <a className="nav-cta" href={SPYSHIELD}>Check my phone <span><Icon name="external" /></span></a>
       </header>
 
-      <SpyShieldSection hero afterMarquee={<HowItWorks />} afterFeatures={<Audience />} />
+      <SpyShieldSection hero afterMarquee={<><HowItWorks /><ScannerPreview /></>} afterFeatures={<Audience />} />
 
-      <section className="shield-team">
-        <div><h2>Checking company devices?</h2><p>Start with a fleet view, follow device evidence into SecOps or use Atlas to develop a detection.</p></div>
-        <div><Link href="/shield">Shield for teams</Link><a href={`${SPYSHIELD}/protection#agents`}>Get Windows and browser agents</a><Link href="/secops">Investigate in SecOps</Link><Link href="/atlas">Explore Atlas</Link></div>
-      </section>
+      <PlatformPreview />
       <ComingSoon />
       <Faq />
 
@@ -239,7 +325,7 @@ export default function SpyShieldHome() {
           <span><b>Basyrix Shield</b><a href={SPYSHIELD}>Check my phone</a><a href={`${SPYSHIELD}/downloads/spyshield.apk`}>Android app</a><a href="#link-check">Check a link</a><a href="#pricing">Pricing</a></span>
           <span><b>Help</b><a href="#faq">Questions</a><a href="https://www.accessnow.org/help/">Access Now helpline</a><a href={`${SPYSHIELD}/spyshield-delete-account`}>Delete my account</a></span>
           <span><b>Trust</b><a href={`${SPYSHIELD}/spyshield-privacy`}>Privacy policy</a><a href="#how">How we check</a><Link href="/enterprise#build-checks">How we build</Link><a href="mailto:spyshield@basyrix.com">Contact</a></span>
-          <span><b>Business</b><Link href="/enterprise#mobile-security">Basyrix Shield for Business</Link><Link href="/enterprise">Enterprise security platform</Link><Link href="/secops">SecOps</Link><Link href="/atlas">Response Atlas</Link><Link href="/marketplace">Marketplace</Link><Link href="/community">Community</Link><a href={`${SPYSHIELD}/fleet-map?demo`}>fleet detections demo</a></span>
+          <span><b>Business</b><Link href="/enterprise#mobile-security">Basyrix Shield for Business</Link><Link href="/enterprise">Enterprise security platform</Link><Link href="/secops">SecOps</Link><Link href="/atlas">Response Atlas</Link><Link href="/marketplace">Marketplace</Link><Link href="/enterprise#cloud-labs">Cloud Labs</Link><Link href="/community">Community</Link><a href={`${SPYSHIELD}/fleet-map?demo`}>fleet detections demo</a></span>
         </div>
         <div className="footer-bottom">
           <span>© 2026 Basyrix.</span>

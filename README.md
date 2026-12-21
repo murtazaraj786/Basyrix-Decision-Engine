@@ -9,7 +9,7 @@ Hyper-Automation and the SecOps engine are the main execution path. The broader
 cross-engine Fabric design is tracked separately from what runs today.
 
 [Website](https://basyrix.com/) · [Enterprise](https://basyrix.com/enterprise) ·
-[SOC Response Atlas](https://atlas.basyrix.com/) ·
+[Cloud Labs](https://labs.basyrix.com/) · [SOC Response Atlas](https://atlas.basyrix.com/) ·
 [Architecture](spec/00-master-architecture.md)
 
 ## Start here
@@ -17,8 +17,9 @@ cross-engine Fabric design is tracked separately from what runs today.
 | Area | What it does | Source |
 | --- | --- | --- |
 | **Hyper-Automation** | Design workflows, compile them into the workflow DSL, and review saved runs and decisions. | [App](app/automation.html), [Automations Worker](rust/automations-api/) |
-| **SecOps** | Review security signals, posture and situations, and run gated response workflows. | [Engine](services/secops-api/), [Portal](services/secops-portal/), [Rust data plane](rust/secops-data/) |
-| **Shield** | Review mobile security scan findings and link checks. It does not certify that a device is clean. | [Shield site](https://spyshield.basyrix.com/), [App](app/spyshield.html), [API](services/spyshield-api/) |
+| **SecOps** | Search logs across sources, group related alerts into situations, and run policy-gated responses. | [Engine](services/secops-api/), [Portal](services/secops-portal/), [Rust data plane](rust/secops-data/) |
+| **Shield** | Review mobile diagnostics and link checks, or use the fleet view and Windows sensor preview. | [Shield site](https://spyshield.basyrix.com/), [App](app/spyshield.html), [API](services/spyshield-api/) |
+| **Cloud Labs** | Practise cloud security in guided labs, or test cloud API changes in isolated playgrounds. | [Open Labs](https://labs.basyrix.com/), [Docs](docs/cloud-labs.md), [Worker](frontends/labs/) |
 | **Council** | Review deliberations and decisions in a shared workspace. | [App](app/council.html), [Worker](services/council-api/) |
 | **Mail** | Use the Basyrix webmail portal. | [Portal](app/mail.html), [Mail docs](docs/mail-portal.md) |
 | **SOC Response Atlas** | Browse a separate, static-first catalogue of response guidance mapped to MITRE ATT&CK and D3FEND. | [Atlas source and docs](soc-response-atlas/) |
@@ -30,6 +31,48 @@ App shells live in [`app/`](app/), their routing Workers live in
 [`services/`](services/) and [`rust/`](rust/). The stand-alone
 [`secops/sandbox/`](secops/sandbox/) workbench is not the production execution
 service.
+
+## Cloud Labs
+
+Practise cloud security on **AWS, Azure, Google Cloud, and Oracle Cloud** in
+isolated emulators that do not use your cloud credentials.
+
+- **Guided labs:** inspect seeded settings, fix a misconfiguration, rerun the
+  checks, and download the saved assessment.
+- **Engineering playgrounds:** try editable cloud API plans against a fresh
+  emulator and export the plan and its write history.
+- **Cloud cost estimates:** compare supported compute and object-storage
+  presets using published provider rates. Estimates exclude items such as
+  network transfer, support, taxes, and discounts.
+
+The playgrounds cover selected management APIs, not real workloads or a live
+cloud account. See [Cloud Labs docs](docs/cloud-labs.md) for scope and setup.
+
+<img src="marketing/public/product/labs-assessment.webp" alt="Basyrix Cloud Labs guided assessment showing individual cloud security checks" width="720">
+
+*Cloud Labs assessment with sample data.*
+
+## Investigate, respond, and reuse
+
+- **SecOps and Bashir:** group signals in a situation, search across logs, and
+  ask Bashir about the evidence on a case. Keep the underlying evidence and
+  policy decision available for an analyst to review.
+  [Explore SecOps](https://basyrix.com/secops).
+- **Shield:** review phone diagnostic findings, inspect detections in the
+  [fleet demo](https://spyshield.basyrix.com/fleet-map?demo), and explore the
+  [Windows sensor preview](https://spyshield.basyrix.com/protection#agents).
+  A scan is not proof that a device is clean.
+- **Hyper-Automation and Atlas:** build and review policy-gated workflow runs,
+  or use [Response Atlas](https://atlas.basyrix.com/) to map threat-report
+  findings to ATT&CK and review detection guidance.
+- **Marketplace and Community:** review integration recipes and their required
+  permissions in the [Marketplace](https://basyrix.com/marketplace), or see how
+  versioned hunts, parsers, and playbooks are shared in
+  [Community](https://basyrix.com/community).
+
+<img src="marketing/public/product/secops-monitor.jpg" alt="Basyrix SecOps workspace showing the operations dashboard" width="720">
+
+*SecOps workspace with sample data.*
 
 ## How a decision runs
 
