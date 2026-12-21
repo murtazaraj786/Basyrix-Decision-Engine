@@ -165,7 +165,7 @@ export default function EnterpriseHome() {
                 ["Review device findings", "See what Shield reports from an enrolled device and review the underlying evidence before taking action."],
                 ["Send on the evidence", "Route findings into SecOps or a signed webhook. The Windows sensor is a preview, not a general-availability endpoint agent."],
               ]} />
-              <div className="hub-actions"><Link className="hub-action hub-primary" href="/shield">Explore Shield</Link><a className="showcase-text-link" href="https://spyshield.basyrix.com/protection#agents">Get the endpoint agents</a></div>
+              <div className="hub-actions"><Link className="hub-action hub-primary" href="/shield">Explore Shield</Link><a className="showcase-text-link" href="https://spyshield.basyrix.com/protection#agents">Get the endpoint agents</a><a className="showcase-text-link" href="/location-demo/">Try the device map with sample data</a></div>
             </div>
             <CaptureFrame src="/product/shield-android.webp" alt="Shield’s Android scanner upload screen before a bug report has been added" caption="Shield for Android · Scanner upload screen" />
           </div>

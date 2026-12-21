@@ -1,0 +1,4 @@
+/location-demo/*
+  Permissions-Policy: geolocation=(), camera=(), microphone=()
+  Referrer-Policy: no-referrer
+  X-Content-Type-Options: nosniff
