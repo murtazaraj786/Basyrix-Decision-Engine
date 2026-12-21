@@ -80,6 +80,55 @@ class MainActivity : Activity() {
         super.onDestroy()
     }
 
+
+    private fun chooseLocalFile() {
+        try {
+            startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "*/*"
+                // Ask providers for local content; the provider ultimately decides availability.
+                putExtra(Intent.EXTRA_LOCAL_ONLY, true)
+            }, 411)
+        } catch (_: android.content.ActivityNotFoundException) {
+            android.app.AlertDialog.Builder(this).setMessage("No document picker is available.")
+                .setPositiveButton("Close", null).show()
+        }
+    }
+
+    @Deprecated("Uses the platform document picker without additional app dependencies")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != 411 || resultCode != RESULT_OK) return
+        val uri = data?.data ?: return
+        if (uri.scheme != "content") return
+        worker.execute {
+            val message = try {
+                val indicators = assets.open("local-file-indicators.txt").bufferedReader().use {
+                    LocalFileScan.catalog(it.lineSequence())
+                }
+                val result = contentResolver.openInputStream(uri)?.use { LocalFileScan.scan(it, indicators) }
+                when (result) {
+                    is LocalFileScan.Verdict.Match ->
+                        "This file matched a known SHA-256 indicator from the ${result.feed} feed. Do not open it until you have reviewed the result."
+                    LocalFileScan.Verdict.NoKnownMatch ->
+                        "No match in the bundled known-file list. This does not mean the file is safe."
+                    LocalFileScan.Verdict.TooLarge -> "Not scanned: this file is larger than 64 MiB."
+                    LocalFileScan.Verdict.Empty -> "Not scanned: this file is empty."
+                    else -> "Not scanned: the file could not be read."
+                }
+            } catch (_: Exception) {
+                "Not scanned: the file or indicator list could not be read."
+            }
+            main.post {
+                if (!isFinishing && !isDestroyed) {
+                    android.app.AlertDialog.Builder(this)
+                        .setTitle("Private file check").setMessage(message)
+                        .setPositiveButton("Close", null).show()
+                }
+            }
+        }
+    }
+
     // ---- screens --------------------------------------------------------------------------------
 
     private fun showAuth(mode: String = "signup", mfaToken: String? = null) {
@@ -117,6 +166,7 @@ class MainActivity : Activity() {
             api.enrollment = c
             showHome()
         }
+        secondary("Check a file privately") { chooseLocalFile() }
         footer()
     }
 
@@ -128,7 +178,7 @@ class MainActivity : Activity() {
             text("What Basyrix Shield reads", 15f, cText, bold = true, into = it)
             text("• The name, installer and signing certificate of every installed app\n• Which permissions each app has, and whether it can read your screen, manage the device or read notifications\n• A fingerprint of apps that didn't come from an app store\n• Your Android version, security patch and security settings", 14f, cDim, into = it)
             text("What Basyrix Shield never reads", 15f, cText, bold = true, into = it)
-            text("Your messages, photos, files, contacts, calls, browsing or location.", 14f, cDim, into = it)
+            text("This spyware check does not read your messages, photos, files, contacts, calls, browsing or location.", 14f, cDim, into = it)
             text("Why", 15f, cText, bold = true, into = it)
             text("These details are sent to Basyrix Shield and compared with published evidence of Pegasus, Predator, stalkerware and other spyware, then saved to your private scan history.", 14f, cDim, into = it)
         }
@@ -166,6 +216,7 @@ class MainActivity : Activity() {
                 }
             }
         }
+        secondary("Check a file privately") { chooseLocalFile() }
         secondary("Sign out") { api.signOut(); showAuth() }
         if (api.enrollment == null) secondary("Delete my account and data") { open("/spyshield-delete-account") }
         secondary("Privacy policy") { open("/spyshield-privacy") }
