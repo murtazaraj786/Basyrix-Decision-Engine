@@ -39,3 +39,29 @@ data. Verify the same-origin mutation guard on the public service. No live locat
 device geolocation, real SOS, route registration, or deployment is part of this patch.
 
 Run mock-only tests with `node --test app/test/family-map-client.test.mjs`.
+
+The unreleased `family-map-assets.mjs` helper accepts only explicit, same-origin
+vector/raster tile templates, literal sprite entries and a narrow glyph template
+under `/spyshield/family/map-assets/`. It rejects external resources, nested
+alternate endpoints, imports, data URLs, queries, fragments and path traversal.
+Every asset request must go through its redirect-refusing, no-store transport.
+This does not sanitize general third-party styles, TileJSON, remote fonts or
+rendering libraries. Don't pass the config to a renderer that fetches on its own.
+Use `familyPilotPresentation` to default to coordinate-free list mode; on unavailable or invalid assets keep `privateAssetsReady` false, which contains
+no positions; only authorized, unexpired members can have markers. An empty
+authorization set clears the whole view. No private tile route exists yet.
+
+Run the guard and adapter mock tests together:
+`node --test app/test/family-map-{assets,client}.test.mjs`.
+
+The adult-only lease pilot must use the separate `family-pilot-fixes.mjs` reader,
+not the legacy Family `/map` snapshot. It intersects a successful circle-scoped
+GET with safe member identifiers from the viewer's circle and rejects malformed,
+unauthorized, duplicate and expired points. Pin expiry is at most 60 seconds from
+capture and no later than the lease expiry. Missing points never fall back to a
+different circle's location, stored browser data, or the older endpoint. The
+caller injects the same-origin transport; no production route or GPS prompt is
+enabled. Pass the resulting members to the redacted-list/authorized-marker
+presenter and clear that view on access errors, logout and switching circles.
+
+Mock-only pilot test: `node --test app/test/family-pilot-fixes.test.mjs`.

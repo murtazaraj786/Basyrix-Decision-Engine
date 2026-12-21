@@ -80,6 +80,18 @@ class MainActivity : Activity() {
         super.onDestroy()
     }
 
+    private fun localFamilyPilotEntry() {
+        if (!BuildConfig.FAMILY_LOCATION_PILOT) return
+        secondary("Adult location pilot (local only)") {
+            startActivity(Intent().setClassName(this, "com.basyrix.spyshield.family.FamilyPilotActivity"))
+        }
+    }
+
+    private fun stopLocalFamilyPilot() {
+        if (!BuildConfig.FAMILY_LOCATION_PILOT) return
+        stopService(Intent().setClassName(this, "com.basyrix.spyshield.family.FamilyPilotService"))
+    }
+
     // ---- screens --------------------------------------------------------------------------------
 
     private fun showAuth(mode: String = "signup", mfaToken: String? = null) {
@@ -117,6 +129,7 @@ class MainActivity : Activity() {
             api.enrollment = c
             showHome()
         }
+        localFamilyPilotEntry()
         footer()
     }
 
@@ -159,14 +172,15 @@ class MainActivity : Activity() {
                 } catch (e: Api.ApiError) {
                     main.post {
                         progress.visibility = View.GONE; v.isEnabled = true
-                        if (e.status == 401) { api.signOut(); showAuth("login") } else status.text = e.message
+                        if (e.status == 401) { stopLocalFamilyPilot(); api.signOut(); showAuth("login") } else status.text = e.message
                     }
                 } catch (e: Exception) {
                     main.post { progress.visibility = View.GONE; v.isEnabled = true; status.text = "Scan failed: ${e.message}" }
                 }
             }
         }
-        secondary("Sign out") { api.signOut(); showAuth() }
+        localFamilyPilotEntry()
+        secondary("Sign out") { stopLocalFamilyPilot(); api.signOut(); showAuth() }
         if (api.enrollment == null) secondary("Delete my account and data") { open("/spyshield-delete-account") }
         secondary("Privacy policy") { open("/spyshield-privacy") }
         footer()

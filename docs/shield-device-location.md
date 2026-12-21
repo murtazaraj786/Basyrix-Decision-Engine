@@ -26,6 +26,19 @@ or promised as a live product feature.
 | [Android sender gates](../mobile/spyshield-android/FAMILY_LOCATION.md) | Visible foreground sharing initiated by the device holder; local stop, short server expiry and revocation. Android OS and authenticated device acceptance still needed. |
 | [Enterprise location contract](shield-enterprise-location.md) | Disabled synthetic authorization tests, independent device opt-in, tenant/scope and retention requirements. No automatic collection from enrollment or endpoint telemetry. |
 
+## Pilot scope
+
+The first pilot is adult self-sharing on Android. A person explicitly starts a
+short session for one circle from their device; a visible notification shows
+that sharing is active and lets them stop it. Production remains disabled.
+The [disabled pilot API](../services/spyshield-api/FAMILY_ADULT_PILOT.md) and
+[first-party map boundary](family-map-web-contract.md) are built for synthetic
+validation before the signed-device pilot.
+
+[Guardian-managed wandering safety](shield-guardian-wandering-safety.md) follows
+as a separate design. Do not reuse adult consent, family memberships, or
+enterprise enrollment as evidence of caregiver authority.
+
 ## Rollout order
 
 1. Host street-zoom public basemap assets, style, sprites and glyphs on Basyrix
@@ -52,6 +65,9 @@ or promised as a live product feature.
 ```sh
 node --test prototypes/device-location/workspace.test.mjs \
   app/test/family-map-client.test.mjs \
+  app/test/family-map-assets.test.mjs \
+  app/test/family-pilot-fixes.test.mjs \
   scripts/test/enterprise-location-contract.test.mjs \
-  services/spyshield-api/test/family-location-lease-sql.node.mjs
+  services/spyshield-api/test/family-location-lease-sql.node.mjs \
+  services/spyshield-api/test/family-adult-pilot.node.mjs
 ```
