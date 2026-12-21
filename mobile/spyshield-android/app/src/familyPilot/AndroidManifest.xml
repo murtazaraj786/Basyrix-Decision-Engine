@@ -6,11 +6,10 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <application>
         <activity android:name=".family.FamilyPilotActivity" android:exported="false" />
         <service android:name=".family.FamilyPilotService"
-            android:exported="false" android:foregroundServiceType="location|dataSync" />
+            android:exported="false" android:foregroundServiceType="location" />
     </application>
 </manifest>
