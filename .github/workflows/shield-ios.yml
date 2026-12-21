@@ -1,0 +1,26 @@
+name: Shield iOS package
+on:
+  pull_request:
+    paths:
+      - 'agents/shield-ios/**'
+      - '.github/workflows/shield-ios.yml'
+permissions:
+  contents: read
+concurrency:
+  group: shield-ios-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  apple:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: agents/shield-ios
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Run package tests
+        run: swift test
+      - name: Compile for iOS Simulator
+        run: xcodebuild -scheme ShieldFileScan -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
