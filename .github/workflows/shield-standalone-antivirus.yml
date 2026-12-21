@@ -22,3 +22,24 @@ jobs:
       - name: Run harmless engine and fail-closed tests
         shell: pwsh
         run: ./agents/shield-antivirus/tests/clamav-fixture.ps1
+  platform-entry:
+    strategy:
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Verify platform CLI safely rejects unsupported path
+        shell: pwsh
+        run: |
+          $invalid = if ($IsWindows) { 'C:\Windows\not-a-file:forbidden' } else { '/dev/null' }
+          $expected = if ($IsWindows) { 'local_ordinary_file_required' } else { 'macos_user_home_file_required' }
+          $result = & pwsh -NoProfile -File ./agents/shield-antivirus/windows/scan.ps1 -LiteralPath $invalid
+          if ($LASTEXITCODE -ne 2) { throw 'Unsupported path must return exit 2' }
+          $parsed = $result | ConvertFrom-Json
+          if ($parsed.status -ne 'incomplete' -or $parsed.reason -ne $expected) {
+            throw "Unexpected rejected-path result: $result"
+          }
