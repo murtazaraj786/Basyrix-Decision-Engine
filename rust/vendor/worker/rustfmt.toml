@@ -1,0 +1,2 @@
+# Preserve upstream formatting independently of the Basyrix workspace.
+max_width = 100
