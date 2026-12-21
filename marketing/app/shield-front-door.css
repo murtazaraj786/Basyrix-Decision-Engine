@@ -1,0 +1,285 @@
+.sh-front-section {
+  display: grid;
+  grid-template-columns: minmax(0, 0.78fr) minmax(0, 1.22fr);
+  align-items: center;
+  gap: clamp(24px, 5vw, 80px);
+  max-width: 1328px;
+  margin: 0 auto 64px;
+  padding: clamp(24px, 5vw, 64px);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+  scroll-margin-top: 96px;
+}
+
+.sh-scanner-preview {
+  margin: clamp(24px, 4vw, 56px) auto clamp(48px, 7vw, 96px);
+}
+
+.sh-front-copy {
+  min-width: 0;
+}
+
+.sh-front-copy h2 {
+  color: var(--white);
+  font-size: clamp(32px, 4.1vw, 64px);
+  letter-spacing: -0.035em;
+  line-height: 1.02;
+  margin: 12px 0 20px;
+  text-wrap: balance;
+}
+
+.sh-front-copy h3 {
+  color: var(--white);
+  font-size: clamp(17px, 1.35vw, 22px);
+  line-height: 1.28;
+  margin: 0 0 8px;
+}
+
+.sh-front-copy p:not(.section-kicker) {
+  color: var(--text);
+  line-height: 1.6;
+  max-width: 49ch;
+}
+
+.sh-front-select {
+  display: inline-grid;
+  grid-template-columns: repeat(2, minmax(100px, 1fr));
+  padding: 4px;
+  margin: 4px 0 20px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--ink);
+}
+
+.sh-front-select button {
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px 16px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  color: var(--text);
+  font-weight: 640;
+  transition: background-color 160ms ease, border-color 160ms ease;
+  cursor: pointer;
+}
+
+.sh-front-select button:hover {
+  background: var(--panel-2);
+}
+
+.sh-front-select button[aria-pressed="true"] {
+  border-color: var(--line);
+  background: var(--panel-2);
+  color: var(--white);
+}
+
+.sh-front-section :is(a, button):focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 4px;
+}
+
+.sh-front-link {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+  color: var(--cyan);
+  text-underline-offset: 4px;
+}
+
+.sh-front-link:hover {
+  text-decoration: underline;
+}
+
+.sh-front-link svg,
+.sh-platform-routes svg {
+  flex: 0 0 16px;
+  width: 16px;
+  height: 16px;
+}
+
+.sh-front-frame {
+  min-width: 0;
+  overflow: hidden;
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--ink);
+}
+
+.sh-front-frame-label,
+.sh-front-frame figcaption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 36px;
+  padding: 8px 12px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.sh-front-frame-label {
+  border-bottom: 1px solid var(--line);
+  font-family: var(--font-mono);
+}
+
+.sh-front-frame-label span:first-child {
+  color: var(--white);
+}
+
+.sh-front-frame figcaption {
+  border-top: 1px solid var(--line);
+}
+
+.sh-front-frame > a,
+.sh-front-capture {
+  display: block;
+}
+
+.sh-front-frame > a:focus-visible {
+  outline-offset: -3px;
+}
+
+.sh-front-capture {
+  aspect-ratio: 1.42;
+  overflow: hidden;
+}
+
+.sh-front-capture img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: top;
+  color: var(--text);
+}
+
+.sh-platform-preview {
+  align-items: stretch;
+}
+
+.sh-platform-preview .sh-front-copy {
+  align-self: center;
+}
+
+.sh-platform-preview .button {
+  margin-top: 20px;
+}
+
+.sh-platform-preview .sh-front-link {
+  display: flex;
+  width: fit-content;
+}
+
+.sh-platform-routes {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--line);
+}
+
+.sh-platform-routes a {
+  min-height: 76px;
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) 16px;
+  align-items: center;
+  gap: 16px;
+  padding: 12px;
+  border-bottom: 1px solid var(--line);
+  transition: background-color 160ms ease;
+}
+
+.sh-platform-routes a:hover {
+  background: var(--panel-2);
+}
+
+.sh-platform-routes b {
+  display: block;
+  color: var(--white);
+  line-height: 1.35;
+}
+
+.sh-platform-routes .sh-route-index {
+  color: var(--muted);
+  font: 12px var(--font-mono);
+}
+
+.sh-route-text {
+  display: block;
+  margin-top: 4px;
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.sh-platform-routes svg {
+  color: var(--cyan);
+  transition: transform 160ms ease;
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .sh-platform-routes a:hover svg {
+    transform: translateX(3px);
+  }
+}
+
+@media (max-width: 1392px) {
+  .sh-platform-preview {
+    margin-inline: clamp(16px, 4vw, 48px);
+  }
+}
+
+@media (max-width: 900px) {
+  .sh-front-section {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+  }
+
+  .sh-front-copy h2 {
+    max-width: 22ch;
+  }
+}
+
+@media (max-width: 640px) {
+  .sh-front-section {
+    padding: 20px;
+  }
+
+  .sh-front-select {
+    display: grid;
+  }
+
+  .sh-front-capture {
+    aspect-ratio: 0.55;
+  }
+
+  .sh-platform-routes a {
+    gap: 12px;
+    padding-inline: 4px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sh-front-section *,
+  .sh-front-section *::before,
+  .sh-front-section *::after {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+/* Keep the denser editorial grids at desktop widths without asking phones to
+   squeeze the copy beside another card. The scanner keeps its own breakpoint. */
+@media (min-width: 850px) and (max-width: 1180px) {
+  .sh-page :is(.sh-steps, .sh-audience, .sh-product-grid) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .sh-page :is(.sh-steps li, .sh-audience article, .sh-product) {
+    padding: 20px;
+  }
+}
