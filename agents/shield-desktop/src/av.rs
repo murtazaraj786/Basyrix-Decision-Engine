@@ -43,9 +43,6 @@ impl Operation {
 
 pub(super) fn run(args: &[String]) -> Result<(), String> {
     let operation = Operation::parse(args)?;
-    if !cfg!(windows) {
-        return Err("The Microsoft Defender Antivirus add-on is Windows-only.".into());
-    }
     let executable = defender_executable()?;
     if !executable.is_absolute() || !executable.is_file() {
         return Err("Windows PowerShell is unavailable.".into());
@@ -115,6 +112,14 @@ mod tests {
 
     fn parse(args: &[&str]) -> Result<Operation, &'static str> {
         Operation::parse(&args.iter().map(|arg| (*arg).into()).collect::<Vec<_>>())
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn resolves_system_powershell_without_invoking_it() {
+        let executable = defender_executable().unwrap();
+        assert!(executable.is_absolute());
+        assert!(executable.is_file());
     }
 
     #[test]
