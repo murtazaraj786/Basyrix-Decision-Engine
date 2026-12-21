@@ -238,7 +238,7 @@ export default function SpyShieldHome() {
         <div className="footer-links">
           <span><b>Basyrix Shield</b><a href={SPYSHIELD}>Check my phone</a><a href={`${SPYSHIELD}/downloads/spyshield.apk`}>Android app</a><a href="#link-check">Check a link</a><a href="#pricing">Pricing</a></span>
           <span><b>Help</b><a href="#faq">Questions</a><a href="https://www.accessnow.org/help/">Access Now helpline</a><a href={`${SPYSHIELD}/spyshield-delete-account`}>Delete my account</a></span>
-          <span><b>Trust</b><a href={`${SPYSHIELD}/spyshield-privacy`}>Privacy policy</a><a href="#how">How we check</a><a href="mailto:spyshield@basyrix.com">Contact</a></span>
+          <span><b>Trust</b><a href={`${SPYSHIELD}/spyshield-privacy`}>Privacy policy</a><a href="#how">How we check</a><Link href="/enterprise#build-checks">How we build</Link><a href="mailto:spyshield@basyrix.com">Contact</a></span>
           <span><b>Business</b><Link href="/enterprise#mobile-security">Basyrix Shield for Business</Link><Link href="/enterprise">Enterprise security platform</Link><Link href="/secops">SecOps</Link><Link href="/atlas">Response Atlas</Link><Link href="/marketplace">Marketplace</Link><Link href="/community">Community</Link><a href={`${SPYSHIELD}/fleet-map?demo`}>fleet detections demo</a></span>
         </div>
         <div className="footer-bottom">
