@@ -78,7 +78,9 @@ pub(super) fn run(args: &[String]) -> Result<(), String> {
             println!("Defender accepted the quick-scan request. See Windows Security for results.");
         }
         Operation::UpdateSignatures => {
-            println!("Defender accepted the update request. Recheck status for the signature version.");
+            println!(
+                "Defender accepted the update request. Recheck status for the signature version."
+            );
         }
     }
     Ok(())
