@@ -245,6 +245,11 @@
     "fingerprint": "8b7fd0664f9d725e5719ed23267def27a7d89ba36949ecd35bd5dbb3d193058b"
   },
   {
+    "path": "mobile/spyshield-android/app/src/main/java/com/basyrix/spyshield/LocalFileScan.kt",
+    "rule": "native-crypto",
+    "fingerprint": "eed97af7a86cfd44ccf48b69cfb9f5ac9632b4618f594112c7aa2545019acad8"
+  },
+  {
     "path": "rust/automations-api/src/lib.rs",
     "rule": "transport",
     "fingerprint": "c20098db72f48fcd77c4a4b3575b9cf6b45bbe0660cbb2a5ac9d53cddb686ef6"
