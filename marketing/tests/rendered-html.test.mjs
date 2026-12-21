@@ -5,8 +5,8 @@ import { loadWorkerArtifact } from "../scripts/worker-artifact.mjs";
 test("the production Worker serves the Shield, platform, product and builder pages", async () => {
   const worker = await loadWorkerArtifact();
   const pages = [
-    ["/", "Check your phone", "#link-check", "Start a free check", "https://spyshield.basyrix.com/protection#agents"],
-    ["/enterprise", "Follow the evidence.", "secops-monitor.jpg", "id=\"mobile-security\"", "https://spyshield.basyrix.com/protection#agents"],
+    ["/", "Check your phone", "#link-check", "Start a free check", "https://spyshield.basyrix.com/protection#agents", "href=\"/enterprise#build-checks\""],
+    ["/enterprise", "Follow the evidence.", "secops-monitor.jpg", "id=\"mobile-security\"", "https://spyshield.basyrix.com/protection#agents", "id=\"build-checks\"", "check them for known vulnerabilities", "UTC timestamp adapter"],
     ["/shield", "See the device.", "registry_run_key_set", "https://spyshield.basyrix.com/protection#agents", "unsigned previews"],
     ["/secops", "Search across logs.", "Workers AI"],
     ["/atlas", "Read the report.", "T1547"],
