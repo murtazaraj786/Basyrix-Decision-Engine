@@ -3,7 +3,8 @@
 # that lives under a file-sync folder, point it outside the folder before building.
 [workspace]
 resolver = "2"
-members = ["basyrix-http", "basyrix-auth", "automations-api", "spyshield-api", "spyshield-business-api", "secops-data"]
+exclude = ["vendor/worker"]
+members = ["basyrix-worker-clock", "basyrix-http", "basyrix-auth", "automations-api", "spyshield-api", "spyshield-business-api", "secops-data"]
 
 [workspace.package]
 version = "0.1.0"
@@ -20,7 +21,7 @@ serde_json = { version = "1.0.157", features = ["raw_value"] }
 wasm-bindgen = "0.2.130"
 wasm-bindgen-futures = "0.4.80"
 web-sys = { version = "0.3.107", features = ["Url"] }
-worker = { version = "0.9.0", features = ["d1"] }
+worker = { path = "vendor/worker", features = ["d1"] }
 # Test-only: pure-Rust primitives so host tests can check tokens the TypeScript issuer produced.
 # Production code never links these; Workers call Web Crypto (see basyrix-auth/src/worker.rs).
 hmac = "0.13.0"
