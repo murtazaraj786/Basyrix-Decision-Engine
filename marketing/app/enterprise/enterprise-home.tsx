@@ -33,17 +33,17 @@ const labViews: EvidenceView[] = [
     label: "Playgrounds",
     heading: "Start with an isolated account.",
     copy: "Try editable plans using each provider’s native APIs. Start with S3, a Google Cloud VPC, an Azure network security group or an OCI bucket, then export your plan and change history.",
-    src: "/product/labs-catalog.webp",
-    alt: "Basyrix Cloud Labs catalogue for AWS, Azure, Google Cloud and OCI",
-    caption: "Cloud Labs catalogue · Sample lab data",
+    src: "/product/labs-playground.webp",
+    alt: "Cloud Labs engineering playground with an editable native cloud API plan",
+    caption: "Cloud Labs engineering playground · Sample lab data",
   },
   {
     label: "Cost estimator",
     heading: "Price the real resources separately.",
     copy: "Compare supported compute and object-storage presets from provider price lists. Quotes show rates, quantities and sources; a missing price is shown as unavailable, not zero.",
-    src: "/product/labs-catalog.webp",
-    alt: "Basyrix Cloud Labs catalogue with access to cloud cost estimation",
-    caption: "Cloud Labs catalogue · Sample lab data",
+    src: "/product/labs-pricing.webp",
+    alt: "Cloud Labs cost estimator with provider, region, hourly rate and sample total",
+    caption: "Cloud Labs cost estimator · Sample estimates",
   },
 ];
 
@@ -54,16 +54,17 @@ const responseViews: EvidenceView[] = [
     copy: "Connect a trigger, reasoning, a policy gate and an action in Hyper-Automation. Review saved workflows and their run history.",
     src: "/product/hyper-automation.jpg",
     alt: "Hyper-Automation application showing its workflow canvas",
-    caption: "Hyper-Automation workspace · Product capture",
+    caption: "Hyper-Automation workspace · Sample data",
     clip: "hyper-automation",
   },
   {
     label: "Inspect the decision",
     heading: "See why an action was allowed or denied.",
     copy: "For workflows using the Decision Engine, a gate sits before the action. Unresolved conditions deny by default. The run keeps the decision and result for review.",
-    src: "/product/hyper-automation.jpg",
-    alt: "Hyper-Automation workflow canvas displaying connected workflow stages",
-    caption: "Hyper-Automation workspace · Product capture",
+    src: "/product/decision-fabric.jpg",
+    alt: "Decision Engine Fabric design reference showing the policy and decision canvas",
+    caption: "Decision Engine design reference · Not a production run",
+    clip: "decision-fabric",
   },
   {
     label: "Bring in Council",
@@ -71,7 +72,7 @@ const responseViews: EvidenceView[] = [
     copy: "Use Council to review different model assessments and their supporting evidence in a shared workspace. It is a separate review tool, not a replacement for approval.",
     src: "/product/policy-council.jpg",
     alt: "Policy Council shared review workspace",
-    caption: "Council workspace · Product capture",
+    caption: "Council workspace · Sample data",
     clip: "policy-council",
   },
 ];
@@ -145,7 +146,7 @@ export default function EnterpriseHome() {
               <div className="hub-actions"><Link className="hub-action hub-primary" href="/secops">Explore SecOps</Link><Link className="hub-action" href="/marketplace">Find an integration</Link></div>
             </div>
             <div className="showcase-feature-media">
-              <CaptureFrame src="/product/secops-monitor.jpg" alt="SecOps situation queue and investigation panels in the Basyrix product" caption="SecOps situation review · Product capture" />
+              <CaptureFrame src="/product/secops-monitor.jpg" alt="SecOps situation queue and investigation panels in the Basyrix product" caption="SecOps situation review · Sample data" />
               <details className="showcase-recording"><summary>Watch the SecOps recording</summary>
                 <video controls playsInline muted preload="none" poster="/product/secops-monitor.jpg" aria-label="Silent recording of the SecOps monitoring workspace">
                   <source src="/product/secops-monitor.webm" type="video/webm" /><source src="/product/secops-monitor.mp4" type="video/mp4" />
@@ -167,7 +168,14 @@ export default function EnterpriseHome() {
               ]} />
               <div className="hub-actions"><Link className="hub-action hub-primary" href="/shield">Explore Shield</Link><a className="hub-action" href={fleet}>Try the fleet demo</a><a className="showcase-text-link" href="https://spyshield.basyrix.com/protection#agents">Get the endpoint agents</a></div>
             </div>
-            <CaptureFrame src="/product/godseye.jpg" alt="Shield fleet map showing sample device detection locations" caption="Shield fleet map · Demo view" />
+            <div className="showcase-feature-media">
+              <CaptureFrame src="/product/godseye.jpg" alt="Shield fleet map showing sample device detection locations" caption="Shield fleet map · Demo view" />
+              <details className="showcase-recording"><summary>Watch the fleet map recording</summary>
+                <video controls playsInline muted preload="none" poster="/product/godseye.jpg" aria-label="Silent recording of the Shield fleet map">
+                  <source src="/product/godseye.webm" type="video/webm" /><source src="/product/godseye.mp4" type="video/mp4" />
+                </video>
+              </details>
+            </div>
           </div>
         </section>
 
