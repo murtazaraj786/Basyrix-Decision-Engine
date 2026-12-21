@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { readFile } from "node:fs/promises";
+import { resolve } from "node:path";
+import { Miniflare } from "miniflare";
 import { loadWorkerArtifact } from "../scripts/worker-artifact.mjs";
 
 function screenshotIn(html, src, label) {
@@ -83,6 +86,36 @@ test("the production Worker serves the Shield, platform, product and builder pag
       assert.doesNotMatch(html, /(?:godseye\.basyrix\.com|\/product\/godseye\.|\/fleet-map\?demo)/i);
       assert.doesNotMatch(html, /<meta[^>]+name=["']codex-preview["']/i);
     }
+  } finally {
+    await worker.dispose();
+  }
+});
+
+test("the production static asset directory serves the synthetic map and its modules", async () => {
+  const dist = resolve(import.meta.dirname, "../dist");
+  const config = JSON.parse(await readFile(resolve(dist, "server/wrangler.json"), "utf8"));
+  assert.equal(resolve(dist, "server", config.assets.directory), resolve(dist, "client"));
+  const worker = new Miniflare({
+    modules: true,
+    script: 'export default { fetch() { return new Response("unexpected dynamic fallback", { status: 404 }); } }',
+    compatibilityDate: "2026-07-30",
+    assets: { directory: resolve(dist, "client"), binding: "ASSETS", assetConfig: { html_handling: "auto-trailing-slash" } },
+  });
+  try {
+    const page = await worker.dispatchFetch("http://localhost/location-demo/");
+    assert.equal(page.status, 200);
+    assert.match(page.headers.get("content-type"), /^text\/html/);
+    const html = await page.text();
+    for (const phrase of ["Demo data only", "Sample points, not live positions", "OpenStreetMap contributors", "connect-src https://tiles.openfreemap.org"]) {
+      assert.ok(html.includes(phrase), phrase);
+    }
+    for (const file of ["workspace.mjs", "workspace-model.mjs", "workspace.css"]) {
+      const asset = await worker.dispatchFetch("http://localhost/location-demo/" + file);
+      assert.equal(asset.status, 200, file);
+      const body = await asset.text();
+      assert.doesNotMatch(body, /navigator\.geolocation|\bfetch\s*\(|XMLHttpRequest|\/spyshield\/family/);
+    }
+    assert.match(await readFile(resolve(dist, "client/_headers"), "utf8"), /Permissions-Policy: geolocation=\(\)/);
   } finally {
     await worker.dispose();
   }
