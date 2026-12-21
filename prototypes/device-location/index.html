@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex,nofollow">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://unpkg.com; style-src 'self' 'unsafe-inline' https://unpkg.com; img-src 'self' data: blob: https://tiles.openfreemap.org; connect-src 'self' https://tiles.openfreemap.org; worker-src blob:; child-src blob:; base-uri 'none'; form-action 'none'; object-src 'none'">
+  <title>Basyrix | Device map demo</title>
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.6.0/dist/maplibre-gl.css" integrity="sha384-Nq6PQ+9vJPvw7U/VfDELyrWoGQMsy0gi6QShhaSrGzkpF5KkM40csg2leky+YMTd" crossorigin="anonymous">
+  <link rel="stylesheet" href="workspace.css">
+  <script defer src="https://unpkg.com/maplibre-gl@5.6.0/dist/maplibre-gl.js" integrity="sha384-GfxBM9x46BaAFxtCq39Fxir8fNZ4VDnwgfi6Kzi5/F1tAFsm0amuuV8kd+Pxzuf/" crossorigin="anonymous"></script>
+  <script type="module" src="workspace.mjs"></script>
+</head>
+<body>
+  <a class="skip" href="#devices">Skip to device list</a>
+  <header class="appbar">
+    <div class="brand"><span class="brandmark" aria-hidden="true"><svg width="24" height="28" viewBox="0 0 24 28" fill="none"><path d="M12 1.5 22 5.3v7.2c0 6.1-4.2 10.9-10 14-5.8-3.1-10-7.9-10-14V5.3Z" stroke="currentColor" stroke-width="1.5"/><path d="m7 13.5 3.2 3.2 6.8-7" stroke="currentColor" stroke-width="1.7"/></svg></span><span><b>Basyrix</b><small>Device location</small></span></div>
+    <span class="demo-label">Demo data only</span>
+  </header>
+  <main id="main">
+    <header class="intro">
+      <div class="context">
+        <p class="kicker" id="scope">Demo family circle</p>
+        <h1 id="mode-title">Family safety</h1>
+        <p id="mode-description">Find the latest point a device has chosen to share. Family mode does not keep a route history.</p>
+      </div>
+      <div class="mode-picker" role="group" aria-label="Demo workspace">
+        <button id="family-mode" aria-pressed="true" type="button">Family safety</button>
+        <button id="enterprise-mode" aria-pressed="false" type="button">Managed devices</button>
+      </div>
+    </header>
+    <div class="workspace">
+      <section class="devices" id="devices" aria-labelledby="device-heading" tabindex="-1">
+        <div class="devices-head">
+          <h2 id="device-heading">Devices</h2>
+          <label class="control-label" for="device-search">Search devices</label>
+          <input id="device-search" type="search" placeholder="Find a device" autocomplete="off">
+          <p class="muted search-status" id="search-status" role="status"></p>
+        </div>
+        <ul id="device-list" class="device-list"></ul>
+        <div class="detail" id="device-detail" aria-live="polite"></div>
+      </section>
+      <section class="map-panel" aria-labelledby="map-heading">
+        <div class="map-head">
+          <div>
+            <h2 id="map-heading">Street map</h2>
+            <p class="muted" id="map-summary">Public example area in London</p>
+          </div>
+          <button id="recenter" type="button" disabled>Find on map</button>
+        </div>
+        <div class="map-area">
+          <div id="map" aria-label="Interactive public street map with fictional device points"></div>
+          <p class="map-message" id="map-message" role="status">Loading the street basemap. Device details are also available in the list.</p>
+          <div class="map-legend" aria-label="Map legend">
+            <span><i class="dot" aria-hidden="true"></i> Last shared point</span>
+            <span><i class="accuracy" aria-hidden="true"></i> Approximate accuracy</span>
+            <span id="place-key" hidden><i class="zone" aria-hidden="true"></i> Sample meeting area</span>
+          </div>
+        </div>
+        <div class="map-meta">
+          <p class="muted">Sample points, not live positions. Map data: <a href="https://openfreemap.org/">OpenFreeMap</a>, © <a href="https://www.openmaptiles.org/">OpenMapTiles</a>, © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>.</p>
+        </div>
+        <div class="playback" id="playback" hidden>
+          <div>
+            <h3>Route replay</h3>
+            <p id="waypoint-status" class="muted" aria-live="off"></p>
+          </div>
+          <div class="playback-controls">
+            <button id="play-button" type="button">Play route</button>
+            <div>
+              <label class="control-label" for="waypoint">Route position</label>
+              <input id="waypoint" type="range" min="0" max="0" step="1" value="0">
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+    <aside class="notice" aria-labelledby="privacy-heading">
+      <h2 id="privacy-heading">What this demo does not do</h2>
+      <p>It never asks for your location, does not connect to any devices, and cannot send alerts. The map stays within a public sample area. Family sharing is separate from managed equipment. A last location can be out of date or inaccurate.</p>
+    </aside>
+    <noscript><p class="notice">The demo needs JavaScript to show the device list and map.</p></noscript>
+  </main>
+</body>
+</html>
