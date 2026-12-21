@@ -1,5 +1,6 @@
 #requires -Version 7.4
 $ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $false
 $module = Import-Module (Join-Path $PSScriptRoot '../windows/clamav.psm1') -PassThru
 $fixtureDir = Join-Path ([IO.Path]::GetTempPath()) ([Guid]::NewGuid().ToString('N'))
 $null = [IO.Directory]::CreateDirectory($fixtureDir)
@@ -36,3 +37,4 @@ try {
 finally {
     [IO.Directory]::Delete($fixtureDir, $true)
 }
+exit 0
