@@ -23,23 +23,30 @@ import android.os.IBinder;
 import android.os.Looper;
 import android.os.SystemClock;
 
+import com.basyrix.spyshield.Api;
+import com.basyrix.spyshield.BuildConfig;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 
-/** Debug-only personal GNSS plumbing. No publisher or network transport is installed. */
+/** Debug-only local GNSS check or explicitly configured synthetic staging transport. */
 public final class FamilyPilotService extends Service {
     private static final String CHANNEL = "family_location_pilot";
     private static final int NOTICE_ID = 7421;
     private static final String START = "com.basyrix.spyshield.family.START_LOCAL";
     private static final String STOP = "com.basyrix.spyshield.family.STOP_LOCAL";
     private static final String DEMO_CIRCLE = "demo-family-circle";
-    private static final AtomicReference<String> permit = new AtomicReference<>();
+    private static final class StartRequest {
+        final String nonce = UUID.randomUUID().toString();
+        final String circle;
+        StartRequest(String circle) { this.circle=circle; }
+    }
+    private static final AtomicReference<StartRequest> permit = new AtomicReference<>();
     static volatile String state = "Off. This pilot does not transmit positions.";
     static volatile boolean running;
 
     interface TransportFactory { LeaseTransport create(Handler handler); }
     private final TransportFactory transportFactory;
-    public FamilyPilotService() { this(LocalDiscardTransport::new); }
+    public FamilyPilotService() { this(null); }
     FamilyPilotService(TransportFactory transportFactory) { this.transportFactory = transportFactory; }
 
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -48,22 +55,24 @@ public final class FamilyPilotService extends Service {
     private NotificationManager notifications;
     private ConnectivityManager network;
     private LeaseTransport transport;
+    private String activeCircle;
     private LeaseTransport.Cancel acquiring;
     private LeaseTransport.Cancel publishing;
     private boolean registeredNetwork;
     private boolean launched;
     private boolean ended;
 
-    static boolean go(Context context) {
+    static boolean go(Context context, String circle) {
         if (running) return false;
-        String nonce = UUID.randomUUID().toString();
-        if (!permit.compareAndSet(null, nonce)) return false;
+        if (staging() && (!StagingPilotTransport.validId(circle) || session(context)==null)) return false;
+        StartRequest request=new StartRequest(staging() ? circle : DEMO_CIRCLE);
+        if (!permit.compareAndSet(null, request)) return false;
         try {
             context.startForegroundService(new Intent(context, FamilyPilotService.class)
-                    .setAction(START).putExtra("localStart", nonce));
+                    .setAction(START).putExtra("localStart", request.nonce));
             return true;
         } catch (RuntimeException blocked) {
-            permit.compareAndSet(nonce, null);
+            permit.compareAndSet(request, null);
             state = "Could not start visibly. Nothing was captured.";
             return false;
         }
@@ -72,6 +81,14 @@ public final class FamilyPilotService extends Service {
     static void stopFromScreen(Context context) {
         permit.set(null);
         context.stopService(new Intent(context, FamilyPilotService.class));
+    }
+
+    static boolean staging() { return BuildConfig.FAMILY_LOCATION_PILOT_STAGING; }
+    static String session(Context context) {
+        if (!staging()) return null;
+        Api api = new Api(context,StagingPilotTransport.ORIGIN);
+        String token=api.getSession();
+        return api.getEnrollment()==null && StagingPilotTransport.validSession(token) ? token : null;
     }
 
     static boolean hasPrecise(Context context) {
@@ -104,26 +121,29 @@ public final class FamilyPilotService extends Service {
         gps = getSystemService(LocationManager.class);
         notifications = getSystemService(NotificationManager.class);
         network = getSystemService(ConnectivityManager.class);
-        transport = transportFactory.create(main);
+        transport = transportFactory != null ? transportFactory.create(main) :
+                (staging() ? new StagingPilotTransport(main, () -> session(this)) : new LocalDiscardTransport(main));
     }
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
         if (intent != null && STOP.equals(intent.getAction())) {
-            finish("Stopped from the notification. No positions were transmitted.");
+            finish(staging() ? "Stopped locally from the notification." :
+                    "Stopped from the notification. No positions were transmitted.");
             return START_NOT_STICKY;
         }
         if (launched) return START_NOT_STICKY;
         String nonce = intent == null ? null : intent.getStringExtra("localStart");
-        String expected = permit.getAndSet(null);
-        if (intent == null || !START.equals(intent.getAction()) || nonce == null || !nonce.equals(expected)) {
+        StartRequest expected = permit.getAndSet(null);
+        if (intent == null || !START.equals(intent.getAction()) || expected == null || !expected.nonce.equals(nonce)) {
             finish("Off. An explicit start in the app is required.");
             return START_NOT_STICKY;
         }
+        activeCircle = expected.circle;
         launched = true;
         running = true;
-        if (gps == null || notifications == null || network == null || !hasPrecise(this) ||
-                !canNotify(this) || !online() || !gps.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
-            finish("Not started. Precise location, visible notifications, GPS and a connection are required.");
+        if (notifications == null || network == null || !canNotify(this) || !online()
+                || (staging() ? session(this)==null : !localGpsAvailable())) {
+            finish("Not started. Required permissions, account or connection are unavailable.");
             return START_NOT_STICKY;
         }
         try {
@@ -137,6 +157,10 @@ public final class FamilyPilotService extends Service {
             finish("Could not start a visible pilot session. Nothing was captured.");
         }
         return START_NOT_STICKY;
+    }
+
+    private boolean localGpsAvailable() {
+        return gps != null && hasPrecise(this) && gps.isProviderEnabled(LocationManager.GPS_PROVIDER);
     }
 
     private void publishForeground() {
@@ -153,8 +177,9 @@ public final class FamilyPilotService extends Service {
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         Notification.Builder builder = new Notification.Builder(this, CHANNEL)
                 .setSmallIcon(android.R.drawable.ic_menu_mylocation)
-                .setContentTitle("Basyrix local GPS pilot")
-                .setContentText("Position checks stay on this phone. Tap Stop at any time.")
+                .setContentTitle(staging() ? "Basyrix staging location test" : "Basyrix local GPS pilot")
+                .setContentText(staging() ? "Synthetic points only. Tap Stop at any time."
+                        : "Position checks stay on this phone. Tap Stop at any time.")
                 .setContentIntent(open)
                 .setDeleteIntent(stop)
                 .addAction(new Notification.Action.Builder(null, "Stop", stop).build())
@@ -164,7 +189,8 @@ public final class FamilyPilotService extends Service {
         if (Build.VERSION.SDK_INT >= 31)
             builder.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE);
         if (Build.VERSION.SDK_INT >= 29)
-            startForeground(NOTICE_ID, builder.build(), ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION);
+            startForeground(NOTICE_ID, builder.build(), staging() ?
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC : ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION);
         else startForeground(NOTICE_ID, builder.build());
     }
 
@@ -182,20 +208,25 @@ public final class FamilyPilotService extends Service {
                 return;
             }
             long requestedAt = SystemClock.elapsedRealtime();
-            acquiring = transport.start(DEMO_CIRCLE, 300, true, true, grant -> {
+            acquiring = transport.start(activeCircle, 300, true, true, grant -> {
                 acquiring = null;
                 main.removeCallbacks(startTimeout);
                 if (ended) { if (grant != null) transport.stop(grant); return; }
                 long now = SystemClock.elapsedRealtime();
-                if (!gate.open(grant, DEMO_CIRCLE, requestedAt, now, System.currentTimeMillis())) {
+                if (!gate.open(grant, activeCircle, requestedAt, now, System.currentTimeMillis())) {
                     if (grant != null) transport.stop(grant);
                     finish("Stopped. A valid five-minute lease could not be opened.");
                     return;
                 }
                 if (!stillAllowed(now)) return;
                 try {
-                    gps.requestLocationUpdates(LocationManager.GPS_PROVIDER, 5000L, 0f, listener, main.getLooper());
-                    state = "Running locally. No positions are transmitted.";
+                    if (staging()) {
+                        state = "Staging running. Synthetic points only; GPS is not read.";
+                        main.post(synthetic);
+                    } else {
+                        gps.requestLocationUpdates(LocationManager.GPS_PROVIDER, 5000L, 0f, listener, main.getLooper());
+                        state = "Running locally. No positions are transmitted.";
+                    }
                     main.postDelayed(watch, Math.min(1000L, gate.remaining(now)));
                 } catch (RuntimeException blocked) {
                     finish("Stopped. Android did not allow precise location.");
@@ -210,9 +241,8 @@ public final class FamilyPilotService extends Service {
             finish("Session ended. Start again only if you choose.");
             return false;
         }
-        if (!hasPrecise(this) || !visibleNotification() || !online()
-                || !gps.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
-            finish("Stopped. GPS, precise permission, notification visibility or connection was lost.");
+        if (!visibleNotification() || !online() || (staging() ? session(this)==null : !localGpsAvailable())) {
+            finish("Stopped. A required account, permission, notification or connection was lost.");
             return false;
         }
         return true;
@@ -230,20 +260,35 @@ public final class FamilyPilotService extends Service {
             main.post(() -> { if (!ended && !online()) finish("Stopped. The connection is no longer validated."); });
         }
     };
+    private final Runnable synthetic = new Runnable() {
+        @Override public void run() {
+            long now = SystemClock.elapsedRealtime();
+            if (!staging() || !stillAllowed(now)) return;
+            submitFix(new LeaseTransport.Fix(StagingPilotTransport.SYNTHETIC_LAT,
+                    StagingPilotTransport.SYNTHETIC_LON, StagingPilotTransport.SYNTHETIC_ACCURACY,
+                    System.currentTimeMillis(), now), now);
+            if (!ended) main.postDelayed(this, 12000L);
+        }
+    };
+
+    private void submitFix(LeaseTransport.Fix fix, long now) {
+        LeaseTransport.Lease lease = gate.reserve(fix, now, System.currentTimeMillis());
+        if (lease == null) return;
+        publishing = transport.send(lease, fix, outcome -> {
+            publishing = null;
+            gate.complete(lease);
+            if (!ended && outcome != LeaseTransport.SendOutcome.ACCEPTED)
+                finish("Stopped. The session is no longer available.");
+        });
+    }
+
     private final LocationListener listener = new LocationListener() {
         @Override public void onLocationChanged(Location sample) {
             long now = SystemClock.elapsedRealtime();
-            if (!stillAllowed(now) || !sample.hasAccuracy()) return;
+            if (staging() || !stillAllowed(now) || !sample.hasAccuracy()) return;
             LeaseTransport.Fix fix = new LeaseTransport.Fix(sample.getLatitude(), sample.getLongitude(),
                     sample.getAccuracy(), sample.getTime(), sample.getElapsedRealtimeNanos() / 1_000_000L);
-            LeaseTransport.Lease lease = gate.reserve(fix, now, System.currentTimeMillis());
-            if (lease == null) return;
-            publishing = transport.send(lease, fix, outcome -> {
-                publishing = null;
-                gate.complete(lease);
-                if (!ended && outcome != LeaseTransport.SendOutcome.ACCEPTED)
-                    finish("Stopped. The session is no longer available.");
-            });
+            submitFix(fix, now);
         }
         @Override public void onProviderEnabled(String provider) { }
         @Override public void onProviderDisabled(String provider) { finish("Stopped. GPS was switched off."); }
@@ -256,24 +301,25 @@ public final class FamilyPilotService extends Service {
         running = false;
         state = status;
         permit.set(null);
-        if (gps != null) {
+        if (!staging() && gps != null) {
             try { gps.removeUpdates(listener); } catch (RuntimeException ignored) { /* Still tear down lease. */ }
         }
         if (registeredNetwork) {
             registeredNetwork = false;
             try { network.unregisterNetworkCallback(networkCallback); } catch (RuntimeException ignored) { }
         }
+        LeaseTransport.Lease lease = gate.stop();
         if (acquiring != null) { acquiring.cancel(); acquiring = null; }
         if (publishing != null) { publishing.cancel(); publishing = null; }
         main.removeCallbacksAndMessages(null);
-        LeaseTransport.Lease lease = gate.stop();
         if (lease != null) transport.stop(lease);
         stopForeground(STOP_FOREGROUND_REMOVE);
         stopSelf();
     }
 
     @Override public void onDestroy() {
-        finish("Stopped. No positions were transmitted.");
+        finish(staging() ? "Stopped locally. The staging lease expires within five minutes." :
+                "Stopped. No positions were transmitted.");
         super.onDestroy();
     }
     @Override public IBinder onBind(Intent intent) { return null; }
