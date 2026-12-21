@@ -1,10 +1,22 @@
-# Family adult pilot: disabled server route
+# Family adult pilot: disposable staging only
 
-This request handler is not mounted. It requires an explicit enabled=true
-dependency (default off), a separate initialized lease schema, a per-request
-personal-session verifier and the existing application mutation/CSRF guard.
-No deploy config enables it. The tests use synthetic coordinates and a SQLite
-D1-shaped fake; no live account or Cloudflare request is used.
+The handler defaults to 404 and has no enabled deployment configuration.
+Staging must deliberately set FAMILY_PILOT_MODE=disposable-staging and
+FAMILY_PILOT_ORIGIN to https://shield-family-pilot-staging.basyrix.com
+(or https://shield-family-pilot.test for disposable routing tests) and use
+that exact request origin. Do not point staging at any production DB.
+
+Use one disposable AUTH_DB for normal staging login and all pilot Family
+rows; seed only synthetic Family fixtures and initialize LEASE_SCHEMA there.
+Create the staging-only marker manually in that disposable database:
+`CREATE TABLE family_pilot_disposable_marker (mode TEXT PRIMARY KEY);`
+`INSERT INTO family_pilot_disposable_marker VALUES ('disposable-staging');`
+The route fails closed without the marker, and no normal migration creates it.
+
+Use normal personal Cookie: session=... with isolated staging login. Never
+import production credentials. Mutations require exact same Origin and
+Sec-Fetch-Site same-origin when the browser sends that header; no cross-origin
+CORS allowance. API keys, enrollment and guest cannot opt in.
 
 Routes under /spyshield/family/pilot/circles/:circleId/leases:
 - POST with adultSelfAttested=true, consent=true, and durationSeconds 1–300
@@ -21,11 +33,17 @@ Routes under /spyshield/family/pilot/circles/:circleId/leases:
   and a withheld network stop cannot extend the existing server lease. Fixes
   become invisible in at most 60 seconds, and the lease expires unconditionally.
 
-The current shared AuthContext exposes a subject and session kind, but not a
-stable server-derived revocable session ID. Do not use a credential, raw token
-or subject in its place. Before mounting, integrate a verified server session
-identity, tie logout/revocation and account deletion to lease erase, and arrange
-cleanup of expired/revoked rows. Validate authorization and revocation end to
-end in disposable D1 fixtures (including concurrent logout/read and expiry).
-Review existing CSRF checks for any native caller before enabling. This
-prototype does not add a client or change the legacy Family or SOS routes.
+The shared auth verifier exposes the already-verified, stored session row ID
+only via an internal callback after active-account checks. It is not returned
+in AuthContext or client responses. Atomic SQL statements also require live,
+unexpired and unrevoked stored sessions for senders/viewers. Login revocation
+therefore hides fixes as soon as the revocation commits, including an upload
+that passed request authentication but had not reached its write. Revocation,
+expiry, deleted membership and deleted/disabled accounts are purged on the
+next authenticated pilot request. A quiet idle DB needs an explicit staging
+purge schedule and disposal; none is installed here. Legacy shares and SOS
+do not use these tables and are unchanged.
+
+Verified TypeScript and SQLite-backed synthetic tests. Actual Worker/D1
+runtime, isolated login routing and device acceptance still need staging
+validation. No staging or production service was deployed.

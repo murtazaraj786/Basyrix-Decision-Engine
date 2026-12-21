@@ -45,7 +45,9 @@ class Api(context: Context, private val baseUrl: String = BuildConfig.BASE_URL) 
         if (res.optBoolean("mfa_required")) return res.getString("mfa_token")
         // Workspace accounts must set up MFA on the web sign-in page first; the app doesn't enroll.
         if (res.optBoolean("mfa_enrollment_required")) {
-            throw ApiError(403, "Your account needs multi-factor authentication set up first. Sign in at secops.basyrix.com/login to set it up, then try again.")
+            throw ApiError(403, if (BuildConfig.FAMILY_LOCATION_PILOT_STAGING)
+                "Configure multi-factor authentication for this disposable staging account first."
+                else "Your account needs multi-factor authentication set up first. Sign in at secops.basyrix.com/login to set it up, then try again.")
         }
         session = cookie ?: throw ApiError(500, "Signed in but no session was returned")
         return null
@@ -72,6 +74,10 @@ class Api(context: Context, private val baseUrl: String = BuildConfig.BASE_URL) 
             conn.connectTimeout = 15_000
             conn.readTimeout = 60_000
             conn.instanceFollowRedirects = false
+            if (BuildConfig.FAMILY_LOCATION_PILOT_STAGING) {
+                check(baseUrl == "https://shield-family-pilot-staging.basyrix.com") { "Staging origin required" }
+                conn.setRequestProperty("Origin", baseUrl)
+            }
             conn.setRequestProperty("content-type", "application/json")
             conn.setRequestProperty("user-agent", "SpyShield-Android/${BuildConfig.VERSION_NAME}")
             if (auth) {
@@ -90,7 +96,9 @@ class Api(context: Context, private val baseUrl: String = BuildConfig.BASE_URL) 
                 // After repeated wrong passwords the server asks for a Cloudflare security check, which
                 // only the web sign-in can show. Signing in there once clears it.
                 if (json.optBoolean("captcha_required")) {
-                    throw ApiError(status, "Too many wrong passwords. Sign in once at spyshield.basyrix.com/login (it shows a quick security check), then try again here.")
+                    throw ApiError(status, if (BuildConfig.FAMILY_LOCATION_PILOT_STAGING)
+                        "A security check is required on the isolated staging sign-in page."
+                        else "Too many wrong passwords. Sign in once at spyshield.basyrix.com/login (it shows a quick security check), then try again here.")
                 }
                 throw ApiError(status, json.optString("detail", "Request failed ($status)"))
             }

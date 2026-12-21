@@ -52,7 +52,10 @@ class MainActivity : Activity() {
         val scroll = ScrollView(this).apply { setBackgroundColor(cBg); addView(root) }
         setContentView(scroll)
         fitSystemBars(scroll)
-        if (api.signedIn) showHome() else showAuth()
+        if (BuildConfig.FAMILY_LOCATION_PILOT) {
+            if (BuildConfig.FAMILY_LOCATION_PILOT_STAGING && api.session == null) showAuth("login")
+            else showPilotHome()
+        } else if (api.signedIn) showHome() else showAuth()
     }
 
     /**
@@ -82,7 +85,7 @@ class MainActivity : Activity() {
 
     private fun localFamilyPilotEntry() {
         if (!BuildConfig.FAMILY_LOCATION_PILOT) return
-        secondary("Adult location pilot (local only)") {
+        secondary(if (BuildConfig.FAMILY_LOCATION_PILOT_STAGING) "Adult location pilot (staging fixtures)" else "Adult location pilot (local only)") {
             startActivity(Intent().setClassName(this, "com.basyrix.spyshield.family.FamilyPilotActivity"))
         }
     }
@@ -92,16 +95,29 @@ class MainActivity : Activity() {
         stopService(Intent().setClassName(this, "com.basyrix.spyshield.family.FamilyPilotService"))
     }
 
+    private fun showPilotHome() {
+        root.removeAllViews()
+        if (BuildConfig.FAMILY_LOCATION_PILOT_STAGING) {
+            header("Basyrix Family staging", "Disposable accounts and sample circles only. This mode never reads your GPS.")
+            if (api.session == null) secondary("Sign in to disposable staging") { showAuth("login") }
+        } else {
+            header("Basyrix Family local pilot", "No account or server. The local GPS lifecycle check discards every fix on this phone.")
+        }
+        localFamilyPilotEntry()
+    }
+
     // ---- screens --------------------------------------------------------------------------------
 
     private fun showAuth(mode: String = "signup", mfaToken: String? = null) {
         root.removeAllViews()
-        header("Is someone watching your phone?", "Basyrix Shield checks for known indicators and suspicious behaviour linked to Pegasus, Predator and other spyware. The Pegasus check is free.")
+        if (BuildConfig.FAMILY_LOCATION_PILOT_STAGING)
+            header("Disposable staging sign-in", "Use a test-only account. Never enter your production Shield credentials here.")
+        else header("Is someone watching your phone?", "Basyrix Shield checks for known indicators and suspicious behaviour linked to Pegasus, Predator and other spyware. The Pegasus check is free.")
         val email = input("Email", InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS)
         val pass = input("Password (8+ characters)", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
         val code = input("Authenticator code", InputType.TYPE_CLASS_NUMBER).apply { visibility = if (mfaToken != null) View.VISIBLE else View.GONE }
         val msg = text("", 14f, cDim)
-        if (mode == "signup" && mfaToken == null) {
+        if (!BuildConfig.FAMILY_LOCATION_PILOT_STAGING && mode == "signup" && mfaToken == null) {
             // Accounts are created on the web: the CAPTCHA and the emailed confirmation link live there.
             email.visibility = View.GONE
             pass.visibility = View.GONE
@@ -118,6 +134,10 @@ class MainActivity : Activity() {
                     else -> api.login(email.text.toString().trim(), pass.text.toString())
                 }
             }) { token -> if (token != null) showAuth("login", token) else showHome() }
+        }
+        if (BuildConfig.FAMILY_LOCATION_PILOT_STAGING) {
+            localFamilyPilotEntry()
+            return
         }
         secondary(if (mode == "signup") "I already have an account" else "Create a free account instead") { showAuth(if (mode == "signup") "login" else "signup") }
         spacer(18)
@@ -154,6 +174,10 @@ class MainActivity : Activity() {
     private fun open(path: String) = startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(BuildConfig.BASE_URL + path)))
 
     private fun showHome() {
+        if (BuildConfig.FAMILY_LOCATION_PILOT) {
+            showPilotHome()
+            return
+        }
         if (!api.inventoryConsent) return showDisclosure()
         root.removeAllViews()
         header("Ready to scan", "Basyrix Shield will check every app on this phone, its signing certificate and what it's allowed to do, plus your security settings. Takes under a minute.")

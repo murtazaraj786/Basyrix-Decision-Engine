@@ -1,9 +1,10 @@
-import { FamilyLocationLeases, LEASE_SQL } from "./family-location-lease.ts";
+import { FamilyLocationLeases, LEASE_SQL, STAGING_LEASE_SQL } from "./family-location-lease.ts";
 
 export type PilotSession = Readonly<{ subject: string; sessionKey: string }>;
 type Dependencies = {
   db: D1Database;
   enabled?: boolean;
+  enforceStoredLogin?: boolean;
   // Production MUST verify an active personal session on every request, using a
   // revocable server-derived session identifier. A JWT, cookie or subject is not an ID.
   verifyPersonalSession: (request: Request) => Promise<PilotSession | null>;
@@ -38,8 +39,8 @@ async function readBody(r: Request): Promise<Record<string, unknown> | null> {
   finally { reader.releaseLock(); }
 }
 
-// Deliberately not mounted in index.ts; no env/config defaults or real client callers.
-// Real mounting also needs writer-session revocation tied to stored leases and retention cleanup.
+// Called only after staging checks; there are no env defaults or production client callers.
+// The synthetic test path may inject a standalone DB without auth tables.
 export async function handleFamilyAdultPilot(request: Request, deps: Dependencies): Promise<Response> {
   const path = new URL(request.url).pathname;
   const match = prefix.exec(path);
@@ -56,17 +57,20 @@ export async function handleFamilyAdultPilot(request: Request, deps: Dependencie
     const actor = await deps.verifyPersonalSession(request);
     if (!actor?.subject || !actor.sessionKey) return reply(401, { error: "personal_session_required" });
     if (!read && !await deps.allowMutation(request)) return reply(403, { error: "mutation_not_authorized" });
+    const sql = deps.enforceStoredLogin ? STAGING_LEASE_SQL : LEASE_SQL;
+    if (deps.enforceStoredLogin) await deps.db.prepare(sql.purge).bind(Date.now()).run();
     if (start) {
       const body = await readBody(request);
       if (body?.adultSelfAttested !== true || body.consent !== true ||
           !finite(body.durationSeconds) || !Number.isInteger(body.durationSeconds) ||
           body.durationSeconds < 1 || body.durationSeconds > 300) return reply(400, { error: "invalid_consent_or_duration" });
-      const result = await new FamilyLocationLeases(deps.db).start(actor, circle, true, body.durationSeconds * 1000);
+      const result = await new FamilyLocationLeases(deps.db, sql).start(actor, circle, true, body.durationSeconds * 1000);
       return result ? reply(201, { leaseId: result.id, expiresAtMs: result.expiresMs }) : missing();
     }
     if (snapshot && read) {
-      const { results } = await deps.db.prepare(LEASE_SQL.snapshot)
-        .bind(circle, actor.subject, Date.now()).all<{ memberId: string | null }>();
+      const parameters = [circle, actor.subject, Date.now(), ...(deps.enforceStoredLogin ? [actor.sessionKey] : [])];
+      const { results } = await deps.db.prepare(sql.snapshot)
+        .bind(...parameters).all<{ memberId: string | null }>();
       if (results.length === 0) return missing();
       return reply(200, { fixes: results.filter(row => row.memberId !== null) });
     }
@@ -75,16 +79,17 @@ export async function handleFamilyAdultPilot(request: Request, deps: Dependencie
       const body = await readBody(request);
       if (!body || !finite(body.lat) || !finite(body.lon) || !finite(body.accuracyMeters) ||
           !finite(body.capturedAtMs) || !Number.isSafeInteger(body.capturedAtMs)) return reply(400, { error: "invalid_fix" });
-      const result = await deps.db.prepare(LEASE_SQL.writeFix).bind(
+      const result = await deps.db.prepare(sql.writeFix).bind(
         lease, circle, actor.subject, actor.sessionKey, Date.now(),
         body.lat, body.lon, body.accuracyMeters, body.capturedAtMs).run();
       return result.meta.changes === 1 ? reply(200, { accepted: true }) : missing();
     }
     if (read) {
-      const result = await deps.db.prepare(LEASE_SQL.readFix).bind(lease, circle, actor.subject, Date.now()).first();
+      const result = await deps.db.prepare(sql.readFix).bind(lease, circle, actor.subject, Date.now(),
+        ...(deps.enforceStoredLogin ? [actor.sessionKey] : [])).first();
       return result ? reply(200, result) : missing();
     }
-    const result = await deps.db.prepare(LEASE_SQL.stopFix).bind(lease, circle, actor.subject, actor.sessionKey).run();
+    const result = await deps.db.prepare(sql.stopFix).bind(lease, circle, actor.subject, actor.sessionKey).run();
     return result.meta.changes === 1 ? reply(200, { stopped: true }) : missing();
   } catch {
     return reply(503, { error: "pilot_unavailable" });

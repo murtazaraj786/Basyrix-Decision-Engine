@@ -68,7 +68,7 @@ function bearerOrApiKey(c: MinimalContext): string | null {
   return match ? match[1].trim() : "";
 }
 
-export async function authenticate<E extends AuthEnv = AuthEnv>(c: MinimalContext<E>): Promise<AuthContext | Response> {
+export async function authenticate<E extends AuthEnv = AuthEnv>(c: MinimalContext<E>, verifiedSession?: (id: string) => void): Promise<AuthContext | Response> {
   const correlation_id = c.req.header("x-correlation-id") ?? crypto.randomUUID();
   const configured = tokenKeyConfigured(c.env);
   const cookie = sessionCookie(c);
@@ -110,6 +110,7 @@ export async function authenticate<E extends AuthEnv = AuthEnv>(c: MinimalContex
       return { tenant_id: user.tenant_id, roles: ["pending"], subject: user.id, correlation_id, kind: "session" };
     }
 
+    verifiedSession?.(session.id);
     return { tenant_id: user.tenant_id, roles: user.roles, subject: user.id, correlation_id, kind: "session" };
   }
 

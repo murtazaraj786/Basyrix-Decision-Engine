@@ -59,15 +59,33 @@ export const LEASE_SQL = {
   purge: `DELETE FROM family_location_leases WHERE expires_ms <= ?1 OR revoked = 1 OR NOT ${currentMember}`,
 } as const;
 
+// These predicates are evaluated in the SAME D1 statement as the mutation/read.
+const signedIn = (sid: string, subject: string) => `EXISTS (SELECT 1 FROM sessions s
+  JOIN users u ON u.id = s.user_id AND u.tenant_id = s.tenant_id
+  WHERE s.id = ${sid} AND s.user_id = ${subject} AND s.revoked_at IS NULL
+  AND u.status = 'active' AND julianday(s.expires_at) > julianday('now'))`;
+export const STAGING_LEASE_SQL: Record<keyof typeof LEASE_SQL, string> = {
+  ...LEASE_SQL,
+  start: LEASE_SQL.start.replace("ON CONFLICT", `AND ${signedIn("?4", "?3")} ON CONFLICT`),
+  writeFix: LEASE_SQL.writeFix + ` AND ${signedIn("?4", "?3")}`,
+  readFix: LEASE_SQL.readFix + ` AND ${signedIn("session_key", "family_location_leases.subject")}
+    AND ${signedIn("?5", "?3")}`,
+  snapshot: LEASE_SQL.snapshot.replace("WHERE viewer.circle_id", `AND ${signedIn("point.session_key", "point.subject")}
+    WHERE ${signedIn("?4", "?2")} AND viewer.circle_id`),
+  stopFix: LEASE_SQL.stopFix + ` AND ${signedIn("?4", "?3")}`,
+  purge: LEASE_SQL.purge + ` OR NOT ${signedIn("session_key", "family_location_leases.subject")}`,
+};
+
 type Session = Readonly<{ subject: string; sessionKey: string }>;
 export class FamilyLocationLeases {
   private readonly db: D1Database;
-  constructor(db: D1Database) { this.db = db; }
+  private readonly sql: Record<keyof typeof LEASE_SQL, string>;
+  constructor(db: D1Database, sql: Record<keyof typeof LEASE_SQL, string> = LEASE_SQL) { this.db = db; this.sql = sql; }
   async start(actor: Session, circle: string, explicitConsent: boolean, durationMs: number) {
     if (!explicitConsent || !actor.sessionKey || !Number.isInteger(durationMs) ||
         durationMs < 1 || durationMs > 300000) return null;
     const id = crypto.randomUUID(), now = Date.now();
-    const result = await this.db.prepare(LEASE_SQL.start)
+    const result = await this.db.prepare(this.sql.start)
       .bind(id, circle, actor.subject, actor.sessionKey, now + durationMs, now).run();
     return result.meta.changes === 1 ? { id, expiresMs: now + durationMs } : null;
   }

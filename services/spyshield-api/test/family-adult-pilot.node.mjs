@@ -14,10 +14,23 @@ test('disabled-by-default adult pilot handles fake sender and viewer end to end'
     INSERT INTO family_members (id,circle_id,subject,display_name,role,joined_at) VALUES
     ('m','one','a','A','member','now'),('n','one','b','B','member','now'),
     ('r','two','c','C','member','now')`);
+  sql.exec(`CREATE TABLE users(id TEXT,tenant_id TEXT,status TEXT);
+    CREATE TABLE sessions(id TEXT,user_id TEXT,tenant_id TEXT,expires_at TEXT,revoked_at TEXT);
+    INSERT INTO users VALUES ('a','t','active'),('b','t','active'),('c','t','active');
+    INSERT INTO sessions VALUES ('a1','a','t','2099-01-01T00:00:00.000Z',NULL),
+    ('a2','a','t','2099-01-01T00:00:00.000Z',NULL),('b1','b','t','2099-01-01T00:00:00.000Z',NULL),
+    ('c1','c','t','2099-01-01T00:00:00.000Z',NULL)`);
+  let revokeDuringStatement = false;
   const db = { prepare: stmt => ({ bind: (...values) => {
     const args = Object.fromEntries(values.map((v, i) => [String(i + 1), v]));
     const prep = sql.prepare(stmt);
-    return { run: async () => ({ meta: { changes: Number(prep.run(args).changes) } }),
+    return { run: async () => {
+      // Models logout after request authentication and cleanup, but before SQL write.
+      if (revokeDuringStatement && stmt.includes('SET lat = ?6')) {
+        sql.exec("UPDATE sessions SET revoked_at = 'now' WHERE id = 'a1'");
+      }
+      return { meta: { changes: Number(prep.run(args).changes) } };
+    },
       first: async () => prep.get(args) ?? null, all: async () => ({ results: prep.all(args) }) };
   } }) };
   const base = 'https://fixture.invalid/spyshield/family/pilot/circles/one/leases';
@@ -35,6 +48,7 @@ test('disabled-by-default adult pilot handles fake sender and viewer end to end'
   assert.equal((await send('POST', '', consent)).status, 404);
   assert.equal(authCalls, 0);
   deps.enabled = true;
+  deps.enforceStoredLogin = true;
   assert.equal((await send('POST', '', consent, 'key')).status, 401);
   assert.equal((await send('POST', '/snapshot', consent)).status, 404);
   assert.equal((await send('POST', '', consent, 'a1', false)).status, 403);
@@ -89,9 +103,20 @@ test('disabled-by-default adult pilot handles fake sender and viewer end to end'
   assert.equal((await send('DELETE', lease)).status, 200);
   assert.equal((await send('GET', fix, undefined, 'b1')).status, 404);
   assert.equal((await send('PUT', fix, { ...point, capturedAtMs: Date.now() })).status, 404);
-  assert.equal(sql.prepare('SELECT lat FROM family_location_leases').get().lat, null);
+  assert.equal(sql.prepare('SELECT lat FROM family_location_leases').get()?.lat ?? null, null);
   assert.deepEqual(await (await send('GET','/snapshot',undefined,'b1')).json(), { fixes: [] });
   const stoppedMap = await viewer.read('one');
   assert.deepEqual(familyPilotPresentation(stoppedMap.members, authorized,
     { privateAssetsReady: true }).markers, []);
+  const again = await send('POST', '', consent);
+  const active = '/' + (await again.json()).leaseId + '/fix';
+  assert.equal((await send('PUT', active, { ...point, capturedAtMs: Date.now() })).status, 200);
+  revokeDuringStatement = true;
+  await new Promise(r => setTimeout(r, 5));
+  assert.equal((await send('PUT', active, { ...point, capturedAtMs: Date.now() })).status, 404);
+  assert.deepEqual(await (await send('GET','/snapshot',undefined,'b1')).json(), { fixes: [] });
+  assert.equal(sql.prepare('SELECT count(*) AS n FROM family_location_leases').get().n, 0);
+  assert.equal((await send('POST', '', consent)).status, 404);
+  sql.exec("UPDATE sessions SET expires_at = '2001-01-01T00:00:00Z' WHERE id = 'a2'");
+  assert.equal((await send('POST', '', consent, 'a2')).status, 404);
 });

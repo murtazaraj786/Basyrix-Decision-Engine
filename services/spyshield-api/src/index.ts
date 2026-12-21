@@ -26,6 +26,7 @@ import { malwareStats, matchMalware, refreshMalwareFeeds } from "./malware";
 import { applyPlan, ENTITLEMENTS, planFor } from "./entitlements";
 import { authenticate } from "../../shared/auth";
 import { business, fleetScan } from "./business";
+import { handleStagingFamilyPilot } from "./family-pilot-staging";
 import { deleteFamilyData, family, protectionAlert } from "./family";
 import type { Env } from "./env";
 import { loadIndex } from "./iocs";
@@ -135,6 +136,8 @@ app.post("/spyshield/public/check-link", async (c) => {
 
 // Fleet devices submit with an enrollment code instead of a user session (business.ts).
 app.route("/", fleetScan);
+
+app.all("/spyshield/family/pilot/*", c => handleStagingFamilyPilot(c.req.raw, c.env));
 
 // Everything below needs an account with the spyshield surface.
 app.use("/spyshield/*", accountAuth);

@@ -1,6 +1,8 @@
 import type { AuthEnv } from "../../shared/auth";
 
 export interface Env extends AuthEnv {
+  FAMILY_PILOT_MODE?: string;
+  FAMILY_PILOT_ORIGIN?: string;
   /** Feeds (refreshed IOC sets), scans, enrollments, alerts. */
   SPYSHIELD_DB: D1Database;
   /** secops-portal, for forwarding enterprise detections into the SecOps situation queue. */

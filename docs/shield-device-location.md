@@ -39,6 +39,25 @@ validation before the signed-device pilot.
 as a separate design. Do not reuse adult consent, family memberships, or
 enterprise enrollment as evidence of caregiver authority.
 
+## Signed test build and disposable sign-in
+
+The opt-in debug build has a separate Android application ID. Its default
+is local-only; it never submits coordinates. A second, explicit build option
+is reserved for an approved disposable staging origin and submits only fixed
+synthetic points. The staging host described in the repo is not provisioned.
+
+The staging server requires an explicit mode, an exact approved origin and a
+marker in the disposable D1 database. Verified login identity, lease state and
+circle membership are checked in the write/read scope, so logout hides the
+latest point and rejects delayed writes. The local staging rehearsal exercised
+signed cookies and logout against a disposable D1 emulator; no live account,
+device position, production bindings, or tracked data were used.
+
+See [Android test-build instructions](../mobile/spyshield-android/FAMILY_LOCATION.md)
+and the [staging prerequisites](../services/spyshield-api/FAMILY_ADULT_PILOT.md).
+A physical-device install and notification/permission smoke test are separate
+from signature verification.
+
 ## Rollout order
 
 1. Host street-zoom public basemap assets, style, sprites and glyphs on Basyrix

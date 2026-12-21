@@ -83,3 +83,34 @@ javac --release 17 -d "$out" \
   tests/LocationPilotGateCheck.java
 java -cp "$out" com.basyrix.spyshield.family.LocationPilotGateCheck
 ```
+
+## Explicit disposable staging mode (not provisioned)
+
+The normal opted-in debug APK remains local-only and pins its API origin to
+`https://shield-family-pilot.invalid`. It does not display sign-in, app scanning,
+or enterprise enrollment. It exercises native GPS only after consent and never
+transmits the result. The ordinary APK and release application ID, manifest and
+remote settings are unchanged.
+
+A separate explicitly compiled variant can use the revocable normal sign-in on
+the isolated `https://shield-family-pilot-staging.basyrix.com` host:
+
+```sh
+./gradlew :app:assembleDebug -PspyshieldFamilyLocationPilot=true -PspyshieldFamilyPilotStaging=true
+```
+
+No host has been provisioned. Do not use production credentials or expect
+sign-in to work until the isolated staging server is configured and verified.
+This mode does not request precise location permission or subscribe to GNSS.
+It submits exactly one fixed synthetic point at a time, only to the selected
+disposable adult staging circle after two local consent checks and a verified
+session. HTTPS and mutation Origin are pinned; redirects and alternate origins
+are rejected. Only staged authentication and staged pilot endpoints are used.
+The in-app revocation button clears the disposable credential locally, stops
+the local sender and asks staging auth to revoke only that session. If the
+network fails, it reports that remote revocation could not be confirmed. The
+lease still expires independently in at most five minutes.
+
+The local-only and staging pilot are debug-signed, with an isolated
+`com.basyrix.spyshield.locationpilot` application ID. Never use the production
+signing key for either mode.

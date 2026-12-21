@@ -4,6 +4,8 @@ plugins {
 
 // Both the source and permission overlay are absent unless this debug pilot is explicitly selected.
 val includeFamilyLocationPilot = providers.gradleProperty("spyshieldFamilyLocationPilot").orNull == "true"
+val includeFamilyStaging = providers.gradleProperty("spyshieldFamilyPilotStaging").orNull == "true"
+require(!includeFamilyStaging || includeFamilyLocationPilot) { "Enable the Android location pilot explicitly before staging" }
 
 android {
     namespace = "com.basyrix.spyshield"
@@ -13,6 +15,7 @@ android {
         applicationId = "com.basyrix.spyshield"
         minSdk = 26
         buildConfigField("boolean", "FAMILY_LOCATION_PILOT", "false")
+        buildConfigField("boolean", "FAMILY_LOCATION_PILOT_STAGING", "false")
         targetSdk = 37
         // CI passes the run number so every release installs over the previous one.
         versionCode = (project.findProperty("spyshieldVersionCode") as String?)?.toInt() ?: 1
@@ -53,6 +56,11 @@ android {
                 applicationIdSuffix = ".locationpilot"
                 versionNameSuffix = "-locationpilot"
                 buildConfigField("boolean", "FAMILY_LOCATION_PILOT", "true")
+                buildConfigField("boolean", "FAMILY_LOCATION_PILOT_STAGING", includeFamilyStaging.toString())
+                // Never let a pilot APK inherit production BASE_URL or a caller-supplied override.
+                val pilotOrigin = if (includeFamilyStaging) "https://shield-family-pilot-staging.basyrix.com"
+                    else "https://shield-family-pilot.invalid"
+                buildConfigField("String", "BASE_URL", "\"$pilotOrigin\"")
             }
         }
         release {
