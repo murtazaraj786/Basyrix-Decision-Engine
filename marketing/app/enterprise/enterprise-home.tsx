@@ -108,7 +108,7 @@ export default function EnterpriseHome() {
               <a className="hub-action" href="#contact">Request a walkthrough</a>
             </div>
           </div>
-          <CaptureFrame hero src="/product/secops-monitor.jpg" alt="Basyrix SecOps monitoring workspace with a situation queue and investigation panels" caption="SecOps monitor · Product capture" />
+          <CaptureFrame hero src="/product/secops-monitor.jpg" alt="Bashir overview in SecOps showing related situations, campaigns and recurring entities" caption="Bashir overview · Sample cases" />
         </header>
 
         <nav className="showcase-index" id="engines" aria-label="On this page">
@@ -146,7 +146,7 @@ export default function EnterpriseHome() {
               <div className="hub-actions"><Link className="hub-action hub-primary" href="/secops">Explore SecOps</Link><Link className="hub-action" href="/marketplace">Find an integration</Link></div>
             </div>
             <div className="showcase-feature-media">
-              <CaptureFrame src="/product/secops-monitor.jpg" alt="SecOps situation queue and investigation panels in the Basyrix product" caption="SecOps situation review · Sample data" />
+              <CaptureFrame src="/product/secops-monitor.jpg" alt="Bashir in SecOps showing links between sample campaigns, situations and recurring entities" caption="Bashir in SecOps · Sample cases" />
               <details className="showcase-recording"><summary>Watch the SecOps recording</summary>
                 <video controls playsInline muted preload="none" poster="/product/secops-monitor.jpg" aria-label="Silent recording of the SecOps monitoring workspace">
                   <source src="/product/secops-monitor.webm" type="video/webm" /><source src="/product/secops-monitor.mp4" type="video/mp4" />
