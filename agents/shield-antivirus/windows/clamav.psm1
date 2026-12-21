@@ -63,7 +63,9 @@ function Invoke-ClamEngine {
         $null = $process.StandardInput.BaseStream.WriteAsync($Bytes, 0, $Bytes.Length, $deadline.Token).GetAwaiter().GetResult()
         $process.StandardInput.Close()
         $null = $process.WaitForExitAsync($deadline.Token).GetAwaiter().GetResult()
-        ConvertFrom-ClamScanResult $process.ExitCode $stdout.GetAwaiter().GetResult() $stderr.GetAwaiter().GetResult()
+        $output = $stdout.GetAwaiter().GetResult()
+        $errors = $stderr.GetAwaiter().GetResult()
+        ConvertFrom-ClamScanResult $process.ExitCode $output $errors
     }
     catch {
         if ($deadline.IsCancellationRequested) {
@@ -96,7 +98,15 @@ function Test-MacAdminPath([string] $FullPath) {
     $part = $FullPath
     while ($part) {
         $metadata = & /usr/bin/stat -f '%u %Lp' $part 2>$null
-        if ($LASTEXITCODE -ne 0 -or $metadata -notmatch '^0 ([0-7]{3,4})
+        if ($LASTEXITCODE -ne 0 -or $metadata -notmatch '^0 ([0-7]{3,4})$') { return $false }
+        $mode = [Convert]::ToInt32($Matches[1], 8)
+        if (($mode -band 18) -ne 0) { return $false } # Octal 022.
+        $part = [IO.Path]::GetDirectoryName($part)
+    }
+    return $true
+}
+
+function Invoke-ShieldAntivirusScan {
     param([Parameter(Mandatory)] [string] $Path)
 
     if (-not ($IsWindows -or $IsMacOS)) { return New-ScanResult 'incomplete' 'unsupported_platform' }
@@ -104,257 +114,27 @@ function Test-MacAdminPath([string] $FullPath) {
     $buffer = $null
     try {
         $full = [IO.Path]::GetFullPath($ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Path))
-        if ($IsWindows -and $full -notmatch '^[a-zA-Z]:\\[^:]*
-            return New-ScanResult 'incomplete' 'local_ordinary_file_required'
-        }
-        if ($IsWindows) {
-            if ($full -notmatch '^[a-zA-Z]:\\[^:]*
-        if (-not [IO.File]::Exists($full)) {
-            return New-ScanResult 'incomplete' 'local_ordinary_file_required'
-        }
-        if ($IsWindows) {
-            $programFiles = [Environment]::GetFolderPath([Environment+SpecialFolder]::ProgramFiles)
-            if (-not [IO.Path]::IsPathFullyQualified($programFiles)) {
-                return New-ScanResult 'incomplete' 'trusted_install_directory_unavailable'
-            }
-            $installation = [IO.Path]::Combine($programFiles, 'ClamAV')
-            $engine = [IO.Path]::Combine($installation, 'clamscan.exe')
-        }
-        else {
-            $installation = '/Library/Application Support/Basyrix/Antivirus/ClamAV'
-            $engine = [IO.Path]::Combine($installation, 'clamscan')
-            if (-not (Test-MacAdminPath $engine)) {
-                return New-ScanResult 'incomplete' 'admin_installed_clamav_and_database_required'
-            }
-        }
-        $database = [IO.Path]::Combine($installation, 'database')
-        if (-not [IO.File]::Exists($engine) -or -not [IO.Directory]::Exists($database)) {
-            return New-ScanResult 'incomplete' 'admin_installed_clamav_and_database_required'
-        }
-        if (-not (Test-OrdinaryPath $engine) -or -not (Test-OrdinaryPath $database)) {
-            return New-ScanResult 'incomplete' 'engine_install_contains_reparse_point'
-        }
-        if ($IsMacOS -and -not (Test-MacAdminPath $database)) {
-            return New-ScanResult 'incomplete' 'untrusted_macos_install_permissions'
-        }
-        foreach ($entry in [IO.Directory]::EnumerateFileSystemEntries($database)) {
-            if ($IsMacOS -and -not (Test-MacAdminPath $entry)) {
-                return New-ScanResult 'incomplete' 'untrusted_macos_install_permissions'
-            }
-            if ([IO.File]::GetAttributes($entry).HasFlag([IO.FileAttributes]::ReparsePoint)) {
-                return New-ScanResult 'incomplete' 'engine_install_contains_reparse_point'
-            }
-        }
-        $stream = [IO.File]::Open($full, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read)
-        if ($stream.Length -gt $script:MaxInputBytes) {
-            return New-ScanResult 'incomplete' 'input_exceeds_16_mib'
-        }
-        $buffer = [byte[]]::new([int] $stream.Length)
-        $stream.ReadExactly($buffer)
-        if ($stream.ReadByte() -ne -1) {
-            return New-ScanResult 'incomplete' 'input_changed_during_read'
-        }
-        Invoke-ClamEngine -Engine $engine -Database $database -Bytes $buffer
-    }
-    catch {
-        New-ScanResult 'incomplete' 'input_or_install_unavailable'
-    }
-    finally {
-        if ($null -ne $buffer) { [Array]::Clear($buffer, 0, $buffer.Length) }
-        if ($null -ne $stream) { $stream.Dispose() }
-    }
-}
-
-Export-ModuleMember -Function Invoke-ShieldAntivirusScan
-) { return $false }
-        $mode = [Convert]::ToInt32($Matches[1], 8)
-        if (($mode -band 18) -ne 0) { return $false } # Octal 022.
-        $part = [IO.Path]::GetDirectoryName($part)
-    }
-    return $true
-}
-
-function Invoke-ShieldAntivirusScan {
-    param([Parameter(Mandatory)] [string] $Path)
-
-    if (-not $IsWindows) { return New-ScanResult 'incomplete' 'windows_only' }
-    $stream = $null
-    $buffer = $null
-    try {
-        $full = [IO.Path]::GetFullPath($ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Path))
-        if ($full -notmatch '^[a-zA-Z]:\\[^:]*$' -or -not (Test-OrdinaryPath $full)) {
-            return New-ScanResult 'incomplete' 'local_ordinary_file_required'
-        }
-        $volume = [IO.DriveInfo]::new([IO.Path]::GetPathRoot($full))
-        if ($volume.DriveType -notin @([IO.DriveType]::Fixed, [IO.DriveType]::Removable)) {
-            return New-ScanResult 'incomplete' 'local_ordinary_file_required'
-        }
-        if (-not [IO.File]::Exists($full)) {
-            return New-ScanResult 'incomplete' 'local_ordinary_file_required'
-        }
-        $programFiles = [Environment]::GetFolderPath([Environment+SpecialFolder]::ProgramFiles)
-        if (-not [IO.Path]::IsPathFullyQualified($programFiles)) {
-            return New-ScanResult 'incomplete' 'trusted_install_directory_unavailable'
-        }
-        $engine = [IO.Path]::Combine($programFiles, 'ClamAV', 'clamscan.exe')
-        $database = [IO.Path]::Combine($programFiles, 'ClamAV', 'database')
-        if (-not [IO.File]::Exists($engine) -or -not [IO.Directory]::Exists($database)) {
-            return New-ScanResult 'incomplete' 'admin_installed_clamav_and_database_required'
-        }
-        if (-not (Test-OrdinaryPath $engine) -or -not (Test-OrdinaryPath $database)) {
-            return New-ScanResult 'incomplete' 'engine_install_contains_reparse_point'
-        }
-        foreach ($entry in [IO.Directory]::EnumerateFileSystemEntries($database)) {
-            if ([IO.File]::GetAttributes($entry).HasFlag([IO.FileAttributes]::ReparsePoint)) {
-                return New-ScanResult 'incomplete' 'engine_install_contains_reparse_point'
-            }
-        }
-        $stream = [IO.File]::Open($full, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read)
-        if ($stream.Length -gt $script:MaxInputBytes) {
-            return New-ScanResult 'incomplete' 'input_exceeds_16_mib'
-        }
-        $buffer = [byte[]]::new([int] $stream.Length)
-        $stream.ReadExactly($buffer)
-        if ($stream.ReadByte() -ne -1) {
-            return New-ScanResult 'incomplete' 'input_changed_during_read'
-        }
-        Invoke-ClamEngine -Engine $engine -Database $database -Bytes $buffer
-    }
-    catch {
-        New-ScanResult 'incomplete' 'input_or_install_unavailable'
-    }
-    finally {
-        if ($null -ne $buffer) { [Array]::Clear($buffer, 0, $buffer.Length) }
-        if ($null -ne $stream) { $stream.Dispose() }
-    }
-}
-
-Export-ModuleMember -Function Invoke-ShieldAntivirusScan
-) {
-                return New-ScanResult 'incomplete' 'local_ordinary_file_required'
-            }
-            $volume = [IO.DriveInfo]::new([IO.Path]::GetPathRoot($full))
-            if ($volume.DriveType -notin @([IO.DriveType]::Fixed, [IO.DriveType]::Removable)) {
-                return New-ScanResult 'incomplete' 'local_ordinary_file_required'
-            }
-        }
-        elseif ($full -notmatch '^/Users/[^/]+/.+' -or $full -match '[\r\n]' -or
-                (& /usr/bin/stat -f '%HT' $full 2>$null) -ne 'Regular File' -or $LASTEXITCODE -ne 0) {
-            return New-ScanResult 'incomplete' 'macos_user_home_file_required'
-        }
-        if (-not [IO.File]::Exists($full)) {
-            return New-ScanResult 'incomplete' 'local_ordinary_file_required'
-        }
-        $programFiles = [Environment]::GetFolderPath([Environment+SpecialFolder]::ProgramFiles)
-        if (-not [IO.Path]::IsPathFullyQualified($programFiles)) {
-            return New-ScanResult 'incomplete' 'trusted_install_directory_unavailable'
-        }
-        $engine = [IO.Path]::Combine($programFiles, 'ClamAV', 'clamscan.exe')
-        $database = [IO.Path]::Combine($programFiles, 'ClamAV', 'database')
-        if (-not [IO.File]::Exists($engine) -or -not [IO.Directory]::Exists($database)) {
-            return New-ScanResult 'incomplete' 'admin_installed_clamav_and_database_required'
-        }
-        if (-not (Test-OrdinaryPath $engine) -or -not (Test-OrdinaryPath $database)) {
-            return New-ScanResult 'incomplete' 'engine_install_contains_reparse_point'
-        }
-        foreach ($entry in [IO.Directory]::EnumerateFileSystemEntries($database)) {
-            if ([IO.File]::GetAttributes($entry).HasFlag([IO.FileAttributes]::ReparsePoint)) {
-                return New-ScanResult 'incomplete' 'engine_install_contains_reparse_point'
-            }
-        }
-        $stream = [IO.File]::Open($full, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read)
-        if ($stream.Length -gt $script:MaxInputBytes) {
-            return New-ScanResult 'incomplete' 'input_exceeds_16_mib'
-        }
-        $buffer = [byte[]]::new([int] $stream.Length)
-        $stream.ReadExactly($buffer)
-        if ($stream.ReadByte() -ne -1) {
-            return New-ScanResult 'incomplete' 'input_changed_during_read'
-        }
-        Invoke-ClamEngine -Engine $engine -Database $database -Bytes $buffer
-    }
-    catch {
-        New-ScanResult 'incomplete' 'input_or_install_unavailable'
-    }
-    finally {
-        if ($null -ne $buffer) { [Array]::Clear($buffer, 0, $buffer.Length) }
-        if ($null -ne $stream) { $stream.Dispose() }
-    }
-}
-
-Export-ModuleMember -Function Invoke-ShieldAntivirusScan
-) { return $false }
-        $mode = [Convert]::ToInt32($Matches[1], 8)
-        if (($mode -band 18) -ne 0) { return $false } # Octal 022.
-        $part = [IO.Path]::GetDirectoryName($part)
-    }
-    return $true
-}
-
-function Invoke-ShieldAntivirusScan {
-    param([Parameter(Mandatory)] [string] $Path)
-
-    if (-not $IsWindows) { return New-ScanResult 'incomplete' 'windows_only' }
-    $stream = $null
-    $buffer = $null
-    try {
-        $full = [IO.Path]::GetFullPath($ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Path))
-        if ($full -notmatch '^[a-zA-Z]:\\[^:]*$' -or -not (Test-OrdinaryPath $full)) {
-            return New-ScanResult 'incomplete' 'local_ordinary_file_required'
-        }
-        $volume = [IO.DriveInfo]::new([IO.Path]::GetPathRoot($full))
-        if ($volume.DriveType -notin @([IO.DriveType]::Fixed, [IO.DriveType]::Removable)) {
-            return New-ScanResult 'incomplete' 'local_ordinary_file_required'
-        }
-        if (-not [IO.File]::Exists($full)) {
-            return New-ScanResult 'incomplete' 'local_ordinary_file_required'
-        }
-        $programFiles = [Environment]::GetFolderPath([Environment+SpecialFolder]::ProgramFiles)
-        if (-not [IO.Path]::IsPathFullyQualified($programFiles)) {
-            return New-ScanResult 'incomplete' 'trusted_install_directory_unavailable'
-        }
-        $engine = [IO.Path]::Combine($programFiles, 'ClamAV', 'clamscan.exe')
-        $database = [IO.Path]::Combine($programFiles, 'ClamAV', 'database')
-        if (-not [IO.File]::Exists($engine) -or -not [IO.Directory]::Exists($database)) {
-            return New-ScanResult 'incomplete' 'admin_installed_clamav_and_database_required'
-        }
-        if (-not (Test-OrdinaryPath $engine) -or -not (Test-OrdinaryPath $database)) {
-            return New-ScanResult 'incomplete' 'engine_install_contains_reparse_point'
-        }
-        foreach ($entry in [IO.Directory]::EnumerateFileSystemEntries($database)) {
-            if ([IO.File]::GetAttributes($entry).HasFlag([IO.FileAttributes]::ReparsePoint)) {
-                return New-ScanResult 'incomplete' 'engine_install_contains_reparse_point'
-            }
-        }
-        $stream = [IO.File]::Open($full, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read)
-        if ($stream.Length -gt $script:MaxInputBytes) {
-            return New-ScanResult 'incomplete' 'input_exceeds_16_mib'
-        }
-        $buffer = [byte[]]::new([int] $stream.Length)
-        $stream.ReadExactly($buffer)
-        if ($stream.ReadByte() -ne -1) {
-            return New-ScanResult 'incomplete' 'input_changed_during_read'
-        }
-        Invoke-ClamEngine -Engine $engine -Database $database -Bytes $buffer
-    }
-    catch {
-        New-ScanResult 'incomplete' 'input_or_install_unavailable'
-    }
-    finally {
-        if ($null -ne $buffer) { [Array]::Clear($buffer, 0, $buffer.Length) }
-        if ($null -ne $stream) { $stream.Dispose() }
-    }
-}
-
-Export-ModuleMember -Function Invoke-ShieldAntivirusScan
-) {
+        if ($IsWindows -and $full -notmatch '^[a-zA-Z]:\\[^:]*$') {
             return New-ScanResult 'incomplete' 'local_ordinary_file_required'
         }
         if (-not (Test-OrdinaryPath $full)) {
             return New-ScanResult 'incomplete' 'local_ordinary_file_required'
         }
         if ($IsWindows) {
-            if ($full -notmatch '^[a-zA-Z]:\\[^:]*
+            $volume = [IO.DriveInfo]::new([IO.Path]::GetPathRoot($full))
+            if ($volume.DriveType -notin @([IO.DriveType]::Fixed, [IO.DriveType]::Removable)) {
+                return New-ScanResult 'incomplete' 'local_ordinary_file_required'
+            }
+        }
+        else {
+            if ($full -notmatch '^/Users/[^/]+/.+' -or $full -match '[\r\n]') {
+                return New-ScanResult 'incomplete' 'macos_user_home_file_required'
+            }
+            $kind = & /usr/bin/stat -f '%HT' $full 2>$null
+            if ($LASTEXITCODE -ne 0 -or $kind -ne 'Regular File') {
+                return New-ScanResult 'incomplete' 'macos_user_home_file_required'
+            }
+        }
         if (-not [IO.File]::Exists($full)) {
             return New-ScanResult 'incomplete' 'local_ordinary_file_required'
         }
@@ -369,9 +149,6 @@ Export-ModuleMember -Function Invoke-ShieldAntivirusScan
         else {
             $installation = '/Library/Application Support/Basyrix/Antivirus/ClamAV'
             $engine = [IO.Path]::Combine($installation, 'clamscan')
-            if (-not (Test-MacAdminPath $engine)) {
-                return New-ScanResult 'incomplete' 'admin_installed_clamav_and_database_required'
-            }
         }
         $database = [IO.Path]::Combine($installation, 'database')
         if (-not [IO.File]::Exists($engine) -or -not [IO.Directory]::Exists($database)) {
@@ -380,195 +157,17 @@ Export-ModuleMember -Function Invoke-ShieldAntivirusScan
         if (-not (Test-OrdinaryPath $engine) -or -not (Test-OrdinaryPath $database)) {
             return New-ScanResult 'incomplete' 'engine_install_contains_reparse_point'
         }
-        if ($IsMacOS -and -not (Test-MacAdminPath $database)) {
+        if ($IsMacOS -and (-not (Test-MacAdminPath $engine) -or -not (Test-MacAdminPath $database))) {
             return New-ScanResult 'incomplete' 'untrusted_macos_install_permissions'
         }
         foreach ($entry in [IO.Directory]::EnumerateFileSystemEntries($database)) {
+            $attributes = [IO.File]::GetAttributes($entry)
+            if ($attributes.HasFlag([IO.FileAttributes]::ReparsePoint) -or
+                $attributes.HasFlag([IO.FileAttributes]::Directory)) {
+                return New-ScanResult 'incomplete' 'engine_database_contains_unsupported_entry'
+            }
             if ($IsMacOS -and -not (Test-MacAdminPath $entry)) {
                 return New-ScanResult 'incomplete' 'untrusted_macos_install_permissions'
-            }
-            if ([IO.File]::GetAttributes($entry).HasFlag([IO.FileAttributes]::ReparsePoint)) {
-                return New-ScanResult 'incomplete' 'engine_install_contains_reparse_point'
-            }
-        }
-        $stream = [IO.File]::Open($full, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read)
-        if ($stream.Length -gt $script:MaxInputBytes) {
-            return New-ScanResult 'incomplete' 'input_exceeds_16_mib'
-        }
-        $buffer = [byte[]]::new([int] $stream.Length)
-        $stream.ReadExactly($buffer)
-        if ($stream.ReadByte() -ne -1) {
-            return New-ScanResult 'incomplete' 'input_changed_during_read'
-        }
-        Invoke-ClamEngine -Engine $engine -Database $database -Bytes $buffer
-    }
-    catch {
-        New-ScanResult 'incomplete' 'input_or_install_unavailable'
-    }
-    finally {
-        if ($null -ne $buffer) { [Array]::Clear($buffer, 0, $buffer.Length) }
-        if ($null -ne $stream) { $stream.Dispose() }
-    }
-}
-
-Export-ModuleMember -Function Invoke-ShieldAntivirusScan
-) { return $false }
-        $mode = [Convert]::ToInt32($Matches[1], 8)
-        if (($mode -band 18) -ne 0) { return $false } # Octal 022.
-        $part = [IO.Path]::GetDirectoryName($part)
-    }
-    return $true
-}
-
-function Invoke-ShieldAntivirusScan {
-    param([Parameter(Mandatory)] [string] $Path)
-
-    if (-not $IsWindows) { return New-ScanResult 'incomplete' 'windows_only' }
-    $stream = $null
-    $buffer = $null
-    try {
-        $full = [IO.Path]::GetFullPath($ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Path))
-        if ($full -notmatch '^[a-zA-Z]:\\[^:]*$' -or -not (Test-OrdinaryPath $full)) {
-            return New-ScanResult 'incomplete' 'local_ordinary_file_required'
-        }
-        $volume = [IO.DriveInfo]::new([IO.Path]::GetPathRoot($full))
-        if ($volume.DriveType -notin @([IO.DriveType]::Fixed, [IO.DriveType]::Removable)) {
-            return New-ScanResult 'incomplete' 'local_ordinary_file_required'
-        }
-        if (-not [IO.File]::Exists($full)) {
-            return New-ScanResult 'incomplete' 'local_ordinary_file_required'
-        }
-        $programFiles = [Environment]::GetFolderPath([Environment+SpecialFolder]::ProgramFiles)
-        if (-not [IO.Path]::IsPathFullyQualified($programFiles)) {
-            return New-ScanResult 'incomplete' 'trusted_install_directory_unavailable'
-        }
-        $engine = [IO.Path]::Combine($programFiles, 'ClamAV', 'clamscan.exe')
-        $database = [IO.Path]::Combine($programFiles, 'ClamAV', 'database')
-        if (-not [IO.File]::Exists($engine) -or -not [IO.Directory]::Exists($database)) {
-            return New-ScanResult 'incomplete' 'admin_installed_clamav_and_database_required'
-        }
-        if (-not (Test-OrdinaryPath $engine) -or -not (Test-OrdinaryPath $database)) {
-            return New-ScanResult 'incomplete' 'engine_install_contains_reparse_point'
-        }
-        foreach ($entry in [IO.Directory]::EnumerateFileSystemEntries($database)) {
-            if ([IO.File]::GetAttributes($entry).HasFlag([IO.FileAttributes]::ReparsePoint)) {
-                return New-ScanResult 'incomplete' 'engine_install_contains_reparse_point'
-            }
-        }
-        $stream = [IO.File]::Open($full, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read)
-        if ($stream.Length -gt $script:MaxInputBytes) {
-            return New-ScanResult 'incomplete' 'input_exceeds_16_mib'
-        }
-        $buffer = [byte[]]::new([int] $stream.Length)
-        $stream.ReadExactly($buffer)
-        if ($stream.ReadByte() -ne -1) {
-            return New-ScanResult 'incomplete' 'input_changed_during_read'
-        }
-        Invoke-ClamEngine -Engine $engine -Database $database -Bytes $buffer
-    }
-    catch {
-        New-ScanResult 'incomplete' 'input_or_install_unavailable'
-    }
-    finally {
-        if ($null -ne $buffer) { [Array]::Clear($buffer, 0, $buffer.Length) }
-        if ($null -ne $stream) { $stream.Dispose() }
-    }
-}
-
-Export-ModuleMember -Function Invoke-ShieldAntivirusScan
-) {
-                return New-ScanResult 'incomplete' 'local_ordinary_file_required'
-            }
-            $volume = [IO.DriveInfo]::new([IO.Path]::GetPathRoot($full))
-            if ($volume.DriveType -notin @([IO.DriveType]::Fixed, [IO.DriveType]::Removable)) {
-                return New-ScanResult 'incomplete' 'local_ordinary_file_required'
-            }
-        }
-        elseif ($full -notmatch '^/Users/[^/]+/.+' -or $full -match '[\r\n]') {
-            return New-ScanResult 'incomplete' 'macos_user_home_file_required'
-        }
-        if (-not [IO.File]::Exists($full)) {
-            return New-ScanResult 'incomplete' 'local_ordinary_file_required'
-        }
-        $programFiles = [Environment]::GetFolderPath([Environment+SpecialFolder]::ProgramFiles)
-        if (-not [IO.Path]::IsPathFullyQualified($programFiles)) {
-            return New-ScanResult 'incomplete' 'trusted_install_directory_unavailable'
-        }
-        $engine = [IO.Path]::Combine($programFiles, 'ClamAV', 'clamscan.exe')
-        $database = [IO.Path]::Combine($programFiles, 'ClamAV', 'database')
-        if (-not [IO.File]::Exists($engine) -or -not [IO.Directory]::Exists($database)) {
-            return New-ScanResult 'incomplete' 'admin_installed_clamav_and_database_required'
-        }
-        if (-not (Test-OrdinaryPath $engine) -or -not (Test-OrdinaryPath $database)) {
-            return New-ScanResult 'incomplete' 'engine_install_contains_reparse_point'
-        }
-        foreach ($entry in [IO.Directory]::EnumerateFileSystemEntries($database)) {
-            if ([IO.File]::GetAttributes($entry).HasFlag([IO.FileAttributes]::ReparsePoint)) {
-                return New-ScanResult 'incomplete' 'engine_install_contains_reparse_point'
-            }
-        }
-        $stream = [IO.File]::Open($full, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read)
-        if ($stream.Length -gt $script:MaxInputBytes) {
-            return New-ScanResult 'incomplete' 'input_exceeds_16_mib'
-        }
-        $buffer = [byte[]]::new([int] $stream.Length)
-        $stream.ReadExactly($buffer)
-        if ($stream.ReadByte() -ne -1) {
-            return New-ScanResult 'incomplete' 'input_changed_during_read'
-        }
-        Invoke-ClamEngine -Engine $engine -Database $database -Bytes $buffer
-    }
-    catch {
-        New-ScanResult 'incomplete' 'input_or_install_unavailable'
-    }
-    finally {
-        if ($null -ne $buffer) { [Array]::Clear($buffer, 0, $buffer.Length) }
-        if ($null -ne $stream) { $stream.Dispose() }
-    }
-}
-
-Export-ModuleMember -Function Invoke-ShieldAntivirusScan
-) { return $false }
-        $mode = [Convert]::ToInt32($Matches[1], 8)
-        if (($mode -band 18) -ne 0) { return $false } # Octal 022.
-        $part = [IO.Path]::GetDirectoryName($part)
-    }
-    return $true
-}
-
-function Invoke-ShieldAntivirusScan {
-    param([Parameter(Mandatory)] [string] $Path)
-
-    if (-not $IsWindows) { return New-ScanResult 'incomplete' 'windows_only' }
-    $stream = $null
-    $buffer = $null
-    try {
-        $full = [IO.Path]::GetFullPath($ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Path))
-        if ($full -notmatch '^[a-zA-Z]:\\[^:]*$' -or -not (Test-OrdinaryPath $full)) {
-            return New-ScanResult 'incomplete' 'local_ordinary_file_required'
-        }
-        $volume = [IO.DriveInfo]::new([IO.Path]::GetPathRoot($full))
-        if ($volume.DriveType -notin @([IO.DriveType]::Fixed, [IO.DriveType]::Removable)) {
-            return New-ScanResult 'incomplete' 'local_ordinary_file_required'
-        }
-        if (-not [IO.File]::Exists($full)) {
-            return New-ScanResult 'incomplete' 'local_ordinary_file_required'
-        }
-        $programFiles = [Environment]::GetFolderPath([Environment+SpecialFolder]::ProgramFiles)
-        if (-not [IO.Path]::IsPathFullyQualified($programFiles)) {
-            return New-ScanResult 'incomplete' 'trusted_install_directory_unavailable'
-        }
-        $engine = [IO.Path]::Combine($programFiles, 'ClamAV', 'clamscan.exe')
-        $database = [IO.Path]::Combine($programFiles, 'ClamAV', 'database')
-        if (-not [IO.File]::Exists($engine) -or -not [IO.Directory]::Exists($database)) {
-            return New-ScanResult 'incomplete' 'admin_installed_clamav_and_database_required'
-        }
-        if (-not (Test-OrdinaryPath $engine) -or -not (Test-OrdinaryPath $database)) {
-            return New-ScanResult 'incomplete' 'engine_install_contains_reparse_point'
-        }
-        foreach ($entry in [IO.Directory]::EnumerateFileSystemEntries($database)) {
-            if ([IO.File]::GetAttributes($entry).HasFlag([IO.FileAttributes]::ReparsePoint)) {
-                return New-ScanResult 'incomplete' 'engine_install_contains_reparse_point'
             }
         }
         $stream = [IO.File]::Open($full, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read)
