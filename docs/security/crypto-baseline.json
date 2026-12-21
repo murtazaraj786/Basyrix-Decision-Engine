@@ -140,6 +140,11 @@
     "fingerprint": "d11ae6bce319f75aaa0f28b024ad84808defd7485dc478dd983cd00c8da6c51d"
   },
   {
+    "path": "app/spyshield-edr.mjs",
+    "rule": "transport",
+    "fingerprint": "fac7ce0368384180baaa333c84dbd675eaed009f9286950dd4b058fc4ed35a78"
+  },
+  {
     "path": "app/spyshield-godseye.html",
     "rule": "transport",
     "fingerprint": "a44fd5c027efce5f715052603b73f03a1aec24911abd6faba721f4e672318f8e"
