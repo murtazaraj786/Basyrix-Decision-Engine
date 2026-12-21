@@ -24,6 +24,7 @@ jobs:
         run: ./agents/shield-antivirus/tests/clamav-fixture.ps1
   platform-entry:
     strategy:
+      fail-fast: false
       matrix:
         os: [windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
@@ -35,6 +36,7 @@ jobs:
       - name: Verify platform CLI safely rejects unsupported path
         shell: pwsh
         run: |
+          $PSNativeCommandUseErrorActionPreference = $false
           $invalid = if ($IsWindows) { 'C:\Windows\not-a-file:forbidden' } else { '/dev/null' }
           $expected = if ($IsWindows) { 'local_ordinary_file_required' } else { 'macos_user_home_file_required' }
           $result = & pwsh -NoProfile -File ./agents/shield-antivirus/windows/scan.ps1 -LiteralPath $invalid
@@ -43,3 +45,4 @@ jobs:
           if ($parsed.status -ne 'incomplete' -or $parsed.reason -ne $expected) {
             throw "Unexpected rejected-path result: $result"
           }
+          exit 0
