@@ -8,9 +8,10 @@ const site = createFrontendWorker({
   page: "/spyshield.html",
   aliases: ["/spyshield.html", "/scan", "/check"],
   // Keep the original fleet aggregate/demo view alongside the full application.
-  pages: { "/fleet-map": "/spyshield-godseye.html", "/protection": "/spyshield-protection.html" },
+  pages: { "/fleet-map": "/spyshield-godseye.html", "/protection": "/spyshield-protection.html", "/enterprise-edr": "/spyshield-edr.html" },
   protectedRoutes: [
     { exact: ["/protection", "/spyshield-protection", "/spyshield-protection.html"], surface: "spyshield", need: "read", page: true, label: "Endpoint and AI protection" },
+    { exact: ["/enterprise-edr", "/spyshield-edr", "/spyshield-edr.html"], surface: "spyshield", need: "read", page: true, label: "Enterprise EDR findings" },
   ],
   redirects: {
     "/godseye": "https://spyshield.basyrix.com/fleet-map",
