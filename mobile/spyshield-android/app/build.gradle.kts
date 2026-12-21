@@ -28,7 +28,8 @@ android {
 
     if (includeFamilyLocationPilot) {
         sourceSets.getByName("debug") {
-            manifest.srcFile("src/familyPilot/AndroidManifest.xml")
+            manifest.srcFile(if (includeFamilyStaging) "src/familyPilot/AndroidManifest.staging.xml"
+                else "src/familyPilot/AndroidManifest.xml")
             java.srcDir("src/familyPilot/java")
         }
     }
