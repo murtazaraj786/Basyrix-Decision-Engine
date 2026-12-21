@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Basyrix Shield",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Apply your Shield policies to supported AI composers. Prompts are classified locally.",
   "minimum_chrome_version": "120",
   "permissions": ["storage", "alarms"],
