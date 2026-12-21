@@ -3416,10 +3416,6 @@ h1 {
 .ss-biz-link:hover i { transform: translateX(4px); }
 .sh-card-link { display: inline-flex; margin-top: 16px; font-size: 13px; }
 
-/* God's Eye clip in the Shield for Business section */
-.ent-shield-capture { margin: 56px 0 28px; }
-.ent-shield-capture .real-product-frame { display: block; }
-
 /* ============================================================================
    Hero motion (app/hero-motion.js): one canvas engine for both heroes.
    Shield: the spyware "eye" watching the demo phone re-forms as the Basyrix shield.

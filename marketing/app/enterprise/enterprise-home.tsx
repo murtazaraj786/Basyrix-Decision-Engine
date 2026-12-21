@@ -7,7 +7,6 @@ type Capture = { src: string; alt: string; caption: string };
 
 const labs = "https://labs.basyrix.com/";
 const atlas = "https://atlas.basyrix.com/";
-const fleet = "https://spyshield.basyrix.com/fleet-map?demo";
 const automation = "https://auto.basyrix.com/automation";
 const council = "https://council.basyrix.com/council";
 
@@ -161,21 +160,14 @@ export default function EnterpriseHome() {
             <div className="showcase-section-header">
               <p className="showcase-label">Shield for Business</p>
               <h2 id="shield-business-title">See the device behind the alert.</h2>
-              <p>Enrol company phones, review fleet detections and carry device evidence into the investigation.</p>
+              <p>Enrol company phones and bring reported device findings into your investigation.</p>
               <Points points={[
-                ["Review the fleet", "Use the fleet map to move from a location to the devices and detections behind it. The public demo uses sample data."],
+                ["Review device findings", "See what Shield reports from an enrolled device and review the underlying evidence before taking action."],
                 ["Send on the evidence", "Route findings into SecOps or a signed webhook. The Windows sensor is a preview, not a general-availability endpoint agent."],
               ]} />
-              <div className="hub-actions"><Link className="hub-action hub-primary" href="/shield">Explore Shield</Link><a className="hub-action" href={fleet}>Try the fleet demo</a><a className="showcase-text-link" href="https://spyshield.basyrix.com/protection#agents">Get the endpoint agents</a></div>
+              <div className="hub-actions"><Link className="hub-action hub-primary" href="/shield">Explore Shield</Link><a className="showcase-text-link" href="https://spyshield.basyrix.com/protection#agents">Get the endpoint agents</a></div>
             </div>
-            <div className="showcase-feature-media">
-              <CaptureFrame src="/product/godseye.jpg" alt="Shield fleet map showing sample device detection locations" caption="Shield fleet map · Demo view" />
-              <details className="showcase-recording"><summary>Watch the fleet map recording</summary>
-                <video controls playsInline muted preload="none" poster="/product/godseye.jpg" aria-label="Silent recording of the Shield fleet map">
-                  <source src="/product/godseye.webm" type="video/webm" /><source src="/product/godseye.mp4" type="video/mp4" />
-                </video>
-              </details>
-            </div>
+            <CaptureFrame src="/product/shield-android.webp" alt="Shield’s Android scanner upload screen before a bug report has been added" caption="Shield for Android · Scanner upload screen" />
           </div>
         </section>
 

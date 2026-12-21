@@ -5,7 +5,7 @@ import { useEffect, useRef, type VideoHTMLAttributes } from "react";
 // Looping product clips recorded from the real apps by scripts/capture-product-media.mjs.
 // They play only while on screen, and never for people who asked for reduced motion:
 // those viewers get the poster frame, which is a still of the same moment.
-export type ProductClip = "decision-fabric" | "hyper-automation" | "secops-monitor" | "policy-council" | "godseye";
+export type ProductClip = "decision-fabric" | "hyper-automation" | "secops-monitor" | "policy-council";
 
 type Props = {
   name: ProductClip;

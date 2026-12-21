@@ -5,7 +5,6 @@ import { ProductVideo, type ProductClip } from "../product-video";
 
 const views: { name: string; clip: ProductClip; description: string; href: string }[] = [
   { name: "SecOps", clip: "secops-monitor", description: "Follow a grouped alert into its evidence, prior cases and proposed next action.", href: "https://secops.basyrix.com/monitor" },
-  { name: "Fleet map", clip: "godseye", description: "Explore detections across enrolled devices and drill into the affected fleet.", href: "https://spyshield.basyrix.com/fleet-map?demo" },
   { name: "Decision Engine", clip: "decision-fabric", description: "Trace the policy, authority and outcome of a decision in the fabric.", href: "https://deceng.basyrix.com/fabric" },
   { name: "Council", clip: "policy-council", description: "Compare the panel’s assessments and inspect the evidence behind its review.", href: "https://council.basyrix.com/council" },
   { name: "Hyper-Automation", clip: "hyper-automation", description: "Follow an approved workflow from its trigger through the action and audit trail.", href: "https://auto.basyrix.com/automation" },

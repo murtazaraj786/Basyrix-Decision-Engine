@@ -25,7 +25,7 @@ const PORT = 4180;
 const BASE = `http://localhost:${PORT}`;
 const W = 1440;
 const H = 900;
-const sandboxChromium = process.env.GODSEYE_CHROMIUM || "/opt/pw-browsers/chromium";
+const sandboxChromium = process.env.PRODUCT_CAPTURE_CHROMIUM || "/opt/pw-browsers/chromium";
 
 // ── demo data ────────────────────────────────────────────────────────────────
 const now = Date.now();
@@ -73,7 +73,6 @@ async function stubMonitor(page) {
     return r.fulfill({ json: { requested: ids.length, results: ids.map((id) => { const n = Number(id.split("-")[1]) - 1; const [lat, lng, country, city] = PLACES[n % PLACES.length]; return { located: true, indicator_id: id, value: INDICATORS[n].value, severity: INDICATORS[n].threat_level, ip: "203.0.113." + (n + 10), lat, lng, country, city, provider: "freeipapi.com", cached: true }; }) } });
   });
   await page.route(/\/baselines.*/, (r) => r.fulfill({ json: [] }));
-  await page.route(/\/spyshield\/godseye/, (r) => r.fulfill({ json: GODSEYE }));
   await page.route(/\/spyshield\/enrollments$/, (r) => r.fulfill({ json: [{ id: "enr-1", label: "CFO iPhone", created_at: "2026-09-02T09:00:00Z", revoked_at: null }, { id: "enr-2", label: "Treasury Pixel 9", created_at: "2026-09-14T09:00:00Z", revoked_at: null }] }));
   await page.route(/\/situations\/sit-\d\/bashir$/, (r) => r.fulfill({ json: BASHIR_SIT }));
   await page.route(/\/situations\/sit-\d\/ask$/, async (r) => {
@@ -135,24 +134,6 @@ const BASHIR = {
   ignored_common_entities: ["domain:northwind.co"],
 };
 
-// Shield fleet map demo data.
-const GODSEYE = {
-  scope: "tenant", window_days: 30,
-  totals: { scans: 1214, compromised: 3, suspicious: 11, at_risk: 96, clean: 1104, ios: 742, android: 472 },
-  countries: [["GB", 512, 1, 4], ["AE", 88, 1, 3], ["US", 301, 0, 2], ["DE", 140, 0, 1], ["SG", 97, 1, 1], ["IN", 76, 0, 0]].map(([country, scans, compromised, suspicious]) => ({ country, scans, compromised, suspicious })),
-  families: [["Predator", 3], ["Pegasus", 2], ["Stalkerware: TheTruthSpy", 6], ["Hermit (RCS Lab)", 1]].map(([family, hits]) => ({ family, hits })),
-  timeline: [],
-  recent: [
-    { ts: iso(4), country: "GB", platform: "ios", verdict: "compromised", families: ["Predator"] },
-    { ts: iso(52), country: "AE", platform: "ios", verdict: "compromised", families: ["Pegasus"] },
-    { ts: iso(190), country: "GB", platform: "android", verdict: "suspicious", families: ["Stalkerware: TheTruthSpy"] },
-    { ts: iso(420), country: "SG", platform: "ios", verdict: "compromised", families: ["Predator"] },
-    { ts: iso(980), country: "US", platform: "android", verdict: "suspicious", families: [] },
-    { ts: iso(1650), country: "DE", platform: "android", verdict: "suspicious", families: ["Hermit (RCS Lab)"] },
-  ],
-  intel: { indicators: 11480, feeds: [] },
-};
-
 async function stubAutomation(page) {
   await page.route(/\/automations(\/.*)?$/, (r) => r.fulfill({ json: [] }));
   await page.route(/\/workflows\/compile$/, async (r) => {
@@ -201,8 +182,6 @@ async function stubCouncil(page) {
     } });
   });
 }
-
-async function stubGodseye() { /* ?demo mode renders its own sample data */ }
 
 // ── capture harness ──────────────────────────────────────────────────────────
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -298,16 +277,6 @@ const SCENES = {
       await poster(page);
       await page.mouse.wheel(0, -900);
       await sleep(1200);
-    },
-  },
-  "godseye": {
-    path: "/spyshield-godseye.html?demo",
-    stub: stubGodseye,
-    network: true,
-    async run(page) {
-      await sleep(6500);
-      await poster(page);
-      await sleep(3500);
     },
   },
 };

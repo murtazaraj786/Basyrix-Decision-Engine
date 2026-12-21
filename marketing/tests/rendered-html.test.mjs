@@ -62,7 +62,7 @@ test("the production Worker serves the Shield, platform, product and builder pag
         const sections = [
           ["cloud-labs", "/product/labs-assessment.webp"],
           ["secops-bashir", "/product/secops-monitor.jpg"],
-          ["mobile-security", "/product/godseye.jpg"],
+          ["mobile-security", "/product/shield-android.webp"],
           ["response-atlas", "/product/atlas-catalog.webp"],
           ["hyper-automation", "/product/hyper-automation.jpg"],
         ];
@@ -79,9 +79,8 @@ test("the production Worker serves the Shield, platform, product and builder pag
         }
         linkIn(labs, "https://labs.basyrix.com/", "Cloud Labs");
         sectionBody(html, "ecosystem");
-        assert.ok(html.includes("https://spyshield.basyrix.com/fleet-map?demo"));
-        assert.ok(!html.includes("https://godseye.basyrix.com"));
       }
+      assert.doesNotMatch(html, /(?:godseye\.basyrix\.com|\/product\/godseye\.|\/fleet-map\?demo)/i);
       assert.doesNotMatch(html, /<meta[^>]+name=["']codex-preview["']/i);
     }
   } finally {
