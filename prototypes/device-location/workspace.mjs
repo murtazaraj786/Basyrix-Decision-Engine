@@ -124,6 +124,7 @@ function renderMap() {
   const pos = positionFor(selected());
   $("recenter").disabled = !mapState.ready || !pos;
   $("place-key").hidden = !workspace.place;
+  $("point-key").textContent = routeIndex === null ? "Last shared point" : "Selected replay point";
   if (!mapState.ready) return;
   const devices = visibleDevices();
   const route = trailLine(playbackPoints());
@@ -142,6 +143,17 @@ function recenter() {
   const opts = { center:[fix.lng,fix.lat], zoom:Math.max(mapState.map.getZoom(),15.7) };
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) mapState.map.jumpTo(opts);
   else mapState.map.easeTo({...opts,duration:300});
+}
+function frameRoute(points) {
+  if (!mapState.ready || points.length < 2) return;
+  const west = Math.min(...points.map(p=>p.lng));
+  const east = Math.max(...points.map(p=>p.lng));
+  const south = Math.min(...points.map(p=>p.lat));
+  const north = Math.max(...points.map(p=>p.lat));
+  const padding = mapState.map.getContainer().clientWidth < 520 ? 36 : 64;
+  mapState.map.fitBounds([[west,south],[east,north]],{
+    padding,maxZoom:15.7,duration:matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 320,
+  });
 }
 function updateView() {
   renderDetails();
@@ -211,6 +223,7 @@ $("device-search").addEventListener("input", event => {
 });
 $("waypoint").addEventListener("input", event => {
   stopPlayback();
+  if (routeIndex === null) frameRoute(playbackPoints());
   routeIndex = Number(event.target.value);
   renderPlayback();
   renderMap();
@@ -220,6 +233,7 @@ $("play-button").addEventListener("click", () => {
   const points = playbackPoints();
   if (!points.length) return;
   if (routeIndex === null || routeIndex >= points.length-1) routeIndex = 0;
+  frameRoute(points);
   $("play-button").textContent = "Pause route";
   renderPlayback();
   renderMap();
@@ -246,12 +260,14 @@ function fallback() {
 try {
   if (!globalThis.maplibregl?.supported?.() && !globalThis.maplibregl?.Map) throw new Error("Map library unavailable");
   const { Map, NavigationControl } = globalThis.maplibregl;
+  const firstFix = deviceFix(selected());
+  const startCentre = firstFix ? [firstFix.lng,firstFix.lat] : DEMO_CENTRE;
   const map = new Map({
     container:"map",
-    style:"https://tiles.openfreemap.org/styles/dark",
-    center:DEMO_CENTRE,
+    style:"https://tiles.openfreemap.org/styles/liberty",
+    center:startCentre,
     maxBounds:DEMO_BOUNDS,
-    zoom:14.2,minZoom:13,maxZoom:18.5,
+    zoom:15.5,minZoom:13,maxZoom:18.5,
     attributionControl:false,dragRotate:false,pitchWithRotate:false,
     maxPitch:0,renderWorldCopies:false,
   });
@@ -270,7 +286,7 @@ try {
     });
     map.addLayer({
       id:"sample-place-outline",type:"line",source:"sample-place",
-      paint:{"line-color":"#f59e0b","line-width":1.5,"line-dasharray":[2,2]},
+      paint:{"line-color":"#925600","line-width":1.5,"line-dasharray":[2,2]},
     });
     map.addLayer({
       id:"sample-accuracy-fill",type:"fill",source:"sample-accuracy",
@@ -278,18 +294,18 @@ try {
     });
     map.addLayer({
       id:"sample-accuracy-outline",type:"line",source:"sample-accuracy",
-      paint:{"line-color":"#37c3ec","line-width":1,"line-opacity":0.8},
+      paint:{"line-color":"#0f45a6","line-width":1.25,"line-opacity":0.8},
     });
     map.addLayer({
       id:"sample-route-line",type:"line",source:"sample-route",
       layout:{"line-join":"round","line-cap":"round"},
-      paint:{"line-color":"#37c3ec","line-width":3,"line-opacity":0.62},
+      paint:{"line-color":"#0f45a6","line-width":3,"line-opacity":0.78},
     });
     map.addLayer({
       id:"sample-markers",type:"circle",source:"sample-devices",
       paint:{
         "circle-radius":["case",["==",["get","active"],1],8,6],
-        "circle-color":"#37c3ec","circle-stroke-width":2,"circle-stroke-color":"#0a0c10",
+        "circle-color":"#0f45a6","circle-stroke-width":2,"circle-stroke-color":"#f4f7fa",
       },
     });
     map.on("click","sample-markers", event => {
@@ -301,6 +317,8 @@ try {
     mapState.ready = true;
     $("map-message").hidden = true;
     renderMap();
+    if (routeIndex !== null) frameRoute(playbackPoints());
+    else recenter();
   });
   setTimeout(fallback,8000);
 } catch {

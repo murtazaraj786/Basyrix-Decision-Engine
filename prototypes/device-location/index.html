@@ -30,6 +30,7 @@
         <button id="enterprise-mode" aria-pressed="false" type="button">Managed devices</button>
       </div>
     </header>
+    <a class="map-jump" href="#street-map">Jump to street map</a>
     <div class="workspace">
       <section class="devices" id="devices" aria-labelledby="device-heading" tabindex="-1">
         <div class="devices-head">
@@ -47,7 +48,7 @@
           <div class="checkin-result" id="checkin-result" role="status" hidden></div>
         </div>
       </section>
-      <section class="map-panel" aria-labelledby="map-heading">
+      <section class="map-panel" id="street-map" aria-labelledby="map-heading">
         <div class="map-head">
           <div>
             <h2 id="map-heading">Street map</h2>
@@ -59,7 +60,7 @@
           <div id="map" aria-label="Interactive public street map with fictional device points"></div>
           <p class="map-message" id="map-message" role="status">Loading the street basemap. Device details are also available in the list.</p>
           <div class="map-legend" aria-label="Map legend">
-            <span><i class="dot" aria-hidden="true"></i> Last shared point</span>
+            <span><i class="dot" aria-hidden="true"></i> <span id="point-key">Last shared point</span></span>
             <span><i class="accuracy" aria-hidden="true"></i> Approximate accuracy</span>
             <span id="place-key" hidden><i class="zone" aria-hidden="true"></i> Sample meeting area</span>
           </div>
