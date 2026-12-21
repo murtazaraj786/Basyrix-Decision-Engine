@@ -1,3 +1,5 @@
+mod av;
+
 use reqwest::blocking::Client;
 use serde_json::{json, Value};
 use shield_desktop::{
@@ -20,10 +22,23 @@ fn now() -> u64 {
         .as_millis() as u64
 }
 fn powershell(script: &str, input: Option<&str>) -> Result<String, &'static str> {
+    powershell_bounded(
+        std::ffi::OsStr::new("powershell.exe"),
+        script,
+        input,
+        Duration::from_secs(20),
+    )
+}
+fn powershell_bounded(
+    executable: &std::ffi::OsStr,
+    script: &str,
+    input: Option<&str>,
+    timeout: Duration,
+) -> Result<String, &'static str> {
     if !cfg!(windows) {
         return Err("unsupported");
     }
-    let mut child = Command::new("powershell.exe")
+    let mut child = Command::new(executable)
         .args(["-NoProfile", "-NonInteractive", "-Command", script])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -51,7 +66,7 @@ fn powershell(script: &str, input: Option<&str>) -> Result<String, &'static str>
     });
     // All scripts are local constants or contain validated numeric IP ranges only. Never execute
     // remote command text. Error output is suppressed because Windows may echo sensitive fields.
-    let deadline = std::time::Instant::now() + Duration::from_secs(20);
+    let deadline = std::time::Instant::now() + timeout;
     loop {
         match child.try_wait() {
             Ok(Some(status)) => {
@@ -535,7 +550,13 @@ fn run() -> Result<(), String> {
     }
 }
 fn main() {
-    if let Err(error) = run() {
+    let mut args = std::env::args().skip(1);
+    let result = if args.next().as_deref() == Some("av") {
+        av::run(&args.collect::<Vec<_>>())
+    } else {
+        run()
+    };
+    if let Err(error) = result {
         eprintln!("Shield: {error}");
         std::process::exit(1);
     }

@@ -979,6 +979,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "shield-defender-system-path"
+version = "0.1.0"
+
+[[package]]
 name = "shield-desktop"
 version = "0.1.1"
 dependencies = [
@@ -986,6 +990,7 @@ dependencies = [
  "rpassword",
  "serde",
  "serde_json",
+ "shield-defender-system-path",
  "uuid",
 ]
 
