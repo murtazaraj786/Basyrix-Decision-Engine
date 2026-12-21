@@ -4,7 +4,7 @@ $module = Import-Module (Join-Path $PSScriptRoot '../windows/clamav.psm1') -Pass
 $fixtureDir = Join-Path ([IO.Path]::GetTempPath()) ([Guid]::NewGuid().ToString('N'))
 $null = [IO.Directory]::CreateDirectory($fixtureDir)
 try {
-    $engine = (Get-Command -Name clamscan -CommandType Application).Source
+    $engine = [string] (Get-Command -Name clamscan -CommandType Application | Select-Object -First 1).Source
     $marker = [Text.Encoding]::UTF8.GetBytes('Basyrix harmless standalone antivirus integration fixture v1')
     $other = [Text.Encoding]::UTF8.GetBytes('Basyrix benign control; no test marker')
     $hash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($marker)).ToLowerInvariant()
