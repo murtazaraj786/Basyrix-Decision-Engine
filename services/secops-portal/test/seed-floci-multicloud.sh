@@ -29,7 +29,10 @@ case "$provider" in
     json PUT "$root/providers/Microsoft.DBforPostgreSQL/flexibleServers/basyrix-pg/firewallRules/open?api-version=2025-08-01" '{"properties":{"startIpAddress":"0.0.0.0","endIpAddress":"255.255.255.255"}}'
     json PUT "$root/providers/Microsoft.DBforMySQL/flexibleServers/basyrix-mysql?api-version=2023-06-30" '{"location":"eastus","sku":{"name":"Standard_B1ms","tier":"Burstable"},"properties":{"administratorLogin":"mysqladmin","administratorLoginPassword":"TestPassword123!","version":"8.0"}}'
     json PUT "$root/providers/Microsoft.DBforMySQL/flexibleServers/basyrix-mysql/firewallRules/open?api-version=2023-06-30" '{"properties":{"startIpAddress":"0.0.0.0","endIpAddress":"255.255.255.255"}}'
-    json PUT "$root/providers/Microsoft.Storage/storageAccounts/basyrixstore?api-version=2023-01-01" '{"location":"eastus","kind":"StorageV2","sku":{"name":"Standard_LRS"}}'
+    storage="$root/providers/Microsoft.Storage/storageAccounts/basyrixstore"
+    json PUT "$storage?api-version=2023-01-01" '{"location":"eastus","kind":"StorageV2","sku":{"name":"Standard_LRS"},"properties":{"allowBlobPublicAccess":true,"supportsHttpsTrafficOnly":false}}'
+    json PUT "$storage/blobServices/default/containers/basyrix-blob-public?api-version=2023-01-01" '{"properties":{"publicAccess":"Blob"}}'
+    json PUT "$storage/blobServices/default/containers/basyrix-blob-private?api-version=2023-01-01" '{"properties":{"publicAccess":"None"}}'
     ;;
   oci)
     tenancy=ocid1.tenancy.oc1..flocilocaltenancy0000000000000000000000000000000000000000

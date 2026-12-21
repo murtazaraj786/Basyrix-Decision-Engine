@@ -69,6 +69,8 @@ describe("multi-cloud authentication and checks", () => {
     const results = await check.run({ api: api as any, subscription: "sub", regions: ["eastus"] });
     expect(results).toContainEqual(expect.objectContaining({ resource: "account/public", status: "fail" }));
     expect(results).toContainEqual(expect.objectContaining({ resource: "account/private", status: "pass" }));
+    const denied = { ...api, children: async () => { throw new CloudError(403, "AuthorizationFailed", "denied"); } };
+    expect(await check.run({ api: denied as any, subscription: "sub", regions: ["eastus"] })).toContainEqual(expect.objectContaining({ resource: "/subscriptions/sub/resourceGroups/rg/providers/Microsoft.Storage/storageAccounts/account", status: "error" }));
   });
 
   it("flags a public OCI bucket and passes a private one", async () => {
