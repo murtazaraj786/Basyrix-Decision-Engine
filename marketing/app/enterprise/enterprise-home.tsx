@@ -82,8 +82,8 @@ function CaptureFrame({ src, alt, caption, hero = false }: Capture & { hero?: bo
     <figure className="showcase-frame">
       <div className="showcase-frame-top"><span aria-hidden="true" /><span>Product screen</span></div>
       {/* Original UI captures need no resize proxy. The linked file preserves the full frame. */}
-      {/* eslint-disable-next-line @next/next/no-img-element */}
       <a className="showcase-image-link" href={src} target="_blank" rel="noopener noreferrer" aria-label={`View full-size screenshot (opens in a new tab): ${alt}`}>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={src} alt={alt} loading={hero ? "eager" : "lazy"} fetchPriority={hero ? "high" : undefined} decoding="async" />
       </a>
       <figcaption><span>{caption}</span><a href={src} target="_blank" rel="noopener noreferrer" aria-label={`Open full-size screenshot (new tab): ${alt}`}>Full size</a></figcaption>
