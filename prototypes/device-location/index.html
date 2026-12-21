@@ -40,6 +40,12 @@
         </div>
         <ul id="device-list" class="device-list"></ul>
         <div class="detail" id="device-detail" aria-live="polite"></div>
+        <div class="safety-preview" id="safety-preview">
+          <h3>Check-in practice</h3>
+          <p class="muted">See what a missed check-in could look like without sending an alert.</p>
+          <button id="preview-checkin" type="button" aria-expanded="false" aria-controls="checkin-result">Preview a missed check-in</button>
+          <div class="checkin-result" id="checkin-result" role="status" hidden></div>
+        </div>
       </section>
       <section class="map-panel" aria-labelledby="map-heading">
         <div class="map-head">

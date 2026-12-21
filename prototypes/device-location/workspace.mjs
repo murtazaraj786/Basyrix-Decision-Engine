@@ -147,6 +147,7 @@ function updateView() {
   renderDetails();
   renderPlayback();
   renderMap();
+  renderCheckinPreview();
 }
 function selectDevice(id, preserveFocus = false) {
   if (!visibleDevices().some(d => d.id === id)) return;
@@ -165,6 +166,9 @@ function setMode(next) {
   routeIndex = null;
   selectedId = workspace.devices[0].id;
   searchText = "";
+  $("checkin-result").hidden = true;
+  $("preview-checkin").setAttribute("aria-expanded","false");
+  $("preview-checkin").textContent = "Preview a missed check-in";
   $("device-search").value = "";
   $("scope").textContent = workspace.scope;
   $("mode-title").textContent = workspace.title;
@@ -175,6 +179,25 @@ function setMode(next) {
   recenter();
 }
 
+function renderCheckinPreview() {
+  const button = $("preview-checkin");
+  const output = $("checkin-result");
+  $("safety-preview").hidden = mode !== "family";
+  if (output.hidden || mode !== "family") return;
+  const device = selected();
+  const fix = deviceFix(device);
+  const text = fix
+    ? device.name + ": the last shared point is " + ageText(fix.time) + " (accuracy about " + fix.metres + " m). It is not a live position."
+    : (device ? device.name + ": there is no recent shared point." : "No sample device is selected.");
+  output.replaceChildren(create("h4","Sample alert: check-in missed"),create("p",text,"muted"),create("p","No notification was sent. This does not monitor real devices.","muted"));
+}
+$("preview-checkin").addEventListener("click", () => {
+  const output = $("checkin-result");
+  output.hidden = !output.hidden;
+  $("preview-checkin").setAttribute("aria-expanded",String(!output.hidden));
+  $("preview-checkin").textContent = output.hidden ? "Preview a missed check-in" : "Hide check-in preview";
+  renderCheckinPreview();
+});
 $("family-mode").addEventListener("click", () => setMode("family"));
 $("enterprise-mode").addEventListener("click", () => setMode("enterprise"));
 $("recenter").addEventListener("click",recenter);

@@ -12,7 +12,7 @@ python3 -m http.server 8080 --bind 127.0.0.1 --directory prototypes/device-locat
 
 Open http://127.0.0.1:8080/ in a browser with WebGL and internet access. Run tests with `node --test prototypes/device-location/workspace.test.mjs`. Without WebGL or when the tile service is unavailable, the device list, search, details, and playback controls still work.
 
-- **Family safety:** only the last shared point; freshness, accuracy, a sample meeting area and clear paused/offline states. No family trail or tracking toggle. Production Family Shield currently uses adult self-consent and does not retain trails, see [Family Shield](../../docs/family-shield.md).
+- **Family safety:** only the last shared point; freshness, accuracy, a sample meeting area and clear paused/offline states. A missed check-in can be previewed without sending anything. No family trail or tracking toggle. Production Family Shield currently uses adult self-consent and does not retain trails, see [Family Shield](../../docs/family-shield.md).
 - **Managed devices:** separate synthetic fixtures and an illustrative route for one managed tablet. Move through points using the keyboard-accessible slider or play/pause. This is not a real fleet feed or a permission to track staff.
 - **Map:** MapLibre GL JS 5.6.0 (version and SRI pinned), [OpenFreeMap](https://openfreemap.org/quick_start/) street basemap, [OpenMapTiles](https://www.openmaptiles.org/), [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). The demo fetches third-party libraries and tiles for its fixed public viewport. This is acceptable for fixtures only.
 
