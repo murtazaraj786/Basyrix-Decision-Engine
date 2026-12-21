@@ -48,6 +48,10 @@ isolated emulators that do not use your cloud credentials.
 The playgrounds cover selected management APIs, not real workloads or a live
 cloud account. See [Cloud Labs docs](docs/cloud-labs.md) for scope and setup.
 
+<img src="marketing/public/product/labs-assessment.webp" alt="Basyrix Cloud Labs guided assessment showing individual cloud security checks" width="720">
+
+*Cloud Labs assessment with sample data.*
+
 ## Investigate, respond, and reuse
 
 - **SecOps and Bashir:** group signals in a situation, search across logs, and
@@ -65,6 +69,10 @@ cloud account. See [Cloud Labs docs](docs/cloud-labs.md) for scope and setup.
   permissions in the [Marketplace](https://basyrix.com/marketplace), or see how
   versioned hunts, parsers, and playbooks are shared in
   [Community](https://basyrix.com/community).
+
+<img src="marketing/public/product/secops-monitor.jpg" alt="Basyrix SecOps workspace showing the operations dashboard" width="720">
+
+*SecOps workspace with sample data.*
 
 ## How a decision runs
 
