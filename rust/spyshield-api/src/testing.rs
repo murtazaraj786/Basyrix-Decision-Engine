@@ -249,7 +249,7 @@ impl SqliteDb {
     fn query(&self, sql: &str, binds: &[Bind]) -> Result<Vec<Object>, Fault> {
         use rusqlite::types::ValueRef;
         let mut statement = self.conn.prepare(sql).map_err(fault)?;
-        let names: Vec<String> = statement.column_names().iter().map(|n| (*n).to_owned()).collect();
+        let names: Vec<String> = statement.column_names().map(str::to_owned).collect();
         let mut rows = statement.query(rusqlite::params_from_iter(binds.iter().map(sql_value))).map_err(fault)?;
         let mut out = Vec::new();
         while let Some(row) = rows.next().map_err(fault)? {
