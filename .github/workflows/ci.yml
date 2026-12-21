@@ -271,7 +271,7 @@ jobs:
       matrix:
         include:
           - { provider: gcp, image: floci/floci-gcp:latest, port: 4588 }
-          - { provider: azure, image: floci/floci-az:latest, port: 4577 }
+          - { provider: azure, image: floci/floci-az:0.20.0@sha256:8e1a114d6c322691e48880dfb8f52b42b62808d86366b962621f948b0aa637f3, port: 4577 }
           - { provider: oci, image: floci/floci-oci:latest, port: 4599 }
     services:
       floci:

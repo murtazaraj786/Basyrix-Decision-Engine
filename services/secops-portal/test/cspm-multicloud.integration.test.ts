@@ -19,7 +19,8 @@ it.skipIf(!process.env.FLOCI_AZ_URL)("scans seeded Azure controls", async () => 
   const results = await runAzureChecks({ api, subscription: "00000000-0000-0000-0000-000000000001", regions: ["eastus"] });
   for (const id of ["azure-nsg-admin", "azure-sql-firewall", "azure-postgres-firewall", "azure-mysql-firewall", "azure-vault-recovery", "azure-storage-https"]) expect(results.some((r) => r.check.id === id && r.status === "fail"), id).toBe(true);
   expect(results.find((r) => r.check.id === "azure-nsg-admin" && r.resource.includes("basyrix-clean"))?.status).toBe("pass");
-  expect(results.find((r) => r.check.id === "azure-blob-public" && r.resource.includes("basyrixstore"))?.status).toBe("error");
+  expect(results.find((r) => r.check.id === "azure-blob-public" && r.resource.endsWith("/basyrix-blob-public"))?.status).toBe("fail");
+  expect(results.find((r) => r.check.id === "azure-blob-public" && r.resource.endsWith("/basyrix-blob-private"))?.status).toBe("pass");
 }, 60_000);
 
 it.skipIf(!process.env.FLOCI_OCI_URL)("scans seeded OCI controls", async () => {
