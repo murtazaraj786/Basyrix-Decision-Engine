@@ -1,8 +1,10 @@
-# Standalone Shield Antivirus: Windows on-demand prototype
+# Standalone Shield Antivirus: Windows and macOS on-demand prototype
 
 This Defender-independent prototype scans one explicitly chosen, ordinary local file with Cisco Talos ClamAV. It does **not** ship ClamAV, automatically change Windows protection, register an antivirus provider, upload the file, quarantine it, or run a scanner service. It is not yet a replacement for supported real-time antivirus.
 
-An administrator must install a supported 64-bit ClamAV build from ClamAV's official Windows release into the OS Program Files known folder under `ClamAV`. Setup must retain administrator-only writes to the engine, its DLLs and `database` subfolder. Set up official databases in that subfolder using ClamAV's [FreshClam guidance](https://docs.clamav.net/manual/Usage/SignatureManagement.html); keep the daily database current. This command never auto-downloads binaries or database files. Do not run it as administrator or load an engine from a user-writable folder. Tested using PowerShell 7.4+ APIs.
+An administrator must install a supported 64-bit ClamAV build from ClamAV's official Windows release into the OS Program Files known folder under `ClamAV`. Setup must retain administrator-only writes to the engine, its DLLs and `database` subfolder. Set up official databases in that subfolder using ClamAV's [FreshClam guidance](https://docs.clamav.net/manual/Usage/SignatureManagement.html); keep the daily database current. This command never auto-downloads binaries or database files. Do not run it as administrator or load an engine from a user-writable folder. Requires PowerShell 7.4+.
+
+On macOS, an administrator must install ClamAV and its runtime dependencies from verified upstream packages into `/Library/Application Support/Basyrix/Antivirus/ClamAV` with a `database` subdirectory. The scanner requires root-owned, non-user-writable paths and rejects symlinks. Support for an arbitrary PATH or a developer-owned Homebrew engine is intentionally disabled. Only ordinary files under `/Users` are accepted in this prototype. Keep the same official database freshness rules. Use the same `scan.ps1` entry point with the macOS local file path. A supported non-Defender Windows machine and a macOS device with the protected install must both be validated before distribution.
 
 ```powershell
 pwsh -NoProfile -File .\agents\shield-antivirus\windows\scan.ps1 -LiteralPath 'C:\Users\Example\Downloads\sample.txt'
