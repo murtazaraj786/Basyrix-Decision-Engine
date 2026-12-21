@@ -2,6 +2,9 @@ plugins {
     id("com.android.application")
 }
 
+// Both the source and permission overlay are absent unless this debug pilot is explicitly selected.
+val includeFamilyLocationPilot = providers.gradleProperty("spyshieldFamilyLocationPilot").orNull == "true"
+
 android {
     namespace = "com.basyrix.spyshield"
     compileSdk = 37
@@ -9,6 +12,7 @@ android {
     defaultConfig {
         applicationId = "com.basyrix.spyshield"
         minSdk = 26
+        buildConfigField("boolean", "FAMILY_LOCATION_PILOT", "false")
         targetSdk = 37
         // CI passes the run number so every release installs over the previous one.
         versionCode = (project.findProperty("spyshieldVersionCode") as String?)?.toInt() ?: 1
@@ -18,6 +22,13 @@ android {
     }
 
     buildFeatures { buildConfig = true }
+
+    if (includeFamilyLocationPilot) {
+        sourceSets.getByName("debug") {
+            manifest.srcFile("src/familyPilot/AndroidManifest.xml")
+            java.srcDir("src/familyPilot/java")
+        }
+    }
 
     // Release signing comes only from the environment (the release workflow decodes the keystore
     // from GitHub secrets into a temp file). Nothing secret is ever committed. Without these,
@@ -37,6 +48,13 @@ android {
     }
 
     buildTypes {
+        debug {
+            if (includeFamilyLocationPilot) {
+                applicationIdSuffix = ".locationpilot"
+                versionNameSuffix = "-locationpilot"
+                buildConfigField("boolean", "FAMILY_LOCATION_PILOT", "true")
+            }
+        }
         release {
             if (keystorePath != null) signingConfig = signingConfigs.getByName("release")
             isMinifyEnabled = true
