@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Enterprise EDR findings · Basyrix Shield</title>
+<link rel="icon" href="/favicon.svg">
+<style>
+:root{color-scheme:dark;font:100%/1.5 system-ui;background:#07101c;color:#f0f5ff}body{margin:0}main{max-width:70rem;margin:auto;padding:clamp(1rem,4vw,3rem)}a{color:#93d7ff}h1,h2,p{margin:.4rem 0 1rem}p{color:#c3d2e2}h1{font-size:clamp(1.8rem,5vw,2.8rem)}h2{font-size:1.1rem}.filters,.actions{display:flex;gap:.8rem;flex-wrap:wrap;align-items:center}button,select{font:inherit;color:inherit;background:#142941;border:1px solid #526f8c;border-radius:.4rem;padding:.5rem .75rem;min-height:44px}button:disabled{opacity:.64}button:not(:disabled){cursor:pointer}.actions button{background:#123651}a:focus-visible,button:focus-visible,select:focus-visible{outline:2px solid #b8edff;outline-offset:3px}article{background:#0f1c2e;border:1px solid #30455b;border-radius:.7rem;padding:1rem;margin:1rem 0;overflow-wrap:anywhere}dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr));gap:1rem}dt{color:#aac0d5}dd{margin:0}.eyebrow{text-transform:uppercase;letter-spacing:.12em;font-size:.83rem;color:#93d7ff;margin-top:1.5rem}[hidden]{display:none!important}
+</style>
+<script type="module" src="/spyshield-edr.mjs"></script>
+</head>
+<body><main>
+<a href="/spyshield-protection.html">Back to Shield protection</a>
+<p class="eyebrow">Basyrix Shield · enterprise pilot</p>
+<h1>Endpoint detection findings</h1>
+<p>Review detection signals from managed Windows devices. Signals are not proof of compromise. Triage updates the review record; it does not change the device.</p>
+<div class="filters"><button type="button" id="refresh">Refresh findings</button><label for="filter" id="filterLabel" hidden>Review state</label><select id="filter" hidden><option value="all">All states</option><option value="open">Open</option><option value="investigating">Investigating</option><option value="resolved">Resolved</option><option value="dismissed">Dismissed</option></select></div>
+<p id="status" role="status">Loading findings…</p>
+<a id="signin" href="/login.html" hidden>Sign in to Basyrix</a>
+<section id="findings" aria-label="Findings"></section>
+</main></body>
+</html>
