@@ -15,7 +15,7 @@ class FamilyClientTest {
                 path == "/location-capability" -> JSONObject().put("enabled", false).put("safetyVersion", version)
                 path == "/circles?view=safety" -> JSONObject().put("circles", JSONArray().put(JSONObject()
                     .put("id", "fixture-circle").put("name", "Example Circle").put("my_role", "guardian")
-                    .put("members", JSONArray().put(JSONObject().put("display_name", "Example adult").put("is_me", true).put("sharing", false)))))
+                    .put("members", JSONArray().put(JSONObject().put("member_id", "fixture-member").put("display_name", "Example adult").put("is_me", true).put("sharing", false)))))
                 path == "/me/visibility" -> JSONObject().put("circles", JSONArray())
                 path.endsWith("/events?view=safety&limit=30") -> JSONObject().put("events", JSONArray().put(JSONObject()
                     .put("id", "example-event").put("kind", "sos").put("who", "Example adult")
