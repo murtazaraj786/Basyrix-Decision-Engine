@@ -14,6 +14,7 @@ const sections = [
   ["Cloud Labs", "#cloud-labs"],
   ["SecOps + Bashir", "#secops-bashir"],
   ["Shield for Business", "#mobile-security"],
+  ["EDR & Antivirus", "#endpoint-protection"],
   ["Response Atlas", "#response-atlas"],
   ["Hyper-Automation", "#hyper-automation"],
   ["Marketplace & Community", "#ecosystem"],
@@ -163,11 +164,35 @@ export default function EnterpriseHome() {
               <p>Enrol company phones and bring reported device findings into your investigation.</p>
               <Points points={[
                 ["Review device findings", "See what Shield reports from an enrolled device and review the underlying evidence before taking action."],
-                ["Send on the evidence", "Route findings into SecOps or a signed webhook. The Windows sensor is a preview, not a general-availability endpoint agent."],
+                ["Send on the evidence", "Route findings into SecOps or a signed webhook, where your team can review them alongside other signals."],
               ]} />
               <div className="hub-actions"><Link className="hub-action hub-primary" href="/shield">Explore Shield</Link><a className="showcase-text-link" href="https://spyshield.basyrix.com/protection#agents">Get the endpoint agents</a><a className="showcase-text-link" href="/location-demo/">Try the device map with sample data</a></div>
             </div>
             <CaptureFrame src="/product/shield-android.webp" alt="Shield’s Android scanner upload screen before a bug report has been added" caption="Shield for Android · Scanner upload screen" />
+          </div>
+        </section>
+
+        <section className="showcase-section" id="endpoint-protection" aria-labelledby="endpoint-protection-title">
+          <div className="showcase-section-header">
+            <p className="showcase-label">Shield endpoint protection</p>
+            <h2 id="endpoint-protection-title">Investigate an endpoint. Check a file.</h2>
+            <p>Two separate previews: endpoint evidence for SecOps teams, and on-demand file checks for people who want to inspect a specific file.</p>
+          </div>
+          <div className="showcase-endpoint-grid">
+            <article className="showcase-build showcase-endpoint-panel" id="enterprise-edr" aria-labelledby="enterprise-edr-title">
+              <p className="showcase-label">Tenant-gated Windows preview</p>
+              <h3 id="enterprise-edr-title">Premium EDR</h3>
+              <p>On an approved, enrolled Windows endpoint, see process and network signals for triage. Company-device detections can appear in SecOps, where analysts can correlate them with cloud and Defender XDR evidence.</p>
+              <p className="showcase-endpoint-scope">For approved tenants only. The Windows sensor is unsigned preview software and is not a production EDR replacement.</p>
+              <a className="showcase-text-link" href="https://spyshield.basyrix.com/protection#agents">Check endpoint preview access</a>
+            </article>
+            <article className="showcase-build showcase-endpoint-panel" id="antivirus-preview" aria-labelledby="antivirus-preview-title">
+              <p className="showcase-label">On-demand preview</p>
+              <h3 id="antivirus-preview-title">Antivirus add-on</h3>
+              <p>The Windows and macOS desktop prototype uses a separately installed ClamAV engine to scan one file you choose, without relying on Microsoft Defender. Android and iOS preview implementations compare a selected file’s fingerprint with local indicators.</p>
+              <p className="showcase-endpoint-scope">Selected files only. No real-time protection, quarantine or full-device antivirus coverage.</p>
+              <Link className="showcase-text-link" href="/shield#shield-av-preview">See what Shield checks</Link>
+            </article>
           </div>
         </section>
 
