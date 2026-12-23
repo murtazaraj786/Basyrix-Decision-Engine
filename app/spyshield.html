@@ -112,6 +112,18 @@ footer .wrap{display:flex;gap:16px;flex-wrap:wrap;justify-content:space-between}
 @media(max-width:760px){.grid3,.plans{grid-template-columns:1fr}.kpis{grid-template-columns:repeat(2,1fr)}.verdict{flex-direction:column;text-align:center}.hdr .wrap{padding-right:46px;gap:8px}.brand small{display:none}.hdr .btn.sm{padding:6px 9px;font-size:12px}}
 /* Phones: a signed-in business account adds Business and My scans to the header. Keep every action and drop the words that only repeat it (the emblem still links home; the plan shows on the Plans page). */
 @media(max-width:520px){.brand .brand-name,#planPill{display:none}.hdr .wrap{gap:6px}}
+
+.shield-previews{margin:38px 0 12px;padding:clamp(16px,4vw,28px);border:1px solid var(--border);border-radius:var(--radius);background:var(--surface)}
+.shield-preview-label{color:var(--cyan);font:600 12px/1.5 var(--font-mono);letter-spacing:.1em;text-transform:uppercase}
+.shield-previews h2{font-size:clamp(24px,3.5vw,34px);line-height:1.12;margin:8px 0}
+.shield-previews h3{font-size:17px;margin-bottom:6px}
+.shield-previews p:not(.shield-preview-label){color:var(--dim);max-width:66ch}
+.shield-preview-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;margin-top:18px}
+.shield-preview-grid article{border-top:1px solid var(--border);padding-top:14px}
+.shield-preview-grid p+p{margin-top:8px}
+.shield-preview-grid a{display:inline-flex;align-items:center;min-height:44px;margin-top:6px;text-decoration:underline;text-underline-offset:3px}
+.shield-preview-grid a:focus-visible{outline:2px solid var(--cyan);outline-offset:3px}
+@media(max-width:680px){.shield-preview-grid{grid-template-columns:minmax(0,1fr);gap:12px}}
 </style>
 </head>
 <body>
@@ -147,6 +159,24 @@ footer .wrap{display:flex;gap:16px;flex-wrap:wrap;justify-content:space-between}
       <div class="card"><span class="card-ico">02</span><h3>Known indicators and suspicious behaviour</h3><p>We check for indicators published by Pegasus, Predator and mercenary-spyware investigations, and for behaviour that looks like spyware when no indicator matches.</p></div>
       <div class="card"><span class="card-ico">03</span><h3>Keeps watching after you scan</h3><p>When researchers expose a new campaign, we re-check your past scans automatically and alert you if anything now matches.</p></div>
     </div>
+    <section class="shield-previews" aria-labelledby="shield-addons-heading">
+      <p class="shield-preview-label">Shield add-on previews</p>
+      <h2 id="shield-addons-heading">Check a file. Investigate a device.</h2>
+      <p>Two separate previews, alongside the phone checks you can already use.</p>
+      <div class="shield-preview-grid">
+        <article>
+          <h3>Shield antivirus preview</h3>
+          <p>The signed Android 1.0.3 app compares hashes of files you select with known indicators. The iOS preview is a Swift package, not a released iPhone app.</p>
+          <p>The Windows and macOS desktop preview checks one chosen file on demand using a separately installed ClamAV engine, without Microsoft Defender. It does not monitor files in real time or quarantine them.</p>
+          <a href="https://basyrix.com/shield#shield-av-preview">Explore the antivirus preview</a>
+        </article>
+        <article>
+          <h3>Premium EDR preview</h3>
+          <p>Endpoint detection and response (EDR) helps authorized teams review evidence from enrolled Windows devices in SecOps. The premium tenant-gated pilot is not enabled in production. The Windows agent remains an unsigned preview.</p>
+          <a href="https://basyrix.com/enterprise#enterprise-edr">Explore enterprise EDR</a>
+        </article>
+      </div>
+    </section>
   </section>
 
   <!-- PICK DEVICE -->
@@ -238,13 +268,13 @@ footer .wrap{display:flex;gap:16px;flex-wrap:wrap;justify-content:space-between}
   <!-- PLANS -->
   <section id="v-plans" class="view">
     <div class="section-title">Plans</div>
-    <p class="sub">Every scan runs every check and always shows the verdict. Pro shows exactly what was found and adds anti-malware.</p>
+    <p class="sub">Every scan runs every check and always shows the verdict. Pro shows what was found and adds known-malware indicator checks. The separate Shield antivirus add-on is a preview.</p>
     <div class="plans bxi-check">
       <div class="card"><h3>Free</h3><p>For anyone worried about Pegasus.</p><ul><li>Pegasus check (known indicators)</li><li>Hidden-process check (iPhone)</li><li>Outdated-software warnings</li><li>Spyware and malware link checker</li><li>Alerts if anything else is found</li></ul></div>
-      <div class="card featured"><h3>Pro</h3><p>For journalists, activists, executives, anyone at risk.</p><ul><li>Anti-malware: apps, links and network contacts checked against MalwareBazaar, ThreatFox and URLhaus, updated daily</li><li>All 19 spyware families: Predator, KingsPawn, Candiru, Triangulation…</li><li>Suspicious-behaviour checks</li><li>Full evidence and removal steps</li><li>Automatic re-checks when new indicators are published</li><li>Unlimited history</li></ul><div class="cta" style="justify-content:flex-start"><a class="btn sm" id="upgradeBtn" href="mailto:spyshield@basyrix.com?subject=Basyrix%20Shield%20Pro">Upgrade to Pro</a></div></div>
+      <div class="card featured"><h3>Pro</h3><p>For journalists, activists, executives, anyone at risk.</p><ul><li>Known-malware indicators: apps, links and network contacts checked against MalwareBazaar, ThreatFox and URLhaus, updated daily</li><li>All 19 spyware families: Predator, KingsPawn, Candiru, Triangulation…</li><li>Suspicious-behaviour checks</li><li>Full evidence and removal steps</li><li>Automatic re-checks when new indicators are published</li><li>Unlimited history</li></ul><div class="cta" style="justify-content:flex-start"><a class="btn sm" id="upgradeBtn" href="mailto:spyshield@basyrix.com?subject=Basyrix%20Shield%20Pro">Upgrade to Pro</a></div></div>
       <div class="card"><h3>Family <span class="note">coming soon</span></h3><p>Every device at home, and the people who might wander.</p><ul><li>Everything in Pro, for the whole family</li><li>Parental controls: screen time, app approval, content filters</li><li>Detection and response on every family device</li><li>Basyrix Shield Tag: a coin-sized LTE GPS tracker</li><li>Safe-place alerts</li></ul><div class="cta" style="justify-content:flex-start"><a class="btn ghost sm" href="mailto:spyshield@basyrix.com?subject=Tell%20me%20when%20Basyrix%20Shield%20Family%20launches">Tell me when it launches</a></div></div>
     </div>
-    <p class="note" style="margin-top:14px">Protecting a company's phones? <a href="https://basyrix.com/enterprise#mobile-security">Basyrix Shield for Business</a> enrols your fleet, sends detections into your security tools and shows them on the fleet detections map.</p>
+    <p class="note" style="margin-top:14px">Protecting a company's phones? <a href="https://basyrix.com/enterprise#mobile-security">Basyrix Shield for Business</a> enrols company devices and can send detections into your security tools.</p>
   </section>
 
   <p class="note"><a href="/walk">Walk GPS</a> · Track your own position during a walk.</p>
@@ -253,7 +283,6 @@ footer .wrap{display:flex;gap:16px;flex-wrap:wrap;justify-content:space-between}
   <section id="v-business" class="view">
     <div class="section-title">Basyrix Shield for Business</div>
     <p><a href="/protection">Endpoint and AI protection</a>: manage device agents, browser policies and their evidence.</p>
-    <div class="upsell" style="border-color:#37C3EC55;background:#37C3EC0d"><div><b><i class="bxi bxi-signal"></i> Fleet detections</b><div class="note">See where spyware is being found across your fleet.</div></div><a class="btn sm" href="/fleet-map">Open fleet map</a></div>
     <div class="tabs"><button class="on" data-btab="overview" type="button">Overview</button><button data-btab="devices" type="button">Devices</button><button data-btab="enroll" type="button">Enroll a phone</button></div>
     <div id="b-overview">
       <div class="kpis" id="bKpis"></div>
