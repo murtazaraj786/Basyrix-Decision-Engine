@@ -18,7 +18,7 @@ cross-engine Fabric design is tracked separately from what runs today.
 | --- | --- | --- |
 | **Hyper-Automation** | Design workflows, compile them into the workflow DSL, and review saved runs and decisions. | [App](app/automation.html), [Automations Worker](rust/automations-api/) |
 | **SecOps** | Search logs across sources, group related alerts into situations, and run policy-gated responses. | [Engine](services/secops-api/), [Portal](services/secops-portal/), [Rust data plane](rust/secops-data/) |
-| **Shield** | Review mobile diagnostics and link checks, or explore the Windows sensor preview. | [Shield site](https://spyshield.basyrix.com/), [App](app/spyshield.html), [API](services/spyshield-api/) |
+| **Shield** | Review mobile diagnostics and link checks, explore the antivirus (AV) add-on preview, or learn about enterprise endpoint detection and response (EDR). | [Shield site](https://spyshield.basyrix.com/), [App](app/spyshield.html), [API](services/spyshield-api/) |
 | **Cloud Labs** | Practise cloud security in guided labs, or test cloud API changes in isolated playgrounds. | [Open Labs](https://labs.basyrix.com/), [Docs](docs/cloud-labs.md), [Worker](frontends/labs/) |
 | **Council** | Review deliberations and decisions in a shared workspace. | [App](app/council.html), [Worker](services/council-api/) |
 | **Mail** | Use the Basyrix webmail portal. | [Portal](app/mail.html), [Mail docs](docs/mail-portal.md) |
@@ -58,9 +58,15 @@ cloud account. See [Cloud Labs docs](docs/cloud-labs.md) for scope and setup.
   ask Bashir about the evidence on a case. Keep the underlying evidence and
   policy decision available for an analyst to review.
   [Explore SecOps](https://basyrix.com/secops).
-- **Shield:** review phone diagnostic findings and link checks, and explore the
-  [Windows sensor preview](https://spyshield.basyrix.com/protection#agents).
-  A scan is not proof that a device is clean.
+- **Shield AV add-on preview:** run an on-demand desktop scan with a separately
+  installed ClamAV engine, or check user-selected files in the Android preview.
+  The iOS scanner is a package preview, not a released app. This is not continuous
+  antivirus protection. A scan is not proof that a device is clean.
+  [Explore the AV preview](https://basyrix.com/shield#shield-av-preview).
+- **Shield enterprise EDR premium preview:** collect Windows endpoint evidence
+  and triage detections in SecOps. Triage requires an enabled tenant and is
+  not validated for production use. The Windows and browser agents are unsigned
+  previews. [Explore enterprise EDR](https://basyrix.com/enterprise#enterprise-edr).
 - **Hyper-Automation and Atlas:** build and review policy-gated workflow runs,
   or use [Response Atlas](https://atlas.basyrix.com/) to map threat-report
   findings to ATT&CK and review detection guidance.

@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { ProductOverview } from "../product-overview";
+import { ShieldAddOns } from "../shield-addons";
 
-export const metadata: Metadata = { title: "Basyrix | Shield", description: "Phone checks, Windows endpoint detection and managed browser controls for your team." };
+export const metadata: Metadata = { title: "Basyrix | Shield", description: "Phone spyware checks and previews of Shield antivirus, Windows endpoint detection and managed browser controls." };
 
 export default function Shield() {
   return <ProductOverview product={{
@@ -14,8 +15,9 @@ export default function Shield() {
       ["Windows endpoint preview", "Collect process and network evidence with Sysmon. Open the device timeline, or send fleet detections to SecOps and search alongside Defender XDR alerts."],
       ["Managed browser preview", "Apply configured controls on supported AI sites and review policy events. The browser reports the classifier and action while keeping the submitted content off the timeline."],
     ],
-    availability: "Windows endpoint and managed browser protection are previews. Windows deployment requires Sysmon for these detections. Release signing and live response validation remain part of the rollout.",
+    availability: "Windows endpoint and managed browser protection are unsigned previews for approved accounts. Windows deployment requires Sysmon for these detections. The AV and premium EDR add-ons remain in development.",
   }}>
+    <ShieldAddOns detail />
     <section className="shield-downloads" aria-labelledby="downloads-heading">
       <div>
         <h2 id="downloads-heading">Download Shield agents</h2>
