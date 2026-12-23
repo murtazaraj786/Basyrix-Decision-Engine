@@ -10,7 +10,7 @@ const reply = (status, data) => Response.json(data, { status, headers: {
 } });
 const missing = () => reply(404, { error: 'not_available' });
 
-async function body(request) {
+export async function body(request) {
   if (request.headers.get('content-type')?.split(';')[0].trim() !== 'application/json' || !request.body) return null;
   const reader = request.body.getReader();
   const decoder = new TextDecoder('utf-8', { fatal: true });
@@ -29,7 +29,7 @@ async function body(request) {
   } catch { return null; } finally { reader.releaseLock(); }
 }
 
-async function actor(request, env) {
+export async function actor(request, env) {
   if (request.headers.has('x-api-key') || request.headers.has('authorization')) return null;
   const cookies=(request.headers.get('cookie') || '').split(';').map(p=>p.trim()).filter(p=>p.startsWith('session='));
   if (cookies.length!==1) return null;
@@ -45,7 +45,7 @@ async function actor(request, env) {
   return { subject: identity.subject, sessionKey: claims.sid };
 }
 
-function confirmation(raw) {
+export function confirmation(raw) {
   if (!raw || Object.keys(raw).sort().join(',')!=='adultSelfAttested,audience,consent,durationMs,membershipEpoch' ||
       raw.adultSelfAttested!==true || raw.consent!==true ||
       !Number.isInteger(raw.durationMs) || raw.durationMs<1 || raw.durationMs>300000 ||
@@ -58,7 +58,7 @@ function confirmation(raw) {
 
 // Same authority statement returns opaque recipient IDs and names together with epoch,
 // so an app can disclose the exact audience before deliberate consent.
-const reviewWithNames=authoritySql.review.replace(' AS audienceJson',
+export const reviewWithNames=authoritySql.review.replace(' AS audienceJson',
   ` AS audienceJson, (SELECT COALESCE(json_group_array(json_object('id',id,'name',display_name)),'[]')
     FROM (SELECT id,display_name FROM family_members WHERE circle_id=?1 AND subject<>?2 ORDER BY id)) AS audienceNames`);
 
