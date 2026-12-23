@@ -1,5 +1,10 @@
 [
   {
+    "path": ".github/workflows/release-android.yml",
+    "rule": "native-crypto",
+    "fingerprint": "581c03bd441d22bcbacf5a1f014844cb591a7d0621b76a4f3f59dd89b63a038b"
+  },
+  {
     "path": "agents/shield-desktop/src/lib.rs",
     "rule": "random",
     "fingerprint": "f37c2a358c31fe60a863a6b9fb280d91cec88ee25785ae552327f16f03178ed0"
