@@ -30,7 +30,7 @@ const FAMILIES = [
 
 const FEATURES = [
   { title: "Known spyware", body: "Apps, certificates and traces on the phone checked against 11,000+ indicators from 19 published spyware investigations." },
-  { title: "Anti-malware (Pro)", body: "Apps, links and network contacts checked against known-malware databases updated daily: MalwareBazaar, ThreatFox and URLhaus." },
+  { title: "Known-malware indicators (Pro)", body: "Apps, links and network contacts checked against known-malware databases updated daily: MalwareBazaar, ThreatFox and URLhaus." },
   { title: "Suspicious behaviour", body: "Flags signs that look like spyware even when no published indicator matches: hidden processes, daemon impostors, zero-click crash residue." },
   { title: "Keeps watching", body: "When researchers expose a new campaign, past scans are re-checked automatically and you're alerted." },
   { title: "Private by design", body: "iPhone diagnostics are read in your browser. We never see messages, photos, contacts or location." },
@@ -370,7 +370,7 @@ export default function SpyShieldSection({ hero = false, afterMarquee, afterFeat
           </div>
           <div className="ss-plan ss-plan-hot">
             <small>Pro</small>
-            <b>Anti-malware</b>
+            <b>Known-malware checks</b>
             <p>Known-malware checks for apps, links and network contacts, all 19 spyware families, suspicious-behaviour checks, full evidence and removal steps, automatic re-checks.</p>
           </div>
           <div className="ss-plan">
