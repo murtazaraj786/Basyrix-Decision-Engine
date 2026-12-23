@@ -29,9 +29,9 @@ th{color:var(--text)}
 <body><main>
 <p><a href="/"><i class="bxi bxi-arrow-left"></i> Basyrix Shield</a></p>
 <h1>Privacy Policy</h1>
-<p class="meta">Basyrix Shield · Last updated 2 October 2026</p>
+<p class="meta">Basyrix Shield · Last updated 23 December 2026</p>
 
-<div class="box"><p><b>The short version.</b> Basyrix Shield checks your phone for spyware. Your phone's diagnostic files are read <b>on your device</b>; we only receive the small technical details needed to look for spyware (such as app package names and certificate fingerprints), never your messages, photos, contacts, call history or location. We don't sell data, don't show ads, and you can delete everything at any time.</p></div>
+<div class="box"><p><b>The short version.</b> Basyrix Shield checks your phone for spyware. Your phone's diagnostic files are read <b>on your device</b>; for the scanner, we only receive the technical details needed to look for spyware (such as app package names and certificate fingerprints), never your messages, photos, contacts, call history or precise location. We don't sell data, don't show ads, and you can delete everything at any time.</p></div>
 
 <h2>Who we are</h2>
 <p>Basyrix Shield is operated by Basyrix ("we", "us"), the data controller for the personal data described here. Contact: <a href="mailto:spyshield@basyrix.com">spyshield@basyrix.com</a>.</p>
@@ -44,9 +44,15 @@ th{color:var(--text)}
 <tr><td><b>Device security details</b>: model, OS version, security patch level, system property <i>names</i>, and settings such as root, USB debugging and Play Protect status</td><td>To detect exploitation and tell you if your phone is exposed to known attacks.</td></tr>
 <tr><td><b>iPhone diagnostic details</b> (when you choose to scan an iPhone): process names and paths from the shutdown log and process list, and crash-report process names, extracted <b>in your browser</b> from the sysdiagnose file</td><td>To detect spyware persistence and exploit attempts. The sysdiagnose file itself is never uploaded.</td></tr>
 <tr><td><b>Links you choose to check</b></td><td>To compare against known spyware infrastructure.</td></tr>
+<tr><td><b>Family safety</b> (if you choose to use it): circle names, display names, memberships, invitation records, consent/sharing status, check-ins and SOS activity</td><td>To operate the private circles that consenting adults choose to join, let members know who is in their circle, and show safety events to members. Family safety does not require app inventory or GPS permission.</td></tr>
 <tr><td><b>Country</b> (from the network, not GPS)</td><td>Only for aggregate, anonymous statistics about where spyware is found.</td></tr>
 </table>
-<p style="margin-top:10px">We do <b>not</b> collect message content, photos, files, contacts, call logs, browsing history, precise location, or advertising identifiers. We do not store your IP address; abuse protection uses a one-way salted hash of it.</p>
+<p style="margin-top:10px">The scanner and native Family safety screen do <b>not</b> collect message content, photos, files, contacts, call logs, browsing history, precise location, or advertising identifiers. We do not store your IP address; abuse protection uses a one-way salted hash of it.</p>
+
+<h2>Family safety and location</h2>
+<p>The native Family safety screen does not start GPS tracking. Joining a circle never turns on sharing. Each adult chooses to join for themselves; no guardian can consent on behalf of another adult. The screen supports a location-free check-in and SOS. SOS posts to the circle's activity feed and is not an emergency-services call.</p>
+<p>The existing Family API may hold a latest precise position from earlier opt-in sharing. You can review who has visibility, pause sharing for a circle or stop sharing everywhere and erase your stored latest position. An actively shared position older than 24 hours no longer shows coordinates; old position rows are purged by the API after seven days. The new native safety screen does not read those positions, place coordinates or SOS coordinates. Native GPS sharing remains disabled.</p>
+<p>Circle members can see the family display names and safety activity of fellow members. A single-use invitation expires after 48 hours. Family events are subject to a 30-day retention policy when activity is read; leaving removes membership but historical safety events may remain under that policy. Deleting your account removes the Family data associated with your account.</p>
 
 <h2>Legal basis (UK GDPR / EU GDPR)</h2>
 <ul>
@@ -71,7 +77,7 @@ th{color:var(--text)}
 <p>All traffic is encrypted (HTTPS only). Passwords are hashed, sessions are revocable, and access to your scans is restricted to you. The Android app trusts only system certificate authorities and excludes its credentials from device backups.</p>
 
 <h2>Children</h2>
-<p>Basyrix Shield is not directed at children under 13 and we don't knowingly collect their data.</p>
+<p>Basyrix Shield is not directed at children under 13 and we don't knowingly collect their data. The Family safety feature is restricted to consenting adults and does not provide child or guardian-managed tracking.</p>
 
 <h2>Changes</h2>
 <p>We'll post changes here and update the date above. Significant changes will be announced in the app.</p>

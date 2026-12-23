@@ -113,3 +113,29 @@ bundles Atlas with basic Shield). The exact bundling still needs a decision.
    members, places, SOS), and the privacy page update.
 3. Android: foreground location service with a persistent notification, sharing controls, SOS.
 4. Lost and stolen phone response (the section above) as its own design review and PR.
+
+## Native Android Family safety integration (unreleased)
+
+Shield's personal-account app now has a Family screen, including circle creation, single-use adult
+invitations and explicit self-consented joining, member list, sharing visibility, pause/erase, manual
+check-in and SOS with **no location attachment**, acknowledgment and leaving. An enterprise-enrolled
+app cannot open this screen. It uses real authenticated Family API calls; it does not fabricate member
+or safety activity. No push delivery is claimed, and SOS is not a substitute for emergency services.
+
+The Android client checks `GET /location-capability` for the safety API version before family calls.
+The endpoint reports GPS disabled; the client never calls the legacy position upload or map endpoint.
+The app has no location permission, no collector, no hidden background service and no third-party
+map, while legacy sharing can still be paused or erased. `view=safety` strips place coordinates
+from circle lists and SOS positions from history; `include_location: false` prevents the API from
+attaching a previous fix to a manual SOS. Family responses are marked no-store. Native family
+views are not stored and are cleared when backgrounded. Invitees must confirm adult self-consent
+in the UI; this is not a verified guardian/minor model.
+
+Actual cross-circle GPS is deliberately not released by this change. Before enabling even a
+foreground adult sharing session, production needs a reviewed, session-bound, circle-scoped
+lease that handles revocation and membership atomically (the current auth and family data
+live in separate D1 databases), audience-change handling, a strict release capability,
+a reviewed retention/deletion policy, authenticated/no-store reads, and a first-party private map. Public tile requests can expose the viewed location even if no coordinate appears in the API; never send real fix-derived bounds, tile URLs, geocoder queries or telemetry to an external service. Test that real-map views only use authorized first-party assets and make no third-party requests.
+The separate synthetic disposable staging prototype does not establish production readiness.
+Test only with synthetic API fixtures and mock transports; never send live coordinates or real
+safety events as part of QA.

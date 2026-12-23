@@ -160,6 +160,19 @@ export async function deleteFamilyData(db: D1Database, subject: string): Promise
 // ---- gate -------------------------------------------------------------------------------------------
 
 family.use("*", async (c, next) => {
+  c.header("cache-control", "no-store");
+  c.header("x-content-type-options", "nosniff");
+  // Browser mutations may originate only on Shield itself (not sibling sites). Native
+  // HTTPS clients set this same Origin; older headerless non-browser API callers still
+  // have to present their own session. This is an additional CSRF defense, not auth.
+  if (c.req.method !== "GET" && c.req.method !== "HEAD") {
+    const origin = c.req.header("origin");
+    const fetchSite = c.req.header("sec-fetch-site");
+    if ((origin !== undefined && origin !== "https://spyshield.basyrix.com") ||
+        (fetchSite !== undefined && fetchSite !== "same-origin" && fetchSite !== "none")) {
+      return c.json({ detail: "Family mutations must originate from Shield" }, 403);
+    }
+  }
   const auth = c.get("auth");
   if (auth.kind !== "session") return c.json({ detail: "sign in to use Family Shield (API keys cannot reach it)" }, 401);
   // Family Shield shares locations between people, so it waits for admin approval like every other
@@ -201,14 +214,14 @@ family.post("/circles", async (c) => {
   return c.json({ id, name, member_id: memberId, role: "guardian", sharing: false }, 201);
 });
 
-async function summary(db: D1Database, circleId: string, viewer: string) {
+async function summary(db: D1Database, circleId: string, viewer: string, safetyOnly = false) {
   const circle = await db.prepare("SELECT id, name FROM family_circles WHERE id = ?").bind(circleId).first<{ id: string; name: string }>();
   const ms = await membersOf(db, circleId);
   return {
     id: circleId,
     name: circle?.name ?? "",
     members: ms.map((m) => ({ member_id: m.id, display_name: m.display_name, role: m.role, sharing: sharingNow(m), is_me: m.subject === viewer })),
-    places: (await placesOf(db, circleId)).map((p) => ({ id: p.id, name: p.name, lat: p.lat, lon: p.lon, radius_m: p.radius_m })),
+    places: safetyOnly ? [] : (await placesOf(db, circleId)).map((p) => ({ id: p.id, name: p.name, lat: p.lat, lon: p.lon, radius_m: p.radius_m })),
   };
 }
 
@@ -217,7 +230,7 @@ family.get("/circles", async (c) => {
   const db = c.env.SPYSHIELD_DB;
   const mine = (await db.prepare("SELECT * FROM family_members WHERE subject = ?").bind(subject).all<MemberRow>()).results;
   const circles = [];
-  for (const m of mine) circles.push({ ...(await summary(db, m.circle_id, subject)), my_role: m.role, my_member_id: m.id });
+  for (const m of mine) circles.push({ ...(await summary(db, m.circle_id, subject, c.req.query("view") === "safety")), my_role: m.role, my_member_id: m.id });
   return c.json({ circles });
 });
 
@@ -333,6 +346,10 @@ family.delete("/me/location", async (c) => {
 
 // ---- location -----------------------------------------------------------------------------------------
 
+// Release gate: native safety controls can ship independently of precise GPS. The legacy API
+// does not provide a session-bound, circle-scoped lease; this is not a GPS capability.
+family.get("/location-capability", (c) => c.json({ enabled: false, safetyVersion: 1 }));
+
 family.post("/location", async (c) => {
   const { subject } = c.get("auth");
   const db = c.env.SPYSHIELD_DB;
@@ -444,9 +461,10 @@ family.post("/circles/:id/sos", async (c) => {
   if (!(await allow(db, `family:sos:${me.subject}`, 3, 600, clock.now()))) return c.json({ detail: "SOS already sent a moment ago" }, 429);
   const body = await readBody(c);
   // An SOS shares a position because the person pressed the button, even if they are not sharing.
-  let lat = num(body.lat, -90, 90);
-  let lon = num(body.lon, -180, 180);
-  if ((lat === null || lon === null) && sharingNow(me)) {
+  const useLocation = body.include_location !== false;
+  let lat = useLocation ? num(body.lat, -90, 90) : null;
+  let lon = useLocation ? num(body.lon, -180, 180) : null;
+  if (useLocation && (lat === null || lon === null) && sharingNow(me)) {
     const loc = await db.prepare("SELECT * FROM family_locations WHERE subject = ?").bind(me.subject).first<LocationRow>();
     if (loc && Date.parse(loc.recorded_at) > clock.now() - 3600_000) { lat = loc.lat; lon = loc.lon; }
   }
@@ -476,7 +494,7 @@ family.get("/circles/:id/events", async (c) => {
   return c.json({
     events: rows.map((e) => ({
       id: e.id, kind: e.kind, who: e.who, is_me: e.subject === me.subject, detail: e.detail, created_at: e.created_at,
-      ...(e.kind === "sos" && e.lat !== null ? { lat: e.lat, lon: e.lon } : {}),
+      ...(c.req.query("view") !== "safety" && e.kind === "sos" && e.lat !== null ? { lat: e.lat, lon: e.lon } : {}),
       ...(e.kind === "sos" ? { acknowledged: e.ack_by !== null } : {}),
     })),
   });

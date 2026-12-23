@@ -548,6 +548,43 @@ fn pin_of<'a>(map: &'a Value, name: &str) -> &'a Value {
 }
 
 #[test]
+fn family_native_safety_contract_has_no_gps_and_no_coordinate_disclosure() {
+    let (h, ana, ben, id) = household();
+    let fam = "/spyshield/family";
+    let capability = h.send("GET", &format!("{fam}/location-capability"), &[("cookie", &ana)], "");
+    assert_eq!(parsed(&capability), (200, json!({ "enabled": false, "safetyVersion": 1 })));
+    assert_eq!(capability.headers, vec![("cache-control", "no-store".to_owned()), ("x-content-type-options", "nosniff".to_owned())]);
+    assert_eq!(h.send("GET", &format!("{fam}/location-capability"), &[], "").headers.len(), 0, "account-auth gate runs first");
+    let preflight = h.send("OPTIONS", &format!("{fam}/circles"), &[("origin", "https://outside.example")], "");
+    assert_eq!(preflight.status, 403);
+    assert_eq!(preflight.headers.len(), 2);
+
+    assert_eq!(
+        h.cookie(&ana, "POST", &format!("{fam}/circles/{id}/places"), json!({ "name": "Fixture", "lat": 3, "lon": 4, "radius_m": 100 })).0,
+        201
+    );
+    assert_eq!(h.cookie(&ana, "GET", &format!("{fam}/circles?view=safety"), Value::Null).1["circles"][0]["places"], json!([]));
+    assert_eq!(h.cookie(&ben, "POST", &format!("{fam}/circles/{id}/me/sharing"), json!({ "enabled": true, "duration_minutes": 5 })).0, 200);
+    assert_eq!(h.cookie(&ben, "POST", &format!("{fam}/location"), json!({ "lat": 3, "lon": 4 })).0, 200);
+
+    let sos_path = format!("{fam}/circles/{id}/sos");
+    let body = json!({ "include_location": false, "lat": 5, "lon": 6 }).to_string();
+    for (origin, site) in [("https://outside.example", "cross-site"), ("https://basyrix.com", "same-site"), ("null", "cross-site")] {
+        let blocked = h.send("POST", &sos_path, &[("cookie", &ben), ("origin", origin), ("sec-fetch-site", site)], &body);
+        assert_eq!(parsed(&blocked), (403, json!({ "detail": "Family mutations must originate from Shield" })));
+    }
+    let safe = h.send("POST", &sos_path, &[("cookie", &ben), ("origin", "https://spyshield.basyrix.com")], &body);
+    assert_eq!(safe.status, 201);
+    assert_eq!(parsed(&safe).1["shared_position"], false);
+    let (_, legacy) = h.cookie(&ben, "POST", &sos_path, json!({ "lat": 3, "lon": 4 }));
+    assert_eq!(legacy["shared_position"], true, "legacy behavior unchanged");
+    let events = h.cookie(&ana, "GET", &format!("{fam}/circles/{id}/events?view=safety"), Value::Null).1;
+    let events = events["events"].as_array().unwrap();
+    assert_eq!(events.iter().filter(|e| e["kind"] == "sos").count(), 2);
+    assert!(events.iter().all(|e| e.get("lat").is_none() && e.get("lon").is_none()));
+}
+
+#[test]
 fn family_invites_expire_and_are_stored_only_as_a_hash() {
     let mut h = Harness::new(Service::Consumer);
     let (ana, ben) = (h.sign_in("ana", &["spyshield"]), h.sign_in("ben", &["spyshield"]));

@@ -259,6 +259,10 @@ pub struct Call<'a> {
     pub body: Val,
     /// `c.req.query("limit")`.
     pub limit: Option<String>,
+    /// `c.req.query("view")`: native safety views omit all coordinates.
+    pub view: Option<String>,
+    pub origin: Option<String>,
+    pub fetch_site: Option<String>,
 }
 
 enum Gate {
@@ -291,7 +295,7 @@ macro_rules! gate {
     };
 }
 
-async fn summary<H: Host>(h: &H, circle_id: &str, viewer: &str) -> Result<Builder, Fault> {
+async fn summary<H: Host>(h: &H, circle_id: &str, viewer: &str, safety_only: bool) -> Result<Builder, Fault> {
     let circle = h.db().first("SELECT id, name FROM family_circles WHERE id = ?", &[t(circle_id)]).await?;
     let members = members_of(h, circle_id).await?;
     let members = members.iter().map(|m| {
@@ -304,7 +308,7 @@ async fn summary<H: Host>(h: &H, circle_id: &str, viewer: &str) -> Result<Builde
         ])
     });
     let members = Val::Arr(members.collect());
-    let places = places_of(h, circle_id).await?;
+    let places = if safety_only { Vec::new() } else { places_of(h, circle_id).await? };
     let places = places.iter().map(|p| {
         obj([
             ("id", cell(p, "id")),
@@ -324,6 +328,13 @@ async fn summary<H: Host>(h: &H, circle_id: &str, viewer: &str) -> Result<Builde
 /// Serves `/spyshield/family/*`: the gate, then the route.
 pub async fn serve<H: Host>(h: &H, call: &Call<'_>) -> Result<Reply, Fault> {
     let js = h.js();
+    // Match the TypeScript Family CSRF guard before any mutation.
+    if !matches!(call.method, "GET" | "HEAD")
+        && (call.origin.as_deref().is_some_and(|origin| origin != "https://spyshield.basyrix.com")
+            || call.fetch_site.as_deref().is_some_and(|site| !matches!(site, "same-origin" | "none")))
+    {
+        return detail(403, "Family mutations must originate from Shield");
+    }
     // family.use("*"): `auth.kind` on a request account auth let through unauthenticated throws.
     let auth = call.auth.ok_or_else(|| Fault::new("TypeError: Cannot read properties of undefined (reading 'kind')"))?;
     if auth.kind != Kind::Session {
@@ -336,6 +347,7 @@ pub async fn serve<H: Host>(h: &H, call: &Call<'_>) -> Result<Reply, Fault> {
 
     let subject = auth.subject.as_str();
     let body = &call.body;
+    let safety_only = call.view.as_deref() == Some("safety");
     let now = || js.now_ms();
     let Some(rest) = call.sub.strip_prefix('/') else { return Ok(Reply::not_found()) };
     let segments: Vec<&str> = rest.split('/').collect();
@@ -383,10 +395,15 @@ pub async fn serve<H: Host>(h: &H, call: &Call<'_>) -> Result<Reply, Fault> {
         ("GET", ["circles"]) => {
             let mut circles = Vec::new();
             for m in memberships(h, subject).await? {
-                circles.push(summary(h, &m.circle_id, subject).await?.put("my_role", s(&m.role)).put("my_member_id", s(&m.id)).done());
+                circles.push(
+                    summary(h, &m.circle_id, subject, safety_only).await?.put("my_role", s(&m.role)).put("my_member_id", s(&m.id)).done(),
+                );
             }
             json(200, &obj([("circles", Val::Arr(circles))]))
         }
+
+        // The safety contract never advertises the legacy location API as native GPS.
+        ("GET", ["location-capability"]) => json(200, &obj([("enabled", Val::Bool(false)), ("safetyVersion", Val::Num("1".to_owned()))])),
 
         ("POST", ["circles", id, "invites"]) => {
             let me = gate!(require_guardian(h, &param(id), subject).await?);
@@ -706,9 +723,11 @@ pub async fn serve<H: Host>(h: &H, call: &Call<'_>) -> Result<Reply, Fault> {
                 return detail(429, "SOS already sent a moment ago");
             }
             // An SOS shares a position because the person pressed the button, even if they are not sharing.
-            let mut lat = num(body.get("lat"), -90.0, 90.0);
-            let mut lon = num(body.get("lon"), -180.0, 180.0);
-            if (lat.is_none() || lon.is_none()) && me.sharing_now(js) {
+            // A location-free native SOS must not attach explicit or previously stored coordinates.
+            let use_location = body.get("include_location") != Some(&Val::Bool(false));
+            let mut lat = if use_location { num(body.get("lat"), -90.0, 90.0) } else { None };
+            let mut lon = if use_location { num(body.get("lon"), -180.0, 180.0) } else { None };
+            if use_location && (lat.is_none() || lon.is_none()) && me.sharing_now(js) {
                 let loc = h.db().first("SELECT * FROM family_locations WHERE subject = ?", &[t(me.subject.as_str())]).await?;
                 if let Some(loc) = loc.filter(|loc| js.parse_date(&text(loc, "recorded_at").unwrap_or_default()) > now() - HOUR) {
                     lat = cell(&loc, "lat").as_f64();
@@ -773,7 +792,7 @@ pub async fn serve<H: Host>(h: &H, call: &Call<'_>) -> Result<Reply, Fault> {
                     .put("is_me", Val::Bool(text(e, "subject").as_deref() == Some(me.subject.as_str())))
                     .put("detail", cell(e, "detail"))
                     .put("created_at", cell(e, "created_at"));
-                if sos && !cell(e, "lat").is_null() {
+                if !safety_only && sos && !cell(e, "lat").is_null() {
                     out = out.put("lat", cell(e, "lat")).put("lon", cell(e, "lon"));
                 }
                 if sos {

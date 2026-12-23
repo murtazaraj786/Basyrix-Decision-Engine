@@ -192,7 +192,10 @@ pub async fn handle<H: Host, B: Body>(h: &H, service: Service, request: &Request
         return served;
     }
     let mut after = Vec::new();
-    let mut served = match route(h, service, request, &path, body, &mut after).await {
+    // Only add headers if the request reached Family's own middleware. Account-auth
+    // rejections happen before it in the TypeScript Worker.
+    let mut family_gate = false;
+    let mut served = match route(h, service, request, &path, body, &mut after, &mut family_gate).await {
         Ok(reply) => Served::of(reply),
         Err(fault) => Served { fault: Some(fault), ..Served::of(Reply::internal_error()) },
     };
@@ -203,6 +206,10 @@ pub async fn handle<H: Host, B: Body>(h: &H, service: Service, request: &Request
     if let Some(origin) = allowed {
         served.headers.push(("access-control-allow-origin", origin));
         served.headers.push(("vary", "Origin".to_owned()));
+    }
+    if family_gate {
+        served.headers.push(("cache-control", "no-store".to_owned()));
+        served.headers.push(("x-content-type-options", "nosniff".to_owned()));
     }
     served
 }
@@ -248,6 +255,7 @@ async fn route<H: Host, B: Body>(
     path: &str,
     body: &mut B,
     after: &mut Vec<After>,
+    family_gate: &mut bool,
 ) -> Result<Reply, Fault> {
     let js = h.js();
     let method = request.method;
@@ -314,6 +322,7 @@ async fn route<H: Host, B: Body>(
 
     // Family Shield: its own gate runs for every path under it, before route matching.
     if let Some(sub) = rest.strip_prefix("/family").filter(|sub| consumer && (sub.is_empty() || sub.starts_with('/'))) {
+        *family_gate = true;
         let parsed =
             if routed == "POST" && auth.as_ref().is_some_and(|auth| auth.kind == Kind::Session) { read_json(body, js).await } else { None };
         let call = family::Call {
@@ -322,6 +331,9 @@ async fn route<H: Host, B: Body>(
             auth: auth.as_ref(),
             body: parsed.filter(|value| matches!(value, Val::Obj(_))).unwrap_or_else(|| Val::Obj(Vec::new())),
             limit: query(js, request.url, "limit"),
+            view: query(js, request.url, "view"),
+            origin: header("origin"),
+            fetch_site: header("sec-fetch-site"),
         };
         return family::serve(h, &call).await;
     }

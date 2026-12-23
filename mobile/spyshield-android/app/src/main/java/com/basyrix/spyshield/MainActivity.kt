@@ -183,10 +183,13 @@ class MainActivity : Activity() {
             text("These details are sent to Basyrix Shield and compared with published evidence of Pegasus, Predator, stalkerware and other spyware, then saved to your private scan history.", 14f, cDim, into = it)
         }
         primary("Agree and continue") { api.inventoryConsent = true; showHome() }
+        if (api.session != null && api.enrollment == null) secondary("Family safety") { openFamily() }
         secondary("Read the privacy policy") { open("/spyshield-privacy") }
         secondary("Not now") { showAuth() }
         footer()
     }
+
+    private fun openFamily() = startActivity(Intent(this, FamilyActivity::class.java))
 
     private fun open(path: String) = startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(BuildConfig.BASE_URL + path)))
 
@@ -217,6 +220,7 @@ class MainActivity : Activity() {
             }
         }
         secondary("Check a file privately") { chooseLocalFile() }
+        if (api.session != null && api.enrollment == null) secondary("Family safety") { openFamily() }
         secondary("Sign out") { api.signOut(); showAuth() }
         if (api.enrollment == null) secondary("Delete my account and data") { open("/spyshield-delete-account") }
         secondary("Privacy policy") { open("/spyshield-privacy") }
