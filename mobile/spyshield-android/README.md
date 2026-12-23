@@ -9,6 +9,13 @@ notification listeners), system property names and security settings, then submi
 Sign in with a Basyrix Shield account, or enter a business enrollment code to report into a company's
 SecOps console.
 
+Personal accounts can open the native **Family safety** screen independently of spyware
+scanning. This uses the real Family API for adult circle creation and invitation acceptance,
+membership, visibility, pause/erase, location-free check-in/SOS and its activity feed.
+It fails closed if the server lacks the versioned safety contract. It cannot be opened
+with an enterprise enrollment code. No GPS permission, tracking, push SOS, or real location
+map is part of this change. See `docs/family-shield.md` for the precise location release gate.
+
 ```bash
 echo "sdk.dir=$ANDROID_HOME" > local.properties
 ./gradlew testDebugUnitTest assembleDebug          # app/build/outputs/apk/debug/app-debug.apk

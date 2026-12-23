@@ -343,3 +343,45 @@ describe("account deletion", () => {
     expect(members).toHaveLength(1);
   });
 });
+
+describe("native Family safety without GPS", () => {
+  it("rejects cross-origin and same-site sibling browser mutations without recording them", async () => {
+    const { mum, circleId } = await household();
+    const url = `/spyshield/family/circles/${circleId}/sos`;
+    for (const [origin, site] of [["https://outside.example", "cross-site"], ["https://basyrix.com", "same-site"], ["null", "cross-site"]]) {
+      const result = await app.request(url, { method: "POST", headers: { cookie: mum.cookie, "content-type": "application/json", origin, "sec-fetch-site": site }, body: JSON.stringify({ include_location: false }) }, env);
+      expect(result.status).toBe(403);
+    }
+    expect(await count("family_events", "circle_id = ? AND kind = 'sos'", circleId)).toBe(0);
+    const allowed = await app.request(url, { method: "POST", headers: { cookie: mum.cookie, "content-type": "application/json", origin: "https://spyshield.basyrix.com" }, body: JSON.stringify({ include_location: false }) }, env);
+    expect(allowed.status).toBe(201);
+  });
+
+  it("is session-only, uncached and does not advertise legacy GPS as a supported capability", async () => {
+    const owner = await person("native");
+    const r = await call("/location-capability", owner);
+    expect(r.status).toBe(200);
+    expect(await json(r)).toEqual({ enabled: false, safetyVersion: 1 });
+    expect(r.headers.get("cache-control")).toBe("no-store");
+    expect((await call("/location-capability", null)).status).toBe(401);
+  });
+
+  it("redacts precise places and SOS event positions in safety views and never attaches an old fix to a location-free SOS", async () => {
+    const { mum, kid, circleId } = await household();
+    await call(`/circles/${circleId}/places`, mum, "POST", { name: "Synthetic place", lat: 3, lon: 4, radius_m: 100 });
+    await share(kid, circleId, true, { duration_minutes: 5 });
+    await ping(kid, 3, 4);
+    const without = await json(await call(`/circles/${circleId}/sos`, kid, "POST", { include_location: false, lat: 5, lon: 6, note: "Help" }));
+    expect(without.shared_position).toBe(false);
+    const withFix = await json(await call(`/circles/${circleId}/sos`, kid, "POST", { lat: 3, lon: 4 }));
+    expect(withFix.shared_position).toBe(true);
+    const circles = await json(await call("/circles?view=safety", kid));
+    expect(circles.circles[0].places).toEqual([]);
+    const events = await json(await call(`/circles/${circleId}/events?view=safety`, mum));
+    expect(events.events).toContainEqual(expect.objectContaining({ id: without.id, kind: "sos" }));
+    expect(events.events).toContainEqual(expect.objectContaining({ id: withFix.id, kind: "sos" }));
+    expect(events.events.every((e: any) => !("lat" in e) && !("lon" in e))).toBe(true);
+    const stranger = await person("stranger");
+    expect((await call(`/circles/${circleId}/events?view=safety`, stranger)).status).toBe(404);
+  });
+});
