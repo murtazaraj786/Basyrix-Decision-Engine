@@ -183,6 +183,11 @@ const consumer = [
       const made = await t.call("create circle", "POST", `${fam}/circles`, json(ana, { name: " Home\u0007  base ", display_name: "Ana" }));
       assert.equal(made.status, 201, made.text);
       const id = JSON.parse(made.text).id;
+      const capability = await t.call("native safety capability", "GET", `${fam}/location-capability`, ana);
+      assert.equal(capability.status, 200);
+      assert.deepEqual(JSON.parse(capability.text), { enabled: false, safetyVersion: 1 });
+      assert.ok(capability.headers.includes("cache-control: no-store"));
+      assert.ok(capability.headers.includes("x-content-type-options: nosniff"));
       await each(t, [
         ["one circle each", "POST", `${fam}/circles`, json(ana, { name: "Second" }), 409],
         ["not a member", "GET", `${fam}/circles/${id}/map`, ben, 404],
@@ -207,6 +212,9 @@ const consumer = [
       ]);
       const place = await t.call("place", "POST", `${fam}/circles/${id}/places`, json(ana, { name: "School", lat: 51.5, lon: -0.12, radius_m: 150.5 }));
       assert.equal(place.status, 201, place.text);
+      const safetyCircles = await t.call("native safety circles omit places", "GET", `${fam}/circles?view=safety`, ben);
+      assert.equal(safetyCircles.status, 200);
+      assert.deepEqual(JSON.parse(safetyCircles.text).circles[0].places, []);
       await each(t, [
         ["enabled must be boolean", "POST", `${fam}/circles/${id}/me/sharing`, json(ben, { enabled: "yes" }), 400],
         ["bad duration", "POST", `${fam}/circles/${id}/me/sharing`, json(ben, { enabled: true, duration_minutes: 0 }), 400],
@@ -224,6 +232,20 @@ const consumer = [
       const sos = await t.call("sos", "POST", `${fam}/circles/${id}/sos`, json(ben, { note: "help" }));
       assert.equal(sos.status, 201, sos.text);
       const sosId = JSON.parse(sos.text).id;
+      const blocked = (origin, site) => ({ ...json(ben, { include_location: false }), headers: { ...ben.headers, "content-type": "application/json", origin, "sec-fetch-site": site } });
+      await each(t, [
+        ["cross-site Family mutation rejected", "POST", `${fam}/circles/${id}/sos`, blocked("https://outside.example", "cross-site"), 403],
+        ["sibling-site Family mutation rejected", "POST", `${fam}/circles/${id}/sos`, blocked("https://basyrix.com", "same-site"), 403],
+      ]);
+      const safeSos = await t.call("location-free native SOS", "POST", `${fam}/circles/${id}/sos`, {
+        ...json(ben, { include_location: false, lat: 0, lon: 0 }),
+        headers: { ...ben.headers, "content-type": "application/json", origin: "https://spyshield.basyrix.com" },
+      });
+      assert.equal(safeSos.status, 201);
+      assert.equal(JSON.parse(safeSos.text).shared_position, false);
+      const safeEvents = await t.call("native safety events omit all historical SOS coordinates", "GET", `${fam}/circles/${id}/events?view=safety`, ana);
+      assert.equal(safeEvents.status, 200);
+      assert.ok(JSON.parse(safeEvents.text).events.every(event => !("lat" in event) && !("lon" in event)));
       await each(t, [
         ["acknowledge", "POST", `${fam}/circles/${id}/events/${sosId}/ack`, ana, 200],
         ["acknowledge again", "POST", `${fam}/circles/${id}/events/${sosId}/ack`, ana, 404],
