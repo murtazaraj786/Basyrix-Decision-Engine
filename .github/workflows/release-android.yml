@@ -119,11 +119,43 @@ jobs:
           set -euo pipefail
           apk=app/build/outputs/apk/release/app-release.apk
           apksigner="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner"
-          out="$("$apksigner" verify --print-certs -v "$apk")"
-          echo "$out" | grep -E "Verified using v2 scheme \(APK Signature Scheme v2\): true" >/dev/null
-          cert="$(echo "$out" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')"
+          # Use apksig's structured verification result; CLI certificate labels can change across SDKs.
+          # Preserve the fail-closed v2 check, require a single signer, and pin both the
+          # overall signer certificate and the v2 signer certificate to the original release key.
+          apksig_jar="${apksigner%/*}/lib/apksigner.jar"
+          test -r "$apksig_jar"
+          cat > "$RUNNER_TEMP/VerifyShieldApk.java" <<'JAVA'
+          import com.android.apksig.ApkVerifier;
+          import java.io.File;
+          import java.security.MessageDigest;
+          import java.security.cert.X509Certificate;
+          import java.util.HexFormat;
+          class VerifyShieldApk {
+              static String fingerprint(X509Certificate certificate) throws Exception {
+                  return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(certificate.getEncoded()));
+              }
+              public static void main(String[] args) throws Exception {
+                  if (args.length != 2 || !args[1].matches("[0-9a-f]{64}")) {
+                      throw new IllegalArgumentException("Expected APK and SHA-256 certificate pin");
+                  }
+                  var result = new ApkVerifier.Builder(new File(args[0])).build().verify();
+                  if (!result.isVerified() || !result.isVerifiedUsingV2Scheme()
+                          || result.getSignerCertificates().size() != 1
+                          || result.getV2SchemeSigners().size() != 1) {
+                      throw new SecurityException("APK verification or single-signer v2 requirement failed");
+                  }
+                  String cert = fingerprint(result.getSignerCertificates().get(0));
+                  String v2 = fingerprint(result.getV2SchemeSigners().get(0).getCertificate());
+                  if (!cert.equals(args[1]) || !v2.equals(args[1])) {
+                      throw new SecurityException("APK signer does not match release certificate pin");
+                  }
+                  System.out.println(cert);
+              }
+          }
+          JAVA
+          cert="$(java --class-path "$apksig_jar" "$RUNNER_TEMP/VerifyShieldApk.java" "$apk" "$EXPECTED_CERT_SHA256")"
           if [ "$cert" != "$EXPECTED_CERT_SHA256" ]; then
-            echo "::error::APK signed by $cert, expected $EXPECTED_CERT_SHA256 -- refusing to publish."
+            echo "::error::APK signer verification did not return the expected fingerprint -- refusing to publish."
             exit 1
           fi
           mkdir -p dist
