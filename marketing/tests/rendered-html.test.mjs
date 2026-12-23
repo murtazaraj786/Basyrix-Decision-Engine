@@ -39,6 +39,7 @@ test("the production Worker serves the Shield, platform, product and builder pag
   const pages = [
     ["/", "Check your phone", "#link-check", "Start a free check", "https://spyshield.basyrix.com/protection#agents", "href=\"/enterprise#build-checks\""],
     ["/enterprise", "Follow the evidence.", "secops-monitor.jpg", "id=\"mobile-security\"", "https://spyshield.basyrix.com/protection#agents", "id=\"build-checks\"", "check them for known vulnerabilities", "UTC timestamp adapter"],
+    ["/workspace", "Open a workspace.", "Cloud Labs", "AV add-on preview", "EDR premium preview"],
     ["/shield", "See the device.", "registry_run_key_set", "https://spyshield.basyrix.com/protection#agents", "unsigned previews"],
     ["/secops", "Search across logs.", "Workers AI"],
     ["/atlas", "Read the report.", "T1547"],
@@ -62,6 +63,7 @@ test("the production Worker serves the Shield, platform, product and builder pag
         linkIn(platform, "/enterprise#cloud-labs", "Basyrix platform gateway");
       }
       if (path === "/enterprise") {
+        linkIn(html, "/workspace", "Enterprise navigation");
         const sections = [
           ["cloud-labs", "/product/labs-assessment.webp"],
           ["secops-bashir", "/product/secops-monitor.jpg"],
@@ -82,6 +84,10 @@ test("the production Worker serves the Shield, platform, product and builder pag
         }
         linkIn(labs, "https://labs.basyrix.com/", "Cloud Labs");
         sectionBody(html, "ecosystem");
+      }
+      if (path === "/workspace") {
+        for (const href of ["https://labs.basyrix.com/", "https://secops.basyrix.com", "https://auto.basyrix.com", "https://atlas.basyrix.com", "https://deceng.basyrix.com", "https://council.basyrix.com", "/shield", "/enterprise#build-checks"]) linkIn(html, href, "Workspace directory");
+        sectionBody(html, "workspace-directory");
       }
       assert.doesNotMatch(html, /(?:godseye\.basyrix\.com|\/product\/godseye\.|\/fleet-map\?demo)/i);
       assert.doesNotMatch(html, /<meta[^>]+name=["']codex-preview["']/i);
