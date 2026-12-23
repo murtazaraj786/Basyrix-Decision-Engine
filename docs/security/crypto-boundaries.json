@@ -279,5 +279,18 @@
       "rust/secops-data/src/hub/azure.rs",
       "app/basyrix-hub.mjs"
     ]
+  },
+  {
+    "id": "family-local-receipt",
+    "algorithm": "Android Keystore P-256 ECDSA with SHA-256 and per-operation device authentication; local-only UUID alias",
+    "owner": "Shield Android",
+    "control": "Android Keystore and platform BiometricPrompt (API 30+)",
+    "hndl": "Local ephemeral evidence only, no transport/remote trust; classical signature is not a post-quantum or hardware attestation claim",
+    "status": "Unreleased rehearsal; provider non-exportability requested, physical key security level, auth flow and deletion unverified",
+    "next": "Exercise real hardware OS authentication, cancellation, expiry, credential change and deletion; verify server-authorized device attestation independently before any network location grant",
+    "sources": [
+      "mobile/spyshield-android/app/src/main/java/com/basyrix/spyshield/LocalConsentReceipt.kt",
+      "mobile/spyshield-android/app/src/main/java/com/basyrix/spyshield/LocalConsentReceiptController.kt"
+    ]
   }
 ]

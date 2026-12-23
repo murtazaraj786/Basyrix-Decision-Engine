@@ -24,6 +24,7 @@ class FamilyActivity : Activity() {
     private lateinit var client: FamilyClient
     private lateinit var root: LinearLayout
     private val worker = Executors.newSingleThreadExecutor()
+    private val localConsent by lazy { LocalConsentReceiptController(this) }
     private var generation = 0
     private var resumed = false
     private var busy = false
@@ -63,6 +64,7 @@ class FamilyActivity : Activity() {
 
     override fun onPause() {
         super.onPause()
+        if (::root.isInitialized) localConsent.stop()
         resumed = false
         generation++
         busy = false
@@ -72,6 +74,7 @@ class FamilyActivity : Activity() {
     }
 
     override fun onDestroy() {
+        if (::root.isInitialized) localConsent.close()
         worker.shutdownNow()
         super.onDestroy()
     }
@@ -87,6 +90,7 @@ class FamilyActivity : Activity() {
     }
 
     private fun base(title: String) {
+        localConsent.stop()
         root.removeAllViews()
         text("Basyrix Shield · Family", 14f, cyan)
         text(title, 28f)
@@ -158,6 +162,11 @@ class FamilyActivity : Activity() {
         for (m in circle.members) text(m.name + (if (m.me) " (me)" else "") + if (m.sharing) " · existing sharing reported on" else " · sharing off")
         // This screen does not ask for Android permission or attempt to activate legacy sharing.
         text("GPS sharing is not enabled in this app. You can stop existing sharing below.", 14f, muted)
+        val receiptStatus = text("Local consent rehearsal only. This is not a sharing grant.", 14f, muted)
+        button("Review a local consent receipt") {
+            localConsent.review(circle.id, circle.name, circle.members.filter { !it.me }.map { LocalConsentReceipt.Recipient(it.memberId, it.name) }) { receiptStatus.text = it }
+        }
+        button("Stop and erase local receipt") { localConsent.stop(); receiptStatus.text = "Local receipt stopped. GPS remains off." }
         button("Pause my location sharing here") {
             mutate(circle.id, "Server confirmed sharing paused.") { client.pause(circle.id) }
         }

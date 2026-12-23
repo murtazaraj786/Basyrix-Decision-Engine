@@ -5,7 +5,7 @@ import org.json.JSONObject
 /** Real personal Family safety API. There is deliberately no location provider, start-sharing,
  * map retrieval, or coordinate serialization in this release. The server owns membership. */
 internal class FamilyClient(private val transport: (String, String, JSONObject?) -> JSONObject) {
-    data class Member(val name: String, val me: Boolean, val sharing: Boolean)
+    data class Member(val memberId: String, val name: String, val me: Boolean, val sharing: Boolean)
     data class Circle(val id: String, val name: String, val owner: Boolean, val members: List<Member>)
     data class Visibility(val circleName: String, val sharing: Boolean, val names: List<String>, val until: String?)
     data class Event(val id: String, val kind: String, val who: String, val detail: String?, val at: String, val acknowledged: Boolean)
@@ -44,7 +44,7 @@ internal class FamilyClient(private val transport: (String, String, JSONObject?)
             val id = c.getString("id")
             scoped(id)
             Circle(id, c.getString("name"), c.getString("my_role") == "guardian",
-                c.objects("members").map { Member(it.getString("display_name"), it.optBoolean("is_me"), it.optBoolean("sharing")) })
+                c.objects("members").map { Member(it.getString("member_id"), it.getString("display_name"), it.optBoolean("is_me"), it.optBoolean("sharing")) })
         }
         val visibility = call("GET", "/me/visibility").objects("circles").map {
             val a = it.getJSONArray("can_see_my_location")

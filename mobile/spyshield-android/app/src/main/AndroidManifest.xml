@@ -3,6 +3,8 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Local receipt signing requires OS device confirmation, never GPS permission. -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
     <!-- Required to see every installed app. Google Play allows this for device-security and
          anti-malware apps: spotting a hidden spyware app is exactly that use case. The list
          never leaves the phone except as package ids / certificate hashes for matching. -->

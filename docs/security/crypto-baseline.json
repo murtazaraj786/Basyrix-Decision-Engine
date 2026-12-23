@@ -250,6 +250,16 @@
     "fingerprint": "8b7fd0664f9d725e5719ed23267def27a7d89ba36949ecd35bd5dbb3d193058b"
   },
   {
+    "path": "mobile/spyshield-android/app/src/main/java/com/basyrix/spyshield/LocalConsentReceiptController.kt",
+    "rule": "native-crypto",
+    "fingerprint": "3aa97503f5595338b1ba6195321e11de5022e8d535d68f460c589d7a56a65067"
+  },
+  {
+    "path": "mobile/spyshield-android/app/src/main/java/com/basyrix/spyshield/LocalConsentReceiptController.kt",
+    "rule": "random",
+    "fingerprint": "59eb63c0078df4adeed97391e141260384dafc54ec89568e70e2711c84717283"
+  },
+  {
     "path": "mobile/spyshield-android/app/src/main/java/com/basyrix/spyshield/LocalFileScan.kt",
     "rule": "native-crypto",
     "fingerprint": "eed97af7a86cfd44ccf48b69cfb9f5ac9632b4618f594112c7aa2545019acad8"
