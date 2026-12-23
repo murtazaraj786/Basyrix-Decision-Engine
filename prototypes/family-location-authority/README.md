@@ -46,3 +46,33 @@ release, exercise synthetic two-account tests across the real staging Worker, re
 membership and audience changes in flight, app backgrounding, offline preview, no third-party
 requests, and ordinary builds with GPS disabled. Update the precise-location privacy notice
 before a deliberate, signed native release. This is a proof, not a deployable feature.
+
+## Authenticated consent transport rehearsal
+
+`consent-rehearsal.mjs` exercises the real shared Basyrix authentication and session-token
+verifier in strict ML-DSA-87 mode. The integration test generates an ephemeral fixture issuer
+key and uses only its public key for verification, creates actual opaque signed sessions
+in the same synthetic SQLite DB as membership, and rejects API-key or ambiguous cookies.
+It gives a review response containing the exact named audience and membership epoch, then
+requires a separate conscious adult consent POST with that epoch and exact opaque audience,
+a bounded lease duration, and a session that is still valid in the atomic insertion.
+Stop deletes only the caller's own session lease. All responses are no-store.
+
+This is an unmounted backend handshake. It admits only the reserved .test origin,
+an explicit enable setting and the synthetic-only authority marker, with no coordinates
+endpoint and GPS disabled in its responses. It is not an Android signing or device
+attestation implementation and no real account or app package was used. The separate
+native app must bind the review UI and stop flow to this contract only after migration
+and dedicated first-party staging verification. Its build must remain GPS-free until then.
+
+Production cutover requires a reviewed maintenance window: freeze existing Family circle
+mutations and GPS writes; revoke old sharing and remove old precise fixes rather than copy
+them; move authoritative circle/member and associated invite/safety state to the chosen
+identity-owned authority; verify row membership and ownership integrity with no coordinate
+data, and confirm there is exactly one writable authority. Route every membership operation
+and account deletion through that authority before enabling consent; do not perform dual
+writes or allow legacy GPS to remain reachable. Rollback is disabling the capability and
+clearing new short leases, not pointing location requests back at stale consent. Any
+backup/retention changes require review. Nothing in this proof performs these operations.
+
+Test command from the repository root: `npm --prefix services/spyshield-api test -- --run test/family-authority-rehearsal.test.ts`.
