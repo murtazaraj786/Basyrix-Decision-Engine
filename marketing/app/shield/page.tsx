@@ -18,6 +18,13 @@ export default function Shield() {
     availability: "Windows endpoint and managed browser protection are unsigned previews for approved accounts. Windows deployment requires Sysmon for these detections. The AV and premium EDR add-ons remain in development.",
   }}>
     <ShieldAddOns detail />
+    <section className="shield-downloads" aria-labelledby="wearables-heading">
+      <div>
+        <h2 id="wearables-heading">Shield Family and wearables</h2>
+        <p>Compare the planned phone-only Family subscription and Pro Plus Bangle.js 2 watch-and-tracker bundle.</p>
+      </div>
+      <a className="hub-action hub-primary" href="/shield/wearables">Explore Family plans</a>
+    </section>
     <section className="shield-downloads" aria-labelledby="downloads-heading">
       <div>
         <h2 id="downloads-heading">Download Shield agents</h2>
