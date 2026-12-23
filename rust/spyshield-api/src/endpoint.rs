@@ -171,6 +171,17 @@ pub async fn account<H: Host, B: Body>(h: &H, auth: &AuthContext, req: &Request<
             let rows = h.db().all("SELECT * FROM edr_devices WHERE tenant_id=? AND revoked_at IS NULL AND ((organization=0 AND owner=?) OR (organization=1 AND ?=1)) ORDER BY created_at DESC LIMIT 500", &[t(&auth.tenant_id),t(&auth.subject),Bind::int(i64::from(fleet_admin(auth)))]).await?;
             Ok(response(200, json!({"devices":rows.iter().map(device_view).collect::<Vec<_>>()})))
         }
+        ("GET", ["security", "location-readiness"]) => {
+            // Business entitlement is necessary, not sufficient: only a fleet administrator
+            // sees the corporate inventory, and even a platform admin stays in their own tenant.
+            if crate::entitlements::plan_for(&auth.roles) != "enterprise" || !fleet_admin(auth) {
+                return Ok(Reply::not_found());
+            }
+            // No GPS storage, device collection or remote location command belongs to this route.
+            // EDR enrollment never grants location consent. Browser profiles are not physical assets.
+            let rows = h.db().all("SELECT id,label,platform,'not_available' AS location_enrollment FROM edr_devices WHERE tenant_id=? AND organization=1 AND revoked_at IS NULL AND platform IN ('windows','macos','linux','android') ORDER BY created_at DESC,id LIMIT 500", &[t(&auth.tenant_id)]).await?;
+            Ok(response(200, json!({"location_collection_enabled":false,"devices":rows.iter().map(row_value).collect::<Vec<_>>(),"limit":500})))
+        }
         ("GET", ["security", "overview"]) => {
             let binds = &[t(&auth.tenant_id), t(&auth.subject), Bind::int(i64::from(fleet_admin(auth)))];
             let row = h.db().first("SELECT count(*) AS enrolled,sum(CASE WHEN last_seen IS NOT NULL AND last_seen>? THEN 1 ELSE 0 END) AS connected FROM edr_devices WHERE tenant_id=? AND revoked_at IS NULL AND ((organization=0 AND owner=?) OR (organization=1 AND ?=1))",

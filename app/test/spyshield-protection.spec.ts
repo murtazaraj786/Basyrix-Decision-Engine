@@ -8,13 +8,13 @@ const RELEASE = {
   browser: { file: "basyrix-shield-browser.zip", size: 25_592, sha256: "b".repeat(64) },
 };
 
-async function mock(page: Page, opts: { roles?: string[]; release?: object | null } = {}) {
+async function mock(page: Page, opts: { roles?: string[]; plan?: string; release?: object | null } = {}) {
   const roles = opts.roles ?? ["spyshield"];
   const created: any[] = [];
   await page.route("**/downloads/agents/shield-agents-release.json", (r) =>
     opts.release === null ? r.fulfill({ status: 404, json: { detail: "no Shield agent release has been published yet" } }) : r.fulfill({ json: opts.release ?? RELEASE })
   );
-  await page.route("**/spyshield/me", (r) => r.fulfill({ json: { roles, plan: "free" } }));
+  await page.route("**/spyshield/me", (r) => r.fulfill({ json: { roles, plan: opts.plan ?? "free" } }));
   await page.route("**/spyshield/devices", (r) => {
     if (r.request().method() === "POST") {
       created.push(r.request().postDataJSON());
@@ -92,5 +92,46 @@ test.describe("spyshield-protection.html: agent downloads and install steps", ()
     await page.goto("/spyshield-protection.html");
     await expect(page.locator("#agentList .agent")).toHaveCount(2);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  });
+});
+
+test.describe("managed equipment location readiness", () => {
+  test("enterprise fleet admin sees actual inventory but no tracking controls or points", async ({ page }) => {
+    await mock(page, { roles: ["tenant_admin"], plan: "enterprise" });
+    let requests = 0;
+    await page.route("**/spyshield/security/location-readiness", (r) => {
+      requests++;
+      expect(r.request().method()).toBe("GET");
+      return r.fulfill({ json: { location_collection_enabled: false, limit: 500, devices: [
+        { id: "asset-1", label: "Test corporate asset", platform: "windows", location_enrollment: "not_available" }
+      ] } });
+    });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/spyshield-protection.html");
+    const panel = page.locator("#managedLocation");
+    await expect(panel).toBeVisible();
+    await expect(panel).toContainText("Location collection is off.");
+    await expect(panel).toContainText("Test corporate asset");
+    await expect(panel).toContainText("Separate location enrollment unavailable");
+    await expect(panel.locator("button,input,canvas,iframe")).toHaveCount(0);
+    expect(requests).toBe(1);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await page.route("**/spyshield/security/location-readiness", (r) => r.fulfill({ status: 403, json: { detail: "Unavailable" } }));
+    await page.click("#refresh");
+    await expect(panel).toContainText("Location readiness unavailable");
+    await expect(panel).not.toContainText("Test corporate asset");
+  });
+
+  test("non-admin enterprise accounts do not load location readiness", async ({ page }) => {
+    await mock(page, { roles: ["enterprise_customer"], plan: "enterprise" });
+    let requests = 0;
+    await page.route("**/spyshield/security/location-readiness", (r) => {
+      requests++;
+      return r.fulfill({ status: 404 });
+    });
+    await page.goto("/spyshield-protection.html");
+    await expect(page.locator("#notice")).toHaveText("Protection status loaded.");
+    await expect(page.locator("#managedLocation")).toBeHidden();
+    expect(requests).toBe(0);
   });
 });
