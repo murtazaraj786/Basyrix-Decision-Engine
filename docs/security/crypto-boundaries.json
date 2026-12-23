@@ -279,5 +279,18 @@
       "rust/secops-data/src/hub/azure.rs",
       "app/basyrix-hub.mjs"
     ]
+  },
+  {
+    "id": "family-challenge-rehearsal",
+    "algorithm": "Web Crypto random 256-bit nonce and UUID; SHA-256 context digest; external hardware attestation verifier not implemented",
+    "owner": "Shield Family authority prototype",
+    "control": "Disposable synthetic DB and reserved test origin; no production mount",
+    "hndl": "Non-location challenge only; no remote device trust or hardware proof claimed",
+    "status": "Default-deny synthetic proof; actual Android attestation chain/root/revocation, device authentication and security level unverified",
+    "next": "Validate dedicated test app signer and hardware chain/revocation/fresh challenge proof on isolated physical handset before any deployment proposal",
+    "sources": [
+      "prototypes/family-location-authority/challenge-rehearsal.mjs",
+      "prototypes/family-location-authority/consent-rehearsal.mjs"
+    ]
   }
 ]

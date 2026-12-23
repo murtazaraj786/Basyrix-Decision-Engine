@@ -76,3 +76,49 @@ clearing new short leases, not pointing location requests back at stale consent.
 backup/retention changes require review. Nothing in this proof performs these operations.
 
 Test command from the repository root: `npm --prefix services/spyshield-api test -- --run test/family-authority-rehearsal.test.ts`.
+
+## Fresh challenge and hardware-verification boundary (unmounted)
+
+`challenge-rehearsal.mjs` is a separate reserved-origin, strict ML-DSA synthetic authority
+rehearsal. Its distinct `challenge-synthetic-only` marker disables the earlier non-challenge
+consent handler in the same DB. A review discloses the exact named audience and membership
+epoch. Explicit adult self-consent and a fixed **non-location** purpose issue a random 256-bit
+nonce hashed into a 32-byte challenge digest (returned in hex; decode to exactly 32 raw bytes before Android attestation or proof signing) binding the authenticated session, owner,
+circle, exact audience, epoch, duration, deadline and purpose. Challenges expire within
+60 seconds. The DB stores the digest and exact consent context, not the raw nonce or any
+attestation certificate/evidence. No client-supplied account/session identity is accepted.
+
+Proof redemption requires a trusted server-side attestation verifier dependency. By
+default there is **no verifier**, so redemption fails closed. A real implementation must
+validate the full chain to reviewed Android attestation roots, verify revocation and
+fresh challenge binding, an isolated test application ID and separately pinned staging
+APK certificate, hardware-generated TEE or StrongBox key, verified boot and device lock,
+per-operation local user authentication policy, signing purpose, and signature proof
+of possession. An emulator, software Keystore key, app publisher certificate alone,
+or client-asserted hardware metadata cannot satisfy this gate. The prototype's test
+uses an ephemeral software key to verify the challenge signature and separately supplies
+**synthetic** hardware-verifier outputs; even its accepted receipt reports
+`hardwareVerified:false`, `rehearsalOnly:true`, and `gpsEnabled:false`. No real hardware
+certificate parser, pinned attestation root set, or verifier is implemented here.
+
+After verifier returns, one same-authority DB statement rechecks active signed session,
+unchanged membership epoch, unrevoked/unconsumed challenge, deadline and purpose and
+inserts a single short consent lease. Triggers expend the challenge and make Stop's
+persistent revocation delete any lease atomically. Expenditure prevents replay;
+logout/membership change invalidates a grant even if the verifier was in flight.
+Only review/issue/proof/status/stop are present, never fix upload/read. Production
+must review fault recovery and install expiry cleanup of both leases and spent or
+revoked challenge records at bounded retention, rather than relying on clients.
+
+Physical test plan: use a separately named test-only Android application ID
+`com.basyrix.spyshield.familytest`, separate ephemeral test signing key and disposable
+accounts/authority only. No access to real accounts, no GPS permission, no production
+APK signing key, no live coordinates, no public maps, and no production authority
+activation. The app must show the current consent audience/purpose/expiry; only after
+adult review and separate deliberate confirm may a hardware key be generated with the
+server's challenge and per-use OS authentication. Validate the physical handset's
+attestation chain and security level, challenge-specific signature, refusal on emulator,
+cancellation/background, OS credential changes, lock/unlock, replay, expiration,
+Stop, and membership/session changes in flight. Review trust roots/revocation updates,
+hardware test evidence, DB migration/rollback and private first-party map/retention
+before any proposal to enable real foreground location sharing.

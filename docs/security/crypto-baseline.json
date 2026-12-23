@@ -255,6 +255,16 @@
     "fingerprint": "eed97af7a86cfd44ccf48b69cfb9f5ac9632b4618f594112c7aa2545019acad8"
   },
   {
+    "path": "prototypes/family-location-authority/challenge-rehearsal.mjs",
+    "rule": "random",
+    "fingerprint": "ba5d82f2d25fce42008de2aaf87c99fb5bb8f2fce5d7d1ce715942d58f02e3e6"
+  },
+  {
+    "path": "prototypes/family-location-authority/challenge-rehearsal.mjs",
+    "rule": "webcrypto",
+    "fingerprint": "eca7f7272f2b003bf50bb2a95e1accf34efb1cb3f65e7c35d4ebd544b949efb4"
+  },
+  {
     "path": "rust/automations-api/src/lib.rs",
     "rule": "transport",
     "fingerprint": "c20098db72f48fcd77c4a4b3575b9cf6b45bbe0660cbb2a5ac9d53cddb686ef6"

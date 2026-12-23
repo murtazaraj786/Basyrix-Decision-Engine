@@ -5,6 +5,7 @@ import { createTenant, createUser, createSession, signSessionCookie } from '../.
 // Prototype remains unmounted, no production environment or credentials.
 import { authoritySchema } from '../../../prototypes/family-location-authority/authority.mjs';
 import { handleConsentRehearsal } from '../../../prototypes/family-location-authority/consent-rehearsal.mjs';
+import { challengeSchema, handleChallengeRehearsal } from '../../../prototypes/family-location-authority/challenge-rehearsal.mjs';
 
 test('real signed session consent handshake with one disposable authority; no GPS routes', async () => {
   const pair=await crypto.subtle.generateKey('ML-DSA-87',true,['sign','verify']) as CryptoKeyPair;
@@ -73,4 +74,71 @@ test('real signed session consent handshake with one disposable authority; no GP
   expect(sql.prepare('SELECT count(*) AS n FROM family_location_authority').get()?.n).toBe(0);
   expect((await send('fix',a,{lat:0,lon:0})).status).toBe(404);
   expect((await send('review')).status).toBe(401);
+
+  // Distinct authority mode forbids the earlier unsigned/unchallenged rehearsal.
+  for(const statement of challengeSchema)sql.exec(statement);
+  sql.exec("UPDATE family_fixture_marker SET mode='challenge-synthetic-only'");
+  expect((await send('review',b)).status).toBe(404);
+  const signer='a'.repeat(64);
+  const softwarePair=await crypto.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},true,['sign','verify']) as CryptoKeyPair;
+  let hardware='TEE', mutateOnProof: (()=>void)|null=null, suppliedSigner=signer;
+  // Software proof of possession against the exact server challenge is actually verified.
+  // Hardware fields are SYNTHETIC verifier outputs; no certificate-chain/hardware claim.
+  const fixtureVerifier=async(v:any)=>{
+    const verified=await crypto.subtle.verify({name:'ECDSA',hash:'SHA-256'},softwarePair.publicKey,Buffer.from(v.evidence,'base64'),Buffer.from(v.expectedChallenge,'hex'));
+    mutateOnProof?.();mutateOnProof=null;
+    return {chainVerified:true,revocationChecked:true,proofOfPossessionVerified:verified,freshChallengeVerified:true,
+      challengeDigest:v.expectedChallenge,applicationId:v.expectedApplicationId,signerSha256:suppliedSigner,securityLevel:hardware,
+      keyGeneratedInHardware:true,bootState:'VERIFIED',deviceLocked:true,authPerUse:true,keyPurpose:'SIGN'};
+  };
+  const challengeSend=(action:string,raw?:unknown,opts:any={})=>handleChallengeRehearsal(
+    new Request('https://shield-family-challenge.test/family-challenge/circles/fixture/'+action,{
+      method:action==='review'||action.startsWith('status/')?'GET':'POST',
+      headers:{cookie:b.cookie,origin:'https://shield-family-challenge.test','content-type':'application/json'},
+      body:action==='review'||action.startsWith('status/')?undefined:JSON.stringify(raw??{}),
+    }),env,{enabled:true,expectedSignerSha256:signer,verifyHardwareAttestation:fixtureVerifier,...opts});
+  async function issueChallenge() {
+    const r=(await (await challengeSend('review')).json()) as any;
+    expect(r.gpsEnabled).toBe(false);expect(r.hardwareVerified).toBe(false);
+    expect(r.audience.every((x:any)=>typeof x.name==='string')).toBe(true);
+    const consent={adultSelfAttested:true,consent:true,purpose:r.purpose,membershipEpoch:r.membershipEpoch,
+      audience:r.audience.map((x:any)=>x.id),durationMs:120000};
+    const made=await challengeSend('issue',consent);
+    expect(made.status).toBe(201);
+    const issued=(await made.json()) as any;
+    const evidence=Buffer.from(await crypto.subtle.sign({name:'ECDSA',hash:'SHA-256'},softwarePair.privateKey,Buffer.from(issued.challengeDigest,'hex'))).toString('base64');
+    return {challengeId:issued.challengeId,evidence,digest:issued.challengeDigest};
+  }
+  expect((await challengeSend('review',undefined,{enabled:false})).status).toBe(404);
+  const first=await issueChallenge();
+  const proof={challengeId:first.challengeId,evidence:first.evidence};
+  expect((await challengeSend('proof',proof,{verifyHardwareAttestation:undefined})).status).toBe(503);
+  hardware='SOFTWARE';expect((await challengeSend('proof',proof)).status).toBe(403);hardware='TEE';
+  suppliedSigner='b'.repeat(64);expect((await challengeSend('proof',proof)).status).toBe(403);suppliedSigner=signer;
+  expect((await challengeSend('proof',proof,{verifyHardwareAttestation:async()=>({signerSha256:signer})})).status).toBe(403);
+  expect((await challengeSend('proof',{...proof,evidence:'invalid'})).status).toBe(403);
+  const accepted=await challengeSend('proof',proof);
+  expect(accepted.status).toBe(201);expect(await accepted.json()).toMatchObject({rehearsalOnly:true,gpsEnabled:false,hardwareVerified:false});
+  expect((await challengeSend('proof',proof)).status).toBe(404);
+  expect((await (await challengeSend('status/'+first.challengeId)).json())).toMatchObject({active:true});
+  expect((await challengeSend('stop/'+first.challengeId,{})).status).toBe(200);
+  expect((await (await challengeSend('status/'+first.challengeId)).json())).toMatchObject({active:false});
+  expect(sql.prepare('SELECT revoked_ms FROM family_location_challenges WHERE id=?').get(first.challengeId)?.revoked_ms).not.toBeNull();
+  expect(sql.prepare('SELECT count(*) AS n FROM family_location_authority').get()?.n).toBe(0);
+  const second=await issueChallenge();
+  expect((await challengeSend('proof',{challengeId:second.challengeId,evidence:first.evidence})).status).toBe(403);
+  mutateOnProof=()=>sql.exec("UPDATE family_members SET display_name='New name' WHERE id='mc'");
+  expect((await challengeSend('proof',{challengeId:second.challengeId,evidence:second.evidence})).status).toBe(404);
+  expect((await challengeSend('stop/'+second.challengeId,{})).status).toBe(200);
+  const expiring=await issueChallenge();
+  let later=0;
+  mutateOnProof=()=>{later=60001;};
+  expect((await challengeSend('proof',{challengeId:expiring.challengeId,evidence:expiring.evidence},{now:()=>Date.now()+later})).status).toBe(404);
+  expect((await challengeSend('stop/'+expiring.challengeId,{})).status).toBe(200);
+  const third=await issueChallenge();
+  mutateOnProof=()=>sql.prepare("UPDATE sessions SET revoked_at='fixture' WHERE id=?").run(b.sid);
+  expect((await challengeSend('proof',{challengeId:third.challengeId,evidence:third.evidence})).status).toBe(404);
+  expect(sql.prepare('SELECT count(*) AS n FROM family_location_authority').get()?.n).toBe(0);
+  expect((await challengeSend('review')).status).toBe(401);
+  expect((await challengeSend('fix',{lat:0,lon:0})).status).toBe(404);
 });
