@@ -15,6 +15,7 @@ fn machine_hostname_exposes_only_the_authenticated_device_channel() {
     assert!(machine_surface(host, "/spyshield/health", "GET"));
     assert!(!machine_surface(host, "/spyshield/devices", "GET"));
     assert!(!machine_surface(host, "/spyshield/security/policy", "PUT"));
+    assert!(!machine_surface(host, "/spyshield/security/location-readiness", "GET"));
     assert!(!machine_surface(host, "/spyshield/agent/checkin", "GET"));
     assert!(machine_surface("spyshield.basyrix.com", "/spyshield/devices", "GET"));
 }
@@ -61,6 +62,9 @@ impl Harness {
         let req = Request { method, url: &url, header: &header, country: Some("GB") };
         let mut res = block_on(handle(&self.host, Service::Consumer, &req, &mut Text(body.to_string())));
         assert!(res.fault.is_none(), "{:?}", res.fault);
+        if path == "/security/location-readiness" {
+            assert!(res.headers.iter().any(|(name, value)| *name == "cache-control" && value == "private, no-store"));
+        }
         block_on(run_after(&self.host, std::mem::take(&mut res.after)));
         (res.status, serde_json::from_str(&res.body).unwrap_or(json!(res.body)))
     }
@@ -270,4 +274,43 @@ fn overview_excludes_other_peoples_personal_devices_even_for_administrators() {
     assert_eq!(h.account(&owner, "GET", "/security/overview", json!({})).1["devices"]["enrolled"], 1);
     assert_eq!(h.account(&admin, "GET", "/security/overview", json!({})).1["devices"]["enrolled"], 1);
     assert_eq!(h.account(&other, "GET", "/security/overview", json!({})).1["devices"]["enrolled"], 0);
+}
+
+#[test]
+fn location_readiness_is_read_only_corporate_inventory_and_tenant_scoped() {
+    let mut h = Harness::new();
+    let fleet = h.session("fleet", "tenant-a", &["tenant_admin"]);
+    let platform_admin = h.session("platform-admin", "tenant-a", &["admin"]);
+    let other = h.session("other", "tenant-b", &["tenant_admin"]);
+    let customer = h.session("customer", "tenant-a", &["enterprise_customer"]);
+    let personal = h.session("personal", "tenant-a", &["spyshield_pro"]);
+    let pending = h.session_with_status("pending-fleet", "tenant-a", &["tenant_admin", "pending"], "pending");
+    let path = "/security/location-readiness";
+    let company = h.enroll(&fleet, "windows", true);
+    h.enroll(&fleet, "browser", true);
+    h.enroll(&fleet, "android", false);
+    h.enroll(&personal, "windows", false);
+    h.enroll(&other, "windows", true);
+    let revoked = h.enroll(&fleet, "android", true);
+    assert_eq!(h.account(&fleet, "DELETE", &format!("/devices/{}", revoked["id"].as_str().unwrap()), json!({})).0, 200);
+    for cookie in [&fleet, &platform_admin] {
+        let (status, value) = h.account(cookie, "GET", path, json!({}));
+        assert_eq!(status, 200);
+        assert_eq!(
+            value,
+            json!({
+                "location_collection_enabled":false,
+                "limit":500,
+                "devices":[{"id":company["id"],"label":"Test device","platform":"windows","location_enrollment":"not_available"}]
+            })
+        );
+    }
+    assert_eq!(h.account(&other, "GET", path, json!({})).1["devices"].as_array().unwrap().len(), 1);
+    assert_eq!(h.account(&customer, "GET", path, json!({})).0, 404);
+    assert_eq!(h.account(&personal, "GET", path, json!({})).0, 404);
+    assert_eq!(h.account(&pending, "GET", path, json!({})).0, 403);
+    assert_eq!(h.call("GET", path, &[("x-api-key", "api-key")], json!({})).0, 401);
+    assert_eq!(h.account(&fleet, "POST", path, json!({"enable":true})).0, 404);
+    assert_eq!(h.agent(company["device_token"].as_str().unwrap(), "/agent/location", json!({})).0, 404);
+    assert_eq!(h.account(&fleet, "GET", path, json!({})).1["location_collection_enabled"], false);
 }

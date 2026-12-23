@@ -134,3 +134,9 @@ Approved 2026-11-14: the design goes ahead and each choice below takes the recom
    Family, all six on Business.
 6. **Lost-mode position history:** 24 hours for the lost device only, deleted when lost mode ends
    (recommended), or latest position only.
+
+### Managed equipment location readiness (not a location release)
+
+The signed-in Shield protection view reads `GET /spyshield/security/location-readiness` from the endpoint Worker. This is a real corporate inventory, not a map of sample positions. It requires an active session, enterprise entitlement and fleet administrator authority. Even a platform administrator is restricted to their own tenant. Only enrolled, unrevoked corporate physical devices are listed; personal devices and browser profiles are excluded. Responses are marked private/no-store. There is no location coordinate, location history, credential, owner identity or write action in the response.
+
+EDR enrollment is not location permission. All rows intentionally report separate location enrollment unavailable and location collection off. The readiness view does not call a geolocation API, issue a locate command or load a basemap. It must not be described as live GPS. Before any real position appears, a separate feature grant, signed client, explicit on-device operator consent with visible bounded sharing and immediate stop/revocation, expiry/deletion, role checks, privacy review and a device integration test are required. No admin-side toggle may confer operator consent. The existing public street map remains an isolated synthetic demo. Family safety and employee monitoring are not part of this endpoint.
