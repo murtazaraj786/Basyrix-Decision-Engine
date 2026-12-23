@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import "./shield-front-door.css";
+import { ShieldAddOns } from "./shield-addons";
 import SpyShieldSection from "./spyshield-section";
 import { Logo, MotionController } from "./site-chrome";
 import { Icon } from "./icons";
@@ -46,11 +47,12 @@ const AUDIENCE = [
 const FAQ: { q: string; a: string; link?: { href: string; label: string } }[] = [
   {
     q: "Is it really free?",
-    a: "Yes. The Pegasus check, security-update warnings and link checking are free for everyone. Pro adds anti-malware, extends the checks to every spyware family we track, adds suspicious-behaviour checks, and shows detailed evidence and removal steps.",
+    a: "Yes. The Pegasus check, security-update warnings and link checking are free for everyone. Pro adds known-malware indicator checks, extends the checks to every spyware family we track, adds suspicious-behaviour checks, and shows detailed evidence and removal steps.",
   },
   {
-    q: "What does Pro's anti-malware check?",
-    a: "Pro compares app, link and network indicators from a scan with the malware indicators available to Shield. The result includes matches an analyst or device owner can review.",
+    q: "Does Pro include the new antivirus add-on?",
+    a: "No. Pro compares app, link and network indicators from a scan with known malware indicators. The separate Shield AV add-on is still a development preview.",
+    link: { href: "/shield#shield-av-preview", label: "Explore the Shield AV preview" },
   },
   {
     q: "What can Basyrix Shield see on my phone?",
@@ -143,7 +145,7 @@ const PRODUCTS = [
     status: "Available now",
     live: true,
     tag: "Free and Pro",
-    body: "Checks iPhone and Android for known indicators and suspicious behaviour linked to Pegasus, Predator and stalkerware. Pro adds anti-malware.",
+    body: "Checks iPhone and Android for known indicators and suspicious behaviour linked to Pegasus, Predator and stalkerware. Pro adds known-malware indicator checks.",
     points: ["Free Pegasus check and link checking", "Pro: known-malware checks for apps, links and network contacts", "Re-checks when new indicators are published"],
   },
   {
@@ -312,6 +314,7 @@ export default function SpyShieldHome() {
 
       <SpyShieldSection hero afterMarquee={<><HowItWorks /><ScannerPreview /></>} afterFeatures={<Audience />} />
 
+      <ShieldAddOns />
       <PlatformPreview />
       <ComingSoon />
       <Faq />
@@ -322,10 +325,10 @@ export default function SpyShieldHome() {
           <p>Basyrix Shield checks your phone for known indicators and suspicious behaviour linked to spyware. Made by Basyrix.</p>
         </div>
         <div className="footer-links">
-          <span><b>Basyrix Shield</b><a href={SPYSHIELD}>Check my phone</a><a href={`${SPYSHIELD}/downloads/spyshield.apk`}>Android app</a><a href="#link-check">Check a link</a><a href="#pricing">Pricing</a></span>
+          <span><b>Basyrix Shield</b><a href={SPYSHIELD}>Check my phone</a><a href={`${SPYSHIELD}/downloads/spyshield.apk`}>Android app</a><a href="#link-check">Check a link</a><a href="#shield-av-preview">Shield AV preview</a><a href="#pricing">Pricing</a></span>
           <span><b>Help</b><a href="#faq">Questions</a><a href="https://www.accessnow.org/help/">Access Now helpline</a><a href={`${SPYSHIELD}/spyshield-delete-account`}>Delete my account</a></span>
           <span><b>Trust</b><a href={`${SPYSHIELD}/spyshield-privacy`}>Privacy policy</a><a href="#how">How we check</a><Link href="/enterprise#build-checks">How we build</Link><a href="mailto:spyshield@basyrix.com">Contact</a></span>
-          <span><b>Business</b><Link href="/enterprise#mobile-security">Basyrix Shield for Business</Link><Link href="/enterprise">Enterprise security platform</Link><Link href="/secops">SecOps</Link><Link href="/atlas">Response Atlas</Link><Link href="/marketplace">Marketplace</Link><Link href="/enterprise#cloud-labs">Cloud Labs</Link><Link href="/community">Community</Link></span>
+          <span><b>Business</b><Link href="/enterprise#mobile-security">Basyrix Shield for Business</Link><Link href="/enterprise">Enterprise security platform</Link><Link href="/enterprise#enterprise-edr">Enterprise EDR preview</Link><Link href="/secops">SecOps</Link><Link href="/atlas">Response Atlas</Link><Link href="/marketplace">Marketplace</Link><Link href="/enterprise#cloud-labs">Cloud Labs</Link><Link href="/community">Community</Link></span>
         </div>
         <div className="footer-bottom">
           <span>© 2026 Basyrix.</span>
