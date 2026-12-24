@@ -1,26 +1,48 @@
 # Shield endpoint agents and EDR: design for sign-off
 
-Status: approved by the owner 2026-11-14, with the recommended option for each decision at the end. A Windows/browser preview now exists; see `docs/shield-endpoint-preview.md` for its exact scope and release gates. This is the design review that `docs/family-shield.md`
-("Planned: lost and stolen phone response") requires before anything is built. The backend is written in
-Rust from the start, on top of the Rust `spyshield-api` (phase 2 of `docs/rust-migration.md`), and waits
-for that port to be green.
+Status (24 December 2026): the November design below was approved as a roadmap, not a
+production feature guarantee. [Endpoint and AI protection preview](shield-endpoint-preview.md)
+is the implementation contract. The released Windows/browser artifacts are gated unsigned
+previews. There is no signed production Windows/macOS/iOS EDR agent, no complete AV/EDR,
+no remote Android containment or location, and no lost-mode tracking. The old God's Eye page
+name is a legacy compatibility path, not a current product.
 
-The same commands that recover a stolen laptop are a stalker's toolkit. The design assumes the worst
-person is using it. Everything in "Safeguards" in `docs/family-shield.md` applies unchanged; this document
-adds the detail and extends it to desktops and to Shield for Business.
+### Android enterprise local posture assessment
 
-## What gets built
+Android 1.0.7 includes a separate local company-equipment posture preview. An enrolled user
+must explicitly affirm authorization and start the assessment. It uses standard OS queries
+to review patch age, device lock, USB debugging and the app's own managed-device context.
+The shared enrollment code is not proof of corporate ownership or EDR entitlement. Results
+remain on-device, are cleared when leaving/closing the screen, and are not sent to the
+enterprise console. No location, files, personal content, hidden collection or setting writes.
+The [isolated incident validation fixture](../prototypes/android-enterprise-posture/README.md)
+tests immutable device identity, challenges, tenant/role, expiry and revocation on synthetic data;
+it is not a mounted API, managed-device enrolment or hardware attestation.
+
+Future managed-company containment requires verified device ownership and Android Enterprise
+DPC/MDM authority, local visible participation, separately authorized incident response,
+auditing, bounded duration and rollback with physical-device tests. It does not include
+employee/person monitoring, arbitrary commands or remote personal connectivity changes.
+
+### Historical design review (November 2026)
+
+The following sections retain historical design intent and options for comparison with the
+implementation. They are not instructions to activate untested commands or proof that any
+platform supports them today. Later safety/consent and release boundaries above supersede the
+old design where they conflict.
+
+## Proposed components
 
 | Piece | Language | Where |
 | --- | --- | --- |
 | EDR backend: device registry, agent channel, command queue, audit log | Rust | new modules in `rust/spyshield-api` |
 | Desktop agent (Windows first, then macOS and Linux) | Rust | `agents/shield-desktop/` |
 | Android agent | Kotlin | inside the existing app, `mobile/spyshield-android` |
-| Owner and fleet pages | static HTML | `app/spyshield*.html`, `app/spyshield-godseye.html` |
+| Owner and fleet pages | static HTML | `app/spyshield-protection.html`; historical compatibility pages may retain older names |
 
 iOS is out: none of this is possible there without MDM.
 
-## What each platform can honestly do
+## Historical platform capability proposals (not implemented or verified)
 
 | Command | Android (user-installed app) | Windows | macOS | Linux |
 | --- | --- | --- | --- | --- |
@@ -33,11 +55,11 @@ iOS is out: none of this is possible there without MDM.
 | Wipe | Not built | Not built | Not built | Not built |
 | Kill process, remote shell, file collection | Not possible | Not built | Not built | Not built |
 
-A desktop agent installed without administrator rights can do `locate`, `scream`, `lock` and `scan`, and
-reports that it cannot `isolate`. The pages show what each device supports, so nobody is promised
-isolation that will not happen.
+The current desktop agent is a visible Windows-first preview. The capabilities it actually
+advertises, and the required physical validation, are specified in [endpoint preview](shield-endpoint-preview.md).
+Do not infer supported device actions from this proposed matrix.
 
-## Backend
+## Proposed backend contract
 
 ### Device registry
 
@@ -122,7 +144,8 @@ rules is stated on the device, not hidden:
 
 ## Decisions
 
-Approved 2026-11-14: the design goes ahead and each choice below takes the recommended option.
+Historical design decisions from 2026-11-14: these choices are not present-day release approvals.
+The current safety contracts and actual endpoint implementation take precedence.
 
 1. **Go ahead on this design?** In particular safeguards 1 to 5 and the business rules.
 2. **Desktop order:** Windows first (recommended, it is the only one that can be built and tested on

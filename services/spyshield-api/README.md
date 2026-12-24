@@ -1,14 +1,17 @@
 # spyshield-api: Basyrix Shield detection backend
 
-Basyrix Shield is Basyrix's public mobile-spyware scanner: **is my phone infected with Pegasus,
-Predator or other mercenary / state spyware?** Consumers sign up free at
-`spyshield.basyrix.com`; businesses enrol company phones and get detections in Basyrix SecOps.
+Basyrix Shield checks supported diagnostic artifacts, mobile app inventory and links for known
+indicators and investigation-worthy behavior. It cannot prove a device is clean. Consumers sign in at
+[Shield](https://spyshield.basyrix.com/); approved businesses enroll authorized company devices
+and receive relevant detections in SecOps. The current Android signed app also offers private
+selected-file and bounded visible APK/split hash checks that do **not** call this backend.
+See [release and capability guide](../../README.md#shield-release-and-capability-guide).
 
 ```
  iPhone ── sysdiagnose ──┐                      ┌── spyshield-api (this) ──┐
                          ├─ parsed in browser ──┤   detect (IOC+heuristic) ├─► consumer result / history / alerts
  Android ─ bug report ───┘   (app/spyshield-web)│   plans, retro-hunt      ├─► SecOps situation queue (enterprise)
- Android ─ Basyrix Shield app ───────────────────────┘   God's Eye aggregates   └─► signed webhooks (enterprise)
+ Android ─ Basyrix Shield app ───────────────────────┘                   └─► signed webhooks (enterprise)
                                    ▲ daily cron: 19 STIX feeds from Amnesty / Citizen Lab / Kaspersky / ECHAP … (+3 bundled)
 ```
 
@@ -18,12 +21,12 @@ Predator or other mercenary / state spyware?** Consumers sign up free at
 | Consumer web app / PWA | `app/spyshield.html`, `app/spyshield-web/`, `app/spyshield-sw.js` |
 | Frontend Worker (`spyshield.basyrix.com`) | `frontends/spyshield/` |
 | Android app (Kotlin, no third-party deps) | `mobile/spyshield-android/` |
-| God's Eye: live 3D globe for business/admin (MapLibre globe, HUD, STD/NVG/FLIR/CRT modes, demo mode) | `app/spyshield-godseye.html`, `app/spyshield-web/countries.geojson` |
+| Enterprise protection and tenant-isolated company inventory readiness (no device positions) | `app/spyshield-protection.html`, `rust/spyshield-api/src/endpoint.rs` |
 | Consumer accounts | `services/auth-api` `POST /auth/signup/spyshield`; `spyshield` surface in `services/shared/auth/permissions.ts` |
 
 ## Detection
 
-**Known spyware.** Every indicator published in the
+**Known spyware.** Published indicators from the
 [MVT indicators index](https://github.com/mvt-project/mvt-indicators), plus campaigns published only as
 report tables (11,530 at snapshot time):
 Pegasus (NSO), Predator (Intellexa), Hermit (RCS Lab), KingsPawn (QuaDream), DevilsTongue
@@ -58,9 +61,13 @@ the advertised brand `akedo.gg`. To update, edit the bundle and run `npm run sna
 - iOS: processes delaying shutdown from outside the sealed OS (Kaspersky's shutdown.log method),
   binaries running from `/private/var/db|tmp|root`, Apple-daemon look-alikes, and crash clusters
   in the zero-click attack surface (iMessage transcoder, BlastDoor, ImageIO, …).
-- Android: sideloaded apps with the spyware capability profile (accessibility + device admin +
-  notification listener + hidden icon + SMS/mic/camera/location), system-namespace impersonation,
-  binaries staged in `/data/local/tmp`.
+- Android: review sensitive permissions and unverified installation provenance in context.
+  Notification access and missing launcher icons may be normal companion functionality;
+  they are not observed exploitation. No publisher is authenticated by a familiar app name,
+  installer or reported signing digest. Strong reported accessibility/device-admin access
+  combinations remain suspicious, while passive permission/source reviews are hygiene findings,
+  not an infection diagnosis. Known indicators and staged-artifact detection remain independent.
+  Permission/administrator review evidence and safe actions are visible on every plan.
 - Exposure: iOS versions still open to FORCEDENTRY, Triangulation, BLASTPASS, the 2023 Predator
   chain, Graphite's iMessage zero-click (CVE-2025-43200), the Pegasus iMessage zero-click found in
   Serbia (fixed by 18.4.1), the WhatsApp-delivered ImageIO DNG chain (CVE-2025-43300) and the
@@ -90,17 +97,21 @@ Free accounts see the verdict, which app to remove and the removal steps; Pro ad
 the matched indicators and their sources. Admins can force a pull with
 `POST /spyshield/feeds/refresh?feed=malware`.
 
-## God's Eye
+## Business protection and maps
 
-`/spyshield-godseye.html` (linked from the Business console) is the operator view: a 3D globe of
-where spyware is being found, heat-filled by country, with pulsing hotspots, a live detection
-feed, spyware-family breakdown, timeline, and the threat-intel feeds behind it. Vision modes
-(STD / NVG / FLIR / CRT), orbit, 24h-90d windows, and a clearly labelled DEMO mode for sales demos
-before real scans exist. Built on MapLibre (same library as `monitor.html`) with an OpenFreeMap
-basemap (no API key); falls back to the HUD panels if WebGL or the CDN is unavailable. The look is
-inspired by [awne8886/godseye](https://github.com/awne8886/godseye) (MIT) and
-[VrushankPatel/godseye](https://github.com/VrushankPatel/godseye) (Apache-2.0). No code was copied.
-It plots Basyrix Shield aggregates only; their CCTV and person-adjacent layers were deliberately left out.
+The current protection console is [`/protection`](https://spyshield.basyrix.com/protection)
+(approval and authentication required). It provides authorized business inventory, preview endpoint
+enrollment and protection controls. `GET /spyshield/security/location-readiness` is served by the
+endpoint Worker: an entitled fleet administrator can view eligible enrolled corporate equipment
+within their own tenant, with location collection explicitly off. It does not return position data.
+The old God's Eye product is retired; retained aggregate routes and legacy filenames are
+compatibility surfaces, not a current live map, employee location or camera capability.
+
+Family safety and the own-device map are separate. The native Family app uses real circles,
+invitations, location-free check-ins/SOS and member visibility; its capability endpoint reports
+GPS disabled. The [local web map](https://spyshield.basyrix.com/my-location) uses no account, upload
+or external tile service and never sends the device position to the API. Existing legacy GPS
+contracts are not a released recipient-sharing feature; see [Family consent boundaries](../../docs/family-shield.md).
 
 ## Plans (`src/entitlements.ts`)
 
@@ -111,9 +122,10 @@ Pro shows which family, the evidence and full remediation.
 | | Free (`spyshield`) | Pro (`spyshield_pro`) | Business (`customer`/`tenant_admin`) |
 |---|---|---|---|
 | Pegasus in full, iOS persistence checks, exposure, hygiene, link checks | ✓ | ✓ | ✓ |
-| Other 21 feeds + unknown-spyware heuristics in full | locked (still counted) | ✓ | ✓ |
+| Other feed details and additional unknown-spyware heuristics | locked (still counted) | ✓ | ✓ |
+| Contextual Android capability/access reviews | ✓ | ✓ | ✓ |
 | History | last 3 | unlimited | fleet |
-| Fleet enrollment codes, SecOps forwarding, signed webhooks, God's Eye | | | ✓ |
+| Fleet enrollment codes, SecOps forwarding, signed webhooks, eligible corporate-device readiness | | | ✓ |
 
 Upgrading = an admin adds `spyshield_pro` via `PATCH /auth/users/:id` (no payment provider is
 wired yet; the Upgrade button mails `spyshield@basyrix.com`).
@@ -122,18 +134,20 @@ wired yet; the Upgrade button mails `spyshield@basyrix.com`).
 
 - The sysdiagnose / bug report is parsed **on the device**; only indicator-relevant fields are
   sent (`src/validate.ts` drops everything else and caps every list).
-- No IP stored (rate limits key on a salted hash); location is Cloudflare country only, used only
-  in aggregate.
-- God's Eye for the platform operator is aggregate-only: no subjects, no device names. A business
-  sees device names for its own enrolled fleet.
-- Users can delete any scan. Artifacts expire after 180 days.
+- Detection scans use Cloudflare country context for aggregate reporting, not precise GPS;
+  rate limits key on a salted hash of the IP. No precise position is supplied by the private map.
+  The legacy Family GPS data contract is separate; precise sharing remains unreleased.
+- Company inventory is tenant-scoped; personal or browser devices are excluded from corporate
+  location readiness. No company location collection is enabled.
+- Personal sessions can select or bulk delete their own non-enrolled scan history via the
+  same-origin Shield web controls. Artifacts expire after 180 days; fleet data is governed separately.
 
 ## Honest limits
 
-- **iPhone apps can't scan iPhones.** iOS sandboxing stops any App Store app from seeing other
-  processes or system logs, which is why Basyrix Shield (like iVerify and MVT) analyses the sysdiagnose
-  instead. An iOS app would only be a wrapper around the same flow; the PWA already installs to
-  the home screen.
+- **No iPhone-wide scanner.** iOS sandboxing prevents ordinary apps from inspecting other
+  applications' private data or system logs. Shield analyzes user-supplied diagnostics in its
+  browser flow; the separate [iOS Swift package](../../agents/shield-ios/README.md) is a
+  user-selected-file fingerprint foundation, not a signed distribution.
 - A sysdiagnose doesn't contain network history, so Pegasus *domain* indicators can only fire on
   iOS via the link checker; MVT on an encrypted iTunes backup sees more (planned importer).
 - The Android app can't list other apps' processes (Android 7+) or read `/data/local/tmp`; the
@@ -154,7 +168,8 @@ DELETE /spyshield/scans/:id (personal session, same Shield origin only)
 GET  /spyshield/alerts        POST /spyshield/alerts/:id/read
 GET|POST /spyshield/enrollments  DELETE /spyshield/enrollments/:id        business
 POST /spyshield/enrollments/:id/test                                      business, 6/hour: checks SecOps (writes nothing), sends a signed spyshield.test webhook
-GET  /spyshield/godseye?days=30[&scope=tenant]                            business / admin
+GET  /spyshield/godseye?days=30[&scope=tenant]                            legacy aggregate compatibility
+GET  /spyshield/security/location-readiness                              endpoint Worker; tenant fleet admins; no position
 GET  /spyshield/feeds  POST /spyshield/feeds/refresh[?feed=id]  POST /spyshield/retrohunt   admin
 ```
 
@@ -166,19 +181,14 @@ reason, last success and the run of consecutive failures. `GET /spyshield/enroll
 `delivery.secops` / `delivery.webhook`, and the Business tab shows it, so a rejected ingest key or a dead
 SIEM endpoint is visible instead of detections disappearing.
 
-## Deploy (first time)
+## Deploy
 
-```bash
-cd services/spyshield-api
-npx wrangler d1 create spyshield            # paste the id into wrangler.toml
-npx wrangler secret put JWT_SIGNING_SECRET  # same value as auth-api
-npx wrangler secret put SECOPS_INGEST_KEY   # same as secops-portal's TORQ_INGEST_API_KEY; normally set by scripts/rotate-secops-ingest-key.sh (docs/secops-ingest-key.md)
-npx wrangler deploy
-cd ../../frontends/spyshield && npx wrangler deploy
-```
-
-Then deploy `auth-api` (new signup route + roles) and add `spyshield-api` / `spyshield` to the
-deploy workflows and to `set-jwt-secret.yml`.
+Production is owned by the scoped [Deploy platform workflow](../../.github/workflows/deploy-workers.yml)
+and reusable Shield deployment, not ad hoc Wrangler secret writes. See
+[Shield split](../../docs/shield-split.md) and
+[CI and production deployments](../../docs/ci-and-deployments.md) for ownership, verification
+and the current ML-DSA public-verifier/ingest-key process. Never copy the session issuer
+private key or rotate unrelated credentials for a documentation or frontend-only change.
 
 Android releases: run **Actions → Release Android app** (or push a tag `spyshield-android-v1.2.3`).
 It tests, builds and signs the APK with the release key from GitHub secrets, refuses to publish
@@ -194,9 +204,10 @@ an offline backup.
 ## Tests
 
 ```bash
-npm test     # 47: detection on real indicators, routes/plans/enrollment/SecOps/webhooks/God's Eye/retro-hunt, browser parsers
+npm run typecheck && npm test   # detection, plans, synthetic routes and privacy contracts
 cd ../../app && npx playwright test test/spyshield.spec.ts     # consumer flow end to end
 cd ../mobile/spyshield-android && ./gradlew testDebugUnitTest assembleDebug
+# Repository CI also runs the Rust parity vectors and disposable Worker HTTP contracts.
 ```
 
 Personal scan deletion requires a signed-in personal cookie and the Shield same-origin request.

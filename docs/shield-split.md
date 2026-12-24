@@ -1,11 +1,13 @@
 # Shield split: consumer Worker and business Worker
 
-Basyrix Shield now has two backends so a change to one ships without the other.
+Basyrix Shield has a consumer TypeScript Worker and business TypeScript Worker, plus a separate Rust endpoint preview Worker. Deployment selection scopes changes to the affected components.
 
 | Worker | Owns | Deploy |
 | --- | --- | --- |
-| `spyshield-api` | Consumer Shield: scanner, malware (AV) checks, public link checker, alerts, account data deletion, Family Shield and location (GPS), threat-intel feeds and the daily cron | `Deploy platform` selects reusable `deploy-shield.yml` for its source or shared auth changes |
-| `spyshield-business-api` | Shield for Business: fleet enrollment, enrolled-device scan submission, webhooks, SecOps forwarding, God's Eye | The same reusable owner, for business/main Shield source or shared auth changes |
+| `spyshield-api` | Consumer Shield: diagnostic/indicator checks, public link checker, alerts, personal scan/account deletion, Family safety (legacy GPS routes retained; native sharing capability disabled), threat-intel feeds and daily cron | `Deploy platform` selects reusable `deploy-shield.yml` for its source or shared auth changes |
+| `spyshield-business-api` | Shield for Business: fleet enrollment, enrolled-device scan submission, webhooks, SecOps forwarding, legacy aggregate compatibility | The same reusable owner, for business/main Shield source or shared auth changes |
+
+The Rust endpoint preview Worker serves separate authenticated device/agent/security routes, including tenant-scoped corporate location readiness, with no location collection. See [endpoint preview](shield-endpoint-preview.md).
 
 ## How the code is shared
 
@@ -35,8 +37,8 @@ Merging affected changes to `main` runs `Deploy platform`, which calls reusable
      sender. See `docs/secops-ingest-key.md`. If the portal never accepts the new key, nothing else
      changes, the job fails and the frontend is not routed.
 3. `deploy-endpoint`: the Rust endpoint backend, only for its backend/build changes.
-4. `deploy-web`: the Shield frontend, which now sends `/spyshield/enrollments` and `/spyshield/godseye`
-   to the business Worker. Runs only after selected backend steps did not fail.
+4. `deploy-web`: the Shield frontend routes business enrollment and legacy aggregate compatibility
+   (`/spyshield/godseye`) to the business Worker. Runs only after selected backend steps did not fail.
    UI-only changes skip backend rebuilds and secret provisioning.
 
 `deploy-workers.yml` is now the single platform orchestrator. It waits for Shield and
@@ -52,13 +54,10 @@ None. Every secret this Worker needs is created by the workflow. The ingest-key 
 
 - Enrolled-device scans (`POST /spyshield/scans` with `x-spyshield-enrollment`): the frontend routes by
   path prefix, and this shares a path with consumer scans.
-- God's Eye (`frontends/godseye`) and SecOps (`frontends/secops`) still call `spyshield-api` for
-  `/spyshield/godseye` and enrollments, so `spyshield-api` keeps mounting the business routes. Moving those two
-  frontends is a follow-up (godseye redeploys a Container); once done, delete
-  `app.route("/", business)` and `app.route("/", fleetScan)` as appropriate from `spyshield-api/src/index.ts`.
+- Legacy aggregate and SecOps compatibility routes remain mounted; the retired God's Eye product is
+  not a current offering. Do not remove compatibility routing without reviewing the current callers and
+  tests. The real corporate inventory readiness view is the protected endpoint preview, not a location map.
 - Signed-in enterprise users who scan from a session.
 
-Not exercised: the secrets step and the routing have only been checked with actionlint and a local routing
-test; the first merge is the first real run. Because `deploy-business` is fail-closed, a bad first run
-leaves the frontend unrouted rather than broken.
+The platform workflow now owns releases. A fail-closed business deployment must not advance the frontend when its required backend or credential step fails. Verify actual workflow outcomes and live health after each release; passing local contracts does not prove production connectivity.
 
