@@ -161,3 +161,7 @@ npm test
 npm run dev
 npm run deploy
 ```
+
+### Azure Foundry compatibility
+
+The optional `azure_foundry` provider now uses Microsoft's [OpenAI v1 inference API](https://learn.microsoft.com/en-us/azure/ai-foundry/how-to/model-inference-to-openai-migration) by default. Set `AZURE_FOUNDRY_ENDPOINT` to the Azure resource HTTPS origin (or explicit `/openai/v1` path), `AZURE_FOUNDRY_API_KEY` to the deployment's key, and the Council member's `model` to the Azure deployment name, not a Cloudflare ID. Requests use `/openai/v1/chat/completions`, Bearer API-key authentication, and `max_completion_tokens` without a fixed temperature. An explicitly pinned dated `AZURE_FOUNDRY_API_VERSION` keeps the legacy `/models/chat/completions` request, `api-key` header and `max_tokens`. Legacy compatibility is transitional, not a guarantee of continued provider support. No credentials are stored in source; redirects are rejected. Check your deployment's model-specific API support before enabling.

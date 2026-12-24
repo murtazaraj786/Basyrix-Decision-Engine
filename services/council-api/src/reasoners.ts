@@ -66,6 +66,49 @@ function extractWorkersAiText(result: unknown, model: string): string {
   throw new ReasonerError(`workers_ai returned no text from ${model}`);
 }
 
+// Azure Foundry's versioned Model Inference API is deprecated. Keep an explicit
+// legacy pin available, but use the supported OpenAI v1 chat contract by default.
+function azureChatRequest(
+  endpoint: string,
+  key: string,
+  apiVersion: string | undefined,
+  model: string,
+  maxTokens: number,
+): { url: string; headers: Record<string, string>; tokenLimit: Record<string, number> } {
+  if (!model.trim() || model !== model.trim() || model.trim().toLowerCase().startsWith("@cf/")) {
+    throw new ReasonerError("azure_foundry requires an Azure model deployment name");
+  }
+  let url: URL;
+  try {
+    url = new URL(endpoint);
+  } catch {
+    throw new ReasonerError("azure_foundry requires a valid HTTPS endpoint");
+  }
+  if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash || endpoint.includes("?") || endpoint.includes("#")) {
+    throw new ReasonerError("azure_foundry requires HTTPS without URL credentials, query or fragment");
+  }
+  const path = url.pathname.replace(/\/+$/, "");
+  const version = apiVersion?.trim() || "v1";
+  if (version === "v1") {
+    const knownAzureHost = /^[a-z0-9][a-z0-9-]*\.(?:services\.ai|openai)\.azure\.com$/i.test(url.hostname);
+    if (path === "/openai/v1" || path === "/openai/v1/chat/completions" ||
+        (knownAzureHost && ["", "/models", "/models/chat/completions"].includes(path))) {
+      url.pathname = "/openai/v1/chat/completions";
+    } else {
+      throw new ReasonerError("azure_foundry needs an explicit /openai/v1 endpoint or an explicit legacy API version");
+    }
+    return { url: url.toString(), headers: { Authorization: `Bearer ${key}` }, tokenLimit: { max_completion_tokens: maxTokens } };
+  }
+  if (!/^\d{4}-\d{2}-\d{2}(?:-preview)?$/.test(version) || path.includes("/openai/")) {
+    throw new ReasonerError("azure_foundry legacy API version or endpoint is invalid");
+  }
+  url.pathname = path.endsWith("/models/chat/completions") ? path
+    : path.endsWith("/models") ? `${path}/chat/completions`
+    : `${path}/models/chat/completions`;
+  url.searchParams.set("api-version", version);
+  return { url: url.toString(), headers: { "api-key": key }, tokenLimit: { max_tokens: maxTokens, temperature: 0 } };
+}
+
 async function chatCompletions(
   url: string,
   headers: Record<string, string>,
@@ -193,11 +236,12 @@ async function callProvider(
     if (!env.AZURE_FOUNDRY_ENDPOINT || !env.AZURE_FOUNDRY_API_KEY) {
       throw new ReasonerError("azure_foundry provider needs AZURE_FOUNDRY_ENDPOINT and AZURE_FOUNDRY_API_KEY");
     }
-    const apiVersion = env.AZURE_FOUNDRY_API_VERSION ?? "2024-05-01-preview";
+    const request = azureChatRequest(env.AZURE_FOUNDRY_ENDPOINT, env.AZURE_FOUNDRY_API_KEY,
+      env.AZURE_FOUNDRY_API_VERSION, member.model, 2048);
     return chatCompletions(
-      `${env.AZURE_FOUNDRY_ENDPOINT.replace(/\/$/, "")}/models/chat/completions?api-version=${apiVersion}`,
-      { "api-key": env.AZURE_FOUNDRY_API_KEY },
-      { model: member.model, max_tokens: 2048, temperature: 0, messages },
+      request.url,
+      request.headers,
+      { model: member.model, ...request.tokenLimit, messages },
       `azure_foundry call to ${member.model}`
     );
   }

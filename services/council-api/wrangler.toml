@@ -32,7 +32,7 @@ BASYRIX_REASONER_MODE = "auto"
 # Secrets (set via `wrangler secret put <NAME>`, not committed here):
 #   BASYRIX_LLM_BASE_URL, BASYRIX_LLM_API_KEY       — self_hosted provider
 #   AZURE_FOUNDRY_ENDPOINT, AZURE_FOUNDRY_API_KEY   — azure_foundry provider
-#   AZURE_FOUNDRY_API_VERSION                       — optional, defaults to 2024-05-01-preview
+#   AZURE_FOUNDRY_API_VERSION                       — optional, defaults to v1; explicitly pin a dated legacy version only as needed
 #   JWT_SIGNING_SECRET                              — must match auth-api's exactly, or sessions issued by auth-api won't verify here
 #   OPENROUTER_API_KEY                              — openrouter provider (lets a council mix models
 #                                                      across vendors in one deliberation)
