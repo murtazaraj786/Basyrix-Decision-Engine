@@ -802,9 +802,16 @@ async function liveReason(
     } catch (error) {
       throw new ReasonerError(`workers_ai call to ${config.model} failed: ${error}`);
     }
-    const response = isRecord(result) ? (result as any).response : undefined;
-    if (typeof response === "string") text = response;
+    // Cloudflare's `ai.run` can return either the legacy response field or the
+    // OpenAI chat-completions envelope. Preserve structured legacy responses and
+    // reject malformed/empty outputs rather than inventing reasoning.
+    const response = isRecord(result) ? result.response : undefined;
+    const choices = isRecord(result) ? result.choices : undefined;
+    const first = Array.isArray(choices) && isRecord(choices[0]) ? choices[0] : undefined;
+    const message = first && isRecord(first.message) ? first.message : undefined;
+    if (typeof response === "string" && response.trim()) text = response;
     else if (isRecord(response)) text = JSON.stringify(response);
+    else if (message && typeof message.content === "string" && message.content.trim()) text = message.content;
     else throw new ReasonerError(`workers_ai returned no text from ${config.model}`);
   } else if (config.provider === "self_hosted") {
     if (!env.BASYRIX_LLM_BASE_URL) throw new ReasonerError("self_hosted provider needs BASYRIX_LLM_BASE_URL");
