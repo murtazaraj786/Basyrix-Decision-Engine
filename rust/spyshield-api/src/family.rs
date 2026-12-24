@@ -11,6 +11,8 @@ use crate::store::{allow, bind, cell, ensure_schema, sha256_hex, text};
 use crate::text::js_num;
 use crate::val::{obj, s, Builder, Val};
 
+// Source-level freeze; no deployment or tenant override can activate legacy GPS.
+const LEGACY_LOCATION_AUTHORITY: bool = false;
 const NAME_MAX: usize = 40;
 const NOTE_MAX: usize = 200;
 const MEMBERS: f64 = 10.0;
@@ -51,6 +53,10 @@ impl Member {
 
     /// `sharingNow(m)`.
     fn sharing_now<J: Js>(&self, js: &J) -> bool {
+        LEGACY_LOCATION_AUTHORITY && self.stored_sharing_now(js)
+    }
+
+    fn stored_sharing_now<J: Js>(&self, js: &J) -> bool {
         self.sharing
             && self.sharing_until.as_deref().filter(|until| !until.is_empty()).is_none_or(|until| js.parse_date(until) > js.now_ms())
     }
@@ -168,7 +174,7 @@ async fn add_event<H: Host>(h: &H, circle_id: &str, subject: &str, who: &str, ki
 /// A location row exists only while someone is sharing it with at least one circle.
 async fn purge_location_if_unshared<H: Host>(h: &H, subject: &str) -> Result<(), Fault> {
     let rows = memberships(h, subject).await?;
-    if !rows.iter().any(|m| m.sharing_now(h.js())) {
+    if !rows.iter().any(|m| m.stored_sharing_now(h.js())) {
         h.db().run("DELETE FROM family_locations WHERE subject = ?", &[t(subject)]).await?;
         h.db().run("DELETE FROM family_place_state WHERE subject = ?", &[t(subject)]).await?;
     }
@@ -495,6 +501,9 @@ pub async fn serve<H: Host>(h: &H, call: &Call<'_>) -> Result<Reply, Fault> {
                 };
                 until = Some(js.iso_from_ms(now() + minutes * 60_000.0));
             }
+            if *enabled && !LEGACY_LOCATION_AUTHORITY {
+                return detail(409, "location sharing is paused pending consent verification");
+            }
             h.db()
                 .run(
                     "UPDATE family_members SET sharing = ?, sharing_until = ? WHERE id = ?",
@@ -538,7 +547,7 @@ pub async fn serve<H: Host>(h: &H, call: &Call<'_>) -> Result<Reply, Fault> {
                     ("circle_id", s(&m.circle_id)),
                     ("circle_name", s(circle.as_ref().and_then(|c| text(c, "name")).unwrap_or_default())),
                     ("sharing", Val::Bool(sharing)),
-                    ("sharing_until", m.sharing_until.as_deref().map_or(Val::Null, s)),
+                    ("sharing_until", if sharing { m.sharing_until.as_deref().map_or(Val::Null, s) } else { Val::Null }),
                     ("share_protection", Val::Bool(m.share_protection)),
                     ("can_see_my_location", Val::Arr(visible)),
                 ]));
@@ -551,7 +560,7 @@ pub async fn serve<H: Host>(h: &H, call: &Call<'_>) -> Result<Reply, Fault> {
             let mine = memberships(h, subject).await?;
             h.db().run("UPDATE family_members SET sharing = 0, sharing_until = NULL WHERE subject = ?", &[t(subject)]).await?;
             for m in &mine {
-                if m.sharing_now(js) {
+                if m.stored_sharing_now(js) {
                     add_event(h, &m.circle_id, subject, &m.display_name, "sharing_paused", Event::default()).await?;
                 }
             }
@@ -569,6 +578,9 @@ pub async fn serve<H: Host>(h: &H, call: &Call<'_>) -> Result<Reply, Fault> {
             let (Some(lat), Some(lon), false) = (lat, lon, bad_optional) else {
                 return detail(400, "lat, lon (and optional accuracy, battery) must be valid numbers");
             };
+            if !LEGACY_LOCATION_AUTHORITY {
+                return detail(409, "location sharing is paused pending consent verification");
+            }
             if !allow(h, &format!("family:loc:{subject}"), 12.0, 60.0).await? {
                 return detail(429, "too many location updates");
             }
@@ -724,7 +736,7 @@ pub async fn serve<H: Host>(h: &H, call: &Call<'_>) -> Result<Reply, Fault> {
             }
             // An SOS shares a position because the person pressed the button, even if they are not sharing.
             // A location-free native SOS must not attach explicit or previously stored coordinates.
-            let use_location = body.get("include_location") != Some(&Val::Bool(false));
+            let use_location = LEGACY_LOCATION_AUTHORITY && body.get("include_location") != Some(&Val::Bool(false));
             let mut lat = if use_location { num(body.get("lat"), -90.0, 90.0) } else { None };
             let mut lon = if use_location { num(body.get("lon"), -180.0, 180.0) } else { None };
             if use_location && (lat.is_none() || lon.is_none()) && me.sharing_now(js) {
@@ -779,7 +791,7 @@ pub async fn serve<H: Host>(h: &H, call: &Call<'_>) -> Result<Reply, Fault> {
             let rows = h
                 .db()
                 .all(
-                    "SELECT * FROM family_events WHERE circle_id = ? ORDER BY created_at DESC, id DESC LIMIT ?",
+                    "SELECT * FROM family_events WHERE circle_id = ? AND kind NOT IN ('arrived', 'left', 'low_battery') ORDER BY created_at DESC, id DESC LIMIT ?",
                     &[t(me.circle_id.as_str()), Bind::Json(Raw::trusted(js_num(limit)))],
                 )
                 .await?;
@@ -792,7 +804,7 @@ pub async fn serve<H: Host>(h: &H, call: &Call<'_>) -> Result<Reply, Fault> {
                     .put("is_me", Val::Bool(text(e, "subject").as_deref() == Some(me.subject.as_str())))
                     .put("detail", cell(e, "detail"))
                     .put("created_at", cell(e, "created_at"));
-                if !safety_only && sos && !cell(e, "lat").is_null() {
+                if LEGACY_LOCATION_AUTHORITY && !safety_only && sos && !cell(e, "lat").is_null() {
                     out = out.put("lat", cell(e, "lat")).put("lon", cell(e, "lon"));
                 }
                 if sos {
