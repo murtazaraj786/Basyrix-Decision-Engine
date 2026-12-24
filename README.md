@@ -18,7 +18,7 @@ cross-engine Fabric design is tracked separately from what runs today.
 | --- | --- | --- |
 | **Hyper-Automation** | Design workflows, compile them into the workflow DSL, and review saved runs and decisions. | [App](app/automation.html), [Automations Worker](rust/automations-api/) |
 | **SecOps** | Search logs across sources, group related alerts into situations, and run policy-gated responses. | [Engine](services/secops-api/), [Portal](services/secops-portal/), [Rust data plane](rust/secops-data/) |
-| **Shield** | Review mobile diagnostics and link checks, explore the antivirus (AV) add-on preview, or learn about enterprise endpoint detection and response (EDR). | [Shield site](https://spyshield.basyrix.com/), [App](app/spyshield.html), [API](services/spyshield-api/) |
+| **Shield** | Review mobile diagnostics and links, private on-demand Android file/app checks, Family safety and own-device maps; explore enterprise protection previews. | [Shield site](https://spyshield.basyrix.com/), [App](app/spyshield.html), [API](services/spyshield-api/) |
 | **Cloud Labs** | Practise cloud security in guided labs, or test cloud API changes in isolated playgrounds. | [Open Labs](https://labs.basyrix.com/), [Docs](docs/cloud-labs.md), [Worker](frontends/labs/) |
 | **Council** | Review deliberations and decisions in a shared workspace. | [App](app/council.html), [Worker](services/council-api/) |
 | **Mail** | Use the Basyrix webmail portal. | [Portal](app/mail.html), [Mail docs](docs/mail-portal.md) |
@@ -58,15 +58,9 @@ cloud account. See [Cloud Labs docs](docs/cloud-labs.md) for scope and setup.
   ask Bashir about the evidence on a case. Keep the underlying evidence and
   policy decision available for an analyst to review.
   [Explore SecOps](https://basyrix.com/secops).
-- **Shield AV add-on preview:** run an on-demand desktop scan with a separately
-  installed ClamAV engine, or check user-selected files in the Android preview.
-  The iOS scanner is a package preview, not a released app. This is not continuous
-  antivirus protection. A scan is not proof that a device is clean.
-  [Explore the AV preview](https://basyrix.com/shield#shield-av-preview).
-- **Shield enterprise EDR premium preview:** collect Windows endpoint evidence
-  and triage detections in SecOps. Triage requires an enabled tenant and is
-  not validated for production use. The Windows and browser agents are unsigned
-  previews. [Explore enterprise EDR](https://basyrix.com/enterprise#enterprise-edr).
+- **Shield:** mobile spyware diagnostics and link checks, private on-demand
+  Android checks, native Family safety and experimental enterprise protection.
+  See [Shield capability and release boundaries](#shield-release-and-capability-guide).
 - **Hyper-Automation and Atlas:** build and review policy-gated workflow runs,
   or use [Response Atlas](https://atlas.basyrix.com/) to map threat-report
   findings to ATT&CK and review detection guidance.
@@ -78,6 +72,41 @@ cloud account. See [Cloud Labs docs](docs/cloud-labs.md) for scope and setup.
 <img src="marketing/public/product/secops-monitor.jpg" alt="Basyrix SecOps workspace showing the operations dashboard" width="720">
 
 *SecOps workspace with sample data.*
+
+## Shield release and capability guide
+
+[Shield downloads and scanner](https://spyshield.basyrix.com/) ·
+[Shield AV](https://basyrix.com/shield#shield-av-preview) ·
+[Enterprise EDR preview](https://basyrix.com/enterprise#enterprise-edr) ·
+[Protection console](https://spyshield.basyrix.com/protection) (sign-in and
+approval required) · [Wearables roadmap](https://basyrix.com/shield/wearables)
+
+| Available experience | Scope and limitations |
+| --- | --- |
+| [Android signed app](https://spyshield.basyrix.com/downloads/spyshield.apk) | Version 1.0.7 is a verified release. Confirm the current version and hash against the [release manifest](https://spyshield.basyrix.com/downloads/spyshield-release.json) and [APK checksum](https://spyshield.basyrix.com/downloads/spyshield.apk.sha256). |
+| Private on-demand Android AV checks | User-selected file or bounded visible non-system APK/base/split checks against a bundled SHA-256 indicator snapshot; no file upload or background scanning. A non-match is not proof of safety. |
+| Mobile spyware review | Optional authenticated cloud inventory/diagnostic scan and public link checker; contextual access reviews distinguish sensitive permissions from known indicators. Serious known hits can display owner-directed guidance that opens system connectivity settings without changing them. |
+| Family safety | Personal-account adult circles, invitations, visibility, pause/erase, location-free check-ins and SOS. No push or emergency reliability; remote member location sharing is not released. |
+| Own-device location | Optional foreground Android map and [web own-device map](https://spyshield.basyrix.com/my-location). Maximum five minutes, local-only and stops on loss of focus/lock. Mauritius road/coastline detail; UK/Ireland and global generalized major-road/coastline overviews. No navigation or other-person tracking. |
+| Personal history | Signed-in web users can select or erase their own scan history, including older personal scans. Account and enterprise records are separate. |
+| Enterprise Android posture | Explicit user-driven local assessment of patch age, lock, USB debugging and management context. No data transfer or console connection; device-identity/incident validation is an isolated synthetic fixture, not deployed EDR. |
+| Windows/browser | Gated unsigned endpoint and browser preview, not production EDR. Use the current [download page](https://spyshield.basyrix.com/protection#agents) and verify the manifest instead of assuming a source version is released. |
+| Desktop AV and iOS | Separate ClamAV on-demand prototype for Windows/macOS (administrator-installed engine, validation required); iOS selected-file Swift package only, not a signed app or whole-device scan. |
+
+**Not released:** continuous real-time AV or complete EDR; remote Android
+isolation, session termination or GPS; guardian/dependent tracking; watch
+integration; signed Windows/macOS/iOS production agents. Corporate inventory
+readiness is tenant-scoped and does not authorize location collection.
+The public street-map showcase contains synthetic data; it is not a live
+family or fleet map. God's Eye is retired as a current product experience.
+
+Further reading: [Android app](mobile/spyshield-android/README.md),
+[Family safety](docs/family-shield.md),
+[local web map](docs/shield-own-location-web.md),
+[standalone AV](docs/shield-standalone-antivirus.md),
+[endpoint preview](docs/shield-endpoint-preview.md),
+[enterprise EDR design](docs/shield-edr.md),
+and [detection backend](services/spyshield-api/README.md).
 
 ## How a decision runs
 
