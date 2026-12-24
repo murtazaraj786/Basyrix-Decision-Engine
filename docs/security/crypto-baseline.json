@@ -210,9 +210,14 @@
     "fingerprint": "74c054d6979c747b3c78e762e10fe87e973987c77ef30196da3ea6150f7df338"
   },
   {
+    "path": "frontends/spyshield/prepare-own-location-map.mjs",
+    "rule": "native-crypto",
+    "fingerprint": "35ac37f7afc4f59118ef9b17e50f042beb54c1fe585b49e0c6ebffcbbf6c9e66"
+  },
+  {
     "path": "frontends/spyshield/src/index.js",
     "rule": "transport",
-    "fingerprint": "ef594efb84e5bccbb4b9380633b8072d0e4c06b687f82b9974364c7c313c899d"
+    "fingerprint": "6d04a9726a5cebe24d9bed88ca7db84de2d486e63c59d93147ab292ba110e479"
   },
   {
     "path": "marketing/app/public-community.tsx",
