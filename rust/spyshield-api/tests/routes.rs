@@ -445,34 +445,23 @@ fn family_shield_consent_sharing_and_safety() {
     );
     assert_eq!((code, place["radius_m"].as_u64()), (201, Some(150)));
     assert_eq!(h.cookie(&ben, "POST", &format!("{fam}/circles/{id}/me/sharing"), json!({ "enabled": "yes" })).0, 400);
-    let (code, sharing) =
-        h.cookie(&ben, "POST", &format!("{fam}/circles/{id}/me/sharing"), json!({ "enabled": true, "duration_minutes": 60 }));
-    assert_eq!((code, sharing["sharing"].as_bool()), (200, Some(true)));
-    assert!(sharing["sharing_until"].is_string());
+    assert_eq!(
+        h.cookie(&ben, "POST", &format!("{fam}/circles/{id}/me/sharing"), json!({ "enabled": true, "duration_minutes": 60 })).0,
+        409
+    );
     let (_, visibility) = h.cookie(&ben, "GET", &format!("{fam}/me/visibility"), Value::Null);
-    assert_eq!(visibility["circles"][0]["can_see_my_location"], json!(["Ana"]));
-
-    // Arriving at a place and a low battery are each one event.
-    let (code, update) = h.cookie(&ben, "POST", &format!("{fam}/location"), json!({ "lat": 51.5, "lon": -0.12, "battery": 9.6 }));
-    assert_eq!((code, update), (200, json!({ "shared_with": 1, "events": 2 })));
-    assert_eq!(h.cookie(&ben, "POST", &format!("{fam}/location"), json!({ "lat": 51.5, "lon": -0.12, "battery": 9 })).1["events"], 0);
-    assert_eq!(h.cookie(&ben, "POST", &format!("{fam}/location"), json!({ "lat": 52.5, "lon": -0.12 })).1["events"], 1);
+    assert_eq!(visibility["circles"][0]["can_see_my_location"], json!([]));
+    seed_legacy_location(&h);
     let (_, map) = h.cookie(&ana, "GET", &format!("{fam}/circles/{id}/map"), Value::Null);
-    let ben_pin = map["members"].as_array().unwrap().iter().find(|m| m["display_name"] == "Ben").unwrap();
-    assert_eq!((ben_pin["lat"].as_f64(), ben_pin["protection"].clone()), (Some(52.5), Value::Null));
-    assert!(map["members"][0].get("lat").is_none(), "Ana is not sharing");
-    // Responses never carry internal user ids.
+    assert_map_frozen(&map);
     assert!(!map.to_string().contains("\"ben\""));
 
-    // Opted-in protection status says "needs attention" and nothing more.
     assert_eq!(h.cookie(&ben, "POST", &format!("{fam}/circles/{id}/me/protection-sharing"), json!({ "enabled": true })).0, 200);
     assert_eq!(h.cookie(&ben, "POST", "/spyshield/scans", infected()).0, 200);
-    let (_, map) = h.cookie(&ana, "GET", &format!("{fam}/circles/{id}/map"), Value::Null);
-    assert!(map.to_string().contains(r#""protection":"needs_attention""#));
 
     // SOS and its acknowledgement.
     let (code, sos) = h.cookie(&ben, "POST", &format!("{fam}/circles/{id}/sos"), json!({ "note": "help" }));
-    assert_eq!((code, sos["shared_position"].as_bool()), (201, Some(true)));
+    assert_eq!((code, sos["shared_position"].as_bool()), (201, Some(false)));
     let sos_id = sos["id"].as_str().unwrap();
     assert_eq!(
         h.cookie(&ana, "POST", &format!("{fam}/circles/{id}/events/{sos_id}/ack"), Value::Null),
@@ -482,13 +471,13 @@ fn family_shield_consent_sharing_and_safety() {
     assert_eq!(h.cookie(&ana, "POST", &format!("{fam}/circles/{id}/checkin"), json!({})).0, 201);
     let (_, feed) = h.cookie(&ana, "GET", &format!("{fam}/circles/{id}/events?limit=100"), Value::Null);
     let kinds: Vec<&str> = feed["events"].as_array().unwrap().iter().map(|e| e["kind"].as_str().unwrap()).collect();
-    for kind in ["joined", "sharing_started", "arrived", "low_battery", "left", "protection_alert", "sos", "checkin"] {
+    for kind in ["joined", "protection_alert", "sos", "checkin"] {
         assert!(kinds.contains(&kind), "{kind} missing from {kinds:?}");
     }
     let sos_event = feed["events"].as_array().unwrap().iter().find(|e| e["kind"] == "sos").unwrap();
     assert_eq!(
         (sos_event["acknowledged"].as_bool(), sos_event["lat"].as_f64(), sos_event["detail"].as_str()),
-        (Some(true), Some(52.5), Some("help"))
+        (Some(true), None, Some("help"))
     );
     assert_eq!(h.cookie(&ana, "GET", &format!("{fam}/circles/{id}/events?limit=1"), Value::Null).1["events"].as_array().unwrap().len(), 1);
 
@@ -543,10 +532,6 @@ fn household() -> (Harness, String, String, String) {
     (h, ana, ben, id)
 }
 
-fn pin_of<'a>(map: &'a Value, name: &str) -> &'a Value {
-    map["members"].as_array().unwrap().iter().find(|m| m["display_name"] == name).unwrap()
-}
-
 #[test]
 fn family_native_safety_contract_has_no_gps_and_no_coordinate_disclosure() {
     let (h, ana, ben, id) = household();
@@ -564,8 +549,21 @@ fn family_native_safety_contract_has_no_gps_and_no_coordinate_disclosure() {
         201
     );
     assert_eq!(h.cookie(&ana, "GET", &format!("{fam}/circles?view=safety"), Value::Null).1["circles"][0]["places"], json!([]));
-    assert_eq!(h.cookie(&ben, "POST", &format!("{fam}/circles/{id}/me/sharing"), json!({ "enabled": true, "duration_minutes": 5 })).0, 200);
-    assert_eq!(h.cookie(&ben, "POST", &format!("{fam}/location"), json!({ "lat": 3, "lon": 4 })).0, 200);
+    assert_eq!(h.cookie(&ben, "POST", &format!("{fam}/circles/{id}/me/sharing"), json!({ "enabled": true, "duration_minutes": 5 })).0, 409);
+    seed_legacy_location(&h);
+
+    for kind in ["arrived", "left", "low_battery", "sos"] {
+        block_on(basyrix_http::Db::run(
+            &h.host.db,
+            "INSERT INTO family_events(id,circle_id,subject,who,kind,detail,lat,lon,created_at) VALUES(?,?,'ben','Ben',?,'synthetic',0,0,?)",
+            &[
+                basyrix_http::Bind::text(format!("old-{kind}")),
+                basyrix_http::Bind::text(id.clone()),
+                basyrix_http::Bind::text(kind),
+                basyrix_http::Bind::text(basyrix_http::Runtime::now_iso(&h.host.js)),
+            ],
+        )).unwrap();
+    }
 
     let sos_path = format!("{fam}/circles/{id}/sos");
     let body = json!({ "include_location": false, "lat": 5, "lon": 6 }).to_string();
@@ -577,11 +575,14 @@ fn family_native_safety_contract_has_no_gps_and_no_coordinate_disclosure() {
     assert_eq!(safe.status, 201);
     assert_eq!(parsed(&safe).1["shared_position"], false);
     let (_, legacy) = h.cookie(&ben, "POST", &sos_path, json!({ "lat": 3, "lon": 4 }));
-    assert_eq!(legacy["shared_position"], true, "legacy behavior unchanged");
+    assert_eq!(legacy["shared_position"], false, "legacy coordinates are refused");
     let events = h.cookie(&ana, "GET", &format!("{fam}/circles/{id}/events?view=safety"), Value::Null).1;
     let events = events["events"].as_array().unwrap();
-    assert_eq!(events.iter().filter(|e| e["kind"] == "sos").count(), 2);
+    assert_eq!(events.iter().filter(|e| e["kind"] == "sos").count(), 3);
     assert!(events.iter().all(|e| e.get("lat").is_none() && e.get("lon").is_none()));
+    let legacy_feed = h.cookie(&ana, "GET", &format!("{fam}/circles/{id}/events"), Value::Null).1;
+    assert_eq!(legacy_feed["events"], json!(events));
+    assert!(events.iter().all(|e| !["arrived", "left", "low_battery"].contains(&e["kind"].as_str().unwrap())));
 }
 
 #[test]
@@ -616,41 +617,90 @@ fn family_invites_expire_and_are_stored_only_as_a_hash() {
 }
 
 #[test]
-fn family_sharing_ends_when_it_runs_out_is_paused_or_goes_stale() {
-    let (h, ana, ben, id) = household();
+fn family_legacy_fix_stays_hidden_and_explicit_delete_still_erases() {
+    let (mut h, ana, ben, id) = household();
     let fam = "/spyshield/family";
-    let (sharing, map, location) = (format!("{fam}/circles/{id}/me/sharing"), format!("{fam}/circles/{id}/map"), format!("{fam}/location"));
-    let here = json!({ "lat": 51.5, "lon": -0.12 });
-
-    // A time-limited share stops showing once it runs out, and the next update is refused.
-    assert_eq!(h.cookie(&ben, "POST", &sharing, json!({ "enabled": true, "duration_minutes": 10 })).0, 200);
-    assert_eq!(h.cookie(&ben, "POST", &location, here.clone()).0, 200);
-    assert_eq!(pin_of(&h.cookie(&ana, "GET", &map, Value::Null).1, "Ben")["lat"], 51.5);
-    h.host.js.rt.advance(11.0 * MINUTE);
-    let (_, after) = h.cookie(&ana, "GET", &map, Value::Null);
+    let map = format!("{fam}/circles/{id}/map");
+    seed_legacy_location(&h);
+    let new_member = h.sign_in("new-member", &["spyshield"]);
+    let (_, invite) = h.cookie(&ana, "POST", &format!("{fam}/circles/{id}/invites"), Value::Null);
     assert_eq!(
-        pin_of(&after, "Ben"),
-        &json!({ "member_id": pin_of(&after, "Ben")["member_id"], "display_name": "Ben", "is_me": false, "sharing": false })
+        h.cookie(
+            &new_member,
+            "POST",
+            &format!("{fam}/invites/accept"),
+            json!({ "code": invite["code"], "display_name": "New", "consent": true })
+        )
+        .0,
+        201
     );
-    assert_eq!(h.cookie(&ben, "GET", &format!("{fam}/me/visibility"), Value::Null).1["circles"][0]["can_see_my_location"], json!([]));
-    assert_eq!(h.cookie(&ben, "POST", &location, here.clone()).0, 409);
-    assert!(rows(&h, "SELECT * FROM family_locations").is_empty(), "the refused update purged the stored fix");
-
-    // An old fix loses its coordinates after a day and is purged after a week.
-    assert_eq!(h.cookie(&ben, "POST", &sharing, json!({ "enabled": true })).0, 200);
-    assert_eq!(h.cookie(&ben, "POST", &location, here.clone()).0, 200);
-    h.host.js.rt.advance(25.0 * HOUR);
-    let (_, stale) = h.cookie(&ana, "GET", &map, Value::Null);
-    let pin = pin_of(&stale, "Ben");
-    assert_eq!((pin["stale"].as_bool(), pin.get("lat"), pin["last_seen"].is_string()), (Some(true), None, true));
-    h.host.js.rt.advance(7.0 * DAY);
-    assert_eq!(pin_of(&h.cookie(&ana, "GET", &map, Value::Null).1, "Ben")["last_seen"], Value::Null);
-
-    // Pausing hides the location at once and deletes it when nobody can see it.
-    assert_eq!(h.cookie(&ben, "POST", &location, here).0, 200);
-    assert_eq!(h.cookie(&ben, "POST", &sharing, json!({ "enabled": false })), (200, json!({ "sharing": false, "sharing_until": null })));
+    for viewer in [&ana, &ben, &new_member] {
+        let (status, value) = h.cookie(viewer, "GET", &map, Value::Null);
+        assert_eq!(status, 200);
+        assert_map_frozen(&value);
+    }
+    assert_eq!(rows(&h, "SELECT * FROM family_locations").len(), 1);
+    h.host.js.rt.advance(8.0 * DAY);
+    assert_map_frozen(&h.cookie(&ana, "GET", &map, Value::Null).1);
     assert!(rows(&h, "SELECT * FROM family_locations").is_empty());
-    assert!(pin_of(&h.cookie(&ana, "GET", &map, Value::Null).1, "Ben").get("lat").is_none());
+    seed_legacy_location(&h);
+    assert_eq!(h.cookie(&ben, "DELETE", &format!("{fam}/me/location"), Value::Null).0, 200);
+    assert!(rows(&h, "SELECT * FROM family_locations").is_empty());
+}
+
+#[test]
+fn family_membership_epoch_review_invalidates_legacy_sharing_only_in_affected_circle() {
+    let (mut h, ana, ben, id) = household();
+    let fam = "/spyshield/family";
+    let review = format!("{fam}/circles/{id}/consent-review");
+    let other = h.sign_in("other", &["spyshield"]);
+    let (_, other_circle) = h.cookie(&other, "POST", &format!("{fam}/circles"), json!({ "name": "Other" }));
+    let other_id = other_circle["id"].as_str().unwrap();
+    block_on(basyrix_http::Db::run(&h.host.db, "UPDATE family_members SET sharing=1 WHERE subject IN ('ben','other')", &[])).unwrap();
+    let (status, original) = h.cookie(&ana, "GET", &review, Value::Null);
+    assert_eq!(status, 200);
+    assert_eq!(original["enabled"], false);
+    assert_eq!(original["requires_verified_consent"], true);
+    assert_eq!(original["candidates"][0]["display_name"], "Ben");
+    assert_eq!(h.cookie(&other, "GET", &review, Value::Null).0, 404);
+    let new_member = h.sign_in("new", &["spyshield"]);
+    let (_, invite) = h.cookie(&ana, "POST", &format!("{fam}/circles/{id}/invites"), Value::Null);
+    assert_eq!(h.cookie(&new_member, "POST", &format!("{fam}/invites/accept"), json!({ "code": invite["code"], "display_name": "New", "consent": true })).0, 201);
+    let (_, joined) = h.cookie(&ana, "GET", &review, Value::Null);
+    assert!(joined["membership_epoch"].as_u64().unwrap() > original["membership_epoch"].as_u64().unwrap());
+    assert_eq!(joined["candidates"].as_array().unwrap().len(), 2);
+    let selection = json!([original["candidates"][0]["member_id"]]);
+    assert_eq!(h.cookie(&ana, "POST", &review, json!({ "adult_self_attested": true, "membership_epoch": original["membership_epoch"], "audience": selection })).0, 409);
+    let reviewed = h.cookie(&ana, "POST", &review, json!({ "adult_self_attested": true, "membership_epoch": joined["membership_epoch"], "audience": selection }));
+    assert_eq!(reviewed, (200, json!({ "membership_epoch": joined["membership_epoch"], "reviewed": original["candidates"], "enabled": false, "requires_verified_consent": true })));
+    assert_eq!(rows(&h, "SELECT sharing FROM family_members WHERE subject='ben'")[0]["sharing"], 0);
+    assert_eq!(rows(&h, "SELECT sharing FROM family_members WHERE subject='other'")[0]["sharing"], 1);
+    assert_eq!(h.cookie(&ben, "POST", &format!("{fam}/circles/{id}/me/sharing"), json!({ "enabled": true, "membership_epoch": original["membership_epoch"], "audience": original["candidates"] })).0, 409);
+    assert_eq!(h.cookie(&new_member, "DELETE", &format!("{fam}/circles/{id}/me"), Value::Null).0, 200);
+    let (_, left) = h.cookie(&ana, "GET", &review, Value::Null);
+    assert!(left["membership_epoch"].as_u64().unwrap() > joined["membership_epoch"].as_u64().unwrap());
+    assert_eq!(left["candidates"], original["candidates"]);
+    assert_eq!(h.cookie(&new_member, "GET", &review, Value::Null).0, 404);
+    assert_eq!(h.cookie(&other, "GET", &format!("{fam}/circles/{other_id}/consent-review"), Value::Null).0, 200);
+}
+
+fn seed_legacy_location(h: &Harness) {
+    block_on(basyrix_http::Db::run(&h.host.db, "UPDATE family_members SET sharing=1 WHERE subject='ben'", &[])).unwrap();
+    block_on(basyrix_http::Db::run(
+        &h.host.db,
+        "INSERT INTO family_locations(subject,lat,lon,accuracy,battery,recorded_at) VALUES('ben',0,0,25,80,?)",
+        &[basyrix_http::Bind::text(basyrix_http::Runtime::now_iso(&h.host.js))],
+    ))
+    .unwrap();
+}
+
+fn assert_map_frozen(value: &Value) {
+    for member in value["members"].as_array().unwrap() {
+        assert_eq!(member["sharing"], false);
+        for field in ["lat", "lon", "accuracy", "last_seen", "battery", "stale"] {
+            assert!(member.get(field).is_none());
+        }
+    }
 }
 
 #[test]
@@ -659,7 +709,7 @@ fn family_limits_sos_and_guardian_handover() {
     let fam = "/spyshield/family";
     // An SOS carries the position the person chose to send, even when they share nothing.
     let (code, sos) = h.cookie(&ben, "POST", &format!("{fam}/circles/{id}/sos"), json!({ "lat": 48.85, "lon": 2.35 }));
-    assert_eq!((code, sos["shared_position"].as_bool()), (201, Some(true)));
+    assert_eq!((code, sos["shared_position"].as_bool()), (201, Some(false)));
     assert_eq!(h.cookie(&ben, "POST", &format!("{fam}/circles/{id}/sos"), json!({})).1["shared_position"], false);
     assert_eq!(h.cookie(&ben, "POST", &format!("{fam}/circles/{id}/sos"), json!({})).0, 201);
     assert_eq!(
@@ -668,12 +718,9 @@ fn family_limits_sos_and_guardian_handover() {
     );
     assert!(rows(&h, "SELECT * FROM family_locations").is_empty(), "an SOS stores no location");
 
-    // Twelve location updates a minute.
-    assert_eq!(h.cookie(&ben, "POST", &format!("{fam}/circles/{id}/me/sharing"), json!({ "enabled": true })).0, 200);
-    for _ in 0..12 {
-        assert_eq!(h.cookie(&ben, "POST", &format!("{fam}/location"), json!({ "lat": 1, "lon": 1 })).0, 200);
-    }
-    assert_eq!(h.cookie(&ben, "POST", &format!("{fam}/location"), json!({ "lat": 1, "lon": 1 })).0, 429);
+    // Legacy devices cannot enable or send coordinates.
+    assert_eq!(h.cookie(&ben, "POST", &format!("{fam}/circles/{id}/me/sharing"), json!({ "enabled": true })).0, 409);
+    assert_eq!(h.cookie(&ben, "POST", &format!("{fam}/location"), json!({ "lat": 0, "lon": 0 })).0, 409);
 
     // The last guardian leaving hands the circle to the longest-standing member; their location
     // and place state go with a person who leaves; the last person out ends the circle.
