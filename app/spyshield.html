@@ -123,6 +123,7 @@ footer .wrap{display:flex;gap:16px;flex-wrap:wrap;justify-content:space-between}
 .shield-preview-grid p+p{margin-top:8px}
 .shield-preview-grid a{display:inline-flex;align-items:center;min-height:44px;margin-top:6px;text-decoration:underline;text-underline-offset:3px}
 .shield-preview-grid a:focus-visible{outline:2px solid var(--cyan);outline-offset:3px}
+#apkVerify code{overflow-wrap:anywhere}
 @media(max-width:680px){.shield-preview-grid{grid-template-columns:minmax(0,1fr);gap:12px}}
 </style>
 </head>
@@ -234,7 +235,7 @@ footer .wrap{display:flex;gap:16px;flex-wrap:wrap;justify-content:space-between}
   <!-- ANDROID -->
   <section id="v-scan-android" class="view">
     <div class="section-title">Check your Android phone</div>
-    <div class="grid3" style="grid-template-columns:1fr 1fr">
+    <div class="grid3 grid2">
       <div class="card"><h3>Option 1 · The Basyrix Shield app <span class="pill">Recommended</span></h3>
         <p>Run the private installed-app or chosen-file check without an account. Or sign in and choose the separate cloud-assisted scan to review and save technical app evidence. App permissions and device posture are reviewed separately from exact-file matches.</p>
         <div class="cta" style="justify-content:flex-start"><a class="btn sm" id="apkLink" href="/downloads/spyshield.apk">Get the Android app</a></div>
