@@ -24,6 +24,9 @@ impl Body for Text {
     async fn text(&mut self) -> Result<String, Fault> {
         Ok(self.0.clone())
     }
+    async fn bounded_text(&mut self, max: usize) -> Result<Option<String>, Fault> {
+        Ok((self.0.len() <= max).then(|| self.0.clone()))
+    }
 }
 struct Harness {
     host: TestHost,

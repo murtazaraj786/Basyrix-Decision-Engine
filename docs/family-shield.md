@@ -126,8 +126,7 @@ or safety activity. No push delivery is claimed, and SOS is not a substitute for
 
 The Android client checks `GET /location-capability` for the safety API version before family calls.
 The endpoint reports GPS disabled; the client never calls the legacy position upload or map endpoint.
-The app has no location permission, no collector, no hidden background service and no third-party
-map, while legacy sharing can still be paused or erased. `view=safety` strips place coordinates
+The ordinary Family safety screen has no location request, hidden background service or third-party map, while legacy sharing can still be paused or erased. The optional own-device foreground map is explicitly separate and never uploads or shares positions. `view=safety` strips place coordinates
 from circle lists and SOS positions from history; `include_location: false` prevents the API from
 attaching a previous fix to a manual SOS. Family responses are marked no-store. Native family
 views are not stored and are cleared when backgrounded. Invitees must confirm adult self-consent
@@ -141,3 +140,19 @@ a reviewed retention/deletion policy, authenticated/no-store reads, and a first-
 The separate synthetic disposable staging prototype does not establish production readiness.
 Test only with synthetic API fixtures and mock transports; never send live coordinates or real
 safety events as part of QA.
+
+## Own-device GPS map preview (foreground only)
+
+A separate Android screen permits an adult to review OS precise permission, then deliberately
+press Start. It reads fresh own-phone GNSS fixes through Android LocationManager's GPS provider
+only for up to five minutes, displays accuracy and the bundled offline Mauritius road/coastline
+pack (outside coverage, labeled coordinate grid), and clears on Stop, loss of focus/permission,
+background, lock, timeout or GPS error. No location data is sent anywhere or stored; no remote
+family/member viewing, remote start, background service or location history is included.
+
+This foreground-only preview is **not** an emergency monitor, wandering or seizure safety product:
+it intentionally stops when the screen locks or loses focus, and GNSS availability is not
+guaranteed. Following physical validation, any future adult self-initiated, clearly visible,
+time-bounded and revocable screen-locked sharing session requires separate consent/authority
+review and live device testing, without remote start or passive tracking of anyone else. No child,
+guardian-managed or dependant tracking path is provided by this preview.

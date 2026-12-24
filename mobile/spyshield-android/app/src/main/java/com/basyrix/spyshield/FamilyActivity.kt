@@ -2,6 +2,7 @@ package com.basyrix.spyshield
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.graphics.Color
@@ -17,7 +18,7 @@ import android.widget.TextView
 import java.util.concurrent.Executors
 
 /** Personal Family safety, reached only from inside Shield after personal sign-in.
- * The ordinary app has no GPS permission. There is no passive/remote capture.
+ * Family sharing has no GPS capture. A separate optional own-device local map is available.
  * All circle details are memory-only and cleared when the activity backgrounds. */
 class FamilyActivity : Activity() {
     private lateinit var api: Api
@@ -90,8 +91,9 @@ class FamilyActivity : Activity() {
         root.removeAllViews()
         text("Basyrix Shield · Family", 14f, cyan)
         text(title, 28f)
-        text("Private circles for consenting adults. Location capture is not available in this build. No phone is silently tracked.", 14f, muted)
+        text("Private circles for consenting adults. Family remote location capture is disabled. My own offline map is separate and local only.", 14f, muted)
         button("Back to Shield") { finish() }
+        button("My own offline GPS map") { startActivity(Intent(this, OwnLocationActivity::class.java)) }
     }
 
     private fun <T> request(work: () -> T, done: (T) -> Unit, error: String = "Family request could not be confirmed. Try refreshing.") {

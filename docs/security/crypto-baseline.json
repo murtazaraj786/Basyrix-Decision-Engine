@@ -167,7 +167,7 @@
   {
     "path": "app/spyshield.html",
     "rule": "transport",
-    "fingerprint": "1a1c66d7df4f9171fc2d8a2b4e636c3284082f18c9fd85b5989ed0922aed7f3f"
+    "fingerprint": "1b2f8d383248cbf8e9cf9c908ff0c8048e7a433dca493f5263cf399eb3cfa0bf"
   },
   {
     "path": "design/app-menu/app-menu.html",
@@ -210,9 +210,14 @@
     "fingerprint": "74c054d6979c747b3c78e762e10fe87e973987c77ef30196da3ea6150f7df338"
   },
   {
+    "path": "frontends/spyshield/prepare-own-location-map.mjs",
+    "rule": "native-crypto",
+    "fingerprint": "35ac37f7afc4f59118ef9b17e50f042beb54c1fe585b49e0c6ebffcbbf6c9e66"
+  },
+  {
     "path": "frontends/spyshield/src/index.js",
     "rule": "transport",
-    "fingerprint": "ef594efb84e5bccbb4b9380633b8072d0e4c06b687f82b9974364c7c313c899d"
+    "fingerprint": "6d04a9726a5cebe24d9bed88ca7db84de2d486e63c59d93147ab292ba110e479"
   },
   {
     "path": "marketing/app/public-community.tsx",
@@ -253,6 +258,11 @@
     "path": "mobile/spyshield-android/app/src/main/java/com/basyrix/spyshield/LocalFileScan.kt",
     "rule": "native-crypto",
     "fingerprint": "eed97af7a86cfd44ccf48b69cfb9f5ac9632b4618f594112c7aa2545019acad8"
+  },
+  {
+    "path": "mobile/spyshield-android/app/src/main/java/com/basyrix/spyshield/OfflineRoadPack.kt",
+    "rule": "native-crypto",
+    "fingerprint": "4e2b806954d5c4ae9432a437405d2e3857c98fc4506ca514131cc95db97ea844"
   },
   {
     "path": "rust/automations-api/src/lib.rs",
@@ -1222,7 +1232,7 @@
   {
     "path": "services/spyshield-api/src/store.ts",
     "rule": "platform-storage",
-    "fingerprint": "e4544b0b743141a0551d5d25c07b201077e233dbbf68ae498ad1fe4be4b461f5"
+    "fingerprint": "5409e7cc737588e891fffe2abe5157ae28ba622e136ff755c29ef68e79298f85"
   },
   {
     "path": "services/spyshield-api/src/store.ts",

@@ -260,6 +260,12 @@ footer .wrap{display:flex;gap:16px;flex-wrap:wrap;justify-content:space-between}
   <section id="v-history" class="view">
     <div class="section-title">My scans</div>
     <div id="alertsBox"></div>
+    <div class="cta hidden" id="historyActions" style="justify-content:flex-start">
+      <label><input type="checkbox" id="scanSelectAll"> Select all shown</label>
+      <button class="btn sm" id="deleteSelectedScans" disabled>Delete selected</button>
+      <button class="btn sm ghost" id="deleteAllScans">Delete all my scan history</button>
+    </div>
+    <div id="historyMsg" class="msg" role="status"></div>
     <div class="list" id="historyList"></div>
     <p class="note" id="historyNote"></p>
     <p class="note"><a href="/spyshield-delete-account">Delete my account and all my data</a></p>
@@ -277,7 +283,7 @@ footer .wrap{display:flex;gap:16px;flex-wrap:wrap;justify-content:space-between}
     <p class="note" style="margin-top:14px">Protecting a company's phones? <a href="https://basyrix.com/enterprise#mobile-security">Basyrix Shield for Business</a> enrols company devices and can send detections into your security tools.</p>
   </section>
 
-  <p class="note"><a href="/walk">Walk GPS</a> · Track your own position during a walk.</p>
+  <p class="note"><a href="/my-location">My location map</a> · View your own position privately, without sharing it.</p>
 
   <!-- BUSINESS -->
   <section id="v-business" class="view">
@@ -327,7 +333,7 @@ const state = { me: null, pending: null, mode: "signup", mfaToken: null };
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
 async function api(path, opts = {}) {
-  const res = await fetch(path, { credentials: "include", ...opts, headers: { "content-type": "application/json", ...(opts.headers || {}) } });
+  const res = await fetch(path, { credentials: "include", cache: "no-store", ...opts, headers: { "content-type": "application/json", ...(opts.headers || {}) } });
   let body = null;
   try { body = await res.json(); } catch {}
   if (!res.ok) { const e = new Error(body?.detail || `Request failed (${res.status})`); e.status = res.status; e.body = body; throw e; }
@@ -370,7 +376,7 @@ async function refreshMe() {
   if (signedIn) { pill.className = `pill ${state.me.plan}`; pill.textContent = { free: "Free", pro: "Pro", enterprise: "Business" }[state.me.plan]; }
 }
 $("navAuth").addEventListener("click", async () => {
-  if (state.me) { await fetch("/auth/logout", { method: "POST", credentials: "include" }).catch(() => {}); await refreshMe(); location.hash = "home"; return; }
+  if (state.me) { await fetch("/auth/logout", { method: "POST", credentials: "include" }).catch(() => {}); clearScanCache(); await refreshMe(); location.hash = "home"; return; }
   openAuth("login");
 });
 function openAuth(mode, pending = null) {
@@ -529,7 +535,7 @@ async function submitScan(submission, statusEl) {
   if (!state.me) { show(statusEl, "Create a free account to see your result. It keeps your scan history private to you."); openAuth("signup", { submission, statusEl }); return; }
   try {
     const result = await api("/spyshield/scans", { method: "POST", body: JSON.stringify(submission) });
-    sessionStorage.setItem(`ss:${result.id}`, JSON.stringify(result));
+
     location.hash = `result/${result.id}`;
   } catch (e) { show(statusEl, e.message, "err"); }
 }
@@ -569,8 +575,7 @@ function renderResult(r) {
 }
 async function loadResult(id) {
   const body = $("resultBody");
-  const cached = sessionStorage.getItem(`ss:${id}`);
-  if (cached) { body.innerHTML = renderResult(JSON.parse(cached)); return; }
+  sessionStorage.removeItem(`ss:${id}`); // Never display stale account scan data.
   body.innerHTML = '<p class="sub">Loading…</p>';
   try { body.innerHTML = renderResult(await api(`/spyshield/scans/${encodeURIComponent(id)}`)); }
   catch (e) { body.innerHTML = `<div class="msg on err">${esc(e.message)}</div>`; }
@@ -586,18 +591,65 @@ $("linkBtn").addEventListener("click", async () => {
 });
 
 // ---------- history ----------
+function clearScanCache() {
+  for (const key of Object.keys(sessionStorage)) if (key.startsWith("ss:")) sessionStorage.removeItem(key);
+}
+function scanSelection() {
+  return Array.from($("historyList").querySelectorAll("[data-scan-select]:checked"), c => c.value);
+}
+function updateScanSelection() {
+  const boxes = Array.from($("historyList").querySelectorAll("[data-scan-select]"));
+  const selected = scanSelection().length;
+  $("scanSelectAll").checked = boxes.length > 0 && selected === boxes.length;
+  $("scanSelectAll").indeterminate = selected > 0 && selected < boxes.length;
+  $("scanSelectAll").disabled = boxes.length === 0;
+  $("deleteSelectedScans").disabled = selected === 0;
+  $("deleteSelectedScans").textContent = selected ? `Delete selected (${selected})` : "Delete selected";
+}
+$("scanSelectAll").addEventListener("change", () => {
+  $("historyList").querySelectorAll("[data-scan-select]").forEach(c => { c.checked = $("scanSelectAll").checked; });
+  updateScanSelection();
+});
+async function deleteHistory(all) {
+  const ids = scanSelection();
+  if (!all && !ids.length) return;
+  if (!confirm(all ? "Permanently delete all your personal scans, including those not shown, and their related alerts? Your account and Family settings stay." : `Permanently delete ${ids.length} selected scan(s) and related alerts? Your account stays.`)) return;
+  $("deleteSelectedScans").disabled = true; $("deleteAllScans").disabled = true;
+  $("scanSelectAll").disabled = true;
+  $("historyList").querySelectorAll("[data-scan-select]").forEach(c => { c.disabled = true; });
+  hide($("historyMsg"));
+  try {
+    const result = await api("/spyshield/scans/delete", { method: "POST", body: JSON.stringify(all ? {all:true,confirm:true} : {ids,confirm:true}) });
+    if (!Number.isInteger(result?.deleted)) throw new Error("Deletion could not be confirmed. Refresh history before retrying.");
+    clearScanCache(); $("resultBody").textContent = "";
+    await loadHistory();
+    show($("historyMsg"), `Deleted ${result.deleted} scan(s). Your account is unchanged.`);
+  } catch (e) {
+    show($("historyMsg"), e.message, "err");
+  } finally {
+    $("deleteAllScans").disabled = false;
+    $("historyList").querySelectorAll("[data-scan-select]").forEach(c => { c.disabled = false; });
+    updateScanSelection();
+  }
+}
+$("deleteSelectedScans").addEventListener("click", () => deleteHistory(false));
+$("deleteAllScans").addEventListener("click", () => deleteHistory(true));
 async function loadHistory() {
   if (!state.me) { openAuth("login"); return; }
   const list = $("historyList");
+  $("historyActions").classList.add("hidden");
   list.innerHTML = '<p class="sub">Loading…</p>';
   try {
     const [scans, alerts] = await Promise.all([api("/spyshield/scans"), api("/spyshield/alerts")]);
     const unread = alerts.filter((a) => !a.read_at);
     $("alertsBox").innerHTML = unread.map((a) => `<div class="upsell" style="border-color:#EF444466;background:#EF444410"><div><b><i class="bxi bxi-warning"></i> ${esc(a.title)}</b><div class="note">${new Date(a.created_at).toLocaleString()}</div></div><a class="btn sm" href="#result/${esc(a.scan_id)}" data-alert="${esc(a.id)}">View</a></div>`).join("");
     $("alertsBox").querySelectorAll("[data-alert]").forEach((b) => b.addEventListener("click", () => api(`/spyshield/alerts/${b.dataset.alert}/read`, { method: "POST" }).catch(() => {})));
-    list.innerHTML = scans.length ? scans.map((s) => `<div class="row" data-id="${esc(s.id)}"><span style="display:flex;gap:10px;align-items:center"><span class="dot d-${esc(s.verdict)}"></span><span><b>${esc(VERDICT[s.verdict].title)}</b><div class="note" style="margin:0">${esc(s.device?.label || s.device?.model || s.platform)} · ${new Date(s.created_at).toLocaleString()}${s.families?.length ? ` · ${esc(s.families.join(", "))}` : ""}</div></span></span><span class="note">${s.retro_at ? "re-checked" : ""}</span></div>`).join("") : '<div class="card"><p>No scans yet. <a href="#scan">Check your phone</a>.</p></div>';
-    list.querySelectorAll("[data-id]").forEach((r) => r.addEventListener("click", () => { sessionStorage.removeItem(`ss:${r.dataset.id}`); location.hash = `result/${r.dataset.id}`; }));
-    $("historyNote").textContent = state.me.plan === "free" ? "Free accounts keep the 3 most recent scans. Pro keeps everything and re-checks it automatically." : "";
+    list.innerHTML = scans.length ? scans.map((s) => `<div class="row" data-id="${esc(s.id)}"><span style="display:flex;gap:10px;align-items:center">${s.deletable === true ? `<input type="checkbox" data-scan-select value="${esc(s.id)}" aria-label="Select scan ${esc(s.device?.label || s.device?.model || s.platform)} ${esc(s.created_at)}">` : ""}<span class="dot d-${esc(s.verdict)}"></span><span><b>${esc(VERDICT[s.verdict].title)}</b><div class="note" style="margin:0">${esc(s.device?.label || s.device?.model || s.platform)} · ${new Date(s.created_at).toLocaleString()}${s.families?.length ? ` · ${esc(s.families.join(", "))}` : ""}</div></span></span><span class="note">${s.retro_at ? "re-checked" : ""}</span></div>`).join("") : '<div class="card"><p>No scans yet. <a href="#scan">Check your phone</a>.</p></div>';
+    list.querySelectorAll("[data-id]").forEach((r) => r.addEventListener("click", (e) => { if (e.target.matches("[data-scan-select]")) return; location.hash = `result/${r.dataset.id}`; }));
+    $("historyActions").classList.remove("hidden");
+    list.querySelectorAll("[data-scan-select]").forEach(c => c.addEventListener("change", updateScanSelection));
+    updateScanSelection();
+    $("historyNote").textContent = state.me.plan === "free" ? "Free accounts show the three most recent scans. Delete all my scan history also removes older personal scans not shown here." : "";
   } catch (e) { list.innerHTML = `<div class="msg on err">${esc(e.message)}</div>`; }
 }
 

@@ -9,6 +9,7 @@ use basyrix_auth::worker::{token_env, WebCrypto};
 use basyrix_auth::TokenEnv;
 use basyrix_http::worker::{env_string, fault, raw_method, raw_url, WorkerRuntime, D1};
 use basyrix_http::{Fault, JsonFields, Raw, Runtime};
+use futures_util::StreamExt;
 use js_sys::{Array, Date, JsString, Math, Object, Promise, Reflect, RegExp, Uint8Array, JSON};
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::JsFuture;
@@ -256,11 +257,26 @@ impl Body for RequestBody<'_> {
     async fn text(&mut self) -> Result<String, Fault> {
         self.0.text().await.map_err(|e| Fault::new(format!("request body: {e}")))
     }
+
+    async fn bounded_text(&mut self, max: usize) -> Result<Option<String>, Fault> {
+        let stream = self.0.stream().map_err(|e| Fault::new(format!("request body: {e}")))?;
+        let mut stream = std::pin::pin!(stream);
+        let mut bytes = Vec::new();
+        while let Some(chunk) = stream.next().await {
+            let chunk = chunk.map_err(|e| Fault::new(format!("request body: {e}")))?;
+            if chunk.len() > max.saturating_sub(bytes.len()) {
+                return Ok(None);
+            }
+            bytes.extend_from_slice(&chunk);
+        }
+        String::from_utf8(bytes).map(Some).map_err(|_| Fault::new("invalid request body"))
+    }
 }
 
 /// The request headers the routes read.
-const HEADERS: [&str; 9] = [
+const HEADERS: [&str; 10] = [
     "origin",
+    "sec-fetch-site",
     "cookie",
     "x-api-key",
     "authorization",
