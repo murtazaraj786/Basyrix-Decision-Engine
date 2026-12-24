@@ -7,6 +7,9 @@ export const LOOP_BODY_NODE_TYPES = ["reason", "action"] as const;
 export const CONDITION_BODY_NODE_TYPES = ["reason", "action", "condition"] as const;
 const DEFAULT_MAX_ITERATIONS = 100;
 
+/** Current low-cost Workers AI default; keep wrangler.toml aligned with this fallback. */
+export const DEFAULT_REASONER_MODEL = "@cf/ibm-granite/granite-4.0-h-micro";
+
 export type Engine = (typeof ENGINES)[number];
 export type TriggerType = (typeof TRIGGER_TYPES)[number];
 export type NodeType = (typeof NODE_TYPES)[number];
@@ -704,7 +707,7 @@ function resolveReasoner(
   return {
     policy_ref: policyRef,
     provider: config?.provider ?? (env.BASYRIX_LLM_PROVIDER as any) ?? "workers_ai",
-    model: config?.model ?? env.BASYRIX_LLM_MODEL ?? "@cf/meta/llama-3.1-8b-instruct-fast",
+    model: config?.model ?? env.BASYRIX_LLM_MODEL ?? DEFAULT_REASONER_MODEL,
     system_prompt: config?.system_prompt ?? defaultSystemPrompt,
     max_tokens: config?.max_tokens ?? 2048,
   };
