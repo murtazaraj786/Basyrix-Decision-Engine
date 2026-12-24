@@ -48,3 +48,18 @@ approximate/denied permission, GPS disabled, Stop, timeout, screen lock/app swit
 auto-starting, no data transfer or persistence, and no GPS activation via a Family/server request.
 Synthetic JVM tests do not prove physical device behavior. Real adult safety sharing remains a
 separate reviewed feature.
+
+### Offline map pack catalogue (own-device GPS)
+GPS remains local and works globally where the device receives a fresh precise GNSS fix.
+Manually select Mauritius road/coastline data, UK + Ireland generalized overview (GB and NI included),
+a worldwide major-highway/coastline overview, or coordinate grid. Overviews use Natural Earth
+1:10m data, deliberately limited zoom and no street-level/navigation claims. Coverage can be absent.
+No private coordinates, viewport or telemetry are sent to map providers; no runtime tile API.
+Catalogue entries are pinned in the signed app (fixed asset path, byte count, SHA-256, line count,
+format and attribution). Optional one-time local document import only accepts the exact reviewed
+pack for the selected entry; unknown, changed, truncated or oversized files fail closed to grid.
+File import stops/clears GPS first, uses local document providers, never persists URI or position.
+The generation tool and metadata preserve source archive SHA-256, version, license and bounds.
+Future street-level country packs must be independently sourced, licensed, reviewed and pinned;
+the global overview is not a substitute for full street data. Geofabrik UK high-detail PBF is >2 GB
+and is not downloaded or bundled. Add smaller reviewed regions rather than runtime tile fetching.
