@@ -395,12 +395,13 @@ describe("executeRun", () => {
     expect(db.rows[0].result).toBe("deny");
   });
 
-  it("calls the supported default through the Workers AI binding and still requires the gate", async () => {
+  it.each(["legacy response", "chat completions"] as const)("calls the supported default with %s and still requires the gate", async (format) => {
     const db = new FakeD1();
     const calls: Array<{ model: string; input: unknown }> = [];
+    const content = JSON.stringify({ decision: "b", confidence: 0.9, rationale: "benign test fixture" });
     const AI = { async run(model: string, input: unknown) {
       calls.push({ model, input });
-      return { response: JSON.stringify({ decision: "b", confidence: 0.9, rationale: "benign test fixture" }) };
+      return format === "legacy response" ? { response: content } : { choices: [{ message: { role: "assistant", content } }] };
     } } as unknown as Env["AI"];
     const run = await executeRun({ ...baseEnv(db), AI }, policies, {}, "system prompt", compileWorkflow(validDoc()), {}, {});
     expect(calls).toHaveLength(1);
@@ -416,9 +417,12 @@ describe("executeRun", () => {
     expect(db.rows[0].result).toBe("deny");
   });
 
-  it("fails closed when the supported default returns invalid structured output", async () => {
+  it.each([
+    { response: "not JSON" },
+    { choices: [{ message: { content: "not JSON" } }] },
+  ])("fails closed when the supported default returns invalid structured output (%j)", async (output) => {
     const db = new FakeD1();
-    const AI = { async run() { return { response: "not JSON" }; } } as unknown as Env["AI"];
+    const AI = { async run() { return output; } } as unknown as Env["AI"];
     await expect(executeRun({ ...baseEnv(db), AI }, policies, {}, "system prompt", compileWorkflow(validDoc()), {}, {}))
       .rejects.toThrow(/fail-closed/);
     expect(db.rows).toHaveLength(0);
