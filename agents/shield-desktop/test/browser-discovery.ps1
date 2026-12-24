@@ -23,7 +23,17 @@ try {
     $link = Join-Path $dir 'link'
     New-Item -ItemType Junction -Path $link -Target $target | Out-Null
     Assert-Equal (Test-LocalBrowserPath (Join-Path $link 'chrome.exe') @('chrome.exe')) $false 'reparse ancestor'
+    $shell = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+    $stagingScript = Get-Content -LiteralPath "$PSScriptRoot\..\src\browser_staging_directory.ps1" -Raw
+    $result = @{path=$dir} | ConvertTo-Json -Compress | & $shell -NoProfile -NonInteractive -Command $stagingScript
+    Assert-Equal $LASTEXITCODE 0 'local staging directory accepted'
+    Assert-Equal $result 'local' 'staging validates directory'
+    $ErrorActionPreference = 'Continue'
+    $null = @{path=$link} | ConvertTo-Json -Compress | & $shell -NoProfile -NonInteractive -Command $stagingScript 2>$null
+    $status = $LASTEXITCODE
+    $ErrorActionPreference = 'Stop'
+    if ($status -eq 0) { throw 'Fixture failed: staging reparse ancestor' }
     [IO.Directory]::Delete($link)
     Assert-Equal ([IO.File]::ReadAllText($fixture)) 'not executable; discovery only' 'no fixture mutation'
-    Write-Output '11 local path/discovery safety assertions passed.'
+    Write-Output '14 local path/discovery/staging safety assertions passed.'
 } finally { Remove-Item -LiteralPath $dir -Recurse -Force }

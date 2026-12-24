@@ -23,7 +23,7 @@ export function ShieldAddOns({ detail = false }: { detail?: boolean }) {
         <article>
           <p className="shield-addons-label">02 · Enterprise EDR preview</p>
           <h3>Investigate evidence from enrolled devices.</h3>
-          <p>The Windows sensor and managed browser send supported events into a device timeline for investigation. Their 0.1.1 downloads are unsigned previews for approved accounts. A premium, tenant-gated EDR add-on is in development, not generally available.</p>
+          <p>The Windows sensor and managed browser send supported events into a device timeline for investigation. Their downloads are unsigned previews for approved accounts. A premium, tenant-gated EDR add-on is in development, not generally available.</p>
         </article>
       </div>
     </section>

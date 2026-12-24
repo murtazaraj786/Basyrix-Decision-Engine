@@ -164,6 +164,20 @@ pub fn setup(args: &[String]) -> Result<(), String> {
         return Err("Embedded extension version/identity mismatch; nothing staged".into());
     }
     let parent = std::env::current_dir().map_err(|_| "Cannot determine current directory")?;
+    let parent_path = parent
+        .to_str()
+        .ok_or("Cannot represent staging directory")?;
+    let input = serde_json::json!({"path":parent_path}).to_string();
+    let local = super::powershell(include_str!("browser_staging_directory.ps1"), Some(&input))
+        .map_err(|_| {
+            "Choose a writable local fixed-drive directory without junctions or symbolic links"
+        })?;
+    if local.trim() != "local" {
+        return Err(
+            "Choose a writable local fixed-drive directory without junctions or symbolic links"
+                .into(),
+        );
+    }
     println!("Checksum and version match; this does not establish a signed publisher or official extension ID.");
     println!("A NEW directory will be created inside {}. Keep that directory in place while using the preview.", parent.display());
     if !confirm("Stage the bundled extension files here?")? {

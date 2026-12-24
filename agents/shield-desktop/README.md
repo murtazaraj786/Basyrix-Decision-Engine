@@ -45,7 +45,7 @@ browsers may not appear; do not assume unidentified software is Chromium.
 
 After selection, it checks this executable's exact size, SHA-256 and version against the supplied
 official release metadata, then asks before creating a new directory in your current folder with
-the embedded extension files. The hash is a consistency check; it is not Authenticode verification
+the embedded extension files (a local fixed-drive folder with no junctions or symlinks). The hash is a consistency check; it is not Authenticode verification
 or an authenticated extension ID. The manifest must independently come from the official origin.
 There is no approved Chrome Web Store/Edge Add-ons listing yet. Keep the staged folder in place,
 then use only your genuine browser's own Extensions screen and normal developer-preview loading
