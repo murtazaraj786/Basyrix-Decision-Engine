@@ -29,34 +29,52 @@ internal class OfflineRoadPack private constructor(val roads: List<Road>, val so
          * an imported file never controls title, hash, bounds, attribution or format. */
     enum class Region(val id: String, val title: String, val mapTitle: String, val attribution: String,
                           val sourceDate: String, val bytes: Int, val sha256: String, val count: Int,
+                          val decodedBytes: Int, val decodedSha256: String,
                           val minimumHalfWidthM: Double, val maximumHalfWidthM: Double) {
             MAURITIUS("mauritius", "Mauritius · roads", "Mauritius roads", "© OpenStreetMap contributors",
-                "2026-12-23", 936860, "1e664e4652a64e8d79e0b928a76821ddce673f41b31d87d20b184d87961251f5", 42292, 125.0, 8000.0),
+                "2026-12-23", 936860, "1e664e4652a64e8d79e0b928a76821ddce673f41b31d87d20b184d87961251f5", 42292, 1373988, "5b9ba2d5b5d24b5602f3307066d023c4bef88bd1da85cf4df463c4ed3e2bf4ac", 125.0, 8000.0),
             UK("uk", "UK + Ireland · overview", "UK + Ireland · overview", "Made with Natural Earth",
-                "roads v5.0.0", 78508, "639251b51748c26723a36bc161481ca18eaf98ea1cf2bd23a3b1529a42c89394", 730, 8000.0, 128000.0),
+                "roads v5.0.0", 78508, "639251b51748c26723a36bc161481ca18eaf98ea1cf2bd23a3b1529a42c89394", 730, 86281, "f734070cd619079618c83c1d20768900aadcd81abfa5a1cf1fb6318e6000eba6", 8000.0, 128000.0),
             WORLD("world", "Worldwide · overview", "World · major roads overview", "Made with Natural Earth",
-                "roads v5.0.0", 634798, "ea002780ab2bccea8308fe9cf02c245d09a88376b0e5efdcc724461031c4a6b2", 13221, 32000.0, 512000.0)
+                "roads v5.0.0", 634798, "ea002780ab2bccea8308fe9cf02c245d09a88376b0e5efdcc724461031c4a6b2", 13221, 1888639, "01832eb204d6aa070739ed53f2f04f6255a2d169611322253831990071d90dc8", 32000.0, 512000.0)
         }
     companion object {
+        // AAPT decodes .gz sources and strips their suffix while packaging APK/AAB assets.
+        // A separate pin authenticates those exact BRM1 bytes. File imports still require gzip.
         fun load(assets: AssetManager, region: Region): OfflineRoadPack =
-            assets.open("maps/${region.id}/roads.brm.gz").use { verified(it, region) }
+            assets.open("maps/${region.id}/roads.brm").use { verifiedDecoded(it, region) }
 
-        fun verified(input: InputStream, region: Region): OfflineRoadPack {
-            check(region.bytes in 1..2_000_000)
-            val bytes = ByteArray(region.bytes)
+        private fun readVerified(input: InputStream, size: Int, sha256: String): ByteArray {
+            check(size in 1..2_000_000)
+            val bytes = ByteArray(size)
             DataInputStream(input).readFully(bytes)
             check(input.read() == -1)
             val digest = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it.toInt() and 255) }
-            check(digest == region.sha256)
+            check(digest == sha256)
+            return bytes
+        }
+
+        fun verified(input: InputStream, region: Region): OfflineRoadPack {
+            val bytes = readVerified(input, region.bytes, region.sha256)
             val pack = parse(ByteArrayInputStream(bytes), region.sourceDate)
             check(pack.roads.size == region.count)
             return pack
         }
 
-        fun parse(input: InputStream, sourceDate: String): OfflineRoadPack {
+        internal fun verifiedDecoded(input: InputStream, region: Region): OfflineRoadPack {
+            val bytes = readVerified(input, region.decodedBytes, region.decodedSha256)
+            val pack = parseDecoded(ByteArrayInputStream(bytes), region.sourceDate)
+            check(pack.roads.size == region.count)
+            return pack
+        }
+
+        fun parse(input: InputStream, sourceDate: String): OfflineRoadPack =
+            GZIPInputStream(input).use { parseDecoded(it, sourceDate) }
+
+        private fun parseDecoded(input: InputStream, sourceDate: String): OfflineRoadPack {
             val results = mutableListOf<Road>()
             var totalPoints = 0
-            DataInputStream(GZIPInputStream(input).buffered()).use { body ->
+            DataInputStream(input.buffered()).use { body ->
                 val magic = ByteArray(4); body.readFully(magic); check(magic.decodeToString() == "BRM1")
                 val count = body.readInt(); check(count in 1..100_000)
                 fun delta(): Int {

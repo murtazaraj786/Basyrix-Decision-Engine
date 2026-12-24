@@ -63,3 +63,10 @@ The generation tool and metadata preserve source archive SHA-256, version, licen
 Future street-level country packs must be independently sourced, licensed, reviewed and pinned;
 the global overview is not a substitute for full street data. Geofabrik UK high-detail PBF is >2 GB
 and is not downloaded or bundled. Add smaller reviewed regions rather than runtime tile fetching.
+
+APK/AAB packaging note: AAPT transparently decodes `roads.brm.gz` to `roads.brm` in the app assets.
+The loader checks a separate pinned decoded size and SHA-256 before parsing; the original compressed
+catalogue remains mandatory for file imports and the canonical source/web pack paths remain unchanged.
+After assembleDebug, run `python3 tools/verify-packaged-road-packs.py app/build/outputs/apk/debug/app-debug.apk`.
+CI checks actual debug APK contents, and the release workflow verifies both APK and AAB map bytes before
+publication. A mismatch fails the build/release; it is never accepted as an unverified pack.
