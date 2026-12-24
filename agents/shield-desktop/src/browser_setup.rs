@@ -4,7 +4,9 @@ use std::fs::{self, OpenOptions};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 
-const EXECUTABLE_HASH_SCRIPT: &str = "$ErrorActionPreference='Stop'; (Get-FileHash -LiteralPath $env:SHIELD_BROWSER_SETUP_PATH -Algorithm SHA256).Hash";
+// Use the OS .NET framework primitive directly; some Windows PowerShell hosts do not load
+// the Get-FileHash cmdlet. Stream only the explicitly identified local executable.
+const EXECUTABLE_HASH_SCRIPT: &str = "$ErrorActionPreference='Stop'; $stream=[IO.File]::OpenRead($env:SHIELD_BROWSER_SETUP_PATH); try { if ($stream.Length -le 0 -or $stream.Length -gt 134217728) { throw 'Invalid executable size' }; $hash=[Security.Cryptography.SHA256]::Create(); try { [BitConverter]::ToString($hash.ComputeHash($stream)).Replace('-','') } finally { $hash.Dispose() } } finally { $stream.Dispose() }";
 const BUNDLE: &[(&str, &[u8])] = &[
     (
         "manifest.json",
@@ -35,6 +37,7 @@ const BUNDLE: &[(&str, &[u8])] = &[
         include_bytes!("../../../extensions/shield-browser/policy.js"),
     ),
 ];
+const MAX_EXECUTABLE_BYTES: u64 = 128 * 1024 * 1024;
 type Browser = (&'static str, &'static str, &'static str);
 const BROWSERS: &[Browser] = &[
     ("chrome", "Google Chrome", "chrome://extensions"),
@@ -52,16 +55,20 @@ fn recognized(raw: &str) -> Result<Vec<&'static Browser>, String> {
         .filter(|(id, _, _)| ids.iter().any(|v| v == id))
         .collect())
 }
-fn manifest_matches(value: &Value, size: u64, sha256: &str) -> bool {
+fn manifest_header_matches(value: &Value, size: u64) -> bool {
     let expected = &value["windows"];
-    value["version"].as_str() == Some(env!("CARGO_PKG_VERSION"))
+    (1..=MAX_EXECUTABLE_BYTES).contains(&size)
+        && value["version"].as_str() == Some(env!("CARGO_PKG_VERSION"))
         && value["preview"].as_bool() == Some(true)
         && value["signed"].as_bool() == Some(false)
         && expected["file"].as_str() == Some("basyrix-shield-windows-x64.exe")
         && expected["size"].as_u64() == Some(size)
+}
+fn manifest_matches(value: &Value, size: u64, sha256: &str) -> bool {
+    manifest_header_matches(value, size)
         && sha256.len() == 64
         && sha256.bytes().all(|b| b.is_ascii_hexdigit())
-        && expected["sha256"]
+        && value["windows"]["sha256"]
             .as_str()
             .is_some_and(|h| h.eq_ignore_ascii_case(sha256))
 }
@@ -145,11 +152,15 @@ pub fn setup(args: &[String]) -> Result<(), String> {
     }
     let manifest: Value = serde_json::from_slice(&bytes).map_err(|_| "Invalid release manifest")?;
     let exe = std::env::current_exe().map_err(|_| "Cannot identify this executable")?;
+    let metadata = fs::metadata(&exe).map_err(|_| "Cannot inspect this executable")?;
+    let size = metadata.len();
+    if !metadata.is_file() || !manifest_header_matches(&manifest, size) {
+        return Err(
+            "This executable's size or release metadata does not match; nothing staged".into(),
+        );
+    }
     let hash =
         super::powershell_browser_path(EXECUTABLE_HASH_SCRIPT, &exe).map_err(str::to_owned)?;
-    let size = fs::metadata(exe)
-        .map_err(|_| "Cannot inspect this executable")?
-        .len();
     if !manifest_matches(&manifest, size, hash.trim()) {
         return Err(
             "This executable does not match the official release manifest; nothing staged".into(),
@@ -212,6 +223,13 @@ mod tests {
         assert!(manifest_matches(&valid, 123, &hash));
         assert!(!manifest_matches(&valid, 124, &hash));
         assert!(!manifest_matches(&valid, 123, "bad"));
+        let mut oversized = valid.clone();
+        oversized["windows"]["size"] = Value::from(MAX_EXECUTABLE_BYTES + 1);
+        assert!(!manifest_matches(
+            &oversized,
+            MAX_EXECUTABLE_BYTES + 1,
+            &hash
+        ));
         for (key, val) in [
             ("signed", Value::Bool(true)),
             ("preview", Value::Bool(false)),
@@ -253,6 +271,12 @@ mod tests {
                 hash.trim().to_ascii_lowercase(),
                 "afafb16ac47b9b3da9825787ce354896fce376ae6cb1b5a157fa682a122011a1"
             );
+            fs::write(parent.join("empty-fixture"), b"").unwrap();
+            assert!(super::super::powershell_browser_path(
+                EXECUTABLE_HASH_SCRIPT,
+                &parent.join("empty-fixture")
+            )
+            .is_err());
         }
         let a = stage(&parent).unwrap();
         let b = stage(&parent).unwrap();
