@@ -23,6 +23,7 @@
         android:theme="@style/SpyShield">
         <activity android:name=".OwnLocationActivity" android:exported="false" />
         <activity android:name=".FamilyActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".EnterprisePostureActivity" android:exported="false" />
         <activity
             android:name=".MainActivity"
             android:exported="true"
