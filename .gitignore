@@ -22,6 +22,7 @@ Thumbs.db
 
 # Cloudflare
 .wrangler/
+/app/spyshield-web/location-roads.generated.js
 # Local Worker secrets for `wrangler dev`. Never committed.
 .dev.vars
 .dev.vars.*

@@ -16,6 +16,9 @@ binding = "ASSETS"
 not_found_handling = "none"
 run_worker_first = true
 
+[build]
+command = "node prepare-own-location-map.mjs"
+
 [[services]]
 binding = "SPYSHIELD_API"
 service = "spyshield-api"

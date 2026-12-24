@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>My location | Basyrix Shield</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/spyshield-web/own-location.css">
+  <script type="module" src="/spyshield-web/own-location.js"></script>
+</head>
+<body>
+  <header><a href="/">Basyrix Shield</a><span>Location tools</span></header>
+  <main>
+    <p class="eyebrow">Personal safety / On this device</p>
+    <h1>My location</h1>
+    <p class="intro">See where your own device is. Start only when you choose, and turn it off at any time.</p>
+    <div class="workspace">
+      <section class="card controls" aria-labelledby="session-title">
+        <h2 id="session-title">Location session</h2>
+        <p id="notice">Your browser and device determine the position. Shield displays it only in this tab. It never saves, sends or shares your coordinates.</p>
+        <p id="status" role="status">Location is off.</p>
+        <p id="time" class="countdown" hidden aria-hidden="true"></p>
+        <div class="actions">
+          <button id="start" type="button" disabled aria-describedby="notice">Start GPS</button>
+          <button id="stop" type="button" class="secondary" disabled>Stop and clear</button>
+        </div>
+        <p class="note">Stops after five minutes or when you leave this tab. It isn’t navigation, background monitoring or an emergency service.</p>
+        <dl id="readings" hidden>
+          <div><dt>Position</dt><dd id="position"></dd></div>
+          <div><dt>Estimated accuracy</dt><dd id="accuracy"></dd></div>
+          <div><dt>Straight-line distance from start</dt><dd id="distance"></dd></div>
+        </dl>
+        <noscript><p>JavaScript is required for the local map. No location was requested.</p></noscript>
+      </section>
+      <section class="card map-card" aria-labelledby="map-title">
+        <div class="map-head">
+          <div><h2 id="map-title">Own-device map</h2><p id="coverage">No current position</p></div>
+          <div class="zoom" role="group" aria-label="Map zoom">
+            <button id="zoom-out" type="button" class="secondary" aria-label="Zoom out" disabled>−</button>
+            <button id="zoom-in" type="button" class="secondary" aria-label="Zoom in" disabled>+</button>
+          </div>
+        </div>
+        <div class="map-frame">
+          <canvas id="map" role="img" aria-label="Map of your own location; the same position and accuracy are available as text above."></canvas>
+          <p id="map-empty">Start GPS to show your position here.</p>
+        </div>
+        <p class="note">Offline streets: Mauritius. Elsewhere, including the UK, your position is shown on a coordinate grid. <a href="https://www.openstreetmap.org/copyright" rel="noreferrer">© OpenStreetMap contributors · ODbL</a>.</p>
+      </section>
+    </div>
+    <section class="other" aria-labelledby="modes">
+      <h2 id="modes">Other Shield location tools</h2>
+      <div class="tiles">
+        <article class="card"><h3>Family</h3><p>Adult family safety tools are separate. Location sharing to other people isn’t available on this map.</p><a href="https://basyrix.com/shield/wearables">Family and wearables preview</a></article>
+        <article class="card"><h3>Guardian</h3><p>Guardian enrolment and viewing are not available here. This page does not enrol or locate children.</p></article>
+        <article class="card"><h3>Enterprise</h3><p>Business device management is separate. This page does not show company assets or employees.</p><a href="/#business">Shield Business</a></article>
+      </div>
+    </section>
+  </main>
+</body>
+</html>
