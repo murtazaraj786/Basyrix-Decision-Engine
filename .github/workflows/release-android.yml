@@ -198,9 +198,29 @@ jobs:
           fi
 
       - name: Smoke-test the published download
+        shell: bash
         run: |
+          set -euo pipefail
           sleep 5
+          temp="$(mktemp -d)"
+          trap 'rm -rf "$temp"' EXIT
           want="$(cut -d' ' -f1 dist/spyshield.apk.sha256)"
-          got="$(curl -fsSL https://spyshield.basyrix.com/downloads/spyshield.apk | sha256sum | cut -d' ' -f1)"
-          echo "published: $got"
-          [ "$got" = "$want" ] || { echo "::error::downloaded APK hash $got != built $want"; exit 1; }
+          # Fetch as an ordinary anonymous visitor. A rejected download is not a hash mismatch.
+          if ! http_status="$(curl --silent --show-error --location --max-redirs 4 \
+            --proto '=https' --proto-redir '=https' \
+            --connect-timeout 10 --max-time 60 \
+            --retry 2 --retry-max-time 90 \
+            --dump-header "$temp/headers" --output "$temp/apk" --write-out '%{http_code}' \
+            https://spyshield.basyrix.com/downloads/spyshield.apk)"; then
+            echo "::error::Public APK download did not complete; no checksum was verified."
+            exit 1
+          fi
+          if [ "$http_status" != 200 ]; then
+            ray="$(awk 'tolower($1) == "cf-ray:" {gsub(/\r/, "", $2); ray=$2} END {print ray}' "$temp/headers")"
+            if [[ "$ray" =~ ^[[:xdigit:]]+-[A-Z]{3}$ ]]; then echo "Cloudflare Ray ID: $ray"; fi
+            echo "::error::Public APK download returned HTTP $http_status; no checksum was verified."
+            exit 1
+          fi
+          got="$(sha256sum "$temp/apk" | cut -d' ' -f1)"
+          [ "$got" = "$want" ] || { echo "::error::Downloaded APK hash $got != built $want"; exit 1; }
+          echo "Verified public APK SHA-256: $got"
