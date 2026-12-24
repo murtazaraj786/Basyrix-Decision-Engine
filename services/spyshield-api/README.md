@@ -205,7 +205,8 @@ with no enrollment ID; a missing/foreign ID fails the whole selection (404). Rep
 completed selected deletion has no further effect; refresh history after a stale selection.
 All-history deletion includes hidden older personal scans and is repeatable (zero on retry).
 The scan-delete trigger deletes matching alerts in the same SQLite operation; retrohunt
-alert inserts require an extant scan. All-history deletion also cleans older orphan alerts.
+alert inserts require an extant scan. Preexisting orphan alerts have no reliable enrollment provenance and are deliberately
+retained until separately reviewed; the control never guesses their ownership.
 No account, session, role, subscription, Family state, rate limit, fleet enrollment or
 delivered SecOps/webhook data is deleted. Earlier location-free Family safety events
 remain governed by their retention policy. Infrastructure backup retention is not changed.

@@ -25,6 +25,9 @@ impl Body for TextBody {
     async fn text(&mut self) -> Result<String, Fault> {
         Ok(self.0.clone())
     }
+    async fn bounded_text(&mut self, max: usize) -> Result<Option<String>, Fault> {
+        Ok((self.0.len() <= max).then(|| self.0.clone()))
+    }
 }
 
 struct Harness {
@@ -790,6 +793,17 @@ fn personal_scan_selection_is_atomic() {
     let (_, first) = h.cookie(&a, "POST", "/spyshield/scans", clean());
     let (_, second) = h.cookie(&a, "POST", "/spyshield/scans", clean());
     let (_, foreign) = h.cookie(&b, "POST", "/spyshield/scans", clean());
+    let over = " ".repeat(32001);
+    assert_eq!(
+        h.send(
+            "POST",
+            "/spyshield/scans/delete",
+            &[("cookie", &a), ("origin", "https://spyshield.basyrix.com"), ("content-length", "1")],
+            &over
+        )
+        .status,
+        413
+    );
     let delete = |value: Value| {
         parsed(&h.send(
             "POST",

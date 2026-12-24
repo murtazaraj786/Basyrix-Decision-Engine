@@ -262,11 +262,7 @@ pub async fn delete_owned_scans<H: Host>(h: &H, tenant: &str, subject: &str, ids
     } else {
         format!("DELETE FROM scans WHERE {own}")
     };
-    let deleted = h.db().execute(&sql, &binds).await?;
-    if ids.is_none() {
-        h.db().run("DELETE FROM alerts WHERE tenant_id = ? AND subject = ? AND NOT EXISTS (SELECT 1 FROM scans WHERE scans.id = alerts.scan_id AND scans.tenant_id = alerts.tenant_id AND scans.subject = alerts.subject)", &[Bind::text(tenant), Bind::text(subject)]).await?;
-    }
-    Ok(deleted)
+    h.db().execute(&sql, &binds).await
 }
 
 /// Scans still holding artifacts, oldest-checked first: the retro-hunt work queue.

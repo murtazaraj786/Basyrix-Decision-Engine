@@ -197,10 +197,6 @@ export async function deleteOwnedScans(db: D1Database, tenant: string, subject: 
       AND (SELECT COUNT(*) FROM scans WHERE ${owned} AND id IN (SELECT value FROM json_each(?))) = ?`)
       .bind(tenant, subject, JSON.stringify(ids), tenant, subject, JSON.stringify(ids), ids.length);
   const res = await stmt.run();
-  if (ids === null) {
-    // Clean up legacy orphan alerts without removing alerts attached to any newer scan.
-    await db.prepare("DELETE FROM alerts WHERE tenant_id = ? AND subject = ? AND NOT EXISTS (SELECT 1 FROM scans WHERE scans.id = alerts.scan_id AND scans.tenant_id = alerts.tenant_id AND scans.subject = alerts.subject)").bind(tenant, subject).run();
-  }
   return Number(res.meta?.changes ?? 0);
 }
 

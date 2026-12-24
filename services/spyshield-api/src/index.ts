@@ -208,12 +208,33 @@ function scanDeletionDenied(c: { get(k: "auth"): { kind: string }; req: { header
   if (h("origin") !== historyOrigin || (h("sec-fetch-site") !== undefined && h("sec-fetch-site") !== "same-origin")) return 403;
   return 0;
 }
+// Cap actual streamed bytes before UTF-8 decoding or parsing, regardless of Content-Length.
+async function boundedDeletionBody(request: Request): Promise<{ tooLarge: boolean; body: any }> {
+  if (!request.body) return { tooLarge: false, body: null };
+  const reader = request.body.getReader();
+  const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+  let size = 0, text = "";
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > 32000) { void reader.cancel().catch(() => {}); return { tooLarge: true, body: null }; }
+      text += decoder.decode(value, { stream: true });
+    }
+    return { tooLarge: false, body: JSON.parse(text + decoder.decode()) };
+  } catch {
+    void reader.cancel().catch(() => {});
+    return { tooLarge: false, body: null };
+  } finally { reader.releaseLock(); }
+}
 app.post("/spyshield/scans/delete", async (c) => {
   const denied = scanDeletionDenied(c);
   if (denied) return c.json({ detail: "personal Shield session and same-origin request required" }, denied as 401 | 403);
   const auth = c.get("auth");
   if (Number(c.req.header("content-length") ?? 0) > 32000) return c.json({ detail: "too many scans" }, 413);
-  const body = await c.req.json().catch(() => null);
+  const { tooLarge, body } = await boundedDeletionBody(c.req.raw);
+  if (tooLarge) return c.json({ detail: "too many scans" }, 413);
   if (!body || typeof body !== "object" || Array.isArray(body)) return c.json({ detail: "invalid selection" }, 400);
   const all = body.confirm === true && body.all === true && Object.keys(body).length === 2;
   const ids = body.confirm === true && Object.keys(body).length === 2 && Array.isArray(body.ids) &&

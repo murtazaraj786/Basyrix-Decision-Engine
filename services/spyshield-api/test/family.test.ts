@@ -400,6 +400,14 @@ describe("personal scan history deletion", () => {
     expect((await bulk({ids:[a.id,a.id],confirm:true})).status).toBe(400);
     expect((await bulk({ids:[a.id],confirm:false})).status).toBe(400);
     expect((await bulk({ids:[a.id],confirm:true},"https://other.basyrix.com")).status).toBe(403);
+    const giant = await app.request("/spyshield/scans/delete", {method:"POST",headers:{
+      cookie:mum.cookie,origin:"https://spyshield.basyrix.com","content-type":"application/json","content-length":"1"
+    },body:JSON.stringify({all:true,confirm:true,padding:"x".repeat(32001)})},env);
+    expect(giant.status).toBe(413);
+    const chunked = new Request("https://spyshield.basyrix.com/spyshield/scans/delete", {method:"POST",headers:{
+      cookie:mum.cookie,origin:"https://spyshield.basyrix.com","content-type":"application/json"
+    },body:new ReadableStream({start(ctrl){ctrl.enqueue(new Uint8Array(16001));ctrl.enqueue(new Uint8Array(16001));ctrl.close();}}),duplex:"half"} as RequestInit);
+    expect((await app.fetch(chunked,env)).status).toBe(413);
     expect(await count("scans")).toBe(3);
     expect(await json(await bulk({ids:[a.id,b.id],confirm:true}))).toEqual({deleted:2});
     expect(await count("alerts")).toBe(0);
@@ -408,7 +416,7 @@ describe("personal scan history deletion", () => {
     for(let i=0;i<4;i++) await req("/scans",mum,"POST",PEGASUS_SCAN);
     await db.asD1().prepare("INSERT INTO alerts(id,tenant_id,subject,scan_id,title,verdict,created_at) SELECT 'fixture-orphan', tenant_id, subject, 'already-deleted', 'fixture', verdict, created_at FROM scans WHERE subject=? LIMIT 1").bind(mum.id).run();
     expect(await json(await bulk({all:true,confirm:true}))).toEqual({deleted:4});
-    expect(await count("alerts")).toBe(0);
+    expect(await count("alerts")).toBe(1); // Unlinked historical alert lacks reliable provenance.
     expect(await json(await bulk({all:true,confirm:true}))).toEqual({deleted:0});
     expect((await req("/me",mum)).status).toBe(200);
     expect((await req("/scans/"+c.id,kid)).status).toBe(200);

@@ -51,6 +51,8 @@ pub enum Service {
 pub trait Body {
     /// `request.text()`.
     async fn text(&mut self) -> Result<String, Fault>;
+    /// Read at most the given number of bytes before parsing; None is too large.
+    async fn bounded_text(&mut self, max: usize) -> Result<Option<String>, Fault>;
 }
 
 pub struct Request<'a> {
@@ -469,7 +471,11 @@ async fn route<H: Host, B: Body>(
             if header("content-length").and_then(|n| n.parse::<usize>().ok()).is_some_and(|n| n > 32000) {
                 return detail(413, "too many scans");
             }
-            let data = read_json(body, js).await.unwrap_or(Val::Null);
+            let data = match body.bounded_text(32000).await {
+                Ok(Some(text)) => js.json_parse(&text).ok().and_then(|raw| Val::parse(raw.as_str())).unwrap_or(Val::Null),
+                Ok(None) => return detail(413, "too many scans"),
+                Err(_) => return detail(400, "invalid selection"),
+            };
             let Val::Obj(ref fields) = data else {
                 return detail(400, "invalid selection");
             };
