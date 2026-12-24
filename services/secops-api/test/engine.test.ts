@@ -395,6 +395,35 @@ describe("executeRun", () => {
     expect(db.rows[0].result).toBe("deny");
   });
 
+  it("calls the supported default through the Workers AI binding and still requires the gate", async () => {
+    const db = new FakeD1();
+    const calls: Array<{ model: string; input: unknown }> = [];
+    const AI = { async run(model: string, input: unknown) {
+      calls.push({ model, input });
+      return { response: JSON.stringify({ decision: "b", confidence: 0.9, rationale: "benign test fixture" }) };
+    } } as unknown as Env["AI"];
+    const run = await executeRun({ ...baseEnv(db), AI }, policies, {}, "system prompt", compileWorkflow(validDoc()), {}, {});
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toMatchObject({
+      model: "@cf/ibm-granite/granite-4.0-h-micro",
+      input: { messages: [{ role: "system", content: "system prompt" }, { role: "user" }], max_tokens: 2048, temperature: 0 },
+    });
+    expect(run.nodes.triage).toMatchObject({
+      type: "reason",
+      output: { reasoner: { provider: "workers_ai", model: "@cf/ibm-granite/granite-4.0-h-micro", mode: "live" } },
+    });
+    expect(run.nodes.act).toMatchObject({ status: "not_authorized", dispatch: null });
+    expect(db.rows[0].result).toBe("deny");
+  });
+
+  it("fails closed when the supported default returns invalid structured output", async () => {
+    const db = new FakeD1();
+    const AI = { async run() { return { response: "not JSON" }; } } as unknown as Env["AI"];
+    await expect(executeRun({ ...baseEnv(db), AI }, policies, {}, "system prompt", compileWorkflow(validDoc()), {}, {}))
+      .rejects.toThrow(/fail-closed/);
+    expect(db.rows).toHaveLength(0);
+  });
+
   it("rejects a reason output with no rationale — no silent LLM decisions", async () => {
     const db = new FakeD1();
     const workflow = compileWorkflow(validDoc());
