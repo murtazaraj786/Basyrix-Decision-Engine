@@ -191,9 +191,9 @@
   },
   {
     "id": "shield-endpoint-preview",
-    "algorithm": "256-bit OS/Web Crypto device tokens with SHA-256 lookup; Windows DPAPI CurrentUser; platform TLS through reqwest; no custom primitives",
+    "algorithm": "256-bit OS/Web Crypto device tokens with SHA-256 lookup; Windows DPAPI CurrentUser; platform TLS through reqwest; no custom primitives; SHA-256 checks release executable consistency only; UUIDs name fresh local directories",
     "owner": "Shield",
-    "control": "Application / browser profile / Windows account / provider",
+    "control": "Application / browser profile / Windows account / provider; optional local user-confirmed staging of embedded unsigned browser source",
     "hndl": "Bearer credential and endpoint metadata exposure; TLS is not asserted post-quantum",
     "status": "Preview only; owner/tenant tests and trusted-context storage checks pass; live deployment and Windows response checks outstanding",
     "next": "Validate managed distribution, signed updates, OS keystore behavior, machine-route TLS and coordinated verifier/ingest-key rotation before activation",
@@ -201,7 +201,9 @@
       "rust/spyshield-api/src/endpoint.rs",
       "agents/shield-desktop/src/main.rs",
       "extensions/shield-browser/background.js",
-      "docs/shield-endpoint-preview.md"
+      "docs/shield-endpoint-preview.md",
+      "agents/shield-desktop/src/browser_setup.rs",
+      "agents/shield-desktop/src/browser_staging_directory.ps1"
     ]
   },
   {

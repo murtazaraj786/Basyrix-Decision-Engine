@@ -76,6 +76,10 @@ jobs:
       - run: cargo +1.100.0 test --locked
       # Never exercises live lock, isolation or alarm actions.
       - run: cargo +1.100.0 run --locked -- dry-run
+      - run: cargo +1.100.0 run --locked -- browser-setup --dry-run
+      - name: Test read-only browser discovery with dummy local paths
+        shell: powershell
+        run: .\test\browser-discovery.ps1
       - run: cargo +1.100.0 build --locked --release
       - name: Stage
         shell: bash
