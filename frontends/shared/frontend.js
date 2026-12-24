@@ -219,44 +219,34 @@ ${connectorSettings ? `<section id="connection-settings" class="panel hidden">
    *
    * The note is the reason you'd pick it, and it matters more here than raw benchmark quality: a
    * council member has to return strict JSON at four separate stages, and a model that answers in
-   * prose instead gets its response discarded as malformed. The 8B default is fast and cheap and
-   * is exactly where that bites -- it is why the verdict experiment had to be abandoned.
+   * prose instead gets its response discarded as malformed. Do not treat a retired model as available.
+   * Keep this selector synchronized with services/council-api/src/models.ts.
    */
   var CF_MODELS = [
-    { id: "@cf/deepseek-ai/deepseek-v4-pro-0813", label: "DeepSeek V4 Pro", note: "1M context, the strongest reasoner on Workers AI. Good chairman.", paid: true },
-    { id: "@cf/deepseek-ai/deepseek-v4-flash-0731", label: "DeepSeek V4 Flash", note: "1M context, fast and cheap for its strength.", paid: true },
+    { id: "@cf/deepseek-ai/deepseek-v4.1-flash-1214", label: "DeepSeek V4.1 Flash", note: "1M context, efficient frontier reasoning (Workers Paid or gateway credits).", paid: true },
     { id: "@cf/zai-org/glm-5.3", label: "GLM 5.3", note: "Z.ai flagship, strongest open model for code and long agentic tasks.", paid: true },
-    { id: "@cf/zai-org/glm-5.3-flash", label: "GLM 5.3 Flash", note: "1M context, multimodal, a tenth of GLM 5.3's price.", paid: true },
-    { id: "@cf/zai-org/glm-5.2", label: "GLM 5.2", note: "Previous Z.ai flagship, 262k context.", paid: true },
     { id: "@cf/zai-org/glm-4.7-flash", label: "GLM 4.7 Flash", note: "131k context, fast and inexpensive. The chat fallback." },
-    { id: "@cf/moonshotai/kimi-k2.6", label: "Kimi K2.6", note: "1T MoE, 262k context, strong tool use and agentic work.", paid: true },
-    { id: "@cf/moonshotai/kimi-k2.7-code", label: "Kimi K2.7 Code", note: "Code-tuned Kimi; reasoning is always on, so it is slower in chat.", paid: true },
     { id: "@cf/openai/gpt-oss-120b", label: "gpt-oss 120B", note: "OpenAI open weights, general purpose with adjustable reasoning." },
     { id: "@cf/openai/gpt-oss-20b", label: "gpt-oss 20B", note: "Smaller gpt-oss for low latency." },
     { id: "@cf/qwen/qwen3.8-27b", label: "Qwen 3.8 27B", note: "262k context, vision, reasoning and function calling." },
-    { id: "@cf/qwen/qwen3-30b-a3b-fp8", label: "Qwen3 30B A3B", note: "Small active size, solid structured output." },
-    { id: "@cf/qwen/qwq-32b", label: "QwQ 32B", note: "Qwen reasoning model; thinks at length, so slow in chat." },
-    { id: "@cf/nvidia/nemotron-3-120b-a12b", label: "Nemotron 3 Super", note: "Built for many collaborating agents; strong instruction following." },
     { id: "@cf/google/gemma-4-26b-a4b-it", label: "Gemma 4 26B", note: "256k context, thinking mode, function calling." },
     { id: "@cf/meta/llama-4-scout-17b-16e-instruct", label: "Llama 4 Scout 17B", note: "Multimodal MoE, good breadth for long evidence." },
     { id: "@cf/meta/llama-3.3-70b-instruct-fp8-fast", label: "Llama 3.3 70B", note: "Strong general-purpose answers at speed." },
-    { id: "@cf/meta/llama-3.1-8b-instruct-fast", label: "Llama 3.1 8B Fast", note: "Cheapest and quickest, weakest at holding a JSON contract." },
     { id: "@cf/mistralai/mistral-small-3.1-24b-instruct", label: "Mistral Small 3.1 24B", note: "128k context, vision, function calling." },
     { id: "@cf/ibm-granite/granite-4.0-h-micro", label: "Granite 4.0 Micro", note: "IBM, very cheap, good at instruction following." },
     { id: "@cf/aisingapore/gemma-sea-lion-v4-27b-it", label: "SEA-LION v4 27B", note: "Tuned for Southeast Asian languages." },
-    { id: "@cf/deepseek-ai/deepseek-r1-distill-qwen-32b", label: "DeepSeek R1 Distill 32B", note: "Reasoning-tuned; a useful dissenting voice, slow in chat." },
   ];
 
   /** A council of differing models disagrees usefully; three copies of one model mostly agree with
    * themselves, which inflates consensus_score without adding scrutiny. */
   var DEFAULT_COUNCIL_MODELS = [
-    "@cf/deepseek-ai/deepseek-v4-flash-0731",
+    "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
     "@cf/openai/gpt-oss-120b",
-    "@cf/moonshotai/kimi-k2.6",
+    "@cf/mistralai/mistral-small-3.1-24b-instruct",
     "@cf/qwen/qwen3.8-27b",
-    "@cf/nvidia/nemotron-3-120b-a12b",
+    "@cf/ibm-granite/granite-4.0-h-micro",
   ];
-  var DEFAULT_CHAIRMAN_MODEL = "@cf/deepseek-ai/deepseek-v4-pro-0813";
+  var DEFAULT_CHAIRMAN_MODEL = "@cf/zai-org/glm-4.7-flash";
   var MIN_COUNCIL_MEMBERS = 2;
   var map = { customer_profile: "customerJson", environments: "environmentsJson", automation_tools: "automationJson", council: "councilJson" };
   var msg = document.getElementById("msg");
@@ -539,6 +529,13 @@ ${connectorSettings ? `<section id="connection-settings" class="panel hidden">
       list.appendChild(row);
     });
 
+    // Saved older or custom Workers AI choices outside the current catalogue need explicit review.
+    // Do not silently move a seat to another model: the provider and spend could change.
+    var unavailable = members.filter(function(m) { return m && m.provider === "workers_ai" && !CF_MODELS.some(function(model) { return model.id === m.model; }); });
+    if (unavailable.length) {
+      list.appendChild(el("p", { class: "muted", role: "alert" }, "Saved models not in the current hosted list: " + unavailable.map(function(m) { return m.model; }).join(", ") + ". Choose replacements (or explicitly reset to defaults). Saving the visible panel removes these old seats."));
+    }
+
     // A BYOK member (an Anthropic or OpenAI model) has no checkbox to live in, so say it's there
     // rather than letting the panel imply the council is only what's ticked.
     var external = members.filter(function(m) { return m && m.provider && m.provider !== "workers_ai"; });
@@ -550,9 +547,15 @@ ${connectorSettings ? `<section id="connection-settings" class="panel hidden">
     var council = state.settings.council || {};
     var chairmanModel = (council.chairman && council.chairman.model) || DEFAULT_CHAIRMAN_MODEL;
     chairmanSelect.textContent = "";
+    var chairmanUnavailable = (council.chairman && council.chairman.provider && council.chairman.provider !== "workers_ai") || !CF_MODELS.some(function(model) { return model.id === chairmanModel; });
+    if (chairmanUnavailable) {
+      var unavailableOption = el("option", { value: "", disabled: "" }, "Saved chairman: " + chairmanModel + " (choose replacement)");
+      unavailableOption.selected = true;
+      chairmanSelect.appendChild(unavailableOption);
+    }
     CF_MODELS.forEach(function(model) {
       var option = el("option", { value: model.id }, model.label);
-      if (model.id === chairmanModel) option.selected = true;
+      if (!chairmanUnavailable && model.id === chairmanModel) option.selected = true;
       chairmanSelect.appendChild(option);
     });
     chairmanSelect.disabled = !state.canManageSettings;
@@ -568,6 +571,10 @@ ${connectorSettings ? `<section id="connection-settings" class="panel hidden">
   }
 
   async function saveCouncilModels(models, chairmanModel) {
+    if (!CF_MODELS.some(function(model) { return model.id === chairmanModel; })) {
+      show("Choose a current hosted chairman model, or reset to defaults. The previous chairman was not changed.", "error");
+      return;
+    }
     if (models.length < MIN_COUNCIL_MEMBERS) {
       show("Pick at least " + MIN_COUNCIL_MEMBERS + " models, a council needs more than one voice to rank and verify.", "error");
       return;

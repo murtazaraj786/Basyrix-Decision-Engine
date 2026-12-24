@@ -113,6 +113,37 @@ describe("POST /council/deliberate", () => {
   });
 });
 
+describe("retired Workers AI model preflight", () => {
+  const retired = "@cf/deepseek-ai/deepseek-v4-pro-0813";
+  const stale = { id: "stale", provider: "workers_ai", model: retired };
+  it("rejects stale member or chairman before any live inference or chat state is created", async () => {
+    const db = new FakeD1();
+    const env = await TEST_ENV(db);
+    const run = vi.fn(async () => ({ response: "unexpected" }));
+    env.AI = { run } as unknown as Ai;
+    for (const [path, body] of [
+      ["/council/deliberate", { query: "test", members: MEMBERS, chairman: stale }],
+      ["/council/deliberate", { query: "test", members: [MEMBERS[0], stale], chairman: CHAIRMAN }],
+      ["/council/chat", { message: "test", members: [MEMBERS[0], stale] }],
+      ["/workspaces/main/decompose", { goal: "test", members: MEMBERS, chairman: stale }],
+    ] as const) {
+      const res = await app.request(path, { method: "POST", headers: JSON_AUTH, body: JSON.stringify(body) }, env);
+      expect(res.status).toBe(422);
+      const result = await res.json();
+      expect(result.detail).toContain(retired);
+      expect(result.detail).toContain("Connection setup");
+    }
+    expect(run).not.toHaveBeenCalled();
+    expect(db.chatThreads).toHaveLength(0);
+  });
+
+  it("still deliberates with no explicitly selected models using the active defaults in mock mode", async () => {
+    const res = await app.request("/council/deliberate", { method: "POST", headers: JSON_AUTH, body: JSON.stringify({ query: "test" }) }, await TEST_ENV(new FakeD1()));
+    expect(res.status).toBe(200);
+    expect((await res.json()).responses).toHaveLength(5);
+  });
+});
+
 describe("GET /council/sessions/:id", () => {
   it("retrieves a previously-run deliberation", async () => {
     const db = new FakeD1();
@@ -230,7 +261,9 @@ describe("GET /council/models", () => {
     const res = await app.request("/council/models", { headers: READER_AUTH }, await TEST_ENV(new FakeD1()));
     expect(res.status).toBe(200);
     const body = await res.json();
-    expect(body.workers_ai.length).toBeGreaterThan(15);
+    expect(body.workers_ai.length).toBeGreaterThanOrEqual(10);
+    expect(body.retired_workers_ai).toContain("@cf/deepseek-ai/deepseek-v4-pro-0813");
+    expect(body.workers_ai.every((m: { id: string }) => !body.retired_workers_ai.includes(m.id))).toBe(true);
     expect(body.default_members.length).toBe(5);
     expect(body.chat_fallback).toBe("@cf/zai-org/glm-4.7-flash");
   });

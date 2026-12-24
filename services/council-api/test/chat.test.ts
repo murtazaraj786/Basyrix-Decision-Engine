@@ -159,7 +159,7 @@ describe("chat — what the models are shown", () => {
         id: "2",
         role: "member",
         member_id: "council-member-1",
-        content: "⚠ workers_ai returned no text from @cf/nvidia/nemotron-3-120b-a12b",
+        content: "⚠ workers_ai returned no text from @cf/openai/gpt-oss-20b",
         created_at: new Date().toISOString(),
       }
     );
@@ -209,11 +209,11 @@ describe("chat — fallback seat and reasoning controls", () => {
     await getOrCreateMainChatThread(db as unknown as D1Database);
     const env = {
       COUNCIL_MEMBER_TIMEOUT_MS: "25",
-      AI: { run: (model: string) => (model === "@cf/nvidia/nemotron-3-120b-a12b" ? new Promise(() => {}) : Promise.resolve({ response: `from ${model}` })) },
+      AI: { run: (model: string) => (model === "@cf/openai/gpt-oss-20b" ? new Promise(() => {}) : Promise.resolve({ response: `from ${model}` })) },
     } as unknown as Env;
     const thread = await postChatMessage(db as unknown as D1Database, MAIN_CHAT_THREAD_ID, {
       message: "hi",
-      members: [{ id: "member-1", provider: "workers_ai", model: "@cf/nvidia/nemotron-3-120b-a12b" }],
+      members: [{ id: "member-1", provider: "workers_ai", model: "@cf/openai/gpt-oss-20b" }],
       env,
     });
     const reply = thread.messages.find((m) => m.member_id === "member-1")!;
@@ -231,14 +231,14 @@ describe("chat — fallback seat and reasoning controls", () => {
     await postChatMessage(db as unknown as D1Database, MAIN_CHAT_THREAD_ID, {
       message: "hi",
       members: [
-        { id: "n", provider: "workers_ai", model: "@cf/nvidia/nemotron-3-120b-a12b" },
-        { id: "d", provider: "workers_ai", model: "@cf/deepseek-ai/deepseek-v4-flash-0731" },
+        { id: "n", provider: "workers_ai", model: "@cf/openai/gpt-oss-20b" },
+        { id: "d", provider: "workers_ai", model: "@cf/deepseek-ai/deepseek-v4.1-flash-1214" },
         { id: "l", provider: "workers_ai", model: "@cf/meta/llama-3.3-70b-instruct-fp8-fast" },
       ],
       env,
     });
-    expect(calls["@cf/nvidia/nemotron-3-120b-a12b"].chat_template_kwargs).toEqual({ enable_thinking: false });
-    expect(calls["@cf/deepseek-ai/deepseek-v4-flash-0731"].reasoning_effort).toBe("none");
+    expect(calls["@cf/openai/gpt-oss-20b"].reasoning_effort).toBe("low");
+    expect(calls["@cf/deepseek-ai/deepseek-v4.1-flash-1214"].reasoning_effort).toBe("none");
     expect(calls["@cf/meta/llama-3.3-70b-instruct-fp8-fast"].reasoning_effort).toBeUndefined();
   });
 });

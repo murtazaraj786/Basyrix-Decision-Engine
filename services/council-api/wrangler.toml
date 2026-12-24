@@ -26,7 +26,7 @@ binding = "AI"
 [vars]
 AUTH_TOKEN_PROFILE = "ML-DSA-87"
 BASYRIX_LLM_PROVIDER = "workers_ai"
-BASYRIX_LLM_MODEL = "@cf/meta/llama-3.1-8b-instruct-fast"
+BASYRIX_LLM_MODEL = "@cf/zai-org/glm-4.7-flash"
 BASYRIX_REASONER_MODE = "auto"
 
 # Secrets (set via `wrangler secret put <NAME>`, not committed here):

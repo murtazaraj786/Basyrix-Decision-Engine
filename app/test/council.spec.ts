@@ -58,8 +58,8 @@ test.describe("council.html — Basyrix Council designer", () => {
           settings: {
             council: {
               members: [
-                { id: "m1", provider: "workers_ai", model: "@cf/nvidia/nemotron-3-120b-a12b" },
-                { id: "m2", provider: "workers_ai", model: "@cf/qwen/qwen3-30b-a3b-fp8" },
+                { id: "m1", provider: "workers_ai", model: "@cf/ibm-granite/granite-4.0-h-micro" },
+                { id: "m2", provider: "workers_ai", model: "@cf/qwen/qwen3.8-27b" },
               ],
               chairman: { id: "chairman", provider: "workers_ai", model: "@cf/google/gemma-4-26b-a4b-it" },
             },
@@ -70,10 +70,25 @@ test.describe("council.html — Basyrix Council designer", () => {
     await page.goto("/council.html");
     const rows = page.locator("#member-list .member-row-static");
     await expect(rows).toHaveCount(3); // 2 configured members + chairman
-    await expect(page.locator("#member-list")).toContainText("nemotron-3-120b-a12b");
-    await expect(page.locator("#member-list")).toContainText("qwen3-30b-a3b-fp8");
+    await expect(page.locator("#member-list")).toContainText("granite-4.0-h-micro");
+    await expect(page.locator("#member-list")).toContainText("qwen3.8-27b");
     await expect(rows.last()).toContainText("gemma-4-26b-a4b-it");
     await expect(page.locator("#member-list")).toContainText(/from Connection setup/i);
+  });
+
+  test("warns about retired saved models without silently replacing them", async ({ page }) => {
+    const retired = "@cf/deepseek-ai/deepseek-v4-pro-0813";
+    await page.route("**/auth/settings", (route) => route.fulfill({ json: { settings: { council: {
+      members: [{ id: "m1", provider: "workers_ai", model: retired },
+        { id: "m2", provider: "workers_ai", model: "@cf/openai/gpt-oss-20b" }],
+      chairman: { id: "chair", provider: "workers_ai", model: retired },
+    } } } }));
+    await page.route("**/council/models", (route) => route.fulfill({ json: { retired_workers_ai: [retired] } }));
+    await page.goto("/council.html");
+    const warning = page.locator("#member-list [role=alert]");
+    await expect(warning).toContainText("Retired or unavailable Workers AI");
+    await expect(warning).toContainText("deepseek-v4-pro-0813");
+    await expect(page.locator("#member-list .member-row-static")).toHaveCount(3);
   });
 
   test("Ask the Council attempts a live deliberation and surfaces the failure without a backend", async ({ page }) => {
@@ -242,7 +257,7 @@ test.describe("council.html — Basyrix Council designer", () => {
     await page.goto("/council.html");
     await page.locator("#mode-chat-btn").click();
     const chat = page.locator("#chat-thread");
-    await expect(chat).toContainText("Answered by glm-4.7-flash because deepseek-v4-flash-0731 did not answer.");
+    await expect(chat).toContainText("Answered by glm-4.7-flash because llama-3.3-70b-instruct-fp8-fast did not answer.");
     await expect(chat).toContainText("gpt-oss-120b");
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
     const bubble = await page.locator(".chat-turn-user").boundingBox();

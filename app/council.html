@@ -385,15 +385,16 @@ label.fl{display:block;font-size:11px;font-weight:600;color:var(--muted);text-tr
  * inference time. These are the fallbacks used until the settings load, and if none is configured.
  */
 const DEFAULT_MEMBERS = [
-  { id: "member-1", provider: "workers_ai", model: "@cf/deepseek-ai/deepseek-v4-flash-0731" },
+  { id: "member-1", provider: "workers_ai", model: "@cf/meta/llama-3.3-70b-instruct-fp8-fast" },
   { id: "member-2", provider: "workers_ai", model: "@cf/openai/gpt-oss-120b" },
-  { id: "member-3", provider: "workers_ai", model: "@cf/moonshotai/kimi-k2.6" },
+  { id: "member-3", provider: "workers_ai", model: "@cf/mistralai/mistral-small-3.1-24b-instruct" },
   { id: "member-4", provider: "workers_ai", model: "@cf/qwen/qwen3.8-27b" },
-  { id: "member-5", provider: "workers_ai", model: "@cf/nvidia/nemotron-3-120b-a12b" },
+  { id: "member-5", provider: "workers_ai", model: "@cf/ibm-granite/granite-4.0-h-micro" },
 ];
-const DEFAULT_CHAIRMAN_MODEL = "@cf/deepseek-ai/deepseek-v4-pro-0813";
+const DEFAULT_CHAIRMAN_MODEL = "@cf/zai-org/glm-4.7-flash";
 let members = DEFAULT_MEMBERS.slice();
 let chairman = { id: "chairman", provider: "workers_ai", model: DEFAULT_CHAIRMAN_MODEL };
+let retiredWorkersAi = new Set();
 
 /** Pulls the configured council from Connection setup. Failure is not fatal -- the defaults above
  * still make a valid council, and the panel says which is in use. */
@@ -410,6 +411,10 @@ async function loadCouncilConfig() {
   } catch {
     // keep the defaults
   }
+  try {
+    const catalog = await fetch("/council/models", { credentials: "include" }).then((r) => (r.ok ? r.json() : null));
+    retiredWorkersAi = new Set(catalog && Array.isArray(catalog.retired_workers_ai) ? catalog.retired_workers_ai : []);
+  } catch { /* API still rejects retired selections before inference. */ }
   renderMembers();
 }
 let councilSource = "defaults";
@@ -609,6 +614,14 @@ function renderMembers() {
     ? members.length + " members from Connection setup."
     : members.length + " default members, nothing configured in Connection setup yet.";
   list.appendChild(note);
+  const retired = [...members, chairman].filter((m) => m.provider === "workers_ai" && retiredWorkersAi.has(m.model));
+  if (retired.length) {
+    const warning = document.createElement("div");
+    warning.className = "hint";
+    warning.setAttribute("role", "alert");
+    warning.textContent = "Retired or unavailable Workers AI models are still selected: " + retired.map((m) => shortModelName(m.model)).join(", ") + ". Choose replacements in Connection setup > Council and Chat. No automatic substitutions.";
+    list.appendChild(warning);
+  }
 }
 
 /** "@cf/nvidia/nemotron-3-120b-a12b" reads better as "nemotron-3-120b-a12b" in a narrow column;

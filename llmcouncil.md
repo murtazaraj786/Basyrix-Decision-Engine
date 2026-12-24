@@ -119,6 +119,8 @@ scratch workspace instead.
 
 ## Workers AI response envelopes
 
+Historical envelope examples below include models that Cloudflare retired in November 2026; they are not supported model recommendations. The live catalogue and defaults are in `services/council-api/src/models.ts` and `src/data.ts`; retired selections require explicit review in Connection setup.
+
 A council mixes models on purpose, and on Workers AI *the model decides
 which response envelope you get* — the caller has no say. There are two,
 and both are current:

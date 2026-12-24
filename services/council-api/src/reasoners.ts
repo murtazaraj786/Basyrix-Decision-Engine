@@ -33,6 +33,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 /**
+ * Historical examples in this comment include retired models; use models.ts for current seat choices.
  * Workers AI hands back generated text in one of two envelopes, and which one you get depends on
  * the model — not on anything the caller sends:
  *
@@ -202,7 +203,9 @@ async function callProvider(
     return chatCompletions(
       "https://api.openai.com/v1/chat/completions",
       { Authorization: `Bearer ${env.OPENAI_API_KEY}` },
-      { model: member.model, max_tokens: 2048, temperature: 0, messages },
+      // OpenAI deprecates max_tokens; o-series/current reasoning models may reject it and
+      // custom temperature. Keep the same bounded budget including reasoning tokens.
+      { model: member.model, max_completion_tokens: 2048, messages },
       `openai call to ${member.model}`
     );
   }

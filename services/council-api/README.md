@@ -42,6 +42,7 @@ where this deliberately diverges from both reference projects.
 ```text
 GET  /health
 GET  /policies
+GET  /council/models              hosted catalogue, defaults, retired/unavailable Workers AI IDs
 
 POST /council/deliberate           { query, members?, chairman?, gate_policy_ref?, api_keys? }
 GET  /council/sessions/:id
@@ -59,9 +60,7 @@ POST /workspaces/:id/decompose     { goal, members?, chairman?, api_keys? }
 ```
 
 `members`/`chairman` default to `DEFAULT_MEMBERS`/`DEFAULT_CHAIRMAN` in
-`src/data.ts` (three `workers_ai` members) if omitted — a real deployment
-should pass real, distinct members across providers, the same way
-llm-council mixes vendors.
+`src/data.ts` (five distinct current Workers AI members and a separate chairman) if omitted. [Cloudflare retired multiple October defaults on 20 November 2026](https://developers.cloudflare.com/changelog/post/2026-11-05-planned-model-deprecations/). Known retired or unavailable Workers AI selections return 422 before any provider call or chat write. Change the saved panel under Connection setup → Council and Chat or explicitly reset to defaults; existing saved model choices are never silently swapped. `GET /council/models` includes the currently offered hosted catalogue and a `retired_workers_ai` list.
 
 `api_keys: { anthropic?, openai?, openrouter? }` on the two deliberation
 routes lets a caller bring its own key for that single request instead of

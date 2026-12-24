@@ -372,8 +372,8 @@ describe("Council enrichment cost controls", () => {
       settings: {
         council: {
           members: [
-            { id: "m1", provider: "workers_ai", model: "@cf/nvidia/nemotron-3-120b-a12b" },
-            { id: "m2", provider: "workers_ai", model: "@cf/qwen/qwen3-30b-a3b-fp8" },
+            { id: "m1", provider: "workers_ai", model: "@cf/ibm-granite/granite-4.0-h-micro" },
+            { id: "m2", provider: "workers_ai", model: "@cf/qwen/qwen3.8-27b" },
           ],
           chairman: { id: "chairman", provider: "workers_ai", model: "@cf/google/gemma-4-26b-a4b-it" },
         },
@@ -384,7 +384,7 @@ describe("Council enrichment cost controls", () => {
     await app.request(`/indicators/${indicator.id}/council-review`, { method: "POST", headers: JSON_AUTH, body: "{}" }, env);
 
     const sent = JSON.parse(await calls[0].clone().text());
-    expect(sent.members.map((m: { model: string }) => m.model)).toEqual(["@cf/nvidia/nemotron-3-120b-a12b", "@cf/qwen/qwen3-30b-a3b-fp8"]);
+    expect(sent.members.map((m: { model: string }) => m.model)).toEqual(["@cf/ibm-granite/granite-4.0-h-micro", "@cf/qwen/qwen3.8-27b"]);
     expect(sent.chairman.model).toBe("@cf/google/gemma-4-26b-a4b-it");
   });
 
