@@ -41,7 +41,7 @@ test("the production Worker serves the Shield, platform, product and builder pag
     ["/enterprise", "Follow the evidence.", "secops-monitor.jpg", "id=\"mobile-security\"", "https://spyshield.basyrix.com/protection#agents", "id=\"build-checks\"", "check them for known vulnerabilities", "UTC timestamp adapter"],
     ["/workspace", "Open a workspace.", "Cloud Labs", "private Android checks", "adult Family circles"],
     ["/shield", "See the device.", "registry_run_key_set", "https://spyshield.basyrix.com/protection#agents", "unsigned previews", 'href="/shield/wearables"', "Mauritius street detail", "delete all personal scan history"],
-    ["/shield/wearables", "Planned plans and prices", "£38", "£340", "Bangle.js 2", "Bluetooth Low Energy", "Not available to order"],
+    ["/shield/wearables", "Planned plans and prices", "£38", "£340", "Bangle.js 2", "Bluetooth Low Energy", "Not available to order", "Signed Android v1.0.7 available", "No live location sharing between people yet", "not full street maps", "no preorders"],
     ["/secops", "Search across logs.", "Workers AI"],
     ["/atlas", "Read the report.", "T1547"],
     ["/marketplace", "Your security stack.", "Open workspace"],
@@ -91,6 +91,12 @@ test("the production Worker serves the Shield, platform, product and builder pag
         }
         linkIn(labs, "https://labs.basyrix.com/", "Cloud Labs");
         sectionBody(html, "ecosystem");
+      }
+      if (path === "/shield/wearables") {
+        for (const id of ["today", "maps", "hardware", "plans"]) sectionBody(html, id);
+        for (const href of ["https://spyshield.basyrix.com/downloads/spyshield.apk", "https://spyshield.basyrix.com/downloads/spyshield.apk.sha256", "https://spyshield.basyrix.com/my-location", "https://spyshield.basyrix.com/spyshield-privacy", "https://www.espruino.com/Bangle.js2", "/location-demo/"]) linkIn(html, href, "Shield wearables");
+        assert.match(html, /Concept illustration[^<]*Not a product screenshot/);
+        assert.doesNotMatch(html, /<button[^>]*>\s*(?:Buy|Preorder|Order now)/i);
       }
       if (path === "/workspace") {
         for (const href of ["https://labs.basyrix.com/", "https://secops.basyrix.com", "https://auto.basyrix.com", "https://atlas.basyrix.com", "https://deceng.basyrix.com", "https://council.basyrix.com", "/shield", "/enterprise#build-checks"]) linkIn(html, href, "Workspace directory");
