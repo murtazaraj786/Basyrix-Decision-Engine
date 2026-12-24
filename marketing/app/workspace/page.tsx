@@ -13,7 +13,7 @@ const workspaces = [
   ["Response Atlas", "https://atlas.basyrix.com", "Map threat reports to ATT&CK and find detection and response guidance."],
   ["Decision Engine", "https://deceng.basyrix.com", "Explore the policy gates behind automated actions."],
   ["Council", "https://council.basyrix.com", "Review deliberations and decisions in a shared workspace."],
-  ["Shield", "/shield", "Check phone diagnostics and links. Explore the AV add-on preview for on-demand scans or the enterprise EDR premium preview for Windows endpoint triage in enabled tenants."],
+  ["Shield", "/shield", "Check phone diagnostics and links, try private Android checks and use adult Family circles. Windows and browser endpoint tools are separate previews."],
 ];
 
 export default function WorkspacePage() {
