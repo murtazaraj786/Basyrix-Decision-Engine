@@ -138,6 +138,33 @@ const consumer = [
       assert.equal(review.locked_count, 0);
       assert.equal(review.findings[0].severity, "low");
       assert.match(review.findings[0].title, /Review app installation source/);
+      const watch = { id: "com.samsung.android.testwatch", label: "Galaxy Watch5 Manager", installer: "com.samsung.android.app.watchmanager", system: false, launcher: false, permissions: ["android.permission.READ_SMS", "android.permission.READ_CALL_LOG", "android.permission.RECORD_AUDIO", "android.permission.CAMERA", "android.permission.ACCESS_FINE_LOCATION"] };
+      const buds = { id: "com.samsung.accessory.zenithmgr", label: "Galaxy Buds2 Pro", installer: "com.samsung.accessory.budsunitemgr", system: false, launcher: false };
+      const wearable = { platform: "android", source: "android_app", artifacts: { packages: [watch, buds], notification_listeners: [watch.id + "/.Listener", buds.id + "/.Listener"] } };
+      for (const plan of ["free", "pro", "bizA"]) {
+        const res = await t.call(`${plan} Android sensitive capability review`, "POST", "/spyshield/scans", json(keys[plan], wearable));
+        assert.equal(res.status, 200, res.text);
+        const parsed = JSON.parse(res.text);
+        assert.equal(parsed.verdict, "at_risk");
+        assert.equal(parsed.score, 30);
+        assert.equal(parsed.locked_count, 0);
+        assert.equal(parsed.findings.length, 2);
+        for (const f of parsed.findings) {
+          assert.equal(f.kind, "hygiene");
+          assert.equal(f.severity, "medium");
+          assert.match(f.title, /Review sensitive app access/);
+          assert.doesNotMatch(f.remediation.join(" "), /factory.reset|assume.*monitored|restart.*daily|upgrade/i);
+        }
+      }
+      const impersonation = { ...wearable, artifacts: { packages: [{ ...watch, cert_sha256: ["a".repeat(64)] }], notification_listeners: [watch.id], accessibility_services: [watch.id], device_admins: [watch.id] } };
+      const suspicious = await t.call("Android spoofed companion with active control", "POST", "/spyshield/scans", json(keys.free, impersonation));
+      assert.equal(suspicious.status, 200, suspicious.text);
+      assert.equal(JSON.parse(suspicious.text).verdict, "suspicious");
+      assert.equal(JSON.parse(suspicious.text).findings[0].severity, "high");
+      const known = await t.call("Android companion label with known spyware IOC", "POST", "/spyshield/scans", json(keys.free, { ...wearable, artifacts: { ...wearable.artifacts, packages: [{ ...watch, cert_sha256: ["3ac97735164824657b683e805133b1274b2dedabf9fdd6aa9aca31089d501e64"] }] } }));
+      assert.equal(known.status, 200, known.text);
+      assert.equal(JSON.parse(known.text).verdict, "compromised");
+      assert.ok(JSON.parse(known.text).findings.some((f) => f.kind === "ioc" && f.confidence === "high"));
       for (let i = 0; i < 3; i++) await t.quiet("POST", "/spyshield/scans", json(keys.free, CLEAN));
       await each(t, [
         ["free history is three deep", "GET", "/spyshield/scans", keys.free, 200],

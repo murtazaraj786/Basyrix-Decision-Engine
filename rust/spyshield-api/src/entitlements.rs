@@ -47,11 +47,12 @@ pub fn history_limit(plan: &str) -> i64 {
     }
 }
 
+// Permission/administrator reviews must not be concealed behind the generic spyware message.
 fn free_can_see(f: &Val) -> bool {
     match f.str_of("kind") {
         Some("exposure" | "hygiene") => true,
         Some("ioc") => FREE_FEED_IDS.contains(&f.str_of("feed").unwrap_or("")),
-        _ => f.str_of("id").is_some_and(|id| id.starts_with("ios.persistence.") || id.starts_with("link.shape.")),
+        _ => f.str_of("id").is_some_and(|id| id.starts_with("ios.persistence.") || id.starts_with("link.shape.") || id.starts_with("android.spyware_profile.")),
     }
 }
 

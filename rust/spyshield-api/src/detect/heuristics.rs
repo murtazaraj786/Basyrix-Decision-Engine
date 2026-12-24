@@ -136,22 +136,36 @@ pub fn android_heuristics<J: Js>(js: &J, a: &Artifacts, device: Option<&Device>)
         }
 
         if score >= 4.0 {
-            let high = score >= 7.0;
-            let review_only = !high && perm_score < 3.0 && !access.contains(&p.id) && !admins.contains(&p.id) && !listeners.contains(&p.id);
+            let active_control = access.contains(&p.id) || admins.contains(&p.id);
+            let passive_source_only = !active_control && !listeners.contains(&p.id) && perm_score < 3.0 && score < 7.0;
+            let high = score >= 7.0 && (active_control || (!listeners.contains(&p.id) && perm_score >= 3.0));
+            let review = !active_control;
             let installer = p.installer.as_ref().and_then(|i| i.as_deref()).filter(|s| !s.is_empty()).unwrap_or("unknown");
             let shown = p.label.as_deref().unwrap_or(&p.id);
             let mut evidence = vec![("app_id".to_owned(), p.id.clone())];
             evidence.extend(reasons.iter().map(heuristic));
+            let remediation = if passive_source_only {
+                vec!["Check the app’s identity and installation source in Android Settings; a companion app may legitimately install its own plugins. Do not uninstall on provenance alone.".to_owned()]
+            } else {
+                let mut steps = vec![
+                    "Verify the app and its publisher through the official app store or device manufacturer. A familiar name or installer is not proof of authenticity.".to_owned(),
+                    "Review the app’s permissions and special access in Android Settings. If you recognize the app and need its features, keep the expected access; otherwise revoke unexpected access when safe.".to_owned(),
+                ];
+                if !review {
+                    steps.push("If unexpected accessibility or device administration is enabled, seek trusted security advice promptly. If abuse or coercion is possible, make a safety plan before changing access.".to_owned());
+                }
+                steps
+            };
             findings.push(Finding {
-                id: if review_only { format!("android.hygiene.unverified_install.{}", p.id) } else { format!("android.spyware_profile.{}", p.id) },
-                kind: if review_only { "hygiene" } else { "heuristic" }.to_owned(),
-                severity: if high { "high" } else if review_only { "low" } else { "medium" }.to_owned(),
-                confidence: if high { "medium" } else { "low" }.to_owned(),
-                title: if high { format!("Potential spyware capabilities: {shown}") } else if review_only { format!("Review app installation source: {shown}") } else { format!("Unverified-source app with sensitive capabilities: {shown}") },
-                detail: format!("Reported installation source: {installer}. This source is not on the recognized store list; that is not proof of malware or of the publisher’s identity. The app {}. {}", reasons.join(", "), if review_only { "Legitimate companion plugins may have these characteristics. Review the source and publisher without assuming infection." } else { "Review these capabilities and the installation source; this heuristic alone does not establish infection." }),
+                id: if passive_source_only { format!("android.hygiene.unverified_install.{}", p.id) } else if review { format!("android.hygiene.capability_review.{}", p.id) } else { format!("android.spyware_profile.{}", p.id) },
+                kind: if review { "hygiene" } else { "heuristic" }.to_owned(),
+                severity: if high { "high" } else if passive_source_only { "low" } else { "medium" }.to_owned(),
+                confidence: if active_control && high { "medium" } else { "low" }.to_owned(),
+                title: if passive_source_only { format!("Review app installation source: {shown}") } else if review { format!("Review sensitive app access: {shown}") } else { format!("Review potentially intrusive app access: {shown}") },
+                detail: format!("Reported installation source: {installer}. This source is not on the recognized store list; that is not proof of malware or of the publisher’s identity. The app {}. {}", reasons.join(", "), if passive_source_only { "Legitimate companion plugins may have these characteristics. Review the source and publisher without assuming infection." } else if review { "Companion apps may legitimately require notification access and sensitive permissions. These reported capabilities do not establish actual monitoring or infection; verify the app and whether you expect each permission." } else { "Accessibility or device administration can expose private information or give an app elevated control. Review promptly if unexpected; this heuristic alone does not establish infection." }),
                 category: Some("unknown".to_owned()),
                 evidence,
-                remediation: if review_only { vec!["Check the app’s identity and installation source in Android Settings; a companion app may legitimately install its own plugins. Do not uninstall on provenance alone.".to_owned()] } else { remediation_for("unknown", "android", false) },
+                remediation,
                 ..Finding::default()
             });
         }
