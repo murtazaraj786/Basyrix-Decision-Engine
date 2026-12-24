@@ -388,6 +388,8 @@ jobs:
       # ubuntu-latest ships the Android SDK at $ANDROID_HOME; Gradle installs any missing
       # platform/build-tools itself.
       - run: ./gradlew --no-daemon testDebugUnitTest assembleDebug
+      - name: Verify actual APK map assets
+        run: python3 tools/verify-packaged-road-packs.py app/build/outputs/apk/debug/app-debug.apk
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: spyshield-debug-apk
