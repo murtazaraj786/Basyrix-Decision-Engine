@@ -141,3 +141,26 @@ test("stale fixes are not shown, pagehide and visibility changes clear each watc
   await expect(page.locator("#position")).toBeEmpty();
   expect(await count(page, "clears")).toBe(3);
 });
+
+test("the UK and worldwide overviews are explicit local choices, not street-level or network requests", async ({page}) => {
+  const {traffic} = await install(page);
+  const initialTraffic = [...traffic];
+  const begin = () => page.getByRole("button", {name:"Start GPS"}).click();
+  const select = page.getByLabel("Offline map");
+  await select.selectOption("uk");
+  await begin();
+  // Synthetic Belfast and Sydney fixtures, from public city geography.
+  await push(page, 54.6, -5.93, 30);
+  await expect(page.locator("#coverage")).toContainText("UK and Ireland overview · major roads, not streets");
+  await select.selectOption("world");
+  await expect(page.locator("#position")).toBeEmpty();
+  await begin();
+  await push(page, -33.87, 151.21, 15);
+  await expect(page.locator("#coverage")).toContainText("worldwide overview · major roads, not streets");
+  await select.selectOption("grid");
+  await begin();
+  await push(page, 51.5, -0.12, 8);
+  await expect(page.locator("#coverage")).toContainText("Coordinate grid");
+  expect(await count(page, "clears")).toBe(2);
+  expect(traffic).toEqual(initialTraffic);
+});

@@ -3,18 +3,23 @@
 import { createHash } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
 
-const input = new URL("../../mobile/spyshield-android/app/src/main/assets/maps/mauritius/", import.meta.url);
+const input = new URL("../../mobile/spyshield-android/app/src/main/assets/maps/", import.meta.url);
 const output = new URL("../../app/spyshield-web/location-roads.generated.js", import.meta.url);
-const [json, bytes] = await Promise.all([
-  readFile(new URL("metadata.json", input), "utf8"),
-  readFile(new URL("roads.brm.gz", input)),
-]);
-const meta = JSON.parse(json);
-if (meta.format !== "BRM1" || meta.asset !== "roads.brm.gz" ||
-    !Number.isInteger(meta.line_count) || meta.line_count < 1 || meta.line_count > 100000 ||
-    bytes.length !== meta.compressed_bytes || bytes.length > 2000000 ||
-    createHash("sha256").update(bytes).digest("hex") !== meta.compressed_sha256) {
-  throw new Error("Canonical Mauritius road pack failed size, format, or digest validation");
+const catalogue = {};
+for (const id of ["mauritius", "uk", "world"]) {
+  const dir = new URL(id + "/", input);
+  const [json, bytes] = await Promise.all([
+    readFile(new URL("metadata.json", dir), "utf8"),
+    readFile(new URL("roads.brm.gz", dir)),
+  ]);
+  const meta = JSON.parse(json);
+  if (meta.format !== "BRM1" || meta.asset !== "roads.brm.gz" ||
+      !Number.isInteger(meta.line_count) || meta.line_count < 1 || meta.line_count > 100000 ||
+      bytes.length !== meta.compressed_bytes || bytes.length > 2000000 ||
+      createHash("sha256").update(bytes).digest("hex") !== meta.compressed_sha256) {
+    throw new Error("Canonical road pack failed size, format, or digest validation: " + id);
+  }
+  catalogue[id] = { lines: meta.line_count, bytes: bytes.toString("base64") };
 }
-await writeFile(output, "/* Generated from the canonical public ODbL Mauritius road pack. */\nexport default " +
-  JSON.stringify({ lines: meta.line_count, bytes: bytes.toString("base64") }) + ";\n");
+await writeFile(output, "/* Generated from canonical public map packs: ODbL and public domain. */\nexport default " +
+  JSON.stringify(catalogue) + ";\n");
