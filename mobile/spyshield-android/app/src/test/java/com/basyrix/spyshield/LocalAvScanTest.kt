@@ -70,6 +70,19 @@ class LocalAvScanTest {
         assertEquals(0, r.matchedApps)
     }
 
+    @Test fun oldSessionCannotResumeAfterCancelAndRestart() {
+        val session = LocalAvScan.Session()
+        val old = session.begin()
+        assertTrue(session.isCurrent(old))
+        session.cancel()
+        val fresh = session.begin()
+        assertFalse(session.isCurrent(old))
+        assertTrue(session.isCurrent(fresh))
+        val report = LocalAvScan.scan(listOf(app(part())), catalog, keepGoing = { session.isCurrent(old) })
+        assertTrue(report.stopped)
+        assertEquals(0, report.checkedParts)
+    }
+
     @Test fun cancelledScanHasNoFalseCleanResult() {
         val r = LocalAvScan.scan(listOf(app(part())), catalog, keepGoing = { false })
         assertTrue(r.stopped)

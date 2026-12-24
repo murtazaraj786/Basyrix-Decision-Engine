@@ -26,7 +26,7 @@ import java.util.concurrent.Future
 class LocalAvActivity : Activity() {
     private val executor = Executors.newSingleThreadExecutor()
     private var future: Future<*>? = null
-    private var generation = 0L
+    private val session = LocalAvScan.Session()
     @Volatile private var active = false
     private lateinit var body: LinearLayout
     private lateinit var start: Button
@@ -79,52 +79,59 @@ class LocalAvActivity : Activity() {
     private fun scan() {
         if (active) return
         results.removeAllViews()
+        val token = session.begin()
         active = true
-        val token = ++generation
         start.isEnabled = false
         stop.isEnabled = true
+        stop.text = "Stop check"
         status.text = "Preparing installed-app check…"
         val deadline = SystemClock.elapsedRealtime() + LocalAvScan.MAX_SECONDS * 1000
         future = executor.submit {
+            val keepGoing = { active && session.isCurrent(token) && !Thread.currentThread().isInterrupted && SystemClock.elapsedRealtime() < deadline }
             val report = runCatching {
                 val lines = assets.open("local-file-indicators.txt").bufferedReader().use { it.readLines() }
                 val source = lines.firstOrNull()?.takeIf { it.startsWith("# Shield source snapshot ") }
                     ?: error("Missing catalogue provenance")
                 val catalog = LocalFileScan.catalog(lines.asSequence())
-                val (apps, systemExcluded) = inventory()
-                val result = LocalAvScan.scan(apps, catalog,
-                    keepGoing = { active && SystemClock.elapsedRealtime() < deadline },
-                    progress = { done, total -> runOnUiThread {
-                        if (active && generation == token) status.text = "Reviewing visible non-system apps: $done of $total"
+                val inventory = inventory(keepGoing)
+                val result = LocalAvScan.scan(inventory.apps, catalog,
+                    keepGoing = keepGoing,
+                    progress = { done, _ -> runOnUiThread {
+                        if (active && session.isCurrent(token)) status.text = "Reviewing visible non-system apps: $done of ${inventory.totalNonSystem}"
                     } })
-                Triple(result, systemExcluded, "$source · ${catalog.size} exact hashes")
+                Triple(result.copy(totalApps = inventory.totalNonSystem, stopped = result.stopped || inventory.apps.size < inventory.totalNonSystem), inventory.systemExcluded, "$source · ${catalog.size} exact hashes")
             }
             runOnUiThread {
-                if (generation != token || !active || isFinishing || isDestroyed) return@runOnUiThread
+                if (!session.isCurrent(token) || !active || isFinishing || isDestroyed) return@runOnUiThread
                 active = false
                 start.isEnabled = true
                 stop.isEnabled = false
-                report.onSuccess { (result, excluded, source) -> showReport(result, excluded, source) }
+                report.onSuccess { (result, excluded, source) ->
+                    showReport(result, excluded, source)
+                    stop.text = "Clear result"
+                    stop.isEnabled = true
+                }
                     .onFailure { status.text = "Check unavailable. No result or safety claim was made." }
             }
         }
     }
 
     private fun cancelCheck() {
-        generation++
+        session.cancel()
         active = false
         future?.cancel(true)
         future = null
         if (::start.isInitialized) {
             start.isEnabled = true
             stop.isEnabled = false
+            stop.text = "Stop check"
             results.removeAllViews()
             status.text = "Check stopped; results cleared."
         }
     }
 
     override fun onPause() {
-        if (active) cancelCheck()
+        if (active || (::results.isInitialized && results.childCount > 0)) cancelCheck()
         super.onPause()
     }
 
@@ -134,21 +141,29 @@ class LocalAvActivity : Activity() {
         super.onDestroy()
     }
 
+    private data class Inventory(val apps: List<LocalAvScan.App>, val totalNonSystem: Int, val systemExcluded: Int)
+
     @Suppress("DEPRECATION")
-    private fun inventory(): Pair<List<LocalAvScan.App>, Int> {
+    private fun inventory(keepGoing: () -> Boolean): Inventory {
+        check(keepGoing())
         val pm = packageManager
         val signingFlag = if (Build.VERSION.SDK_INT >= 28) PackageManager.GET_SIGNING_CERTIFICATES else PackageManager.GET_SIGNATURES
         val installed = if (Build.VERSION.SDK_INT >= 33) pm.getInstalledPackages(PackageManager.PackageInfoFlags.of(signingFlag.toLong()))
             else pm.getInstalledPackages(signingFlag)
         fun components(raw: String?) = raw?.split(':')?.filter { it.contains('/') }?.map { it.substringBefore('/') }?.toSet() ?: emptySet()
-        val access = runCatching { components(Settings.Secure.getString(contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)) }.getOrDefault(emptySet())
-        val listeners = runCatching { components(Settings.Secure.getString(contentResolver, "enabled_notification_listeners")) }.getOrDefault(emptySet())
-        val admins = runCatching { (getSystemService(Context.DEVICE_POLICY_SERVICE) as? DevicePolicyManager)?.activeAdmins?.map { it.packageName }?.toSet() ?: emptySet() }.getOrDefault(emptySet())
-        var excluded = 0
+        val access = if (!keepGoing()) emptySet() else runCatching { components(Settings.Secure.getString(contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)) }.getOrDefault(emptySet())
+        val listeners = if (!keepGoing()) emptySet() else runCatching { components(Settings.Secure.getString(contentResolver, "enabled_notification_listeners")) }.getOrDefault(emptySet())
+        val admins = if (!keepGoing()) emptySet() else runCatching { (getSystemService(Context.DEVICE_POLICY_SERVICE) as? DevicePolicyManager)?.activeAdmins?.map { it.packageName }?.toSet() ?: emptySet() }.getOrDefault(emptySet())
+        fun systemApp(info: android.content.pm.PackageInfo): Boolean = info.applicationInfo?.let {
+            it.flags and (ApplicationInfo.FLAG_SYSTEM or ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0
+        } ?: false
+        val excluded = installed.count(::systemApp)
+        val totalNonSystem = installed.size - excluded
         val apps = mutableListOf<LocalAvScan.App>()
         for (info in installed) {
+            if (!keepGoing()) break
             val app = info.applicationInfo
-            if (app != null && app.flags and (ApplicationInfo.FLAG_SYSTEM or ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0) { excluded++; continue }
+            if (systemApp(info)) continue
             val id = info.packageName
             val label = app?.let { runCatching { pm.getApplicationLabel(it).toString() }.getOrDefault(id) } ?: id
             val installer = runCatching { if (Build.VERSION.SDK_INT >= 30) pm.getInstallSourceInfo(id).let { it.initiatingPackageName ?: it.installingPackageName } else pm.getInstallerPackageName(id) }.getOrNull()
@@ -159,8 +174,10 @@ class LocalAvActivity : Activity() {
             if (id in access) reviews += "Accessibility service enabled; review if unexpected."
             if (id in admins) reviews += "Device administrator active; review if unexpected."
             if (id in listeners) reviews += "Notification access enabled; review if unexpected."
-            val paths = listOfNotNull(app?.sourceDir) + (app?.splitSourceDirs?.toList() ?: emptyList())
+            val paths = listOf(app?.sourceDir) + (app?.splitSourceDirs?.toList() ?: emptyList())
             val parts = paths.distinct().mapIndexed { i, path ->
+                if (path == null) return@mapIndexed LocalAvScan.Part("base", null) { error("Base APK path unavailable") }
+                if (!keepGoing()) return@mapIndexed LocalAvScan.Part("unread", null) { error("Scan cancelled") }
                 val file = File(path)
                 val length = runCatching { file.length().takeIf { file.isFile && file.canRead() } }.getOrNull()
                 LocalAvScan.Part(if (i == 0) "base" else "split", length) { file.inputStream() }
@@ -168,7 +185,7 @@ class LocalAvActivity : Activity() {
             apps += LocalAvScan.App(id, label, parts, reviews)
         }
         // Review unusual source/capabilities first; no recognized-store exemption from hash checks.
-        return apps.sortedWith(compareByDescending<LocalAvScan.App> { it.reviews.isNotEmpty() }.thenBy { it.id }) to excluded
+        return Inventory(apps.sortedWith(compareByDescending<LocalAvScan.App> { it.reviews.isNotEmpty() }.thenBy { it.id }), totalNonSystem, excluded)
     }
 
     private fun showReport(report: LocalAvScan.Result, excluded: Int, source: String) {

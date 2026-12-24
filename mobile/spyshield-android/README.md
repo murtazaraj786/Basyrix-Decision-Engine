@@ -76,7 +76,8 @@ publication. A mismatch fails the build/release; it is never accepted as an unve
 Available before sign-in; adult owner explicitly starts. Reads visible non-system base/split APK
 files and hashes locally against the existing bundled `local-file-indicators.txt` snapshot. No
 account, server request, app-data access, network, durable report, automatic removal or background
-scanner. Reviews installer metadata, missing signing information and enabled accessibility,
+scanner. Stop, leaving the screen or starting again clears the in-memory result; stale workers
+cannot resume after a new scan. Reviews installer metadata, missing signing information and enabled accessibility,
 device-admin/notification access separately from exact-file matches. Installer/package names do
 not verify a publisher. Recognized stores do not exempt a package from hashing. Unknown source is
 review-only; legitimate companion plugins can appear. App settings are opened only by user action.

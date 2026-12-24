@@ -9,6 +9,14 @@ internal object LocalAvScan {
     const val MAX_TOTAL_BYTES = 512L * 1024 * 1024
     const val MAX_SECONDS = 30L
 
+    /** Activity changes this on the UI thread; stale workers cannot regain permission on restart. */
+    internal class Session {
+        @Volatile private var token = 0L
+        @Synchronized fun begin(): Long = ++token
+        @Synchronized fun cancel() { token++ }
+        fun isCurrent(expected: Long): Boolean = token == expected
+    }
+
     data class Part(val name: String, val bytes: Long?, val open: () -> InputStream)
     data class App(val id: String, val label: String, val parts: List<Part>, val reviews: List<String> = emptyList())
     data class AppResult(val id: String, val label: String, val matchedFeeds: Set<String>, val checkedParts: Int,
