@@ -215,6 +215,18 @@ test.describe("spyshield.html — consumer scanner", () => {
     await expect(page.locator("#apkVerify")).toBeVisible();
   });
 
+  test("keeps the Android download and full checksums within a phone viewport", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await mockApi(page);
+    await page.route("**/downloads/spyshield-release.json", (r) =>
+      r.fulfill({ json: { version_name: "1.0.7", version_code: 107, sha256: "ab".repeat(32), cert_sha256: "cd".repeat(32), size: 57344 } })
+    );
+    await page.goto("/spyshield.html#scan-android");
+    await page.locator("#apkVerify summary").click();
+    await expect(page.locator("#apkCert")).toHaveText("cd".repeat(32));
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  });
+
   test("says the Android app is coming soon before the first release", async ({ page }) => {
     await mockApi(page);
     await page.route("**/downloads/spyshield-release.json", (r) => r.fulfill({ status: 404, json: { detail: "no release published yet" } }));
