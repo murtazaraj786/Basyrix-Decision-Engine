@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import type { Context } from "hono";
 import {
   CompileError,
+  DEFAULT_REASONER_MODEL,
   RunError,
   compileWorkflow,
   controlStatus,
@@ -110,7 +111,7 @@ app.get("/reasoners", async (c) => {
     Object.values(REASONERS).map((config) => ({
       ...config,
       provider: config.provider ?? c.env.BASYRIX_LLM_PROVIDER ?? "workers_ai",
-      model: config.model ?? c.env.BASYRIX_LLM_MODEL ?? "@cf/meta/llama-3.1-8b-instruct-fast",
+      model: config.model ?? c.env.BASYRIX_LLM_MODEL ?? DEFAULT_REASONER_MODEL,
     }))
   );
 });
@@ -123,7 +124,7 @@ app.get("/reasoners/:ref", async (c) => {
   return c.json({
     ...config,
     provider: config.provider ?? c.env.BASYRIX_LLM_PROVIDER ?? "workers_ai",
-    model: config.model ?? c.env.BASYRIX_LLM_MODEL ?? "@cf/meta/llama-3.1-8b-instruct-fast",
+    model: config.model ?? c.env.BASYRIX_LLM_MODEL ?? DEFAULT_REASONER_MODEL,
   });
 });
 
