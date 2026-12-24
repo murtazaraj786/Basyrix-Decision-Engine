@@ -1,3 +1,5 @@
+mod browser_setup;
+
 use reqwest::blocking::Client;
 use serde_json::{json, Value};
 use shield_desktop::{
@@ -23,7 +25,13 @@ fn powershell(script: &str, input: Option<&str>) -> Result<String, &'static str>
     if !cfg!(windows) {
         return Err("unsupported");
     }
-    let mut child = Command::new("powershell.exe")
+    let system_root =
+        PathBuf::from(std::env::var_os("SystemRoot").ok_or("system_root_unavailable")?);
+    if !system_root.is_absolute() {
+        return Err("system_root_unavailable");
+    }
+    let shell = system_root.join(r"System32\WindowsPowerShell\v1.0\powershell.exe");
+    let mut child = Command::new(shell)
         .args(["-NoProfile", "-NonInteractive", "-Command", script])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -321,6 +329,9 @@ fn run() -> Result<(), String> {
         }
         return Ok(());
     }
+    if args.first().map(String::as_str) == Some("browser-setup") {
+        return browser_setup::setup(&args[1..]);
+    }
     if !cfg!(windows) {
         return Err(
             "This build supports live operation on Windows only. Use dry-run for validation."
@@ -350,7 +361,7 @@ fn run() -> Result<(), String> {
     }
     if args.first().map(String::as_str) != Some("run") {
         return Err(
-            "Usage: shield-desktop enroll | run [--sysmon] [--allow-response] [--allow-isolation] | dry-run"
+            "Usage: shield-desktop enroll | run [--sysmon] [--allow-response] [--allow-isolation] | browser-setup <official-release-manifest.json> | dry-run"
                 .into(),
         );
     }
