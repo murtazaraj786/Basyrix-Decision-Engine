@@ -130,6 +130,14 @@ const consumer = [
         assert.equal(res.status, 200, res.text);
         if (who === "free") mine.push(JSON.parse(res.text).id);
       }
+      const companion = await t.call("free Android companion provenance review", "POST", "/spyshield/scans", json(keys.free, { platform: "android", source: "android_app", artifacts: { packages: [{ id: "com.samsung.android.testfixture", label: "Galaxy Watch5 Manager", installer: "com.samsung.android.app.watchmanager", launcher: false }] } }));
+      assert.equal(companion.status, 200, companion.text);
+      const review = JSON.parse(companion.text);
+      assert.equal(review.verdict, "at_risk");
+      assert.equal(review.score, 5);
+      assert.equal(review.locked_count, 0);
+      assert.equal(review.findings[0].severity, "low");
+      assert.match(review.findings[0].title, /Review app installation source/);
       for (let i = 0; i < 3; i++) await t.quiet("POST", "/spyshield/scans", json(keys.free, CLEAN));
       await each(t, [
         ["free history is three deep", "GET", "/spyshield/scans", keys.free, 200],
