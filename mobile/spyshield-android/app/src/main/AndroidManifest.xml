@@ -3,6 +3,9 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Optional own-device foreground-only GNSS view; permission requested by the adult on-screen. -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <!-- Required to see every installed app. Google Play allows this for device-security and
          anti-malware apps: spotting a hidden spyware app is exactly that use case. The list
          never leaves the phone except as package ids / certificate hashes for matching. -->
@@ -18,6 +21,7 @@
         android:networkSecurityConfig="@xml/network_security_config"
         android:supportsRtl="true"
         android:theme="@style/SpyShield">
+        <activity android:name=".OwnLocationActivity" android:exported="false" />
         <activity android:name=".FamilyActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity
             android:name=".MainActivity"

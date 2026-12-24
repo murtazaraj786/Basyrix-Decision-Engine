@@ -13,8 +13,7 @@ Personal accounts can open the native **Family safety** screen independently of 
 scanning. This uses the real Family API for adult circle creation and invitation acceptance,
 membership, visibility, pause/erase, location-free check-in/SOS and its activity feed.
 It fails closed if the server lacks the versioned safety contract. It cannot be opened
-with an enterprise enrollment code. No GPS permission, tracking, push SOS, or real location
-map is part of this change. See `docs/family-shield.md` for the precise location release gate.
+with an enterprise enrollment code. The ordinary Family screen does not start GPS sharing or push SOS. A separate optional own-device offline GPS preview is described below; it never shares location. See `docs/family-shield.md` for the precise location release gate.
 
 ```bash
 echo "sdk.dir=$ANDROID_HOME" > local.properties
@@ -23,3 +22,29 @@ echo "sdk.dir=$ANDROID_HOME" > local.properties
 # Locally: export SPYSHIELD_KEYSTORE / SPYSHIELD_KEYSTORE_PASSWORD / SPYSHIELD_KEY_ALIAS / SPYSHIELD_KEY_PASSWORD
 ./gradlew assembleRelease
 ```
+
+## Own-device offline GPS preview
+
+The My own offline GPS map screen uses Android GPS_PROVIDER only. Review permission is separate
+from Start; approximate-only permission stays off. It accepts only fresh, non-mock fixes after
+the explicit session starts, for at most five minutes. Stop, screen focus/background/lock,
+stale/error/permission/provider loss clear the in-memory displayed position and unregister the
+listener. No GPS history, storage, logging, upload, remote enrollment, other-person tracking,
+background permission/service, geocoder or external map tiles. This foreground preview is not
+an emergency or wandering safety solution.
+
+The APK bundles a general whole-country Mauritius offline roads/coastline pack derived from the
+public Geofabrik OSM extract, source replication 2026-12-23T21:21:27Z. © OpenStreetMap contributors,
+Open Database License 1.0: https://opendatacommons.org/licenses/odbl/1-0/ and
+https://www.openstreetmap.org/copyright. See `app/src/main/assets/maps/mauritius/metadata.json`
+for provenance, hashes and coverage, and `tools/build-mauritius-road-pack.py` to reproduce the
+redistributable derived database from the public PBF with osmium 4.2.0. No location of a user is
+used to select or build the pack. Roads/coastlines only, not a complete map or routing engine.
+Outside covered geometry the view explicitly shows a local coordinate/accuracy grid.
+
+Physical release gates: install an isolated test build, confirm explicit OS permission and
+separate Start, indoor/outdoor real GNSS, not cached or mock fixes, map accuracy/zoom on Android,
+approximate/denied permission, GPS disabled, Stop, timeout, screen lock/app switch, resume not
+auto-starting, no data transfer or persistence, and no GPS activation via a Family/server request.
+Synthetic JVM tests do not prove physical device behavior. Real adult safety sharing remains a
+separate reviewed feature.
