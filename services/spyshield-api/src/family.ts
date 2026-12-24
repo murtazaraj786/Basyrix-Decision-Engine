@@ -8,11 +8,9 @@
  * - Everything needs a signed-in session. API keys never reach location data.
  * - Joining a circle takes the invitee's own signed-in session, a single-use invite code, and an
  *   explicit `consent: true`. Nobody can be added by someone else, and there is no add-by-email.
- * - Joining does NOT start sharing. Sharing is a separate, per-circle choice the member makes for
- *   themselves, can time-limit, and can switch off at any moment. Pausing hides the location at
- *   once; when a person shares with no circle at all, the stored location is deleted.
- * - Only the latest location is stored, never a trail. A location older than 24 hours is shown as
- *   "last seen" without coordinates, and old rows are purged.
+ * - GPS is currently paused, including legacy APIs, until verified audience-bound consent exists.
+ *   Location writes and sharing enable are refused; map and events do not disclose device location,
+ *   last seen, battery or location-derived activity. Stop/delete and normal retention remain.
  * - Nothing is covert. Starting or pausing sharing, joining, leaving and removal all appear in the
  *   circle's activity feed, and GET /me/visibility tells a person exactly who can see them now.
  * - A person can leave a circle, or erase everything with DELETE /me/location, at any time. A
@@ -65,7 +63,11 @@ interface PlaceRow { id: string; circle_id: string; name: string; lat: number; l
 interface LocationRow { subject: string; lat: number; lon: number; accuracy: number | null; battery: number | null; recorded_at: string }
 
 const iso = (ms = clock.now()) => new Date(ms).toISOString();
-const sharingNow = (m: MemberRow) => m.sharing === 1 && (!m.sharing_until || Date.parse(m.sharing_until) > clock.now());
+// Fail closed until an audience-bound, session-revocable grant is implemented.
+// This is a source-level freeze, never an environment or tenant switch.
+const LEGACY_LOCATION_AUTHORITY = false;
+const storedSharingNow = (m: MemberRow) => m.sharing === 1 && (!m.sharing_until || Date.parse(m.sharing_until) > clock.now());
+const sharingNow = (m: MemberRow) => LEGACY_LOCATION_AUTHORITY && storedSharingNow(m);
 const clean = (v: unknown, max: number): string | null => {
   if (typeof v !== "string") return null;
   // eslint-disable-next-line no-control-regex
@@ -117,7 +119,7 @@ async function addEvent(
 /** A location row exists only while someone is sharing it with at least one circle. */
 async function purgeLocationIfUnshared(db: D1Database, subject: string): Promise<void> {
   const rows = (await db.prepare("SELECT * FROM family_members WHERE subject = ?").bind(subject).all<MemberRow>()).results;
-  if (!rows.some(sharingNow)) {
+  if (!rows.some(storedSharingNow)) {
     await db.prepare("DELETE FROM family_locations WHERE subject = ?").bind(subject).run();
     await db.prepare("DELETE FROM family_place_state WHERE subject = ?").bind(subject).run();
   }
@@ -296,6 +298,7 @@ family.post("/circles/:id/me/sharing", async (c) => {
     if (mins === null) return c.json({ detail: "duration_minutes must be between 1 and 1440" }, 400);
     until = iso(clock.now() + mins * 60_000);
   }
+  if (body.enabled && !LEGACY_LOCATION_AUTHORITY) return c.json({ detail: "location sharing is paused pending consent verification" }, 409);
   await db.prepare("UPDATE family_members SET sharing = ?, sharing_until = ? WHERE id = ?").bind(body.enabled ? 1 : 0, until, me.id).run();
   await addEvent(db, { circle_id: me.circle_id, subject: me.subject, who: me.display_name, kind: body.enabled ? "sharing_started" : "sharing_paused" });
   if (!body.enabled) await purgeLocationIfUnshared(db, me.subject);
@@ -325,7 +328,7 @@ family.get("/me/visibility", async (c) => {
       circle_id: m.circle_id,
       circle_name: circle?.name ?? "",
       sharing,
-      sharing_until: m.sharing_until,
+      sharing_until: sharing ? m.sharing_until : null,
       share_protection: m.share_protection === 1,
       can_see_my_location: sharing ? others.map((o) => o.display_name) : [],
     });
@@ -339,7 +342,7 @@ family.delete("/me/location", async (c) => {
   const db = c.env.SPYSHIELD_DB;
   const mine = (await db.prepare("SELECT * FROM family_members WHERE subject = ?").bind(subject).all<MemberRow>()).results;
   await db.prepare("UPDATE family_members SET sharing = 0, sharing_until = NULL WHERE subject = ?").bind(subject).run();
-  for (const m of mine.filter(sharingNow)) await addEvent(db, { circle_id: m.circle_id, subject, who: m.display_name, kind: "sharing_paused" });
+  for (const m of mine.filter(storedSharingNow)) await addEvent(db, { circle_id: m.circle_id, subject, who: m.display_name, kind: "sharing_paused" });
   await purgeLocationIfUnshared(db, subject);
   return c.json({ erased: true });
 });
@@ -361,6 +364,7 @@ family.post("/location", async (c) => {
   if (lat === null || lon === null || (body.accuracy !== undefined && accuracy === null) || (body.battery !== undefined && battery === null)) {
     return c.json({ detail: "lat, lon (and optional accuracy, battery) must be valid numbers" }, 400);
   }
+  if (!LEGACY_LOCATION_AUTHORITY) return c.json({ detail: "location sharing is paused pending consent verification" }, 409);
   if (!(await allow(db, `family:loc:${subject}`, 12, 60, clock.now()))) return c.json({ detail: "too many location updates" }, 429);
 
   const mine = (await db.prepare("SELECT * FROM family_members WHERE subject = ?").bind(subject).all<MemberRow>()).results;
@@ -461,7 +465,7 @@ family.post("/circles/:id/sos", async (c) => {
   if (!(await allow(db, `family:sos:${me.subject}`, 3, 600, clock.now()))) return c.json({ detail: "SOS already sent a moment ago" }, 429);
   const body = await readBody(c);
   // An SOS shares a position because the person pressed the button, even if they are not sharing.
-  const useLocation = body.include_location !== false;
+  const useLocation = LEGACY_LOCATION_AUTHORITY && body.include_location !== false;
   let lat = useLocation ? num(body.lat, -90, 90) : null;
   let lon = useLocation ? num(body.lon, -180, 180) : null;
   if (useLocation && (lat === null || lon === null) && sharingNow(me)) {
@@ -488,13 +492,13 @@ family.get("/circles/:id/events", async (c) => {
   const db = c.env.SPYSHIELD_DB;
   await db.prepare("DELETE FROM family_events WHERE circle_id = ? AND created_at < ?").bind(me.circle_id, iso(clock.now() - LIMITS.eventRetentionDays * 86400_000)).run();
   const limit = Math.min(Math.max(Number(c.req.query("limit") ?? 50) || 50, 1), 100);
-  const rows = (await db.prepare("SELECT * FROM family_events WHERE circle_id = ? ORDER BY created_at DESC, id DESC LIMIT ?").bind(me.circle_id, limit).all<{
+  const rows = (await db.prepare("SELECT * FROM family_events WHERE circle_id = ? AND kind NOT IN ('arrived', 'left', 'low_battery') ORDER BY created_at DESC, id DESC LIMIT ?").bind(me.circle_id, limit).all<{
     id: string; subject: string; who: string; kind: string; detail: string | null; lat: number | null; lon: number | null; created_at: string; ack_by: string | null;
   }>()).results;
   return c.json({
     events: rows.map((e) => ({
       id: e.id, kind: e.kind, who: e.who, is_me: e.subject === me.subject, detail: e.detail, created_at: e.created_at,
-      ...(c.req.query("view") !== "safety" && e.kind === "sos" && e.lat !== null ? { lat: e.lat, lon: e.lon } : {}),
+      ...(LEGACY_LOCATION_AUTHORITY && c.req.query("view") !== "safety" && e.kind === "sos" && e.lat !== null ? { lat: e.lat, lon: e.lon } : {}),
       ...(e.kind === "sos" ? { acknowledged: e.ack_by !== null } : {}),
     })),
   });

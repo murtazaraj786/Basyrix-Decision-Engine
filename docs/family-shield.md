@@ -1,5 +1,7 @@
 # Family Shield
 
+> **Legacy GPS privacy pause:** This design document includes previous functionality and future plans. The current API now refuses legacy sharing activation and location updates (409), reports no active sharing, hides all latest location/last-seen/battery output, suppresses location-derived arrival/leave/low-battery events and strips historical/new SOS position attachments. Circle membership, location-free check-ins/SOS/ack, explicit pause and erase and ordinary retention remain available. Prior consent cannot establish an immutable recipient or verified session. Do not re-enable the compile-time freeze: replace legacy paths only after reviewed named-adult consent authority and authenticated integration, and communicate the compatibility change before release. No schema migration is performed by the pause.
+
 Consent-based location sharing, safety monitoring and (planned) lost-and-stolen phone response for a
 household, built on Basyrix Shield. This document is the contract: what exists, the rules it must keep,
 and what is planned. Code: `services/spyshield-api/src/family.ts`, tests: `test/family.test.ts`.

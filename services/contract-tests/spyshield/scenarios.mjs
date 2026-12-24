@@ -218,19 +218,20 @@ const consumer = [
       await each(t, [
         ["enabled must be boolean", "POST", `${fam}/circles/${id}/me/sharing`, json(ben, { enabled: "yes" }), 400],
         ["bad duration", "POST", `${fam}/circles/${id}/me/sharing`, json(ben, { enabled: true, duration_minutes: 0 }), 400],
-        ["start sharing", "POST", `${fam}/circles/${id}/me/sharing`, json(ben, { enabled: true, duration_minutes: 90.5 }), 200],
+        ["legacy sharing refused", "POST", `${fam}/circles/${id}/me/sharing`, json(ben, { enabled: true, duration_minutes: 90.5 }), 409],
         ["visibility", "GET", `${fam}/me/visibility`, ben, 200],
-        ["arrive with a low battery", "POST", `${fam}/location`, json(ben, { lat: 51.5, lon: -0.12, accuracy: 12.5, battery: 9.6 }), 200],
-        ["same place, still low", "POST", `${fam}/location`, json(ben, { lat: 51.5001, lon: -0.12, battery: 9 }), 200],
-        ["leave", "POST", `${fam}/location`, json(ben, { lat: 52.5, lon: -0.12 }), 200],
+        ["legacy update refused", "POST", `${fam}/location`, json(ben, { lat: 51.5, lon: -0.12, accuracy: 12.5, battery: 9.6 }), 409],
+        ["second legacy update refused", "POST", `${fam}/location`, json(ben, { lat: 51.5001, lon: -0.12, battery: 9 }), 409],
+        ["legacy update remains refused", "POST", `${fam}/location`, json(ben, { lat: 52.5, lon: -0.12 }), 409],
         ["map", "GET", `${fam}/circles/${id}/map`, ana, 200],
         ["share protection", "POST", `${fam}/circles/${id}/me/protection-sharing`, json(ben, { enabled: true }), 200],
         ["an infected scan", "POST", "/spyshield/scans", json(ben, INFECTED), 200],
-        ["map says needs attention", "GET", `${fam}/circles/${id}/map`, ana, 200],
+        ["map remains frozen", "GET", `${fam}/circles/${id}/map`, ana, 200],
         ["check in", "POST", `${fam}/circles/${id}/checkin`, json(ana, { note: "  home\n safe " }), 201],
       ]);
       const sos = await t.call("sos", "POST", `${fam}/circles/${id}/sos`, json(ben, { note: "help" }));
       assert.equal(sos.status, 201, sos.text);
+      assert.equal(JSON.parse(sos.text).shared_position, false);
       const sosId = JSON.parse(sos.text).id;
       const blocked = (origin, site) => ({ ...json(ben, { include_location: false }), headers: { ...ben.headers, "content-type": "application/json", origin, "sec-fetch-site": site } });
       await each(t, [
