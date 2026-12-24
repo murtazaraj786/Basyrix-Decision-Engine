@@ -46,6 +46,11 @@ env:
 
 jobs:
   release:
+    name: Build, sign and verify published R2 objects
+    outputs:
+      apk_sha256: ${{ steps.verify.outputs.apk_sha256 }}
+      checksum_sha256: ${{ steps.verify.outputs.checksum_sha256 }}
+      metadata_sha256: ${{ steps.verify.outputs.metadata_sha256 }}
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -172,8 +177,12 @@ jobs:
           {"version_name":"${{ steps.ver.outputs.name }}","version_code":${{ steps.ver.outputs.code }},"sha256":"$sha","cert_sha256":"$cert","size":$(stat -c%s dist/spyshield.apk),"git_sha":"$GITHUB_SHA","published_at":"$(date -u +%FT%TZ)"}
           JSON
           cat dist/spyshield-release.json
+          echo "apk_sha256=$sha" >> "$GITHUB_OUTPUT"
+          echo "checksum_sha256=$(sha256sum dist/spyshield.apk.sha256 | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          echo "metadata_sha256=$(sha256sum dist/spyshield-release.json | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          mkdir -m 700 dist/readback
 
-      - name: Publish to spyshield.basyrix.com/downloads (R2)
+      - name: Upload and read back published R2 objects
         uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -186,6 +195,19 @@ jobs:
             r2 object put spyshield-downloads/downloads/spyshield.apk --file=dist/spyshield.apk --content-type=application/vnd.android.package-archive --remote
             r2 object put spyshield-downloads/downloads/spyshield.apk.sha256 --file=dist/spyshield.apk.sha256 --content-type=text/plain --remote
             r2 object put spyshield-downloads/downloads/spyshield-release.json --file=dist/spyshield-release.json --content-type=application/json --remote
+            r2 object get spyshield-downloads/downloads/spyshield.apk --file=dist/readback/spyshield.apk --remote
+            r2 object get spyshield-downloads/downloads/spyshield.apk.sha256 --file=dist/readback/spyshield.apk.sha256 --remote
+            r2 object get spyshield-downloads/downloads/spyshield-release.json --file=dist/readback/spyshield-release.json --remote
+
+      - name: Verify stored R2 bytes match the signed build
+        shell: bash
+        run: |
+          set -euo pipefail
+          trap 'rm -rf dist/readback' EXIT
+          for file in spyshield.apk spyshield.apk.sha256 spyshield-release.json; do
+            cmp -s "dist/$file" "dist/readback/$file" || { echo "::error::R2 readback mismatch: $file"; exit 1; }
+          done
+          echo "Verified R2 APK, checksum and release metadata byte-for-byte."
 
       - name: Create GitHub release
         env:
@@ -200,10 +222,45 @@ jobs:
             gh release create "$tag" dist/spyshield.apk dist/spyshield.apk.sha256 dist/spyshield.aab dist/spyshield.aab.sha256 --title "Basyrix Shield Android $NAME" --notes "$notes" --target "$GITHUB_SHA"
           fi
 
-      - name: Smoke-test the published download
+  public-smoke:
+    name: Verify anonymous public HTTPS download
+    needs: release
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Fetch and verify public APK, checksum and metadata
+        shell: bash
+        env:
+          APK_SHA256: ${{ needs.release.outputs.apk_sha256 }}
+          CHECKSUM_SHA256: ${{ needs.release.outputs.checksum_sha256 }}
+          METADATA_SHA256: ${{ needs.release.outputs.metadata_sha256 }}
         run: |
-          sleep 5
-          want="$(cut -d' ' -f1 dist/spyshield.apk.sha256)"
-          got="$(curl -fsSL https://spyshield.basyrix.com/downloads/spyshield.apk | sha256sum | cut -d' ' -f1)"
-          echo "published: $got"
-          [ "$got" = "$want" ] || { echo "::error::downloaded APK hash $got != built $want"; exit 1; }
+          set -euo pipefail
+          temp="$(mktemp -d)"
+          trap 'rm -rf "$temp"' EXIT
+          verify_download() {
+            local file="$1" expected="$2" status ray actual
+            [[ "$expected" =~ ^[[:xdigit:]]{64}$ ]] || { echo "::error::Missing verified build digest for $file"; return 1; }
+            # No credentials, challenge workaround, alternate host or automatic redirect.
+            # R2 readback proves origin bytes, not public availability.
+            if ! status="$(curl --silent --show-error --proto '=https' \
+              --connect-timeout 10 --max-time 60 --retry 2 --retry-max-time 90 \
+              --dump-header "$temp/headers" --output "$temp/file" --write-out '%{http_code}' \
+              "https://spyshield.basyrix.com/downloads/$file")"; then
+              echo "::error::Public download did not complete for $file; no checksum verified."
+              return 1
+            fi
+            [[ "$status" =~ ^[0-9]{3}$ ]] || { echo "::error::Invalid public HTTP status for $file"; return 1; }
+            if [ "$status" != 200 ]; then
+              ray="$(awk 'tolower($1) == "cf-ray:" {gsub(/\r/, "", $2); ray=$2} END {print ray}' "$temp/headers")"
+              [[ "$ray" =~ ^[[:xdigit:]]+-[A-Z]{3}$ ]] && echo "Cloudflare Ray ID: $ray"
+              echo "::error::Public download returned HTTP $status for $file; no checksum verified."
+              return 1
+            fi
+            actual="$(sha256sum "$temp/file" | cut -d' ' -f1)"
+            [ "$actual" = "$expected" ] || { echo "::error::Public SHA-256 mismatch for $file"; return 1; }
+            echo "Verified public SHA-256 for $file: $actual"
+          }
+          verify_download spyshield.apk "$APK_SHA256"
+          verify_download spyshield.apk.sha256 "$CHECKSUM_SHA256"
+          verify_download spyshield-release.json "$METADATA_SHA256"
