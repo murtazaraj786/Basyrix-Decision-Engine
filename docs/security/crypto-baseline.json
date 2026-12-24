@@ -257,7 +257,7 @@
   {
     "path": "mobile/spyshield-android/app/src/main/java/com/basyrix/spyshield/OfflineRoadPack.kt",
     "rule": "native-crypto",
-    "fingerprint": "99bf3b75e494270c4430e120015db7ce55f5edad4a52c4963959865ffd903afc"
+    "fingerprint": "4e2b806954d5c4ae9432a437405d2e3857c98fc4506ca514131cc95db97ea844"
   },
   {
     "path": "rust/automations-api/src/lib.rs",

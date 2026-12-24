@@ -1,0 +1,26 @@
+{
+  "format": "BRM1",
+  "region": "uk",
+  "coverage": "British Isles generalized major roads and coastlines (GB + NI + Ireland and nearby coast)",
+  "sources": [
+    {
+      "url": "https://naciscdn.org/naturalearth/10m/cultural/ne_10m_roads.zip",
+      "version": "5.0.0",
+      "sha256": "880b235383a1e1ccf33f4ea6f82b6755a2ffbce07e3974e412b43e88fe954ae9"
+    },
+    {
+      "url": "https://naciscdn.org/naturalearth/10m/physical/ne_10m_coastline.zip",
+      "version": "5.0.0-pre9",
+      "sha256": "bfa04cdbcbef07ef90dfca1dabb48062eca29900a113df0f389303e255484017"
+    }
+  ],
+  "attribution": "Made with Natural Earth",
+  "license": "Public domain",
+  "license_url": "https://www.naturalearthdata.com/about/terms-of-use/",
+  "scale": "1:10m overview, not for street-level or navigation",
+  "line_count": 730,
+  "point_count": 19857,
+  "compressed_sha256": "639251b51748c26723a36bc161481ca18eaf98ea1cf2bd23a3b1529a42c89394",
+  "compressed_bytes": 78508,
+  "asset": "roads.brm.gz"
+}
