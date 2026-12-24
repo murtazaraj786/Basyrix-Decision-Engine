@@ -80,6 +80,78 @@ describe("callLive", () => {
     await expect(callLive(env, member, "system", "user")).rejects.toThrow(/BASYRIX_LLM_BASE_URL/);
   });
 
+  describe("Azure Foundry lifecycle", () => {
+    const azureMember: CouncilMember = { id: "azure", provider: "azure_foundry", model: "deployment-name" };
+    function azureEnv(endpoint: string, version?: string): Env {
+      return { AZURE_FOUNDRY_ENDPOINT: endpoint, AZURE_FOUNDRY_API_KEY: "test-key", AZURE_FOUNDRY_API_VERSION: version } as Env;
+    }
+    function reply() {
+      fetchMock.mockResolvedValue(new Response(JSON.stringify({ choices: [{ message: { content: "azure reply" } }] })));
+      vi.stubGlobal("fetch", fetchMock);
+    }
+    it.each([
+      ["https://resource.services.ai.azure.com", "https://resource.services.ai.azure.com/openai/v1/chat/completions"],
+      ["https://resource.services.ai.azure.com/models/", "https://resource.services.ai.azure.com/openai/v1/chat/completions"],
+      ["https://resource.openai.azure.com/", "https://resource.openai.azure.com/openai/v1/chat/completions"],
+      ["https://gateway.example/openai/v1/", "https://gateway.example/openai/v1/chat/completions"],
+      ["https://gateway.example/openai/v1/chat/completions", "https://gateway.example/openai/v1/chat/completions"],
+    ])("defaults to a same-origin v1 request for %s", async (endpoint, expectedUrl) => {
+      reply();
+      await expect(callLive(azureEnv(endpoint), azureMember, "system", "user")).resolves.toBe("azure reply");
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      const [url, request] = fetchMock.mock.calls[0];
+      expect(url).toBe(expectedUrl);
+      expect(request.redirect).toBe("error");
+      expect(request.headers.Authorization).toBe("Bearer test-key");
+      expect(request.headers).not.toHaveProperty("api-key");
+      const payload = JSON.parse(request.body);
+      expect(payload).toMatchObject({model:"deployment-name", max_completion_tokens:2048});
+      expect(payload).not.toHaveProperty("temperature");
+      expect(payload).not.toHaveProperty("max_tokens");
+    });
+    it("preserves a deliberately pinned dated legacy endpoint and its request contract", async () => {
+      reply();
+      await expect(callLive(azureEnv("https://resource.services.ai.azure.com/models", "2024-05-01-preview"), azureMember, "system", "user")).resolves.toBe("azure reply");
+      const [url, request] = fetchMock.mock.calls[0];
+      expect(url).toBe("https://resource.services.ai.azure.com/models/chat/completions?api-version=2024-05-01-preview");
+      expect(request.redirect).toBe("error");
+      expect(request.headers["api-key"]).toBe("test-key");
+      expect(request.headers).not.toHaveProperty("Authorization");
+      const payload = JSON.parse(request.body);
+      expect(payload).toMatchObject({model:"deployment-name", max_tokens:2048, temperature:0});
+      expect(payload).not.toHaveProperty("max_completion_tokens");
+    });
+    it.each([
+      ["http://resource.openai.azure.com", undefined],
+      ["https://user:password@resource.openai.azure.com", undefined],
+      ["https://resource.openai.azure.com?key=value", undefined],
+      ["https://resource.openai.azure.com#fragment", undefined],
+      ["https://resource.openai.azure.com?", undefined],
+      ["https://resource.openai.azure.com#", undefined],
+      ["https://resource.openai.azure.com.evil.example", undefined],
+      ["https://gateway.example", undefined],
+      ["https://resource.openai.azure.com/unexpected", undefined],
+      ["https://resource.openai.azure.com/openai/v1", "2024-05-01-preview"],
+      ["https://resource.openai.azure.com", "invalid"],
+    ])("rejects ambiguous or unsafe endpoint %s before fetch", async (endpoint, version) => {
+      vi.stubGlobal("fetch", fetchMock);
+      await expect(callLive(azureEnv(endpoint), azureMember, "system", "user")).rejects.toThrow(ReasonerError);
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+    it.each(["@cf/test/model", "", " deployment-name "])("rejects a nondeployment model %s", async model => {
+      vi.stubGlobal("fetch", fetchMock);
+      await expect(callLive(azureEnv("https://resource.openai.azure.com"), {...azureMember, model}, "system", "user")).rejects.toThrow(/deployment name/);
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+    it("rejects a redirect without replaying the key", async () => {
+      fetchMock.mockResolvedValue(new Response("", { status: 302, headers: { Location: "https://other.example" } }));
+      vi.stubGlobal("fetch", fetchMock);
+      await expect(callLive(azureEnv("https://resource.openai.azure.com"), azureMember, "system", "user")).rejects.toThrow(/HTTP 302/);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(fetchMock.mock.calls[0][1].redirect).toBe("error");
+    });
+  });
+
   it("openrouter calls openrouter.ai with the member's model", async () => {
     fetchMock.mockResolvedValue(
       new Response(JSON.stringify({ choices: [{ message: { content: "openrouter reply" } }] }), { status: 200 })
