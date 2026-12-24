@@ -4,6 +4,9 @@ import android.Manifest
 import android.app.Activity
 import android.app.KeyguardManager
 import android.content.pm.PackageManager
+import android.content.Intent
+import android.net.Uri
+import android.provider.DocumentsContract
 import android.graphics.Color
 import android.location.Location
 import android.location.LocationListener
@@ -22,6 +25,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import java.util.Locale
 import java.util.concurrent.Executors
+import java.util.concurrent.Future
 
 /** This screen never uses Api, network transport, account, background service or cached locations. */
 class OwnLocationActivity : Activity() {
@@ -29,6 +33,12 @@ class OwnLocationActivity : Activity() {
     private val main = Handler(Looper.getMainLooper())
     private val loader = Executors.newSingleThreadExecutor()
     private var resumed = false
+    private var selectedRegion: OfflineRoadPack.Region? = OfflineRoadPack.Region.MAURITIUS
+    private var importRegion: OfflineRoadPack.Region? = null
+    private var packTask: Future<*>? = null
+    private var packGeneration = 0
+    private lateinit var packStatus: TextView
+    private val importRequestCode = 619
     private var listener: LocationListener? = null
     private var manager: LocationManager? = null
     private lateinit var panel: LinearLayout
@@ -72,19 +82,91 @@ class OwnLocationActivity : Activity() {
         details = text("", 14f, ink)
         map = OwnLocationMapView(this)
         panel.addView(map, LinearLayout.LayoutParams(-1, dp(390)))
+        text("Offline map coverage · choose manually", 18f, ink)
+        text("GPS works globally. Street geometry is available in the Mauritius pack; UK and world atlases show generalized roads and coastlines at overview scale. No map selection or download is based on your position.", 14f, dim)
+        packStatus = text("Loading bundled Mauritius roads…", 14f, cyan)
+        for (region in OfflineRoadPack.Region.entries) button(region.title) { selectPack(region) }
+        button("Worldwide coordinate grid only") { selectPack(null) }
+        button("Import selected verified map pack file") { chooseFile() }
         val zoom = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         val out = Button(this).apply { text = "Zoom out"; setOnClickListener { map.zoom(false) }; isAllCaps = false }
         val inside = Button(this).apply { text = "Zoom in"; setOnClickListener { map.zoom(true) }; isAllCaps = false }
         zoom.addView(out, LinearLayout.LayoutParams(0, dp(48), 1f))
         zoom.addView(inside, LinearLayout.LayoutParams(0, dp(48), 1f))
         panel.addView(zoom)
-        text("Road data: © OpenStreetMap contributors · ODbL. Bundled offline Mauritius coverage; elsewhere the map shows an honest coordinate/accuracy grid without street data. Not navigation or emergency response.", 12f, dim)
+        text("Mauritius: © OpenStreetMap contributors · ODbL. UK and world atlases: Made with Natural Earth · public domain. The UK overview includes Great Britain, Northern Ireland, Ireland and nearby coast. Overview geometry is not street-level, not navigation or emergency response.", 12f, dim)
         button("Back to Shield") { finish() }
-        // Loading public bundled map data never reads device position.
-        loader.execute {
-            val roads = runCatching { OfflineRoadPack.load(assets) }.getOrNull()
-            main.post { if (!isDestroyed && !isFinishing) map.setPack(roads) }
+        selectPack(OfflineRoadPack.Region.MAURITIUS)
+    }
+
+    private fun selectPack(region: OfflineRoadPack.Region?) {
+        stopView("GPS is off. Press Start if you choose.")
+        selectedRegion = region
+        loadPack(region, null)
+    }
+
+    /** No dynamically computed URLs; only an explicitly selected catalogue entry. */
+    private fun loadPack(region: OfflineRoadPack.Region?, file: Uri?) {
+        val generation = ++packGeneration
+        packTask?.cancel(true)
+        map.setPack(null, region)
+        if (region == null) {
+            packStatus.text = "Worldwide coordinate grid selected. No road geometry."
+            return
         }
+        packStatus.text = "Verifying ${region.title}…"
+        packTask = loader.submit {
+            val roads = runCatching {
+                if (file == null) OfflineRoadPack.load(assets, region)
+                else contentResolver.openInputStream(file)?.use { OfflineRoadPack.verified(it, region) }
+                    ?: error("Unavailable document")
+            }.getOrNull()
+            main.post {
+                if (!isDestroyed && !isFinishing && generation == packGeneration) {
+                    map.setPack(roads, region)
+                    packStatus.text = if (roads != null) "${region.title} · verified on this device" else
+                        "Map verification failed. Coordinate grid only. Select a bundled pack to restore it."
+                }
+            }
+        }
+    }
+
+    private fun chooseFile() {
+        stopView("GPS is off while choosing a map file.")
+        val region = selectedRegion
+        if (region == null) {
+            packStatus.text = "Select a reviewed map catalogue entry before importing."
+            return
+        }
+        importRegion = region
+        try {
+            // Read-only, one-time selected document; never persist a URI grant or private map fix.
+            startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "*/*" // file suffix and MIME are not trusted; verify exact bytes
+                putExtra(Intent.EXTRA_LOCAL_ONLY, true)
+            }, importRequestCode)
+        } catch (_: Exception) {
+            importRegion = null; packStatus.text = "File chooser unavailable. Bundled map packs still work."
+        }
+    }
+
+    @Deprecated("Local map asset document picker")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != importRequestCode) return
+        val region = importRegion
+        importRegion = null
+        if (resultCode != RESULT_OK || region == null || region != selectedRegion) return
+        val uri = data?.data
+        // Restrict local document providers. No arbitrary URLs, cloud provider or custom URI.
+        if (uri == null || uri.scheme != "content" || uri.authority !in setOf(
+                "com.android.externalstorage.documents", "com.android.providers.downloads.documents",
+                "com.android.providers.media.documents") || !DocumentsContract.isDocumentUri(this, uri)) {
+            packStatus.text = "Choose a local document from device storage. No remote map providers."
+            return
+        }
+        loadPack(region, uri)
     }
 
     private fun dp(n: Int) = (n * resources.displayMetrics.density).toInt()
@@ -188,5 +270,5 @@ class OwnLocationActivity : Activity() {
     }
     override fun onPause() { resumed = false; stopView("GPS stopped when leaving the screen."); super.onPause() }
     override fun onStop() { stopView("GPS stopped. Position cleared."); super.onStop() }
-    override fun onDestroy() { stopView("GPS stopped. Position cleared."); loader.shutdownNow(); super.onDestroy() }
+    override fun onDestroy() { stopView("GPS stopped. Position cleared."); packGeneration++; packTask?.cancel(true); loader.shutdownNow(); super.onDestroy() }
 }

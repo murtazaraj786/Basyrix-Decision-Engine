@@ -8,9 +8,8 @@ import java.security.MessageDigest
 import java.util.zip.GZIPInputStream
 import kotlin.math.PI
 import kotlin.math.cos
-import org.json.JSONObject
 
-/** Compact public road/coastline geometry. Only bundled APK assets are accepted; no tile requests,
+/** Compact public road/coastline geometry. Only bytes pinned by the signed APK catalogue are accepted; no tile requests,
  * geocoder, URL, viewport telemetry or device position is passed to its loader. */
 internal class OfflineRoadPack private constructor(val roads: List<Road>, val sourceDate: String) {
     data class Road(val kind: Int, val name: String, val points: IntArray,
@@ -19,26 +18,38 @@ internal class OfflineRoadPack private constructor(val roads: List<Road>, val so
         val dLat = radiusM / 111195.0 * 100_000
         val dLon = dLat / cos(lat * PI / 180).coerceAtLeast(0.01)
         val a = lat * 100_000; val b = lon * 100_000
-        return roads.filter { it.minLat <= a+dLat && it.maxLat >= a-dLat && it.minLon <= b+dLon && it.maxLon >= b-dLon }
+        fun intersects(road: Road, centre: Double) = road.minLon <= centre+dLon && road.maxLon >= centre-dLon
+        return roads.filter {
+            it.minLat <= a+dLat && it.maxLat >= a-dLat &&
+                (intersects(it,b) || intersects(it,b-36_000_000) || intersects(it,b+36_000_000))
+        }
     }
 
+    /** Reviewed, signed-APK catalogue. Import files are accepted only by exact pinned bytes;
+         * an imported file never controls title, hash, bounds, attribution or format. */
+    enum class Region(val id: String, val title: String, val mapTitle: String, val attribution: String,
+                          val sourceDate: String, val bytes: Int, val sha256: String, val count: Int,
+                          val minimumHalfWidthM: Double, val maximumHalfWidthM: Double) {
+            MAURITIUS("mauritius", "Mauritius · roads", "Mauritius roads", "© OpenStreetMap contributors",
+                "2026-12-23", 936860, "1e664e4652a64e8d79e0b928a76821ddce673f41b31d87d20b184d87961251f5", 42292, 125.0, 8000.0),
+            UK("uk", "UK + Ireland · overview", "UK + Ireland · overview", "Made with Natural Earth",
+                "roads v5.0.0", 78508, "639251b51748c26723a36bc161481ca18eaf98ea1cf2bd23a3b1529a42c89394", 730, 8000.0, 128000.0),
+            WORLD("world", "Worldwide · overview", "World · major roads overview", "Made with Natural Earth",
+                "roads v5.0.0", 634798, "ea002780ab2bccea8308fe9cf02c245d09a88376b0e5efdcc724461031c4a6b2", 13221, 32000.0, 512000.0)
+        }
     companion object {
-        private const val ROOT = "maps/mauritius/"
-        fun load(assets: AssetManager): OfflineRoadPack {
-            val metadata = assets.open(ROOT + "metadata.json").bufferedReader().use { JSONObject(it.readText()) }
-            check(metadata.getString("asset") == "roads.brm.gz")
-            val expected = metadata.getInt("compressed_bytes")
-            check(expected in 1..2_000_000)
-            val input = assets.open(ROOT + "roads.brm.gz").use {
-                val bytes = ByteArray(expected)
-                DataInputStream(it).readFully(bytes)
-                check(it.read() == -1)
-                bytes
-            }
-            val digest = MessageDigest.getInstance("SHA-256").digest(input).joinToString("") { "%02x".format(it.toInt() and 255) }
-            check(digest == metadata.getString("compressed_sha256"))
-            val pack = parse(ByteArrayInputStream(input), metadata.getString("source_replication_timestamp"))
-            check(pack.roads.size == metadata.getInt("line_count"))
+        fun load(assets: AssetManager, region: Region): OfflineRoadPack =
+            assets.open("maps/${region.id}/roads.brm.gz").use { verified(it, region) }
+
+        fun verified(input: InputStream, region: Region): OfflineRoadPack {
+            check(region.bytes in 1..2_000_000)
+            val bytes = ByteArray(region.bytes)
+            DataInputStream(input).readFully(bytes)
+            check(input.read() == -1)
+            val digest = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it.toInt() and 255) }
+            check(digest == region.sha256)
+            val pack = parse(ByteArrayInputStream(bytes), region.sourceDate)
+            check(pack.roads.size == region.count)
             return pack
         }
 
@@ -65,7 +76,7 @@ internal class OfflineRoadPack private constructor(val roads: List<Road>, val so
                     val n = body.readUnsignedShort(); check(n in 2..65535)
                     totalPoints += n; check(totalPoints <= 2_000_000)
                     val label = ByteArray(nameLen); body.readFully(label)
-                    val name = label.decodeToString().filterNot(Char::isISOControl)
+                    val name = label.decodeToString(throwOnInvalidSequence = true).filterNot(Char::isISOControl)
                     val points = IntArray(n * 2)
                     var lat = body.readInt(); var lon = body.readInt()
                     var minLat = lat; var maxLat = lat; var minLon = lon; var maxLon = lon

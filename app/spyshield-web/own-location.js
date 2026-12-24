@@ -7,7 +7,14 @@ const $ = (id) => document.getElementById(id);
 const startButton = $("start"), stopButton = $("stop"), canvas = $("map");
 const context = canvas.getContext("2d");
 const zooms = [$("zoom-out"), $("zoom-in")];
+const profiles = {
+  mauritius: { min: 125, initial: 500, max: 8000, title: "Offline Mauritius streets" },
+  uk: { min: 8000, initial: 32000, max: 512000, title: "Offline UK and Ireland overview · major roads, not streets" },
+  world: { min: 16000, initial: 128000, max: 1024000, title: "Offline worldwide overview · major roads, not streets" },
+  grid: { min: 125, initial: 500, max: 8000, title: "" },
+};
 let session = null, fix = null, originPoint = null, pack = [], scale = 500;
+let catalogue = {}, region = profiles.mauritius, packReady = false, generation = 0;
 
 function authorizedPage() {
   return window.top === window && window.isSecureContext &&
@@ -34,7 +41,7 @@ function stop(message = "Location is off. Position cleared.") {
     if (old.id !== null) navigator.geolocation.clearWatch(old.id);
     old.permission?.removeEventListener("change", old.permissionChanged);
   }
-  startButton.disabled = !authorizedPage();
+  startButton.disabled = !authorizedPage() || !packReady;
   stopButton.disabled = true;
   $("time").hidden = true;
   $("time").textContent = "";
@@ -59,7 +66,7 @@ function check(current) {
 }
 
 function start() {
-  if (session || !activePage()) return;
+  if (session || !packReady || !activePage()) return;
   if (!navigator.geolocation) { stop("Location is unavailable in this browser."); return; }
   const current = { id: null, started: performance.now(), wall: Date.now(), timer: null, permission: null };
   session = current;
@@ -123,12 +130,13 @@ function draw() {
   context.fillStyle = "#101923"; context.fillRect(0, 0, w, h);
   const reading = fix;
   $("map-empty").hidden = Boolean(reading);
-  zooms[0].disabled = !reading || scale >= 8000;
-  zooms[1].disabled = !reading || scale <= 125;
+  zooms[0].disabled = !reading || scale >= region.max;
+  zooms[1].disabled = !reading || scale <= region.min;
   if (!reading || !w || !h) { $("coverage").textContent = "No current position"; return; }
 
   const cx = w / 2, cy = h / 2, ppm = Math.min(w, h) / (scale * 2);
-  const gridStep = scale <= 250 ? 50 : scale <= 1000 ? 100 : scale <= 4000 ? 500 : 1000;
+  const gridStep = scale <= 250 ? 50 : scale <= 1000 ? 100 : scale <= 4000 ? 500 :
+    scale <= 8000 ? 1000 : scale <= 32000 ? 5000 : scale <= 128000 ? 20000 : 100000;
   const step = gridStep * ppm;
   const cos = Math.max(.01, Math.cos(reading.lat * Math.PI / 180));
   const latRange = cy / ppm / R * 100000, lonRange = cx / ppm / R * 100000 / cos;
@@ -141,15 +149,20 @@ function draw() {
   for (let y = cy % step; y < h; y += step) { context.moveTo(0, y); context.lineTo(w, y); }
   context.lineWidth = 1; context.strokeStyle = "#273848"; context.stroke();
   for (const road of pack) {
+    const overlapsLon = (lon) => road.minLon <= lon + lonRange && road.maxLon >= lon - lonRange;
     if (road.minLat > la + latRange || road.maxLat < la - latRange ||
-        road.minLon > lo + lonRange || road.maxLon < lo - lonRange ||
-        (road.kind === 1 && scale >= 4000)) continue;
+        ![lo, lo + 36000000, lo - 36000000].some(overlapsLon) ||
+        (region === profiles.mauritius && road.kind === 1 && scale >= 4000)) continue;
     ++roads;
     context.beginPath();
+    let lastX = null;
     for (let i = 0; i < road.points.length; i += 2) {
-      const x = cx + (road.points[i + 1] - lo) / 100000 * R * cos * ppm;
+      const east = ((road.points[i + 1] - lo + 54000000) % 36000000) - 18000000;
+      const x = cx + east / 100000 * R * cos * ppm;
       const y = cy - (road.points[i] - la) / 100000 * R * ppm;
-      if (i === 0) context.moveTo(x, y); else context.lineTo(x, y);
+      if (lastX === null || Math.abs(x - lastX) > ppm * 10000000) context.moveTo(x, y);
+      else context.lineTo(x, y);
+      lastX = x;
       if (i === (road.points.length >>> 2) * 2 && road.name && scale <= 1000 &&
           labels.length < 12 && x > 8 && x < w - 80 && y > 24 && y < h - 38 &&
           !labels.some(l => l.name === road.name || (Math.abs(x - l.x) < 90 && Math.abs(y - l.y) < 15))) {
@@ -171,10 +184,11 @@ function draw() {
   context.strokeStyle = "#37c3ec"; context.lineWidth = 1.5; context.stroke();
   context.beginPath(); context.arc(cx, cy, 6, 0, 2 * Math.PI);
   context.fillStyle = "#37c3ec"; context.fill(); context.strokeStyle = "#fff"; context.stroke();
-  context.fillStyle = "#d6e9f8"; context.fillText("N ↑", w - 29, 17); context.fillText(gridStep + " m", 11, h - 19);
+  context.fillStyle = "#d6e9f8"; context.fillText("N ↑", w - 29, 17);
+  context.fillText(gridStep >= 1000 ? gridStep / 1000 + " km" : gridStep + " m", 11, h - 19);
   context.fillRect(11, h - 15, step, 2);
-  $("coverage").textContent = roads ? "Offline Mauritius streets · accuracy shown as a circle." :
-    "Coordinate grid · no offline street coverage here.";
+  $("coverage").textContent = roads ? region.title + " · accuracy shown as a circle." :
+    "Coordinate grid · no offline roads or coastline at this zoom.";
 }
 
 async function unpack({ bytes, lines }) {
@@ -235,11 +249,32 @@ async function unpack({ bytes, lines }) {
   return records.sort((a, b) => a.kind - b.kind);
 }
 
+async function selectPack(id) {
+  if (!Object.hasOwn(profiles, id)) return;
+  const previous = ++generation;
+  packReady = false;
+  stop("Location is off. Position cleared.");
+  region = profiles[id];
+  scale = region.initial;
+  pack = [];
+  const raw = catalogue[id];
+  let roads = [];
+  if (raw) {
+    try { roads = await unpack(raw); } catch { /* A missing pack leaves the coordinate grid. */ }
+  }
+  if (previous !== generation) return;
+  pack = roads;
+  packReady = true;
+  if (id !== "grid" && !roads.length) $("status").textContent = "Selected map unavailable. GPS can still use the coordinate grid.";
+  startButton.disabled = false;
+  draw();
+}
+
 if (authorizedPage() && context) {
   startButton.addEventListener("click", (event) => { if (event.isTrusted) start(); });
   stopButton.addEventListener("click", () => stop());
-  zooms[0].addEventListener("click", () => { scale = Math.min(scale * 2, 8000); draw(); });
-  zooms[1].addEventListener("click", () => { scale = Math.max(scale / 2, 125); draw(); });
+  zooms[0].addEventListener("click", () => { scale = Math.min(scale * 2, region.max); draw(); });
+  zooms[1].addEventListener("click", () => { scale = Math.max(scale / 2, region.min); draw(); });
   const exit = () => { if (session) stop("Location stopped when the tab lost focus. Position cleared."); };
   window.addEventListener("blur", exit);
   window.addEventListener("pagehide", exit);
@@ -247,10 +282,14 @@ if (authorizedPage() && context) {
   document.addEventListener("visibilitychange", () => { if (document.hidden) exit(); });
   new ResizeObserver(draw).observe(canvas);
   draw();
-  import("./location-roads.generated.js").then(({ default: input }) => unpack(input))
-    .then((roads) => { pack = roads; }).catch(() => {}).finally(() => {
-      startButton.disabled = false;
-      draw();
+  const selector = $("map-pack");
+  selector.addEventListener("change", () => { void selectPack(selector.value); });
+  // All public packs arrive in the same initial asset, regardless of device location
+  // or later selections. We decompress only the chosen public pack in memory.
+  import("./location-roads.generated.js").then(({ default: input }) => { catalogue = input; })
+    .catch(() => {}).finally(() => {
+      selector.disabled = false;
+      void selectPack(selector.value);
     });
 } else {
   $("status").textContent = "Open the secure Shield location page in its own tab to use this map.";

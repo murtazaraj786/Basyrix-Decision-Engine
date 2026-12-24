@@ -41,11 +41,19 @@
             <button id="zoom-in" type="button" class="secondary" aria-label="Zoom in" disabled>+</button>
           </div>
         </div>
+        <label class="pack-picker" for="map-pack">Offline map
+          <select id="map-pack" disabled>
+            <option value="mauritius">Mauritius streets</option>
+            <option value="uk">UK and Ireland overview</option>
+            <option value="world">Worldwide overview</option>
+            <option value="grid">Coordinate grid only</option>
+          </select>
+        </label>
         <div class="map-frame">
           <canvas id="map" role="img" aria-label="Map of your own location; the same position and accuracy are available as text above."></canvas>
           <p id="map-empty">Start GPS to show your position here.</p>
         </div>
-        <p class="note">Offline streets: Mauritius. Elsewhere, including the UK, your position is shown on a coordinate grid. <a href="https://www.openstreetmap.org/copyright" rel="noreferrer">© OpenStreetMap contributors · ODbL</a>.</p>
+        <p class="note">Mauritius has street detail. UK and Ireland and worldwide are major-road and coastline overviews, not street maps. Switching the offline map clears your position; it sends no request. <a href="https://www.openstreetmap.org/copyright" rel="noreferrer">© OpenStreetMap contributors · ODbL</a>. <a href="https://www.naturalearthdata.com/about/terms-of-use/" rel="noreferrer">Made with Natural Earth · public domain</a>.</p>
       </section>
     </div>
     <section class="other" aria-labelledby="modes">
