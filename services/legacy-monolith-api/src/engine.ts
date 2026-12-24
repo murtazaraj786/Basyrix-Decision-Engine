@@ -630,7 +630,7 @@ function azureChatRequest(
     : path.endsWith("/models") ? `${path}/chat/completions`
     : `${path}/models/chat/completions`;
   url.searchParams.set("api-version", version);
-  return { url: url.toString(), headers: { "api-key": key }, tokenLimit: { max_tokens: maxTokens } };
+  return { url: url.toString(), headers: { "api-key": key }, tokenLimit: { max_tokens: maxTokens, temperature: 0 } };
 }
 
 async function chatCompletions(
@@ -731,7 +731,6 @@ async function liveReason(
       {
         model: config.model,
         ...request.tokenLimit,
-        temperature: 0,
         messages: [
           { role: "system", content: config.system_prompt },
           { role: "user", content: prompt },
