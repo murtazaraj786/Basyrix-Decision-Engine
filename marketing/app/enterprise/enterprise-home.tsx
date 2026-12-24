@@ -161,14 +161,14 @@ export default function EnterpriseHome() {
             <div className="showcase-section-header">
               <p className="showcase-label">Shield for Business</p>
               <h2 id="shield-business-title">See the device behind the alert.</h2>
-              <p>Enrol company phones and bring reported device findings into your investigation.</p>
+              <p>Enrol authorised company phones and bring their submitted findings into your investigation. The Android company posture preview is local to the phone; it does not enrol, enforce policy or send location to your team.</p>
               <Points points={[
                 ["Review device findings", "See what Shield reports from an enrolled device and review the underlying evidence before taking action."],
                 ["Send on the evidence", "Route findings into SecOps or a signed webhook, where your team can review them alongside other signals."],
               ]} />
-              <div className="hub-actions"><Link className="hub-action hub-primary" href="/shield">Explore Shield</Link><a className="showcase-text-link" href="https://spyshield.basyrix.com/protection#agents">Get the endpoint agents</a><a className="showcase-text-link" href="/location-demo/">Try the device map with sample data</a></div>
+              <div className="hub-actions"><Link className="hub-action hub-primary" href="/shield">Explore Shield</Link><a className="showcase-text-link" href="https://spyshield.basyrix.com/protection#agents">Get the endpoint agents</a><a className="showcase-text-link" href="/location-demo/">Try the map concept with fictional data</a></div>
             </div>
-            <CaptureFrame src="/product/shield-android.webp" alt="Shield’s Android scanner upload screen before a bug report has been added" caption="Shield for Android · Scanner upload screen" />
+            <CaptureFrame src="/product/shield-android.webp" alt="Shield web scanner before an Android bug report has been added" caption="Shield web scanner · Android bug report screen" />
           </div>
         </section>
 
@@ -182,15 +182,15 @@ export default function EnterpriseHome() {
             <article className="showcase-build showcase-endpoint-panel" id="enterprise-edr" aria-labelledby="enterprise-edr-title">
               <p className="showcase-label">Tenant-gated Windows preview</p>
               <h3 id="enterprise-edr-title">Premium EDR</h3>
-              <p>On an approved, enrolled Windows endpoint, see process and network signals for triage. Company-device detections can appear in SecOps, where analysts can correlate them with cloud and Defender XDR evidence.</p>
-              <p className="showcase-endpoint-scope">The premium tenant-gated pilot is not enabled in production. The Windows sensor is unsigned preview software, not a production EDR replacement.</p>
+              <p>Approved accounts can try unsigned Windows and managed browser agents with manual setup. Review supported evidence in the endpoint timeline and, for configured company sources, correlate it with available SecOps records.</p>
+              <p className="showcase-endpoint-scope">The separate premium tenant-gated pilot is not enabled in production. This is not verified managed EDR or remote device location.</p>
               <a className="showcase-text-link" href="https://spyshield.basyrix.com/protection#agents">Check endpoint preview access</a>
             </article>
             <article className="showcase-build showcase-endpoint-panel" id="antivirus-preview" aria-labelledby="antivirus-preview-title">
               <p className="showcase-label">On-demand preview</p>
               <h3 id="antivirus-preview-title">Antivirus add-on</h3>
-              <p>The Windows and macOS desktop prototype uses a separately installed ClamAV engine to scan one file you choose, without relying on Microsoft Defender. The signed Android scanner compares a selected file’s fingerprint with local indicators; the iOS implementation is a Swift package preview, not a released app.</p>
-              <p className="showcase-endpoint-scope">Selected files only. No real-time protection, quarantine or full-device antivirus coverage.</p>
+              <p>The Windows and macOS desktop prototype uses a separately installed ClamAV engine to scan one file you choose, without relying on Microsoft Defender. The signed Android scanner checks readable app files or a file you select against bundled exact-hash indicators; the iOS implementation is a Swift package preview, not a released app.</p>
+              <p className="showcase-endpoint-scope">On-demand checks only. No real-time protection, automatic quarantine or full-device antivirus coverage.</p>
               <Link className="showcase-text-link" href="/shield#shield-av-preview">See what Shield checks</Link>
             </article>
           </div>

@@ -32,8 +32,8 @@ const FEATURES = [
   { title: "Known spyware", body: "Apps, certificates and traces on the phone checked against 11,000+ indicators from 19 published spyware investigations." },
   { title: "Known-malware indicators (Pro)", body: "Apps, links and network contacts checked against known-malware databases updated daily: MalwareBazaar, ThreatFox and URLhaus." },
   { title: "Suspicious behaviour", body: "Flags signs that look like spyware even when no published indicator matches: hidden processes, daemon impostors, zero-click crash residue." },
-  { title: "Keeps watching", body: "When researchers expose a new campaign, past scans are re-checked automatically and you're alerted." },
-  { title: "Private by design", body: "iPhone diagnostics are read in your browser. We never see messages, photos, contacts or location." },
+  { title: "Re-checks saved scans", body: "When researchers expose a new campaign, Shield can re-check saved scan evidence and alert you to a new match." },
+  { title: "Private by design", body: "iPhone diagnostics are read in your browser. Android’s private checks and own-device map run locally." },
   { title: "Link checker", body: "Paste a suspicious text before you tap. Links are checked against known spyware and malware infrastructure, free." },
 ];
 
@@ -374,10 +374,10 @@ export default function SpyShieldSection({ hero = false, afterMarquee, afterFeat
             <p>Known-malware checks for apps, links and network contacts, all 19 spyware families, suspicious-behaviour checks, full evidence and removal steps, automatic re-checks.</p>
           </div>
           <div className="ss-plan">
-            <small>Family · coming soon</small>
-            <b>Every device at home</b>
-            <p>Parental controls, detection and response on every family device, and the Basyrix Shield Tag: an LTE GPS coin for anyone who might wander.</p>
-            <a className="text-link" href="#coming-soon">What&apos;s coming <span><Icon name="arrow-right" /></span></a>
+            <small>Family safety · Android</small>
+            <b>Check in with your circle</b>
+            <p>Consenting adults can share a check-in or send an SOS to a private circle. That does not turn on tracking or contact emergency services.</p>
+            <a className="text-link" href="#coming-soon">Explore Family safety <span><Icon name="arrow-right" /></span></a>
           </div>
           <Link className="ss-biz-link" href="/enterprise#mobile-security">
             <span>Protecting a company&apos;s phones?</span> <b>Basyrix Shield for Business</b> <i><Icon name="arrow-right" /></i>

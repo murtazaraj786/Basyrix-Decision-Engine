@@ -12,7 +12,7 @@ export default function SecOps() {
     example: { caption: "Local log search · Example host hunt", lines: ["Logs", '| where Computer =~ "host-07.example.org"', "| project TimeGenerated, Source, Severity, Title", "| order by TimeGenerated desc", "| take 100"], explanation: "Follow the same fully qualified host across Shield and Defender records within the selected time range." },
     details: [
       ["Collect from your stack", "Configure Microsoft, AWS, Google Cloud, Mimecast and Okta sources. Send other evidence through a scoped webhook or a collector built with the SDK."],
-      ["Triage enrolled Windows endpoints", "The planned tenant-gated Shield Premium EDR pilot will let approved tenants review company-device detections. Use the observed time and enrolled host name to correlate with Defender XDR records when both sources are connected."],
+      ["Correlate endpoint evidence", "Approved accounts can try the manually set up Windows preview. Where Shield company-device and Defender XDR sources are both configured, use the observed time and enrolled host name to compare their records."],
       ["Investigate a situation", "Group alerts, check the timeline and ask Bashir a question about the evidence. Cloudflare Workers AI answers with context from the current case and earlier cases in your tenant."],
       ["Review and respond", "Test a local detection, record an analyst verdict and send a proposed action through the policy gate. SecOps links the decision and workflow outcome to the situation."],
     ],
@@ -20,7 +20,7 @@ export default function SecOps() {
   }}>
     <aside className="hub-note" aria-labelledby="secops-endpoint-preview-title">
       <h2 id="secops-endpoint-preview-title">Endpoint evidence for SecOps</h2>
-      <p>Shield Premium EDR is a tenant-gated Windows triage preview, not enabled in production. The separate Antivirus add-on preview performs on-demand checks on selected files; it is not continuous endpoint monitoring.</p>
+      <p>Shield Premium EDR is a separate pilot and is not enabled in production. The unsigned Windows preview is not verified managed EDR. The desktop antivirus prototype checks selected files on demand, not continuously.</p>
       <div className="hub-actions"><Link className="hub-action" href="/enterprise#enterprise-edr">See Shield endpoint preview scope</Link></div>
     </aside>
   </ProductOverview>;

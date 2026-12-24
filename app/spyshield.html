@@ -123,6 +123,7 @@ footer .wrap{display:flex;gap:16px;flex-wrap:wrap;justify-content:space-between}
 .shield-preview-grid p+p{margin-top:8px}
 .shield-preview-grid a{display:inline-flex;align-items:center;min-height:44px;margin-top:6px;text-decoration:underline;text-underline-offset:3px}
 .shield-preview-grid a:focus-visible{outline:2px solid var(--cyan);outline-offset:3px}
+#apkVerify code{overflow-wrap:anywhere}
 @media(max-width:680px){.shield-preview-grid{grid-template-columns:minmax(0,1fr);gap:12px}}
 </style>
 </head>
@@ -157,7 +158,7 @@ footer .wrap{display:flex;gap:16px;flex-wrap:wrap;justify-content:space-between}
     <div class="grid3">
       <div class="card"><span class="card-ico">01</span><h3>Your files stay on your phone</h3><p>Your phone's diagnostic file is read right here in your browser. We only receive the handful of details needed to check for spyware, never your messages, photos or contacts.</p></div>
       <div class="card"><span class="card-ico">02</span><h3>Known indicators and suspicious behaviour</h3><p>We check for indicators published by Pegasus, Predator and mercenary-spyware investigations, and for behaviour that looks like spyware when no indicator matches.</p></div>
-      <div class="card"><span class="card-ico">03</span><h3>Keeps watching after you scan</h3><p>When researchers expose a new campaign, we re-check your past scans automatically and alert you if anything now matches.</p></div>
+      <div class="card"><span class="card-ico">03</span><h3>Re-checks saved scans</h3><p>When researchers expose a new campaign, Shield can re-check saved cloud scan evidence and alert you to a new match. Private Android checks do not create cloud scan history.</p></div>
     </div>
     <section class="shield-previews" aria-labelledby="shield-addons-heading">
       <p class="shield-preview-label">Shield add-on previews</p>
@@ -165,8 +166,18 @@ footer .wrap{display:flex;gap:16px;flex-wrap:wrap;justify-content:space-between}
       <p>Two separate previews, alongside the phone checks you can already use.</p>
       <div class="shield-preview-grid">
         <article>
+          <h3>Private Android tools</h3>
+          <p>Use My location to display your own GPS fix locally while the map is open. Guided containment opens settings you choose; it does not stop sessions. The company posture preview is local and does not enrol or manage devices.</p>
+          <a href="#scan-android">Get the signed Android app</a>
+        </article>
+        <article>
+          <h3>Family safety</h3>
+          <p>Consenting adults can create a private circle, check in or send an SOS to the circle. Joining does not enable GPS sharing. Physical watch pairing and remote device tracking are not available.</p>
+          <a href="https://basyrix.com/shield/wearables">Explore Family safety</a>
+        </article>
+        <article>
           <h3>Shield antivirus preview</h3>
-          <p>The signed Android 1.0.3 app compares hashes of files you select with known indicators. The iOS preview is a Swift package, not a released iPhone app.</p>
+          <p>The signed Android app can privately check readable installed app files or a file you select against a bundled exact-hash list. Wearable-related permissions are shown for review, not treated as spyware on their own. The iOS file-check preview is a Swift package, not a released iPhone app.</p>
           <p>The Windows and macOS desktop preview checks one chosen file on demand using a separately installed ClamAV engine, without Microsoft Defender. It does not monitor files in real time or quarantine them.</p>
           <a href="https://basyrix.com/shield#shield-av-preview">Explore the antivirus preview</a>
         </article>
@@ -224,11 +235,11 @@ footer .wrap{display:flex;gap:16px;flex-wrap:wrap;justify-content:space-between}
   <!-- ANDROID -->
   <section id="v-scan-android" class="view">
     <div class="section-title">Check your Android phone</div>
-    <div class="grid3" style="grid-template-columns:1fr 1fr">
+    <div class="grid3 grid2">
       <div class="card"><h3>Option 1 · The Basyrix Shield app <span class="pill">Recommended</span></h3>
-        <p>Checks every installed app, its signing certificate and what it's allowed to do, plus your phone's security settings. Then it sends the results to your Basyrix Shield account.</p>
+        <p>Run the private installed-app or chosen-file check without an account. Or sign in and choose the separate cloud-assisted scan to review and save technical app evidence. App permissions and device posture are reviewed separately from exact-file matches.</p>
         <div class="cta" style="justify-content:flex-start"><a class="btn sm" id="apkLink" href="/downloads/spyshield.apk">Get the Android app</a></div>
-        <p class="note" id="apkInfo">Sign in to the app with this account. Results show up under My scans.</p>
+        <p class="note" id="apkInfo">Only opted-in cloud scans appear under My scans. You can delete selected scans or clear all personal scan history there.</p>
         <details class="note" id="apkVerify" hidden><summary>Verify the download</summary><div style="margin-top:6px">Android will ask you to allow installs from your browser. Before installing, you can check the file matches what we published:<br>SHA-256: <code id="apkSha"></code><br>Signed by certificate SHA-256: <code id="apkCert"></code></div></details></div>
       <div class="card"><h3>Option 2 · Upload a bug report</h3>
         <ol class="steps" style="margin:10px 0">
@@ -278,7 +289,7 @@ footer .wrap{display:flex;gap:16px;flex-wrap:wrap;justify-content:space-between}
     <div class="plans bxi-check">
       <div class="card"><h3>Free</h3><p>For anyone worried about Pegasus.</p><ul><li>Pegasus check (known indicators)</li><li>Hidden-process check (iPhone)</li><li>Outdated-software warnings</li><li>Spyware and malware link checker</li><li>Alerts if anything else is found</li></ul></div>
       <div class="card featured"><h3>Pro</h3><p>For journalists, activists, executives, anyone at risk.</p><ul><li>Known-malware indicators: apps, links and network contacts checked against MalwareBazaar, ThreatFox and URLhaus, updated daily</li><li>All 19 spyware families: Predator, KingsPawn, Candiru, Triangulation…</li><li>Suspicious-behaviour checks</li><li>Full evidence and removal steps</li><li>Automatic re-checks when new indicators are published</li><li>Unlimited history</li></ul><div class="cta" style="justify-content:flex-start"><a class="btn sm" id="upgradeBtn" href="mailto:spyshield@basyrix.com?subject=Basyrix%20Shield%20Pro">Upgrade to Pro</a></div></div>
-      <div class="card"><h3>Family <span class="note">coming soon</span></h3><p>Every device at home, and the people who might wander.</p><ul><li>Everything in Pro, for the whole family</li><li>Parental controls: screen time, app approval, content filters</li><li>Detection and response on every family device</li><li>Basyrix Shield Tag: a coin-sized LTE GPS tracker</li><li>Safe-place alerts</li></ul><div class="cta" style="justify-content:flex-start"><a class="btn ghost sm" href="mailto:spyshield@basyrix.com?subject=Tell%20me%20when%20Basyrix%20Shield%20Family%20launches">Tell me when it launches</a></div></div>
+      <div class="card"><h3>Family safety <span class="note">Android</span></h3><p>Private circles for consenting adults.</p><ul><li>Accept your own invitation</li><li>Choose when to send a check-in or SOS</li><li>No remote tracking, child tracking or emergency dispatch</li></ul><div class="cta" style="justify-content:flex-start"><a class="btn ghost sm" href="https://basyrix.com/shield/wearables">Explore Family safety</a></div></div>
     </div>
     <p class="note" style="margin-top:14px">Protecting a company's phones? <a href="https://basyrix.com/enterprise#mobile-security">Basyrix Shield for Business</a> enrols company devices and can send detections into your security tools.</p>
   </section>

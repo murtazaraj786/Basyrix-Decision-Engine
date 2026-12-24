@@ -1,5 +1,9 @@
 # Standalone Shield Antivirus: Windows and macOS on-demand prototype
 
+Status: on-demand, separately installed engine prototype for Windows/macOS, not a component of
+a validated signed real-time AV suite. The Android 1.0.7 private selected-file and installed-app
+SHA-256 indicator checks are separate local functionality; see the [Android README](../mobile/spyshield-android/README.md).
+
 This Defender-independent prototype scans one explicitly chosen, ordinary local file with Cisco Talos ClamAV. It does **not** ship ClamAV, automatically change Windows protection, register an antivirus provider, upload the file, quarantine it, or run a scanner service. It is not yet a replacement for supported real-time antivirus.
 
 An administrator must install a supported 64-bit ClamAV build from ClamAV's official Windows release into the OS Program Files known folder under `ClamAV`. Setup must retain administrator-only writes to the engine, its DLLs and `database` subfolder. Set up official databases in that subfolder using ClamAV's [FreshClam guidance](https://docs.clamav.net/manual/Usage/SignatureManagement.html); keep the daily database current. This command never auto-downloads binaries or database files. Do not run it as administrator or load an engine from a user-writable folder. Requires PowerShell 7.4+.

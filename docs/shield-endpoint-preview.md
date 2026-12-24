@@ -1,7 +1,13 @@
 # Shield endpoint and AI protection preview
 
-Implemented on 2026-11-16. This is a development preview, not a production EDR certification or a
-claim of complete operating-system or AI-application coverage. The tracked configuration prepares persistent activation after reviewed deployment.
+Initial implementation 2026-11-16; status updated 24 December 2026. The gated endpoint and
+browser downloads are unsigned previews, not certified production EDR, complete antivirus or
+full AI-application coverage. Use the live [agent download page](https://spyshield.basyrix.com/protection#agents)
+and its release manifest to determine the published build: source changes and a successful CI
+build alone do not mean a new version has been distributed. Windows signing, supported installer
+validation, actual managed deployment and physical response validation remain production gates.
+Android local posture is separate from this device/command channel; its on-device results are
+not forwarded. See [EDR design and current Android limits](shield-edr.md).
 
 ## What exists
 
@@ -35,8 +41,11 @@ the Shield page (Scan, then "Your computer and browser") and on `/protection`, w
 credential shows the install steps for that platform: download, check the SHA-256, `enroll` and
 `run` for Windows; load unpacked and connect for the browser.
 
-Both are unsigned previews: there is no Authenticode certificate and the extension is not in the
-Chrome Web Store, so Windows SmartScreen and Chrome warn before installing.
+The released Windows/browser artifacts remain unsigned previews. There is no customer-trusted
+Authenticode signing identity and the extension is not in the Chrome Web Store, so Windows
+SmartScreen and Chrome may warn before installation. Do not bypass a warning on an unverified
+file. Use the latest verified manifest and download from the approved account's portal.
+No macOS/Linux agent or signed iOS app is distributed through this workflow.
 
 ## Desktop commands and privileges
 
@@ -54,8 +63,8 @@ Build on Windows with `cargo build --locked --release` in `agents/shield-desktop
 `dry-run` is available on Windows and Linux and performs no host operations or network requests. CI
 uses it exclusively. Optional --sysmon reads existing Sysmon process/network/tampering records with a persisted cursor, capturing short-lived processes recorded between snapshots. It does not install Sysmon, enable events or change audit policy. First read: up to five minutes; each pass: at most 100 records. Log rollover, outages and queue pressure can still lose coverage. Sysmon event 13 also flags writes to Windows Run and RunOnce values on supported machine and user registry paths. Legitimate installers can trigger this signal. The detection records the writer image name, PID, rule, severity and UTC observation time. SecOps searches use that observation time, including after an offline upload. Older sensors fall back to the receipt time. The registry value, its data and the user SID stay local. Company detections appear in SecOps log search after forwarding. Use the full DNS hostname as the company Windows enrollment label to pivot to Defender alerts on the same host. Remote-thread, high-access LSASS and process-tampering signals join the existing rules. Treat them as investigation signals.
 
-macOS/Linux live operation, Windows service/tray packaging and signed installers
-are not implemented in this preview. Lock/alarm actions are best-effort Windows requests, not proof
+macOS/Linux live operation, production Windows service/tray packaging and publicly trusted signing
+remain outside the validated release. Source-level installer work is not evidence of distribution. Lock/alarm actions are best-effort Windows requests, not proof
 of a locked user session or audible playback.
 
 Isolation adds only rules in `Basyrix Shield isolation`. It blocks IPv6 and all remote IPv4 destinations
@@ -121,7 +130,7 @@ Delivered/non-forwarded evidence expires after 30 days during outbox maintenance
 detections are retained and retried; they are not silently deleted to satisfy the retention limit.
 Maintenance runs after device requests and on a dedicated minute cron. ENDPOINT_MAINTENANCE_ONLY prevents that cron from running the legacy daily feed job.
 
-## Activation and rollback
+## Activation and rollback (operator release procedure, not a customer setup guide)
 
 Keep existing scanning traffic on the TypeScript APIs while testing this new surface. The frontend
 routes only `/spyshield/devices`, `/spyshield/agent`, `/spyshield/security` and account erasure to the
@@ -192,6 +201,11 @@ Before a production release, record on a disposable Windows VM:
 Still outside this preview: full kernel/ETW telemetry, malware prevention/quarantine, protected
 agent updates, macOS/Linux agents, Android command execution, lost mode/location, MCP/agent-tool
 gateway enforcement, semantic classification/prompt-injection coverage and independent EDR testing.
+
+The protection console includes tenant-isolated corporate physical device location **readiness**,
+not GPS. The current rows intentionally indicate separate location enrollment unavailable and
+collection off; EDR credentials, entitlement or a tenant admin cannot confer local operator consent.
+Family check-ins and own-device maps are separate experiences. See [location readiness](shield-edr.md#managed-equipment-location-readiness-not-a-location-release).
 
 References: [Chrome webRequest](https://developer.chrome.com/docs/extensions/reference/api/webRequest),
 [Windows firewall rules](https://learn.microsoft.com/en-us/powershell/module/netsecurity/new-netfirewallrule),
