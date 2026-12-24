@@ -5,6 +5,11 @@
     "fingerprint": "581c03bd441d22bcbacf5a1f014844cb591a7d0621b76a4f3f59dd89b63a038b"
   },
   {
+    "path": "agents/shield-desktop/src/browser_setup.rs",
+    "rule": "random",
+    "fingerprint": "0c4e5ba98b8ecca9cbb2d046186352ae6108af3a3830cb28085d5011aea25a41"
+  },
+  {
     "path": "agents/shield-desktop/src/lib.rs",
     "rule": "random",
     "fingerprint": "f37c2a358c31fe60a863a6b9fb280d91cec88ee25785ae552327f16f03178ed0"
