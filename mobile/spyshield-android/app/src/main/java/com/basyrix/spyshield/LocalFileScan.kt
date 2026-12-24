@@ -28,14 +28,15 @@ internal object LocalFileScan {
         return entries
     }
 
-    fun scan(input: InputStream, indicators: Map<String, String>, limit: Long = MAX_BYTES): Verdict {
+    fun scan(input: InputStream, indicators: Map<String, String>, limit: Long = MAX_BYTES,
+             keepGoing: () -> Boolean = { true }, expectedBytes: Long? = null): Verdict {
         require(limit in 1..MAX_BYTES)
         if (indicators.isEmpty()) return Verdict.Unreadable
         val sha256 = MessageDigest.getInstance("SHA-256")
         val buf = ByteArray(16 * 1024)
         var bytes = 0L
         while (true) {
-            if (Thread.currentThread().isInterrupted) return Verdict.Unreadable
+            if (Thread.currentThread().isInterrupted || !keepGoing()) return Verdict.Unreadable
             val size = input.read(buf, 0, minOf(buf.size.toLong(), limit - bytes + 1L).toInt())
             if (size == -1) break
             if (size == 0) return Verdict.Unreadable
@@ -43,6 +44,7 @@ internal object LocalFileScan {
             if (bytes > limit) return Verdict.TooLarge
             sha256.update(buf, 0, size)
         }
+        if (!keepGoing() || Thread.currentThread().isInterrupted || (expectedBytes != null && bytes != expectedBytes)) return Verdict.Unreadable
         if (bytes == 0L) return Verdict.Empty
         val hash = sha256.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
         val feed = indicators[hash]

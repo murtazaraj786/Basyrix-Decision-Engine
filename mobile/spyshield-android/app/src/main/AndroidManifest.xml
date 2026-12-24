@@ -21,6 +21,7 @@
         android:networkSecurityConfig="@xml/network_security_config"
         android:supportsRtl="true"
         android:theme="@style/SpyShield">
+        <activity android:name=".LocalAvActivity" android:exported="false" />
         <activity android:name=".OwnLocationActivity" android:exported="false" />
         <activity android:name=".FamilyActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity

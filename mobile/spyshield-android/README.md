@@ -70,3 +70,28 @@ catalogue remains mandatory for file imports and the canonical source/web pack p
 After assembleDebug, run `python3 tools/verify-packaged-road-packs.py app/build/outputs/apk/debug/app-debug.apk`.
 CI checks actual debug APK contents, and the release workflow verifies both APK and AAB map bytes before
 publication. A mismatch fails the build/release; it is never accepted as an unverified pack.
+
+## Private installed-app check (basic on-demand AV)
+
+Available before sign-in; adult owner explicitly starts. Reads visible non-system base/split APK
+files and hashes locally against the existing bundled `local-file-indicators.txt` snapshot. No
+account, server request, app-data access, network, durable report, automatic removal or background
+scanner. Reviews installer metadata, missing signing information and enabled accessibility,
+device-admin/notification access separately from exact-file matches. Installer/package names do
+not verify a publisher. Recognized stores do not exempt a package from hashing. Unknown source is
+review-only; legitimate companion plugins can appear. App settings are opened only by user action.
+
+Scope limits: 256 apps, 512 APK parts, 64 MiB/file, 512 MiB aggregate, 30-second scan deadline;
+visible system apps excluded, missing/unreadable/changed files skipped and counted. No hash match
+means no known match in inspected parts only, not safety. A partial app can still have a match.
+The existing private chosen-file check and optional consented cloud app-inventory scan are separate.
+The public snapshot is dated, not an up-to-the-minute general AV catalogue. Android package
+visibility, provider/OS restrictions and physical-device behavior limit coverage; no real-time
+protection, whole-device scan, child tracking or emergency reliability is claimed.
+
+Exact installed-file and serious high-confidence IOC findings include optional owner-directed
+connectivity guidance. The only network-related action is opening Android's system connectivity
+settings on an explicit tap. No network state changes, session killing, root privileges or remote
+containment are attempted. Disconnecting may interrupt emergency, family location and SOS services;
+keep emergency access and alternative communications, preserve evidence and obtain expert advice.
+No drastic isolation advice is shown for installation-source or permission review alone.
