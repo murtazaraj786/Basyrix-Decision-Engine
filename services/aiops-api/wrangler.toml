@@ -18,5 +18,5 @@ BASYRIX_REASONER_MODE = "auto"
 
 # Secrets (set via `wrangler secret put <NAME>`, not committed here):
 #   BASYRIX_LLM_BASE_URL, BASYRIX_LLM_API_KEY       — self_hosted provider
-#   AZURE_FOUNDRY_ENDPOINT, AZURE_FOUNDRY_API_KEY   — azure_foundry provider
-#   AZURE_FOUNDRY_API_VERSION                       — optional, defaults to 2024-05-01-preview
+#   AZURE_FOUNDRY_ENDPOINT, AZURE_FOUNDRY_API_KEY   — azure_foundry provider (HTTPS /openai/v1 endpoint; model = deployment name)
+#   AZURE_FOUNDRY_API_VERSION                       — optional, defaults to OpenAI v1; explicit date pins legacy API

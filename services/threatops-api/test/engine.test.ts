@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   CompileError,
   compileWorkflow,
@@ -333,6 +333,93 @@ describe("audit + controlStatus (fake D1)", () => {
 describe("executeRun", () => {
   const policies = { "test.policy": TEST_POLICY };
   const baseEnv = (db: FakeD1): Env => ({ AUDIT_DB: db as unknown as D1Database } as Env);
+
+  describe("Azure Foundry API contract", () => {
+    const azureEnv = (db: FakeD1, endpoint: string, version?: string, model = "deployment-test"): Env => ({
+      ...baseEnv(db),
+      BASYRIX_LLM_PROVIDER: "azure_foundry",
+      BASYRIX_LLM_MODEL: model,
+      AZURE_FOUNDRY_ENDPOINT: endpoint,
+      AZURE_FOUNDRY_API_KEY: "synthetic-key",
+      AZURE_FOUNDRY_API_VERSION: version,
+    } as Env);
+
+    const validResponse = () => new Response(JSON.stringify({
+      choices: [{ message: { content: JSON.stringify({ decision: "benign", confidence: 0.9, rationale: "synthetic test" }) } }],
+    }), { status: 200 });
+
+    it.each([
+      "https://resource.services.ai.azure.com",
+      "https://resource.services.ai.azure.com/models/",
+      "https://resource.openai.azure.com/",
+      "https://resource.openai.azure.com/openai/v1",
+      "https://proxy.example/openai/v1/chat/completions",
+    ])("defaults to same-origin v1, deployment name and bearer auth (%s)", async (endpoint) => {
+      const db = new FakeD1();
+      const fetchMock = vi.fn(async (_url: string, _init: RequestInit) => validResponse());
+      vi.stubGlobal("fetch", fetchMock);
+      try {
+        const run = await executeRun(azureEnv(db, endpoint), policies, {}, "prompt", compileWorkflow(validDoc()), {}, {});
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        const [url, init] = fetchMock.mock.calls[0];
+        expect(url).toBe(new URL("/openai/v1/chat/completions", endpoint).toString());
+        expect(init).toMatchObject({ method: "POST", redirect: "error", headers: { Authorization: "Bearer synthetic-key" } });
+        expect(init.headers).not.toHaveProperty("api-key");
+        expect(JSON.parse(init.body as string)).toMatchObject({ model: "deployment-test", max_completion_tokens: 2048 });
+        expect(JSON.parse(init.body as string)).not.toHaveProperty("max_tokens");
+        expect(JSON.parse(init.body as string)).not.toHaveProperty("temperature");
+        expect(run.nodes.act).toMatchObject({ status: "not_authorized" });
+      } finally { vi.unstubAllGlobals(); }
+    });
+
+    it("keeps explicitly pinned legacy path, header and token field", async () => {
+      const db = new FakeD1();
+      const fetchMock = vi.fn(async (_url: string, _init: RequestInit) => validResponse());
+      vi.stubGlobal("fetch", fetchMock);
+      try {
+        await executeRun(azureEnv(db, "https://legacy.example/models", "2024-05-01-preview"), policies, {}, "prompt", compileWorkflow(validDoc()), {}, {});
+        const [url, init] = fetchMock.mock.calls[0];
+        expect(url).toBe("https://legacy.example/models/chat/completions?api-version=2024-05-01-preview");
+        expect(init).toMatchObject({ redirect: "error", headers: { "api-key": "synthetic-key" } });
+        expect(init.headers).not.toHaveProperty("Authorization");
+        expect(JSON.parse(init.body as string)).toMatchObject({ model: "deployment-test", max_tokens: 2048, temperature: 0 });
+        expect(JSON.parse(init.body as string)).not.toHaveProperty("max_completion_tokens");
+      } finally { vi.unstubAllGlobals(); }
+    });
+
+    it.each([
+      ["http://resource.services.ai.azure.com", undefined, "deployment-test"],
+      ["https://user:pass@resource.services.ai.azure.com", undefined, "deployment-test"],
+      ["https://resource.services.ai.azure.com/?api-version=v1", undefined, "deployment-test"],
+      ["https://resource.services.ai.azure.com/#fragment", undefined, "deployment-test"],
+      ["https://resource.services.ai.azure.com/api/projects/test", undefined, "deployment-test"],
+      ["https://resource.services.ai.azure.com.evil.example", undefined, "deployment-test"],
+      ["https://resource.services.ai.azure.com", "2024-05-01-preview&bad=1", "deployment-test"],
+      ["https://resource.services.ai.azure.com/openai/v1", "2024-05-01-preview", "deployment-test"],
+      ["https://resource.services.ai.azure.com", undefined, "@cf/not-an-azure-model"],
+    ])("rejects ambiguous/incompatible configuration before transmitting credentials (%s)", async (endpoint, version, model) => {
+      const db = new FakeD1();
+      const fetchMock = vi.fn();
+      vi.stubGlobal("fetch", fetchMock);
+      try {
+        await expect(executeRun(azureEnv(db, endpoint, version, model), policies, {}, "prompt", compileWorkflow(validDoc()), {}, {}))
+          .rejects.toThrow(/azure_foundry/);
+        expect(fetchMock).not.toHaveBeenCalled();
+        expect(db.rows).toHaveLength(0);
+      } finally { vi.unstubAllGlobals(); }
+    });
+
+    it("does not dispatch actions when v1 returns malformed output", async () => {
+      const db = new FakeD1();
+      const fetchMock = vi.fn(async () => new Response(JSON.stringify({choices:[{message:{content:"not JSON"}}]})));
+      vi.stubGlobal("fetch", fetchMock);
+      try {
+        await expect(executeRun(azureEnv(db, "https://resource.services.ai.azure.com", "v1"), policies, {}, "prompt", compileWorkflow(validDoc()), {}, {}))
+          .rejects.toThrow(/fail-closed/);
+        expect(db.rows).toHaveLength(0);
+      } finally { vi.unstubAllGlobals(); }
+    });
+  });
 
   it("runs an allowed gate through to an executed action and an audit record", async () => {
     const db = new FakeD1();
