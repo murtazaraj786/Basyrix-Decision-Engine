@@ -665,7 +665,7 @@ function resolveReasoner(
   return {
     policy_ref: policyRef,
     provider: config?.provider ?? (env.BASYRIX_LLM_PROVIDER as any) ?? "workers_ai",
-    model: config?.model ?? env.BASYRIX_LLM_MODEL ?? "@cf/meta/llama-3.1-8b-instruct-fast",
+    model: config?.model ?? env.BASYRIX_LLM_MODEL ?? "@cf/ibm-granite/granite-4.0-h-micro",
     system_prompt: config?.system_prompt ?? defaultSystemPrompt,
     max_tokens: config?.max_tokens ?? 2048,
   };
@@ -760,9 +760,16 @@ async function liveReason(
     } catch (error) {
       throw new ReasonerError(`workers_ai call to ${config.model} failed: ${error}`);
     }
-    const response = isRecord(result) ? (result as any).response : undefined;
+    const response = isRecord(result) ? result.response : undefined;
+    // Current Workers AI chat models may return an OpenAI-compatible completion
+    // instead of the legacy { response } envelope.
+    const choices = isRecord(result) ? result.choices : undefined;
+    const choice = Array.isArray(choices) ? choices[0] : undefined;
+    const message = isRecord(choice) ? choice.message : undefined;
+    const content = isRecord(message) ? message.content : undefined;
     if (typeof response === "string") text = response;
     else if (isRecord(response)) text = JSON.stringify(response);
+    else if (typeof content === "string") text = content;
     else throw new ReasonerError(`workers_ai returned no text from ${config.model}`);
   } else if (config.provider === "self_hosted") {
     if (!env.BASYRIX_LLM_BASE_URL) throw new ReasonerError("self_hosted provider needs BASYRIX_LLM_BASE_URL");
