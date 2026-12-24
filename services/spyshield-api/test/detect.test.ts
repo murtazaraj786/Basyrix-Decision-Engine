@@ -174,9 +174,43 @@ describe("unknown implants (heuristics)", () => {
     const id = "com.samsung.android.testfixture";
     const pkg = { id, installer: "com.samsung.android.app.watchmanager", launcher: false, permissions: ["android.permission.READ_SMS", "android.permission.RECORD_AUDIO", "android.permission.ACCESS_BACKGROUND_LOCATION"] };
     const r = detect(android({ packages: [pkg] }), index);
-    expect(r.findings.find((f) => f.id === "android.spyware_profile." + id)?.severity).toBe("high");
+    expect(r.findings.find((f) => f.id === "android.hygiene.capability_review." + id)?.severity).toBe("medium");
+    expect(r.verdict).toBe("at_risk");
+    const withNotifications = detect(android({ packages: [pkg], notification_listeners: [id] }), index);
+    expect(withNotifications.findings.find((f) => f.id === "android.hygiene.capability_review." + id)?.severity).toBe("medium");
+    expect(withNotifications.score).toBeGreaterThanOrEqual(r.score);
     const known = detect(android({ packages: [{ id, installer: "com.samsung.android.app.watchmanager", launcher: false, apk_sha256: "255869DE85E2A171993FC5EB8A556D873A1B8966E040F6F55926F2FA2D595CC8" }] }), index);
     expect(known.findings.some((f) => f.kind === "ioc")).toBe(true);
+  });
+
+  it("reviews unverified wearable-like capabilities without asserting spyware or trusting a publisher", () => {
+    const watch = { id: "com.samsung.android.testwatch", label: "Galaxy Watch5 Manager", installer: "com.samsung.android.app.watchmanager", system: false, launcher: false, permissions: ["android.permission.READ_SMS", "android.permission.READ_CALL_LOG", "android.permission.RECORD_AUDIO", "android.permission.CAMERA", "android.permission.ACCESS_FINE_LOCATION"] };
+    const buds = { id: "com.samsung.accessory.zenithmgr", label: "Galaxy Buds2 Pro", installer: "com.samsung.accessory.budsunitemgr", system: false, launcher: false };
+    for (const cert_sha256 of [undefined, ["a".repeat(64)], ["b".repeat(64)]]) {
+      const packages = [{ ...watch, cert_sha256 }, { ...buds, cert_sha256 }];
+      const r = detect(android({ packages, notification_listeners: packages.map((p) => p.id + "/.Listener") }), index);
+      expect(r.verdict).toBe("at_risk");
+      expect(r.findings).toHaveLength(2);
+      expect(r.score).toBe(30);
+      for (const plan of ["free", "pro", "enterprise"] as const) {
+        const report = applyPlan(r, plan);
+        expect(report.locked_count).toBe(0);
+        for (const finding of report.findings) {
+          expect(finding.kind).toBe("hygiene");
+          expect(finding.severity).toBe("medium");
+          expect(finding.title).toContain("Review sensitive app access");
+          expect(finding.detail).toContain("do not establish actual monitoring or infection");
+          expect(finding.remediation.join(" ")).not.toMatch(/factory.reset|assume.*monitored|restart.*daily|upgrade/i);
+        }
+      }
+    }
+    const spoof = detect(android({ packages: [{ ...watch, cert_sha256: ["a".repeat(64)] }], notification_listeners: [watch.id], accessibility_services: [watch.id + "/.Service"], device_admins: [watch.id + "/.Admin"] }), index);
+    expect(spoof.verdict).toBe("suspicious");
+    expect(spoof.findings.find((x) => x.kind === "heuristic")?.severity).toBe("high");
+    expect(applyPlan(spoof, "free").findings[0].title).toContain("Review potentially intrusive app access");
+    const known = detect(android({ packages: [{ ...watch, cert_sha256: ["3ac97735164824657b683e805133b1274b2dedabf9fdd6aa9aca31089d501e64"] }], notification_listeners: [watch.id] }), index);
+    expect(known.findings.some((x) => x.kind === "ioc" && x.confidence === "high")).toBe(true);
+    expect(known.verdict).toBe("compromised");
   });
 
   it("does not flag the same capabilities on a Play Store app", () => {
