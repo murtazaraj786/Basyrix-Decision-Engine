@@ -148,7 +148,9 @@ GET  /spyshield/public/status                public: feeds + indicator counts
 POST /spyshield/public/check-link            public, rate-limited: {text|url}
 GET  /spyshield/me                           plan + entitlements
 POST /spyshield/scans                        session/API key, or X-SpyShield-Enrollment: <code>
-GET  /spyshield/scans[/:id]   DELETE /spyshield/scans/:id
+GET  /spyshield/scans[/:id]
+POST /spyshield/scans/delete {confirm:true, ids:[...]} or {confirm:true, all:true}
+DELETE /spyshield/scans/:id (personal session, same Shield origin only)
 GET  /spyshield/alerts        POST /spyshield/alerts/:id/read
 GET|POST /spyshield/enrollments  DELETE /spyshield/enrollments/:id        business
 POST /spyshield/enrollments/:id/test                                      business, 6/hour: checks SecOps (writes nothing), sends a signed spyshield.test webhook
@@ -196,3 +198,16 @@ npm test     # 47: detection on real indicators, routes/plans/enrollment/SecOps/
 cd ../../app && npx playwright test test/spyshield.spec.ts     # consumer flow end to end
 cd ../mobile/spyshield-android && ./gradlew testDebugUnitTest assembleDebug
 ```
+
+Personal scan deletion requires a signed-in personal cookie and the Shield same-origin request.
+Selected IDs (1–200 distinct) must all exist and belong to that session's tenant/subject
+with no enrollment ID; a missing/foreign ID fails the whole selection (404). Repeating a
+completed selected deletion has no further effect; refresh history after a stale selection.
+All-history deletion includes hidden older personal scans and is repeatable (zero on retry).
+The scan-delete trigger deletes matching alerts in the same SQLite operation; retrohunt
+alert inserts require an extant scan. All-history deletion also cleans older orphan alerts.
+No account, session, role, subscription, Family state, rate limit, fleet enrollment or
+delivered SecOps/webhook data is deleted. Earlier location-free Family safety events
+remain governed by their retention policy. Infrastructure backup retention is not changed.
+Deploy both Worker implementations before the new web history controls; legacy API-key
+DELETE requests now fail closed rather than inherit an enterprise read scope.

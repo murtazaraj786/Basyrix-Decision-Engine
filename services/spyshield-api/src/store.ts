@@ -28,6 +28,7 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS alerts (
     id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, subject TEXT NOT NULL, scan_id TEXT NOT NULL, title TEXT NOT NULL,
     verdict TEXT NOT NULL, created_at TEXT NOT NULL, read_at TEXT)`,
+  `CREATE TRIGGER IF NOT EXISTS scans_delete_alerts AFTER DELETE ON scans BEGIN DELETE FROM alerts WHERE scan_id = OLD.id AND tenant_id = OLD.tenant_id AND subject = OLD.subject; END`,
   `CREATE TABLE IF NOT EXISTS rate_limits (key TEXT PRIMARY KEY, window_start TEXT NOT NULL, count INTEGER NOT NULL)`,
   // Last delivery per enrollment and destination. A new table rather than new columns on
   // enrollments: both Shield Workers share this database, and CREATE IF NOT EXISTS is safe to run
@@ -185,11 +186,22 @@ export async function getScan(db: D1Database, id: string, scope: Scope): Promise
   return row ? toRecord(row) : null;
 }
 
-export async function deleteScan(db: D1Database, id: string, scope: Scope): Promise<boolean> {
+/** One SQLite statement validates every selected ID and deletes only the caller's
+ * non-enrolled personal scans. The shared trigger removes their associated alerts atomically. */
+export async function deleteOwnedScans(db: D1Database, tenant: string, subject: string, ids: string[] | null): Promise<number> {
   await ensureSchema(db);
-  const { sql, binds } = scopeClause(scope);
-  const res = await db.prepare(`DELETE FROM scans ${sql ? `${sql} AND` : "WHERE"} id = ?`).bind(...binds, id).run();
-  return Number((res as { meta?: { changes?: number } }).meta?.changes ?? 0) > 0;
+  const owned = "tenant_id = ? AND subject = ? AND enrollment_id IS NULL";
+  const stmt = ids === null
+    ? db.prepare(`DELETE FROM scans WHERE ${owned}`).bind(tenant, subject)
+    : db.prepare(`DELETE FROM scans WHERE ${owned} AND id IN (SELECT value FROM json_each(?))
+      AND (SELECT COUNT(*) FROM scans WHERE ${owned} AND id IN (SELECT value FROM json_each(?))) = ?`)
+      .bind(tenant, subject, JSON.stringify(ids), tenant, subject, JSON.stringify(ids), ids.length);
+  const res = await stmt.run();
+  if (ids === null) {
+    // Clean up legacy orphan alerts without removing alerts attached to any newer scan.
+    await db.prepare("DELETE FROM alerts WHERE tenant_id = ? AND subject = ? AND NOT EXISTS (SELECT 1 FROM scans WHERE scans.id = alerts.scan_id AND scans.tenant_id = alerts.tenant_id AND scans.subject = alerts.subject)").bind(tenant, subject).run();
+  }
+  return Number(res.meta?.changes ?? 0);
 }
 
 /** Scans still holding artifacts, oldest-checked first -- the retro-hunt work queue. */
@@ -225,8 +237,8 @@ export async function expireArtifacts(db: D1Database, now = Date.now()): Promise
 export async function deleteSubjectData(db: D1Database, subject: string): Promise<{ scans: number; alerts: number }> {
   await ensureSchema(db);
   const changes = (r: unknown) => Number((r as { meta?: { changes?: number } }).meta?.changes ?? 0);
-  const scans = changes(await db.prepare("DELETE FROM scans WHERE subject = ?").bind(subject).run());
   const alerts = changes(await db.prepare("DELETE FROM alerts WHERE subject = ?").bind(subject).run());
+  const scans = changes(await db.prepare("DELETE FROM scans WHERE subject = ?").bind(subject).run());
   await db.prepare("DELETE FROM rate_limits WHERE key = ?").bind(`scan:${subject}`).run();
   return { scans, alerts };
 }
@@ -237,8 +249,8 @@ export async function addAlert(db: D1Database, a: { tenant_id: string; subject: 
   await ensureSchema(db);
   const row = { id: `alert_${crypto.randomUUID()}`, created_at: new Date().toISOString(), read_at: null as string | null, ...a };
   await db
-    .prepare("INSERT INTO alerts (id, tenant_id, subject, scan_id, title, verdict, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
-    .bind(row.id, row.tenant_id, row.subject, row.scan_id, row.title, row.verdict, row.created_at)
+    .prepare("INSERT INTO alerts (id, tenant_id, subject, scan_id, title, verdict, created_at) SELECT ?, ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM scans WHERE id = ? AND tenant_id = ? AND subject = ?)")
+    .bind(row.id, row.tenant_id, row.subject, row.scan_id, row.title, row.verdict, row.created_at, row.scan_id, row.tenant_id, row.subject)
     .run();
   return row;
 }

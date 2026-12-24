@@ -116,8 +116,8 @@ describe("accounts and plans", () => {
     const mine = await (await post("/spyshield/scans", "free", PEGASUS_SCAN)).json();
     expect((await req(`/spyshield/scans/${mine.id}`, "free2")).status).toBe(404);
     expect(await (await req("/spyshield/scans", "free2")).json()).toEqual([]);
-    expect((await req(`/spyshield/scans/${mine.id}`, "free", { method: "DELETE" })).status).toBe(200);
-    expect((await req(`/spyshield/scans/${mine.id}`, "free")).status).toBe(404);
+    expect((await req(`/spyshield/scans/${mine.id}`, "free", { method: "DELETE" })).status).toBe(401);
+    expect((await req(`/spyshield/scans/${mine.id}`, "free")).status).toBe(200);
   });
 
   it("caps free history at 3 and hides non-Pegasus family names there", async () => {

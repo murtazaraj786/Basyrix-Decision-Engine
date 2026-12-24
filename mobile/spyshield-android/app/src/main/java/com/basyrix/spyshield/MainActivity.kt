@@ -222,6 +222,7 @@ class MainActivity : Activity() {
         secondary("Check a file privately") { chooseLocalFile() }
         if (api.session != null && api.enrollment == null) secondary("My own offline GPS map") { startActivity(Intent(this, OwnLocationActivity::class.java)) }
         if (api.session != null && api.enrollment == null) secondary("Family safety") { openFamily() }
+        if (api.session != null && api.enrollment == null) secondary("Manage my scan history on web") { open("/#history") }
         secondary("Sign out") { api.signOut(); showAuth() }
         if (api.enrollment == null) secondary("Delete my account and data") { open("/spyshield-delete-account") }
         secondary("Privacy policy") { open("/spyshield-privacy") }

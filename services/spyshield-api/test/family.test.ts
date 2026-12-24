@@ -385,3 +385,34 @@ describe("native Family safety without GPS", () => {
     expect((await call(`/circles/${circleId}/events?view=safety`, stranger)).status).toBe(404);
   });
 });
+
+describe("personal scan history deletion", () => {
+  it("deletes selected or all owned scans, not accounts, other scan owners or Family", async () => {
+    const { mum, kid, circleId } = await household();
+    const req = (path: string, who: Person, method = "GET", body?: unknown, origin = "https://spyshield.basyrix.com") =>
+      app.request("/spyshield" + path, { method, headers: { "content-type": "application/json", cookie: who.cookie, origin }, ...(body === undefined ? {} : {body:JSON.stringify(body)}) }, env);
+    const a = await json(await req("/scans", mum, "POST", PEGASUS_SCAN));
+    const b = await json(await req("/scans", mum, "POST", PEGASUS_SCAN));
+    const c = await json(await req("/scans", kid, "POST", PEGASUS_SCAN));
+    await db.asD1().prepare("INSERT INTO alerts(id,tenant_id,subject,scan_id,title,verdict,created_at) SELECT 'fixture-alert', tenant_id, subject, id, 'fixture', verdict, created_at FROM scans WHERE id=?").bind(a.id).run();
+    const bulk = (body: unknown, origin?: string) => req("/scans/delete", mum, "POST", body, origin);
+    expect((await bulk({ids:[a.id,c.id],confirm:true})).status).toBe(404);
+    expect((await bulk({ids:[a.id,a.id],confirm:true})).status).toBe(400);
+    expect((await bulk({ids:[a.id],confirm:false})).status).toBe(400);
+    expect((await bulk({ids:[a.id],confirm:true},"https://other.basyrix.com")).status).toBe(403);
+    expect(await count("scans")).toBe(3);
+    expect(await json(await bulk({ids:[a.id,b.id],confirm:true}))).toEqual({deleted:2});
+    expect(await count("alerts")).toBe(0);
+    expect((await req("/scans/"+a.id,mum)).status).toBe(404);
+    expect((await bulk({ids:[a.id],confirm:true})).status).toBe(404);
+    for(let i=0;i<4;i++) await req("/scans",mum,"POST",PEGASUS_SCAN);
+    await db.asD1().prepare("INSERT INTO alerts(id,tenant_id,subject,scan_id,title,verdict,created_at) SELECT 'fixture-orphan', tenant_id, subject, 'already-deleted', 'fixture', verdict, created_at FROM scans WHERE subject=? LIMIT 1").bind(mum.id).run();
+    expect(await json(await bulk({all:true,confirm:true}))).toEqual({deleted:4});
+    expect(await count("alerts")).toBe(0);
+    expect(await json(await bulk({all:true,confirm:true}))).toEqual({deleted:0});
+    expect((await req("/me",mum)).status).toBe(200);
+    expect((await req("/scans/"+c.id,kid)).status).toBe(200);
+    expect((await call("/circles/"+circleId+"/map",mum)).status).toBe(200);
+    expect(await count("scans")).toBe(1);
+  });
+});

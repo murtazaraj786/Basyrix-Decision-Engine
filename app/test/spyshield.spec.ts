@@ -32,6 +32,8 @@ const ROOT = "sysdiagnose_2024.05.01_10-00-00+0100_iPhone-OS_iPhone_21E236";
 async function mockApi(page: Page, opts: { signedIn?: boolean } = {}) {
   let signedIn = Boolean(opts.signedIn);
   const submitted: any[] = [];
+  let latestResult: any = null;
+  await page.route("**/spyshield/scans/scan_test", r => latestResult ? r.fulfill({json:latestResult}) : r.fulfill({status:404,json:{detail:"scan not found"}}));
   await page.route("**/spyshield/public/status", (r) => r.fulfill({ json: { indicators: 11480, feeds: new Array(19).fill({}) } }));
   await page.route("**/spyshield/me", (r) => (signedIn ? r.fulfill({ json: { plan: "free", roles: ["spyshield"] } }) : r.fulfill({ status: 401, json: { detail: "sign in" } })));
   const signups: any[] = [];
@@ -68,8 +70,7 @@ async function mockApi(page: Page, opts: { signedIn?: boolean } = {}) {
     if (r.request().method() !== "POST") return r.fulfill({ json: [] });
     const body = r.request().postDataJSON();
     submitted.push(body);
-    return r.fulfill({
-      json: {
+    latestResult = {
         id: "scan_test",
         created_at: new Date().toISOString(),
         platform: body.platform,
@@ -82,8 +83,8 @@ async function mockApi(page: Page, opts: { signedIn?: boolean } = {}) {
           { id: "ios.persistence.shutdown", kind: "heuristic", severity: "high", confidence: "medium", title: "Hidden process stalled your last restart", detail: "d", evidence: [], remediation: [] },
           { id: "ios.mimicry", kind: "heuristic", severity: "high", confidence: "medium", locked: true, title: "Suspicious activity found", detail: "Pro", evidence: [], remediation: [] },
         ],
-      },
-    });
+      };
+    return r.fulfill({json:latestResult});
   });
   return { submitted, signups };
 }
@@ -279,4 +280,45 @@ test.describe("Shield for Business delivery health", () => {
     await expect(page.locator(".enr-row").first()).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   });
+});
+
+test("owned scan selection confirms and refreshes only after server success", async ({ page }) => {
+  await mockApi(page,{signedIn:true});
+  let scans = [
+    {id:"scan_1",created_at:"2026-01-01T00:00:00Z",platform:"android",device:{model:"Phone one"},verdict:"clean",families:[],deletable:true},
+    {id:"scan_2",created_at:"2026-01-02T00:00:00Z",platform:"android",device:{model:"Phone two"},verdict:"clean",families:[],deletable:true},
+    {id:"scan_other",created_at:"2026-01-03T00:00:00Z",platform:"android",device:{model:"Fleet"},verdict:"clean",families:[],deletable:false},
+  ];
+  const requests:any[]=[];
+  let fail=true;
+  await page.route("**/spyshield/scans",r=>r.fulfill({json:scans}));
+  await page.route("**/spyshield/alerts",r=>r.fulfill({json:[]}));
+  await page.route("**/spyshield/scans/delete",r=>{
+    const body=r.request().postDataJSON();requests.push(body);
+    if(fail)return r.fulfill({status:404,json:{detail:"selection unavailable; refresh history"}});
+    const before=scans.length;
+    scans=scans.filter(s=>!s.deletable || !(body.all || body.ids.includes(s.id)));
+    return r.fulfill({json:{deleted:before-scans.length}});
+  });
+  await page.goto("/spyshield.html#history");
+  await expect(page.locator("[data-scan-select]")).toHaveCount(2);
+  await page.locator("[data-scan-select]").first().check();
+  page.once("dialog",d=>d.dismiss());
+  await page.getByRole("button",{name:"Delete selected (1)"}).click();
+  expect(requests).toHaveLength(0);
+  page.once("dialog",d=>d.accept());
+  await page.getByRole("button",{name:"Delete selected (1)"}).click();
+  await expect(page.locator("#historyMsg")).toContainText("selection unavailable");
+  await expect(page.locator("[data-row],[data-id=scan_1]")).toHaveCount(1);
+  fail=false;
+  await page.locator("#scanSelectAll").check();
+  page.once("dialog",d=>d.accept());
+  await page.getByRole("button",{name:"Delete selected (2)"}).click();
+  await expect(page.locator("#historyMsg")).toContainText("Deleted 2 scan(s)");
+  expect(requests.at(-1)).toEqual({confirm:true,ids:["scan_1","scan_2"]});
+  await expect(page.locator("#historyList")).toContainText("Fleet");
+  page.once("dialog",d=>d.accept());
+  await page.getByRole("button",{name:"Delete all my scan history"}).click();
+  await expect(page.locator("#historyMsg")).toContainText("Deleted 0 scan(s)");
+  expect(requests.at(-1)).toEqual({confirm:true,all:true});
 });
