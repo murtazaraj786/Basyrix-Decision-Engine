@@ -25,6 +25,9 @@ impl Body for TextBody {
     async fn text(&mut self) -> Result<String, Fault> {
         Ok(self.0.clone())
     }
+    async fn bounded_text(&mut self, max: usize) -> Result<Option<String>, Fault> {
+        Ok((self.0.len() <= max).then(|| self.0.clone()))
+    }
 }
 
 struct Harness {
@@ -204,7 +207,7 @@ fn consumer_scans_history_and_plans() {
     assert_eq!(h.key(FREE, "GET", &format!("/spyshield/scans/{id}"), Value::Null).1["id"], id.as_str());
     // Another account cannot see it, even by id.
     assert_eq!(h.key(PRO, "GET", &format!("/spyshield/scans/{id}"), Value::Null), (404, json!({ "detail": "scan not found" })));
-    assert_eq!(h.key(PRO, "DELETE", &format!("/spyshield/scans/{id}"), Value::Null).0, 404);
+    assert_eq!(h.key(PRO, "DELETE", &format!("/spyshield/scans/{id}"), Value::Null).0, 401);
 
     // Free history is three scans deep.
     for _ in 0..4 {
@@ -212,8 +215,8 @@ fn consumer_scans_history_and_plans() {
     }
     assert_eq!(h.key(FREE, "GET", "/spyshield/scans", Value::Null).1.as_array().unwrap().len(), 3);
 
-    assert_eq!(h.key(FREE, "DELETE", &format!("/spyshield/scans/{id}"), Value::Null), (200, json!({ "deleted": true })));
-    assert_eq!(h.key(FREE, "DELETE", &format!("/spyshield/scans/{id}"), Value::Null).0, 404);
+    assert_eq!(h.key(FREE, "DELETE", &format!("/spyshield/scans/{id}"), Value::Null).0, 401);
+    assert_eq!(h.key(FREE, "DELETE", &format!("/spyshield/scans/{id}"), Value::Null).0, 401);
     assert_eq!(h.key(FREE, "GET", "/spyshield/alerts", Value::Null), (200, json!([])));
     assert_eq!(h.key(FREE, "POST", "/spyshield/alerts/nope/read", Value::Null), (404, json!({ "detail": "alert not found" })));
     // An API key cannot erase an account's data.
@@ -780,4 +783,39 @@ fn enrollment_tests_are_rate_limited_and_basic_roles_get_the_free_plan() {
         assert_eq!((code, tested["secops"]["detail"].as_str()), (200, Some("SecOps forwarding is not configured on this Worker")));
     }
     assert_eq!(h.key(BUSINESS, "POST", &path, Value::Null).0, 429);
+}
+
+#[test]
+fn personal_scan_selection_is_atomic() {
+    let mut h = Harness::new(Service::Consumer);
+    let a = h.sign_in("scan-owner", &["spyshield"]);
+    let b = h.sign_in("other-scan-owner", &["spyshield"]);
+    let (_, first) = h.cookie(&a, "POST", "/spyshield/scans", clean());
+    let (_, second) = h.cookie(&a, "POST", "/spyshield/scans", clean());
+    let (_, foreign) = h.cookie(&b, "POST", "/spyshield/scans", clean());
+    let over = " ".repeat(32001);
+    assert_eq!(
+        h.send(
+            "POST",
+            "/spyshield/scans/delete",
+            &[("cookie", &a), ("origin", "https://spyshield.basyrix.com"), ("content-length", "1")],
+            &over
+        )
+        .status,
+        413
+    );
+    let delete = |value: Value| {
+        parsed(&h.send(
+            "POST",
+            "/spyshield/scans/delete",
+            &[("cookie", &a), ("origin", "https://spyshield.basyrix.com")],
+            &value.to_string(),
+        ))
+    };
+    assert_eq!(delete(json!({"ids":[first["id"],foreign["id"]],"confirm":true})).0, 404);
+    assert_eq!(h.cookie(&a, "GET", "/spyshield/scans", Value::Null).1.as_array().unwrap().len(), 2);
+    assert_eq!(delete(json!({"ids":[first["id"],second["id"]],"confirm":true})), (200, json!({"deleted":2})));
+    assert_eq!(delete(json!({"all":true,"confirm":true})), (200, json!({"deleted":0})));
+    assert_eq!(h.cookie(&b, "GET", "/spyshield/scans", Value::Null).1.as_array().unwrap().len(), 1);
+    assert_eq!(h.cookie(&a, "GET", "/spyshield/me", Value::Null).0, 200);
 }
