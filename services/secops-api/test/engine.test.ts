@@ -391,6 +391,7 @@ describe("executeRun", () => {
         expect(init.headers).not.toHaveProperty("api-key");
         expect(JSON.parse(init.body as string)).toMatchObject({ model: "deployment-test", max_completion_tokens: 2048 });
         expect(JSON.parse(init.body as string)).not.toHaveProperty("max_tokens");
+        expect(JSON.parse(init.body as string)).not.toHaveProperty("temperature");
         expect(run.nodes.act).toMatchObject({ status: "not_authorized" });
       } finally { vi.unstubAllGlobals(); }
     });
@@ -405,7 +406,7 @@ describe("executeRun", () => {
         expect(url).toBe("https://legacy.example/models/chat/completions?api-version=2024-05-01-preview");
         expect(init).toMatchObject({ redirect: "error", headers: { "api-key": "synthetic-key" } });
         expect(init.headers).not.toHaveProperty("Authorization");
-        expect(JSON.parse(init.body as string)).toMatchObject({ model: "deployment-test", max_tokens: 2048 });
+        expect(JSON.parse(init.body as string)).toMatchObject({ model: "deployment-test", max_tokens: 2048, temperature: 0 });
         expect(JSON.parse(init.body as string)).not.toHaveProperty("max_completion_tokens");
       } finally { vi.unstubAllGlobals(); }
     });
