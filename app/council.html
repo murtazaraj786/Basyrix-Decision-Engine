@@ -395,6 +395,7 @@ const DEFAULT_CHAIRMAN_MODEL = "@cf/zai-org/glm-4.7-flash";
 let members = DEFAULT_MEMBERS.slice();
 let chairman = { id: "chairman", provider: "workers_ai", model: DEFAULT_CHAIRMAN_MODEL };
 let retiredWorkersAi = new Set();
+let unlistedWorkersAi = new Set();
 
 /** Pulls the configured council from Connection setup. Failure is not fatal -- the defaults above
  * still make a valid council, and the panel says which is in use. */
@@ -414,6 +415,7 @@ async function loadCouncilConfig() {
   try {
     const catalog = await fetch("/council/models", { credentials: "include" }).then((r) => (r.ok ? r.json() : null));
     retiredWorkersAi = new Set(catalog && Array.isArray(catalog.retired_workers_ai) ? catalog.retired_workers_ai : []);
+    unlistedWorkersAi = new Set(catalog && Array.isArray(catalog.unlisted_workers_ai) ? catalog.unlisted_workers_ai : []);
   } catch { /* API still rejects retired selections before inference. */ }
   renderMembers();
 }
@@ -619,7 +621,15 @@ function renderMembers() {
     const warning = document.createElement("div");
     warning.className = "hint";
     warning.setAttribute("role", "alert");
-    warning.textContent = "Retired or unavailable Workers AI models are still selected: " + retired.map((m) => shortModelName(m.model)).join(", ") + ". Choose replacements in Connection setup > Council and Chat. No automatic substitutions.";
+    warning.textContent = "Retired Workers AI models are still selected: " + retired.map((m) => shortModelName(m.model)).join(", ") + ". Choose replacements in Connection setup > Council and Chat. No automatic substitutions.";
+    list.appendChild(warning);
+  }
+  const unlisted = [...members, chairman].filter((m) => m.provider === "workers_ai" && unlistedWorkersAi.has(m.model));
+  if (unlisted.length) {
+    const warning = document.createElement("div");
+    warning.className = "hint";
+    warning.setAttribute("role", "status");
+    warning.textContent = "Saved Workers AI models no longer listed in the active catalogue: " + unlisted.map((m) => shortModelName(m.model)).join(", ") + ". They may still answer, but review them in Connection setup for future compatibility.";
     list.appendChild(warning);
   }
 }

@@ -29,8 +29,7 @@ export interface HostedModel {
 
 /** Official retirements: https://developers.cloudflare.com/changelog/post/2026-11-05-planned-model-deprecations/
  * and https://developers.cloudflare.com/changelog/post/2026-05-08-planned-model-deprecations/.
- * Requests to the November models fail with HTTP 410 / 5028. The exact 8B fast variant was also
- * absent from the account catalogue and public model page on Dec 24. Never silently substitute a saved
+ * Requests to the November models fail with HTTP 410 / 5028. Never silently substitute a saved
  * configuration: that changes the model identity, cost and council's composition. */
 export const RETIRED_WORKERS_AI_MODELS = [
   "@cf/deepseek-ai/deepseek-r1-distill-qwen-32b",
@@ -64,9 +63,12 @@ export const RETIRED_WORKERS_AI_MODELS = [
   "@hf/nousresearch/hermes-2-pro-mistral-7b",
   "@cf/microsoft/phi-2",
   "@cf/moonshotai/kimi-k2.5",
-  // Not returned by the live account catalogue or public model page on 2026-12-24.
-  "@cf/meta/llama-3.1-8b-instruct-fast",
 ];
+
+/** The exact 8B fast variant was absent from the live account's active catalogue and public
+ * model page on 2026-12-24, but a bounded direct request still succeeded. Do not offer or set
+ * it by default; warn about maintenance risk while preserving an existing deliberate choice. */
+export const UNLISTED_WORKERS_AI_MODELS = ["@cf/meta/llama-3.1-8b-instruct-fast"];
 
 const retiredModels = new Set(RETIRED_WORKERS_AI_MODELS);
 

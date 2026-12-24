@@ -86,7 +86,7 @@ test.describe("council.html — Basyrix Council designer", () => {
     await page.route("**/council/models", (route) => route.fulfill({ json: { retired_workers_ai: [retired] } }));
     await page.goto("/council.html");
     const warning = page.locator("#member-list [role=alert]");
-    await expect(warning).toContainText("Retired or unavailable Workers AI");
+    await expect(warning).toContainText("Retired Workers AI");
     await expect(warning).toContainText("deepseek-v4-pro-0813");
     await expect(page.locator("#member-list .member-row-static")).toHaveCount(3);
   });

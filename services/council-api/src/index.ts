@@ -17,7 +17,7 @@ import {
   WorkspaceError,
 } from "./workspace";
 import { POLICIES, DEFAULT_MEMBERS, DEFAULT_CHAIRMAN } from "./data";
-import { WORKERS_AI_TEXT_MODELS, CHAT_FALLBACK_MODEL, RETIRED_WORKERS_AI_MODELS, retiredWorkersAiModelIds } from "./models";
+import { WORKERS_AI_TEXT_MODELS, CHAT_FALLBACK_MODEL, RETIRED_WORKERS_AI_MODELS, UNLISTED_WORKERS_AI_MODELS, retiredWorkersAiModelIds } from "./models";
 import type { Env } from "./env";
 import { authenticate, requireSurfaceAccess, tenantFilter, canAccess, type Action } from "../../shared/auth";
 import type { AuthContext } from "../../shared/auth";
@@ -71,7 +71,7 @@ async function reasonerEnv(c: Context<AppEnv>, overrides: unknown): Promise<Env>
  * a known retired seat. The operator must choose a replacement themselves. */
 function retiredSelectionDetail(members: readonly unknown[]): string | null {
   const retired = retiredWorkersAiModelIds(members);
-  return retired.length ? "Retired or unavailable Workers AI model(s): " + retired.join(", ") + ". Select replacement models or reset the panel in Connection setup > Council and Chat; no models were called." : null;
+  return retired.length ? "Retired Workers AI model(s): " + retired.join(", ") + ". Select replacement models or reset the panel in Connection setup > Council and Chat; no models were called." : null;
 }
 
 app.get("/health", (c) => c.json({ service: "council-api", status: "ok" }));
@@ -131,6 +131,7 @@ app.get("/council/models", (c) =>
     default_chairman: DEFAULT_CHAIRMAN,
     chat_fallback: CHAT_FALLBACK_MODEL,
     retired_workers_ai: RETIRED_WORKERS_AI_MODELS,
+    unlisted_workers_ai: UNLISTED_WORKERS_AI_MODELS,
   })
 );
 

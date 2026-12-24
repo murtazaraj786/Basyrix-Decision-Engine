@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { WORKERS_AI_TEXT_MODELS, CHAT_FALLBACK_MODEL, reasoningParams, hostedModel, RETIRED_WORKERS_AI_MODELS, retiredWorkersAiModelIds } from "../src/models";
+import { WORKERS_AI_TEXT_MODELS, CHAT_FALLBACK_MODEL, reasoningParams, hostedModel, RETIRED_WORKERS_AI_MODELS, UNLISTED_WORKERS_AI_MODELS, retiredWorkersAiModelIds } from "../src/models";
 import { DEFAULT_MEMBERS, DEFAULT_CHAIRMAN } from "../src/data";
 
 describe("hosted model catalogue", () => {
@@ -21,7 +21,8 @@ describe("hosted model catalogue", () => {
 
   it("never offers retired model selections and detects stale Workers AI choices only", () => {
     const active = new Set(WORKERS_AI_TEXT_MODELS.map(({ id }) => id));
-    for (const id of RETIRED_WORKERS_AI_MODELS) expect(active.has(id), id).toBe(false);
+    for (const id of [...RETIRED_WORKERS_AI_MODELS, ...UNLISTED_WORKERS_AI_MODELS]) expect(active.has(id), id).toBe(false);
+    for (const id of UNLISTED_WORKERS_AI_MODELS) expect(retiredWorkersAiModelIds([{ provider: "workers_ai", model: id }])).toEqual([]);
     const retired = "@cf/deepseek-ai/deepseek-v4-pro-0813";
     expect(retiredWorkersAiModelIds([
       { provider: "workers_ai", model: retired },

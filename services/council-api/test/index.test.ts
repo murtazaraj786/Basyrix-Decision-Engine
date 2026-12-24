@@ -137,6 +137,13 @@ describe("retired Workers AI model preflight", () => {
     expect(db.chatThreads).toHaveLength(0);
   });
 
+  it("preserves an explicit unlisted but not confirmed retired model selection", async () => {
+    const unlisted = { id: "old-fast", provider: "workers_ai", model: "@cf/meta/llama-3.1-8b-instruct-fast" };
+    const res = await app.request("/council/deliberate", { method: "POST", headers: JSON_AUTH, body: JSON.stringify({ query: "test", members: [MEMBERS[0], unlisted], chairman: CHAIRMAN }) }, await TEST_ENV(new FakeD1()));
+    expect(res.status).toBe(200);
+    expect((await res.json()).members.map((m: {model: string}) => m.model)).toContain(unlisted.model);
+  });
+
   it("still deliberates with no explicitly selected models using the active defaults in mock mode", async () => {
     const res = await app.request("/council/deliberate", { method: "POST", headers: JSON_AUTH, body: JSON.stringify({ query: "test" }) }, await TEST_ENV(new FakeD1()));
     expect(res.status).toBe(200);
@@ -263,6 +270,8 @@ describe("GET /council/models", () => {
     const body = await res.json();
     expect(body.workers_ai.length).toBeGreaterThanOrEqual(10);
     expect(body.retired_workers_ai).toContain("@cf/deepseek-ai/deepseek-v4-pro-0813");
+    expect(body.unlisted_workers_ai).toContain("@cf/meta/llama-3.1-8b-instruct-fast");
+    expect(body.retired_workers_ai).not.toContain("@cf/meta/llama-3.1-8b-instruct-fast");
     expect(body.workers_ai.every((m: { id: string }) => !body.retired_workers_ai.includes(m.id))).toBe(true);
     expect(body.default_members.length).toBe(5);
     expect(body.chat_fallback).toBe("@cf/zai-org/glm-4.7-flash");
