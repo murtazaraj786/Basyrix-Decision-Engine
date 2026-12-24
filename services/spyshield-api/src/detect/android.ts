@@ -73,20 +73,24 @@ export function androidHeuristics(a: Artifacts, device: Device | undefined): Fin
     if (permScore >= 3) reasons.push("holds SMS/call-log/microphone/camera/location permissions");
     score += Math.min(permScore, 4);
     if (p.label && DISGUISE_LABEL.test(p.label)) (score += 1), reasons.push(`is named like a system component ("${p.label}")`);
-    if (SYSTEM_NAMESPACE.test(p.id)) (score += 2), reasons.push("uses a system package name but was not installed by the system");
+    if (SYSTEM_NAMESPACE.test(p.id)) (score += 2), reasons.push("uses a system-like package namespace without system app status");
 
     if (score >= 4) {
       const high = score >= 7;
+      // Installer metadata identifies a reported source, not a verified publisher. Companion
+      // plugins can be installed by their parent app and legitimately have no launcher icon.
+      // Keep all strong/active capability combinations and indicator detection unchanged.
+      const reviewOnly = !high && permScore < 3 && !access.has(p.id) && !admins.has(p.id) && !listeners.has(p.id);
       findings.push({
-        id: `android.spyware_profile.${p.id}`,
-        kind: "heuristic",
-        severity: high ? "high" : "medium",
+        id: reviewOnly ? `android.hygiene.unverified_install.${p.id}` : `android.spyware_profile.${p.id}`,
+        kind: reviewOnly ? "hygiene" : "heuristic",
+        severity: high ? "high" : reviewOnly ? "low" : "medium",
         confidence: high ? "medium" : "low",
-        title: high ? `Unknown app behaves like spyware: ${p.label ?? p.id}` : `Sideloaded app with surveillance capabilities: ${p.label ?? p.id}`,
-        detail: `This app was not installed from an app store and it ${reasons.join(", ")}. That combination is how both stalkerware and mercenary implants operate, even ones no researcher has catalogued yet.`,
+        title: high ? `Potential spyware capabilities: ${p.label ?? p.id}` : reviewOnly ? `Review app installation source: ${p.label ?? p.id}` : `Unverified-source app with sensitive capabilities: ${p.label ?? p.id}`,
+        detail: `Reported installation source: ${p.installer || "unknown"}. This source is not on the recognized store list; that is not proof of malware or of the publisher’s identity. The app ${reasons.join(", ")}. ${reviewOnly ? "Legitimate companion plugins may have these characteristics. Review the source and publisher without assuming infection." : "Review these capabilities and the installation source; this heuristic alone does not establish infection."}`,
         category: "unknown",
         evidence: [{ type: "app_id", value: p.id }, ...reasons.map((r) => ({ type: "heuristic" as const, value: r }))],
-        remediation: remediationFor("unknown", "android"),
+        remediation: reviewOnly ? ["Check the app’s identity and installation source in Android Settings; a companion app may legitimately install its own plugins. Do not uninstall on provenance alone."] : remediationFor("unknown", "android"),
       });
     }
   }

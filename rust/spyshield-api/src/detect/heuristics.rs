@@ -1,7 +1,7 @@
 //! Detection for spyware nobody has published indicators for yet, device exposure and hygiene,
 //! and suspicious-link shapes: ports of `detect/android.ts`, `detect/ios.ts`,
 //! `detect/exposure.ts` and `detect/links.ts`. See those files for the reasoning behind each
-//! rule; the rules and every string are unchanged.
+//! rule; keep the rules and strings aligned with TypeScript.
 
 use std::collections::HashSet;
 
@@ -132,24 +132,26 @@ pub fn android_heuristics<J: Js>(js: &J, a: &Artifacts, device: Option<&Device>)
         }
         if system_namespace(&p.id) {
             score += 2.0;
-            reasons.push("uses a system package name but was not installed by the system".to_owned());
+            reasons.push("uses a system-like package namespace without system app status".to_owned());
         }
 
         if score >= 4.0 {
             let high = score >= 7.0;
+            let review_only = !high && perm_score < 3.0 && !access.contains(&p.id) && !admins.contains(&p.id) && !listeners.contains(&p.id);
+            let installer = p.installer.as_ref().and_then(|i| i.as_deref()).filter(|s| !s.is_empty()).unwrap_or("unknown");
             let shown = p.label.as_deref().unwrap_or(&p.id);
             let mut evidence = vec![("app_id".to_owned(), p.id.clone())];
             evidence.extend(reasons.iter().map(heuristic));
             findings.push(Finding {
-                id: format!("android.spyware_profile.{}", p.id),
-                kind: "heuristic".to_owned(),
-                severity: if high { "high" } else { "medium" }.to_owned(),
+                id: if review_only { format!("android.hygiene.unverified_install.{}", p.id) } else { format!("android.spyware_profile.{}", p.id) },
+                kind: if review_only { "hygiene" } else { "heuristic" }.to_owned(),
+                severity: if high { "high" } else if review_only { "low" } else { "medium" }.to_owned(),
                 confidence: if high { "medium" } else { "low" }.to_owned(),
-                title: if high { format!("Unknown app behaves like spyware: {shown}") } else { format!("Sideloaded app with surveillance capabilities: {shown}") },
-                detail: format!("This app was not installed from an app store and it {}. That combination is how both stalkerware and mercenary implants operate, even ones no researcher has catalogued yet.", reasons.join(", ")),
+                title: if high { format!("Potential spyware capabilities: {shown}") } else if review_only { format!("Review app installation source: {shown}") } else { format!("Unverified-source app with sensitive capabilities: {shown}") },
+                detail: format!("Reported installation source: {installer}. This source is not on the recognized store list; that is not proof of malware or of the publisher’s identity. The app {}. {}", reasons.join(", "), if review_only { "Legitimate companion plugins may have these characteristics. Review the source and publisher without assuming infection." } else { "Review these capabilities and the installation source; this heuristic alone does not establish infection." }),
                 category: Some("unknown".to_owned()),
                 evidence,
-                remediation: remediation_for("unknown", "android", false),
+                remediation: if review_only { vec!["Check the app’s identity and installation source in Android Settings; a companion app may legitimately install its own plugins. Do not uninstall on provenance alone.".to_owned()] } else { remediation_for("unknown", "android", false) },
                 ..Finding::default()
             });
         }
