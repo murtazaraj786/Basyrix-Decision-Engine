@@ -1,5 +1,6 @@
 mod browser_setup;
 
+use base64::Engine as _;
 use reqwest::blocking::Client;
 use serde_json::{json, Value};
 use shield_desktop::{
@@ -22,16 +23,20 @@ fn now() -> u64 {
         .as_millis() as u64
 }
 fn powershell(script: &str, input: Option<&str>) -> Result<String, &'static str> {
-    powershell_impl(script, input, None)
+    powershell_impl(script, input, None, false)
+}
+fn powershell_browser(script: &str) -> Result<String, &'static str> {
+    powershell_impl(script, None, None, true)
 }
 fn powershell_browser_path(script: &str, path: &Path) -> Result<String, &'static str> {
     // Only a local path, never script text; no prompts, profile data or credentials.
-    powershell_impl(script, None, Some(path))
+    powershell_impl(script, None, Some(path), true)
 }
 fn powershell_impl(
     script: &str,
     input: Option<&str>,
     browser_path: Option<&Path>,
+    encode_browser_script: bool,
 ) -> Result<String, &'static str> {
     if !cfg!(windows) {
         return Err("unsupported");
@@ -47,11 +52,27 @@ fn powershell_impl(
     if let Some(path) = browser_path {
         command.env("SHIELD_BROWSER_SETUP_PATH", path.as_os_str());
     }
+    command.args(["-NoProfile", "-NonInteractive"]);
+    // Windows PowerShell expects UTF-16LE for -EncodedCommand; this is standard argument
+    // transport, not encryption. Only fixed reviewed browser scripts use it; paths stay data.
+    if encode_browser_script {
+        let bytes: Vec<_> = script.encode_utf16().flat_map(u16::to_le_bytes).collect();
+        command
+            .arg("-EncodedCommand")
+            .arg(base64::engine::general_purpose::STANDARD.encode(bytes));
+    } else {
+        command.args(["-Command", script]);
+    }
     let mut child = command
-        .args(["-NoProfile", "-NonInteractive", "-Command", script])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
-        .stderr(Stdio::null())
+        // Controlled unit fixtures contain only dummy temp paths. Production never echoes
+        // PowerShell errors (which could include local path or credential data).
+        .stderr(if cfg!(test) && encode_browser_script {
+            Stdio::inherit()
+        } else {
+            Stdio::null()
+        })
         .spawn()
         .map_err(|_| "powershell_unavailable")?;
     if let Some(input) = input {

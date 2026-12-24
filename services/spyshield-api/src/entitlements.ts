@@ -35,7 +35,9 @@ export const ENTITLEMENTS = {
   enterprise: { all_families: true, unknown_heuristics: true, anti_malware: true, history_limit: null, retrohunt_detail: true, fleet: true, secops: true, godseye: true },
 } as const satisfies Record<Plan, Record<string, unknown>>;
 
-const FREE_HEURISTIC_PREFIXES = ["ios.persistence.", "link.shape."];
+// Permission/administrator reviews are not a paid spyware diagnosis; show the actual evidence
+// and safe access-review steps rather than the generic locked spyware/removal message.
+const FREE_HEURISTIC_PREFIXES = ["ios.persistence.", "link.shape.", "android.spyware_profile."];
 
 function freeCanSee(f: Finding): boolean {
   if (f.kind === "exposure" || f.kind === "hygiene") return true;

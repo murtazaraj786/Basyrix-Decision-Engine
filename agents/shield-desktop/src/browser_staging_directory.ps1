@@ -5,8 +5,10 @@ function Test-LocalStagingDirectory([string]$p) {
     if ($p -notmatch '^[A-Za-z]:\\[^:"<>|?*\x00-\x1f]*$' -or $p.Contains('/') -or
         $p -match '(^|\\)\.{1,2}(\\|$)' -or $p.Length -gt 1024) { return $false }
     try {
-        if ([IO.Path]::GetFullPath($p) -ne $p -or
-            [IO.DriveInfo]::new([IO.Path]::GetPathRoot($p)).DriveType -ne [IO.DriveType]::Fixed) {
+        # GetFullPath can expand a Windows short directory name. The original input must
+        # already be absolute and traversal-free; check all normalized ancestor components.
+        $p = [IO.Path]::GetFullPath($p)
+        if ([IO.DriveInfo]::new([IO.Path]::GetPathRoot($p)).DriveType -ne [IO.DriveType]::Fixed) {
             return $false
         }
         $ancestors = [Collections.Generic.Stack[string]]::new()

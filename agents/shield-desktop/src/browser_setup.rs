@@ -110,7 +110,7 @@ pub fn setup(args: &[String]) -> Result<(), String> {
     println!("Only use a browser and Windows device that you own or are authorized to manage.");
     println!("This reads local installation candidates, not profiles. No browser is launched, modified or enrolled.");
     let raw =
-        super::powershell(include_str!("browser_discovery.ps1"), None).map_err(str::to_owned)?;
+        super::powershell_browser(include_str!("browser_discovery.ps1")).map_err(str::to_owned)?;
     let discovered = recognized(&raw)?;
     if discovered.is_empty() {
         println!("No recognized local Chromium browser candidates. Portable and other variants may require manual detection.");
