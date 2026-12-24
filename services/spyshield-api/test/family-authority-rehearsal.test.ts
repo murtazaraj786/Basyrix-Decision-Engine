@@ -77,7 +77,13 @@ test('real signed session consent handshake with one disposable authority; no GP
 
   // Distinct authority mode forbids the earlier unsigned/unchallenged rehearsal.
   for(const statement of challengeSchema)sql.exec(statement);
-  sql.exec("UPDATE family_fixture_marker SET mode='challenge-synthetic-only'");
+  sql.exec("UPDATE family_fixture_marker SET mode='named-recipient-synthetic-only'");
+  const unselected=await person('adult-unselected'), unverified=await person('not-verified');
+  member.run('md',unselected.id,'D');member.run('me',unverified.id,'E');
+  sql.exec("UPDATE family_members SET role='guardian' WHERE id='md'");
+  for(const actor of [a,b,c,unselected]) {
+    sql.prepare('INSERT INTO family_challenge_fixture_adults(subject) VALUES (?)').run(actor.id);
+  }
   expect((await send('review',b)).status).toBe(404);
   const signer='a'.repeat(64);
   const softwarePair=await crypto.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},true,['sign','verify']) as CryptoKeyPair;
@@ -91,24 +97,49 @@ test('real signed session consent handshake with one disposable authority; no GP
       challengeDigest:v.expectedChallenge,applicationId:v.expectedApplicationId,signerSha256:suppliedSigner,securityLevel:hardware,
       keyGeneratedInHardware:true,bootState:'VERIFIED',deviceLocked:true,authPerUse:true,keyPurpose:'SIGN'};
   };
-  const challengeSend=(action:string,raw?:unknown,opts:any={})=>handleChallengeRehearsal(
-    new Request('https://shield-family-challenge.test/family-challenge/circles/fixture/'+action,{
-      method:action==='review'||action.startsWith('status/')?'GET':'POST',
-      headers:{cookie:b.cookie,origin:'https://shield-family-challenge.test','content-type':'application/json'},
-      body:action==='review'||action.startsWith('status/')?undefined:JSON.stringify(raw??{}),
-    }),env,{enabled:true,expectedSignerSha256:signer,verifyHardwareAttestation:fixtureVerifier,...opts});
-  async function issueChallenge() {
+  const challengeSend=(action:string,raw?:unknown,opts:any={},who=b,circle='fixture')=>{
+    const read=action==='review'||action.startsWith('status/')||action.startsWith('recipient-status/');
+    return handleChallengeRehearsal(
+      new Request('https://shield-family-challenge.test/family-challenge/circles/'+circle+'/'+action,{
+        method:read?'GET':'POST',
+        headers:{cookie:who.cookie,origin:'https://shield-family-challenge.test','content-type':'application/json'},
+        body:read?undefined:JSON.stringify(raw??{}),
+      }),env,{enabled:true,expectedSignerSha256:signer,verifyHardwareAttestation:fixtureVerifier,...opts});
+  };
+  async function selectIds(recipientIds=['mc']) {
     const r=(await (await challengeSend('review')).json()) as any;
     expect(r.gpsEnabled).toBe(false);expect(r.hardwareVerified).toBe(false);
-    expect(r.audience.every((x:any)=>typeof x.name==='string')).toBe(true);
-    const consent={adultSelfAttested:true,consent:true,purpose:r.purpose,membershipEpoch:r.membershipEpoch,
-      audience:r.audience.map((x:any)=>x.id),durationMs:120000};
+    expect(r.eligibleRecipients.map((x:any)=>x.id)).toEqual(['ma','mc','md']);
+    return challengeSend('select',{recipientIds,purpose:r.purpose,membershipEpoch:r.membershipEpoch,durationMs:120000});
+  }
+  async function issueChallenge() {
+    const selected=await selectIds();
+    expect(selected.status).toBe(201);
+    const review=(await selected.json()) as any;
+    expect(review.recipients).toEqual([{id:'mc',name:sql.prepare("SELECT display_name FROM family_members WHERE id='mc'").get()?.display_name}]);
+    const consent={adultSelfAttested:true,consent:true,reviewId:review.reviewId};
+    expect((await challengeSend('issue',consent,{},unselected)).status).toBe(404);
+    expect((await challengeSend('issue',{...consent,recipientIds:['md']})).status).toBe(400);
     const made=await challengeSend('issue',consent);
     expect(made.status).toBe(201);
+    expect((await challengeSend('issue',consent)).status).toBe(404);
     const issued=(await made.json()) as any;
     const evidence=Buffer.from(await crypto.subtle.sign({name:'ECDSA',hash:'SHA-256'},softwarePair.privateKey,Buffer.from(issued.challengeDigest,'hex'))).toString('base64');
     return {challengeId:issued.challengeId,evidence,digest:issued.challengeDigest};
   }
+  expect((await selectIds([])).status).toBe(400);
+  expect((await selectIds(['mc','mc'])).status).toBe(400);
+  expect((await selectIds(['mb'])).status).toBe(404);
+  expect((await selectIds(['me'])).status).toBe(404);
+  expect((await selectIds(['outside-member'])).status).toBe(404);
+  expect((await challengeSend('review',undefined,{},unverified)).status).toBe(404);
+  const staleReview=(await (await selectIds()).json()) as any;
+  sql.exec("UPDATE family_members SET display_name='C renamed' WHERE id='mc'");
+  expect((await challengeSend('issue',{adultSelfAttested:true,consent:true,reviewId:staleReview.reviewId})).status).toBe(404);
+  const replacedReview=(await (await selectIds()).json()) as any;
+  const expiredReview=(await (await selectIds()).json()) as any;
+  expect((await challengeSend('issue',{adultSelfAttested:true,consent:true,reviewId:replacedReview.reviewId})).status).toBe(404);
+  expect((await challengeSend('issue',{adultSelfAttested:true,consent:true,reviewId:expiredReview.reviewId},{now:()=>Date.now()+60001})).status).toBe(404);
   expect((await challengeSend('review',undefined,{enabled:false})).status).toBe(404);
   const first=await issueChallenge();
   const proof={challengeId:first.challengeId,evidence:first.evidence};
@@ -117,14 +148,53 @@ test('real signed session consent handshake with one disposable authority; no GP
   suppliedSigner='b'.repeat(64);expect((await challengeSend('proof',proof)).status).toBe(403);suppliedSigner=signer;
   expect((await challengeSend('proof',proof,{verifyHardwareAttestation:async()=>({signerSha256:signer})})).status).toBe(403);
   expect((await challengeSend('proof',{...proof,evidence:'invalid'})).status).toBe(403);
+  const readRecipient='recipient-status/'+first.challengeId;
+  expect((await challengeSend(readRecipient,undefined,{},c)).status).toBe(404);
   const accepted=await challengeSend('proof',proof);
   expect(accepted.status).toBe(201);expect(await accepted.json()).toMatchObject({rehearsalOnly:true,gpsEnabled:false,hardwareVerified:false});
   expect((await challengeSend('proof',proof)).status).toBe(404);
   expect((await (await challengeSend('status/'+first.challengeId)).json())).toMatchObject({active:true});
+  const read=await challengeSend(readRecipient,undefined,{},c);
+  expect(read.status).toBe(200);expect(read.headers.get('cache-control')).toBe('no-store');
+  expect(await read.json()).toEqual({active:true,rehearsalOnly:true,gpsEnabled:false,hardwareVerified:false});
+  expect((await challengeSend(readRecipient,undefined,{},unselected)).status).toBe(404);
+  expect((await challengeSend(readRecipient,undefined,{},unverified)).status).toBe(404);
+  expect((await challengeSend(readRecipient,undefined,{},b)).status).toBe(404);
+  expect((await challengeSend(readRecipient,undefined,{},c,'other')).status).toBe(404);
+  expect((await challengeSend(readRecipient,undefined,{now:()=>Date.now()+120001},c)).status).toBe(404);
+  expect((await challengeSend('stop/'+first.challengeId,{},{},unselected)).status).toBe(404);
   expect((await challengeSend('stop/'+first.challengeId,{})).status).toBe(200);
+  expect((await challengeSend(readRecipient,undefined,{},c)).status).toBe(404);
   expect((await (await challengeSend('status/'+first.challengeId)).json())).toMatchObject({active:false});
   expect(sql.prepare('SELECT revoked_ms FROM family_location_challenges WHERE id=?').get(first.challengeId)?.revoked_ms).not.toBeNull();
   expect(sql.prepare('SELECT count(*) AS n FROM family_location_authority').get()?.n).toBe(0);
+  const revokeViewer=await issueChallenge();
+  expect((await challengeSend('proof',{challengeId:revokeViewer.challengeId,evidence:revokeViewer.evidence})).status).toBe(201);
+  const viewerReceipt='recipient-status/'+revokeViewer.challengeId;
+  sql.prepare("UPDATE sessions SET revoked_at='fixture' WHERE id=?").run(c.sid);
+  expect((await challengeSend(viewerReceipt,undefined,{},c)).status).toBe(401);
+  // Simulate an active replacement session for the same fixture recipient; audience stays named.
+  const nextSession=await createSession(db,{user_id:c.id,tenant_id:(sql.prepare('SELECT tenant_id FROM users WHERE id=?').get(c.id) as any).tenant_id,roles:['spyshield'],ttlSeconds:3600});
+  const nextToken=await signSessionCookie(db,{sub:c.id,tenant_id:nextSession.tenant_id,roles:['spyshield'],sid:nextSession.id,exp:Math.floor(Date.now()/1000)+3600},key);
+  const viewer={...c,sid:nextSession.id,cookie:'session='+encodeURIComponent(nextToken)};
+  expect((await challengeSend(viewerReceipt,undefined,{},viewer)).status).toBe(200);
+  sql.prepare('DELETE FROM family_challenge_fixture_adults WHERE subject=?').run(c.id);
+  sql.prepare('INSERT INTO family_challenge_fixture_adults(subject) VALUES (?)').run(c.id);
+  expect((await challengeSend(viewerReceipt,undefined,{},viewer)).status).toBe(404);
+  expect((await challengeSend('stop/'+revokeViewer.challengeId,{})).status).toBe(200);
+  const changed=await issueChallenge();
+  expect((await challengeSend('proof',{challengeId:changed.challengeId,evidence:changed.evidence})).status).toBe(201);
+  const changedReceipt='recipient-status/'+changed.challengeId;
+  expect((await challengeSend(changedReceipt,undefined,{},viewer)).status).toBe(200);
+  sql.exec("UPDATE family_members SET role='guardian' WHERE id='mc'; UPDATE family_members SET role='member' WHERE id='mc';");
+  expect((await challengeSend(changedReceipt,undefined,{},viewer)).status).toBe(404);
+  expect((await challengeSend('stop/'+changed.challengeId,{})).status).toBe(200);
+  const accountChanged=await issueChallenge();
+  expect((await challengeSend('proof',{challengeId:accountChanged.challengeId,evidence:accountChanged.evidence})).status).toBe(201);
+  sql.prepare("UPDATE users SET status='suspended' WHERE id=?").run(c.id);
+  sql.prepare("UPDATE users SET status='active' WHERE id=?").run(c.id);
+  expect((await challengeSend('recipient-status/'+accountChanged.challengeId,undefined,{},viewer)).status).toBe(404);
+  expect((await challengeSend('stop/'+accountChanged.challengeId,{})).status).toBe(200);
   const second=await issueChallenge();
   expect((await challengeSend('proof',{challengeId:second.challengeId,evidence:first.evidence})).status).toBe(403);
   mutateOnProof=()=>sql.exec("UPDATE family_members SET display_name='New name' WHERE id='mc'");

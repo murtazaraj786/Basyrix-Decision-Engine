@@ -257,7 +257,7 @@
   {
     "path": "prototypes/family-location-authority/challenge-rehearsal.mjs",
     "rule": "random",
-    "fingerprint": "ba5d82f2d25fce42008de2aaf87c99fb5bb8f2fce5d7d1ce715942d58f02e3e6"
+    "fingerprint": "506a40bcdce95ec8a26211d9ccc208160e6b07dbf700eb838cb92052f67eacaf"
   },
   {
     "path": "prototypes/family-location-authority/challenge-rehearsal.mjs",
