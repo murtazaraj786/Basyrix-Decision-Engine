@@ -37,3 +37,6 @@ canvas{display:block;width:100%;height:100%}
 .other{margin-top:1.45rem}
 .tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.8rem}
 @media(max-width:46rem){.workspace,.tiles{grid-template-columns:1fr}.map-frame{height:18rem}.map-head{flex-wrap:wrap}}
+.pack-picker{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;margin:.5rem 0;color:var(--muted);font-size:.9rem}
+.pack-picker select{min-height:44px;max-width:100%;border:1px solid var(--border);border-radius:.5rem;background:var(--alt);color:var(--text);font:inherit;padding:.4rem .55rem}
+.pack-picker select:focus-visible{outline:2px solid var(--amber);outline-offset:3px}
