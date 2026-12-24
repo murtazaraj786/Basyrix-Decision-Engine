@@ -149,6 +149,36 @@ describe("unknown implants (heuristics)", () => {
     expect(r.verdict).toBe("suspicious");
   });
 
+  it("reviews unverified passive companion-plugin provenance without declaring spyware", () => {
+    for (const label of ["Galaxy Buds Manager", "Galaxy Watch5 Manager"]) {
+      const id = "com.samsung.android.testfixture";
+      const r = detect(android({ packages: [{ id, label, installer: "com.samsung.android.app.watchmanager", launcher: false, permissions: ["android.permission.READ_CONTACTS"] }] }), index);
+      const f = r.findings.find((x) => x.id === "android.hygiene.unverified_install." + id)!;
+      expect(f.severity).toBe("low");
+      expect(f.title).toContain("Review app installation source");
+      expect(f.detail).toContain("not proof of malware");
+      expect(r.verdict).toBe("at_risk");
+      expect(r.score).toBe(5);
+      expect(applyPlan(r, "free").findings.find((x) => x.id === f.id)?.title).toBe(f.title);
+    }
+  });
+
+  it("does not trust a companion installer or name when active surveillance is reported", () => {
+    const id = "com.samsung.android.testfixture";
+    const r = detect(android({ packages: [{ id, label: "Galaxy Buds Manager", installer: "com.samsung.android.app.watchmanager", launcher: false }], accessibility_services: [id + "/.Service"], device_admins: [id + "/.Admin"], notification_listeners: [id + "/.Listener"] }), index);
+    expect(r.findings.find((f) => f.id === "android.spyware_profile." + id)?.severity).toBe("high");
+    expect(r.verdict).toBe("suspicious");
+  });
+
+  it("keeps significant passive permission combinations and known hash matches", () => {
+    const id = "com.samsung.android.testfixture";
+    const pkg = { id, installer: "com.samsung.android.app.watchmanager", launcher: false, permissions: ["android.permission.READ_SMS", "android.permission.RECORD_AUDIO", "android.permission.ACCESS_BACKGROUND_LOCATION"] };
+    const r = detect(android({ packages: [pkg] }), index);
+    expect(r.findings.find((f) => f.id === "android.spyware_profile." + id)?.severity).toBe("high");
+    const known = detect(android({ packages: [{ id, installer: "com.samsung.android.app.watchmanager", launcher: false, apk_sha256: "255869DE85E2A171993FC5EB8A556D873A1B8966E040F6F55926F2FA2D595CC8" }] }), index);
+    expect(known.findings.some((f) => f.kind === "ioc")).toBe(true);
+  });
+
   it("does not flag the same capabilities on a Play Store app", () => {
     const r = detect(
       android({ packages: [{ id: "com.example.screenreader", installer: "com.android.vending", launcher: true }], accessibility_services: ["com.example.screenreader/.S"] }),
