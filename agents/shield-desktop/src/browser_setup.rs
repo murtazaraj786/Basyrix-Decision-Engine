@@ -233,6 +233,25 @@ mod tests {
         let parent = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
         fs::create_dir(&parent).unwrap();
         fs::write(parent.join("manifest.json"), b"existing").unwrap();
+        #[cfg(windows)]
+        {
+            // Exercise the actual executable's child-stdin path, rather than a PowerShell-to-
+            // PowerShell pipeline (native pipeline encoding varies across host versions).
+            let input = serde_json::json!({"path":parent.to_str().unwrap()}).to_string();
+            let output = super::super::powershell(
+                include_str!("browser_staging_directory.ps1"),
+                Some(&input),
+            )
+            .unwrap();
+            assert_eq!(output.trim(), "local");
+            let invalid =
+                serde_json::json!({"path":parent.join("..").to_str().unwrap()}).to_string();
+            assert!(super::super::powershell(
+                include_str!("browser_staging_directory.ps1"),
+                Some(&invalid)
+            )
+            .is_err());
+        }
         let a = stage(&parent).unwrap();
         let b = stage(&parent).unwrap();
         assert_ne!(a, b);
