@@ -135,7 +135,7 @@ describe("callLive", () => {
       ["https://resource.openai.azure.com", "invalid"],
     ])("rejects ambiguous or unsafe endpoint %s before fetch", async (endpoint, version) => {
       vi.stubGlobal("fetch", fetchMock);
-      await expect(callLive(azureEnv(endpoint), azureMember, "system", "user")).rejects.toThrow(ReasonerError);
+      await expect(callLive(azureEnv(endpoint, version), azureMember, "system", "user")).rejects.toThrow(ReasonerError);
       expect(fetchMock).not.toHaveBeenCalled();
     });
     it.each(["@cf/test/model", "", " deployment-name "])("rejects a nondeployment model %s", async model => {
