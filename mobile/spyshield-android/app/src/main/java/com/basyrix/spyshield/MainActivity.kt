@@ -167,6 +167,7 @@ class MainActivity : Activity() {
             showHome()
         }
         secondary("Check a file privately") { chooseLocalFile() }
+        if (api.enrollment == null) secondary("Private installed-app check") { startActivity(Intent(this, LocalAvActivity::class.java)) }
         footer()
     }
 
@@ -183,6 +184,7 @@ class MainActivity : Activity() {
             text("These details are sent to Basyrix Shield and compared with published evidence of Pegasus, Predator, stalkerware and other spyware, then saved to your private scan history.", 14f, cDim, into = it)
         }
         primary("Agree and continue") { api.inventoryConsent = true; showHome() }
+        if (api.enrollment == null) secondary("Private installed-app check (no upload)") { startActivity(Intent(this, LocalAvActivity::class.java)) }
         if (api.session != null && api.enrollment == null) secondary("Family safety") { openFamily() }
         if (api.enrollment != null && api.session == null) secondary("Company device posture preview") { startActivity(Intent(this, EnterprisePostureActivity::class.java)) }
         secondary("Read the privacy policy") { open("/spyshield-privacy") }
@@ -222,6 +224,7 @@ class MainActivity : Activity() {
             }
         }
         secondary("Check a file privately") { chooseLocalFile() }
+        if (api.enrollment == null) secondary("Private installed-app check") { startActivity(Intent(this, LocalAvActivity::class.java)) }
         if (api.session != null && api.enrollment == null) secondary("My own offline GPS map") { startActivity(Intent(this, OwnLocationActivity::class.java)) }
         if (api.session != null && api.enrollment == null) secondary("Family safety") { openFamily() }
         if (api.session != null && api.enrollment == null) secondary("Manage my scan history on web") { open("/#history") }
@@ -252,6 +255,19 @@ class MainActivity : Activity() {
             }
         }
         val findings = r.optJSONArray("findings")
+        val strongKnownIndicator = (0 until (findings?.length() ?: 0)).any { i ->
+            val f = findings!!.getJSONObject(i)
+            ContainmentGuidance.strongKnownIndicator(f.optString("kind"), f.optString("severity"), f.optString("confidence"), f.optString("category"))
+        }
+        if (verdict == "compromised" && strongKnownIndicator) {
+            card(cBorder) {
+                text("Optional owner-directed containment", 16f, cText, bold = true, into = it)
+                text(ContainmentGuidance.TEXT, 14f, cDim, into = it)
+            }
+            secondary("Open Android connectivity settings") {
+                runCatching { startActivity(Intent(android.provider.Settings.ACTION_WIRELESS_SETTINGS)) }
+            }
+        }
         for (i in 0 until (findings?.length() ?: 0)) {
             val f = findings!!.getJSONObject(i)
             val sev = f.optString("severity")
