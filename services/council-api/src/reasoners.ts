@@ -33,6 +33,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 /**
+ * Historical examples in this comment include retired models; use models.ts for current seat choices.
  * Workers AI hands back generated text in one of two envelopes, and which one you get depends on
  * the model — not on anything the caller sends:
  *
@@ -164,7 +165,11 @@ async function callProvider(
     let result: unknown;
     try {
       // Reasoning knobs come from models.ts: chat turns thinking down or off, deliberation keeps it low.
-      const body = { messages, max_tokens: WORKERS_AI_MAX_TOKENS, temperature: 0, ...reasoningParams(member.model, purpose) };
+      const reasoning = reasoningParams(member.model, purpose);
+      // The reasoning-controlled models use provider sampling defaults. A fixed temperature is
+      // not part of their verified reasoning contract; retain deterministic sampling for other models.
+      const sampling = "reasoning_effort" in reasoning ? {} : { temperature: 0 };
+      const body = { messages, max_tokens: WORKERS_AI_MAX_TOKENS, ...sampling, ...reasoning };
       result = await env.AI.run(member.model as any, body as any);
     } catch (error) {
       throw new ReasonerError(`workers_ai call to ${member.model} failed: ${error}`);
@@ -202,7 +207,9 @@ async function callProvider(
     return chatCompletions(
       "https://api.openai.com/v1/chat/completions",
       { Authorization: `Bearer ${env.OPENAI_API_KEY}` },
-      { model: member.model, max_tokens: 2048, temperature: 0, messages },
+      // OpenAI deprecates max_tokens; o-series/current reasoning models may reject it and
+      // custom temperature. Keep the same bounded budget including reasoning tokens.
+      { model: member.model, max_completion_tokens: 2048, messages },
       `openai call to ${member.model}`
     );
   }

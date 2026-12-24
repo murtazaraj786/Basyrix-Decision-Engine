@@ -102,6 +102,10 @@ describe("callLive", () => {
     const text = await callLive(env, oaMember, "system", "user");
     expect(text).toBe("openai reply");
     expect(fetchMock).toHaveBeenCalledWith("https://api.openai.com/v1/chat/completions", expect.any(Object));
+    const payload = JSON.parse(fetchMock.mock.calls[0][1].body);
+    expect(payload).toMatchObject({model:"gpt-5", max_completion_tokens:2048});
+    expect(payload).not.toHaveProperty("max_tokens");
+    expect(payload).not.toHaveProperty("temperature");
   });
 
   it("throws ReasonerError when openai has no OPENAI_API_KEY", async () => {
