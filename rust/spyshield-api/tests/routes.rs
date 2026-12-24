@@ -668,17 +668,55 @@ fn family_membership_epoch_review_invalidates_legacy_sharing_only_in_affected_ci
     assert_eq!(h.cookie(&other, "GET", &review, Value::Null).0, 404);
     let new_member = h.sign_in("new", &["spyshield"]);
     let (_, invite) = h.cookie(&ana, "POST", &format!("{fam}/circles/{id}/invites"), Value::Null);
-    assert_eq!(h.cookie(&new_member, "POST", &format!("{fam}/invites/accept"), json!({ "code": invite["code"], "display_name": "New", "consent": true })).0, 201);
+    assert_eq!(
+        h.cookie(
+            &new_member,
+            "POST",
+            &format!("{fam}/invites/accept"),
+            json!({ "code": invite["code"], "display_name": "New", "consent": true })
+        )
+        .0,
+        201
+    );
     let (_, joined) = h.cookie(&ana, "GET", &review, Value::Null);
     assert!(joined["membership_epoch"].as_u64().unwrap() > original["membership_epoch"].as_u64().unwrap());
     assert_eq!(joined["candidates"].as_array().unwrap().len(), 2);
     let selection = json!([original["candidates"][0]["member_id"]]);
-    assert_eq!(h.cookie(&ana, "POST", &review, json!({ "adult_self_attested": true, "membership_epoch": original["membership_epoch"], "audience": selection })).0, 409);
-    let reviewed = h.cookie(&ana, "POST", &review, json!({ "adult_self_attested": true, "membership_epoch": joined["membership_epoch"], "audience": selection }));
-    assert_eq!(reviewed, (200, json!({ "membership_epoch": joined["membership_epoch"], "reviewed": original["candidates"], "enabled": false, "requires_verified_consent": true })));
+    assert_eq!(
+        h.cookie(
+            &ana,
+            "POST",
+            &review,
+            json!({ "adult_self_attested": true, "membership_epoch": original["membership_epoch"], "audience": selection })
+        )
+        .0,
+        409
+    );
+    let reviewed = h.cookie(
+        &ana,
+        "POST",
+        &review,
+        json!({ "adult_self_attested": true, "membership_epoch": joined["membership_epoch"], "audience": selection }),
+    );
+    assert_eq!(
+        reviewed,
+        (
+            200,
+            json!({ "membership_epoch": joined["membership_epoch"], "reviewed": original["candidates"], "enabled": false, "requires_verified_consent": true })
+        )
+    );
     assert_eq!(rows(&h, "SELECT sharing FROM family_members WHERE subject='ben'")[0]["sharing"], 0);
     assert_eq!(rows(&h, "SELECT sharing FROM family_members WHERE subject='other'")[0]["sharing"], 1);
-    assert_eq!(h.cookie(&ben, "POST", &format!("{fam}/circles/{id}/me/sharing"), json!({ "enabled": true, "membership_epoch": original["membership_epoch"], "audience": original["candidates"] })).0, 409);
+    assert_eq!(
+        h.cookie(
+            &ben,
+            "POST",
+            &format!("{fam}/circles/{id}/me/sharing"),
+            json!({ "enabled": true, "membership_epoch": original["membership_epoch"], "audience": original["candidates"] })
+        )
+        .0,
+        409
+    );
     assert_eq!(h.cookie(&new_member, "DELETE", &format!("{fam}/circles/{id}/me"), Value::Null).0, 200);
     let (_, left) = h.cookie(&ana, "GET", &review, Value::Null);
     assert!(left["membership_epoch"].as_u64().unwrap() > joined["membership_epoch"].as_u64().unwrap());

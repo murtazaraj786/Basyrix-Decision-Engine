@@ -424,20 +424,36 @@ pub async fn serve<H: Host>(h: &H, call: &Call<'_>) -> Result<Reply, Fault> {
                 let Some(Val::Arr(ids)) = body.get("audience") else {
                     return detail(400, "explicit adult recipient review is required");
                 };
-                if body.get("adult_self_attested") != Some(&Val::Bool(true)) || ids.is_empty() || ids.len() > 9 ||
-                    ids.iter().any(|id| id.as_str().is_none()) || ids.iter().enumerate().any(|(i,id)| ids[..i].contains(id)) {
+                if body.get("adult_self_attested") != Some(&Val::Bool(true))
+                    || ids.is_empty()
+                    || ids.len() > 9
+                    || ids.iter().any(|id| id.as_str().is_none())
+                    || ids.iter().enumerate().any(|(i, id)| ids[..i].contains(id))
+                {
                     return detail(400, "explicit adult recipient review is required");
                 }
-                if body.get("membership_epoch").and_then(Val::as_f64) != cell(first, "epoch").as_f64() ||
-                    ids.iter().any(|id| !candidates.iter().any(|row| cell(row, "member_id") == *id)) {
+                if body.get("membership_epoch").and_then(Val::as_f64) != cell(first, "epoch").as_f64()
+                    || ids.iter().any(|id| !candidates.iter().any(|row| cell(row, "member_id") == *id))
+                {
                     return detail(409, "circle membership changed; review again");
                 }
-                ("reviewed", candidates.into_iter().filter(|row| ids.contains(&cell(row,"member_id"))).collect())
+                ("reviewed", candidates.into_iter().filter(|row| ids.contains(&cell(row, "member_id"))).collect())
             } else {
                 ("candidates", candidates)
             };
-            let selected = selected.iter().map(|row| obj([("member_id", cell(row, "member_id")), ("display_name", cell(row, "display_name"))])).collect();
-            json(200, &obj([("membership_epoch", cell(first, "epoch")), (key, Val::Arr(selected)), ("enabled", Val::Bool(false)), ("requires_verified_consent", Val::Bool(true))]))
+            let selected = selected
+                .iter()
+                .map(|row| obj([("member_id", cell(row, "member_id")), ("display_name", cell(row, "display_name"))]))
+                .collect();
+            json(
+                200,
+                &obj([
+                    ("membership_epoch", cell(first, "epoch")),
+                    (key, Val::Arr(selected)),
+                    ("enabled", Val::Bool(false)),
+                    ("requires_verified_consent", Val::Bool(true)),
+                ]),
+            )
         }
 
         ("POST", ["circles", id, "invites"]) => {
