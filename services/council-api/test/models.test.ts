@@ -16,7 +16,10 @@ describe("hosted model catalogue", () => {
     const members = DEFAULT_MEMBERS.map((m) => m.model);
     expect(new Set(members).size).toBe(members.length);
     expect(new Set(seated).size).toBe(seated.length);
-    for (const model of seated) expect(hostedModel(model)?.paid, model).not.toBe(true);
+    expect(seated.filter((model) => hostedModel(model)?.paid)).toEqual([
+      "@cf/zai-org/glm-5.3", "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+    ]);
+    expect(hostedModel(CHAT_FALLBACK_MODEL)?.paid).not.toBe(true);
   });
 
   it("never offers retired model selections and detects stale Workers AI choices only", () => {

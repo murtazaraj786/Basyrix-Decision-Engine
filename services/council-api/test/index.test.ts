@@ -274,7 +274,7 @@ describe("GET /council/models", () => {
     expect(body.retired_workers_ai).not.toContain("@cf/meta/llama-3.1-8b-instruct-fast");
     expect(body.workers_ai.every((m: { id: string }) => !body.retired_workers_ai.includes(m.id))).toBe(true);
     expect(body.default_members.length).toBe(5);
-    expect(body.chat_fallback).toBe("@cf/zai-org/glm-4.7-flash");
+    expect(body.chat_fallback).toBe("@cf/openai/gpt-oss-20b");
   });
 });
 

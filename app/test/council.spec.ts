@@ -91,6 +91,20 @@ test.describe("council.html — Basyrix Council designer", () => {
     await expect(page.locator("#member-list .member-row-static")).toHaveCount(3);
   });
 
+  test("warns about an unlisted but not confirmed retired saved model without blocking the selection", async ({ page }) => {
+    const unlisted = "@cf/meta/llama-3.1-8b-instruct-fast";
+    await page.route("**/auth/settings", (route) => route.fulfill({ json: { settings: { council: {
+      members: [{ id: "m1", provider: "workers_ai", model: unlisted },
+        { id: "m2", provider: "workers_ai", model: "@cf/openai/gpt-oss-20b" }],
+      chairman: { id: "chair", provider: "workers_ai", model: "@cf/zai-org/glm-4.7-flash" },
+    } } } }));
+    await page.route("**/council/models", (route) => route.fulfill({ json: { retired_workers_ai: [], unlisted_workers_ai: [unlisted] } }));
+    await page.goto("/council.html");
+    await expect(page.locator("#member-list [role=status]")).toContainText("no longer listed");
+    await expect(page.locator("#member-list .member-row-static").first()).toContainText("llama-3.1-8b-instruct-fast");
+    await expect(page.locator("#member-list [role=alert]")).toHaveCount(0);
+  });
+
   test("Ask the Council attempts a live deliberation and surfaces the failure without a backend", async ({ page }) => {
     await page.goto("/council.html");
     await page.locator("#query-input").fill("Should we isolate host-42?");
@@ -251,13 +265,13 @@ test.describe("council.html — Basyrix Council designer", () => {
     const t = "2026-01-01T00:00:00Z";
     await page.route("**/council/chat", (route) => route.fulfill({ json: { thread_id: "m", created_at: t, updated_at: t, messages: [
       { id: "q", role: "user", content: "https://example.com/" + "a".repeat(200), created_at: t },
-      { id: "r1", role: "member", member_id: "member-1", content: "Here is my take.", answered_by: "@cf/zai-org/glm-4.7-flash", fallback_reason: "timed out", created_at: t },
+      { id: "r1", role: "member", member_id: "member-1", content: "Here is my take.", answered_by: "@cf/openai/gpt-oss-20b", fallback_reason: "timed out", created_at: t },
       { id: "r2", role: "member", member_id: "member-2", content: "x".repeat(300), created_at: t },
     ] } }));
     await page.goto("/council.html");
     await page.locator("#mode-chat-btn").click();
     const chat = page.locator("#chat-thread");
-    await expect(chat).toContainText("Answered by glm-4.7-flash because llama-3.3-70b-instruct-fp8-fast did not answer.");
+    await expect(chat).toContainText("Answered by gpt-oss-20b because glm-5.3 did not answer.");
     await expect(chat).toContainText("gpt-oss-120b");
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
     const bubble = await page.locator(".chat-turn-user").boundingBox();

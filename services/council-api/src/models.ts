@@ -85,10 +85,10 @@ export function retiredWorkersAiModelIds(members: readonly unknown[]): string[] 
 
 export const WORKERS_AI_TEXT_MODELS: HostedModel[] = [
   { id: "@cf/deepseek-ai/deepseek-v4.1-flash-1214", label: "DeepSeek V4.1 Flash", note: "1M context, efficient frontier reasoning (Workers Paid or gateway credits).", paid: true, reasoning: { kind: "effort", chat: "none", deliberate: "low" } },
-  { id: "@cf/zai-org/glm-5.3", label: "GLM 5.3", note: "Z.ai flagship, strongest open model for code and long agentic tasks.", paid: true, reasoning: { kind: "effort", chat: "low", deliberate: "low" } },
-  { id: "@cf/zai-org/glm-4.7-flash", label: "GLM 4.7 Flash", note: "131k context, fast and inexpensive. The chat fallback.", reasoning: { kind: "none" } },
+  { id: "@cf/zai-org/glm-5.3", label: "GLM 5.3", note: "Z.ai flagship for code and long agentic tasks (Workers Paid).", paid: true, reasoning: { kind: "effort", chat: "low", deliberate: "low" } },
+  { id: "@cf/zai-org/glm-4.7-flash", label: "GLM 4.7 Flash", note: "131k context, inexpensive optional model.", reasoning: { kind: "none" } },
   { id: "@cf/openai/gpt-oss-120b", label: "gpt-oss 120B", note: "OpenAI open weights, general purpose with adjustable reasoning.", reasoning: { kind: "effort", chat: "low", deliberate: "low" } },
-  { id: "@cf/openai/gpt-oss-20b", label: "gpt-oss 20B", note: "Smaller gpt-oss for low latency.", reasoning: { kind: "effort", chat: "low", deliberate: "low" } },
+  { id: "@cf/openai/gpt-oss-20b", label: "gpt-oss 20B", note: "Smaller gpt-oss with low reasoning effort for fast chat fallback.", reasoning: { kind: "effort", chat: "low", deliberate: "low" } },
   { id: "@cf/qwen/qwen3.8-27b", label: "Qwen 3.8 27B", note: "262k context, vision, reasoning and function calling.", reasoning: { kind: "effort", chat: "low", deliberate: "low" } },
   { id: "@cf/google/gemma-4-26b-a4b-it", label: "Gemma 4 26B", note: "256k context, thinking mode, function calling.", reasoning: { kind: "none" } },
   { id: "@cf/meta/llama-4-scout-17b-16e-instruct", label: "Llama 4 Scout 17B", note: "Multimodal MoE, good breadth for long evidence.", reasoning: { kind: "none" } },
@@ -98,8 +98,8 @@ export const WORKERS_AI_TEXT_MODELS: HostedModel[] = [
   { id: "@cf/aisingapore/gemma-sea-lion-v4-27b-it", label: "SEA-LION v4 27B", note: "Tuned for Southeast Asian languages.", reasoning: { kind: "none" } },
 ];
 
-/** Answers for a member whose own model failed in chat. Fast, on the free tier, and not a reasoning-first model. */
-export const CHAT_FALLBACK_MODEL = "@cf/zai-org/glm-4.7-flash";
+/** Answers for a member whose own model failed in chat. Fast low-effort reasoning, no Workers Paid-only entitlement required. */
+export const CHAT_FALLBACK_MODEL = "@cf/openai/gpt-oss-20b";
 
 export function hostedModel(id: string): HostedModel | undefined {
   return WORKERS_AI_TEXT_MODELS.find((m) => m.id === id);
@@ -120,3 +120,4 @@ export function reasoningParams(model: string, purpose: CallPurpose): Record<str
  * every Workers AI call gets room for both; a short answer still only costs what it generates.
  */
 export const WORKERS_AI_MAX_TOKENS = 8192;
+

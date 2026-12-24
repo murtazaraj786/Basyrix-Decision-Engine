@@ -385,13 +385,13 @@ label.fl{display:block;font-size:11px;font-weight:600;color:var(--muted);text-tr
  * inference time. These are the fallbacks used until the settings load, and if none is configured.
  */
 const DEFAULT_MEMBERS = [
-  { id: "member-1", provider: "workers_ai", model: "@cf/meta/llama-3.3-70b-instruct-fp8-fast" },
+  { id: "member-1", provider: "workers_ai", model: "@cf/zai-org/glm-5.3" },
   { id: "member-2", provider: "workers_ai", model: "@cf/openai/gpt-oss-120b" },
   { id: "member-3", provider: "workers_ai", model: "@cf/mistralai/mistral-small-3.1-24b-instruct" },
   { id: "member-4", provider: "workers_ai", model: "@cf/qwen/qwen3.8-27b" },
-  { id: "member-5", provider: "workers_ai", model: "@cf/ibm-granite/granite-4.0-h-micro" },
+  { id: "member-5", provider: "workers_ai", model: "@cf/meta/llama-4-scout-17b-16e-instruct" },
 ];
-const DEFAULT_CHAIRMAN_MODEL = "@cf/zai-org/glm-4.7-flash";
+const DEFAULT_CHAIRMAN_MODEL = "@cf/deepseek-ai/deepseek-v4.1-flash-1214";
 let members = DEFAULT_MEMBERS.slice();
 let chairman = { id: "chairman", provider: "workers_ai", model: DEFAULT_CHAIRMAN_MODEL };
 let retiredWorkersAi = new Set();
@@ -413,7 +413,7 @@ async function loadCouncilConfig() {
     // keep the defaults
   }
   try {
-    const catalog = await fetch("/council/models", { credentials: "include" }).then((r) => (r.ok ? r.json() : null));
+    const catalog = await api("/council/models", { credentials: "include" });
     retiredWorkersAi = new Set(catalog && Array.isArray(catalog.retired_workers_ai) ? catalog.retired_workers_ai : []);
     unlistedWorkersAi = new Set(catalog && Array.isArray(catalog.unlisted_workers_ai) ? catalog.unlisted_workers_ai : []);
   } catch { /* API still rejects retired selections before inference. */ }

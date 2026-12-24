@@ -18,19 +18,20 @@ export const POLICIES: Record<string, Policy> = {
 };
 
 /** Defaults are distinct hosted models spanning five labs. Cloudflare retired three previous
- * default members and the chairman on 2026-11-20. Use current lower-cost options without a
- * paid-only model in the default panel. Existing saved choices are not rewritten; the API returns
+ * default members and the chairman on 2026-11-20. Use tested current models with complementary
+ * reasoning and evidence-handling strengths; the GLM member and DeepSeek chairman require the
+ * existing Workers Paid entitlement. Existing saved choices are not rewritten; the API returns
  * a clear 422 before inference if they refer to retired Workers AI models. */
 export const DEFAULT_MEMBERS: CouncilMember[] = [
-  { id: "council-member-1", provider: "workers_ai", model: "@cf/meta/llama-3.3-70b-instruct-fp8-fast" },
+  { id: "council-member-1", provider: "workers_ai", model: "@cf/zai-org/glm-5.3" },
   { id: "council-member-2", provider: "workers_ai", model: "@cf/openai/gpt-oss-120b" },
   { id: "council-member-3", provider: "workers_ai", model: "@cf/mistralai/mistral-small-3.1-24b-instruct" },
   { id: "council-member-4", provider: "workers_ai", model: "@cf/qwen/qwen3.8-27b" },
-  { id: "council-member-5", provider: "workers_ai", model: "@cf/ibm-granite/granite-4.0-h-micro" },
+  { id: "council-member-5", provider: "workers_ai", model: "@cf/meta/llama-4-scout-17b-16e-instruct" },
 ];
 
 export const DEFAULT_CHAIRMAN: CouncilMember = {
   id: "chairman",
   provider: "workers_ai",
-  model: "@cf/zai-org/glm-4.7-flash",
+  model: "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
 };

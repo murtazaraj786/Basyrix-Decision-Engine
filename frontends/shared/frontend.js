@@ -190,7 +190,7 @@ ${connectorSettings ? `<section id="connection-settings" class="panel hidden">
 <label for="chairmanModel">Chairman <span style="text-transform:none;font-weight:400">: synthesizes the final answer from the members' responses</span></label>
 <select id="chairmanModel"></select>
 <div class="actions"><button class="btn" type="button" id="saveCouncilModels">Save Council models</button><button class="btn secondary" type="button" id="resetCouncilModels">Reset to defaults</button><button class="btn secondary" type="button" id="allCouncilModels">Use every hosted model</button></div>
-<p class="muted">Every model on the list sits on the Council with "Use every hosted model". Each one answers every chat turn and every deliberation stage, so turns take as long as the slowest model and cost scales with the count. In chat, a model that times out is answered by GLM 4.7 Flash in its seat.</p>
+<p class="muted">The default panel includes GLM 5.3 and a DeepSeek V4.1 Flash chairman, which require Workers Paid or available gateway credits. Every model on the list sits on the Council with "Use every hosted model". Each one answers every chat turn and every deliberation stage, so turns take as long as the slowest model and cost scales with the count. In chat, a model that times out is answered by gpt-oss 20B in its seat.</p>
 <h2 style="margin-top:22px">Bring your own key</h2>
 <p class="muted">Optional. Re-enter any keys previously saved in this browser to bind them to the current workspace. Keys are encrypted on the server for your account and workspace, and are never shown again; they let you add models from these providers instead of, or alongside, the built-in ones. Leave blank to use the built-in Cloudflare models, configured server keys, or deterministic mock mode.</p>
 <label for="keyAnthropic">Anthropic API key</label><input id="keyAnthropic" type="password" placeholder="sk-ant-..." autocomplete="off"><label for="keyOpenai">OpenAI API key</label><input id="keyOpenai" type="password" placeholder="sk-..." autocomplete="off"><label for="keyOpenrouter">OpenRouter API key</label><input id="keyOpenrouter" type="password" placeholder="sk-or-..." autocomplete="off"><div class="actions"><button class="btn" type="button" id="saveProviderKeys">Save provider keys</button><button class="btn secondary" type="button" id="clearProviderKeys">Remove provider keys</button></div>
@@ -224,10 +224,10 @@ ${connectorSettings ? `<section id="connection-settings" class="panel hidden">
    */
   var CF_MODELS = [
     { id: "@cf/deepseek-ai/deepseek-v4.1-flash-1214", label: "DeepSeek V4.1 Flash", note: "1M context, efficient frontier reasoning (Workers Paid or gateway credits).", paid: true },
-    { id: "@cf/zai-org/glm-5.3", label: "GLM 5.3", note: "Z.ai flagship, strongest open model for code and long agentic tasks.", paid: true },
-    { id: "@cf/zai-org/glm-4.7-flash", label: "GLM 4.7 Flash", note: "131k context, fast and inexpensive. The chat fallback." },
+    { id: "@cf/zai-org/glm-5.3", label: "GLM 5.3", note: "Z.ai flagship for code and long agentic tasks (Workers Paid).", paid: true },
+    { id: "@cf/zai-org/glm-4.7-flash", label: "GLM 4.7 Flash", note: "131k context, inexpensive optional model." },
     { id: "@cf/openai/gpt-oss-120b", label: "gpt-oss 120B", note: "OpenAI open weights, general purpose with adjustable reasoning." },
-    { id: "@cf/openai/gpt-oss-20b", label: "gpt-oss 20B", note: "Smaller gpt-oss for low latency." },
+    { id: "@cf/openai/gpt-oss-20b", label: "gpt-oss 20B", note: "Smaller gpt-oss with low reasoning effort for fast chat fallback." },
     { id: "@cf/qwen/qwen3.8-27b", label: "Qwen 3.8 27B", note: "262k context, vision, reasoning and function calling." },
     { id: "@cf/google/gemma-4-26b-a4b-it", label: "Gemma 4 26B", note: "256k context, thinking mode, function calling." },
     { id: "@cf/meta/llama-4-scout-17b-16e-instruct", label: "Llama 4 Scout 17B", note: "Multimodal MoE, good breadth for long evidence." },
@@ -240,13 +240,13 @@ ${connectorSettings ? `<section id="connection-settings" class="panel hidden">
   /** A council of differing models disagrees usefully; three copies of one model mostly agree with
    * themselves, which inflates consensus_score without adding scrutiny. */
   var DEFAULT_COUNCIL_MODELS = [
-    "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+    "@cf/zai-org/glm-5.3",
     "@cf/openai/gpt-oss-120b",
     "@cf/mistralai/mistral-small-3.1-24b-instruct",
     "@cf/qwen/qwen3.8-27b",
-    "@cf/ibm-granite/granite-4.0-h-micro",
+    "@cf/meta/llama-4-scout-17b-16e-instruct",
   ];
-  var DEFAULT_CHAIRMAN_MODEL = "@cf/zai-org/glm-4.7-flash";
+  var DEFAULT_CHAIRMAN_MODEL = "@cf/deepseek-ai/deepseek-v4.1-flash-1214";
   var MIN_COUNCIL_MEMBERS = 2;
   var map = { customer_profile: "customerJson", environments: "environmentsJson", automation_tools: "automationJson", council: "councilJson" };
   var msg = document.getElementById("msg");

@@ -165,7 +165,11 @@ async function callProvider(
     let result: unknown;
     try {
       // Reasoning knobs come from models.ts: chat turns thinking down or off, deliberation keeps it low.
-      const body = { messages, max_tokens: WORKERS_AI_MAX_TOKENS, temperature: 0, ...reasoningParams(member.model, purpose) };
+      const reasoning = reasoningParams(member.model, purpose);
+      // The reasoning-controlled models use provider sampling defaults. A fixed temperature is
+      // not part of their verified reasoning contract; retain deterministic sampling for other models.
+      const sampling = "reasoning_effort" in reasoning ? {} : { temperature: 0 };
+      const body = { messages, max_tokens: WORKERS_AI_MAX_TOKENS, ...sampling, ...reasoning };
       result = await env.AI.run(member.model as any, body as any);
     } catch (error) {
       throw new ReasonerError(`workers_ai call to ${member.model} failed: ${error}`);

@@ -209,11 +209,11 @@ describe("chat — fallback seat and reasoning controls", () => {
     await getOrCreateMainChatThread(db as unknown as D1Database);
     const env = {
       COUNCIL_MEMBER_TIMEOUT_MS: "25",
-      AI: { run: (model: string) => (model === "@cf/openai/gpt-oss-20b" ? new Promise(() => {}) : Promise.resolve({ response: `from ${model}` })) },
+      AI: { run: (model: string) => (model === "@cf/openai/gpt-oss-120b" ? new Promise(() => {}) : Promise.resolve({ response: `from ${model}` })) },
     } as unknown as Env;
     const thread = await postChatMessage(db as unknown as D1Database, MAIN_CHAT_THREAD_ID, {
       message: "hi",
-      members: [{ id: "member-1", provider: "workers_ai", model: "@cf/openai/gpt-oss-20b" }],
+      members: [{ id: "member-1", provider: "workers_ai", model: "@cf/openai/gpt-oss-120b" }],
       env,
     });
     const reply = thread.messages.find((m) => m.member_id === "member-1")!;
@@ -238,8 +238,11 @@ describe("chat — fallback seat and reasoning controls", () => {
       env,
     });
     expect(calls["@cf/openai/gpt-oss-20b"].reasoning_effort).toBe("low");
+    expect(calls["@cf/openai/gpt-oss-20b"].temperature).toBeUndefined();
     expect(calls["@cf/deepseek-ai/deepseek-v4.1-flash-1214"].reasoning_effort).toBe("none");
+    expect(calls["@cf/deepseek-ai/deepseek-v4.1-flash-1214"].temperature).toBeUndefined();
     expect(calls["@cf/meta/llama-3.3-70b-instruct-fp8-fast"].reasoning_effort).toBeUndefined();
+    expect(calls["@cf/meta/llama-3.3-70b-instruct-fp8-fast"].temperature).toBe(0);
   });
 });
 
