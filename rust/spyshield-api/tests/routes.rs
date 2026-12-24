@@ -532,7 +532,6 @@ fn household() -> (Harness, String, String, String) {
     (h, ana, ben, id)
 }
 
-
 #[test]
 fn family_native_safety_contract_has_no_gps_and_no_coordinate_disclosure() {
     let (h, ana, ben, id) = household();
@@ -626,8 +625,13 @@ fn family_legacy_fix_stays_hidden_and_explicit_delete_still_erases() {
     let new_member = h.sign_in("new-member", &["spyshield"]);
     let (_, invite) = h.cookie(&ana, "POST", &format!("{fam}/circles/{id}/invites"), Value::Null);
     assert_eq!(
-        h.cookie(&new_member, "POST", &format!("{fam}/invites/accept"),
-            json!({ "code": invite["code"], "display_name": "New", "consent": true })).0,
+        h.cookie(
+            &new_member,
+            "POST",
+            &format!("{fam}/invites/accept"),
+            json!({ "code": invite["code"], "display_name": "New", "consent": true })
+        )
+        .0,
         201
     );
     for viewer in [&ana, &ben, &new_member] {
@@ -650,7 +654,8 @@ fn seed_legacy_location(h: &Harness) {
         &h.host.db,
         "INSERT INTO family_locations(subject,lat,lon,accuracy,battery,recorded_at) VALUES('ben',0,0,25,80,?)",
         &[basyrix_http::Bind::text(basyrix_http::Runtime::now_iso(&h.host.js))],
-    )).unwrap();
+    ))
+    .unwrap();
 }
 
 fn assert_map_frozen(value: &Value) {
