@@ -106,6 +106,28 @@ describe("POST /runs — inline workflow (not workflow_id)", () => {
   });
 });
 
+describe("SecOps default reasoner configuration", () => {
+  it("serves the supported default in the list and detail endpoints", async () => {
+    const env = await TEST_ENV(new FakeD1());
+    const list = await app.request("/reasoners", { headers: WRITER }, env);
+    expect(list.status).toBe(200);
+    const rows = await list.json() as Array<{ policy_ref: string; provider: string; model: string }>;
+    expect(rows.length).toBeGreaterThan(0);
+    expect(rows.every(r => r.provider === "workers_ai" && r.model === "@cf/ibm-granite/granite-4.0-h-micro")).toBe(true);
+    const detail = await app.request("/reasoners/" + encodeURIComponent(rows[0].policy_ref), { headers: WRITER }, env);
+    expect(detail.status).toBe(200);
+    expect(await detail.json()).toMatchObject({ model: "@cf/ibm-granite/granite-4.0-h-micro" });
+  });
+
+  it("preserves an explicitly configured provider model", async () => {
+    const model = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
+    const env = await TEST_ENV(new FakeD1(), { BASYRIX_LLM_MODEL: model });
+    const res = await app.request("/reasoners/governance.identity.auto_isolate_v2", { headers: WRITER }, env);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ model });
+  });
+});
+
 describe("SecOps API auth and tenant boundary", () => {
   it("denies an anonymous write instead of falling back to a privileged identity", async () => {
     const db = new FakeD1();
