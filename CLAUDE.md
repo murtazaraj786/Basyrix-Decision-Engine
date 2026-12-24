@@ -2,6 +2,30 @@
 
 Standing instructions for Claude (and any engineer) working in this repo. Product context, auth phases and launch status live in `memory.md`; read it first. This file holds the rules every change must follow.
 
+## Current engineering handoff (24 December 2026)
+
+Read the [Shield engineering handoff](docs/handovers/2026-12-24-shield-handoff.md) before
+continuing work in this area; it supersedes older Shield release notes in `memory.md`.
+It records the security/dependency repairs, merged and draft PRs, verified release/CI
+evidence, public sites, platform limits and outstanding gates. Verify current main and
+live manifests again before claiming a release.
+
+- Android signed 1.0.7 is published and verified with the original certificate. Private local
+  file/APK checks, location-free native Family safety, foreground own-device maps and local
+  enterprise posture are distinct features. Contextual permission reviews are not infection
+  verdicts. No complete real-time AV, production EDR, remote containment or remote GPS.
+- Windows/browser 0.1.2 source is merged; release run
+  [51562392053](https://github.com/murtazaraj786/Basyrix-Decision-Engine/actions/runs/51562392053)
+  is in progress at the handoff. Do not advertise a new binary before independent publication
+  verification. Customer-trusted desktop signing, store distribution, Apple signing and
+  physical endpoint tests remain outstanding.
+- Remote Family, guardian, corporate equipment and wearable location are not enabled.
+  #137 remains a reviewed-consent correction draft, not a live grant system; #129 was not
+  merged. Never bypass the disabled capability or infer consent from circle membership.
+  Keep consent tests synthetic and private maps first-party. No personal data in product captures.
+- God's Eye is retired as a current product. Retained historical routes/filenames are
+  compatibility surfaces, not GPS, and old product captures must not be reused.
+
 ## Platform facts
 
 - The Cloudflare account is on **Workers Paid** (since 2026-07-26, reconfirmed by the owner 2026-10-09). Cloudflare Containers, 30s CPU per request and Paid D1 limits are all available. Older comments that say "Free plan" or "not on Workers Paid" are stale: fix them when you touch the file, and never design around Free-plan limits.
@@ -16,8 +40,10 @@ These rules apply to **every Basyrix surface**. Nothing ships that breaks them, 
 | Basyrix Shield marketing home | `marketing/app/page.tsx`, `spyshield-home.tsx`, `spyshield-section.tsx` | basyrix.com |
 | Enterprise security marketing | `marketing/app/enterprise/` | basyrix.com/enterprise |
 | Basyrix Shield scanner, privacy, delete-account | `app/spyshield*.html` | spyshield.basyrix.com |
-| Full God's Eye View | `integrations/gods-eye-view/` + `frontends/godseye/` | godseye.basyrix.com |
-| God's Eye fleet fallback (Shield for Business) | `app/spyshield-godseye.html` | spyshield.basyrix.com/fleet-map |
+| Retired God's Eye compatibility (not a current product) | `integrations/gods-eye-view/` + `frontends/godseye/` | historical hostname |
+| Legacy fleet-map compatibility (no live GPS) | `app/spyshield-godseye.html` | spyshield.basyrix.com/fleet-map |
+| Shield protection preview and corporate inventory readiness | `app/spyshield-protection.html` | spyshield.basyrix.com/protection |
+| Shield own-device map (foreground, local-only) | `app/spyshield-web/own-location.html` | spyshield.basyrix.com/my-location |
 | SecOps monitor | `app/monitor.html` (backend Worker `services/secops-portal`) | secops.basyrix.com |
 | Cloud and security engineering labs | `app/labs.html` + `frontends/labs/` | labs.basyrix.com |
 | Embedded official Floci console (upstream interface requested by owner) | `frontends/labs/src/console.ts` + Container UI | sandbox.basyrix.com |
