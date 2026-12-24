@@ -184,6 +184,7 @@ class MainActivity : Activity() {
         }
         primary("Agree and continue") { api.inventoryConsent = true; showHome() }
         if (api.session != null && api.enrollment == null) secondary("Family safety") { openFamily() }
+        if (api.enrollment != null && api.session == null) secondary("Company device posture preview") { startActivity(Intent(this, EnterprisePostureActivity::class.java)) }
         secondary("Read the privacy policy") { open("/spyshield-privacy") }
         secondary("Not now") { showAuth() }
         footer()
@@ -198,6 +199,7 @@ class MainActivity : Activity() {
         root.removeAllViews()
         header("Ready to scan", "Basyrix Shield will check every app on this phone, its signing certificate and what it's allowed to do, plus your security settings. Takes under a minute.")
         val status = text(if (api.enrollment != null) "Reporting to your company's security team." else "Signed in.", 14f, cDim)
+        if (api.enrollment != null && api.session == null) secondary("Company device posture preview") { startActivity(Intent(this, EnterprisePostureActivity::class.java)) }
         val progress = ProgressBar(this).apply { visibility = View.GONE; isIndeterminate = true }
         root.addView(progress)
         primary("Scan this phone") { v ->
