@@ -174,8 +174,11 @@ describe("unknown implants (heuristics)", () => {
     const id = "com.samsung.android.testfixture";
     const pkg = { id, installer: "com.samsung.android.app.watchmanager", launcher: false, permissions: ["android.permission.READ_SMS", "android.permission.RECORD_AUDIO", "android.permission.ACCESS_BACKGROUND_LOCATION"] };
     const r = detect(android({ packages: [pkg] }), index);
-    expect(r.findings.find((f) => f.id === "android.hygiene.capability_review." + id)?.severity).toBe("high");
+    expect(r.findings.find((f) => f.id === "android.hygiene.capability_review." + id)?.severity).toBe("medium");
     expect(r.verdict).toBe("at_risk");
+    const withNotifications = detect(android({ packages: [pkg], notification_listeners: [id] }), index);
+    expect(withNotifications.findings.find((f) => f.id === "android.hygiene.capability_review." + id)?.severity).toBe("medium");
+    expect(withNotifications.score).toBeGreaterThanOrEqual(r.score);
     const known = detect(android({ packages: [{ id, installer: "com.samsung.android.app.watchmanager", launcher: false, apk_sha256: "255869DE85E2A171993FC5EB8A556D873A1B8966E040F6F55926F2FA2D595CC8" }] }), index);
     expect(known.findings.some((f) => f.kind === "ioc")).toBe(true);
   });

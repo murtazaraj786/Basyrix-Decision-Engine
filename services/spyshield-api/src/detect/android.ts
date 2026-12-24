@@ -81,7 +81,7 @@ export function androidHeuristics(a: Artifacts, device: Device | undefined): Fin
       // Notification access, a plugin without a launcher and sensitive permissions describe
       // capabilities, not observed exploitation. Do not trust app labels, installer names or
       // reported signing digests as publisher authentication. Keep all evidence for review.
-      const high = score >= 7 && (activeControl || (!listeners.has(p.id) && permScore >= 3));
+      const high = activeControl && score >= 7;
       const review = !activeControl;
       findings.push({
         id: passiveSourceOnly ? `android.hygiene.unverified_install.${p.id}` : review ? `android.hygiene.capability_review.${p.id}` : `android.spyware_profile.${p.id}`,

@@ -138,7 +138,7 @@ pub fn android_heuristics<J: Js>(js: &J, a: &Artifacts, device: Option<&Device>)
         if score >= 4.0 {
             let active_control = access.contains(&p.id) || admins.contains(&p.id);
             let passive_source_only = !active_control && !listeners.contains(&p.id) && perm_score < 3.0 && score < 7.0;
-            let high = score >= 7.0 && (active_control || (!listeners.contains(&p.id) && perm_score >= 3.0));
+            let high = active_control && score >= 7.0;
             let review = !active_control;
             let installer = p.installer.as_ref().and_then(|i| i.as_deref()).filter(|s| !s.is_empty()).unwrap_or("unknown");
             let shown = p.label.as_deref().unwrap_or(&p.id);
