@@ -23,7 +23,6 @@ function Test-LocalStagingDirectory([string]$p) {
     } catch { return $false }
 }
 if ($TestFixtures) { return }
-[Console]::InputEncoding = [Text.UTF8Encoding]::new($false)
-$p = ([Console]::In.ReadToEnd() | ConvertFrom-Json).path
+$p = $env:SHIELD_BROWSER_SETUP_PATH
 if (-not (Test-LocalStagingDirectory $p)) { throw 'Staging requires an ordinary fixed-drive directory' }
 'local'

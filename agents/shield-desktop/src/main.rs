@@ -22,6 +22,17 @@ fn now() -> u64 {
         .as_millis() as u64
 }
 fn powershell(script: &str, input: Option<&str>) -> Result<String, &'static str> {
+    powershell_impl(script, input, None)
+}
+fn powershell_browser_path(script: &str, path: &Path) -> Result<String, &'static str> {
+    // Only a local path, never script text; no prompts, profile data or credentials.
+    powershell_impl(script, None, Some(path))
+}
+fn powershell_impl(
+    script: &str,
+    input: Option<&str>,
+    browser_path: Option<&Path>,
+) -> Result<String, &'static str> {
     if !cfg!(windows) {
         return Err("unsupported");
     }
@@ -31,7 +42,12 @@ fn powershell(script: &str, input: Option<&str>) -> Result<String, &'static str>
         return Err("system_root_unavailable");
     }
     let shell = system_root.join(r"System32\WindowsPowerShell\v1.0\powershell.exe");
-    let mut child = Command::new(shell)
+    let mut command = Command::new(shell);
+    command.env_remove("SHIELD_BROWSER_SETUP_PATH");
+    if let Some(path) = browser_path {
+        command.env("SHIELD_BROWSER_SETUP_PATH", path.as_os_str());
+    }
+    let mut child = command
         .args(["-NoProfile", "-NonInteractive", "-Command", script])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())

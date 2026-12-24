@@ -4,6 +4,7 @@ use std::fs::{self, OpenOptions};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 
+const EXECUTABLE_HASH_SCRIPT: &str = "$ErrorActionPreference='Stop'; (Get-FileHash -LiteralPath $env:SHIELD_BROWSER_SETUP_PATH -Algorithm SHA256).Hash";
 const BUNDLE: &[(&str, &[u8])] = &[
     (
         "manifest.json",
@@ -144,9 +145,8 @@ pub fn setup(args: &[String]) -> Result<(), String> {
     }
     let manifest: Value = serde_json::from_slice(&bytes).map_err(|_| "Invalid release manifest")?;
     let exe = std::env::current_exe().map_err(|_| "Cannot identify this executable")?;
-    let exe_path = exe.to_str().ok_or("Cannot represent executable path")?;
-    let input = serde_json::json!({"path":exe_path}).to_string();
-    let hash = super::powershell("$ErrorActionPreference='Stop'; [Console]::InputEncoding=[Text.UTF8Encoding]::new($false); $p=([Console]::In.ReadToEnd()|ConvertFrom-Json).path; (Get-FileHash -LiteralPath $p -Algorithm SHA256).Hash",Some(&input)).map_err(str::to_owned)?;
+    let hash =
+        super::powershell_browser_path(EXECUTABLE_HASH_SCRIPT, &exe).map_err(str::to_owned)?;
     let size = fs::metadata(exe)
         .map_err(|_| "Cannot inspect this executable")?
         .len();
@@ -164,14 +164,11 @@ pub fn setup(args: &[String]) -> Result<(), String> {
         return Err("Embedded extension version/identity mismatch; nothing staged".into());
     }
     let parent = std::env::current_dir().map_err(|_| "Cannot determine current directory")?;
-    let parent_path = parent
-        .to_str()
-        .ok_or("Cannot represent staging directory")?;
-    let input = serde_json::json!({"path":parent_path}).to_string();
-    let local = super::powershell(include_str!("browser_staging_directory.ps1"), Some(&input))
-        .map_err(|_| {
-            "Choose a writable local fixed-drive directory without junctions or symbolic links"
-        })?;
+    let local =
+        super::powershell_browser_path(include_str!("browser_staging_directory.ps1"), &parent)
+            .map_err(|_| {
+                "Choose a writable local fixed-drive directory without junctions or symbolic links"
+            })?;
     if local.trim() != "local" {
         return Err(
             "Choose a writable local fixed-drive directory without junctions or symbolic links"
@@ -235,22 +232,27 @@ mod tests {
         fs::write(parent.join("manifest.json"), b"existing").unwrap();
         #[cfg(windows)]
         {
-            // Exercise the actual executable's child-stdin path, rather than a PowerShell-to-
-            // PowerShell pipeline (native pipeline encoding varies across host versions).
-            let input = serde_json::json!({"path":parent.to_str().unwrap()}).to_string();
-            let output = super::super::powershell(
+            // Use the actual release helper and non-secret path environment transport.
+            let output = super::super::powershell_browser_path(
                 include_str!("browser_staging_directory.ps1"),
-                Some(&input),
+                &parent,
             )
             .unwrap();
             assert_eq!(output.trim(), "local");
-            let invalid =
-                serde_json::json!({"path":parent.join("..").to_str().unwrap()}).to_string();
-            assert!(super::super::powershell(
+            assert!(super::super::powershell_browser_path(
                 include_str!("browser_staging_directory.ps1"),
-                Some(&invalid)
+                &parent.join("..")
             )
             .is_err());
+            let hash = super::super::powershell_browser_path(
+                EXECUTABLE_HASH_SCRIPT,
+                &parent.join("manifest.json"),
+            )
+            .unwrap();
+            assert_eq!(
+                hash.trim().to_ascii_lowercase(),
+                "afafb16ac47b9b3da9825787ce354896fce376ae6cb1b5a157fa682a122011a1"
+            );
         }
         let a = stage(&parent).unwrap();
         let b = stage(&parent).unwrap();
