@@ -36,7 +36,7 @@ passing tests, deploying a Worker and publishing a client binary are separate ev
 | Enterprise endpoint | Protected [console](https://spyshield.basyrix.com/protection), tenant-scoped corporate inventory and location readiness (collection off). Android company posture local only. | [#117](https://github.com/murtazaraj786/Basyrix-Decision-Engine/pull/117), [#143](https://github.com/murtazaraj786/Basyrix-Decision-Engine/pull/143); deploy [51552975805](https://github.com/murtazaraj786/Basyrix-Decision-Engine/actions/runs/51552975805). |
 | Public sites | Basyrix root, Shield, enterprise, standalone Shield, workspace and wearables refreshed; no retired God's Eye current-product claim. | [#114](https://github.com/murtazaraj786/Basyrix-Decision-Engine/pull/114), [#115](https://github.com/murtazaraj786/Basyrix-Decision-Engine/pull/115), [#116](https://github.com/murtazaraj786/Basyrix-Decision-Engine/pull/116), [#147](https://github.com/murtazaraj786/Basyrix-Decision-Engine/pull/147), [#149](https://github.com/murtazaraj786/Basyrix-Decision-Engine/pull/149); successful deploys [51560377416](https://github.com/murtazaraj786/Basyrix-Decision-Engine/actions/runs/51560377416), [51561110254](https://github.com/murtazaraj786/Basyrix-Decision-Engine/actions/runs/51561110254); public pages independently checked. |
 | Documentation | Root README and eight product/service documents updated; local links/anchors, CI/security and iOS package checks passed. | [#148](https://github.com/murtazaraj786/Basyrix-Decision-Engine/pull/148); CI [51559722507](https://github.com/murtazaraj786/Basyrix-Decision-Engine/actions/runs/51559722507), security [51559722459](https://github.com/murtazaraj786/Basyrix-Decision-Engine/actions/runs/51559722459), package [51559722513](https://github.com/murtazaraj786/Basyrix-Decision-Engine/actions/runs/51559722513). |
-| Desktop/browser artifacts | 0.1.1 gated unsigned Windows/browser preview was live; 0.1.2 source merged and tested in [#145](https://github.com/murtazaraj786/Basyrix-Decision-Engine/pull/145). Release 0.1.2 dispatched and in progress; not yet independently verified. | [download page](https://spyshield.basyrix.com/protection#agents), [0.1.2 release run 51562392053](https://github.com/murtazaraj786/Basyrix-Decision-Engine/actions/runs/51562392053), [51561222009](https://github.com/murtazaraj786/Basyrix-Decision-Engine/actions/runs/51561222009) CI, [51561222102](https://github.com/murtazaraj786/Basyrix-Decision-Engine/actions/runs/51561222102) security, [51561775793](https://github.com/murtazaraj786/Basyrix-Decision-Engine/actions/runs/51561775793) platform deploy. Do not infer a new binary from a green platform deploy. |
+| Desktop/browser artifacts | 0.1.2 published gated unsigned Windows/browser preview, source [#145](https://github.com/murtazaraj786/Basyrix-Decision-Engine/pull/145). Public manifest verified HTTP 200, signed:false, preview:true, published 2026-12-24T10:12:21Z. | [download page](https://spyshield.basyrix.com/protection#agents), [public manifest](https://spyshield.basyrix.com/downloads/agents/shield-agents-release.json), [0.1.2 release run 51562392053](https://github.com/murtazaraj786/Basyrix-Decision-Engine/actions/runs/51562392053), [51561222009](https://github.com/murtazaraj786/Basyrix-Decision-Engine/actions/runs/51561222009) CI, [51561222102](https://github.com/murtazaraj786/Basyrix-Decision-Engine/actions/runs/51561222102) security, [51561775793](https://github.com/murtazaraj786/Basyrix-Decision-Engine/actions/runs/51561775793) platform deploy. Release workflow and manifest verified; no independent gated binary install or real host test claimed. |
 
 The signed Android release used the existing certificate, not a replacement/self-signed identity.
 The release job passed tests, signed build, actual packaged APK/AAB road-map byte verification,
@@ -49,6 +49,20 @@ credentials out of source, logs and handoff docs. [#112](https://github.com/murt
 [#140](https://github.com/murtazaraj786/Basyrix-Decision-Engine/pull/140) fixes AAPT's decoded road asset packaging with pinned decoded SHA-256 and size;
 [#141](https://github.com/murtazaraj786/Basyrix-Decision-Engine/pull/141) distinguishes authenticated verified origin publication from anonymous edge verification.
 Do not treat a runner 403 as proof that the published artifact is corrupt or absent.
+
+Windows/browser 0.1.2 release run 51562392053 succeeded on exact main
+`8012e070b8f201c679e6493d242d8eb49087539c`, including version, browser, Windows
+and publish jobs and authenticated R2 manifest readback. The public manifest was fetched
+independently and its two asset sizes and SHA-256 digests matched the official
+[GitHub release](https://github.com/murtazaraj786/Basyrix-Decision-Engine/releases/tag/shield-agents-v0.1.2):
+
+| Published artifact | Bytes | SHA-256 |
+| --- | ---: | --- |
+| Windows x64 EXE | 4302336 | `2758dfc265a9c99616f6021dc661a0d17bddc6d778a6363cc78b609ced391e1b` |
+| Browser ZIP | 10291 | `7f85243bcacea622b47fcc971c2f43146e3ca967642f3bc9cc3b8549e3fe0ea6` |
+
+Metadata/publication assurance is not an independent gated binary download or live host install.
+The package is unsigned; trusted signing and physical host testing remain separate gates.
 
 ## 3. Android safety and protection
 
@@ -81,7 +95,7 @@ A physical handset/browser permission and GNSS test remains necessary.
 - Keep optional authenticated cloud inventory/diagnostic and link scan separate from private
   local AV. [#142](https://github.com/murtazaraj786/Basyrix-Decision-Engine/pull/142) corrected passive installer provenance findings; [#146](https://github.com/murtazaraj786/Basyrix-Decision-Engine/pull/146) separates
   contextual permissions from threat verdicts across TypeScript and Rust. Notification access,
-  a hidden plugin launcher and broad requested/granted permissions do not authenticate a publisher
+  a hidden plugin launcher and reported granted permissions do not authenticate a publisher
   or establish an infection. No wearable/installer/package-prefix exemptions or fabricated cert
   pins. Unverified ordinary capability combinations are reviewable hygiene, not spyware claims;
   significant accessibility/device-admin combinations and high-confidence known IOCs remain
@@ -154,13 +168,13 @@ are outstanding. Do not claim standalone cellular watch capabilities.
 
 ## 5. Desktop, browser and iOS boundaries
 
-- Windows/browser 0.1.2 source from [#145](https://github.com/murtazaraj786/Basyrix-Decision-Engine/pull/145) is a narrowly scoped opt-in Chromium preview
+- Windows/browser 0.1.2 release from [#145](https://github.com/murtazaraj786/Basyrix-Decision-Engine/pull/145) is a narrowly scoped opt-in Chromium preview
   setup helper: normal read-only browser discovery, explicit per-browser staged local bundle,
   manual user Load unpacked. It does not silently install an extension, force-write browser
-  profiles or autorun a remote tool. Validate the actually published version/checksum and
-  approved-account gating before distribution. Until an independently verified 0.1.2 release
-  exists, 0.1.1 remains the known published version. Trusted Windows signing and managed
-  store publication are outstanding; never replace them with an untrusted cert.
+  profiles or autorun a remote tool. The 0.1.2 publication metadata and corresponding GitHub release asset digests were verified;
+  0.1.1 is historical. A real approved-account gated download and physical install remain
+  to be exercised. Trusted Windows signing and managed store publication are outstanding;
+  never replace them with an untrusted cert.
 - Existing Windows endpoint is a visible process/TCP evidence preview. Optional response and
   isolation modes remain preview-only on an authorized disposable VM with explicit local
   privileges, audit, rollback and independent verification; no arbitrary remote shell,
@@ -246,7 +260,9 @@ review are not implied by synthetic/unit/contract checks.
 
 ## 8. Next actions in priority order
 
-1. Check current desktop/browser release state; existing gated 0.1.2 release run [51562392053](https://github.com/murtazaraj786/Basyrix-Decision-Engine/actions/runs/51562392053) is in progress at handoff. Verify its outcome and independently verify published metadata and bytes; do not launch a duplicate while it runs.
+1. 0.1.2 release publication and public manifest are verified. Next exercise approved-account
+   gated download, compare bytes with the manifest, and test setup on an authorized disposable
+   Windows host. Do not rerun the verified release just for a documentation update.
    No unsigned artifact represented as trusted production software.
 2. Exercise released Android 1.0.7 on owner-controlled physical devices with benign fixtures:
    update app without changing signing identity, local AV permission and partial coverage, expected

@@ -14,11 +14,11 @@ live manifests again before claiming a release.
   file/APK checks, location-free native Family safety, foreground own-device maps and local
   enterprise posture are distinct features. Contextual permission reviews are not infection
   verdicts. No complete real-time AV, production EDR, remote containment or remote GPS.
-- Windows/browser 0.1.2 source is merged; release run
+- Windows/browser 0.1.2 unsigned preview is published; release run
   [51562392053](https://github.com/murtazaraj786/Basyrix-Decision-Engine/actions/runs/51562392053)
-  is in progress at the handoff. Do not advertise a new binary before independent publication
-  verification. Customer-trusted desktop signing, store distribution, Apple signing and
-  physical endpoint tests remain outstanding.
+  succeeded and the [public manifest](https://spyshield.basyrix.com/downloads/agents/shield-agents-release.json)
+  matched GitHub release asset digests. Independent gated download/live host install, trusted
+  desktop signing, store distribution, Apple signing and physical endpoint tests remain outstanding.
 - Remote Family, guardian, corporate equipment and wearable location are not enabled.
   #137 remains a reviewed-consent correction draft, not a live grant system; #129 was not
   merged. Never bypass the disabled capability or infer consent from circle membership.
