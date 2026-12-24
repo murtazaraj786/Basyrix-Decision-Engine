@@ -80,9 +80,18 @@ Test command from the repository root: `npm --prefix services/spyshield-api test
 ## Fresh challenge and hardware-verification boundary (unmounted)
 
 `challenge-rehearsal.mjs` is a separate reserved-origin, strict ML-DSA synthetic authority
-rehearsal. Its distinct `challenge-synthetic-only` marker disables the earlier non-challenge
-consent handler in the same DB. A review discloses the exact named audience and membership
-epoch. Explicit adult self-consent and a fixed **non-location** purpose issue a random 256-bit
+rehearsal. Its distinct `named-recipient-synthetic-only` marker disables the earlier
+non-challenge handler in the same DB and rejects fixture databases using the earlier
+challenge marker. Recreate a disposable database; this is not a migration.
+A review lists eligible named adults at the current membership epoch, without granting
+access. `POST select` then accepts a unique subset of 1–9 eligible member IDs, that epoch, the
+fixed **non-location** purpose and a 1–300,000 ms duration. In the same SQL statement,
+it stores the selection and returns just those names for explicit review and a short opaque
+review ID scoped to the sender's current personal session. A newer selection replaces the
+previous pending review for that sender/circle without altering an already issued challenge.
+`POST issue` accepts only that
+ID and explicit adult self-attestation and consent; callers cannot alter the selected audience,
+purpose or duration at confirmation. This issues a random 256-bit
 nonce hashed into a 32-byte challenge digest (returned in hex; decode to exactly 32 raw bytes before Android attestation or proof signing) binding the authenticated session, owner,
 circle, exact audience, epoch, duration, deadline and purpose. Challenges expire within
 60 seconds. The DB stores the digest and exact consent context, not the raw nonce or any
@@ -106,9 +115,28 @@ unchanged membership epoch, unrevoked/unconsumed challenge, deadline and purpose
 inserts a single short consent lease. Triggers expend the challenge and make Stop's
 persistent revocation delete any lease atomically. Expenditure prevents replay;
 logout/membership change invalidates a grant even if the verifier was in flight.
-Only review/issue/proof/status/stop are present, never fix upload/read. Production
-must review fault recovery and install expiry cleanup of both leases and spent or
-revoked challenge records at bounded retention, rather than relying on clients.
+The independent `GET recipient-status/:receiptId` returns only an active rehearsal
+boolean and disabled-capability flags; it exposes no identity, map position, timestamps
+or attestation metadata. The caller needs their own active signed personal session,
+current eligibility and exact selected member ID. The SQL read rechecks the verified
+unused-to-spent challenge, the joined live lease, current epoch, exact selected adults,
+and the original sender's active session. No role (including guardian or admin) creates
+a bypass. A new active session of the same eligible named recipient may read; a revoked
+session may not. Stop, expiration, replacing the lease, or changing membership or fixture
+eligibility denies access. Returning to an earlier membership/eligibility state does not
+reopen an older receipt. All responses are no-store and invalid receipt authorization is
+404 (missing or invalid personal auth is 401). The opaque receipt ID does not grant access
+on its own. There is no network delivery, coordinates, location transport/upload/read,
+route mounting, or product client change.
+
+The adult roster is synthetic-only and is not an age/guardian verification provider.
+Real eligibility requires an independently reviewed production age/account policy and
+storage design. A real linkage and disclosure UX must require explicit selected-name
+review rather than auto-select, and must not conflate guardian or company privileges.
+Before production, separately review real attestation, storage partitioning, defenses
+against review issuance abuse, and automatic expiry/retention for review, challenge and
+lease rows. Synthetic tests prove route/SQLite atomicity, not deployed D1, phone identity,
+eligibility verification or actual sharing.
 
 Physical test plan: use a separately named test-only Android application ID
 `com.basyrix.spyshield.familytest`, separate ephemeral test signing key and disposable
