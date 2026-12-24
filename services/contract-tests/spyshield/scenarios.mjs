@@ -140,15 +140,64 @@ const consumer = [
         // A key's subject is the key, not its owner: the person's session has a separate history.
         ["a key's scan is not its owner's", "GET", `/spyshield/scans/${mine[0]}`, t.fx.sessions.free, 404],
         ["someone else's scan", "GET", `/spyshield/scans/${mine[0]}`, keys.pro, 404],
-        ["someone else's delete", "DELETE", `/spyshield/scans/${mine[0]}`, keys.pro, 404],
-        ["delete", "DELETE", `/spyshield/scans/${mine[0]}`, keys.free, 200],
-        ["delete again", "DELETE", `/spyshield/scans/${mine[0]}`, keys.free, 404],
-        ["gone", "GET", `/spyshield/scans/${mine[0]}`, keys.free, 404],
+        ["someone else's key delete", "DELETE", `/spyshield/scans/${mine[0]}`, keys.pro, 401],
+        ["own key delete refused", "DELETE", `/spyshield/scans/${mine[0]}`, keys.free, 401],
+        ["key scan still exists", "GET", `/spyshield/scans/${mine[0]}`, keys.free, 200],
         ["alerts", "GET", "/spyshield/alerts", keys.free, 200],
         ["unknown alert", "POST", "/spyshield/alerts/nope/read", keys.free, 404],
         ["an API key cannot erase an account", "POST", "/spyshield/account/delete", keys.free, 401],
-        ["account delete", "POST", "/spyshield/account/delete", t.fx.sessions.free, 200],
-        ["nothing left", "GET", "/spyshield/scans", keys.free, 200],
+      ]);
+      // Deletion is strictly a personal-cookie action, not a key or fleet-read action.
+      const sameOrigin = (session) => ({ headers: { ...session.headers, origin: "https://spyshield.basyrix.com", "sec-fetch-site": "same-origin" } });
+      const owner = sameOrigin(t.fx.sessions.free), other = sameOrigin(t.fx.sessions.pro);
+      const ownIds = [];
+      for (let i = 0; i < 4; i++) {
+        const made = await t.call(`personal scan ${i}`, "POST", "/spyshield/scans", json(owner, CLEAN));
+        assert.equal(made.status, 200);
+        ownIds.push(JSON.parse(made.text).id);
+      }
+      const foreign = await t.call("other personal scan", "POST", "/spyshield/scans", json(other, CLEAN));
+      assert.equal(foreign.status, 200);
+      const foreignId = JSON.parse(foreign.text).id;
+      const path = "/spyshield/scans/delete";
+      await each(t, [
+        ["foreign personal delete", "DELETE", `/spyshield/scans/${ownIds[0]}`, other, 404],
+        ["personal cannot delete key history", "DELETE", `/spyshield/scans/${mine[0]}`, owner, 404],
+        ["no origin", "POST", path, json(t.fx.sessions.free,{ ids:[ownIds[0]], confirm:true }),403],
+        ["wrong origin", "POST", path, json({headers:{...owner.headers,origin:"https://evil.example"}},{all:true,confirm:true}),403],
+        ["wrong fetch site", "POST", path, json({headers:{...owner.headers,"sec-fetch-site":"cross-site"}},{all:true,confirm:true}),403],
+        ["key bulk refused", "POST", path, json(keys.free,{all:true,confirm:true}),401],
+        ["mixed foreign selection fails entirely", "POST", path, json(owner,{ids:[ownIds[0],foreignId],confirm:true}),404],
+        ["no confirmation", "POST", path, json(owner,{ids:[ownIds[0]],confirm:false}),400],
+        ["oversized body", "POST", path, json(owner," ".repeat(32001)),413],
+        ["first still exists after mixed selection", "GET", `/spyshield/scans/${ownIds[0]}`, owner, 200],
+        ["second still exists after mixed selection", "GET", `/spyshield/scans/${ownIds[1]}`, owner, 200],
+      ]);
+      const selected = await t.call("select two owned scans", "POST", path, json(owner,{ids:[ownIds[0],ownIds[1]],confirm:true}));
+      assert.equal(selected.status,200,selected.text);
+      assert.deepEqual(JSON.parse(selected.text),{deleted:2});
+      await each(t, [
+        ["selected first gone", "GET", `/spyshield/scans/${ownIds[0]}`, owner,404],
+        ["selected second gone", "GET", `/spyshield/scans/${ownIds[1]}`, owner,404],
+        ["retry stale selection", "POST", path, json(owner,{ids:[ownIds[0]],confirm:true}),404],
+        ["single personal delete", "DELETE", `/spyshield/scans/${ownIds[2]}`, owner,200],
+        ["single personal repeat", "DELETE", `/spyshield/scans/${ownIds[2]}`, owner,404],
+      ]);
+      const bulk = await t.call("delete all personal history", "POST", path, json(owner,{all:true,confirm:true}));
+      assert.equal(bulk.status,200,bulk.text);
+      assert.deepEqual(JSON.parse(bulk.text),{deleted:1});
+      const retry = await t.call("repeat delete all", "POST", path, json(owner,{all:true,confirm:true}));
+      assert.equal(retry.status,200,retry.text);
+      assert.deepEqual(JSON.parse(retry.text),{deleted:0});
+      const history = await t.call("personal history empty", "GET", "/spyshield/scans", owner);
+      assert.equal(history.status,200);
+      assert.deepEqual(JSON.parse(history.text),[]);
+      await each(t, [
+        ["personal account still signed in", "GET", "/spyshield/me", owner,200],
+        ["foreign personal scan intact", "GET", `/spyshield/scans/${foreignId}`, other,200],
+        ["key-owned scan intact", "GET", `/spyshield/scans/${mine[0]}`, keys.free,200],
+        ["account delete", "POST", "/spyshield/account/delete", t.fx.sessions.free,200],
+        ["key history separate", "GET", "/spyshield/scans", keys.free,200],
       ]);
     },
   },
