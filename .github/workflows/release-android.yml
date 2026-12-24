@@ -113,6 +113,9 @@ jobs:
         if: always()
         run: rm -f "$RUNNER_TEMP/spyshield-release.p12"
 
+      - name: Verify actual APK and App Bundle map assets
+        run: python3 tools/verify-packaged-road-packs.py app/build/outputs/apk/release/app-release.apk app/build/outputs/bundle/release/app-release.aab
+
       - name: Verify signature and pinned certificate
         id: verify
         run: |

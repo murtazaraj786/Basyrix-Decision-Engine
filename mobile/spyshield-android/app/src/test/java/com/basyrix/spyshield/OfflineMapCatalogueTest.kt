@@ -38,6 +38,26 @@ class OfflineMapCatalogueTest {
         }.isFailure)
     }
 
+    @Test fun aaptDecodedAssetsMatchCatalogueWhileImportsStayGzipOnly() {
+        for (region in OfflineRoadPack.Region.entries) {
+            val compressed = file(region).readBytes()
+            val decoded = java.util.zip.GZIPInputStream(ByteArrayInputStream(compressed)).use { it.readBytes() }
+            assertEquals(region.decodedBytes, decoded.size)
+            val actual = OfflineRoadPack.verifiedDecoded(ByteArrayInputStream(decoded), region)
+            val canonical = OfflineRoadPack.verified(ByteArrayInputStream(compressed), region)
+            assertEquals(region.count, actual.roads.size)
+            assertEquals(canonical.roads.size, actual.roads.size)
+            actual.roads.zip(canonical.roads).forEach { (a,b) ->
+                assertEquals(a.kind,b.kind); assertEquals(a.name,b.name); assertArrayEquals(a.points,b.points)
+            }
+            for (invalid in listOf(compressed, decoded.copyOf(decoded.size-1), decoded+byteArrayOf(0),
+                decoded.copyOf().also { it[100]=(it[100].toInt() xor 1).toByte() })) {
+                assertTrue(runCatching { OfflineRoadPack.verifiedDecoded(ByteArrayInputStream(invalid),region) }.isFailure)
+            }
+            assertTrue(runCatching { OfflineRoadPack.verified(ByteArrayInputStream(decoded),region) }.isFailure)
+        }
+    }
+
     @Test fun selectionUsesLocalCatalogueAndStopsGpsBeforeImport() {
         val root=listOf(File("src/main"),File("app/src/main")).first { it.isDirectory }
         val activity=File(root,"java/com/basyrix/spyshield/OwnLocationActivity.kt").readText()
