@@ -18,7 +18,8 @@ pub fn machine_surface(host: &str, path: &str, method: &str) -> bool {
         || (method == "POST" && ["/spyshield/agent/checkin", "/spyshield/agent/result", "/spyshield/agent/events"].contains(&path))
 }
 const MAX_BODY: usize = 65_536;
-const COMMANDS: &[&str] = &["locate", "scream", "lock", "isolate", "release", "scan"];
+// Location permission is separate from EDR enrollment. The legacy locate capability never grants it.
+const COMMANDS: &[&str] = &["scream", "lock", "isolate", "release", "scan"];
 const CLASSIFIERS: &[&str] = &["credential", "private_key", "email", "payment_card", "custom_keyword"];
 const SCHEMA: &[&str] = &[
     "CREATE TABLE IF NOT EXISTS edr_devices (id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, owner TEXT NOT NULL, label TEXT NOT NULL, platform TEXT NOT NULL, organization INTEGER NOT NULL, token_hash TEXT NOT NULL UNIQUE, capabilities TEXT NOT NULL DEFAULT '[]', version TEXT, created_at TEXT NOT NULL, last_seen TEXT, revoked_at TEXT)",
@@ -128,7 +129,8 @@ fn device_view(row: &Object) -> Value {
     let mut v = row_value(row);
     if let Some(v) = v.as_object_mut() {
         v.remove("token_hash");
-        v.insert("capabilities".into(), serde_json::from_str(&field(row, "capabilities")).unwrap_or(json!([])));
+        let capabilities: Vec<String> = serde_json::from_str(&field(row, "capabilities")).unwrap_or_default();
+        v.insert("capabilities".into(), json!(capabilities.iter().filter(|cap| COMMANDS.contains(&cap.as_str())).collect::<Vec<_>>()));
     }
     v
 }
@@ -306,7 +308,6 @@ pub async fn account<H: Host, B: Body>(h: &H, auth: &AuthContext, req: &Request<
                         return Ok(Reply::detail(409, "device has not reported that capability"));
                     }
                     let maximum = match kind {
-                        "locate" => 6.0,
                         "scream" | "lock" => 3.0,
                         "isolate" => 2.0,
                         _ => 20.0,
@@ -359,13 +360,16 @@ pub async fn agent<H: Host, B: Body>(h: &H, req: &Request<'_>, path: &str, body:
             let Some(caps) = input
                 .get("capabilities")
                 .and_then(Value::as_array)
-                .filter(|v| v.len() <= 6 && v.iter().all(|v| v.as_str().is_some_and(|s| COMMANDS.contains(&s))))
+                .filter(|v| v.len() <= 6 && v.iter().all(|v| v.as_str().is_some_and(|s| COMMANDS.contains(&s) || s == "locate")))
             else {
                 return Ok(Reply::detail(400, "invalid capabilities"));
             };
             if field(&d, "platform") == "browser" && !caps.is_empty() {
                 return Ok(Reply::detail(400, "browser cannot advertise endpoint commands"));
             }
+            // Older agents may still announce locate; silently discard this obsolete capability
+            // without interrupting unrelated security check-ins.
+            let caps: Vec<&Value> = caps.iter().filter(|cap| cap.as_str() != Some("locate")).collect();
             let now = h.js().now_iso();
             h.db()
                 .run(
@@ -375,13 +379,13 @@ pub async fn agent<H: Host, B: Body>(h: &H, req: &Request<'_>, path: &str, body:
                 .await?;
             h.db()
                 .run(
-                    "UPDATE edr_commands SET state='expired' WHERE device_id=? AND state IN ('queued','delivered') AND expires_at<=?",
+                    "UPDATE edr_commands SET state='expired' WHERE device_id=? AND state IN ('queued','delivered') AND (kind='locate' OR expires_at<=?)",
                     &[t(&id), t(&now)],
                 )
                 .await?;
             // Atomic claim: concurrent check-ins cannot collect a command twice. Never replay a
             // privileged action after a crash; a delivered command becomes expired if no result arrives.
-            let rows=h.db().all("UPDATE edr_commands SET state='delivered',delivered_at=? WHERE device_id=? AND state='queued' AND expires_at>? AND id IN (SELECT id FROM edr_commands WHERE device_id=? AND state='queued' ORDER BY created_at LIMIT 8) RETURNING id,kind,issued_by,created_at,expires_at",&[t(&now),t(&id),t(&now),t(&id)]).await?;
+            let rows=h.db().all("UPDATE edr_commands SET state='delivered',delivered_at=? WHERE device_id=? AND state='queued' AND kind<>'locate' AND expires_at>? AND id IN (SELECT id FROM edr_commands WHERE device_id=? AND state='queued' AND kind<>'locate' ORDER BY created_at LIMIT 8) RETURNING id,kind,issued_by,created_at,expires_at",&[t(&now),t(&id),t(&now),t(&id)]).await?;
             Ok(response(
                 200,
                 json!({"device_id":id,"poll_seconds":POLL_SECONDS,"commands":rows.iter().map(row_value).collect::<Vec<_>>(),"protection":policy(h,&policy_scope(&d)).await?}),
@@ -400,7 +404,7 @@ pub async fn agent<H: Host, B: Body>(h: &H, req: &Request<'_>, path: &str, body:
                 return Ok(Reply::detail(400, "result requires a safe reason code"));
             };
             let result = json!({"status":status,"code":code});
-            let changed=h.db().first("UPDATE edr_commands SET state='completed',completed_at=?,result=? WHERE id=? AND device_id=? AND state='delivered' AND expires_at>? RETURNING id",&[t(h.js().now_iso()),t(result.to_string()),t(command),t(&id),t(h.js().now_iso())]).await?;
+            let changed=h.db().first("UPDATE edr_commands SET state='completed',completed_at=?,result=? WHERE id=? AND device_id=? AND state='delivered' AND kind<>'locate' AND expires_at>? RETURNING id",&[t(h.js().now_iso()),t(result.to_string()),t(command),t(&id),t(h.js().now_iso())]).await?;
             if changed.is_none() {
                 return Ok(Reply::detail(409, "command is unknown, expired or already completed"));
             }
