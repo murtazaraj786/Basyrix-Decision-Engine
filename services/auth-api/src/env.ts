@@ -4,6 +4,9 @@ import type { TurnstileEnv } from "./turnstile";
 import type { SignupGuardEnv } from "./signup-guard";
 
 export interface Env extends AuthEnv, MailerEnv, TurnstileEnv, SignupGuardEnv {
+  /** Extra links for platform admins' settings page (GET /admin-links): a JSON array of
+   * { label, url }. A Worker secret, because this repo is public. */
+  ADMIN_LINKS?: string;
   SETUP_VAULT_KEY?: string;
   /** Base URL for verification links sent to Basyrix Shield signups. Defaults to
    * https://spyshield.basyrix.com. */

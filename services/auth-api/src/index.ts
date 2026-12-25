@@ -1574,6 +1574,30 @@ app.on(["PUT", "DELETE"], "/setup-credentials/:provider", async (c) => {
   return c.body(null, 204);
 });
 
+/** Only https links on basyrix.com hosts are passed on, so a bad value can't send an admin elsewhere. */
+function adminLinks(raw: string | undefined): { label: string; url: string }[] {
+  try {
+    const list: unknown = JSON.parse(raw || "[]");
+    if (!Array.isArray(list)) return [];
+    return list.flatMap((item: { label?: unknown; url?: unknown } | null) => {
+      if (typeof item?.label !== "string" || !item.label.trim() || typeof item.url !== "string") return [];
+      const url = new URL(item.url);
+      return url.protocol === "https:" && url.hostname.endsWith(".basyrix.com") ? [{ label: item.label.trim(), url: url.href }] : [];
+    });
+  } catch {
+    console.error("ADMIN_LINKS is not valid"); // Never log the value.
+    return [];
+  }
+}
+
+/** Links shown on the settings page to platform admins only. */
+app.get("/admin-links", async (c) => {
+  const auth = await authenticate(c);
+  if (auth instanceof Response) return auth;
+  if (auth.kind !== "session" || !auth.roles.includes("admin")) return c.json({ detail: "admin access required" }, 403);
+  return c.json({ links: adminLinks(c.env.ADMIN_LINKS) });
+});
+
 app.get("/settings", async (c) => {
   const auth = await requireSettingsManager(c);
   if (auth instanceof Response) return auth;

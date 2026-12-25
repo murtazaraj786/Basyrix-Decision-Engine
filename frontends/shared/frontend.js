@@ -128,7 +128,7 @@ textarea{min-height:136px;resize:vertical}.btn{border:0;background:var(--cyan);c
 ${connectionSetup ? `<button type="button" data-tab="environments">Decision Engine</button>
 <button type="button" data-tab="customers">Customer profile</button>
 <button type="button" data-tab="automation">Hyper-Automation</button>
-<button type="button" data-tab="council">Council and Chat</button>` : `<div class="nav-label">Account</div><button type="button" data-tab="profile" class="on">Profile</button><button type="button" data-tab="mail" id="navMail" hidden>Mail</button><button type="button" data-tab="mfa">Multi-factor auth</button><div class="nav-label">Organisation</div><button type="button" data-tab="approvals">Users</button><button type="button" data-tab="tenants">Workspaces</button>${connectorSettings ? '<button type="button" data-tab="connection-settings">Connections</button>' : ""}<a class="pill" href="/connections/setup">Connection setup</a>
+<button type="button" data-tab="council">Council and Chat</button>` : `<div class="nav-label">Account</div><button type="button" data-tab="profile" class="on">Profile</button><button type="button" data-tab="mail" id="navMail" hidden>Mail</button><button type="button" data-tab="mfa">Multi-factor auth</button><button type="button" data-tab="admin-links" id="navAdminLinks" hidden>Admin links</button><div class="nav-label">Organisation</div><button type="button" data-tab="approvals">Users</button><button type="button" data-tab="tenants">Workspaces</button>${connectorSettings ? '<button type="button" data-tab="connection-settings">Connections</button>' : ""}<a class="pill" href="/connections/setup">Connection setup</a>
 `}</nav><main>
 <section id="profile" class="panel"><h2>Profile</h2><div id="profileBody" class="muted">Loading profile...</div></section>
 <section id="mail" class="panel hidden">
@@ -137,6 +137,7 @@ ${connectionSetup ? `<button type="button" data-tab="environments">Decision Engi
 <div class="actions"><a class="pill" href="https://mail.basyrix.com/">Open Mail</a><a class="pill" id="mailAdminLink" href="https://mail.basyrix.com/mail-admin" hidden>Mail administration</a></div>
 <div id="mailAdminNote" class="kv" hidden><div>Administration</div><div class="muted">Create mailboxes on the domain and approve which accounts may use Mail. Platform admins only.</div></div>
 </section>
+<section id="admin-links" class="panel hidden"><h2>Admin links</h2><p class="muted">Tools available to platform admins only.</p><div class="actions" id="adminLinkList"></div></section>
 <section id="mfa" class="panel hidden">
 <h2>Multi-factor authentication</h2>
 <p class="muted">Adds a 6-digit authenticator-app code to password sign-in.</p>
@@ -1184,6 +1185,21 @@ ${connectorSettings ? `<section id="connection-settings" class="panel hidden">
     }
   });
 
+  // The API returns these to platform admins only. The tab stays hidden when there are none.
+  async function loadAdminLinks() {
+    if (!state.isAdmin) return;
+    try {
+      var links = (await api("/admin-links")).links || [];
+      var list = document.getElementById("adminLinkList");
+      links.forEach(function(link) {
+        list.appendChild(el("a", { class: "pill", href: link.url, rel: "noreferrer" }, link.label));
+      });
+      document.getElementById("navAdminLinks").hidden = links.length === 0;
+    } catch (_) {
+      // Optional extras: the rest of the page works without them.
+    }
+  }
+
   async function init() {
     try {
       state.profile = await api("/profile");
@@ -1239,7 +1255,7 @@ ${connectorSettings ? `<section id="connection-settings" class="panel hidden">
       if (connectionSetup) loadProviderKeys();
     });
     if (connectionSetup) await settingsLoad;
-    else await Promise.all([settingsLoad, loadUsers(), loadTenants()]);
+    else await Promise.all([settingsLoad, loadUsers(), loadTenants(), loadAdminLinks()]);
   }
   init();
 })();
