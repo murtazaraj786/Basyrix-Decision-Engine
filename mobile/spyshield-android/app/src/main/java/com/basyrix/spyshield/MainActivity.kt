@@ -37,7 +37,7 @@ class MainActivity : Activity() {
     private lateinit var scroll: ScrollView
     private lateinit var reportBack: Button
     private var reportNavigation = ReportNavigation<JSONObject>()
-    private var reportBackCallback: OnBackInvokedCallback? = null
+    private var unregisterReportBack: (() -> Unit)? = null
     private var screenEpoch = 0
     private val worker = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
@@ -82,9 +82,12 @@ class MainActivity : Activity() {
         // Retain only in-memory state during rotation, never put private report details in a Bundle.
         @Suppress("UNCHECKED_CAST")
         if (api.signedIn) (lastNonConfigurationInstance as? ReportNavigation<JSONObject>)?.let { reportNavigation = it }
+        val session = api.session
+        val enrollment = api.enrollment
+        reportNavigation.reconcile(session, enrollment)
         val report = reportNavigation.latest
         if (!api.signedIn) showAuth()
-        else if (reportNavigation.showing && report != null) showResult(report)
+        else if (reportNavigation.showing && report != null) showResult(report, session, enrollment)
         else showHome()
     }
 
@@ -112,13 +115,14 @@ class MainActivity : Activity() {
     private fun setReportBack(visible: Boolean) {
         reportBack.visibility = if (visible) View.VISIBLE else View.GONE
         if (Build.VERSION.SDK_INT >= 33) {
-            if (visible && reportBackCallback == null) {
+            if (visible && unregisterReportBack == null) {
                 val callback = OnBackInvokedCallback { leaveReport() }
-                onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, callback)
-                reportBackCallback = callback
+                val dispatcher = onBackInvokedDispatcher
+                dispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, callback)
+                unregisterReportBack = { dispatcher.unregisterOnBackInvokedCallback(callback) }
             } else if (!visible) {
-                reportBackCallback?.let { onBackInvokedDispatcher.unregisterOnBackInvokedCallback(it) }
-                reportBackCallback = null
+                unregisterReportBack?.invoke()
+                unregisterReportBack = null
             }
         }
     }
@@ -144,11 +148,12 @@ class MainActivity : Activity() {
     }
 
     override fun onRetainNonConfigurationInstance(): Any? =
-        reportNavigation.takeIf { api.signedIn && it.latest != null }
+        reportNavigation.takeIf { it.reconcile(api.session, api.enrollment) }
 
     override fun onResume() {
         super.onResume()
-        if (!api.signedIn && reportNavigation.latest != null) showAuth("login")
+        val hadReport = reportNavigation.latest != null
+        if (hadReport && !reportNavigation.reconcile(api.session, api.enrollment)) showHome()
     }
 
     override fun onDestroy() {
@@ -278,6 +283,7 @@ class MainActivity : Activity() {
 
     private fun showHome() {
         if (!api.signedIn) return showAuth("login")
+        reportNavigation.reconcile(api.session, api.enrollment)
         reportNavigation.leave()
         if (!api.inventoryConsent) return showDisclosure()
         resetScreen()
@@ -298,16 +304,17 @@ class MainActivity : Activity() {
             worker.execute {
                 try {
                     val snapshot = Collector(this).collect { p -> main.post { if (currentScreen()) status.text = p } }
-                    // A report must not be submitted or displayed under a different account.
+                    // Guard against known account changes; an already in-flight request is not
+                    // atomically cancelled by screen navigation or sign-out.
                     if (api.session != session || api.enrollment != enrollment) {
-                        main.post { if (currentScreen()) showHome() }
+                        main.post { if (currentScreen()) { reportNavigation.clear(); showHome() } }
                         return@execute
                     }
                     main.post { if (currentScreen()) status.text = "Checking against every known spyware family…" }
                     val result = api.submit(Payload.build(snapshot))
                     main.post {
                         if (currentScreen()) {
-                            if (api.session == session && api.enrollment == enrollment) showResult(result)
+                            if (api.session == session && api.enrollment == enrollment) showResult(result, session, enrollment)
                             else { reportNavigation.clear(); showHome() }
                         }
                     }
@@ -329,14 +336,19 @@ class MainActivity : Activity() {
                 }
             }
         }
-        reportNavigation.latest?.let { report ->
-            previousReportButton = secondary("View last scan report") {
-                if (!api.signedIn) showAuth("login") else showResult(report)
-            }
+        if (reportNavigation.latest != null) previousReportButton = secondary("View last scan report") {
+            val session = api.session
+            val enrollment = api.enrollment
+            if (reportNavigation.reconcile(session, enrollment)) {
+                reportNavigation.latest?.let { showResult(it, session, enrollment) }
+            } else showHome()
         }
         secondary("Check a file privately") { chooseLocalFile() }
         if (api.enrollment == null) secondary("Private installed-app check") { startActivity(Intent(this, LocalAvActivity::class.java)) }
-        if (api.session != null && api.enrollment == null) secondary("My own offline GPS map") { startActivity(Intent(this, OwnLocationActivity::class.java)) }
+        if (api.session != null && api.enrollment == null) {
+            secondary("Open map · Start private GPS") { startActivity(Intent(this, OwnLocationActivity::class.java)) }
+            text("Your own location only; nothing is shared or uploaded.", 13f, cDim)
+        }
         if (api.session != null && api.enrollment == null) secondary("Family safety") { openFamily() }
         if (api.session != null && api.enrollment == null) secondary("Manage my scan history on web") { open("/#history") }
         secondary("Sign out") { api.signOut(); showAuth() }
@@ -345,9 +357,12 @@ class MainActivity : Activity() {
         footer()
     }
 
-    private fun showResult(r: JSONObject) {
-        if (!api.signedIn) return showAuth("login")
-        reportNavigation.show(r)
+    private fun showResult(r: JSONObject, session: String?, enrollment: String?) {
+        if (session == null && enrollment == null || api.session != session || api.enrollment != enrollment) {
+            reportNavigation.clear()
+            return showHome()
+        }
+        reportNavigation.show(r, session, enrollment)
         resetScreen(report = true)
         val verdict = r.optString("verdict")
         val (title, colour) = when (verdict) {
