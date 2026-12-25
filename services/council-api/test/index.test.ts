@@ -471,7 +471,7 @@ it("uses only the signed-in member's workspace key for Chat", async () => {
 
   const provider = vi.spyOn(globalThis, "fetch").mockImplementation(async (_url, options) => {
     expect(new Headers(options?.headers).get("authorization")).toBe("Bearer own-private-key");
-    expect(options?.redirect).toBe("error");
+    expect(options?.redirect).toBe("manual");
     return Response.json({ choices: [{ message: { content: "workspace answer" } }] });
   });
   try {

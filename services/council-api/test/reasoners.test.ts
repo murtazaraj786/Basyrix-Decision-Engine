@@ -101,7 +101,7 @@ describe("callLive", () => {
       expect(fetchMock).toHaveBeenCalledTimes(1);
       const [url, request] = fetchMock.mock.calls[0];
       expect(url).toBe(expectedUrl);
-      expect(request.redirect).toBe("error");
+      expect(request.redirect).toBe("manual");
       expect(request.headers.Authorization).toBe("Bearer test-key");
       expect(request.headers).not.toHaveProperty("api-key");
       const payload = JSON.parse(request.body);
@@ -114,7 +114,7 @@ describe("callLive", () => {
       await expect(callLive(azureEnv("https://resource.services.ai.azure.com/models", "2024-05-01-preview"), azureMember, "system", "user")).resolves.toBe("azure reply");
       const [url, request] = fetchMock.mock.calls[0];
       expect(url).toBe("https://resource.services.ai.azure.com/models/chat/completions?api-version=2024-05-01-preview");
-      expect(request.redirect).toBe("error");
+      expect(request.redirect).toBe("manual");
       expect(request.headers["api-key"]).toBe("test-key");
       expect(request.headers).not.toHaveProperty("Authorization");
       const payload = JSON.parse(request.body);
@@ -148,7 +148,7 @@ describe("callLive", () => {
       vi.stubGlobal("fetch", fetchMock);
       await expect(callLive(azureEnv("https://resource.openai.azure.com"), azureMember, "system", "user")).rejects.toThrow(/HTTP 302/);
       expect(fetchMock).toHaveBeenCalledTimes(1);
-      expect(fetchMock.mock.calls[0][1].redirect).toBe("error");
+      expect(fetchMock.mock.calls[0][1].redirect).toBe("manual");
     });
   });
 

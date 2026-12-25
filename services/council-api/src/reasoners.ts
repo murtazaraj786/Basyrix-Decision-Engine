@@ -117,7 +117,8 @@ async function chatCompletions(
 ): Promise<string> {
   const response = await fetch(url, {
     method: "POST",
-    redirect: "error",
+    // Workers have no redirect: "error" (it throws). With "manual" a redirect fails the ok check.
+    redirect: "manual",
     headers: { "content-type": "application/json", ...headers },
     body: JSON.stringify(body),
   });
@@ -264,7 +265,7 @@ async function callProvider(
     if (!env.ANTHROPIC_API_KEY) throw new ReasonerError("anthropic provider needs ANTHROPIC_API_KEY");
     const response = await fetch("https://api.anthropic.com/v1/messages", {
       method: "POST",
-    redirect: "error",
+      redirect: "manual",
       headers: {
         "content-type": "application/json",
         "x-api-key": env.ANTHROPIC_API_KEY,

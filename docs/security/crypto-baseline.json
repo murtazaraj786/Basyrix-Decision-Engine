@@ -637,7 +637,7 @@
   {
     "path": "services/code-api/src/github.ts",
     "rule": "transport",
-    "fingerprint": "6085551ce1ff895cbe89762be9989afadc8e1fe07b05d13ec61355bd7a862ccd"
+    "fingerprint": "f9a1597744ad26df490dfdf12731e3e0edbe78836c1ecb9e7164211bdc00966f"
   },
   {
     "path": "services/code-api/src/github.ts",

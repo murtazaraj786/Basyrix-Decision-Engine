@@ -808,6 +808,7 @@ async function loadActivity() {
     await loadMe();
     const q = new URLSearchParams(location.search);
     if (q.get("github") === "expired") toast("That GitHub link had expired. Start the connection again.", "error");
+    if (q.get("github") === "failed") toast("GitHub created the app but Basyrix could not finish connecting it. Delete that app in your GitHub settings, then connect again.", "error");
     await go(LOADERS[q.get("view")] && (q.get("view") !== "builder" || me.builder) ? q.get("view") : "pipelines");
   } catch (e) {
     $("pipelines-body").replaceChildren(h("div", { class: "panel empty" }, e.message));

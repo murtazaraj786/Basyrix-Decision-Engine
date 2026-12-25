@@ -150,7 +150,13 @@ app.get("/code/github/callback", async (c) => {
   const code = c.req.query("code") ?? "";
   const mode = await store.takeState(db(c), c.req.query("state") ?? "", me(c).tenant_id, me(c).subject);
   if (!mode || !/^[A-Za-z0-9_-]{8,200}$/.test(code)) return c.redirect(`${HOME}/?github=expired`);
-  const made = await github.gh<{ id: number; slug: string; pem: string; html_url: string; owner: { login: string } }>("", "POST", `/app-manifests/${code}/conversions`);
+  // A person lands here straight from GitHub, so a failure has to end on a page, not on JSON.
+  const failed = (e: unknown) => {
+    console.error("code-api callback", e instanceof Error ? e.message : "error");
+    return null;
+  };
+  const made = await github.gh<{ id: number; slug: string; pem: string; html_url: string; owner: { login: string } }>("", "POST", `/app-manifests/${code}/conversions`).catch(failed);
+  if (!made) return c.redirect(`${HOME}/?github=failed`);
   const t = me(c).tenant_id;
   await store.saveConnection(db(c), { tenant_id: t, app_id: made.id, slug: made.slug, app_url: made.html_url, owner: made.owner.login, envelope: await seal(c.env.CODE_VAULT_KEY, t, made.id, made.pem), mode, connected_by: me(c).subject });
   await log(c, "github.connected", made.owner.login, { mode, app: made.slug });
