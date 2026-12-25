@@ -4,6 +4,7 @@ compatibility_date = "2025-04-01"
 compatibility_flags = ["nodejs_compat", "webcrypto_modern_algorithms"]
 # Service-binding only: never reachable on a public workers.dev hostname.
 workers_dev = false
+preview_urls = false
 
 # Basyrix Shield for Business (fleet, God's Eye, webhooks, SecOps forwarding). Reached only through
 # service bindings. Shares the spyshield D1 database with spyshield-api; see docs/shield-split.md.

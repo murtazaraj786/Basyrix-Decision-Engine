@@ -2,6 +2,9 @@ name = "spyshield-api-rs"
 main = "build/index.js"
 compatibility_date = "2025-04-01"
 compatibility_flags = ["nodejs_compat", "webcrypto_modern_algorithms"]
+# Only the canonical machine hostname is public; the worker enforces its machine-only paths.
+workers_dev = true
+preview_urls = false
 
 # The Rust build of services/spyshield-api (docs/rust-migration.md, phase 2). It is deployed
 # beside the TypeScript Worker under this name and reads and writes the same two databases, so

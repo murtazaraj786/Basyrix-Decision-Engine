@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { app } from "../src/index";
 import { createApiKey, createSession, createTenant, createUser, hashApiKey, signSession } from "../../shared/auth";
 import { resetIndexCache } from "../src/iocs";
-import { clock, LIMITS } from "../src/family";
+import { clock, expireFamilyData, LIMITS } from "../src/family";
 import { resetSchemaCache } from "../src/store";
 import type { Env } from "../src/env";
 import { FakeAuthD1 } from "./fake-auth-d1";
@@ -72,8 +72,7 @@ describe("access", () => {
 
   it("never returns internal user ids", async () => {
     const { mum, kid, circleId } = await household();
-    await share(kid, circleId);
-    await ping(kid, 51.5, -0.12);
+    await seedLegacy(kid, circleId);
     const dump = JSON.stringify([await json(await call("/circles", mum)), await json(await call(`/circles/${circleId}/map`, mum)), await json(await call(`/circles/${circleId}/events`, mum)), await json(await call("/me/visibility", kid))]);
     expect(dump).not.toContain(mum.id);
     expect(dump).not.toContain(kid.id);
@@ -137,112 +136,168 @@ describe("consent", () => {
   });
 });
 
-describe("location sharing", () => {
-  it("stores and shows nothing until the member turns sharing on", async () => {
+// Seed only artificial legacy rows to test denial, not actual GPS collection.
+const seedLegacy = async (who: Person, circleId: string) => {
+  await db.asD1().prepare("UPDATE family_members SET sharing=1 WHERE circle_id=? AND subject=?").bind(circleId, who.id).run();
+  await db.asD1().prepare("INSERT INTO family_locations(subject,lat,lon,accuracy,battery,recorded_at) VALUES(?,0,0,25,80,?)")
+    .bind(who.id, new Date(clock.now()).toISOString()).run();
+};
+describe("recipient consent epoch (review only)", () => {
+  it("resets unbound legacy grants only once and does not delete retained data", async () => {
     const { kid, mum, circleId } = await household();
-    const refused = await ping(kid, 51.5, -0.12);
-    expect(refused.status).toBe(409);
+    await seedLegacy(kid, circleId);
+    // Model an existing database immediately before the one-time recipient migration.
+    await db.asD1().prepare("DELETE FROM family_location_migrations WHERE id='recipient-consent-v1'").run();
+    resetSchemaCache();
+    expect((await call(`/circles/${circleId}/consent-review`, mum)).status).toBe(200);
+    expect(await count("family_members", "circle_id=? AND sharing=1", circleId)).toBe(0);
+    expect(await count("family_locations")).toBe(1);
+    // Retry from a new isolate must not reset a later row (still never interpreted as consent).
+    await db.asD1().prepare("UPDATE family_members SET sharing=1 WHERE subject=?").bind(kid.id).run();
+    resetSchemaCache();
+    expect((await call(`/circles/${circleId}/consent-review`, mum)).status).toBe(200);
+    expect(await count("family_members", "circle_id=? AND sharing=1", circleId)).toBe(1);
+    expect((await json(await call(`/circles/${circleId}/map`, mum))).members.every((m: any) => m.sharing === false)).toBe(true);
+  });
+  it("atomically invalidates the old circle on join/leave, not unrelated circles", async () => {
+    const { kid, mum, circleId, kidMemberId } = await household();
+    const unrelated = await person("other");
+    const otherCircle = await json(await call("/circles", unrelated, "POST", { name: "Other", display_name: "Other" }));
+    await seedLegacy(kid, circleId);
+    await seedLegacy(unrelated, otherCircle.id);
+    const old = await json(await call(`/circles/${circleId}/consent-review`, mum));
+    expect(old).toMatchObject({ enabled: false, requires_verified_consent: true, candidates: [{ member_id: kidMemberId, display_name: "Sam" }] });
+    expect((await call(`/circles/${circleId}/consent-review`, unrelated)).status).toBe(404);
+    const newcomer = await person("newcomer");
+    const invite = await json(await call(`/circles/${circleId}/invites`, mum, "POST"));
+    expect((await call("/invites/accept", newcomer, "POST", { code: invite.code, display_name: "New", consent: true })).status).toBe(201);
+    const joined = await json(await call(`/circles/${circleId}/consent-review`, mum));
+    expect(joined.membership_epoch).toBeGreaterThan(old.membership_epoch);
+    expect(joined.candidates.map((c: any) => c.display_name).sort()).toEqual(["New", "Sam"]);
+    expect((await call(`/circles/${circleId}/consent-review`, mum, "POST", { adult_self_attested: true, membership_epoch: old.membership_epoch, audience: [kidMemberId] })).status).toBe(409);
+    const selected = await json(await call(`/circles/${circleId}/consent-review`, mum, "POST", { adult_self_attested: true, membership_epoch: joined.membership_epoch, audience: [kidMemberId] }));
+    expect(selected).toEqual({ membership_epoch: joined.membership_epoch, reviewed: old.candidates, enabled: false, requires_verified_consent: true });
+    expect(await count("family_members", "circle_id=? AND sharing=1", circleId)).toBe(0);
+    expect(await count("family_members", "circle_id=? AND sharing=1", otherCircle.id)).toBe(1);
+    // No silent old-client or stale reviewed audience can grant GPS.
+    expect((await share(kid, circleId, true, { membership_epoch: old.membership_epoch, audience: old.candidates.map((c: any) => c.member_id) })).status).toBe(409);
+    expect((await call(`/circles/${circleId}/me`, newcomer, "DELETE")).status).toBe(200);
+    const left = await json(await call(`/circles/${circleId}/consent-review`, mum));
+    expect(left.membership_epoch).toBeGreaterThan(joined.membership_epoch);
+    expect(left.candidates).toEqual(old.candidates);
+    expect((await call(`/circles/${circleId}/consent-review`, newcomer)).status).toBe(404);
+    // Membership role/name change is also invalidating, with no cross-circle write.
+    await db.asD1().prepare("UPDATE family_members SET display_name='Reviewed again' WHERE id=?").bind(kidMemberId).run();
+    expect((await json(await call(`/circles/${circleId}/consent-review`, mum))).membership_epoch).toBeGreaterThan(left.membership_epoch);
+    expect(await count("family_members", "circle_id=? AND sharing=1", otherCircle.id)).toBe(1);
+  });
+});
+
+describe("legacy location freeze", () => {
+  it("does not enable or accept legacy location sharing, even for a current circle member", async () => {
+    const { kid, mum, circleId } = await household();
+    expect((await share(kid, circleId)).status).toBe(409);
+    expect((await share(mum, circleId)).status).toBe(409);
+    expect((await ping(kid, 0, 0)).status).toBe(409);
     expect(await count("family_locations")).toBe(0);
-    await share(kid, circleId);
-    expect((await ping(kid, 51.5, -0.12, { accuracy: 12, battery: 80 })).status).toBe(200);
-    const sam = (await json(await call(`/circles/${circleId}/map`, mum))).members.find((m: any) => m.display_name === "Sam");
-    expect(sam).toMatchObject({ lat: 51.5, lon: -0.12, battery: 80, sharing: true });
+    expect((await ping(kid, 91, 0)).status).toBe(400);
   });
 
-  it("keeps a guardian from turning anyone else's sharing on", async () => {
-    const { mum, circleId, kidMemberId } = await household();
-    await share(mum, circleId); // only ever affects the caller
-    const members = (await json(await call("/circles", mum))).circles[0].members;
-    expect(members.find((m: any) => m.member_id === kidMemberId).sharing).toBe(false);
-  });
-
-  it("hides the location the moment sharing is paused and deletes it when nobody can see it", async () => {
+  it("hides seeded legacy coordinates, stale metadata and consent from old and newly joined members", async () => {
     const { kid, mum, circleId } = await household();
-    await share(kid, circleId);
-    await ping(kid, 51.5, -0.12);
-    await share(kid, circleId, false);
-    const sam = (await json(await call(`/circles/${circleId}/map`, mum))).members.find((m: any) => m.display_name === "Sam");
-    expect(sam.lat).toBeUndefined();
+    await seedLegacy(kid, circleId);
+    const newMember = await person("new");
+    const invite = await json(await call(`/circles/${circleId}/invites`, mum, "POST"));
+    expect((await call("/invites/accept", newMember, "POST", { code: invite.code, display_name: "New", consent: true })).status).toBe(201);
+    for (const viewer of [mum, kid, newMember]) {
+      const map = await json(await call(`/circles/${circleId}/map`, viewer));
+      expect(map.members).toHaveLength(3);
+      for (const m of map.members) {
+        expect(m.sharing).toBe(false);
+        for (const field of ["lat", "lon", "accuracy", "last_seen", "battery", "stale"]) expect(m[field]).toBeUndefined();
+      }
+    }
+    expect((await json(await call("/me/visibility", kid))).circles[0]).toMatchObject({ sharing: false, sharing_until: null, can_see_my_location: [] });
+    expect(await count("family_locations")).toBe(1); // read alone does not erase retained data
+    expect((await share(kid, circleId, false)).status).toBe(200);
     expect(await count("family_locations")).toBe(0);
   });
 
-  it("stops showing a time-limited share once it runs out", async () => {
+  it("erases only the caller's device-derived history and keeps voluntary safety actions", async () => {
     const { kid, mum, circleId } = await household();
-    await share(kid, circleId, true, { duration_minutes: 30 });
-    await ping(kid, 51.5, -0.12);
-    clock.now = () => Date.now() + 31 * 60_000;
-    const sam = (await json(await call(`/circles/${circleId}/map`, mum))).members.find((m: any) => m.display_name === "Sam");
-    expect(sam.sharing).toBe(false);
-    expect(sam.lat).toBeUndefined();
-    expect((await ping(kid, 51.5, -0.12)).status).toBe(409);
+    await seedLegacy(kid, circleId);
+    const place = await call(`/circles/${circleId}/places`, mum, "POST", { name: "Fixture", lat: 0, lon: 0, radius_m: 100 });
+    expect(place.status).toBe(201);
+    for (const [person, label] of [[kid, "a"], [mum, "b"]] as const) {
+      for (const kind of ["arrived", "left", "low_battery", "sos"]) {
+        await db.asD1().prepare("INSERT INTO family_events(id,circle_id,subject,who,kind,detail,lat,lon,created_at) VALUES(?,?,?,?,?,?,0,0,?)")
+          .bind(label + kind, circleId, person.id, label, kind, "fixture", new Date(clock.now()).toISOString()).run();
+      }
+    }
+    await call(`/circles/${circleId}/checkin`, kid, "POST", { note: "Safe" });
+    expect((await call("/me/location", kid, "DELETE")).status).toBe(200);
+    expect(await count("family_locations", "subject = ?", kid.id)).toBe(0);
+    expect(await count("family_events", "subject = ? AND kind IN ('arrived','left','low_battery')", kid.id)).toBe(0);
+    expect(await count("family_events", "subject = ? AND (lat IS NOT NULL OR lon IS NOT NULL)", kid.id)).toBe(0);
+    expect(await count("family_events", "subject = ? AND lat IS NOT NULL", mum.id)).toBe(4);
+    expect(await count("family_places")).toBe(1);
+    const events = (await json(await call(`/circles/${circleId}/events`, mum))).events;
+    expect(events).toContainEqual(expect.objectContaining({ id: "asos", detail: "fixture", kind: "sos" }));
+    expect(events).toContainEqual(expect.objectContaining({ detail: "Safe", kind: "checkin" }));
+    expect((await call("/me/location", kid, "DELETE")).status).toBe(200);
+    expect((await call(`/circles/${circleId}/events/asos/ack`, mum, "POST")).status).toBe(200);
   });
 
-  it("drops the coordinates of an old fix and purges it after a week", async () => {
+  it("expires data in idle circles without reading any map or feed", async () => {
     const { kid, mum, circleId } = await household();
-    await share(kid, circleId);
-    await ping(kid, 51.5, -0.12);
-    clock.now = () => Date.now() + (LIMITS.locationFreshHours + 1) * 3600_000;
-    const stale = (await json(await call(`/circles/${circleId}/map`, mum))).members.find((m: any) => m.display_name === "Sam");
-    expect(stale).toMatchObject({ stale: true, last_seen: expect.any(String) });
-    expect(stale.lat).toBeUndefined();
+    await seedLegacy(kid, circleId);
+    const place = await json(await call(`/circles/${circleId}/places`, mum, "POST", { name: "Fixture", lat: 0, lon: 0, radius_m: 100 }));
+    await db.asD1().prepare("INSERT INTO family_place_state(place_id,subject,inside) VALUES(?,?,1)").bind(place.id, kid.id).run();
+    await call(`/circles/${circleId}/checkin`, kid, "POST", { note: "old" });
+    clock.now = () => REAL_NOW + 8 * 86400_000;
+    await expireFamilyData(db.asD1());
+    expect(await count("family_locations")).toBe(0);
+    expect(await count("family_place_state")).toBe(0);
+    expect(await count("family_places")).toBe(1);
+    expect(await count("family_events", "kind = 'checkin'")).toBe(1);
+    clock.now = () => REAL_NOW + 31 * 86400_000;
+    await call(`/circles/${circleId}/checkin`, kid, "POST", { note: "new" });
+    await expireFamilyData(db.asD1());
+    expect(await count("family_events", "kind = 'checkin' AND detail = 'old'")).toBe(0);
+    expect(await count("family_events", "kind = 'checkin' AND detail = 'new'")).toBe(1);
+  });
+
+  it("preserves expiry and explicit deletion of retained legacy rows", async () => {
+    const { kid, mum, circleId } = await household();
+    await seedLegacy(kid, circleId);
     clock.now = () => Date.now() + (LIMITS.locationPurgeDays + 1) * 86400_000;
     await call(`/circles/${circleId}/map`, mum);
     expect(await count("family_locations")).toBe(0);
-  });
-
-  it("validates and rate limits location updates", async () => {
-    const { kid, circleId } = await household();
-    await share(kid, circleId);
-    expect((await ping(kid, 91, 0)).status).toBe(400);
-    expect((await ping(kid, 0, 181)).status).toBe(400);
-    expect((await call("/location", kid, "POST", { lat: "51", lon: 0 })).status).toBe(400);
-    expect((await ping(kid, 0, 0, { battery: 400 })).status).toBe(400);
-    let last = 0;
-    for (let i = 0; i < 14; i++) last = (await ping(kid, 51.5, -0.12)).status;
-    expect(last).toBe(429);
-  });
-
-  it("tells a person exactly who can see them, and erases everything on request", async () => {
-    const { kid, mum, circleId } = await household();
-    let vis = await json(await call("/me/visibility", kid));
-    expect(vis.circles[0]).toMatchObject({ sharing: false, can_see_my_location: [] });
-    await share(kid, circleId);
-    await ping(kid, 51.5, -0.12);
-    vis = await json(await call("/me/visibility", kid));
-    expect(vis.circles[0]).toMatchObject({ sharing: true, can_see_my_location: ["Mum"] });
+    await seedLegacy(kid, circleId);
     expect((await call("/me/location", kid, "DELETE")).status).toBe(200);
     expect(await count("family_locations")).toBe(0);
-    vis = await json(await call("/me/visibility", kid));
-    expect(vis.circles[0].sharing).toBe(false);
-    const feed = (await json(await call(`/circles/${circleId}/events`, mum))).events.map((e: any) => e.kind);
-    expect(feed).toEqual(expect.arrayContaining(["sharing_started", "sharing_paused", "joined"])); // nothing is covert
   });
 });
 
 describe("places and safety", () => {
   const HOME = { name: "Home", lat: 51.5, lon: -0.12, radius_m: 100 };
 
-  it("raises one arrival and one departure event, not one per update", async () => {
+  it("filters historical location-derived events and strips legacy SOS coordinates in both feeds", async () => {
     const { kid, mum, circleId } = await household();
-    expect((await call(`/circles/${circleId}/places`, kid, "POST", HOME)).status).toBe(403);
-    expect((await call(`/circles/${circleId}/places`, mum, "POST", HOME)).status).toBe(201);
-    await share(kid, circleId);
-    await ping(kid, 51.6, -0.2); // outside
-    await ping(kid, 51.5, -0.12); // arrives
-    await ping(kid, 51.5001, -0.12); // still inside
-    await ping(kid, 51.6, -0.2); // leaves
-    const kinds = (await json(await call(`/circles/${circleId}/events`, mum))).events.map((e: any) => e.kind).filter((k: string) => k === "arrived" || k === "left");
-    expect(kinds.sort()).toEqual(["arrived", "left"]);
+    await seedLegacy(kid, circleId);
+    for (const kind of ["arrived", "left", "low_battery", "sos"]) {
+      await db.asD1().prepare("INSERT INTO family_events(id,circle_id,subject,who,kind,detail,lat,lon,created_at) VALUES(?,?,?,?,?,?,0,0,?)")
+        .bind("legacy-" + kind, circleId, kid.id, "Sam", kind, kind === "sos" ? "Need help" : "private marker", new Date(clock.now()).toISOString()).run();
+    }
+    await call(`/circles/${circleId}/checkin`, kid, "POST", { note: "Safe" });
+    for (const suffix of ["", "?view=safety"]) {
+      const feed = (await json(await call(`/circles/${circleId}/events${suffix}`, mum))).events;
+      expect(feed.map((e: any) => e.kind)).not.toEqual(expect.arrayContaining(["arrived"]));
+      expect(feed.every((e: any) => !["arrived", "left", "low_battery"].includes(e.kind) && !("lat" in e) && !("lon" in e))).toBe(true);
+      expect(feed).toContainEqual(expect.objectContaining({ kind: "sos", detail: "Need help" }));
+      expect(feed).toContainEqual(expect.objectContaining({ kind: "checkin", detail: "Safe" }));
+    }
   });
-
-  it("raises a low-battery event once as the level crosses the threshold", async () => {
-    const { kid, mum, circleId } = await household();
-    await share(kid, circleId);
-    for (const b of [50, 14, 13, 12]) await ping(kid, 51.5, -0.12, { battery: b });
-    const lows = (await json(await call(`/circles/${circleId}/events`, mum))).events.filter((e: any) => e.kind === "low_battery");
-    expect(lows).toHaveLength(1);
-  });
-
   it("validates places and lets only a guardian remove them", async () => {
     const { kid, mum, circleId } = await household();
     expect((await call(`/circles/${circleId}/places`, mum, "POST", { ...HOME, radius_m: 5 })).status).toBe(400);
@@ -251,12 +306,14 @@ describe("places and safety", () => {
     expect((await call(`/circles/${circleId}/places/${place.id}`, mum, "DELETE")).status).toBe(200);
   });
 
-  it("sends an SOS with the position the person chose to share, even when not sharing", async () => {
+  it("sends location-free SOS even if an older client submits coordinates", async () => {
     const { kid, mum, circleId } = await household();
     const sos = await call(`/circles/${circleId}/sos`, kid, "POST", { lat: 51.5, lon: -0.12, note: "need help" });
     expect(sos.status).toBe(201);
     const ev = (await json(await call(`/circles/${circleId}/events`, mum))).events.find((e: any) => e.kind === "sos");
-    expect(ev).toMatchObject({ who: "Sam", lat: 51.5, lon: -0.12, detail: "need help", acknowledged: false });
+    expect(ev).toMatchObject({ who: "Sam", detail: "need help", acknowledged: false });
+    expect(ev.lat).toBeUndefined();
+    expect(ev.lon).toBeUndefined();
     expect(await count("family_locations")).toBe(0); // the SOS did not turn on tracking
     expect((await call(`/circles/${circleId}/events/${ev.id}/ack`, mum, "POST")).status).toBe(200);
     expect((await call(`/circles/${circleId}/events/${ev.id}/ack`, mum, "POST")).status).toBe(404);
@@ -277,8 +334,7 @@ describe("leaving and removal", () => {
   it("lets a member leave, taking their location and place state with them", async () => {
     const { kid, mum, circleId } = await household();
     await call(`/circles/${circleId}/places`, mum, "POST", { name: "Home", lat: 51.5, lon: -0.12, radius_m: 100 });
-    await share(kid, circleId);
-    await ping(kid, 51.5, -0.12);
+    await seedLegacy(kid, circleId);
     expect((await call(`/circles/${circleId}/me`, kid, "DELETE")).status).toBe(200);
     expect(await count("family_locations")).toBe(0);
     expect(await count("family_place_state")).toBe(0);
@@ -309,19 +365,18 @@ describe("leaving and removal", () => {
 describe("interconnect with Shield's scanner", () => {
   it("shares device protection status only when the member opts in, and only as 'needs attention'", async () => {
     const { kid, mum, circleId } = await household();
-    await share(kid, circleId);
-    await ping(kid, 51.5, -0.12);
+    await seedLegacy(kid, circleId);
     // The scan route lives outside /family, so post it directly.
     const scan = async () => app.request("/spyshield/scans", { method: "POST", headers: { "content-type": "application/json", cookie: kid.cookie }, body: JSON.stringify(PEGASUS_SCAN) }, env);
     expect((await scan()).status).toBe(200);
     let sam = (await json(await call(`/circles/${circleId}/map`, mum))).members.find((m: any) => m.display_name === "Sam");
-    expect(sam.protection).toBeNull(); // off by default
+    expect(sam.protection).toBeUndefined(); // off by default
     expect((await json(await call(`/circles/${circleId}/events`, mum))).events.some((e: any) => e.kind === "protection_alert")).toBe(false);
 
     await call(`/circles/${circleId}/me/protection-sharing`, kid, "POST", { enabled: true });
     expect((await scan()).status).toBe(200);
     sam = (await json(await call(`/circles/${circleId}/map`, mum))).members.find((m: any) => m.display_name === "Sam");
-    expect(sam.protection).toBe("needs_attention");
+    expect(sam.protection).toBeUndefined(); // map location and attached status are frozen
     const alert = (await json(await call(`/circles/${circleId}/events`, mum))).events.find((e: any) => e.kind === "protection_alert");
     expect(alert.detail).toBe("Device needs attention");
     expect(JSON.stringify(alert)).not.toMatch(/pegasus|weather4free/i); // never what was found
@@ -331,8 +386,7 @@ describe("interconnect with Shield's scanner", () => {
 describe("account deletion", () => {
   it("removes everything Family Shield holds about the person", async () => {
     const { kid, mum, circleId } = await household();
-    await share(kid, circleId);
-    await ping(kid, 51.5, -0.12);
+    await seedLegacy(kid, circleId);
     await call(`/circles/${circleId}/sos`, kid, "POST", { lat: 51.5, lon: -0.12 });
     const res = await app.request("/spyshield/account/delete", { method: "POST", headers: { "content-type": "application/json", cookie: kid.cookie }, body: "{}" }, env);
     expect(res.status).toBe(200);
@@ -369,12 +423,11 @@ describe("native Family safety without GPS", () => {
   it("redacts precise places and SOS event positions in safety views and never attaches an old fix to a location-free SOS", async () => {
     const { mum, kid, circleId } = await household();
     await call(`/circles/${circleId}/places`, mum, "POST", { name: "Synthetic place", lat: 3, lon: 4, radius_m: 100 });
-    await share(kid, circleId, true, { duration_minutes: 5 });
-    await ping(kid, 3, 4);
+    await seedLegacy(kid, circleId);
     const without = await json(await call(`/circles/${circleId}/sos`, kid, "POST", { include_location: false, lat: 5, lon: 6, note: "Help" }));
     expect(without.shared_position).toBe(false);
     const withFix = await json(await call(`/circles/${circleId}/sos`, kid, "POST", { lat: 3, lon: 4 }));
-    expect(withFix.shared_position).toBe(true);
+    expect(withFix.shared_position).toBe(false);
     const circles = await json(await call("/circles?view=safety", kid));
     expect(circles.circles[0].places).toEqual([]);
     const events = await json(await call(`/circles/${circleId}/events?view=safety`, mum));

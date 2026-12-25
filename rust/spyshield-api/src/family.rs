@@ -11,6 +11,8 @@ use crate::store::{allow, bind, cell, ensure_schema, sha256_hex, text};
 use crate::text::js_num;
 use crate::val::{obj, s, Builder, Val};
 
+// Source-level freeze; no deployment or tenant override can activate legacy GPS.
+const LEGACY_LOCATION_AUTHORITY: bool = false;
 const NAME_MAX: usize = 40;
 const NOTE_MAX: usize = 200;
 const MEMBERS: f64 = 10.0;
@@ -21,6 +23,21 @@ const HOUR: f64 = 3_600_000.0;
 const DAY: f64 = 86_400_000.0;
 /// No 0/O/1/I/L: read aloud or typed from a screen.
 const CODE_ALPHABET: &[u8] = b"ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+
+/// Expire device rows and events even for circles that no one opens.
+pub async fn expire_family_data<H: Host>(h: &H) -> Result<(), Fault> {
+    ensure_schema(h).await?;
+    let now = h.js().now_ms();
+    h.db().run("DELETE FROM family_locations WHERE recorded_at < ?", &[t(h.js().iso_from_ms(now - 7.0 * DAY))]).await?;
+    h.db()
+        .run(
+            "DELETE FROM family_place_state WHERE NOT EXISTS (SELECT 1 FROM family_locations WHERE subject = family_place_state.subject)",
+            &[],
+        )
+        .await?;
+    h.db().run("DELETE FROM family_events WHERE created_at < ?", &[t(h.js().iso_from_ms(now - 30.0 * DAY))]).await?;
+    Ok(())
+}
 
 struct Member {
     id: String,
@@ -51,6 +68,10 @@ impl Member {
 
     /// `sharingNow(m)`.
     fn sharing_now<J: Js>(&self, js: &J) -> bool {
+        LEGACY_LOCATION_AUTHORITY && self.stored_sharing_now(js)
+    }
+
+    fn stored_sharing_now<J: Js>(&self, js: &J) -> bool {
         self.sharing
             && self.sharing_until.as_deref().filter(|until| !until.is_empty()).is_none_or(|until| js.parse_date(until) > js.now_ms())
     }
@@ -168,7 +189,7 @@ async fn add_event<H: Host>(h: &H, circle_id: &str, subject: &str, who: &str, ki
 /// A location row exists only while someone is sharing it with at least one circle.
 async fn purge_location_if_unshared<H: Host>(h: &H, subject: &str) -> Result<(), Fault> {
     let rows = memberships(h, subject).await?;
-    if !rows.iter().any(|m| m.sharing_now(h.js())) {
+    if !rows.iter().any(|m| m.stored_sharing_now(h.js())) {
         h.db().run("DELETE FROM family_locations WHERE subject = ?", &[t(subject)]).await?;
         h.db().run("DELETE FROM family_place_state WHERE subject = ?", &[t(subject)]).await?;
     }
@@ -405,6 +426,51 @@ pub async fn serve<H: Host>(h: &H, call: &Call<'_>) -> Result<Reply, Fault> {
         // The safety contract never advertises the legacy location API as native GPS.
         ("GET", ["location-capability"]) => json(200, &obj([("enabled", Val::Bool(false)), ("safetyVersion", Val::Num("1".to_owned()))])),
 
+        // Review only: bind current membership and epoch in one statement. No grant is issued.
+        ("GET" | "POST", ["circles", id, "consent-review"]) => {
+            let rows = h.db().all(
+                "SELECT e.epoch, m.id AS member_id, m.display_name FROM family_location_epochs e JOIN family_members caller ON caller.circle_id=e.circle_id AND caller.subject=? LEFT JOIN family_members m ON m.circle_id=e.circle_id AND m.id<>caller.id WHERE e.circle_id=? ORDER BY m.id",
+                &[t(subject), t(param(id))],
+            ).await?;
+            let Some(first) = rows.first() else { return detail(404, "no such circle") };
+
+            let candidates: Vec<_> = rows.iter().filter(|row| !cell(row, "member_id").is_null()).collect();
+            let (key, selected): (&str, Vec<_>) = if call.method == "POST" {
+                let Some(Val::Arr(ids)) = body.get("audience") else {
+                    return detail(400, "explicit adult recipient review is required");
+                };
+                if body.get("adult_self_attested") != Some(&Val::Bool(true))
+                    || ids.is_empty()
+                    || ids.len() > 9
+                    || ids.iter().any(|id| id.as_str().is_none())
+                    || ids.iter().enumerate().any(|(i, id)| ids[..i].contains(id))
+                {
+                    return detail(400, "explicit adult recipient review is required");
+                }
+                if body.get("membership_epoch").and_then(Val::as_f64) != cell(first, "epoch").as_f64()
+                    || ids.iter().any(|id| !candidates.iter().any(|row| cell(row, "member_id") == *id))
+                {
+                    return detail(409, "circle membership changed; review again");
+                }
+                ("reviewed", candidates.into_iter().filter(|row| ids.contains(&cell(row, "member_id"))).collect())
+            } else {
+                ("candidates", candidates)
+            };
+            let selected = selected
+                .iter()
+                .map(|row| obj([("member_id", cell(row, "member_id")), ("display_name", cell(row, "display_name"))]))
+                .collect();
+            json(
+                200,
+                &obj([
+                    ("membership_epoch", cell(first, "epoch")),
+                    (key, Val::Arr(selected)),
+                    ("enabled", Val::Bool(false)),
+                    ("requires_verified_consent", Val::Bool(true)),
+                ]),
+            )
+        }
+
         ("POST", ["circles", id, "invites"]) => {
             let me = gate!(require_guardian(h, &param(id), subject).await?);
             if !allow(h, &format!("family:invite:{}", me.subject), 10.0, 3600.0).await? {
@@ -495,6 +561,9 @@ pub async fn serve<H: Host>(h: &H, call: &Call<'_>) -> Result<Reply, Fault> {
                 };
                 until = Some(js.iso_from_ms(now() + minutes * 60_000.0));
             }
+            if *enabled && !LEGACY_LOCATION_AUTHORITY {
+                return detail(409, "location sharing is paused pending consent verification");
+            }
             h.db()
                 .run(
                     "UPDATE family_members SET sharing = ?, sharing_until = ? WHERE id = ?",
@@ -538,7 +607,7 @@ pub async fn serve<H: Host>(h: &H, call: &Call<'_>) -> Result<Reply, Fault> {
                     ("circle_id", s(&m.circle_id)),
                     ("circle_name", s(circle.as_ref().and_then(|c| text(c, "name")).unwrap_or_default())),
                     ("sharing", Val::Bool(sharing)),
-                    ("sharing_until", m.sharing_until.as_deref().map_or(Val::Null, s)),
+                    ("sharing_until", if sharing { m.sharing_until.as_deref().map_or(Val::Null, s) } else { Val::Null }),
                     ("share_protection", Val::Bool(m.share_protection)),
                     ("can_see_my_location", Val::Arr(visible)),
                 ]));
@@ -546,16 +615,23 @@ pub async fn serve<H: Host>(h: &H, call: &Call<'_>) -> Result<Reply, Fault> {
             json(200, &obj([("circles", Val::Arr(out))]))
         }
 
-        // Stop sharing everywhere and erase the stored location.
+        // Stop sharing everywhere and erase device-derived location records. Voluntary notes remain.
         ("DELETE", ["me", "location"]) => {
             let mine = memberships(h, subject).await?;
             h.db().run("UPDATE family_members SET sharing = 0, sharing_until = NULL WHERE subject = ?", &[t(subject)]).await?;
             for m in &mine {
-                if m.sharing_now(js) {
+                if m.stored_sharing_now(js) {
                     add_event(h, &m.circle_id, subject, &m.display_name, "sharing_paused", Event::default()).await?;
                 }
             }
             purge_location_if_unshared(h, subject).await?;
+            h.db().run("DELETE FROM family_events WHERE subject = ? AND kind IN ('arrived', 'left', 'low_battery')", &[t(subject)]).await?;
+            h.db()
+                .run(
+                    "UPDATE family_events SET lat = NULL, lon = NULL WHERE subject = ? AND (lat IS NOT NULL OR lon IS NOT NULL)",
+                    &[t(subject)],
+                )
+                .await?;
             json(200, &obj([("erased", Val::Bool(true))]))
         }
 
@@ -569,6 +645,9 @@ pub async fn serve<H: Host>(h: &H, call: &Call<'_>) -> Result<Reply, Fault> {
             let (Some(lat), Some(lon), false) = (lat, lon, bad_optional) else {
                 return detail(400, "lat, lon (and optional accuracy, battery) must be valid numbers");
             };
+            if !LEGACY_LOCATION_AUTHORITY {
+                return detail(409, "location sharing is paused pending consent verification");
+            }
             if !allow(h, &format!("family:loc:{subject}"), 12.0, 60.0).await? {
                 return detail(429, "too many location updates");
             }
@@ -724,7 +803,7 @@ pub async fn serve<H: Host>(h: &H, call: &Call<'_>) -> Result<Reply, Fault> {
             }
             // An SOS shares a position because the person pressed the button, even if they are not sharing.
             // A location-free native SOS must not attach explicit or previously stored coordinates.
-            let use_location = body.get("include_location") != Some(&Val::Bool(false));
+            let use_location = LEGACY_LOCATION_AUTHORITY && body.get("include_location") != Some(&Val::Bool(false));
             let mut lat = if use_location { num(body.get("lat"), -90.0, 90.0) } else { None };
             let mut lon = if use_location { num(body.get("lon"), -180.0, 180.0) } else { None };
             if use_location && (lat.is_none() || lon.is_none()) && me.sharing_now(js) {
@@ -779,7 +858,7 @@ pub async fn serve<H: Host>(h: &H, call: &Call<'_>) -> Result<Reply, Fault> {
             let rows = h
                 .db()
                 .all(
-                    "SELECT * FROM family_events WHERE circle_id = ? ORDER BY created_at DESC, id DESC LIMIT ?",
+                    "SELECT * FROM family_events WHERE circle_id = ? AND kind NOT IN ('arrived', 'left', 'low_battery') ORDER BY created_at DESC, id DESC LIMIT ?",
                     &[t(me.circle_id.as_str()), Bind::Json(Raw::trusted(js_num(limit)))],
                 )
                 .await?;
@@ -792,7 +871,7 @@ pub async fn serve<H: Host>(h: &H, call: &Call<'_>) -> Result<Reply, Fault> {
                     .put("is_me", Val::Bool(text(e, "subject").as_deref() == Some(me.subject.as_str())))
                     .put("detail", cell(e, "detail"))
                     .put("created_at", cell(e, "created_at"));
-                if !safety_only && sos && !cell(e, "lat").is_null() {
+                if LEGACY_LOCATION_AUTHORITY && !safety_only && sos && !cell(e, "lat").is_null() {
                     out = out.put("lat", cell(e, "lat")).put("lon", cell(e, "lon"));
                 }
                 if sos {

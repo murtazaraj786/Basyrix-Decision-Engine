@@ -131,6 +131,93 @@ async function runSuite(service, target, suite, data) {
   }
 }
 
+
+/** Upgrade an isolated local D1 containing the frozen pre-migration Family schema and synthetic rows.
+ * This config uses a separate disposable DB identifier; no production data or remote binding.
+ */
+async function runFamilyUpgrade(target) {
+  const id = "family-upgrade";
+  const data = `family-upgrade-${target}`;
+  const config = configFor("consumer", target, data);
+  const { ana, ben, anaId, benId } = fixtures.family[target];
+  const { cwd } = source("consumer", target);
+  const now = new Date().toISOString();
+  const before = [
+    "CREATE TABLE IF NOT EXISTS family_circles (id TEXT PRIMARY KEY, name TEXT NOT NULL, owner TEXT NOT NULL, created_at TEXT NOT NULL)",
+    "CREATE INDEX IF NOT EXISTS family_circles_owner ON family_circles (owner)",
+    "CREATE TABLE IF NOT EXISTS family_members (\n     id TEXT PRIMARY KEY, circle_id TEXT NOT NULL, subject TEXT NOT NULL, display_name TEXT NOT NULL,\n     role TEXT NOT NULL, sharing INTEGER NOT NULL DEFAULT 0, sharing_until TEXT,\n     share_protection INTEGER NOT NULL DEFAULT 0, joined_at TEXT NOT NULL,\n     UNIQUE (circle_id, subject))",
+    "CREATE INDEX IF NOT EXISTS family_members_subject ON family_members (subject)",
+    "CREATE TABLE IF NOT EXISTS family_invites (code_hash TEXT PRIMARY KEY, circle_id TEXT NOT NULL, created_by TEXT NOT NULL, expires_at TEXT NOT NULL, used_at TEXT)",
+    "CREATE TABLE IF NOT EXISTS family_locations (subject TEXT PRIMARY KEY, lat REAL NOT NULL, lon REAL NOT NULL, accuracy REAL, battery INTEGER, recorded_at TEXT NOT NULL)",
+    "CREATE TABLE IF NOT EXISTS family_places (id TEXT PRIMARY KEY, circle_id TEXT NOT NULL, name TEXT NOT NULL, lat REAL NOT NULL, lon REAL NOT NULL, radius_m INTEGER NOT NULL, created_by TEXT NOT NULL, created_at TEXT NOT NULL)",
+    "CREATE TABLE IF NOT EXISTS family_place_state (place_id TEXT NOT NULL, subject TEXT NOT NULL, inside INTEGER NOT NULL, PRIMARY KEY (place_id, subject))",
+    "CREATE TABLE IF NOT EXISTS family_events (\n     id TEXT PRIMARY KEY, circle_id TEXT NOT NULL, subject TEXT NOT NULL, who TEXT NOT NULL, kind TEXT NOT NULL,\n     place_id TEXT, detail TEXT, lat REAL, lon REAL, created_at TEXT NOT NULL, ack_by TEXT)",
+    "CREATE INDEX IF NOT EXISTS family_events_circle ON family_events (circle_id, created_at)",
+  ];
+  try {
+    await withBindings(config, persistDir, async ({ SPYSHIELD_DB: db }) => {
+      for (const statement of before) await db.prepare(statement).run();
+      await db.prepare("INSERT INTO family_circles VALUES(?,?,?,?)").bind(id, "Fixture", anaId, now).run();
+      for (const [member, subject, name, role] of [["fixture-ana", anaId, "Ana", "guardian"], ["fixture-ben", benId, "Ben", "member"]]) {
+        await db.prepare("INSERT INTO family_members(id,circle_id,subject,display_name,role,sharing,sharing_until,share_protection,joined_at) VALUES(?,?,?,?,?,1,NULL,0,?)").bind(member, id, subject, name, role, now).run();
+      }
+      await db.prepare("INSERT INTO family_locations VALUES(?,0,0,10,50,?)").bind(benId, now).run();
+      await db.prepare("INSERT INTO family_places VALUES('fixture-place',?,'Fixture',0,0,100,?,?)").bind(id, anaId, now).run();
+      await db.prepare("INSERT INTO family_place_state VALUES('fixture-place',?,1)").bind(benId).run();
+      for (const [event, subject, who, kind] of [["fixture-sos", benId, "Ben", "sos"], ["fixture-arrived", benId, "Ben", "arrived"]]) {
+        await db.prepare("INSERT INTO family_events(id,circle_id,subject,who,kind,detail,lat,lon,created_at) VALUES(?,?,?,?,?,'Fixture',0,0,?)").bind(event, id, subject, who, kind, now).run();
+      }
+      assert.equal((await db.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE name='family_location_migrations'").first()).n, 0);
+      assert.equal((await db.prepare("SELECT SUM(sharing) AS n FROM family_members").first()).n, 2);
+    });
+
+    // First authenticated Family request runs the new worker's lazy migration on the old local D1.
+    const server = await startServer({ configPath: config, persistDir, logPath: join(workDir, `family-upgrade.${target}.log`), cwd, healthPath: "/spyshield/health" });
+    const api = "/spyshield/family";
+    try {
+      const call = async (method, path, auth, body, status = 200) => {
+        const opts = body === undefined ? auth : { headers: { ...auth.headers, "content-type": "application/json" }, body: JSON.stringify(body) };
+        const res = await rawRequest(server.base, method, api + path, opts);
+        assert.equal(res.status, status, res.text);
+        return JSON.parse(res.text);
+      };
+      assert.equal((await call("GET", "/location-capability", ben)).enabled, false);
+      const map = await call("GET", `/circles/${id}/map`, ana);
+      assert.equal(map.members.length, 2);
+      assert.ok(map.members.every(m => !m.sharing && !["lat", "lon", "accuracy", "battery", "last_seen", "stale"].some(k => k in m)));
+      const feed = await call("GET", `/circles/${id}/events`, ana);
+      assert.ok(feed.events.some(e => e.id === "fixture-sos" && e.detail === "Fixture"));
+      assert.ok(feed.events.every(e => e.kind !== "arrived" && !("lat" in e) && !("lon" in e)));
+      await call("POST", `/circles/${id}/me/sharing`, ben, { enabled: true }, 409);
+      await call("POST", "/location", ben, { lat: 0, lon: 0 }, 409);
+      const review = await call("GET", `/circles/${id}/consent-review`, ben);
+      assert.equal(review.enabled, false);
+      assert.equal(review.membership_epoch, 0);
+      await call("POST", `/circles/${id}/checkin`, ben, { note: "Fixture check-in" }, 201);
+      assert.equal((await call("POST", `/circles/${id}/sos`, ben, { note: "Fixture SOS", lat: 0, lon: 0 }, 201)).shared_position, false);
+      await call("DELETE", "/me/location", ben);
+    } finally {
+      await server.stop();
+    }
+    await withBindings(config, persistDir, async ({ SPYSHIELD_DB: db }) => {
+      const count = async (sql) => (await db.prepare(sql).first()).n;
+      assert.equal(await count("SELECT COUNT(*) AS n FROM family_location_migrations WHERE id='recipient-consent-v1'"), 1);
+      assert.equal(await count("SELECT SUM(sharing) AS n FROM family_members"), 0);
+      assert.equal(await count("SELECT COUNT(*) AS n FROM family_locations"), 0);
+      assert.equal(await count("SELECT COUNT(*) AS n FROM family_place_state"), 0);
+      assert.equal(await count("SELECT COUNT(*) AS n FROM family_places"), 1);
+      assert.equal(await count("SELECT COUNT(*) AS n FROM family_events WHERE kind='arrived' OR lat IS NOT NULL OR lon IS NOT NULL"), 0);
+      assert.equal(await count("SELECT COUNT(*) AS n FROM family_events WHERE id='fixture-sos' AND detail='Fixture'"), 1);
+      assert.equal(await count("SELECT COUNT(*) AS n FROM family_events WHERE kind='checkin' AND detail='Fixture check-in'"), 1);
+    });
+    passed++;
+    console.log(`  ok    ${target}  pre-migration local D1 Family safety upgrade`);
+  } catch (error) {
+    failures.push({ target, id, error });
+    console.log(`  FAIL  ${target}  pre-migration local D1 Family safety upgrade: ${error.message}`);
+  }
+}
+
 /** What an implementation left in D1, read while no server holds the files. */
 async function inspect(target) {
   for (const service of Object.keys(DIRS)) {
@@ -162,10 +249,13 @@ try {
         if(service==="consumer"){assert.equal(b.vars.ENDPOINT_MAINTENANCE_ONLY,"1");delete b.vars.ENDPOINT_MAINTENANCE_ONLY;}
         assert.deepEqual(b,a);
       });
-      check("both", `${DIRS[service]} wrangler.toml: same service bindings and workers.dev setting, and isolated endpoint-only scheduling`, () => {
+      check("both", `${DIRS[service]} wrangler.toml: same service bindings, explicit public surface policy, and isolated endpoint-only scheduling`, () => {
         const [a, b] = [readToml(ts), readToml(rust)];
         assert.deepEqual(b.services, a.services);
-        assert.equal(b.workers_dev, a.workers_dev);
+        assert.equal(a.workers_dev, false, "TypeScript Worker uses service bindings only");
+        assert.equal(a.preview_urls, false, "TypeScript previews must be inaccessible");
+        assert.equal(b.preview_urls, false, "Rust previews must be inaccessible");
+        assert.equal(b.workers_dev, service === "consumer", "Only the restricted Rust machine Worker has a direct hostname");
         if(service==="consumer") {
           assert.deepEqual(Object.keys(b.triggers),["crons"]);
           assert.deepEqual(b.triggers.crons,["* * * * *"]);
@@ -184,7 +274,10 @@ try {
   for (const target of targets) {
     console.log(`\n== ${target} ==`);
     for (const service of Object.keys(DIRS)) await runSuite(service, target, service, `${service}-${target}`);
-    if (!filter) await inspect(target);
+    if (!filter) {
+      await inspect(target);
+      await runFamilyUpgrade(target);
+    }
   }
 
   if (targets.length === 2 && !filter) {

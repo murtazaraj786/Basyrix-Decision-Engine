@@ -2,6 +2,9 @@ name = "spyshield-api"
 main = "src/index.ts"
 compatibility_date = "2025-04-01"
 compatibility_flags = ["nodejs_compat", "webcrypto_modern_algorithms"]
+# Family and account requests use the canonical frontend service binding only.
+workers_dev = false
+preview_urls = false
 
 # Detection backend for Basyrix Shield (spyshield.basyrix.com). See README.md.
 

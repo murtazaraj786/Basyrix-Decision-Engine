@@ -10,6 +10,14 @@ This document distinguishes current safety behavior from the legacy API contract
 requirements for future location features. Code: `services/spyshield-api/src/family.ts`, tests:
 `services/spyshield-api/test/family.test.ts`.
 
+## Recipient consent repair (draft until release gates pass)
+
+This proposed backend repair deliberately does not release person-to-person GPS. In both API implementations, legacy sharing enable and location writes return 409; map responses contain no fix, accuracy, battery or last-seen metadata; old location-derived events are excluded and historical/new SOS positions are not returned. Adult self-consented membership, location-free check-ins and SOS, acknowledgement, membership exit, pause and explicit subject-scoped erasure of device-derived rows remain available. Voluntary SOS/check-in notes and manually named places are preserved. The daily consumer maintenance expires location records beyond seven days and events beyond thirty days even if the circle is idle; expired derived place state is pruned.
+
+The additive migration records a one-time marker and atomically clears prior unbound sharing flags. It preserves retained rows and existing deletion/retention behavior; membership join, leave and identity/role/name changes atomically invalidate the affected circle’s sharing flags and increment its epoch. The review-only authenticated consent endpoint returns the current membership epoch and opaque named candidate IDs, or validates an adult's self-attested selection against that snapshot; it persists no grant and cannot activate sharing. Self-attestation is not verified age, identity, or authority. Historical manually defined places and user-written safety notes remain distinct from device-derived coordinates and need their own privacy/retention review before any future GPS rollout.
+
+Do not merge/release a migration without staged D1 rehearsal and a maintenance freeze preventing old and new Workers from serving concurrently. Never roll back to a Worker that accepts unbound legacy sharing. New GPS requires independently verified adult identity and recipient-specific authority, a revocable session/device-bound grant, authorized first-party mapping, retention/deletion review including older SOS position attachments, and physical and abuse-safety validation. Guardian/dependant workflows remain separate and are not enabled. No remote start.
+
 ## Why the rules are strict
 
 Shield exists to find stalkerware. A feature that shares a phone's location, or acts on a phone remotely,
@@ -20,8 +28,7 @@ using it and requires independently tested, fail-closed authority before any per
 
 All routes are under `/spyshield/family`, require a signed-in **session** (API keys get 401), and are
 available to approved accounts with the Shield surface. Check `GET /location-capability` first;
-it currently returns `{ enabled: false, safetyVersion: 1 }`. The legacy GPS routes below remain in
-the source contract and must not be treated as a supported release or called by new clients.
+it currently returns `{ enabled: false, safetyVersion: 1 }`. The proposed repair refuses legacy sharing activation and position writes and redacts device-derived location data. The compatibility routes below must not be treated as a supported release or called by new clients.
 Native safety uses the location-free view and explicit SOS without position.
 
 | Area | Routes |
@@ -34,7 +41,9 @@ Native safety uses the location-free view and explicit SOS without position.
 | Safety | `POST /circles/:id/sos`, `POST /circles/:id/checkin`, `GET /circles/:id/events`, `POST /circles/:id/events/:eid/ack` |
 | Leaving | `DELETE /circles/:id/me`, `DELETE /circles/:id/members/:memberId` (guardian) |
 
-## Legacy contract rules and tests (not production GPS assurance)
+## Historical contract rules (not production GPS assurance)
+
+The location-sharing, last-seen and SOS attachment behaviors described below are historical, not allowed by the proposed backend repair.
 
 1. **Sessions only.** No API key reaches location data.
 2. **Joining takes the invitee's own consent.** Their own session, a single-use code (hashed at rest, 48
@@ -67,8 +76,8 @@ minute, 3 SOS per 10 minutes. Events are kept 30 days.
 
 - The native capability explicitly reports GPS disabled. Historic API routes are retained for
   compatibility; their dynamic membership model is not a verified per-recipient consent grant.
-  A reviewed correction and migration must invalidate prior unbound access, require fresh explicit
-  adult consent for named recipients, and deny historical disclosure when membership changes.
+  This draft proposes an epoch and migration that invalidate prior unbound flags and prevent old
+  location disclosure; rollout requires rehearsal and new adult-recipient authority before release.
   Do not infer consent from an older membership or a device enrolment. The staged/test-only
   consent designs do not establish production sharing.
 - No push notifications: the activity feed is polled. SOS is not emergency dispatch.
