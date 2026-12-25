@@ -60,24 +60,44 @@ class OwnLocationActivity : Activity() {
         panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(16), dp(16), dp(16)); setBackgroundColor(bg)
         }
-        val scroll = ScrollView(this).apply { setBackgroundColor(bg); addView(panel) }
-        setContentView(scroll)
+        val scroll = ScrollView(this).apply { setBackgroundColor(bg); addView(panel); isFillViewport = true }
+        // Keep Start and Stop in view while scrolling map packs, map geometry or instructions.
+        val shell = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setBackgroundColor(bg)
+            addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        }
+        val controls = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; setPadding(dp(12), dp(4), dp(12), dp(8))
+        }
+        shell.addView(controls, LinearLayout.LayoutParams(-1, -2))
+        setContentView(shell)
         if (Build.VERSION.SDK_INT >= 30) {
             window.setDecorFitsSystemWindows(false)
-            scroll.setOnApplyWindowInsetsListener { view, insets ->
+            shell.setOnApplyWindowInsetsListener { view, insets ->
                 val bars = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
                 view.setPadding(bars.left, bars.top, bars.right, bars.bottom); WindowInsets.CONSUMED
             }
-            scroll.requestApplyInsets()
+            shell.requestApplyInsets()
         }
         text("Basyrix Shield · Own-device location", 14f, cyan)
-        text("My location", 28f, ink)
-        text("Optional local GPS view. Only your own phone is displayed, for up to five minutes while this screen is visible. No position is sent, stored, shared with family or collected in the background.", 15f, ink)
+        text("My private GPS map", 28f, ink)
+        button("Back to previous screen") { finish() }
+        text("Local map only · not sharing with family", 16f, cyan)
+        text("Tap Start private GPS below to see your own phone for up to five minutes while this screen is visible. Stop & clear erases the on-screen position. No position is sent, stored, shared with family or collected in the background.", 15f, ink)
         text("Offline GPS needs precise location permission. Approximate-only permission is respected and the view stays off. Reviewing Android permission never starts it.", 14f, dim)
         button("Review Android location permission") { reviewPermission() }
-        start = button("Start own-device GPS view") { startView() }
-        stop = button("Stop and clear my location") { stopView("GPS stopped. Position cleared.") }
-        stop.isEnabled = false
+        start = Button(this).apply {
+            text = "Start private GPS"; isAllCaps = false; minHeight = dp(48)
+            setOnClickListener { startView() }
+        }
+        stop = Button(this).apply {
+            text = "Stop & clear"; isAllCaps = false; minHeight = dp(48)
+            contentDescription = "Stop private GPS and clear my location"
+            isEnabled = false
+            setOnClickListener { stopView("GPS stopped. Position cleared.") }
+        }
+        controls.addView(start, LinearLayout.LayoutParams(0, -2, 1f))
+        controls.addView(stop, LinearLayout.LayoutParams(0, -2, 1f))
         status = text("GPS is off.", 16f, cyan).apply { accessibilityLiveRegion = TextView.ACCESSIBILITY_LIVE_REGION_POLITE }
         details = text("", 14f, ink)
         map = OwnLocationMapView(this)
@@ -95,7 +115,6 @@ class OwnLocationActivity : Activity() {
         zoom.addView(inside, LinearLayout.LayoutParams(0, dp(48), 1f))
         panel.addView(zoom)
         text("Mauritius: © OpenStreetMap contributors · ODbL. UK and world atlases: Made with Natural Earth · public domain. The UK overview includes Great Britain, Northern Ireland, Ireland and nearby coast. Overview geometry is not street-level, not navigation or emergency response.", 12f, dim)
-        button("Back to Shield") { finish() }
         selectPack(OfflineRoadPack.Region.MAURITIUS)
     }
 
@@ -198,7 +217,7 @@ class OwnLocationActivity : Activity() {
         val now = SystemClock.elapsedRealtimeNanos()
         if (listener != null) return
         if (!session.start(now, visible(), precise(), gpsEnabled())) {
-            status.text = "GPS remains off. Keep the screen visible, enable device GPS and review precise permission."
+            status.text = "GPS remains off. Keep this screen visible, enable device GPS, use Review Android location permission, then tap Start private GPS again."
             return
         }
         val callback = object : LocationListener {
@@ -227,7 +246,7 @@ class OwnLocationActivity : Activity() {
             // GNSS only: no fused/network provider and no last-known or cached location request.
             manager?.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000L, 0f, callback, Looper.getMainLooper())
                 ?: throw IllegalStateException()
-            start.isEnabled = false; stop.isEnabled = true
+            start.text = "Private GPS active"; start.isEnabled = false; stop.isEnabled = true
             redraw(); main.post(tick)
         } catch (_: Exception) { stopView("Could not start GPS. Position cleared.") }
     }
@@ -247,7 +266,7 @@ class OwnLocationActivity : Activity() {
     private fun redraw() {
         val fix = session.fix
         val seconds = session.remainingSeconds(SystemClock.elapsedRealtimeNanos())
-        status.text = "GPS ACTIVE · ${seconds}s remaining" + if (fix == null) " · waiting for fresh fix" else ""
+        status.text = "PRIVATE GPS ACTIVE · NOT SHARING · ${seconds}s remaining" + if (fix == null) " · waiting for fresh fix" else ""
         details.text = fix?.let { String.format(Locale.ROOT, "Your own position: %.5f°, %.5f° · accuracy ±%.0f m", it.lat, it.lon, it.accuracyM) } ?: ""
         map.setFix(fix)
     }
@@ -260,7 +279,9 @@ class OwnLocationActivity : Activity() {
         if (::map.isInitialized) map.setFix(null)
         if (::details.isInitialized) details.text = ""
         if (::status.isInitialized) status.text = message
-        if (::start.isInitialized) start.isEnabled = true
+        if (::start.isInitialized) {
+            start.text = "Start private GPS"; start.isEnabled = true
+        }
         if (::stop.isInitialized) stop.isEnabled = false
     }
     override fun onResume() { super.onResume(); resumed = true }
