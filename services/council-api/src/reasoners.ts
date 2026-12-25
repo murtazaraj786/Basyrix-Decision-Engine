@@ -1,5 +1,5 @@
 import type { Env } from "./env";
-import { reasoningParams, WORKERS_AI_MAX_TOKENS, type CallPurpose } from "./models";
+import { reasoningParams, CODE_MAX_TOKENS, CODE_TIMEOUT_MS, WORKERS_AI_MAX_TOKENS, type CallPurpose } from "./models";
 
 export type Provider = "workers_ai" | "self_hosted" | "azure_foundry" | "openrouter" | "anthropic" | "openai";
 
@@ -186,7 +186,7 @@ export async function callLive(
 ): Promise<string> {
   return withTimeout(
     callProvider(env, member, systemPrompt, userPrompt, purpose),
-    memberTimeoutMs(env),
+    purpose === "code" ? Math.max(CODE_TIMEOUT_MS, memberTimeoutMs(env)) : memberTimeoutMs(env),
     `${member.provider} call to ${member.model}`
   );
 }
@@ -203,6 +203,8 @@ async function callProvider(
     { role: "user", content: userPrompt },
   ];
 
+  const maxTokens = purpose === "code" ? CODE_MAX_TOKENS : 2048;
+
   if (member.provider === "workers_ai") {
     if (!env.AI) throw new ReasonerError("workers_ai provider needs the AI binding");
     let result: unknown;
@@ -212,7 +214,7 @@ async function callProvider(
       // The reasoning-controlled models use provider sampling defaults. A fixed temperature is
       // not part of their verified reasoning contract; retain deterministic sampling for other models.
       const sampling = "reasoning_effort" in reasoning ? {} : { temperature: 0 };
-      const body = { messages, max_tokens: WORKERS_AI_MAX_TOKENS, ...sampling, ...reasoning };
+      const body = { messages, max_tokens: purpose === "code" ? CODE_MAX_TOKENS : WORKERS_AI_MAX_TOKENS, ...sampling, ...reasoning };
       result = await env.AI.run(member.model as any, body as any);
     } catch (error) {
       throw new ReasonerError(`workers_ai call to ${member.model} failed: ${error}`);
@@ -227,7 +229,7 @@ async function callProvider(
     return chatCompletions(
       `${env.BASYRIX_LLM_BASE_URL.replace(/\/$/, "")}/chat/completions`,
       headers,
-      { model: member.model, max_tokens: 2048, temperature: 0, messages },
+      { model: member.model, max_tokens: maxTokens, temperature: 0, messages },
       `self_hosted call to ${member.model}`
     );
   }
@@ -237,7 +239,7 @@ async function callProvider(
       throw new ReasonerError("azure_foundry provider needs AZURE_FOUNDRY_ENDPOINT and AZURE_FOUNDRY_API_KEY");
     }
     const request = azureChatRequest(env.AZURE_FOUNDRY_ENDPOINT, env.AZURE_FOUNDRY_API_KEY,
-      env.AZURE_FOUNDRY_API_VERSION, member.model, 2048);
+      env.AZURE_FOUNDRY_API_VERSION, member.model, maxTokens);
     return chatCompletions(
       request.url,
       request.headers,
@@ -253,7 +255,7 @@ async function callProvider(
       { Authorization: `Bearer ${env.OPENAI_API_KEY}` },
       // OpenAI deprecates max_tokens; o-series/current reasoning models may reject it and
       // custom temperature. Keep the same bounded budget including reasoning tokens.
-      { model: member.model, max_completion_tokens: 2048, messages },
+      { model: member.model, max_completion_tokens: maxTokens, messages },
       `openai call to ${member.model}`
     );
   }
@@ -270,7 +272,7 @@ async function callProvider(
       },
       body: JSON.stringify({
         model: member.model,
-        max_tokens: 2048,
+        max_tokens: maxTokens,
         system: systemPrompt,
         messages: [{ role: "user", content: userPrompt }],
       }),
@@ -292,7 +294,7 @@ async function callProvider(
   return chatCompletions(
     "https://openrouter.ai/api/v1/chat/completions",
     { Authorization: `Bearer ${env.OPENROUTER_API_KEY}` },
-    { model: member.model, max_tokens: 2048, temperature: 0, messages },
+    { model: member.model, max_tokens: maxTokens, temperature: 0, messages },
     `openrouter call to ${member.model}`
   );
 }

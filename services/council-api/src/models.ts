@@ -105,7 +105,7 @@ export function hostedModel(id: string): HostedModel | undefined {
   return WORKERS_AI_TEXT_MODELS.find((m) => m.id === id);
 }
 
-export type CallPurpose = "chat" | "deliberate";
+export type CallPurpose = "chat" | "deliberate" | "code";
 
 /** The extra request fields that keep a model's thinking short for this purpose. */
 export function reasoningParams(model: string, purpose: CallPurpose): Record<string, unknown> {
@@ -120,4 +120,8 @@ export function reasoningParams(model: string, purpose: CallPurpose): Record<str
  * every Workers AI call gets room for both; a short answer still only costs what it generates.
  */
 export const WORKERS_AI_MAX_TOKENS = 8192;
+
+/** Basyrix Code asks for whole source files, so its replies need more room and more time than an answer. */
+export const CODE_MAX_TOKENS = 16_384;
+export const CODE_TIMEOUT_MS = 180_000;
 

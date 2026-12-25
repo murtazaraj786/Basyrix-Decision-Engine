@@ -3171,6 +3171,7 @@ if (deepSituation) openSituation(decodeURIComponent(deepSituation[1])).catch(() 
       <a class="appmenu-item" data-app="deceng" href="https://deceng.basyrix.com/"><i class="bxi bxi-gate"></i><span><b>Decision Engine</b><small>Run a decision through its policy gates</small></span></a>
       <a class="appmenu-item" data-app="auto" href="https://auto.basyrix.com/"><i class="bxi bxi-automation"></i><span><b>Hyper-Automation</b><small>Build and simulate response workflows</small></span></a>
       <a class="appmenu-item" data-app="council" href="https://council.basyrix.com/"><i class="bxi bxi-council"></i><span><b>Council</b><small>Ask several models, get one verified answer</small></span></a>
+      <a class="appmenu-item" data-app="code" href="https://code.basyrix.com/"><i class="bxi bxi-dsl"></i><span><b>Code</b><small>Secure your pipelines and ship reviewed changes</small></span></a>
     </div>
     <div class="appmenu-group">
       <div class="appmenu-label">Communicate</div>
@@ -3202,8 +3203,8 @@ if (deepSituation) openSituation(decodeURIComponent(deepSituation[1])).catch(() 
   if (!menu || typeof menu.showModal !== "function") return;
 
   // Which app this page is: by host in production, by page file on localhost and previews.
-  var HOSTS = { operate: "operate", secops: "secops", deceng: "deceng", auto: "auto", council: "council", mail: "mail", spyshield: "spyshield", godseye: "godseye", labs: "labs", atlas: "atlas" };
-  var PAGES = { "operate.html": "operate", "monitor.html": "secops", "fabric.html": "deceng", "automation.html": "auto", "council.html": "council", "mail.html": "mail", "mail-admin.html": "mail", "spyshield.html": "spyshield", "spyshield-godseye.html": "spyshield", "labs.html": "labs", "secops-search.html":"secops", "marketplace.html":"marketplace", "connectors.html":"connectors" };
+  var HOSTS = { operate: "operate", secops: "secops", deceng: "deceng", auto: "auto", council: "council", mail: "mail", spyshield: "spyshield", godseye: "godseye", labs: "labs", code: "code", atlas: "atlas" };
+  var PAGES = { "operate.html": "operate", "monitor.html": "secops", "fabric.html": "deceng", "automation.html": "auto", "council.html": "council", "mail.html": "mail", "mail-admin.html": "mail", "spyshield.html": "spyshield", "spyshield-godseye.html": "spyshield", "labs.html": "labs", "code.html": "code", "secops-search.html":"secops", "marketplace.html":"marketplace", "connectors.html":"connectors" };
   var host = location.hostname.split(".")[0];
   var file = location.pathname.split("/").pop();
   var current = location.hostname.endsWith("basyrix.com") ? HOSTS[host] : PAGES[file];

@@ -1,0 +1,30 @@
+name = "code-api"
+main = "src/index.ts"
+compatibility_date = "2025-04-01"
+compatibility_flags = ["nodejs_compat"]
+
+# Reached only through service bindings from the frontend Workers. A public *.workers.dev hostname
+# would skip the basyrix.com zone's WAF and rate-limit rules (see memory.md, 2026-11-17), so it is off.
+workers_dev = false
+
+# Basyrix Code: GitHub connections, pipeline scans, builder sessions and their audit trail.
+# No database_id on purpose: Wrangler creates the database on the first deploy and keeps it linked.
+[[d1_databases]]
+binding = "CODE_DB"
+
+# Identity comes from auth-api (GET /auth/me), so this Worker holds no session keys and does not bind
+# AUTH_DB. It is therefore not part of the ML-DSA verifier inventory.
+[[services]]
+binding = "AUTH_API"
+service = "auth-api"
+
+# Every model call goes through Council: one model catalogue, one set of saved provider keys.
+[[services]]
+binding = "COUNCIL_API"
+service = "council-api"
+
+# Secret (.github/workflows/set-code-vault-key.yml sets it once and never overwrites it):
+#   CODE_VAULT_KEY   32 random bytes as hex. Encrypts each customer's GitHub App private key.
+
+[placement]
+mode = "smart"

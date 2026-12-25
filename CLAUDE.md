@@ -49,6 +49,7 @@ These rules apply to **every Basyrix surface**. Nothing ships that breaks them, 
 | Embedded official Floci console (upstream interface requested by owner) | `frontends/labs/src/console.ts` + Container UI | sandbox.basyrix.com |
 | Decision Engine | `app/fabric.html` | deceng.basyrix.com |
 | Business Operations | `app/operate.html` (+ `services/operate-api`) | operate.basyrix.com |
+| Basyrix Code (pipeline security, builder) | `app/code.html` (+ `services/code-api`) | code.basyrix.com |
 | Hyper-Automation | `app/automation.html` | auto.basyrix.com |
 | Council and Council chat | `app/council.html` | council.basyrix.com |
 | Profile settings (all apps) | `settingsPageResponse()` in `frontends/shared/frontend.js` | `/settings` on every app |

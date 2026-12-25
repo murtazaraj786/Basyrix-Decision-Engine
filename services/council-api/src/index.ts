@@ -18,8 +18,9 @@ import {
 } from "./workspace";
 import { POLICIES, DEFAULT_MEMBERS, DEFAULT_CHAIRMAN } from "./data";
 import { WORKERS_AI_TEXT_MODELS, CHAT_FALLBACK_MODEL, RETIRED_WORKERS_AI_MODELS, UNLISTED_WORKERS_AI_MODELS, retiredWorkersAiModelIds } from "./models";
+import { callLive, providerConfigured, resolveMode, ReasonerError, type CouncilMember, type Provider } from "./reasoners";
 import type { Env } from "./env";
-import { authenticate, requireSurfaceAccess, tenantFilter, canAccess, type Action } from "../../shared/auth";
+import { authenticate, requireRole, requireSurfaceAccess, tenantFilter, canAccess, type Action } from "../../shared/auth";
 import type { AuthContext } from "../../shared/auth";
 
 type AppEnv = { Bindings: Env; Variables: { auth: AuthContext } };
@@ -87,7 +88,7 @@ app.use("*", async (c, next) => {
   // own action rather than generic "write". A role holding council write still gets it (write
   // expands to every action on the surface); this only lets a *scoped API key* be issued that can
   // read Council without being able to run up a bill.
-  const need: Action = c.req.path === "/council/deliberate" ? "deliberate" : c.req.method === "GET" ? "read" : "write";
+  const need: Action = c.req.path === "/council/deliberate" || c.req.path === "/council/complete" ? "deliberate" : c.req.method === "GET" ? "read" : "write";
   const accessError = requireSurfaceAccess(c, auth, "council", need);
   if (accessError) return accessError;
   c.set("auth", auth);
@@ -119,6 +120,34 @@ app.post("/council/deliberate", async (c) => {
     return c.json(record);
   } catch (error) {
     if (error instanceof CouncilError) return c.json({ detail: error.message }, 422);
+    throw error;
+  }
+});
+
+const PROVIDERS: readonly Provider[] = ["workers_ai", "self_hosted", "azure_foundry", "openrouter", "anthropic", "openai"];
+
+/**
+ * One completion from one Council model, for Basyrix Code (services/code-api). It exists so there is
+ * a single model layer: the same catalogue, retirement check and encrypted provider keys as Council.
+ * Platform admin only, because it is an unmetered prompt. Never falls back to another model or to
+ * the mock: code written by a stand-in must not look like the chosen model's work.
+ */
+app.post("/council/complete", async (c) => {
+  const denied = requireRole(c, c.get("auth"), ["admin"]);
+  if (denied) return denied;
+  const body = await c.req.json();
+  const member = body.member as CouncilMember | undefined;
+  if (!member || !PROVIDERS.includes(member.provider) || typeof member.model !== "string" || !member.model) return c.json({ detail: "member needs a provider and a model" }, 400);
+  if (typeof body.system !== "string" || typeof body.prompt !== "string" || !body.prompt.trim()) return c.json({ detail: "system and prompt are required" }, 400);
+  if (body.system.length + body.prompt.length > 400_000) return c.json({ detail: "the prompt is too long" }, 413);
+  const retired = retiredSelectionDetail([member]);
+  if (retired) return c.json({ detail: retired }, 422);
+  const env = await reasonerEnv(c, undefined);
+  if (!providerConfigured(env, member.provider) || resolveMode(env, member.provider) !== "live") return c.json({ detail: `${member.provider} is not set up. Add its key in Connection setup > Council and Chat.` }, 503);
+  try {
+    return c.json({ text: await callLive(env, member, body.system, body.prompt, "code"), model: member.model });
+  } catch (error) {
+    if (error instanceof ReasonerError) return c.json({ detail: error.message }, 502);
     throw error;
   }
 });

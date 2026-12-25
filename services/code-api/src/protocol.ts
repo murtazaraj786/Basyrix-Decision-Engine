@@ -1,0 +1,79 @@
+/**
+ * How the model asks for things: plain tagged blocks rather than JSON, because whole source files
+ * inside JSON strings are where models make escaping mistakes. Opening and closing tags sit on their
+ * own line. An unterminated block (a reply cut off by the token limit) is reported, never applied.
+ */
+export type Action =
+  | { kind: "read"; path: string; from: number }
+  | { kind: "find"; query: string }
+  | { kind: "write"; path: string; content: string }
+  | { kind: "edit"; path: string; hunks: Array<{ find: string; replace: string }> }
+  | { kind: "delete"; path: string }
+  | { kind: "done"; summary: string };
+
+const attr = (tag: string, name: string) => new RegExp(`\\b${name}="([^"]*)"`).exec(tag)?.[1] ?? "";
+
+export function parseReply(text: string): { actions: Action[]; problems: string[]; prose: string } {
+  const lines = text.replace(/\r\n/g, "\n").split("\n");
+  const actions: Action[] = [];
+  const problems: string[] = [];
+  const prose: string[] = [];
+  const until = (from: number, tag: string) => {
+    for (let i = from; i < lines.length; i++) if (lines[i].trim() === `</${tag}>`) return i;
+    return -1;
+  };
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i].trim();
+    let m: RegExpExecArray | null;
+    if ((m = /^<(read|find|delete)\b[^>]*>$/.exec(line))) {
+      const path = attr(line, "path");
+      if (m[1] === "read") actions.push({ kind: "read", path, from: Math.max(1, Number(attr(line, "from")) || 1) });
+      else if (m[1] === "find") actions.push({ kind: "find", query: attr(line, "query") });
+      else actions.push({ kind: "delete", path });
+    } else if ((m = /^<(write|edit)\s[^>]*path="[^"]*"[^>]*>$/.exec(line))) {
+      const path = attr(line, "path");
+      const end = until(i + 1, m[1]);
+      if (end < 0) {
+        problems.push(`The ${m[1]} block for ${path} was not closed, so it was ignored. Send it again, in smaller edits if it is long.`);
+        break;
+      }
+      if (m[1] === "write") actions.push({ kind: "write", path, content: lines.slice(i + 1, end).join("\n") + "\n" });
+      else {
+        const hunks: Array<{ find: string; replace: string }> = [];
+        for (let j = i + 1; j < end; j++) {
+          if (lines[j].trim() !== "<find>") continue;
+          const f = until(j + 1, "find");
+          const r = f < 0 ? -1 : lines.findIndex((l, k) => k > f && l.trim() === "<replace>");
+          const e = r < 0 ? -1 : until(r + 1, "replace");
+          if (e < 0 || e > end) break;
+          hunks.push({ find: lines.slice(j + 1, f).join("\n"), replace: lines.slice(r + 1, e).join("\n") });
+          j = e;
+        }
+        if (hunks.length) actions.push({ kind: "edit", path, hunks });
+        else problems.push(`The edit for ${path} had no complete find and replace pair.`);
+      }
+      i = end;
+    } else if ((m = /^<done>(.*)$/.exec(line))) {
+      const rest = [lines[i].trim().slice(6), ...lines.slice(i + 1)].join("\n");
+      actions.push({ kind: "done", summary: rest.split("</done>")[0].trim() });
+      break;
+    } else if (!/^```/.test(line)) prose.push(lines[i]);
+  }
+  return { actions, problems, prose: prose.join("\n").trim() };
+}
+
+/** Each find must match exactly once; positions are used, so `$&` in a replacement stays literal. */
+export function applyEdit(content: string, hunks: Array<{ find: string; replace: string }>): { content: string } | { problem: string } {
+  const crlf = content.includes("\r\n");
+  let next = content;
+  for (const h of hunks) {
+    const find = crlf ? h.find.replace(/\n/g, "\r\n") : h.find;
+    const replace = crlf ? h.replace.replace(/\n/g, "\r\n") : h.replace;
+    if (!find) return { problem: "an empty find cannot be applied" };
+    const at = next.indexOf(find);
+    if (at < 0) return { problem: "the find text is not in the file; read the file again and copy it exactly" };
+    if (next.indexOf(find, at + 1) >= 0) return { problem: "the find text appears more than once; include more surrounding lines" };
+    next = next.slice(0, at) + replace + next.slice(at + find.length);
+  }
+  return { content: next };
+}

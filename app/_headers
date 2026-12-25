@@ -135,3 +135,17 @@
   X-Frame-Options: DENY
   Referrer-Policy: no-referrer
   Permissions-Policy: geolocation=(self)
+
+# Basyrix Code. The app preview is a sandboxed srcdoc frame without an origin; it inherits this
+# policy and adds a stricter one of its own that also removes the network (see preview() in the page).
+/code.html
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: strict-origin-when-cross-origin
+  Content-Security-Policy: default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; font-src data:; frame-src 'none'; frame-ancestors 'none'; base-uri 'self'
+
+/code
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: strict-origin-when-cross-origin
+  Content-Security-Policy: default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; font-src data:; frame-src 'none'; frame-ancestors 'none'; base-uri 'self'

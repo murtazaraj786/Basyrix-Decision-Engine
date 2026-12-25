@@ -14,6 +14,7 @@ no shared runtime or shared audit database between them:
 | `aiops-api/` | AI Ops | `basyrix-aiops` | empty scaffold -- no content defined yet |
 | `finops-api/` | FinOps | `basyrix-finops` | empty scaffold -- no content defined yet |
 | `council-api/` | Basyrix Council (multi-model deliberation + shared workspace, added 2026-07-22) | `basyrix-council` | `governance.council.auto_publish_v1` policy — see `llmcouncil.md` at repo root |
+| `code-api/` | Basyrix Code: per-tenant GitHub connector, GitHub Actions scanning, and an approval-gated code and app builder on Council models (added 2026-12-25) | created on first deploy | no seeded content, see its README |
 | `automations-api/` | Saved-workflow persistence for `app/automation.html` (added 2026-07-22) | `basyrix-automations` | no seeded content — a pure CRUD store, see its own README |
 | `threatops-api/` | ThreatOps (dark-web/breach threat intel → gated response, added 2026-07-24) | `basyrix-threatops` | 4 policies / 4 workflows, plus a customer asset inventory + findings/risk-scoring store not present on the other engines — see its own README and `spec/03-threatops-engine.md` |
 | `spyshield-api/` | Shield diagnostics and indicator checks, consumer history/deletion, contextual capability review, Family safety, shared fleet scan logic | `spyshield` | Bundled dated indicator snapshot and daily published-feed refresh; see its [README](spyshield-api/README.md) |

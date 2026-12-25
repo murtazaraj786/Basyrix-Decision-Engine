@@ -1,0 +1,288 @@
+import { generateKeyPairSync, verify } from "node:crypto";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import app from "../src/index";
+import { appJwt } from "../src/github";
+import { newSecrets, writeProblem } from "../src/guard";
+import { applyEdit, parseReply } from "../src/protocol";
+import type { Env } from "../src/env";
+import { sqliteD1 } from "./sqlite-d1";
+
+const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+const PEM = privateKey.export({ type: "pkcs1", format: "pem" }) as string;
+const HOST = "https://code.basyrix.com";
+const HEAD = "1".repeat(40);
+const WORKFLOW = "on: push\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n";
+const PEOPLE: Record<string, { tenant_id: string; roles: string[] }> = {
+  admin: { tenant_id: "basyrix", roles: ["admin"] },
+  acme: { tenant_id: "acme", roles: ["enterprise_customer"] },
+  globex: { tenant_id: "globex", roles: ["enterprise_customer"] },
+  phone: { tenant_id: "p", roles: ["shield_atlas"] },
+};
+type J = any; // eslint-disable-line @typescript-eslint/no-explicit-any
+
+let env: Env;
+let replies: string[];
+let prompts: J[];
+let calls: Array<{ method: string; path: string; body: J; auth: string }>;
+let files: Record<string, string>;
+let pullFails: boolean;
+const b64 = (s: string) => Buffer.from(s).toString("base64");
+
+beforeEach(() => {
+  replies = [];
+  prompts = [];
+  calls = [];
+  pullFails = false;
+  files = { "src/app.js": "const a = 1;\nconst b = 2;\n", ".github/workflows/ci.yml": WORKFLOW, ".env": "KEY=1\n" };
+  env = {
+    CODE_DB: sqliteD1(),
+    CODE_VAULT_KEY: "ab".repeat(32),
+    AUTH_API: {
+      async fetch(r: Request) {
+        const who = /session=(\w+)/.exec(r.headers.get("cookie") ?? "")?.[1] ?? "";
+        if (new URL(r.url).pathname === "/auth/settings") return Response.json({ settings: {} });
+        return PEOPLE[who] ? Response.json({ ...PEOPLE[who], subject: who, kind: "session" }) : new Response("{}", { status: 401 });
+      },
+    },
+    COUNCIL_API: {
+      async fetch(r: Request) {
+        const path = new URL(r.url).pathname;
+        if (path === "/council/models") return Response.json({ workers_ai: [{ id: "@cf/x/coder", label: "Coder", note: "" }], default_members: [{ provider: "workers_ai", model: "@cf/x/coder" }], retired_workers_ai: [] });
+        const b = await r.json();
+        prompts.push(b);
+        if (path === "/council/deliberate") return Response.json({ synthesis: { final_answer: "Looks fine." }, consensus_score: 0.8 });
+        return Response.json({ text: replies.shift() ?? "<done>\nok\n</done>" });
+      },
+    },
+  };
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+    const u = new URL(url);
+    const path = u.pathname + u.search;
+    const method = init.method ?? "GET";
+    const body = init.body ? JSON.parse(String(init.body)) : undefined;
+    calls.push({ method, path, body, auth: new Headers(init.headers).get("authorization") ?? "" });
+    const ok = (v: unknown) => Response.json(v);
+    if (path.startsWith("/app-manifests/")) return ok({ id: 77, slug: "basyrix-code-t", pem: PEM, html_url: "https://github.com/settings/apps/basyrix-code-t", owner: { login: "Octo" }, client_secret: "never-store-me" });
+    if (path === "/app/installations") return ok([{ id: 5, account: { login: "someone-else" } }, { id: 9, account: { login: "octo" } }]);
+    if (path === "/app/installations/9" && method === "DELETE") return new Response(null, { status: 204 });
+    if (path === "/app/installations/9/access_tokens") return ok({ token: "ghs_test" });
+    if (path.startsWith("/installation/repositories")) return ok({ total_count: 1, repositories: [{ full_name: "octo/app", private: true, default_branch: "main", description: null, pushed_at: "2026" }] });
+    if (path === "/repos/octo/app") return ok({ full_name: "octo/app", private: true, default_branch: "main" });
+    if (path === "/repos/octo/app/branches/main") return ok({ commit: { sha: HEAD }, protected: false });
+    if (path.includes("/git/trees/")) return ok({ truncated: false, tree: [...Object.keys(files).map((p) => ({ path: p, mode: "100644", type: "blob", sha: b64(p).replace(/[+/=]/g, "_"), size: files[p].length })), { path: "link", mode: "120000", type: "blob", sha: "l" }] });
+    if (path.includes("/git/blobs/")) return ok({ content: b64(files[Object.keys(files).find((p) => path.endsWith(b64(p).replace(/[+/=]/g, "_")))!]) });
+    if (path === "/repos/actions/checkout/commits/v4") return ok({ sha: "c".repeat(40) });
+    if (path.includes("/git/commits/")) return ok({ tree: { sha: "t0" } });
+    if (path.endsWith("/git/trees")) return ok({ sha: "t1" });
+    if (path.endsWith("/git/commits")) return ok({ sha: "2".repeat(40) });
+    if (path.includes("/git/refs")) return ok({});
+    if (path.endsWith("/pulls")) return pullFails ? new Response("{}", { status: 500 }) : ok({ number: 12, html_url: "https://github.com/octo/app/pull/12" });
+    if (path.endsWith("/pulls/12")) return ok({ number: 12, html_url: "u", state: "open", merged: false, draft: true });
+    if (path.includes("/check-runs")) return ok({ check_runs: [{ name: "test", status: "completed", conclusion: "success", html_url: "u" }] });
+    return new Response(JSON.stringify({ message: "Not Found" }), { status: 404 });
+  });
+});
+afterEach(() => vi.unstubAllGlobals());
+
+async function call(who: string | null, method: string, path: string, body?: unknown, origin = HOST): Promise<{ status: number; json: J; headers: Headers }> {
+  const headers: Record<string, string> = { origin };
+  if (who) headers.cookie = `session=${who}`;
+  const r = await app.request(HOST + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) }, env);
+  const t = await r.text();
+  let json: J = t;
+  try { json = JSON.parse(t); } catch { /* stream or redirect */ }
+  return { status: r.status, json, headers: r.headers };
+}
+async function connect(who = "admin", mode = "write") {
+  const start = await call(who, "POST", "/code/github/connect", { mode });
+  const state = new URL(start.json.action).searchParams.get("state")!;
+  return { start, state, back: await call(who, "GET", `/code/github/callback?code=abcdefgh123&state=${state}`) };
+}
+async function session(extra: object = {}) {
+  await connect();
+  return (await call("admin", "POST", "/code/sessions", { repo: "octo/app", title: "Change A", ...extra })).json;
+}
+const say = async (id: string, message = "do it") => {
+  const r = await call("admin", "POST", `/code/sessions/${id}/messages`, { message });
+  return String(typeof r.json === "string" ? r.json : JSON.stringify(r.json)).trim().split("\n").map((l) => JSON.parse(l)) as J[];
+};
+const EDIT = '<edit path="src/app.js">\n<find>\nconst a = 1;\n</find>\n<replace>\nconst a = "$&";\n</replace>\n</edit>\n<done>\nChanged a.\n</done>';
+
+describe("access", () => {
+  it("needs a session, the right role and the same origin", async () => {
+    expect((await call(null, "GET", "/code/me")).status).toBe(401);
+    expect((await call("phone", "GET", "/code/me")).status).toBe(403);
+    expect((await call("acme", "GET", "/code/me")).json).toEqual({ builder: false, github: { status: "none" } });
+    expect((await call("acme", "POST", "/code/github/connect", {}, "https://sandbox.basyrix.com")).status).toBe(403);
+  });
+  it("keeps customers out of the builder", async () => {
+    await connect("acme");
+    expect((await call("acme", "POST", "/code/sessions", { repo: "octo/app", title: "x" })).status).toBe(403);
+    expect((await call("acme", "GET", "/code/models")).status).toBe(403);
+  });
+});
+
+describe("GitHub connector", () => {
+  it("signs an RS256 token GitHub can verify from a PKCS#1 key", async () => {
+    const [h, p, s] = (await appJwt(77, PEM)).split(".");
+    expect(verify("RSA-SHA256", Buffer.from(`${h}.${p}`), publicKey, Buffer.from(s, "base64url"))).toBe(true);
+    expect(JSON.parse(Buffer.from(p, "base64url").toString())).toMatchObject({ iss: "77" });
+  });
+  it("asks for read-only access by default and stores only an encrypted key", async () => {
+    const { start, back } = await connect("acme", "read");
+    expect(start.json.manifest.default_permissions).toEqual({ metadata: "read", contents: "read" });
+    expect(start.json.manifest.public).toBe(false);
+    expect(back.status).toBe(302);
+    const row = JSON.stringify((env.CODE_DB as J).raw.prepare("SELECT * FROM cd_github").all());
+    expect(row).not.toContain("PRIVATE KEY");
+    expect(row).not.toContain("never-store-me");
+    const me = await call("acme", "GET", "/code/me");
+    expect(me.json.github).toMatchObject({ status: "connected", owner: "Octo", mode: "read" });
+    expect(JSON.stringify(me.json)).not.toContain("envelope");
+  });
+  it("uses a state once, and only for the person who started", async () => {
+    const start = await call("acme", "POST", "/code/github/connect", {});
+    const state = new URL(start.json.action).searchParams.get("state")!;
+    expect((await call("globex", "GET", `/code/github/callback?code=abcdefgh123&state=${state}`)).headers.get("location")).toContain("github=expired");
+    expect((await call("acme", "GET", `/code/github/callback?code=abcdefgh123&state=${state}`)).headers.get("location")).toContain("github.com/apps/");
+    expect((await call("acme", "GET", `/code/github/callback?code=abcdefgh123&state=${state}`)).headers.get("location")).toContain("github=expired");
+  });
+  it("cannot be read from another workspace, and a copied key does not open", async () => {
+    await connect("acme");
+    expect((await call("globex", "GET", "/code/repos")).status).toBe(409);
+    (env.CODE_DB as J).raw.exec("INSERT INTO cd_github SELECT 'globex', app_id, slug, app_url, owner, installation_id, envelope, mode, connected_by, created_at FROM cd_github");
+    expect((await call("globex", "GET", "/code/repos")).status).toBe(503);
+  });
+  it("uninstalls from GitHub on disconnect, and says so when the vault key is missing", async () => {
+    await connect("acme");
+    expect((await call("acme", "DELETE", "/code/github")).json).toMatchObject({ disconnected: true, uninstalled: true });
+    delete env.CODE_VAULT_KEY;
+    expect((await call("acme", "POST", "/code/github/connect", {})).status).toBe(503);
+  });
+});
+
+describe("pipelines", () => {
+  it("scans with a token limited to one repository, and keeps results in the workspace", async () => {
+    await connect("acme", "read");
+    const s = await call("acme", "POST", "/code/pipelines/scan", { repo: "octo/app" });
+    expect(s.json).toMatchObject({ status: "fail", workflows: 1, sha: HEAD });
+    expect(s.json.findings.map((f: J) => f.rule)).toEqual(expect.arrayContaining(["unprotected-branch", "unpinned-action", "missing-permissions"]));
+    expect(calls.filter((c) => c.path.endsWith("access_tokens")).at(-1)!.body).toEqual({ permissions: { metadata: "read", contents: "read" }, repositories: ["app"] });
+    expect((await call("acme", "GET", "/code/pipelines")).json).toHaveLength(1);
+    expect((await call("globex", "GET", "/code/pipelines")).json).toEqual([]);
+    expect((await call("globex", "GET", `/code/pipelines/scans/${s.json.id}`)).status).toBe(404);
+    expect((await call("acme", "POST", `/code/pipelines/scans/${s.json.id}/fix`, {})).status).toBe(409);
+  });
+  it("prepares a fix a customer can approve, and only then writes to GitHub", async () => {
+    await connect("acme");
+    const scan = (await call("acme", "POST", "/code/pipelines/scan", { repo: "octo/app" })).json;
+    const { id } = (await call("acme", "POST", `/code/pipelines/scans/${scan.id}/fix`, {})).json;
+    const s = (await call("acme", "GET", `/code/sessions/${id}`)).json;
+    expect(s.files[0].content).toContain(`actions/checkout@${"c".repeat(40)} # v4`);
+    expect(calls.some((c) => c.path.includes("/git/refs"))).toBe(false);
+    expect((await call("globex", "POST", `/code/sessions/${id}/ship`, { revision: s.revision })).status).toBe(404);
+    const shipped = await call("acme", "POST", `/code/sessions/${id}/ship`, { revision: s.revision });
+    expect(shipped.json.session).toMatchObject({ pr_number: 12, files: [] });
+    expect(calls.filter((c) => c.path.endsWith("access_tokens")).at(-1)!.body.permissions.workflows).toBe("write");
+  });
+  it("rejects repository names that would change the API path", async () => {
+    await connect("acme");
+    for (const repo of ["octo/..", "octo/app/../../x", "octo", "a b/c"]) expect((await call("acme", "POST", "/code/pipelines/scan", { repo })).status).toBe(422);
+  });
+});
+
+describe("builder", () => {
+  it("reads, edits into a draft and never touches GitHub", async () => {
+    const s = await session();
+    replies = ['<read path="src/app.js"/>', EDIT];
+    const events = await say(s.id);
+    const done = events.at(-1);
+    expect(done.type).toBe("done");
+    expect(done.session.files).toEqual([{ path: "src/app.js", content: 'const a = "$&";\nconst b = 2;\n', original: files["src/app.js"], mode: "100644" }]);
+    expect(prompts[1].prompt).toContain("const b = 2;");
+    expect(calls.some((c) => c.method !== "GET" && c.path.startsWith("/repos/"))).toBe(false);
+  });
+  it("refuses pipeline files, credentials and paths outside the app folder", async () => {
+    const s = await session({ kind: "app", root: "apps/x" });
+    replies = ['<write path=".github/workflows/x.yml">\na\n</write>\n<read path=".env"/>\n<write path="src/app.js">\na\n</write>\n<write path="apps/x/index.html">\n<p>hi</p>\n</write>\n<done>\nx\n</done>'];
+    const done = (await say(s.id)).at(-1);
+    expect(done.session.files.map((f: J) => f.path)).toEqual(["apps/x/index.html"]);
+    expect(prompts.map((p) => p.prompt).join()).not.toContain("KEY=1");
+  });
+  it("sends exactly the revision that was approved", async () => {
+    const s = await session();
+    replies = [EDIT];
+    const d = (await say(s.id)).at(-1).session;
+    expect((await call("admin", "POST", `/code/sessions/${s.id}/ship`, { revision: d.revision - 1 })).status).toBe(409);
+    const r = await call("admin", "POST", `/code/sessions/${s.id}/ship`, { revision: d.revision, title: "Fix @someone", body: "x" });
+    expect(r.status).toBe(200);
+    const ref = calls.find((c) => c.path.endsWith("/git/refs"))!;
+    expect(ref.body.ref).toMatch(/^refs\/heads\/basyrix\/change-a-[0-9a-f]{8}$/);
+    const pr = calls.find((c) => c.path.endsWith("/pulls"))!;
+    expect(pr.body).toMatchObject({ base: "main", draft: true });
+    expect(pr.body.title).not.toContain("@someone");
+    replies = ['<write path="src/new.js">\nx\n</write>\n<done>\nmore\n</done>'];
+    const d2 = (await say(s.id)).at(-1).session;
+    await call("admin", "POST", `/code/sessions/${s.id}/ship`, { revision: d2.revision });
+    expect(calls.find((c) => c.method === "PATCH")!.body.force).toBe(false);
+    expect(calls.filter((c) => c.path.endsWith("/pulls"))).toHaveLength(1);
+  });
+  it("retries a failed pull request without committing twice", async () => {
+    const s = await session();
+    replies = [EDIT];
+    const d = (await say(s.id)).at(-1).session;
+    pullFails = true;
+    expect((await call("admin", "POST", `/code/sessions/${s.id}/ship`, { revision: d.revision })).status).toBe(502);
+    pullFails = false;
+    const now = (await call("admin", "GET", `/code/sessions/${s.id}`)).json;
+    expect(now).toMatchObject({ pr_number: null, files: [] });
+    expect((await call("admin", "POST", `/code/sessions/${s.id}/ship`, { revision: now.revision })).status).toBe(200);
+    expect(calls.filter((c) => c.path.endsWith("/git/commits"))).toHaveLength(1);
+  });
+  it("blocks a new secret at the gate without repeating it", async () => {
+    const s = await session();
+    const secret = "AKIA" + "A".repeat(16);
+    const d = (await call("admin", "PUT", `/code/sessions/${s.id}/file`, { path: "src/k.js", content: `x\nconst k="${secret}"` })).json;
+    const r = await call("admin", "POST", `/code/sessions/${s.id}/ship`, { revision: d.revision });
+    expect(r.status).toBe(422);
+    expect(r.json.detail).toContain("line 2");
+    expect(r.json.detail).not.toContain(secret);
+  });
+  it("runs one request at a time and frees the session after an error", async () => {
+    const s = await session();
+    (env.CODE_DB as J).raw.exec(`UPDATE cd_sessions SET lock_ms = ${Date.now() + 60000}`);
+    expect((await call("admin", "POST", `/code/sessions/${s.id}/messages`, { message: "x" })).status).toBe(409);
+    (env.CODE_DB as J).raw.exec("UPDATE cd_sessions SET lock_ms = 0");
+    replies = [""];
+    expect((await say(s.id)).at(-1).type).toBe("error");
+    expect((await call("admin", "GET", `/code/sessions/${s.id}`)).json.busy).toBe(false);
+  });
+  it("asks Council for a second opinion", async () => {
+    const s = await session();
+    replies = [EDIT];
+    await say(s.id);
+    const r = await call("admin", "POST", `/code/sessions/${s.id}/review`, {});
+    expect(r.json.messages.at(-1).content).toContain("agreement 80%");
+  });
+});
+
+describe("protocol and guards", () => {
+  it("does not apply a block that was cut off", () => {
+    const r = parseReply('<write path="a.js">\nhalf');
+    expect(r.actions).toEqual([]);
+    expect(r.problems).toHaveLength(1);
+  });
+  it("needs a find to match once, and keeps CRLF", () => {
+    expect(applyEdit("a\na\n", [{ find: "a", replace: "b" }])).toHaveProperty("problem");
+    expect(applyEdit("x\r\ny\r\n", [{ find: "x\ny", replace: "p\nq" }])).toEqual({ content: "p\r\nq\r\n" });
+  });
+  it("rejects unsafe paths", () => {
+    for (const p of ["../x", "/x", "a//b", "a/.git/config", ".GIT/x", "a\\b", ".github/workflows/a.yml", "CODEOWNERS", ".env.production", "k.pem"]) expect(writeProblem(p), p).not.toBeNull();
+    for (const p of ["src/a.js", ".env.example", "docs/x.md"]) expect(writeProblem(p), p).toBeNull();
+  });
+  it("only reports secrets that are new", () => {
+    const k = "AKIA" + "B".repeat(16);
+    expect(newSecrets(k, k)).toEqual([]);
+    expect(newSecrets(k)).toEqual([{ kind: "AWS access key", line: 1 }]);
+  });
+});

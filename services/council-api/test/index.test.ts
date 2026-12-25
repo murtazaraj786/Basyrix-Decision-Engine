@@ -488,3 +488,29 @@ it("uses only the signed-in member's workspace key for Chat", async () => {
     provider.mockRestore();
   }
 });
+
+describe("POST /council/complete", () => {
+  const post = (env: Env, key: string, member: unknown = MEMBERS[0]) =>
+    app.request("/council/complete", { method: "POST", headers: { "Content-Type": "application/json", "X-Api-Key": key }, body: JSON.stringify({ member, system: "s", prompt: "p" }) }, env);
+  const withAdmin = async (env: Env) => {
+    await createApiKey(env.AUTH_DB, { tenant_id: "tenant-a", key_hash: await hashApiKey("platform"), label: "platform", roles: ["admin"] });
+    return env;
+  };
+
+  it("is for platform admins only", async () => {
+    expect((await post(await OPENAI_ENVELOPE_AI_ENV(new FakeD1()), CUSTOMER_KEY)).status).toBe(403);
+  });
+  it("answers with the chosen model and room for whole files", async () => {
+    let sent: any;
+    const env = { ...(await TEST_ENV(new FakeD1())), AI: { run: async (_m: string, b: unknown) => ((sent = b), { choices: [{ message: { content: "code" } }] }) } } as unknown as Env;
+    const res = await post(await withAdmin(env), "platform");
+    expect(await res.json()).toEqual({ text: "code", model: "@cf/test/alpha" });
+    expect(sent.max_tokens).toBe(16384);
+  });
+  it("never answers from the mock, a retired model or an unknown provider", async () => {
+    const env = await withAdmin(await TEST_ENV(new FakeD1()));
+    expect((await post(env, "platform")).status).toBe(503);
+    expect((await post(env, "platform", { id: "x", provider: "workers_ai", model: "@cf/moonshotai/kimi-k2.6" })).status).toBe(422);
+    expect((await post(env, "platform", { id: "x", provider: "elsewhere", model: "y" })).status).toBe(400);
+  });
+});
