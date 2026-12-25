@@ -24,6 +24,16 @@ const DAY: f64 = 86_400_000.0;
 /// No 0/O/1/I/L: read aloud or typed from a screen.
 const CODE_ALPHABET: &[u8] = b"ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 
+/// Expire device rows and events even for circles that no one opens.
+pub async fn expire_family_data<H: Host>(h: &H) -> Result<(), Fault> {
+    ensure_schema(h).await?;
+    let now = h.js().now_ms();
+    h.db().run("DELETE FROM family_locations WHERE recorded_at < ?", &[t(h.js().iso_from_ms(now - 7.0 * DAY))]).await?;
+    h.db().run("DELETE FROM family_place_state WHERE NOT EXISTS (SELECT 1 FROM family_locations WHERE subject = family_place_state.subject)", &[]).await?;
+    h.db().run("DELETE FROM family_events WHERE created_at < ?", &[t(h.js().iso_from_ms(now - 30.0 * DAY))]).await?;
+    Ok(())
+}
+
 struct Member {
     id: String,
     circle_id: String,
@@ -600,7 +610,7 @@ pub async fn serve<H: Host>(h: &H, call: &Call<'_>) -> Result<Reply, Fault> {
             json(200, &obj([("circles", Val::Arr(out))]))
         }
 
-        // Stop sharing everywhere and erase the stored location.
+        // Stop sharing everywhere and erase device-derived location records. Voluntary notes remain.
         ("DELETE", ["me", "location"]) => {
             let mine = memberships(h, subject).await?;
             h.db().run("UPDATE family_members SET sharing = 0, sharing_until = NULL WHERE subject = ?", &[t(subject)]).await?;
@@ -610,6 +620,8 @@ pub async fn serve<H: Host>(h: &H, call: &Call<'_>) -> Result<Reply, Fault> {
                 }
             }
             purge_location_if_unshared(h, subject).await?;
+            h.db().run("DELETE FROM family_events WHERE subject = ? AND kind IN ('arrived', 'left', 'low_battery')", &[t(subject)]).await?;
+            h.db().run("UPDATE family_events SET lat = NULL, lon = NULL WHERE subject = ? AND (lat IS NOT NULL OR lon IS NOT NULL)", &[t(subject)]).await?;
             json(200, &obj([("erased", Val::Bool(true))]))
         }
 

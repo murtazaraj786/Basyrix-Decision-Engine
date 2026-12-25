@@ -652,6 +652,38 @@ fn family_legacy_fix_stays_hidden_and_explicit_delete_still_erases() {
 }
 
 #[test]
+fn family_device_history_erasure_is_subject_scoped_and_retention_runs_without_reads() {
+    let (h, ana, ben, id) = household();
+    let fam = "/spyshield/family";
+    seed_legacy_location(&h);
+    let run = |sql: &str| block_on(basyrix_http::Db::run(&h.host.db, sql, &[])).unwrap();
+    run("INSERT INTO family_events(id,circle_id,subject,who,kind,detail,lat,lon,created_at) SELECT 'ben-sos',circle_id,subject,'Ben','sos','fixture',0,0,joined_at FROM family_members WHERE subject='ben'");
+    run("INSERT INTO family_events(id,circle_id,subject,who,kind,detail,lat,lon,created_at) SELECT 'ana-sos',circle_id,subject,'Ana','sos','fixture',0,0,joined_at FROM family_members WHERE subject='ana'");
+    run("INSERT INTO family_events(id,circle_id,subject,who,kind,detail,lat,lon,created_at) SELECT 'ben-arrived',circle_id,subject,'Ben','arrived','fixture',0,0,joined_at FROM family_members WHERE subject='ben'");
+    assert_eq!(h.cookie(&ben, "POST", &format!("{fam}/circles/{id}/checkin"), json!({"note": "Safe"})).0, 201);
+    assert_eq!(h.cookie(&ana, "POST", &format!("{fam}/circles/{id}/places"), json!({"name":"Fixture","lat":0,"lon":0,"radius_m":100})).0, 201);
+    assert_eq!(h.cookie(&ben, "DELETE", &format!("{fam}/me/location"), Value::Null).0, 200);
+    assert!(rows(&h, "SELECT id FROM family_events WHERE subject='ben' AND lat IS NOT NULL").is_empty());
+    assert!(rows(&h, "SELECT id FROM family_events WHERE id='ben-arrived'").is_empty());
+    assert_eq!(rows(&h, "SELECT id FROM family_events WHERE id='ana-sos' AND lat IS NOT NULL").len(), 1);
+    assert_eq!(rows(&h, "SELECT id FROM family_places").len(), 1);
+    assert_eq!(rows(&h, "SELECT id FROM family_events WHERE id='ben-sos' AND detail='fixture'").len(), 1);
+    assert_eq!(rows(&h, "SELECT id FROM family_events WHERE kind='checkin' AND detail='Safe'").len(), 1);
+    assert_eq!(h.cookie(&ana, "POST", &format!("{fam}/circles/{id}/events/ben-sos/ack"), Value::Null).0, 200);
+    seed_legacy_location(&h);
+    run("INSERT INTO family_place_state(place_id,subject,inside) SELECT id,'ben',1 FROM family_places");
+    h.host.js.rt.advance(8.0 * DAY);
+    block_on(spyshield_api::family::expire_family_data(&h.host)).unwrap();
+    assert!(rows(&h, "SELECT subject FROM family_locations").is_empty());
+    assert!(rows(&h, "SELECT subject FROM family_place_state").is_empty());
+    assert_eq!(rows(&h, "SELECT id FROM family_events WHERE id='ben-sos'").len(), 1);
+    h.host.js.rt.advance(23.0 * DAY);
+    block_on(spyshield_api::family::expire_family_data(&h.host)).unwrap();
+    assert!(rows(&h, "SELECT id FROM family_events").is_empty());
+    assert_eq!(rows(&h, "SELECT id FROM family_places").len(), 1);
+}
+
+#[test]
 fn family_membership_epoch_review_invalidates_legacy_sharing_only_in_affected_circle() {
     let (mut h, ana, ben, id) = household();
     let fam = "/spyshield/family";

@@ -336,7 +336,15 @@ family.get("/me/visibility", async (c) => {
   return c.json({ circles: out });
 });
 
-/** Stop sharing everywhere and erase the stored location. */
+/** Run independently of map/feed reads so idle circles do not retain expired data. */
+export async function expireFamilyData(db: D1Database): Promise<void> {
+  await ensureSchema(db);
+  await db.prepare("DELETE FROM family_locations WHERE recorded_at < ?").bind(iso(clock.now() - LIMITS.locationPurgeDays * 86400_000)).run();
+  await db.prepare("DELETE FROM family_place_state WHERE NOT EXISTS (SELECT 1 FROM family_locations WHERE subject = family_place_state.subject)").run();
+  await db.prepare("DELETE FROM family_events WHERE created_at < ?").bind(iso(clock.now() - LIMITS.eventRetentionDays * 86400_000)).run();
+}
+
+/** Stop sharing everywhere and erase device-derived location records. Voluntary notes remain. */
 family.delete("/me/location", async (c) => {
   const { subject } = c.get("auth");
   const db = c.env.SPYSHIELD_DB;
@@ -344,6 +352,8 @@ family.delete("/me/location", async (c) => {
   await db.prepare("UPDATE family_members SET sharing = 0, sharing_until = NULL WHERE subject = ?").bind(subject).run();
   for (const m of mine.filter(storedSharingNow)) await addEvent(db, { circle_id: m.circle_id, subject, who: m.display_name, kind: "sharing_paused" });
   await purgeLocationIfUnshared(db, subject);
+  await db.prepare("DELETE FROM family_events WHERE subject = ? AND kind IN ('arrived', 'left', 'low_battery')").bind(subject).run();
+  await db.prepare("UPDATE family_events SET lat = NULL, lon = NULL WHERE subject = ? AND (lat IS NOT NULL OR lon IS NOT NULL)").bind(subject).run();
   return c.json({ erased: true });
 });
 

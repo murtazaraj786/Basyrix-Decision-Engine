@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { app } from "../src/index";
 import { createApiKey, createSession, createTenant, createUser, hashApiKey, signSession } from "../../shared/auth";
 import { resetIndexCache } from "../src/iocs";
-import { clock, LIMITS } from "../src/family";
+import { clock, expireFamilyData, LIMITS } from "../src/family";
 import { resetSchemaCache } from "../src/store";
 import type { Env } from "../src/env";
 import { FakeAuthD1 } from "./fake-auth-d1";
@@ -221,6 +221,50 @@ describe("legacy location freeze", () => {
     expect(await count("family_locations")).toBe(1); // read alone does not erase retained data
     expect((await share(kid, circleId, false)).status).toBe(200);
     expect(await count("family_locations")).toBe(0);
+  });
+
+  it("erases only the caller's device-derived history and keeps voluntary safety actions", async () => {
+    const { kid, mum, circleId } = await household();
+    await seedLegacy(kid, circleId);
+    const place = await call(`/circles/${circleId}/places`, mum, "POST", { name: "Fixture", lat: 0, lon: 0, radius_m: 100 });
+    expect(place.status).toBe(201);
+    for (const [person, label] of [[kid, "a"], [mum, "b"]] as const) {
+      for (const kind of ["arrived", "left", "low_battery", "sos"]) {
+        await db.asD1().prepare("INSERT INTO family_events(id,circle_id,subject,who,kind,detail,lat,lon,created_at) VALUES(?,?,?,?,?,?,0,0,?)")
+          .bind(label + kind, circleId, person.id, label, kind, "fixture", new Date(clock.now()).toISOString()).run();
+      }
+    }
+    await call(`/circles/${circleId}/checkin`, kid, "POST", { note: "Safe" });
+    expect((await call("/me/location", kid, "DELETE")).status).toBe(200);
+    expect(await count("family_locations", "subject = ?", kid.id)).toBe(0);
+    expect(await count("family_events", "subject = ? AND kind IN ('arrived','left','low_battery')", kid.id)).toBe(0);
+    expect(await count("family_events", "subject = ? AND (lat IS NOT NULL OR lon IS NOT NULL)", kid.id)).toBe(0);
+    expect(await count("family_events", "subject = ? AND lat IS NOT NULL", mum.id)).toBe(4);
+    expect(await count("family_places")).toBe(1);
+    const events = (await json(await call(`/circles/${circleId}/events`, mum))).events;
+    expect(events).toContainEqual(expect.objectContaining({ id: "asos", detail: "fixture", kind: "sos" }));
+    expect(events).toContainEqual(expect.objectContaining({ detail: "Safe", kind: "checkin" }));
+    expect((await call("/me/location", kid, "DELETE")).status).toBe(200);
+    expect((await call(`/circles/${circleId}/events/asos/ack`, mum, "POST")).status).toBe(200);
+  });
+
+  it("expires data in idle circles without reading any map or feed", async () => {
+    const { kid, mum, circleId } = await household();
+    await seedLegacy(kid, circleId);
+    const place = await json(await call(`/circles/${circleId}/places`, mum, "POST", { name: "Fixture", lat: 0, lon: 0, radius_m: 100 }));
+    await db.asD1().prepare("INSERT INTO family_place_state(place_id,subject,inside) VALUES(?,?,1)").bind(place.id, kid.id).run();
+    await call(`/circles/${circleId}/checkin`, kid, "POST", { note: "old" });
+    clock.now = () => REAL_NOW + 8 * 86400_000;
+    await expireFamilyData(db.asD1());
+    expect(await count("family_locations")).toBe(0);
+    expect(await count("family_place_state")).toBe(0);
+    expect(await count("family_places")).toBe(1);
+    expect(await count("family_events", "kind = 'checkin'")).toBe(1);
+    clock.now = () => REAL_NOW + 31 * 86400_000;
+    await call(`/circles/${circleId}/checkin`, kid, "POST", { note: "new" });
+    await expireFamilyData(db.asD1());
+    expect(await count("family_events", "kind = 'checkin' AND detail = 'old'")).toBe(0);
+    expect(await count("family_events", "kind = 'checkin' AND detail = 'new'")).toBe(1);
   });
 
   it("preserves expiry and explicit deletion of retained legacy rows", async () => {
