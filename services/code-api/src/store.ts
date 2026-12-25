@@ -150,6 +150,8 @@ export interface Step {
   kind: string;
   text: string;
   ok: boolean;
+  /** End of a command's output, for the person reading along. */
+  output?: string;
 }
 
 export async function createSession(db: D1Database, s: Pick<Session, "tenant_id" | "kind" | "title" | "repo" | "base_branch" | "head_sha" | "root" | "model" | "created_by">): Promise<Session> {

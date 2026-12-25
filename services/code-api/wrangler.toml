@@ -1,7 +1,7 @@
 name = "code-api"
-main = "src/index.ts"
+main = "src/worker.ts"
 compatibility_date = "2025-04-01"
-compatibility_flags = ["nodejs_compat"]
+compatibility_flags = ["nodejs_compat", "enable_ctx_exports"]
 
 # Reached only through service bindings from the frontend Workers. A public *.workers.dev hostname
 # would skip the basyrix.com zone's WAF and rate-limit rules (see memory.md, 2026-11-17), so it is off.
@@ -22,6 +22,21 @@ service = "auth-api"
 [[services]]
 binding = "COUNCIL_API"
 service = "council-api"
+
+# One container per builder session. It sleeps after 10 idle minutes and is billed only while running.
+[[containers]]
+class_name = "CodeSandbox"
+image = "./sandbox/Dockerfile"
+instance_type = "standard-2"
+max_instances = 5
+
+[[durable_objects.bindings]]
+name = "SANDBOX"
+class_name = "CodeSandbox"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["CodeSandbox"]
 
 # Secret (.github/workflows/set-code-vault-key.yml sets it once and never overwrites it):
 #   CODE_VAULT_KEY   32 random bytes as hex. Encrypts each customer's GitHub App private key.

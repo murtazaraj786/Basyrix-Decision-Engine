@@ -68,7 +68,8 @@ const encPath = (p: string) => p.split("/").map(encodeURIComponent).join("/");
 export async function gh<T>(token: string, method: string, path: string, body?: unknown): Promise<T> {
   const res = await fetch(API + path, {
     method,
-    redirect: "error",
+    // Workers have no redirect: "error" (it throws). With "manual" a redirect is simply not ok below.
+    redirect: "manual",
     headers: {
       accept: "application/vnd.github+json",
       "user-agent": "basyrix-code",
@@ -157,6 +158,17 @@ export async function resolveRef(token: string, repo: string, ref: string): Prom
   } catch {
     return null;
   }
+}
+
+/** The repository at one commit as a gzipped tar. GitHub answers with a short-lived link to its own
+ * download host, which is followed without the token. */
+export async function archive(token: string, repo: string, sha: string): Promise<ReadableStream> {
+  const res = await fetch(`${API}/repos/${repo}/tarball/${sha}`, { redirect: "manual", headers: { authorization: `Bearer ${token}`, "user-agent": "basyrix-code", accept: "application/vnd.github+json" } });
+  const to = res.headers.get("location");
+  if (res.status !== 302 || !to || new URL(to).protocol !== "https:" || new URL(to).hostname !== "codeload.github.com") throw new GitHubError(res.status, "The repository could not be downloaded.");
+  const file = await fetch(to, { redirect: "manual", headers: { "user-agent": "basyrix-code" } });
+  if (!file.ok || !file.body) throw new GitHubError(file.status, "The repository could not be downloaded.");
+  return file.body;
 }
 
 export interface Change {

@@ -9,6 +9,7 @@ export type Action =
   | { kind: "write"; path: string; content: string }
   | { kind: "edit"; path: string; hunks: Array<{ find: string; replace: string }> }
   | { kind: "delete"; path: string }
+  | { kind: "run"; command: string }
   | { kind: "done"; summary: string };
 
 const attr = (tag: string, name: string) => new RegExp(`\\b${name}="([^"]*)"`).exec(tag)?.[1] ?? "";
@@ -30,6 +31,15 @@ export function parseReply(text: string): { actions: Action[]; problems: string[
       if (m[1] === "read") actions.push({ kind: "read", path, from: Math.max(1, Number(attr(line, "from")) || 1) });
       else if (m[1] === "find") actions.push({ kind: "find", query: attr(line, "query") });
       else actions.push({ kind: "delete", path });
+    } else if (line === "<run>") {
+      const end = until(i + 1, "run");
+      if (end < 0) {
+        problems.push("The run block was not closed, so it was ignored.");
+        break;
+      }
+      const command = lines.slice(i + 1, end).join("\n").trim();
+      if (command) actions.push({ kind: "run", command: command.slice(0, 4000) });
+      i = end;
     } else if ((m = /^<(write|edit)\s[^>]*path="[^"]*"[^>]*>$/.exec(line))) {
       const path = attr(line, "path");
       const end = until(i + 1, m[1]);

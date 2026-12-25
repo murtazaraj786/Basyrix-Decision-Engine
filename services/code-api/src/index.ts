@@ -5,6 +5,9 @@
  *   Pipelines   deterministic scan of GitHub Actions and Dockerfiles, with mechanical fixes.
  *   Builder     Council models propose code changes or a new app into a draft (platform admin only).
  *
+ * Access is the `code` surface in services/shared/auth/permissions.ts: read looks, write connects, scans
+ * and drafts, approve sends a draft to GitHub.
+ *
  * All three end the same way: a person reviews a diff, approves that exact revision, and it becomes
  * a branch and a draft pull request. Nothing here can push to a default branch or merge.
  */
@@ -16,6 +19,7 @@ import type { Mode } from "./github";
 import { MAX_FILE, isSensitive, newSecrets, pathProblem, writeProblem } from "./guard";
 import { applyFixes, isDockerfile, isWorkflow, scanRepo, type SourceFile } from "./pipeline";
 import { runAgent } from "./agent";
+import { destroySandbox, runInSandbox } from "./sandbox";
 import * as store from "./store";
 import { assertVault, seal, unseal } from "./vault";
 
@@ -49,7 +53,11 @@ app.use("/code/*", async (c, next) => {
   if (!res.ok) throw new ApiError("Sign-in could not be checked. Try again shortly.", 503);
   const me = (await res.json()) as Identity;
   if (me.kind !== "session" || !me.tenant_id) throw new ApiError("Sign in to continue.", 401);
-  if (!canAccess(me.roles, "secops", "write")) throw new ApiError("Your account does not include Basyrix Code.", 403);
+  if (!canAccess(me.roles, "code", "read")) throw new ApiError("Your account does not include Basyrix Code.", 403);
+  // GitHub returns people to the callback with a GET, but it saves a connection, so it needs write.
+  const path = new URL(c.req.url).pathname;
+  const need = path.endsWith("/ship") ? "approve" : c.req.method !== "GET" || path === "/code/github/callback" ? "write" : "read";
+  if (!canAccess(me.roles, "code", need)) throw new ApiError(need === "approve" ? "Your account can view this but not approve it." : "Your account can view Basyrix Code but not make changes.", 403);
   c.set("me", me);
   await ensure(c);
   await next();
@@ -110,6 +118,7 @@ app.get("/code/me", async (c) => {
   }
   return c.json({
     builder: isBuilder(c),
+    can: { write: canAccess(me(c).roles, "code", "write"), approve: canAccess(me(c).roles, "code", "approve") },
     github: conn
       ? { status: conn.installation_id ? "connected" : "needs-install", owner: conn.owner, mode: conn.mode, app_url: conn.app_url, install_url: `https://github.com/apps/${conn.slug}/installations/new`, created_at: conn.created_at }
       : { status: "none" },
@@ -141,7 +150,13 @@ app.get("/code/github/callback", async (c) => {
   const code = c.req.query("code") ?? "";
   const mode = await store.takeState(db(c), c.req.query("state") ?? "", me(c).tenant_id, me(c).subject);
   if (!mode || !/^[A-Za-z0-9_-]{8,200}$/.test(code)) return c.redirect(`${HOME}/?github=expired`);
-  const made = await github.gh<{ id: number; slug: string; pem: string; html_url: string; owner: { login: string } }>("", "POST", `/app-manifests/${code}/conversions`);
+  // A person lands here straight from GitHub, so a failure has to end on a page, not on JSON.
+  const failed = (e: unknown) => {
+    console.error("code-api callback", e instanceof Error ? e.message : "error");
+    return null;
+  };
+  const made = await github.gh<{ id: number; slug: string; pem: string; html_url: string; owner: { login: string } }>("", "POST", `/app-manifests/${code}/conversions`).catch(failed);
+  if (!made) return c.redirect(`${HOME}/?github=failed`);
   const t = me(c).tenant_id;
   await store.saveConnection(db(c), { tenant_id: t, app_id: made.id, slug: made.slug, app_url: made.html_url, owner: made.owner.login, envelope: await seal(c.env.CODE_VAULT_KEY, t, made.id, made.pem), mode, connected_by: me(c).subject });
   await log(c, "github.connected", made.owner.login, { mode, app: made.slug });
@@ -301,6 +316,7 @@ app.post("/code/sessions", async (c) => {
 app.get("/code/sessions/:id", async (c) => c.json(await detail(c, (await sessionFor(c)).id)));
 app.delete("/code/sessions/:id", async (c) => {
   const s = await sessionFor(c);
+  await destroySandbox(c.env, s.id);
   await store.deleteSession(db(c), s.tenant_id, s.id);
   await log(c, "session.deleted", s.repo, { session: s.id, pr: s.pr_url });
   return c.json({ deleted: true });
@@ -438,11 +454,12 @@ app.post("/code/sessions/:id/messages", async (c) => {
         readRepo: (f) => github.getText(gh, s.repo, f.sha),
         complete: async (system, prompt) => (await council<{ text: string }>(c, "/council/complete", { member: { id: "builder", ...parseSeat(model) }, system, prompt })).text,
         save: (d) => store.saveDraft(db(c), s.id, d),
+        run: c.env.SANDBOX ? (command, now) => runInSandbox(c.env, s, now, command, () => github.archive(gh, s.repo, s.head_sha)) : undefined,
         beat: () => store.renew(db(c), s.id, token),
         emit: (step) => void send({ type: "step", step }),
       });
       await store.addMessage(db(c), s.id, "assistant", result.summary, result.steps);
-      await log(c, "builder.turn", s.repo, { session: s.id, model, steps: result.steps.length });
+      await log(c, "builder.turn", s.repo, { session: s.id, model, steps: result.steps.length, commands: result.steps.filter((x) => x.kind === "run").map((x) => x.text) });
       await store.unlock(db(c), s.id, token);
       await send({ type: "done", session: await detail(c, s.id) });
     } catch (e) {

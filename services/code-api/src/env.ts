@@ -2,7 +2,14 @@ export interface ServiceBinding {
   fetch(request: Request): Promise<Response>;
 }
 
+/** The parts of a container's Durable Object namespace that are used here (src/worker.ts). */
+export interface SandboxNamespace {
+  getByName(name: string): ServiceBinding & { destroy(): Promise<void> };
+}
+
 export interface Env {
+  /** One container per builder session. Absent in local tests that do not need it. */
+  SANDBOX?: SandboxNamespace;
   /** GitHub connections, scans, builder sessions, drafts and audit (src/store.ts). */
   CODE_DB: D1Database;
   AUTH_API: ServiceBinding;

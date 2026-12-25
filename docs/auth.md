@@ -197,24 +197,25 @@ sign-in page first, rather than failing obscurely.
 
 ## Roles and surfaces
 
-Six surfaces — `secops`, `council`, `automation`, `deceng`, `atlas`, `mail` — and two access
+Nine surfaces (`secops`, `council`, `automation`, `deceng`, `atlas`, `spyshield`, `operate`, `code`, `mail`) and two access
 levels stored in the matrix, `read` and `write`. The matrix in
 `services/shared/auth/permissions.ts` is the single source of truth:
 
-| Role | secops | council | automation | deceng | atlas | spyshield | operate | mail |
-|---|---|---|---|---|---|---|---|---|
-| `admin` | write | write | write | write | write | write | write | write |
-| `tenant_admin` | write | write | write | write | write | write | write | — |
-| `enterprise_customer` | write | write | write | write | write | write | — | — |
-| `customer` (legacy) | write | write | write | write | write | write | — | — |
-| `shield_atlas` | — | — | — | — | write | write | — | — |
-| `demo` | read | read | read | read | read | read | — | — |
-| `atlas` | read | — | read | read | write | — | — | — |
-| `soc` | — | — | — | — | write | — | — | — |
-| `guest` | — | — | — | — | read | — | — | — |
+| Role | secops | council | automation | deceng | atlas | spyshield | operate | code | mail |
+|---|---|---|---|---|---|---|---|---|---|
+| `admin` | write | write | write | write | write | write | write | write | write |
+| `tenant_admin` | write | write | write | write | write | write | write | write | — |
+| `enterprise_customer` | write | write | write | write | write | write | — | write | — |
+| `customer` (legacy) | write | write | write | write | write | write | — | — | — |
+| `shield_atlas` | — | — | — | — | write | write | — | — | — |
+| `demo` | read | read | read | read | read | read | — | read | — |
+| `atlas` | read | — | read | read | write | — | — | — | — |
+| `soc` | — | — | — | — | write | — | — | — | — |
+| `guest` | — | — | — | — | read | — | — | — | — |
 
-The single-purpose roles (`mail`, `spyshield`, `spyshield_pro`, `operate`, `operate_approver`) are
-in `permissions.ts` and are combined with the roles above rather than held alone.
+The single-purpose roles (`mail`, `spyshield`, `spyshield_pro`, `operate`, `operate_approver`,
+`code`, `code_approver`) are in `permissions.ts` and are combined with the roles above rather than held alone. `code` can also be held by itself: a developer
+who needs pipeline security but not SecOps. `code_approver` can only read and approve drafts.
 
 **An absent cell means no access at all (403) — not "read".** That distinction is load-bearing:
 `atlas` must not reach Council *at all*, which is different from reading it.
