@@ -45,16 +45,27 @@ class LocalAvActivity : Activity() {
             setBackgroundColor(Color.parseColor("#0A0C10"))
             addView(body)
         }
+        val frame = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.parseColor("#0A0C10"))
+            addView(Button(this@LocalAvActivity).apply {
+                text = "Back to Shield"
+                isAllCaps = false
+                minHeight = (48 * resources.displayMetrics.density).toInt()
+                setOnClickListener { finish() }
+            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            addView(scroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
+        }
         if (Build.VERSION.SDK_INT >= 30) {
             window.setDecorFitsSystemWindows(false)
-            scroll.setOnApplyWindowInsetsListener { view, insets ->
+            frame.setOnApplyWindowInsetsListener { view, insets ->
                 val b = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
                 view.setPadding(b.left, b.top, b.right, b.bottom)
                 WindowInsets.CONSUMED
             }
         }
-        setContentView(scroll)
-        scroll.requestApplyInsets()
+        setContentView(frame)
+        frame.requestApplyInsets()
         text(body, "Private installed-app check", 24f)
         text(body, "Checks visible non-system base APKs and split APK files against the bundled exact SHA-256 list. No account or internet needed. Reads only APK bytes, app labels, reported installer and security-access metadata on this phone. It never reads private app data or sends anything.")
         text(body, "For adults checking their own phone. This is an on-demand review, not complete antivirus, real-time protection, parental monitoring or proof an app is safe. System apps, inaccessible files and packages outside the scan limits are not covered. App names and reported installers do not establish publisher identity.")
@@ -65,7 +76,7 @@ class LocalAvActivity : Activity() {
         status = text(body, "No scan started.")
         results = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         body.addView(results)
-        body.addView(Button(this).apply { text = "Back"; setOnClickListener { finish() } })
+        body.addView(Button(this).apply { text = "Back to Shield"; setOnClickListener { finish() } })
     }
 
     private fun text(parent: LinearLayout, value: String, size: Float = 15f): TextView = TextView(this).apply {

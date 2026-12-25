@@ -82,8 +82,8 @@ class FamilyActivity : Activity() {
         text = value; textSize = size; setTextColor(colour); setPadding(0, dp(4), 0, dp(4))
         root.addView(this)
     }
-    private fun button(label: String, act: () -> Unit) = Button(this).apply {
-        text = label; isAllCaps = false; minHeight = dp(48); setOnClickListener { if (!busy && resumed) act() }
+    private fun button(label: String, navigation: Boolean = false, act: () -> Unit) = Button(this).apply {
+        text = label; isAllCaps = false; minHeight = dp(48); setOnClickListener { if (resumed && (navigation || !busy)) act() }
         root.addView(this, LinearLayout.LayoutParams(-1, -2))
     }
 
@@ -91,9 +91,13 @@ class FamilyActivity : Activity() {
         root.removeAllViews()
         text("Basyrix Shield · Family", 14f, cyan)
         text(title, 28f)
-        text("Private circles for consenting adults. Family remote location capture is disabled. My own offline map is separate and local only.", 14f, muted)
-        button("Back to Shield") { finish() }
-        button("My own offline GPS map") { startActivity(Intent(this, OwnLocationActivity::class.java)) }
+        button("Back to Shield", navigation = true) { finish() }
+        text("My private GPS map", 20f)
+        text("Tap below, then Start private GPS on the map. Your own phone's position stays on this device; nobody else can see it.", 14f, muted)
+        button("Open map · Start private GPS", navigation = true) {
+            startActivity(Intent(this, OwnLocationActivity::class.java))
+        }
+        text("Family safety circles are for consenting adults. Family location sharing and remote GPS activation are unavailable.", 14f, muted)
     }
 
     private fun <T> request(work: () -> T, done: (T) -> Unit, error: String = "Family request could not be confirmed. Try refreshing.") {
@@ -159,7 +163,7 @@ class FamilyActivity : Activity() {
         text("Consent and membership", 20f)
         for (m in circle.members) text(m.name + (if (m.me) " (me)" else "") + if (m.sharing) " · existing sharing reported on" else " · sharing off")
         // This screen does not ask for Android permission or attempt to activate legacy sharing.
-        text("GPS sharing is not enabled in this app. You can stop existing sharing below.", 14f, muted)
+        text("Family GPS sharing is unavailable. No circle member can start someone else's GPS. To ask a consenting adult about their safety, contact them directly and ask them to open Family safety, select this circle and tap Check in. A check-in is voluntary and contains no position.", 14f, muted)
         button("Pause my location sharing here") {
             mutate(circle.id, "Server confirmed sharing paused.") { client.pause(circle.id) }
         }

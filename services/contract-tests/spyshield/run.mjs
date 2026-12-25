@@ -249,10 +249,13 @@ try {
         if(service==="consumer"){assert.equal(b.vars.ENDPOINT_MAINTENANCE_ONLY,"1");delete b.vars.ENDPOINT_MAINTENANCE_ONLY;}
         assert.deepEqual(b,a);
       });
-      check("both", `${DIRS[service]} wrangler.toml: same service bindings and workers.dev setting, and isolated endpoint-only scheduling`, () => {
+      check("both", `${DIRS[service]} wrangler.toml: same service bindings, explicit public surface policy, and isolated endpoint-only scheduling`, () => {
         const [a, b] = [readToml(ts), readToml(rust)];
         assert.deepEqual(b.services, a.services);
-        assert.equal(b.workers_dev, a.workers_dev);
+        assert.equal(a.workers_dev, false, "TypeScript Worker uses service bindings only");
+        assert.equal(a.preview_urls, false, "TypeScript previews must be inaccessible");
+        assert.equal(b.preview_urls, false, "Rust previews must be inaccessible");
+        assert.equal(b.workers_dev, service === "consumer", "Only the restricted Rust machine Worker has a direct hostname");
         if(service==="consumer") {
           assert.deepEqual(Object.keys(b.triggers),["crons"]);
           assert.deepEqual(b.triggers.crons,["* * * * *"]);
