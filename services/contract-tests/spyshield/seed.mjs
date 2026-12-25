@@ -33,7 +33,7 @@ export async function seedAuth(auth, db, mldsaKey) {
   for (const target of ["ts", "rust"]) {
     const ana = await user(await tenant(`Ana ${target}`), ["spyshield"]);
     const ben = await user(await tenant(`Ben ${target}`), ["spyshield"]);
-    family[target] = { ana: await session(ana), ben: await session(ben), benKey: await apiKey(`ben-${target}`, ben) };
+    family[target] = { ana: await session(ana), ben: await session(ben), benKey: await apiKey(`ben-${target}`, ben), anaId: ana.id, benId: ben.id };
   }
   return {
     keys: {
