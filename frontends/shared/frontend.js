@@ -208,7 +208,7 @@ ${connectorSettings ? `<section id="connection-settings" class="panel hidden">
   var connectionSetup = ${connectionSetup};
   var setupSections = ["environments", "customers", "automation", "council"];
   var state = { profile: null, settings: {}, isAdmin: false, hasMail: false, canManageUsers: false, canManageSettings: false, mfaEnabled: false, mfaRequired: false, mfaStep: "idle", users: [], tenants: [] };
-  var MANAGED_ROLES = ["shield_atlas", "atlas_pro", "enterprise_customer", "customer", "demo", "atlas", "soc", "mail", "operate", "operate_approver", "tenant_admin", "admin"];
+  var MANAGED_ROLES = ["shield_atlas", "atlas_pro", "enterprise_customer", "customer", "demo", "atlas", "soc", "mail", "operate", "operate_approver", "code", "code_approver", "tenant_admin", "admin"];
 
   /**
    * Built-in Cloudflare Workers AI models a council can be composed from.

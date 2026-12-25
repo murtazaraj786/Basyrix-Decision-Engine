@@ -7,8 +7,8 @@
  */
 import type { AuthContext, MinimalContext } from "./middleware";
 
-/** The eight product surfaces. Each backend service maps to exactly one. */
-export type Surface = "secops" | "council" | "automation" | "deceng" | "atlas" | "mail" | "spyshield" | "operate";
+/** The nine product surfaces. Each backend service maps to exactly one. */
+export type Surface = "secops" | "council" | "automation" | "deceng" | "atlas" | "mail" | "spyshield" | "operate" | "code";
 
 /**
  * The coarse level a MATRIX entry stores, and what almost every route asks for. `write` implies
@@ -28,7 +28,8 @@ export type Access = "read" | "write";
  * - `approve` signs off a Basyrix Operate decision (a budget version, a change request, an
  *   operations case). Approving is a separate authority from preparing the work: a finance
  *   controller can approve budgets without being able to load ledgers, and operate-api also
- *   refuses an approval from the person who raised or evaluated the item.
+ *   refuses an approval from the person who raised or evaluated the item. On `code` it is the step
+ *   that turns a reviewed draft into a commit and a pull request on the customer's GitHub.
  *
  * Roles still store `read`/`write` -- `write` expands to every action for that surface -- so adding
  * to this list never edits the MATRIX and never changes the ~40 existing call sites. The
@@ -46,6 +47,7 @@ const SURFACE_ACTIONS: Record<Surface, readonly Action[]> = {
   mail: ["read", "write"],
   spyshield: ["read", "write"],
   operate: ["read", "write", "approve", "execute"],
+  code: ["read", "write", "approve"],
 };
 
 /**
@@ -70,13 +72,13 @@ const SURFACE_ACTIONS: Record<Surface, readonly Action[]> = {
  * the public ATT&CK/D3FEND reference site and is meant to be reachable without an account.
  */
 const MATRIX: Record<string, Partial<Record<Surface, Access>>> = {
-  admin: { secops: "write", council: "write", automation: "write", deceng: "write", atlas: "write", mail: "write", spyshield: "write", operate: "write" },
+  admin: { secops: "write", council: "write", automation: "write", deceng: "write", atlas: "write", mail: "write", spyshield: "write", operate: "write", code: "write" },
   // Same product access as `customer`, plus the ability to manage users *inside its own tenant*
   // (see requireUserManager in auth-api). That extra authority is not expressible here -- this
   // matrix covers product surfaces, not the identity API -- which is exactly why tenant_admin is
   // absent from CROSS_TENANT_ROLES below: its reach has to stop at its own tenant. No `mail`
   // entry, deliberately: inbound @basyrix.com mail is platform-operator territory, not per-tenant.
-  tenant_admin: { secops: "write", council: "write", automation: "write", deceng: "write", atlas: "write", spyshield: "write", operate: "write" },
+  tenant_admin: { secops: "write", council: "write", automation: "write", deceng: "write", atlas: "write", spyshield: "write", operate: "write", code: "write" },
   // Granted per person by an admin through PATCH /users/:id, never by self-service signup (it is
   // absent from ASSIGNABLE_ROLES below for exactly that reason). Roles are a list and
   // grantsForRoles() unions across them, so ["customer", "mail"] is a customer who has also been
@@ -84,7 +86,7 @@ const MATRIX: Record<string, Partial<Record<Surface, Access>>> = {
   // mechanism beside the role system. A user holding only ["mail"] reaches the mail surface and
   // nothing else, which is the right shape for a mailbox operator who is not a product user.
   mail: { mail: "write" },
-  // LEGACY. The original all-access customer role (every product except `mail` and `operate`), kept
+  // LEGACY. The original all-access customer role (every product except `mail`, `operate` and `code`), kept
   // exactly as it was so accounts and API keys that already hold it do not change behaviour. It is
   // no longer offered at signup (see ASSIGNABLE_ROLES) and is not what new customers should be given:
   // use `shield_atlas` for the basic offer and `enterprise_customer` for everything. It still counts
@@ -104,8 +106,8 @@ const MATRIX: Record<string, Partial<Record<Surface, Access>>> = {
   // Two surfaces are deliberately left out and granted per person, combined with this role:
   // `operate` (a company's ledgers, budgets and HR cases -- see the `operate` role) and `mail`
   // (inbound @basyrix.com mail is platform-operator territory).
-  enterprise_customer: { secops: "write", council: "write", automation: "write", deceng: "write", atlas: "write", spyshield: "write" },
-  demo: { secops: "read", council: "read", automation: "read", deceng: "read", atlas: "read", spyshield: "read" },
+  enterprise_customer: { secops: "write", council: "write", automation: "write", deceng: "write", atlas: "write", spyshield: "write", code: "write" },
+  demo: { secops: "read", council: "read", automation: "read", deceng: "read", atlas: "read", spyshield: "read", code: "read" },
   // Basyrix Shield consumer accounts (the public mobile-spyware scanner). Both roles reach the
   // spyshield surface and nothing else -- a consumer who signs up to scan their phone must never
   // land in SecOps, Council or anyone's tenant data. Which detections they see (free = Pegasus,
@@ -125,6 +127,13 @@ const MATRIX: Record<string, Partial<Record<Surface, Access>>> = {
   // the item -- that check lives in operate-api, since it is about the item, not the role.
   operate: { operate: "write" },
   operate_approver: { operate: "read" },
+  // Basyrix Code (code.basyrix.com): GitHub connection, pipeline scans and reviewed fixes. Its own
+  // surface, so a customer's developers can secure their pipelines without seeing SecOps alerts, and
+  // a SOC analyst can be kept out of source code. `code` does the work; `code_approver` reads and
+  // signs off drafts, nothing else. Both are granted per person and combine with other roles.
+  // The builder is still limited to `admin` inside code-api, because it spends model tokens.
+  code: { code: "write" },
+  code_approver: { code: "read" },
   atlas: { secops: "read", automation: "read", deceng: "read", atlas: "write" },
   soc: { atlas: "write" },
   guest: { atlas: "read" },
@@ -160,6 +169,7 @@ export function isPendingApproval(roles: string[]): boolean {
  */
 const EXTRA_GRANTS: Record<string, Grant[]> = {
   operate_approver: ["operate:approve"],
+  code_approver: ["code:approve"],
 };
 
 /** Only this role sees across tenant boundaries -- it's the Basyrix platform-operator role. */
@@ -209,7 +219,7 @@ export function canAccess(roles: string[], surface: Surface, need: Action = "rea
   return grantAllows(grantsForRoles(roles), surface, need);
 }
 
-export const ALL_SURFACES: readonly Surface[] = ["secops", "council", "automation", "deceng", "atlas", "mail", "spyshield", "operate"];
+export const ALL_SURFACES: readonly Surface[] = ["secops", "council", "automation", "deceng", "atlas", "mail", "spyshield", "operate", "code"];
 
 /**
  * A single permission serialised as `"<surface>:<action>"` -- e.g. `"secops:read"`.

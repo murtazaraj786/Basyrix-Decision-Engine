@@ -5,14 +5,14 @@ GitHub card on `secops.basyrix.com/connectors`.
 
 | Part | Who | What it does |
 |---|---|---|
-| GitHub connector | anyone with `secops:write` | Registers a private GitHub App per workspace through GitHub's manifest flow |
-| Pipelines | anyone with `secops:write` | Scans GitHub Actions workflows and Dockerfiles, prepares fixes |
+| GitHub connector | `code:write` | Registers a private GitHub App per workspace through GitHub's manifest flow |
+| Pipelines | `code:write`, or `code:read` to view | Scans GitHub Actions workflows and Dockerfiles, prepares fixes |
 | Builder | `admin` only | Council models draft a code change or a new app |
 
 ## How a change reaches GitHub
 
 1. A fix or a builder turn writes to a **draft** in D1. The model has no route to GitHub.
-2. A signed-in person reads the diff and approves one exact revision. If the draft moved, it is refused.
+2. A signed-in person with `code:approve` reads the diff and approves one exact revision. If the draft moved, it is refused.
 3. The API checks paths and new secrets, commits to a `basyrix/...` branch and opens a draft pull request.
 
 Nothing here pushes to a default branch, force-pushes or merges.

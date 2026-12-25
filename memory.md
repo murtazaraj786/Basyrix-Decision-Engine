@@ -2163,3 +2163,7 @@ connector in Connections, and DevSecOps for customers' pipelines. Built on `feat
 `POST /council/complete` (admin only) so Council stays the single model layer. Customers (`secops:write`) get
 the connector, scans and fixes; the builder is platform admin only. Not deployed by this entry: it needs the
 vault key and hostname steps in `services/code-api/README.md`. Tested against a fake GitHub, not the live API.
+
+PR #162 was merged and deployed the same day; the vault key and hostname workflows ran successfully. Code then got its
+own `code` surface and the `code` and `code_approver` roles, so access no longer rides on `secops:write`. The legacy
+`customer` role deliberately does not include it.

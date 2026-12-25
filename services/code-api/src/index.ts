@@ -5,6 +5,9 @@
  *   Pipelines   deterministic scan of GitHub Actions and Dockerfiles, with mechanical fixes.
  *   Builder     Council models propose code changes or a new app into a draft (platform admin only).
  *
+ * Access is the `code` surface in services/shared/auth/permissions.ts: read looks, write connects, scans
+ * and drafts, approve sends a draft to GitHub.
+ *
  * All three end the same way: a person reviews a diff, approves that exact revision, and it becomes
  * a branch and a draft pull request. Nothing here can push to a default branch or merge.
  */
@@ -49,7 +52,11 @@ app.use("/code/*", async (c, next) => {
   if (!res.ok) throw new ApiError("Sign-in could not be checked. Try again shortly.", 503);
   const me = (await res.json()) as Identity;
   if (me.kind !== "session" || !me.tenant_id) throw new ApiError("Sign in to continue.", 401);
-  if (!canAccess(me.roles, "secops", "write")) throw new ApiError("Your account does not include Basyrix Code.", 403);
+  if (!canAccess(me.roles, "code", "read")) throw new ApiError("Your account does not include Basyrix Code.", 403);
+  // GitHub returns people to the callback with a GET, but it saves a connection, so it needs write.
+  const path = new URL(c.req.url).pathname;
+  const need = path.endsWith("/ship") ? "approve" : c.req.method !== "GET" || path === "/code/github/callback" ? "write" : "read";
+  if (!canAccess(me.roles, "code", need)) throw new ApiError(need === "approve" ? "Your account can view this but not approve it." : "Your account can view Basyrix Code but not make changes.", 403);
   c.set("me", me);
   await ensure(c);
   await next();
@@ -110,6 +117,7 @@ app.get("/code/me", async (c) => {
   }
   return c.json({
     builder: isBuilder(c),
+    can: { write: canAccess(me(c).roles, "code", "write"), approve: canAccess(me(c).roles, "code", "approve") },
     github: conn
       ? { status: conn.installation_id ? "connected" : "needs-install", owner: conn.owner, mode: conn.mode, app_url: conn.app_url, install_url: `https://github.com/apps/${conn.slug}/installations/new`, created_at: conn.created_at }
       : { status: "none" },

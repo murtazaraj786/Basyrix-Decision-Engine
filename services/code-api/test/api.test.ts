@@ -16,6 +16,10 @@ const PEOPLE: Record<string, { tenant_id: string; roles: string[] }> = {
   admin: { tenant_id: "basyrix", roles: ["admin"] },
   acme: { tenant_id: "acme", roles: ["enterprise_customer"] },
   globex: { tenant_id: "globex", roles: ["enterprise_customer"] },
+  dev: { tenant_id: "acme", roles: ["code"] },
+  approver: { tenant_id: "acme", roles: ["code_approver"] },
+  viewer: { tenant_id: "acme", roles: ["demo"] },
+  legacy: { tenant_id: "acme", roles: ["customer"] },
   phone: { tenant_id: "p", roles: ["shield_atlas"] },
 };
 type J = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -112,8 +116,20 @@ describe("access", () => {
   it("needs a session, the right role and the same origin", async () => {
     expect((await call(null, "GET", "/code/me")).status).toBe(401);
     expect((await call("phone", "GET", "/code/me")).status).toBe(403);
-    expect((await call("acme", "GET", "/code/me")).json).toEqual({ builder: false, github: { status: "none" } });
+    expect((await call("acme", "GET", "/code/me")).json).toEqual({ builder: false, can: { write: true, approve: true }, github: { status: "none" } });
     expect((await call("acme", "POST", "/code/github/connect", {}, "https://sandbox.basyrix.com")).status).toBe(403);
+  });
+  it("separates viewing, working and approving", async () => {
+    expect((await call("legacy", "GET", "/code/me")).status).toBe(403);
+    await connect("dev");
+    expect((await call("viewer", "GET", "/code/pipelines")).status).toBe(200);
+    for (const who of ["viewer", "approver"]) expect((await call(who, "POST", "/code/pipelines/scan", { repo: "octo/app" })).status, who).toBe(403);
+    expect((await call("viewer", "GET", "/code/github/callback?code=abcdefgh123&state=x")).status).toBe(403);
+    const scan = (await call("dev", "POST", "/code/pipelines/scan", { repo: "octo/app" })).json;
+    const { id } = (await call("dev", "POST", `/code/pipelines/scans/${scan.id}/fix`, {})).json;
+    const s = (await call("approver", "GET", `/code/sessions/${id}`)).json;
+    expect((await call("viewer", "POST", `/code/sessions/${id}/ship`, { revision: s.revision })).status).toBe(403);
+    expect((await call("approver", "POST", `/code/sessions/${id}/ship`, { revision: s.revision })).status).toBe(200);
   });
   it("keeps customers out of the builder", async () => {
     await connect("acme");

@@ -16,7 +16,7 @@ const built = [
   { path: "apps/risk/app.js", mode: "100644", original: null, content: 'let r="no cookie";try{document.cookie;r="cookie"}catch{}fetch("/code/me").then(()=>{document.getElementById("o").textContent="network"},()=>{document.getElementById("o").textContent="blocked, "+r});' },
 ];
 
-async function stub(page: Page, o: { builder?: boolean; status?: string; mode?: string } = {}) {
+async function stub(page: Page, o: { builder?: boolean; can?: object; status?: string; mode?: string } = {}) {
   const sent: Array<{ path: string; method: string; body: unknown }> = [];
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
@@ -25,7 +25,7 @@ async function stub(page: Page, o: { builder?: boolean; status?: string; mode?: 
     const q = r.request(), path = new URL(q.url()).pathname.slice(5);
     if (q.method() !== "GET") sent.push({ path, method: q.method(), body: q.postDataJSON() });
     const json = (v: unknown) => r.fulfill({ json: v });
-    if (path === "/me") return json({ builder: !!o.builder, github: o.status === "none" ? { status: "none" } : { status: "connected", owner: "northwind", mode: o.mode ?? "write", app_url: "https://github.com/x", install_url: "https://github.com/y" } });
+    if (path === "/me") return json({ builder: !!o.builder, can: o.can ?? { write: true, approve: true }, github: o.status === "none" ? { status: "none" } : { status: "connected", owner: "northwind", mode: o.mode ?? "write", app_url: "https://github.com/x", install_url: "https://github.com/y" } });
     if (path === "/repos") return json([{ full_name: "northwind/website", private: false, default_branch: "main" }, { full_name: "northwind/payments", private: true, default_branch: "main" }]);
     if (path === "/pipelines") return json([scan]);
     if (path === "/pipelines/scan" || path === "/pipelines/scans/scan-1") return json(scan);
@@ -89,6 +89,15 @@ for (const width of [1440, 390]) {
     expect(errors).toEqual([]);
   });
 }
+
+test("an approver can sign off but is not offered scans or fixes", async ({ page }) => {
+  await stub(page, { can: { write: false, approve: true } });
+  await page.goto("/code.html");
+  await page.getByRole("button", { name: "Open results for northwind/payments" }).click();
+  await expect(page.locator("#scan-fix")).toBeHidden();
+  await expect(page.locator("#scan-again")).toBeHidden();
+  await expect(page.locator("#scan-council")).toHaveAttribute("href", /^https:\/\/council\.basyrix\.com\/\?q=Pipeline/);
+});
 
 test("read-only is the default when connecting GitHub", async ({ page }) => {
   await stub(page, { status: "none" });

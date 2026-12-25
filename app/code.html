@@ -196,7 +196,7 @@ dialog.drawer[open]{display:flex;flex-direction:column;animation:drawer-in .16s 
   .toast{bottom:16px}
 }
 /* Code */
-[hidden]{display:none !important}
+[hidden],.no-write .needs-write,.no-approve .needs-approve{display:none !important}
 .hero-row{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end}
 .hero-row label.f{flex:1 1 200px}
 .item .side-info{display:flex;align-items:center;gap:8px;flex-shrink:0}
@@ -287,12 +287,12 @@ dialog.drawer[open]{display:flex;flex-direction:column;animation:drawer-in .16s 
   <main class="main" id="main">
     <section class="view on" id="view-pipelines" aria-labelledby="h-pipelines">
       <div class="view-head"><div><h1 id="h-pipelines">Pipeline security</h1><p>Checks GitHub Actions workflows and Dockerfiles for ways an attacker could run code, take secrets or change a release. Files are read, never run.</p></div>
-        <div class="actions"><button class="btn btn-primary" id="scan-all" hidden><i class="bxi bxi-play bxi-plain"></i>Scan all repositories</button></div></div>
+        <div class="actions"><button class="btn btn-primary needs-write" id="scan-all" hidden><i class="bxi bxi-play bxi-plain"></i>Scan all repositories</button></div></div>
       <div id="pipelines-body"><div class="skeleton"></div><div class="skeleton"></div></div>
     </section>
     <section class="view" id="view-scan" aria-labelledby="h-scan">
       <div class="view-head"><div><button class="btn" id="scan-back"><i class="bxi bxi-back"></i>All repositories</button><h1 id="h-scan" style="margin-top:12px"></h1><p id="scan-line"></p></div>
-        <div class="actions"><button class="btn" id="scan-again"><i class="bxi bxi-refresh"></i>Scan again</button><button class="btn btn-primary" id="scan-fix">Prepare fixes</button></div></div>
+        <div class="actions"><a class="btn" id="scan-council"><i class="bxi bxi-council"></i>Ask Council</a><a class="btn" id="scan-mail"><i class="bxi bxi-mail"></i>Email summary</a><button class="btn needs-write" id="scan-again"><i class="bxi bxi-refresh"></i>Scan again</button><button class="btn btn-primary needs-write" id="scan-fix">Prepare fixes</button></div></div>
       <div class="grid g4" id="scan-stats"></div>
       <div class="panel" style="margin-top:16px;padding:0" id="scan-findings"></div>
       <div id="scan-notes" class="small dim" style="margin-top:12px"></div>
@@ -314,7 +314,7 @@ dialog.drawer[open]{display:flex;flex-direction:column;animation:drawer-in .16s 
           <label class="f" id="new-root-wrap">App folder<input class="input" id="new-root" placeholder="apps/risk-register" maxlength="120"></label>
           <label class="f">Model<select class="input" id="new-model"></select></label>
         </div>
-        <div class="row"><button class="btn btn-primary" type="submit">Start building</button></div>
+        <div class="row"><button class="btn btn-primary" type="submit">Start building</button><a class="small" href="https://council.basyrix.com/connections/setup#council">Models and keys come from Council setup</a></div>
       </form>
       <div class="panel" style="padding:0"><div class="list" id="session-list"></div></div>
     </section>
@@ -322,7 +322,7 @@ dialog.drawer[open]{display:flex;flex-direction:column;animation:drawer-in .16s 
       <div class="work" id="work">
         <div class="pane chat" id="chat-pane"></div>
         <div class="pane">
-          <div class="pane-head"><button class="btn" id="session-back" aria-label="Back"><i class="bxi bxi-back"></i></button><div style="min-width:0;flex:1"><h1 id="s-title"></h1><div class="sub-line" id="s-line"></div></div><button class="btn btn-danger" id="s-delete" aria-label="Delete session"><i class="bxi bxi-delete bxi-plain"></i></button></div>
+          <div class="pane-head"><button class="btn" id="session-back" aria-label="Back"><i class="bxi bxi-back"></i></button><div style="min-width:0;flex:1"><h1 id="s-title"></h1><div class="sub-line" id="s-line"></div></div><button class="btn btn-danger needs-write" id="s-delete" aria-label="Delete session"><i class="bxi bxi-delete bxi-plain"></i></button></div>
           <div class="subtabs" role="tablist" aria-label="Session">
             <button class="subtab" role="tab" id="tab-chat" data-sub="chat" aria-selected="false">Chat</button>
             <button class="subtab" role="tab" data-sub="changes" aria-selected="true">Changes<span id="n-changes"></span></button>
@@ -334,11 +334,11 @@ dialog.drawer[open]{display:flex;flex-direction:column;animation:drawer-in .16s 
           <div class="bench sub on" id="sub-changes"></div>
           <div class="bench sub" id="sub-preview"><iframe id="preview-frame" title="App preview" sandbox="allow-scripts" referrerpolicy="no-referrer"></iframe><p class="small dim" id="preview-note" style="margin-top:8px"></p></div>
           <div class="bench sub" id="sub-files">
-            <div class="hero-row" style="margin-bottom:12px"><label class="f">File<input class="input mono" id="file-path" list="file-names" autocomplete="off" spellcheck="false"></label><datalist id="file-names"></datalist><button class="btn" id="file-open">Open</button><button class="btn btn-primary" id="file-save" disabled>Save to draft</button></div>
+            <div class="hero-row" style="margin-bottom:12px"><label class="f">File<input class="input mono" id="file-path" list="file-names" autocomplete="off" spellcheck="false"></label><datalist id="file-names"></datalist><button class="btn" id="file-open">Open</button><button class="btn btn-primary needs-write" id="file-save" disabled>Save to draft</button></div>
             <textarea class="input" id="file-text" spellcheck="false" aria-label="File contents" disabled></textarea>
           </div>
           <div class="bench sub" id="sub-pull"></div>
-          <div class="approve" id="approve" hidden><p id="approve-line"></p><button class="btn" id="ask-council"><i class="bxi bxi-council"></i>Ask Council to review</button><button class="btn btn-primary" id="approve-open">Approve changes</button></div>
+          <div class="approve" id="approve" hidden><p id="approve-line"></p><button class="btn" id="ask-council"><i class="bxi bxi-council"></i>Ask Council to review</button><button class="btn btn-primary needs-approve" id="approve-open">Approve changes</button></div>
         </div>
       </div>
     </section>
@@ -372,7 +372,7 @@ const h = (tag, props, ...kids) => {
 const ico = (name) => h("i", { class: "bxi bxi-" + name });
 const plural = (n, one, many) => n + " " + (n === 1 ? one : many || one + "s");
 const when = (iso) => new Date(iso).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
-let me = { builder: false, github: { status: "none" } }, repos = [], scans = [], models = null, scan = null, session = null, running = false, listFrom = "pipelines";
+let me = { builder: false, can: { write: false, approve: false }, github: { status: "none" } }, repos = [], scans = [], models = null, scan = null, session = null, running = false, listFrom = "pipelines";
 
 let toastTimer;
 function toast(msg, kind) {
@@ -416,6 +416,7 @@ async function connectGithub(mode, org) {
   form.submit();
 }
 function connectPanel(title) {
+  if (!me.can.write) return h("div", { class: "panel empty" }, "GitHub is not connected yet. Ask someone in your workspace who can manage Code to connect it.");
   const org = h("input", { class: "input", maxlength: "39", placeholder: "Leave empty for a personal account", autocomplete: "off", spellcheck: "false" });
   const mode = (value, name, text, on) => h("label", {}, h("input", { type: "radio", name: "gh-mode", value, checked: on }), h("span", {}, h("b", {}, name), h("span", {}, text)));
   const seg = h("div", { class: "seg", role: "radiogroup", "aria-label": "Access" },
@@ -429,7 +430,7 @@ function connectPanel(title) {
 function renderGithub() {
   const g = me.github, box = $("github-body");
   if (g.status === "none") return box.replaceChildren(connectPanel("Connect GitHub"));
-  const off = h("button", { class: "btn btn-danger", type: "button" }, "Disconnect");
+  const off = h("button", { class: "btn btn-danger needs-write", type: "button" }, "Disconnect");
   off.addEventListener("click", () => {
     if (!confirm("Disconnect GitHub? Basyrix loses access to every repository straight away. Open pull requests stay on GitHub.")) return;
     busy(off, async () => {
@@ -447,6 +448,8 @@ function renderGithub() {
 async function loadMe() {
   me = await api("/me");
   $("group-build").hidden = !me.builder;
+  document.body.classList.toggle("no-write", !me.can.write);
+  document.body.classList.toggle("no-approve", !me.can.approve);
   $("owner").textContent = me.github.owner || "";
 }
 
@@ -466,7 +469,7 @@ function drawRepos() {
   const rows = repos.slice().sort((a, b) => (by.has(a.full_name) ? rank[by.get(a.full_name).status] : 2) - (by.has(b.full_name) ? rank[by.get(b.full_name).status] : 2));
   const list = h("div", { class: "list" }, rows.map((r) => {
     const s = by.get(r.full_name);
-    const btn = h("button", { class: "btn", type: "button", "aria-label": "Scan " + r.full_name }, s ? "Scan again" : "Scan");
+    const btn = h("button", { class: "btn needs-write", type: "button", "aria-label": "Scan " + r.full_name }, s ? "Scan again" : "Scan");
     btn.addEventListener("click", (e) => { e.stopPropagation(); busy(btn, async () => { await runScan(r.full_name); openScan(scan); }); });
     const text = h("span", { class: "t" }, h("b", {}, r.full_name.split("/")[1]), h("span", {}, s ? plural(s.counts.critical + s.counts.high, "serious finding") + ", " + when(s.created_at) : r.private ? "Private, not scanned" : "Public, not scanned"));
     const row = h("div", { class: "item" }, s ? h("button", { type: "button", style: "all:unset;flex:1;min-width:0;cursor:pointer", "aria-label": "Open results for " + r.full_name, onclick: async () => { try { openScan(await api("/pipelines/scans/" + s.id)); } catch (e) { toast(e.message, "error"); } } }, text) : text,
@@ -503,6 +506,10 @@ function openScan(s) {
     h("h3", {}, h("span", { class: "pill " + SEV[f.severity] }, f.severity[0].toUpperCase() + f.severity.slice(1)), f.title, f.fix && h("span", { class: "pill info" }, "Can be fixed for you")),
     f.path && h("div", { class: "where" }, h("a", { href: "https://github.com/" + s.repo + "/blob/" + s.sha + "/" + f.path.split("/").map(encodeURIComponent).join("/") + "#L" + f.line, target: "_blank", rel: "noopener" }, f.path + ":" + f.line)),
     h("p", {}, f.detail), h("p", {}, h("b", {}, "Fix: "), f.remedy), h("p", { class: "small" }, f.owasp))) : [h("div", { class: "empty" }, ico("check"), "Nothing found.")]));
+  // Hand-offs fill the other app's form and nothing more; the person still presses Ask or Send.
+  const top = s.findings.slice(0, 12).map((f) => "- " + f.severity + ": " + f.title + (f.path ? " (" + f.path + ":" + f.line + ")" : "")).join("\n") + (s.findings.length > 12 ? "\n- and " + (s.findings.length - 12) + " more" : "");
+  $("scan-council").href = "https://council.basyrix.com/?q=" + encodeURIComponent("Pipeline scan of " + s.repo + " scored " + s.score + " out of 100. Which findings should we fix first, and what could break?\n" + top);
+  $("scan-mail").href = "https://mail.basyrix.com/?compose=1&subject=" + encodeURIComponent("Pipeline security: " + s.repo) + "&body=" + encodeURIComponent("Score " + s.score + " out of 100, scanned " + when(s.created_at) + ".\n\n" + top);
   $("scan-notes").textContent = (s.notes || []).join(" ");
 }
 $("scan-back").addEventListener("click", () => go("pipelines"));
@@ -652,7 +659,7 @@ function diffCard(f) {
   });
   gap();
   const state = f.content === null ? ["bad", "Deleted"] : f.original === null ? ["ok", "New"] : ["", "Edited"];
-  const drop = h("button", { class: "btn", type: "button", "aria-label": "Discard changes to " + f.path }, "Discard");
+  const drop = h("button", { class: "btn needs-write", type: "button", "aria-label": "Discard changes to " + f.path }, "Discard");
   drop.addEventListener("click", () => busy(drop, async () => { session = await api("/sessions/" + session.id + "/discard", "POST", { path: f.path }); draw(); }));
   return h("div", { class: "diff" }, h("div", { class: "diff-head" }, h("b", {}, f.path), h("span", { class: "pill " + state[0] }, state[1]), drop), h("div", { class: "diff-body", tabindex: "0", role: "region", "aria-label": "Changes in " + f.path }, h("table", {}, body)));
 }
