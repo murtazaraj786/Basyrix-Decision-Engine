@@ -5,6 +5,10 @@ import { appJwt } from "../src/github";
 import { newSecrets, writeProblem } from "../src/guard";
 import { applyEdit, parseReply } from "../src/protocol";
 import type { Env } from "../src/env";
+import { spawn, execFileSync, type ChildProcess } from "node:child_process";
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import { sqliteD1 } from "./sqlite-d1";
 
 const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
@@ -30,6 +34,17 @@ let prompts: J[];
 let calls: Array<{ method: string; path: string; body: J; auth: string }>;
 let files: Record<string, string>;
 let pullFails: boolean;
+let tarHost = "https://codeload.github.com";
+/** The same shape GitHub sends: everything under one top-level folder. */
+function tarball(): Buffer {
+  const dir = mkdtempSync(join(tmpdir(), "repo-"));
+  for (const [p, c] of Object.entries(files)) {
+    mkdirSync(dirname(join(dir, "octo-app-1", p)), { recursive: true });
+    writeFileSync(join(dir, "octo-app-1", p), c);
+  }
+  execFileSync("tar", ["-czf", join(dir, "a.tgz"), "-C", dir, "octo-app-1"]);
+  return readFileSync(join(dir, "a.tgz"));
+}
 const b64 = (s: string) => Buffer.from(s).toString("base64");
 
 beforeEach(() => {
@@ -71,6 +86,8 @@ beforeEach(() => {
     if (path === "/app/installations/9" && method === "DELETE") return new Response(null, { status: 204 });
     if (path === "/app/installations/9/access_tokens") return ok({ token: "ghs_test" });
     if (path.startsWith("/installation/repositories")) return ok({ total_count: 1, repositories: [{ full_name: "octo/app", private: true, default_branch: "main", description: null, pushed_at: "2026" }] });
+    if (path.includes("/tarball/")) return new Response(null, { status: 302, headers: { location: tarHost + "/x" } });
+    if (u.hostname === "codeload.github.com") return new Response(tarball());
     if (path === "/repos/octo/app") return ok({ full_name: "octo/app", private: true, default_branch: "main" });
     if (path === "/repos/octo/app/branches/main") return ok({ commit: { sha: HEAD }, protected: false });
     if (path.includes("/git/trees/")) return ok({ truncated: false, tree: [...Object.keys(files).map((p) => ({ path: p, mode: "100644", type: "blob", sha: b64(p).replace(/[+/=]/g, "_"), size: files[p].length })), { path: "link", mode: "120000", type: "blob", sha: "l" }] });
@@ -279,6 +296,88 @@ describe("builder", () => {
     await say(s.id);
     const r = await call("admin", "POST", `/code/sessions/${s.id}/review`, {});
     expect(r.json.messages.at(-1).content).toContain("agreement 80%");
+  });
+});
+
+describe("session container", () => {
+  // The real runner from the image, as a local process; only the network around it is missing.
+  let proc: ChildProcess;
+  const port = 18000 + Math.floor(Math.random() * 2000);
+  const realFetch = globalThis.fetch;
+  let destroyed: string[];
+  beforeEach(async () => {
+    const dir = mkdtempSync(join(tmpdir(), "sbx-"));
+    mkdirSync(join(dir, "work"));
+    mkdirSync(join(dir, "base"));
+    destroyed = [];
+    proc = spawn(process.execPath, ["sandbox/runner.mjs"], { env: { PATH: process.env.PATH, HOME: dir, PORT: String(port), SANDBOX_HOST: "127.0.0.1", SANDBOX_WORK: join(dir, "work"), SANDBOX_BASE: join(dir, "base") }, stdio: "inherit" });
+    env.SANDBOX = { getByName: (name) => ({ fetch: (r) => realFetch(new Request(r.url.replace("http://sandbox", `http://127.0.0.1:${port}`), r)), destroy: async () => void destroyed.push(name) }) };
+    for (let i = 0; i < 100; i++) if (await realFetch(`http://127.0.0.1:${port}/state`).then(() => true, () => false)) break; else await new Promise((r) => setTimeout(r, 30));
+  });
+  afterEach(() => { proc.kill("SIGKILL"); tarHost = "https://codeload.github.com"; });
+  const ran = (s: J) => s.messages.at(-1).steps.filter((x: J) => x.kind === "run");
+
+  it("runs against the repository plus the draft, and keeps what a command changes", async () => {
+    files[".gitignore"] = "node_modules/\nignored.txt\n";
+    const s = await session();
+    replies = [
+      '<write path="src/new.js">\nmade\n</write>\n<write path="ignored.txt">\nkept\n</write>\n<run>\ncat src/app.js src/new.js && echo "// done" >> src/app.js && mkdir node_modules && echo x > node_modules/y\n</run>',
+      "<run>\nls node_modules && exit 3\n</run>",
+      "<done>\nok\n</done>",
+    ];
+    const done = (await say(s.id)).at(-1).session;
+    expect(done.files.map((f: J) => [f.path, f.content])).toEqual([["ignored.txt", "kept\n"], ["src/app.js", files["src/app.js"] + "// done\n"], ["src/new.js", "made\n"]]);
+    const steps = ran(done);
+    expect(steps[0]).toMatchObject({ ok: true, output: "const a = 1;\nconst b = 2;\nmade\n" });
+    expect(steps[1]).toMatchObject({ ok: false, output: "y\n" });
+    expect(steps[1].text).toContain("exit 3");
+    expect(prompts[1].prompt).toContain("Added to the draft: src/app.js");
+    expect(calls.filter((c) => c.path.includes("/tarball/"))).toHaveLength(1);
+    expect(calls.find((c) => c.path === "/x")!.auth).toBe("");
+  });
+  it("does not let a command change pipelines, credentials or anything outside the app folder", async () => {
+    const s = await session({ kind: "app", root: "apps/x" });
+    replies = ["<run>\necho hi >> .github/workflows/ci.yml; echo K=2 > .env; echo x > src/app.js; mkdir -p apps/x; echo ok > apps/x/a.txt; ln -s /etc/passwd apps/x/link\n</run>", "<done>\nok\n</done>"];
+    const done = (await say(s.id)).at(-1).session;
+    expect(done.files.map((f: J) => f.path)).toEqual(["apps/x/a.txt"]);
+    expect(prompts[1].prompt).toContain("protected or outside the app folder");
+    expect(prompts[1].prompt).not.toContain("root:");
+  });
+  it("undoes, deletes and reloads after a commit", async () => {
+    const s = await session();
+    replies = [EDIT];
+    await say(s.id);
+    replies = ["<run>\nprintf 'const a = 1;\\nconst b = 2;\\n' > src/app.js; rm .github/workflows/ci.yml; echo n > n.txt\n</run>", "<done>\nok\n</done>"];
+    const d = (await say(s.id)).at(-1).session;
+    expect(d.files.map((f: J) => f.path)).toEqual(["n.txt"]);
+    await call("admin", "POST", `/code/sessions/${s.id}/ship`, { revision: d.revision });
+    replies = ["<run>\ntrue\n</run>", "<done>\nok\n</done>"];
+    await say(s.id);
+    expect(calls.filter((c) => c.path.includes("/tarball/")).map((c) => c.path.at(-1))).toEqual(["1", "2"]);
+    await call("admin", "DELETE", `/code/sessions/${s.id}`);
+    expect(destroyed).toEqual([s.id]);
+  });
+  it("gives commands no Basyrix or GitHub credential, and refuses a download from another host", async () => {
+    const s = await session();
+    replies = ["<run>\nenv; cat /proc/$PPID/environ | tr '\\0' '\\n'\n</run>", "<done>\nok\n</done>"];
+    const out = ran((await say(s.id)).at(-1).session)[0].output;
+    expect(out).not.toMatch(/ghs_|VAULT|session=/);
+    const other = (await call("admin", "POST", "/code/sessions", { repo: "octo/app", title: "B" })).json;
+    tarHost = "https://evil.example";
+    files["x"] = "1";
+    (env.CODE_DB as J).raw.exec(`UPDATE cd_sessions SET head_sha = '${"3".repeat(40)}' WHERE id = '${other.id}'`);
+    replies = ["<run>\ntrue\n</run>"];
+    expect((await say(other.id)).at(-1)).toMatchObject({ type: "error" });
+  });
+  it("ends background processes with the command", async () => {
+    const s = await session();
+    replies = ["<run>\nsleep 300 & echo started $!\n</run>", "<done>\nok\n</done>"];
+    const out = ran((await say(s.id)).at(-1).session)[0].output;
+    await new Promise((r) => setTimeout(r, 100));
+    // Gone, or dead and waiting to be collected (tini does that in the image).
+    let state = "gone";
+    try { state = readFileSync(`/proc/${/\d+/.exec(out)![0]}/stat`, "utf8").split(" ")[2]; } catch { /* gone */ }
+    expect(["gone", "Z"]).toContain(state);
   });
 });
 

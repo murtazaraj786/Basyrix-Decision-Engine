@@ -35,7 +35,7 @@ async function stub(page: Page, o: { builder?: boolean; can?: object; status?: s
     if (path === "/sessions/fix-1") return json(fix);
     if (path.endsWith("/ship")) return json({ session: { ...fix, files: [], branch: "basyrix/harden", pr_number: 41 } });
     if (path.endsWith("/pull")) return json({ pull: { number: 41, url: "https://github.com/z", state: "open", merged: false, draft: true }, checks: [{ name: "Unit tests", status: "completed", conclusion: "success", url: "https://github.com/c" }] });
-    if (path.endsWith("/messages")) return r.fulfill({ contentType: "application/x-ndjson", body: [{ type: "step", step: { kind: "write", text: "apps/risk/index.html", ok: true } }, { type: "ping" }, { type: "done", session: { ...appSession, files: built, messages: [{ role: "user", content: "x", steps: [] }, { role: "assistant", content: "Built a <b>register</b>.", steps: [] }] } }].map((x) => JSON.stringify(x)).join("\n") + "\n" });
+    if (path.endsWith("/messages")) return r.fulfill({ contentType: "application/x-ndjson", body: [{ type: "step", step: { kind: "write", text: "apps/risk/index.html", ok: true } }, { type: "ping" }, { type: "done", session: { ...appSession, files: built, messages: [{ role: "user", content: "x", steps: [] }, { role: "assistant", content: "Built a <b>register</b>.", steps: [{ kind: "run", text: "npm test (exit 1)", ok: false, output: "1 failing <i>test</i>" }] }] } }].map((x) => JSON.stringify(x)).join("\n") + "\n" });
     return json([]);
   });
   return { sent, errors };
@@ -79,6 +79,9 @@ for (const width of [1440, 390]) {
     await page.getByRole("button", { name: "Start building" }).click();
     await expect(page.locator("#log")).toContainText("Built a <b>register</b>.");
     expect(sent.find((s) => s.path === "/sessions")!.body).toMatchObject({ kind: "app", root: "apps/a-risk-register", repo: "northwind/website" });
+    await page.locator("#log summary", { hasText: "npm test (exit 1)" }).click();
+    await expect(page.locator(".run-out")).toHaveText("1 failing <i>test</i>");
+    await fits(page, width);
     await page.screenshot({ path: `test-results/code-session-${width}.png` });
     await page.getByRole("tab", { name: "Preview" }).click();
     const frame = page.frameLocator("#preview-frame");

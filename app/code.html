@@ -221,6 +221,9 @@ dialog.drawer[open]{display:flex;flex-direction:column;animation:drawer-in .16s 
 .steps{list-style:none;font-size:12px;color:var(--muted);display:flex;flex-direction:column;gap:4px;margin-bottom:8px}
 .steps li{display:flex;gap:8px;align-items:flex-start;overflow-wrap:anywhere}
 .steps .bxi{margin-top:3px}
+.steps details{min-width:0;flex:1}
+.steps summary{cursor:pointer}
+.run-out{margin-top:4px;padding:8px;max-height:240px;overflow:auto;border:1px solid var(--border);border-radius:6px;background:var(--bg);color:var(--dim);font:12px/1.5 var(--font-mono)}
 .composer{border-top:1px solid var(--border);padding:12px;display:flex;flex-direction:column;gap:8px}
 .composer textarea.input{min-height:72px;font-family:var(--font-sans);font-size:13px;resize:none}
 .composer select.input{flex:1}
@@ -302,7 +305,7 @@ dialog.drawer[open]{display:flex;flex-direction:column;animation:drawer-in .16s 
       <div class="panel" style="padding:0"><div class="list" id="fix-list"></div></div>
     </section>
     <section class="view" id="view-builder" aria-labelledby="h-builder">
-      <div class="view-head"><div><h1 id="h-builder">What are we building?</h1><p>Describe it. A Council model reads the repository and drafts the change, then you review every line before it reaches GitHub.</p></div></div>
+      <div class="view-head"><div><h1 id="h-builder">What are we building?</h1><p>Describe it. A Council model works in its own container, where it can build and test. You review every line before it reaches GitHub.</p></div></div>
       <form class="panel stack" id="new-form">
         <label class="f">Your request<textarea class="input" id="new-text" required maxlength="12000" style="font-family:var(--font-sans);font-size:13px" placeholder="A risk register where I can add, score and filter risks"></textarea></label>
         <div class="seg" role="radiogroup" aria-label="What to make">
@@ -603,9 +606,9 @@ function openSession(s) {
 function message(m) {
   return h("div", { class: "msg " + m.role }, m.steps && m.steps.length ? steps(m.steps) : null, m.content);
 }
-const STEP = { read: "eye", find: "eye", write: "add", edit: "edit", delete: "delete" };
+const STEP = { run: "engine", read: "eye", find: "eye", write: "add", edit: "edit", delete: "delete" };
 const steps = (list) => h("ul", { class: "steps" }, list.map(stepLine));
-const stepLine = (s) => h("li", {}, ico(s.ok ? STEP[s.kind] || "check" : "warning"), s.text);
+const stepLine = (s) => h("li", {}, ico(s.ok ? STEP[s.kind] || "check" : "warning"), s.output ? h("details", {}, h("summary", {}, s.text), h("pre", { class: "run-out", tabindex: "0" }, s.output)) : s.text);
 function draw() {
   const s = session;
   $("s-title").textContent = s.title;

@@ -19,6 +19,7 @@ import type { Mode } from "./github";
 import { MAX_FILE, isSensitive, newSecrets, pathProblem, writeProblem } from "./guard";
 import { applyFixes, isDockerfile, isWorkflow, scanRepo, type SourceFile } from "./pipeline";
 import { runAgent } from "./agent";
+import { destroySandbox, runInSandbox } from "./sandbox";
 import * as store from "./store";
 import { assertVault, seal, unseal } from "./vault";
 
@@ -309,6 +310,7 @@ app.post("/code/sessions", async (c) => {
 app.get("/code/sessions/:id", async (c) => c.json(await detail(c, (await sessionFor(c)).id)));
 app.delete("/code/sessions/:id", async (c) => {
   const s = await sessionFor(c);
+  await destroySandbox(c.env, s.id);
   await store.deleteSession(db(c), s.tenant_id, s.id);
   await log(c, "session.deleted", s.repo, { session: s.id, pr: s.pr_url });
   return c.json({ deleted: true });
@@ -446,11 +448,12 @@ app.post("/code/sessions/:id/messages", async (c) => {
         readRepo: (f) => github.getText(gh, s.repo, f.sha),
         complete: async (system, prompt) => (await council<{ text: string }>(c, "/council/complete", { member: { id: "builder", ...parseSeat(model) }, system, prompt })).text,
         save: (d) => store.saveDraft(db(c), s.id, d),
+        run: c.env.SANDBOX ? (command, now) => runInSandbox(c.env, s, now, command, () => github.archive(gh, s.repo, s.head_sha)) : undefined,
         beat: () => store.renew(db(c), s.id, token),
         emit: (step) => void send({ type: "step", step }),
       });
       await store.addMessage(db(c), s.id, "assistant", result.summary, result.steps);
-      await log(c, "builder.turn", s.repo, { session: s.id, model, steps: result.steps.length });
+      await log(c, "builder.turn", s.repo, { session: s.id, model, steps: result.steps.length, commands: result.steps.filter((x) => x.kind === "run").map((x) => x.text) });
       await store.unlock(db(c), s.id, token);
       await send({ type: "done", session: await detail(c, s.id) });
     } catch (e) {

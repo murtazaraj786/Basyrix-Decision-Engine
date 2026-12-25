@@ -2167,3 +2167,5 @@ vault key and hostname steps in `services/code-api/README.md`. Tested against a 
 PR #162 was merged and deployed the same day; the vault key and hostname workflows ran successfully. Code then got its
 own `code` surface and the `code` and `code_approver` roles, so access no longer rides on `secops:write`. The legacy
 `customer` role deliberately does not include it.
+Builder sessions each get a Cloudflare Container to build and test in (`services/code-api/sandbox`), with registry-only egress and no
+credentials. The registry egress path through the container proxy is untested until the first deployment.

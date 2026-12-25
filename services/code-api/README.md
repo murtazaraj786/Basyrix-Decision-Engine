@@ -11,7 +11,7 @@ GitHub card on `secops.basyrix.com/connectors`.
 
 ## How a change reaches GitHub
 
-1. A fix or a builder turn writes to a **draft** in D1. The model has no route to GitHub.
+1. A fix or a builder turn writes to a **draft** in D1. The model and its container have no route to GitHub.
 2. A signed-in person with `code:approve` reads the diff and approves one exact revision. If the draft moved, it is refused.
 3. The API checks paths and new secrets, commits to a `basyrix/...` branch and opens a draft pull request.
 
@@ -29,6 +29,19 @@ Nothing here pushes to a default branch, force-pushes or merges.
 - Identity comes from `auth-api` (`/auth/me`). This Worker holds no session keys and does not bind
   `AUTH_DB`, so it is not part of the ML-DSA verifier inventory.
 - Models: `council-api` `POST /council/complete`. Same catalogue and saved provider keys as Council.
+
+## Session containers
+
+Each builder session has its own Cloudflare Container (`sandbox/`, class `CodeSandbox` in `src/worker.ts`),
+started the first time the model runs a command.
+
+- `code-api` downloads the commit from GitHub and streams it in. No GitHub token, key or cookie enters the container.
+- Before each command the workspace is reset to the commit plus the draft. Afterwards, changed text files go into the
+  draft through the same path rules as any edit, so a command cannot alter `.github/` or credentials files.
+- Only `registry.npmjs.org`, `pypi.org` and `files.pythonhosted.org` are reachable, read-only, through `CodeSandbox.outbound`.
+- 3 minutes per command, 10 commands per request, 5 containers at once (`standard-2`: 1 vCPU, 6 GiB). It sleeps after 10
+  idle minutes and is destroyed with the session. Its disk is disposable: the draft is in D1.
+- Customers' pipeline fixes never start a container.
 
 ## Scanner limits
 
