@@ -661,7 +661,10 @@ fn family_device_history_erasure_is_subject_scoped_and_retention_runs_without_re
     run("INSERT INTO family_events(id,circle_id,subject,who,kind,detail,lat,lon,created_at) SELECT 'ana-sos',circle_id,subject,'Ana','sos','fixture',0,0,joined_at FROM family_members WHERE subject='ana'");
     run("INSERT INTO family_events(id,circle_id,subject,who,kind,detail,lat,lon,created_at) SELECT 'ben-arrived',circle_id,subject,'Ben','arrived','fixture',0,0,joined_at FROM family_members WHERE subject='ben'");
     assert_eq!(h.cookie(&ben, "POST", &format!("{fam}/circles/{id}/checkin"), json!({"note": "Safe"})).0, 201);
-    assert_eq!(h.cookie(&ana, "POST", &format!("{fam}/circles/{id}/places"), json!({"name":"Fixture","lat":0,"lon":0,"radius_m":100})).0, 201);
+    assert_eq!(
+        h.cookie(&ana, "POST", &format!("{fam}/circles/{id}/places"), json!({"name":"Fixture","lat":0,"lon":0,"radius_m":100})).0,
+        201
+    );
     assert_eq!(h.cookie(&ben, "DELETE", &format!("{fam}/me/location"), Value::Null).0, 200);
     assert!(rows(&h, "SELECT id FROM family_events WHERE subject='ben' AND lat IS NOT NULL").is_empty());
     assert!(rows(&h, "SELECT id FROM family_events WHERE id='ben-arrived'").is_empty());

@@ -1207,7 +1207,7 @@
   {
     "path": "services/spyshield-api/src/family.ts",
     "rule": "platform-storage",
-    "fingerprint": "0998acc57b179a0830b89d73190ef0fd7663db47c0cf42d7ca93083df65bdb64"
+    "fingerprint": "0984c4e8a64f959a2d7f2c798432456957156f69b77604dfe5f24f1b59bc6e5c"
   },
   {
     "path": "services/spyshield-api/src/family.ts",
