@@ -104,7 +104,7 @@ test('shared frontend code reaches every shell without backend redeployment', ()
   const p = planChanges(['frontends/shared/frontend.js']);
   assert.equal(p.deploy.shield.web, true);
   assert.equal(p.deploy.secops.web, true);
-  assert.equal(p.deploy.apps.length, 8);
+  assert.equal(p.deploy.apps.length, 9);
   assert.equal(p.checks.labs, true);
   assert.equal(p.checks.godseye, true);
   noBackends(p.deploy);
@@ -134,7 +134,7 @@ test('browser test changes do not release static assets; unknown assets safely f
   assert.deepEqual(tests.deploy.apps, []);
   assert.equal(tests.deploy.shield.web, false);
   const asset = planChanges(['app/new-shared-widget.js']);
-  assert.equal(asset.deploy.apps.length, 8);
+  assert.equal(asset.deploy.apps.length, 9);
   assert.equal(asset.deploy.secops.web, true);
   assert.equal(asset.deploy.shield.web, true);
   noBackends(asset.deploy);
@@ -143,7 +143,7 @@ test('manual and unknown-base fallback select all checks and existing deploy own
   const p = planChanges([], { all: true });
   assert.equal(Object.values(p.checks).every(Boolean), true);
   assert.deepEqual(p.services, services);
-  assert.equal(p.deploy.apps.length, 8);
+  assert.equal(p.deploy.apps.length, 9);
   assert.equal(p.deploy.shield.api && p.deploy.shield.biz && p.deploy.shield.endpoint && p.deploy.shield.web, true);
   assert.equal(p.deploy.secops.backend && p.deploy.secops.web, true);
 });

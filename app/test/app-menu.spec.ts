@@ -14,10 +14,11 @@ const PAGES: [string, string][] = [
   ["spyshield.html", "Basyrix Shield"],
   ["spyshield-godseye.html", "Basyrix Shield"],
   ["labs.html", "Labs"],
+  ["code.html", "Code"],
   ["marketplace.html", "Community marketplace"],
   ["connectors.html", "Connections"],
 ];
-const APPS = ["Business Operations", "SecOps", "Decision Engine", "Hyper-Automation", "Council", "Mail", "Basyrix Shield", "Attack map", "Labs", "Response Atlas", "Community marketplace", "Connections"];
+const APPS = ["Business Operations", "SecOps", "Decision Engine", "Hyper-Automation", "Council", "Mail", "Basyrix Shield", "Attack map", "Code", "Labs", "Response Atlas", "Community marketplace", "Connections"];
 
 const selectedPages: string[] | null = JSON.parse(process.env.APP_MENU_PAGES || "null");
 

@@ -281,5 +281,19 @@
       "rust/secops-data/src/hub/azure.rs",
       "app/basyrix-hub.mjs"
     ]
+  },
+  {
+    "id": "code-github-app",
+    "algorithm": "RS256 GitHub App assertions (required by GitHub); AES-256-GCM key envelopes; SHA-256 connection state digests",
+    "owner": "services/code-api and each customer's GitHub administrator",
+    "control": "One private App per tenant, tenant and app bound envelopes, one-repository tokens held in memory only, no redirect following",
+    "hndl": "GitHub App RSA and TLS remain classical dependencies; private keys at rest use a 256-bit symmetric key",
+    "status": "Source reviewed and tested against a stub; live GitHub App registration unverified",
+    "next": "Provision and escrow CODE_VAULT_KEY, then validate a live connection and disconnect",
+    "sources": [
+      "services/code-api/src/github.ts",
+      "services/code-api/src/vault.ts",
+      "services/code-api/src/store.ts"
+    ]
   }
 ]

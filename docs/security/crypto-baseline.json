@@ -35,9 +35,14 @@
     "fingerprint": "547716c377ae40bb750238da8401b017d10a390bd9272c868bb90d0e4ad5c51a"
   },
   {
+    "path": "app/code.html",
+    "rule": "transport",
+    "fingerprint": "76216a944ee9a07e7ee22f4ce86c6f06c2af89b02d1ab42a588f292022f1d0bf"
+  },
+  {
     "path": "app/connectors.html",
     "rule": "transport",
-    "fingerprint": "132a8fa9627e708050a49240580769f5380d8582223ae917a9e5f0d0b2775f66"
+    "fingerprint": "5612848bd89cd71f9680bef0fe05050a87a6e37ee260ccf0e7b132d1107912a5"
   },
   {
     "path": "app/council.html",
@@ -613,6 +618,66 @@
     "path": "services/automations-api/src/store.ts",
     "rule": "random",
     "fingerprint": "edd177eaa94d358896a158d4398f1cbd3288ba7c6a352117d12fbbae554d0ecd"
+  },
+  {
+    "path": "services/code-api/src/env.ts",
+    "rule": "platform-storage",
+    "fingerprint": "5ea77b365d3821c4cfa69a23a1c45c1c72423875ce2a2d2b1a05c248780ac9bf"
+  },
+  {
+    "path": "services/code-api/src/env.ts",
+    "rule": "transport",
+    "fingerprint": "68c02dadb8cc9f3ae3e9f1f5a50ce9b000fd4728d8d08d58f363068182c4ab07"
+  },
+  {
+    "path": "services/code-api/src/github.ts",
+    "rule": "classical-public-key",
+    "fingerprint": "2e94a9e152c6cfb8154c7a09c16737c51cf7b338386985e92f229ccf72320129"
+  },
+  {
+    "path": "services/code-api/src/github.ts",
+    "rule": "transport",
+    "fingerprint": "3e94b7c45abf32979594c3713040ea16540ef764d1fb22a4e9596ec43d563fbe"
+  },
+  {
+    "path": "services/code-api/src/github.ts",
+    "rule": "webcrypto",
+    "fingerprint": "256757aa89961fbbdf8b3f9b03e0b6b64f7d6d8171b6ecea6b531f230d0017fc"
+  },
+  {
+    "path": "services/code-api/src/index.ts",
+    "rule": "random",
+    "fingerprint": "304cab04f41d2f7390fb3f4ad37798b812d88b7e04b1b5e4de00e317737b7c5d"
+  },
+  {
+    "path": "services/code-api/src/index.ts",
+    "rule": "transport",
+    "fingerprint": "3b35b719c7335f95839308efd2530b3c8b4700d2472bac20a8711a32b5e8cadc"
+  },
+  {
+    "path": "services/code-api/src/store.ts",
+    "rule": "platform-storage",
+    "fingerprint": "6d8d33f1725170857bbacb1d808fbe2830240ddddf2680b1a51411c672c90938"
+  },
+  {
+    "path": "services/code-api/src/store.ts",
+    "rule": "random",
+    "fingerprint": "0eabf6e3d943c149a866e3dea51feaea71f60e449a07e9d03b73410637b30775"
+  },
+  {
+    "path": "services/code-api/src/store.ts",
+    "rule": "webcrypto",
+    "fingerprint": "073cdff297a93426beed55fb3205c4fb53603e464eef47068e9994e104f80b94"
+  },
+  {
+    "path": "services/code-api/src/vault.ts",
+    "rule": "random",
+    "fingerprint": "81fecbbd8529bd919930f3592c76b7c80cf55fa086f6409441108b0a603addb1"
+  },
+  {
+    "path": "services/code-api/src/vault.ts",
+    "rule": "webcrypto",
+    "fingerprint": "d70b8e753d02cb67edff21e6d9e5c57e60b935af191b8557de2fd315f6c5105e"
   },
   {
     "path": "services/contract-tests/automations/run.mjs",

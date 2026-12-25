@@ -1,0 +1,110 @@
+import { expect, test, type Page } from "@playwright/test";
+
+// Basyrix Code (code.html) against a stubbed code-api. The server's own rules are covered by
+// services/code-api/test; these pin what a person sees and what the page sends.
+const SHA = "1".repeat(40);
+const finding = (o: object) => ({ id: "x", rule: "unpinned-action", severity: "high", owasp: "CICD-SEC-3 Dependency chain abuse", title: "acme/deploy is not pinned to a commit", detail: "It runs whatever v1 points to today.", remedy: "Pin to a full commit SHA.", path: ".github/workflows/release.yml", line: 14, fix: "pin-action", ...o });
+const scan = { id: "scan-1", repo: "northwind/payments", branch: "main", sha: SHA, status: "fail", score: 54, counts: { critical: 1, high: 1, medium: 1, low: 0 }, workflows: 3, notes: [], created_at: "2026-12-25T10:00:00Z",
+  findings: [finding({ severity: "critical", rule: "untrusted-checkout", title: "Untrusted code is checked out with access to secrets", fix: undefined, path: ".github/workflows/preview.yml" }), finding({}), finding({ severity: "medium", rule: "missing-permissions", title: "Token permissions are not limited", fix: "add-permissions" })] };
+const before = "on: push\njobs:\n  a:\n    steps:\n      - uses: acme/deploy@v1\n";
+const base = { repo: "northwind/payments", base_branch: "main", head_sha: SHA, root: null, model: null, branch: null, pr_number: null, pr_url: null, revision: 3, busy: false, updated_at: "2026-12-25T10:00:00Z" };
+const fix = { ...base, id: "fix-1", kind: "fix", title: "Harden GitHub Actions workflows", messages: [{ role: "assistant", content: "Pinned 1 action reference.", steps: [], created_at: "" }], files: [{ path: ".github/workflows/release.yml", mode: "100644", original: before, content: before.replace("acme/deploy@v1", "acme/deploy@" + "c".repeat(40) + " # v1") }] };
+const appSession = { ...base, id: "app-1", kind: "app", title: "A risk register", root: "apps/risk", messages: [], files: [] as object[] };
+const built = [
+  { path: "apps/risk/index.html", mode: "100644", original: null, content: '<!doctype html><html><head><title>Risks</title><link rel="stylesheet" href="style.css"></head><body><h1>Risks</h1><p id="o"></p><script src="app.js"></script></body></html>' },
+  { path: "apps/risk/style.css", mode: "100644", original: null, content: "h1{color:rgb(1, 2, 3)}" },
+  { path: "apps/risk/app.js", mode: "100644", original: null, content: 'let r="no cookie";try{document.cookie;r="cookie"}catch{}fetch("/code/me").then(()=>{document.getElementById("o").textContent="network"},()=>{document.getElementById("o").textContent="blocked, "+r});' },
+];
+
+async function stub(page: Page, o: { builder?: boolean; status?: string; mode?: string } = {}) {
+  const sent: Array<{ path: string; method: string; body: unknown }> = [];
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.route("**/auth/**", (r) => r.fulfill({ status: 401, json: {} }));
+  await page.route("**/code/**", async (r) => {
+    const q = r.request(), path = new URL(q.url()).pathname.slice(5);
+    if (q.method() !== "GET") sent.push({ path, method: q.method(), body: q.postDataJSON() });
+    const json = (v: unknown) => r.fulfill({ json: v });
+    if (path === "/me") return json({ builder: !!o.builder, github: o.status === "none" ? { status: "none" } : { status: "connected", owner: "northwind", mode: o.mode ?? "write", app_url: "https://github.com/x", install_url: "https://github.com/y" } });
+    if (path === "/repos") return json([{ full_name: "northwind/website", private: false, default_branch: "main" }, { full_name: "northwind/payments", private: true, default_branch: "main" }]);
+    if (path === "/pipelines") return json([scan]);
+    if (path === "/pipelines/scan" || path === "/pipelines/scans/scan-1") return json(scan);
+    if (path.endsWith("/fix")) return json({ id: "fix-1" });
+    if (path === "/models") return json({ models: [{ id: "workers_ai:glm", label: "GLM 5.3", note: "", yours: true }], default: "workers_ai:glm" });
+    if (path === "/sessions") return json(q.method() === "POST" ? appSession : []);
+    if (path === "/sessions/fix-1") return json(fix);
+    if (path.endsWith("/ship")) return json({ session: { ...fix, files: [], branch: "basyrix/harden", pr_number: 41 } });
+    if (path.endsWith("/pull")) return json({ pull: { number: 41, url: "https://github.com/z", state: "open", merged: false, draft: true }, checks: [{ name: "Unit tests", status: "completed", conclusion: "success", url: "https://github.com/c" }] });
+    if (path.endsWith("/messages")) return r.fulfill({ contentType: "application/x-ndjson", body: [{ type: "step", step: { kind: "write", text: "apps/risk/index.html", ok: true } }, { type: "ping" }, { type: "done", session: { ...appSession, files: built, messages: [{ role: "user", content: "x", steps: [] }, { role: "assistant", content: "Built a <b>register</b>.", steps: [] }] } }].map((x) => JSON.stringify(x)).join("\n") + "\n" });
+    return json([]);
+  });
+  return { sent, errors };
+}
+const fits = (page: Page, width: number) => page.evaluate(() => document.documentElement.scrollWidth).then((w) => expect(w).toBeLessThanOrEqual(width));
+
+for (const width of [1440, 390]) {
+  test(`a customer scans, reviews the fix and approves it at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    const { sent, errors } = await stub(page);
+    await page.goto("/code.html");
+    await expect(page.locator("#group-build")).toBeHidden();
+    await expect(page.locator("#pipelines-body .item")).toHaveCount(2);
+    await fits(page, width);
+    await page.screenshot({ path: `test-results/code-pipelines-${width}.png` });
+    await page.getByRole("button", { name: "Open results for northwind/payments" }).click();
+    await expect(page.locator(".finding")).toHaveCount(3);
+    await fits(page, width);
+    await page.screenshot({ path: `test-results/code-scan-${width}.png` });
+    await page.getByRole("button", { name: "Prepare 2 fixes" }).click();
+    await expect(page.locator(".diff tr.add")).toHaveCount(1);
+    await expect(page.locator(".diff tr.del")).toHaveCount(1);
+    await fits(page, width);
+    await page.screenshot({ path: `test-results/code-diff-${width}.png` });
+    await page.getByRole("button", { name: "Approve changes" }).click();
+    await expect(page.locator("#ship-line")).toContainText("Nothing is merged");
+    expect(sent.some((s) => s.path.endsWith("/ship"))).toBe(false);
+    await page.getByRole("button", { name: "Commit and open draft pull request" }).click();
+    await expect(page.locator("#sub-pull")).toContainText("Unit tests");
+    expect(sent.find((s) => s.path.endsWith("/ship"))!.body).toMatchObject({ revision: 3 });
+    expect(errors).toEqual([]);
+  });
+
+  test(`the builder drafts an app and previews it without network or cookies at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    const { sent, errors } = await stub(page, { builder: true });
+    await page.goto("/code.html?view=builder");
+    await page.getByLabel("Your request").fill("A risk register");
+    await fits(page, width);
+    await page.screenshot({ path: `test-results/code-builder-${width}.png` });
+    await page.getByRole("button", { name: "Start building" }).click();
+    await expect(page.locator("#log")).toContainText("Built a <b>register</b>.");
+    expect(sent.find((s) => s.path === "/sessions")!.body).toMatchObject({ kind: "app", root: "apps/a-risk-register", repo: "northwind/website" });
+    await page.screenshot({ path: `test-results/code-session-${width}.png` });
+    await page.getByRole("tab", { name: "Preview" }).click();
+    const frame = page.frameLocator("#preview-frame");
+    await expect(frame.locator("#o")).toHaveText("blocked, no cookie");
+    await expect(frame.locator("h1")).toHaveCSS("color", "rgb(1, 2, 3)");
+    await fits(page, width);
+    await page.screenshot({ path: `test-results/code-preview-${width}.png` });
+    expect(errors).toEqual([]);
+  });
+}
+
+test("read-only is the default when connecting GitHub", async ({ page }) => {
+  await stub(page, { status: "none" });
+  await page.goto("/code.html");
+  await expect(page.getByRole("radio", { name: /Scan only/ })).toBeChecked();
+  await page.screenshot({ path: "test-results/code-connect.png" });
+});
+
+test("Connections offers GitHub and starts the same flow", async ({ page }) => {
+  const { errors } = await stub(page, { status: "none" });
+  await page.route("**/hub/v1/**", (r) => r.fulfill({ json: r.request().url().endsWith("/me") ? { enterprise: true } : { connections: [] } }));
+  await page.goto("/connectors.html");
+  await page.getByRole("button", { name: "Connect GitHub" }).click();
+  await expect(page.locator("#detail")).toContainText("private app that belongs to you");
+  await expect(page.locator("#detail select")).toHaveValue("read");
+  await page.locator("#detail").getByRole("button", { name: "Close details" }).click();
+  await page.screenshot({ path: "test-results/code-connections.png" });
+  expect(errors).toEqual([]);
+});

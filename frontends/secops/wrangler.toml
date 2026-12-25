@@ -35,3 +35,8 @@ service = "auth-api"
 [[services]]
 binding = "SECOPS_DATA"
 service = "secops-data-rs"
+
+# GitHub connection card on /connectors. deploy-workers.yml deploys the APIs before this frontend.
+[[services]]
+binding = "CODE_API"
+service = "code-api"

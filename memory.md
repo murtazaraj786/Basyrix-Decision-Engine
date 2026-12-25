@@ -2154,3 +2154,12 @@ and broadened it: "build software to do what they do at scale", "Data rails but 
   security audits, key maintenance and Android release remain separate.
 - Local routing regression scenarios and actionlint pass. Production behavior requires
   a main release after merge. Details: `docs/ci-and-deployments.md`.
+
+## 2026-12-25: Basyrix Code (GitHub connector, pipeline security, builder)
+
+Owner asked for a code and app builder that works on GitHub repositories, using Council's models, a GitHub
+connector in Connections, and DevSecOps for customers' pipelines. Built on `feature/basyrix-code`:
+`services/code-api`, `frontends/code`, `app/code.html`, a GitHub card on `/connectors`, and
+`POST /council/complete` (admin only) so Council stays the single model layer. Customers (`secops:write`) get
+the connector, scans and fixes; the builder is platform admin only. Not deployed by this entry: it needs the
+vault key and hostname steps in `services/code-api/README.md`. Tested against a fake GitHub, not the live API.
