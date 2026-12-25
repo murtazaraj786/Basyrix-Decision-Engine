@@ -81,4 +81,32 @@ class OwnLocationSessionTest {
             assertFalse(forbidden,screen.contains(forbidden))
         }
     }
+
+    @Test fun familyEntryAndPinnedControlsRemainPrivateAndExplicit() {
+        val manifest = listOf(File("src/main/AndroidManifest.xml"), File("app/src/main/AndroidManifest.xml")).first { it.isFile }
+        val folder = File(manifest.parentFile, "java/com/basyrix/spyshield")
+        val family = File(folder, "FamilyActivity.kt").readText()
+        val screen = File(folder, "OwnLocationActivity.kt").readText()
+        // Family navigation must remain usable through slow or failing network requests.
+        assertTrue(family.contains("if (resumed && (navigation || !busy))"))
+        assertTrue(family.contains("button(\"Back to Shield\", navigation = true)"))
+        assertTrue(family.contains("button(\"Open map · Start private GPS\", navigation = true)"))
+        assertTrue(family.contains("startActivity(Intent(this, OwnLocationActivity::class.java))"))
+        assertTrue(family.contains("nobody else can see it"))
+        assertTrue(family.contains("No circle member can start someone else's GPS"))
+        assertFalse(family.contains("requestLocationUpdates"))
+        assertFalse(family.contains("requestPermissions("))
+        // Start and stop are separate from the scrolling map; opening or approving
+        // permission does not invoke the single deliberate Start callback.
+        assertTrue(screen.contains("addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))"))
+        assertTrue(screen.contains("shell.addView(controls, LinearLayout.LayoutParams(-1, -2))"))
+        assertTrue(screen.contains("controls.addView(start"))
+        assertTrue(screen.contains("controls.addView(stop"))
+        assertTrue(screen.contains("button(\"Back to previous screen\") { finish() }"))
+        assertEquals(1, Regex(Regex.escape("setOnClickListener { startView() }")).findAll(screen).count())
+        assertEquals(2, Regex(Regex.escape("startView()")).findAll(screen).count()) // click and declaration
+        assertTrue(screen.contains("if (::start.isInitialized)"))
+        assertTrue(screen.contains("PRIVATE GPS ACTIVE · NOT SHARING"))
+        assertFalse(screen.contains("startSharing"))
+    }
 }
