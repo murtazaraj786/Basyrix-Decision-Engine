@@ -1,5 +1,6 @@
 package com.basyrix.spyshield
 
+import org.json.JSONArray
 import org.json.JSONObject
 
 /** Real personal Family safety API. There is deliberately no location provider, start-sharing,
@@ -9,6 +10,8 @@ internal class FamilyClient(private val transport: (String, String, JSONObject?)
     data class Circle(val id: String, val name: String, val owner: Boolean, val members: List<Member>)
     data class Visibility(val circleName: String, val sharing: Boolean, val names: List<String>, val until: String?)
     data class Event(val id: String, val kind: String, val who: String, val detail: String?, val at: String, val acknowledged: Boolean)
+    data class Recipient(val id: String, val name: String)
+    data class RecipientReview(val epoch: Long, val candidates: List<Recipient>)
     data class Snapshot(val circles: List<Circle>, val visibility: List<Visibility>)
 
     // An older API might silently attach a previous GPS fix to SOS. Don't send ANY requests
@@ -52,6 +55,53 @@ internal class FamilyClient(private val transport: (String, String, JSONObject?)
                 List(a.length()) { i -> a.getString(i) }, if (it.isNull("sharing_until")) null else it.getString("sharing_until"))
         }
         return Snapshot(circles, visibility)
+    }
+
+    // Review-only contract in #158. A review does not create sharing, a lease or permission.
+    private fun JSONObject.exactKeys(vararg names: String) = keys().asSequence().toSet() == names.toSet()
+
+    private fun reviewCall(method: String, route: String, body: JSONObject? = null): JSONObject {
+        val capability = transport("GET", "/location-capability", null)
+        check(capability.exactKeys("enabled", "safetyVersion") && capability.get("enabled") == false &&
+            capability.get("safetyVersion") == 1) { "Recipient review unavailable." }
+        return transport(method, route, body)
+    }
+
+    private fun parseReview(value: JSONObject, key: String): RecipientReview {
+        check(value.exactKeys("membership_epoch", key, "enabled", "requires_verified_consent")) { "Recipient review unavailable." }
+        check(value.get("enabled") == false && value.get("requires_verified_consent") == true) { "Recipient review unavailable." }
+        val epoch = value.get("membership_epoch")
+        check(epoch is Int || epoch is Long) { "Recipient review unavailable." }
+        val version = (epoch as Number).toLong()
+        check(version > 0)
+        val recipients = value.objects(key).map {
+            check(it.exactKeys("member_id", "display_name"))
+            val id = it.get("member_id") as? String ?: error("Invalid recipient.")
+            val name = it.get("display_name") as? String ?: error("Invalid recipient.")
+            check(Regex("[A-Za-z0-9_-]{1,128}").matches(id) &&
+                name.isNotBlank() && name.length <= 40 && name.none(Char::isISOControl))
+            Recipient(id, name)
+        }
+        check(recipients.size <= 9 && recipients.map { it.id }.distinct().size == recipients.size &&
+            recipients.map { it.name.trim().lowercase(java.util.Locale.ROOT) }.distinct().size == recipients.size)
+        return RecipientReview(version, recipients)
+    }
+
+    fun recipientReview(circle: String): RecipientReview =
+        parseReview(reviewCall("GET", scoped(circle) + "/consent-review"), "candidates")
+
+    fun confirmRecipientReview(circle: String, review: RecipientReview, selected: List<Recipient>, adultSelf: Boolean) {
+        require(adultSelf && selected.isNotEmpty() && selected.distinct().size == selected.size &&
+            selected.all { it in review.candidates })
+        // Refresh before POST as well as enforcing the server's membership epoch. Never auto-select.
+        check(recipientReview(circle) == review) { "Circle membership changed. Review again." }
+        val audience = JSONArray().apply { selected.forEach { put(it.id) } }
+        val body = JSONObject().put("membership_epoch", review.epoch).put("audience", audience)
+            .put("adult_self_attested", true)
+        val response = parseReview(reviewCall("POST", scoped(circle) + "/consent-review", body), "reviewed")
+        check(response.epoch == review.epoch && response.candidates.toSet() == selected.toSet()) {
+            "Recipient review could not be confirmed."
+        }
     }
 
     fun create(name: String, displayName: String, adultSelfConsent: Boolean) {
