@@ -65,6 +65,14 @@ export interface PullState {
 export const REPO = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\/[A-Za-z0-9._-]{1,100}$/;
 const encPath = (p: string) => p.split("/").map(encodeURIComponent).join("/");
 
+/** GitHub often says only "Validation Failed" in `message` and puts the real reason in `errors`. */
+function reasonOf(data: { message?: string; errors?: unknown } | null): string {
+  const list = Array.isArray(data?.errors) ? data.errors : [];
+  const details = list.map((e) => (typeof e === "string" ? e : String((e as { message?: string } | null)?.message ?? ""))).filter(Boolean);
+  const said = [String(data?.message ?? ""), ...details].filter((t, i) => t && !(i === 0 && details.length && /^validation failed$/i.test(t)));
+  return [...new Set(said)].join(". ").slice(0, 300);
+}
+
 export async function gh<T>(token: string, method: string, path: string, body?: unknown): Promise<T> {
   const res = await fetch(API + path, {
     method,
@@ -80,8 +88,8 @@ export async function gh<T>(token: string, method: string, path: string, body?: 
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   if (res.status === 204) return undefined as T;
-  const data = (await res.json().catch(() => null)) as (T & { message?: string }) | null;
-  if (!res.ok) throw new GitHubError(res.status, String(data?.message ?? "").slice(0, 200));
+  const data = (await res.json().catch(() => null)) as (T & { message?: string; errors?: unknown }) | null;
+  if (!res.ok) throw new GitHubError(res.status, reasonOf(data));
   return data as T;
 }
 
