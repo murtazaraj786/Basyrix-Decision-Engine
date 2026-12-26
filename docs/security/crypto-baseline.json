@@ -662,7 +662,7 @@
   {
     "path": "services/code-api/src/store.ts",
     "rule": "platform-storage",
-    "fingerprint": "6b8f070d9291330834b2ea4e103f4f968695ee6e91773462eeea229d20e8d63e"
+    "fingerprint": "626503ccf23df265f4cc99fc01d65a89b1adf85d3a02095f9ad8aa4dad096425"
   },
   {
     "path": "services/code-api/src/store.ts",
