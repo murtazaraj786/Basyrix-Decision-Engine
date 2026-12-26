@@ -2178,3 +2178,7 @@ need it added on GitHub.
 (results are kept per branch, and only the default branch is marked down for missing protection), a CI page runs, re-runs and
 cancels workflows on any branch without a session, and a session can move its draft onto newer pushes (`src/merge.ts`).
 Default and protected branches still cannot be committed to. Tested against a simulated GitHub only.
+
+26 December 2026, `fix/code-pull-request-422`: first real use found that GitHub puts the reason for a 422 in `errors`, which was
+dropped, so a refused pull request read "Validation Failed" and the non-draft fallback never ran. Code now shows the reason and
+says the commit stands. Seen on a branch that shares no history with the default branch, where no pull request is possible.

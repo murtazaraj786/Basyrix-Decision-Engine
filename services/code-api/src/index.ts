@@ -624,7 +624,7 @@ app.post("/code/sessions/:id/ship", async (c) => {
       await log(c, "draft.committed", fresh.repo, { session: s.id, branch, sha, revision: fresh.revision, files: files.map((f) => f.path) });
     }
     if (!fresh.pr_number && wantPull) {
-      const pr = (await github.findPull(token, fresh.repo, branch)) ?? (await github.openPull(token, fresh.repo, { title, head: branch, base: fresh.base_branch, body: `${note}\n\n---\nPrepared in Basyrix Code. The diff was reviewed and approved there before it was committed.`.trim() }));
+      const pr = (await github.findPull(token, fresh.repo, branch)) ?? (await openPull(token, fresh.repo, { title, head: branch, base: fresh.base_branch, body: `${note}\n\n---\nPrepared in Basyrix Code. The diff was reviewed and approved there before it was committed.`.trim() }));
       await store.recordPull(db(c), s.id, pr.number, pr.url);
       await log(c, "pull_request.opened", fresh.repo, { session: s.id, number: pr.number });
     }
@@ -640,6 +640,19 @@ app.get("/code/sessions/:id/pull", async (c) => {
   const [pull, runs] = await Promise.all([s.pr_number ? github.pullState(token, s.repo, s.pr_number) : null, github.checks(token, s.repo, s.head_sha)]);
   return c.json({ pull, checks: runs });
 });
+
+/** By now the commit is on GitHub, so a refusal has to say that it stands and why there is no pull request. */
+async function openPull(token: string, repo: string, input: { title: string; body: string; head: string; base: string }) {
+  try {
+    return await github.openPull(token, repo, input);
+  } catch (e) {
+    if (!(e instanceof github.GitHubError) || e.code !== 422) throw e;
+    const why = /history in common/i.test(e.reason) ? `it shares no history with ${input.base}, so GitHub cannot compare them. The branch works on its own without one.`
+      : /no commits between/i.test(e.reason) ? `it has nothing that ${input.base} does not already have.`
+      : `GitHub said: ${e.reason || "no reason given"}`;
+    throw new ApiError(`Your changes are committed to ${input.head}, but a pull request could not be opened: ${why}`, 409);
+  }
+}
 
 // ===================================================================== CI on any branch
 

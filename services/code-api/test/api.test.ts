@@ -35,6 +35,7 @@ let prompts: J[];
 let calls: Array<{ method: string; path: string; body: J; auth: string }>;
 let files: Record<string, string>;
 let pullFails: boolean;
+let pullRefused: string;
 let actionsAllowed: boolean;
 let heads: Record<string, string>;
 let tarHost = "https://codeload.github.com";
@@ -55,6 +56,7 @@ beforeEach(() => {
   prompts = [];
   calls = [];
   pullFails = false;
+  pullRefused = "";
   actionsAllowed = true;
   heads = { main: HEAD, release: HEAD, "feature/x": "7".repeat(40) };
   files = { "src/app.js": "const a = 1;\nconst b = 2;\n", ".github/workflows/ci.yml": WORKFLOW, ".env": "KEY=1\n" };
@@ -115,6 +117,7 @@ beforeEach(() => {
     if (path.endsWith("/git/trees")) return ok({ sha: "t1" });
     if (path.endsWith("/git/commits")) return ok({ sha: "2".repeat(40) });
     if (path.includes("/git/refs")) return ok({});
+    if (path.endsWith("/pulls") && pullRefused && (pullRefused !== "Draft pull requests are not supported in this repository." || body.draft)) return new Response(JSON.stringify({ message: "Validation Failed", errors: [{ resource: "PullRequest", code: "custom", message: pullRefused }] }), { status: 422 });
     if (path.endsWith("/pulls")) return pullFails ? new Response("{}", { status: 500 }) : ok({ number: 12, html_url: "https://github.com/octo/app/pull/12" });
     if (path.endsWith("/pulls/12")) return ok({ number: 12, html_url: "u", state: "open", merged: false, draft: true });
     if (path.includes("/check-runs")) return ok({ check_runs: [{ name: "test", status: "completed", conclusion: "success", html_url: "u" }] });
@@ -289,6 +292,25 @@ describe("builder", () => {
     expect(now).toMatchObject({ pr_number: null, files: [] });
     expect((await call("admin", "POST", `/code/sessions/${s.id}/ship`, { revision: now.revision })).status).toBe(200);
     expect(calls.filter((c) => c.path.endsWith("/git/commits"))).toHaveLength(1);
+  });
+  it("says the commit stands when GitHub cannot open a pull request, and why", async () => {
+    const make = async () => {
+      const s = await session();
+      replies = [EDIT];
+      const d = (await say(s.id)).at(-1).session;
+      return { s, r: await call("admin", "POST", `/code/sessions/${s.id}/ship`, { revision: d.revision }) };
+    };
+    pullRefused = "The main branch has no history in common with basyrix/x";
+    const a = await make();
+    expect(a.r.status).toBe(409);
+    expect(a.r.json.detail).toMatch(/^Your changes are committed to basyrix\/.*shares no history with main/);
+    expect((await call("admin", "GET", `/code/sessions/${a.s.id}`)).json).toMatchObject({ files: [], pr_number: null });
+    pullRefused = "Something else";
+    expect((await make()).r.json.detail).toContain("GitHub said: Something else");
+    // The draft refusal is also only in the details, so the fallback to a normal pull request depends on reading them.
+    pullRefused = "Draft pull requests are not supported in this repository.";
+    expect((await make()).r.status).toBe(200);
+    expect(calls.filter((c) => c.path.endsWith("/pulls")).at(-1)!.body.draft).toBe(false);
   });
   it("blocks a new secret at the gate without repeating it", async () => {
     const s = await session();
