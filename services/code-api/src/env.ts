@@ -10,6 +10,8 @@ export interface SandboxNamespace {
 export interface Env {
   /** One container per builder session. Absent in local tests that do not need it. */
   SANDBOX?: SandboxNamespace;
+  /** Cloudflare Code Mode: loads the throwaway Workers that run the model's scripts. Without it the builder has no <code>. */
+  LOADER?: WorkerLoader;
   /** GitHub connections, scans, builder sessions, drafts and audit (src/store.ts). */
   CODE_DB: D1Database;
   AUTH_API: ServiceBinding;

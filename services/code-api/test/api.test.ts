@@ -260,6 +260,8 @@ describe("builder", () => {
     expect(done.type).toBe("done");
     expect(done.session.files).toEqual([{ path: "src/app.js", content: 'const a = "$&";\nconst b = 2;\n', original: files["src/app.js"], mode: "100644" }]);
     expect(prompts[1].prompt).toContain("const b = 2;");
+    // Without the Worker Loader binding, scripts are neither offered nor run.
+    expect(prompts[0].system).not.toContain("<code>");
     expect(calls.some((c) => c.method !== "GET" && c.path.startsWith("/repos/"))).toBe(false);
   });
   it("keeps credentials out and an app in its folder, and lets pipelines into the draft", async () => {
@@ -576,6 +578,11 @@ describe("protocol and guards", () => {
     const r = parseReply('<write path="a.js">\nhalf');
     expect(r.actions).toEqual([]);
     expect(r.problems).toHaveLength(1);
+  });
+  it("reads a script whole or not at all", () => {
+    expect(parseReply("<code>\nconst a = 1;\nreturn a;\n</code>").actions).toEqual([{ kind: "code", source: "const a = 1;\nreturn a;" }]);
+    expect(parseReply("<code>\nawait repo.remove('a')").actions).toEqual([]);
+    expect(parseReply(`<code>\n${"x".repeat(20_001)}\n</code>`)).toMatchObject({ actions: [], problems: [expect.stringContaining("longer than")] });
   });
   it("needs a find to match once, and keeps CRLF", () => {
     expect(applyEdit("a\na\n", [{ find: "a", replace: "b" }])).toHaveProperty("problem");

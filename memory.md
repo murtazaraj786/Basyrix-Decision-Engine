@@ -2187,3 +2187,7 @@ says the commit stands. Seen on a branch that shares no history with the default
 draft workflow repairs) and has a **Repair** button on failed runs. Its container is now one bash session with `gh`, open internet and
 full use of the workspace's GitHub connection. The owner asked for no blocks; the token is added outside the container
 (`services/code-api/src/egress.ts`) and writes are audited. Tried in the real image under `wrangler dev`, with GitHub writes faked.
+
+27 December 2026, `feature/cloudflare-code-mode`: the Code builder can run a script over several files at once with Cloudflare Code
+Mode (`services/code-api/src/codemode.ts`), behind the same file rules as its other tools. Tested in the local Workers runtime, not
+deployed. `.mcp.json` gives coding agents Cloudflare's Code Mode API server; each person signs in and picks its permissions.
