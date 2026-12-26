@@ -23,6 +23,9 @@ function github(req: MfRequest): MfResponse {
   if (p === "/app/installations") return ok([{ id: 9, account: { login: "octo" } }]);
   if (p.endsWith("/access_tokens")) return ok({ token: "t" });
   if (p === "/repos/octo/app") return ok({ full_name: "octo/app", private: true, default_branch: "main" });
+  if (p.endsWith("/branches")) return ok([{ name: "main", protected: true }]);
+  if (p.endsWith("/pulls") && req.method === "GET") return ok([]);
+  if (p.endsWith("/actions/runs")) return ok({ workflow_runs: [] });
   if (p.endsWith("/branches/main")) return ok({ commit: { sha: "1".repeat(40) }, protected: true });
   if (p.includes("/commits/v4")) return ok({ sha: "c".repeat(40) });
   if (p.includes("/git/trees/")) return ok({ truncated: false, tree: [{ path: ".github/workflows/ci.yml", mode: "100644", type: "blob", sha: "w", size: 90 }, { path: "a.js", mode: "100644", type: "blob", sha: "a", size: 13 }] });
@@ -74,6 +77,8 @@ it("connects, scans, fixes, builds and opens pull requests in workerd", async ()
   const fix = await call("POST", `/code/pipelines/scans/${scan.json.id}/fix`, {});
   const draft = await call("GET", `/code/sessions/${fix.json.id}`);
   expect((await call("POST", `/code/sessions/${fix.json.id}/ship`, { revision: draft.json.revision })).json.session.pr_number).toBe(3);
+
+  expect((await call("GET", `/code/sessions/${fix.json.id}/ci`)).json).toEqual({ state: "ready", runs: [], workflows: [] });
 
   const s = await call("POST", "/code/sessions", { repo: "octo/app", title: "Change a" });
   const turn = await call("POST", `/code/sessions/${s.json.id}/messages`, { message: "go" });

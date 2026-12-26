@@ -2169,3 +2169,7 @@ own `code` surface and the `code` and `code_approver` roles, so access no longer
 `customer` role deliberately does not include it.
 Builder sessions each get a Cloudflare Container to build and test in (`services/code-api/sandbox`), with registry-only egress and no
 credentials. The registry egress path through the container proxy is untested until the first deployment.
+
+26 December 2026, `feature/code-branches-ci`: Code sessions can start from any branch, commit to a new or existing one with
+their own message, skip the pull request, and watch or start CI. New GitHub connections ask for Actions write; older ones
+need it added on GitHub.

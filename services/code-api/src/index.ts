@@ -20,6 +20,7 @@ import { MAX_FILE, isSensitive, newSecrets, pathProblem, writeProblem } from "./
 import { applyFixes, isDockerfile, isWorkflow, scanRepo, type SourceFile } from "./pipeline";
 import { runAgent } from "./agent";
 import { destroySandbox, runInSandbox } from "./sandbox";
+import { branchProblem, checkInputs, dispatchInputs, workflowName } from "./ci";
 import * as store from "./store";
 import { assertVault, seal, unseal } from "./vault";
 
@@ -56,7 +57,7 @@ app.use("/code/*", async (c, next) => {
   if (!canAccess(me.roles, "code", "read")) throw new ApiError("Your account does not include Basyrix Code.", 403);
   // GitHub returns people to the callback with a GET, but it saves a connection, so it needs write.
   const path = new URL(c.req.url).pathname;
-  const need = path.endsWith("/ship") ? "approve" : c.req.method !== "GET" || path === "/code/github/callback" ? "write" : "read";
+  const need = path.endsWith("/ship") || path.includes("/ci/") ? "approve" : c.req.method !== "GET" || path === "/code/github/callback" ? "write" : "read";
   if (!canAccess(me.roles, "code", need)) throw new ApiError(need === "approve" ? "Your account can view this but not approve it." : "Your account can view Basyrix Code but not make changes.", 403);
   c.set("me", me);
   await ensure(c);
@@ -185,6 +186,12 @@ app.get("/code/repos", async (c) => {
   const { app: a } = await credential(c);
   return c.json(await github.listRepos(await github.mintToken(a, { metadata: "read" })));
 });
+app.get("/code/branches", async (c) => {
+  const repo = repoName(c.req.query("repo"));
+  const token = await readToken(c, repo);
+  const [info, branches] = await Promise.all([github.getRepo(token, repo), github.listBranches(token, repo)]);
+  return c.json({ default: info.default_branch, branches });
+});
 app.get("/code/audit", async (c) => c.json(await store.listAudit(db(c), me(c).tenant_id)));
 
 // ===================================================================== pipelines
@@ -307,10 +314,15 @@ app.post("/code/sessions", async (c) => {
     if (!/^[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)*$/.test(root) || writeProblem(root + "/x")) throw new ApiError("Choose a folder for the app, such as apps/risk-register.", 422);
   }
   const token = await readToken(c, repo);
-  const base = text(b.branch, 200) || (await github.getRepo(token, repo)).default_branch;
-  const head = await github.branchHead(token, repo, base);
-  const s = await store.createSession(db(c), { tenant_id: me(c).tenant_id, kind, title, repo, base_branch: base, head_sha: head.sha, root, model: text(b.model, 120) || null, created_by: me(c).subject });
-  await log(c, "session.created", repo, { session: s.id, kind });
+  const main = (await github.getRepo(token, repo)).default_branch;
+  const from = text(b.branch, 200) || main;
+  const head = await github.branchHead(token, repo, from);
+  // Either branch off `from`, or keep committing to it. The second is never allowed on a branch that ships.
+  const direct = b.direct === true;
+  if (direct && (from === main || head.protected)) throw new ApiError(`${from} is ${from === main ? "the default branch" : "protected"}, so changes have to go on a new branch.`, 422);
+  const base = direct ? main : from;
+  const s = await store.createSession(db(c), { tenant_id: me(c).tenant_id, kind, title, repo, base_branch: base, head_sha: head.sha, root, branch: direct ? from : null, model: text(b.model, 120) || null, created_by: me(c).subject });
+  await log(c, "session.created", repo, { session: s.id, kind, branch: from, direct });
   return c.json(await detail(c, s.id), 201);
 });
 app.get("/code/sessions/:id", async (c) => c.json(await detail(c, (await sessionFor(c)).id)));
@@ -521,6 +533,10 @@ app.post("/code/sessions/:id/ship", async (c) => {
   const b = await body(c);
   const title = quiet(text(b.title, 120)) || s.title;
   const note = quiet(text(b.body, 8000));
+  const message = quiet(text(b.message, 2000)) || title;
+  const wantPull = b.pull !== false;
+  const named = text(b.branch, 200);
+  if (named && branchProblem(named)) throw new ApiError(branchProblem(named)!, 422);
   const { app: a, conn } = await credential(c);
   if (conn.mode !== "write") throw new ApiError("GitHub is connected read-only. Reconnect it with permission to propose changes.", 409);
   const out = await locked(c, s, async () => {
@@ -528,7 +544,7 @@ app.post("/code/sessions/:id/ship", async (c) => {
     const files = await store.listDrafts(db(c), s.id);
     if (b.revision !== fresh.revision) throw new ApiError("The draft changed after you opened it. Look at the changes again, then approve.", 409);
     const unopened = fresh.branch && !fresh.pr_number;
-    if (!files.length && !unopened) throw new ApiError("There are no changes to send.", 422);
+    if (!files.length && !(unopened && wantPull)) throw new ApiError("There are no changes to send.", 422);
     for (const f of files) {
       const bad = writeProblem(f.path, { root: fresh.root, pipelines: fresh.kind === "fix" });
       if (bad) throw new ApiError(`${f.path}: ${bad}`, 422);
@@ -542,16 +558,19 @@ app.post("/code/sessions/:id/ship", async (c) => {
       if (pr.state !== "open") throw new ApiError(`Pull request #${pr.number} is already ${pr.merged ? "merged" : "closed"}. Start a new session for more changes.`, 409);
     }
     const slug = fresh.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40).replace(/-+$/, "") || "change";
-    const branch = fresh.branch ?? `basyrix/${slug}-${fresh.id.slice(0, 8)}`;
+    const branch = fresh.branch ?? (named || `basyrix/${slug}-${fresh.id.slice(0, 8)}`);
+    // Checked again here: the default branch can change between starting a session and approving it.
+    if (branch === (await github.getRepo(token, fresh.repo)).default_branch) throw new ApiError("Basyrix Code never commits to the default branch. Choose another name.", 422);
+    if (!fresh.branch && files.length && (await github.listBranches(token, fresh.repo)).some((x) => x.name === branch)) throw new ApiError(`A branch called ${branch} already exists. Choose another name.`, 409);
     let sha = fresh.head_sha;
     if (files.length) {
-      sha = await github.commit(token, fresh.repo, { parent: fresh.head_sha, branch, create: !fresh.branch, message: title, changes: files.map((f) => ({ path: f.path, mode: f.mode, content: f.content })) });
+      sha = await github.commit(token, fresh.repo, { parent: fresh.head_sha, branch, create: !fresh.branch, message, changes: files.map((f) => ({ path: f.path, mode: f.mode, content: f.content })) });
       // Recorded before the pull request opens, so a failure there can be retried without a second commit.
       await store.recordCommit(db(c), s.id, branch, sha);
       await log(c, "draft.committed", fresh.repo, { session: s.id, branch, sha, revision: fresh.revision, files: files.map((f) => f.path) });
     }
-    if (!fresh.pr_number) {
-      const pr = await github.openPull(token, fresh.repo, { title, head: branch, base: fresh.base_branch, body: `${note}\n\n---\nPrepared in Basyrix Code. The diff was reviewed and approved there before it was committed.`.trim() });
+    if (!fresh.pr_number && wantPull) {
+      const pr = (await github.findPull(token, fresh.repo, branch)) ?? (await github.openPull(token, fresh.repo, { title, head: branch, base: fresh.base_branch, body: `${note}\n\n---\nPrepared in Basyrix Code. The diff was reviewed and approved there before it was committed.`.trim() }));
       await store.recordPull(db(c), s.id, pr.number, pr.url);
       await log(c, "pull_request.opened", fresh.repo, { session: s.id, number: pr.number });
     }
@@ -562,10 +581,84 @@ app.post("/code/sessions/:id/ship", async (c) => {
 
 app.get("/code/sessions/:id/pull", async (c) => {
   const s = await sessionFor(c);
-  if (!s.pr_number) return c.json({ pull: null, checks: [] });
+  if (!s.branch) return c.json({ pull: null, checks: [] });
   const token = await readToken(c, s.repo);
-  const [pull, runs] = await Promise.all([github.pullState(token, s.repo, s.pr_number), github.checks(token, s.repo, s.head_sha)]);
+  const [pull, runs] = await Promise.all([s.pr_number ? github.pullState(token, s.repo, s.pr_number) : null, github.checks(token, s.repo, s.head_sha)]);
   return c.json({ pull, checks: runs });
+});
+
+// ===================================================================== CI on the session's branch
+
+/** Null when the App was registered without the Actions permission, as every one before 26 Dec 2026 was. */
+async function actionsToken(c: Ctx, repo: string): Promise<string | null> {
+  const { app: a, conn } = await credential(c);
+  if (conn.mode !== "write") return null;
+  try {
+    return await github.mintToken(a, { metadata: "read", contents: "read", actions: "write" }, repo);
+  } catch (e) {
+    if (e instanceof github.GitHubError && (e.code === 422 || e.code === 403)) return null;
+    throw e;
+  }
+}
+async function needActions(c: Ctx, repo: string): Promise<string> {
+  const t = await actionsToken(c, repo);
+  if (!t) throw new ApiError("The GitHub connection is not allowed to run workflows yet.", 409);
+  return t;
+}
+/** Workflows that can be started by hand, read from the session's own commit. */
+async function startable(token: string, s: store.Session) {
+  const tree = await github.getTree(token, s.repo, s.head_sha);
+  const found = await mapLimit(tree.files.filter((f) => isWorkflow(f.path) && f.size <= MAX_FILE).slice(0, SCAN_FILES), 6, async (f) => {
+    const t = await github.getText(token, s.repo, f.sha);
+    const inputs = t === null ? null : dispatchInputs(t);
+    return inputs ? { path: f.path, name: workflowName(t!, f.path), inputs } : null;
+  });
+  return found.filter((w) => w !== null).sort((x, y) => x.name.localeCompare(y.name));
+}
+
+app.get("/code/sessions/:id/ci", async (c) => {
+  const s = await sessionFor(c);
+  if (!s.branch) return c.json({ state: "no-branch", runs: [], workflows: [] });
+  const token = await actionsToken(c, s.repo);
+  if (!token) {
+    const { app: a, conn } = await credential(c);
+    // The App can be allowed while its installation still waits for the owner to accept the change.
+    const settings = conn.mode === "write" ? await github.appSettings(a) : null;
+    return c.json({ state: "not-allowed", reason: !settings ? "read-only" : settings.actions ? "accept" : "permission", settings_url: settings?.url ?? null, runs: [], workflows: [] });
+  }
+  const [runs, workflows] = await Promise.all([github.listRuns(token, s.repo, s.branch), startable(token, s)]);
+  return c.json({ state: "ready", runs, workflows });
+});
+
+/** Starting a workflow can deploy or spend money, so it needs the same right as approving a commit. */
+app.post("/code/sessions/:id/ci/run", async (c) => {
+  const s = await sessionFor(c);
+  if (!s.branch) throw new ApiError("Commit to a branch first.", 409);
+  const b = await body(c);
+  const token = await needActions(c, s.repo);
+  const flow = (await startable(token, s)).find((w) => w.path === b.workflow);
+  if (!flow) throw new ApiError("That workflow cannot be started by hand on this branch.", 422);
+  let inputs: Record<string, string>;
+  try {
+    inputs = checkInputs(flow.inputs, b.inputs && typeof b.inputs === "object" ? (b.inputs as Record<string, unknown>) : {});
+  } catch (e) {
+    throw new ApiError((e as Error).message, 422);
+  }
+  await github.dispatch(token, s.repo, flow.path.split("/").pop()!, s.branch, inputs);
+  await log(c, "ci.started", s.repo, { session: s.id, workflow: flow.path, branch: s.branch, inputs: Object.keys(inputs) });
+  return c.json({ started: true });
+});
+app.post("/code/sessions/:id/ci/runs/:run/:action", async (c) => {
+  const s = await sessionFor(c);
+  const id = Number(c.req.param("run"));
+  const names: Record<string, "rerun" | "rerun-failed-jobs" | "cancel"> = { rerun: "rerun", "rerun-failed": "rerun-failed-jobs", cancel: "cancel" };
+  const action = Object.hasOwn(names, c.req.param("action")) ? names[c.req.param("action")] : null;
+  if (!Number.isSafeInteger(id) || id < 1 || !action || !s.branch) throw new ApiError("No such run.", 404);
+  const token = await needActions(c, s.repo);
+  if ((await github.getRun(token, s.repo, id)).branch !== s.branch) throw new ApiError("That run belongs to another branch.", 404);
+  await github.runAction(token, s.repo, id, action);
+  await log(c, `ci.${action === "cancel" ? "cancelled" : "rerun"}`, s.repo, { session: s.id, run: id });
+  return c.json({ ok: true });
 });
 
 export default app;

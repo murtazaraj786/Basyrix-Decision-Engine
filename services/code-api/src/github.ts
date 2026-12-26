@@ -38,7 +38,7 @@ type Permissions = Record<string, "read" | "write">;
 /** What the App asks for at registration. `read` is enough to scan; `write` can also propose changes. */
 export const MODE_PERMISSIONS: Record<Mode, Permissions> = {
   read: { metadata: "read", contents: "read" },
-  write: { metadata: "read", contents: "write", pull_requests: "write", workflows: "write", checks: "read" },
+  write: { metadata: "read", contents: "write", pull_requests: "write", workflows: "write", checks: "read", actions: "write" },
 };
 
 export interface TreeFile {
@@ -129,6 +129,16 @@ export async function branchHead(token: string, repo: string, branch: string): P
   return { sha: r.commit.sha, protected: r.protected };
 }
 
+export async function listBranches(token: string, repo: string): Promise<Array<{ name: string; protected: boolean }>> {
+  const out: Array<{ name: string; protected: boolean }> = [];
+  for (let page = 1; page <= 5; page++) {
+    const r = await gh<Array<{ name: string; protected: boolean }>>(token, "GET", `/repos/${repo}/branches?per_page=100&page=${page}`);
+    out.push(...r.map((b) => ({ name: b.name, protected: b.protected })));
+    if (r.length < 100) break;
+  }
+  return out;
+}
+
 /** Regular files only: a symlink or submodule entry must never be followed or rewritten. */
 export async function getTree(token: string, repo: string, sha: string): Promise<{ files: TreeFile[]; truncated: boolean }> {
   const r = await gh<{ truncated: boolean; tree: Array<{ path: string; mode: string; type: string; sha: string; size?: number }> }>(token, "GET", `/repos/${repo}/git/trees/${sha}?recursive=1`);
@@ -202,6 +212,39 @@ export async function openPull(token: string, repo: string, input: { title: stri
     r = await send(false);
   }
   return { number: r.number, url: r.html_url };
+}
+
+/** The open pull request for a branch, if someone already made one. */
+export async function findPull(token: string, repo: string, branch: string): Promise<{ number: number; url: string } | null> {
+  const r = await gh<Array<{ number: number; html_url: string }>>(token, "GET", `/repos/${repo}/pulls?state=open&head=${encodeURIComponent(`${repo.split("/")[0]}:${branch}`)}&per_page=1`);
+  return r[0] ? { number: r[0].number, url: r[0].html_url } : null;
+}
+
+export interface Run {
+  id: number;
+  name: string;
+  title: string;
+  event: string;
+  status: string;
+  conclusion: string | null;
+  branch: string;
+  sha: string;
+  url: string;
+  created_at: string;
+}
+type RawRun = { id: number; name: string; display_title: string; event: string; status: string; conclusion: string | null; head_branch: string; head_sha: string; html_url: string; created_at: string };
+const toRun = (r: RawRun): Run => ({ id: r.id, name: r.name, title: r.display_title, event: r.event, status: r.status, conclusion: r.conclusion, branch: r.head_branch, sha: r.head_sha, url: r.html_url, created_at: r.created_at });
+export async function listRuns(token: string, repo: string, branch: string): Promise<Run[]> {
+  return (await gh<{ workflow_runs: RawRun[] }>(token, "GET", `/repos/${repo}/actions/runs?branch=${encodeURIComponent(branch)}&per_page=20`)).workflow_runs.map(toRun);
+}
+export const getRun = async (token: string, repo: string, id: number) => toRun(await gh<RawRun>(token, "GET", `/repos/${repo}/actions/runs/${id}`));
+export const dispatch = (token: string, repo: string, file: string, ref: string, inputs: Record<string, string>) => gh(token, "POST", `/repos/${repo}/actions/workflows/${encodeURIComponent(file)}/dispatches`, { ref, inputs });
+export const runAction = (token: string, repo: string, id: number, action: "rerun" | "rerun-failed-jobs" | "cancel") => gh(token, "POST", `/repos/${repo}/actions/runs/${id}/${action}`);
+
+/** What the App itself may do, and where its owner changes that. */
+export async function appSettings(app: AppCredential): Promise<{ actions: boolean; url: string }> {
+  const r = await gh<{ slug: string; owner: { login: string; type?: string }; permissions: Record<string, string> }>(await appJwt(app.app_id, app.pem), "GET", "/app");
+  return { actions: r.permissions?.actions === "write", url: `https://github.com/${r.owner.type === "Organization" ? `organizations/${r.owner.login}/` : ""}settings/apps/${r.slug}/permissions` };
 }
 
 export async function pullState(token: string, repo: string, number: number): Promise<PullState> {

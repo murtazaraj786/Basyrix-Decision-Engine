@@ -243,6 +243,17 @@ dialog.drawer[open]{display:flex;flex-direction:column;animation:drawer-in .16s 
 .approve p{flex:1 1 200px;color:var(--dim);font-size:12px}
 #preview-frame{width:100%;height:calc(100% - 32px);min-height:360px;border:1px solid var(--border);border-radius:8px;background:#fff;display:block}
 #file-text{min-height:360px;height:calc(100% - 96px)}
+.tick{display:flex;gap:8px;align-items:flex-start;min-height:32px;cursor:pointer}
+.tick input{margin-top:3px;accent-color:var(--cyan)}
+.run{display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid var(--border)}
+.run:last-child,.ci-form[open]>.run{border-bottom:none}
+.ci-form{border-bottom:1px solid var(--border)}
+.ci-form>.run{cursor:pointer;border-bottom:none}
+.run .t{flex:1;min-width:0}
+.run .t b,.run .t span{display:block;overflow-wrap:anywhere}
+.run .t b{font-weight:600}
+.run .t span{color:var(--dim);font-size:12px}
+.run .btn{flex-shrink:0}
 .seg{display:flex;gap:8px;flex-wrap:wrap}
 .seg label{display:flex;gap:8px;align-items:flex-start;flex:1 1 220px;padding:12px;border:1px solid var(--border);border-radius:8px;cursor:pointer}
 .seg label:has(input:checked){border-color:var(--cyan)}
@@ -301,7 +312,7 @@ dialog.drawer[open]{display:flex;flex-direction:column;animation:drawer-in .16s 
       <div id="scan-notes" class="small dim" style="margin-top:12px"></div>
     </section>
     <section class="view" id="view-fixes" aria-labelledby="h-fixes">
-      <div class="view-head"><div><h1 id="h-fixes">Fixes</h1><p>Prepared changes wait here until someone reads the diff and approves it. Approval opens a draft pull request. Nothing is merged for you.</p></div></div>
+      <div class="view-head"><div><h1 id="h-fixes">Fixes</h1><p>Prepared changes wait here until someone reads the diff and approves it. Approval commits them to a branch. Nothing is merged for you.</p></div></div>
       <div class="panel" style="padding:0"><div class="list" id="fix-list"></div></div>
     </section>
     <section class="view" id="view-builder" aria-labelledby="h-builder">
@@ -314,9 +325,11 @@ dialog.drawer[open]{display:flex;flex-direction:column;animation:drawer-in .16s 
         </div>
         <div class="form">
           <label class="f">Repository<select class="input" id="new-repo" required></select></label>
+          <label class="f">Start from branch<select class="input" id="new-branch"></select></label>
           <label class="f" id="new-root-wrap">App folder<input class="input" id="new-root" placeholder="apps/risk-register" maxlength="120"></label>
           <label class="f">Model<select class="input" id="new-model"></select></label>
         </div>
+        <label class="tick" id="new-direct-wrap" hidden><input type="checkbox" id="new-direct"><span id="new-direct-text"></span></label>
         <div class="row"><button class="btn btn-primary" type="submit">Start building</button><a class="small" href="https://council.basyrix.com/connections/setup#council">Models and keys come from Council setup</a></div>
       </form>
       <div class="panel" style="padding:0"><div class="list" id="session-list"></div></div>
@@ -331,7 +344,7 @@ dialog.drawer[open]{display:flex;flex-direction:column;animation:drawer-in .16s 
             <button class="subtab" role="tab" data-sub="changes" aria-selected="true">Changes<span id="n-changes"></span></button>
             <button class="subtab" role="tab" id="tab-preview" data-sub="preview" aria-selected="false">Preview</button>
             <button class="subtab" role="tab" data-sub="files" aria-selected="false">Files</button>
-            <button class="subtab" role="tab" data-sub="pull" aria-selected="false">Pull request</button>
+            <button class="subtab" role="tab" data-sub="pull" aria-selected="false">Branch and CI</button>
           </div>
           <div class="sub" id="sub-chat" style="flex:1;min-height:0;flex-direction:column"></div>
           <div class="bench sub on" id="sub-changes"></div>
@@ -357,7 +370,7 @@ dialog.drawer[open]{display:flex;flex-direction:column;animation:drawer-in .16s 
 </div>
 </div>
 <dialog class="drawer" id="drawer" aria-labelledby="drawer-title"><div class="drawer-head"><h2 id="drawer-title">Approve changes</h2><button class="btn" type="button" id="drawer-close" aria-label="Close"><i class="bxi bxi-close"></i></button></div>
-  <div class="drawer-body"><p id="ship-line"></p><label class="f">Pull request title<input class="input" id="ship-title" maxlength="120"></label><label class="f">Description<textarea class="input" id="ship-body" maxlength="8000" style="min-height:160px;font-family:var(--font-sans);font-size:13px"></textarea></label><div class="reasons" id="ship-files"></div></div>
+  <div class="drawer-body"><p id="ship-line"></p><label class="f" id="ship-branch-wrap">New branch<input class="input mono" id="ship-branch" maxlength="120" autocomplete="off" spellcheck="false"></label><label class="f" id="ship-message-wrap">Commit message<input class="input" id="ship-message" maxlength="200"></label><label class="tick" id="ship-pull-wrap"><input type="checkbox" id="ship-pull" checked><span>Open a draft pull request</span></label><label class="f" id="ship-title-wrap">Pull request title<input class="input" id="ship-title" maxlength="120"></label><label class="f">Description<textarea class="input" id="ship-body" maxlength="8000" style="min-height:160px;font-family:var(--font-sans);font-size:13px"></textarea></label><div class="reasons" id="ship-files"></div></div>
   <div class="drawer-foot"><button class="btn btn-primary" id="ship-go">Commit and open draft pull request</button></div></dialog>
 <div class="toast" id="toast" role="status" hidden></div>
 <script>
@@ -424,7 +437,7 @@ function connectPanel(title) {
   const mode = (value, name, text, on) => h("label", {}, h("input", { type: "radio", name: "gh-mode", value, checked: on }), h("span", {}, h("b", {}, name), h("span", {}, text)));
   const seg = h("div", { class: "seg", role: "radiogroup", "aria-label": "Access" },
     mode("read", "Scan only", "Reads code. Cannot change anything.", true),
-    mode("write", "Scan and propose changes", "Can also create branches and draft pull requests. Never pushes to your main branch."));
+    mode("write", "Scan and propose changes", "Can also create branches, draft pull requests and run CI. Never pushes to your default branch."));
   const btn = h("button", { class: "btn btn-primary", type: "button" }, "Continue on GitHub");
   btn.addEventListener("click", () => busy(btn, () => connectGithub(seg.querySelector("input:checked").value, org.value.trim())));
   return h("div", { class: "panel stack" }, h("h2", {}, ico("link"), title), seg, h("label", { class: "f", style: "max-width:360px" }, "GitHub organisation", org),
@@ -445,7 +458,7 @@ function renderGithub() {
   });
   box.replaceChildren(h("div", { class: "panel stack" },
     h("h2", {}, ico("link"), g.owner, h("span", { class: "pill " + (g.status === "connected" ? "ok" : "warn") }, g.status === "connected" ? "Connected" : "Choose repositories")),
-    h("p", { class: "dim" }, g.mode === "write" ? "Can scan, create branches and open draft pull requests." : "Read-only. To prepare fixes, disconnect and connect again with permission to propose changes."),
+    h("p", { class: "dim" }, g.mode === "write" ? "Can scan, commit to branches, open draft pull requests and run CI." : "Read-only. To prepare fixes, disconnect and connect again with permission to propose changes."),
     h("div", { class: "row" }, h("a", { class: "btn" + (g.status === "connected" ? "" : " btn-primary"), href: g.install_url }, "Choose repositories on GitHub"), h("a", { class: "btn", href: g.app_url, target: "_blank", rel: "noopener" }, "App settings", ico("external")), off)));
 }
 async function loadMe() {
@@ -548,7 +561,38 @@ async function loadBuilder() {
   $("new-repo").replaceChildren(...repos.map((x) => h("option", { value: x.full_name }, x.full_name)));
   if (keep) $("new-repo").value = keep;
   fillModels($("new-model"));
+  await loadBranches();
 }
+let branches = { default: "", branches: [] };
+async function loadBranches() {
+  const repo = $("new-repo").value, box = $("new-branch");
+  if (!repo) return;
+  box.disabled = true;
+  box.replaceChildren(h("option", { value: "" }, "Loading"));
+  $("new-direct-wrap").hidden = true;
+  try {
+    const r = await api("/branches?repo=" + encodeURIComponent(repo));
+    if ($("new-repo").value !== repo) return;
+    branches = r;
+    const rest = r.branches.filter((b) => b.name !== r.default);
+    box.replaceChildren(h("option", { value: r.default }, r.default + " (default)"), ...rest.map((b) => h("option", { value: b.name }, b.name + (b.protected ? " (protected)" : ""))));
+  } catch (e) {
+    box.replaceChildren(h("option", { value: "" }, "Default branch"));
+    toast(e.message, "error");
+  }
+  box.disabled = false;
+  drawDirect();
+}
+/** Committing straight to the chosen branch is offered only where the server would accept it. */
+function drawDirect() {
+  const b = branches.branches.find((x) => x.name === $("new-branch").value);
+  const ok = Boolean(b) && !b.protected && b.name !== branches.default;
+  $("new-direct-wrap").hidden = !ok;
+  if (!ok) $("new-direct").checked = false;
+  else $("new-direct-text").textContent = "Commit to " + b.name + " instead of making a new branch";
+}
+$("new-repo").addEventListener("change", loadBranches);
+$("new-branch").addEventListener("change", drawDirect);
 document.querySelectorAll("input[name=kind]").forEach((r) => r.addEventListener("change", () => { $("new-root-wrap").hidden = kind() !== "app"; }));
 const kind = () => document.querySelector("input[name=kind]:checked").value;
 $("new-form").addEventListener("submit", (e) => {
@@ -558,7 +602,7 @@ $("new-form").addEventListener("submit", (e) => {
     const title = text.split("\n")[0].slice(0, 90);
     const root = $("new-root").value.trim() || "apps/" + (title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 32).replace(/-$/, "") || "app");
     listFrom = "builder";
-    openSession(await api("/sessions", "POST", { repo: $("new-repo").value, kind: kind(), title, root, model: $("new-model").value }));
+    openSession(await api("/sessions", "POST", { repo: $("new-repo").value, kind: kind(), title, root, model: $("new-model").value, branch: $("new-branch").value || undefined, direct: $("new-direct").checked }));
     $("new-text").value = "";
     send(text);
   });
@@ -590,7 +634,7 @@ function sub(name) {
   if (name === "pull") loadPull().catch((e) => toast(e.message, "error"));
 }
 document.querySelectorAll("#view-session .subtab").forEach((t) => t.addEventListener("click", () => sub(t.dataset.sub)));
-const canShip = () => session && (session.files.length > 0 || (session.branch && !session.pr_number));
+const canShip = () => session && (session.files.length > 0 || (session.branch && !session.pr_number && session.revision > 1));
 function openSession(s) {
   session = s;
   treeAt = null;
@@ -612,16 +656,17 @@ const stepLine = (s) => h("li", {}, ico(s.ok ? STEP[s.kind] || "check" : "warnin
 function draw() {
   const s = session;
   $("s-title").textContent = s.title;
-  $("s-line").textContent = s.repo + (s.root ? " / " + s.root : "") + ", from " + s.base_branch;
+  $("s-line").textContent = s.repo + (s.root ? " / " + s.root : "") + (s.branch ? ", on " + s.branch : ", from " + s.base_branch);
   $("n-changes").textContent = s.files.length ? " (" + s.files.length + ")" : "";
   chatBox.replaceChildren(...s.messages.map(message));
   chatBox.scrollTop = chatBox.scrollHeight;
   const note = s.kind === "fix" && s.messages.length ? h("div", { class: "panel msg", style: "margin-bottom:16px" }, s.messages[s.messages.length - 1].content) : null;
-  $("sub-changes").replaceChildren(...[note, ...s.files.map(diffCard)].filter(Boolean), ...(s.files.length ? [] : [h("div", { class: "empty" }, s.pr_number ? "Everything is in pull request #" + s.pr_number + "." : s.branch ? "Committed to " + s.branch + ". The pull request still has to be opened." : running ? "Working on it. Changes appear here when the reply is finished." : "No changes yet.")]));
-  $("approve-line").textContent = s.files.length ? plural(s.files.length, "file") + " to review." : "The commit is on GitHub. Opening the pull request is left.";
+  $("sub-changes").replaceChildren(...[note, ...s.files.map(diffCard)].filter(Boolean), ...(s.files.length ? [] : [h("div", { class: "empty" }, s.pr_number ? "Everything is in pull request #" + s.pr_number + "." : s.branch && s.revision > 1 ? "Committed to " + s.branch + ". No pull request yet." : running ? "Working on it. Changes appear here when the reply is finished." : "No changes yet.")]));
+  $("approve-line").textContent = s.files.length ? plural(s.files.length, "file") + " to review." : "No new changes. You can open a pull request for " + s.branch + ".";
   $("ask-council").hidden = !me.builder || !s.files.length || s.kind === "fix";
   $("approve").hidden = currentSub() !== "changes" || !canShip();
   $("approve-open").disabled = running;
+  $("approve-open").textContent = s.files.length ? "Approve changes" : "Open pull request";
 }
 
 /* Line diff: trims what is the same at both ends, then finds the longest common run in between. */
@@ -756,38 +801,94 @@ click("file-save", async () => {
 
 /* ---------- approve ---------- */
 click("ask-council", async () => { toast("Council is reading the changes. This can take a few minutes."); session = await api("/sessions/" + session.id + "/review", "POST", {}); draw(); if (phone.matches) sub("chat"); toast("Council's review is in the chat.", "ok"); });
+const slug = (t) => t.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40).replace(/-+$/, "") || "change";
+function drawShip() {
+  const s = session, files = s.files.length > 0, pull = !s.pr_number && $("ship-pull").checked, where = s.branch || $("ship-branch").value.trim() || "a new branch";
+  $("ship-line").textContent = (files ? "Commits " + plural(s.files.length, "file") + " to " + where + " in " + s.repo : "Opens a draft pull request for " + where + " in " + s.repo) + (s.pr_number ? ", which updates pull request #" + s.pr_number : files && pull ? " and opens a draft pull request into " + s.base_branch : "") + ". Nothing is merged.";
+  $("ship-branch-wrap").hidden = Boolean(s.branch);
+  $("ship-message-wrap").hidden = !files;
+  $("ship-pull-wrap").hidden = Boolean(s.pr_number) || !files;
+  $("ship-title-wrap").hidden = $("ship-body").parentElement.hidden = !pull;
+  $("ship-go").textContent = !files ? "Open draft pull request" : pull ? "Commit and open draft pull request" : "Commit";
+}
 $("approve-open").addEventListener("click", () => {
   const last = [...session.messages].reverse().find((m) => m.role === "assistant" && !m.content.startsWith("Council review"));
-  $("ship-line").textContent = session.pr_number ? "Adds a commit to pull request #" + session.pr_number + " in " + session.repo + "." : "Creates a branch in " + session.repo + " and opens a draft pull request into " + session.base_branch + ". Nothing is merged.";
-  $("ship-title").value = session.title;
+  $("drawer-title").textContent = session.files.length ? "Approve changes" : "Open pull request";
+  $("ship-branch").value = "basyrix/" + slug(session.title) + "-" + session.id.slice(0, 8);
+  $("ship-message").value = $("ship-title").value = session.title;
+  $("ship-pull").checked = true;
   $("ship-body").value = last ? last.content : "";
-  $("ship-body").parentElement.hidden = Boolean(session.pr_number);
-  $("ship-go").textContent = session.pr_number ? "Commit to pull request" : session.files.length ? "Commit and open draft pull request" : "Open draft pull request";
   $("ship-files").replaceChildren(...session.files.map((f) => h("div", {}, ico(f.content === null ? "delete" : f.original === null ? "add" : "edit"), f.path)));
   $("drawer").dataset.revision = session.revision;
+  drawShip();
   $("drawer").showModal();
 });
+$("ship-pull").addEventListener("change", drawShip);
+$("ship-branch").addEventListener("input", drawShip);
 $("drawer-close").addEventListener("click", () => $("drawer").close());
 click("ship-go", async () => {
   try {
-    const r = await api("/sessions/" + session.id + "/ship", "POST", { revision: Number($("drawer").dataset.revision), title: $("ship-title").value, body: $("ship-body").value });
+    const r = await api("/sessions/" + session.id + "/ship", "POST", { revision: Number($("drawer").dataset.revision), branch: session.branch ? undefined : $("ship-branch").value.trim(), message: $("ship-message").value, pull: Boolean(session.pr_number) || $("ship-pull").checked, title: $("ship-title").value, body: $("ship-body").value });
     session = r.session;
-    toast("Sent to GitHub as pull request #" + session.pr_number + ".", "ok");
+    toast(session.pr_number ? "Sent to GitHub as pull request #" + session.pr_number + "." : "Committed to " + session.branch + ".", "ok");
     $("drawer").close(); draw(); sub("pull");
   } catch (e) {
-    $("drawer").close();
-    session = await api("/sessions/" + session.id);
-    draw();
+    // Keeps the form open so a taken branch name can be corrected, unless the draft itself moved on.
+    const now = await api("/sessions/" + session.id).catch(() => null);
+    if (now && (now.revision !== session.revision || now.branch !== session.branch)) $("drawer").close();
+    if (now) { session = now; draw(); }
     throw e;
   }
 });
+
+/* ---------- branch and CI ---------- */
+const runIcon = (r) => ico(r.status !== "completed" ? "clock" : ["success", "skipped", "neutral"].includes(r.conclusion) ? "check" : "warning");
+const words = (r) => ((r.status === "completed" && r.conclusion) || r.status).replace(/_/g, " ");
+let ciTimer;
 async function loadPull() {
-  const box = $("sub-pull");
-  if (!session.pr_number) return box.replaceChildren(h("div", { class: "empty" }, "Approve the changes to open a pull request."));
-  const r = await api("/sessions/" + session.id + "/pull");
-  const state = r.pull.merged ? ["ok", "Merged"] : r.pull.state === "closed" ? ["bad", "Closed"] : r.pull.draft ? ["", "Draft"] : ["info", "Open"];
-  box.replaceChildren(h("div", { class: "panel stack" }, h("h2", {}, "Pull request #" + r.pull.number, h("span", { class: "pill " + state[0] }, state[1])), h("p", { class: "mono" }, session.branch), h("div", { class: "row" }, h("a", { class: "btn btn-primary", href: r.pull.url, target: "_blank", rel: "noopener" }, "Open on GitHub"), h("button", { class: "btn", type: "button", onclick: () => loadPull().catch((e) => toast(e.message, "error")) }, ico("refresh"), "Refresh"))),
-    h("div", { class: "panel", style: "margin-top:16px" }, h("h2", {}, "Checks"), r.checks.length ? h("div", { class: "reasons" }, r.checks.map((c) => h("div", {}, ico(c.status !== "completed" ? "clock" : ["success", "skipped", "neutral"].includes(c.conclusion) ? "check" : "warning"), h("a", { href: c.url, target: "_blank", rel: "noopener" }, c.name), h("span", { class: "dim" }, (c.conclusion || c.status).replace(/_/g, " "))))) : h("p", { class: "dim" }, "No checks have reported yet.")));
+  clearTimeout(ciTimer);
+  const box = $("sub-pull"), id = session.id;
+  if (!session.branch) return box.replaceChildren(h("div", { class: "empty" }, "Approve the changes to commit them to a branch. CI for that branch shows up here."));
+  const [r, ci] = await Promise.all([api("/sessions/" + id + "/pull"), api("/sessions/" + id + "/ci")]);
+  if (session.id !== id) return;
+  const again = () => loadPull().catch((e) => toast(e.message, "error"));
+  const p = r.pull, state = !p ? ["", "No pull request"] : p.merged ? ["ok", "Merged"] : p.state === "closed" ? ["bad", "Closed"] : p.draft ? ["", "Draft"] : ["info", "Open"];
+  const url = "https://github.com/" + session.repo + "/tree/" + session.branch.split("/").map(encodeURIComponent).join("/");
+  box.replaceChildren(h("div", { class: "panel stack" }, h("h2", {}, p ? "Pull request #" + p.number : "Branch", h("span", { class: "pill " + state[0] }, state[1])), h("p", { class: "mono", style: "overflow-wrap:anywhere" }, session.branch),
+      h("div", { class: "row" }, h("a", { class: "btn", href: p ? p.url : url, target: "_blank", rel: "noopener" }, "Open on GitHub", ico("external")), h("button", { class: "btn", type: "button", onclick: again }, ico("refresh"), "Refresh"))),
+    ...ciPanels(ci, r.checks, again));
+  // Follows a running job without anyone pressing Refresh, while this tab is the one on screen. A form being filled in is left alone.
+  const active = ci.runs.some((x) => x.status !== "completed") || r.checks.some((x) => x.status !== "completed");
+  const tick = () => { if (session && session.id === id && currentSub() === "pull" && $("view-session").classList.contains("on") && !document.hidden && !box.querySelector("details[open]")) again(); else if (session && session.id === id && currentSub() === "pull") ciTimer = setTimeout(tick, 15000); };
+  if (active) ciTimer = setTimeout(tick, 15000);
+}
+function ciPanels(ci, checks, again) {
+  const act = (label, path, body, ask, kind) => {
+    const b = h("button", { class: "btn needs-approve" + (kind ? " " + kind : ""), type: "button" }, label);
+    b.addEventListener("click", () => { if (ask && !confirm(ask)) return; busy(b, async () => { await api("/sessions/" + session.id + path, "POST", body ? body() : {}); toast("Sent to GitHub. It can take a few seconds to show.", "ok"); setTimeout(again, 4000); }); });
+    return b;
+  };
+  const out = [];
+  if (ci.state === "not-allowed") {
+    const text = ci.reason === "read-only" ? "GitHub is connected read-only. Connect it again with permission to propose changes to run CI from here."
+      : ci.reason === "accept" ? "The app is allowed to run CI, but GitHub is still waiting for the account owner to accept the new permission. Open the app's installation on GitHub and accept it."
+      : "Your GitHub connection was made before Code could run CI. On GitHub, set Actions to Read and write under Repository permissions, save, then accept the new permission.";
+    out.push(h("div", { class: "panel stack", style: "margin-top:16px" }, h("h2", {}, "Allow CI"), h("p", { class: "dim" }, text), h("div", { class: "row" }, ci.reason === "accept" ? h("a", { class: "btn btn-primary", href: me.github.install_url, target: "_blank", rel: "noopener" }, "Review on GitHub", ico("external")) : ci.settings_url ? h("a", { class: "btn btn-primary", href: ci.settings_url, target: "_blank", rel: "noopener" }, "Change permissions on GitHub", ico("external")) : h("button", { class: "btn", type: "button", onclick: () => go("github") }, "GitHub settings"))));
+  }
+  if (ci.workflows.length) out.push(h("div", { class: "panel", style: "margin-top:16px;padding:0" }, h("h2", { style: "padding:16px 16px 0" }, "Run a workflow"), ci.workflows.map((w) => {
+    const fields = w.inputs.map((d) => {
+      const el = d.type === "choice" || d.type === "boolean" ? h("select", { class: "input" }, (d.type === "boolean" ? ["false", "true"] : d.options).map((o) => h("option", { value: o }, o))) : h("input", { class: "input", type: d.type === "number" ? "number" : "text", required: d.required });
+      if (d.default) el.value = d.default;
+      return { name: d.name, el, label: h("label", { class: "f" }, (d.description || d.name) + (d.required ? " (required)" : ""), el) };
+    });
+    const go = act("Run", "/ci/run", () => ({ workflow: w.path, inputs: Object.fromEntries(fields.map((f) => [f.name, f.el.value])) }), "Run \"" + w.name + "\" on " + session.branch + "? It uses this repository's secrets, and may deploy if that is what the workflow does.");
+    const text = h("span", { class: "t" }, h("b", {}, w.name), h("span", {}, w.path.split("/").pop()));
+    return fields.length ? h("details", { class: "ci-form" }, h("summary", { class: "run" }, text, h("span", { class: "btn" }, "Options")), h("div", { class: "stack", style: "padding:0 16px 16px" }, fields.map((f) => f.label), h("div", { class: "row" }, go))) : h("div", { class: "run" }, text, go);
+  })));
+  if (ci.state === "ready") out.push(h("div", { class: "panel", style: "margin-top:16px;padding:0" }, h("h2", { style: "padding:16px 16px 0" }, "Runs on this branch"), ci.runs.length ? ci.runs.map((r) => h("div", { class: "run" }, runIcon(r), h("span", { class: "t" }, h("b", {}, h("a", { href: r.url, target: "_blank", rel: "noopener" }, r.name)), h("span", {}, words(r) + ", " + when(r.created_at) + ", " + r.sha.slice(0, 7))),
+    r.status !== "completed" ? act("Cancel", "/ci/runs/" + r.id + "/cancel", null, "Cancel this run?") : ["failure", "timed_out", "cancelled"].includes(r.conclusion) ? act("Run failed jobs again", "/ci/runs/" + r.id + "/rerun-failed") : act("Run again", "/ci/runs/" + r.id + "/rerun"))) : h("div", { class: "empty" }, "Nothing has run on this branch yet. Workflows that start on push or pull request appear by themselves.")));
+  if (checks.length || ci.state !== "ready") out.push(h("div", { class: "panel", style: "margin-top:16px" }, h("h2", {}, "Checks on the latest commit"), checks.length ? h("div", { class: "reasons" }, checks.map((c) => h("div", {}, runIcon(c), h("a", { href: c.url, target: "_blank", rel: "noopener" }, c.name), h("span", { class: "dim" }, words(c))))) : h("p", { class: "dim" }, "No checks have reported yet.")));
+  return out;
 }
 $("session-back").addEventListener("click", () => go(listFrom));
 click("s-delete", async () => {
@@ -797,7 +898,7 @@ click("s-delete", async () => {
 });
 
 /* ---------- activity ---------- */
-const EVENTS = { "github.connect.started": "Started connecting GitHub", "github.connected": "Connected GitHub", "github.disconnected": "Disconnected GitHub", "pipeline.scanned": "Scanned a pipeline", "pipeline.fix.prepared": "Prepared fixes", "session.created": "Started a session", "session.deleted": "Deleted a session", "builder.turn": "Asked the builder", "builder.council_review": "Asked Council to review", "draft.committed": "Approved and committed", "pull_request.opened": "Opened a pull request" };
+const EVENTS = { "github.connect.started": "Started connecting GitHub", "github.connected": "Connected GitHub", "github.disconnected": "Disconnected GitHub", "pipeline.scanned": "Scanned a pipeline", "pipeline.fix.prepared": "Prepared fixes", "session.created": "Started a session", "session.deleted": "Deleted a session", "builder.turn": "Asked the builder", "builder.council_review": "Asked Council to review", "draft.committed": "Approved and committed", "pull_request.opened": "Opened a pull request", "ci.started": "Started a workflow", "ci.rerun": "Ran CI again", "ci.cancelled": "Cancelled a CI run" };
 async function loadActivity() {
   const rows = await api("/audit");
   $("activity-body").replaceChildren(rows.length ? h("div", { class: "tbl-wrap" }, h("table", {}, h("thead", {}, h("tr", {}, ["When", "What", "Where", "Who"].map((t) => h("th", {}, t)))), h("tbody", {}, rows.map((r) => h("tr", {}, h("td", {}, when(r.at)), h("td", {}, EVENTS[r.event] || r.event), h("td", {}, r.target), h("td", { class: "mono" }, r.actor)))))) : h("div", { class: "panel empty" }, "Nothing has happened yet."));

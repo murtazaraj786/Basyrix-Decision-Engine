@@ -13,16 +13,20 @@ GitHub card on `secops.basyrix.com/connectors`.
 
 1. A fix or a builder turn writes to a **draft** in D1. The model and its container have no route to GitHub.
 2. A signed-in person with `code:approve` reads the diff and approves one exact revision. If the draft moved, it is refused.
-3. The API checks paths and new secrets, commits to a `basyrix/...` branch and opens a draft pull request.
+3. The API checks paths and new secrets and commits to a branch: a new one (named by the person, `basyrix/...` by
+   default), or an existing one chosen when the session started. A draft pull request is optional and can come later.
+4. CI on that branch can be watched, started, re-run and cancelled. Starting a workflow needs `code:approve`, because it
+   runs with the repository's secrets and may deploy.
 
-Nothing here pushes to a default branch, force-pushes or merges.
+Nothing here commits to a default or protected branch, force-pushes or merges.
 
 ## Boundaries
 
 - One GitHub App per tenant. The private key is AES-256-GCM encrypted with `CODE_VAULT_KEY`, bound to
   the tenant and app id. Tokens are minted per request, for one repository, with only the permissions needed.
 - `read` mode asks for metadata and contents read. `write` adds contents, pull requests and workflows
-  write, plus checks read. Changing mode means connecting again.
+  and actions write, plus checks read. Connections made before 26 December 2026 lack actions: the page links to the
+  setting, and GitHub then asks the owner to accept it. Changing mode means connecting again.
 - The builder cannot change `.github/`, CODEOWNERS or other pipeline files, or read files that
   usually hold credentials. Only a pipeline fix may change a workflow.
 - Requests that write must come from the same origin, because every `*.basyrix.com` app shares the cookie.
