@@ -111,10 +111,11 @@ export interface AppCredential {
   installation_id: number;
 }
 
-export async function mintToken(app: AppCredential, permissions: Permissions, repo?: string): Promise<string> {
+export async function mintToken(app: AppCredential, permissions?: Permissions, repo?: string): Promise<string> {
   const jwt = await appJwt(app.app_id, app.pem);
   const r = await gh<{ token: string }>(jwt, "POST", `/app/installations/${app.installation_id}/access_tokens`, {
-    permissions,
+    // Without a list the token gets everything the installation allows (the builder shell, src/egress.ts).
+    ...(permissions ? { permissions } : {}),
     ...(repo ? { repositories: [repo.split("/")[1]] } : {}),
   });
   return r.token;
@@ -248,6 +249,41 @@ export async function listRuns(token: string, repo: string, branch: string): Pro
 export const getRun = async (token: string, repo: string, id: number) => toRun(await gh<RawRun>(token, "GET", `/repos/${repo}/actions/runs/${id}`));
 export const dispatch = (token: string, repo: string, file: string, ref: string, inputs: Record<string, string>) => gh(token, "POST", `/repos/${repo}/actions/workflows/${encodeURIComponent(file)}/dispatches`, { ref, inputs });
 export const runAction = (token: string, repo: string, id: number, action: "rerun" | "rerun-failed-jobs" | "cancel") => gh(token, "POST", `/repos/${repo}/actions/runs/${id}/${action}`);
+
+export interface Job {
+  id: number;
+  name: string;
+  status: string;
+  conclusion: string | null;
+  steps: Array<{ name: string; conclusion: string | null }>;
+}
+export const listJobs = async (token: string, repo: string, run: number) => (await gh<{ jobs: Job[] }>(token, "GET", `/repos/${repo}/actions/runs/${run}/jobs?filter=latest&per_page=100`)).jobs;
+
+/** Where GitHub keeps logs and archives. Its links there are signed, so they are followed without a token. */
+export function isDownload(link: string): boolean {
+  try {
+    const u = new URL(link);
+    return u.protocol === "https:" && (u.hostname === "codeload.github.com" || /^[a-z0-9]+\.blob\.core\.windows\.net$/.test(u.hostname) || /^[a-z0-9.-]+\.actions\.githubusercontent\.com$/.test(u.hostname));
+  } catch {
+    return false;
+  }
+}
+/** The last part of a job's log. Null when GitHub has none, as for a job that never started. */
+export async function jobLog(token: string, repo: string, job: number, max = 2_000_000): Promise<string | null> {
+  const res = await fetch(`${API}/repos/${repo}/actions/jobs/${job}/logs`, { redirect: "manual", headers: { authorization: `Bearer ${token}`, "user-agent": "basyrix-code", accept: "application/vnd.github+json" } });
+  const to = res.headers.get("location");
+  if (res.status !== 302 || !to || !isDownload(to)) return null;
+  const file = await fetch(to, { redirect: "manual", headers: { "user-agent": "basyrix-code" } });
+  if (!file.ok || !file.body) return null;
+  const reader = file.body.pipeThrough(new TextDecoderStream()).getReader();
+  let text = "";
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return text.slice(-max);
+    text += value;
+    if (text.length > max * 2) text = text.slice(-max);
+  }
+}
 
 /** What the App itself may do, and where its owner changes that. */
 export async function appSettings(app: AppCredential): Promise<{ actions: boolean; url: string }> {

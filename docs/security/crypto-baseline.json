@@ -620,6 +620,11 @@
     "fingerprint": "edd177eaa94d358896a158d4398f1cbd3288ba7c6a352117d12fbbae554d0ecd"
   },
   {
+    "path": "services/code-api/src/egress.ts",
+    "rule": "transport",
+    "fingerprint": "abf698f908dfa96f8e4785db3f77967561c29eefab4224a65254008bcabefb6b"
+  },
+  {
     "path": "services/code-api/src/env.ts",
     "rule": "platform-storage",
     "fingerprint": "5ea77b365d3821c4cfa69a23a1c45c1c72423875ce2a2d2b1a05c248780ac9bf"
@@ -637,7 +642,7 @@
   {
     "path": "services/code-api/src/github.ts",
     "rule": "transport",
-    "fingerprint": "f9a1597744ad26df490dfdf12731e3e0edbe78836c1ecb9e7164211bdc00966f"
+    "fingerprint": "4e35ea01bf71624cf367698a8fa1a732fee63301c01a7e6f4b5b2b31ed0edb9b"
   },
   {
     "path": "services/code-api/src/github.ts",
@@ -683,11 +688,6 @@
     "path": "services/code-api/src/vault.ts",
     "rule": "webcrypto",
     "fingerprint": "d70b8e753d02cb67edff21e6d9e5c57e60b935af191b8557de2fd315f6c5105e"
-  },
-  {
-    "path": "services/code-api/src/worker.ts",
-    "rule": "transport",
-    "fingerprint": "f71398d409127d88ea2d005d407fde50e9f776ed1fe4e2f330178d557779e5b4"
   },
   {
     "path": "services/contract-tests/automations/run.mjs",

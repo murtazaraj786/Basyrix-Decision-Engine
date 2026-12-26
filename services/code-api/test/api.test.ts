@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import app from "../src/index";
 import { appJwt } from "../src/github";
 import { newSecrets, writeProblem } from "../src/guard";
+import { authFor, githubGateway } from "../src/egress";
 import { merge3 } from "../src/merge";
 import { applyEdit, parseReply } from "../src/protocol";
 import type { Env } from "../src/env";
@@ -92,7 +93,7 @@ beforeEach(() => {
     if (path === "/app/installations") return ok([{ id: 5, account: { login: "someone-else" } }, { id: 9, account: { login: "octo" } }]);
     if (path === "/app/installations/9" && method === "DELETE") return new Response(null, { status: 204 });
     if (path === "/app") return ok({ slug: "basyrix-code-t", owner: { login: "Octo", type: "Organization" }, permissions: { contents: "write" } });
-    if (path === "/app/installations/9/access_tokens" && body.permissions.actions && !actionsAllowed) return new Response(JSON.stringify({ message: "The permissions requested are not granted to this installation." }), { status: 422 });
+    if (path === "/app/installations/9/access_tokens" && body.permissions?.actions && !actionsAllowed) return new Response(JSON.stringify({ message: "The permissions requested are not granted to this installation." }), { status: 422 });
     if (path === "/app/installations/9/access_tokens") return ok({ token: "ghs_test" });
     if (path.startsWith("/installation/repositories")) return ok({ total_count: 1, repositories: [{ full_name: "octo/app", private: true, default_branch: "main", description: null, pushed_at: "2026" }] });
     if (path.includes("/tarball/")) return new Response(null, { status: 302, headers: { location: tarHost + "/x" } });
@@ -107,7 +108,10 @@ beforeEach(() => {
     if (method === "PATCH" && path.includes("/git/refs/heads/")) heads[path.split("/git/refs/heads/")[1]] = body.sha;
     if (path.startsWith("/repos/octo/app/pulls?")) return ok(path.includes("feature%2Fx") ? [{ number: 5, html_url: "https://github.com/octo/app/pull/5" }] : []);
     if (path.startsWith("/repos/octo/app/actions/runs?")) return ok({ workflow_runs: [{ id: 1, name: "CI", display_title: "t", event: "push", status: "completed", conclusion: "failure", head_branch: "b", head_sha: HEAD, html_url: "u", created_at: "2026" }] });
-    if (path === "/repos/octo/app/actions/runs/1") return ok({ id: 1, head_branch: "feature/x" });
+    if (path.startsWith("/repos/octo/app/actions/runs/1/jobs")) return ok({ jobs: [{ id: 8, name: "lint", status: "completed", conclusion: "success", steps: [] }, { id: 7, name: "unit", status: "completed", conclusion: "failure", steps: [{ name: "npm test", conclusion: "failure" }] }] });
+    if (path === "/repos/octo/app/actions/jobs/7/logs") return new Response(null, { status: 302, headers: { location: "https://logs1.blob.core.windows.net/log" } });
+    if (u.hostname === "logs1.blob.core.windows.net") return new Response(`2026-12-26T05:00:00.1Z key AKIA${"B".repeat(16)}\n2026-12-26T05:00:00.1Z \u001b[31mExpected 2, got 1\u001b[0m\n2026-12-26T05:00:00.2Z ##[error]Process completed with exit code 1.\n`);
+    if (path === "/repos/octo/app/actions/runs/1") return ok({ id: 1, name: "CI", event: "push", status: "completed", conclusion: "failure", head_branch: "feature/x", head_sha: HEAD, created_at: "2026" });
     if (path === "/repos/octo/app/actions/runs/2") return ok({ id: 2, head_branch: "main" });
     if (path.startsWith("/repos/octo/app/actions/")) return new Response(null, { status: 204 });
     if (path.includes("/git/trees/")) return ok({ truncated: false, tree: [...Object.keys(files).map((p) => ({ path: p, mode: "100644", type: "blob", sha: b64(p).replace(/[+/=]/g, "_"), size: files[p].length })), { path: "link", mode: "120000", type: "blob", sha: "l" }] });
@@ -149,6 +153,8 @@ const say = async (id: string, message = "do it") => {
   return String(typeof r.json === "string" ? r.json : JSON.stringify(r.json)).trim().split("\n").map((l) => JSON.parse(l)) as J[];
 };
 const EDIT = '<edit path="src/app.js">\n<find>\nconst a = 1;\n</find>\n<replace>\nconst a = "$&";\n</replace>\n</edit>\n<done>\nChanged a.\n</done>';
+
+const DISPATCH = `name: "Deploy app"\non:\n  workflow_dispatch:\n    inputs:\n      target:\n        description: Where to\n        type: choice\n        required: true\n        options:\n          - staging\n          - production\n      dry:\n        type: boolean\n        default: true # safe\npermissions:\n  contents: read\njobs: {}\n`;
 
 describe("access", () => {
   it("needs a session, the right role and the same origin", async () => {
@@ -256,12 +262,41 @@ describe("builder", () => {
     expect(prompts[1].prompt).toContain("const b = 2;");
     expect(calls.some((c) => c.method !== "GET" && c.path.startsWith("/repos/"))).toBe(false);
   });
-  it("refuses pipeline files, credentials and paths outside the app folder", async () => {
+  it("keeps credentials out and an app in its folder, and lets pipelines into the draft", async () => {
+    actionsAllowed = false;
     const s = await session({ kind: "app", root: "apps/x" });
-    replies = ['<write path=".github/workflows/x.yml">\na\n</write>\n<read path=".env"/>\n<write path="src/app.js">\na\n</write>\n<write path="apps/x/index.html">\n<p>hi</p>\n</write>\n<done>\nx\n</done>'];
+    replies = ['<write path=".github/workflows/x.yml">\na\n</write>\n<read path=".env"/>\n<write path=".env">\nK=1\n</write>\n<write path="src/app.js">\na\n</write>\n<write path="apps/x/index.html">\n<p>hi</p>\n</write>\n<done>\nx\n</done>'];
     const done = (await say(s.id)).at(-1);
-    expect(done.session.files.map((f: J) => f.path)).toEqual(["apps/x/index.html"]);
+    expect(done.session.files.map((f: J) => f.path)).toEqual([".github/workflows/x.yml", "apps/x/index.html"]);
     expect(prompts.map((p) => p.prompt).join()).not.toContain("KEY=1");
+    expect(prompts[0].system).toContain("You cannot see or manage CI");
+    expect((await call("admin", "POST", `/code/sessions/${s.id}/ship`, { revision: done.session.revision, pull: false })).status).toBe(200);
+  });
+  it("checks, repairs and runs CI from the chat", async () => {
+    files[".github/workflows/deploy.yml"] = DISPATCH;
+    const s = await session({ branch: "feature/x", direct: true });
+    replies = [
+      "<ci/>",
+      '<ci-log run="1"/>',
+      EDIT.replace("<done>", '<ci-rerun run="1"/>\n<ci-run workflow=".github/workflows/deploy.yml">\ntarget=staging\ndry=false\n</ci-run>\n<ci-wait run="1"/>\n<done>'),
+    ];
+    const done = (await say(s.id, "fix ci")).at(-1).session;
+    expect(prompts[0].system).toContain("GitHub Actions on the branch feature/x");
+    expect(prompts[1].prompt).toContain("run 1: CI, completed (failure)");
+    expect(prompts[1].prompt).toContain(".github/workflows/deploy.yml (Deploy app): target required");
+    expect(prompts[2].prompt).toContain('unit: failure, failed at "npm test"');
+    expect(prompts[2].prompt).toContain("Expected 2, got 1");
+    expect(prompts[2].prompt).toContain("[AWS access key removed]");
+    expect(prompts[2].prompt).not.toContain("AKIA" + "B".repeat(16));
+    expect(calls.find((c) => c.path === "/log")!.auth).toBe("");
+    expect(done.files.map((f: J) => f.path)).toEqual(["src/app.js"]);
+    expect(calls.some((c) => c.path.endsWith("/runs/1/rerun-failed-jobs"))).toBe(true);
+    expect(calls.find((c) => c.path.endsWith("/deploy.yml/dispatches"))!.body).toEqual({ ref: "feature/x", inputs: { target: "staging", dry: "false" } });
+    const audit = (await call("admin", "GET", "/code/audit")).json;
+    expect(audit.filter((e: J) => e.event.startsWith("ci.")).map((e: J) => e.event).sort()).toEqual(["ci.rerun", "ci.started"]);
+    replies = ['<ci-cancel run="2"/>', "<done>\nno\n</done>"];
+    await say(s.id);
+    expect(calls.some((c) => c.path.endsWith("/runs/2/cancel"))).toBe(true);
   });
   it("sends exactly the revision that was approved", async () => {
     const s = await session();
@@ -340,7 +375,6 @@ describe("builder", () => {
 });
 
 describe("branches and CI", () => {
-  const DISPATCH = `name: "Deploy app"\non:\n  workflow_dispatch:\n    inputs:\n      target:\n        description: Where to\n        type: choice\n        required: true\n        options:\n          - staging\n          - production\n      dry:\n        type: boolean\n        default: true # safe\npermissions:\n  contents: read\njobs: {}\n`;
   const edited = async (s: J) => { replies = [EDIT]; return (await say(s.id)).at(-1).session; };
   const ship = (s: J, extra: object = {}) => call("admin", "POST", `/code/sessions/${s.id}/ship`, { revision: s.revision, ...extra });
 
@@ -484,11 +518,11 @@ describe("session container", () => {
     expect(calls.filter((c) => c.path.includes("/tarball/"))).toHaveLength(1);
     expect(calls.find((c) => c.path === "/x")!.auth).toBe("");
   });
-  it("does not let a command change pipelines, credentials or anything outside the app folder", async () => {
+  it("does not let a command add credentials or change anything outside the app folder", async () => {
     const s = await session({ kind: "app", root: "apps/x" });
     replies = ["<run>\necho hi >> .github/workflows/ci.yml; echo K=2 > .env; echo x > src/app.js; mkdir -p apps/x; echo ok > apps/x/a.txt; ln -s /etc/passwd apps/x/link\n</run>", "<done>\nok\n</done>"];
     const done = (await say(s.id)).at(-1).session;
-    expect(done.files.map((f: J) => f.path)).toEqual(["apps/x/a.txt"]);
+    expect(done.files.map((f: J) => f.path)).toEqual([".github/workflows/ci.yml", "apps/x/a.txt"]);
     expect(prompts[1].prompt).toContain("protected or outside the app folder");
     expect(prompts[1].prompt).not.toContain("root:");
   });
@@ -496,7 +530,7 @@ describe("session container", () => {
     const s = await session();
     replies = [EDIT];
     await say(s.id);
-    replies = ["<run>\nprintf 'const a = 1;\\nconst b = 2;\\n' > src/app.js; rm .github/workflows/ci.yml; echo n > n.txt\n</run>", "<done>\nok\n</done>"];
+    replies = ["<run>\nprintf 'const a = 1;\\nconst b = 2;\\n' > src/app.js; echo n > n.txt\n</run>", "<done>\nok\n</done>"];
     const d = (await say(s.id)).at(-1).session;
     expect(d.files.map((f: J) => f.path)).toEqual(["n.txt"]);
     await call("admin", "POST", `/code/sessions/${s.id}/ship`, { revision: d.revision });
@@ -517,6 +551,13 @@ describe("session container", () => {
     (env.CODE_DB as J).raw.exec(`UPDATE cd_sessions SET head_sha = '${"3".repeat(40)}' WHERE id = '${other.id}'`);
     replies = ["<run>\ntrue\n</run>"];
     expect((await say(other.id)).at(-1)).toMatchObject({ type: "error" });
+  });
+  it("is one shell: the folder, variables and functions carry over, even after a failure", async () => {
+    const s = await session();
+    replies = ["<run>\ncd src; export WHO=me; hi() { echo hi $WHO; }; exit 4\n</run>", "<run>\nbasename $PWD; hi; echo $GH_REPO\n</run>", "<done>\nok\n</done>"];
+    const steps = ran((await say(s.id)).at(-1).session);
+    expect(steps[0].text).toContain("exit 4");
+    expect(steps[1].output).toBe("src\nhi me\nocto/app\n");
   });
   it("ends background processes with the command", async () => {
     const s = await session();
@@ -555,5 +596,24 @@ describe("protocol and guards", () => {
     const k = "AKIA" + "B".repeat(16);
     expect(newSecrets(k, k)).toEqual([]);
     expect(newSecrets(k)).toEqual([{ kind: "AWS access key", line: 1 }]);
+  });
+});
+
+describe("the shell's GitHub gateway", () => {
+  it("signs requests outside the container, for GitHub and the caller's workspace only", async () => {
+    await connect("acme");
+    // The installation is looked up on first use, which every session has had by the time its shell starts.
+    await call("acme", "GET", "/code/repos");
+    const go = (url: string, init: RequestInit = {}, tenant = "acme") => githubGateway(new Request(url, { ...init, headers: { authorization: "token placeholder" } }), env, { tenant });
+    const tenant = ((env.CODE_DB as J).raw.prepare("SELECT tenant_id FROM cd_github").get() as J).tenant_id;
+    await go("https://api.github.com/repos/octo/app/actions/runs/1", {}, tenant);
+    expect(calls.at(-1)!.auth).toBe("Bearer ghs_test");
+    const mint = calls.filter((c) => c.path.endsWith("/access_tokens")).at(-1)!;
+    expect(mint.body).toEqual({});
+    await go("https://github.com/octo/app.git/git-receive-pack", { method: "POST", body: "x" }, tenant).catch(() => {});
+    expect((await call("acme", "GET", "/code/audit")).json[0]).toMatchObject({ event: "shell.github", target: "POST /octo/app.git/git-receive-pack" });
+    await go("https://api.github.com/repos/octo/app", {}, "someone-else");
+    expect(calls.at(-1)!.auth).toBe("");
+    for (const u of ["https://github.com/octo/app", "https://example.com/a/b/info/refs", "http://api.github.com/x", "https://api.github.com.evil.example/x"]) expect(authFor(new URL(u)), u).toBeNull();
   });
 });

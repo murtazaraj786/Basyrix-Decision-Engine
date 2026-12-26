@@ -1,24 +1,26 @@
 /** Worker entry point. Kept apart from index.ts because the container library only loads in the Workers runtime. */
 import { Container, ContainerProxy } from "@cloudflare/containers";
+import { GITHUB_HOSTS, githubGateway, type GithubScope } from "./egress";
+import type { Env } from "./env";
 import app from "./index";
 
-/** Package registries, and only for reading. Everything else, including GitHub and Basyrix itself, is refused. */
-const REGISTRIES = ["registry.npmjs.org", "pypi.org", "files.pythonhosted.org"];
-
-/** One per builder session (the Durable Object is named after the session id). It sleeps after ten idle
- * minutes and loses its disk; the draft lives in D1, so the next command simply loads it again. */
-export class CodeSandbox extends Container {
+/** One per builder session (the Durable Object is named after the session id), with the open internet. It sleeps
+ * after ten idle minutes and loses its disk; the draft lives in D1, so the next command simply loads it again. */
+export class CodeSandbox extends Container<Env> {
   defaultPort = 8080;
   sleepAfter = "10m";
-  enableInternet = false;
+  enableInternet = true;
   interceptHttps = true;
-  allowedHosts = REGISTRIES;
+  private scope = "";
+
+  async useGithub(scope: GithubScope): Promise<void> {
+    if (this.scope === scope.tenant) return;
+    const params = { tenant: scope.tenant };
+    await this.setOutboundByHosts(Object.fromEntries(GITHUB_HOSTS.map((host) => [host, { method: "github", params }])));
+    this.scope = scope.tenant;
+  }
 }
-CodeSandbox.outbound = (request: Request) => {
-  const url = new URL(request.url);
-  if (!REGISTRIES.includes(url.hostname) || !["GET", "HEAD"].includes(request.method)) return new Response("Blocked by Basyrix Code", { status: 403 });
-  return fetch(request);
-};
+CodeSandbox.outboundHandlers = { github: (request: Request, env: unknown, ctx: { params?: unknown }) => githubGateway(request, env as Env, ctx.params as GithubScope | undefined) };
 
 export { ContainerProxy };
 export default app;
