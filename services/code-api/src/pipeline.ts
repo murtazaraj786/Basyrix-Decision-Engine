@@ -174,6 +174,8 @@ export function scanDockerfile(file: SourceFile): Finding[] {
 export interface RepoFacts {
   paths: string[];
   branch: string;
+  /** Work branches are normally unprotected, so only the default branch is judged on that. */
+  is_default: boolean;
   branch_protected: boolean;
   public: boolean;
 }
@@ -192,7 +194,7 @@ export function scanRepo(files: SourceFile[], facts: RepoFacts): ScanResult {
   const workflows = files.filter((f) => isWorkflow(f.path));
   const findings = [...workflows.flatMap((f) => scanWorkflow(f, facts.public)), ...files.filter((f) => isDockerfile(f.path)).flatMap(scanDockerfile)];
   const repo = (f: Omit<Finding, "id" | "path" | "line">) => findings.push({ ...f, id: `${f.rule}:repo`, path: "", line: 0 });
-  if (!facts.branch_protected)
+  if (facts.is_default && !facts.branch_protected)
     repo({ rule: "unprotected-branch", severity: "high", owasp: OWASP.flow, title: `${facts.branch} has no branch protection`, detail: "One person, or one stolen token, can push straight to it and trigger a release.", remedy: "Require a pull request, a review and passing checks in the repository settings." });
   if (workflows.length && !workflows.some((f) => SCANNERS.test(f.text)))
     repo({ rule: "no-security-scan", severity: "low", owasp: OWASP.flow, title: "No security scanner found in the pipeline", detail: "No code, dependency or secret scanning step was recognised in these workflows.", remedy: "Add dependency review and code scanning on pull requests. GitHub's built-in scanning set up outside a workflow is not visible here." });

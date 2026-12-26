@@ -26,6 +26,7 @@ function github(req: MfRequest): MfResponse {
   if (p.endsWith("/branches")) return ok([{ name: "main", protected: true }]);
   if (p.endsWith("/pulls") && req.method === "GET") return ok([]);
   if (p.endsWith("/actions/runs")) return ok({ workflow_runs: [] });
+  if (p.includes("/branches/basyrix")) return ok({ commit: { sha: "2".repeat(40) }, protected: false });
   if (p.endsWith("/branches/main")) return ok({ commit: { sha: "1".repeat(40) }, protected: true });
   if (p.includes("/commits/v4")) return ok({ sha: "c".repeat(40) });
   if (p.includes("/git/trees/")) return ok({ truncated: false, tree: [{ path: ".github/workflows/ci.yml", mode: "100644", type: "blob", sha: "w", size: 90 }, { path: "a.js", mode: "100644", type: "blob", sha: "a", size: 13 }] });

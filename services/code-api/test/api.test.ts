@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import app from "../src/index";
 import { appJwt } from "../src/github";
 import { newSecrets, writeProblem } from "../src/guard";
+import { merge3 } from "../src/merge";
 import { applyEdit, parseReply } from "../src/protocol";
 import type { Env } from "../src/env";
 import { spawn, execFileSync, type ChildProcess } from "node:child_process";
@@ -35,6 +36,7 @@ let calls: Array<{ method: string; path: string; body: J; auth: string }>;
 let files: Record<string, string>;
 let pullFails: boolean;
 let actionsAllowed: boolean;
+let heads: Record<string, string>;
 let tarHost = "https://codeload.github.com";
 /** The same shape GitHub sends: everything under one top-level folder. */
 function tarball(): Buffer {
@@ -54,6 +56,7 @@ beforeEach(() => {
   calls = [];
   pullFails = false;
   actionsAllowed = true;
+  heads = { main: HEAD, release: HEAD, "feature/x": "7".repeat(40) };
   files = { "src/app.js": "const a = 1;\nconst b = 2;\n", ".github/workflows/ci.yml": WORKFLOW, ".env": "KEY=1\n" };
   env = {
     CODE_DB: sqliteD1(),
@@ -94,14 +97,17 @@ beforeEach(() => {
     if (u.hostname === "codeload.github.com") return new Response(tarball());
     if (path === "/repos/octo/app") return ok({ full_name: "octo/app", private: true, default_branch: "main" });
     if (path.startsWith("/repos/octo/app/branches?")) return ok([{ name: "main", protected: false }, { name: "release", protected: true }, { name: "feature/x", protected: false }]);
-    if (path === "/repos/octo/app/branches/release") return ok({ commit: { sha: HEAD }, protected: true });
-    if (path === "/repos/octo/app/branches/feature%2Fx") return ok({ commit: { sha: "7".repeat(40) }, protected: false });
+    if (path.startsWith("/repos/octo/app/branches/")) {
+      const name = decodeURIComponent(path.slice(25));
+      return heads[name] ? ok({ commit: { sha: heads[name] }, protected: name === "release" }) : new Response("{}", { status: 404 });
+    }
+    if (method === "POST" && path.endsWith("/git/refs")) heads[body.ref.slice(11)] = body.sha;
+    if (method === "PATCH" && path.includes("/git/refs/heads/")) heads[path.split("/git/refs/heads/")[1]] = body.sha;
     if (path.startsWith("/repos/octo/app/pulls?")) return ok(path.includes("feature%2Fx") ? [{ number: 5, html_url: "https://github.com/octo/app/pull/5" }] : []);
     if (path.startsWith("/repos/octo/app/actions/runs?")) return ok({ workflow_runs: [{ id: 1, name: "CI", display_title: "t", event: "push", status: "completed", conclusion: "failure", head_branch: "b", head_sha: HEAD, html_url: "u", created_at: "2026" }] });
     if (path === "/repos/octo/app/actions/runs/1") return ok({ id: 1, head_branch: "feature/x" });
     if (path === "/repos/octo/app/actions/runs/2") return ok({ id: 2, head_branch: "main" });
     if (path.startsWith("/repos/octo/app/actions/")) return new Response(null, { status: 204 });
-    if (path === "/repos/octo/app/branches/main") return ok({ commit: { sha: HEAD }, protected: false });
     if (path.includes("/git/trees/")) return ok({ truncated: false, tree: [...Object.keys(files).map((p) => ({ path: p, mode: "100644", type: "blob", sha: b64(p).replace(/[+/=]/g, "_"), size: files[p].length })), { path: "link", mode: "120000", type: "blob", sha: "l" }] });
     if (path.includes("/git/blobs/")) return ok({ content: b64(files[Object.keys(files).find((p) => path.endsWith(b64(p).replace(/[+/=]/g, "_")))!]) });
     if (path === "/repos/actions/checkout/commits/v4") return ok({ sha: "c".repeat(40) });
@@ -358,6 +364,53 @@ describe("branches and CI", () => {
     expect(calls.find((c) => c.path.endsWith("/dispatches"))).toMatchObject({ path: "/repos/octo/app/actions/workflows/deploy.yml/dispatches", body: { ref: s.branch, inputs: { target: "staging", dry: "true" } } });
     expect((await run({ workflow: ".github/workflows/deploy.yml" }, "viewer")).status).toBe(403);
   });
+  it("scans, fixes and runs CI on any branch", async () => {
+    await connect("acme");
+    const scan = async (branch?: string) => (await call("acme", "POST", "/code/pipelines/scan", { repo: "octo/app", branch })).json;
+    const main = await scan();
+    const x = await scan("feature/x");
+    expect(main.findings.map((f: J) => f.rule)).toContain("unprotected-branch");
+    expect(x).toMatchObject({ branch: "feature/x", sha: "7".repeat(40), is_default: false, direct_ok: true });
+    expect(x.findings.map((f: J) => f.rule)).not.toContain("unprotected-branch");
+    expect((await call("acme", "GET", "/code/pipelines")).json.map((s: J) => s.branch).sort()).toEqual(["feature/x", "main"]);
+    expect((await call("acme", "POST", "/code/pipelines/scan", { repo: "octo/app", branch: "gone" })).status).toBe(404);
+    const get = async (id: string) => (await call("acme", "GET", `/code/sessions/${id}`)).json;
+    expect(await get((await call("acme", "POST", `/code/pipelines/scans/${x.id}/fix`, {})).json.id)).toMatchObject({ base_branch: "feature/x", branch: null });
+    expect(await get((await call("acme", "POST", `/code/pipelines/scans/${x.id}/fix`, { direct: true })).json.id)).toMatchObject({ base_branch: "main", branch: "feature/x" });
+    expect((await call("acme", "POST", `/code/pipelines/scans/${main.id}/fix`, { direct: true })).status).toBe(422);
+    files[".github/workflows/deploy.yml"] = DISPATCH;
+    expect((await call("acme", "GET", "/code/ci?repo=octo/app&branch=main")).json).toMatchObject({ state: "ready", checks: [{ name: "test" }], workflows: [{ name: "Deploy app" }] });
+    const run = (who: string) => call(who, "POST", "/code/ci/run", { repo: "octo/app", branch: "main", workflow: ".github/workflows/deploy.yml", inputs: { target: "staging" } });
+    expect((await run("viewer")).status).toBe(403);
+    expect((await run("acme")).status).toBe(200);
+    expect(calls.at(-1)!.body.ref).toBe("main");
+    expect((await call("acme", "POST", "/code/ci/runs/2/cancel", { repo: "octo/app", branch: "feature/x" })).status).toBe(404);
+    expect((await call("globex", "GET", "/code/ci?repo=octo/app&branch=main")).status).toBe(409);
+  });
+  it("brings newer pushes under a draft, and refuses to overwrite or guess", async () => {
+    files["src/app.js"] = "a\nb\nc\nd\ne\n";
+    const s = await session({ branch: "feature/x", direct: true });
+    const put = async (content: string) => (await call("admin", "PUT", `/code/sessions/${s.id}/file`, { path: "src/app.js", content })).json;
+    const sync = () => call("admin", "POST", `/code/sessions/${s.id}/sync`, {});
+    let d = await put("a\nb\nc\nd\nMINE\n");
+    expect((await sync()).json.updated).toBe(false);
+    heads["feature/x"] = "8".repeat(40);
+    files["src/app.js"] = "THEIRS\nb\nc\nd\ne\n";
+    expect((await call("admin", "GET", `/code/sessions/${s.id}/upstream`)).json).toEqual({ branch: "feature/x", behind: true });
+    expect((await ship(d)).json.detail).toContain("newer commits");
+    const r = (await sync()).json;
+    expect(r.session).toMatchObject({ head_sha: "8".repeat(40), files: [{ original: files["src/app.js"], content: "THEIRS\nb\nc\nd\nMINE\n" }] });
+    expect(r.session.revision).toBeGreaterThan(d.revision);
+    heads["feature/x"] = "9".repeat(40);
+    files["src/app.js"] = "THEIRS\nb\nc\nd\nOTHER\n";
+    const clash = await sync();
+    expect(clash.status).toBe(409);
+    expect(clash.json.detail).toContain("src/app.js");
+    d = (await call("admin", "GET", `/code/sessions/${s.id}`)).json;
+    expect(d).toMatchObject({ head_sha: "8".repeat(40), busy: false });
+    d = (await call("admin", "POST", `/code/sessions/${s.id}/discard`, { path: "src/app.js" })).json;
+    expect((await sync()).json.session).toMatchObject({ head_sha: "9".repeat(40), files: [] });
+  });
   it("re-runs and cancels only runs on its own branch", async () => {
     const s = (await ship(await edited(await session({ branch: "feature/x", direct: true })))).json.session;
     const act = (run: number, action: string) => call("admin", "POST", `/code/sessions/${s.id}/ci/runs/${run}/${action}`, {});
@@ -464,6 +517,13 @@ describe("protocol and guards", () => {
   it("needs a find to match once, and keeps CRLF", () => {
     expect(applyEdit("a\na\n", [{ find: "a", replace: "b" }])).toHaveProperty("problem");
     expect(applyEdit("x\r\ny\r\n", [{ find: "x\ny", replace: "p\nq" }])).toEqual({ content: "p\r\nq\r\n" });
+  });
+  it("merges separate changes and stops at shared ones", () => {
+    const b = "1\n2\n3\n4\n5\n6";
+    expect(merge3(b, "1\nx\n2\n3\n4\n5\n6", "1\n2\n3\n4\n6")).toBe("1\nx\n2\n3\n4\n6");
+    expect(merge3(b, "1\n2\n9\n4\n5\n6", "1\n2\n9\n4\n5\n6\n7")).toBe("1\n2\n9\n4\n5\n6\n7");
+    expect(merge3(b, "1\n2\n9\n4\n5\n6", "1\n2\n8\n4\n5\n6")).toBeNull();
+    expect(merge3(b, "1\n2\n9\n4\n5\n6", "1\n2\n3\n8\n5\n6")).toBeNull();
   });
   it("rejects unsafe paths", () => {
     for (const p of ["../x", "/x", "a//b", "a/.git/config", ".GIT/x", "a\\b", ".github/workflows/a.yml", "CODEOWNERS", ".env.production", "k.pem"]) expect(writeProblem(p), p).not.toBeNull();

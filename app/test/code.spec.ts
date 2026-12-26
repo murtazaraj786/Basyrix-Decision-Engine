@@ -16,7 +16,7 @@ const built = [
   { path: "apps/risk/app.js", mode: "100644", original: null, content: 'let r="no cookie";try{document.cookie;r="cookie"}catch{}fetch("/code/me").then(()=>{document.getElementById("o").textContent="network"},()=>{document.getElementById("o").textContent="blocked, "+r});' },
 ];
 
-async function stub(page: Page, o: { builder?: boolean; ci?: object; can?: object; status?: string; mode?: string } = {}) {
+async function stub(page: Page, o: { behind?: boolean; builder?: boolean; ci?: object; can?: object; status?: string; mode?: string } = {}) {
   const sent: Array<{ path: string; method: string; body: unknown }> = [];
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
@@ -28,12 +28,16 @@ async function stub(page: Page, o: { builder?: boolean; ci?: object; can?: objec
     if (path === "/me") return json({ builder: !!o.builder, can: o.can ?? { write: true, approve: true }, github: o.status === "none" ? { status: "none" } : { status: "connected", owner: "northwind", mode: o.mode ?? "write", app_url: "https://github.com/x", install_url: "https://github.com/y" } });
     if (path === "/repos") return json([{ full_name: "northwind/website", private: false, default_branch: "main" }, { full_name: "northwind/payments", private: true, default_branch: "main" }]);
     if (path === "/pipelines") return json([scan]);
+    if (path === "/pipelines/scan" && q.postDataJSON().branch === "feature/risk") return json({ ...scan, id: "scan-2", branch: "feature/risk", is_default: false, direct_ok: true });
+    if (path.endsWith("/upstream")) return json({ branch: "main", behind: !!o.behind });
+    if (path.endsWith("/sync")) return json({ updated: true, session: { ...fix, head_sha: "2".repeat(40), revision: 4 } });
     if (path === "/pipelines/scan" || path === "/pipelines/scans/scan-1") return json(scan);
     if (path.endsWith("/fix")) return json({ id: "fix-1" });
     if (path === "/models") return json({ models: [{ id: "workers_ai:glm", label: "GLM 5.3", note: "", yours: true }], default: "workers_ai:glm" });
     if (path === "/sessions") return json(q.method() === "POST" ? appSession : []);
     if (path === "/sessions/fix-1") return json(fix);
     if (path === "/branches") return json({ default: "main", branches: [{ name: "main", protected: true }, { name: "release", protected: true }, { name: "feature/risk", protected: false }] });
+    if (path === "/ci") return json({ state: "ready", sha: SHA, checks: [], workflows: [{ path: ".github/workflows/deploy.yml", name: "Deploy preview", inputs: [] }], runs: [{ id: 5, name: "Nightly", title: "t", event: "push", status: "in_progress", conclusion: null, branch: "b", sha: SHA, url: "https://github.com/r", created_at: "2026-12-26T05:00:00Z" }] });
     if (path.endsWith("/ci")) return json(o.ci ?? { state: "ready", runs: [{ id: 9, name: "CI", title: "t", event: "push", status: "completed", conclusion: "failure", branch: "b", sha: SHA, url: "https://github.com/r", created_at: "2026-12-26T05:00:00Z" }], workflows: [{ path: ".github/workflows/deploy.yml", name: "Deploy preview", inputs: [{ name: "target", description: "Where to deploy", required: true, type: "choice", default: "staging", options: ["staging", "production"] }] }, { path: ".github/workflows/e2e.yml", name: "End to end tests", inputs: [] }] });
     if (path.includes("/ci/")) return json({ started: true });
     if (path.endsWith("/ship")) return json({ session: { ...fix, files: [], branch: "basyrix/harden", pr_number: 41 } });
@@ -137,6 +141,49 @@ test("a branch can be chosen, committed to directly, and committed without a pul
   await expect.poll(() => sent.at(-1)!.body).toMatchObject({ branch: "feature/register", message: "Add register", pull: false });
   expect(errors).toEqual([]);
 });
+
+for (const width of [1440, 390]) {
+  test(`any branch can be scanned, fixed in place and run at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    const { sent, errors } = await stub(page, { behind: true });
+    page.on("dialog", (d) => d.accept());
+    await page.goto("/code.html");
+    await expect(page.locator("#scan-branch option")).toHaveCount(3);
+    await page.locator("#scan-repo").selectOption("northwind/payments");
+    await expect(page.locator("#scan-branch")).toBeEnabled();
+    await page.locator("#scan-branch").selectOption("feature/risk");
+    await fits(page, width);
+    await page.screenshot({ path: `test-results/code-any-pipelines-${width}.png` });
+    await page.getByRole("button", { name: "Scan branch" }).click();
+    await expect(page.locator("#scan-line")).toContainText("on feature/risk");
+    expect(sent.at(-1)).toMatchObject({ path: "/pipelines/scan", body: { repo: "northwind/payments", branch: "feature/risk" } });
+    await page.getByLabel("Commit fixes to feature/risk instead of making a new branch").check();
+    await page.screenshot({ path: `test-results/code-any-scan-${width}.png` });
+    await page.getByRole("button", { name: "Prepare 2 fixes" }).click();
+    await expect.poll(() => sent.at(-1)).toMatchObject({ path: "/pipelines/scans/scan-2/fix", body: { direct: true } });
+    await expect(page.locator("#behind-text")).toHaveText("main has newer commits than this session.");
+    await fits(page, width);
+    await page.screenshot({ path: `test-results/code-any-behind-${width}.png` });
+    await page.getByRole("button", { name: "Update session" }).click();
+    await expect(page.locator("#behind")).toBeHidden();
+    expect(sent.at(-1)!.path).toBe("/sessions/fix-1/sync");
+    await page.getByRole("button", { name: "Approve changes" }).click();
+    await page.getByRole("button", { name: "Commit and open draft pull request" }).click();
+    await expect.poll(() => sent.at(-1)!.body).toMatchObject({ revision: 4 });
+    await page.locator('.tab[data-view="ci"]').click();
+    await page.locator("#ci-branch").selectOption("release");
+    await expect(page.locator("#ci-body")).toContainText("Nightly");
+    await fits(page, width);
+    await page.screenshot({ path: `test-results/code-any-ci-${width}.png` });
+    await page.locator("#ci-body").getByRole("button", { name: "Run", exact: true }).click();
+    await expect.poll(() => sent.at(-1)).toMatchObject({ path: "/ci/run", body: { repo: "northwind/website", branch: "release", workflow: ".github/workflows/deploy.yml" } });
+    await page.locator("#ci-body").getByRole("button", { name: "Cancel" }).click();
+    await expect.poll(() => sent.at(-1)).toMatchObject({ path: "/ci/runs/5/cancel", body: { branch: "release" } });
+    await page.locator('.tab[data-view="pipelines"]').click();
+    await expect(page.locator("#pipelines-body .item")).toHaveCount(2);
+    expect(errors).toEqual([]);
+  });
+}
 
 test("an older connection is told how to allow CI", async ({ page }) => {
   await stub(page, { ci: { state: "not-allowed", reason: "permission", settings_url: "https://github.com/settings/apps/x/permissions", runs: [], workflows: [] } });

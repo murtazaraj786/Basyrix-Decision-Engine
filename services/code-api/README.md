@@ -18,6 +18,10 @@ GitHub card on `secops.basyrix.com/connectors`.
 4. CI on that branch can be watched, started, re-run and cancelled. Starting a workflow needs `code:approve`, because it
    runs with the repository's secrets and may deploy.
 
+Scans, fixes, sessions and CI all work on any branch. CI can also be used without a session (`/code/ci`). When a branch
+gets newer pushes, `POST /code/sessions/:id/sync` moves the draft onto them: edits to different lines are combined, edits
+to the same lines are refused by name, and the new revision has to be approved again.
+
 Nothing here commits to a default or protected branch, force-pushes or merges.
 
 ## Boundaries
@@ -50,7 +54,7 @@ started the first time the model runs a command.
 ## Scanner limits
 
 Rules live in `src/pipeline.ts` and are mapped to the OWASP CI/CD Top 10. It is a line-based static
-check of up to 60 files per repository on the default branch. It does not follow reusable workflows or composite
+check of up to 60 files on whichever branch is chosen (the default one unless another is picked). It does not follow reusable workflows or composite
 actions, does not see repository settings beyond whether the branch is protected, and is not a
 replacement for code or dependency scanning. GitLab and Azure DevOps are not supported.
 

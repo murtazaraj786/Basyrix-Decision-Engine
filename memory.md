@@ -2173,3 +2173,8 @@ credentials. The registry egress path through the container proxy is untested un
 26 December 2026, `feature/code-branches-ci`: Code sessions can start from any branch, commit to a new or existing one with
 their own message, skip the pull request, and watch or start CI. New GitHub connections ask for Actions write; older ones
 need it added on GitHub.
+
+26 December 2026, `feature/code-any-branch`: everything in Code works on any branch. Pipeline scans and fixes take a branch
+(results are kept per branch, and only the default branch is marked down for missing protection), a CI page runs, re-runs and
+cancels workflows on any branch without a session, and a session can move its draft onto newer pushes (`src/merge.ts`).
+Default and protected branches still cannot be committed to. Tested against a simulated GitHub only.
