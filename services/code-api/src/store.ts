@@ -154,12 +154,12 @@ export interface Step {
   output?: string;
 }
 
-export async function createSession(db: D1Database, s: Pick<Session, "tenant_id" | "kind" | "title" | "repo" | "base_branch" | "head_sha" | "root" | "model" | "created_by">): Promise<Session> {
+export async function createSession(db: D1Database, s: Pick<Session, "tenant_id" | "kind" | "title" | "repo" | "base_branch" | "head_sha" | "root" | "model" | "created_by"> & { branch?: string | null }): Promise<Session> {
   const id = crypto.randomUUID();
   const at = now();
   await db
-    .prepare("INSERT INTO cd_sessions (id, tenant_id, kind, title, repo, base_branch, head_sha, root, model, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-    .bind(id, s.tenant_id, s.kind, s.title, s.repo, s.base_branch, s.head_sha, s.root, s.model, s.created_by, at, at)
+    .prepare("INSERT INTO cd_sessions (id, tenant_id, kind, title, repo, base_branch, head_sha, root, model, branch, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+    .bind(id, s.tenant_id, s.kind, s.title, s.repo, s.base_branch, s.head_sha, s.root, s.model, s.branch ?? null, s.created_by, at, at)
     .run();
   return (await getSession(db, s.tenant_id, id))!;
 }

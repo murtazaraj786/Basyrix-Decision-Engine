@@ -34,6 +34,7 @@ let prompts: J[];
 let calls: Array<{ method: string; path: string; body: J; auth: string }>;
 let files: Record<string, string>;
 let pullFails: boolean;
+let actionsAllowed: boolean;
 let tarHost = "https://codeload.github.com";
 /** The same shape GitHub sends: everything under one top-level folder. */
 function tarball(): Buffer {
@@ -52,6 +53,7 @@ beforeEach(() => {
   prompts = [];
   calls = [];
   pullFails = false;
+  actionsAllowed = true;
   files = { "src/app.js": "const a = 1;\nconst b = 2;\n", ".github/workflows/ci.yml": WORKFLOW, ".env": "KEY=1\n" };
   env = {
     CODE_DB: sqliteD1(),
@@ -84,11 +86,21 @@ beforeEach(() => {
     if (path.startsWith("/app-manifests/")) return ok({ id: 77, slug: "basyrix-code-t", pem: PEM, html_url: "https://github.com/settings/apps/basyrix-code-t", owner: { login: "Octo" }, client_secret: "never-store-me" });
     if (path === "/app/installations") return ok([{ id: 5, account: { login: "someone-else" } }, { id: 9, account: { login: "octo" } }]);
     if (path === "/app/installations/9" && method === "DELETE") return new Response(null, { status: 204 });
+    if (path === "/app") return ok({ slug: "basyrix-code-t", owner: { login: "Octo", type: "Organization" }, permissions: { contents: "write" } });
+    if (path === "/app/installations/9/access_tokens" && body.permissions.actions && !actionsAllowed) return new Response(JSON.stringify({ message: "The permissions requested are not granted to this installation." }), { status: 422 });
     if (path === "/app/installations/9/access_tokens") return ok({ token: "ghs_test" });
     if (path.startsWith("/installation/repositories")) return ok({ total_count: 1, repositories: [{ full_name: "octo/app", private: true, default_branch: "main", description: null, pushed_at: "2026" }] });
     if (path.includes("/tarball/")) return new Response(null, { status: 302, headers: { location: tarHost + "/x" } });
     if (u.hostname === "codeload.github.com") return new Response(tarball());
     if (path === "/repos/octo/app") return ok({ full_name: "octo/app", private: true, default_branch: "main" });
+    if (path.startsWith("/repos/octo/app/branches?")) return ok([{ name: "main", protected: false }, { name: "release", protected: true }, { name: "feature/x", protected: false }]);
+    if (path === "/repos/octo/app/branches/release") return ok({ commit: { sha: HEAD }, protected: true });
+    if (path === "/repos/octo/app/branches/feature%2Fx") return ok({ commit: { sha: "7".repeat(40) }, protected: false });
+    if (path.startsWith("/repos/octo/app/pulls?")) return ok(path.includes("feature%2Fx") ? [{ number: 5, html_url: "https://github.com/octo/app/pull/5" }] : []);
+    if (path.startsWith("/repos/octo/app/actions/runs?")) return ok({ workflow_runs: [{ id: 1, name: "CI", display_title: "t", event: "push", status: "completed", conclusion: "failure", head_branch: "b", head_sha: HEAD, html_url: "u", created_at: "2026" }] });
+    if (path === "/repos/octo/app/actions/runs/1") return ok({ id: 1, head_branch: "feature/x" });
+    if (path === "/repos/octo/app/actions/runs/2") return ok({ id: 2, head_branch: "main" });
+    if (path.startsWith("/repos/octo/app/actions/")) return new Response(null, { status: 204 });
     if (path === "/repos/octo/app/branches/main") return ok({ commit: { sha: HEAD }, protected: false });
     if (path.includes("/git/trees/")) return ok({ truncated: false, tree: [...Object.keys(files).map((p) => ({ path: p, mode: "100644", type: "blob", sha: b64(p).replace(/[+/=]/g, "_"), size: files[p].length })), { path: "link", mode: "120000", type: "blob", sha: "l" }] });
     if (path.includes("/git/blobs/")) return ok({ content: b64(files[Object.keys(files).find((p) => path.endsWith(b64(p).replace(/[+/=]/g, "_")))!]) });
@@ -296,6 +308,68 @@ describe("builder", () => {
     await say(s.id);
     const r = await call("admin", "POST", `/code/sessions/${s.id}/review`, {});
     expect(r.json.messages.at(-1).content).toContain("agreement 80%");
+  });
+});
+
+describe("branches and CI", () => {
+  const DISPATCH = `name: "Deploy app"\non:\n  workflow_dispatch:\n    inputs:\n      target:\n        description: Where to\n        type: choice\n        required: true\n        options:\n          - staging\n          - production\n      dry:\n        type: boolean\n        default: true # safe\npermissions:\n  contents: read\njobs: {}\n`;
+  const edited = async (s: J) => { replies = [EDIT]; return (await say(s.id)).at(-1).session; };
+  const ship = (s: J, extra: object = {}) => call("admin", "POST", `/code/sessions/${s.id}/ship`, { revision: s.revision, ...extra });
+
+  it("lists branches and starts from the chosen one", async () => {
+    const s = await session({ branch: "feature/x" });
+    expect(s).toMatchObject({ base_branch: "feature/x", head_sha: "7".repeat(40), branch: null });
+    expect((await call("admin", "GET", "/code/branches?repo=octo/app")).json).toMatchObject({ default: "main", branches: [{ name: "main" }, { name: "release" }, { name: "feature/x" }] });
+  });
+  it("commits without a pull request, then opens one later", async () => {
+    const r = await ship(await edited(await session()), { pull: false, branch: "feature/risk", title: "T", message: "Add risk" });
+    expect(r.json.session).toMatchObject({ branch: "feature/risk", pr_number: null, files: [] });
+    expect(calls.find((c) => c.path.endsWith("/git/commits"))!.body.message).toBe("Add risk");
+    expect(calls.some((c) => c.method === "POST" && c.path.endsWith("/pulls"))).toBe(false);
+    expect((await ship(r.json.session, { pull: false })).status).toBe(422);
+    expect((await ship(r.json.session)).json.session.pr_number).toBe(12);
+    expect(calls.filter((c) => c.path.endsWith("/git/commits"))).toHaveLength(1);
+  });
+  it("can keep committing to an existing branch and picks up its pull request", async () => {
+    const s = await edited(await session({ branch: "feature/x", direct: true }));
+    expect((await ship(s)).json.session).toMatchObject({ branch: "feature/x", base_branch: "main", pr_number: 5 });
+    expect(calls.find((c) => c.method === "PATCH")).toMatchObject({ path: "/repos/octo/app/git/refs/heads/feature/x", body: { force: false } });
+  });
+  it("never commits to the default or a protected branch, or over an existing one", async () => {
+    await connect();
+    for (const branch of ["main", "release"]) expect((await call("admin", "POST", "/code/sessions", { repo: "octo/app", title: "x", branch, direct: true })).status, branch).toBe(422);
+    const s = await edited(await session());
+    for (const [branch, status] of [["main", 422], ["feature/x", 409], ["a..b", 422], ["-x", 422], ["a b", 422], ["x.lock", 422], ["x/", 422]] as const) expect((await ship(s, { branch })).status, branch).toBe(status);
+    expect(calls.some((c) => c.path.includes("/git/refs"))).toBe(false);
+  });
+  it("shows runs, and starts only declared workflows with valid inputs on the session's branch", async () => {
+    files[".github/workflows/deploy.yml"] = DISPATCH;
+    const s = (await ship(await edited(await session()), { pull: false })).json.session;
+    const ci = (await call("admin", "GET", `/code/sessions/${s.id}/ci`)).json;
+    expect(ci).toMatchObject({ state: "ready", runs: [{ id: 1, conclusion: "failure" }] });
+    expect(ci.workflows).toEqual([{ path: ".github/workflows/deploy.yml", name: "Deploy app", inputs: [
+      { name: "target", description: "Where to", required: true, type: "choice", default: "", options: ["staging", "production"] },
+      { name: "dry", description: "", required: false, type: "boolean", default: "true", options: [] }] }]);
+    const run = (body: object, who = "admin") => call(who, "POST", `/code/sessions/${s.id}/ci/run`, body);
+    expect((await run({ workflow: ".github/workflows/ci.yml" })).status).toBe(422);
+    expect((await run({ workflow: ".github/workflows/deploy.yml" })).json.detail).toContain("target is required");
+    expect((await run({ workflow: ".github/workflows/deploy.yml", inputs: { target: "moon" } })).status).toBe(422);
+    expect((await run({ workflow: ".github/workflows/deploy.yml", inputs: { target: "staging", extra: "x" } })).status).toBe(200);
+    expect(calls.find((c) => c.path.endsWith("/dispatches"))).toMatchObject({ path: "/repos/octo/app/actions/workflows/deploy.yml/dispatches", body: { ref: s.branch, inputs: { target: "staging", dry: "true" } } });
+    expect((await run({ workflow: ".github/workflows/deploy.yml" }, "viewer")).status).toBe(403);
+  });
+  it("re-runs and cancels only runs on its own branch", async () => {
+    const s = (await ship(await edited(await session({ branch: "feature/x", direct: true })))).json.session;
+    const act = (run: number, action: string) => call("admin", "POST", `/code/sessions/${s.id}/ci/runs/${run}/${action}`, {});
+    expect((await act(1, "rerun-failed")).status).toBe(200);
+    expect(calls.at(-1)!.path).toBe("/repos/octo/app/actions/runs/1/rerun-failed-jobs");
+    for (const [run, action] of [[2, "cancel"], [1, "delete"], [1, "constructor"]] as const) expect((await act(run, action)).status, action).toBe(404);
+  });
+  it("explains how to allow CI on an older connection", async () => {
+    actionsAllowed = false;
+    const s = (await ship(await edited(await session()))).json.session;
+    expect((await call("admin", "GET", `/code/sessions/${s.id}/ci`)).json).toMatchObject({ state: "not-allowed", reason: "permission", settings_url: "https://github.com/organizations/Octo/settings/apps/basyrix-code-t/permissions" });
+    expect((await call("admin", "POST", `/code/sessions/${s.id}/ci/run`, { workflow: "x" })).status).toBe(409);
   });
 });
 
