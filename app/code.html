@@ -287,6 +287,7 @@ dialog.drawer[open]{display:flex;flex-direction:column;animation:drawer-in .16s 
       <div class="side-label">Secure</div>
       <button class="tab" role="tab" data-view="pipelines" aria-selected="true"><i class="bxi bxi-shield"></i>Pipelines</button>
       <button class="tab" role="tab" data-view="fixes" aria-selected="false"><i class="bxi bxi-gate"></i>Fixes</button>
+      <button class="tab" role="tab" data-view="ci" aria-selected="false"><i class="bxi bxi-play"></i>CI</button>
     </div>
     <div class="side-group" id="group-build" hidden>
       <div class="side-label">Build</div>
@@ -302,11 +303,17 @@ dialog.drawer[open]{display:flex;flex-direction:column;animation:drawer-in .16s 
     <section class="view on" id="view-pipelines" aria-labelledby="h-pipelines">
       <div class="view-head"><div><h1 id="h-pipelines">Pipeline security</h1><p>Checks GitHub Actions workflows and Dockerfiles for ways an attacker could run code, take secrets or change a release. Files are read, never run.</p></div>
         <div class="actions"><button class="btn btn-primary needs-write" id="scan-all" hidden><i class="bxi bxi-play bxi-plain"></i>Scan all repositories</button></div></div>
+      <form class="panel hero-row" id="scan-form" style="margin-bottom:16px" hidden>
+        <label class="f">Repository<select class="input" id="scan-repo" required></select></label>
+        <label class="f">Branch<select class="input" id="scan-branch"></select></label>
+        <button class="btn" type="submit">Scan branch</button>
+      </form>
       <div id="pipelines-body"><div class="skeleton"></div><div class="skeleton"></div></div>
     </section>
     <section class="view" id="view-scan" aria-labelledby="h-scan">
       <div class="view-head"><div><button class="btn" id="scan-back"><i class="bxi bxi-back"></i>All repositories</button><h1 id="h-scan" style="margin-top:12px"></h1><p id="scan-line"></p></div>
         <div class="actions"><a class="btn" id="scan-council"><i class="bxi bxi-council"></i>Ask Council</a><a class="btn" id="scan-mail"><i class="bxi bxi-mail"></i>Email summary</a><button class="btn needs-write" id="scan-again"><i class="bxi bxi-refresh"></i>Scan again</button><button class="btn btn-primary needs-write" id="scan-fix">Prepare fixes</button></div></div>
+      <label class="tick" id="scan-direct-wrap" style="margin-bottom:16px" hidden><input type="checkbox" id="scan-direct"><span id="scan-direct-text"></span></label>
       <div class="grid g4" id="scan-stats"></div>
       <div class="panel" style="margin-top:16px;padding:0" id="scan-findings"></div>
       <div id="scan-notes" class="small dim" style="margin-top:12px"></div>
@@ -314,6 +321,15 @@ dialog.drawer[open]{display:flex;flex-direction:column;animation:drawer-in .16s 
     <section class="view" id="view-fixes" aria-labelledby="h-fixes">
       <div class="view-head"><div><h1 id="h-fixes">Fixes</h1><p>Prepared changes wait here until someone reads the diff and approves it. Approval commits them to a branch. Nothing is merged for you.</p></div></div>
       <div class="panel" style="padding:0"><div class="list" id="fix-list"></div></div>
+    </section>
+    <section class="view" id="view-ci" aria-labelledby="h-ci">
+      <div class="view-head"><div><h1 id="h-ci">CI</h1><p>See what ran on a branch, start a workflow, or run a failed one again.</p></div></div>
+      <div class="panel hero-row" id="ci-pick" hidden>
+        <label class="f">Repository<select class="input" id="ci-repo"></select></label>
+        <label class="f">Branch<select class="input" id="ci-branch"></select></label>
+        <button class="btn" type="button" id="ci-refresh"><i class="bxi bxi-refresh"></i>Refresh</button>
+      </div>
+      <div id="ci-body"></div>
     </section>
     <section class="view" id="view-builder" aria-labelledby="h-builder">
       <div class="view-head"><div><h1 id="h-builder">What are we building?</h1><p>Describe it. A Council model works in its own container, where it can build and test. You review every line before it reaches GitHub.</p></div></div>
@@ -346,6 +362,7 @@ dialog.drawer[open]{display:flex;flex-direction:column;animation:drawer-in .16s 
             <button class="subtab" role="tab" data-sub="files" aria-selected="false">Files</button>
             <button class="subtab" role="tab" data-sub="pull" aria-selected="false">Branch and CI</button>
           </div>
+          <div class="row needs-write" id="behind" role="status" style="padding:12px 16px;border-bottom:1px solid var(--border)" hidden><span id="behind-text" style="flex:1 1 200px"></span><button class="btn" id="behind-go"><i class="bxi bxi-refresh"></i>Update session</button></div>
           <div class="sub" id="sub-chat" style="flex:1;min-height:0;flex-direction:column"></div>
           <div class="bench sub on" id="sub-changes"></div>
           <div class="bench sub" id="sub-preview"><iframe id="preview-frame" title="App preview" sandbox="allow-scripts" referrerpolicy="no-referrer"></iframe><p class="small dim" id="preview-note" style="margin-top:8px"></p></div>
@@ -417,7 +434,7 @@ function show(view) {
   document.querySelectorAll(".tab").forEach((t) => t.setAttribute("aria-selected", String(t.dataset.view === tab)));
   $("main").scrollTop = 0;
 }
-const LOADERS = { pipelines: renderPipelines, fixes: () => loadSessions("fixes"), builder: loadBuilder, github: renderGithub, activity: loadActivity };
+const LOADERS = { pipelines: renderPipelines, fixes: () => loadSessions("fixes"), ci: loadCi, builder: loadBuilder, github: renderGithub, activity: loadActivity };
 async function go(view) {
   show(view);
   try { await LOADERS[view](); } catch (e) { toast(e.message, "error"); }
@@ -469,34 +486,75 @@ async function loadMe() {
   $("owner").textContent = me.github.owner || "";
 }
 
+/* ---------- repository and branch pickers ---------- */
+/** Fills a branch list for a repository. Resolves to null when the person has already moved to another one. */
+async function fillBranches(repoBox, box, pick) {
+  const repo = repoBox.value;
+  if (!repo) return null;
+  box.disabled = true;
+  box.replaceChildren(h("option", { value: "" }, "Loading"));
+  let r = { default: "", branches: [] };
+  try {
+    r = await api("/branches?repo=" + encodeURIComponent(repo));
+    if (repoBox.value !== repo) return null;
+    const rest = r.branches.filter((b) => b.name !== r.default);
+    box.replaceChildren(h("option", { value: r.default }, r.default + " (default)"), ...rest.map((b) => h("option", { value: b.name }, b.name + (b.protected ? " (protected)" : ""))));
+    if (pick && r.branches.some((b) => b.name === pick)) box.value = pick;
+  } catch (e) {
+    if (repoBox.value !== repo) return null;
+    box.replaceChildren(h("option", { value: "" }, "Default branch"));
+    toast(e.message, "error");
+  }
+  box.disabled = false;
+  return r;
+}
+function fillRepos(box) {
+  const keep = box.value;
+  box.replaceChildren(...repos.map((x) => h("option", { value: x.full_name }, x.full_name)));
+  if (keep && repos.some((x) => x.full_name === keep)) box.value = keep;
+}
+
 /* ---------- pipelines ---------- */
 const STATUS = { pass: ["ok", "Passed"], warn: ["warn", "Needs work"], fail: ["bad", "At risk"], none: ["", "No pipeline"] };
 const statusPill = (s) => h("span", { class: "pill " + STATUS[s][0] }, STATUS[s][1]);
 async function renderPipelines() {
   const box = $("pipelines-body");
-  $("scan-all").hidden = me.github.status !== "connected";
+  $("scan-all").hidden = $("scan-form").hidden = me.github.status !== "connected";
   if (me.github.status !== "connected") return box.replaceChildren(me.github.status === "none" ? connectPanel("Connect GitHub to start scanning") : h("div", { class: "panel empty" }, "Almost there. ", h("a", { href: me.github.install_url }, "Choose repositories on GitHub"), "."));
   [repos, scans] = await Promise.all([api("/repos"), api("/pipelines")]);
   drawRepos();
+  $("scan-form").hidden = !repos.length || !me.can.write;
+  fillRepos($("scan-repo"));
+  if (!$("scan-form").hidden) await fillBranches($("scan-repo"), $("scan-branch"), $("scan-branch").value);
 }
+$("scan-repo").addEventListener("change", () => fillBranches($("scan-repo"), $("scan-branch")));
+$("scan-form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  busy(e.submitter, async () => openScan(await runScan($("scan-repo").value, $("scan-branch").value)));
+});
 function drawRepos() {
-  const by = new Map(scans.map((s) => [s.repo, s]));
   const rank = { fail: 0, warn: 1, pass: 3, none: 4 };
-  const rows = repos.slice().sort((a, b) => (by.has(a.full_name) ? rank[by.get(a.full_name).status] : 2) - (by.has(b.full_name) ? rank[by.get(b.full_name).status] : 2));
-  const list = h("div", { class: "list" }, rows.map((r) => {
-    const s = by.get(r.full_name);
-    const btn = h("button", { class: "btn needs-write", type: "button", "aria-label": "Scan " + r.full_name }, s ? "Scan again" : "Scan");
-    btn.addEventListener("click", (e) => { e.stopPropagation(); busy(btn, async () => { await runScan(r.full_name); openScan(scan); }); });
-    const text = h("span", { class: "t" }, h("b", {}, r.full_name.split("/")[1]), h("span", {}, s ? plural(s.counts.critical + s.counts.high, "serious finding") + ", " + when(s.created_at) : r.private ? "Private, not scanned" : "Public, not scanned"));
-    const row = h("div", { class: "item" }, s ? h("button", { type: "button", style: "all:unset;flex:1;min-width:0;cursor:pointer", "aria-label": "Open results for " + r.full_name, onclick: async () => { try { openScan(await api("/pipelines/scans/" + s.id)); } catch (e) { toast(e.message, "error"); } } }, text) : text,
+  const score = (s) => (s ? rank[s.status] : 2);
+  const groups = repos.map((r) => {
+    const mine = scans.filter((s) => s.repo === r.full_name);
+    const main = mine.find((s) => s.branch === r.default_branch);
+    return { r, main, others: mine.filter((s) => s !== main).sort((x, y) => score(x) - score(y)) };
+  }).sort((x, y) => Math.min(score(x.main), ...x.others.map(score)) - Math.min(score(y.main), ...y.others.map(score)));
+  const line = (r, branch, s) => {
+    const other = branch !== r.default_branch, name = r.full_name + (other ? " on " + branch : "");
+    const btn = h("button", { class: "btn needs-write", type: "button", "aria-label": "Scan " + name }, s ? "Scan again" : "Scan");
+    btn.addEventListener("click", (e) => { e.stopPropagation(); busy(btn, async () => openScan(await runScan(r.full_name, branch))); });
+    const about = s ? plural(s.counts.critical + s.counts.high, "serious finding") + ", " + when(s.created_at) : (r.private ? "private" : "public") + ", not scanned";
+    const text = h("span", { class: "t" }, h("b", {}, r.full_name.split("/")[1]), h("span", {}, branch + ", " + about));
+    return h("div", { class: "item" }, s ? h("button", { type: "button", style: "all:unset;flex:1;min-width:0;cursor:pointer", "aria-label": "Open results for " + name, onclick: async () => { try { openScan(await api("/pipelines/scans/" + s.id)); } catch (e) { toast(e.message, "error"); } } }, text) : text,
       h("span", { class: "side-info" }, s && h("span", { class: "score", title: "Score out of 100" }, s.status === "none" ? "-" : String(s.score)), s && statusPill(s.status), btn));
-    return row;
-  }));
+  };
+  const list = h("div", { class: "list" }, groups.flatMap(({ r, main, others }) => [line(r, r.default_branch, main), ...others.map((s) => line(r, s.branch, s))]));
   $("pipelines-body").replaceChildren(h("div", { class: "panel", style: "padding:0" }, repos.length ? list : h("div", { class: "empty" }, "No repositories yet. ", h("a", { href: me.github.install_url }, "Choose some on GitHub"), ".")));
 }
-async function runScan(repo) {
-  scan = await api("/pipelines/scan", "POST", { repo });
-  scans = scans.filter((s) => s.repo !== repo).concat(scan);
+async function runScan(repo, branch) {
+  scan = await api("/pipelines/scan", "POST", { repo, branch: branch || undefined });
+  scans = scans.filter((s) => s.repo !== repo || s.branch !== scan.branch).concat(scan);
   return scan;
 }
 click("scan-all", async () => {
@@ -518,21 +576,24 @@ function openScan(s) {
   const fixable = s.findings.filter((f) => f.fix).length;
   $("scan-fix").hidden = !fixable;
   $("scan-fix").textContent = "Prepare " + plural(fixable, "fix", "fixes");
+  $("scan-direct").checked = false;
+  $("scan-direct-wrap").hidden = !fixable || !s.direct_ok || !me.can.write;
+  $("scan-direct-text").textContent = "Commit fixes to " + s.branch + " instead of making a new branch";
   $("scan-findings").replaceChildren(...(s.findings.length ? s.findings.map((f) => h("article", { class: "finding" },
     h("h3", {}, h("span", { class: "pill " + SEV[f.severity] }, f.severity[0].toUpperCase() + f.severity.slice(1)), f.title, f.fix && h("span", { class: "pill info" }, "Can be fixed for you")),
     f.path && h("div", { class: "where" }, h("a", { href: "https://github.com/" + s.repo + "/blob/" + s.sha + "/" + f.path.split("/").map(encodeURIComponent).join("/") + "#L" + f.line, target: "_blank", rel: "noopener" }, f.path + ":" + f.line)),
     h("p", {}, f.detail), h("p", {}, h("b", {}, "Fix: "), f.remedy), h("p", { class: "small" }, f.owasp))) : [h("div", { class: "empty" }, ico("check"), "Nothing found.")]));
   // Hand-offs fill the other app's form and nothing more; the person still presses Ask or Send.
   const top = s.findings.slice(0, 12).map((f) => "- " + f.severity + ": " + f.title + (f.path ? " (" + f.path + ":" + f.line + ")" : "")).join("\n") + (s.findings.length > 12 ? "\n- and " + (s.findings.length - 12) + " more" : "");
-  $("scan-council").href = "https://council.basyrix.com/?q=" + encodeURIComponent("Pipeline scan of " + s.repo + " scored " + s.score + " out of 100. Which findings should we fix first, and what could break?\n" + top);
-  $("scan-mail").href = "https://mail.basyrix.com/?compose=1&subject=" + encodeURIComponent("Pipeline security: " + s.repo) + "&body=" + encodeURIComponent("Score " + s.score + " out of 100, scanned " + when(s.created_at) + ".\n\n" + top);
+  $("scan-council").href = "https://council.basyrix.com/?q=" + encodeURIComponent("Pipeline scan of " + s.repo + " on " + s.branch + " scored " + s.score + " out of 100. Which findings should we fix first, and what could break?\n" + top);
+  $("scan-mail").href = "https://mail.basyrix.com/?compose=1&subject=" + encodeURIComponent("Pipeline security: " + s.repo + " on " + s.branch) + "&body=" + encodeURIComponent("Score " + s.score + " out of 100, scanned " + when(s.created_at) + ".\n\n" + top);
   $("scan-notes").textContent = (s.notes || []).join(" ");
 }
 $("scan-back").addEventListener("click", () => go("pipelines"));
-click("scan-again", async () => openScan(await runScan(scan.repo)));
+click("scan-again", async () => openScan(await runScan(scan.repo, scan.branch)));
 click("scan-fix", async () => {
   if (me.github.mode !== "write") { go("github"); return toast("GitHub is connected read-only. Connect it again with permission to propose changes.", "error"); }
-  const r = await api("/pipelines/scans/" + scan.id + "/fix", "POST", {});
+  const r = await api("/pipelines/scans/" + scan.id + "/fix", "POST", { direct: $("scan-direct").checked });
   listFrom = "fixes";
   openSession(await api("/sessions/" + r.id));
 });
@@ -557,30 +618,16 @@ async function loadBuilder() {
   const jobs = [loadSessions("builder"), repos.length ? repos : api("/repos"), models || api("/models")];
   const [, r, m] = await Promise.all(jobs);
   repos = r; models = m;
-  const keep = $("new-repo").value;
-  $("new-repo").replaceChildren(...repos.map((x) => h("option", { value: x.full_name }, x.full_name)));
-  if (keep) $("new-repo").value = keep;
+  fillRepos($("new-repo"));
   fillModels($("new-model"));
   await loadBranches();
 }
 let branches = { default: "", branches: [] };
 async function loadBranches() {
-  const repo = $("new-repo").value, box = $("new-branch");
-  if (!repo) return;
-  box.disabled = true;
-  box.replaceChildren(h("option", { value: "" }, "Loading"));
   $("new-direct-wrap").hidden = true;
-  try {
-    const r = await api("/branches?repo=" + encodeURIComponent(repo));
-    if ($("new-repo").value !== repo) return;
-    branches = r;
-    const rest = r.branches.filter((b) => b.name !== r.default);
-    box.replaceChildren(h("option", { value: r.default }, r.default + " (default)"), ...rest.map((b) => h("option", { value: b.name }, b.name + (b.protected ? " (protected)" : ""))));
-  } catch (e) {
-    box.replaceChildren(h("option", { value: "" }, "Default branch"));
-    toast(e.message, "error");
-  }
-  box.disabled = false;
+  const r = await fillBranches($("new-repo"), $("new-branch"));
+  if (!r) return;
+  branches = r;
   drawDirect();
 }
 /** Committing straight to the chosen branch is offered only where the server would accept it. */
@@ -646,7 +693,32 @@ function openSession(s) {
   placeChat();
   draw();
   sub(s.kind !== "fix" && phone.matches ? "chat" : "changes");
+  checkBehind();
 }
+/** Says when the branch has moved on GitHub. Nothing changes until the person asks for the update. */
+async function checkBehind() {
+  const id = session.id;
+  $("behind").hidden = true;
+  if (session.pr_number && !session.files.length) return;
+  try {
+    const u = await api("/sessions/" + id + "/upstream");
+    if (session.id !== id || !u.behind) return;
+    $("behind-text").textContent = u.branch + " has newer commits than this session.";
+    $("behind").hidden = false;
+  } catch { /* A deleted branch or a GitHub outage is reported by the action that needs it. */ }
+}
+click("behind-go", async () => {
+  if (running) return toast("Wait for the current reply to finish.");
+  const id = session.id, r = await api("/sessions/" + id + "/sync", "POST", {});
+  if (session.id !== id) return;
+  session = r.session;
+  treeAt = null;
+  $("file-path").value = ""; $("file-text").value = ""; $("file-text").disabled = true; $("file-save").disabled = true;
+  $("behind").hidden = true;
+  draw();
+  sub(currentSub());
+  toast(session.files.length ? "Updated. Your changes now sit on the latest commit, so check them again before approving." : "Updated to the latest commit.", "ok");
+});
 function message(m) {
   return h("div", { class: "msg " + m.role }, m.steps && m.steps.length ? steps(m.steps) : null, m.content);
 }
@@ -856,16 +928,17 @@ async function loadPull() {
   const url = "https://github.com/" + session.repo + "/tree/" + session.branch.split("/").map(encodeURIComponent).join("/");
   box.replaceChildren(h("div", { class: "panel stack" }, h("h2", {}, p ? "Pull request #" + p.number : "Branch", h("span", { class: "pill " + state[0] }, state[1])), h("p", { class: "mono", style: "overflow-wrap:anywhere" }, session.branch),
       h("div", { class: "row" }, h("a", { class: "btn", href: p ? p.url : url, target: "_blank", rel: "noopener" }, "Open on GitHub", ico("external")), h("button", { class: "btn", type: "button", onclick: again }, ico("refresh"), "Refresh"))),
-    ...ciPanels(ci, r.checks, again));
+    ...ciPanels(ci, r.checks, again, { path: "/sessions/" + id + "/ci", branch: session.branch }));
   // Follows a running job without anyone pressing Refresh, while this tab is the one on screen. A form being filled in is left alone.
   const active = ci.runs.some((x) => x.status !== "completed") || r.checks.some((x) => x.status !== "completed");
   const tick = () => { if (session && session.id === id && currentSub() === "pull" && $("view-session").classList.contains("on") && !document.hidden && !box.querySelector("details[open]")) again(); else if (session && session.id === id && currentSub() === "pull") ciTimer = setTimeout(tick, 15000); };
   if (active) ciTimer = setTimeout(tick, 15000);
 }
-function ciPanels(ci, checks, again) {
+/** `at` is where actions go: a session, or any branch of a repository (then `with` names it). */
+function ciPanels(ci, checks, again, at) {
   const act = (label, path, body, ask, kind) => {
     const b = h("button", { class: "btn needs-approve" + (kind ? " " + kind : ""), type: "button" }, label);
-    b.addEventListener("click", () => { if (ask && !confirm(ask)) return; busy(b, async () => { await api("/sessions/" + session.id + path, "POST", body ? body() : {}); toast("Sent to GitHub. It can take a few seconds to show.", "ok"); setTimeout(again, 4000); }); });
+    b.addEventListener("click", () => { if (ask && !confirm(ask)) return; busy(b, async () => { await api(at.path + path, "POST", { ...at.with, ...(body ? body() : {}) }); toast("Sent to GitHub. It can take a few seconds to show.", "ok"); setTimeout(again, 4000); }); });
     return b;
   };
   const out = [];
@@ -881,15 +954,43 @@ function ciPanels(ci, checks, again) {
       if (d.default) el.value = d.default;
       return { name: d.name, el, label: h("label", { class: "f" }, (d.description || d.name) + (d.required ? " (required)" : ""), el) };
     });
-    const go = act("Run", "/ci/run", () => ({ workflow: w.path, inputs: Object.fromEntries(fields.map((f) => [f.name, f.el.value])) }), "Run \"" + w.name + "\" on " + session.branch + "? It uses this repository's secrets, and may deploy if that is what the workflow does.");
+    const go = act("Run", "/run", () => ({ workflow: w.path, inputs: Object.fromEntries(fields.map((f) => [f.name, f.el.value])) }), "Run \"" + w.name + "\" on " + at.branch + "? It uses this repository's secrets, and may deploy if that is what the workflow does.");
     const text = h("span", { class: "t" }, h("b", {}, w.name), h("span", {}, w.path.split("/").pop()));
     return fields.length ? h("details", { class: "ci-form" }, h("summary", { class: "run" }, text, h("span", { class: "btn" }, "Options")), h("div", { class: "stack", style: "padding:0 16px 16px" }, fields.map((f) => f.label), h("div", { class: "row" }, go))) : h("div", { class: "run" }, text, go);
   })));
   if (ci.state === "ready") out.push(h("div", { class: "panel", style: "margin-top:16px;padding:0" }, h("h2", { style: "padding:16px 16px 0" }, "Runs on this branch"), ci.runs.length ? ci.runs.map((r) => h("div", { class: "run" }, runIcon(r), h("span", { class: "t" }, h("b", {}, h("a", { href: r.url, target: "_blank", rel: "noopener" }, r.name)), h("span", {}, words(r) + ", " + when(r.created_at) + ", " + r.sha.slice(0, 7))),
-    r.status !== "completed" ? act("Cancel", "/ci/runs/" + r.id + "/cancel", null, "Cancel this run?") : ["failure", "timed_out", "cancelled"].includes(r.conclusion) ? act("Run failed jobs again", "/ci/runs/" + r.id + "/rerun-failed") : act("Run again", "/ci/runs/" + r.id + "/rerun"))) : h("div", { class: "empty" }, "Nothing has run on this branch yet. Workflows that start on push or pull request appear by themselves.")));
+    r.status !== "completed" ? act("Cancel", "/runs/" + r.id + "/cancel", null, "Cancel this run?") : ["failure", "timed_out", "cancelled"].includes(r.conclusion) ? act("Run failed jobs again", "/runs/" + r.id + "/rerun-failed") : act("Run again", "/runs/" + r.id + "/rerun"))) : h("div", { class: "empty" }, "Nothing has run on this branch yet. Workflows that start on push or pull request appear by themselves.")));
   if (checks.length || ci.state !== "ready") out.push(h("div", { class: "panel", style: "margin-top:16px" }, h("h2", {}, "Checks on the latest commit"), checks.length ? h("div", { class: "reasons" }, checks.map((c) => h("div", {}, runIcon(c), h("a", { href: c.url, target: "_blank", rel: "noopener" }, c.name), h("span", { class: "dim" }, words(c))))) : h("p", { class: "dim" }, "No checks have reported yet.")));
   return out;
 }
+let ciSeen = 0;
+async function loadCi() {
+  const on = me.github.status === "connected";
+  $("ci-pick").hidden = !on;
+  if (!on) return $("ci-body").replaceChildren(connectPanel("Connect GitHub to see CI"));
+  if (!repos.length) repos = await api("/repos");
+  if (!repos.length) { $("ci-pick").hidden = true; return $("ci-body").replaceChildren(h("div", { class: "panel empty" }, "No repositories yet. ", h("a", { href: me.github.install_url }, "Choose some on GitHub"), ".")); }
+  fillRepos($("ci-repo"));
+  if (await fillBranches($("ci-repo"), $("ci-branch"), $("ci-branch").value)) await drawCi();
+}
+async function drawCi() {
+  clearTimeout(ciTimer);
+  const seen = ++ciSeen, repo = $("ci-repo").value, branch = $("ci-branch").value, box = $("ci-body");
+  if (!branch) return box.replaceChildren();
+  if (box.dataset.at !== repo + " " + branch) box.replaceChildren(h("div", { class: "skeleton", style: "margin-top:16px" }));
+  let ci;
+  try { ci = await api("/ci?repo=" + encodeURIComponent(repo) + "&branch=" + encodeURIComponent(branch)); }
+  catch (e) { if (seen === ciSeen) { delete box.dataset.at; box.replaceChildren(h("div", { class: "panel empty", style: "margin-top:16px" }, e.message)); } return; }
+  if (seen !== ciSeen) return;
+  box.dataset.at = repo + " " + branch;
+  box.replaceChildren(...ciPanels(ci, ci.checks, () => { if (seen === ciSeen) drawCi(); }, { path: "/ci", branch, with: { repo, branch } }));
+  const here = () => seen === ciSeen && $("view-ci").classList.contains("on");
+  const tick = () => { if (!here()) return; if (document.hidden || box.querySelector("details[open]")) ciTimer = setTimeout(tick, 15000); else drawCi(); };
+  if (ci.runs.some((x) => x.status !== "completed") || ci.checks.some((x) => x.status !== "completed")) ciTimer = setTimeout(tick, 15000);
+}
+$("ci-repo").addEventListener("change", async () => { ciSeen++; $("ci-body").replaceChildren(); if (await fillBranches($("ci-repo"), $("ci-branch"))) drawCi(); });
+$("ci-branch").addEventListener("change", drawCi);
+click("ci-refresh", drawCi);
 $("session-back").addEventListener("click", () => go(listFrom));
 click("s-delete", async () => {
   if (!confirm("Delete this session and its draft? Anything already on GitHub stays there.")) return;
@@ -898,7 +999,7 @@ click("s-delete", async () => {
 });
 
 /* ---------- activity ---------- */
-const EVENTS = { "github.connect.started": "Started connecting GitHub", "github.connected": "Connected GitHub", "github.disconnected": "Disconnected GitHub", "pipeline.scanned": "Scanned a pipeline", "pipeline.fix.prepared": "Prepared fixes", "session.created": "Started a session", "session.deleted": "Deleted a session", "builder.turn": "Asked the builder", "builder.council_review": "Asked Council to review", "draft.committed": "Approved and committed", "pull_request.opened": "Opened a pull request", "ci.started": "Started a workflow", "ci.rerun": "Ran CI again", "ci.cancelled": "Cancelled a CI run" };
+const EVENTS = { "github.connect.started": "Started connecting GitHub", "github.connected": "Connected GitHub", "github.disconnected": "Disconnected GitHub", "pipeline.scanned": "Scanned a pipeline", "pipeline.fix.prepared": "Prepared fixes", "session.created": "Started a session", "session.deleted": "Deleted a session", "session.updated": "Updated a session to newer commits", "builder.turn": "Asked the builder", "builder.council_review": "Asked Council to review", "draft.committed": "Approved and committed", "pull_request.opened": "Opened a pull request", "ci.started": "Started a workflow", "ci.rerun": "Ran CI again", "ci.cancelled": "Cancelled a CI run" };
 async function loadActivity() {
   const rows = await api("/audit");
   $("activity-body").replaceChildren(rows.length ? h("div", { class: "tbl-wrap" }, h("table", {}, h("thead", {}, h("tr", {}, ["When", "What", "Where", "Who"].map((t) => h("th", {}, t)))), h("tbody", {}, rows.map((r) => h("tr", {}, h("td", {}, when(r.at)), h("td", {}, EVENTS[r.event] || r.event), h("td", {}, r.target), h("td", { class: "mono" }, r.actor)))))) : h("div", { class: "panel empty" }, "Nothing has happened yet."));

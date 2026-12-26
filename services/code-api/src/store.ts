@@ -92,14 +92,18 @@ export interface Scan extends ScanResult {
   branch: string;
   sha: string;
   notes: string[];
+  /** Missing on scans from before other branches could be scanned: those were all of the default branch. */
+  is_default?: boolean;
+  /** Whether a fix may be committed to the branch itself. A hint for the page: it is checked again when used. */
+  direct_ok?: boolean;
   created_at: string;
 }
-export async function saveScan(db: D1Database, tenant: string, actor: string, repo: string, branch: string, sha: string, result: ScanResult & { notes: string[] }): Promise<Scan> {
+export async function saveScan(db: D1Database, tenant: string, actor: string, repo: string, branch: string, sha: string, result: ScanResult & { notes: string[]; is_default: boolean; direct_ok: boolean }): Promise<Scan> {
   const id = crypto.randomUUID();
   const at = now();
   await db.prepare("INSERT INTO cd_scans (id, tenant_id, repo, branch, sha, status, score, result, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").bind(id, tenant, repo, branch, sha, result.status, result.score, JSON.stringify(result), actor, at).run();
-  // Keep the last 30 per repository: enough for a trend, bounded for the database.
-  await db.prepare("DELETE FROM cd_scans WHERE tenant_id = ? AND repo = ? AND id NOT IN (SELECT id FROM cd_scans WHERE tenant_id = ? AND repo = ? ORDER BY created_at DESC LIMIT 30)").bind(tenant, repo, tenant, repo).run();
+  // Keep the last 30 per branch: enough for a trend, bounded for the database.
+  await db.prepare("DELETE FROM cd_scans WHERE tenant_id = ? AND repo = ? AND branch = ? AND id NOT IN (SELECT id FROM cd_scans WHERE tenant_id = ? AND repo = ? AND branch = ? ORDER BY created_at DESC LIMIT 30)").bind(tenant, repo, branch, tenant, repo, branch).run();
   return { ...result, id, repo, branch, sha, created_at: at };
 }
 type ScanRow = { id: string; repo: string; branch: string; sha: string; result: string; created_at: string };
@@ -108,9 +112,9 @@ export async function getScan(db: D1Database, tenant: string, id: string): Promi
   const r = await db.prepare("SELECT * FROM cd_scans WHERE tenant_id = ? AND id = ?").bind(tenant, id).first<ScanRow>();
   return r ? toScan(r) : null;
 }
-/** The newest scan of each repository, without its findings. */
+/** The newest scan of each branch, without its findings. */
 export async function latestScans(db: D1Database, tenant: string) {
-  const r = await db.prepare("SELECT * FROM cd_scans s WHERE tenant_id = ? AND created_at = (SELECT MAX(created_at) FROM cd_scans WHERE tenant_id = s.tenant_id AND repo = s.repo) LIMIT 500").bind(tenant).all<ScanRow>();
+  const r = await db.prepare("SELECT * FROM cd_scans s WHERE tenant_id = ? AND created_at = (SELECT MAX(created_at) FROM cd_scans WHERE tenant_id = s.tenant_id AND repo = s.repo AND branch = s.branch) ORDER BY created_at DESC LIMIT 500").bind(tenant).all<ScanRow>();
   return r.results.map(toScan).map(({ findings: _f, ...s }) => s);
 }
 
@@ -201,6 +205,14 @@ export async function saveDraft(db: D1Database, id: string, d: Draft): Promise<v
       ? db.prepare("DELETE FROM cd_files WHERE session_id = ? AND path = ?").bind(id, d.path)
       : db.prepare("INSERT INTO cd_files (session_id, path, content, original, mode) VALUES (?, ?, ?, ?, ?) ON CONFLICT (session_id, path) DO UPDATE SET content = excluded.content").bind(id, d.path, d.content, d.original, d.mode),
     db.prepare("UPDATE cd_sessions SET revision = revision + 1, updated_at = ? WHERE id = ?").bind(now(), id),
+  ]);
+}
+/** Moves a session onto a newer commit together with its re-based drafts. */
+export async function moveSession(db: D1Database, id: string, sha: string, drafts: Draft[]): Promise<void> {
+  await db.batch([
+    db.prepare("DELETE FROM cd_files WHERE session_id = ?").bind(id),
+    ...drafts.map((d) => db.prepare("INSERT INTO cd_files (session_id, path, content, original, mode) VALUES (?, ?, ?, ?, ?)").bind(id, d.path, d.content, d.original, d.mode)),
+    db.prepare("UPDATE cd_sessions SET head_sha = ?, revision = revision + 1, updated_at = ? WHERE id = ?").bind(sha, now(), id),
   ]);
 }
 export async function dropDraft(db: D1Database, id: string, path: string): Promise<void> {

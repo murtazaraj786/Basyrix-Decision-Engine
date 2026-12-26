@@ -21,6 +21,7 @@ import { applyFixes, isDockerfile, isWorkflow, scanRepo, type SourceFile } from 
 import { runAgent } from "./agent";
 import { destroySandbox, runInSandbox } from "./sandbox";
 import { branchProblem, checkInputs, dispatchInputs, workflowName } from "./ci";
+import { merge3 } from "./merge";
 import * as store from "./store";
 import { assertVault, seal, unseal } from "./vault";
 
@@ -225,16 +226,19 @@ async function loadPipelineFiles(token: string, repo: string, tree: github.TreeF
 app.get("/code/pipelines", async (c) => c.json(await store.latestScans(db(c), me(c).tenant_id)));
 
 app.post("/code/pipelines/scan", async (c) => {
-  const repo = repoName((await body(c)).repo);
+  const b = await body(c);
+  const repo = repoName(b.repo);
   const token = await readToken(c, repo);
   const info = await github.getRepo(token, repo);
-  const head = await github.branchHead(token, repo, info.default_branch);
+  const branch = text(b.branch, 200) || info.default_branch;
+  const isDefault = branch === info.default_branch;
+  const head = await github.branchHead(token, repo, branch);
   const tree = await github.getTree(token, repo, head.sha);
   const { files, notes } = await loadPipelineFiles(token, repo, tree.files);
   if (tree.truncated) notes.push("The repository is too large for GitHub to list in full, so some files may be missing.");
-  const result = scanRepo(files, { paths: tree.files.map((f) => f.path), branch: info.default_branch, branch_protected: head.protected, public: !info.private });
-  const scan = await store.saveScan(db(c), me(c).tenant_id, me(c).subject, repo, info.default_branch, head.sha, { ...result, notes });
-  await log(c, "pipeline.scanned", repo, { status: scan.status, score: scan.score, counts: scan.counts, sha: head.sha });
+  const result = scanRepo(files, { paths: tree.files.map((f) => f.path), branch, is_default: isDefault, branch_protected: head.protected, public: !info.private });
+  const scan = await store.saveScan(db(c), me(c).tenant_id, me(c).subject, repo, branch, head.sha, { ...result, notes, is_default: isDefault, direct_ok: !isDefault && !head.protected });
+  await log(c, "pipeline.scanned", repo, { branch, status: scan.status, score: scan.score, counts: scan.counts, sha: head.sha });
   return c.json(scan, 201);
 });
 app.get("/code/pipelines/scans/:id", async (c) => {
@@ -250,6 +254,9 @@ app.post("/code/pipelines/scans/:id/fix", async (c) => {
   const { conn } = await credential(c);
   if (conn.mode !== "write") throw new ApiError("GitHub is connected read-only. Reconnect it with permission to propose changes.", 409);
   const token = await readToken(c, scan.repo);
+  // By default the fix goes on a new branch and is proposed back to the scanned one.
+  const direct = (await body(c)).direct === true;
+  const place = direct ? await directBranch(token, scan.repo, scan.branch) : { base: scan.branch, branch: null };
   const tree = await github.getTree(token, scan.repo, scan.sha);
   const targets = new Set(scan.findings.filter((f) => f.fix).map((f) => f.path));
   if (!targets.size) throw new ApiError("This scan has nothing that can be fixed automatically.", 422);
@@ -273,7 +280,7 @@ app.post("/code/pipelines/scans/:id/fix", async (c) => {
     if (r.text !== original) drafts.push({ path: f.path, content: r.text, original, mode: f.mode });
   }
   if (!drafts.length) throw new ApiError("None of the action versions could be resolved on GitHub, so there is nothing to propose.", 422);
-  const s = await store.createSession(db(c), { tenant_id: me(c).tenant_id, kind: "fix", title: "Harden GitHub Actions workflows", repo: scan.repo, base_branch: scan.branch, head_sha: scan.sha, root: null, model: null, created_by: me(c).subject });
+  const s = await store.createSession(db(c), { tenant_id: me(c).tenant_id, kind: "fix", title: "Harden GitHub Actions workflows", repo: scan.repo, base_branch: place.base, branch: place.branch, head_sha: scan.sha, root: null, model: null, created_by: me(c).subject });
   for (const d of drafts) await store.saveDraft(db(c), s.id, d);
   const lines = [
     pinned ? `Pinned ${pinned} action ${pinned === 1 ? "reference" : "references"} to the commit the tag points to today, with the version kept in a comment.` : "",
@@ -286,6 +293,14 @@ app.post("/code/pipelines/scans/:id/fix", async (c) => {
 });
 
 // ===================================================================== sessions
+
+/** For working on a branch itself. Refused where a commit would ship: the default branch and protected ones. */
+async function directBranch(token: string, repo: string, branch: string): Promise<{ base: string; branch: string }> {
+  const base = (await github.getRepo(token, repo)).default_branch;
+  if (branch === base) throw new ApiError(`${branch} is the default branch, so changes have to go on a new branch.`, 422);
+  if ((await github.branchHead(token, repo, branch)).protected) throw new ApiError(`${branch} is protected, so changes have to go on a new branch.`, 422);
+  return { base, branch };
+}
 
 async function sessionFor(c: Ctx): Promise<store.Session> {
   const s = await store.getSession(db(c), me(c).tenant_id, c.req.param("id") ?? "");
@@ -317,10 +332,9 @@ app.post("/code/sessions", async (c) => {
   const main = (await github.getRepo(token, repo)).default_branch;
   const from = text(b.branch, 200) || main;
   const head = await github.branchHead(token, repo, from);
-  // Either branch off `from`, or keep committing to it. The second is never allowed on a branch that ships.
+  // Either branch off `from`, or keep committing to it.
   const direct = b.direct === true;
-  if (direct && (from === main || head.protected)) throw new ApiError(`${from} is ${from === main ? "the default branch" : "protected"}, so changes have to go on a new branch.`, 422);
-  const base = direct ? main : from;
+  const base = direct ? (await directBranch(token, repo, from)).base : from;
   const s = await store.createSession(db(c), { tenant_id: me(c).tenant_id, kind, title, repo, base_branch: base, head_sha: head.sha, root, branch: direct ? from : null, model: text(b.model, 120) || null, created_by: me(c).subject });
   await log(c, "session.created", repo, { session: s.id, kind, branch: from, direct });
   return c.json(await detail(c, s.id), 201);
@@ -390,6 +404,45 @@ app.post("/code/sessions/:id/discard", async (c) => {
   const path = text((await body(c)).path, 300);
   await locked(c, s, () => store.dropDraft(db(c), s.id, path));
   return c.json(await detail(c, s.id));
+});
+
+/** The branch whose newer pushes belong in this session: its own once it has one, else the one it started from. */
+const upstream = (s: store.Session) => s.branch ?? s.base_branch;
+app.get("/code/sessions/:id/upstream", async (c) => {
+  const s = await sessionFor(c);
+  const head = await github.branchHead(await readToken(c, s.repo), s.repo, upstream(s));
+  return c.json({ branch: upstream(s), behind: head.sha !== s.head_sha });
+});
+/** Puts the draft on top of the newest commit. Changes to different lines are combined; anything else is left to the person. */
+app.post("/code/sessions/:id/sync", async (c) => {
+  const s = await sessionFor(c);
+  const updated = await locked(c, s, async () => {
+    const fresh = (await store.getSession(db(c), s.tenant_id, s.id))!;
+    const token = await readToken(c, fresh.repo);
+    const head = await github.branchHead(token, fresh.repo, upstream(fresh));
+    if (head.sha === fresh.head_sha) return false;
+    const drafts = await store.listDrafts(db(c), s.id);
+    const tree = new Map((drafts.length ? (await github.getTree(token, fresh.repo, head.sha)).files : []).map((f) => [f.path, f]));
+    const next: store.Draft[] = [];
+    const clash: string[] = [];
+    for (const d of drafts) {
+      const f = tree.get(d.path);
+      const theirs = f && f.size <= MAX_FILE ? await github.getText(token, fresh.repo, f.sha) : null;
+      if (f && theirs === null) clash.push(d.path);
+      else if (theirs === d.original) next.push({ ...d, mode: f?.mode ?? d.mode });
+      else if (theirs === d.content) continue;
+      else {
+        const merged = theirs === null || d.original === null || d.content === null ? null : merge3(d.original, d.content, theirs);
+        if (merged === null || merged.length > MAX_FILE) clash.push(d.path);
+        else if (merged !== theirs) next.push({ path: d.path, content: merged, original: theirs, mode: f!.mode });
+      }
+    }
+    if (clash.length) throw new ApiError(`${upstream(fresh)} and your draft both changed the same part of ${clash.slice(0, 5).join(", ")}${clash.length > 5 ? ` and ${clash.length - 5} more` : ""}. Discard those changes here, update, then make them again.`, 409);
+    await store.moveSession(db(c), s.id, head.sha, next);
+    await log(c, "session.updated", fresh.repo, { session: s.id, branch: upstream(fresh), from: fresh.head_sha, to: head.sha });
+    return true;
+  });
+  return c.json({ updated, session: await detail(c, s.id) });
 });
 
 // ===================================================================== models (through Council)
@@ -562,6 +615,7 @@ app.post("/code/sessions/:id/ship", async (c) => {
     // Checked again here: the default branch can change between starting a session and approving it.
     if (branch === (await github.getRepo(token, fresh.repo)).default_branch) throw new ApiError("Basyrix Code never commits to the default branch. Choose another name.", 422);
     if (!fresh.branch && files.length && (await github.listBranches(token, fresh.repo)).some((x) => x.name === branch)) throw new ApiError(`A branch called ${branch} already exists. Choose another name.`, 409);
+    if (fresh.branch && files.length && (await github.branchHead(token, fresh.repo, branch)).sha !== fresh.head_sha) throw new ApiError(`${branch} has newer commits. Update the session, look at the changes again, then approve.`, 409);
     let sha = fresh.head_sha;
     if (files.length) {
       sha = await github.commit(token, fresh.repo, { parent: fresh.head_sha, branch, create: !fresh.branch, message, changes: files.map((f) => ({ path: f.path, mode: f.mode, content: f.content })) });
@@ -587,7 +641,7 @@ app.get("/code/sessions/:id/pull", async (c) => {
   return c.json({ pull, checks: runs });
 });
 
-// ===================================================================== CI on the session's branch
+// ===================================================================== CI on any branch
 
 /** Null when the App was registered without the Actions permission, as every one before 26 Dec 2026 was. */
 async function actionsToken(c: Ctx, repo: string): Promise<string | null> {
@@ -605,38 +659,41 @@ async function needActions(c: Ctx, repo: string): Promise<string> {
   if (!t) throw new ApiError("The GitHub connection is not allowed to run workflows yet.", 409);
   return t;
 }
-/** Workflows that can be started by hand, read from the session's own commit. */
-async function startable(token: string, s: store.Session) {
-  const tree = await github.getTree(token, s.repo, s.head_sha);
+interface Place {
+  repo: string;
+  branch: string;
+  /** Commit whose workflow files are offered. */
+  sha: string;
+}
+async function placeOf(token: string, repo: string, branch: string): Promise<Place> {
+  return { repo, branch, sha: (await github.branchHead(token, repo, branch)).sha };
+}
+/** Workflows that can be started by hand, read from the branch itself. */
+async function startable(token: string, at: Place) {
+  const tree = await github.getTree(token, at.repo, at.sha);
   const found = await mapLimit(tree.files.filter((f) => isWorkflow(f.path) && f.size <= MAX_FILE).slice(0, SCAN_FILES), 6, async (f) => {
-    const t = await github.getText(token, s.repo, f.sha);
+    const t = await github.getText(token, at.repo, f.sha);
     const inputs = t === null ? null : dispatchInputs(t);
     return inputs ? { path: f.path, name: workflowName(t!, f.path), inputs } : null;
   });
   return found.filter((w) => w !== null).sort((x, y) => x.name.localeCompare(y.name));
 }
-
-app.get("/code/sessions/:id/ci", async (c) => {
-  const s = await sessionFor(c);
-  if (!s.branch) return c.json({ state: "no-branch", runs: [], workflows: [] });
-  const token = await actionsToken(c, s.repo);
+async function ciState(c: Ctx, repo: string, branch: string) {
+  const token = await actionsToken(c, repo);
   if (!token) {
     const { app: a, conn } = await credential(c);
     // The App can be allowed while its installation still waits for the owner to accept the change.
     const settings = conn.mode === "write" ? await github.appSettings(a) : null;
-    return c.json({ state: "not-allowed", reason: !settings ? "read-only" : settings.actions ? "accept" : "permission", settings_url: settings?.url ?? null, runs: [], workflows: [] });
+    return { state: "not-allowed", reason: !settings ? "read-only" : settings.actions ? "accept" : "permission", settings_url: settings?.url ?? null, runs: [], workflows: [] };
   }
-  const [runs, workflows] = await Promise.all([github.listRuns(token, s.repo, s.branch), startable(token, s)]);
-  return c.json({ state: "ready", runs, workflows });
-});
-
+  const at = await placeOf(token, repo, branch);
+  const [runs, workflows] = await Promise.all([github.listRuns(token, repo, branch), startable(token, at)]);
+  return { state: "ready", runs, workflows };
+}
 /** Starting a workflow can deploy or spend money, so it needs the same right as approving a commit. */
-app.post("/code/sessions/:id/ci/run", async (c) => {
-  const s = await sessionFor(c);
-  if (!s.branch) throw new ApiError("Commit to a branch first.", 409);
-  const b = await body(c);
-  const token = await needActions(c, s.repo);
-  const flow = (await startable(token, s)).find((w) => w.path === b.workflow);
+async function ciRun(c: Ctx, repo: string, branch: string, b: Record<string, unknown>) {
+  const token = await needActions(c, repo);
+  const flow = (await startable(token, await placeOf(token, repo, branch))).find((w) => w.path === b.workflow);
   if (!flow) throw new ApiError("That workflow cannot be started by hand on this branch.", 422);
   let inputs: Record<string, string>;
   try {
@@ -644,21 +701,60 @@ app.post("/code/sessions/:id/ci/run", async (c) => {
   } catch (e) {
     throw new ApiError((e as Error).message, 422);
   }
-  await github.dispatch(token, s.repo, flow.path.split("/").pop()!, s.branch, inputs);
-  await log(c, "ci.started", s.repo, { session: s.id, workflow: flow.path, branch: s.branch, inputs: Object.keys(inputs) });
+  await github.dispatch(token, repo, flow.path.split("/").pop()!, branch, inputs);
+  await log(c, "ci.started", repo, { workflow: flow.path, branch, inputs: Object.keys(inputs) });
   return c.json({ started: true });
+}
+async function ciAct(c: Ctx, repo: string, branch: string) {
+  const id = Number(c.req.param("run"));
+  const names: Record<string, "rerun" | "rerun-failed-jobs" | "cancel"> = { rerun: "rerun", "rerun-failed": "rerun-failed-jobs", cancel: "cancel" };
+  const name = c.req.param("action") ?? "";
+  if (!Number.isSafeInteger(id) || id < 1 || !Object.hasOwn(names, name)) throw new ApiError("No such run.", 404);
+  const token = await needActions(c, repo);
+  if ((await github.getRun(token, repo, id)).branch !== branch) throw new ApiError("That run belongs to another branch.", 404);
+  await github.runAction(token, repo, id, names[name]);
+  await log(c, `ci.${name === "cancel" ? "cancelled" : "rerun"}`, repo, { branch, run: id });
+  return c.json({ ok: true });
+}
+const sessionBranch = (s: store.Session) => {
+  if (!s.branch) throw new ApiError("Commit to a branch first.", 409);
+  return s.branch;
+};
+app.get("/code/sessions/:id/ci", async (c) => {
+  const s = await sessionFor(c);
+  return c.json(s.branch ? await ciState(c, s.repo, s.branch) : { state: "no-branch", runs: [], workflows: [] });
+});
+app.post("/code/sessions/:id/ci/run", async (c) => {
+  const s = await sessionFor(c);
+  return ciRun(c, s.repo, sessionBranch(s), await body(c));
 });
 app.post("/code/sessions/:id/ci/runs/:run/:action", async (c) => {
   const s = await sessionFor(c);
-  const id = Number(c.req.param("run"));
-  const names: Record<string, "rerun" | "rerun-failed-jobs" | "cancel"> = { rerun: "rerun", "rerun-failed": "rerun-failed-jobs", cancel: "cancel" };
-  const action = Object.hasOwn(names, c.req.param("action")) ? names[c.req.param("action")] : null;
-  if (!Number.isSafeInteger(id) || id < 1 || !action || !s.branch) throw new ApiError("No such run.", 404);
-  const token = await needActions(c, s.repo);
-  if ((await github.getRun(token, s.repo, id)).branch !== s.branch) throw new ApiError("That run belongs to another branch.", 404);
-  await github.runAction(token, s.repo, id, action);
-  await log(c, `ci.${action === "cancel" ? "cancelled" : "rerun"}`, s.repo, { session: s.id, run: id });
-  return c.json({ ok: true });
+  return ciAct(c, s.repo, sessionBranch(s));
+});
+
+/** The same for any branch of a connected repository, with no session needed. */
+const branchName = (v: unknown) => {
+  const b = text(v, 200);
+  if (!b) throw new ApiError("Choose a branch.", 422);
+  return b;
+};
+app.get("/code/ci", async (c) => {
+  const repo = repoName(c.req.query("repo"));
+  const branch = branchName(c.req.query("branch"));
+  const token = await readToken(c, repo);
+  const { sha } = await placeOf(token, repo, branch);
+  const { conn } = await credential(c);
+  const [ci, checks] = await Promise.all([ciState(c, repo, branch), conn.mode === "write" ? github.checks(token, repo, sha) : []]);
+  return c.json({ ...ci, sha, checks });
+});
+app.post("/code/ci/run", async (c) => {
+  const b = await body(c);
+  return ciRun(c, repoName(b.repo), branchName(b.branch), b);
+});
+app.post("/code/ci/runs/:run/:action", async (c) => {
+  const b = await body(c);
+  return ciAct(c, repoName(b.repo), branchName(b.branch));
 });
 
 export default app;

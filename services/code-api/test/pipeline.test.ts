@@ -50,7 +50,7 @@ describe("workflow rules", () => {
 });
 
 describe("repository result", () => {
-  const facts = { paths: [".github/dependabot.yml"], branch: "main", branch_protected: true, public: false };
+  const facts = { paths: [".github/dependabot.yml"], branch: "main", is_default: true, branch_protected: true, public: false };
   it("fails on high, passes when clean, and says when there is no pipeline", () => {
     expect(scanRepo([wf(SAFE + "      - uses: github/codeql-action/analyze@" + SHA + "\n")], facts)).toMatchObject({ status: "pass", score: 100 });
     expect(scanRepo([wf(SAFE)], { ...facts, branch_protected: false }).status).toBe("fail");
