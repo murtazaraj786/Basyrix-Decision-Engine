@@ -4,7 +4,7 @@ export interface ServiceBinding {
 
 /** The parts of a container's Durable Object namespace that are used here (src/worker.ts). */
 export interface SandboxNamespace {
-  getByName(name: string): ServiceBinding & { destroy(): Promise<void> };
+  getByName(name: string): ServiceBinding & { destroy(): Promise<void>; useGithub?(scope: { tenant: string }): Promise<void> };
 }
 
 export interface Env {

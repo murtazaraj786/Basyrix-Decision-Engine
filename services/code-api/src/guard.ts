@@ -18,7 +18,8 @@ export function writeProblem(path: string, opts: { root?: string | null; pipelin
   const bad = pathProblem(path);
   if (bad) return bad;
   if (isSensitive(path)) return "Files that hold credentials cannot be written here.";
-  if (!opts.pipelines && PROTECTED.some((re) => re.test(path))) return "Pipeline and code-owner files are protected. Change them from Pipelines, where the fix is reviewed as a security change.";
+  // These have to live at fixed places, so someone who may change them is not held to the app folder.
+  if (PROTECTED.some((re) => re.test(path))) return opts.pipelines ? null : "Pipeline and code-owner files are protected. Change them from Pipelines, where the fix is reviewed as a security change.";
   if (opts.root && !path.startsWith(opts.root + "/")) return `This app lives in ${opts.root}/, so its files have to stay there.`;
   return null;
 }
@@ -33,6 +34,9 @@ export const SECRET_RULES: Array<[string, RegExp]> = [
   ["npm token", /\bnpm_[A-Za-z0-9]{36}\b/g],
   ["Azure storage key", /AccountKey=[A-Za-z0-9+/]{60,}={0,2}/g],
 ];
+
+/** Hides anything shaped like a secret. GitHub masks its own; this catches what a build printed itself. */
+export const redact = (text: string) => SECRET_RULES.reduce((t, [kind, re]) => t.replace(re, `[${kind} removed]`), text);
 
 /** Secrets present in `next` that were not already in `before`. Reports kind and line, never the value. */
 export function newSecrets(next: string, before = ""): Array<{ kind: string; line: number }> {

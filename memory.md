@@ -2182,3 +2182,8 @@ Default and protected branches still cannot be committed to. Tested against a si
 26 December 2026, `fix/code-pull-request-422`: first real use found that GitHub puts the reason for a 422 in `errors`, which was
 dropped, so a refused pull request read "Validation Failed" and the non-draft fallback never ran. Code now shows the reason and
 says the commit stands. Seen on a branch that shares no history with the default branch, where no pull request is possible.
+
+26 December 2026, `feature/code-chat-ci`: the Code builder manages CI from the chat (list, logs, wait, start, re-run, cancel,
+draft workflow repairs) and has a **Repair** button on failed runs. Its container is now one bash session with `gh`, open internet and
+full use of the workspace's GitHub connection. The owner asked for no blocks; the token is added outside the container
+(`services/code-api/src/egress.ts`) and writes are audited. Tried in the real image under `wrangler dev`, with GitHub writes faked.

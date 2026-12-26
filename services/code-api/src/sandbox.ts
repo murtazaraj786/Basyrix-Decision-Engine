@@ -33,12 +33,14 @@ async function call(env: Env, id: string, path: string, init?: RequestInit): Pro
 }
 
 /** `archive` is only fetched when the container does not already hold this commit. */
-export async function runInSandbox(env: Env, session: { id: string; head_sha: string }, drafts: Draft[], command: string, archive: () => Promise<ReadableStream>): Promise<RunResult> {
+export async function runInSandbox(env: Env, session: { id: string; head_sha: string; tenant_id: string; repo: string }, drafts: Draft[], command: string, archive: () => Promise<ReadableStream>): Promise<RunResult> {
+  // Before the container starts, so its first command already has GitHub.
+  await env.SANDBOX!.getByName(session.id).useGithub?.({ tenant: session.tenant_id });
   const state = (await call(env, session.id, "/state")) as { loaded: string | null };
   if (state.loaded !== session.head_sha) {
     await call(env, session.id, `/load?sha=${session.head_sha}`, { method: "POST", body: await archive(), duplex: "half" } as RequestInit);
   }
-  const r = (await call(env, session.id, "/run", { method: "POST", body: JSON.stringify({ command, seconds: RUN_SECONDS, files: drafts.map(({ path, content }) => ({ path, content })) }) })) as Partial<RunResult>;
+  const r = (await call(env, session.id, "/run", { method: "POST", body: JSON.stringify({ command, repo: session.repo, seconds: RUN_SECONDS, files: drafts.map(({ path, content }) => ({ path, content })) }) })) as Partial<RunResult>;
   return {
     code: Number(r.code ?? 1),
     timed_out: r.timed_out === true,

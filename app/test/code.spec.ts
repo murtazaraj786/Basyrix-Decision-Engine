@@ -16,7 +16,7 @@ const built = [
   { path: "apps/risk/app.js", mode: "100644", original: null, content: 'let r="no cookie";try{document.cookie;r="cookie"}catch{}fetch("/code/me").then(()=>{document.getElementById("o").textContent="network"},()=>{document.getElementById("o").textContent="blocked, "+r});' },
 ];
 
-async function stub(page: Page, o: { behind?: boolean; builder?: boolean; ci?: object; can?: object; status?: string; mode?: string } = {}) {
+async function stub(page: Page, o: { failed?: boolean; behind?: boolean; builder?: boolean; ci?: object; can?: object; status?: string; mode?: string } = {}) {
   const sent: Array<{ path: string; method: string; body: unknown }> = [];
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
@@ -37,12 +37,12 @@ async function stub(page: Page, o: { behind?: boolean; builder?: boolean; ci?: o
     if (path === "/sessions") return json(q.method() === "POST" ? appSession : []);
     if (path === "/sessions/fix-1") return json(fix);
     if (path === "/branches") return json({ default: "main", branches: [{ name: "main", protected: true }, { name: "release", protected: true }, { name: "feature/risk", protected: false }] });
-    if (path === "/ci") return json({ state: "ready", sha: SHA, checks: [], workflows: [{ path: ".github/workflows/deploy.yml", name: "Deploy preview", inputs: [] }], runs: [{ id: 5, name: "Nightly", title: "t", event: "push", status: "in_progress", conclusion: null, branch: "b", sha: SHA, url: "https://github.com/r", created_at: "2026-12-26T05:00:00Z" }] });
+    if (path === "/ci") return json({ state: "ready", sha: SHA, checks: [], workflows: [{ path: ".github/workflows/deploy.yml", name: "Deploy preview", inputs: [] }], runs: [{ id: 5, name: "Nightly", title: "t", event: "push", status: o.failed ? "completed" : "in_progress", conclusion: o.failed ? "failure" : null, branch: "b", sha: SHA, url: "https://github.com/r", created_at: "2026-12-26T05:00:00Z" }] });
     if (path.endsWith("/ci")) return json(o.ci ?? { state: "ready", runs: [{ id: 9, name: "CI", title: "t", event: "push", status: "completed", conclusion: "failure", branch: "b", sha: SHA, url: "https://github.com/r", created_at: "2026-12-26T05:00:00Z" }], workflows: [{ path: ".github/workflows/deploy.yml", name: "Deploy preview", inputs: [{ name: "target", description: "Where to deploy", required: true, type: "choice", default: "staging", options: ["staging", "production"] }] }, { path: ".github/workflows/e2e.yml", name: "End to end tests", inputs: [] }] });
     if (path.includes("/ci/")) return json({ started: true });
     if (path.endsWith("/ship")) return json({ session: { ...fix, files: [], branch: "basyrix/harden", pr_number: 41 } });
     if (path.endsWith("/pull")) return json({ pull: { number: 41, url: "https://github.com/z", state: "open", merged: false, draft: true }, checks: [{ name: "Unit tests", status: "completed", conclusion: "success", url: "https://github.com/c" }] });
-    if (path.endsWith("/messages")) return r.fulfill({ contentType: "application/x-ndjson", body: [{ type: "step", step: { kind: "write", text: "apps/risk/index.html", ok: true } }, { type: "ping" }, { type: "done", session: { ...appSession, files: built, messages: [{ role: "user", content: "x", steps: [] }, { role: "assistant", content: "Built a <b>register</b>.", steps: [{ kind: "run", text: "npm test (exit 1)", ok: false, output: "1 failing <i>test</i>" }] }] } }].map((x) => JSON.stringify(x)).join("\n") + "\n" });
+    if (path.endsWith("/messages")) return r.fulfill({ contentType: "application/x-ndjson", body: [{ type: "step", step: { kind: "write", text: "apps/risk/index.html", ok: true } }, { type: "ping" }, { type: "done", session: { ...appSession, files: built, messages: [{ role: "user", content: "x", steps: [] }, { role: "assistant", content: "Built a <b>register</b>.", steps: [{ kind: "ci", text: "Log of run 5", ok: true, output: "Expected 2, got 1" }, { kind: "run", text: "npm test (exit 1)", ok: false, output: "1 failing <i>test</i>" }] }] } }].map((x) => JSON.stringify(x)).join("\n") + "\n" });
     return json([]);
   });
   return { sent, errors };
@@ -96,7 +96,7 @@ for (const width of [1440, 390]) {
     await expect(page.locator("#log")).toContainText("Built a <b>register</b>.");
     expect(sent.find((s) => s.path === "/sessions")!.body).toMatchObject({ kind: "app", root: "apps/a-risk-register", repo: "northwind/website" });
     await page.locator("#log summary", { hasText: "npm test (exit 1)" }).click();
-    await expect(page.locator(".run-out")).toHaveText("1 failing <i>test</i>");
+    await expect(page.locator(".run-out").last()).toHaveText("1 failing <i>test</i>");
     await fits(page, width);
     await page.screenshot({ path: `test-results/code-session-${width}.png` });
     await page.getByRole("tab", { name: "Preview" }).click();
@@ -181,6 +181,26 @@ for (const width of [1440, 390]) {
     await expect.poll(() => sent.at(-1)).toMatchObject({ path: "/ci/runs/5/cancel", body: { branch: "release" } });
     await page.locator('.tab[data-view="pipelines"]').click();
     await expect(page.locator("#pipelines-body .item")).toHaveCount(2);
+    expect(errors).toEqual([]);
+  });
+}
+
+for (const width of [1440, 390]) {
+  test(`a failed run can be handed to the model at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    const { sent, errors } = await stub(page, { builder: true, failed: true });
+    await page.goto("/code.html?view=ci");
+    await expect(page.locator("#ci-branch option")).toHaveCount(3);
+    await page.locator("#ci-branch").selectOption("feature/risk");
+    await expect(page.locator("#ci-body")).toContainText("Nightly");
+    await fits(page, width);
+    await page.screenshot({ path: `test-results/code-repair-ci-${width}.png` });
+    await page.getByRole("button", { name: "Repair" }).click();
+    await expect.poll(() => sent.find((s) => s.path === "/sessions")?.body).toMatchObject({ title: "Repair Nightly", branch: "feature/risk", direct: true });
+    await expect.poll(() => sent.find((s) => s.path.endsWith("/messages"))?.body).toMatchObject({ message: expect.stringContaining("Run 5 (Nightly) failed") });
+    await expect(page.locator("#log")).toContainText("Log of run 5");
+    await fits(page, width);
+    await page.screenshot({ path: `test-results/code-repair-chat-${width}.png` });
     expect(errors).toEqual([]);
   });
 }

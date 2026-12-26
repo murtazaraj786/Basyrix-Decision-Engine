@@ -245,11 +245,11 @@ dialog.drawer[open]{display:flex;flex-direction:column;animation:drawer-in .16s 
 #file-text{min-height:360px;height:calc(100% - 96px)}
 .tick{display:flex;gap:8px;align-items:flex-start;min-height:32px;cursor:pointer}
 .tick input{margin-top:3px;accent-color:var(--cyan)}
-.run{display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid var(--border)}
+.run{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:12px 16px;border-bottom:1px solid var(--border)}
 .run:last-child,.ci-form[open]>.run{border-bottom:none}
 .ci-form{border-bottom:1px solid var(--border)}
 .ci-form>.run{cursor:pointer;border-bottom:none}
-.run .t{flex:1;min-width:0}
+.run .t{flex:1 1 180px;min-width:0}
 .run .t b,.run .t span{display:block;overflow-wrap:anywhere}
 .run .t b{font-weight:600}
 .run .t span{color:var(--dim);font-size:12px}
@@ -332,7 +332,7 @@ dialog.drawer[open]{display:flex;flex-direction:column;animation:drawer-in .16s 
       <div id="ci-body"></div>
     </section>
     <section class="view" id="view-builder" aria-labelledby="h-builder">
-      <div class="view-head"><div><h1 id="h-builder">What are we building?</h1><p>Describe it. A Council model works in its own container, where it can build and test. You review every line before it reaches GitHub.</p></div></div>
+      <div class="view-head"><div><h1 id="h-builder">What are we building?</h1><p>Describe it. A Council model works in its own container with a full shell, the internet and your connected GitHub. Changes wait for your approval, unless you ask it to push them itself.</p></div></div>
       <form class="panel stack" id="new-form">
         <label class="f">Your request<textarea class="input" id="new-text" required maxlength="12000" style="font-family:var(--font-sans);font-size:13px" placeholder="A risk register where I can add, score and filter risks"></textarea></label>
         <div class="seg" role="radiogroup" aria-label="What to make">
@@ -722,7 +722,7 @@ click("behind-go", async () => {
 function message(m) {
   return h("div", { class: "msg " + m.role }, m.steps && m.steps.length ? steps(m.steps) : null, m.content);
 }
-const STEP = { run: "engine", read: "eye", find: "eye", write: "add", edit: "edit", delete: "delete" };
+const STEP = { ci: "eye", "ci-wait": "clock", "ci-run": "play", "ci-rerun": "refresh", "ci-cancel": "block", run: "engine", read: "eye", find: "eye", write: "add", edit: "edit", delete: "delete" };
 const steps = (list) => h("ul", { class: "steps" }, list.map(stepLine));
 const stepLine = (s) => h("li", {}, ico(s.ok ? STEP[s.kind] || "check" : "warning"), s.output ? h("details", {}, h("summary", {}, s.text), h("pre", { class: "run-out", tabindex: "0" }, s.output)) : s.text);
 function draw() {
@@ -876,7 +876,7 @@ click("ask-council", async () => { toast("Council is reading the changes. This c
 const slug = (t) => t.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40).replace(/-+$/, "") || "change";
 function drawShip() {
   const s = session, files = s.files.length > 0, pull = !s.pr_number && $("ship-pull").checked, where = s.branch || $("ship-branch").value.trim() || "a new branch";
-  $("ship-line").textContent = (files ? "Commits " + plural(s.files.length, "file") + " to " + where + " in " + s.repo : "Opens a draft pull request for " + where + " in " + s.repo) + (s.pr_number ? ", which updates pull request #" + s.pr_number : files && pull ? " and opens a draft pull request into " + s.base_branch : "") + ". Nothing is merged.";
+  $("ship-line").textContent = (files ? "Commits " + plural(s.files.length, "file") + " to " + where + " in " + s.repo : "Opens a draft pull request for " + where + " in " + s.repo) + (s.pr_number ? ", which updates pull request #" + s.pr_number : files && pull ? " and opens a draft pull request into " + s.base_branch : "") + ". Nothing is merged." + (s.files.some((f) => f.path.startsWith(".github/workflows/")) ? " This changes a workflow, which can use the repository's secrets, so read it closely." : "");
   $("ship-branch-wrap").hidden = Boolean(s.branch);
   $("ship-message-wrap").hidden = !files;
   $("ship-pull-wrap").hidden = Boolean(s.pr_number) || !files;
@@ -927,12 +927,19 @@ async function loadPull() {
   const p = r.pull, state = !p ? ["", "No pull request"] : p.merged ? ["ok", "Merged"] : p.state === "closed" ? ["bad", "Closed"] : p.draft ? ["", "Draft"] : ["info", "Open"];
   const url = "https://github.com/" + session.repo + "/tree/" + session.branch.split("/").map(encodeURIComponent).join("/");
   box.replaceChildren(h("div", { class: "panel stack" }, h("h2", {}, p ? "Pull request #" + p.number : "Branch", h("span", { class: "pill " + state[0] }, state[1])), h("p", { class: "mono", style: "overflow-wrap:anywhere" }, session.branch),
-      h("div", { class: "row" }, h("a", { class: "btn", href: p ? p.url : url, target: "_blank", rel: "noopener" }, "Open on GitHub", ico("external")), h("button", { class: "btn", type: "button", onclick: again }, ico("refresh"), "Refresh"))),
-    ...ciPanels(ci, r.checks, again, { path: "/sessions/" + id + "/ci", branch: session.branch }));
+      h("div", { class: "row" }, h("a", { class: "btn", href: p ? p.url : url, target: "_blank", rel: "noopener" }, "Open on GitHub", ico("external")), h("button", { class: "btn", type: "button", onclick: again }, ico("refresh"), "Refresh"), session.kind !== "fix" && me.builder && ci.state === "ready" && h("button", { class: "btn needs-approve", type: "button", onclick: () => ask("Check CI on this branch. If anything failed, find out why and repair it.") }, ico("dsl"), "Check and repair"))),
+    ...ciPanels(ci, r.checks, again, { path: "/sessions/" + id + "/ci", branch: session.branch, repair: session.kind !== "fix" && ((x) => ask(repairText(x))) }));
   // Follows a running job without anyone pressing Refresh, while this tab is the one on screen. A form being filled in is left alone.
   const active = ci.runs.some((x) => x.status !== "completed") || r.checks.some((x) => x.status !== "completed");
   const tick = () => { if (session && session.id === id && currentSub() === "pull" && $("view-session").classList.contains("on") && !document.hidden && !box.querySelector("details[open]")) again(); else if (session && session.id === id && currentSub() === "pull") ciTimer = setTimeout(tick, 15000); };
   if (active) ciTimer = setTimeout(tick, 15000);
+}
+const repairText = (r) => "Run " + r.id + " (" + r.name + ") failed. Read its log, find the cause and repair it.";
+/** Hands something to the model in the open session, with the chat in view. */
+function ask(text) {
+  if (running) return toast("Wait for the current reply to finish.");
+  if (phone.matches) sub("chat");
+  send(text);
 }
 /** `at` is where actions go: a session, or any branch of a repository (then `with` names it). */
 function ciPanels(ci, checks, again, at) {
@@ -959,11 +966,22 @@ function ciPanels(ci, checks, again, at) {
     return fields.length ? h("details", { class: "ci-form" }, h("summary", { class: "run" }, text, h("span", { class: "btn" }, "Options")), h("div", { class: "stack", style: "padding:0 16px 16px" }, fields.map((f) => f.label), h("div", { class: "row" }, go))) : h("div", { class: "run" }, text, go);
   })));
   if (ci.state === "ready") out.push(h("div", { class: "panel", style: "margin-top:16px;padding:0" }, h("h2", { style: "padding:16px 16px 0" }, "Runs on this branch"), ci.runs.length ? ci.runs.map((r) => h("div", { class: "run" }, runIcon(r), h("span", { class: "t" }, h("b", {}, h("a", { href: r.url, target: "_blank", rel: "noopener" }, r.name)), h("span", {}, words(r) + ", " + when(r.created_at) + ", " + r.sha.slice(0, 7))),
+    at.repair && me.builder && me.can.approve && r.status === "completed" && ["failure", "timed_out"].includes(r.conclusion) && h("button", { class: "btn", type: "button", onclick: (e) => busy(e.currentTarget, async () => at.repair(r)) }, "Repair"),
     r.status !== "completed" ? act("Cancel", "/runs/" + r.id + "/cancel", null, "Cancel this run?") : ["failure", "timed_out", "cancelled"].includes(r.conclusion) ? act("Run failed jobs again", "/runs/" + r.id + "/rerun-failed") : act("Run again", "/runs/" + r.id + "/rerun"))) : h("div", { class: "empty" }, "Nothing has run on this branch yet. Workflows that start on push or pull request appear by themselves.")));
   if (checks.length || ci.state !== "ready") out.push(h("div", { class: "panel", style: "margin-top:16px" }, h("h2", {}, "Checks on the latest commit"), checks.length ? h("div", { class: "reasons" }, checks.map((c) => h("div", {}, runIcon(c), h("a", { href: c.url, target: "_blank", rel: "noopener" }, c.name), h("span", { class: "dim" }, words(c))))) : h("p", { class: "dim" }, "No checks have reported yet.")));
   return out;
 }
-let ciSeen = 0;
+let ciSeen = 0, ciBranches = null;
+/** Opens a Builder session on the branch and hands it the failed run. The fix stays on that branch where that is allowed. */
+async function startRepair(repo, branch, r) {
+  if (me.github.mode !== "write") { go("github"); return toast("GitHub is connected read-only. Connect it again with permission to propose changes.", "error"); }
+  models = models || await api("/models");
+  const b = ciBranches && ciBranches.branches.find((x) => x.name === branch);
+  const s = await api("/sessions", "POST", { repo, kind: "change", title: ("Repair " + r.name).slice(0, 90), branch, direct: Boolean(b) && !b.protected && branch !== ciBranches.default });
+  listFrom = "builder";
+  openSession(s);
+  ask(repairText(r));
+}
 async function loadCi() {
   const on = me.github.status === "connected";
   $("ci-pick").hidden = !on;
@@ -971,7 +989,8 @@ async function loadCi() {
   if (!repos.length) repos = await api("/repos");
   if (!repos.length) { $("ci-pick").hidden = true; return $("ci-body").replaceChildren(h("div", { class: "panel empty" }, "No repositories yet. ", h("a", { href: me.github.install_url }, "Choose some on GitHub"), ".")); }
   fillRepos($("ci-repo"));
-  if (await fillBranches($("ci-repo"), $("ci-branch"), $("ci-branch").value)) await drawCi();
+  ciBranches = await fillBranches($("ci-repo"), $("ci-branch"), $("ci-branch").value);
+  if (ciBranches) await drawCi();
 }
 async function drawCi() {
   clearTimeout(ciTimer);
@@ -983,12 +1002,12 @@ async function drawCi() {
   catch (e) { if (seen === ciSeen) { delete box.dataset.at; box.replaceChildren(h("div", { class: "panel empty", style: "margin-top:16px" }, e.message)); } return; }
   if (seen !== ciSeen) return;
   box.dataset.at = repo + " " + branch;
-  box.replaceChildren(...ciPanels(ci, ci.checks, () => { if (seen === ciSeen) drawCi(); }, { path: "/ci", branch, with: { repo, branch } }));
+  box.replaceChildren(...ciPanels(ci, ci.checks, () => { if (seen === ciSeen) drawCi(); }, { path: "/ci", branch, with: { repo, branch }, repair: (r) => startRepair(repo, branch, r) }));
   const here = () => seen === ciSeen && $("view-ci").classList.contains("on");
   const tick = () => { if (!here()) return; if (document.hidden || box.querySelector("details[open]")) ciTimer = setTimeout(tick, 15000); else drawCi(); };
   if (ci.runs.some((x) => x.status !== "completed") || ci.checks.some((x) => x.status !== "completed")) ciTimer = setTimeout(tick, 15000);
 }
-$("ci-repo").addEventListener("change", async () => { ciSeen++; $("ci-body").replaceChildren(); if (await fillBranches($("ci-repo"), $("ci-branch"))) drawCi(); });
+$("ci-repo").addEventListener("change", async () => { ciSeen++; $("ci-body").replaceChildren(); const r = await fillBranches($("ci-repo"), $("ci-branch")); if (r) { ciBranches = r; drawCi(); } });
 $("ci-branch").addEventListener("change", drawCi);
 click("ci-refresh", drawCi);
 $("session-back").addEventListener("click", () => go(listFrom));
@@ -999,7 +1018,7 @@ click("s-delete", async () => {
 });
 
 /* ---------- activity ---------- */
-const EVENTS = { "github.connect.started": "Started connecting GitHub", "github.connected": "Connected GitHub", "github.disconnected": "Disconnected GitHub", "pipeline.scanned": "Scanned a pipeline", "pipeline.fix.prepared": "Prepared fixes", "session.created": "Started a session", "session.deleted": "Deleted a session", "session.updated": "Updated a session to newer commits", "builder.turn": "Asked the builder", "builder.council_review": "Asked Council to review", "draft.committed": "Approved and committed", "pull_request.opened": "Opened a pull request", "ci.started": "Started a workflow", "ci.rerun": "Ran CI again", "ci.cancelled": "Cancelled a CI run" };
+const EVENTS = { "github.connect.started": "Started connecting GitHub", "github.connected": "Connected GitHub", "github.disconnected": "Disconnected GitHub", "pipeline.scanned": "Scanned a pipeline", "pipeline.fix.prepared": "Prepared fixes", "session.created": "Started a session", "session.deleted": "Deleted a session", "session.updated": "Updated a session to newer commits", "builder.turn": "Asked the builder", "builder.council_review": "Asked Council to review", "draft.committed": "Approved and committed", "pull_request.opened": "Opened a pull request", "ci.started": "Started a workflow", "ci.rerun": "Ran CI again", "ci.cancelled": "Cancelled a CI run", "shell.github": "Changed GitHub from a session shell" };
 async function loadActivity() {
   const rows = await api("/audit");
   $("activity-body").replaceChildren(rows.length ? h("div", { class: "tbl-wrap" }, h("table", {}, h("thead", {}, h("tr", {}, ["When", "What", "Where", "Who"].map((t) => h("th", {}, t)))), h("tbody", {}, rows.map((r) => h("tr", {}, h("td", {}, when(r.at)), h("td", {}, EVENTS[r.event] || r.event), h("td", {}, r.target), h("td", { class: "mono" }, r.actor)))))) : h("div", { class: "panel empty" }, "Nothing has happened yet."));

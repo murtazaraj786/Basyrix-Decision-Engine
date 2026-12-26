@@ -85,3 +85,21 @@ export function checkInputs(declared: WorkflowInput[], given: Record<string, unk
   }
   return out;
 }
+
+/** The part of a job log worth reading: what led up to each error, then the end. Timestamps and colours go. */
+export function condenseLog(raw: string, max = 14_000): string {
+  const lines = raw.split(/\r?\n/).map((l) => l.replace(/^\uFEFF?\d{4}-\d\d-\d\dT[\d:.]+Z ?/, "").replace(/\u001b\[[0-9;]*[A-Za-z]/g, "").slice(0, 600));
+  const keep = new Set<number>();
+  const errors = lines.flatMap((l, i) => (/^##\[error\]/.test(l) ? [i] : [])).slice(0, 5);
+  for (const e of errors) for (let i = Math.max(0, e - 90); i <= Math.min(lines.length - 1, e + 5); i++) keep.add(i);
+  for (let i = Math.max(0, lines.length - (errors.length ? 15 : 150)); i < lines.length; i++) keep.add(i);
+  const out: string[] = [];
+  let last = -1;
+  for (const i of [...keep].sort((a, b) => a - b)) {
+    if (i > last + 1) out.push("...");
+    out.push(lines[i]);
+    last = i;
+  }
+  const text = out.join("\n").trim();
+  return text.length > max ? `...\n${text.slice(-max)}` : text;
+}

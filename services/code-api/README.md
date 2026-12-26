@@ -11,7 +11,7 @@ GitHub card on `secops.basyrix.com/connectors`.
 
 ## How a change reaches GitHub
 
-1. A fix or a builder turn writes to a **draft** in D1. The model and its container have no route to GitHub.
+1. A fix or a builder turn writes to a **draft** in D1. This is the default for the builder too.
 2. A signed-in person with `code:approve` reads the diff and approves one exact revision. If the draft moved, it is refused.
 3. The API checks paths and new secrets and commits to a branch: a new one (named by the person, `basyrix/...` by
    default), or an existing one chosen when the session started. A draft pull request is optional and can come later.
@@ -22,7 +22,14 @@ Scans, fixes, sessions and CI all work on any branch. CI can also be used withou
 gets newer pushes, `POST /code/sessions/:id/sync` moves the draft onto them: edits to different lines are combined, edits
 to the same lines are refused by name, and the new revision has to be approved again.
 
-Nothing here commits to a default or protected branch, force-pushes or merges.
+The API itself never commits to a default or protected branch, force-pushes or merges. The builder's shell can: see below.
+
+## CI from the chat
+
+The builder can list runs, read the logs of failed jobs, wait for a run, start, re-run and cancel workflows, and change
+workflow files in the draft. It acts with the rights of the person who asked (`code:approve`), and each action is audited
+with the session. Anything shaped like a secret is removed from logs before a model sees them. **Repair** on a failed run
+opens a session on that branch and hands it over.
 
 ## Boundaries
 
@@ -31,8 +38,8 @@ Nothing here commits to a default or protected branch, force-pushes or merges.
 - `read` mode asks for metadata and contents read. `write` adds contents, pull requests and workflows
   and actions write, plus checks read. Connections made before 26 December 2026 lack actions: the page links to the
   setting, and GitHub then asks the owner to accept it. Changing mode means connecting again.
-- The builder cannot change `.github/`, CODEOWNERS or other pipeline files, or read files that
-  usually hold credentials. Only a pipeline fix may change a workflow.
+- Drafts cannot hold credential files or new secrets, and the builder's file tools cannot open credential files. Pipeline
+  and code-owner files can be drafted by anyone who may approve.
 - Requests that write must come from the same origin, because every `*.basyrix.com` app shares the cookie.
 - Identity comes from `auth-api` (`/auth/me`). This Worker holds no session keys and does not bind
   `AUTH_DB`, so it is not part of the ML-DSA verifier inventory.
@@ -44,10 +51,17 @@ Each builder session has its own Cloudflare Container (`sandbox/`, class `CodeSa
 started the first time the model runs a command.
 
 - `code-api` downloads the commit from GitHub and streams it in. No GitHub token, key or cookie enters the container.
+- It is one bash session: folder, variables and functions carry over between commands until the container sleeps.
+- **Open by the owner's decision, 26 December 2026.** The internet is open, and `gh` and `git` can read and write every
+  repository the workspace's GitHub App is installed on, including pushing to a default branch where GitHub allows it.
+  The model is told to do that only when asked, but nothing enforces it: text it reads in a repository, a log or a web
+  page could talk it into it, and so could a package it installs. Use GitHub branch protection for branches that must not move,
+  and install the App only on repositories the builder should reach.
+- `src/egress.ts` adds the GitHub token to requests after they leave the container, so nothing inside can copy it. Writes are
+  recorded in Activity as `shell.github`.
 - Before each command the workspace is reset to the commit plus the draft. Afterwards, changed text files go into the
-  draft through the same path rules as any edit, so a command cannot alter `.github/` or credentials files.
-- Only `registry.npmjs.org`, `pypi.org` and `files.pythonhosted.org` are reachable, read-only, through `CodeSandbox.outbound`.
-- 3 minutes per command, 10 commands per request, 5 containers at once (`standard-2`: 1 vCPU, 6 GiB). It sleeps after 10
+  draft through the same path rules as any edit.
+- 3 minutes per command, 20 commands per request, 5 containers at once (`standard-2`: 1 vCPU, 6 GiB). It sleeps after 10
   idle minutes and is destroyed with the session. Its disk is disposable: the draft is in D1.
 - Customers' pipeline fixes never start a container.
 

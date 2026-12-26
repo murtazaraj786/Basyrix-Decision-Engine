@@ -16,11 +16,11 @@ import { canAccess } from "../../shared/auth/permissions";
 import { ApiError, type Env } from "./env";
 import * as github from "./github";
 import type { Mode } from "./github";
-import { MAX_FILE, isSensitive, newSecrets, pathProblem, writeProblem } from "./guard";
+import { MAX_FILE, isSensitive, newSecrets, pathProblem, redact, writeProblem } from "./guard";
 import { applyFixes, isDockerfile, isWorkflow, scanRepo, type SourceFile } from "./pipeline";
-import { runAgent } from "./agent";
+import { runAgent, type CiTools } from "./agent";
 import { destroySandbox, runInSandbox } from "./sandbox";
-import { branchProblem, checkInputs, dispatchInputs, workflowName } from "./ci";
+import { branchProblem, checkInputs, condenseLog, dispatchInputs, workflowName } from "./ci";
 import { merge3 } from "./merge";
 import * as store from "./store";
 import { assertVault, seal, unseal } from "./vault";
@@ -388,7 +388,7 @@ app.put("/code/sessions/:id/file", async (c) => {
   const s = await sessionFor(c);
   const b = await body(c);
   const path = typeof b.path === "string" ? b.path : "";
-  const bad = writeProblem(path, { root: s.root, pipelines: s.kind === "fix" });
+  const bad = writeProblem(path, { root: s.root, pipelines: s.kind === "fix" || canAccess(me(c).roles, "code", "approve") });
   if (bad) throw new ApiError(bad, 422);
   if (typeof b.content !== "string" || b.content.length > MAX_FILE) throw new ApiError("That file is empty or too large.", 422);
   const content = b.content;
@@ -520,6 +520,8 @@ app.post("/code/sessions/:id/messages", async (c) => {
         complete: async (system, prompt) => (await council<{ text: string }>(c, "/council/complete", { member: { id: "builder", ...parseSeat(model) }, system, prompt })).text,
         save: (d) => store.saveDraft(db(c), s.id, d),
         run: c.env.SANDBOX ? (command, now) => runInSandbox(c.env, s, now, command, () => github.archive(gh, s.repo, s.head_sha)) : undefined,
+        ci: await ciTools(c, s),
+        pipelines: canAccess(me(c).roles, "code", "approve"),
         beat: () => store.renew(db(c), s.id, token),
         emit: (step) => void send({ type: "step", step }),
       });
@@ -599,7 +601,7 @@ app.post("/code/sessions/:id/ship", async (c) => {
     const unopened = fresh.branch && !fresh.pr_number;
     if (!files.length && !(unopened && wantPull)) throw new ApiError("There are no changes to send.", 422);
     for (const f of files) {
-      const bad = writeProblem(f.path, { root: fresh.root, pipelines: fresh.kind === "fix" });
+      const bad = writeProblem(f.path, { root: fresh.root, pipelines: true });
       if (bad) throw new ApiError(`${f.path}: ${bad}`, 422);
       const leak = f.content === null ? [] : newSecrets(f.content, f.original ?? "");
       if (leak.length) throw new ApiError(`${f.path} line ${leak[0].line} looks like it contains a ${leak[0].kind}. Remove it before sending.`, 422);
@@ -703,8 +705,53 @@ async function ciState(c: Ctx, repo: string, branch: string) {
   const [runs, workflows] = await Promise.all([github.listRuns(token, repo, branch), startable(token, at)]);
   return { state: "ready", runs, workflows };
 }
+/** CI for the builder model, as the person who asked: it can do nothing here that they could not press themselves. */
+async function ciTools(c: Ctx, s: store.Session): Promise<CiTools | string> {
+  if (!canAccess(me(c).roles, "code", "approve")) return "The person's account may not run CI.";
+  const token = await actionsToken(c, s.repo);
+  if (!token) return "GitHub has not been allowed to run CI from here yet. The Branch and CI tab and the CI page say how to allow it.";
+  const branch = upstream(s);
+  const line = (r: github.Run) => `run ${r.id}: ${r.name}, ${r.status}${r.conclusion ? ` (${r.conclusion})` : ""}, ${r.event}, commit ${r.sha.slice(0, 7)}, ${r.created_at}`;
+  const head = await github.branchHead(token, s.repo, branch);
+  const get = (run: number) => github.getRun(token, s.repo, run);
+  const jobs = async (run: number) => {
+    const list = await github.listJobs(token, s.repo, run);
+    return { list, text: list.map((j) => `${j.name}: ${j.conclusion ?? j.status}${j.steps?.some((x) => x.conclusion === "failure") ? `, failed at "${j.steps.find((x) => x.conclusion === "failure")!.name}"` : ""}`).join("\n") };
+  };
+  return {
+    branch,
+    status: async () => {
+      const [runs, flows] = await Promise.all([github.listRuns(token, s.repo, branch), startable(token, { repo: s.repo, branch, sha: head.sha })]);
+      const can = flows.map((w) => `${w.path} (${w.name})${w.inputs.length ? `: ${w.inputs.map((d) => `${d.name}${d.required ? " required" : ""} ${d.type}${d.options.length ? ` of ${d.options.join("|")}` : ""}${d.default ? `, default ${d.default}` : ""}`).join("; ")}` : ""}`);
+      return `Latest commit ${head.sha.slice(0, 7)}.\n${runs.map(line).join("\n") || "Nothing has run on this branch."}\n\nCan be started by hand:\n${can.join("\n") || "none"}`;
+    },
+    log: async (run) => {
+      const r = await get(run);
+      const { list, text: summary } = await jobs(run);
+      const bad = list.filter((j) => ["failure", "timed_out", "cancelled"].includes(j.conclusion ?? "")).slice(0, 3);
+      const logs = await Promise.all(bad.map(async (j) => {
+        const raw = await github.jobLog(token, s.repo, j.id);
+        return `--- ${j.name}\n${raw === null ? "GitHub has no log for this job." : redact(condenseLog(raw))}`;
+      }));
+      return [line(r), summary, ...logs].join("\n");
+    },
+    wait: async (run, beat) => {
+      let r = await get(run);
+      for (let i = 0; i < 20 && r.status !== "completed"; i++) {
+        await new Promise((done) => setTimeout(done, 15_000));
+        await beat();
+        r = await get(run);
+      }
+      const { text: summary } = await jobs(run);
+      return { ok: r.status !== "completed" || ["success", "skipped", "neutral"].includes(r.conclusion ?? ""), text: `${line(r)}\n${summary}${r.status === "completed" ? "" : "\nStill running after 5 minutes."}` };
+    },
+    start: async (workflow, inputs) => void (await ciRun(c, s.repo, branch, { workflow, inputs }, s.id)),
+    rerun: async (run, failedOnly) => ciRunAction(c, s.repo, (await get(run)).branch, run, failedOnly ? "rerun-failed" : "rerun", s.id),
+    cancel: async (run) => ciRunAction(c, s.repo, (await get(run)).branch, run, "cancel", s.id),
+  };
+}
 /** Starting a workflow can deploy or spend money, so it needs the same right as approving a commit. */
-async function ciRun(c: Ctx, repo: string, branch: string, b: Record<string, unknown>) {
+async function ciRun(c: Ctx, repo: string, branch: string, b: Record<string, unknown>, model?: string) {
   const token = await needActions(c, repo);
   const flow = (await startable(token, await placeOf(token, repo, branch))).find((w) => w.path === b.workflow);
   if (!flow) throw new ApiError("That workflow cannot be started by hand on this branch.", 422);
@@ -715,18 +762,20 @@ async function ciRun(c: Ctx, repo: string, branch: string, b: Record<string, unk
     throw new ApiError((e as Error).message, 422);
   }
   await github.dispatch(token, repo, flow.path.split("/").pop()!, branch, inputs);
-  await log(c, "ci.started", repo, { workflow: flow.path, branch, inputs: Object.keys(inputs) });
+  await log(c, "ci.started", repo, { workflow: flow.path, branch, inputs: Object.keys(inputs), ...(model ? { by: "model", session: model } : {}) });
   return c.json({ started: true });
 }
-async function ciAct(c: Ctx, repo: string, branch: string) {
-  const id = Number(c.req.param("run"));
+/** `model` is the session whose model asked for it, for the audit trail. */
+async function ciRunAction(c: Ctx, repo: string, branch: string, id: number, name: string, model?: string): Promise<void> {
   const names: Record<string, "rerun" | "rerun-failed-jobs" | "cancel"> = { rerun: "rerun", "rerun-failed": "rerun-failed-jobs", cancel: "cancel" };
-  const name = c.req.param("action") ?? "";
   if (!Number.isSafeInteger(id) || id < 1 || !Object.hasOwn(names, name)) throw new ApiError("No such run.", 404);
   const token = await needActions(c, repo);
   if ((await github.getRun(token, repo, id)).branch !== branch) throw new ApiError("That run belongs to another branch.", 404);
   await github.runAction(token, repo, id, names[name]);
-  await log(c, `ci.${name === "cancel" ? "cancelled" : "rerun"}`, repo, { branch, run: id });
+  await log(c, `ci.${name === "cancel" ? "cancelled" : "rerun"}`, repo, { branch, run: id, ...(model ? { by: "model", session: model } : {}) });
+}
+async function ciAct(c: Ctx, repo: string, branch: string) {
+  await ciRunAction(c, repo, branch, Number(c.req.param("run")), c.req.param("action") ?? "");
   return c.json({ ok: true });
 }
 const sessionBranch = (s: store.Session) => {

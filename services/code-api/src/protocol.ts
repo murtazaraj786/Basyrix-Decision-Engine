@@ -10,6 +10,12 @@ export type Action =
   | { kind: "edit"; path: string; hunks: Array<{ find: string; replace: string }> }
   | { kind: "delete"; path: string }
   | { kind: "run"; command: string }
+  | { kind: "ci" }
+  | { kind: "ci-log"; run: number }
+  | { kind: "ci-cancel"; run: number }
+  | { kind: "ci-wait"; run: number }
+  | { kind: "ci-rerun"; run: number; failed: boolean }
+  | { kind: "ci-run"; workflow: string; inputs: Record<string, string> }
   | { kind: "done"; summary: string };
 
 const attr = (tag: string, name: string) => new RegExp(`\\b${name}="([^"]*)"`).exec(tag)?.[1] ?? "";
@@ -31,6 +37,23 @@ export function parseReply(text: string): { actions: Action[]; problems: string[
       if (m[1] === "read") actions.push({ kind: "read", path, from: Math.max(1, Number(attr(line, "from")) || 1) });
       else if (m[1] === "find") actions.push({ kind: "find", query: attr(line, "query") });
       else actions.push({ kind: "delete", path });
+    } else if ((m = /^<(ci(?:-log|-rerun|-cancel|-wait)?)(?=[\s/>])[^>]*>$/.exec(line))) {
+      const run = Number(attr(line, "run"));
+      if (m[1] === "ci") actions.push({ kind: "ci" });
+      else if (!Number.isSafeInteger(run) || run < 1) problems.push(`${m[1]} needs the number of a run.`);
+      else if (m[1] === "ci-rerun") actions.push({ kind: "ci-rerun", run, failed: attr(line, "failed") !== "false" });
+      else if (m[1] === "ci-log") actions.push({ kind: "ci-log", run });
+      else if (m[1] === "ci-cancel") actions.push({ kind: "ci-cancel", run });
+      else actions.push({ kind: "ci-wait", run });
+    } else if (/^<ci-run\s[^>]*>$/.test(line)) {
+      const end = line.endsWith("/>") ? i : until(i + 1, "ci-run");
+      if (end < 0) {
+        problems.push("The ci-run block was not closed, so it was ignored.");
+        break;
+      }
+      const pairs = lines.slice(i + 1, end).flatMap((l) => (l.includes("=") ? [[l.slice(0, l.indexOf("=")).trim(), l.slice(l.indexOf("=") + 1).trim()]] : []));
+      actions.push({ kind: "ci-run", workflow: attr(line, "workflow"), inputs: Object.fromEntries(pairs) });
+      i = end;
     } else if (line === "<run>") {
       const end = until(i + 1, "run");
       if (end < 0) {

@@ -9,6 +9,8 @@ import { pipeline } from "node:stream/promises";
 
 const WORK = process.env.SANDBOX_WORK || "/work";
 const GIT_DIR = join(process.env.SANDBOX_BASE || "/srv/base", "git");
+/** What carries over between commands: the folder, exported variables and functions. Outside the workspace. */
+const SHELL = join(process.env.SANDBOX_BASE || "/srv/base", "shell");
 const MAX_FILE = 400_000;
 const MAX_TOTAL = 4_000_000;
 const MAX_OUTPUT = 30_000;
@@ -46,6 +48,8 @@ async function load(req, sha) {
   loaded = null;
   for (const f of await readdir(WORK)) await rm(join(WORK, f), { recursive: true, force: true });
   await rm(GIT_DIR, { recursive: true, force: true });
+  await rm(SHELL, { recursive: true, force: true });
+  await mkdir(SHELL);
   const tar = spawn("tar", ["-xz", "--strip-components=1", "--no-same-owner", "--no-same-permissions", "-C", WORK], { stdio: ["pipe", "ignore", "pipe"] });
   const done = new Promise((resolve, reject) => tar.on("close", (c) => (c === 0 ? resolve() : reject(new Error("the archive could not be unpacked")))));
   await Promise.all([pipeline(req, tar.stdin), done]);
@@ -99,10 +103,18 @@ async function changed(draft) {
   return { files, skipped: skipped.slice(0, 50) };
 }
 
-function exec(command, seconds) {
+// The command comes in as $1, so nothing in it can end the wrapper early. The trap also catches `exit 3`.
+const WRAPPER = `
+export PATH="$HOME/bin:$HOME/.local/bin:$PATH"
+[ -f "$__SHELL/env" ] && . "$__SHELL/env" 2>/dev/null
+cd "$(cat "$__SHELL/cwd" 2>/dev/null)" 2>/dev/null || cd "$__WORK"
+trap '__code=$?; { export -p; declare -f; } > "$__SHELL/env" 2>/dev/null; pwd > "$__SHELL/cwd"; exit $__code' EXIT
+eval "$1"
+`;
+function exec(command, seconds, repo) {
   return new Promise((resolve) => {
     // Its own process group, so a timeout also ends anything the command left running.
-    const p = spawn("bash", ["-lc", command], { cwd: WORK, detached: true, stdio: ["ignore", "pipe", "pipe"] });
+    const p = spawn("bash", ["-lc", WRAPPER, "bash", command], { env: { ...process.env, __SHELL: SHELL, __WORK: WORK, ...(repo ? { GH_REPO: repo } : {}) }, cwd: WORK, detached: true, stdio: ["ignore", "pipe", "pipe"] });
     let head = "";
     let tail = "";
     let timedOut = false;
@@ -152,7 +164,7 @@ createServer(async (req, res) => {
       if (!loaded) return reply(409, { error: "not loaded" });
       const b = await json(req);
       await sync(b.files);
-      const result = await exec(String(b.command), Math.min(Math.max(Number(b.seconds) || 60, 1), 180));
+      const result = await exec(String(b.command), Math.min(Math.max(Number(b.seconds) || 60, 1), 180), typeof b.repo === "string" ? b.repo : "");
       reply(200, { ...result, ...(await changed(b.files.map((f) => f.path))) });
     } else reply(404, { error: "not found" });
   } catch (e) {
