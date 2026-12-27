@@ -65,6 +65,19 @@ started the first time the model runs a command.
   idle minutes and is destroyed with the session. Its disk is disposable: the draft is in D1.
 - Customers' pipeline fixes never start a container.
 
+## Scripts (Cloudflare Code Mode)
+
+The builder's model can send one `<code>` script instead of many separate reads and edits. `src/codemode.ts` runs it in a
+throwaway Worker through the `LOADER` binding and `@cloudflare/codemode`.
+
+- A script can call `repo.find`, `read`, `edit`, `write` and `remove`, plus `ci.status` and `ci.log` for people who may run CI.
+  They are the builder's own tools, with the same path rules, and every change is a step and lands in the draft.
+- It has no network, bindings or secrets. Commands and anything that starts, re-runs or cancels CI are left out on purpose.
+- 60 seconds, 10 seconds of CPU and 100 tool calls per script, 10 scripts per request. The CPU limit is enforced by
+  Cloudflare and is not covered by the local tests.
+- Dynamic Workers are in open beta and the package is experimental, so its version is pinned. To turn scripts off, remove
+  `[[worker_loaders]]` from `wrangler.toml`: the model is then not offered them.
+
 ## Scanner limits
 
 Rules live in `src/pipeline.ts` and are mapped to the OWASP CI/CD Top 10. It is a line-based static

@@ -722,7 +722,7 @@ click("behind-go", async () => {
 function message(m) {
   return h("div", { class: "msg " + m.role }, m.steps && m.steps.length ? steps(m.steps) : null, m.content);
 }
-const STEP = { ci: "eye", "ci-wait": "clock", "ci-run": "play", "ci-rerun": "refresh", "ci-cancel": "block", run: "engine", read: "eye", find: "eye", write: "add", edit: "edit", delete: "delete" };
+const STEP = { ci: "eye", "ci-wait": "clock", "ci-run": "play", "ci-rerun": "refresh", "ci-cancel": "block", run: "engine", code: "engine", read: "eye", find: "eye", write: "add", edit: "edit", delete: "delete" };
 const steps = (list) => h("ul", { class: "steps" }, list.map(stepLine));
 const stepLine = (s) => h("li", {}, ico(s.ok ? STEP[s.kind] || "check" : "warning"), s.output ? h("details", {}, h("summary", {}, s.text), h("pre", { class: "run-out", tabindex: "0" }, s.output)) : s.text);
 function draw() {

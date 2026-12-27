@@ -30,6 +30,11 @@ image = "./sandbox/Dockerfile"
 instance_type = "standard-2"
 max_instances = 5
 
+# Cloudflare Code Mode: runs a script the builder's model wrote in a throwaway Worker with no network and no
+# bindings (src/codemode.ts). Open beta, and @cloudflare/codemode is experimental: remove this block to turn it off.
+[[worker_loaders]]
+binding = "LOADER"
+
 [[durable_objects.bindings]]
 name = "SANDBOX"
 class_name = "CodeSandbox"

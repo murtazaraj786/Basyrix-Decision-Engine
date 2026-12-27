@@ -10,6 +10,7 @@ export type Action =
   | { kind: "edit"; path: string; hunks: Array<{ find: string; replace: string }> }
   | { kind: "delete"; path: string }
   | { kind: "run"; command: string }
+  | { kind: "code"; source: string }
   | { kind: "ci" }
   | { kind: "ci-log"; run: number }
   | { kind: "ci-cancel"; run: number }
@@ -17,6 +18,8 @@ export type Action =
   | { kind: "ci-rerun"; run: number; failed: boolean }
   | { kind: "ci-run"; workflow: string; inputs: Record<string, string> }
   | { kind: "done"; summary: string };
+
+const MAX_CODE = 20_000;
 
 const attr = (tag: string, name: string) => new RegExp(`\\b${name}="([^"]*)"`).exec(tag)?.[1] ?? "";
 
@@ -62,6 +65,17 @@ export function parseReply(text: string): { actions: Action[]; problems: string[
       }
       const command = lines.slice(i + 1, end).join("\n").trim();
       if (command) actions.push({ kind: "run", command: command.slice(0, 4000) });
+      i = end;
+    } else if (line === "<code>") {
+      const end = until(i + 1, "code");
+      if (end < 0) {
+        problems.push("The code block was not closed, so it was ignored.");
+        break;
+      }
+      const source = lines.slice(i + 1, end).join("\n").trim();
+      // Half a script could do half the work, so a long one is refused rather than cut.
+      if (source.length > MAX_CODE) problems.push(`The code block is longer than ${MAX_CODE} characters, so it was ignored.`);
+      else if (source) actions.push({ kind: "code", source });
       i = end;
     } else if ((m = /^<(write|edit)\s[^>]*path="[^"]*"[^>]*>$/.exec(line))) {
       const path = attr(line, "path");

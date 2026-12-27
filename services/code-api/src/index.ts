@@ -514,12 +514,14 @@ app.post("/code/sessions/:id/messages", async (c) => {
       await store.addMessage(db(c), s.id, "user", request);
       const gh = await readToken(c, s.repo);
       const tree = await github.getTree(gh, s.repo, s.head_sha);
+      const loader = c.env.LOADER;
       const result = await runAgent(s, history, drafts, request, {
         tree: tree.files,
         readRepo: (f) => github.getText(gh, s.repo, f.sha),
         complete: async (system, prompt) => (await council<{ text: string }>(c, "/council/complete", { member: { id: "builder", ...parseSeat(model) }, system, prompt })).text,
         save: (d) => store.saveDraft(db(c), s.id, d),
         run: c.env.SANDBOX ? (command, now) => runInSandbox(c.env, s, now, command, () => github.archive(gh, s.repo, s.head_sha)) : undefined,
+        code: loader ? async (source, tools) => (await import("./codemode")).runCode(loader, source, tools) : undefined,
         ci: await ciTools(c, s),
         pipelines: canAccess(me(c).roles, "code", "approve"),
         beat: () => store.renew(db(c), s.id, token),
