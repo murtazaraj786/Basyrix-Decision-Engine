@@ -111,6 +111,8 @@ test.describe("managed equipment location readiness", () => {
     const panel = page.locator("#managedLocation");
     await expect(panel).toBeVisible();
     await expect(panel).toContainText("Location collection is off.");
+    await expect(panel).toContainText("Ownership and device identity have not been independently verified.");
+    await expect(panel).toContainText("Ownership unverified");
     await expect(panel).toContainText("Test corporate asset");
     await expect(panel).toContainText("Separate location enrollment unavailable");
     await expect(panel.locator("button,input,canvas,iframe")).toHaveCount(0);
@@ -120,6 +122,24 @@ test.describe("managed equipment location readiness", () => {
     await page.click("#refresh");
     await expect(panel).toContainText("Location readiness unavailable");
     await expect(panel).not.toContainText("Test corporate asset");
+  });
+
+  test("rejects unexpected inventory fields instead of displaying partially trusted data", async ({ page }) => {
+    await mock(page, { roles: ["tenant_admin"], plan: "enterprise" });
+    const good = { id: "asset-1", label: "Synthetic asset", platform: "windows", location_enrollment: "not_available" };
+    let response: object = { location_collection_enabled: false, limit: 500, devices: [good] };
+    await page.route("**/spyshield/security/location-readiness", (r) => r.fulfill({ json: response }));
+    await page.goto("/spyshield-protection.html");
+    const panel = page.locator("#managedLocation");
+    await expect(panel).toContainText("Synthetic asset");
+    response = { location_collection_enabled: false, limit: 500, devices: [{ ...good, extra: "unrecognized" }] };
+    await page.click("#refresh");
+    await expect(panel).toContainText("Location readiness unavailable");
+    await expect(panel).not.toContainText("Synthetic asset");
+    response = { location_collection_enabled: false, limit: 500, devices: [good], unexpected: "unrecognized" };
+    await page.click("#refresh");
+    await expect(panel).toContainText("Location readiness unavailable");
+    await expect(panel).not.toContainText("Synthetic asset");
   });
 
   test("non-admin enterprise accounts do not load location readiness", async ({ page }) => {

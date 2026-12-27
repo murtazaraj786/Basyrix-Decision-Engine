@@ -1,6 +1,6 @@
 use basyrix_auth::testing::row;
 use basyrix_auth::TokenEnv;
-use basyrix_http::{Db, Fault};
+use basyrix_http::{Bind, Db, Fault};
 use pollster::block_on;
 use serde_json::{json, Value};
 use spyshield_api::routes::{handle, run_after, Body, Request, Service};
@@ -316,4 +316,32 @@ fn location_readiness_is_read_only_corporate_inventory_and_tenant_scoped() {
     assert_eq!(h.account(&fleet, "POST", path, json!({"enable":true})).0, 404);
     assert_eq!(h.agent(company["device_token"].as_str().unwrap(), "/agent/location", json!({})).0, 404);
     assert_eq!(h.account(&fleet, "GET", path, json!({})).1["location_collection_enabled"], false);
+}
+
+#[test]
+fn legacy_locate_capability_never_authorizes_or_delivers_a_command() {
+    let mut h = Harness::new();
+    let admin = h.session("fleet", "tenant-a", &["tenant_admin"]);
+    let d = h.enroll(&admin, "windows", true);
+    let id = d["id"].as_str().unwrap();
+    let token = d["device_token"].as_str().unwrap();
+    let path = format!("/devices/{id}/commands");
+    // Existing database rows may precede the new allowlist.
+    let caps = Bind::text(r#"["locate","scan"]"#);
+    block_on(h.host.db.run("UPDATE edr_devices SET capabilities=? WHERE id=?", &[caps, Bind::text(id)])).unwrap();
+    assert_eq!(h.account(&admin, "GET", &format!("/devices/{id}"), json!({})).1["capabilities"], json!(["scan"]));
+    assert_eq!(h.account(&admin, "POST", &path, json!({"kind":"locate"})).0, 400);
+    for (command, state) in [("legacy-queued", "queued"), ("legacy-delivered", "delivered")] {
+        let sql = "INSERT INTO edr_commands(id,device_id,tenant_id,kind,issued_by,correlation_id,created_at,expires_at,state) VALUES(?,?, 'tenant-a','locate','fleet','fixture','2025-01-01T00:00:00Z','2099-01-01T00:00:00Z',?)";
+        block_on(h.host.db.run(sql, &[Bind::text(command), Bind::text(id), Bind::text(state)])).unwrap();
+    }
+    assert_eq!(h.agent(token, "/agent/result", json!({"command_id":"legacy-delivered","status":"succeeded","code":"fixture"})).0, 409);
+    assert_eq!(h.account(&admin, "POST", &path, json!({"kind":"scan"})).0, 201);
+    let (status, checkin) = h.agent(token, "/agent/checkin", json!({"version":"fixture","capabilities":["locate","scan"]}));
+    assert_eq!(status, 200);
+    assert_eq!(checkin["commands"].as_array().unwrap().len(), 1);
+    assert_eq!(checkin["commands"][0]["kind"], "scan");
+    assert_eq!(h.account(&admin, "GET", &format!("/devices/{id}"), json!({})).1["capabilities"], json!(["scan"]));
+    let history = h.account(&admin, "GET", &path, json!({})).1;
+    assert_eq!(history["commands"].as_array().unwrap().iter().filter(|c| c["kind"] == "locate" && c["state"] == "expired").count(), 2);
 }
