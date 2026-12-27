@@ -67,13 +67,19 @@ class Api(context: Context, private val baseUrl: String = BuildConfig.BASE_URL) 
 
     // Family never uses a business enrollment credential. Only the pinned official HTTPS
     // origin is permitted; don't send its session to an override configured for a scanner test.
-    internal fun family(): FamilyClient = FamilyClient { method, path, body ->
-        require(baseUrl == "https://spyshield.basyrix.com") { "Family is not available on this build" }
-        if (session == null || enrollment != null) throw ApiError(401, "Sign in to a personal account")
-        call(method, "/spyshield/family" + path, body, personalFamily = true).first
+    internal fun family(): FamilyClient {
+        val boundSession = session ?: throw ApiError(401, "Sign in to a personal account")
+        return FamilyClient { method, path, body ->
+            require(baseUrl == "https://spyshield.basyrix.com") { "Family is not available on this build" }
+            if (session != boundSession || enrollment != null) throw ApiError(401, "Sign in to a personal account")
+            val response = call(method, "/spyshield/family" + path, body, personalFamily = true, familySession = boundSession).first
+            if (session != boundSession || enrollment != null) throw ApiError(401, "Sign in to a personal account")
+            response
+        }
     }
 
-    private fun call(method: String, path: String, body: JSONObject? = null, auth: Boolean = true, personalFamily: Boolean = false): Pair<JSONObject, String?> {
+    private fun call(method: String, path: String, body: JSONObject? = null, auth: Boolean = true, personalFamily: Boolean = false, familySession: String? = null): Pair<JSONObject, String?> {
+        if (personalFamily) check(familySession != null && session == familySession && enrollment == null)
         val conn = URL(baseUrl + path).openConnection() as HttpURLConnection
         try {
             conn.requestMethod = method
@@ -89,7 +95,7 @@ class Api(context: Context, private val baseUrl: String = BuildConfig.BASE_URL) 
             }
             if (auth) {
                 if (!personalFamily) enrollment?.let { conn.setRequestProperty("x-spyshield-enrollment", it) }
-                session?.let { conn.setRequestProperty("cookie", "session=$it") }
+                (if (personalFamily) familySession else session)?.let { conn.setRequestProperty("cookie", "session=$it") }
             }
             if (body != null) {
                 conn.doOutput = true
@@ -97,7 +103,7 @@ class Api(context: Context, private val baseUrl: String = BuildConfig.BASE_URL) 
             }
             val status = conn.responseCode
             if (personalFamily && (status < 200 || status >= 300)) {
-                if (status == 401) session = null
+                if (status == 401 && session == familySession) session = null
                 throw ApiError(status, "Family request failed")
             }
             val text = (if (status >= 400) conn.errorStream else conn.inputStream)?.bufferedReader()?.readText().orEmpty()

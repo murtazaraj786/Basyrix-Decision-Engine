@@ -102,11 +102,15 @@ class FamilyActivity : Activity() {
 
     private fun <T> request(work: () -> T, done: (T) -> Unit, error: String = "Family request could not be confirmed. Try refreshing.") {
         if (busy || !resumed) return
-        if (api.session == null || api.enrollment != null) { finish(); return }
+        val expectedSession = api.session
+        if (expectedSession == null || api.enrollment != null) { finish(); return }
         busy = true
         val token = ++generation
         worker.execute {
-            val result = runCatching(work)
+            val result = runCatching {
+                check(api.session == expectedSession && api.enrollment == null)
+                work()
+            }
             runOnUiThread {
                 if (!resumed || token != generation || isFinishing || isDestroyed) return@runOnUiThread
                 busy = false
@@ -164,6 +168,12 @@ class FamilyActivity : Activity() {
         for (m in circle.members) text(m.name + (if (m.me) " (me)" else "") + if (m.sharing) " · existing sharing reported on" else " · sharing off")
         // This screen does not ask for Android permission or attempt to activate legacy sharing.
         text("Family GPS sharing is unavailable. No circle member can start someone else's GPS. To ask a consenting adult about their safety, contact them directly and ask them to open Family safety, select this circle and tap Check in. A check-in is voluntary and contains no position.", 14f, muted)
+        text("Recipient review requires an updated review-only Family service, and does not turn on location sharing.", 14f, muted)
+        button("Review potential location recipients · not sharing") {
+            base("Loading recipient review…")
+            request({ client.recipientReview(circle.id) }, { review -> reviewRecipients(circle.id, review) },
+                "Recipient review is unavailable on this service. Location remains unavailable.")
+        }
         button("Pause my location sharing here") {
             mutate(circle.id, "Server confirmed sharing paused.") { client.pause(circle.id) }
         }
@@ -200,6 +210,46 @@ class FamilyActivity : Activity() {
                 mutate(null, "You left the circle.") { client.leave(circle.id) }
             }
         }
+    }
+
+    private fun reviewRecipients(circleId: String, review: FamilyClient.RecipientReview) {
+        base("Review named recipients")
+        text("NOT SHARING · This is a review only. No GPS, permission or sharing grant is created.", 16f, cyan)
+        text("The names below are reported current circle memberships, not verified adult identities. Only review for yourself; identity and consent must be verified before sharing is available.", 14f, muted)
+        button("Cancel review · return to circle") { load(circleId) }
+        if (review.candidates.isEmpty()) {
+            text("No other current members to review.", 14f, muted)
+            return
+        }
+        val candidates = review.candidates.map { person ->
+            CheckBox(this).apply {
+                text = person.name
+                setTextColor(ink)
+                isChecked = false
+                root.addView(this)
+            } to person
+        }
+        val adultSelf = CheckBox(this).apply {
+            text = "I am an adult reviewing possible recipients for myself, not anyone else's device."
+            setTextColor(ink)
+            isChecked = false
+            root.addView(this)
+        }
+        val confirmReview = button("Confirm review only · NOT SHARING") {
+            val selected = candidates.filter { it.first.isChecked }.map { it.second }
+            if (!adultSelf.isChecked || selected.isEmpty()) return@button
+            base("Checking the current recipient review…")
+            request({ client.confirmRecipientReview(circleId, review, selected, true) }, {
+                base("Review confirmed · NOT SHARING")
+                text("The current recipient review was confirmed. No location is shared and no consent grant was issued.", 15f, cyan)
+                text("The reviewed names were: " + selected.joinToString(", ") { it.name }, 14f, muted)
+                button("Done · clear review") { load(circleId) }
+            }, "Recipient review changed or could not be confirmed. Please reopen the circle and review again. No location was shared.")
+        }
+        val update = { confirmReview.isEnabled = adultSelf.isChecked && candidates.any { it.first.isChecked } }
+        candidates.forEach { (field, _) -> field.setOnCheckedChangeListener { _, _ -> update() } }
+        adultSelf.setOnCheckedChangeListener { _, _ -> update() }
+        update()
     }
 
     private fun mutate(circle: String?, message: String, work: () -> Unit) {
