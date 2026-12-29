@@ -2,10 +2,12 @@
 import { handleImageOptimization, DEFAULT_DEVICE_SIZES, DEFAULT_IMAGE_SIZES } from "vinext/server/image-optimization";
 import handler from "vinext/server/app-router-entry";
 import { serveMedia } from "./media";
+import { cachedPage } from "./page-cache";
 
 interface Env {
   ASSETS: Fetcher;
   DB: D1Database;
+  CF_VERSION?: { id: string };
   IMAGES: {
     input(stream: ReadableStream): {
       transform(options: Record<string, unknown>): {
@@ -55,7 +57,8 @@ const worker = {
       }, allowedWidths);
     }
 
-    const response = await handler.fetch(request, env, ctx);
+    const edge = typeof caches === "undefined" ? undefined : (caches as unknown as { default: Cache }).default;
+    const response = await cachedPage(request, env.CF_VERSION?.id, edge, ctx, () => handler.fetch(request, env, ctx));
     // Lets the deploy workflow confirm basyrix.com is served by this Worker.
     const tagged = new Response(response.body, response);
     tagged.headers.set("x-served-by", "basyrix-marketing");
