@@ -1267,9 +1267,19 @@ function matchesApiRoute(pathname, route) {
   return matchesExact(pathname, route.exact) || matchesPrefix(pathname, route.prefixes) || matchesStartsWith(pathname, route.startsWith);
 }
 
+function presentsCredential(request) {
+  return request.headers.has("authorization") || request.headers.has("x-api-key") || /session/i.test(request.headers.get("cookie") || "");
+}
+
 async function resolveIdentity(request, env) {
   if (!env.AUTH_API || typeof env.AUTH_API.fetch !== "function") {
     return { error: Response.json({ detail: "AUTH_API service binding is not configured" }, { status: 502 }) };
+  }
+
+  // Nobody signed in: auth-api would answer "guest" from these same headers, one trip to Frankfurt
+  // later. Anything that looks like a credential, however malformed, still goes to auth-api.
+  if (!presentsCredential(request)) {
+    return { auth: { tenant_id: "guest", roles: ["guest"], subject: "guest", kind: "guest" } };
   }
 
   const url = new URL(request.url);
