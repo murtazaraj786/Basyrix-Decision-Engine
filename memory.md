@@ -2197,3 +2197,8 @@ the `auth` database is in Eastern North America, so a Shield API call crossed th
 middleware (TypeScript and Rust) now reads the session and user rows together, in one trip. D1 read replicas are deliberately not used for
 auth: those rows carry revocation, disabled accounts and role changes, and a replica can lag. MapLibre, globe.gl and the globe textures
 are now served from `/vendor/` on our own hosts (`scripts/vendor-map-libs.mjs`), so no app page loads code from unpkg.
+
+29 December 2026, `perf/eu-databases`: the owner asked for every live database to be moved and locked to the EU, and for whatever speeds up
+global performance. `scripts/move-to-eu.mjs` and `docs/move-to-eu.md` cover the eight databases behind deployed Workers. The parked ones
+(dataops, govops, aiops, threatops, audit) and the separate tradegod and private-app products are not part of it. basyrix.com pages are now
+kept in Cloudflare's cache per release (`marketing/worker/page-cache.ts`) instead of being rendered on every visit.

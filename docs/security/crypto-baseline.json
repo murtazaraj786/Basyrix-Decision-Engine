@@ -252,7 +252,7 @@
   {
     "path": "marketing/worker/index.ts",
     "rule": "transport",
-    "fingerprint": "4f0896a4a7ed7d4ed3b54249154124b3d4642e0a4c02a58161c51875984cf78b"
+    "fingerprint": "42ad50b30b2e0b2eab90cf5c730d2413eb820e19a099689ac77065b4cd7ca7f0"
   },
   {
     "path": "marketing/worker/media.ts",
@@ -460,14 +460,14 @@
     "fingerprint": "89bb3fff39b17f60c97119a8ff80bdbefe41b6b6189d64fc5ed26617aa430f53"
   },
   {
-    "path": "scripts/move-d1.mjs",
+    "path": "scripts/move-to-eu.mjs",
     "rule": "native-crypto",
     "fingerprint": "92ca6b66c1d165dced0bd0011d13f144671bbec55a418097995aace031d5f248"
   },
   {
-    "path": "scripts/move-d1.mjs",
+    "path": "scripts/move-to-eu.mjs",
     "rule": "transport",
-    "fingerprint": "cf32455ab11693972bf7f670526670b059f3e792797bedd667ad6386be2e6731"
+    "fingerprint": "e6ae39f53d0ed17e1e8cc166f037d7d8e06af480429d64c36234f7b0bcd0df09"
   },
   {
     "path": "scripts/probe-outbound-pqc.mjs",
