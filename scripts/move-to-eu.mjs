@@ -250,9 +250,29 @@ async function targets(call) {
 }
 
 const EU = { "cf-r2-jurisdiction": "eu" };
+/** Cloudflare sites close to Frankfurt, where the API Workers are pinned, and to the UK. */
+const NEAR = new Set(["FRA", "AMS", "CDG", "BRU", "LUX", "DUS", "MUC", "STR", "BER", "HAM"]);
+
+/**
+ * Finds or creates one EU database near Frankfurt. D1 ignores location hints when a jurisdiction is
+ * set and may pick anywhere in the EU, so a database that landed far away is replaced, but only
+ * while it is completely empty.
+ */
+export async function settle(call, name, tries = 8) {
+  const create = async () => (await call("/d1/database", { method: "POST", body: { name, jurisdiction: "eu" } })).result.uuid;
+  let uuid = (await call(`/d1/database?name=${encodeURIComponent(name)}&per_page=100`)).result.find((d) => d.name === name)?.uuid ?? await create();
+  for (let attempt = 1; ; attempt++) {
+    const { result: [{ results, meta }] } = await call(`/d1/database/${uuid}/query`, { method: "POST", body: { sql: "SELECT count(*) AS n FROM sqlite_master WHERE name NOT LIKE '\\_cf\\_%' ESCAPE '\\'" }, retry: true });
+    if (NEAR.has(meta.served_by_colo) || results[0].n !== 0 || attempt === tries) return { uuid, colo: meta.served_by_colo };
+    const { result } = await call(`/d1/database/${uuid}`);
+    if (!name.endsWith("-eu") || result.name !== name || result.jurisdiction !== "eu") throw new Error(`${name} is not one of this script's databases`);
+    await call(`/d1/database/${uuid}`, { method: "DELETE" });
+    uuid = await create();
+  }
+}
+
 async function prepare(call) {
-  const existing = await targets(call);
-  for (const [name] of MOVES) if (!existing.has(name)) await call("/d1/database", { method: "POST", body: { name: `${name}-eu`, jurisdiction: "eu" } });
+  for (const [name] of MOVES) console.log(`${name}-eu is served from ${(await settle(call, `${name}-eu`)).colo}`);
   for (const [name, uuid] of await targets(call)) console.log(`${name}-eu ${uuid}`);
   const buckets = (await call("/r2/buckets?per_page=1000", { headers: EU })).result.buckets;
   if (!buckets.some((b) => b.name === `${BUCKET}-eu`)) await call("/r2/buckets", { method: "POST", headers: EU, body: { name: `${BUCKET}-eu` } });

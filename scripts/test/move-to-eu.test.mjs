@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
-import { catchUp, copy, d1, rollback, status } from "../move-to-eu.mjs";
+import { catchUp, copy, d1, rollback, settle, status } from "../move-to-eu.mjs";
 
 const quiet = () => {};
 function open() {
@@ -104,4 +104,23 @@ test("only statements that are safe to repeat are retried", async () => {
   const db = d1(async (_, { body, retry }) => { seen.push([body.sql.split(" ").slice(0, 2).join(" "), retry]); return { result: [{ results: [{ widest: 0 }] }] }; }, "x");
   for (const sql of ["SELECT 1", "INSERT OR IGNORE INTO t VALUES (1)", 'UPDATE "t" SET "c" = "c" || ? WHERE rowid = 1 AND length("c") = 0', "INSERT INTO t VALUES (1)", "CREATE TABLE t (a)", "UPDATE t SET a = 1"]) await db(sql);
   assert.deepEqual(seen.map((s) => s[1]), [true, true, true, false, false, false]);
+});
+
+test("settle replaces only empty databases that landed far away", async () => {
+  const run = async (colos, tables = 0, found = true) => {
+    const log = [];
+    let made = 0;
+    const call = async (path, { method = "GET" } = {}) => {
+      if (method === "DELETE") { log.push(path); return {}; }
+      if (path.endsWith("/query")) return { result: [{ results: [{ n: tables }], meta: { served_by_colo: colos[made] } }] };
+      if (method === "POST") { made++; return { result: { uuid: `db${made}` } }; }
+      if (path.includes("?")) return { result: found ? [{ name: "x-eu", uuid: "db0" }] : [] };
+      return { result: { name: "x-eu", jurisdiction: "eu" } };
+    };
+    return [await settle(call, "x-eu", 3), log];
+  };
+  assert.deepEqual(await run(["FRA"]), [{ uuid: "db0", colo: "FRA" }, []]);
+  assert.deepEqual(await run(["OTP", "WAW", "CDG"]), [{ uuid: "db2", colo: "CDG" }, ["/d1/database/db0", "/d1/database/db1"]]);
+  assert.deepEqual(await run(["OTP"], 4), [{ uuid: "db0", colo: "OTP" }, []]); // never deletes a database in use
+  assert.deepEqual(await run(["OTP", "OTP", "OTP"]), [{ uuid: "db2", colo: "OTP" }, ["/d1/database/db0", "/d1/database/db1"]]);
 });
