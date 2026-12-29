@@ -9,12 +9,11 @@
 
 use basyrix_http::text::{is_js_line_terminator, is_js_whitespace, js_trim};
 use basyrix_http::{Db, Fault, Reply, Runtime};
-use futures_util::future::join;
 
 use crate::keys::{token_key, token_key_configured, TokenEnv};
 use crate::permissions::{grants_for_roles, intersect_grants};
-use crate::store::{get_api_key_by_hash, get_session, get_user_by_id, touch_api_key, UserStatus};
-use crate::token::{verify_session_cookie, Crypto};
+use crate::store::{get_api_key_by_hash, get_user_by_id, touch_api_key, UserStatus};
+use crate::token::{resolve_session_cookie, Crypto, ResolvedSession};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -98,16 +97,15 @@ pub async fn authenticate<D: Db, C: Crypto, R: Runtime>(
             return rejected(500, "server is not configured for auth (missing JWT_SIGNING_SECRET or ML-DSA keys)");
         }
         let key = token_key(env)?;
-        let Some(claims) = verify_session_cookie(db, crypto, rt, &cookie, &key).await? else {
+        // Both rows come back with the verified claims, in one round trip; same checks, same order.
+        let Some(resolved) = resolve_session_cookie(db, crypto, rt, &cookie, &key).await? else {
             return rejected(401, "session expired or invalid");
         };
-        // Independent reads, sent to D1 together; both are still checked, in the same order.
-        let (session, user) = join(get_session(db, rt, &claims.sid), get_user_by_id(db, rt, &claims.sub)).await;
-        let (session, user) = (session?, user?);
+        let ResolvedSession { claims, session, user } = resolved;
         let Some(session) = session.filter(|s| !s.revoked) else { return rejected(401, "session revoked") };
         if session.user_id.as_deref() != Some(claims.sub.as_str())
             || session.tenant_id.as_deref() != Some(claims.tenant_id.as_str())
-            || user.as_ref().is_some_and(|u| Some(u.tenant_id.as_str()) != session.tenant_id.as_deref())
+            || user.as_ref().is_some_and(|u| u.id != claims.sub || Some(u.tenant_id.as_str()) != session.tenant_id.as_deref())
         {
             return rejected(401, "session identity mismatch");
         }

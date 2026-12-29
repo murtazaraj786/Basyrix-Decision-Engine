@@ -815,8 +815,8 @@ tr:hover td{background:var(--surface2)}
  * library loads once; a failed load is forgotten so the next tab open retries.
  */
 const LIBS = {
-  globe: { js: "https://unpkg.com/globe.gl@2.39.3/dist/globe.gl.min.js" },
-  maplibre: { js: "https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js", css: "https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" },
+  globe: { js: "/vendor/globe.gl-2.39.3/globe.gl.min.js" },
+  maplibre: { js: "/vendor/maplibre-gl-4.7.1/maplibre-gl.js", css: "/vendor/maplibre-gl-4.7.1/maplibre-gl.css" },
 };
 const libLoads = {};
 function loadLib(name) {
@@ -1428,8 +1428,8 @@ async function loadGlobeTab() {
     }
     globeInstance = Globe()(container)
       .backgroundColor("rgba(0,0,0,0)")
-      .globeImageUrl("https://unpkg.com/three-globe/example/img/earth-dark.jpg")
-      .bumpImageUrl("https://unpkg.com/three-globe/example/img/earth-topology.png")
+      .globeImageUrl("/vendor/three-globe-2.45.7/earth-dark.jpg")
+      .bumpImageUrl("/vendor/three-globe-2.45.7/earth-topology.png")
       .atmosphereColor("#5db9ff")
       .atmosphereAltitude(0.18)
       .pointAltitude((d) => severityAltitude(d.severity))

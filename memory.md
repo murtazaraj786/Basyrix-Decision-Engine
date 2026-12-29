@@ -2191,3 +2191,9 @@ full use of the workspace's GitHub connection. The owner asked for no blocks; th
 27 December 2026, `feature/cloudflare-code-mode`: the Code builder can run a script over several files at once with Cloudflare Code
 Mode (`services/code-api/src/codemode.ts`), behind the same file rules as its other tools. Tested in the local Workers runtime, not
 deployed. `.mcp.json` gives coding agents Cloudflare's Code Mode API server; each person signs in and picks its permissions.
+
+29 December 2026, `perf/auth-one-trip-self-hosted-maps`: the owner reported lag on one page. Shield's database is in Western Europe and
+the `auth` database is in Eastern North America, so a Shield API call crossed the Atlantic twice just to check the session. The shared
+middleware (TypeScript and Rust) now reads the session and user rows together, in one trip. D1 read replicas are deliberately not used for
+auth: those rows carry revocation, disabled accounts and role changes, and a replica can lag. MapLibre, globe.gl and the globe textures
+are now served from `/vendor/` on our own hosts (`scripts/vendor-map-libs.mjs`), so no app page loads code from unpkg.

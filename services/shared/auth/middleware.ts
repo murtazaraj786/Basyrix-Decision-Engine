@@ -13,9 +13,9 @@
  * now decides via requireSurfaceAccess() rather than a global switch.
  */
 import { tokenKey, tokenKeyConfigured, type TokenKeyEnvironment } from "./token-keys";
-import { verifySessionCookie } from "./session-token";
+import { resolveSessionCookie } from "./session-token";
 import { hashApiKey } from "./crypto";
-import { getSession, getApiKeyByHash, getUserById, touchApiKey } from "./store";
+import { getApiKeyByHash, getUserById, touchApiKey } from "./store";
 import { grantsForRoles, intersectGrants, type Grant } from "./permissions";
 
 export interface AuthContext {
@@ -85,14 +85,14 @@ export async function authenticate<E extends AuthEnv = AuthEnv>(c: MinimalContex
   }
 
   if (cookie !== null && configured) {
-    const claims = await verifySessionCookie(c.env.AUTH_DB, cookie, tokenKey(c.env));
-    if (!claims) return c.json({ detail: "session expired or invalid" }, 401);
-    // The session row and the user row are independent reads, so they go to D1 together: one round
-    // trip on every authenticated request instead of two. Both are still checked, in the same order.
-    const [session, user] = await Promise.all([getSession(c.env.AUTH_DB, claims.sid), getUserById(c.env.AUTH_DB, claims.sub)]);
+    // One round trip to D1 on every authenticated request: the session and user rows are read
+    // together, always from the primary. The checks below still run in the same order.
+    const resolved = await resolveSessionCookie(c.env.AUTH_DB, cookie, tokenKey(c.env));
+    if (!resolved) return c.json({ detail: "session expired or invalid" }, 401);
+    const { claims, session, user } = resolved;
     if (!session || session.revoked_at) return c.json({ detail: "session revoked" }, 401);
     if (session.user_id !== claims.sub || session.tenant_id !== claims.tenant_id ||
-      (user && user.tenant_id !== session.tenant_id)) return c.json({ detail: "session identity mismatch" }, 401);
+      (user && (user.id !== claims.sub || user.tenant_id !== session.tenant_id))) return c.json({ detail: "session identity mismatch" }, 401);
     // The JWT's own `exp` is checked in verifySession, and both are set from the same TTL, so in
     // practice they agree. Checking the stored row too means the database is authoritative: if a
     // signing secret ever leaked, a forged long-lived token still can't outlive its session row.

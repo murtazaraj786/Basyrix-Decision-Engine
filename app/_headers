@@ -63,18 +63,18 @@
 
 # SecOps Monitor — same-origin calls to the SecOps Monitor API (proxied by functions/[[path]].ts
 # to the secops-portal Worker), plus the 3D globe (globe.gl -> three.js) and 2D map (maplibre-gl)
-# libraries and globe textures from unpkg.com. The 2D basemap is self-hosted under /basemap/.
+# libraries and globe textures, all served from /vendor/ on this origin. The 2D basemap is self-hosted under /basemap/.
 /monitor.html
   X-Content-Type-Options: nosniff
   X-Frame-Options: DENY
   Referrer-Policy: strict-origin-when-cross-origin
-  Content-Security-Policy: default-src 'self'; script-src 'unsafe-inline' https://unpkg.com; style-src 'unsafe-inline' https://unpkg.com; img-src 'self' data: https://unpkg.com; connect-src 'self' https://unpkg.com; worker-src blob:; frame-ancestors 'none'; base-uri 'self'
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; worker-src blob:; frame-ancestors 'none'; base-uri 'self'
 
 /monitor
   X-Content-Type-Options: nosniff
   X-Frame-Options: DENY
   Referrer-Policy: strict-origin-when-cross-origin
-  Content-Security-Policy: default-src 'self'; script-src 'unsafe-inline' https://unpkg.com; style-src 'unsafe-inline' https://unpkg.com; img-src 'self' data: https://unpkg.com; connect-src 'self' https://unpkg.com; worker-src blob:; frame-ancestors 'none'; base-uri 'self'
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; worker-src blob:; frame-ancestors 'none'; base-uri 'self'
 
 # Admin webmail (mail.basyrix.com) -- renders inbound mail bodies inside a sandboxed srcdoc
 # iframe (see app/mail.html), which has no URL of its own and so inherits this document's CSP.
@@ -91,6 +91,10 @@
 # Self-hosted basemap tiles, glyphs and style (scripts/build-basemap.mjs). Rebuilt rarely.
 /basemap/*
   Cache-Control: public, max-age=604800
+
+# Vendored libraries (scripts/vendor-map-libs.mjs). The version is in the path, so a file never changes.
+/vendor/*
+  Cache-Control: public, max-age=31536000, immutable
 
 # All pages
 /*
