@@ -8,9 +8,10 @@ compatibility_flags = ["nodejs_compat", "enable_ctx_exports"]
 workers_dev = false
 
 # Basyrix Code: GitHub connections, pipeline scans, builder sessions and their audit trail.
-# No database_id on purpose: Wrangler creates the database on the first deploy and keeps it linked.
 [[d1_databases]]
 binding = "CODE_DB"
+database_name = "code-api-code-db-eu"
+database_id = "4b2de4ed-6b44-48b4-873c-a80ae8c8c8a4"
 
 # Identity comes from auth-api (GET /auth/me), so this Worker holds no session keys and does not bind
 # AUTH_DB. It is therefore not part of the ML-DSA verifier inventory.
@@ -47,4 +48,5 @@ new_sqlite_classes = ["CodeSandbox"]
 #   CODE_VAULT_KEY   32 random bytes as hex. Encrypts each customer's GitHub App private key.
 
 [placement]
-mode = "smart"
+# Beside the EU databases (docs/move-to-eu.md). Smart Placement needs steady traffic to move a Worker.
+region = "aws:eu-central-1"

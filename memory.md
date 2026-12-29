@@ -2202,3 +2202,8 @@ are now served from `/vendor/` on our own hosts (`scripts/vendor-map-libs.mjs`),
 global performance. `scripts/move-to-eu.mjs` and `docs/move-to-eu.md` cover the eight databases behind deployed Workers. The parked ones
 (dataops, govops, aiops, threatops, audit) and the separate tradegod and private-app products are not part of it. basyrix.com pages are now
 kept in Cloudflare's cache per release (`marketing/worker/page-cache.ts`) instead of being rendered on every visit.
+
+29 December 2026, `ops/switch-to-eu-databases`: the live D1 databases are now `auth-eu`, `secops-portal-eu`, `secops-eu`, `council-eu`,
+`automations-eu`, `operate-eu`, `code-api-code-db-eu` and `spyshield-eu`, all in the EU jurisdiction and served from Frankfurt when created.
+Mail attachments use the EU bucket `mail-attachments-eu`. The API Workers are pinned to `aws:eu-central-1`, because Smart Placement does not
+move a Worker without steady traffic. The databases without `-eu` are frozen copies from before the switch: never point a Worker at them.
