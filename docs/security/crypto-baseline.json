@@ -430,6 +430,11 @@
     "fingerprint": "b473970173ad312a6b448c18280eeac67cadf31fc5ed1f06ec740a84cfd2df2d"
   },
   {
+    "path": "scripts/ci/eu-only.mjs",
+    "rule": "transport",
+    "fingerprint": "1501111bc896b9ac26b7cb9828cd40c4495ebfc9c716a447d226672760bb81b1"
+  },
+  {
     "path": "scripts/cloudflare-auth-audit.mjs",
     "rule": "native-crypto",
     "fingerprint": "6569c3b41d16e492ce57ae8aa60e82abd9b43998e096fbcb6a40bc4027c6bca9"

@@ -2207,3 +2207,6 @@ kept in Cloudflare's cache per release (`marketing/worker/page-cache.ts`) instea
 `automations-eu`, `operate-eu`, `code-api-code-db-eu` and `spyshield-eu`, all in the EU jurisdiction and served from Frankfurt when created.
 Mail attachments use the EU bucket `mail-attachments-eu`. The API Workers are pinned to `aws:eu-central-1`, because Smart Placement does not
 move a Worker without steady traffic. The databases without `-eu` are frozen copies from before the switch: never point a Worker at them.
+
+29 December 2026, `ci/eu-only-guard`: `scripts/ci/eu-only.mjs` blocks any pull request or release that would put customer data outside the EU
+databases and bucket. See `docs/ci-and-deployments.md`.

@@ -4,7 +4,7 @@ import { pathToFileURL } from 'node:url';
 
 export const services = ['auth-api', 'mail-api', 'secops-api', 'dataops-api', 'govops-api', 'aiops-api', 'finops-api', 'council-api', 'automations-api', 'operate-api', 'code-api', 'threatops-api', 'spyshield-api', 'spyshield-business-api'];
 export const apps = ['auto', 'council', 'secops', 'deceng', 'atlas', 'mail', 'spyshield', 'operate', 'code', 'labs', 'godseye'];
-const activeApis = ['secops-api', 'council-api', 'automations-api', 'mail-api', 'operate-api', 'code-api'];
+export const activeApis = ['secops-api', 'council-api', 'automations-api', 'mail-api', 'operate-api', 'code-api'];
 const pages = {
   auto: /^app\/automation\.html$/,
   council: /^app\/council\.html$/,

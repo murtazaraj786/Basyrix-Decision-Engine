@@ -17,6 +17,8 @@ jobs:
     uses: ./.github/workflows/changes.yml
     with:
       deployment: true
+    secrets:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
 
   deploy-api:
     needs: changes
