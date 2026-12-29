@@ -495,6 +495,11 @@
     "fingerprint": "d3654277d31aa1398ed86ebc07c90d6d9225794dfb660ea6637316c4e9e191e8"
   },
   {
+    "path": "scripts/vendor-map-libs.mjs",
+    "rule": "native-crypto",
+    "fingerprint": "b597835ee482c064a6bc4130c79db6b0722c6b5a4173393881b2940455f23777"
+  },
+  {
     "path": "scripts/verify-live-labs.mjs",
     "rule": "transport",
     "fingerprint": "f23ad37f8e6668344e545cc37c6cfc5527c5ee988888caf3a7b57b6a0f26ef8d"
@@ -1227,7 +1232,7 @@
   {
     "path": "services/shared/auth/session-token.ts",
     "rule": "platform-storage",
-    "fingerprint": "474cdbc834dd72b48b9460468cae2b8d6b90ac5a2d07c686f4cbcff8cc493039"
+    "fingerprint": "31f93e21516eec40f5374e21ad7e31d11485bd324f69c4ada5a2615ff7996345"
   },
   {
     "path": "services/shared/auth/session-token.ts",
@@ -1252,7 +1257,7 @@
   {
     "path": "services/shared/auth/store.ts",
     "rule": "platform-storage",
-    "fingerprint": "e4d71329960d1bc2fa3563b18a89b73ea6cb9190996dc4f2d1ca67118774e992"
+    "fingerprint": "bac30f1101c13e2cb7eaf61eb26a6b0636009fa9233f063dadb54771ab7854ce"
   },
   {
     "path": "services/shared/auth/store.ts",
