@@ -13,8 +13,8 @@ workers_dev = false
 # Both empty (0 tables) at the time of the split, so no data was at risk.
 [[d1_databases]]
 binding = "AUDIT_DB"
-database_name = "secops"
-database_id = "b21fe546-a97e-4280-8347-ad5f2cf23406"
+database_name = "secops-eu"
+database_id = "a6887c62-9b60-4bec-8fe6-cae790d16984"
 
 # Shared identity store (services/shared/auth) -- read-only from here. auth-api owns writes
 # (signup/login/logout/key issuance); this binding lets /decisions, /runs, /audit, and /compliance
@@ -22,8 +22,8 @@ database_id = "b21fe546-a97e-4280-8347-ad5f2cf23406"
 # an extra network hop to auth-api on every request.
 [[d1_databases]]
 binding = "AUTH_DB"
-database_name = "auth"
-database_id = "5c1204c5-999b-4f07-946c-b0ce2015d439"
+database_name = "auth-eu"
+database_id = "6ee6fdec-4c04-46ec-b60d-b309c5a8e941"
 
 [ai]
 binding = "AI"
@@ -66,7 +66,8 @@ COUNCIL_API_URL = "https://council-api.basyrix.workers.dev"
 # the database, the request crosses the Atlantic once and the queries are local. The frontend
 # Workers that call this one through service bindings stay at the edge and keep serving assets.
 [placement]
-mode = "smart"
+# Beside the EU databases (docs/move-to-eu.md). Smart Placement needs steady traffic to move a Worker.
+region = "aws:eu-central-1"
 
 # ML-DSA cutover: provision MLDSA_PUBLIC_KEY + MLDSA_KEY_ID on every consumer,
 # MLDSA_PRIVATE_KEY only on auth-api, then set AUTH_TOKEN_PROFILE=ML-DSA-87.

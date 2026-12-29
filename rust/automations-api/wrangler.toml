@@ -19,8 +19,8 @@ command = "worker-build --release"
 # definitions and their run history.
 [[d1_databases]]
 binding = "AUTOMATIONS_DB"
-database_name = "automations"
-database_id = "85c8e259-6582-45cc-8895-1f67cd5ee333"
+database_name = "automations-eu"
+database_id = "5e419750-7574-4128-8faf-075ce49c7024"
 
 # Shared identity store. auth-api owns its schema and its writes; this Worker verifies session
 # cookies and API keys against it locally. Unlike the TypeScript Worker it never runs the auth
@@ -28,8 +28,8 @@ database_id = "85c8e259-6582-45cc-8895-1f67cd5ee333"
 # stamp on an accepted API key.
 [[d1_databases]]
 binding = "AUTH_DB"
-database_name = "auth"
-database_id = "5c1204c5-999b-4f07-946c-b0ce2015d439"
+database_name = "auth-eu"
+database_id = "6ee6fdec-4c04-46ec-b60d-b309c5a8e941"
 
 # Secrets and key material, set with `wrangler secret put <NAME>` (not committed here). The Worker
 # name is new, so none of these exist until they are provisioned for automations-api-rs:
@@ -41,7 +41,8 @@ database_id = "5c1204c5-999b-4f07-946c-b0ce2015d439"
 # Run next to D1 (ENAM) instead of next to the visitor: a request makes several sequential D1
 # queries (auth, then data).
 [placement]
-mode = "smart"
+# Beside the EU databases (docs/move-to-eu.md). Smart Placement needs steady traffic to move a Worker.
+region = "aws:eu-central-1"
 
 [vars]
 AUTH_TOKEN_PROFILE = "ML-DSA-87"

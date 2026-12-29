@@ -13,14 +13,14 @@ preview_urls = false
 # Created 2026-10-02 (WEUR).
 [[d1_databases]]
 binding = "SPYSHIELD_DB"
-database_name = "spyshield"
-database_id = "fd3b26b2-7e74-4ee8-878d-a1243b2bd50c"
+database_name = "spyshield-eu"
+database_id = "4f5e0a1a-a1f7-4cb8-9af9-6d924b91d973"
 
 # Shared identity store (services/shared/auth) -- read-only from here, same as every other API.
 [[d1_databases]]
 binding = "AUTH_DB"
-database_name = "auth"
-database_id = "5c1204c5-999b-4f07-946c-b0ce2015d439"
+database_name = "auth-eu"
+database_id = "6ee6fdec-4c04-46ec-b60d-b309c5a8e941"
 
 # Enterprise detections are forwarded into the SecOps situation queue through secops-portal's
 # /ingest/torq/dashboard-event endpoint.
@@ -39,7 +39,8 @@ service = "secops-portal"
 # the database, the request crosses the Atlantic once and the queries are local. The frontend
 # Workers that call this one through service bindings stay at the edge and keep serving assets.
 [placement]
-mode = "smart"
+# Beside the EU databases (docs/move-to-eu.md). Smart Placement needs steady traffic to move a Worker.
+region = "aws:eu-central-1"
 
 # ML-DSA cutover: provision MLDSA_PUBLIC_KEY + MLDSA_KEY_ID on every consumer,
 # MLDSA_PRIVATE_KEY only on auth-api, then set AUTH_TOKEN_PROFILE=ML-DSA-87.

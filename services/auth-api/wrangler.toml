@@ -23,8 +23,8 @@ cpu_ms = 30000
 # writes here.
 [[d1_databases]]
 binding = "AUTH_DB"
-database_name = "auth"
-database_id = "5c1204c5-999b-4f07-946c-b0ce2015d439"
+database_name = "auth-eu"
+database_id = "6ee6fdec-4c04-46ec-b60d-b309c5a8e941"
 
 # Outbound password-reset email via Cloudflare Email Service (see docs/cloudflare-email-setup.md).
 # The account is on Workers Paid, so any recipient is allowed once basyrix.com is onboarded to
@@ -41,7 +41,8 @@ name = "EMAIL"
 # Basyrix resource.
 [[r2_buckets]]
 binding = "MAIL_ATTACHMENTS"
-bucket_name = "mail-attachments"
+bucket_name = "mail-attachments-eu"
+jurisdiction = "eu"
 
 [vars]
 AUTH_TOKEN_PROFILE = "ML-DSA-87"
@@ -76,7 +77,8 @@ SIGNUP_BLOCKED_DOMAINS = "pentest-auto-002419.org,*pentest-auto*"
 # the database, the request crosses the Atlantic once and the queries are local. The frontend
 # Workers that call this one through service bindings stay at the edge and keep serving assets.
 [placement]
-mode = "smart"
+# Beside the EU databases (docs/move-to-eu.md). Smart Placement needs steady traffic to move a Worker.
+region = "aws:eu-central-1"
 
 # ML-DSA cutover: provision MLDSA_PUBLIC_KEY + MLDSA_KEY_ID on every consumer,
 # MLDSA_PRIVATE_KEY only on auth-api, then set AUTH_TOKEN_PROFILE=ML-DSA-87.
