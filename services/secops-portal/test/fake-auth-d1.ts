@@ -174,6 +174,10 @@ class FakeStatement {
     if (/^SELECT \* FROM users WHERE email = \?/i.test(sql)) {
       return (this.db.users.find((u) => u.email === this.binds[0]) as unknown as T) ?? null;
     }
+    if (/^SELECT \* FROM users WHERE id = \(SELECT user_id FROM sessions WHERE id = \?\)/i.test(sql)) {
+      const owner = this.db.sessions.find((s) => s.id === this.binds[0])?.user_id;
+      return (this.db.users.find((u) => u.id === owner) as unknown as T) ?? null;
+    }
     if (/^SELECT \* FROM users WHERE id = \?/i.test(sql)) {
       return (this.db.users.find((u) => u.id === this.binds[0]) as unknown as T) ?? null;
     }

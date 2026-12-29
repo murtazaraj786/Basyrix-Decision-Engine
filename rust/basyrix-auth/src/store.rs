@@ -82,7 +82,17 @@ pub async fn get_session<D: Db, R: Runtime>(db: &D, rt: &R, id: &str) -> Result<
 }
 
 pub async fn get_user_by_id<D: Db, R: Runtime>(db: &D, rt: &R, id: &str) -> Result<Option<User>, Fault> {
-    let Some(row) = db.first("SELECT * FROM users WHERE id = ?", &[Bind::text(id)]).await? else { return Ok(None) };
+    parse_user(rt, db.first("SELECT * FROM users WHERE id = ?", &[Bind::text(id)]).await?)
+}
+
+/// `getUserBySessionId`: the user a session row belongs to, so both rows cost one round trip.
+pub async fn get_user_by_session_id<D: Db, R: Runtime>(db: &D, rt: &R, session_id: &str) -> Result<Option<User>, Fault> {
+    let sql = "SELECT * FROM users WHERE id = (SELECT user_id FROM sessions WHERE id = ?)";
+    parse_user(rt, db.first(sql, &[Bind::text(session_id)]).await?)
+}
+
+fn parse_user<R: Runtime>(rt: &R, row: Option<Object>) -> Result<Option<User>, Fault> {
+    let Some(row) = row else { return Ok(None) };
     Ok(Some(User {
         id: required(&row, "users", "id")?,
         tenant_id: required(&row, "users", "tenant_id")?,

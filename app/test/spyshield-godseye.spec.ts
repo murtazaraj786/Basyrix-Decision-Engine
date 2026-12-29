@@ -1,10 +1,10 @@
 import { expect, test } from "@playwright/test";
 
-// The globe needs WebGL + the MapLibre CDN; these tests cover what must work regardless: access
+// The globe needs WebGL + MapLibre; these tests cover what must work regardless: access
 // gating, demo mode, and the HUD panels driven by /spyshield/godseye.
 test.describe("Shield fleet detections", () => {
   test.beforeEach(async ({ page }) => {
-    await page.route("https://unpkg.com/maplibre-gl@*/**", (route) => route.abort());
+    await page.route("**/vendor/maplibre-gl-*/**", (route) => route.abort());
   });
 
   test("gates non-business accounts and offers the demo", async ({ page }) => {

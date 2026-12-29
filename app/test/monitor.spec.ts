@@ -8,17 +8,26 @@ test.describe("monitor.html — SecOps Monitor dashboard", () => {
       if (msg.type() === "error" && !msg.text().startsWith("Failed to load resource")) errors.push(msg.text());
     });
 
-    // globe.gl and maplibre-gl come from unpkg. On CI runners that download is sometimes cut
-    // short, and the truncated script throws "Unexpected end of input" -- an unpkg failure, not
-    // ours (it turned main, #51 and #57 red). This test is about the page's own code, so take the
-    // CDN out of it: the page already copes with both libraries being missing.
-    await page.route("https://unpkg.com/**", (route) => route.abort());
-
     await page.goto("/monitor.html");
     await expect(page).toHaveTitle(/Basyrix \| SecOps/);
     await page.waitForLoadState("networkidle");
 
     expect(errors, `console/page errors: ${errors.join("; ")}`).toHaveLength(0);
+  });
+
+  test("loads its map and globe libraries from this origin only", async ({ page, baseURL }) => {
+    const external: string[] = [];
+    page.on("request", (r) => {
+      if (/^https?:/.test(r.url()) && !r.url().startsWith(baseURL!)) external.push(r.url());
+    });
+    await page.goto("/monitor.html");
+    const loaded = await page.evaluate(async () => {
+      const w = window as any;
+      await Promise.all([w.loadLib("maplibre"), w.loadLib("globe")]);
+      return [typeof w.maplibregl?.Map, typeof w.Globe];
+    });
+    expect(loaded).toEqual(["function", "function"]);
+    expect(external).toEqual([]);
   });
 
   // This static-file test server has no secops-portal backend behind it (that only exists via
