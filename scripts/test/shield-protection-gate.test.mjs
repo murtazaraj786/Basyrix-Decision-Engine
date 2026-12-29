@@ -12,7 +12,7 @@ test('protection entry and direct asset paths require Shield access before asset
   }
 });
 test('approved Shield user can load the protection page',async()=>{
-  const bindings=env();assert.equal((await worker.fetch(new Request('https://spyshield.basyrix.com/protection'),bindings,{})).status,200);assert.deepEqual(bindings.calls,['/spyshield-protection']);
+  const bindings=env();assert.equal((await worker.fetch(new Request('https://spyshield.basyrix.com/protection',{headers:{cookie:'session=test'}}),bindings,{})).status,200);assert.deepEqual(bindings.calls,['/spyshield-protection']);
 });
 test('endpoint routes use the Rust preview binding and legacy scans keep their existing binding',async()=>{
   const bindings=env();

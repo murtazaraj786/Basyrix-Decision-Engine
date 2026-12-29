@@ -16,7 +16,7 @@ async function openSettings(page: Page, profile: Profile, hash = "profile") {
   const calls: { method: string; path: string; body: unknown }[] = [];
   const errors: string[] = [];
   page.on("pageerror", (err) => errors.push(err.message));
-  const rendered = await worker.fetch(new Request("https://secops.basyrix.com/settings"), {
+  const rendered = await worker.fetch(new Request("https://secops.basyrix.com/settings", { headers: { cookie: "session=test" } }), {
     AUTH_API: { fetch: async () => Response.json({
       kind: "session", subject: "u-me", tenant_id: "t-acme", roles: profile.roles,
     }) },

@@ -22,7 +22,8 @@ function setup(who) {
   };
   return { env, assetCalls };
 }
-const get = (path, headers = {}, method = "GET") => new Request(`https://atlas.basyrix.com${path}`, { method, headers });
+// Browsers send the session cookie; what it is worth is up to AUTH_API in setup().
+const get = (path, headers = {}, method = "GET") => new Request(`https://atlas.basyrix.com${path}`, { method, headers: { cookie: "session=test", ...headers } });
 const HTML = { accept: "text/html" };
 
 const PUBLIC = ["/", "/attack", "/attack/T1078", "/attack/T1078/", "/docs", "/api/index.json", "/api/recommendations/T1078.json", "/api/matrix-enterprise.json", "/assets/atlas.css", "/assets/matrix.js", "/assets/technique.js", "/assets/appmenu.js"];
@@ -94,6 +95,22 @@ test("the read-only demo role browses Atlas but is refused the generator with 40
     assert.equal(new URL(res.headers.get("location")).searchParams.get("code"), "403");
   }
   for (const path of GATED_RESOURCES) assert.equal((await worker.fetch(get(path), setup("demo").env)).status, 403, path);
+});
+
+test("without a credential the answer is guest, decided at the edge; any credential is checked by auth-api", async () => {
+  const ask = async (headers) => {
+    const { env, assetCalls } = setup("admin"); // auth-api would say admin: being asked is what grants access
+    let asked = 0;
+    const real = env.AUTH_API.fetch;
+    env.AUTH_API.fetch = (req) => { asked++; return real(req); };
+    const res = await worker.fetch(new Request("https://atlas.basyrix.com/api/detections/index.json", { headers }), env);
+    return [res.status, asked, assetCalls.length];
+  };
+  assert.deepEqual(await ask({}), [401, 0, 0]);
+  assert.deepEqual(await ask({ cookie: "theme=dark" }), [401, 0, 0]);
+  for (const headers of [{ cookie: "a=b; session=x" }, { cookie: "session=" }, { cookie: "SESSION" }, { authorization: "Bearer x" }, { "x-api-key": "" }]) {
+    assert.deepEqual(await ask(headers), [200, 1, 1], JSON.stringify(headers));
+  }
 });
 
 test("a dead session is treated as signed out and its cookie is cleared", async () => {
