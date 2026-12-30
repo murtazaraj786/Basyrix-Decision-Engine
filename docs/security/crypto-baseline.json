@@ -1305,6 +1305,11 @@
     "fingerprint": "92c611feac9eb9c606ee3ea4022dc348fcdd552d23a056ca5bb197e565131bcb"
   },
   {
+    "path": "services/shared/rate-limit.ts",
+    "rule": "webcrypto",
+    "fingerprint": "2da3c072ba843026c5d70aeed41828097e6bec32968751c80f558ec31f104190"
+  },
+  {
     "path": "services/spyshield-api/scripts/build-ioc-snapshot.ts",
     "rule": "transport",
     "fingerprint": "3645d3704f361ee9bd887eae9673ef829e10c63c01b50228e54a1e93039da2a0"
