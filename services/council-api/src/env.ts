@@ -1,6 +1,7 @@
 import type { AuthEnv } from "../../shared/auth";
+import type { RateLimitEnv } from "../../shared/rate-limit";
 
-export interface Env extends AuthEnv {
+export interface Env extends AuthEnv, RateLimitEnv {
   SETUP_VAULT_KEY?: string;
   /** D1-backed record of every deliberation (responses, rankings, synthesis, gate decision) and every workspace. */
   COUNCIL_DB: D1Database;

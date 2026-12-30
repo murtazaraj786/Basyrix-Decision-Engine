@@ -1,4 +1,5 @@
-export interface Env {
+import type { RateLimitEnv } from "../../shared/rate-limit";
+export interface Env extends RateLimitEnv {
   /** D1-backed audit trail for this engine — every gate decision and every audit node write lands here. */
   AUDIT_DB: D1Database;
   /** Workers AI binding, used when the resolved reasoner provider is "workers_ai". */

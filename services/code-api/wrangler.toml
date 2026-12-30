@@ -50,3 +50,17 @@ new_sqlite_classes = ["CodeSandbox"]
 [placement]
 # Beside the EU databases (docs/move-to-eu.md). Smart Placement needs steady traffic to move a Worker.
 region = "aws:eu-central-1"
+
+# Request rate limits (services/shared/rate-limit.ts). Per client network, per Cloudflare location,
+# counted over 60 seconds. RL_STRICT covers login, signup, password reset, MFA, API-key and account
+# endpoints; auth-api's D1 lockouts stay behind it as the exact control. Namespace ids are unique
+# per Worker so counters never mix; scripts/test/rate-limit-coverage.test.mjs checks that.
+[[ratelimits]]
+name = "RL_GENERAL"
+namespace_id = "2003"
+simple = { limit = 600, period = 60 }
+
+[[ratelimits]]
+name = "RL_STRICT"
+namespace_id = "3003"
+simple = { limit = 20, period = 60 }

@@ -2,8 +2,9 @@ import type { AuthEnv } from "../../shared/auth";
 import type { MailerEnv } from "./mailer";
 import type { TurnstileEnv } from "./turnstile";
 import type { SignupGuardEnv } from "./signup-guard";
+import type { RateLimitEnv } from "../../shared/rate-limit";
 
-export interface Env extends AuthEnv, MailerEnv, TurnstileEnv, SignupGuardEnv {
+export interface Env extends AuthEnv, MailerEnv, TurnstileEnv, SignupGuardEnv, RateLimitEnv {
   /** Extra links for platform admins' settings page (GET /admin-links): a JSON array of
    * { label, url }. A Worker secret, because this repo is public. */
   ADMIN_LINKS?: string;

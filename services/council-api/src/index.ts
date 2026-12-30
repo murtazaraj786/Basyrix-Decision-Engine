@@ -22,9 +22,11 @@ import { callLive, providerConfigured, resolveMode, ReasonerError, type CouncilM
 import type { Env } from "./env";
 import { authenticate, requireRole, requireSurfaceAccess, tenantFilter, canAccess, type Action } from "../../shared/auth";
 import type { AuthContext } from "../../shared/auth";
+import { rateLimit } from "../../shared/rate-limit";
 
 type AppEnv = { Bindings: Env; Variables: { auth: AuthContext } };
 const app = new Hono<AppEnv>();
+app.use("*", rateLimit());
 
 /** ":id" with the well-known "main" resolved to this tenant's shared workspace. */
 function workspaceParam(c: Context<AppEnv>): string {

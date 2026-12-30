@@ -83,3 +83,17 @@ region = "aws:eu-central-1"
 # ML-DSA cutover: provision MLDSA_PUBLIC_KEY + MLDSA_KEY_ID on every consumer,
 # MLDSA_PRIVATE_KEY only on auth-api, then set AUTH_TOKEN_PROFILE=ML-DSA-87.
 # The profile rejects legacy HS256 tokens; never enable before reviewed rollout.
+
+# Request rate limits (services/shared/rate-limit.ts). Per client network, per Cloudflare location,
+# counted over 60 seconds. RL_STRICT covers login, signup, password reset, MFA, API-key and account
+# endpoints; auth-api's D1 lockouts stay behind it as the exact control. Namespace ids are unique
+# per Worker so counters never mix; scripts/test/rate-limit-coverage.test.mjs checks that.
+[[ratelimits]]
+name = "RL_GENERAL"
+namespace_id = "2012"
+simple = { limit = 1200, period = 60 }
+
+[[ratelimits]]
+name = "RL_STRICT"
+namespace_id = "3012"
+simple = { limit = 20, period = 60 }

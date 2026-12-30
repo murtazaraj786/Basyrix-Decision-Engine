@@ -12,8 +12,10 @@
 import { business, fleetScan } from "../../spyshield-api/src/business";
 import type { Env } from "../../spyshield-api/src/env";
 import { accountAuth, Hono, type Vars } from "../../spyshield-api/src/shared";
+import { rateLimit } from "../../shared/rate-limit";
 
 const app = new Hono<{ Bindings: Env; Variables: Vars }>();
+app.use("*", rateLimit());
 
 app.get("/spyshield/health", (c) => c.json({ service: "spyshield-business-api", status: "ok" }));
 

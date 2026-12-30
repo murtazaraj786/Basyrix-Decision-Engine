@@ -92,11 +92,13 @@ import {
   getInboundEmail,
   getInboundEmailAttachment,
 } from "./inbox";
+import { limitAccount, rateLimit } from "../../shared/rate-limit";
 
 // Frontend Workers forward requests under /auth/* to this service's binding without stripping
 // the prefix (see frontends/shared/frontend.js -- apiRoutes hands the raw Request straight to
 // service.fetch()), so this app has to answer at /auth/* itself rather than at its own root.
 const app = new Hono<{ Bindings: Env }>().basePath("/auth");
+app.use("*", rateLimit());
 
 const SESSION_TTL_SECONDS = 60 * 60 * 24 * 7; // 7 days
 const SESSIONS_MAX_PER_NETWORK_HOUR = 30;
@@ -517,6 +519,8 @@ app.post("/signup", async (c) => {
   if (!isValidEmail(rawEmail)) return c.json({ detail: "a valid email is required" }, 400);
   // Stored lower-cased and trimmed, so "Victim@x" cannot be registered beside "victim@x".
   const email = rawEmail.trim().toLowerCase();
+  const accountLimited = await limitAccount(c.env, "signup", email);
+  if (accountLimited) return accountLimited;
   if (!isValidPassword(password)) return c.json({ detail: `password must be between 8 and ${MAX_PASSWORD_LENGTH} characters` }, 400);
   if (typeof tenant_name === "string" && tenant_name.length > MAX_NAME_LENGTH) return c.json({ detail: "tenant_name is too long" }, 400);
   // isAssignableRole rejects "admin" by construction -- self-service admin signup would let anyone
@@ -594,6 +598,8 @@ app.post("/signup/spyshield", async (c) => {
   const { email: rawEmail, password, turnstile_token } = body as { email?: unknown; password?: unknown; turnstile_token?: unknown };
   if (!isValidEmail(rawEmail)) return c.json({ detail: "a valid email is required" }, 400);
   const email = rawEmail.trim().toLowerCase();
+  const accountLimited = await limitAccount(c.env, "signup", email);
+  if (accountLimited) return accountLimited;
   if (!isValidPassword(password)) return c.json({ detail: `password must be between 8 and ${MAX_PASSWORD_LENGTH} characters` }, 400);
   if (!tokenKeyConfigured(c.env, true)) return c.json({ detail: "server is not configured for auth (missing JWT_SIGNING_SECRET or ML-DSA issuer keys)" }, 500);
 
@@ -684,6 +690,9 @@ app.post("/login", async (c) => {
     return c.json({ detail: "email and password are required" }, 400);
   }
   if (!tokenKeyConfigured(c.env, true)) return c.json({ detail: "server is not configured for auth (missing JWT_SIGNING_SECRET or ML-DSA issuer keys)" }, 500);
+  // Edge budget per mailbox, before any D1 work: guesses spread across many addresses still land on one account.
+  const accountLimited = await limitAccount(c.env, "login", email);
+  if (accountLimited) return accountLimited;
 
   const attemptEmail = rateLimitKey(email);
   const existingAttempt = await getLoginAttempt(c.env.AUTH_DB, attemptEmail);
@@ -887,6 +896,8 @@ app.post("/password-reset/request", async (c) => {
   const captcha = await verifyTurnstile(c.env, turnstile_token, ip === "unknown" ? undefined : ip, "password-reset");
   if (!captcha.ok) return c.json({ detail: captcha.detail, captcha_required: true }, captcha.status);
   if (!isValidEmail(email)) return genericPasswordResetResponse(c);
+  // Over the per-mailbox edge budget: answer exactly as for any other address and send nothing.
+  if (await limitAccount(c.env, "reset", email)) return genericPasswordResetResponse(c);
 
   // Rate limited because every call mints a token and sends mail: unlimited, it's an inbox-bombing
   // tool aimed at any address the caller names, and it burns the account's monthly email quota.

@@ -1,3 +1,4 @@
+import type { RateLimitEnv } from "../../shared/rate-limit";
 export interface ServiceBinding {
   fetch(request: Request): Promise<Response>;
 }
@@ -7,7 +8,7 @@ export interface SandboxNamespace {
   getByName(name: string): ServiceBinding & { destroy(): Promise<void>; useGithub?(scope: { tenant: string }): Promise<void> };
 }
 
-export interface Env {
+export interface Env extends RateLimitEnv {
   /** One container per builder session. Absent in local tests that do not need it. */
   SANDBOX?: SandboxNamespace;
   /** Cloudflare Code Mode: loads the throwaway Workers that run the model's scripts. Without it the builder has no <code>. */

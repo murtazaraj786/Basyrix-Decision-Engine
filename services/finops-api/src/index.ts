@@ -25,6 +25,7 @@ import {
   type FocusDecisionContext,
 } from "./focus";
 import type { Env } from "./env";
+import { rateLimit } from "../../shared/rate-limit";
 
 const WORKFLOWS = new Map<string, CompiledWorkflow>(
   WORKFLOW_DOCUMENTS.map((doc) => {
@@ -55,6 +56,7 @@ async function writeFocusDecision(
 }
 
 const app = new Hono<{ Bindings: Env }>();
+app.use("*", rateLimit());
 
 app.get("/health", (c) => c.json({ service: "finops-api", status: "ok" }));
 
