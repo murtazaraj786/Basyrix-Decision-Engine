@@ -268,9 +268,9 @@ describe("POST /runs — council escalation on halted workflows", () => {
   it("escalates a halted run to council-api and attaches the deliberation result", async () => {
     const db = new FakeD1();
     const originalFetch = globalThis.fetch;
-    const calls: Array<{ url: string; body: unknown }> = [];
+    const calls: Array<{ url: string; body: unknown; apiKey: string | null }> = [];
     globalThis.fetch = (async (url: string, init?: RequestInit) => {
-      calls.push({ url: String(url), body: init?.body ? JSON.parse(init.body as string) : null });
+      calls.push({ url: String(url), body: init?.body ? JSON.parse(init.body as string) : null, apiKey: new Headers(init?.headers).get("x-api-key") });
       // council-api's real record shape, typed so a rename over there breaks this file rather than
       // being silently mocked around. It used to emit `{id, synthesis:{answer}}` -- fields that
       // never existed -- which is why council_escalation.synthesis was always null in production
@@ -305,17 +305,74 @@ describe("POST /runs — council escalation on halted workflows", () => {
             reason_outputs: { triage: { decision: "a", confidence: 0.9, rationale: "test" } },
           }),
         },
-        await TEST_ENV(db, { COUNCIL_API_URL: "https://council.example" } as Partial<Env>)
+        await TEST_ENV(db, { COUNCIL_API_URL: "https://council.example", COUNCIL_API_KEY: "test-council-key" } as Partial<Env>)
       );
       const body = await res.json();
       expect(res.status, JSON.stringify(body)).toBe(200);
       expect(body.halted).toBe(true);
       expect(calls).toHaveLength(1);
       expect(calls[0].url).toBe("https://council.example/council/deliberate");
+      expect(calls[0].apiKey).toBe("test-council-key");
       expect(body.council_escalation.session_id).toBe("session-123");
       expect(body.council_escalation.gate_authorized).toBe(true);
       expect(body.council_escalation.consensus_score).toBe(0.82);
       expect(body.council_escalation.synthesis).toContain("justified exception");
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
+  it("skips escalation entirely when no council service key is configured", async () => {
+    const db = new FakeD1();
+    const originalFetch = globalThis.fetch;
+    let called = false;
+    globalThis.fetch = (async () => {
+      called = true;
+      return new Response("{}", { status: 200 });
+    }) as typeof fetch;
+    try {
+      const res = await app.request(
+        "/runs",
+        { method: "POST", headers: WRITER, body: JSON.stringify({ workflow: inlineWorkflow(), trigger_event: {}, reason_outputs: { triage: { decision: "a", confidence: 0.9, rationale: "test" } } }) },
+        await TEST_ENV(db, { COUNCIL_API_URL: "https://council.example" } as Partial<Env>)
+      );
+      const body = await res.json();
+      expect(res.status, JSON.stringify(body)).toBe(200);
+      expect(body.halted).toBe(true);
+      expect(body.council_escalation).toBeUndefined();
+      expect(called).toBe(false);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
+  it("prefers the COUNCIL_API service binding over public fetch and sends the service key", async () => {
+    const db = new FakeD1();
+    const originalFetch = globalThis.fetch;
+    let publicFetches = 0;
+    globalThis.fetch = (async () => {
+      publicFetches += 1;
+      return new Response("{}", { status: 200 });
+    }) as typeof fetch;
+    const seen: Array<{ url: string; apiKey: string | null }> = [];
+    const binding = {
+      fetch: async (request: Request) => {
+        seen.push({ url: request.url, apiKey: request.headers.get("x-api-key") });
+        return new Response(JSON.stringify({ session_id: "via-binding", synthesis: { final_answer: "ok" }, consensus_score: 0.5, verification_score: 0.5 }), { status: 200, headers: { "content-type": "application/json" } });
+      },
+    } as unknown as Fetcher;
+    try {
+      const res = await app.request(
+        "/runs",
+        { method: "POST", headers: WRITER, body: JSON.stringify({ workflow: inlineWorkflow(), trigger_event: {}, reason_outputs: { triage: { decision: "a", confidence: 0.9, rationale: "test" } } }) },
+        await TEST_ENV(db, { COUNCIL_API: binding, COUNCIL_API_KEY: "test-council-key" } as Partial<Env>)
+      );
+      const body = await res.json();
+      expect(res.status, JSON.stringify(body)).toBe(200);
+      expect(seen).toEqual([{ url: "https://council-api/council/deliberate", apiKey: "test-council-key" }]);
+      expect(publicFetches).toBe(0);
+      expect(body.council_escalation.session_id).toBe("via-binding");
+      expect(body.council_escalation.gate_authorized).toBe(false);
     } finally {
       globalThis.fetch = originalFetch;
     }
@@ -340,7 +397,7 @@ describe("POST /runs — council escalation on halted workflows", () => {
             reason_outputs: { triage: { decision: "a", confidence: 0.9, rationale: "test" } },
           }),
         },
-        await TEST_ENV(db, { COUNCIL_API_URL: "https://council.example" } as Partial<Env>)
+        await TEST_ENV(db, { COUNCIL_API_URL: "https://council.example", COUNCIL_API_KEY: "test-council-key" } as Partial<Env>)
       );
       const body = await res.json();
       expect(res.status, JSON.stringify(body)).toBe(200);

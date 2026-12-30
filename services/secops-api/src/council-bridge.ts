@@ -65,13 +65,16 @@ export async function requestCouncilEscalation(
   env: Env,
   query: string
 ): Promise<CouncilEscalation | null> {
-  if (!env.COUNCIL_API && !env.COUNCIL_API_URL) return null;
+  // council-api authenticates /council/deliberate and gives an anonymous caller the guest identity, which
+  // holds no `deliberate` grant (401). Escalation therefore needs a scoped service key; without one the
+  // call could only ever be rejected, so skip it rather than spend a round trip on a guaranteed 401.
+  if (!env.COUNCIL_API_KEY || (!env.COUNCIL_API && !env.COUNCIL_API_URL)) return null;
   try {
     // Binding first: dispatch stays on Cloudflare's internal network (no public DNS/TLS hop), and
     // council-api keeps workers_dev off so its public hostname is not reachable anyway.
     const init: RequestInit = {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", "x-api-key": env.COUNCIL_API_KEY },
       body: JSON.stringify({ query }),
     };
     const response = env.COUNCIL_API
