@@ -25,7 +25,10 @@ export interface Env extends AuthEnv {
   /** Sent as X-Api-Key; must match soc-monitor's TORQ_INGEST_API_KEY env var. */
   SOC_MONITOR_INGEST_API_KEY?: string;
 
-  /** Base URL of services/council-api's deployed Worker. When set, a halted (gate-denied) run on a
+  /** Native binding to council-api. Preferred over COUNCIL_API_URL: internal dispatch, no public hop. */
+  COUNCIL_API?: Fetcher;
+  /** Fallback base URL of services/council-api's deployed Worker (council-api has workers_dev off, so
+   * this only works where a route exposes it). When a binding or URL is set, a halted (gate-denied) run on a
    * critical workflow is escalated to the LLM council for advisory review — best-effort, non-blocking. */
   COUNCIL_API_URL?: string;
 }
