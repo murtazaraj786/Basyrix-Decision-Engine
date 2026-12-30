@@ -947,7 +947,7 @@
   {
     "path": "services/secops-api/src/council-bridge.ts",
     "rule": "transport",
-    "fingerprint": "245823e8d8e53a98707d2b0409794b6447f3bb02c0b540774d24613172965fde"
+    "fingerprint": "a8e86800e0f203886c961c18175a36e872939c66dbba95fc89fdc9b85272076e"
   },
   {
     "path": "services/secops-api/src/engine.ts",
