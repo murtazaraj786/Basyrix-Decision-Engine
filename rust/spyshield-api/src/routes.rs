@@ -548,7 +548,7 @@ async fn route<H: Host, B: Body>(
             }
             let body = read_json(body, js).await.unwrap_or_else(|| Val::Obj(Vec::new()));
             if body.is_null() {
-                return Err(Fault::new("TypeError: Cannot read properties of null (reading 'label')"));
+                return detail(400, "the request body must be a JSON object");
             }
             let Some(label) = body.str_of("label").filter(|label| !js_trim(label).is_empty() && js_length(label) <= 128) else {
                 return detail(400, "label is required (max 128 chars)");
@@ -668,7 +668,7 @@ async fn check_link<H: Host, B: Body>(h: &H, request: &Request<'_>, sent: &[Opti
     }
     let body = read_json(body, js).await.unwrap_or_else(|| Val::Obj(Vec::new()));
     if body.is_null() {
-        return Err(Fault::new("TypeError: Cannot read properties of null (reading 'url')"));
+        return detail(400, "the request body must be a JSON object");
     }
     let parts: Vec<&str> = [body.str_of("url"), body.str_of("text")].into_iter().flatten().collect();
     let joined = parts.join(" ");

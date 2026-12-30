@@ -22,7 +22,7 @@ Non-JSON bodies (uploads) and safe methods are not inspected.
 
 ## Lenient paths (feeds and scanned content)
 
-Raw log lines, SecOps ingest and Shield scan payloads carry control bytes as data. Rejecting those
+Raw log lines, SecOps ingest and Shield scan payloads carry control bytes as data. Family Shield routes are lenient too: the handlers already clean names and labels, and the TypeScript and Rust Workers must answer identically (the contract suite pins this). Rejecting those
 would silently drop a detection, so these paths use lenient mode: NUL and ill-formed Unicode are still
 refused, structure and size limits still apply, and nothing else is stripped. The paths are listed in
 each Worker's `inputGuard` call.
@@ -45,3 +45,7 @@ Builders: `str` (one line), `text` (multi-line), `logText` (multi-line, control 
 - Not covered yet: aiops, dataops, govops, legacy-monolith, finops, operate, secops-api, threatops
   and the Rust Worker twins. `scripts/test/input-validation-coverage.test.mjs` fails CI if a guarded
   Worker loses its guard or a schema-covered route goes back to an unchecked cast.
+
+## Twin Workers
+
+spyshield-api and spyshield-business-api have Rust twins held to identical responses by `services/contract-tests`. The input guard is TypeScript only, so it can reject hostile input (control characters, forbidden keys, oversize) that the Rust twin would still accept. Porting the guard to Rust is a follow-up. A JSON `null` body is the one case where both sides now agree on 400 `the request body must be a JSON object`; it used to throw a 500 on both.
