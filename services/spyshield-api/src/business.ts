@@ -75,7 +75,8 @@ business.get("/spyshield/enrollments", async (c) => {
 
 business.post("/spyshield/enrollments", async (c) => {
   if (!requireEnterprise(c.get("plan"))) return c.json({ detail: "fleet enrollment is part of Basyrix Shield for business" }, 403);
-  const body = (await c.req.json().catch(() => ({}))) as { label?: unknown; webhook_url?: unknown; forward_secops?: unknown };
+  const body = (await c.req.json().catch(() => ({}))) as { label?: unknown; webhook_url?: unknown; forward_secops?: unknown } | null;
+  if (body === null) return c.json({ detail: "the request body must be a JSON object" }, 400); // `null` parses; the Rust twin answers it the same way
   if (typeof body.label !== "string" || !body.label.trim() || body.label.length > 128) return c.json({ detail: "label is required (max 128 chars)" }, 400);
   let webhook: string | null = null;
   if (body.webhook_url !== undefined && body.webhook_url !== null && body.webhook_url !== "") {

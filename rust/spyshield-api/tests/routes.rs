@@ -156,10 +156,11 @@ fn public_routes_and_cors() {
 
     assert_eq!(parsed(&h.send("POST", "/spyshield/public/check-link", &[], "{}")), (400, json!({ "detail": "no link found in the text" })));
     assert_eq!(parsed(&h.send("POST", "/spyshield/public/check-link", &[], "not json")).0, 400);
-    // `null` parses, and reading a property off it throws: Hono's 500, with the CORS headers.
-    let thrown = h.send("POST", "/spyshield/public/check-link", &origin, "null");
-    assert_eq!((thrown.status, thrown.body.as_str(), thrown.headers.len()), (500, "Internal Server Error", 2));
-    assert!(thrown.fault.is_some());
+    // `null` parses but is not an object: a 400 that names the problem, never a thrown 500.
+    let rejected = h.send("POST", "/spyshield/public/check-link", &origin, "null");
+    assert_eq!(parsed(&rejected), (400, json!({ "detail": "the request body must be a JSON object" })));
+    assert!(rejected.fault.is_none());
+    assert!(rejected.headers.iter().any(|(name, _)| name.eq_ignore_ascii_case("access-control-allow-origin")));
 }
 
 #[test]

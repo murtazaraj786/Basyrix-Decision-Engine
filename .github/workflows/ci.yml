@@ -97,6 +97,11 @@ jobs:
         working-directory: ${{ github.workspace }}
         run: node --test scripts/test/rate-limit-coverage.test.mjs
 
+      - name: High-risk Workers validate input
+        if: matrix.service == 'auth-api'
+        working-directory: ${{ github.workspace }}
+        run: node --test scripts/test/input-validation-coverage.test.mjs
+
       - name: Verify reproducible mail cryptography bundle
         if: matrix.service == 'mail-api'
         working-directory: ${{ github.workspace }}

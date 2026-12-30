@@ -71,6 +71,8 @@ import type { Env } from "./env";
 import { authenticate, requireSurfaceAccess, tenantFilter } from "../../shared/auth";
 import type { AuthContext } from "../../shared/auth";
 import { rateLimit } from "../../shared/rate-limit";
+import { inputGuard, readJson } from "../../shared/validate";
+import { DASHBOARD_EVENT, INDICATOR_CUSTOM, INDICATOR_INGEST, WORKFLOW_RESULT } from "./schemas";
 
 interface FeedSyncOutcome {
   feed: string;
@@ -154,6 +156,7 @@ async function syncFeeds(db: D1Database, env: Pick<Env, "FEED_DAILY_WRITE_BUDGET
 
 const app = new Hono<{ Bindings: Env; Variables: { auth: AuthContext } }>();
 app.use("*", rateLimit());
+app.use("*", inputGuard({ limits: [[/^\/ingest\//, 8 * 1024 * 1024]], lenientPaths: [/^\/ingest\//] }));
 
 /**
  * The workers.dev hostname exists for one reason: deploys prove a new SecOps ingest key from a
@@ -280,7 +283,9 @@ app.post("/ingest/torq/dashboard-event", async (c) => {
   if (!(await requireApiKey(ingestKeys(c.env), c.req.header("x-api-key"), c.env.ALLOW_DEV_INGEST_KEY))) {
     return c.json({ detail: "Invalid ingest API key" }, 401);
   }
-  const payload = (await c.req.json()) as DashboardEvent;
+  const parsed = await readJson<DashboardEvent>(c, DASHBOARD_EVENT, { lenient: true });
+  if (!parsed.ok) return parsed.response;
+  const payload = parsed.value;
   const tenantId = payload.tenant_id ?? payload.customer_id ?? "system";
   const created = await upsertDashboardEvent(c.env.SOC_MONITOR_DB, payload, tenantId);
   // Every alert is routed to a situation as it lands, so the queue the analyst sees is already
@@ -304,7 +309,9 @@ app.post("/ingest/torq/workflow-result", async (c) => {
   if (!(await requireApiKey(ingestKeys(c.env), c.req.header("x-api-key"), c.env.ALLOW_DEV_INGEST_KEY))) {
     return c.json({ detail: "Invalid ingest API key" }, 401);
   }
-  const payload = (await c.req.json()) as WorkflowResult & { correlation_id?: string };
+  const parsed = await readJson<WorkflowResult & { correlation_id?: string }>(c, WORKFLOW_RESULT, { lenient: true });
+  if (!parsed.ok) return parsed.response;
+  const payload = parsed.value;
   const tenantId = payload.tenant_id ?? "system";
   const created = await upsertWorkflowResult(c.env.SOC_MONITOR_DB, payload, tenantId);
   // A run started from a situation carries the situation id as its correlation id (see
@@ -344,7 +351,9 @@ app.post("/ingest/misp/indicator", async (c) => {
   if (!(await requireApiKey(c.env.MISP_INGEST_API_KEY, c.req.header("x-api-key"), c.env.ALLOW_DEV_INGEST_KEY))) {
     return c.json({ detail: "Invalid MISP ingest API key" }, 401);
   }
-  const payload = (await c.req.json()) as Indicator;
+  const parsed = await readJson<Indicator>(c, INDICATOR_INGEST, { lenient: true });
+  if (!parsed.ok) return parsed.response;
+  const payload = parsed.value;
   const created = await upsertIndicator(c.env.SOC_MONITOR_DB, payload);
   return c.json({ accepted: true, message: created ? "created" : "updated", id: payload.id });
 });
@@ -579,7 +588,9 @@ app.post("/ingest/feeds/sync", async (c) => c.json({ synced_at: new Date().toISO
 // Open (no API key) -- for a human adding one indicator from the dashboard UI, not a feed
 // integration. Consistent with the rest of this app having no authentication yet at all.
 app.post("/indicators/custom", async (c) => {
-  const body = (await c.req.json()) as Partial<Indicator>;
+  const parsed = await readJson<Partial<Indicator>>(c, INDICATOR_CUSTOM);
+  if (!parsed.ok) return parsed.response;
+  const body = parsed.value;
   if (!body.value || !body.indicator_type) {
     return c.json({ detail: "value and indicator_type are required" }, 400);
   }

@@ -23,10 +23,13 @@ import type { Env } from "./env";
 import { authenticate, requireRole, requireSurfaceAccess, tenantFilter, canAccess, type Action } from "../../shared/auth";
 import type { AuthContext } from "../../shared/auth";
 import { rateLimit } from "../../shared/rate-limit";
+import { inputGuard, readJson } from "../../shared/validate";
+import { DELIBERATE, MEMBER_CALL, CHAT, WORKSPACE, CONTEXT, TASK, TASK_PATCH, DECOMPOSE } from "./schemas";
 
 type AppEnv = { Bindings: Env; Variables: { auth: AuthContext } };
 const app = new Hono<AppEnv>();
 app.use("*", rateLimit());
+app.use("*", inputGuard());
 
 /** ":id" with the well-known "main" resolved to this tenant's shared workspace. */
 function workspaceParam(c: Context<AppEnv>): string {
@@ -100,7 +103,9 @@ app.use("*", async (c, next) => {
 app.get("/policies", (c) => c.json(Object.values(POLICIES)));
 
 app.post("/council/deliberate", async (c) => {
-  const body = await c.req.json();
+  const parsed = await readJson(c, DELIBERATE);
+  if (!parsed.ok) return parsed.response;
+  const body = parsed.value;
   if (typeof body.query !== "string" || !body.query.trim()) {
     return c.json({ detail: "query is required" }, 400);
   }
@@ -137,7 +142,9 @@ const PROVIDERS: readonly Provider[] = ["workers_ai", "self_hosted", "azure_foun
 app.post("/council/complete", async (c) => {
   const denied = requireRole(c, c.get("auth"), ["admin"]);
   if (denied) return denied;
-  const body = await c.req.json();
+  const parsed = await readJson(c, MEMBER_CALL);
+  if (!parsed.ok) return parsed.response;
+  const body = parsed.value;
   const member = body.member as CouncilMember | undefined;
   if (!member || !PROVIDERS.includes(member.provider) || typeof member.model !== "string" || !member.model) return c.json({ detail: "member needs a provider and a model" }, 400);
   if (typeof body.system !== "string" || typeof body.prompt !== "string" || !body.prompt.trim()) return c.json({ detail: "system and prompt are required" }, 400);
@@ -179,7 +186,9 @@ app.get("/council/chat", async (c) => {
 });
 
 app.post("/council/chat", async (c) => {
-  const body = await c.req.json();
+  const parsed = await readJson(c, CHAT);
+  if (!parsed.ok) return parsed.response;
+  const body = parsed.value;
   if (typeof body.message !== "string" || !body.message.trim()) {
     return c.json({ detail: "message is required" }, 400);
   }
@@ -225,7 +234,9 @@ app.delete("/council/chat/messages/:messageId", async (c) => {
 });
 
 app.post("/workspaces", async (c) => {
-  const body = await c.req.json();
+  const parsed = await readJson(c, WORKSPACE);
+  if (!parsed.ok) return parsed.response;
+  const body = parsed.value;
   if (typeof body.name !== "string" || !body.name.trim()) {
     return c.json({ detail: "name is required" }, 400);
   }
@@ -248,7 +259,9 @@ app.get("/workspaces/:id", async (c) => {
 });
 
 app.post("/workspaces/:id/context", async (c) => {
-  const body = await c.req.json();
+  const parsed = await readJson(c, CONTEXT);
+  if (!parsed.ok) return parsed.response;
+  const body = parsed.value;
   try {
     const ws = await addContext(c.env.COUNCIL_DB, (c.req.param("id") === "main" ? mainWorkspaceId(c.get("auth").tenant_id) : c.req.param("id")), {
       type: body.type ?? "note",
@@ -263,7 +276,9 @@ app.post("/workspaces/:id/context", async (c) => {
 });
 
 app.post("/workspaces/:id/tasks", async (c) => {
-  const body = await c.req.json();
+  const parsed = await readJson(c, TASK);
+  if (!parsed.ok) return parsed.response;
+  const body = parsed.value;
   try {
     const ws = await addTask(c.env.COUNCIL_DB, (c.req.param("id") === "main" ? mainWorkspaceId(c.get("auth").tenant_id) : c.req.param("id")), { title: body.title, assigned_to: body.assigned_to }, tenantFilter(c.get("auth")));
     return c.json(ws);
@@ -274,7 +289,9 @@ app.post("/workspaces/:id/tasks", async (c) => {
 });
 
 app.patch("/workspaces/:id/tasks/:taskId", async (c) => {
-  const body = await c.req.json();
+  const parsed = await readJson(c, TASK_PATCH);
+  if (!parsed.ok) return parsed.response;
+  const body = parsed.value;
   try {
     const ws = await updateTask(c.env.COUNCIL_DB, workspaceParam(c), c.req.param("taskId"), {
       status: body.status,
@@ -302,7 +319,9 @@ app.delete("/workspaces/:id/context", (c) => workspaceDelete(c, (db, id, t) => d
 app.delete("/workspaces/:id/context/:entryId", (c) => workspaceDelete(c, (db, id, t) => deleteContext(db, id, c.req.param("entryId"), t)));
 
 app.post("/workspaces/:id/decompose", async (c) => {
-  const body = await c.req.json();
+  const parsed = await readJson(c, DECOMPOSE);
+  if (!parsed.ok) return parsed.response;
+  const body = parsed.value;
   if (typeof body.goal !== "string" || !body.goal.trim()) {
     return c.json({ detail: "goal is required" }, 400);
   }

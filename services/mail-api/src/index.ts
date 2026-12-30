@@ -48,6 +48,7 @@ import {
 } from "./access";
 import { ProvisioningError, reconcileUpstream, resolveProvisioner, validateAddress, type MailboxProvisioner, type UpstreamRoute } from "./provisioning";
 import { rateLimit } from "../../shared/rate-limit";
+import { inputGuard } from "../../shared/validate";
 
 /**
  * Mounted at `/mail`, matching auth-api's `/auth` convention: the frontend Worker
@@ -56,6 +57,7 @@ import { rateLimit } from "../../shared/rate-limit";
  */
 const app = new Hono<{ Bindings: Env; Variables: { auth: AuthContext } }>().basePath("/mail");
 app.use("*", rateLimit());
+app.use("*", inputGuard({ maxBytes: 10 * 1024 * 1024 }));
 
 /** Ceiling on one uploaded media item. Above this, R2 is still fine but the browser's
  * base64-in-memory encode during compose is not, and neither is any mail transport. */
