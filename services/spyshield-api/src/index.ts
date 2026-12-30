@@ -52,9 +52,11 @@ import {
 import type { DetectionResult, Plan } from "./types";
 import { parseSubmission } from "./validate";
 import { rateLimit } from "../../shared/rate-limit";
+import { inputGuard } from "../../shared/validate";
 
 const app = new Hono<{ Bindings: Env; Variables: Vars }>();
 app.use("*", rateLimit());
+app.use("*", inputGuard({ maxBytes: 4 * 1024 * 1024, limits: [[/^\/spyshield\/scans\/delete$/, 32_000]], lenientPaths: [/^\/spyshield\/(scans|public\/check-link)/] }));
 
 const LINK_CHECKS_PER_HOUR = 60;
 

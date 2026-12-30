@@ -71,6 +71,7 @@ import type { Env } from "./env";
 import { authenticate, requireSurfaceAccess, tenantFilter } from "../../shared/auth";
 import type { AuthContext } from "../../shared/auth";
 import { rateLimit } from "../../shared/rate-limit";
+import { inputGuard } from "../../shared/validate";
 
 interface FeedSyncOutcome {
   feed: string;
@@ -154,6 +155,7 @@ async function syncFeeds(db: D1Database, env: Pick<Env, "FEED_DAILY_WRITE_BUDGET
 
 const app = new Hono<{ Bindings: Env; Variables: { auth: AuthContext } }>();
 app.use("*", rateLimit());
+app.use("*", inputGuard({ limits: [[/^\/ingest\//, 8 * 1024 * 1024]], lenientPaths: [/^\/ingest\//] }));
 
 /**
  * The workers.dev hostname exists for one reason: deploys prove a new SecOps ingest key from a

@@ -93,12 +93,14 @@ import {
   getInboundEmailAttachment,
 } from "./inbox";
 import { limitAccount, rateLimit } from "../../shared/rate-limit";
+import { inputGuard } from "../../shared/validate";
 
 // Frontend Workers forward requests under /auth/* to this service's binding without stripping
 // the prefix (see frontends/shared/frontend.js -- apiRoutes hands the raw Request straight to
 // service.fetch()), so this app has to answer at /auth/* itself rather than at its own root.
 const app = new Hono<{ Bindings: Env }>().basePath("/auth");
 app.use("*", rateLimit());
+app.use("*", inputGuard());
 
 const SESSION_TTL_SECONDS = 60 * 60 * 24 * 7; // 7 days
 const SESSIONS_MAX_PER_NETWORK_HOUR = 30;
