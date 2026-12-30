@@ -495,6 +495,21 @@
     "fingerprint": "7d054a6a2a2bf48a9af0d700b1e0f9afcf679582ae8952791cd3dfc72c790e49"
   },
   {
+    "path": "scripts/rotate-mldsa.mjs",
+    "rule": "native-crypto",
+    "fingerprint": "d51bdeb6d844c2b5549d688f4ee5d479e016c42a18fdec8d69106b939b8f406c"
+  },
+  {
+    "path": "scripts/rotate-mldsa.mjs",
+    "rule": "transport",
+    "fingerprint": "d829f267513ad91d9c7f4e7b979aafac6f85ef76dc04bb3d37ce70e774c9ce2f"
+  },
+  {
+    "path": "scripts/rotate-mldsa.mjs",
+    "rule": "webcrypto",
+    "fingerprint": "08ae4038b01d3747b4d5b1be85e1e7f1dd28b5f12aa6efc4bf04fbb23c8dd18d"
+  },
+  {
     "path": "scripts/stage-production-mldsa.mjs",
     "rule": "native-crypto",
     "fingerprint": "3c9d171d66e6c376b593a74c76cee34036c5e30e6cb519e082ec2ed0058abff1"
