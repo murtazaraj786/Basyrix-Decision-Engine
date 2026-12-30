@@ -64,6 +64,9 @@ service = "council-api"
 #   AZURE_FOUNDRY_ENDPOINT, AZURE_FOUNDRY_API_KEY   — azure_foundry provider (HTTPS /openai/v1 endpoint; model = deployment name)
 #   AZURE_FOUNDRY_API_VERSION                       — optional, defaults to OpenAI v1; explicit date pins legacy API
 #   SOC_MONITOR_INGEST_API_KEY                      — must match soc-monitor's TORQ_INGEST_API_KEY
+#   COUNCIL_API_KEY                                 — council-api key scoped to council:deliberate ONLY
+#                                                      (auth-api POST /api-keys, scopes ["council:deliberate"]);
+#                                                      without it, halted-run escalation is skipped
 #   JWT_SIGNING_SECRET                              — must match auth-api's exactly, or sessions
 #                                                      issued by auth-api won't verify here
 

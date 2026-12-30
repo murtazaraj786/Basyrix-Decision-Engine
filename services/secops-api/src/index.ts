@@ -208,7 +208,7 @@ app.post("/runs", async (c) => {
     }
 
     let councilEscalation = null;
-    if (run.halted && (c.env.COUNCIL_API || c.env.COUNCIL_API_URL)) {
+    if (run.halted && c.env.COUNCIL_API_KEY && (c.env.COUNCIL_API || c.env.COUNCIL_API_URL)) {
       const query = buildEscalationQuery(workflow, run, triggerEvent);
       councilEscalation = await requestCouncilEscalation(c.env, query);
     }

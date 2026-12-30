@@ -31,4 +31,7 @@ export interface Env extends AuthEnv {
    * this only works where a route exposes it). When a binding or URL is set, a halted (gate-denied) run on a
    * critical workflow is escalated to the LLM council for advisory review — best-effort, non-blocking. */
   COUNCIL_API_URL?: string;
+  /** Secret. A council-api API key scoped to `council:deliberate` only (minted via auth-api POST /api-keys).
+   * council-api rejects anonymous callers with 401, so escalation is skipped entirely when this is unset. */
+  COUNCIL_API_KEY?: string;
 }
