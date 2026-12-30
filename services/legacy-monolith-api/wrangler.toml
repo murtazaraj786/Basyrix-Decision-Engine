@@ -59,3 +59,17 @@ BASYRIX_REASONER_MODE = "auto"
 #   BASYRIX_LLM_BASE_URL, BASYRIX_LLM_API_KEY       — self_hosted provider
 #   AZURE_FOUNDRY_ENDPOINT, AZURE_FOUNDRY_API_KEY   — azure_foundry provider (HTTPS /openai/v1 endpoint; model = deployment name)
 #   AZURE_FOUNDRY_API_VERSION                       — optional, defaults to OpenAI v1; explicit date pins legacy API
+
+# Request rate limits (services/shared/rate-limit.ts). Per client network, per Cloudflare location,
+# counted over 60 seconds. RL_STRICT covers login, signup, password reset, MFA, API-key and account
+# endpoints; auth-api's D1 lockouts stay behind it as the exact control. Namespace ids are unique
+# per Worker so counters never mix; scripts/test/rate-limit-coverage.test.mjs checks that.
+[[ratelimits]]
+name = "RL_GENERAL"
+namespace_id = "2008"
+simple = { limit = 600, period = 60 }
+
+[[ratelimits]]
+name = "RL_STRICT"
+namespace_id = "3008"
+simple = { limit = 20, period = 60 }

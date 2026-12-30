@@ -24,6 +24,7 @@ import { branchProblem, checkInputs, condenseLog, dispatchInputs, workflowName }
 import { merge3 } from "./merge";
 import * as store from "./store";
 import { assertVault, seal, unseal } from "./vault";
+import { rateLimit } from "../../shared/rate-limit";
 
 interface Identity {
   tenant_id: string;
@@ -34,6 +35,7 @@ interface Identity {
 type AppEnv = { Bindings: Env; Variables: { me: Identity } };
 type Ctx = Context<AppEnv>;
 const app = new Hono<AppEnv>();
+app.use("*", rateLimit());
 const HOME = "https://code.basyrix.com";
 
 app.onError((err, c) => {

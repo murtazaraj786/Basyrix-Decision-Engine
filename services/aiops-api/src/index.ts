@@ -12,6 +12,7 @@ import {
 } from "./engine";
 import { CONTROLS, DEFAULT_SYSTEM_PROMPT, POLICIES, REASONERS, WORKFLOW_DOCUMENTS } from "./data";
 import type { Env } from "./env";
+import { rateLimit } from "../../shared/rate-limit";
 
 const WORKFLOWS = new Map<string, CompiledWorkflow>(
   WORKFLOW_DOCUMENTS.map((doc) => {
@@ -21,6 +22,7 @@ const WORKFLOWS = new Map<string, CompiledWorkflow>(
 );
 
 const app = new Hono<{ Bindings: Env }>();
+app.use("*", rateLimit());
 
 app.get("/health", (c) => c.json({ service: "aiops-api", status: "ok" }));
 

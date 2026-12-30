@@ -1,4 +1,5 @@
-export interface Env {
+import type { RateLimitEnv } from "../../shared/rate-limit";
+export interface Env extends RateLimitEnv {
   /** D1-backed audit trail — every gate decision and every audit node write lands here. */
   AUDIT_DB: D1Database;
   /** Static assets binding — serves app/ (Decision Engine canvas + Hyper-Automation designer) for any route the API doesn't claim. */

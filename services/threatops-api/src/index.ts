@@ -33,6 +33,7 @@ import {
 import { CONNECTORS, runAllConnectors, runConnector } from "./connectors/registry";
 import { correlateLeakedCredential } from "./correlation/entra-signin";
 import { enrichCve } from "./enrichment/cve-enrichment";
+import { rateLimit } from "../../shared/rate-limit";
 
 const WORKFLOWS = new Map<string, CompiledWorkflow>(
   WORKFLOW_DOCUMENTS.map((doc) => {
@@ -42,6 +43,7 @@ const WORKFLOWS = new Map<string, CompiledWorkflow>(
 );
 
 const app = new Hono<{ Bindings: Env }>();
+app.use("*", rateLimit());
 
 app.get("/health", (c) => c.json({ service: "threatops-api", status: "ok" }));
 

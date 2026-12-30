@@ -1,4 +1,5 @@
 import type { AuthEnv } from "../../shared/auth";
+import type { RateLimitEnv } from "../../shared/rate-limit";
 
 /** Shape of the Cloudflare `send_email` binding. Structurally typed rather than importing Workers
  * types, mirroring services/auth-api/src/mailer.ts so the two stay swappable. */
@@ -6,7 +7,7 @@ export interface EmailBinding {
   send(message: { from: string; to: string; subject: string; text?: string; html?: string; raw?: string }): Promise<{ messageId?: string } | void>;
 }
 
-export interface Env extends AuthEnv {
+export interface Env extends AuthEnv, RateLimitEnv {
   /** Review/canary gate. Unset keeps new PQ writes and enrollment disabled. */
   MAIL_PQC_ENABLED?: string;
   /** Enable only after the PQ mail protocol/runtime release gates pass. */

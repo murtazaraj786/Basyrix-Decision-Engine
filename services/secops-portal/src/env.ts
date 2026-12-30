@@ -1,6 +1,7 @@
 import type { AuthEnv } from "../../shared/auth";
+import type { RateLimitEnv } from "../../shared/rate-limit";
 
-export interface Env extends AuthEnv {
+export interface Env extends AuthEnv, RateLimitEnv {
   /** SecOps-owned Workers AI binding, used only for Ask Bashir. */
   AI?: Pick<Ai, "run">;
   /** Dedicated AES-GCM key for CSPM credentials; JWT_SIGNING_SECRET is HKDF fallback. */

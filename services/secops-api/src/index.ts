@@ -29,6 +29,7 @@ import { authenticate, enforceTenant, requireSurfaceAccess, tenantFilter } from 
 import type { AuthContext, Action } from "../../shared/auth";
 import { buildSocMonitorWorkflowResult, pushToSocMonitor } from "./soc-monitor-bridge";
 import { buildEscalationQuery, requestCouncilEscalation } from "./council-bridge";
+import { rateLimit } from "../../shared/rate-limit";
 
 const WORKFLOWS = new Map<string, CompiledWorkflow>(
   WORKFLOW_DOCUMENTS.map((doc) => {
@@ -38,6 +39,7 @@ const WORKFLOWS = new Map<string, CompiledWorkflow>(
 );
 
 const app = new Hono<{ Bindings: Env }>();
+app.use("*", rateLimit());
 
 /** Mirrors the shared Action vocabulary rather than redeclaring read/write, so a new action
  * (see SURFACE_ACTIONS in services/shared/auth/permissions.ts) is usable here without an edit. */

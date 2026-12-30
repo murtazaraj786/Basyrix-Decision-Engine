@@ -1,4 +1,5 @@
-export interface Env {
+import type { RateLimitEnv } from "../../shared/rate-limit";
+export interface Env extends RateLimitEnv {
   /** D1-backed audit trail for this engine — every gate decision and every audit node write lands here.
    * Also hosts the ThreatOps-specific asset inventory and findings tables (see threat-intel.ts) --
    * one dedicated database per engine, same convention as the other five DSL-engine services. */

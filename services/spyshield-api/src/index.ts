@@ -51,8 +51,10 @@ import {
 } from "./store";
 import type { DetectionResult, Plan } from "./types";
 import { parseSubmission } from "./validate";
+import { rateLimit } from "../../shared/rate-limit";
 
 const app = new Hono<{ Bindings: Env; Variables: Vars }>();
+app.use("*", rateLimit());
 
 const LINK_CHECKS_PER_HOUR = 60;
 

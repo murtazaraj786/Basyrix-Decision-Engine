@@ -12,8 +12,10 @@ import {
 import type { Env } from "./env";
 import { authenticate, requireSurfaceAccess, tenantFilter, type Action } from "../../shared/auth";
 import type { AuthContext } from "../../shared/auth";
+import { rateLimit } from "../../shared/rate-limit";
 
 const app = new Hono<{ Bindings: Env; Variables: { auth: AuthContext } }>();
+app.use("*", rateLimit());
 
 app.get("/health", (c) => c.json({ service: "automations-api", status: "ok" }));
 

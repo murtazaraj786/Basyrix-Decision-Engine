@@ -65,9 +65,11 @@ import {
   type Settings,
 } from "./store";
 import { activeActuals, approvedBudget, computeInsights, loadView, mappingQueue } from "./reports";
+import { rateLimit } from "../../shared/rate-limit";
 
 type Ctx = Context<{ Bindings: Env; Variables: { auth: AuthContext } }>;
 const app = new Hono<{ Bindings: Env; Variables: { auth: AuthContext } }>();
+app.use("*", rateLimit());
 
 const MAX_CSV_BYTES = 8 * 1024 * 1024;
 const MAX_LINES = 250_000;

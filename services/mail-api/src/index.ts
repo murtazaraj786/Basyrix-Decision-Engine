@@ -47,6 +47,7 @@ import {
   type MailboxView,
 } from "./access";
 import { ProvisioningError, reconcileUpstream, resolveProvisioner, validateAddress, type MailboxProvisioner, type UpstreamRoute } from "./provisioning";
+import { rateLimit } from "../../shared/rate-limit";
 
 /**
  * Mounted at `/mail`, matching auth-api's `/auth` convention: the frontend Worker
@@ -54,6 +55,7 @@ import { ProvisioningError, reconcileUpstream, resolveProvisioner, validateAddre
  * rewriting them, so the prefix has to exist on this side too.
  */
 const app = new Hono<{ Bindings: Env; Variables: { auth: AuthContext } }>().basePath("/mail");
+app.use("*", rateLimit());
 
 /** Ceiling on one uploaded media item. Above this, R2 is still fine but the browser's
  * base64-in-memory encode during compose is not, and neither is any mail transport. */
