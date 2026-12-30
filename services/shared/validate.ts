@@ -178,7 +178,12 @@ const BODY_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
  * the text, so handlers' own c.req.json() calls are free) and rejects the request before any handler
  * runs if the path, query or body is unacceptable. Non-JSON bodies (uploads) are left to their routes.
  */
-export function inputGuard(options: { maxBytes?: number; limits?: ReadonlyArray<readonly [RegExp, number]>; lenientPaths?: readonly RegExp[] } = {}) {
+/**
+ * `deferToHandler` is for Workers with a Rust twin held to byte-identical responses (services/contract-tests):
+ * an unparseable or over-cap body is passed on so the handler answers it exactly as the twin does, and
+ * only hostile structure the twin has no opinion on is rejected here. Port the guard to Rust to retire it.
+ */
+export function inputGuard(options: { maxBytes?: number; limits?: ReadonlyArray<readonly [RegExp, number]>; lenientPaths?: readonly RegExp[]; deferToHandler?: boolean } = {}) {
   return async (c: ValidateContext, next: () => Promise<void>): Promise<Response | void> => {
     const url = new URL(c.req.url);
     let target: string;
@@ -191,14 +196,14 @@ export function inputGuard(options: { maxBytes?: number; limits?: ReadonlyArray<
     if (!type.includes("json")) return next();
     const cap = options.limits?.find(([pattern]) => pattern.test(c.req.path))?.[1] ?? options.maxBytes ?? DEFAULT_MAX_BYTES;
     const declared = Number(c.req.header("content-length") ?? 0);
-    if (Number.isFinite(declared) && declared > cap) return bad(413, "the request body is too large");
+    if (Number.isFinite(declared) && declared > cap) return options.deferToHandler ? next() : bad(413, "the request body is too large");
     // Read a clone, never the request itself: a handler that streams its own bounded read still can.
     // The read stops at the cap, so a chunked body with no Content-Length cannot be buffered whole.
     const body = await readBounded(c.req.raw, cap);
-    if (body === null) return bad(413, "the request body is too large");
+    if (body === null) return options.deferToHandler ? next() : bad(413, "the request body is too large");
     if (body.trim() === "") return next();
     let parsed: unknown;
-    try { parsed = JSON.parse(body); } catch { return bad(400, "the request body is not valid JSON"); }
+    try { parsed = JSON.parse(body); } catch { return options.deferToHandler ? next() : bad(400, "the request body is not valid JSON"); }
     const why = inspectJson(parsed, options.lenientPaths?.some((pattern) => pattern.test(c.req.path)) ?? false);
     if (why) return bad(400, `the request body was rejected: ${why}`);
     return next();

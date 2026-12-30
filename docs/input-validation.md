@@ -40,12 +40,12 @@ Builders: `str` (one line), `text` (multi-line), `logText` (multi-line, control 
 ## Coverage
 
 - Guarded: auth-api, mail-api, council-api, secops-portal, spyshield-api, spyshield-business-api.
-- Schemas applied: all council-api body routes, SecOps ingest and custom indicators, Shield check-link
-  and enrollments. auth-api, mail-api and the Shield scan parser already validate their own fields.
+- Schemas applied: all council-api body routes and SecOps ingest and custom indicators. auth-api, mail-api
+  and the Shield routes already validate their own fields.
 - Not covered yet: aiops, dataops, govops, legacy-monolith, finops, operate, secops-api, threatops
   and the Rust Worker twins. `scripts/test/input-validation-coverage.test.mjs` fails CI if a guarded
   Worker loses its guard or a schema-covered route goes back to an unchecked cast.
 
 ## Twin Workers
 
-spyshield-api and spyshield-business-api have Rust twins held to identical responses by `services/contract-tests`. The input guard is TypeScript only, so it can reject hostile input (control characters, forbidden keys, oversize) that the Rust twin would still accept. Porting the guard to Rust is a follow-up. A JSON `null` body is the one case where both sides now agree on 400 `the request body must be a JSON object`; it used to throw a 500 on both.
+spyshield-api and spyshield-business-api have Rust twins that `services/contract-tests` holds to identical responses (and identical rate-limit counters). The guard is TypeScript only, so on these two Workers it runs with `deferToHandler: true`: an unparseable or over-cap body, a non-object root and a wrongly typed field are passed to the handlers, which answer them the same way on both sides. The guard still rejects hostile structure the twin has no opinion on (forbidden keys, NUL, control characters outside the lenient paths, deep nesting, path and query tricks), so those inputs can be refused by TypeScript and accepted by Rust until the guard is ported. No schemas are applied to the Shield routes for the same reason. A JSON `null` body is answered 400 `the request body must be a JSON object` on both sides; it used to throw a 500 on both.

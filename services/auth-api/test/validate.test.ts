@@ -144,6 +144,14 @@ describe('inputGuard', () => {
     expect(new URL('http://x/a/../b').pathname).toBe('/b');
     expect(new URL('http://x/a/%2e%2e/b').pathname).toBe('/b');
   });
+  it('defers unparseable and over-cap bodies to the handler for Workers held to a Rust twin, but still rejects hostile structure', async () => {
+    const call = guarded({ maxBytes: 100, deferToHandler: true });
+    expect((await call('/x', post('{bad'))).status).toBe(200);
+    expect((await call('/x', post(JSON.stringify({ a: 'x'.repeat(200) })))).status).toBe(200);
+    expect((await call('/x', post('{"__proto__":{"x":1}}'))).status).toBe(400);
+    expect((await call('/x', post('{"a":"x\\u0000"}'))).status).toBe(400);
+    expect((await call('/a/..%2fb')).status).toBe(400);
+  });
   it('ignores non-JSON bodies (uploads) and safe methods', async () => {
     const call = guarded({ maxBytes: 10 });
     expect((await call('/upload', post('x'.repeat(5000), { 'content-type': 'application/octet-stream' }))).status).toBe(200);

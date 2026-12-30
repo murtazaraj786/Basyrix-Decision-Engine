@@ -17,7 +17,7 @@ import { inputGuard } from "../../shared/validate";
 
 const app = new Hono<{ Bindings: Env; Variables: Vars }>();
 app.use("*", rateLimit());
-app.use("*", inputGuard({ maxBytes: 4 * 1024 * 1024, lenientPaths: [/^\/spyshield\/scans/] }));
+app.use("*", inputGuard({ maxBytes: 4 * 1024 * 1024, lenientPaths: [/^\/spyshield\/scans/], deferToHandler: true }));
 
 app.get("/spyshield/health", (c) => c.json({ service: "spyshield-business-api", status: "ok" }));
 
