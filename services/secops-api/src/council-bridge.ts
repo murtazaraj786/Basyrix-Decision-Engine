@@ -65,13 +65,18 @@ export async function requestCouncilEscalation(
   env: Env,
   query: string
 ): Promise<CouncilEscalation | null> {
-  if (!env.COUNCIL_API_URL) return null;
+  if (!env.COUNCIL_API && !env.COUNCIL_API_URL) return null;
   try {
-    const response = await fetch(`${env.COUNCIL_API_URL.replace(/\/$/, "")}/council/deliberate`, {
+    // Binding first: dispatch stays on Cloudflare's internal network (no public DNS/TLS hop), and
+    // council-api keeps workers_dev off so its public hostname is not reachable anyway.
+    const init: RequestInit = {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ query }),
-    });
+    };
+    const response = env.COUNCIL_API
+      ? await env.COUNCIL_API.fetch(new Request("https://council-api/council/deliberate", init))
+      : await fetch(`${env.COUNCIL_API_URL!.replace(/\/$/, "")}/council/deliberate`, init);
     if (!response.ok) return null;
     // Typed against council-api's own record rather than a hand-written guess. This read was wrong
     // for the entire life of the feature -- it looked for `id` and `synthesis.answer`, which

@@ -53,6 +53,12 @@ SOC_MONITOR_INGEST_URL = "https://secops-portal.basyrix.workers.dev"
 # `council_escalation`. Council-api outage never fails or slows the run (see council-bridge.ts).
 COUNCIL_API_URL = "https://council-api.basyrix.workers.dev"
 
+# Preferred path for the same call: dispatch to council-api over Cloudflare's internal network.
+# council-api has workers_dev = false, so COUNCIL_API_URL above is only a fallback.
+[[services]]
+binding = "COUNCIL_API"
+service = "council-api"
+
 # Secrets (set via `wrangler secret put <NAME>`, not committed here):
 #   BASYRIX_LLM_BASE_URL, BASYRIX_LLM_API_KEY       — self_hosted provider
 #   AZURE_FOUNDRY_ENDPOINT, AZURE_FOUNDRY_API_KEY   — azure_foundry provider
